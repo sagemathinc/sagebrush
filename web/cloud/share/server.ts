@@ -63,6 +63,7 @@ import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
 import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
 import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
+import { shutOut } from "../billing/block.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeFleet } from "../fleet/purge.ts";
@@ -1056,12 +1057,15 @@ async function endAllSessions(env: ShareEnv, account: string, reason: "everywher
     db.prepare("DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE account_id = ?1)").bind(account),
     db.prepare("DELETE FROM sessions WHERE account_id = ?1 RETURNING token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends").bind(account),
   ];
-  const rs = await db.batch(reading ? [...all, reading] : all).catch((e) => {
-    // (a site whose migrations aren't that far has no such grants: the sessions end all the same)
-    if (reading && /no such (table|column)/i.test(String((e as Error)?.message))) return db.batch(all);
+  // (what a disabled account pays for ends in the same transaction: billing/block.ts)
+  const pays = disable ? shutOut(db, account, t) : [], read = reading ? [...all, reading] : all;
+  // (a site whose migrations aren't that far has no such grants, or no payments: the sessions end all the same)
+  const older = (then: () => Promise<unknown[]>) => (e: unknown) => {
+    if (/no such (table|column)/i.test(String((e as Error)?.message))) return then();
     throw e;
-  });
-  if (rs[4]) await readingEnded(env as HostDriveEnv, (rs[4] as D1Result<{ volume: string }>).results ?? []);
+  };
+  const rs = await db.batch([...read, ...pays]).catch(older(() => db.batch(read).catch(older(() => db.batch(all)))));
+  if (reading && rs.length > 4) await readingEnded(env as HostDriveEnv, (rs[4] as D1Result<{ volume: string }>).results ?? []);
   return ((rs[3] as D1Result<{ token_hash: string; ends: number }>).results ?? []).map((r) => ({ session: r.token_hash, ends: Number(r.ends) }));
 }
 

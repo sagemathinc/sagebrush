@@ -40,7 +40,7 @@ export interface Subscription {
   periodEnd: number;
   /** when it ends, where that is set already (cancelled, but still running); null: it goes on */
   endsAt: number | null;
-  /** the country of the card that the next month would be taken from, where Stripe says it */
+  /** the country of the card that the next month would be taken from, where Stripe says it (nextCard) */
   country: string | null;
 }
 export interface Charge {
@@ -50,6 +50,9 @@ export interface Charge {
   captured: number;
   refunded: number;
   disputed: boolean;
+  /** the end of the period it paid for, as its invoice says (seconds); 0: none.  Not when it was paid: a month's charge
+   * may succeed only in the next one */
+  paidTo: number;
   /** Stripe's fingerprint of the card and the country that issued it, each null where Stripe has none; null for another
    * way to pay */
   card: { fingerprint: string | null; country: string | null } | null;
@@ -80,6 +83,28 @@ const id = (v: unknown, re: RegExp, what: string): string => {
   if (typeof s !== "string" || !re.test(s)) throw invalid(`${what} is no id of its kind`);
   return s;
 };
+
+/** The country of the card that the next invoice is taken from, in Stripe's own order: the subscription's payment method,
+ * the subscription's source, the customer's payment method, the customer's source.  null: no card, or Stripe says none. */
+function nextCard(s: Obj, of: Obj): string | null {
+  const theirs = of.deleted === true ? [] : [obj(of.invoice_settings, "the customer's settings").default_payment_method, of.default_source];
+  const ways = [s.default_payment_method, s.default_source, ...theirs];
+  if (ways.includes(undefined)) throw invalid("no word on the card");
+  const way = ways.find((w) => w !== null);
+  if (way === undefined) return null;
+  const w = obj(way, "the way to pay");
+  // (a source may be the card itself, or hold one)
+  if (w.object === "card") return country(w.country);
+  return w.type === "card" ? country(obj(w.card, "the card").country) : null;
+}
+/** The end of the period that an invoice is for: its line of the subscription, not what was added to it. */
+function paidTo(invoice: Obj): number {
+  const l = obj(invoice.lines, "an invoice's lines");
+  if (!Array.isArray(l.data)) throw invalid("no lines");
+  const ends = l.data.map((x) => obj(x, "a line")).filter((x) => x.type === "subscription").map((x) => whole(obj(x.period, "a line's period").end, "a line's end"));
+  if (ends.length === 0 && l.has_more !== false) throw invalid("an invoice of too many lines");
+  return Math.max(0, ...ends);
+}
 
 export class Stripe {
   readonly #c: StripeConfig;
@@ -145,20 +170,18 @@ export class Stripe {
   }
 
   async subscription(sub: string): Promise<Subscription> {
-    // (with the card that the next month is taken from: the subscription's own, or else the customer's)
-    const s = await this.#get("subscriptions/" + id(sub, SUBSCRIPTION, "the subscription") + "?expand[]=default_payment_method&expand[]=customer.invoice_settings.default_payment_method", "subscription");
+    // (with every way to pay that the next month may be taken from)
+    const s = await this.#get("subscriptions/" + id(sub, SUBSCRIPTION, "the subscription") + "?expand[]=default_payment_method&expand[]=default_source&expand[]=customer.invoice_settings.default_payment_method&expand[]=customer.default_source", "subscription");
     if (id(s.id, SUBSCRIPTION, "the answer") !== sub) throw invalid("another subscription");
     if (!(STATUSES as readonly unknown[]).includes(s.status)) throw invalid("a status we don't know");
     const periodEnd = whole(s.current_period_end, "the period's end"), stops = yesNo(s.cancel_at_period_end, "cancel_at_period_end");
-    const of = obj(s.customer, "its customer"), pays = s.default_payment_method ?? (of.deleted === true ? null : obj(of.invoice_settings, "the customer's settings").default_payment_method);
-    if (s.default_payment_method === undefined || pays === undefined) throw invalid("no word on the card");
-    const card = pays === null ? null : obj(pays, "the card").card;
+    const of = obj(s.customer, "its customer");
     return {
       id: sub, customer: id(of, CUSTOMER, "its customer"), status: s.status as Subscription["status"],
       trialEnd: s.trial_end === null ? null : whole(s.trial_end, "the trial's end"),
       periodStart: whole(s.current_period_start, "the period's start"), periodEnd,
       endsAt: s.cancel_at !== null ? whole(s.cancel_at, "its end") : stops ? periodEnd : null,
-      country: card ? country(obj(card, "the card").country) : null,
+      country: nextCard(s, of),
     };
   }
 
@@ -172,15 +195,18 @@ export class Stripe {
       if (i.charge === null) return [];
       const c = this.#mode(obj(i.charge, "an invoice's charge"));
       if (!["succeeded", "pending", "failed"].includes(c.status as string)) throw invalid("a charge's status we don't know");
-      return yesNo(c.captured, "captured") && c.status === "succeeded" ? [c] : [];
-    }).map((c) => {
+      return yesNo(c.captured, "captured") && c.status === "succeeded" ? [{ c, to: paidTo(i) }] : [];
+    }).map(({ c, to }) => {
       if (id(c.customer, CUSTOMER, "a charge's customer") !== customer) throw invalid("another customer's charge");
       if (c.currency !== "usd") throw invalid("a charge that isn't in US dollars");
-      const by = c.payment_method_details === null ? {} : obj(c.payment_method_details, "how it was paid"), card = by.card ? obj(by.card, "its card") : null;
+      // (paid by card, and no word on the card: no answer, never "no card")
+      const by = obj(c.payment_method_details, "how it was paid");
+      if (typeof by.type !== "string") throw invalid("no word on how it was paid");
+      const card = by.type === "card" ? obj(by.card, "its card") : null;
       if (card && card.fingerprint !== null && !(typeof card.fingerprint === "string" && /^[A-Za-z0-9]{1,100}$/.test(card.fingerprint))) throw invalid("no fingerprint");
       return {
         id: id(c.id, CHARGE, "a charge"), at: whole(c.created, "a charge's time"), captured: whole(c.amount_captured, "a charge's amount"), refunded: whole(c.amount_refunded, "a refund's amount"),
-        disputed: yesNo(c.disputed, "disputed"),
+        disputed: yesNo(c.disputed, "disputed"), paidTo: to,
         card: card && { fingerprint: card.fingerprint as string | null, country: country(card.country) },
       };
     }).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));

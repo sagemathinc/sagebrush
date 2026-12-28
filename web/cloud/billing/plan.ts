@@ -4,9 +4,10 @@
 // page, or the daily look.  Calling it again, or twice at once, changes nothing more.
 import type { D1 } from "../share/server.ts";
 import { newGrantId } from "../share/grants.ts";
+import { NOW_WINS } from "./block.ts";
 import type { Charge, Stripe, Subscription } from "./stripe.ts";
 
-const GB = 1e9, HOUR = 3600, DAY = 24 * HOUR;
+const GB = 1e9, DAY = 86400;
 /** The first payment (cents), all of it credited to the first month. */
 export const FIRST_CENTS = 500;
 export const TRIAL_BYTES = 20 * GB;
@@ -52,11 +53,11 @@ export function decide(f: Facts, now: number): Decision {
   if (first.refunded > 0) return none("refunded");
   if (inEU(first.card?.country)) return none("country");
   // (a card from the EU later on, one that has paid or the one that would pay next: what is paid is kept to its end, and
-  // nothing more is taken.  Where this month isn't paid yet, its end has come)
+  // nothing more is taken.  Where this month isn't paid yet, its end has come.  What a charge paid for is its invoice's
+  // period, not the day it succeeded: an older month may be paid late)
   const stop = sawEU(f);
-  // (an hour: a first payment may be made a moment before its month is said to begin)
-  const month = sub.status === "active" || sub.status === "past_due";
-  if (stop && month && !charges.some((c) => c.at >= sub.periodStart - HOUR)) return none("country");
+  const month = ["active", "past_due", "unpaid", "paused"].includes(sub.status);
+  if (stop && month && !charges.some((c) => c.paidTo > sub.periodStart)) return none("country");
   // (one that has its end set ends then; one that goes on has the slack)
   const end = Math.min(sub.endsAt ?? Infinity, stop ? sub.periodEnd : Infinity);
   const give = (state: State, to: number, bytes: number): Decision => {
@@ -67,7 +68,7 @@ export function decide(f: Facts, now: number): Decision {
   if (sub.status === "active") return give("plan", sub.periodEnd + SLACK_S, PLAN_BYTES);
   if (sub.status === "past_due") {
     // (the room of what was paid for: after a trial that no month followed, the trial's)
-    const paid = sub.trialEnd === null || charges.some((c) => c.at >= sub.trialEnd!);
+    const paid = sub.trialEnd === null || charges.some((c) => c.paidTo > sub.trialEnd!);
     return give("late", sub.periodStart + FAILED_CARD_S, paid ? PLAN_BYTES : TRIAL_BYTES);
   }
   return none("ended");
@@ -86,6 +87,8 @@ export async function facts(stripe: Stripe, customer: string, subscription: stri
 }
 
 type Row = { customer_id: string; subscription_id: string | null; state: State; over_id: string | null; fence: string; blocked: number };
+/** A trial that this card (?a) or this account (?b) had with another subscription (?c). */
+const taken = (a: string, b: string, c: string) => `EXISTS (SELECT 1 FROM billing_trial_cards WHERE (fingerprint = ${a} OR account_id = ${b}) AND NOT (fingerprint = ${a} AND account_id = ${b} AND subscription_id IS ${c}))`;
 const BLOCKED = "EXISTS (SELECT 1 FROM accounts a WHERE a.account_id = ?1 AND a.disabled IS NOT NULL)";
 /**
  * Reads what `account` has at Stripe and makes its grant say so.  null: it has no subscription.  Throws when Stripe or the
@@ -104,9 +107,9 @@ export async function look(db: D1, stripe: Stripe, account: string, nowS: () => 
     if (row.blocked === 1) d = { state: "blocked", until: null };
     // (one trial a card and one an account, each with one subscription; a way to pay without a fingerprint gets none)
     const card = f.charges[0]?.card?.fingerprint ?? null;
-    if (d.state === "trial" && (card === null || (await db.prepare("SELECT 1 AS x FROM billing_trial_cards WHERE (fingerprint = ?2 OR account_id = ?1) AND NOT (fingerprint = ?2 AND account_id = ?1 AND subscription_id IS ?3)").bind(account, card, row.subscription_id).first()))) d = { state: "card", until: null };
-    // (false too when, since the row and the card were read, an admin shut the account out or let it in, or another
-    // account took the card's trial)
+    if (d.state === "trial" && (card === null || (await db.prepare(`SELECT ${taken("?2", "?1", "?3")} AS x`).bind(account, card, row.subscription_id).first<{ x: number }>())?.x === 1)) d = { state: "card", until: null };
+    // (false too when, since the row and the card were read, an admin shut the account out or let it in, or
+    // the card's trial was taken or forgotten)
     if (await write(db, account, row, f, d, card, now)) return d.state;
   }
   throw new Error("others kept writing");
@@ -161,11 +164,13 @@ async function write(db: D1, account: string, row: Row, f: Facts, d: Decision, c
       .bind(account, row.fence, row.subscription_id, row.blocked, card, now)] : []),
     db.prepare(`UPDATE billing_accounts SET fence = ?5, state = ?6, checked_at = ?7, over_id = CASE WHEN ?8 = 1 THEN subscription_id ELSE over_id END,
       eu_at = CASE WHEN ?9 = 1 THEN COALESCE(eu_at, ?7) ELSE eu_at END, trial_at = CASE WHEN ?10 = 1 THEN COALESCE(trial_at, ?7) ELSE trial_at END
-      WHERE ${SAME} AND (?10 = 0 OR EXISTS (SELECT 1 FROM billing_trial_cards c WHERE c.fingerprint = ?11 AND c.account_id = ?1 AND c.subscription_id = ?3))`)
-      .bind(account, row.fence, row.subscription_id, row.blocked, fence, d.state, now, refused ? 1 : 0, eu, trial, card),
-    // (one that was only to stop with its period may have to end now; never the reverse)
-    ...(how ? [db.prepare(`INSERT INTO billing_ends (id, how, created_at) SELECT ?3, ?4, ?5 WHERE ${OURS} ON CONFLICT (id) DO UPDATE SET how = 'now', created_at = excluded.created_at, tried_at = NULL WHERE how = 'end' AND excluded.how = 'now'`)
+      WHERE ${SAME} AND (?10 = 0 OR EXISTS (SELECT 1 FROM billing_trial_cards c WHERE c.fingerprint = ?11 AND c.account_id = ?1 AND c.subscription_id = ?3))
+      AND (?12 = 0 OR ${taken("?11", "?1", "?3")})`)
+      .bind(account, row.fence, row.subscription_id, row.blocked, fence, d.state, now, refused ? 1 : 0, eu, trial, card, d.state === "card" && card !== null ? 1 : 0),
+    ...(how ? [db.prepare(`INSERT INTO billing_ends (id, how, created_at) SELECT ?3, ?4, ?5 WHERE ${OURS} ${NOW_WINS}`)
       .bind(account, fence, row.subscription_id, how, now)] : []),
+    // (it was to stop for its next card, and that card was replaced before Stripe was told: it goes on)
+    ...(eu ? [] : [db.prepare(`DELETE FROM billing_ends WHERE id = ?3 AND how = 'end' AND ${OURS}`).bind(account, fence, row.subscription_id)]),
     db.prepare(`INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT id, ?5, 'stripe', 'revoke', ?6 FROM grants WHERE ${WRONG} AND ${OURS}`).bind(account, fence, until, bytes, now, d.state),
     db.prepare(`UPDATE grants SET revoked_at = ?5, revoked_by = 'stripe', revoke_reason = ?6 WHERE ${WRONG} AND ${OURS}`).bind(account, fence, until, bytes, now, d.state),
     ...(d.until === null ? [] : [

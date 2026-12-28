@@ -19,7 +19,7 @@ const ok = (c, what, detail) => { count++; if (!c) { failures++; console.log("FA
 
 const tmp = mkdtempSync(join(tmpdir(), "billing-"));
 const load = async (path) => { const f = join(tmp, path.replace(/\W/g, "_") + ".mjs"); writeFileSync(f, execFileSync("bun", ["build", join(here, path), "--format", "esm", "--target", "node"], { encoding: "utf8" })); return import(pathToFileURL(f).href); };
-const [E, S, P, G] = await Promise.all(["events.ts", "stripe.ts", "plan.ts", "../share/grants.ts"].map(load));
+const [E, S, P, G, K] = await Promise.all(["events.ts", "stripe.ts", "plan.ts", "../share/grants.ts", "block.ts"].map(load));
 rmSync(tmp, { recursive: true, force: true });
 
 const T = 1_800_000_000, DAY = 86400;
@@ -48,17 +48,21 @@ const throws = async (f, kind) => { try { await f(); return false; } catch (e) {
 }
 
 // ---- a stand-in for Stripe: what each customer has, answered in its API's shapes
-// (`card`: the customer's card for the next month, `own`: the subscription's own; both come expanded, as they are asked for)
-const pm = (country) => (country === undefined ? null : { object: "payment_method", id: "pm_1", card: { country, fingerprint: "cardN" } });
-const expanded = ({ card, own, ...s }) => ({ ...s, default_payment_method: pm(own), customer: typeof s.customer === "string" ? { object: "customer", id: s.customer, invoice_settings: { default_payment_method: pm(card) } } : s.customer });
+// (`card`: the customer's card for the next month, `own`: the subscription's own; `cardSrc` and `ownSrc`: the same as sources,
+// the older kind; all come expanded, as they are asked for)
+const pm = (country) => (country === undefined ? null : { object: "payment_method", id: "pm_1", type: "card", card: { country, fingerprint: "cardN" } });
+const src = (x) => (x === undefined ? null : typeof x === "string" ? { object: "card", id: "card_1", country: x } : x);
+const expanded = ({ card, own, cardSrc, ownSrc, ...s }) => ({ ...s, default_payment_method: pm(own), default_source: src(ownSrc), customer: typeof s.customer === "string" ? { object: "customer", id: s.customer, invoice_settings: { default_payment_method: pm(card) }, default_source: src(cardSrc) } : s.customer });
 const sub = (o = {}) => ({ object: "subscription", id: "sub_A", livemode: false, customer: "cus_A", status: "trialing", trial_end: T + 14 * DAY, current_period_start: T, current_period_end: T + 14 * DAY, cancel_at_period_end: false, cancel_at: null, ...o });
-const charge = (o = {}) => ({ object: "charge", id: "ch_1", livemode: false, customer: "cus_A", status: "succeeded", captured: true, currency: "usd", created: T, amount_captured: 500, amount_refunded: 0, disputed: false, payment_method_details: { card: { fingerprint: "cardA", country: "US" } }, ...o });
+const charge = (o = {}) => ({ object: "charge", id: "ch_1", livemode: false, customer: "cus_A", status: "succeeded", captured: true, currency: "usd", created: T, amount_captured: 500, amount_refunded: 0, disputed: false, payment_method_details: { type: "card", card: { fingerprint: "cardA", country: "US" } }, ...o });
 const list = (data, more = false) => ({ object: "list", data, has_more: more });
 // (a subscription's paid invoices, the newest first: the trial's first day may have one of nothing; a charge belongs to
-// the subscription that is asked about, unless it says another in `of`)
+// the subscription that is asked about, unless it says another in `of`; what it paid for is the trial or the period of its
+// day, unless `to` says another end)
+const lines = (to) => ({ object: "list", has_more: false, data: [{ object: "line_item", type: "invoiceitem", period: { start: T, end: T + 999 * DAY } }, { object: "line_item", type: "subscription", period: { start: T, end: to } }] });
 const invoices = (w, q) => {
   if (q.get("status") !== "paid" || q.get("expand[]") !== "data.charge") return [];
-  const one = (c, i) => ({ object: "invoice", id: "in_" + i, livemode: false, status: "paid", subscription: q.get("subscription"), charge: c });
+  const one = (c, i) => ({ object: "invoice", id: "in_" + i, livemode: false, status: "paid", subscription: q.get("subscription"), charge: c, lines: lines(c?.to ?? (w.sub && c && !(w.sub.trial_end !== null && c.created < w.sub.trial_end) ? w.sub.current_period_end : w.sub?.trial_end ?? T)) });
   return [...(w.charges ?? []).filter((c) => (c.of ?? w.sub?.id ?? "sub_A") === q.get("subscription")), null].map(one).reverse();
 };
 const fake = (w) => { const f = async (url, init) => {
@@ -82,18 +86,18 @@ const stripe = (w, f = fake(w)) => Object.assign(new S.Stripe({ key: KEY, live: 
   for (const [key, live] of [["sk_test_" + "k".repeat(20), false], ["rk_live_" + "k".repeat(20), false], [KEY, true], ["", false], [undefined, false]]) ok(await throws(() => new S.Stripe({ key, live })), "2c a key that is secret, of the other mode, or none: no start", key?.slice(0, 8));
   for (const [what, x] of Object.entries({ "live": { livemode: true }, "another object": { object: "invoice" }, "another subscription": { id: "sub_B" }, "a new status": { status: "wild" }, "no customer": { customer: null }, "a fraction": { current_period_end: 1.5 }, "text for a number": { trial_end: "1" }, "no word on its end": { cancel_at_period_end: undefined }, "nor on this one": { cancel_at: undefined }, "a card of no country we know": { card: "Germany" } }))
     ok(await throws(() => stripe({ sub: sub(x) }).subscription("sub_A"), "invalid"), `2d a subscription with ${what}: refused`);
-  for (const [what, x] of Object.entries({ "another customer's": { customer: "cus_B" }, "in euros": { currency: "eur" }, "with a fraction": { amount_captured: 500.5 }, "less than nothing": { amount_captured: -1 }, "live": { livemode: true }, "with no word on a dispute": { disputed: null }, "with no status": { status: undefined }, "of a status we don't know": { status: "wild" }, "with no word on how it was paid": { payment_method_details: undefined }, "with no word on its card's number": { payment_method_details: { card: { country: "US" } } }, "nor on its country": { payment_method_details: { card: { fingerprint: "cardA" } } } }))
+  for (const [what, x] of Object.entries({ "another customer's": { customer: "cus_B" }, "in euros": { currency: "eur" }, "with a fraction": { amount_captured: 500.5 }, "less than nothing": { amount_captured: -1 }, "live": { livemode: true }, "with no word on a dispute": { disputed: null }, "with no status": { status: undefined }, "of a status we don't know": { status: "wild" }, "with no word on how it was paid": { payment_method_details: undefined }, "with nothing on how it was paid": { payment_method_details: null }, "by a card it says nothing of": { payment_method_details: { type: "card" } }, "...or says none of": { payment_method_details: { type: "card", card: null } }, "in a way without a name": { payment_method_details: { card: { fingerprint: "cardA", country: "US" } } }, "with no word on its card's number": { payment_method_details: { type: "card", card: { country: "US" } } }, "nor on its country": { payment_method_details: { type: "card", card: { fingerprint: "cardA" } } } }))
     ok(await throws(() => stripe({ charges: [charge(x)] }).charges("sub_A", "cus_A"), "invalid"), `2e a charge ${what}: refused`);
   ok((await stripe({ charges: [charge({ status: "failed" }), charge({ status: "pending" }), charge({ captured: false })] }).charges("sub_A", "cus_A")).length === 0, "2f failed, pending or only held: nothing was taken");
   {
     // 250 invoices, ten a page, the newest first
-    const all = Array.from({ length: 250 }, (_, i) => ({ object: "invoice", id: "in_" + i, livemode: false, status: "paid", subscription: "sub_A", charge: charge({ id: "ch_" + i, created: T + 250 - i }) }));
+    const all = Array.from({ length: 250 }, (_, i) => ({ object: "invoice", id: "in_" + i, livemode: false, status: "paid", subscription: "sub_A", charge: charge({ id: "ch_" + i, created: T + 250 - i }), lines: lines(T) }));
     const paged = (more) => (p, q) => { const i = q.get("starting_after") ? all.findIndex((x) => x.id === q.get("starting_after")) + 1 : 0; return list(all.slice(i, i + Number(q.get("limit"))), more ?? i + Number(q.get("limit")) < 250); };
     const s = stripe({ answer: paged() }), c = await s.charges("sub_A", "cus_A");
     ok(c.length === 250 && c[0].id === "ch_249" && s.f.asked.length === 25, "2g a long list is read to its end", [c.length, s.f.asked]);
     ok(await throws(() => stripe({ answer: () => list(all.slice(0, 10), true) }).charges("sub_A", "cus_A"), "invalid"), "2g one that never ends is no answer");
     // a hundred invoices at the size that Stripe's answers have, with our own texts on them: more than one answer may be, and read all the same
-    const big = all.slice(0, 100).map((x) => ({ ...x, lines: { data: ["i".repeat(8000)] }, charge: { ...x.charge, metadata: { a: "c".repeat(6000) } } }));
+    const big = all.slice(0, 100).map((x) => ({ ...x, lines: { ...x.lines, url: "i".repeat(8000) }, charge: { ...x.charge, metadata: { a: "c".repeat(6000) } } }));
     const years = stripe({ answer: (p, q) => { const i = q.get("starting_after") ? big.findIndex((x) => x.id === q.get("starting_after")) + 1 : 0, n = Number(q.get("limit")); return list(big.slice(i, i + n), i + n < 100); } });
     ok(JSON.stringify(big).length > S.ANSWER_MAX_BYTES && (await years.charges("sub_A", "cus_A")).length === 100, "2g a hundred invoices of real size: all are read", JSON.stringify(big).length);
     ok(await throws(() => stripe({ answer: () => list([{ ...all[0], status: "open" }]) }).charges("sub_A", "cus_A"), "invalid") && await throws(() => stripe({ answer: () => list([{ ...all[0], charge: undefined }]) }).charges("sub_A", "cus_A"), "invalid"), "2g nor an invoice that isn't paid, or that says nothing of its charge");
@@ -101,6 +105,18 @@ const stripe = (w, f = fake(w)) => Object.assign(new S.Stripe({ key: KEY, live: 
     ok((await warns("ch_1")) === true && (await throws(() => warns("ch_2"), "invalid")) && (await throws(() => warns(undefined), "invalid")), "2g a warning about another charge is no answer");
     const paysNext = async (o) => (await stripe({ sub: sub(o) }).subscription("sub_A")).country;
     ok((await paysNext({ card: "DE" })) === "DE" && (await paysNext({ own: "US", card: "DE" })) === "US" && (await paysNext({ own: null })) === null, "2g the card of the next month: the subscription's own, or else the customer's");
+    // Stripe's order: the subscription's method, its source, the customer's method, the customer's source
+    const four = [["own", "FR"], ["ownSrc", "US"], ["card", "DE"], ["cardSrc", "GB"]];
+    for (let i = 0; i < 4; i++) ok((await paysNext(Object.fromEntries(four.slice(i)))) === four[i][1], `2l ${four[i][0]} comes before ${four.slice(i + 1).map((x) => x[0]).join(", ") || "none"}`);
+    ok((await paysNext({ ownSrc: { object: "source", id: "src_1", type: "card", card: { country: "FR" } } })) === "FR" && (await paysNext({ ownSrc: { object: "bank_account", id: "ba_1", country: "US" }, card: "FR" })) === null, "2l a source that holds a card; a bank account is none, and nothing after it counts");
+    for (const [what, cut] of Object.entries({ "the subscription's source": (x) => delete x.default_source, "the customer's": (x) => delete x.customer.default_source, "the customer's method": (x) => delete x.customer.invoice_settings.default_payment_method, "a card without its data": (x) => { x.default_payment_method = { object: "payment_method", type: "card" }; } })) {
+      const x = expanded(sub()); cut(x);
+      ok(await throws(() => stripe({ answer: () => x }).subscription("sub_A"), "invalid"), `2l no word on ${what}: no answer`);
+    }
+    // what an invoice paid for: its line of the subscription, whenever it was paid
+    const to = async (l) => (await stripe({ answer: () => list([{ ...all[0], lines: l }]) }).charges("sub_A", "cus_A"))[0].paidTo;
+    ok((await to(lines(T + 5 * DAY))) === T + 5 * DAY && (await to({ ...lines(T), data: lines(T).data.slice(0, 1) })) === 0 && (await to({ ...lines(T + DAY), has_more: true })) === T + DAY, "2m the period an invoice paid for; what was added to it pays for none");
+    for (const l of [undefined, {}, { data: [], has_more: true }, { data: [], has_more: undefined }, { data: [null], has_more: false }, { data: [{ type: "subscription" }], has_more: false }, { data: [{ type: "subscription", period: { end: 1.5 } }], has_more: false }]) ok(await throws(() => to(l), "invalid"), "2m lines that don't say: no answer", l);
     ok(await throws(() => stripe({ answer: () => list([], true) }).charges("sub_A", "cus_A"), "invalid"), "2g nor one that says there's more and gives nothing");
     ok(await throws(() => stripe({ answer: () => list([{ ...all[0], subscription: "sub_B" }]) }).charges("sub_A", "cus_A"), "invalid"), "2g nor another subscription's invoice");
   }
@@ -115,7 +131,12 @@ const stripe = (w, f = fake(w)) => Object.assign(new S.Stripe({ key: KEY, live: 
 
 // ---- 3: the rule
 {
-  const facts = (s = {}, c = [{}], warned = false) => ({ sub: { id: "sub_A", customer: "cus_A", status: "trialing", trialEnd: T + 14 * DAY, periodStart: T, periodEnd: T + 14 * DAY, endsAt: null, country: null, ...s }, charges: c.map((x, i) => ({ id: "ch_" + i, at: T + i, captured: 500, refunded: 0, disputed: false, card: { fingerprint: "cardA", country: "US" }, ...x })), warned });
+  // (what a charge paid for, unless `paidTo` says it: the trial, or else the period that runs)
+  const facts = (s = {}, c = [{}], warned = false) => {
+    const sub = { id: "sub_A", customer: "cus_A", status: "trialing", trialEnd: T + 14 * DAY, periodStart: T, periodEnd: T + 14 * DAY, endsAt: null, country: null, ...s };
+    const charges = c.map((x, i) => ({ id: "ch_" + i, at: T + i, captured: 500, refunded: 0, disputed: false, card: { fingerprint: "cardA", country: "US" }, ...x }));
+    return { sub, charges: charges.map((x) => ({ paidTo: sub.trialEnd !== null && x.at < sub.trialEnd ? sub.trialEnd : sub.periodEnd, ...x })), warned };
+  };
   const d = (f, now = T) => { const r = P.decide(f, now); return r.until === null ? r.state : [r.state, (r.until - T) / DAY, r.bytes / 1e9].join(); };
   const month = { status: "active", trialEnd: T, periodStart: T, periodEnd: T + 31 * DAY };
   const rows = {
@@ -136,10 +157,19 @@ const stripe = (w, f = fake(w)) => Object.assign(new S.Stripe({ key: KEY, live: 
     "a later month paid from the EU: to its end, no further": [facts(month, [{ at: T - 14 * DAY }, { card: { fingerprint: "x", country: "FR" } }]), "plan,31,100"],
     "a card from the EU for the next month": [facts({ ...month, country: "FR" }, [{ at: T - 14 * DAY }, {}]), "plan,31,100"], "...in the trial": [facts({ country: "FR" }), "trial,14,20"],
     "...when the month isn't paid yet": [facts({ ...month, country: "FR" }, [{ at: T - 14 * DAY }]), "country"], "...or its charge failed": [facts({ ...month, status: "past_due", country: "FR" }, [{ at: T - 14 * DAY }]), "country"],
+    "...or an older month was paid late, in this one": [facts({ ...month, status: "past_due", country: "FR" }, [{ at: T - 40 * DAY }, { at: T + 2 * DAY, paidTo: T }]), "country"], "...the same with a card that isn't from there": [facts({ ...month, status: "past_due", trialEnd: T - 31 * DAY }, [{ at: T - 40 * DAY }, { at: T + 2 * DAY, paidTo: T }]), "late,7,100"],
+    "this month paid ahead of its first day": [facts({ ...month, country: "FR" }, [{ at: T - 40 * DAY }, { at: T - 2 * DAY, paidTo: T + 31 * DAY }]), "plan,31,100"],
+    "a trial's payment that came late pays for no month": [facts({ ...month, status: "past_due" }, [{ at: T + DAY, paidTo: T }]), "late,7,20"],
+    "Stripe has given up on the month, and the next card is from the EU": [facts({ ...month, status: "unpaid", country: "FR" }, [{ at: T - 14 * DAY }]), "country"], "...or it waits": [facts({ ...month, status: "paused", country: "FR" }, [{ at: T - 14 * DAY }]), "country"], "...or it is over already": [facts({ ...month, status: "canceled", country: "FR" }, [{ at: T - 14 * DAY }]), "ended"],
     "disputed": [facts({}, [{ disputed: true }]), "disputed"], "a later one disputed": [facts(month, [{}, { disputed: true }]), "disputed"], "a warning of fraud": [facts(month, [{}], true), "fraud"],
     "a card from the EU": [facts({}, [{ card: { fingerprint: "x", country: "DE" } }]), "country"], "...whose number Stripe doesn't say": [facts(month, [{ card: { fingerprint: null, country: "DE" } }]), "country"], "from Britain": [facts({}, [{ card: { fingerprint: "x", country: "GB" } }]), "trial,16,20"],
   };
   for (const [what, [f, want]] of Object.entries(rows)) ok(d(f) === want, "3 " + what, d(f));
+  // each country of the EU, and none of its neighbours: the list is written here a second time, by name
+  const eu = { Austria: "AT", Belgium: "BE", Bulgaria: "BG", Croatia: "HR", Cyprus: "CY", Czechia: "CZ", Denmark: "DK", Estonia: "EE", Finland: "FI", France: "FR", Germany: "DE", Greece: "GR", Hungary: "HU", Ireland: "IE", Italy: "IT", Latvia: "LV", Lithuania: "LT", Luxembourg: "LU", Malta: "MT", Netherlands: "NL", Poland: "PL", Portugal: "PT", Romania: "RO", Slovakia: "SK", Slovenia: "SI", Spain: "ES", Sweden: "SE" };
+  ok(Object.keys(eu).length === 27, "3 the EU has 27 countries");
+  for (const [name, country] of Object.entries(eu)) ok(d(facts({}, [{ card: { fingerprint: "x", country } }])) === "country" && d(facts({ country })) === "trial,14,20", `3 ${name}: not sold to yet`, country);
+  for (const country of ["GB", "CH", "NO", "IS", "LI", "UA", "RS", "TR", "US", "CA", null]) ok(d(facts({ country }, [{ card: { fingerprint: "x", country } }])) === "trial,16,20", "3 outside the EU", country);
   ok(d(facts({ endsAt: T + 14 * DAY }), T + 14 * DAY - 1) === "trial,14,20" && d(facts({ endsAt: T + 14 * DAY }), T + 14 * DAY) === "ended" && d(facts(), T + 16 * DAY) === "ended" && d(facts({ ...month, status: "past_due" }), T + 7 * DAY) === "ended", "3 and over when it is over");
 }
 
@@ -153,7 +183,7 @@ for (const [a, x] of [[A, "A"], [B, "B"], [C, "C"], [D, "D"]]) {
   await db.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, 1, 1)").bind(a).run();
   await db.prepare("INSERT INTO billing_accounts (account_id, customer_id, subscription_id, created_at, fence) VALUES (?1, ?2, ?3, ?4, ?5)").bind(a, "cus_" + x, "sub_" + x, T, F0).run();
 }
-const of = (x, card = "card" + x) => ({ sub: sub({ id: "sub_" + x, customer: "cus_" + x }), charges: [charge({ id: "ch_" + x, customer: "cus_" + x, payment_method_details: { card: { fingerprint: card, country: "US" } } })] });
+const of = (x, card = "card" + x) => ({ sub: sub({ id: "sub_" + x, customer: "cus_" + x }), charges: [charge({ id: "ch_" + x, customer: "cus_" + x, payment_method_details: { type: "card", card: { fingerprint: card, country: "US" } } })] });
 const grants = async (a) => (await db.prepare("SELECT storage_bytes, valid_until, revoked_at, revoke_reason, source_ref FROM grants WHERE account_id = ?1 AND source = 'stripe' ORDER BY rowid").bind(a).all()).results;
 const row = (a) => db.prepare("SELECT * FROM billing_accounts WHERE account_id = ?1").bind(a).first();
 const audit = async (a) => (await db.prepare("SELECT x.action, x.detail FROM grant_audit x JOIN grants g ON g.id = x.grant_id WHERE g.account_id = ?1 ORDER BY x.id").bind(a).all()).results.map((r) => r.action + ":" + r.detail).join();
@@ -212,11 +242,11 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   // one trial a card
   const w = of("C", "cardA");
   ok((await look(w, C)) === "card" && !(await G.hasPlan(db, C, T)) && (await row(C)).trial_at === null, "7a a card that had its trial with another account: none");
-  w.charges[0].payment_method_details = { us_bank_account: {} };
+  w.charges[0].payment_method_details = { type: "us_bank_account", us_bank_account: {} };
   const anew = () => db.prepare("UPDATE billing_accounts SET over_id = NULL WHERE account_id = ?1").bind(C).run();
   await anew();
   ok((await look(w, C)) === "card", "7b a way to pay that has no fingerprint: none");
-  w.charges[0].payment_method_details = { card: { fingerprint: "cardA", country: "US" } };
+  w.charges[0].payment_method_details = { type: "card", card: { fingerprint: "cardA", country: "US" } };
   w.sub = { ...w.sub, status: "active", current_period_end: T + 31 * DAY };
   ok((await look(w, C)) === "card", "7c a subscription refused for its card stays so");
   await anew();
@@ -259,7 +289,7 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   const one = (o) => { const w = of("B"); w.charges[0] = { ...w.charges[0], ...o }; return w; };
   const cases = {
     short: one({ amount_captured: 499 }), refunded: one({ amount_refunded: 500 }), disputed: one({ disputed: true }), fraud: { ...of("B"), warned: ["ch_B"] },
-    country: one({ payment_method_details: { card: { fingerprint: "cardB", country: "FR" } } }), card: one({ payment_method_details: {} }), blocked: of("B"),
+    country: one({ payment_method_details: { type: "card", card: { fingerprint: "cardB", country: "FR" } } }), card: one({ payment_method_details: { type: "link", link: {} } }), blocked: of("B"),
   };
   for (const [state, w] of Object.entries(cases)) {
     await fresh("B", B);
@@ -328,7 +358,7 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
     await fresh("B", B);
     const w = of("B"); await look(w, B);
     w.sub = { ...w.sub, status: "active", trial_end: at, current_period_start: at, current_period_end: end, ...(seen === "before its charge" ? { card: "FR" } : {}) };
-    w.charges.push(charge({ id: "ch_B2", customer: "cus_B", created: at + 3600, payment_method_details: { card: { fingerprint: "cardF", country: seen === "before its charge" ? "US" : "FR" } } }));
+    w.charges.push(charge({ id: "ch_B2", customer: "cus_B", created: at + 3600, payment_method_details: { type: "card", card: { fingerprint: "cardF", country: seen === "before its charge" ? "US" : "FR" } } }));
     const s = live(w), all = async (now) => [await P.look(db, s, B, () => now), await P.endAtStripe(db, s, now)];
     const one = await P.look(db, s, B, () => at + DAY), kind = await how(), left = await P.endAtStripe(db, s, at + DAY), two = await all(at + 2 * DAY);
     const g = (await grants(B)).filter((x) => x.revoked_at === null);
@@ -340,6 +370,50 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   const eu = { ...of("B"), sub: { ...of("B").sub, card: "FR" } };
   await look(eu, B); const was = await how(); await look({ ...eu, warned: ["ch_B"] }, B);
   ok(was === "end" && (await how()) === "now", "10k to stop, then fraud: to end now", [was, await how()]);
+  // a next card from the EU, replaced by another before Stripe was told to stop: it goes on, to its end and two days
+  for (const next of ["US", "FR"]) {
+    await fresh("B", B);
+    const w = of("B"); await look(w, B); w.sub = { ...w.sub, card: "FR" };
+    await look(w, B, T + 60); const first = await how();
+    w.sub = { ...w.sub, card: next };
+    const s = live(w), said = await P.look(db, s, B, () => T + 120), left = await how();
+    await P.endAtStripe(db, s, T + 180);
+    const until = (await grants(B)).find((x) => x.revoked_at === null).valid_until, on = next === "US";
+    ok(first === "end" && said === "trial" && left === (on ? null : "end") && (w.posts ?? []).length === (on ? 0 : 1) && until === T + (on ? 16 : 14) * DAY, `10m a next card from the EU, then one from ${next}: ${on ? "it goes on" : "it stops"}`, { first, said, left, posts: w.posts, until: (until - T) / DAY });
+  }
+  // ...but what must end now is never taken off the list
+  await fresh("B", B);
+  await look(of("B"), B); await db.prepare("INSERT INTO billing_ends (id, how, created_at) VALUES ('sub_B', 'now', ?1)").bind(T).run(); await look(of("B"), B, T + 60);
+  ok((await how()) === "now", "10m one that must end now stays on the list");
+  // a block, and undone a minute later with no look between: over for good, and ended at Stripe
+  for (const [what, was, set] of [["a trial", "trial", {}], ["a paid month", "plan", { status: "active", trial_end: null }]]) {
+    await fresh("B", B); await fresh("C", C);
+    const w = of("B"), c = of("C"); w.sub = { ...w.sub, ...set }; await look(w, B); await look(c, C);
+    const theirs = JSON.stringify([await grants(C), await row(C)]), before = await G.hasPlan(db, B, T), fence = (await row(B)).fence;
+    const block = async (now) => { await db.prepare("UPDATE accounts SET disabled = ?2 WHERE account_id = ?1").bind(B, now).run(); await db.batch(K.shutOut(db, B, now)); };
+    await block(T + 60);
+    const g = await grants(B), log = await audit(B);
+    await db.prepare("UPDATE accounts SET disabled = NULL WHERE account_id = ?1").bind(B).run();
+    const s = live(w), after = await G.hasPlan(db, B, T + 120), again = await P.look(db, s, B, () => T + 120);
+    ok(before && (await row(B)).fence !== fence && g.length === 1 && g[0].revoked_at === T + 60 && log === `create:${was},revoke:blocked` && !after && again === "blocked" && !(await G.hasPlan(db, B, T + 120)) && (await ends()) === "sub_B" && (await how()) === "now", `10n ${what}, blocked and let in again before a look: no plan ever again`, { before, g, log, after, again });
+    ok((await P.endAtStripe(db, s, T + 180)) === 0 && w.deleted === true && JSON.stringify([await grants(C), await row(C)]) === theirs, "10n ...it ends at Stripe, and nobody else's does");
+    await block(T + 240);
+    ok((await ends()) === "" && (await row(B)).state === "blocked", "10n ...a second block has nothing more to end");
+  }
+  // ...in the middle of a look: what it read first isn't written
+  await fresh("B", B);
+  { let once = false; const w = of("B"); w.before = async () => { if (!once) { once = true; await db.batch(K.shutOut(db, B, T + 1)); } };
+    ok((await look(w, B, T + 2)) === "blocked" && !(await G.hasPlan(db, B, T + 2)), "10n blocked and let in again during one look: over"); }
+  // ...one that was only to stop with its period ends now; one that has no subscription has nothing to end
+  await fresh("B", B); await look({ ...of("B"), sub: { ...of("B").sub, card: "FR" } }, B); await db.batch(K.shutOut(db, B, T + 60));
+  ok((await how()) === "now", "10n blocked when it was to stop: it ends now");
+  await fresh("B", B); await db.prepare("UPDATE billing_accounts SET subscription_id = NULL WHERE account_id = ?1").bind(B).run(); await db.batch(K.shutOut(db, B, T + 60));
+  ok((await ends()) === "" && (await row(B)).state !== "blocked", "10n no subscription: nothing to end");
+  // the card's earlier trial is forgotten between the look's question and its write: asked again, and a trial
+  await fresh("B", B);
+  await db.prepare("INSERT INTO billing_trial_cards (fingerprint, account_id, at, closed_at) VALUES ('cardB', 'gone', 1, 2)").run();
+  { let once = false; const batch = db.batch.bind(db), forgets = new Proxy(db, { get: (o, k) => (k === "batch" ? async (l) => { if (!once) { once = true; await P.forgetCards(db, T, DAY); } return batch(l); } : typeof o[k] === "function" ? o[k].bind(o) : o[k]) });
+    ok((await P.look(forgets, stripe(of("B")), B, () => T)) === "trial" && (await ends()) === "" && (await row(B)).over_id === null, "10o a card forgotten during the look: its trial is given"); }
   // all together: shut out during the look, let in again, a warning, a second card, and a renewal
   await fresh("B", B);
   const mix = of("B"); await look(mix, B); let hit = false;
