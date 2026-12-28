@@ -49,6 +49,7 @@ const SCRIPTS = {
   VBCLOSED: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("second"), expected_revision: "@REV@" } }],
   VBOPEN: [{ open: { path: "browser:/v.board.json" } }],
   VBSHOWN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("third"), expected_revision: "@REV@" } }],
+  VBAGAIN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("fourth"), expected_revision: "@REV@" } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
@@ -292,7 +293,19 @@ try {
     const at = async (i, shown) => { await ev(`(() => { const s = ${bb("ttslider")}; s.value = "${i}"; s.dispatchEvent(new (${frame}.defaultView.Event)("input")); return true; })()`); await until(`/^Version ${i + 1} of 3/.test(${bb("ttwhen")}.textContent) && new RegExp("${shown}").test(${frame}.body.innerText)`); return ev(`${bb("ttwhen")}.textContent`); };
     const lines = [await at(0, "first"), await at(1, "second"), await at(2, "third")];
     ok("F-boardtt-said", lines.every((l) => /Agent 1B/.test(l)) && /before/.test(lines[0]), "TimeTravel shows each version, and says whose change it was", lines);
-    await ev(`(${bb("ttclose")}.click(), true)`);
+    // ---- the person's own change of it (back to version 2), then the agent's again: each once, each its maker's
+    await ev(`(${bb("ttclose")}.click(), ${bb("edit")}.click(), true)`);
+    await sleep(300);
+    await ev(`(${bb("timetravel")}.click(), true)`);
+    await until(`!${bb("tt")}.hidden && /^Version 3 of 3/.test(${bb("ttwhen")}.textContent)`);
+    await at(1, "second");
+    await ev(`(${bb("ttrevert")}.click(), true)`);
+    for (let i = 0; i < 100 && (await text()) !== "second"; i++) await sleep(50);
+    await say("VBAGAIN", did("VBAGAIN", 2));
+    await until(`/fourth/.test(${frame}.body.innerText)`);
+    await sleep(2500);
+    const all = await kept();
+    ok("F-boardtt-person", (await text()) === "fourth" && all.length === 5 && all[3].step === null && all[3].label === null && all[4].step === "after" && /Agent 1B/.test(all[4].label ?? ""), "the person's own change is a version without an agent, the agent's next one the agent's, nothing twice", { r: results.at(-1), all: all.map((v) => [v.step, v.label]) });
     await ev(`([...document.querySelectorAll('#artifacts [data-close]')].find((b) => /v\\.board\\.json$/.test(b.dataset.close)).click(), true)`);
   }
 

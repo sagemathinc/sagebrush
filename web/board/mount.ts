@@ -126,6 +126,8 @@ export interface BoardTimeTravel {
   docAt(time: string): BoardDoc;
   /** who made the version `i`, in words, if an agent did */
   by?(i: number): string | null;
+  /** whether its newest version is `d` */
+  isAt?(d: BoardDoc): boolean;
   /** settles once it has the latest version stored in this browser */
   caughtUp?(): Promise<void>;
   on(f: () => void): () => void;
@@ -2822,7 +2824,11 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       await h?.caughtUp?.();
       if (settling === wait) settling = null;
       // (another document shown meanwhile: this one's versions went with it)
-      if (h && g === historyGen) for (const d of list) recordOne(h, d);
+      if (!h || g !== historyGen) return h;
+      // (this page's first versions, with no base yet: from the one the history is at already, the agent's result, on;
+      // the board shown before it would be recorded over it, as a change back)
+      if (!recordedFrom && h.isAt) { const i = list.findLastIndex((d) => h.isAt!(d)); if (i >= 0) recordedFrom = list.splice(0, i + 1)[i]; }
+      for (const d of list) recordOne(h, d);
       return h;
     });
   }

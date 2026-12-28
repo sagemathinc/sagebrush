@@ -276,6 +276,8 @@ export class BoardHistory {
     const out = await this.store.appended(env.time);
     if (!out?.kept && !out?.duplicate) throw new Error(`TimeTravel didn't keep it (${String(out?.refused ?? "the version may be too large to keep, or your files are busy").slice(0, 200)})`);
   }
+  /** Whether the newest version is `d`. */
+  isAt(d: BoardDoc): boolean { const head = this.docOfHead(); return !("noVersions" in head) && versionText(head) === versionText(d); }
   /** Settles once this history has the latest version stored in this browser (another page's comes by a message), or
    * after `ms`. */
   async caughtUp(ms = 3000): Promise<void> {
