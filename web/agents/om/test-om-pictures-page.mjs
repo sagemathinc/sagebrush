@@ -165,7 +165,6 @@ try {
   // ---- one that sees
   const s1 = await go(), p1 = await Promise.all(pics(s1[0]).map(look));
   ok("P-sent", p1.length === 2 && p1.every((p) => p.w === 1568 && p.h === 784) && p1[0].at.join() === "0,0,192" && p1[1].at.join() === "192,0,0", "it's sent the picture, made smaller, and the one asked about before", p1);
-  ok("P-cost", /\$0\.01/.test(await log()), "the turn's cost, as OpenRouter gives it for the whole request, is shown", (await log()).slice(-300));
 
   // ---- this browser's Python: a matplotlib plot shown, and one of Sage's
   await typed(`RUN ${JSON.stringify("import matplotlib.pyplot as plt\nplt.plot([1, 4, 9], linewidth=5)\nplt.show()")}`);

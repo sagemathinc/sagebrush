@@ -26,8 +26,6 @@ import { reasoningOf, ROOMS, CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
  *  request's failure in our words (the fetch below says it; Pi's own message would be the SDK's "Connection error."). */
 export type PiSpec = { label: string; model: Model<any>; thinking: ThinkingLevel; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure?: () => string | null;
-  /** what the last request cost, $, as its provider said in its answer (pi-ai doesn't read it); null: it didn't */
-  cost?: () => number | null;
   /** (OpenRouter with web search on) each model request's searches, as they come: set by the run that shows them */
   onWeb?: (w: WebUse) => void;
   /** a new turn: its searches counted afresh (WEB_TURN_MAX a turn) */
@@ -174,19 +172,16 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
   } as Model<"openai-completions">;
   const api = openAICompletionsApi();
   const reasoning = reasoningOf(o.caps, o.think ?? null);
-  let last: string | null = null, paid: number | null = null;
+  let last: string | null = null;
   // (web search: OpenRouter only; at most WEB_TURN_MAX searches a turn, then the tool isn't offered again in it)
   let turnSearches = 0;
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
   const f = ourFetch((o.label ?? o.name ?? o.model).split(" · ")[0], isOR, o.privacy, (m) => (last = m),
-    (body) => {
-      const web = body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null;
-      return (ev) => { const c = ev?.usage?.cost; if (typeof c === "number" && Number.isFinite(c) && c >= 0) paid = c; web?.(ev); };
-    }, () => !o.key());
+    (body) => (body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null), () => !o.key());
   const spec: PiSpec = {
     label: `${o.label ?? `${isOR ? "OpenRouter" : base} ${o.model}`}`, model, thinking: "off",
-    failure: () => last, cost: () => paid,
-    stream: ({ maxTokens, temperature }) => (m, ctx, opts) => { last = null; paid = null; return api.streamSimple(m, ctx, {
+    failure: () => last,
+    stream: ({ maxTokens, temperature }) => (m, ctx, opts) => { last = null; return api.streamSimple(m, ctx, {
       ...opts, apiKey: o.key() || "none", temperature, maxTokens, maxRetries: 0, fetch: f, identity: null as any,
       // (the request as our backend sends it: how much it thinks, OpenRouter's usage with its cost and
       //  its provider routing by the chat's data policy)
@@ -349,12 +344,11 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       const u = m.usage;
       // (pi-ai's input excludes the cached part: the prompt's tokens are both, as our backends count them)
       const pin = (u?.input ?? 0) + (u?.cacheRead ?? 0) + (u?.cacheWrite ?? 0);
-      const paid = spec.cost?.() ?? (u?.cost?.totalFromProvider ? u.cost.total : null);
-      tokensIn += pin; tokensOut += u?.output ?? 0; cost += paid ?? u?.cost?.total ?? 0;
+      tokensIn += pin; tokensOut += u?.output ?? 0; cost += u?.cost?.total ?? 0;
       // (pi-ai writes 0 for the thinking and the cache a provider says nothing of: those are left out)
-      if (pin || u?.output) o.onUse?.({ input_tokens: u?.input ?? 0, output_tokens: u?.output ?? 0, ...(u?.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u?.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u?.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(paid !== null ? { cost_usd: paid } : {}) });
+      if (pin || u?.output) o.onUse?.({ input_tokens: u?.input ?? 0, output_tokens: u?.output ?? 0, ...(u?.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u?.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u?.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(u?.cost?.totalFromProvider ? { cost_usd: u.cost.total } : {}) });
       if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }
-      const usage: Usage = { prompt_tokens: pin, completion_tokens: u?.output, cost: paid ?? u?.cost?.total };
+      const usage: Usage = { prompt_tokens: pin, completion_tokens: u?.output, cost: u?.cost?.total };
       const ms = Math.round((m as any).durationMs ?? performance.now() - turnStart);
       const tcs = m.content.filter((c): c is ToolCall => c.type === "toolCall");
       const text = textOf(m);

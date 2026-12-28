@@ -130,7 +130,6 @@ ok(seesOf({ provider: "webllm" }) === false && seesOf({ provider: "endpoint" }) 
   const r = await c.ask(`SAY look ${shot(101)} and\n\nImage: \`${A}/p102.png\``);
   ok(r.sent.length === 1 && picsOf(r.sent[0]).join() === "101,102" && r.turn.outcome === "completed", "a model that sees gets the message's pictures: one in the text, one attached as a line", [r.sent.map(picsOf), r.turn.outcome]);
   ok(/browser:\/Attachments\/c1\/p101\.png/.test(wordsOf(r.sent[0])) && !/can't see/.test(wordsOf(r.sent[0]) + r.said), "…each after its address, nothing said of not seeing", r.said);
-  ok(r.turn.usage?.cost_usd === 0.0123, "…the turn's cost is OpenRouter's own figure for the whole request, pictures too", r.turn.usage);
   ok(nothing(c) && /p101\.png/.test(JSON.stringify(c.t.omSession)), "the chat as kept: which pictures, none of their bytes", JSON.stringify(c.t.omSession).slice(0, 600));
   const r2 = await c.ask("SAY and now?");
   ok(picsOf(r2.sent[0]).join() === "101,102", "the next question: they're still before the model", picsOf(r2.sent[0]));
