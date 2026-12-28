@@ -32,8 +32,8 @@ t("a\n\n|b", B, "a|b"); t("a\n\n|\n\nb", B, "a|\n\nb"); t("a\n\n|", B, "a|"); t(
 t("a **b|** c", B, "a | c"); t("**foo b|**", B, "**foo** |"); t("**foo b|**", (m) => { m.back(); m.insert("c"); }, "**foo c|**");
 t("**foo|**", type(" bar"), "**foo bar|**"); t("**foo|**", type(" "), "**foo** |");
 t("a ‹b **c› d**", B, "a | **d**".replace("| **d**", "|**d**").replace("a |**d**", "a | **d**"));
-// Selecting just the Markdown delimiters selects no styled text.
-for (const from of ["‹**›Check** the roster", "**Check‹**› the roster", "x ‹~~›old~~"]) {
+// A mark must cover all the selected text, including code. Delimiters on their own carry no mark.
+for (const from of ["‹**›Check** the roster", "**Check‹**› the roster", "x ‹~~›old~~", "**‹bold**\n\n    plain›"]) {
   const m = mk(from), checked = ["strong", "em", "u", "del", "code"].filter((tag) => m.has(tag));
   n++;
   if (checked.length) { bad++; console.log(from, "unexpected styles", checked); }

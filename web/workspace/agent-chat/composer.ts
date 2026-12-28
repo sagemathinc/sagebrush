@@ -42,7 +42,7 @@ export interface MessageBox {
   addFiles?(files: File[]): void;
 }
 /** What an editor that takes the box over is given. */
-export type BoxParts = { value: string; /** the caret in it, or what is selected (from a to f), if the person is writing there */ caret: { a: number; f: number } | null; /** an empty paragraph to write in that is no part of the text: where, and whether the caret is there */ room: { at: number; on: boolean } | null; placeholder: string; typed(v: string): void; key(e: KeyboardEvent): boolean };
+export type BoxParts = { value: string; /** the caret in it, or what is selected (from a to f), also while Find has the focus */ caret: { a: number; f: number; away?: boolean } | null; /** an empty paragraph to write in that is no part of the text: where, and whether the caret is there */ room: { at: number; on: boolean } | null; placeholder: string; typed(v: string): void; key(e: KeyboardEvent): boolean };
 
 // (whether the thread shown has a turn running, as last rendered: then the primary action steers it where its agent
 //  takes steers, and queues otherwise; it never interrupts)
@@ -141,9 +141,10 @@ export function mountComposer(h: ComposerHooks): MessageBox & { resume(): void; 
     // (another editor in the box's place, with its text, caret and focus. This one goes only once the other is there)
     swap(make: (p: BoxParts) => MessageBox) {
       const ta = editor.field, was = editor.value, at = as?.trim() === was.trim() ? as.indexOf(was) : -1, value = at < 0 ? was : as!, writing = !!ta && document.activeElement === ta;
-      const [a, f] = writing ? [ta.selectionStart, ta.selectionEnd].map((x) => Math.max(0, at) + editor.fieldOffset + x) : [0, 0];
-      const room = editor.room && { at: editor.room.at + Math.max(0, at), on: writing && editor.room.on };
-      now = make({ value, caret: !writing ? null : ta.selectionDirection === "backward" ? { a: f, f: a } : { a, f }, room, placeholder, typed, key });
+      const offset = Math.max(0, at);
+      const caret = writing ? editor.caretIn(value) : left && { a: left.a + offset, f: left.f + offset, away: true };
+      const room = editor.room && { at: editor.room.at + offset, on: writing && editor.room.on };
+      now = make({ value, caret, room, placeholder, typed, key });
       paste?.dismiss();
       paste = null;
       editor.el.remove();

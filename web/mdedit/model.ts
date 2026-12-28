@@ -699,11 +699,11 @@ export class Model {
   /* ---- styles ---- */
 
   // what is selected in each leaf, spaces at the ends left out
-  spans() {
+  spans(includeCode = false) {
     const o = [];
     for (let i = this.leafAt(this.lo).leaf; i <= this.leafAt(this.hi).leaf; i++) {
       const L = this.leaves[i];
-      if (!texty(L)) continue;
+      if (!texty(L) && !(includeCode && L.type === "code")) continue;
       let s = Math.max(this.lo, this.cs(L)), e = Math.min(this.hi, this.ce(L));
       while (s < e && /\s/.test(this.T[s])) s++;
       while (e > s && /\s/.test(this.T[e - 1])) e--;
@@ -715,11 +715,14 @@ export class Model {
     if (this.a === this.f) { const on = this.marksAt(this.a).some((m) => m.tag === tag), w = this.pend?.at === this.a && (this.pend.wrap?.includes(TAGS[tag]) || this.pend.close?.includes(TAGS[tag])); return on || !!w; }
     // In source view a selection can cover just the delimiters of a mark.
     let seen = false;
-    for (const [L, s, e] of this.spans()) for (const r of this.runs(L)) {
-      if (r.k === "nl" || r.e <= s || r.s >= e) continue;
-      if (r.k === "t" && !this.T.slice(Math.max(s, r.s), Math.min(e, r.e)).trim()) continue;
-      if (!r.marks.some((m) => m.tag === tag)) return false;
-      seen = true;
+    for (const [L, s, e] of this.spans(true)) {
+      if (L.type === "code") return false;
+      for (const r of this.runs(L)) {
+        if (r.k === "nl" || r.e <= s || r.s >= e) continue;
+        if (r.k === "t" && !this.T.slice(Math.max(s, r.s), Math.min(e, r.e)).trim()) continue;
+        if (!r.marks.some((m) => m.tag === tag)) return false;
+        seen = true;
+      }
     }
     return seen;
   }

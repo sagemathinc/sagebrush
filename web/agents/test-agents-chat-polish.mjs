@@ -297,10 +297,22 @@ try {
   {
     const dir = mkdtempSync(join(tmpdir(), "fold-"));
     await Bun.write(join(dir, "e.ts"), `import { hooks } from ${JSON.stringify(join(here, "page/hooks.ts"))}; import { mountFoldCode } from ${JSON.stringify(join(here, "page/fold-code.ts"))};
+      import { cloneDialog } from ${JSON.stringify(join(here, "chat-clone.ts"))}; window.__cloneDialog = cloneDialog;
       mountFoldCode(); window.__fold = (html, e) => { const d = document.createElement("div"); d.innerHTML = html; for (const f of hooks.entryNode) f(d, { id: "t" }, e); return d; };`);
     const b = await Bun.build({ entrypoints: [join(dir, "e.ts")], format: "iife", target: "browser" });
     await ev(`(() => { ${await b.outputs[0].text()} })(), true`);
     rmSync(dir, { recursive: true, force: true });
+    const clone = await ev(`(async () => {
+      const result = __cloneDialog({ title: "Chat", entries: [], artifacts: [] }, {
+        about: { title: "Chat", place: "In this browser" }, hostOf: () => null, agentWords: () => "Agent", settingsWords: () => "", sensorsOf: () => 0
+      });
+      const dialog = document.querySelector(".cl-dlg"), shade = getComputedStyle(dialog, "::backdrop").backgroundColor;
+      // The page closes and removes dialogs before it tells the menus to close.
+      dialog.close(); dialog.remove(); dispatchEvent(new Event("sb-close-menus"));
+      return { shade, answer: await Promise.race([result, new Promise(r => setTimeout(() => r("pending"), 1000))]) };
+    })()`);
+    ok("CL-removed", clone.answer === null, "closing all dialogs cancels Clone", clone);
+    ok("CL-shade", clone.shade === "rgba(0, 0, 0, 0)", "only Clone itself shades the page", clone);
     const r = await ev(`(() => {
       const code = (name, n) => "<pre>" + Array.from({ length: n }, (_, i) => name + " " + i).join("\\n") + "</pre>", said = (html) => '<div class="msg" data-part="0">' + html + "</div>";
       const steer = (html) => '<div class="inline-steer" data-steer="u2"><div class="bubble">' + html + "</div></div>", words = (d) => [...d.querySelectorAll(".code-more")].map((x) => x.textContent).join();

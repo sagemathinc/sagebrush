@@ -199,6 +199,10 @@ if (!part || part === "source") {
     await keys("Control+z"); eq(`source: ${name}: undone at once`, await pg.evaluate(() => __me.editor.ta.value), from.replace(/[¦‹›]/g, ""));
   };
   const S = (k) => () => item(k), K = (k) => () => keys(k), C = (c) => async () => { await item("color"); await pg.click(`.me-colors ${c}`); };
+  for (const prefix of ["- > ", "  "]) {
+    await src("type on the second list line after its prefix", "- one\n¦" + prefix + "two",
+      () => keys("Control+Shift+m", "~X", "Control+Shift+m"), "- one\n" + prefix + "X¦two");
+  }
   for (const marker of ["- ", "1. ", "- [ ] "]) {
     const before = marker + "one\n", next = marker + "two";
     await src("round trip at " + marker, before + "¦" + next, () => keys("Control+Shift+m", "Control+Shift+m"), before + "¦" + next);

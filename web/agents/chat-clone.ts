@@ -43,7 +43,7 @@ function style() {
   document.head.append(el("style", { textContent: `
   .cl-dlg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 2100; display: flex; align-items: center; justify-content: center; font: 14px system-ui, sans-serif; }
   dialog.cl-dlg { margin: 0; padding: 0; border: 0; width: 100%; height: 100%; max-width: none; max-height: none; }
-  dialog.cl-dlg::backdrop { background: transparent; }
+  body dialog.cl-dlg:modal::backdrop { background: transparent; }
   .cl-box { background: var(--card, #fff); color: var(--ink, #111); border-radius: 14px; box-shadow: 0 12px 40px #0004; width: min(520px, calc(100vw - 24px)); padding: 16px 18px 12px; box-sizing: border-box; }
   .cl-box h2 { margin: 0 0 4px; font-size: 18px; }
   .cl-box p { margin: 0 0 10px; color: var(--muted, #666); font-size: 13px; }
@@ -107,7 +107,15 @@ export function cloneDialog(t: Thread, d: CloneDeps): Promise<string | null> {
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Clone this agent");
     const from = document.activeElement as HTMLElement | null;
     const none = () => close(null);
-    const close = (v: string | null) => { if (!dlg.isConnected) return; removeEventListener(CLOSE_MENUS, none); dlg.close(); dlg.remove(); focusBack(() => from, { preventScroll: true }); done(v); };
+    let closed = false;
+    const close = (v: string | null) => {
+      if (closed) return;
+      closed = true;
+      removeEventListener(CLOSE_MENUS, none);
+      // The page may have closed and removed the dialog already.
+      if (dlg.isConnected) { dlg.close(); dlg.remove(); focusBack(() => from, { preventScroll: true }); }
+      done(v);
+    };
     const h = d.hostOf(t), tt = t as Thread & { handle?: string; tags?: string[] };
     const files = openFilesOf(t);
     const title = el("input", { type: "text", value: `${t.title} (clone)`.slice(0, 120), className: "cl-title" });

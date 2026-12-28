@@ -800,7 +800,7 @@ export class Editor {
     const on = (n, f) => c.addEventListener(n, (e) => { if (!own(e)) f(e); });
     this.el.addEventListener("scroll", () => this.preview(), { passive: true });
     c.addEventListener("focus", () => { this.focused = true; this.el.classList.add("me-on"); if (!this.down) { this.opens(); this.select(); } this.o.onFocus?.(this); });
-    c.addEventListener("blur", () => { this.focused = this.leave = false; this.el.classList.remove("me-on"); this.over(); this.menu(null); this.m.pend = this.m.slot = null; if (this.last?.open >= 0 && this.last.el.isConnected) this.leaf(this.last); this.marked(); });
+    c.addEventListener("blur", () => { this.focused = this.leave = false; this.el.classList.remove("me-on"); this.over(); this.menu(null); this.m.pend = null; this.slotLine(); if (this.last?.open >= 0 && this.last.el.isConnected) this.leaf(this.last); this.marked(); });
     const signal = (this.gone = new AbortController()).signal;
     document.addEventListener("selectionchange", () => this.read(), { signal });
     c.addEventListener("mousedown", (e) => { if ((e.target as Element).closest?.(".me-pv")) e.preventDefault(); });
@@ -1248,8 +1248,9 @@ export class Editor {
       // From a bullet, number or checkbox go to the words on that line,
       // even when the end of the preceding item is nearer in the source.
       const item = (p: number) => {
-        const leaf = m.leafAt(m.lineEnd(p)), start = m.cs(leaf);
-        return leaf.parent?.type === "item" && p < start && m.lineStart(start) <= p ? start : p;
+        const end = m.lineEnd(p), leaf = m.leafAt(end);
+        if (m.item(leaf)) for (const [start] of leaf.segs) if (p < start && start <= end) return start;
+        return p;
       };
       const { a, f } = m;
       m.a = item(a); m.f = a === f ? m.a : item(f);

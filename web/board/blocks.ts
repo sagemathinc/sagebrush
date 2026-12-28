@@ -656,7 +656,7 @@ export class BlockEditor {
     if (i < 0) i = this.views.length - 1;
     this.activate(i, at);
   }
-  /** Write in it, the caret at a place of the whole Markdown source; `to`: selected up to there, within its block. */
+  /** Write in it, the caret at a place of the whole Markdown source; `to`: selected up to there (across blocks in the message box). */
   focusAt(k: number, to = k) {
     const n = to - k;
     k = this.placeOf(k);
@@ -665,6 +665,7 @@ export class BlockEditor {
     for (; i < this.blocks.length - 1 && k > from + this.blocks[i].src.length; i++) from += this.blocks[i].src.length + this.blocks[i].sep.length;
     this.activate(i, Math.max(0, k - from));
     const a = this.ta.selectionStart;
+    if (this.o.selectsAll && a + n > this.ta.value.length) return this.arrange(this.blocks, k, to);
     if (to > k) this.ta.setSelectionRange(a, Math.min(this.ta.value.length, a + to - k));
   }
 
