@@ -3572,7 +3572,10 @@ function normAxis(ax: number, nd: number, prefix: string | null = null): number 
 
 // (scalarArr: a 0-d integer array among the indices, so a read gives a copy, never the view, as NumPy's
 // HAS_SCALAR_ARRAY: an element where every axis takes an integer and no ellipsis is given, else a new array)
-type IndexResult = { view: NDArray; scalarArr?: boolean } | { shape: number[]; offsets: number[] };
+type IndexResult = { view: NDArray; scalarArr?: boolean } | { shape: number[]; offsets: number[]; pick?: Picked; strides?: number[]; block?: [number, number] };
+// (the elements an index with arrays reads, in the memory order of its result: for each offset in at, over the axes
+// [length, stride] in left, outermost first)
+type Picked = { at: number[]; left: [number, number][] };
 const hasEllipsis = (key: any): boolean => key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t && key.includes(Obj.Ellipsis));
 function isIntLike(k: any): boolean {
   if (typeof k === "number") return Number.isInteger(k);
@@ -3922,6 +3925,30 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: a
   });
   // (an output with no elements reads no offset: its axes, long ones too, are never walked; the indices were bounded)
   if (prod(shape) === 0) return { shape, offsets: [] };
+  if (!before) {
+    const basics = axes.filter((ax): ax is { kind: "basic"; ent: Ent } => ax.kind === "basic").map((ax) => ax.ent);
+    const at = axes.findIndex((ax) => ax.kind === "block"), block: [number, number] | undefined = at ? [at, bshape.length] : undefined;
+    const order = gatheredOrder(adv.map((e) => e.idx!), bshape, at, basics.map((e) => (e.kind === "new" ? 0 : a.strides[e.axis] * e.step!)), basicN);
+    // (in the order of the result's memory: the index arrays' offsets, then the axes left, those that lie together one)
+    const nf = bshape.length, nd = shape.length, inner = order ?? shape.map((_, i) => nd - 1 - i), left: [number, number][] = [];
+    let start = a.offset;
+    basics.forEach((e) => (start += e.kind === "new" ? 0 : e.start! * a.strides[e.axis]));
+    for (const i of inner.slice(0, nd - nf)) {
+      const e = basics[i < at ? i : i - nf], n = shape[i], st = e.kind === "new" ? 0 : a.strides[e.axis] * e.step!;
+      if (n === 1) continue;
+      if (left.length && st === left[0][0] * left[0][1]) left[0][0] *= n;
+      else left.unshift([n, st]);
+    }
+    const pick = new Array(bsize), sum = (b: number): number => {
+      let o = start;
+      for (const ix of idxs) o += ix[b];
+      return o;
+    };
+    const fancy = inner.slice(nd - nf).map((i) => i - at);
+    if (fancy.every((v, i) => v === nf - 1 - i)) for (let b = 0; b < bsize; b++) pick[b] = sum(b);
+    else loop1(bshape, stridesInOrder(bshape, fancy), 0, (q, b) => (pick[q] = sum(b)));
+    return { shape, offsets: [], pick: { at: pick, left }, strides: order === null ? undefined : stridesInOrder(shape, order), block };
+  }
   const offsets = new Array(prod(shape));
   let k = 0;
   const walk = (i: number, off: number, bpos: number) => {
@@ -3943,6 +3970,59 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: a
   };
   walk(0, a.offset, 0);
   return { shape, offsets };
+}
+// (od, the storage of the result, filled one element after the other with what p picks from ad, w words an element)
+function gather(od: any, ad: any, w: number, p: Picked): void {
+  const { at, left } = p, m = at.length, [n, st] = left.length ? left[left.length - 1] : [1, 0];
+  // (the offsets of the runs of n elements over the outer axes left)
+  let runs = [0];
+  for (const [len, step] of left.slice(0, -1)) {
+    const more = new Array(runs.length * len);
+    for (let i = 0, k = 0; i < runs.length; i++) for (let j = 0; j < len; j++) more[k++] = runs[i] + j * step;
+    runs = more;
+  }
+  const whole = st === 1 && n * w >= 16 && ArrayBuffer.isView(od) && ArrayBuffer.isView(ad);
+  let k = 0, poll = 0;
+  O.pollInterrupt();
+  for (let b = 0; b < m; b++) {
+    const o = at[b];
+    for (let r = 0; r < runs.length; r++) {
+      let q = (o + runs[r]) * w;
+      if (whole) {
+        (od as any).set((ad as any).subarray(q, q + n * w), k);
+        k += n * w;
+      } else if (w === 1) for (let i = 0; i < n; i++, q += st) od[k++] = ad[q];
+      else for (let i = 0; i < n; i++, q += st * w) {
+        od[k++] = ad[q];
+        od[k++] = ad[q + 1];
+      }
+      if ((poll += n) > 65536) {
+        poll = 0;
+        O.pollInterrupt();
+      }
+    }
+  }
+}
+// (what an index with arrays gives, out, as NumPy's: with the index arrays' axes, [where, how many], not the first ones
+// it is a view, its axes in their places, of the array made with them first)
+function blockPlaced<A extends { shape: number[]; strides: number[] }>(out: A, block?: [number, number]): A {
+  if (!block) return out;
+  const [at, nf] = block, first = out.shape.map((_, i) => (i < nf ? i + at : i < nf + at ? i - nf : i));
+  [out.shape, out.strides] = [first.map((i) => out.shape[i]), first.map((i) => out.strides[i])];
+  return tr(out as any, first.map((_, i) => first.indexOf(i))) as any;
+}
+// (the axes, innermost first, in which NumPy lays out in memory what an index with arrays gives, or null for C order
+// (PyArray_MapIterNew, numpy/_core/src/multiarray/mapping.c): the axes left by the slices innermost, in the order of
+// the operand's strides; those of the index arrays, which stand at position at of the result, outermost, in C order or,
+// where the slices leave one element, in the order of the arrays' own strides)
+function gatheredOrder(idx: { shape: number[] }[], bshape: number[], at: number, slices: number[], left: number): number[] | null {
+  const nf = bshape.length, nd = nf + slices.length;
+  if (nd < 2) return null;
+  const arrs = left === 1 && nf > 1 ? idx.filter((x): x is NDArray => x instanceof NDArray) : [];
+  const fancy = (arrs.length ? ufuncPerm(arrs, "K") : null) ?? bshape.map((_, i) => nf - 1 - i);
+  const kept = slices.map((_, i) => i).sort((i, j) => Math.abs(slices[i]) - Math.abs(slices[j]) || j - i);
+  const order = [...kept.map((i) => (i < at ? i : i + nf)), ...fancy.map((i) => i + at)];
+  return order.every((v, i) => v === nd - 1 - i) ? null : order;
 }
 
 // (a slice and an index of an axis longer than 2**53, exactly: a length or a start a double doesn't hold refused, never
@@ -4252,10 +4332,10 @@ function getitem(a: NDArray, key: any, tried = false): any {
   }
   const out = empty(r.shape, a.dt);
   // (float32 by its bits, as assign's)
-  const od = f32Bits(out.data), ad = f32Bits(a.data);
-  if (a.dt.cplx) r.offsets.forEach((p, k) => ((od[2 * k] = ad[2 * p]), (od[2 * k + 1] = ad[2 * p + 1])));
-  else r.offsets.forEach((p, k) => (od[k] = ad[p]));
+  if (r.pick) gather(f32Bits(out.data), f32Bits(a.data), a.dt.cplx ? 2 : 1, r.pick);
+  if (r.strides) out.strides = r.strides;
   // (a 0-d integer array index alone, a[np.array(1)]: the element, as an integer's; with an Ellipsis a 0-d array)
+  if (r.block) return blockPlaced(out, r.block);
   return out.ndim === 0 && !hasEllipsis(key) ? pyScalarOf(out.dt, out.data, 0) : out;
 }
 
@@ -10804,9 +10884,11 @@ function strGetitem(a: StrArray, key: any): any {
     // (with a 0-d integer array among the indices a copy in order 'K', as NumPy's)
     return v.ndim === 0 && !hasEllipsis(key) ? strScalarOf(v.data[v.offset]) : r.scalarArr ? strCopy(strView(v), a.dt, "K") : strView(v);
   }
-  if (!r.shape.length && !(Array.isArray(key) && key.includes(Obj.Ellipsis))) return strScalarOf(a.data[r.offsets[0]]);
+  if (!r.shape.length && !(Array.isArray(key) && key.includes(Obj.Ellipsis))) return strScalarOf(a.data[r.pick!.at[0]]);
   const out = strEmpty(r.shape, a.dt);
-  r.offsets.forEach((p, k) => (out.data[k] = a.data[p]));
+  if (r.pick) gather(out.data, a.data, 1, r.pick);
+  if (r.strides) out.strides = r.strides;
+  if (r.block) return blockPlaced(out, r.block);
   return out.ndim === 0 && !hasEllipsis(key) ? strScalarOf(out.data[0]) : out;
 }
 // (one element's text: a sequence, or an array of one or more dimensions, is none, NumPy's error; bytes their
@@ -11774,7 +11856,9 @@ function objGetitem(a: ObjArray, key: any): any {
     return v.ndim === 0 && !hasEllipsis(key) ? v.data[v.offset] : r.scalarArr ? objCopy(objView(v), "K") : objView(v);
   }
   const out = objEmpty(r.shape);
-  r.offsets.forEach((p, k) => (out.data[k] = a.data[p]));
+  if (r.pick) gather(out.data, a.data, 1, r.pick);
+  if (r.strides) out.strides = r.strides;
+  if (r.block) return blockPlaced(out, r.block);
   return out.ndim === 0 && !hasEllipsis(key) ? out.data[0] : out;
 }
 function objSetitem(a: ObjArray, key: any, value: any) {
