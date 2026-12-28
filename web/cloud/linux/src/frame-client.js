@@ -205,10 +205,10 @@ if [ ! -x "$d/$v" ]; then
   src=${PROVIDED_AT}/claude/claude
   [ -f "$src" ] || { echo "no provided Claude Code at $src" >&2; exit 4; }
   mkdir -p "$d" ~/.local/bin
-  # (read once, summed as it is written, and written past the page cache: Linux gives no memory back to the page)
+  # (read once, summed as it is written, and read and written past the page cache: Linux gives no memory back to the page)
   t=$(mktemp -d); mkfifo "$t/f"; sha256sum < "$t/f" > "$t/sum" & h=$!
   set -o pipefail
-  dd if="$src" bs=1M status=none | tee "$t/f" | dd of="$d/$v.part" bs=1M iflag=fullblock oflag=nocache,dsync status=none || { echo "Claude Code couldn't be read or written to the disk" >&2; rm -rf "$d/$v.part" "$t"; exit 5; }
+  dd if="$src" bs=1M iflag=nocache status=none | tee "$t/f" | dd of="$d/$v.part" bs=1M iflag=fullblock oflag=nocache,dsync status=none || { echo "Claude Code couldn't be read or written to the disk" >&2; rm -rf "$d/$v.part" "$t"; exit 5; }
   wait $h; got=$(cut -c1-64 "$t/sum"); rm -rf "$t"
   [ "$got" = "${PROVIDED.claude.sha256}" ] || { echo "the provided Claude Code didn't match Anthropic's sha256" >&2; rm -f "$d/$v.part"; exit 3; }
   chmod 755 "$d/$v.part" && mv "$d/$v.part" "$d/$v"

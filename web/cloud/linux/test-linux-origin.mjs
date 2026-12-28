@@ -199,8 +199,9 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
     ok(got[0] === 3 && /didn't match Anthropic's sha256/.test(got[2]) && got[3] === "" && got[4] === 0, "one byte of Claude Code wrong: refused, and nothing of it is left", got);
     writeFileSync(join(src, "claude/claude"), good);
     // (the mounted file fails half way, as when the download stops: dd's own failure, everything after it as it is)
-    got = run(script.replace('dd if="$src" bs=1M status=none |', '{ dd if="$src" bs=1M count=1 status=none; false; } |'));
-    ok(got[0] === 5 && got[3] === "" && got[4] === 0, "its download stopped half way: nothing is left that a later start could take for it", got);
+    const half = script.replace('dd if="$src" bs=1M iflag=nocache status=none |', '{ dd if="$src" bs=1M count=1 iflag=nocache status=none; false; } |');
+    got = run(half);
+    ok(half !== script && got[0] === 5 && got[3] === "" && got[4] === 0, "its download stopped half way: nothing is left that a later start could take for it", got);
     writeFileSync(join(bin, "2.1.354.part"), "left by a page that was closed");
     got = run(script);
     ok(got[0] === 0 && got[1] === "2.1.354" && got[3] === "2.1.354" && got[4] === 0 && sums(readFileSync(join(bin, "2.1.354"))) === sums(good), "the next start installs it whole, over what a closed page had left", got);
