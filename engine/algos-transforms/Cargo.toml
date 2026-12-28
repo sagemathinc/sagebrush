@@ -12,6 +12,9 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+quad_hankel_abel = { path = "../algo-transforms-hankel-abel", package = "sagebrush-algos-transforms-hankel-abel" }
+quad_laplace_inversion = { path = "../algo-transforms-laplace-inversion", package = "sagebrush-algos-transforms-laplace-inversion" }
+quad_oscillatory_weighted = { path = "../algo-transforms-oscillatory-weighted", package = "sagebrush-algos-transforms-oscillatory-weighted" }
 
 [lints]
 workspace = true

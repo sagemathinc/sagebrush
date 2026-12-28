@@ -5,17 +5,20 @@
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_KEY, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
+import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_KEY, linkEpoch, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
 import { accountAsked, doubtHere, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_KEY } from "./signed-in";
 import { showReloadNotice } from "./notice";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
 export const ACCOUNT_URL = "/api/share/me";
+/** Said to the page as each lookup ends (lookUp): `detail`, whether its answer counts. The Agents page asks again by and by
+ *  till one does (agents/page/signed-out.ts). */
+export const ACCOUNT_READ = "sagebrush:account-read";
 /** Sign out asks the server to sign out (a POST here), then reloads the page, whether or not that request succeeded. */
 export const SIGN_OUT_URL = "/auth/logout";
 
-export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string; id: string; everywhere: boolean; deletable?: true };
+export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string; id: string; everywhere: boolean; deletable?: true; /** from before what is known here, which names the same account: its name may be an old one */ older?: true };
 
 /** The account, as the endpoint answers it within 10 s; anything but a 2xx with JSON or a 401 is "none" (hidden). */
 export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
@@ -53,21 +56,35 @@ export async function askedTwice(a: AccountState, asked: number): Promise<{ a: A
  *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
  *  every time (a sign-in can end, and another begin, while a page stays open). */
 export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked() ? ownerKnown() : undefined) ?? askOwner(askSite);
-/** …and an answer counts for all of this browser, whoever asked: who is signed in here is written as the account control
- *  writes it, but for one older than what is known, or while a sign-out is under way (which says it itself). One that is
- *  out of date and says otherwise is no answer at all, for another account's would delete this one's hosts: asked again,
- *  once. */
-const askSite = async (): Promise<AccountState> => {
-  for (let i = 0; i < 2; i++) {
-    const t = Date.now(), { a, asked } = await askedTwice(await readAccount(AbortSignal.timeout(10_000)), t);
-    if (a.state === "none" || signingOut()) return a;
-    const id = a.state === "in" ? a.id : null;
-    if (await outdated(id, asked)) continue;
-    if (!olderThanKnown(asked)) await setSignedInHere(id, asked).catch(() => {});
-    return a;
-  }
-  return { state: "none" };
+/** …and an answer counts for all of this browser, whoever asked: who is signed in here is written by it, for every tab
+ *  (signed-in.ts), before anything follows it. */
+export const askSite = async (first?: AccountState, begun?: number): Promise<AccountState> => {
+  const { a, asked, counts } = await lookUp(first, begun);
+  if (counts) await setSignedInHere(a.state === "in" ? a.id : null, asked).catch(() => {});
+  return a;
 };
+/** Every question who is signed in goes through here: asked now, or `first`, the answer to what was asked at `asked`. An
+ *  answer older than what is known here is asked for again, twice at most. `counts`: it's the newest there is. If none is, `a`
+ *  is an older one that names whom this browser knows to be signed in, or none at all: one that says otherwise would delete
+ *  this account's hosts. The page is told either way (ACCOUNT_READ). `epoch`: linkEpoch, as it was asked. */
+export async function lookUp(first?: AccountState, asked = Date.now()): Promise<{ a: AccountState; asked: number; epoch: number; counts: boolean }> {
+  for (let i = 0; ; i++) {
+    const epoch = linkEpoch(), given = i ? undefined : first;
+    if (i) asked = Date.now();
+    let a: AccountState;
+    ({ a, asked } = await askedTwice(given ?? (await readAccount(AbortSignal.timeout(10_000))), asked));
+    // (a sign-out under way says itself who is signed in. As a page starts one may have been left unfinished: its first answer
+    //  counts)
+    if (!given && signingOut()) return { a, asked, epoch, counts: false };
+    const id = a.state === "in" ? a.id : null, counts = a.state !== "none" && !olderThanKnown(asked);
+    if (a.state !== "none" && !counts) {
+      if (i < 2) continue;
+      a = (await outdated(id, asked).catch(() => true)) ? { state: "none" } : a.state === "in" ? { ...a, older: true } : a;
+    }
+    if (typeof dispatchEvent === "function") dispatchEvent(new CustomEvent(ACCOUNT_READ, { detail: counts && id !== "" }));
+    return { a, asked, epoch, counts };
+  }
+}
 
 const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown; delete_account?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
@@ -94,6 +111,9 @@ export interface AccountHost {
   storage?: () => void;
   /** The list of the account's browsers, where this one is among them: asked each time the menu opens */
   browsers?: () => (() => void) | null;
+  /** The notebook page's Sync, where this browser has something of the sync that was there before My files: asked each time the
+   *  menu opens */
+  older?: () => (() => void) | null;
   /** The page's own first check of the endpoint, where it makes one (the notebook page's sharing): its answer is the
    * account's too, so the endpoint is asked once as the page loads, not twice.  This control's own 10 s abort doesn't
    * cancel it: that check's own timeout bounds it */
@@ -110,8 +130,11 @@ export interface AccountHost {
 export interface DeleteHost {
   account: string;
   email: string;
-  /** the account's dialog, empty but for its title; `mayClose` is asked before the person closes it */
+  /** the account's dialog, empty but for its title; `mayClose` is asked before the person closes it. In the page's body: the
+   *  account's own place is drawn anew once nobody is signed in. It goes then too, but for one that STAYS */
   dialog(title: string, mayClose: () => boolean): HTMLDialogElement;
+  /** whether that place is another's or nobody's by now, so nothing more can be asked for from here */
+  over(): boolean;
   /** runs `go` once the page's pending edits are saved, or not at all; `go` says whether the account is gone (if not, what
    *  was put away to leave the page comes back) */
   leave(go: () => Promise<boolean>): Promise<void>;
@@ -223,6 +246,19 @@ function accountDialog(title: string, opts: { parent?: HTMLElement; returnFocus?
   return dlg;
 }
 
+/** A dialog that only the person closes, whatever is hidden or drawn anew behind it (the one that deletes the account: what
+ *  it says comes just as this browser finds nobody signed in): its class, while that holds. */
+export const STAYS = "sbacct-stays";
+const staying = () => document.querySelector(`dialog.${STAYS}[open]`);
+let waits: Element | null = null;
+/** The page loaded again: at once, or as such a dialog closes (once, whoever asks for it meanwhile). Whether at once. */
+export function loadAgain(): boolean {
+  const dlg = staying();
+  if (!dlg) location.reload();
+  else if (waits !== dlg) (waits = dlg).addEventListener("close", () => location.reload(), { once: true });
+  return !dlg;
+}
+
 /** Account…: a modal dialog with the signed-in account's own settings (its email and Sagebrush account id, with a copy
  * button); Escape, Done or the backdrop closes it. */
 export function openAccountDialog(a: { email: string; id: string }, opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null } = {}): HTMLDialogElement {
@@ -319,17 +355,18 @@ async function followLock(back: boolean) {
   leaving = true;
   if (locked || others || opened.size > 0) {
     if (!others) await Promise.all([flushPage(3000), Promise.race([Promise.all(files.map(async (f) => f.flush?.())).catch(() => {}), new Promise((r) => setTimeout(r, 3000))])]);
-    if (!locked && !others) return location.reload();
+    if (!locked && !others) return void loadAgain();
     const k = others ? 0 : files.reduce((n, f) => n + (f.unsaved?.() ?? 0), 0);
     const stay = others || (k > 0 && !confirm(unsavedQuestion(k, "Leave it anyway?")));
     // (before the page is loaded again: the browser may ask too, and what comes of that isn't told)
     const why = others || signedInHere() ? OTHERS_WHY : NOBODY;
     for (const f of files) try { f.close?.(why); } catch (e) { console.warn("letting go of the files:", e); }
-    // (seen only where the page stays: a question of the browser's holds this back)
-    setTimeout(() => showReloadNotice(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`), stay ? 0 : 2000);
+    // (seen only where the page stays: a question of the browser's holds this back. Behind a dialog that stays: once it's closed)
+    const say = () => { const dlg = staying(); if (dlg) dlg.addEventListener("close", () => setTimeout(say, 2000), { once: true }); else showReloadNotice(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`); };
+    setTimeout(say, stay ? 0 : 2000);
     if (stay) return;
   }
-  location.reload();
+  loadAgain();
 }
 
 /** This page follows who is signed in here from now on: called by every page that opens the workspace, before it does,
@@ -364,7 +401,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   // (asked now: until it's read, who is signed in here isn't known (signed-in.ts))
   const begun = accountAsked();
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
-  let gone = false, offDoc: (() => void) | null = null, looks = false, said = () => {};
+  let gone = false, offDoc: (() => void) | null = null, looks = false, said = () => {}, deleting: HTMLDialogElement | null = null;
   let leaving = false;
   // (`go` answers false when the page stays after all; `first`: what's open let go of before it, not by it)
   const navigate = async (go: (leave?: () => Promise<boolean>) => void | Promise<void | boolean>, first = true) => {
@@ -442,6 +479,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     if (host.storage) item("Sync and storage…", host.storage);
     const browsers = host.browsers && item("Browsers and recovery…", () => host.browsers!()?.());
     if (browsers) browsers.className = "sbacct-browsers";
+    const older = host.older && item("Older sync…", () => host.older!()?.());
     said = () => {
       btn.setAttribute("aria-label", `Account: ${btn.title}${looks ? ". Look at your recovery code" : ""}`);
       if (browsers) browsers.title = looks ? "Look at your recovery code" : "";
@@ -451,10 +489,11 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     //  answer is yes)
     item("Sign out", () => void (pageHooks().asks?.() ? Promise.resolve(true) : askSignOut({ parent: slot, returnFocus: btn })).then((yes) => (yes ? navigate(signOut, false) : undefined)));
     if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
-    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget, forget: forgetHere, dialog: (title, mayClose) => accountDialog(title, { parent: slot, returnFocus: btn }, mayClose) }));
+    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget, forget: forgetHere, dialog: (title, mayClose) => (deleting = accountDialog(title, { returnFocus: btn }, mayClose)), over: () => gone }));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       if (browsers) browsers.hidden = !host.browsers!();
+      if (older) older.hidden = !host.older!();
       menu.hidden = false;
       btn.setAttribute("aria-expanded", "true");
       (menu.querySelector("button") as HTMLButtonElement | null)?.focus();
@@ -487,12 +526,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   const read = host.status ? host.status.then(accountFrom) : readAccount(abort.signal);
   const ready = read.catch((): AccountState => ({ state: "none" })).then(async (first) => {
     clearTimeout(timer);
-    let { a, asked } = await askedTwice(first, begun);
-    // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was.
-    //  An answer that is out of date is neither written nor shown: asked again)
-    const id = a.state === "in" ? a.id : null;
-    if (a.state !== "none" && (await outdated(id, asked).catch(() => false))) a = await askSite();
-    else if (a.state !== "none") await setSignedInHere(id, asked).catch(() => {});
+    const a = await askSite(first, begun);
     if (!gone) draw(a);
     if (a.state !== "none") void followLock(true);
     return a;
@@ -501,7 +535,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   return {
     ready,
     look(on) { if (on === looks) return; looks = on; slot.classList.toggle("sbacct-look", on); said(); },
-    destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.classList.remove("sbacct-look"); slot.replaceChildren(); slot.hidden = true; },
+    destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.classList.remove("sbacct-look"); slot.replaceChildren(); slot.hidden = true; if (deleting && !deleting.classList.contains(STAYS)) { if (deleting.open) deleting.close(); deleting.remove(); } },
   };
 }
 
