@@ -3,8 +3,8 @@
 // SAGEBRUSH_AGENTS=1), served cross-origin isolated by web/serve.py on a loopback port, paired as a person pairs it (a
 // ?pair= link, Connect, the grant dialog) with a stand-in for sagebrush-agent on another loopback port: a WebSocket server
 // that speaks the protocol (design/workspace-agent-protocol.md) and writes files with the workspace verbs, as the
-// daemon's tools do. Nothing on the page's side is mocked: the real notebook component (sagebrush-notebook.js), its kernel
-// worker (sagebrush-worker.js) and the workspace in IndexedDB. "Saved" is read back through Workspace.read (the agent's
+// daemon's tools do. Nothing on the page's side is mocked: the real notebook component (sagebrush-notebook.js), its
+// interpreter in its frame (/runner/, sagebrush-worker.js) and the workspace in IndexedDB. "Saved" is read back through Workspace.read (the agent's
 // workspace.read) and the store's record; "reopen" is a fresh page load.
 //   (AGENTS_LATEX=1: the build has the LaTeX editor, SAGEBRUSH_LATEX_PREVIEW=test; AGENTS_LATEX=0: it hasn't,
 //   SAGEBRUSH_LATEX_PREVIEW=0; ONLY=a,b: those sections; DETAIL=1: each check's detail)
@@ -357,7 +357,8 @@ export async function poke(i, text) {
 }
 export const live = (name) => [...liveWorkers.values()].filter((u) => u.includes(name)).length;
 export const tabJs = (path) => `document.querySelector('#artifacts .tab[data-tab="${path}"]')`;
-export const workerCount = () => workers.filter((u) => u.includes("sagebrush-worker.js")).length;
+// (the interpreters started: each in a frame of its own, asked for by its page's address, or in a plain worker)
+export const workerCount = () => workers.filter((u) => u.includes("sagebrush-worker.js")).length + requested.filter((u) => u === `${site}/runner/`).length;
 export const loaded = (name) => requested.some((u) => new URL(u).pathname.endsWith("/" + name));
 
 /** Open the page with a pairing link, connect, and allow everything (the person's grant dialog); `run: false`: with

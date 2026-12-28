@@ -2,6 +2,8 @@
 
 /** The one line shown while an interpreter runs in a plain worker because the sandbox's page couldn't be had. */
 export const PLAIN_LINE = 'Running without the sandbox (offline)';
+/** Whether `worker` is there in the sandbox's place: a RunnerWorker's plain worker (`inner`), or one made after it (`gaveUp`). */
+export const givenUp = (worker) => !!worker && (!!worker.gaveUp || (!!worker.frame && !!worker.inner));
 
 /** …and while an interpreter can't reach the files of the cocalc.ai project its notebook is in (web/worker.ts projectFiles). */
 export const AWAY_LINE = "Python can't reach this project's files in this browser";
@@ -21,10 +23,8 @@ function plainLine(mount, before) {
 export function createRunnerPill({ mount = document.body, before = null, enabled = new URLSearchParams(location.search).get('runner-info') === '1' } = {}) {
   const show = plainLine(mount, before), pill = enabled ? createPill(mount) : null, observed = new Map();
   const refresh = () => {
-    // (a RunnerWorker's `inner` is the plain worker it was given up for)
     const plain = [...observed].filter(([kernel, sandboxed]) => kernel.ready && kernel.worker && !sandboxed(kernel.worker));
-    show(plain.some(([kernel]) => !!(kernel.worker.raw ?? kernel.worker).frame && !!(kernel.worker.raw ?? kernel.worker).inner) ? PLAIN_LINE
-      : [...observed].some(([kernel]) => kernel.projectAway) ? AWAY_LINE : '');
+    show(plain.some(([kernel]) => givenUp(kernel.worker.raw ?? kernel.worker)) ? PLAIN_LINE : [...observed].some(([kernel]) => kernel.projectAway) ? AWAY_LINE : '');
     pill?.(plain.length > 0);
   };
   return {
