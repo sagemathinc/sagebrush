@@ -104,7 +104,7 @@ once: what was queued (another host's agent's too, in its place), a message whos
 (`delivered`, no `read`), which gets a `queued` receipt then, so another stop doesn't lose it. After the person's Stop
 nothing that waited runs, also if the host was killed right after it. Sent again meanwhile, it's a duplicate. A turn's `turn_started` event names the messages it has
 (`messages`, their ids); from there on they ran. Dropped at the start (`restart`), so it can be sent again: a message sent
-more than a day ago (but for what waits behind a turn that goes on, below;
+more than a day ago (but for the person's that wait behind a turn that goes on, below;
 another host's agent's is `late` then, and that host is told), and one that was never accepted (neither a
 receipt nor a turn). An update that can't wait for the turns (`now`) does the same: it cuts them off, and starts none.
 If it's then given up, or fails, and the host goes on, so does what waited. While an update waits for the turns, no other
@@ -123,7 +123,9 @@ Another host's agent's message that waited over a start is looked at once more j
 an installation or a sign-in, and where a turn that goes on gives it again: past its deadline, or a day old, it's dropped
 (`late`); so is one whose host doesn't work with this one any more (`unlinked`), which a `chat.notice` tells the person,
 at the next start if it couldn't be written. What came with it is given without it. A deadline (`within_minutes`) counts
-from when the message is there: the seconds it took between the hosts come on top.
+from when the message is there: the seconds it took between the hosts come on top. The day of one that had gone into the
+running turn already counts from that host's stop, not from its sending. One that was given, but may not have been read
+before its turn was cut off, and can't be given again now, has an `unread` receipt with that reason, and a notice.
 
 **A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
 is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the
