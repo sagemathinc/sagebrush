@@ -88,6 +88,16 @@ test("fzero from an interval: a jump is not a zero", () => {
     `[x, v, g] = fzero(@(x) ${c}, o); fprintf('%g %g %d\\n', x, v, g);`)]), ["0 0 1", "0 0 1", "0 0 1", "0 0 1"]);
 });
 
+test("fzero from an interval that is short beside its numbers, as dates and clock times", () => {
+  // (jumps get -5; a continuous function rounded to cents, or computed in single, keeps its zero)
+  assert.deepEqual(run(["o = optimset('Display', 'off'); d = 739000; t = 1735689600;",
+    ...[["mod(x,1)-.5", "[d-1/24 d+1/24]", "d"], ["mod(x,60)-30", "[t-10 t+10]", "t"], ["mod(x,3600)-1800", "[t-500 t+900]", "t"], ["mod(x,24)-12", "[1e8+7 1e8+9]", "1e8+8"]].map(([f, ab, p]) =>
+      `[x, v, g] = fzero(@(x) ${f}, ${ab}, o); fprintf('%d', g == -5 && abs(x - (${p})) < 1e-4 && abs(v) > .4);`), "fprintf('\\n');",
+    ...[["round(100*(1000+200*(x-739000.01)))/100-1000", "[d-1/24 d+1/24]", "d+.01", "3e-5"], ["round(100*(3*(x-1735689603)))/100", "[t-10 t+10]", "t+3", "2e-3"],
+      ["double(single(5+(x-739000.01)*2))-5", "[d-1/24 d+1/24]", "d+.01", "1e-6"], ["double(single(100+(x-1735689603)/7))-100", "[t-10 t+10]", "t+3", "1e-4"], ["single(x)-(t+1)", "[t-100 t+90]", "t", "100"]].map(([f, ab, z, e]) =>
+      `[x, ~, g] = fzero(@(x) ${f}, ${ab}, o); fprintf('%d', g == 1 && abs(x - (${z})) < ${e});`)]), ["1111", "11111"]);
+});
+
 test("fzero: a function rounded to cents, or computed in single, has its zero", () => {
   // (the rate of a loan and its payment, the balance or only the interest rounded; from one start and from an interval)
   assert.deepEqual(run(["o = optimset('Display', 'off');", "for c = {{@bal, 200000, 360, 1200, 0.0600699}, {@bali, 200000, 360, 1200, 0.0600699}, {@bali, 20000, 60, 400, 0.0742004920}, {@bali, 300000, 300, 1800, 0.0526274601}}",

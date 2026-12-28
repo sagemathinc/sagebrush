@@ -34,7 +34,7 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
- "lib/_matlab_minimize.py :: _jump :: def _jump(look, seen, low, high, limits, short, room, fmt): #0": {
+ "lib/_matlab_minimize.py :: _jump :: def _jump(look, seen, low, high, limits, given, short, room, fmt): #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
@@ -254,7 +254,7 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
- "lib/_matlab_minimize.py :: zero.judged :: jump, alone = _jump(look, seen, *final, limits, short, #0": {
+ "lib/_matlab_minimize.py :: zero.judged :: jump, alone = _jump(look, seen, *final, limits, given, short, #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"

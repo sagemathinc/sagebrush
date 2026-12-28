@@ -610,7 +610,7 @@ def _neighbourhood(history, x, a, b):
     return max(left, x - most), min(right, x + most)
 
 
-def _jump(look, seen, low, high, limits, short, room, fmt):
+def _jump(look, seen, low, high, limits, given, short, room, fmt):
     """Own rule: does f jump over 0 at the change of sign?  (True, False, or None for doubt; None).
 
     low, high = (x, f(x)) are the ends of the final bracket, seen the points the method tried
@@ -632,6 +632,11 @@ def _jump(look, seen, low, high, limits, short, room, fmt):
         step may come from numbers rounded to single inside f.  Where |f| still falls toward the
         sign change by 1/8 or more, as for a high root, f goes to 0.  Where the signs change, f
         has no order that the numbers show.
+    (d) given, the interval of the caller, may be too short beside x for (c), as an hour around a
+        date, or f may cross 0 again within these distances.  Then a side is asked at 1/256 to
+        8/256 of its length: it keeps its size if f only rises or only falls there, whatever
+        rounding would show as steps or noise.  A side on which f is constant there is no
+        evidence, as it may be one number in single; the other side must then give it.
     A step under 1/64 of the change is taken for rounding: False.  In between, and where (c) shows
     no order or there is no room for it, the answer is None.
 
@@ -639,7 +644,8 @@ def _jump(look, seen, low, high, limits, short, room, fmt):
     as for sign(x-1)*(x+3) at 1, where sign(0) = 0, it is a zero that stands alone, and the second
     value returned is (x, 0).  The halving never comes to x = 0, where the numbers lie ever closer,
     so f is asked there at the end of (b): sign(x) has its zero at 0.
-    room() tells whether f may still be asked.  (c) is fourteen evaluations at most, and one at 0.
+    room() tells whether f may still be asked.  (c) is fourteen evaluations at most, (d)
+    ten more, and there is one at 0.
     """
     values = [v for p, v in seen if limits[0] <= p <= limits[1] and math.isfinite(v)]
     halfway = False
@@ -689,27 +695,43 @@ def _jump(look, seen, low, high, limits, short, room, fmt):
     if low[0] < 0 < high[0] and look(0.0) == 0:
         return False, (0.0, 0.0)
 
+    shown = False                                   # does a side show more than one constant?
     for end, limit, way in ((low, limits[0], -1), (high, limits[1], 1)):
         side = abs(limit - end[0])
 
         def off(distance):
             return look(fmt.point(end[0] + way * distance))
 
+        def keeps_sign(values):
+            return all(math.isfinite(v) and v != 0 and (v > 0) == (end[1] > 0) for v in values)
+
+        values_beside = []
         nearest = max(2.0 ** -26 * abs(end[0]), 2.0 ** -40 * side, 2 * width)
-        if not 8 * nearest < side:
-            return None, None
-        values_beside = [off(max(width, fmt.spacing(end[0])))]
-        if off(nearest) == values_beside[0]:
-            nearest = max(2.0 ** -22 * abs(end[0]), nearest)
-            if not 8 * nearest < side:
+        if 8 * nearest < side:
+            values_beside = [off(max(width, fmt.spacing(end[0])))]
+            if off(nearest) == values_beside[0]:
+                nearest = max(2.0 ** -22 * abs(end[0]), nearest)
+        if 8 * nearest < side:
+            values_beside += [off(k * nearest) for k in (1, 2, 3, 5, 8)]
+        if len(values_beside) == 6 and keeps_sign(values_beside):
+            shown = True
+        else:                                       # (d)
+            nearest = max(side / 256, 2 * width, 4 * fmt.spacing(end[0]))
+            if not given or not 8 * nearest < side:
                 return None, None
-        values_beside += [off(k * nearest) for k in (1, 2, 3, 5, 8)]
-        if not all(math.isfinite(v) and v != 0 and (v > 0) == (end[1] > 0) for v in values_beside):
-            return None, None
+            values_beside = values_beside[:1] or [off(max(width, fmt.spacing(end[0])))]
+            values_beside += [off(k * nearest) for k in (1, 2, 3, 5, 8)]
+            if not keeps_sign(values_beside):
+                return None, None
+            pairs = list(zip(values_beside[1:], values_beside[2:]))
+            if all(u < v for u, v in pairs) or all(u > v for u, v in pairs):
+                shown = True
+            elif len(set(values_beside)) > 1:
+                return None, None
         sizes = [abs(v) for v in values_beside]
         if sizes[0] <= 0.875 * max(sizes):
             return (False if sizes == sorted(sizes) else None), None
-    return share() >= 1 / 4 or None, None
+    return shown and share() >= 1 / 4 or None, None
 
 
 def _resolved(look, x, fx, fmt):
@@ -870,7 +892,7 @@ def zero(f, x0, tolx=EPS, maxiter=None, maxfev=None, out=None, single=False):
         short = 2.0 ** (-90 if given else -24 if fmt.single else -55) * (0.5 * limits[1] - 0.5 * limits[0])
         if not given:
             limits = _neighbourhood(tried, x, *limits)
-        jump, alone = _jump(look, seen, *final, limits, short,
+        jump, alone = _jump(look, seen, *final, limits, given, short,
                             lambda: given or len(history) < maxfev + 4, fmt)
         if alone:
             (x, fx), reason = alone, 'exact zero'

@@ -1315,9 +1315,12 @@ The rest:
     singular point") is its one flag for a doubtful x.  What can't be told:
     round(x*10)/10 - 0.25 in [0 0.5] looks like floor(x) + 0.5 in [-3 2] and
     gets -5 too; floor(x) + 0.5 in [-100 100], with many steps, gets 1; and a
-    continuous f that rises within a few neighboring numbers gets -5.  Telling
-    them takes a few evaluations more, up to about a hundred at a jump where
-    TolX is coarse, and may go beyond MaxFunEvals so that a small limit
+    continuous f that rises within a few neighboring numbers gets -5.  In an
+    interval that is short beside its numbers, as an hour around a date, each
+    side is judged by its own length instead; where f shows only one constant
+    on each side, or the interval holds hardly any numbers, the answer is 1.
+    Telling them takes a few evaluations more, up to about a hundred at a jump
+    where TolX is coarse, and may go beyond MaxFunEvals so that a small limit
     doesn't cost a zero;
   - where x0 or the function's value there is single, the points are rounded to
     single precision and stay finite in it; x has the class of x0;
