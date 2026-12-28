@@ -3,17 +3,32 @@ them (numpy._on_demand's way); they are numpy's own (their __module__ is "numpy"
 import numpy as np
 
 
+def _nan_mask(a):
+    # (where an array's NaNs are, an object's being what isn't equal to itself; None for a dtype that has none)
+    if a.dtype.kind == "O":
+        return np.array([np._builtins.bool(x != x) for x in a.ravel().tolist()], dtype=np.bool_).reshape(a.shape)
+    return np.isnan(a) if a.dtype.kind in "fc" else None
+
+
 def _replace_nan(a, value):
-    # (NumPy's: a float or complex array copied with value at each NaN, and where its NaNs were; any other as it is,
-    # with no mask)
+    # (NumPy's: a float, complex or object array copied with value at each NaN, and where its NaNs were; any other as
+    # it is, with no mask)
     a = np.asarray(a)
-    if a.dtype.kind not in "fc":
+    mask = _nan_mask(a)
+    if mask is None:
         return a, None
-    mask = np.isnan(a)
     # (the copy keeps the operand's layout (order K), which the masked sums over it walk)
     order = np._iter_order(a.ndim, [a.strides])[::-1]
     back = [order.index(i) for i in range(a.ndim)]
     return np.where(mask.transpose(order), value, a.transpose(order)).astype(a.dtype).transpose(back), mask
+
+
+def _over(total, n):
+    # (a sum over its count; a sum of objects may be a Python number)
+    if not isinstance(total, (np.ndarray, np.generic)):
+        with np.errstate(all="ignore"):
+            return total / n
+    return (np._divided_quietly if np._fp_watch else np._divided)(total, n)
 
 
 def _inexact_args(dtype, out):
@@ -48,6 +63,18 @@ def _nan_minmax(a, axis, out, keepdims, initial, where, is_max):
     else:
         np._high_out(out)  # (anything else goes to amax's, which refuses a tuple, B74)
     a = np.asarray(a)  # (converted once, after the branch on what was given, as sum's)
+    if a.dtype.kind == "O":
+        # (objects: the NaNs out of the way, and NaN where there was nothing else)
+        a, mask = _replace_nan(a, -np.inf if is_max else np.inf)
+        r = (np.amax if is_max else np.amin)(a, axis, out, keepdims, initial, where)
+        bad = np._all0(mask, axis=axis, keepdims=keepdims) if mask.size else False
+        if np._any0(bad):
+            import warnings
+            warnings.warn("All-NaN axis encountered", RuntimeWarning, stacklevel=4)
+            if not isinstance(r, np.ndarray):
+                return np.nan
+            r[...] = np.where(bad, np.nan, r)
+        return r
     if not given_array:
         where = np._where_once(where)  # (anything but an array converted before its mask, as NumPy's, #3941)
     if out is not None and initial is not None and not np._backwards(a):
@@ -96,7 +123,7 @@ def nanmean(a, axis=None, dtype=None, out=None, keepdims=False, *, where=True):
     # (into out as NumPy's sum into out, add.reduce: in the loop the input's and out's dtypes convert to)
     tot = np.add.reduce(arr, axis, dtype, out, keepdims, where=where) if out is not None else \
         np._sum0(arr, axis, dtype, None, keepdims, where=where)
-    return (np._divided_quietly if np._fp_watch else np._divided)(tot, n)
+    return _over(tot, n)
 
 
 def nanvar(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=True, mean=np._NoValue,
@@ -115,8 +142,7 @@ def nanvar(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=
             raise ValueError("ddof and correction can't be provided simultaneously.")
         ddof = correction
     n = np._sum0(~isn, axis, np.intp, None, True, where=where)
-    divided = np._divided_quietly if np._fp_watch else np._divided
-    avg = divided(np._sum0(arr, axis, dtype, None, True, where=where), n) if mean is np._NoValue else mean
+    avg = _over(np._sum0(arr, axis, dtype, None, True, where=where), n) if mean is np._NoValue else mean
     # (NumPy's copy of the operand keeps its layout (order K), and the deviations and squares are made in it: computed
     # here in that order, so that the masked sum walks them as NumPy's does)
     order = np._iter_order(arr.ndim, [np.asarray(a).strides])[::-1]
@@ -133,13 +159,13 @@ def nanvar(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=
         n = n.squeeze(axis)
         n = n[()] if n.ndim == 0 else n
     dof = n - ddof
-    r = divided(r, dof)
+    r = _over(r, dof)
     bad = dof <= 0
     if np._builtins.bool(np._any0(bad)):
         if isinstance(r, np.ndarray):
             r[...] = np._np.where3(bad, np.nan, r)  # (a 0-d out too, which a boolean index doesn't take)
         else:
-            r = r.dtype.type(np.nan)
+            r = r.dtype.type(np.nan) if isinstance(r, np.generic) else np.nan
     return r
 
 
@@ -147,6 +173,11 @@ def nanstd(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=
            correction=np._NoValue):
     # (the variance (into out if given), then its root there, as NumPy's)
     return np._root(nanvar(a, axis, dtype, out, ddof, keepdims, where=where, mean=mean, correction=correction))
+
+
+def _median_kept(v):
+    bad = _nan_mask(v)
+    return np.median(v if bad is None else v[~bad])
 
 
 def nanmedian(a, axis=None, out=None, overwrite_input=False, keepdims=False):
@@ -159,9 +190,9 @@ def nanmedian(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     axes = axis = None if axis is None else np._normalize_axis_tuple(axis, a.ndim)
     ix = Ellipsis if out is None else np._keepdims_out_index(out, a.ndim, axis, keepdims)
     if axis is None:
-        r = np.median(a.ravel()[~np.isnan(a.ravel())])
+        r = _median_kept(a.ravel())
     else:
-        r = np.apply_along_axis(lambda v: np.median(v[~np.isnan(v)]), -1, np._axes_last(a, axes))
+        r = np.apply_along_axis(_median_kept, -1, np._axes_last(a, axes))
     if out is not None:
         # (as NumPy writes it, out[...] = result, refused by assignment's own rule and words when the result doesn't
         # broadcast to out's shape)
@@ -197,8 +228,6 @@ def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
 
 def _nanarg(find, fill, a, axis, out, keepdims):
     a, mask = _replace_nan(a, fill)
-    if a.dtype.kind == "O":
-        raise NotImplementedError("nanargmax and nanargmin of objects are not supported yet")
     if mask is not None and mask.size and np._any0(np._all0(mask, axis=axis)):
         raise ValueError("All-NaN slice encountered")
     return find(a, axis=axis, out=out, keepdims=keepdims)
@@ -243,7 +272,7 @@ def _weighted(v, w, q):
 
 def _nanquantile(a, q, weak, axis, out, method, keepdims, weights):
     a = np.asanyarray(a)
-    if a.dtype.kind == "c":
+    if a.dtype.kind in "cU":
         raise TypeError("a must be an array of real numbers")
     if weights is not None:
         if method != "inverted_cdf":
@@ -266,7 +295,9 @@ def _nanquantile(a, q, weak, axis, out, method, keepdims, weights):
     def rows(x):
         return x.transpose(rest + list(axes)).reshape([-1, np._builtins.max(1, int(np.prod([a.shape[k] for k in axes])))])
     x, w = rows(a), None if weights is None else rows(weights)
-    bad = np.isnan(x) if x.dtype.kind == "f" else np.zeros(x.shape, bool)
+    bad = _nan_mask(x)
+    if bad is None:
+        bad = np.zeros(x.shape, bool)
     res = []
     for i in range(x.shape[0]):
         keep = ~bad[i]
@@ -276,14 +307,19 @@ def _nanquantile(a, q, weak, axis, out, method, keepdims, weights):
         elif w is not None:
             res.append(np.asarray(_weighted(x[i][keep], w[i][keep], q)))
         else:
-            res.append(np.asarray(np._quantile(x[i][keep], q, weak, None, method, False, "")))
+            v = np._quantile(x[i][keep], q, weak, None, method, False, "")
+            if x.dtype.kind == "O":
+                v = np.array([e.item() if isinstance(e, np.ndarray) else e for e in ([v] if q.ndim == 0 else np.asarray(v).ravel().tolist())], object).reshape(q.shape)
+            res.append(np.asarray(v))
     r = np.stack(res, axis=-1) if len(res) > 1 or rest else res[0]
     kept = tuple(1 if k in axes else n for k, n in enumerate(a.shape))
     keepdims = keepdims is not np._NoValue and keepdims
-    r = r.reshape(q.shape + (kept if keepdims else tuple(a.shape[k] for k in rest)))
     if out is not None:
-        out[...] = r
+        # (NumPy's: out indexed with 0 at each axis kept, so that its other elements there stay)
+        out[np._keepdims_out_index(out, a.ndim, None if axis is None else axes, keepdims)] = r.reshape(
+            q.shape + tuple(a.shape[k] for k in rest))
         return out
+    r = r.reshape(q.shape + (kept if keepdims else tuple(a.shape[k] for k in rest)))
     return r if r.ndim or keepdims or (weights is not None and not bad.all()) else r[()]  # (NumPy's: weighted, a 0-d array)
 
 

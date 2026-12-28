@@ -201,3 +201,80 @@ with warnings.catch_warnings(record=True) as w:
     np.divmod(1, 2)
 for m in w:
     print("warning", m.category.__name__, m.message)
+
+
+# (Codex's review of #26171: the errors, the outputs, the loops named and the overrides)
+def raising(f):
+    def g():
+        with np.errstate(all="raise"):
+            return f()
+    return g
+
+
+def outs(f, q, r):
+    # (what the call says, then both outputs as it leaves them)
+    try:
+        with np.errstate(all="raise"):
+            f(q, r)
+        said = "ok"
+    except Exception as e:
+        said = "%s %s" % (type(e).__name__, e)
+    return said, q.tolist(), r.tolist()
+
+
+i7 = np.array([7])
+for k, f in enumerate((
+        lambda: np.fmod(np.int64(7), 0), lambda: np.fmod(np.int64(7), np.int64(0)), lambda: np.fmod(np.uint64(7), 0),
+        lambda: np.fmod(np.int64(7), 0.), lambda: np.fmod(np.int32(7), 0), lambda: np.fmod(7, 0), lambda: np.fmod([7], 0),
+        lambda: np.fmod.reduce([7, 0]), lambda: np.fmod.reduce([[7, 0], [1, 2]], axis=1), lambda: np.fmod.accumulate([7, 0]),
+        lambda: np.fmod.at(np.array([7]), [0], 0), lambda: np.divmod(np.int64(7), 0), lambda: np.divmod(7., 0))):
+    show("raise %d" % k, raising(f))
+F = np.full
+print("out unsafe", outs(lambda q, r: np.divmod([7.], 0., out=(q, r), casting="unsafe"), F(1, 99, np.int8), F(1, 99.)))
+print("out refused", outs(lambda q, r: np.divmod([7, 8], -3, out=(q, r)), F(2, 99), F(2, 99, np.uint8)))
+print("out wraps", outs(lambda q, r: np.divmod([7, 8], -3, out=(q, r), casting="unsafe"), F(2, 99), F(2, 99, np.uint8)))
+z = np.array([1, 2, 2])
+print("out overlaps", outs(lambda q, r: np.divmod(z[:-1], 0, out=(q, r)), z[1:], np.zeros(2, int)), z.tolist())
+z = np.array([1, 2, 2])
+print("out in place", outs(lambda q, r: np.divmod(z, 0, out=(q, r)), z, np.ones(3, int)), z.tolist())
+z = np.array([5, 7, 9])
+print("out overlaps, no error", outs(lambda q, r: np.divmod(z[:-1], 3, out=(q, r)), z[1:], np.ones(2, int)), z.tolist())
+print("out masked", outs(lambda q, r: np.divmod([7, 8], [3, 0], out=(q, r), where=[True, False]), F(2, 99), F(2, 98.)))
+show("out empty", raising(lambda: np.divmod(7, 0, out=(np.zeros(0), None))))
+for o in "CFAK":
+    print("order", o, [v.strides for v in np.divmod(7, 3, out=(np.zeros((3, 2)), None), order=o)],
+          [v.strides for v in np.divmod(np.ones((3, 2), order="F"), 3, order=o)],
+          [v.strides for v in np.divmod(7, 3, out=(None, np.zeros((3, 2), order="F")), order=o)])
+for s in ((None, None, float, None), (None, None, None, float), (float, None, None, None), (None,) * 4, (None, None, "f4", "f8"),
+          (None, None, float), (float,), ("d",) * 4, (None, None, object, None), (bool,) * 4, ("i1",) * 4, "dd->d", "dd->dd",
+          "ff->ff", "d", "dd", "dd->ddd", "ii->ii", "OO->OO", "??->??", "fd->dd", 5, None, ["d"] * 4):
+    for x in (i7, np.array([7.5]), 7):
+        show("signature %r %r" % (s, x), lambda: np.divmod(x, 3, signature=s))
+    show("sig %r" % (s,), lambda: np.divmod(i7, 3, sig=s))
+for d in (float, "f4", "i1", bool, object, None, (float,), (float, None), (None, None), (float, float), (float, "f4"), complex):
+    for x in (i7, np.array([7.5]), np.float32(7.5), np.array([7], object), np.array([7 + 1j]), 7 + 1j):
+        for c in ("same_kind", "unsafe", "safe", "no"):
+            show("dtype %r %r %s" % (d, x, c), lambda: np.divmod(x, 3, dtype=d, casting=c))
+show("signature twice", lambda: np.divmod(i7, 3, signature="dd->dd", sig="ff->ff"))
+show("signature and dtype", lambda: np.divmod(i7, 3, dtype=float, sig="dd->dd"))
+show("casting x", lambda: np.divmod(i7, 3, casting="x"))
+show("order x", lambda: np.divmod(i7, 3, order="x"))
+U = type("U", (), {"__array_ufunc__": lambda self, u, m, *a, **kw: (m, sorted(kw))})
+u, Z, D = U(), np.zeros(2), np.divmod
+for k, f in enumerate((
+        lambda: D(u, 2, ouput=42), lambda: D(u, 2, out=(Z, None)), lambda: D(u, 2, Z), lambda: D(u, 2, None, None),
+        lambda: D(u, 2, out=(None, None)), lambda: D(u, 2, out=...), lambda: D.outer(u, 2), lambda: D.outer(2, u, where=True),
+        lambda: D.outer(u, 2, ouput=1), lambda: D(u, 2, out=Z), lambda: D(2, 2, out=(u, None)), lambda: D(2, 2, where=u),
+        lambda: D(u, 2, sig="dd->dd"), lambda: D(u, 2, casting="x"), lambda: D(u, 2, dtype=float, signature="d"),
+        lambda: D(u, 2, where=True, subok=True, casting="same_kind", order=None), lambda: D(u), lambda: D.outer(u, 2, out=(Z, None)))):
+    try:
+        print("override", k, f())
+    except Exception as e:
+        print("override", k, type(e).__name__, e)
+show("outer", lambda: D.outer([7, 8], [2, 3]))
+show("outer out", lambda: D.outer([7, 8], 3, out=(np.zeros(2), None)))
+for k, f in enumerate((lambda: D.outer(np.matrix([[7, 8]]), 3), lambda: D.outer(3, np.matrix([[7, 8]])))):
+    show("outer matrix %d" % k, f)
+for f in (lambda: np.nextafter(2., 3., ouput=None), lambda: np.spacing(2., ouput=None), lambda: np.nextafter(2., 3., axis=0),
+          lambda: np.sqrt(2., ouput=1)):
+    show("typo", f)

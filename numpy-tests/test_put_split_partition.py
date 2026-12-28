@@ -554,3 +554,65 @@ for seed in range(60):
 print("searchsorted unsorted grid:", grid)
 show("concat int U no", lambda: np.concatenate([np.array([1])], dtype="U", casting="no"))
 show("concat float U equiv", lambda: np.concatenate([np.array([1.5])], dtype="U", casting="equiv"))
+
+
+# (Codex's reviews of #26173: a matrix's elements, shared memory, buffers, modes, axes and memory orders)
+def did(f, a):
+    try:
+        r = f(a)
+    except Exception as e:
+        r = type(e).__name__
+    return r, np.asarray(a).tolist()
+
+
+M = lambda: np.matrix([[1, 2], [3, 4]])
+print("matrix", did(lambda a: np.put_along_axis(a, np.array([0]), 9, axis=None), M()),
+      did(lambda a: np.put_along_axis(a, np.array([[0], [1]]), 9, axis=1), M()), did(lambda a: np.put(a, [1], 7), M()),
+      did(lambda a: np.put(a, 5, 7), M()))
+
+
+class Batch:
+    asked = 0
+
+    def __array__(self, dtype=None, copy=None):
+        self.asked += 1
+        return np.array([float(self.asked)])
+
+
+b = Batch()
+print("array-like asked once", np.concatenate([b, 0.25], axis=None), b.asked)
+for k, (at, of) in enumerate((([1, 4], slice(None)), ([1, 4], slice(2)), ([1, 2], slice(2)))):
+    a = np.arange(4)
+    print("put shared values", k, did(lambda a: np.put(a, at, a[of]), a))
+a = np.array([1, 3])
+print("put shared indices", did(lambda a: np.put(a, a, [9, 8]), a))
+print("put, a bad index", did(lambda a: np.put(a, [1, 9], 7), np.arange(4)))
+import array
+class Zero:
+    def __index__(self): return 0
+for i in (array.array("d", [1.5]), memoryview(array.array("d", [1.5])), array.array("i", [1]), memoryview(array.array("q", [2])), [1.5], 1.5,
+          (1.7, 0), np.float64(1.5), np.array([1.5]), np.array([1], "u8"), np.array([1], "u4"), np.array([True]), [True], True, "1", ["1"],
+          None, np.matrix([[1.5]]), np.matrix([[1]]), range(2), np.uint64(1), [], b"1", 1 + 0j, -1, [-1, -3], [3], [-4], [[0, 1], [2, 0]]):
+    print("put at", type(i).__name__, did(lambda a: np.put(a, i, 9), np.arange(3)))
+for mode in (True, False, np.True_, 1.0, 1, 0, 2, np.int8(1), "clip", "wrap", "x", None, b"wrap", [1], "raise"):
+    print("put mode %r" % (mode,), did(lambda a: np.put(a, [4], 9, mode=mode), np.arange(3)), did(lambda a: a.put([4], 9, mode), np.arange(3)))
+for x in (np.array([[2, 3], [1, 0]]), np.array([[2, 6, 1], [3, 4, 5]], order="F"), np.arange(24.).reshape(2, 3, 4).transpose(1, 2, 0),
+          np.arange(24.).reshape(2, 3, 4).transpose(2, 1, 0), np.arange(12).reshape(3, 4)[::-1]):
+    for f in (np.sort, np.argsort):
+        for ax in (0, 1, -1, None):
+            r = f(x, axis=ax, descending=True)
+            print("descending", f.__name__, x.shape, ax, r.tolist(), r.flags.c_contiguous, r.ravel(order="K").tolist())
+for f in (np.split, np.array_split, np.hsplit, np.vsplit, np.dsplit):
+    for x in (np.arange(4), np.arange(8).reshape(2, 4), np.arange(8).reshape(2, 2, 2)):
+        for s in (0, 2, -1, 3, [1], [], [1, 3], np.int64(2), (1,), "a", None):
+            show("%s %s %r" % (f.__name__, x.shape, s), lambda: f(x, s))
+for f in (np.split, np.array_split, np.partition, np.argpartition):
+    for ax in (Zero(), 0, 1, -1, -2, 2, 1.0, None, "a", *((False, True, np.True_) if f in (np.partition, np.argpartition) else ())):
+        k = 2 if f in (np.split, np.array_split) else 0
+        show("%s axis %s" % (f.__name__, "Zero" if isinstance(ax, Zero) else repr(ax)), lambda: f(np.array([[2, 1], [4, 3]]), k, axis=ax))
+for f in (np.partition, np.argpartition):
+    for k in (0, 1, -1, -2, 2, -3, 2**64 - 1, np.uint64(1), 1.0, "a", None, [0, 1], []):
+        show("%s kth %r" % (f.__name__, k), lambda: f(np.array([2, 1]), k))
+for k, a in enumerate((np.int64(3), [1], 3)):
+    for i in (0, 7):
+        print("put into", type(a).__name__, i, did(lambda a: np.put(a, i, 5), a))

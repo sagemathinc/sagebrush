@@ -6153,7 +6153,7 @@ def _cumsum0(a, axis=None, dtype=None, out=None):
         if not isinstance(out, ndarray):
             raise TypeError("output must be an array")
         a = asarray(a)
-        return add.accumulate(a.ravel() if axis is None else a, 0 if axis is None else axis, dtype, out)
+        return add.accumulate(a if a.ndim and axis is not None else a.ravel(), 0 if axis is None else axis, dtype, out)
     return _np.cumsum(a, axis, dtype)
 
 
@@ -6173,7 +6173,7 @@ def _cumprod0(a, axis=None, dtype=None, out=None):
         if not isinstance(out, ndarray):
             raise TypeError("output must be an array")  # (NumPy's, out untouched)
         a = asarray(a)
-        return multiply.accumulate(a.ravel() if axis is None else a, 0 if axis is None else axis, dtype, out)
+        return multiply.accumulate(a if a.ndim and axis is not None else a.ravel(), 0 if axis is None else axis, dtype, out)
     return _np.cumprod(a, axis, dtype)
 
 
@@ -6944,8 +6944,9 @@ def concatenate(arrays, axis=0, out=None, dtype=None, *, casting="same_kind"):
         if axis is None:
             weak = [type(x) in (int, float, complex) for x in arrays]
             if True in weak and False in weak:
+                arrays = [x if w else asarray(x) for x, w in zip(arrays, weak)]
                 # (a Python number takes the arrays' type where it can; NumPy wraps one that doesn't fit, here an error)
-                to = result_type(*[x if w else asarray(x) for x, w in zip(arrays, weak)])
+                to = result_type(*arrays)
                 arrays = [array(x, to) if w else x for x, w in zip(arrays, weak)]
         return _np.concatenate(arrays, _axis_arg(axis))
     return _concatenate_to(arrays, _axis_arg(axis), out, dtype, casting)
@@ -10666,6 +10667,9 @@ def _float_ufunc(name, xs, args, out, kw, step):
     float32 operand's signalling NaN widened to float64 reported as NumPy's cast reports it (below); the result
     stored, then the floating-point errors of the loop and of narrowing into out reported under np.errstate"""
     subok = _check_subok(kw.pop("subok", True))
+    for k in kw:
+        if k != "sig" and (k not in _UFUNC_KW or k[:2] == "ax" or k == "keepdims"):
+            raise TypeError("%s() got an unexpected keyword argument %r" % (name, k))
     if kw:
         raise NotImplementedError("%s: %s are not implemented in Sagebrush" % (name, ", ".join(sorted(kw))))
     out = _ufunc_out(_float_args(name, len(xs), args, out))

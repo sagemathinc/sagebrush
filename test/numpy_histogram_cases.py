@@ -117,7 +117,10 @@ np.histogram([1, 1 + 1j, 2], bins=np.array([0, 1 + 1j, 2]), weights=[1, 2, 4])
 np.histogram([0., 1e-308], bins='sqrt')
 np.histogram([0., 1e-308], bins=2)
 np.histogram([1, 2], bins=[], weights=[1, 2])
-np.histogram([1, 2, nan], bins=[0, 1, nan], weights=[1, 1, 1])""".split("\n"):
+np.histogram([1, 2, nan], bins=[0, 1, nan], weights=[1, 1, 1])
+np.histogram(np.arange(216, dtype=np.float32), 'rice', range=(0, np.int16(215)))
+np.histogram(np.arange(216, dtype=np.float32), 'rice', range=(0, 215))
+np.histogram(np.arange(216, dtype=np.float32), 'rice', range=np.array([0, 215], np.uint8))""".split("\n"):
     show(code)
 for name in "auto fd doane scott stone rice sturges sqrt".split():
     for data in "x", "f", "f4", "i1", "u1":
