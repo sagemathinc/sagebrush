@@ -1,0 +1,27 @@
+{
+ "engine/algo-cubature-cubature/src/num.rs :: abs_det :: col[j] = (0..n).flat_map(|i| parts(i, j)).map(|p| p.1).min().unwrap_or(i64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/num.rs :: abs_det :: if col[j] == i64::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/num.rs :: abs_det :: if row[i] == i64::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/num.rs :: abs_det :: let (mut col, mut row) = ([i64::MAX; 22], [i64::MAX; 22]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/num.rs :: frexp_ldexp :: for x in [1.0, -3.5, 5e-324, 1e-310, f64::MAX, -f64::MIN_POSITIVE, 0.1] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

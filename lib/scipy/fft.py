@@ -14,7 +14,8 @@ import numpy.fft as _fft
 __all__ = ["fft", "ifft", "fft2", "ifft2", "fftn", "ifftn", "rfft", "irfft", "rfft2", "irfft2",
            "rfftn", "irfftn", "hfft", "ihfft", "hfft2", "ihfft2", "hfftn", "ihfftn",
            "dct", "idct", "dst", "idst", "dctn", "idctn",
-           "dstn", "idstn", "fftfreq", "rfftfreq", "fftshift", "ifftshift", "next_fast_len", "prev_fast_len"]
+           "dstn", "idstn", "fftfreq", "rfftfreq", "fftshift", "ifftshift", "next_fast_len", "prev_fast_len", "fht",
+           "ifht", "fhtoffset"]
 
 
 def _integers(arg, name):
@@ -482,6 +483,27 @@ def _trig(x, kind, s, axes, norm, workers, ortho, inverse, sine, nd):
     if not padded and original.dtype.kind == "c":
         return _fft._out(x, None, x.dtype, original)
     return _c_result(x)
+
+
+def fht(a, dln, mu, offset=0.0, bias=0.0):
+    """The fast Hankel transform int a(r) J_mu(kr) k dr of samples (the last axis) at r = r_c exp((j - (n-1)/2) dln), at
+    k = exp(offset)/r_c exp((j - (n-1)/2) dln), for a periodic sequence a(r) (kr)^-bias.
+
+    For mu = -1, -3, ... this is minus the transform of order -mu, since J_mu is minus J_-mu; SciPy 1.18.1 gets the mean wrong there."""
+    from _packs import transforms_hankel_abel
+    return transforms_hankel_abel.fht(a, dln, mu, offset, bias)
+
+
+def ifht(A, dln, mu, offset=0.0, bias=0.0):
+    """The inverse of `fht` with the same dln, mu, offset and bias."""
+    from _packs import transforms_hankel_abel
+    return transforms_hankel_abel.ifht(A, dln, mu, offset, bias)
+
+
+def fhtoffset(dln, mu, initial=0.0, bias=0.0):
+    """The offset nearest to `initial` with which `fht` rings least."""
+    from _packs import transforms_hankel_abel
+    return transforms_hankel_abel.fhtoffset(dln, mu, initial, bias)
 
 
 def _freq(func, n, d, xp, device):

@@ -15,6 +15,10 @@
 
 import type { D1, R2 } from "./server.ts";
 
+/** Whether the owner of collection `c` still shows it (SQL): not while everything they have here is being deleted, which
+ * may take longer than the request that began it. */
+export const OWNER_PUBLIC = "NOT EXISTS (SELECT 1 FROM accounts a WHERE a.account_id = c.owner AND a.deleting IS NOT NULL)";
+
 export interface FilesEnv { SHARE_BUCKET?: R2; SHARE_DB?: D1 }
 
 const BASE: Record<string, string> = {
@@ -48,16 +52,17 @@ export function parseRange(h: string | null, size: number): { offset: number; le
   return { offset: a, length: b - a + 1 };
 }
 
-export async function handleFiles(req: Request, env: FilesEnv): Promise<Response> {
+/** The files host's answer. `shown`: which collections `c` it serves (SQL). */
+export async function handleFiles(req: Request, env: FilesEnv, shown = OWNER_PUBLIC): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...BASE, "access-control-allow-methods": "GET, HEAD", "access-control-allow-headers": "range", "access-control-max-age": "86400" } });
   if (req.method !== "GET" && req.method !== "HEAD") return plain(405, "method not allowed");
   const m = new URL(req.url).pathname.match(/^\/c\/([a-z2-7]{12})\/([0-9a-f]{64})$/);
   if (!m || !env.SHARE_BUCKET || !env.SHARE_DB) return plain(404, "not found");
   const row = await env.SHARE_DB.prepare(
     `SELECT h.key, h.size FROM collections c JOIN versions v ON v.collection = c.id JOIN version_blobs vb ON vb.version = v.hash
-     JOIN holdings h ON h.account_id = c.owner AND h.sha256 = vb.sha256 WHERE c.id = ?1 AND vb.sha256 = ?2 LIMIT 1`,
+     JOIN holdings h ON h.account_id = c.owner AND h.sha256 = vb.sha256 WHERE c.id = ?1 AND vb.sha256 = ?2 AND ${shown} LIMIT 1`,
   ).bind(m[1], m[2]).first<{ key: string; size: number }>();
-  if (!row) return plain(404, "not found (it may have been deleted by its owner)");
+  if (!row) return plain(404, "not available (it may have been deleted by its owner)");
   const key = row.key;
   const head = { size: row.size };
   const range = parseRange(req.headers.get("range"), head.size);

@@ -326,6 +326,15 @@ def laggauss(deg):
     if ideg <= 0:
         raise ValueError("deg must be a positive integer")
 
+    # (Sagebrush: larger rules by a compiled kernel, where NumPy's lose
+    # digits and then all weights; without its files, below)
+    if ideg >= 150:
+        try:
+            from _packs.orthogonal_golub_welsch import classical
+            return classical("laguerre", ideg)
+        except (ImportError, RuntimeError):
+            pass
+
     # first approximation of roots. We use the fact that the companion
     # matrix is symmetric in this case in order to obtain better zeros.
     c = np.array([0] * deg + [1])

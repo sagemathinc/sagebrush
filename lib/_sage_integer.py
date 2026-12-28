@@ -435,14 +435,7 @@ def kronecker(n, b):
 
 
 def binomial(n, k):
-    """The binomial coefficient n choose k.
-
-    EXAMPLES::
-
-        sage: ZZ(10).binomial(3), ZZ(5).binomial(7)
-        (120, 0)
-    """
-    return _sa().binomial(n, k)
+    return _sa().binomial(n, _sa().ZZ(k))
 
 
 def factorial(n):
@@ -528,6 +521,8 @@ def powermod(n, k, m):
     m = _b.abs(m)
     if m == 0:
         raise ZeroDivisionError("the modulus must not be 0")
+    if not (isinstance(k, int) and isinstance(m, int)):
+        k, m = _sa()._int_value(k), _sa()._int_value(m)  # (a whole number of QQ or SR)
     return pow(n, k, m)
 
 
@@ -693,6 +688,10 @@ def str(n, base=10):
     """
     if base == 10:
         return int.__repr__(n)
+    if not isinstance(base, int):
+        base = int(base)
+    if not 2 <= base <= 36:
+        raise ValueError("base (=%s) must be between 2 and 36" % base)
     digs = "0123456789abcdefghijklmnopqrstuvwxyz"
     if n == 0:
         return "0"
