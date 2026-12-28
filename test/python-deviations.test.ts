@@ -210,6 +210,14 @@ test("np.log1p of a small complex number keeps its digits", () => {
   assert.ok(Math.abs(b / 1.499999999825e-10 - 1) < 1e-15 && Math.abs(c / 4.5099997965995114e-8 - 1) < 1e-15);
 });
 
+test("np.log1p, np.expm1 and np.exp2 of large complex numbers: the functions' values", () => {
+  // (NumPy 2.5.1: inf, inf; inf+nanj twice; -0.378836-0.925464j. The values here: the definitions in 120 digits)
+  const v = run("import numpy as np\nz = [np.log1p(np.array([1.3e308+1.3e308j])), np.log1p(np.complex64(3e38+3e38j)), np.exp2(np.complex64(2.0**69*1j)), np.exp2(np.array([2.0**69*1j, 2.0**100*1j]))]\nfor w in z:\n  for c in np.ravel(w).tolist(): print(c.real, c.imag)").split(/\s+/).map(Number);
+  const want = [709.8051464969135, 0.7853981633974483, 88.9434194, 0.78539816, -0.37676269673098, -0.9263098133734736, -0.37676269673098, -0.9263098133734736, -0.5552362092376004, 0.8316927028364861];
+  want.forEach((w, i) => assert.ok(Math.abs(v[i] / w - 1) < (i > 1 && i < 6 ? 1e-6 : 1e-14), `${i}: ${v[i]}`));
+  assert.equal(run("import numpy as np\nprint(np.expm1(np.complex64(90)), np.expm1(np.array([800+0j])))"), "(inf+0j) [inf+0.j]");
+});
+
 test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's value", () => {
   const of = (e: string) => run(`import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.asarray(${e}).tolist())`);
   assert.equal(of("np.median(m)"), "2.5"); // (NumPy 2.5.1: [[1.0, 2.0, 3.0, 4.0]])
