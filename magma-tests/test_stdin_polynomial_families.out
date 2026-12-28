@@ -1,0 +1,620 @@
+1
+
+>> BernoulliPolynomial();
+                      ^
+Runtime error in 'BernoulliPolynomial': Bad argument types
+Argument types given:
+
+
+>> BernoulliPolynomial(true);
+                      ^
+Runtime error in 'BernoulliPolynomial': Bad argument types
+Argument types given: BoolElt
+
+
+>> BernoulliPolynomial(GF(5)!2);
+                      ^
+Runtime error in 'BernoulliPolynomial': Bad argument types
+Argument types given: FldFinElt
+
+
+>> BernoulliPolynomial(4/2);
+                      ^
+Runtime error in 'BernoulliPolynomial': Bad argument types
+Argument types given: FldRatElt
+
+
+>> BernoulliPolynomial(2.0);
+                      ^
+Runtime error in 'BernoulliPolynomial': Bad argument types
+Argument types given: FldReElt
+
+
+>> BernoulliPolynomial("a");
+                      ^
+Runtime error in 'BernoulliPolynomial': Bad argument types
+Argument types given: MonStgElt
+
+
+>> BernoulliPolynomial(2,3,4);
+                      ^
+Runtime error in 'BernoulliPolynomial': Bad argument types
+Argument types given: RngIntElt, RngIntElt, RngIntElt
+
+
+>> BernoulliPolynomial(P!2);
+                      ^
+Runtime error in 'BernoulliPolynomial': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+x^23 - 23/2*x^22 + 253/6*x^21 - 1771/6*x^19 + 4807/2*x^17 - 81719/5*x^15 + 
+    260015/3*x^13 - 5133439/15*x^11 + 2860165/3*x^9 - 17386919/10*x^7 + 
+    11098351/6*x^5 - 28112371/30*x^3 + 854513/6*x
+x^2 - x + 1/6
+1
+2*z^2 - 1
+
+>> ChebyshevFirst(2^40);
+                 ^
+Runtime error in 'ChebyshevFirst': Argument 1 (1099511627776) is not small and 
+non-negative
+
+
+>> ChebyshevFirst();
+                 ^
+Runtime error in 'ChebyshevFirst': Bad argument types
+Argument types given:
+
+
+>> ChebyshevFirst(2.0);
+                 ^
+Runtime error in 'ChebyshevFirst': Bad argument types
+Argument types given: FldReElt
+
+
+>> ChebyshevFirst("a");
+                 ^
+Runtime error in 'ChebyshevFirst': Bad argument types
+Argument types given: MonStgElt
+
+
+>> ChebyshevFirst(Integers());
+                 ^
+Runtime error in 'ChebyshevFirst': Bad argument types
+Argument types given: RngInt
+
+
+>> ChebyshevFirst(P!2);
+                 ^
+Runtime error in 'ChebyshevFirst': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+4*z^2 - 1
+4096*z^12 - 11264*z^10 + 11520*z^8 - 5376*z^6 + 1120*z^4 - 84*z^2 + 1
+
+>> ChebyshevSecond(2^30);
+                  ^
+Runtime error in 'ChebyshevSecond': Argument 1 (1073741824) is not small and 
+non-negative
+
+
+>> ChebyshevSecond();
+                  ^
+Runtime error in 'ChebyshevSecond': Bad argument types
+Argument types given:
+
+
+>> ChebyshevSecond(GF(5)!2);
+                  ^
+Runtime error in 'ChebyshevSecond': Bad argument types
+Argument types given: FldFinElt
+
+
+>> ChebyshevSecond(4/1);
+                  ^
+Runtime error in 'ChebyshevSecond': Bad argument types
+Argument types given: FldRatElt
+
+
+>> ChebyshevSecond(2.0);
+                  ^
+Runtime error in 'ChebyshevSecond': Bad argument types
+Argument types given: FldReElt
+
+
+>> ChebyshevSecond("a");
+                  ^
+Runtime error in 'ChebyshevSecond': Bad argument types
+Argument types given: MonStgElt
+
+
+>> ChebyshevSecond(2,3,4);
+                  ^
+Runtime error in 'ChebyshevSecond': Bad argument types
+Argument types given: RngIntElt, RngIntElt, RngIntElt
+
+16777216*z^25 - 104857600*z^23 + 288358400*z^21 - 458752000*z^19 + 
+    466944000*z^17 - 317521920*z^15 + 146227200*z^13 - 45260800*z^11 + 
+    9152000*z^9 - 1144000*z^7 + 80080*z^5 - 2600*z^3 + 25*z
+
+>> ChebyshevT(-1);
+             ^
+Runtime error in 'ChebyshevT': Argument 1 (-1) is not small and non-negative
+
+
+>> ChebyshevT(Integers());
+             ^
+Runtime error in 'ChebyshevT': Bad argument types
+Argument types given: RngInt
+
+
+>> ChebyshevT(2,3,4);
+             ^
+Runtime error in 'ChebyshevT': Bad argument types
+Argument types given: RngIntElt, RngIntElt, RngIntElt
+
+
+>> ChebyshevT([1]);
+             ^
+Runtime error in 'ChebyshevT': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+z
+2*z
+4*z^2 - 1
+8*z^3 - 4*z
+32*z^5 - 32*z^3 + 6*z
+
+>> ChebyshevU(-1);
+             ^
+Runtime error in 'ChebyshevU': Argument 1 (-1) is not small and non-negative
+
+
+>> ChebyshevU();
+             ^
+Runtime error in 'ChebyshevU': Bad argument types
+Argument types given:
+
+
+>> ChebyshevU(true);
+             ^
+Runtime error in 'ChebyshevU': Bad argument types
+Argument types given: BoolElt
+
+
+>> ChebyshevU(GF(5)!2);
+             ^
+Runtime error in 'ChebyshevU': Bad argument types
+Argument types given: FldFinElt
+
+
+>> ChebyshevU(4/1);
+             ^
+Runtime error in 'ChebyshevU': Bad argument types
+Argument types given: FldRatElt
+
+
+>> ChebyshevU(2.0);
+             ^
+Runtime error in 'ChebyshevU': Bad argument types
+Argument types given: FldReElt
+
+
+>> ChebyshevU(2,3,4);
+             ^
+Runtime error in 'ChebyshevU': Bad argument types
+Argument types given: RngIntElt, RngIntElt, RngIntElt
+
+
+>> ChebyshevU([1]);
+             ^
+Runtime error in 'ChebyshevU': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> CyclotomicPolynomial(0);
+                       ^
+Runtime error in 'CyclotomicPolynomial': Argument 1 (0) is not small and 
+positive
+
+
+>> CyclotomicPolynomial(true);
+                       ^
+Runtime error in 'CyclotomicPolynomial': Bad argument types
+Argument types given: BoolElt
+
+
+>> CyclotomicPolynomial(2.0);
+                       ^
+Runtime error in 'CyclotomicPolynomial': Bad argument types
+Argument types given: FldReElt
+
+
+>> CyclotomicPolynomial(2,3,4);
+                       ^
+Runtime error in 'CyclotomicPolynomial': Bad argument types
+Argument types given: RngIntElt, RngIntElt, RngIntElt
+
+z - 1
+z^2 + z + 1
+z^18 + z^17 + z^16 + z^15 + z^14 + z^13 + z^12 + z^11 + z^10 + z^9 + z^8 + z^7 +
+    z^6 + z^5 + z^4 + z^3 + z^2 + z + 1
+z^8 + z^7 - z^5 - z^4 - z^3 + z + 1
+z^2 - z + 1
+z^60 - z^57 + z^51 - z^48 + z^42 - z^39 + z^33 - z^30 + z^27 - z^21 + z^18 - 
+    z^12 + z^9 - z^3 + 1
+2
+
+>> DicksonFirst(true, 1/2);
+               ^
+Runtime error in 'DicksonFirst': Bad argument types
+Argument types given: BoolElt, FldRatElt
+
+
+>> DicksonFirst(4/2, 1);
+               ^
+Runtime error in 'DicksonFirst': Bad argument types
+Argument types given: FldRatElt, RngIntElt
+
+
+>> DicksonFirst(2.0, 1);
+               ^
+Runtime error in 'DicksonFirst': Bad argument types
+Argument types given: FldReElt, RngIntElt
+
+
+>> DicksonFirst("a", 1/2);
+               ^
+Runtime error in 'DicksonFirst': Bad argument types
+Argument types given: MonStgElt, FldRatElt
+
+
+>> DicksonFirst(Integers(), 1/2);
+               ^
+Runtime error in 'DicksonFirst': Bad argument types
+Argument types given: RngInt, FldRatElt
+
+
+>> DicksonFirst(Integers(), 1);
+               ^
+Runtime error in 'DicksonFirst': Bad argument types
+Argument types given: RngInt, RngIntElt
+
+
+>> DicksonFirst(2, P);
+               ^
+Runtime error in 'DicksonFirst': Bad argument types
+Argument types given: RngIntElt, RngUPol[FldRat]
+
+
+>> DicksonFirst([1], 1);
+               ^
+Runtime error in 'DicksonFirst': Bad argument types
+Argument types given: SeqEnum[RngIntElt], RngIntElt
+
+g
+g^2 + 1
+g^7 + g^5 + g^3 + 4*g
+h^2 + w
+kk^2 + ww^19
+s
+x
+x^3 + 5*x
+x^2 + 10/3
+x^3 + 3/2*x
+x^2 - 7/2
+x^3 - 3/2*x
+x^5 - 35/4*x^3 + 245/16*x
+y^2
+y^3 + y
+z^3
+z^2 + 2
+z^3 + 3*z
+z^3 - 6*z
+z^5 - 5*z^3 + 5*z
+
+>> DicksonSecond(-5, 1/2);
+                ^
+Runtime error in 'DicksonSecond': Argument 1 (-5) is not small and non-negative
+
+
+>> DicksonSecond(true, 1);
+                ^
+Runtime error in 'DicksonSecond': Bad argument types
+Argument types given: BoolElt, RngIntElt
+
+
+>> DicksonSecond(GF(5)!2, 1);
+                ^
+Runtime error in 'DicksonSecond': Bad argument types
+Argument types given: FldFinElt, RngIntElt
+
+
+>> DicksonSecond(4/2, 1/2);
+                ^
+Runtime error in 'DicksonSecond': Bad argument types
+Argument types given: FldRatElt, FldRatElt
+
+
+>> DicksonSecond(Integers(), 1);
+                ^
+Runtime error in 'DicksonSecond': Bad argument types
+Argument types given: RngInt, RngIntElt
+
+
+>> DicksonSecond(2, "a");
+                ^
+Runtime error in 'DicksonSecond': Bad argument types
+Argument types given: RngIntElt, MonStgElt
+
+
+>> DicksonSecond(2, P);
+                ^
+Runtime error in 'DicksonSecond': Bad argument types
+Argument types given: RngIntElt, RngUPol[FldRat]
+
+
+>> DicksonSecond([1], 1/2);
+                ^
+Runtime error in 'DicksonSecond': Bad argument types
+Argument types given: SeqEnum[RngIntElt], FldRatElt
+
+g^2 + 3
+g^3 + g
+h
+h^3 + w*h
+h^2 + w^5
+kk^2 + ww^13
+s
+s^7 + 3*s^5 + 6*s^3 + 4*s
+x^5 + 2*x^3 + 3/4*x
+x^2 + 1/2
+x^3 + 10/3*x
+x^20 + 95/3*x^18 + 425*x^16 + 85000/27*x^14 + 1137500/81*x^12 + 3128125/81*x^10 
+    + 15640625/243*x^8 + 44687500/729*x^6 + 21484375/729*x^4 + 
+    107421875/19683*x^2 + 9765625/59049
+x^3 + x
+x^11 - 5*x^9 + 9*x^7 - 7*x^5 + 35/16*x^3 - 3/16*x
+x^2 - 3/2
+x^8 - 7/2*x^6 + 15/4*x^4 - 5/4*x^2 + 1/16
+y
+y^2 + 1
+z
+z^5
+z^2 + 1
+z^3 + 2*z
+z^2 - 1
+z^3 - 2*z
+-6*x
+2*x
+12*x^2 + 3
+220*x^2 - 10
+343982080*x^11 - 472975360*x^9 + 224040960*x^7 - 43563520*x^5 + 3203200*x^3 - 
+    60060*x
+20/9*x^2 + 5/3
+
+>> GegenbauerPolynomial(true, 1);
+                       ^
+Runtime error in 'GegenbauerPolynomial': Bad argument types
+Argument types given: BoolElt, RngIntElt
+
+
+>> GegenbauerPolynomial(GF(5)!2, 1);
+                       ^
+Runtime error in 'GegenbauerPolynomial': Bad argument types
+Argument types given: FldFinElt, RngIntElt
+
+
+>> GegenbauerPolynomial(4/1, 1);
+                       ^
+Runtime error in 'GegenbauerPolynomial': Bad argument types
+Argument types given: FldRatElt, RngIntElt
+
+
+>> GegenbauerPolynomial(2.0, 1/2);
+                       ^
+Runtime error in 'GegenbauerPolynomial': Bad argument types
+Argument types given: FldReElt, FldRatElt
+
+
+>> GegenbauerPolynomial(2, {1});
+                       ^
+Runtime error in 'GegenbauerPolynomial': Bad argument types
+Argument types given: RngIntElt, SetEnum[RngIntElt]
+
+
+>> GegenbauerPolynomial(x, 1/2);
+                       ^
+Runtime error in 'GegenbauerPolynomial': Bad argument types
+Argument types given: RngUPolElt[FldRat], FldRatElt
+
+
+>> GegenbauerPolynomial([1], 1/2);
+                       ^
+Runtime error in 'GegenbauerPolynomial': Bad argument types
+Argument types given: SeqEnum[RngIntElt], FldRatElt
+
+x
+1
+2*z
+16*z^4 - 48*z^2 + 12
+
+>> HermitePolynomial(2^40);
+                    ^
+Runtime error in 'HermitePolynomial': Argument 1 (1099511627776) is not small 
+and non-negative
+
+
+>> HermitePolynomial();
+                    ^
+Runtime error in 'HermitePolynomial': Bad argument types
+Argument types given:
+
+
+>> HermitePolynomial(GF(5)!2);
+                    ^
+Runtime error in 'HermitePolynomial': Bad argument types
+Argument types given: FldFinElt
+
+
+>> HermitePolynomial(4/1);
+                    ^
+Runtime error in 'HermitePolynomial': Bad argument types
+Argument types given: FldRatElt
+
+
+>> HermitePolynomial(2.0);
+                    ^
+Runtime error in 'HermitePolynomial': Bad argument types
+Argument types given: FldReElt
+
+-1/6*x^3
+-1/6*x^3 + x^2 - x
+-x - 2
+-x - 2/3
+1
+1/2*x^2 - 4*x + 6
+
+>> LaguerrePolynomial();
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given:
+
+
+>> LaguerrePolynomial(true, 1/2);
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given: BoolElt, FldRatElt
+
+
+>> LaguerrePolynomial(GF(5)!2);
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given: FldFinElt
+
+
+>> LaguerrePolynomial(1/2);
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given: FldRatElt
+
+
+>> LaguerrePolynomial(4/1, 1/2);
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given: FldRatElt, FldRatElt
+
+
+>> LaguerrePolynomial(2.0);
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given: FldReElt
+
+
+>> LaguerrePolynomial(2.0, 1);
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given: FldReElt, RngIntElt
+
+
+>> LaguerrePolynomial("a", 1);
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given: MonStgElt, RngIntElt
+
+
+>> LaguerrePolynomial(Integers());
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given: RngInt
+
+
+>> LaguerrePolynomial(Integers(), 1/2);
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given: RngInt, FldRatElt
+
+
+>> LaguerrePolynomial(Integers(), 1);
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given: RngInt, RngIntElt
+
+
+>> LaguerrePolynomial(3, P);
+                     ^
+Runtime error in 'LaguerrePolynomial': Bad argument types
+Argument types given: RngIntElt, RngUPol[FldRat]
+
+1
+
+>> LegendrePolynomial(2^40);
+                     ^
+Runtime error in 'LegendrePolynomial': Argument 1 (1099511627776) is not small 
+and non-negative
+
+
+>> LegendrePolynomial(true);
+                     ^
+Runtime error in 'LegendrePolynomial': Bad argument types
+Argument types given: BoolElt
+
+
+>> LegendrePolynomial(2.0);
+                     ^
+Runtime error in 'LegendrePolynomial': Bad argument types
+Argument types given: FldReElt
+
+
+>> LegendrePolynomial(2,3,4);
+                     ^
+Runtime error in 'LegendrePolynomial': Bad argument types
+Argument types given: RngIntElt, RngIntElt, RngIntElt
+
+
+>> LegendrePolynomial(P!2);
+                     ^
+Runtime error in 'LegendrePolynomial': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> LegendrePolynomial([1]);
+                     ^
+Runtime error in 'LegendrePolynomial': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> SwinnertonDyerPolynomial();
+                           ^
+Runtime error in 'SwinnertonDyerPolynomial': Bad argument types
+Argument types given:
+
+
+>> SwinnertonDyerPolynomial(true);
+                           ^
+Runtime error in 'SwinnertonDyerPolynomial': Bad argument types
+Argument types given: BoolElt
+
+
+>> SwinnertonDyerPolynomial(GF(5)!2);
+                           ^
+Runtime error in 'SwinnertonDyerPolynomial': Bad argument types
+Argument types given: FldFinElt
+
+
+>> SwinnertonDyerPolynomial(Integers());
+                           ^
+Runtime error in 'SwinnertonDyerPolynomial': Bad argument types
+Argument types given: RngInt
+
+
+>> SwinnertonDyerPolynomial(x);
+                           ^
+Runtime error in 'SwinnertonDyerPolynomial': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+z^32 - 448*z^30 + 84864*z^28 - 9028096*z^26 + 602397952*z^24 - 26625650688*z^22 
+    + 801918722048*z^20 - 16665641517056*z^18 + 239210760462336*z^16 - 
+    2349014746136576*z^14 + 15459151516270592*z^12 - 65892492886671360*z^10 + 
+    172580952324702208*z^8 - 255690851718529024*z^6 + 183876928237731840*z^4 - 
+    44660812492570624*z^2 + 2000989041197056

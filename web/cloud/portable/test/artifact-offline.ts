@@ -14,6 +14,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { freePort } from "./free-port.ts";
 
 const [art, run] = process.argv.slice(2);
 if (!art || !run) throw new Error("usage: artifact-offline.ts <extracted artifact dir> <run dir>");
@@ -29,13 +30,7 @@ const ok = (c: unknown, what: string) => {
   }
 };
 const bin = join(art, "bin", "sagebrush-server");
-const free = () => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const p = l.port;
-  l.stop(true);
-  return p;
-};
-const port = free(), fport = free();
+const port = freePort(), fport = freePort();
 const site = `http://site.localhost:${port}`, files = `http://files.localhost:${fport}`;
 const data = join(run, "data");
 // (the binary runs from the run directory, with nothing of the source tree on its path or in its environment)
