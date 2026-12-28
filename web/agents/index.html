@@ -1157,6 +1157,7 @@
       ground, no band that ends before the scrollbar; a cell gone to stops under it) */
   .hnb { display: contents; }
   .hnb-bar.sbnb-bar { padding: 6px 18px; margin: 0; z-index: 5; background: var(--card); }
+  .hnb-bar [data-nb="stop"] small { display: none; font-size: 11px; line-height: 1; } @media (hover: none) { .hnb-bar [data-nb="stop"] small { display: block; } }
   .hnb-bar.stuck { box-shadow: 0 8px 8px -8px rgba(0, 0, 0, .22); }
   .pane-host:has(.hnb-bar) { scroll-padding-top: 52px; scrollbar-gutter: stable; }
   /* (as it opens: nothing drawn that would move a moment later; a slow one is shown as far as it is) */

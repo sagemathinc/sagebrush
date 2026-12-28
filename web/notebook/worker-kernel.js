@@ -347,7 +347,8 @@ export class WorkerKernel {
     }, (e) => {
       if (w !== this.worker) return;
       this.startError = e ?? new Error("it did not start");
-      const message = `\nThe interpreter did not start: ${String(this.startError?.message ?? this.startError).slice(0, 300)}\n`;
+      // (`whole`: the error's words are all there is to say)
+      const message = `\n${this.startError.whole ? "" : "The interpreter did not start: "}${String(this.startError?.message ?? this.startError).slice(0, 300)}\n`;
       this.emit("status", "error: " + message.trim());
       const pending = [...this.pending.values()];
       this.pending.clear();
@@ -811,6 +812,10 @@ export class WorkerKernel {
   /** Whether a run in flight sees a new epoch at once (a word shared with this page, or with the runner's frame); false
    * without SharedArrayBuffer, where only ending the interpreter stops a run's changes at once. */
   get sharesEpoch() { return !!this.epochShared; }
+
+  /** Whether a Stop ends this interpreter and starts another, its variables gone (no shared memory to interrupt it by);
+   * known once it is ready. */
+  get stopRestarts() { return !!this.ready && !this.interruptFlag && !this.worker?.interrupt; }
 
   // Interrupt what is running: KeyboardInterrupt in the worker (Python loops
   // and the Rust engines check a flag shared with this page), keeping every

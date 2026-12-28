@@ -284,6 +284,10 @@ function forgetChangedModules() {
 // is final, and every run is then answered with its message.
 // (this worker's files are a cocalc.ai project's, on the page's file channel: {projectFiles}, at most once)
 let projectMode = false;
+// (…asked for where this worker shares no memory, so it can't wait for an answer: every path of the project's is refused
+// in these words, nothing read as missing and nothing written as if it were kept)
+const AWAY = "Python can't reach this project's files in this browser";
+const away = (why: string) => ({ request(): never { throw Object.assign(new Error(why), { code: "EACCES" }); } });
 // (these folders are the page's ({liveRoots}: an agent's Python, My files), at most once)
 let liveRootsMode = false;
 let gate: "awaiting-init" | "validating" | "ready" | "failed" = "awaiting-init";
@@ -294,16 +298,17 @@ const limits = new Promise<LimitsText>((ok, no) => ((giveLimits = ok), (refuseLi
 // on the buffer, which the page fills: Int32 [0] the state (0 waiting, 1 a
 // line, 2 end of input), [1] the line's length in bytes, then its UTF-8 bytes.
 // It waits in slices, so a Stop (the shared interrupt flag) still ends it.
-// Only in a cross-origin isolated page, where memory can be shared; elsewhere
-// input() reads end of input.  Each request has its own key (this worker's
+// Only where this worker shares memory (a cross-origin isolated page; not in
+// WebKit 27.2's sandboxed frame); elsewhere input() reads end of input, and
+// the session says so.  Each request has its own key (this worker's
 // tag and a count), which the answer names: an answer to an earlier question
 // of the same run, one asked before a Stop say, can't fill a later one
 // (web/runner/index.html, web/notebook/worker-kernel.js).
 const INPUT_MAX = 1 << 16;
 const INPUT_TAG = Math.random().toString(36).slice(2, 10);
+const canWait = typeof SharedArrayBuffer === "function" && R.INTR.buffer instanceof SharedArrayBuffer;
 let inputCount = 0;
 function stdin(req: { id: number; target: number | null; prompt: string }) {
-  if (typeof SharedArrayBuffer !== "function" || !(R.INTR.buffer instanceof SharedArrayBuffer)) return null;
   const buffer = new SharedArrayBuffer(8 + INPUT_MAX);
   const key = `${INPUT_TAG}.${++inputCount}`;
   postMessage({ id: req.id, target: req.target, input: { prompt: req.prompt.slice(0, 4096), max: INPUT_MAX, key }, buffer });
@@ -328,7 +333,7 @@ function liveData(req: LiveRequest): LiveAnswer | null {
 // (the streams flush by the real clock, not the one a run's replay records: web/replay-env.ts)
 setStreamClock(replayEnv.now);
 const session = notebookSession((m) => postMessage(m), {
-  stdin,
+  stdin: canWait ? stdin : undefined,
   liveData,
   limits,
   runs: {
@@ -620,13 +625,14 @@ self.onmessage = async (ev: MessageEvent) => {
   if (m.projectFiles === true) {
     // (a notebook inside a cocalc.ai project, the Jan 4 plan's S10: every path but the scratch trees is the project's,
     // each operation asked of the page as input() asks for a line, on a buffer of its own (web/file-relay.ts); nothing
-    // of the project is kept here.  Once, before any run; with no shared memory, refused: the files stay the worker's
-    // own)
-    if (projectMode || typeof SharedArrayBuffer !== "function" || !(R.INTR.buffer instanceof SharedArrayBuffer)) return;
-    mediate(relayChannel((x) => postMessage(x), R.INTR), () => {
+    // of the project is kept here.  Once, before any run; with no shared memory, every operation is refused (AWAY).
+    // Answered {projectFilesOn}: the page says it before anything runs, and runs nothing without shared memory until then)
+    if (projectMode) return;
+    mediate(canWait ? relayChannel((x) => postMessage(x), R.INTR) : away(AWAY), () => {
       consumeCtrlC(R.INTR);
       return raise(T.KeyboardInterrupt);
     });
+    postMessage({ projectFilesOn: canWait });
     projectMode = true;
     listingEpoch.n++;
     return;
@@ -634,17 +640,18 @@ self.onmessage = async (ev: MessageEvent) => {
   if (m.liveRoots !== undefined) {
     // (an agent's Python in the Agents page: these folders are the page's (/cloud, My files), each operation on them asked
     // of the page on the channel a project's use; every other path stays this worker's own. Once, never with a project's,
-    // and only with shared memory. Answered {liveRootsOn}, so the page knows)
+    // and only with shared memory: without, every operation there is refused in words. Answered {liveRootsOn}, so the
+    // page knows)
     const roots = Array.isArray(m.liveRoots) ? m.liveRoots.filter((x: unknown) => typeof x === "string" && startDirOf(x) !== null && x !== "/") : [];
-    if (!projectMode && !liveRootsMode && roots.length > 0 && typeof SharedArrayBuffer === "function" && R.INTR.buffer instanceof SharedArrayBuffer) {
-      mediate(relayChannel((x) => postMessage(x), R.INTR), () => {
+    if (!projectMode && !liveRootsMode && roots.length > 0) {
+      mediate(canWait ? relayChannel((x) => postMessage(x), R.INTR) : away("Python can't reach the person's files in this browser"), () => {
         consumeCtrlC(R.INTR);
         return raise(T.KeyboardInterrupt);
       }, roots, m.livePlaces ?? {});
       liveRootsMode = true;
       listingEpoch.n++;
     }
-    postMessage({ liveRootsOn: liveRootsMode });
+    postMessage({ liveRootsOn: liveRootsMode && canWait });
     return;
   }
   if (m.fsDir !== undefined) {

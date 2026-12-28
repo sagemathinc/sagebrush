@@ -8,9 +8,14 @@
 //   2. at /agents/ too (the frame's address is the site's, whatever the page's);
 //   3. the frame's page can't be had, or is an error page, or this browser is offline (the service worker): a plain
 //      worker, and the line that says so, a restart's too; online again, in the frame and no line;
-//   4. a frame whose interpreter can't start: said, nothing run, never a plain worker.
+//      online while the frame's page fails once: the next interpreter is in the frame;
+//   4. a frame whose interpreter can't start: said, nothing run, never a plain worker;
+//   5. an agent's Python (run_python, notebook_check) is never outside the frame, by none of its three ways there: the
+//      frame's page can't be had, an interpreter after that one, a page that isn't cross-origin isolated: each call is
+//      answered as not run, with why and what helps; nor is an agent's run of a notebook whose interpreter is outside it.
 //   BROWSER=firefox|webkit|chromium PLAYWRIGHT=<playwright's dir> node web/agents/test-agents-notebook-frame.mjs   (CHROME=... for chromium; ONLY=text of a row's name)
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +28,8 @@ try { pw = require("playwright-core"); } catch { pw = require("playwright"); }
 let failures = 0, count = 0;
 const ok = (c, msg) => { count++; console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// (where an agent's Python has the person's files: read from its source, as node has no TypeScript here)
+const CLOUD_ROOT = /CLOUD_ROOT = "([^"]+)"/.exec(readFileSync(join(here, "../workspace/cloud-at.ts"), "utf8"))[1];
 const LINE = "Running without the sandbox (offline)", RUNNER = /\/runner\/$/;
 const servers = [];
 const serve = async (dir) => `http://127.0.0.1:${await startServe(() => { const s = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, SB_DIST: join(here, "..", dir) } }); servers.push(s); return s; }).port}`;
@@ -180,10 +187,36 @@ try {
     ok(moved.length === 0, "...and nothing moves for it: " + J(moved));
     if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, `frame-${ENGINE}-line.png`) });
     await p.evaluate(() => document.querySelector('[data-nb="restart"]').click());
-    await until(p, (s) => s.plain === 2, 10000);
+    // (online, the frame is tried again first)
+    await until(p, (s) => s.plain === 2, 30000);
     s = await run(p, "42");
     s = await until(p, (s) => s.line !== "", 5000);
     ok(s.plain === 2 && s.out === "42" && s.line === LINE, "...a restart's too: " + J(s));
+  });
+  for (const at of ["the front page", "the notebook page"]) row(`${at}: the frame's page fails once, online`, async (p, ctx) => {
+    let asked = 0;
+    // (WebKit asks for the page a second time itself, to tell whether it can be had: both are the first interpreter's)
+    let fails = true;
+    await ctx.route(RUNNER, (route) => (fails ? (asked++, route.fulfill({ status: 503, contentType: "text/html", headers: { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" }, body: "<!doctype html><p>error" })) : route.continue()));
+    if (at === "the notebook page") {
+      await p.goto(`${site}/notebook`);
+      await p.waitForFunction(() => window.sagebrush?.kernel?.ready, null, { timeout: 90000 });
+      const first = await p.evaluate(() => ({ plain: window.__plain.length, inner: !!window.sagebrush.kernel.worker.inner }));
+      fails = false;
+      await p.evaluate(() => window.sagebrush.kernel.restart());
+      await p.waitForFunction(() => window.sagebrush.kernel.ready, null, { timeout: 60000 });
+      const next = await p.evaluate(() => ({ plain: window.__plain.length, inner: !!window.sagebrush.kernel.worker.inner, frame: !!window.sagebrush.kernel.worker.frame, line: document.querySelector(".runner-plain")?.textContent ?? "" }));
+      return ok(asked > 0 && first.inner && !next.inner && next.frame && next.plain === first.plain && next.line === "", `the notebook page: the frame's page fails once, online: the next interpreter is in the frame again: ${J([first, next])}`);
+    }
+    const A = "print(6 * 7)", B = "print(6 * 8)";
+    await fresh(p, "one", [A]);
+    await press(p);
+    await until(p, (s) => !s.busy && s.plain === 1, 30000);
+    fails = false;
+    await make(p, "two", [B]);
+    await open(p, "two", B);
+    const s = await run(p, "48");
+    ok(asked > 0 && s.out === "48" && s.plain === 1 && s.frames === 1 && s.line === "", `the front page: the frame's page fails once, online: the second notebook is in the frame: ${J(s)}`);
   });
   row("offline", async (p, ctx) => {
     const A = "print(6 * 7)";
@@ -224,6 +257,53 @@ try {
     await wait(6000);
     s = await shows(p);
     ok(s.plain === 0 && s.line === "" && s.state === "error" && /^This code wasn't run: Python couldn't start in its sandbox \(no shared memory\)/.test(s.out), "a frame whose interpreter can't start: said, nothing run, no plain worker: " + J(s));
+  });
+  row("the agents and the person's files", async (p) => {
+    await p.goto(`${site}/`);
+    const r = await p.evaluate(async (file) => {
+      const m = await import("/agents/open-models.js"), asked = [];
+      const cloud = () => ({ answer: (q, reply) => { asked.push(q.fileReq.op); reply(2, new TextEncoder().encode(JSON.stringify({ code: "EACCES", message: "the stand-in was asked" }))); }, save: async () => ({ saved: [], failed: [] }) });
+      const folder = { path: "/Agents/x 1", address: "browser:/Agents/x 1/", files: async () => [], save: async () => ({ shown: "", ok: false }), cloud };
+      return { ...(await m.runPython(folder, `open('${file}')`)), asked };
+    }, `${CLOUD_ROOT}/My files/x.csv`);
+    const shares = await p.workers().find((w) => /^(blob|data):/.test(w.url())).evaluate(() => self.crossOriginIsolated);
+    ok(r.isError && (shares ? r.asked.length > 0 && /the stand-in was asked/.test(r.text) : !r.asked.length && /PermissionError.*Python can't reach the person's files in this browser/.test(r.text) && r.text.includes(`[the person's files aren't at ${CLOUD_ROOT} in this browser: use the read and write tools]`)),
+      `an agent's Python ${shares ? "asks the page for the person's files, through its frame" : "is told that the person's files can't be reached here, never an empty folder"}: ${J(r)}`);
+  });
+
+  // ---- 5. an agent's Python, never outside the frame: two calls of each tool, each answered as not run
+  const agents = (p) => p.evaluate(async () => {
+    const m = await import("/agents/open-models.js"), folder = { path: "/Agents/x 1", address: "browser:/Agents/x 1/", files: async () => [], save: async () => ({ shown: "", ok: false }) }, out = [];
+    for (let i = 0; i < 2; i++) out.push(["run_python", await m.runPython(folder, "print(6 * 7)")], ["notebook_check", await m.runCells(["print(6 * 7)"])]);
+    return { out, plain: window.__plain.length };
+  });
+  const refusedAll = (r, why) => r.plain === 0 && r.out.length === 4 && r.out.every(([tool, x]) => { const t = tool === "run_python" ? x.isError && x.text : x.refused; return typeof t === "string" && /^not run: an agent's Python runs only in its sandbox/.test(t) && why.test(t) && /What helps:/.test(t); });
+  row("an agent, the frame's page can't be had", async (p, ctx) => {
+    await ctx.route(RUNNER, (route) => route.abort());
+    await p.goto(`${site}/`);
+    const r = await agents(p);
+    ok(refusedAll(r, /couldn't be loaded from the site just now/), "an agent's Python where the frame's page can't be had: run_python and notebook_check, twice each, not run, and no plain worker: " + J(r));
+    await ctx.unroute(RUNNER);
+    const back = await agents(p);
+    ok(back.plain === 0 && back.out.every(([t, x]) => (t === "run_python" ? x.text === "42" : x[0]?.ok)), "...and once it can, they run, in it: " + J(back));
+  });
+  row("an agent, offline", async (p, ctx) => {
+    await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, "onLine", { get: () => false, configurable: true }));
+    await ctx.route(RUNNER, (route) => route.abort());
+    await p.goto(`${site}/`);
+    const r = await agents(p);
+    ok(refusedAll(r, /while this browser is offline/), "an agent's Python offline, after the frame was given up for the page's next interpreters: not run, each time: " + J(r));
+  });
+  row("an agent, a page that isn't isolated", async (p, ctx) => {
+    await ctx.addInitScript(() => Object.defineProperty(globalThis, "crossOriginIsolated", { value: false }));
+    await p.goto(`${site}/`);
+    const r = await agents(p);
+    ok(refusedAll(r, /can't start in this browser/), "an agent's Python in a page that isn't cross-origin isolated: not run, each time: " + J(r));
+  });
+  row("an agent, ?runner=0 on this computer", async (p) => {
+    await p.goto(`${site}/?runner=0`);
+    const r = await agents(p);
+    ok(r.plain > 0 && r.out.every(([t, x]) => (t === "run_python" ? x.text === "42" : x[0]?.ok)), "(the tests' ?runner=0, on this computer's own address, is the one exception: it runs, in a plain worker: " + J(r) + ")");
   });
   // (a few at a time)
   const go = async () => { for (let f; (f = rows.shift()); ) await f(); };

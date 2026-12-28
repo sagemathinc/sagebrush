@@ -7,7 +7,7 @@ export { highlightR } from "./highlight-r.js";
 export { WorkerKernel } from "./worker-kernel.js";
 import "./kernel-live.js"; // (every kernel without its own admission: live data's page default)
 export { RunnerWorker } from "./runner-worker.js";
-export { pageWorker, pageWorkerLine } from "./page-worker.js";
+export { pageWorker, pageWorkerLine, sandboxed } from "./page-worker.js";
 export { MemoryStore, IdbStore, IdbPatchStore, openDb, openHistoryDb } from "./stores.js";
 // TimeTravel (history.js, with patchflow: 170 kB) is its own bundle, sagebrush-history.js.
 export { toIpynb, fromFile, toScript, cellId } from "./ipynb.js";

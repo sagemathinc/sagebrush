@@ -43,6 +43,11 @@ await suite(async () => {
   await run("again");
   ok(first.length === 1 && !(await messages()).length, "the warning disappears when that cell runs without writing a file");
 
+  await ev(`(() => { const t = ${cellJs(0)}.querySelector('textarea'); t.value = "for i in range(1200):\\n    open(f'p{i:04}.txt', 'w').close()\\nprint('many')"; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await run("many");
+  const many = await messages();
+  ok(many.length === 1 && many[0].startsWith("p0000.txt, p0001.txt, p0002.txt and 1,197 more are only in Python's memory: they're gone"), "a cell that writes many files names the first three and counts the rest", many.map(t => t.slice(0, 200)));
+
   const interactive = `from ipywidgets import interact
 @interact(n=(1, 5))
 def change(n=1):

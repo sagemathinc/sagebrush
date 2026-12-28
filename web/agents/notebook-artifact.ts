@@ -168,7 +168,9 @@ function lazyKernel(mod: any, closing: () => boolean, cells: () => any[]) {
         const line = document.createElement("div");
         line.className = "nb-written";
         line.setAttribute("role", "status");
-        const names = files.map(p => p.replace(/^\//, "")).join(", ");
+        // (a cell can write thousands of files: the first few by name, the rest counted)
+        const more = files.length > 4 ? files.length - 3 : 0;
+        const names = files.slice(0, more ? 3 : 4).map(p => p.replace(/^\//, "")).join(", ") + (more ? ` and ${more.toLocaleString("en-US")} more` : "");
         line.textContent = names + (files.length === 1 ? " is only in Python's memory: it's" : " are only in Python's memory: they're") +
           " gone when Python stops or the page is loaded again. To keep files, open this notebook with Open ↗.";
         cell.append(line);
@@ -441,7 +443,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     runCreated(ref, ok) {
       const comp = nb;
       if (!alive || !comp || !attached || !bound || frozen || guard !== "open" || docRef !== ref || !owns(comp)) return false;
-      if (!ok(comp.snapshot())) return false;
+      if (!modRef.sandboxed(kernel) || !ok(comp.snapshot())) return false;
       comp.runAll();
       return true;
     },
@@ -656,6 +658,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         const s = comp.snapshot();
         // (a language this pane doesn't run: "fallback", whose run refuses it as the agent's error, no cell touched)
         if (cantRun(s.mode)) return "fallback";
+        // (nor in an interpreter outside the frame, which only the person's own Run may use)
+        if (!modRef.sandboxed(kernel)) return "fallback";
         return { mode: typeof s.mode === "string" ? s.mode : "python", cells: s.cells.map((c: any) => ({ id: String(c.id), type: c.type ?? "code", code: String(c.code ?? "") })) };
       };
       return {
@@ -673,7 +677,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           const busy = (x: any) => x.el.classList.contains("queued") || x.el.classList.contains("running");
           for (let x = find(); x && !told && !halted && busy(x); x = find()) await new Promise((go) => setTimeout(go, 50));
           const c = told || halted ? null : find();
-          if (!c || told || halted) return { status: "stopped" as const, images };
+          if (!c || told || halted || !modRef.sandboxed(kernel)) return { status: "stopped" as const, images };
           inKernel = true;
           const ran = await comp.runCells([id], { budget: 0 }).finally(() => { inKernel = false; });
           const r = Array.isArray(ran) ? ran[0] : ran;
