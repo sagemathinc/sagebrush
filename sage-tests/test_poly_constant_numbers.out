@@ -1,0 +1,422 @@
+QQ[x](7/3)
+    RR 2.33333333333333
+    CC 2.33333333333333
+    RDF 2.3333333333333335
+    CDF 2.3333333333333335
+    RealField(100) 2.3333333333333333333333333333
+    ComplexField(100) 2.3333333333333333333333333333
+    RIF 2.333333333333334?
+    AA 7/3
+    QQbar 7/3
+    QQ 7/3
+    ZZ TypeError
+    float 2.3333333333333335
+    int 2
+    complex (2.3333333333333335+0j)
+0
+    RR 0.000000000000000
+    CC 0.000000000000000
+    RDF 0.0
+    CDF 0.0
+    RealField(100) 0.00000000000000000000000000000
+    ComplexField(100) 0.00000000000000000000000000000
+    RIF 0
+    AA 0
+    QQbar 0
+    QQ 0
+    ZZ 0
+    float 0.0
+    int 0
+    complex 0j
+ZZ[x](-5)
+    RR -5.00000000000000
+    CC -5.00000000000000
+    RDF -5.0
+    CDF -5.0
+    RealField(100) -5.0000000000000000000000000000
+    ComplexField(100) -5.0000000000000000000000000000
+    RIF -5
+    AA -5
+    QQbar -5
+    QQ -5
+    ZZ -5
+    float -5.0
+    int -5
+    complex (-5+0j)
+x
+    RR TypeError
+    CC TypeError
+    RDF TypeError
+    CDF TypeError
+    RealField(100) TypeError
+    ComplexField(100) TypeError
+    RIF TypeError
+    AA TypeError
+    QQbar TypeError
+    QQ TypeError
+    ZZ TypeError
+    float TypeError
+    int TypeError
+    complex TypeError
+RR[x](2.5)
+    RR 2.50000000000000
+    CC 2.50000000000000
+    RDF 2.5
+    CDF 2.5
+    RealField(100) 2.5000000000000000000000000000
+    ComplexField(100) 2.5000000000000000000000000000
+    RIF 2.5000000000000000?
+    AA TypeError
+    QQbar TypeError
+    QQ 5/2
+    ZZ TypeError
+    float 2.5
+    int 2
+    complex (2.5+0j)
+CC[x](1+I)
+    RR TypeError
+    CC 1.00000000000000 + 1.00000000000000*I
+    RDF TypeError
+    CDF 1.0 + 1.0*I
+    RealField(100) TypeError
+    ComplexField(100) 1.0000000000000000000000000000 + 1.0000000000000000000000000000*I
+    RIF TypeError
+    AA TypeError
+    QQbar TypeError
+    QQ TypeError
+    ZZ TypeError
+    float TypeError
+    int TypeError
+    complex (1+1j)
+CC[x](2)
+    RR 2.00000000000000
+    CC 2.00000000000000
+    RDF 2.0
+    CDF 2.0
+    RealField(100) 2.0000000000000000000000000000
+    ComplexField(100) 2.0000000000000000000000000000
+    RIF 2
+    AA TypeError
+    QQbar TypeError
+    QQ TypeError
+    ZZ TypeError
+    float 2.0
+    int TypeError
+    complex (2+0j)
+RealField(100)[x](1/4)
+    RR 0.250000000000000
+    CC 0.250000000000000
+    RDF 0.25
+    CDF 0.25
+    RealField(100) 0.25000000000000000000000000000
+    ComplexField(100) 0.25000000000000000000000000000
+    RIF 0.25000000000000000?
+    AA TypeError
+    QQbar TypeError
+    QQ 1/4
+    ZZ TypeError
+    float 0.25
+    int 0
+    complex (0.25+0j)
+QQ[s,t](7/3)
+    RR 2.33333333333333
+    CC 2.33333333333333
+    RDF 2.3333333333333335
+    CDF 2.3333333333333335
+    RealField(100) 2.3333333333333333333333333333
+    ComplexField(100) 2.3333333333333333333333333333
+    RIF 2.333333333333334?
+    AA 7/3
+    QQbar 7/3
+    QQ 7/3
+    ZZ TypeError
+    float 2.3333333333333335
+    int 2
+    complex (2.3333333333333335+0j)
+RR[s,t](2.5)
+    RR 2.50000000000000
+    CC 2.50000000000000
+    RDF 2.5
+    CDF 2.5
+    RealField(100) 2.5000000000000000000000000000
+    ComplexField(100) 2.5000000000000000000000000000
+    RIF 2.5000000000000000?
+    AA TypeError
+    QQbar TypeError
+    QQ 5/2
+    ZZ TypeError
+    float 2.5
+    int 2
+    complex (2.5+0j)
+s
+    RR TypeError
+    CC TypeError
+    RDF TypeError
+    CDF TypeError
+    RealField(100) TypeError
+    ComplexField(100) TypeError
+    RIF TypeError
+    AA TypeError
+    QQbar TypeError
+    QQ TypeError
+    ZZ TypeError
+    float TypeError
+    int TypeError
+    complex TypeError
+Frac(QQ[x])(7/3)
+    RR 2.33333333333333
+    CC 2.33333333333333
+    RDF 2.3333333333333335
+    CDF 2.3333333333333335
+    RealField(100) 2.3333333333333333333333333333
+    ComplexField(100) 2.3333333333333333333333333333
+    RIF 2.333333333333334?
+    AA 7/3
+    QQbar 7/3
+    QQ 7/3
+    ZZ TypeError
+    float 2.3333333333333335
+    int 2
+    complex (2.3333333333333335+0j)
+1/x
+    RR TypeError
+    CC TypeError
+    RDF TypeError
+    CDF TypeError
+    RealField(100) TypeError
+    ComplexField(100) TypeError
+    RIF TypeError
+    AA TypeError
+    QQbar TypeError
+    QQ TypeError
+    ZZ TypeError
+    float TypeError
+    int TypeError
+    complex TypeError
+Frac(QQ[s,t])(7/3)
+    RR 2.33333333333333
+    CC 2.33333333333333
+    RDF 2.3333333333333335
+    CDF 2.3333333333333335
+    RealField(100) 2.3333333333333333333333333333
+    ComplexField(100) 2.3333333333333333333333333333
+    RIF 2.333333333333334?
+    AA 7/3
+    QQbar 7/3
+    QQ 7/3
+    ZZ TypeError
+    float 2.3333333333333335
+    int 2
+    complex (2.3333333333333335+0j)
+Frac(ZZ[x])(6)
+    RR 6.00000000000000
+    CC 6.00000000000000
+    RDF 6.0
+    CDF 6.0
+    RealField(100) 6.0000000000000000000000000000
+    ComplexField(100) 6.0000000000000000000000000000
+    RIF 6
+    AA 6
+    QQbar 6
+    QQ 6
+    ZZ 6
+    float 6.0
+    int 6
+    complex (6+0j)
+GF(5)[x](2)
+    RR 2.00000000000000
+    CC 2.00000000000000
+    RDF 2.0
+    CDF 2.0
+    RealField(100) 2.0000000000000000000000000000
+    ComplexField(100) 2.0000000000000000000000000000
+    AA TypeError
+    QQbar TypeError
+    ZZ 2
+    float 2.0
+    int 2
+    complex (2+0j)
+K[x](a)
+    RR 1.73205080756888
+    CC 1.73205080756888
+    RDF 1.7320508075688772
+    CDF 1.7320508075688772
+    RealField(100) 1.7320508075688772935274463415
+    ComplexField(100) 1.7320508075688772935274463415
+    RIF 1.732050807568878?
+    AA 1.732050807568878?
+    QQbar 1.732050807568878?
+    QQ TypeError
+    ZZ TypeError
+    float 1.7320508075688772
+    int TypeError
+    complex (1.7320508075688772+0j)
+K[x](2)
+    RR 2.00000000000000
+    CC 2.00000000000000
+    RDF 2.0
+    CDF 2.0
+    RealField(100) 2.0000000000000000000000000000
+    ComplexField(100) 2.0000000000000000000000000000
+    RIF 2
+    AA 2
+    QQbar 2
+    QQ 2
+    ZZ 2
+    float 2.0
+    int 2
+    complex (2+0j)
+QQ[s][x](7/3)
+    RR 2.33333333333333
+    CC 2.33333333333333
+    RDF 2.3333333333333335
+    CDF 2.3333333333333335
+    RealField(100) 2.3333333333333333333333333333
+    ComplexField(100) 2.3333333333333333333333333333
+    RIF 2.333333333333334?
+    AA 7/3
+    QQbar 7/3
+    QQ 7/3
+    ZZ TypeError
+    float 2.3333333333333335
+    int 2
+    complex (2.3333333333333335+0j)
+QQ[[x]](7/3)
+    RR TypeError
+    CC TypeError
+    RDF TypeError
+    CDF TypeError
+    RealField(100) TypeError
+    ComplexField(100) TypeError
+    RIF TypeError
+    AA TypeError
+    QQbar TypeError
+    QQ TypeError
+    ZZ TypeError
+    float TypeError
+    int TypeError
+    complex TypeError
+7/3+O(x^3)
+    RR TypeError
+    CC TypeError
+    RDF TypeError
+    CDF TypeError
+    RealField(100) TypeError
+    ComplexField(100) TypeError
+    RIF TypeError
+    AA TypeError
+    QQbar TypeError
+    QQ TypeError
+    ZZ TypeError
+    float TypeError
+    int TypeError
+    complex TypeError
+AA[x](sqrt(3))
+    RR 1.73205080756888
+    CC 1.73205080756888
+    RDF 1.7320508075688772
+    CDF 1.7320508075688772
+    RealField(100) 1.7320508075688772935274463415
+    ComplexField(100) 1.7320508075688772935274463415
+    RIF 1.732050807568878?
+    AA 1.732050807568878?
+    QQbar 1.732050807568878?
+    QQ ValueError
+    ZZ ValueError
+    float 1.7320508075688772
+    int TypeError
+    complex (1.7320508075688772+0j)
+SR[x](pi)
+    RR 3.14159265358979
+    CC 3.14159265358979
+    RDF 3.141592653589793
+    CDF 3.141592653589793
+    RealField(100) 3.1415926535897932384626433833
+    ComplexField(100) 3.1415926535897932384626433833
+    RIF 3.141592653589794?
+    AA TypeError
+    QQbar TypeError
+    QQ TypeError
+    ZZ TypeError
+    float 3.141592653589793
+    int 3
+    complex (3.141592653589793+0j)
+1.00000000000000e400 +infinity inf 1.0000000000000000000000000000e400
+1.00000000000000e-400 0.0 0.0 1.0000000000000000000000000000e-400
+2 | TypeError
+2 | 6
+10 | TypeError
+[4] | TypeError
+2 | 15/8*sqrt(pi)
+(2.00000000000000, 1.00000000000000) | (2.50000000000000, 1.00000000000000)
+[2.0] | [2.5]
+TypeError | TypeError
+2 | TypeError
+TypeError
+2 2.5000000000000000? 0.25000000000000000?
+4.00000000000000 in Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+6.0 in Univariate Polynomial Ring in x over Real Double Field
+2.00000000000000 + 4.00000000000000*I in Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+-0.50000000000000000000000000000 in Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+4 in Univariate Polynomial Ring in x over Rational Field
+4 in Univariate Polynomial Ring in x over Algebraic Real Field
+I + 2 in Univariate Polynomial Ring in x over Algebraic Field
+TypeError
+TypeError
+TypeError
+TypeError
+y/(5/2) in Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring
+True True True True True False False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+10 -1/8 1.00000000000000 TypeError TypeError 10 TypeError ValueError
+['2', '2.0', '(2+0j)', '2.00000000000000', '2.0', '2.00000000000000', '2.0', '2.0000000000000000000000000000']
+['TypeError', '2.5', '(2.5+0j)', '2.50000000000000', '2.5', '2.50000000000000', '2.5', '2.5000000000000000000000000000']
+['2', '2.0', '(2+0j)', '2.00000000000000', '2.0', '2.00000000000000', '2.0', '2.0000000000000000000000000000']
+['TypeError', '2.5', '(2.5+0j)', '2.50000000000000', '2.5', '2.50000000000000', '2.5', '2.5000000000000000000000000000']
+['2', '2.0', '(2+0j)', '2.00000000000000', '2.0', '2.00000000000000', '2.0', '2.0000000000000000000000000000']
+['2', '2.5', '(2.5+0j)', '2.50000000000000', '2.5', '2.50000000000000', '2.5', '2.5000000000000000000000000000']
+['2', '2.0', '(2+0j)', '2.00000000000000', '2.0', '2.00000000000000', '2.0', '2.0000000000000000000000000000']
+['TypeError', '2.5', '(2.5+0j)', '2.50000000000000', '2.5', '2.50000000000000', '2.5', '2.5000000000000000000000000000']
+['2', '2.0', '(2+0j)', '2.00000000000000', '2.0', '2.00000000000000', '2.0', '2.0000000000000000000000000000']
+['TypeError', '2.5', '(2.5+0j)', '2.50000000000000', '2.5', '2.50000000000000', '2.5', '2.5000000000000000000000000000']
+['2', '2.0', '(2+0j)', '2.00000000000000', '2.0', '2.00000000000000', '2.0', '2.0000000000000000000000000000']
+['TypeError', '2.5', '(2.5+0j)', '2.50000000000000', '2.5', '2.50000000000000', '2.5', '2.5000000000000000000000000000']
+['2', '2.0', '(2+0j)', '2.00000000000000', '2.0', '2.00000000000000', '2.0', '2.0000000000000000000000000000']
+['2', '2.5', '(2.5+0j)', '2.50000000000000', '2.5', '2.50000000000000', '2.5', '2.5000000000000000000000000000']
+['TypeError', 'TypeError', 'TypeError', '2.00000000000000', 'TypeError', '2.00000000000000', 'TypeError', '2.0000000000000000000000000000']
+['TypeError', 'TypeError', 'TypeError', '6.00000000000000', 'TypeError', '6.00000000000000', 'TypeError', '6.0000000000000000000000000000']
+['TypeError', 'TypeError', 'TypeError', '2.00000000000000', 'TypeError', '2.00000000000000', 'TypeError', '2.0000000000000000000000000000']
+['TypeError', 'TypeError', 'TypeError', '6.00000000000000', 'TypeError', '6.00000000000000', 'TypeError', '6.0000000000000000000000000000']
+['2', '2.0', '(2+0j)', '2.00000000000000', '2.0', '2.00000000000000', '2.0', '2.0000000000000000000000000000']
+['6', '6.0', '(6+0j)', '6.00000000000000', '6.0', '6.00000000000000', '6.0', '6.0000000000000000000000000000']
+['2', '2.0', '(2+0j)', '2.00000000000000', '2.0', '2.00000000000000', '2.0', '2.0000000000000000000000000000']
+['6', '6.0', '(6+0j)', '6.00000000000000', '6.0', '6.00000000000000', '6.0', '6.0000000000000000000000000000']
+1.00000000000000e400 (1.00000000000000e400) +infinity 1.00000000000000e400 inf 1.00000000000000 + 1.00000000000000e400*I
+0.10000000000000000555111512313 0.10000000000000000555111512313 0.10000000000000000555111512313 0.10000000000000000555111512313 0.10000000000000000000000000000 1/10
+True True 1.0 + 2.0*I TypeError
+True True True False False False False True True True True
+2 + t in Power Series Ring in t over Symbolic Ring | x*t in Power Series Ring in t over Symbolic Ring
+[(True, True, False), (True, True, False), (True, True, False), (False, False, True), (False, False, True), (False, False, True), (False, False, True)]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True]]
+[[False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True]]
+True False False True True
+[(binomial(sqrt(2), 5/2), Symbolic Ring), (1/2*sqrt(2)*(sqrt(2) - 1), Symbolic Ring), (0, Symbolic Ring), (1.00000000000000, Symbolic Ring), (1, Symbolic Ring), 'TypeError', (binomial(sqrt(2), 5/2), Symbolic Ring), (binomial(sqrt(2), x), Symbolic Ring)]
+[(binomial(x, 5/2), Symbolic Ring), (1/2*(x - 1)*x, Symbolic Ring), (0, Symbolic Ring), (1.00000000000000, Symbolic Ring), (1, Symbolic Ring), 'TypeError', (binomial(x, 5/2), Symbolic Ring), (1, Symbolic Ring)]
+[(binomial(x, 5/2), Symbolic Ring), (1/2*x^2 - 1/2*x, Univariate Polynomial Ring in x over Rational Field), (0, Univariate Polynomial Ring in x over Rational Field), (1, Univariate Polynomial Ring in x over Rational Field), (1, Univariate Polynomial Ring in x over Rational Field), 'TypeError', (binomial(x, 5/2), Symbolic Ring), (1, Univariate Polynomial Ring in x over Rational Field)]
+['TypeError', (3, Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?), (0, Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?), (1, Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?), (1, Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?), 'TypeError', 'ValueError', (binomial(3, x), Symbolic Ring)]
+['TypeError', (10, Integer Ring), (0, Integer Ring), (1, Integer Ring), (1, Integer Ring), (10, Integer Ring), 'ValueError', (binomial(5, x), Symbolic Ring)]
+[(1.00000000000000, Real Field with 53 bits of precision), (1.87500000000000, Real Field with 53 bits of precision), (0.000000000000000, Real Field with 53 bits of precision), (1.00000000000000, Real Field with 53 bits of precision), (1.00000000000000, Real Field with 53 bits of precision), 'TypeError', (1.00000000000000, Real Field with 53 bits of precision), (binomial(2.50000000000000, x), Symbolic Ring)]
+10 1.87500000000000 0.500000000000000 + 1.50000000000000*I

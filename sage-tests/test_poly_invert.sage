@@ -1,0 +1,18 @@
+# ~f for polynomials in one variable: 1/f in the field of fractions
+y=QQ['x']['y'].gen(); K=Frac(QQ['x'])['y']; Z=ZZ['x']['y']
+try: print((~QQ['x'].gen(), ~GF(5)['x'].gen(), ~RR['x'].gen(), ~QuadraticField(2,'a')['x'].gen(), ~AA['x'].gen()))
+except Exception as err: print(type(err).__name__)
+try: print((~y, ~(y+1), ~K.gen(), ~Z.gen(), ~SR['t'].gen(), ~QQ['x']['y'](2)))
+except Exception as err: print(type(err).__name__)
+try: print((~(2*QQ['x'].gen()+1), ~GF(5)['x'](2), ~(2*RR['t'].gen()), ~RR['t'](2)))
+except Exception as err: print(type(err).__name__)
+try: print((parent(~QQ['x'](2)) == QQ['x'], parent(~QQ['x'](2)) == Frac(QQ['x']), parent(~GF(5)['x'](2)) == Frac(GF(5)['x'])))
+except Exception as err: print(type(err).__name__)
+try: print((~QQ['x'](0)))
+except Exception as err: print(type(err).__name__)
+try: print((~QQ['x']['y'](0)))
+except Exception as err: print(type(err).__name__)
+try: print((~GF(5)['x'](0)))
+except Exception as err: print(type(err).__name__)
+try: print((~Zmod(6)['x'].gen()))
+except Exception as err: print(type(err).__name__)

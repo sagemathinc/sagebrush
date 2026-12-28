@@ -1,0 +1,12 @@
+(x, x, x, t, x, x, x, 1/x)
+(x, a*x, x, s*t, a*x, x, x, 2*x, x)
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError

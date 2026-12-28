@@ -55,6 +55,15 @@ try {
   // ---- nothing moves, whichever editor came first
   for (const first of [true, false]) {
     const P = await open(first ? "Box.ipynb" : "Cell.ipynb", first);
+    // Browser notebooks use a different tab handler from host notebooks. Stand in for TimeTravel hiding the live editor.
+    if (first) ok("NC-hidden", await P.ev(`(() => {
+      const editor = ${CELL}.closest(".nb-artifact");
+      editor.hidden = true;
+      document.querySelector("#artifacts .tab.on").click();
+      const kept = !editor.offsetWidth && editor.hidden;
+      editor.hidden = false;
+      return kept;
+    })()`), "selecting a browser tab leaves the editor's own visibility alone");
     const a = await lay(P, ".mdout");
     await write(P);
     ok("NC-open", await until(P, `!!${CELL}.querySelector(".me .katex")`) && (await P.ev(`!!document.querySelector("#editor .me")`)) === first, `the cell is written in the new editor${first ? ", the message box's opened before it" : ", the first one in the page"}`);
@@ -96,6 +105,21 @@ try {
       })()`);
       const cell = JSON.parse(out.text ?? "{}").cells?.[0], att = Object.values(cell?.attachments ?? {});
       ok("NC-download", out.name === "Box.ipynb" && att.length === 1 && att[0]["image/png"] === PNG && !/sagebrush\/file/.test(out.text), "File > Download: the .ipynb has the picture in it, as Jupyter keeps it", [out.name, cell?.attachments]);
+    }
+    if (!first) {
+      // (its cells are sized together: one after the other, the page was laid out anew for each, a long notebook stopping it)
+      const cells = Array.from({ length: 80 }, (_, k) => ({ cell_type: "code", id: `k${k}`, metadata: {}, source: [`x${k} = 1\ny = 2`], execution_count: null, outputs: [] }));
+      await P.ev(`(async () => { await globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").createByPerson("/Many.ipynb", new TextEncoder().encode(${JS(JS({ cells, metadata: {}, nbformat: 4, nbformat_minor: 5 }))})); return true; })()`);
+      const row = `[...document.querySelectorAll("nav.side *")].find((e) => !e.children.length && e.textContent.trim() === "Many.ipynb")`, eds = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .nb-root .cell .ed textarea")]`;
+      await until(P, `!!${row}`); await sleep(300);
+      await P.send("Performance.enable");
+      const layouts = async () => (await P.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value, was = await layouts();
+      await P.ev(`(new MutationObserver((l, o) => { if (${eds}.length === 80) { window.__made = true; o.disconnect(); } }).observe(document.querySelector("#artifacts"), { childList: true, subtree: true }), ${row}.click(), true)`);
+      await until(P, `window.__made`); const now = await layouts();
+      await sleep(400);
+      const heights = await P.ev(`${eds}.map((t) => [t.scrollHeight, t.clientHeight])`);
+      ok("NC-sized-once", now - was < 60 && heights.length === 80 && heights.every(([h, c]) => h <= c + 1 && c > 25),
+        "a notebook of 80 cells opens sized to their text without laying out the page for each cell", { layouts: now - was, heights: heights.slice(0, 5) });
     }
     ok("NC-errors", !P.errors.length, "no error in the page", P.errors);
   }

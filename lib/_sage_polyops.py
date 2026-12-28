@@ -4,11 +4,56 @@ number fields, _sage_padic_ext over Qp and Zp), imported on first use:
 pseudo-division, valuations and Newton slopes, interpolation, the extended gcd
 over ZZ, resultants over a field and roots modulo a composite integer."""
 from fractions import Fraction as _F
+from math import gcd
 
 
 def _sa():
     import sage_all
     return sage_all
+
+
+def _is_unit(f):
+    """Whether the polynomial f, in one or several variables, is a unit: its constant term is one and its other
+    coefficients are nilpotent (there are none but 0 without divisors of zero)."""
+    B = f.base_ring()
+    if hasattr(f, "constant_coefficient"):
+        c = f.constant_coefficient()
+    else:
+        c = f[0]
+    n = int(B.characteristic()) if type(B).__name__ == "IntegerModRing_" else 0
+    if n and not B.is_field():
+        c = int(c)
+        others = [int(x) for x in f.coefficients()]
+        others.remove(c) if c else None
+        return gcd(c, n) == 1 and all(pow(x, n.bit_length(), n) == 0 for x in others)
+    if not f.is_constant():
+        return _is_nested_unit(f)
+    if B is _sa().ZZ:
+        return c == 1 or c == -1
+    return bool(c) if getattr(B, "_symbolic_ring", False) or B.is_field() else bool(c.is_unit())
+
+
+def _is_nested_unit(f):
+    """Whether f, a polynomial over polynomials that isn't constant, is a unit: over Zmod(n), n composite, as in
+    _is_unit in all variables together."""
+    import _parents
+    K = f.base_ring()
+    while type(K).__name__.startswith(("PolynomialRing", "MPolynomialRing", "_TowerRing")):
+        K = K.base_ring()
+    if type(K).__name__ != "IntegerModRing_" or K.is_field():
+        return False
+    n, todo, c, others = int(K.characteristic()), [(f, True)], 0, []
+    while todo:
+        g, constant = todo.pop()
+        if not _parents._is_a(g, _parents._POLYNOMIALS):
+            if constant:
+                c = int(g)
+            else:
+                others.append(int(g))
+            continue
+        terms = g.dict().items() if hasattr(g, "dict") else enumerate(g.list())
+        todo += [(a, constant and not any(e if isinstance(e, tuple) else (e,))) for e, a in terms]
+    return gcd(c, n) == 1 and all(pow(x, n.bit_length(), n) == 0 for x in others)
 
 
 # ---- the operands' common ring
@@ -206,26 +251,14 @@ def _vq(c, p):
 
 
 def _newton_slopes(vals, lengths):
-    """newton_slopes from the valuations of the coefficients (constant
-    first; None for a zero one), as Sage's ZZ/QQ newton_slopes (PARI's
-    newtonpoly): the valuations of the roots, one per root, from the
-    segments of the lower hull left to right; zero roots are +Infinity,
-    which only lengths=True can give ([(slope, length)])."""
-    n = len(vals) - 1
-    if n < 1:
+    hull = _lower_hull((i, v) for i, v in enumerate(vals) if v is not None)
+    if not hull:
         return []
-    _coeffs_admit(n, "The Newton slopes of a polynomial of degree %d" % n)
     sa = _sa()
-    k = 0
-    while vals[k] is None:
-        k += 1
-    if k and not lengths:
-        raise TypeError("Unable to coerce PARI +oo to an Integer")
-    segs = [(-s, m) for s, m in _hull_slopes(_lower_hull([(i, v) for i, v in enumerate(vals) if v is not None]))]
-    if lengths:
-        out = [(sa.infinity, sa.Integer(k))] if k else []
-        return out + [(sa.QQ(s), sa.Integer(m)) for s, m in segs]
-    return [sa.QQ(s) for s, m in segs for _ in range(m)]
+    first = hull[0][0]
+    runs = [(sa.infinity, sa.Integer(first))] if first else []
+    runs.extend((sa.QQ(-s), sa.Integer(width)) for s, width in _hull_slopes(hull))
+    return runs if lengths else [s for s, width in runs for _ in range(width)]
 
 
 def _reverse_degree(degree, deg):

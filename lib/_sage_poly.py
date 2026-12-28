@@ -8,7 +8,7 @@ import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
 # sage.categories.pushout.pushout, served to Sage's module paths)
-from _parents import CoercionException, member as _member, pushout, value_member as _value_member, _is_real, _finite
+from _parents import CoercionException, member as _member, pushout, value_member as _value_member, _is_expression, _is_real, _finite
 import sys as _sys
 
 
@@ -174,7 +174,7 @@ def _takes_no_base(x):
         return True
     names = {C.__name__ for C in type(x).__mro__ if C.__module__ != "__main__"}
     return not names.isdisjoint(("IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "IntegerMod", "pAdicCappedRelativeElement",
-                                 "Polynomial_nf", "MPolynomial"))
+                                 "Polynomial_nf", "MPolynomial", "_TowerPolynomial"))
 
 
 _RING_ELEMENTS = frozenset(("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement", "Polynomial_ff", "PolynomialInexact",
@@ -233,6 +233,10 @@ class _Ring:
             if x.degree() > 0:
                 raise TypeError("%s is not a constant polynomial" % (x,))
             x = x[0]
+        if type(x) is not int and getattr(type(x), "__float__", None) is _parents._constant_float:
+            if base and self._field:
+                raise TypeError("QQ(x, base) takes a string or a number, not %r" % type(given).__name__)
+            x = _parents._constant_number(x)  # (through rings over other rings, QQ['s']['x'])
         if "base" in kw:
             # (QQ('10', base=2) and ZZ([1, 2], base=10), as Sage takes them)
             base = base + (kw.pop("base"),)
@@ -247,7 +251,7 @@ class _Ring:
                 raise TypeError("ZZ() got more than one base")
             if _takes_no_base(given):
                 raise NotImplementedError("ZZ(x, base) for an element x of %s" % type(given).__name__)
-        if isinstance(x, _sa()._Expr):
+        if _is_expression(x):
             # (by proof only; Integer(x) also bounds the error of a double)
             return x._integer_()
         # (Sage's conversion: integral reals, whole rationals, strings with a
@@ -399,9 +403,10 @@ class _Ring:
             return _sa().Integer(k)
         if y is None:
             x, y = 0, x
-        if int(x) >= int(y):
+        x, y = int(ZZ(x)), int(ZZ(y))  # (5/2 is refused, as Sage: it was 2)
+        if x >= y:
             raise TypeError("x must be < y")
-        return _sa().Integer(_r.randrange(int(x), int(y)))
+        return _sa().Integer(_r.randrange(x, y))
 
 
 class IntegerRing_class(_Ring, _parents.Parent):
@@ -537,17 +542,16 @@ def _algebraic_extension(R, gens):
     transcendental constant (pi) is also a polynomial ring, as in Sage. (A
     polynomial ring "in sqrt(2)" made sqrt(2)^2 a polynomial: the sagebook,
     p. 211.)"""
-    import _sage_expr
     import _sage_qqbar
     if isinstance(gens, int) and not isinstance(gens, bool):
         # QQ[2] and QQ[sqrt(4)] (an Integer): a number is not a name, as Sage
         raise ValueError("variable name %r does not start with a letter" % str(gens))
     gs = gens if isinstance(gens, tuple) else (gens,)
-    cs = [g for g in gs if (isinstance(g, _sage_expr.Expression) and not g.variables())
+    cs = [g for g in gs if (_is_expression(g) and not g.variables())
           or isinstance(g, (_F, _sage_qqbar.AlgebraicNumber))]
     if not cs:
         return None
-    bound = _degree_bound(cs[0]) if isinstance(cs[0], _sage_expr.Expression) else None
+    bound = _degree_bound(cs[0]) if _is_expression(cs[0]) else None
     if bound is not None and bound > _QQ_ALGEBRAIC_MAX_DEGREE:
         raise NotImplementedError("QQ[%s]: a number field of degree up to %d (more than %d) is not available in sagebrush yet" % (cs[0], bound, _QQ_ALGEBRAIC_MAX_DEGREE))
     old_cap = _sage_qqbar._degree_cap
@@ -582,7 +586,7 @@ def _algebraic_extension(R, gens):
         # Sage: the number field x - r (QQ[2/3], QQ[SR(2)], QQ[QQbar(2)])
         raise NotImplementedError("QQ[%s]: number fields of degree 1 are not available in sagebrush yet" % (cs[0],))
     name = str(cs[0]).replace("(", "").replace(")", "")
-    if not isinstance(cs[0], _sage_expr.Expression) or not name.isidentifier():
+    if not _is_expression(cs[0]) or not name.isidentifier():
         name = "a"
     import _sage_nf
     try:
@@ -592,7 +596,7 @@ def _algebraic_extension(R, gens):
         K = _sage_nf.NumberField_absolute(f, name, emb)
         K._embedding_key = ("real" if a._is_real() else "complex", next(i for i, z in enumerate(K._algebraic_roots()) if z == a))
         K = _sage_nf._unique(K)
-        if isinstance(cs[0], _sage_expr.Expression):
+        if _is_expression(cs[0]):
             K._generator_expr = cs[0]
         if a._is_real():
             # Retain the exact embedding for ordering roots in this field.
@@ -906,8 +910,8 @@ def _numbers(x, B):
     """The coefficients x with symbolic numbers in the ring B (SR(0.1) is 1/10 in QQ, as Sage)."""
     if not any(hasattr(c, "_s") for c in x):
         return x
-    from _sage_expr import Expression, _in_base
-    return [_in_base(B, c) if isinstance(c, Expression) else c for c in x]
+    from _sage_expr import _in_base
+    return [_in_base(B, c) if _is_expression(c) else c for c in x]
 
 
 def _coefficients(B, x):
@@ -1013,8 +1017,8 @@ def _symbolic_poly(x, ring):
     """
     if not hasattr(x, "_s") and type(x).__name__ != "SymbolicFunction":
         return None  # (without loading the symbolic module)
-    from _sage_expr import Expression, _callable, _expr, _in_ring
-    return _in_ring(_expr(x), ring) if isinstance(x, Expression) or _callable(x) else None
+    from _sage_expr import _callable, _expr, _in_ring
+    return _in_ring(_expr(x), ring) if _is_expression(x) or _callable(x) else None
 
 
 class PolynomialRing_(_ParentMethods):
@@ -1319,7 +1323,7 @@ class PolynomialRing_(_ParentMethods):
             # and '3' a Python int; a rational result in ZZ['x'] is refused
             # by the conversions below, as in Sage)
             import _sage_ff
-            r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
+            r = _sage_ff._eval_str(x, self._name, self.gen(), QQ, implied=True)
             return self(r if isinstance(r, Polynomial) else self._base(r))
         p = _symbolic_poly(x, self)
         if p is not None:
@@ -1504,12 +1508,12 @@ def _substitution_base(B, P):
         return B
     if B is ZZ:
         return S
-    from _sage_padic import _is_padic_ring, _pushout
+    from _sage_padic import _is_padic_ring, _series_pushout
     if _is_padic_ring(B) or _is_padic_ring(S):
         if B is QQ or S is QQ:
             return (S if B is QQ else B).fraction_field()
         if _is_padic_ring(B) and _is_padic_ring(S) and B.prime() == S.prime():
-            return _pushout(B, S)
+            return _series_pushout(S, B)
         raise TypeError("incompatible coefficient rings for substitution")
     from _sage_ffmat import _vector_pushout, _num_kind, _complexified
     if getattr(B, "_emb", None) and _num_kind(S) is not None:
@@ -1689,12 +1693,12 @@ def _univariate_subs(f, args, kwds, strict=False):
             x = value(x)
         return f(x, **kwds)
     extension = type(B).__name__ == "FiniteField_ext" and not R.is_sparse()
-    v = args[0] if args else None
+    v, keyword = args[0] if args else None, False
     # (over the p-adics a positional zero is no value either, as in Sage)
     # (nor beside the variable's keyword over any ring: f.subs(0, t=2) is f(2), as in Sage)
     empty = not v if type(f).__name__ == "Polynomial_padic" or name in kwds and not isinstance(v, dict) else v is None or type(v) in (list, tuple, dict) and not v
     if empty or _zero_matrix(v) or (type(v).__name__ in ("Vector", "FFVector") and not any(v)):
-        v = kwds.get(name)
+        v, keyword = kwds.get(name), True
         if v is None and extension and name not in kwds:
             raise TypeError("expected one substitution value")
     else:
@@ -1731,6 +1735,8 @@ def _univariate_subs(f, args, kwds, strict=False):
             return f(v)
         except TypeError:
             return f  # (a zero given by position, from a ring f knows nothing of: no value, as every zero in Sage)
+    if keyword and type(f).__name__ == "PolynomialInexact":
+        return f(**{name: v})  # (rounded as f(t=v), which over RR isn't f(v))
     return f(v)
 
 
@@ -1863,29 +1869,38 @@ def _bracket_ring(base, names):
 
 
 def ring_names(names, n=None):
-    """The names a user gives a ring (a string, 'x,y', a tuple or a list, and
-    with n variables 'x' as x0, x1, ...), each checked as Sage checks it
-    (_check_ring_names) before any ring is built; the one way user names
-    reach a ring constructor.
-
-    EXAMPLES::
-
-        sage: import _sage_poly
-        sage: _sage_poly.ring_names('x,y'), _sage_poly.ring_names(('t',)), _sage_poly.ring_names('x', 2)  # sagebrush only
-        (['x', 'y'], ['t'], ['x0', 'x1'])
-    """
-    if n is not None:
-        import _sage_mpoly
     if isinstance(names, (list, tuple)):
-        out = [str(t).strip() for t in names]
-    elif isinstance(names, str) and "," in names:
-        out = [t.strip() for t in names.split(",")]
-    elif n is not None:
-        out = _sage_mpoly._normalize_names(n, str(names))
+        result = [str(t).strip() for t in names]
     else:
-        out = [str(names)]
-    _check_ring_names(out)
-    return out
+        text = str(names)
+        if "," in text:
+            result = [t.strip() for t in text.split(",")]
+        elif n is None or n == 1:
+            result = [text]
+        elif len(text) == n and text.isalpha() and len(set(text)) == n:
+            result = list(text)
+        else:
+            from _capacity import heap_figure
+            size = n * (96 + 4 * len(text) + n.bit_length())
+            limit = heap_figure() // 4
+            if size > limit:
+                from _memguard import memory_guard
+                raise memory_guard("Variable names", size, limit, "one list")
+            result = [text + str(i) for i in range(n)]
+    seen = set()
+    for name in result:
+        if not name:
+            raise ValueError("variable name must be nonempty")
+        if not name.replace("_", "").isalnum():
+            raise ValueError("variable name %r is not alphanumeric" % name)
+        if not name[0].isalpha():
+            raise ValueError("variable name '%s' does not start with a letter" % name)
+        if name in seen:
+            raise ValueError("variable name '%s' appears more than once" % name)
+        seen.add(name)
+    if n is not None and len(result) != n:
+        raise IndexError("the number of names must equal the number of generators")
+    return tuple(result)
 
 
 def _check_implementation(base, implementation, sparse):
@@ -2187,6 +2202,8 @@ class Polynomial:
         raise AttributeError("'%s' object has no attribute '%s'" % (cls, name))
 
     # ---- basic data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 
@@ -2371,6 +2388,17 @@ class Polynomial:
         """
         import _sage_nt_more
         return _sage_nt_more.polynomial_is_square(self, root)
+
+    def is_unit(self):
+        """Whether the polynomial has an inverse in its ring.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]; R(-1).is_unit(), R(2).is_unit(), QQ['x'](2).is_unit(), (x + 1).is_unit()
+            (True, False, True, False)
+        """
+        from _sage_polyops import _is_unit
+        return _is_unit(self)
 
     def is_constant(self):
         """Whether the degree is at most 0.
@@ -2790,7 +2818,11 @@ class Polynomial:
         try:
             o = self._coerce(other)
         except TypeError:
-            # polynomials in different variables are different
+            # polynomials in different variables are different (but t is a constant of (QQ['t']/(f))['z'])
+            if type(other).__name__ == "Polynomial_nf":
+                from _sage_nfpoly import _from_cover
+                x = _from_cover(other.base_ring(), self)
+                return x is not self and other == x
             return False
         if o is None:
             import _sage_rpoly
@@ -2801,7 +2833,7 @@ class Polynomial:
                     return r
             if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
                 return self[0] == other
-            return NotImplemented
+            return _parents.left_of_several(self, other)
         return self._c == o._c
 
     def __ne__(self, other):
@@ -3837,24 +3869,11 @@ class Polynomial:
         return _valuation(self, p, "division by zero polynomial", quotient)
 
     def newton_slopes(self, p, lengths=False):
-        """The p-adic valuations of the roots, from the Newton polygon of the
-        coefficients' valuations (PARI's newtonpoly, as Sage): one per root,
-        segments left to right; with lengths=True [(slope, length)].  A zero
-        root's is +Infinity, which only the lengths form can give.
-
-        EXAMPLES::
-
-            sage: R.<x> = QQ[]
-            sage: (25 + 5*x + x^2).newton_slopes(5), (125 + 5*x^2 + x^5).newton_slopes(5, lengths=True)
-            ([1, 1], [(1, 2), (1/3, 3)])
-            sage: (x^2/5 + 1).newton_slopes(5), (x^3 + 5*x^2).newton_slopes(5, lengths=True)
-            ([1/2, 1/2], [(+Infinity, 2), (1, 1)])
-        """
-        if len(self._c) <= 1:
+        from _sage_polyops import _newton_slopes, _pari_prime, _vq
+        if len(self._c) < 2:
             return []
-        from _sage_polyops import _pari_prime, _newton_slopes, _vq
         q = _pari_prime(p)
-        return _newton_slopes([_vq(a, q) if a else None for a in self._c], lengths)
+        return _newton_slopes([_vq(c, q) if c else None for c in self._c], lengths)
 
     # ---- factoring
     def factor(self):
@@ -4011,6 +4030,16 @@ class Polynomial:
             # second review's R2-POL-F3); over a field it is a unit
             return all(e == 1 for _, e in self.factor())
         return all(e == 1 for _, e in self.factor())
+
+    def __invert__(self):
+        """1/self, in the field of fractions.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; ~x, ~(2*x + 1), parent(~R(2)) is R.fraction_field()
+            (1/x, 1/2/(x + 1/2), True)
+        """
+        return self.parent().fraction_field()(1) / self
 
     def radical(self):
         """The product of the distinct irreducible factors, with the

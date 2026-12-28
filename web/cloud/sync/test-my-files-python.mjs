@@ -49,7 +49,7 @@ try {
     ok(await b.ev(`crossOriginIsolated`), "the page is cross-origin isolated, as the site serves it");
 
     // ---- the chat's model, chosen as a person does
-    await b.ev(`(localStorage.setItem("sb-open-model-openrouter", ${J(`http://127.0.0.1:${stub.address().port}/api/v1`)}), localStorage.setItem("sb-open-model-keys-v1", ${J(J({ openrouter: KEY }))}), true)`);
+    await b.ev(`(localStorage.setItem("sb-open-model-openrouter", ${J(`http://127.0.0.1:${stub.address().port}/api/v1`)}), localStorage.setItem("sb-open-model-keys-v2", JSON.stringify({ [localStorage.getItem("sagebrush-signed-in") ?? ""]: { openrouter: ${J(KEY)} } })), true)`);
     const press = async (sel) => { await b.until(`!!document.querySelector(${J(sel)}) && !document.querySelector(${J(sel)}).disabled`, 20000); await b.ev(`(document.querySelector(${J(sel)}).click(), true)`); };
     await b.ev(`(document.getElementById("who").click(), true)`);
     await press("#who-info .om-who-use"); await press('.om-dlg .om-item[data-id="tiny/agent-1b"]'); await press(".om-dlg .om-use");

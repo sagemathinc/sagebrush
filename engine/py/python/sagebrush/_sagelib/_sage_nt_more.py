@@ -3,7 +3,8 @@ sage_all's thin wrappers (CRT_list, two_squares, solve_mod, hilbert_symbol,
 QuadraticForm, ...), kept out of the eagerly loaded prelude."""
 
 import sage_all as _sa
-from sage_all import (ComplexField, Factorization, GAPError, Integer, QQ, RR, Rational, SR, ZZ, _Expr, _Fraction,
+from _parents import _is_expression
+from sage_all import (ComplexField, Factorization, GAPError, Integer, QQ, RR, Rational, SR, ZZ, _Fraction,
                       _Polynomial, _QQ, _c_long, _complex_kind, _inexact, _integral_real, _math, _poly_like, _q,
                       _real_kind, _symbolic, _xgcd_int, binomial, crt, digits, e, factor, factorial, gamma,
                       inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prime_range, prod,
@@ -206,18 +207,29 @@ def radical(n, *args, **kwds):
 
         sage: radical(-72), radical(1)
         (6, 1)
+
+    A polynomial in one variable keeps its leading coefficient; that of an ideal is its own::
+
+        sage: R.<x> = QQ[]; radical(2*x^2), radical(-3*(2*x + 1)^3), radical(QQ['x,y'].ideal(QQ['x,y'].gen(0)^2))
+        (2*x, -24*x - 12, Ideal (x) of Multivariate Polynomial Ring in x, y over Rational Field)
     """
     if type(n).__name__ in _RESIDUES:
         if n or not n.parent().is_field():
             residue_factor(n)
             return Integer(1)
         return n
+    if not isinstance(n, int) and hasattr(n, "radical") and (hasattr(n, "groebner_basis") or hasattr(n, "nth_root")
+                                                             and hasattr(n, "variable_name") and hasattr(n, "degree")):
+        return n.radical(*args, **kwds)
     if not n:
         return Integer(0) if isinstance(n, int) else n
     if _real_kind(n):
         return Integer(1)
     if kwds.get("algorithm") not in (None, "pari", "flint", "qsieve", "kash", "magma", "ecm"):
         raise ValueError("algorithm is not known")
+    if type(n).__name__ == "MPolynomial" and type(n.base_ring()).__name__ == "_FractionField":
+        import _sage_nthroot
+        return _sage_nthroot._radical_over_fractions(n)
     F = factor(n, *args, **kwds)
     # (as Sage: of an integer the positive one; of a polynomial with its unit, 2*x for 2*x^2, but for a constant over ZZ
     # or in characteristic p, and for one of degree p or more there)
@@ -275,7 +287,7 @@ def _crt_pair(a, b, m, n):
     else:
         if not g and isinstance(g, int):
             raise ZeroDivisionError("Integer division by zero")
-        q, r = delta.quo_rem(g) if _is_poly(delta) or isinstance(delta, (_Expr, _Fraction)) else (
+        q, r = delta.quo_rem(g) if _is_poly(delta) or (isinstance(delta, _Fraction) or _is_expression(delta)) else (
             divmod(delta, g) if _real_kind(delta) is not None else (delta // g, delta % g))
     if r:
         raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (m, n, a, b))
@@ -347,18 +359,18 @@ def _check_modulus(a, m):
     if _is_poly(m):
         if m.variable_name() != a.variable_name():
             _no_parent(a, m)
-    elif isinstance(m, (str, bytes, _Expr)) or (_real_kind(m) is not None and isinstance(a, Polynomial_ff)):
+    elif (isinstance(m, (str, bytes)) or _is_expression(m)) or (_real_kind(m) is not None and isinstance(a, Polynomial_ff)):
         _no_parent(a, m)
 
 def _proved_integer(x):
     # (a symbolic number by proof only, as ZZ takes it: Integer also takes the
     # floor of a double, and pow() had a TypeError for each of them)
-    return Integer(x._integer_() if isinstance(x, _Expr) else x)
+    return Integer(x._integer_() if _is_expression(x) else x)
 
 
 def _is_modulus_one(m):
     # (Sage compares the modulus, of any type but str and bool, with 1 first)
-    if isinstance(m, _Expr):
+    if _is_expression(m):
         return m._s == SR(1)._s
     if type(m).__name__ == "_ContinuedFraction":
         return len(m) == 1 and m[0] == 1
@@ -393,7 +405,7 @@ def _constant_modulus(m):
 def _refused_modulus(m):
     # the moduli Sage refuses for a residue (I is not one; it is symbolic here)
     from _sage_ff import IntegerMod
-    if isinstance(m, _Expr):
+    if _is_expression(m):
         # (1.0*I is a number of CC in Sage)
         return m._op()[0] not in ("rational", "complex") and not (m._op()[0] == "float" and complex(m).imag)
     if type(m).__name__ == "_ContinuedFraction":
@@ -441,12 +453,12 @@ def _inverse_mod_general(a, m):
             return a.parent()(1)
         if type(a).__name__ not in _COMPLEX and not _is_padic(a) and a and m and (
                 isinstance(m, _Fraction) or type(m).__name__ == "NumberFieldElement"
-                or isinstance(m, _Expr) and m._op()[0] == "complex"):
+                or _is_expression(m) and m._op()[0] == "complex"):
             return a.parent()(1) / a
         if isinstance(m, int) or _is_padic(a) and _is_padic(m):
             _no_parent(a, m)
         return pow(a, -1, m)
-    if isinstance(a, _Expr):
+    if _is_expression(a):
         return pow(a, -1, m)   # (as before, a TypeError)
     from _sage_ff import FiniteFieldElement, IntegerMod
     residue = isinstance(a, (IntegerMod, FiniteFieldElement))
@@ -488,6 +500,8 @@ def _inverse_mod_general(a, m):
         raise TypeError("inverse_mod: unsupported modulus %s for a rational" % (m,))
     if not isinstance(a, (int, _Fraction)) and hasattr(a, "inverse_mod"):
         return a.inverse_mod(m)
+    if _sa._parents._is_a(a, _sa._parents._OF_POLYNOMIALS):
+        raise TypeError("inverse_mod: %s is not an integer" % type(a).__name__)  # (nor is a constant one, as Sage)
     a, m = Integer(a), _proved_integer(m)
     if m != 0:
         return inverse_mod(a, m)
@@ -751,7 +765,7 @@ def cyclotomic_polynomial(n, var='x'):
         (x^4 - x^2 + 1, w^2 + w + 1)
     """
     if not isinstance(var, str):
-        if _poly_like(var) or (isinstance(var, _Expr) and var.is_symbol()):
+        if _poly_like(var) or (_is_expression(var) and var.is_symbol()):
             var = str(var)
         else:
             raise TypeError("cyclotomic_polynomial: expected a variable name or generator")
@@ -762,7 +776,7 @@ def cyclotomic_polynomial(n, var='x'):
 def _cyclotomic_coeffs(n):
     """Return the integer coefficients of the cyclotomic polynomial."""
     from _sage_ff import FiniteFieldElement, IntegerMod
-    if n is None or isinstance(n, (str, bytes, _Expr, IntegerMod, FiniteFieldElement)):
+    if n is None or (isinstance(n, (str, bytes, IntegerMod, FiniteFieldElement)) or _is_expression(n)):
         raise TypeError("the order of a cyclotomic polynomial must be a number, not %s" % type(n).__name__)
     if n <= 0:
         raise ArithmeticError("n=%s must be positive" % n)
@@ -914,7 +928,7 @@ def _real_coefficient(c):
     # The floating-point number a symbolic coefficient is, else None.
     from _sage_expr import _py_number
     try:
-        value = _py_number(c._s) if isinstance(c, _Expr) else c
+        value = _py_number(c._s) if _is_expression(c) else c
     except (TypeError, ValueError):
         return None
     return value if _real_kind(value) is not None else None

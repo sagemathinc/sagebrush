@@ -1,0 +1,37 @@
+{
+ "engine/algo-quadrature-tanhsinh/src/dequad/map.rs ::  :: use super::{Budget, Error}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/src/dequad/map.rs :: extend :: budget.room(list, want - list.len())?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/src/dequad/map.rs :: extend :: fn extend(rows: &mut Vec<[Vec<Node>; 2]>, row: usize, map: Map, level: u32, want: [usize; 2], place: &dyn Fn(usize) -> f64, budget: &mut Budget, cancel: &mut dyn FnMut() -> bool) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/src/dequad/map.rs :: grow :: extend(&mut self.rows, row, map, level, reach.map(count), &place, budget, cancel) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/src/dequad/map.rs :: grow :: pub fn grow(&mut self, map: Map, level: u32, reach: [i64; 2], budget: &mut Budget, cancel: &mut dyn FnMut() -> bool) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/src/dequad/map.rs :: grow_gaps :: extend(&mut self.gaps, level as usize, map, level, reach.map(|k| k.max(0) as usize), &within, budget, cancel) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/src/dequad/map.rs :: grow_gaps :: pub fn grow_gaps(&mut self, map: Map, level: u32, reach: [i64; 2], budget: &mut Budget, cancel: &mut dyn FnMut() -> bool) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
