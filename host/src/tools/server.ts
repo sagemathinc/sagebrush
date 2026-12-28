@@ -5,7 +5,10 @@
 //   bun host/src/tools/server.ts   (started by the agent, from its MCP config)
 import { request } from "node:http";
 
-export const SERVER_NAME = "sagebrush";
+/** The host's own name for it, which no server of the person's has: sagebrush-mcp, the mathematics server that people add
+ *  to their agents, is "sagebrush". Under one name Codex mixes the two entries (or refuses both), Claude Code drops
+ *  theirs, and what the person allows theirs to do unasked is allowed to the host's tools too. */
+export const SERVER_NAME = "sagebrush_host";
 const URL_ = process.env.SB_HOST_URL ?? "", TOKEN = process.env.SB_HOST_TOKEN ?? "";
 // (only the host's own loopback endpoint: a URL from anywhere else would get the token)
 const LOOPBACK = /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(URL_);

@@ -7,9 +7,10 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Chats } from "../src/chats/chats.ts";
-import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, ENV_TOKEN, ENV_URL } from "../src/tools/agent-config.ts";
+import { claudeMcpConfig, claudeQuiet, codexMcpEnv, codexMcpOverrides, codexQuiet, defaultServer, ENV_TOKEN, ENV_URL } from "../src/tools/agent-config.ts";
 import { registerChatTools } from "../src/tools/chat-tools.ts";
 import { startToolEndpoint } from "../src/tools/endpoint.ts";
+import { SERVER_NAME } from "../src/tools/server.ts";
 import { MAX_RESULT, ToolTable } from "../src/tools/table.ts";
 import { check, spawnTracked, tempHome, until } from "./kit.mjs";
 
@@ -90,7 +91,10 @@ function mcp(env) {
 {
   const S = mcp({ [ENV_URL]: E.url, [ENV_TOKEN]: tc });
   const init = await S.req("initialize", { protocolVersion: "2025-06-18" });
-  ok(init.result?.serverInfo?.name === "sagebrush" && init.result.capabilities?.tools, "initialize: the server and its tools capability", init);
+  ok(init.result?.serverInfo?.name === "sagebrush_host" && init.result.capabilities?.tools, "initialize: the server and its tools capability", init);
+  // (an entry of the person's with the host's name is mixed with it by Codex, or stops it; dropped by Claude Code; and what they allow it, they'd allow the host's tools)
+  const told = ["../../web/agents/connect.md", "../../engine/py-mcp/README.md"].flatMap((f) => { const t = readFileSync(new URL(f, import.meta.url), "utf8"); return [...t.matchAll(/claude mcp add (?:--scope \w+ )?(\S+) --|"mcpServers": \{ "([^"]+)"/g)].map((m) => m[1] ?? m[2]); });
+  ok(told.length > 3 && !told.includes(SERVER_NAME) && claudeQuiet.every((t) => t.startsWith(`mcp__${SERVER_NAME}__`)) && codexQuiet.every((t) => t === "-c" || t.startsWith(`mcp_servers.${SERVER_NAME}.tools.`)), "the host's server has a name that no server people are told to add has, and what's never asked about is under it alone", told);
   const tl = await S.req("tools/list", {});
   ok(tl.result?.tools?.map((t) => t.name).slice(0, 3).join() === "echo,boom,big", "tools/list: the host's tools, relayed");
   const r = await S.req("tools/call", { name: "echo", arguments: { x: "z" } });
@@ -121,7 +125,7 @@ function mcp(env) {
 {
   const srv = defaultServer();
   const cfg = JSON.parse(claudeMcpConfig(srv, E.url, tc));
-  ok(cfg.mcpServers.sagebrush.env[ENV_TOKEN] === tc && cfg.mcpServers.sagebrush.env[ENV_URL] === E.url && !cfg.mcpServers.sagebrush.args.some((a) => a.includes(tc)), "Claude Code's MCP config: the token in the server's env (the file is private), not in its args");
+  ok(cfg.mcpServers.sagebrush_host.env[ENV_TOKEN] === tc && cfg.mcpServers.sagebrush_host.env[ENV_URL] === E.url && !cfg.mcpServers.sagebrush_host.args.some((a) => a.includes(tc)), "Claude Code's MCP config: the token in the server's env (the file is private), not in its args");
   const ov = codexMcpOverrides(srv);
   ok(ov.every((a) => !a.includes(tc)) && ov.some((a) => a.includes(`env_vars=["${ENV_URL}","${ENV_TOKEN}"]`)), "Codex's -c overrides: the server, and the variables it gets by NAME only");
   ok(JSON.stringify(codexMcpEnv(E.url, tc)) === JSON.stringify({ [ENV_URL]: E.url, [ENV_TOKEN]: tc }), "…their values go in Codex's environment");
@@ -151,7 +155,7 @@ function mcp(env) {
   ok(cfgText.includes(token) && (statSync(cfgFile).mode & 0o777) === 0o600, "the driver wrote the MCP config with this conversation's token, to a 0600 file");
   ok(!run.argv.some((a) => a.includes(token)), "Claude Code's argv: no token");
   // (start the server exactly as Claude Code would, from that config)
-  const conf = JSON.parse(cfgText).mcpServers.sagebrush;
+  const conf = JSON.parse(cfgText).mcpServers.sagebrush_host;
   const p = spawnTracked(conf.command, conf.args, { env: { PATH: process.env.PATH, ...conf.env }, stdio: ["pipe", "pipe", "pipe"] });
   let out = "";
   p.stdout.on("data", (d) => { out += d; });
@@ -181,7 +185,7 @@ function mcp(env) {
   ok(await until(() => C.get(k.id).after(0).some((e) => e.params.event?.type === "turn_finished"), 15_000), "a Codex turn ran (the stub)");
   const ktoken = EP.tokenFor(k.id);
   const crun = stubRuns().find((r) => r.argv.at(-1) === "app-server");
-  ok(crun && crun.argv.every((a) => !a.includes(ktoken)) && crun.argv.some((a) => a.startsWith("mcp_servers.sagebrush.env_vars=")), "Codex's argv: the MCP server and its variables' names, no token", crun?.argv);
+  ok(crun && crun.argv.every((a) => !a.includes(ktoken)) && crun.argv.some((a) => a.startsWith("mcp_servers.sagebrush_host.env_vars=")), "Codex's argv: the MCP server and its variables' names, no token", crun?.argv);
   ok(crun.sbNames?.includes(ENV_TOKEN) && crun.sbNames.includes(ENV_URL), "…the token is in Codex's environment (for its MCP server to inherit)", crun?.sbNames);
   C.stopAll(); EP.stop();
 }

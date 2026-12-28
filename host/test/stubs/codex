@@ -117,7 +117,7 @@ async function want(turnId, itemId, what, x) {
   const grown = (diff) => note("item/fileChange/patchUpdated", { threadId: thread, turnId, itemId, changes: [{ path: `/w/${x}`, kind: { type: "add" }, diff }] });
   if (what.startsWith("patch")) grown("made\nwhole\n");
   if (what.startsWith("patch")) { send({ id, method: "item/fileChange/requestApproval", params: { ...on, reason: null, grantRoot: null } }); grown("made\nwhole\n"); if (what === "patchlate") setTimeout(() => grown("made\nwhole\nand more\n"), 700); }
-  else if (what === "usetool") send({ id, method: "mcpServer/elicitation/request", params: { threadId: thread, turnId, serverName: "sagebrush", mode: "form", _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"], tool_name: x, tool_params: { path: "a/b" } }, message: `Allow ${x}?`, requestedSchema: { type: "object", properties: {} } } });
+  else if (what === "usetool") send({ id, method: "mcpServer/elicitation/request", params: { threadId: thread, turnId, serverName: "sagebrush_host", mode: "form", _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"], tool_name: x, tool_params: { path: "a/b" } }, message: `Allow ${x}?`, requestedSchema: { type: "object", properties: {} } } });
   else if (what === "perms") send({ id, method: "item/permissions/requestApproval", params: { ...on, cwd: "/w", reason: "more", permissions: { network: { enabled: true } } } });
   else send({ id, method: "item/commandExecution/requestApproval", params: { ...on, kind: "command", command: x, cwd: "/w", reason: "a stub's reason" } });
   const a = await said;
