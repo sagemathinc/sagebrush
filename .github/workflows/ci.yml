@@ -1528,7 +1528,7 @@ jobs:
     needs: [changes, wasm-modules]
     # (the full tier only, as web-runner-sync)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-hosts,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true')) }}
-    # (two parts side by side since Dec 28 2026: as one job its green runs took 19 to 20 minutes of its 20, and 6 of the last
+    # (two parts side by side since Dec 28 2026: as one job its green runs took 17 to 20 minutes of its 20, and 6 of the last
     #  30 trains' were cut off with nothing failed.  Each part builds the site itself and runs every second suite,
     #  web-tests.mjs --shard, so a new suite goes to one of them by itself.  The matrix keeps the job's id: ci's
     #  needs.web-hosts.result is success only when both parts' are.  scripts/test-ci-runners.mjs checks that no suite is
