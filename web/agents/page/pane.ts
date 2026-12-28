@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
+import { goingToTrash, paneTab, pickTab, tabKey } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { artifactIcon, artifactIconName, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
@@ -414,8 +415,14 @@ const tried = new Set<string>();
 /** the tabs shown here that were previews when they were, by chat and artifact, as they are now */
 const previewed = new Map<string, TabArt>();
 
-/** The thread's latest artifact whose tab the person hasn't closed (null: none). */
-export const lastOpen = (t: Thread): string | null => { const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
+/** Return to the file last shown in this chat. If it is gone or closed, take the last open tab. */
+export function lastOpen(t: Thread): string | null {
+  const closed = closedOf(t), id = paneTab(t.id);
+  const available = (a: Thread["artifacts"][number]) => !closed.has(a.id) && !goingToTrash(a);
+  const selected = id === undefined ? undefined : t.artifacts.find((a) => available(a) && tabKey(a) === id);
+  if (selected) return selected.id;
+  return t.artifacts.findLast(available)?.id ?? null;
+}
 export const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
 function reopenTab(t: Thread, id: string) {
   const c = closedOf(t);
@@ -533,16 +540,16 @@ export function artifactBrowser() {
   (list.querySelector<HTMLElement>(".arts-item.on") ?? list.querySelector<HTMLElement>(".arts-item"))?.focus();
 }
 
-export function renderArtifacts() {
+export function renderArtifacts(liveOnly = false) {
   // (a press in the chat list holds the pane too: an artifact opening mid-press narrows the list (or collapses it), so the
   //  release would land elsewhere and the press make no click; it opens on the release, #18052)
-  if (sidebarPressed) { setArtifactsPending(true); return; }
+  if (sidebarPressed) { setArtifactsPending(liveOnly ? "received" : true); return; }
   const thread = paneOf();
   const pane = $("#artifacts");
   const a = thread.artifacts.find((x) => x.id === openArtifact);
   // (the next UI: Home's classes, its tab kept, the address following the place: page/home.ts)
   placeRender(a);
-  for (const f of hooks.paneShown) f(a ?? null);
+  for (const f of hooks.paneShown) f(a ?? null, liveOnly);
   if (!paneHeld(!!a)) applyPaneClasses(a, fullscreen);
   relayout(); // (the columns re-clamped for the pane now shown or gone: an agent's own open too)
   if (paneThread !== thread.id) {
@@ -558,6 +565,7 @@ export function renderArtifacts() {
     return;
   }
   if ((a as TabArt).preview || previewed.has(`${thread.id}\n${a.id}`)) previewed.set(`${thread.id}\n${a.id}`, a);
+  if (thread !== FILES) pickTab(thread.id, tabKey(a));
   // (shown again: its tab is back, #1792)
   reopenTab(thread, a.id);
   const closed = closedOf(thread);
