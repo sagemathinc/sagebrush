@@ -181,6 +181,12 @@ export async function forgetCards(db: D1, now: number, keepS: number | null): Pr
   return Number((r as { meta?: { changes?: number } })?.meta?.changes ?? 0);
 }
 
+/** Why a subscription that we didn't refuse is over, as the list of what we owe says it (0028). */
+function whyOver({ sub, charges }: Facts): string {
+  if (sub.trialEnd === null || charges.length > 1) return "ended";
+  return sub.periodStart >= sub.trialEnd ? "first charge failed" : "cancelled in the trial";
+}
+
 /** Writes the decision in one transaction; false: what it was made from has changed since, and nothing was written. */
 async function write(db: D1, account: string, row: Row, f: Facts, d: Decision, card: string | null, now: number): Promise<boolean> {
   const fence = newGrantId(), grant = newGrantId();
@@ -188,11 +194,11 @@ async function write(db: D1, account: string, row: Row, f: Facts, d: Decision, c
   const until = d.until ?? -1, bytes = d.until === null ? -1 : d.bytes, trial = d.state === "trial" ? 1 : 0, refused = REFUSED.has(d.state);
   const over = f.sub.status === "canceled" || f.sub.status === "incomplete_expired", stop = d.until !== null && d.stop;
   const eu = sawEU(f) ? 1 : 0;
-  // (one that we stopped for its card, and that has now ended: what it didn't use is owed back)
-  const stopped = over && (eu === 1 || row.eu_at !== null);
+  // (over for good: refused, ended at Stripe, or not paid in the days it had, so that no later month is charged either)
+  const done = refused || over || (d.state === "ended" && (f.sub.status === "past_due" || f.sub.status === "unpaid"));
   // (what must happen at Stripe: it ends now, or it stops with its period where that isn't set yet.  One that has ended
-  // goes on the list as well where we refused it: what we owe back is written down there, endAtStripe)
-  const how = refused || stopped ? "now" : over ? null : stop && (f.sub.endsAt === null || f.sub.endsAt > f.sub.periodEnd) ? "end" : null;
+  // there goes on the list as well: what it left unused is written down then, endAtStripe)
+  const how = done ? "now" : stop && (f.sub.endsAt === null || f.sub.endsAt > f.sub.periodEnd) ? "end" : null;
   const SAME = `account_id = ?1 AND fence = ?2 AND subscription_id = ?3 AND ${BLOCKED} = ?4`;
   const OURS = "EXISTS (SELECT 1 FROM billing_accounts WHERE account_id = ?1 AND fence = ?2)";
   const RIGHT = "source = 'stripe' AND account_id = ?1 AND revoked_at IS NULL AND valid_until = ?3 AND storage_bytes = ?4";
@@ -204,11 +210,11 @@ async function write(db: D1, account: string, row: Row, f: Facts, d: Decision, c
     db.prepare(`UPDATE billing_accounts SET fence = ?5, state = ?6, checked_at = ?7, charge_id = ?12, over_id = CASE WHEN ?8 = 1 THEN subscription_id ELSE over_id END,
       eu_at = CASE WHEN ?9 = 1 THEN COALESCE(eu_at, ?7) ELSE eu_at END, trial_at = CASE WHEN ?10 = 1 THEN COALESCE(trial_at, ?7) ELSE trial_at END
       WHERE ${SAME} AND (?10 = 0 OR EXISTS (SELECT 1 FROM billing_trial_cards c WHERE c.fingerprint = ?11 AND c.account_id = ?1 AND c.subscription_id = ?3))`)
-      .bind(account, row.fence, row.subscription_id, row.blocked, fence, d.state, now, refused || stopped ? 1 : 0, eu, trial, card, f.charges[0]?.id ?? null),
+      .bind(account, row.fence, row.subscription_id, row.blocked, fence, d.state, now, done ? 1 : 0, eu, trial, card, f.charges[0]?.id ?? null),
     // (one that was only to stop with its period may have to end now; never the reverse)
     ...(how ? [db.prepare(`INSERT INTO billing_ends (id, how, created_at, customer_id, charge_id, account_id, why) SELECT ?3, ?4, ?5, ?6, ?7, ?1, ?8 WHERE ${OURS}
       ON CONFLICT (id) DO UPDATE SET how = 'now', created_at = excluded.created_at, tried_at = NULL, charge_id = excluded.charge_id, why = excluded.why WHERE how = 'end' AND excluded.how = 'now'`)
-      .bind(account, fence, row.subscription_id, how, now, row.customer_id, f.charges[0]?.id ?? null, refused ? d.state : "country")] : []),
+      .bind(account, fence, row.subscription_id, how, now, row.customer_id, f.charges[0]?.id ?? null, refused ? d.state : eu || row.eu_at !== null ? "country" : whyOver(f))] : []),
     db.prepare(`INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT id, ?5, 'stripe', 'revoke', ?6 FROM grants WHERE ${WRONG} AND ${OURS}`).bind(account, fence, until, bytes, now, d.state),
     db.prepare(`UPDATE grants SET revoked_at = ?5, revoked_by = 'stripe', revoke_reason = ?6 WHERE ${WRONG} AND ${OURS}`).bind(account, fence, until, bytes, now, d.state),
     ...(d.until === null ? [] : [

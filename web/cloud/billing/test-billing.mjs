@@ -232,7 +232,7 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   // an older answer never replaces a newer one: Stripe answers "trialing" slowly, while another look sees the end
   await db.prepare("DELETE FROM grants WHERE account_id = ?1").bind(A).run();
   await db.prepare("UPDATE billing_accounts SET over_id = NULL WHERE account_id = ?1").bind(A).run();
-  const old = of("A"), ended = { ...of("A"), sub: { ...old.sub, status: "canceled" } };
+  const old = of("A"), ended = { ...of("A"), sub: { ...old.sub, status: "paused" } };
   let first = true;
   const slow = stripe({ ...old, before: async () => { if (first) { first = false; await look(ended, A, T + 100); } } });
   const f = slow.f, seen = [];
@@ -269,8 +269,7 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
     ok((await look(w, B)) === state && (await ends()) === "sub_B" && !(await G.hasPlan(db, B, T)), `10a ${state}: no plan, and the subscription is to end at Stripe`, await ends());
     await look(w, B); await db.prepare("DELETE FROM billing_ends").run(); await db.prepare("UPDATE billing_accounts SET over_id = NULL").run();
     await look({ ...w, sub: { ...w.sub, status: "canceled" } }, B);
-    // (a second trial by the same card is only refused while it's a trial: one that the person ended is just over)
-    ok((await ends()) === (state === "card" ? "" : "sub_B"), `10b ${state}, and it has ended already: on the list too, for what it's owed`, await ends());
+    ok((await ends()) === "sub_B", `10b ${state}, and it has ended already: on the list too, for what it's owed`, await ends());
   }
   for (const [what, w] of Object.entries({ trial: of("B"), unpaid: { ...of("B"), charges: [] }, late: { ...of("B"), sub: { ...of("B").sub, status: "past_due" } } })) {
     await fresh("B", B);
@@ -479,9 +478,15 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   w = world(); w.has.A.sub = { ...w.has.A.sub, status: "canceled" };
   ok((await daily(w, T + DAY)) && !(await G.hasPlan(db, A, T + DAY)) && (await G.hasPlan(db, B, T + DAY)), "14d an end whose message never came is seen the next day");
   await daily(w, T + 2 * DAY);
-  ok((await checked(A)) === T + DAY && (await checked(B)) === T + 2 * DAY, "14e what is over is looked at once a week");
+  ok((await checked(A)) === T + DAY && (await checked(B)) === T + 2 * DAY, "14e what has ended isn't looked at the next day");
   await daily(w, T + 8 * DAY + 1);
-  ok((await checked(A)) === T + 8 * DAY + 1, "14e ...then again");
+  ok((await checked(A)) === T + DAY, "14e ...nor ever again, once Stripe has ended it");
+  await reset();
+  w = world(); w.has.A.sub = { ...w.has.A.sub, status: "paused" };
+  for (const d of [0, 1, 6]) await daily(w, T + d * DAY);
+  const week = await checked(A);
+  await daily(w, T + 7 * DAY + 1);
+  ok(week === T && (await checked(A)) === T + 7 * DAY + 1, "14e one with no plan that may go on again is looked at once a week", week);
   w = world({ answer: (kind, id) => (id === "sub_A" ? new Response("", { status: 500 }) : null) });
   await reset();
   ok((await daily(w, T)) === false && (await checked(A)) === null && (await G.hasPlan(db, B, T)), "14f one that can't be looked at fails the run, and the others are done");
@@ -562,10 +567,29 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   await clear();
   s = does(w = paid({}, { balance: 0, unpaid: [unpaid({ customer: "cus_B" })] })); w.sub = { ...w.sub, status: "past_due", trial_end: T, current_period_start: T + 14 * DAY, current_period_end: T + 45 * DAY, card: "FR" };
   ok((await both(T + 15 * DAY)) === "country,0" && (await short()) === "ch_B,cus_B,ch_B,B,500,country", "15d ...a month that wasn't paid: ended now, and the credit in its invoice is owed", await short());
-  // one that a person cancelled, with a card from elsewhere: nothing is decided here
+  // one that a person cancelled in the trial: listed, whatever is then done about it
   await clear();
   s = does(w = paid()); await P.look(db, s, B, () => T); w.sub = { ...w.sub, status: "canceled" };
-  ok((await both(T + DAY)) === "ended,0" && (await owed()).length === 0 && !w.did.includes("ask"), "15d cancelled by the person: not on this list");
+  ok((await both(T + DAY)) === "ended,0" && (await short()) === "ch_B,cus_B,ch_B,B,500,cancelled in the trial", "15d cancelled in the trial by the person: listed as that", await short());
+  // a first month whose charge failed: nothing while there are days left, then it ends at Stripe too, and is listed
+  for (const status of ["past_due", "unpaid", "canceled"]) {
+    await clear();
+    s = does(w = paid({}, { balance: 0, unpaid: [unpaid({ customer: "cus_B" })] })); w.sub = { ...w.sub, status: "past_due", trial_end: T, current_period_start: T, current_period_end: T + 31 * DAY };
+    const days = await both(T + 6 * DAY), before = w.did.length; w.sub = { ...w.sub, status };
+    ok(days === "late,0" && before === 0 && (await both(T + 7 * DAY)) === "ended,0" && w.sub.status === "canceled" && (await short()) === "ch_B,cus_B,ch_B,B,500,first charge failed", `15d the first charge failed, ${status} after its week: ended at Stripe, and listed as that`, { days, before, did: w.did, owed: await short() });
+  }
+  // months that were paid, then ended: asked, and nothing is owed
+  await clear();
+  s = does(w = paid({}, { balance: 0 })); w.charges.push(charge({ id: "ch_B2", customer: "cus_B", amount_captured: 500, created: T + 14 * DAY })); w.sub = { ...w.sub, status: "canceled", trial_end: T + 14 * DAY, current_period_start: T + 14 * DAY, current_period_end: T + 45 * DAY };
+  ok((await both(T + 20 * DAY)) === "ended,0" && w.did[0] === "ask" && (await owed()).length === 0, "15d a paid month, then ended: nothing is owed");
+  await db.batch(["UPDATE billing_accounts SET over_id = NULL", "DELETE FROM billing_ends"].map((q) => db.prepare(q)));
+  w.balance = -200;
+  await both(T + 21 * DAY);
+  ok((await short()) === "ch_B,cus_B,ch_B,B,200,ended", "15d ...but a credit that is left all the same is listed, as that", await short());
+  // one whose paid time ran out while Stripe still calls it active (its next word is late): not over
+  await clear();
+  s = does(w = paid({}, { balance: 0 })); w.sub = { ...w.sub, status: "active", trial_end: T - DAY, current_period_start: T - 40 * DAY, current_period_end: T - 9 * DAY };
+  ok((await both(T)) === "ended,0" && w.did.length === 0 && (await row(B)).over_id === null, "15d still active at Stripe: it isn't ended there");
 
   // Stripe doesn't say what is unused: the subscription ends all the same, and stays on the list until it's written down
   await clear();
