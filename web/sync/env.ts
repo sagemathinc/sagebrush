@@ -47,6 +47,9 @@ export interface SyncEnv {
   /** design/e2e-encryption.md PR 2c: "1" turns on the E2E key chain and the enrollment mailbox, and only where
    * SHARE_DEV is "1" (DEV); unset, off */
   SYNC_E2E?: string;
+  /** "1": an account whose plan stopped including sync has its synced data deleted at its deadline, by the account
+   * object's alarm (lapsedDeletes()). Anything else, or unset: its clock runs and is shown, and deletes nothing */
+  SYNC_LAPSED_DELETES?: string;
   COCALC_ORIGIN?: string;
   COCALC_CLIENT_SECRET?: string;
   SHARE_DEV?: string;
@@ -92,6 +95,14 @@ export function tieredOn(env: SyncEnv): boolean {
  * only (SHARE_DEV "1"), so a stray binding in production turns nothing on. */
 export function e2eOn(env: SyncEnv): boolean {
   return env.SYNC_E2E === "1" && env.SHARE_DEV === "1";
+}
+
+/** Whether a clock may delete an account's synced data after its plan stopped including sync (SYNC_LAPSED_DELETES "1", and
+ * nothing else). Off, the data stays, read-only, until the person deletes it or the account, and a plan with sync again
+ * brings it back whenever that is. Turning it on is William's decision; and since deadlines may have passed meanwhile, and
+ * no email has told anybody, those have to be set anew first. */
+export function lapsedDeletes(env: SyncEnv): boolean {
+  return env.SYNC_LAPSED_DELETES === "1";
 }
 
 /** Whether the notebook page's own sync takes nothing new (SYNC_CLOSED "1"). What is kept says nothing of it: an account
