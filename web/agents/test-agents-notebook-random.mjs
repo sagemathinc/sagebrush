@@ -26,11 +26,28 @@ const doc = JSON.parse(notebook);
 const code = (tag) => `print('saw-${tag}')`;
 doc.cells = ["a", "b", "c", "d", "slow"].map((id) => ({ ...doc.cells[0], id, source: id === "slow" ?
   "import time\nprint('saw-slow')\ntime.sleep(15)" : code(id) }));
+// The file can already have a result for older code. Even the first
+// paint, before the analyzer's reply, must say that it is stale.
+doc.cells.push({ ...doc.cells[0], id: "older", source: code("new"),
+  outputs: [{ output_type: "stream", name: "stdout", text: "saw-old\n" }], execution_count: 1 });
 writeFileSync(file, J(doc));
 
 // Observe the code at the instant the page sends it, before a later edit can change the comparison.
 // Count the first send only: the host knows a repeated sequence number after reconnect.
 function observe() {
+  const W = Worker, held = [];
+  window.Worker = class extends W {
+    postMessage(...args) {
+      if (window.releaseAnalysis && this.analyzing) held.push(() => super.postMessage(...args));
+      else super.postMessage(...args);
+    }
+    constructor(url, opts) { super(url, opts); this.analyzing = String(url).endsWith("/sagebrush-analyze.js"); }
+  };
+  window.releaseAnalysis = () => {
+    delete window.releaseAnalysis;
+    for (const send of held) send();
+    return held.length;
+  };
   const WS = WebSocket, open = new Set();
   let offline = false;
   window.WebSocket = class extends WS {
@@ -73,7 +90,11 @@ const show = async (p) => {
     await p.until(`!!${p.row("run.ipynb")}`);
     await p.press(p.row("run.ipynb"));
   }
-  await p.until(`!!${p.nb} && !!${cell(p, "slow")}`);
+  await p.until(`!!${p.nb} && !!${cell(p, "older")}`);
+  const c = (await snapshot(p)).find((cell) => cell.id === "older");
+  const held = await p.ev("releaseAnalysis()");
+  ok("NR-opening", held > 0 && c.out.includes("saw-old") && /\bstale\b/.test(c.state),
+    "a result from the file is stale before even the first analysis comes back", { held, c });
 };
 const run = (p, id) => at(p, id, 'el.querySelector(".runb").click()');
 const type = async (p, id, tag) => {
