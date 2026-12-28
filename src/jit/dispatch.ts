@@ -6,7 +6,8 @@ import { fpWatching, truth } from "../runtime/ops";
 import { newBuiltinModule, sysExtras } from "../runtime/modules";
 import { always, auto, autos, known, dispatchers, newDispatcher, plain, watch, withDefaults, type Dispatcher } from "./state";
 import { problems, setCompiler, watched } from "./auto";
-import { loadCompiler } from "./load";
+import { compilerAhead, loadCompiler } from "./load";
+export { compilerAhead };
 
 // Capture identities at import, before a user can replace a module attribute.
 // A function already patched before the first compilation isn't an intrinsic.
@@ -147,7 +148,9 @@ function report() {
   }
   return [...lines, ...problems].join("\n");
 }
+if (auto.on) compilerAhead();
 newBuiltinModule("_njit", m => {
+  compilerAhead();
   m.jit_module = Obj.builtin((fastmath: any = false) => {
     if (disabled()) return null;
     const ns: Obj.PyDict = Obj.getattr(sysExtras._getframe(1), "f_globals");

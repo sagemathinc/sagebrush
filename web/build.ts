@@ -379,6 +379,7 @@ const result = await Bun.build(<any>{
           if (args.importer.endsWith("/jit/dispatch.ts")) return { path: join(here, "jit-load.ts") };
         });
         build.onResolve({ filter: /^\.\/algos-load$/ }, () => ({ path: join(here, "algos-load.ts") }));
+        build.onResolve({ filter: /^\.\/special-load$/ }, () => ({ path: join(here, "special-load.ts") }));
         build.onResolve({ filter: /^pako\/lib\/deflate$/ }, () => ({ path: join(here, "shims", "deflate.ts") }));
         build.onResolve({ filter: /unames\.gen$/ }, () => ({ path: join(here, "shims", "unames.ts") }));
       },
@@ -455,7 +456,7 @@ const mdEditorResult = await Bun.build(<any>{ metafile: true, entrypoints: [join
 // The notebook as a component (web/notebook), for other pages: web/embed.
 const notebookResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "index.js")], outdir: DIST, naming: "sagebrush-notebook.js", target: "browser", format: "esm", minify: true });
 // TimeTravel's history (web/notebook/history.js, with patchflow), loaded after the notebook
-const historyResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "history.js")], outdir: DIST, naming: "sagebrush-history.js", target: "browser", format: "esm", minify: true });
+const historyResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "history-page.ts")], outdir: DIST, naming: "sagebrush-history.js", target: "browser", format: "esm", minify: true });
 // TimeTravel as it's shown (web/timetravel/view.ts): a text file's panel, and every browser's versions of a notebook, board or
 // text file, read in a worker, the same file. Fetched when TimeTravel is first shown.
 const ttResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "timetravel", "view.ts")], outdir: DIST, naming: "sagebrush-tt.js", target: "browser", format: "esm", minify: true });

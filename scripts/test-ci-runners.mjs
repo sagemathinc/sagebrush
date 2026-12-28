@@ -841,18 +841,20 @@ for (const w of ["ci", "app"]) {
     assert.equal(spawnSync("bash", ["-e", "-c", last.run], { env: { PATH: process.env.PATH, CHANGES: "success", RESULTS: last.env.RESULTS.replace(/\$\{\{ needs\.checks\.result \}\}/, result).replace(/\$\{\{[^}]*\}\}/g, "success") } }).status, code, `ci, with checks ${result}: exit ${code}`);
   n += 18;
 }
-// ---- web-hosts' parts: every suite of the job in exactly one
-{
-  const job = ci.jobs["web-hosts"];
-  assert.deepEqual(job.strategy, { "fail-fast": false, matrix: { part: [1, 2] } }, "web-hosts: its parts, nothing included or excluded, none cancelling another");
-  assert.ok(job["continue-on-error"] === undefined && job.steps.every((s) => s["continue-on-error"] === undefined && s.if === undefined), "web-hosts: every step runs in each part, and no failure is let pass");
-  const runs = job.steps.flatMap((s) => [...(s.run ?? "").matchAll(/^.*web-tests\.mjs.*$/gm)].map((m) => m[0].trim()));
-  assert.deepEqual(runs, ["node scripts/web-tests.mjs run web-hosts.1 --shard ${{ matrix.part }}/2"], "web-hosts: each part runs its own half of the suites");
+// ---- web-hosts' and web-artifacts' parts: every suite of the job in exactly one
+for (const [name, onePart] of [["web-hosts", {}], ["web-artifacts", { "web-artifacts.3": "1", "web-artifacts.2": "2" }]]) {
+  const job = ci.jobs[name];
+  assert.deepEqual(job.strategy, { "fail-fast": false, matrix: { part: [1, 2] } }, `${name}: its parts, nothing included or excluded, none cancelling another`);
+  assert.ok(job["continue-on-error"] === undefined && job.steps.every((s) => s["continue-on-error"] === undefined), `${name}: no part's or step's failure is let pass`);
+  // (the halves in a step without a condition; a target of the long tier's whole, in one part's own step)
+  const runs = job.steps.flatMap((s) => [...(s.run ?? "").matchAll(/^.*web-tests\.mjs.*$/gm)].map((m) => [m[0].trim(), s.if]));
+  assert.deepEqual(runs, [[`node scripts/web-tests.mjs run ${name}.1 --shard \${{ matrix.part }}/2`, undefined],
+    ...Object.entries(onePart).map(([t, k]) => [`node scripts/web-tests.mjs run ${t}`, `needs.changes.outputs.long == 'true' && matrix.part == '${k}'`])], `${name}: each part runs its own half of the suites`);
   const plan = (...a) => execFileSync(process.execPath, [join(root, "scripts", "web-tests.mjs"), "plan", ...a], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
-  const halves = job.strategy.matrix.part.map((k) => plan("web-hosts.1", "--shard", `${k}/2`));
-  assert.ok(halves.every((h) => h.length > 0), "web-hosts: no part is empty");
-  assert.deepEqual(halves.flat().sort(), plan().filter((l) => l.startsWith("web-hosts.")).sort(), "web-hosts: every suite of the job, each in one part");
-  assert.ok(ci.jobs.ci.needs.includes("web-hosts") && ci.jobs.ci.steps.some((s) => s.env?.RESULTS?.includes("${{ needs.web-hosts.result }}")), "ci waits for both parts and reads their result");
+  const halves = job.strategy.matrix.part.map((k) => plan(`${name}.1`, "--shard", `${k}/2`));
+  assert.ok(halves.every((h) => h.length > 0), `${name}: no part is empty`);
+  assert.deepEqual([...halves.flat(), ...Object.keys(onePart).flatMap((t) => plan(t))].sort(), plan().filter((l) => l.startsWith(`${name}.`)).sort(), `${name}: every suite of the job, each in one part`);
+  assert.ok(ci.jobs.ci.needs.includes(name) && ci.jobs.ci.steps.some((s) => s.env?.RESULTS?.includes(`\${{ needs.${name}.result }}`)), `ci waits for ${name}'s parts and reads their result`);
   n += 6;
 }
 // node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'

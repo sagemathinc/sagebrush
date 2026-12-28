@@ -566,7 +566,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     if (name !== "ellipsis_range" && name !== "ellipsis_iter") return null;
     // [a..b] and [a, b..c]
     const at = e.args.length - 2, dots = e.args[at];
-    if ((at !== 1 && at !== 2) || dots.k !== "Name" || dots.id !== "Ellipsis" || resolve(dots).value !== R.builtins.Ellipsis) return refuse("this list of integers is not supported");
+    if ((at !== 1 && at !== 2) || !(dots.k === "Const" && dots.value.t === "Ellipsis") && !(dots.k === "Name" && dots.id === "Ellipsis" && resolve(dots).value === R.builtins.Ellipsis)) return refuse("this list of integers is not supported");
     const xs = [...e.args.slice(0, at), e.args[at + 1]].map(expr);
     const last = xs[at];
     if (at === 1) return { bounds: [xs[0], bin("+", last, constant(1)), constant(1)] };

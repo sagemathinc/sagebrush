@@ -80,7 +80,7 @@ test("preparse: strings that reuse quotes, comments and line breaks in fields, o
 // Random nested strings. gen makes an expression whose value is a str, twice: with Sage's raw numbers (1.5r) in its
 // code, and the same without the r, plain Python. Its literal text is full of what the preparser would change in code.
 type Two = [string, string];
-function generator(seed: number, real: boolean) {
+function generator(seed: number, real: boolean, debugs = !real) {
   const rnd = (k: number) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >>> 12) % k; };
   const pick = <T>(xs: T[]): T => xs[rnd(xs.length)];
   const join2 = (...xs: (string | Two)[]): Two => [xs.map((x) => (typeof x === "string" ? x : x[0])).join(""), xs.map((x) => (typeof x === "string" ? x : x[1])).join("")];
@@ -118,7 +118,7 @@ function generator(seed: number, real: boolean) {
       return join2(fill, pick(["<", ">", "^"]), level && rnd(3) === 0 ? ["{12r:{1r}}", "{12:{1}}"] : width);
     };
     // (a debug field shows its text: only raw numbers in it, the same in both)
-    const [e, debug] = [expr(d), !real && rnd(5) === 0];
+    const [e, debug] = [expr(d), debugs && rnd(5) === 0];
     return join2("{", pick([" ", "\n"]), e, space(), debug ? "=" : "", rnd(4) === 0 ? pick(["!r", "!s", "!a", "!r\n"]) : "", rnd(3) === 0 ? join2(":", spec(1)) : "", "}");
   };
   const expr = (d: number): Two => {
@@ -134,7 +134,7 @@ function generator(seed: number, real: boolean) {
       default: return string(d);
     }
   };
-  return { rnd, make: (d: number) => string(d) };
+  return { rnd, make: (d: number) => string(d), expr };
 }
 
 test("preparse: random nested f-strings: literal text never changes, fields are Python's values, in both preparsers and runtimes", () => {
@@ -158,12 +158,19 @@ test("preparse: random nested f-strings: literal text never changes, fields are 
     assert.equal(ts, want, rows[i][0]);
   });
   if (!new_) return; // (python3 before 3.14 can't run them)
-  // the TypeScript runtime, in Sage mode, on the rows with raw numbers
-  const some = rows.slice(0, 400);
+  // the TypeScript runtime, in Sage mode, on rows with raw numbers; it shows a debug field as it was typed, so those
+  // are apart: the typed text, "=" and the value's repr (without comments, which Python leaves out of the text)
+  g = generator(702, false, false);
+  const some = Array.from({ length: 400 }, (_, n) => g.make(1 + (n % 5)));
+  const fields: Two[] = [];
+  while (fields.length < 200) {
+    const e = g.expr(1 + (fields.length % 4));
+    if (!e[0].includes("#")) fields.push(e);
+  }
   const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--sage", "-"],
-    { input: "d = {'k1.5r': 'v'}; x = 'X'\n" + some.map(([s]) => `print(ascii(${s}))`).join("\n") + "\n", encoding: "utf8", timeout: 120_000 });
+    { input: "d = {'k1.5r': 'v'}; x = 'X'\n" + some.map(([s]) => `print(ascii(${s}))\n`).join("") + fields.map(([s]) => `print(ascii(f"""{ ${s}=}"""))\n`).join(""), encoding: "utf8", timeout: 120_000 });
   assert.equal(r.status, 0, r.stderr.slice(-1000));
-  const [, want] = python(some.map(([, p]) => p), "ascii(eval(r, ENV))");
+  const [, want] = python([...some, ...fields].map(([s, p], i) => [s, p, i < some.length]), "ascii(eval(r[1], ENV) if r[2] else ' ' + r[0] + '=' + repr(eval('(' + r[1] + ')', ENV)))", "r[0]");
   assert.deepEqual(r.stdout.split("\n").slice(0, -1), want);
 });
 
