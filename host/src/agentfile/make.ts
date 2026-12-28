@@ -10,6 +10,7 @@ import { NOT_SIGNED_IN } from "../agents/turn.ts";
 import { scrubCredentials } from "../secrets.ts";
 import { attachmentName } from "./attachment.ts";
 import { contextForFile, contextOf, linesOf, maskAll } from "./context.ts";
+import { withoutTime } from "../../../web/workspace/person-time.ts";
 import { asSeen, type Event, eventOf, line, LIMITS, type Program, refOf } from "./format.ts";
 import { AgentFile } from "./write.ts";
 
@@ -171,7 +172,7 @@ export function make(j: Make): Made {
     // (the program can have written down a message before it refused it)
     const withheld = j.other && j.context && refused.size > 0;
     const wanted = !j.other || j.context && !withheld, raw = wanted && existsSync(at) ? contextOf(program, readFileSync(at, "utf8"), { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
-    const c = raw && contextForFile(program, raw, j.other, mask, (s) => refs(s, false));
+    const c = raw && contextForFile(program, raw, j.other, j.other ? (s) => mask(withoutTime(s)) : mask, (s) => refs(s, false));
     if (c) f.add(`context/${program}.jsonl`, c.text);
     if (withheld) left.push("The agent's context may contain a message that was waiting for sign-in, even one taken back since. A new agent gets the end of the chat instead");
     else if (!wanted) left.push("What the agent has in its context: a new agent gets the end of the chat, quoted");

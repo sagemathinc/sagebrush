@@ -19,15 +19,17 @@
 //                                                             a conversation's `mode` is absent on its default)
 //                                                             (folder: where one on another mode works, unless its own
 //                                                             `folder` says; null: nowhere will do, and none can be used)
-//   chat.send {conversation, id, text, steer?, turn?, context?} -> {state: started|delivered|queued|duplicate}  (context:
+//   chat.send {conversation, id, text, steer?, turn?, context?, tz?} -> {state: started|delivered|queued|duplicate}  (context:
 //                                                             what's open beside the chat, xchat/context-note.ts;
 //                                                             turn: the one a steer is for: refused if another runs, or none.
 //                                                             While an update waits for the turns that run: queued, until the
-//                                                             host has started again)
+//                                                             host has started again;
+//                                                             tz: the browser's time zone, for the time its agent is
+//                                                             told, web/workspace/person-time.ts; not a program's)
 //   chat.questions {conversation}                         -> {questions: [{id, text, title?, options?, multiple?, at,
 //                                                             turn?}]}   (its agent's open questions, whole, in the
 //                                                             order asked; chat.list has them in short, `questions`)
-//   chat.answer {conversation, question, id, text, context?} -> {state: as chat.send, or closed}  (id: the message's own,
+//   chat.answer {conversation, question, id, text, context?, tz?} -> {state: as chat.send, or closed}  (id: the message's own,
 //                                                             as chat.send; closed: that question was answered or
 //                                                             dismissed already, and nothing was sent)
 //   chat.dismiss {conversation, question}                  -> {dismissed}   (false: it wasn't open)
@@ -78,7 +80,8 @@ import { MODES } from "../agents/modes.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { AccountError } from "../agents/accounts.ts";
-import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
+import { type CallContext, int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
+import { zoneOf } from "../../../web/workspace/person-time.ts";
 import { MAX_MESSAGE, TurnOver } from "../chats/chats.ts";
 import { CHAT_ALL, QUERY_MAX, type ChatIndex } from "../chats/search-index.ts";
 import type { Models } from "../agents/models.ts";
@@ -112,6 +115,9 @@ const messageOf = (o: Record<string, unknown>) => {
   if (!v.ok) throw new VerbError(ERR.BAD_PARAMS, v.why);
   return { id, text, context: v.value as unknown };
 };
+/** The time zone the person's browser says it is in. Not a program's (an agent can run the command-line client); and one
+ *  that isn't a zone's name is as none: no message is refused for it. */
+const inZone = (ctx: CallContext, tz: unknown) => { const z = ctx.peer.kind === "browser" || ctx.peer.kind === "app" ? zoneOf(tz) : null; return z ? { zone: z } : {}; };
 const questionOf = (o: Record<string, unknown>) => {
   const q = str(o, "question", { max: 16 });
   if (!QUESTION_ID_RE.test(q)) throw new VerbError(ERR.BAD_PARAMS, "question: a question's id (q1, q2, …)");
@@ -138,12 +144,12 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => {
       const o = obj(raw);
       if (o.steer !== undefined && typeof o.steer !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "steer: true or false");
-      return { conversation: convOf(o), steer: o.steer === true, turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }), m: messageOf(o) };
+      return { conversation: convOf(o), steer: o.steer === true, turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }), tz: o.tz, m: messageOf(o) };
     },
-    handler: (p) => {
+    handler: (p, ctx) => {
       known(p.conversation);
       if (chats.paused && chats.refuses) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
-      try { return { state: chats.send(p.conversation, { ...p.m, steer: p.steer, turn: p.turn }) }; }
+      try { return { state: chats.send(p.conversation, { ...p.m, ...inZone(ctx, p.tz), steer: p.steer, turn: p.turn }) }; }
       // (AccountError: the sign-in it would run on is on its way out: the message wasn't taken, and can be sent again)
       catch (e) { if (e instanceof TurnOver || e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
     },
@@ -161,11 +167,11 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   });
   t.register({
     name: "chat.answer",
-    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), question: questionOf(o), m: messageOf(o) }; },
-    handler: (p) => {
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), question: questionOf(o), tz: o.tz, m: messageOf(o) }; },
+    handler: (p, ctx) => {
       known(p.conversation);
       if (chats.paused && chats.refuses) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
-      const state = chats.answer(p.conversation, p.question, p.m);
+      const state = chats.answer(p.conversation, p.question, { ...p.m, ...inZone(ctx, p.tz) });
       if (state === null) throw new VerbError(ERR.BAD_PARAMS, "no such question in this conversation");
       return { state };
     },

@@ -35,6 +35,7 @@ import { mergeReader } from "../agent-chat/reader-model";
 import { LATE, type Reply } from "./host-client";
 import { InTurn, type Place, type Till } from "./in-turn";
 import type { Fate } from "./sent-record";
+import { zoneHere } from "../person-time";
 
 export type AgentKind = "claude" | "codex" | "open";
 /** An open question as the host's list has it (its text cut), and whole. */
@@ -161,6 +162,9 @@ export const isEvent = (e: any): e is LogEvent => !!e && Number.isSafeInteger(e.
 export const why = (r: Reply) => r.error?.message ?? (r.closed ? `the host's connection closed (${r.closed.reason || r.closed.code})` : r.timeout ? "the host didn't answer in time" : "no answer");
 /** Whether a call went and its answer never came: it may have been done. */
 const noAnswer = (r: Reply): { unsure?: true } => (!r.error && !r.unsent && (r.timeout || r.closed) ? { unsure: true } : {});
+
+/** Where the person is, for the agent they write to: this browser's time zone, as it is now. */
+const inZone = () => { const tz = zoneHere(); return tz ? { tz } : {}; };
 
 export class HostChats {
   chats: ChatSummary[] = [];
@@ -320,7 +324,7 @@ export class HostChats {
       const no = await this.unsettled(conversation, place);
       if (no !== null) return { failed: no };
       place.early = false;
-      r = await this.change(conversation, "chat.answer", { question, id, text, ...(context ? { context } : {}) }, { of: place, till: "known" });
+      r = await this.change(conversation, "chat.answer", { question, id, text, ...(context ? { context } : {}), ...inZone() }, { of: place, till: "known" });
     } finally { this.order.over(place); }
     const state = (r.result as { state?: string } | undefined)?.state;
     return state ? { state } : { failed: why(r), ...noAnswer(r) };
@@ -527,7 +531,7 @@ export class HostChats {
     if (!held && !late) this.order.gone(place);
     const r: Reply = held ? { closed: { code: 1006, reason: held }, unsent: true }
       : late ? { error: { code: 0, message: TURN_OVER } }
-      : await this.client.call("chat.send", { conversation, id, text, ...(o.steer ? { steer: true } : {}), ...(p.turn ? { turn: p.turn } : {}), ...(p.context ? { context: p.context } : {}) });
+      : await this.client.call("chat.send", { conversation, id, text, ...(o.steer ? { steer: true } : {}), ...(p.turn ? { turn: p.turn } : {}), ...(p.context ? { context: p.context } : {}), ...inZone() });
     p.going = false;
     // (too late there, on a busy host say, isn't its no: it goes again as one without an answer does, its first time too)
     const tooLate = r.error?.code === LATE && this.sent.get(id) === p && p.at !== undefined && (p.late = (p.late ?? 0) + 1) < LATE_MAX;

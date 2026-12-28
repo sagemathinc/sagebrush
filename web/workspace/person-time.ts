@@ -1,0 +1,37 @@
+// The person's local time, said to the agent they write to with each turn they start, and the standing rule beside it: the
+// same words from a host and in the page. The changing part goes with the turn, never into the system prompt, where it
+// would be wrong an hour later and break the prompt's cache.
+//
+// Only the zone's name comes from the person's browser: it must be one that Intl knows, and what is said is the name Intl
+// gives back; the time is the clock of who says it. No zone, or one Intl doesn't know: nothing is said, never a guess. It
+// tells roughly where the person is, so it's for that agent only: never in a message passed on, an export or a log.
+
+/** In an agent's lasting instructions. */
+export const TIME_RULE = "Give times in the person's time zone, and say today or tomorrow by it.";
+
+/** An IANA zone's name as Intl gives it back, or null. */
+export function zoneOf(v: unknown): string | null {
+  // (a name, not an offset such as +02:00, which Intl takes too)
+  if (typeof v !== "string" || v.length > 64 || !/^[A-Za-z][\w+\-/]*$/.test(v)) return null;
+  try {
+    const z = new Intl.DateTimeFormat("en-US", { timeZone: v }).resolvedOptions().timeZone;
+    // (what a browser says that hides where its person is: their time isn't known then)
+    return /^(?:UTC|UCT|GMT|Universal|Zulu|Etc\/.*)$/i.test(z) ? null : z;
+  } catch { return null; }
+}
+
+/** "The person's local time: Monday, December 28, 2026, 12:41 PM (America/Los_Angeles)", or "" with no zone known. */
+export function personTime(zone: unknown, now: Date = new Date()): string {
+  const name = zoneOf(zone);
+  if (!name) return "";
+  const p: Record<string, string> = {};
+  for (const x of new Intl.DateTimeFormat("en-US", { timeZone: name, weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", hourCycle: "h12" }).formatToParts(now)) p[x.type] = x.value;
+  return `The person's local time: ${p.weekday}, ${p.month} ${p.day}, ${p.year}, ${p.hour}:${p.minute} ${p.dayPeriod} (${name})`;
+}
+
+/** It as the note at the end of what a turn is given ("" with no zone known). */
+export const timeNote = (zone: unknown, now?: Date): string => { const s = personTime(zone, now); return s && `\n\n[Sagebrush: ${s}.]`; };
+/** A text without such notes: for a file of a chat that goes to someone else, with what its agent was given. */
+export const withoutTime = (s: string): string => s.replace(/(?:\n\n)?\[Sagebrush: The person's local time: [^\]\n]{1,160}\]/g, "");
+/** This browser's own zone, as it is now (a laptop travels), or null. */
+export function zoneHere(): string | null { try { return zoneOf(Intl.DateTimeFormat().resolvedOptions().timeZone); } catch { return null; } }
