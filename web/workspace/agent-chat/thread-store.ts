@@ -25,14 +25,18 @@
 // A small index (the chats' ids, titles and pins, in order, and the chat shown last) is kept in localStorage, for the
 // order at load and for the notebook page's list of chats. Where IndexedDB won't open, the same records go into
 // localStorage, one key per chat (and the next page that opens IndexedDB moves them there).
+// All of it is in the store of whoever is signed in (chat-space.ts): every name below is that one's.
 import { knocking } from "../../board/idb-open";
 import { entryKey, FOLDER, mergeSeq, mergeThread, OWN, writtenLast } from "./thread-merge";
 import { withoutWithheld, type Thread, type Turn, type UserEntry } from "./events";
 import type { Saved } from "./session";
+import { inDoubt, named as namedAt } from "./chat-space";
+import { named, space, tookEarly } from "./page-space";
+import { DRAFTS_KEY, HOST_EARLY } from "../hostlink/sign-out";
 
 /** One chat's record: `json` its thread, or `deleted` the time it was deleted (a tombstone); `times`, when each of its
  *  fields last changed (of the write `at`: a page from before them writes a record without, or its own `at`). */
-export interface Rec { id: string; rev: number; at: number; json?: string; deleted?: number; times?: Times & { at: number } }
+export interface Rec { id: string; rev: number; at: number; json?: string; deleted?: number; times?: Times & { at: number }; /** written by a page that knows whose store it is */ own?: true }
 /** When each piece of a chat (piecesOf) last changed: `by` piece, `all` for one not in it (no later than that). By the
  *  browser's own clock (stamp(): the computer's, but never back), so of two changes, in whatever tabs, the later one has
  *  the later time. */
@@ -99,25 +103,28 @@ export interface StoreEnv {
   readAt?: number;
   /** the old single key is merged in but never removed or backed up (another page still reads it: see above) */
   keepLegacy?: boolean;
+  /** a record that a page from before several stores wrote at `at`, when somebody else may have been in: not taken by itself */
+  doubt?(at: number): boolean;
 }
 
-export const LEGACY_KEY = "sagebrush-agents-preview-v1";
-export const INDEX_KEY = "sagebrush-agents-index-v1";
-export const JOURNAL_PREFIX = "sagebrush-agents-pending-v1:";
-export const LOCAL_PREFIX = "sagebrush-agents-thread-v1:";
-export const META_PREFIX = "sagebrush-agents-meta-v1:";
-export const CURRENT_KEY = "sagebrush-agents-current-v1";
-export const DB_NAME = "sagebrush-agents-chats";
+export const LEGACY_KEY = named("sagebrush-agents-preview-v1");
+export const INDEX_KEY = named("sagebrush-agents-index-v1");
+export const JOURNAL_PREFIX = named("sagebrush-agents-pending-v1:");
+export const LOCAL_PREFIX = named("sagebrush-agents-thread-v1:");
+export const META_PREFIX = named("sagebrush-agents-meta-v1:");
+export const CURRENT_KEY = named("sagebrush-agents-current-v1");
+const FIRST_DB = "sagebrush-agents-chats";
+export const DB_NAME = named(FIRST_DB);
 /** The time of the last change made in any tab (stamp()). */
 export const CLOCK_KEY = "sagebrush-agents-clock-v1";
 /** Each tab's turns running in it now ({ at, turns }), so another tab that opens doesn't end them as interrupted. */
-export const LIVE_PREFIX = "sagebrush-agents-live-v1:";
+export const LIVE_PREFIX = named("sagebrush-agents-live-v1:");
 /** How long a tab's word that a turn runs in it holds without being said again (longer than a hidden tab's timers). */
 export const LIVE_MS = 90_000;
 /** The longest a change waits to be written while more keep coming (a streaming turn): the person's message just sent
  *  is written within this, not only once the turn is quiet. */
 export const MAX_WAIT_MS = 1000;
-export const CHANNEL_NAME = "sagebrush-agents-chats-v1";
+export const CHANNEL_NAME = named("sagebrush-agents-chats-v1");
 
 const valid = (t: unknown): t is Thread => !!t && typeof t === "object" && typeof (t as Thread).id === "string" && Array.isArray((t as Thread).entries);
 /** A copy from elsewhere (the old key, a journal) made safe to merge: entries that aren't a message or a turn, and
@@ -521,6 +528,38 @@ export class ChatStore {
   private readonly dead = new Map<string, number>();
   /** …and their records' revs, where they have one: which came after which, whatever the clock said */
   private readonly deadRev = new Map<string, number>();
+  /** the chats left out for that: only said, until the person takes them */
+  readonly held = new Set<string>();
+  private doubtful(r: Rec): boolean { const d = !r.own && r.deleted === undefined && !!this.env.doubt?.(r.at); if (d) this.held.add(r.id); return d; }
+  /** They are the person's, who says so. */
+  async takeHeld(): Promise<void> {
+    const ids = [...this.held];
+    await this.env.backend.update(ids, (cur) => ({ put: [...cur.values()].map((r) => ({ ...r, rev: r.rev + 1, own: true })) }));
+    this.held.clear();
+    for (const id of ids) this.remote.add(id);
+    this.env.channel?.post({ chats: ids, from: this.tab });
+    await this.takeRemote();
+  }
+  /** Chats of the same account from another store of it (`recs`, as they are there): those not here, and what's newer in
+   *  one that is. One deleted here stays deleted. */
+  async join(recs: Rec[]): Promise<void> {
+    const p = this.queue.then(() => {
+      const changed: string[] = [], dead = new Set(recs.filter((r) => r.deleted !== undefined).map((r) => r.id));
+      if (this.over || !this.state) return;
+      for (const r of recs) {
+        const t = clean(parse(r.json));
+        if (!t || dead.has(r.id) || this.dead.has(r.id)) continue;
+        if (!this.state.threads.some((x) => x.id === r.id) && this.present.has(r.id)) continue;
+        try { this.absorb(r.id, undefined, t, timesOf(r), false, r.at); changed.push(r.id); } catch {}
+      }
+      if (changed.length) this.env.changed?.(changed, []);
+    });
+    this.queue = p.catch(() => {});
+    await p;
+    await this.flush();
+  }
+  /** Whether it was deleted, as far as is known here. */
+  gone(id: string): boolean { return this.dead.has(id); }
   private died(r: Rec) { this.dead.set(r.id, r.deleted!); this.deadRev.set(r.id, r.rev); }
   /** copies from elsewhere merged at load (the old key, journals, records left in localStorage): removed once written */
   private extras: { legacy: string | null; keys: string[]; raws: Map<string, string | null> } = { legacy: null, keys: [], raws: new Map() };
@@ -611,6 +650,7 @@ export class ChatStore {
     const threads = new Map<string, Thread>();
     for (const r of recs) {
       if (r.deleted !== undefined) { this.died(r); continue; }
+      if (this.doubtful(r)) continue;
       const t = parse(r.json);
       if (!valid(t)) continue;
       threads.set(r.id, t);
@@ -890,7 +930,7 @@ export class ChatStore {
         } else Object.assign(by, mt.by); // (over the stored copy, each time as it is: a folder kept for its later clear may be named earlier)
         // (nothing here the stored copy lacks: nothing written, this tab's copy is the stored one)
         if (live && json === live.json && !Object.entries(by).some(([k, at]) => at > timeOf(tt, k))) { res.set(id, { rec: live }); continue; }
-        const rec: Rec = { id, rev: (c?.rev ?? 0) + 1, at: now, json, times: { at: now, all: tt.all, by: keptBy(by, pieces) } };
+        const rec: Rec = { id, rev: (c?.rev ?? 0) + 1, at: now, json, times: { at: now, all: tt.all, by: keptBy(by, pieces) }, own: true };
         put.push(rec);
         res.set(id, { rec });
       }
@@ -1066,6 +1106,8 @@ export class ChatStore {
       const b = this.base.get(id);
       if (b && b.rev === c.rev) continue;
       const here = s.threads.some((t) => t.id === id);
+      if (!here && this.doubtful(c)) { changed.push(id); continue; }
+      this.held.delete(id);
       if (c.deleted !== undefined) {
         this.died(c);
         if (!here || b || (this.born.get(id) ?? Infinity) <= c.deleted) { if (this.drop(id)) removed.push(id); }
@@ -1357,6 +1399,44 @@ export function startChatStore(): Promise<Backend> {
     return local ? localBackend(local) : { ...memoryBackend(), fleeting: true };
   })());
 }
+/** Another store's records (its name after the first one's: chat-space.ts), only read: also those kept in localStorage, as
+ *  the database wouldn't open then. Where it doesn't now, and this page's own did, nothing is said to be known. And what
+ *  a tab left in its journal, its last write not finished: a chat may be in the list twice then, as stored and as left. */
+export async function recsOf(at: string): Promise<Rec[]> {
+  const recs = new Map<string, Rec>(), { local } = storages();
+  let b: Backend | null = null;
+  try { b = await openIdb(FIRST_DB + at); for (const r of await b.all()) recs.set(r.id, r); } catch (e) { if (made?.kind !== "local") throw e; }
+  if (local) for (const k of localKeys(local, namedAt("sagebrush-agents-thread-v1:", at))) {
+    const r = parse(local.getItem(k)) as Rec | null, had = typeof r?.id === "string" ? recs.get(r.id) : undefined;
+    if (r && typeof r.id === "string" && (!had || (had.deleted === undefined && r.at > had.at))) recs.set(r.id, r);
+  }
+  const left: Rec[] = [];
+  if (local) for (const k of localKeys(local, namedAt("sagebrush-agents-pending-v1:", at))) {
+    const j = parse(local.getItem(k)) as Journal | null, done = j && (await b?.meta("tab:" + j.tab).catch(() => undefined));
+    if (!j || typeof j.at !== "number" || (typeof done === "number" && done >= j.seq)) continue;
+    for (const d of Array.isArray(j.deleted) ? j.deleted : []) if (typeof d?.id === "string") left.push({ id: d.id, rev: 0, at: d.at, deleted: d.at });
+    for (const it of Array.isArray(j.items) ? j.items : []) {
+      const id = (it?.thread as { id?: unknown } | null)?.id, had = typeof id === "string" ? clean(parse(recs.get(id)?.json)) ?? undefined : undefined, t = clean(it?.delta ? fromDelta(it.thread, had) : it?.thread);
+      if (t) left.push({ id: t.id, rev: 0, at: j.at, json: JSON.stringify(t), times: { at: j.at, ...(it.times && typeof it.times === "object" ? timesIn({ all: 0, by: it.times }) : { all: j.at, by: {} }) } });
+    }
+  }
+  return [...recs.values(), ...left];
+}
+/** The chats with words in their box that aren't sent (page/drafts.ts), by their ids. */
+function typedIn(): Set<string> {
+  const { local } = storages(), d = parse(local?.getItem(DRAFTS_KEY)), l = parse(local?.getItem(HOST_EARLY)), some = (t: unknown) => typeof t === "string" && !!t.trim();
+  return new Set([...(d && typeof d === "object" && !Array.isArray(d) ? Object.entries(d).filter(([, t]) => some(t)).map(([id]) => id) : []), ...(Array.isArray(l) ? l.filter((e) => some(e?.text)).map((e) => String(e.chat)) : [])]);
+}
+/** The chats from before there were several stores, that have something in them, or in their box: how many, and when they were last changed. */
+export async function fromBefore(): Promise<{ n: number; from: number; to: number }> {
+  const at = new Map<string, number>(), dead = new Set<string>(), { local } = storages(), typed = typedIn(), some = (t: Thread | null) => !!t && (t.entries.length > 0 || t.artifacts.length > 0 || typed.has(t.id));
+  for (const r of await recsOf("")) if (r.deleted !== undefined) dead.add(r.id); else if (some(clean(parse(r.json)))) at.set(r.id, r.at);
+  const old = parse(local?.getItem("sagebrush-agents-preview-v1")) as { threads?: unknown[] } | null;
+  for (const t of Array.isArray(old?.threads) ? old.threads : []) { const c = clean(t); if (c && some(c) && !dead.has(c.id) && !at.has(c.id)) at.set(c.id, 0); }
+  for (const id of dead) at.delete(id);
+  const when = [...at.values()].filter((x) => x > 0);
+  return { n: at.size, from: when.reduce((a, b) => Math.min(a, b), Infinity), to: when.reduce((a, b) => Math.max(a, b), 0) };
+}
 const made1 = (s: ChatStore) => {
   made = s;
   // (a page from before this one, open in another tab, wrote the old key again)
@@ -1367,7 +1447,7 @@ const made1 = (s: ChatStore) => {
 /** What the page's early read (web/agents/chats-early.js) left for the store besides the records: when it began, and the
  *  channel it has listened on since. */
 function earlyEnv(): Pick<StoreEnv, "locks" | "channel" | "readAt"> {
-  const g = globalThis as { __sbChatsEarlyAt?: number; __sbChatsEarlyChannel?: { channel: BroadcastChannel; heard: unknown[] } };
+  const g = (tookEarly ? globalThis : {}) as { __sbChatsEarlyAt?: number; __sbChatsEarlyChannel?: { channel: BroadcastChannel; heard: unknown[] } };
   return { locks: pageLocks(), channel: broadcastChannel(CHANNEL_NAME, g.__sbChatsEarlyChannel), ...(typeof g.__sbChatsEarlyAt === "number" ? { readAt: g.__sbChatsEarlyAt } : {}) };
 }
 
@@ -1375,9 +1455,9 @@ function earlyEnv(): Pick<StoreEnv, "locks" | "channel" | "readAt"> {
  *  as its HTML was parsed, if any) and nothing else must be read first: the page's start never waits for them. Else null. */
 export function chatStoreNow(opts: Pick<StoreEnv, "keepLegacy"> = {}): ChatStore | null {
   if (made) return made;
-  const recs = (globalThis as { __sbChatsEarlyValue?: unknown }).__sbChatsEarlyValue;
+  const recs = tookEarly && (globalThis as { __sbChatsEarlyValue?: unknown }).__sbChatsEarlyValue;
   if (!Array.isArray(recs)) return null;
-  const s = ChatStore.openNow({ backend: lazyBackend(startChatStore), ...earlyEnv(), ...storages(), ...opts }, recs as Rec[]);
+  const s = ChatStore.openNow({ backend: lazyBackend(startChatStore), doubt: (at) => inDoubt(at, space), ...earlyEnv(), ...storages(), ...opts }, recs as Rec[]);
   return s ? made1(s) : null;
 }
 
@@ -1386,12 +1466,12 @@ export async function openChatStore(opts: Pick<StoreEnv, "keepLegacy"> = {}): Pr
   if (made) return made;
   // (the chats read as the page's HTML was parsed: the store starts from them, its own connection still opening,
   //  used from its first write; else read here once it's open)
-  const early = (globalThis as { __sbChatsEarly?: Promise<Rec[] | null> }).__sbChatsEarly;
+  const early = tookEarly ? (globalThis as { __sbChatsEarly?: Promise<Rec[] | null> }).__sbChatsEarly : undefined;
   // (an early read still waiting (another page holds the database): no longer than this page's own open waits before it
   //  falls back to localStorage)
   const initial = early ? await Promise.race([early, startChatStore().then(() => null)]).catch(() => null) : null;
   if (made) return made;
   const backend = Array.isArray(initial) ? lazyBackend(startChatStore) : await startChatStore();
-  const s = await ChatStore.open({ backend, ...earlyEnv(), ...storages(), ...opts, ...(Array.isArray(initial) ? { initial } : {}) });
+  const s = await ChatStore.open({ backend, doubt: (at) => inDoubt(at, space), ...earlyEnv(), ...storages(), ...opts, ...(Array.isArray(initial) ? { initial } : {}) });
   return made ?? made1(s);
 }

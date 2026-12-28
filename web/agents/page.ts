@@ -81,9 +81,11 @@ import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts }
 import { drawnAt, firstDone, firstDraw, takenAsNew, unsentShown } from "./page/first-paint";
 import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
+import { backAt } from "./page/chats-at";
 import { copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
+import { came } from "../workspace/agent-chat/page-space";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, openFromSide, showLocked, shownUnused, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
@@ -96,6 +98,7 @@ import { loadOlder } from "./page/locked";
 import { openLaunched } from "./page/launched";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { watchChats } from "./page/chats-shut";
 import { followFiles } from "../workspace/account";
 import { filesLocked, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
@@ -452,6 +455,7 @@ if (uiNext()) {
   // (left for a sign-in or a sign-out, and stayed on after all: the same place again, with its file. Home is left for the
   //  chat on the way, so it is gone back to)
   let home: string | null | undefined;
+  watchChats();
   mountSideAccount(async () => {
     home = fileMode ? openArtifact : undefined;
     leaveLinux();
@@ -652,13 +656,16 @@ renderHeader();
   }
   // (a link to a chat that isn't here: said, as another chat is shown; one of a host's: page/host-agents.ts says it.
   //  Said already with a message that wasn't sent for it: that stays)
-  if (uiNext() && want && !session.chat(want) && !isHostChat(want) && !awaited(want) && state.current === startedOn && !unsentShown()) toast("The chat this link names isn't in this browser: it was deleted, or it's in another browser.", 10_000);
+  // (nor one that was shown before a sign-in begun here: it is with the chats made signed out)
+  if (uiNext() && want && !came && !session.chat(want) && !isHostChat(want) && !awaited(want) && state.current === startedOn && !unsentShown()) toast("The chat this link names isn't in this browser: it was deleted, or it's in another browser.", 10_000);
   if (q.has("new")) newFromFiles(true);
   // (the next UI: the address says the place from now on, page/home.ts)
   // (not in a document that is over: it loads afresh where the address says)
   if (!over && !uiNext() && (want !== null || q.has("new"))) history.replaceState(history.state, "", location.pathname);
 }
-setOpenArtifact(lastOpen(current()));
+// (a chat shown again after a sign-out has its tab in front already: page/host-agents.ts)
+if (!uiNext() || !current().artifacts.some((a) => a.id === openArtifact)) setOpenArtifact(lastOpen(current()));
+if (uiNext()) backAt();
 // (the next UI: Home where the address opens on it, and the address following the place from here on)
 startPlace();
 mountLayout();

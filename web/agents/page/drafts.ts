@@ -6,6 +6,8 @@ import { over } from "./left";
 import { follow, mend, readKept, writeKept } from "./kept-together";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { fitComposer } from "./composer-size";
+import { hadBefore } from "../../workspace/agent-chat/chat-space";
+import { space } from "../../workspace/agent-chat/page-space";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
 import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
 import { inserting } from "../../workspace/agent-chat/insert";
@@ -20,6 +22,9 @@ import { inserting } from "../../workspace/agent-chat/insert";
 // the person types in that box, never by itself. A stored draft goes only when it's sent or cleared, or with its chat:
 // none makes way for another.
 const DRAFTS = DRAFTS_KEY;
+// (of every account's chats (chat-space.ts), each by its chat, which only its own store's page shows; and of the hosts')
+/** Whether a chat that isn't here is another store's, as far as can be told: its draft is left alone. */
+const others = (id: string): boolean => { if (!chatStore || chatStore.gone(id)) return false; try { return !!space || Object.keys(localStorage).some((k) => k.startsWith("sagebrush-agents-index-v1@")); } catch { return true; } };
 // (the next UI keeps its chats in a store of their own, so the drafts have more room here; the classic page's are beside them)
 // Two tabs that write in the same moment: page/kept-together.ts.
 // (a text said not to be kept may be since; and this page's words put back are an open page's)
@@ -191,14 +196,14 @@ function writeDrafts() {
     } catch {}
   }
   const there = onHosts();
-  if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) delete d[id];
+  if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id) && !others(id)) delete d[id];
   // (a chat of this browser's that was deleted, here or in another tab: its words go with it, and don't keep the person
   //  from leaving the page)
   if (stored) for (const id of [...draftsPending.keys()]) if (!ofHost(id) && !stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) {
     for (const m of [draftsPending, refused, taken, homeless]) m.delete(id);
     l = letGo(l, id);
   }
-  if (stored) l = l.filter((e) => !e.chat || ofHost(e.chat) || stored!.has(e.chat) || state.threads.some((t) => t.id === e.chat) || there(e.chat));
+  if (stored) l = l.filter((e) => !e.chat || (e.sp ?? "") !== space || ofHost(e.chat) || stored!.has(e.chat) || state.threads.some((t) => t.id === e.chat) || there(e.chat));
   // (each if there's room for it beside all that's stored, the shown chat's first, then as they were typed, the last one
   //  first; no room, or too long: the last copy that had stays. Words the draft has now (typed for a new chat before there was one, too) go once
   //  it's stored: not counted.
@@ -257,7 +262,7 @@ let early = "";
 const waits = (id: string) => !!hostAgents?.opening(id);
 /** This page's name, beside what it keeps for itself in the storage all tabs share. */
 export const page = Math.random().toString(36).slice(2);
-type Early = { /** "": typed for a new chat, before there was one */ chat: string; /** the page they were typed in */ page: string; of: string; at: number; text: string; /** no locks here: when that page was last known to be open */ on?: number };
+type Early = { /** "": typed for a new chat, before there was one */ chat: string; /** the page they were typed in */ page: string; of: string; at: number; text: string; /** whose chats it was typed among (chat-space.ts): this browser's own only */ sp?: string; /** no locks here: when that page was last known to be open */ on?: number };
 const ofHost = (id: string) => isNewHostChat(id) || isHostChat(id);
 const EARLY_DAYS = 30, of = typeof localStorage === "undefined" ? "" : ownerNow() ?? "";
 const readEarly = (text?: string | null): Early[] => {
@@ -271,14 +276,14 @@ function changeEarly(f: (l: Early[]) => Early[]) { const from = readKept(HOST_EA
 // (an account that never comes back: its old words go from the storage too)
 try { const from = readKept(HOST_EARLY), l = readEarly(from); if (JSON.parse(from ?? "[]")?.length !== l.length) writeEarly(l, from); } catch {}
 /** Whether an account's words are for the one the hosts are of now (none known then: whose the hosts have become). */
-const ours = (e: Early) => e.of === "" || e.of === ownerNow();
+const ours = (e: Early) => (e.of === "" || e.of === ownerNow()) && (ofHost(e.chat) || (e.sp === "?" ? before.has(e.page) : (e.sp ?? "") === space || (!!e.sp && e.sp === hadBefore(space))));
 const own = (e: Early, id: string) => e.chat === id && e.page === page;
 /** `l` with what's typed here in a chat whose draft is another tab's, as this page's words (nothing: without them). Too
  *  long: the last copy that wasn't stays. As it was typed: at the time it was. */
 function keepApart(l: Early[], id: string, text: string): Early[] {
   if (!text.trim()) return letGo(l, id);
   if (JSON.stringify(text).length > draftMax() || l.some((e) => own(e, id) && e.text === text)) return l;
-  return [...letGo(l, id), { chat: id, page, of: ofHost(id) ? ownerNow() ?? of : "", at: when.get(id) ?? Date.now(), text }];
+  return [...letGo(l, id), { chat: id, page, of: ofHost(id) ? ownerNow() ?? of : "", at: when.get(id) ?? Date.now(), text, sp: space }];
 }
 /** `l` without this page's words for a chat, and without those of closed pages its box has taken in. */
 function letGo(l: Early[], id: string): Early[] { const its = taken.get(id) ?? []; return l.filter((e) => !own(e, id) && !its.some((x) => same(x, e))); }
@@ -382,9 +387,18 @@ export function typedBefore(id: string, words: string, from: string) {
   putDraft(id, draftOf === id ? editor.value : all);
 }
 /** Words typed for a new chat before the page was there: kept under no chat till it's made (its place may be asked). */
-export function forNew(words: string) {
+export function forNew(words: string, sp = space) {
   hold();
-  changeEarly((l) => [...l.filter((e) => !own(e, "")), { chat: "", page, of: ownerNow() ?? of, at: Date.now(), text: words }]);
+  changeEarly((l) => [...l.filter((e) => !own(e, "")), { chat: "", page, of: ownerNow() ?? of, at: Date.now(), text: words, sp }]);
+}
+/** What was typed for a new chat before it was known who is signed in goes with the person, as the page loads again with
+ *  their account's chats (chats-shut.ts): it's in a new chat there. */
+export function goAlong() {
+  const t = current(), words = draftOf === t.id && !ofHost(t.id) && !t.entries.length ? editor.value : "";
+  if (!words.trim()) return;
+  forNew(words, "?");
+  if (!readEarly().some((e) => own(e, "") && e.sp === "?" && e.text === words)) return;
+  putDraft(t.id, ""); flushDrafts();
 }
 /** …and now it's the chat shown. */
 export function newDraft(id: string, words: string) {

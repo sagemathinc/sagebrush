@@ -270,7 +270,9 @@ try {
     // (a link of a host this browser knows: asked about by its name. The page that signed out loads itself again, and that is
     //  waited for: sent elsewhere at that moment, Chrome 159 may never answer)
     await B.until(`!window.wasHere && document.readyState === "complete"`);
-    await B.go("/agents/?speed=20&ui=next");
+    // (…then off the app: a page there loads again as the storage is emptied, and its address asks for the next UI)
+    await B.send("Page.navigate", { url: `${origin}/agents/no-such-page` });
+    await B.until(`location.pathname === "/agents/no-such-page" && document.readyState === "complete"`);
     A.me = B.me = { name: "Ada", email: "ada@example.com", account_id: "acct-1" };
     await fresh(A);
     await A.open(PLAIN + link());

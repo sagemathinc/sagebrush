@@ -30,8 +30,18 @@
   window.__sbNext = !old && (now || !kept() || linked());
   if (!window.__sbNext) return;
   performance.mark("sb-chats-early");
+  // (whose chats: workspace/agent-chat/chat-space.ts spaceNow, which this script can't import. Not certain here: none are read)
+  let space;
   try {
-    const channel = new BroadcastChannel("sagebrush-agents-chats-v1"), heard = [];
+    const get = (k) => localStorage.getItem(k), of = /^(\S+) \d+$/.exec(get("sagebrush-agents-chats-of") ?? "")?.[1], who = get("sagebrush-signed-in"), none = get("sagebrush-signed-in-count") === null;
+    // (nor as a sign-in begun in this tab comes back: page-space.ts asks who it is first)
+    // (a first visit: nothing said yet, and nobody was ever in)
+    if ((of || none) && !sessionStorage.getItem("sb-sign-in-begun") && (who !== null || none)) space = of === "*" || (of ?? "-") === (who || "-") || (of === "?" && !who && none) ? "" : `@${who || "out"}`;
+  } catch {}
+  if (space === undefined) return;
+  window.__sbChatSpace = space;
+  try {
+    const channel = new BroadcastChannel("sagebrush-agents-chats-v1" + space), heard = [];
     channel.onmessage = (e) => heard.push(e.data);
     window.__sbChatsEarlyChannel = { channel, heard };
   } catch {}
@@ -47,12 +57,12 @@
     let ended = false;
     const end = (v) => { if (ended) return; ended = true; removeEventListener("pagehide", leave); done(v); };
     try {
-      req = indexedDB.open("sagebrush-agents-chats", 1);
+      req = indexedDB.open("sagebrush-agents-chats" + space, 1);
     } catch { return end(null); }
     // (kept from waiting for good behind a page that was left with this open unanswered: board/idb-open.ts's knocking, which
     // this script, no module, can't import; thread-store.ts, which gives up on its own open in 4 s, uses it)
     try {
-      const r = req, c = new BroadcastChannel("sagebrush-idb-open:sagebrush-agents-chats");
+      const r = req, c = new BroadcastChannel("sagebrush-idb-open:sagebrush-agents-chats" + space);
       const timer = setInterval(() => c.postMessage(0), 100), quiet = setTimeout(() => clearInterval(timer), 3950);
       for (const type of ["blocked", "upgradeneeded", "success", "error"]) r.addEventListener(type, () => {
         clearInterval(timer);

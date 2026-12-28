@@ -204,6 +204,7 @@ export class ChatSession {
   private together = 0; // (changes under way that are kept as one, atOnce)
   private unkept = false;
   private pageOver = false; // (end)
+  private paused = false; // (pause)
 
   /** the kept chats held what may not be kept (dropWithheldInputs): written again without it, once the host can draw */
   private readonly rewrite: boolean = false;
@@ -990,6 +991,7 @@ export class ChatSession {
   /** The thread's queue goes on if nothing it waits for is left: no turn running (the paired agent's or the page's own)
    *  or away, someone to answer it, and no log awaited. */
   private goOn(thread: Thread) {
+    if (this.paused) return;
     // (an agent that started again meanwhile: its log first)
     this.follow();
     this.ended(thread);
@@ -1275,6 +1277,16 @@ export class ChatSession {
     this.atEnd.clear();
     for (const l of [...this.local.values()]) l.turn.interrupt();
   }
+
+  /** The chats are shut (page/chats-shut.ts): each turn is stopped, and what waits stays. What came is in its chat as this
+   *  is done (a turn that doesn't end in `ms` is left). */
+  async pause(ms = 3000): Promise<void> {
+    this.paused = true;
+    for (const t of this.state.threads) if (this.isRunning(t)) this.interrupt(t);
+    for (const end = Date.now() + ms; Date.now() < end && this.state.threads.some((t) => this.local.has(t.id)); ) await new Promise((r) => setTimeout(r, 20));
+  }
+  /** …and open again. */
+  goOnAll() { this.paused = false; for (const t of [...this.state.threads]) this.goOn(t); }
 
   interrupt(thread: Thread) {
     const r = this.host.remote?.(thread);

@@ -83,7 +83,8 @@ try {
   const load = async (u = url) => { await send("Page.navigate", { url: "about:blank" }); await go(u); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
   await go(url);
   await until(`location.origin === ${JSON.stringify(APP)} && document.readyState === 'complete'`);
-  await ev(`(localStorage.clear(), true)`);
+  // (this browser's chats are shown whoever is in: test-agents-chats-shut)
+  await ev(`(localStorage.clear(), localStorage.setItem("sagebrush-agents-chats-of", "* 1"), true)`);
   await load();
   exceptions = [];
 

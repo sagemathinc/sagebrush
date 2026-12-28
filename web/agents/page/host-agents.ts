@@ -22,7 +22,7 @@ import { atStart, cameBack, joined, placeOf, type Came } from "../../workspace/h
 import { asKept, behind, claim, fates, keepAsked, keepFailed, keepStay, sentHere, shareFate, staying, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
 import { dropMarks, leaveMarks, takeMarks, type LeftMarks } from "./host-reader";
-import { forgetKept, forgetSeen, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
+import { forgetKept, forgetSeen, HOST_AT, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
 import { $, esc, toast } from "./dom";
 import { finish } from "../moves";
 import { following } from "./files";
@@ -575,7 +575,7 @@ function letKeptGo(l: Live) {
 const used = (l: Live, id: string | undefined) => !!id && !!l.chats.chats.find((c) => c.id === id)?.last;
 /** the chat the address asked for as the page opened, when this browser had never heard of it: shown once its host has
  *  listed it, within a minute, if the person is still where the page opened, with nothing typed or sent since */
-let wanted: { id: string; from: string; text: string; said: number; till: number } | null = null;
+let wanted: { id: string; art?: string | null; from: string; text: string; said: number; till: number } | null = null;
 /** Whether that chat is waited for. */
 export const awaited = (id: string) => wanted?.id === id;
 function goWanted() {
@@ -583,7 +583,7 @@ function goWanted() {
   if (!wanted || !up || !isKnown(wanted.id)) return;
   const w = wanted;
   wanted = null;
-  if (state.current === w.from && !fileMode && delegateUi.showing() === null && Date.now() < w.till && unsentIn(w.from) === w.text && current().entries.length === w.said) void show(w.id);
+  if (state.current === w.from && !fileMode && delegateUi.showing() === null && Date.now() < w.till && unsentIn(w.from) === w.text && current().entries.length === w.said) void show(w.id, w.art);
 }
 /** the same chat, until it's shown or the person is told why it isn't: a link to it is never let go of without a word */
 let sought = "", soughtLate = false, soughtSaid = "";
@@ -659,22 +659,31 @@ const isHere = (id: string) => !!session.chat(id);
 function begin() {
   begun = true; sync(); restoreDrafts(); restoreSent();
   // (hidden for a while, page/signed-out.ts: the chat they were at is shown again, if they are still where that left them)
-  const b = hiddenAt;
-  hiddenAt = null;
-  if (b && state.current === b.to && !unsentIn(b.to)) { want(b.id); goWanted(); }
+  // (by this page, or by the one before it in this tab, which loaded again then)
+  const b = hiddenAt ?? keptAt();
+  // (that chat is with another account's, or of those made signed out: this page is about to load again with them)
+  if (b && !session.chat(b.to)) return;
+  setHiddenAt(null);
+  if (b && state.current === b.to && !unsentIn(b.to)) { want(b.id); wanted!.art = b.art; goWanted(); }
 }
-/** the chat that was shown as the hosts' chats went from this page, and the one shown instead */
-let hiddenAt: { id: string; to: string } | null = null;
+/** the chat that was shown as the hosts' chats went from this page, its tab in front beside it, and the chat shown instead */
+type At = { id: string; art: string | null; to: string };
+let hiddenAt: At | null = null;
+/** the tab in front beside a chat shown again after that, till the chat is left; its files may come a moment later */
+let front: { id: string; art: string } | null = null;
+const frontOf = (t: Thread) => (front?.id === t.id && t.artifacts.some((a) => a.id === front!.art) ? front.art : lastOpen(t));
+function setHiddenAt(at: At | null) { hiddenAt = at; try { if (at) sessionStorage.setItem(HOST_AT, JSON.stringify(at)); else sessionStorage.removeItem(HOST_AT); } catch {} }
+const keptAt = (): At | null => { try { const v = JSON.parse(sessionStorage.getItem(HOST_AT) ?? "null"); return typeof v?.id === "string" && typeof v.to === "string" ? v : null; } catch { return null; } };
 /** Nobody is signed in here any more (page/signed-out.ts): what's not sent and not made yet is kept as for a reload, and
  *  the hosts' chats go from this page, and only from it. begin() has them back. */
 function putAway() {
+  const at = state.current, art = fileMode ? null : openArtifact;
   keepDrafts(true); keepSent();
   begun = false; wanted = null; sought = soughtSaid = "";
   setOpening(null);
   sync();
   answers = null;
-  const at = state.current;
-  if (!session.chat(at)) { leave(); hiddenAt = { id: at, to: state.current }; }
+  if (!session.chat(at)) { leave(); setHiddenAt({ id: at, art, to: state.current }); }
   for (const d of document.querySelectorAll("dialog.host-page-dlg, dialog.host-chat-dlg, dialog.new-where, .tmenu")) d.remove();
 }
 function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS, {}); if (ids.some((x) => p[x])) { for (const x of ids) delete p[x]; writeJson(PINS, p); } }
@@ -813,7 +822,7 @@ function firstFiles(t: Thread) {
   const wanted = firstPane;
   if (wanted?.chat !== t.id) return;
   firstPane = null;
-  if (t.id === state.current && !fileMode && !boardPlace.on && wanted.place === placeMoves() && wanted.pane === paneChanges) setOpenArtifact(lastOpen(t));
+  if (t.id === state.current && !fileMode && !boardPlace.on && wanted.place === placeMoves() && wanted.pane === paneChanges) setOpenArtifact(frontOf(t));
 }
 /** A chat changed: its files are the host's, a new one of the running turn is shown, and it's drawn if it's the one shown. */
 function drawn(l: Live, id: string) {
@@ -877,7 +886,8 @@ async function loadIt(l: Live, id: string) {
   if (up && id === state.current) { renderAll(); if (!past.thread()) placeCame(id); }
 }
 
-async function show(id: string) {
+/** `art`: the tab in front beside it, where it's known; else its latest. */
+async function show(id: string, art?: string | null) {
   if (delegateUi.showing() !== null) delegateUi.close();
   document.body.classList.remove("nav-open");
   if (id === state.current && !fileMode) { syncPlaceUrl(true); return; } // (as showChat: a step of its own at once)
@@ -887,7 +897,8 @@ async function show(id: string) {
     // (gone meanwhile: its host forgotten, or removed there)
     if (!session.chat(id)) return;
     state.current = id;
-    setOpenArtifact(lastOpen(current()));
+    front = art ? { id, art } : null;
+    setOpenArtifact(frontOf(current()));
     save();
   }
   // (pressed by the person: its host is reached for, if it isn't connected)
@@ -1870,7 +1881,7 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_CHANGED, changed);
   // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
-    signedOut = sends; hiddenAt = null;
+    signedOut = sends; setHiddenAt(null);
     // (while the page's modules still load it has kept nothing yet, and drafts.ts may not be there)
     if (ran && (e as CustomEvent).detail === "other") dropOwnEarly();
     wanted = null; sought = soughtSaid = ""; setOpening(null);

@@ -191,7 +191,8 @@ try {
     const users = (t) => ev(`[...document.querySelectorAll("#log .user")].filter((e) => e.textContent.includes(${JSON.stringify(t)})).length`);
     const ids = async () => (await ev(`[...document.querySelectorAll("#threads .thread[data-thread]")].map((e) => e.dataset.thread)`)).sort().join();
     let answer;
-    const start = async () => { who = null; whoHeld = null; await fresh(); await ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([HOST]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); who = "acct-1"; whoHeld = new Promise((r) => (answer = r)); };
+    // (its chats are shown whoever is in, so the page isn't loaded again as that becomes known: test-agents-chats-shut)
+    const start = async () => { who = null; whoHeld = null; await fresh(); await ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([HOST]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), localStorage.setItem("sagebrush-agents-chats-of", "* 1"), true)`); who = "acct-1"; whoHeld = new Promise((r) => (answer = r)); };
     const asked = ["-…", "In this browser", "Add a host…"], named = ["On lab box", "In this browser", "Add a host…"], pick = `(([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent))).click(), true)`;
     for (const [id, more] of [["", null], ["-section", "#side-files .sec-h"]]) {
       await start(); const was = await ids(), text = `asked where${id}`;

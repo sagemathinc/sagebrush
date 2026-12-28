@@ -505,16 +505,20 @@ try {
     ok("FP-deleted-old", !fr.some((f) => /Gamma chat|Question 7/.test(f.words)), "…and one written before doesn't show it again", fr[0].rows);
 
     A.me = { name: "Ada", email: "ada@example.com", account_id: "acct-1" };
+    // (the chats made above are this account's: agent-chat/chat-space.ts)
+    await A.ev(`(async () => localStorage.setItem("sagebrush-agents-chats-of", [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("sagebrush-account\\nacct-1")))].map((b) => b.toString(16).padStart(2, "0")).join("") + " 1"))()`);
     await A.go(URL_("beta"), `${REAL} && !!document.querySelector("#acctslot .sbacct-btn")`); await sleep(2500);
     const B = await newTab(); B.me = A.me;
     await B.go(URL_("beta"), REAL); await sleep(1500);
     ok("FP-out-had", /Beta/.test((await record(A)) ?? ""), "(signed in, a record is kept)");
+    // (the site says so to every tab)
+    B.me = 401;
     A.hold = true;
     await A.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child").click(), window.__old = 1, true)`);
     await A.until(`!window.__old && !!document.querySelector("#first-note")`, 15000);
     await sleep(300);
     ok("FP-out", (await record(A)) === null && !/Beta chat|Question/.test(await A.ev("document.body.innerText")), "signed out: none of it is left, as the page comes back", (await record(A))?.slice(0, 200));
-    await B.ev(`(document.querySelector('#threads [data-thread="alpha"]').click(), true)`); await sleep(1500);
+    await B.ev(`(document.querySelector('#threads [data-thread="alpha"]')?.click(), true)`); await sleep(1500);
     ok("FP-out-tab", (await record(B)) === null, "…and another tab, open since before, writes none again");
     await B.go(BLANK, "true"); ok("FP-out-tab-left", (await record(A)) === null, "…nor as it's left");
     await B.close(); await A.release(); await A.until(REAL); A.me = null;

@@ -373,15 +373,20 @@ try {
   await say("words with no record");
   const nr = await chat();
   ok("LO-chat-record", nr.turns > 0 && !nr.demo && nr.hint === NOW && nr.box.includes("words with no record") && await ev(`localStorage.getItem("lp-chat-${one}") === null`) && nr.turns === er.turns, "the account may not, and no record of the chat's agent is left: as its messages say, Claude can't be used, and no scripted answer comes", nr);
-  // ---- Try again asks who is signed in too: the site couldn't say as the page was loaded, or nobody was
-  for (const [what, before, after] of [["the site couldn't say who is signed in", () => { site.down = true; }, () => { site.down = false; }], ["nobody was signed in", () => signIn(null), () => signIn("a")]]) {
+  // ---- Try again asks who is signed in too: the site couldn't say as the page was loaded
+  {
     site.may = () => ({ may: true });
     await ev(`(localStorage.removeItem("sb-linux-may"), true)`);
-    before(); await reopen(one);
+    site.down = true; await reopen(one);
     const no = await chat(); site.asked.length = 0;
-    after();
+    site.down = false;
     await ev(`(document.getElementById('send-hint-act').click(), true)`);
-    ok("LO-again-who", no.hint === NOW && no.again === "Try again" && await until(BUTTON, 5000) && tokenAsks().length === 1 && /in your browser/.test((await chat()).who), `${what} as the page was loaded: Try again asks again, and it's there with no reload`, { no, asked: site.asked, now: await chat() });
+    ok("LO-again-who", no.hint === NOW && no.again === "Try again" && await until(BUTTON, 5000) && tokenAsks().length === 1 && /in your browser/.test((await chat()).who), "the site couldn't say who is signed in as the page was loaded: Try again asks again, and it's there with no reload", { no, asked: site.asked, now: await chat() });
+    // (nobody is: the account's chats are shut, and nothing is asked for them)
+    signIn(null); await ev(`(localStorage.removeItem("sb-linux-may"), true)`); await reopen(one);
+    await until(`!document.getElementById("log").innerText.includes("Queued") && document.querySelectorAll("#log .user").length === 0`, 5000); await sleep(500);
+    const out = await chat(); site.asked.length = 0; signIn("a"); await reopen(one);
+    ok("LO-again-in", out.turns === 0 && !/in your browser/.test(out.who) && await until(`${BUTTON} && document.querySelectorAll("#log .user").length > 0`, 8000) && /in your browser/.test((await chat()).who), "nobody was signed in as the page was loaded: its chats are shut; signed in again, they and Claude are there", { out, asked: site.asked, now: await chat() });
   }
   // ---- a message that waited as the page was loaded again (the frame still starting, or its turn running)
   const said = () => site.asked.flatMap((a) => (a.includes("/said?") ? [decodeURIComponent(a.split("?")[1])] : []));
@@ -414,25 +419,28 @@ try {
     ok("LO-left-send", await until(`document.getElementById("log").innerText.includes("frame: then this")`, 5000) && said().filter((x) => x === "then this").length === 1, "...Send: it goes, once", { said: said(), log: (await chat()).log });
   }
   // ---- another account, or nobody, as the frame hears of it, and as this page does from another tab
-  const RELOAD = "Another account is signed in here now. Reload the page.";
   await fresh();
   await say("wait a while"); await say("waits behind it");
   const mineId = await shown();
+  const was = await ev("performance.timeOrigin");
   signIn("b");
   await ev(`(localStorage.setItem("sb-hosts-owner", "b"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("other " + Date.now().toString(36) + " b"), true)`);
-  await until(`document.getElementById('send-hint-text').textContent === ${JSON.stringify(RELOAD)}`, 6000); await sleep(1000);
+  // (the page loads again by itself, with that account's own chats)
+  const LOADED = `performance.timeOrigin !== ${was} && !/wait a while|waits behind it/.test(document.body.innerText)`;
+  const o0 = await until(LOADED, 8000) && await until(BUTTON, 5000); await sleep(1000);
   const o1 = await chat();
-  await say("typed after it"); await sleep(300);
-  const o2 = await chat();
-  ok("LO-account", o1.hint === RELOAD && o1.again === "Reload" && !o1.busy && !o1.demo && /waits behind it\s+Queued: Claude can't be used here now/.test(o1.log) && !(await ev(`!!document.querySelector('.lp-panel')`)) && !(await ev(BUTTON)) && o2.box === "typed after it" && !said().some((x) => /behind|typed/.test(x)), "another account signed in, in another tab: the running turn ends, Linux in this tab is gone, nothing goes anywhere, and it says to load the page again", { o1, o2, said: said() });
+  ok("LO-account", o0 && !o1.busy && !/wait a while|waits behind it/.test(o1.log) && !(await ev(`!!document.querySelector('.lp-panel')`)) && !said().includes("waits behind it"), "another account signed in, in another tab: the running turn ends, its chat is shut, what waits in it goes nowhere, and the page has the other one's chats", { o0, o1, said: said() });
   await newChat();
-  await say("in a new chat"); await sleep(300);
+  await say("in a new chat"); await sleep(600);
   const o3 = await chat();
-  ok("LO-account-new", o3.hint === RELOAD && !o3.demo && !o3.log.includes("in a new chat") && !said().includes("in a new chat"), "...nor does a new chat begin", o3);
+  ok("LO-account-new", o3.log.includes("in a new chat") && said().includes("in a new chat") && !said().includes("waits behind it"), "...a new chat there is that account's, with its Claude", { o3, said: said() });
   await ev(`__sbChatStore.flush()`);
+  signIn("a");
+  await ev(`(localStorage.setItem("sb-hosts-owner", "a"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("other " + Date.now().toString(36) + " a"), true)`);
+  await until(`!/in a new chat/.test(document.body.innerText)`, 8000); await sleep(1000);
   await reopen(mineId);
   const o4 = await chat();
-  ok("LO-account-reload", await until(BUTTON, 5000) && /Not sent/.test(await mine("waits behind it")) && !said().includes("waits behind it"), "...loaded again, that account has it, and what waited isn't sent to its Claude", { o4, said: said() });
+  ok("LO-account-back", await until(BUTTON, 5000) && /Not sent/.test(await mine("waits behind it")) && !/in a new chat/.test(o4.log) && !said().includes("waits behind it"), "...the first one in again: its chat is there, and what waited says that it wasn't sent", { o4, said: said() });
   // (another tab's word that doesn't say who it is: the turn goes on, and nothing more goes before the site has said who)
   signIn("a");
   await fresh();
@@ -460,11 +468,12 @@ try {
     ok("LO-frame-off", there.log.includes(`Said by the frame: ${why}`) && f.log.includes(`Said by the frame: ${why}`) && /later words\s+Queued: Claude can't be used here now/.test(f.log) && f.again === (why === "other" ? "Reload" : "Try again") && !said().includes("later words"), `the frame hears it from the site (${why}): its turns end with its words, and what waits stays`, { there, f, said: said() });
     if (why === "other") continue;
     if (why === "out") signIn("b");
+    const t0 = await ev("performance.timeOrigin");
     await ev(`(document.getElementById('send-hint-act').click(), true)`);
-    await until(why === "off" ? BUTTON : `document.getElementById('send-hint-act').textContent === "Reload"`, 5000); await sleep(1500);
+    const again = await until(why === "off" ? BUTTON : `performance.timeOrigin !== ${t0} && !/later words/.test(document.body.innerText) && ${BUTTON}`, 8000); await sleep(1500);
     const g = await chat();
     if (why === "off") ok("LO-frame-back", said().includes("later words") && g.log.includes("frame: later words"), "...Try again, and the site says yes: it goes on", { g, said: said() });
-    else ok("LO-frame-back-other", !said().includes("later words") && g.hint === RELOAD && !(await ev(BUTTON)), "...Try again with another account signed in, who may too: what the first one wrote isn't sent to that one's Claude, and the page is to be loaded again", { g, said: said() });
+    else ok("LO-frame-back-other", again && !said().includes("later words") && !g.log.includes("later words"), "...Try again with another account signed in, who may too: what the first one wrote is shut and isn't sent to that one's Claude, and the page has the other one's chats", { g, said: said() });
   }
   signIn("a");
   // ---- it can't be used now: its Linux writes its disk and ends first, out of sight, and only then the page takes the frame away
@@ -560,7 +569,7 @@ try {
     await sleep(Math.min(ms, 1500) - 200);
     const during = await chat().catch(() => null);
     await pageGone();
-    ok("LO-sign-out", site.asked.includes("answered /auth/logout") && !said().includes(SUMMARY) && frames() === was && (ms < 1000 || (during && !during.busy && during.log.includes("Queued: Claude can't be used here now"))) && !(await ev(BUTTON)), `Sign out, answered after ${ms} ms, a message waiting: the turn ends, no frame is made again and the message isn't sent`, { during, said: said(), frames: frames() - was });
+    ok("LO-sign-out", site.asked.includes("answered /auth/logout") && !said().includes(SUMMARY) && frames() === was && (ms < 1000 || (during && !during.busy && during.log === "")) && !(await ev(BUTTON)), `Sign out, answered after ${ms} ms, a message waiting: the turn ends, its chat is shut, no frame is made again and the message isn't sent`, { during, said: said(), frames: frames() - was });
     signIn("a"); await reopen(id);
     ok("LO-sign-out-in", await until(BUTTON, 5000) && /^Not sent/.test(await tag(SUMMARY)) && !said().includes(SUMMARY), "...signed in again: it is there, not sent, for the person to send", { tag: await tag(SUMMARY), said: said() });
   }
@@ -648,7 +657,7 @@ try {
     const c = await chat(), was = said().includes(SUMMARY);
     for (let i = 0; i < 200 && !site.asked.slice(asked).includes("answered /auth/logout"); i++) await sleep(50);
     const went = done ? (await sleep(4500), said().includes(SUMMARY)) : await until(`document.getElementById("log").innerText.includes("frame: ${SUMMARY}")`, 9000), after = await chat();
-    ok("LO-sign-out-tab", !was && !c.busy && /Queued/.test(c.log) && went === !done && (done ? after.hint === NOW : true), done ? "Sign out in another tab: this one's turn ends at once, and what waits isn't sent, before the answer or after" : "...one that fails there: nothing goes till it is over, then it goes on here with the site's yes", { was, c, went, after, asked: site.asked.slice(asked) });
+    ok("LO-sign-out-tab", !was && !c.busy && c.log === "" && went === !done && (done ? after.hint === NOW : true), done ? "Sign out in another tab: this one's turn ends at once, its chat is shut, and what waits isn't sent, before the answer or after" : "...one that fails there: nothing goes till it is over, then it goes on here with the site's yes", { was, c, went, after, asked: site.asked.slice(asked) });
   }
   // (…one whose tab is closed before the site's answer: nobody says how it ended. Asked by itself once a sign-out begun
   //  that long ago counts for none, a good minute later: that timer is kept here, and run with the clock moved on by its time)
@@ -665,8 +674,9 @@ try {
     await sleep(1000);
     over(); await sleep(1500);
     const w = await chat(), s0 = said().includes(SUMMARY), kept = await ev(`({ timers: __later.length, begun: localStorage.getItem("sb-hosts-leaving") !== null })`);
-    await ev(`(() => { const last = __later.at(-1), now = Date.now; if (last) { Date.now = () => now() + last.ms; last.f(); } return true; })()`);
-    ok("LO-sign-out-closed", kept.begun && kept.timers > 0 && !s0 && !w.busy && /Queued/.test(w.log) && await until(`document.getElementById("log").innerText.includes("frame: ${SUMMARY}")`, 9000), "Sign out in another tab that is closed before the site's answer: what waits here stays, and goes a good minute later, once the site has been asked again and has said yes", { kept, s0, w, now: await chat(), said: said(), asked: site.asked });
+    // (its time gone by: the page loads again by itself, and asks who is in)
+    await ev(`(() => { const l = JSON.parse(localStorage.getItem("sb-hosts-leaving")); localStorage.setItem("sb-hosts-leaving", JSON.stringify({ ...l, at: l.at - 70000 })); return true; })()`);
+    ok("LO-sign-out-closed", kept.begun && kept.timers > 0 && !s0 && !w.busy && !w.log.includes(SUMMARY) && await until(`document.getElementById("log").innerText.includes(${JSON.stringify(SUMMARY)}) && ${BUTTON}`, 12000), "Sign out in another tab that is closed before the site's answer: the chat is shut, and a good minute later, once the site has been asked again and has said yes, it is there with what waited in it", { kept, s0, w, now: await chat(), said: said(), asked: site.asked });
     site.out = { ms: 0, ok: true, held: null };
   }
   // (another tab's, begun this moment: its word isn't here yet, but the browser has it)
@@ -795,6 +805,8 @@ try {
   await open(PROD); await until(BUTTON, 5000);
   signIn(null);
   await open(PROD);
+  // (a new one: the chats made here signed out have their own agents)
+  await sleep(500); await newChat();
   ok("LO-out", nothing(await offers()) && tokenAsks().length === 0 && await ev(`localStorage.getItem('sb-linux-may') === null`), "signed out: not offered, not asked, and the yes forgotten", { o: await offers(), asked: site.asked });
   // ---- DEV: its own Linux origin
   signIn("a");

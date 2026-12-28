@@ -170,7 +170,8 @@ const asksHere = (t: Thread) => t.entries.some((e) => e.kind === "turn" && !e.ou
 export function sayTitle() {
   const was = document.documentElement.dataset.title ??= document.title;
   const name = boardPlace.on ? "Board" : fileMode ? "" : current().title;
-  const title = name ? `${name} · Sagebrush` : was;
+  // (the chats shut: page/chats-shut.ts)
+  const title = name && !document.body.classList.contains("chats-shut") ? `${name} · Sagebrush` : was;
   if (document.title !== title) document.title = title;
 }
 /** The chat whose row the list was last scrolled to: once for each chat shown, then the list is the person's to scroll. */

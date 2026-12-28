@@ -7,7 +7,8 @@
 //   which first-paint.js builds again from lists of its own. Left out, as grey boxes of their size: what tools were given
 //   and gave back, commands, requests' details, pictures and formulas; and everything of the person's hosts, of which
 //   only the number of rows is kept, and how many files the open chat has. Gone at a sign-out, when a host is forgotten and when a chat in it is deleted.
-import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
+import { named } from "../../workspace/agent-chat/page-space";
+import { FIRST_PAINT_KEY as FIRST_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
 import { fileMode } from "./home";
@@ -22,6 +23,8 @@ import { current, isRunning, live, state } from "./session";
 import { renderSidebar } from "./sidebar";
 import { delegateUi, draftOf, editor, hostAgents, linuxClaude, linuxOf, openArtifact, pageAgent, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
+
+const FIRST_PAINT_KEY = named(FIRST_KEY); // (this account's: chat-space.ts)
 
 /** What first-paint.js leaves on the window. */
 type First = {

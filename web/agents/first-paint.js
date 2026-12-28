@@ -17,7 +17,7 @@
       try { Object.defineProperty(window, name, { value: s, configurable: true }); } catch {}
     }
   }
-  const KEY = "sb-first-paint-v1", MAX = 120_000, q = new URLSearchParams(location.search), root = document.body, cl = root.classList;
+  const space = window.__sbChatSpace ?? "?", KEY = "sb-first-paint-v1" + space, MAX = 120_000, q = new URLSearchParams(location.search), root = document.body, cl = root.classList;
   const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const json = (k) => { try { const s = get(k), v = s && s.length <= 4e6 ? JSON.parse(s) : null; return v && typeof v === "object" ? v : null; } catch { return null; } };
   const num = (v, lo, hi) => (typeof v === "number" && v >= lo && v <= hi ? v : null), pos = (k) => { const v = Number(get(k)); return Number.isFinite(v) && v > 0 ? v : null; };
@@ -49,7 +49,7 @@
 
   // ---- the layout, from the same places the page reads it
   const S = (() => { try { const v = raw && raw.length <= MAX ? JSON.parse(raw) : null; return v && typeof v === "object" && v.v === 1 ? v : {}; } catch { return {}; } })();
-  const index = json("sagebrush-agents-index-v1"), titles = new Map((Array.isArray(index?.threads) ? index.threads : []).filter((t) => t && typeof t.id === "string").map((t) => [t.id, String(t.title ?? "")]));
+  const index = json("sagebrush-agents-index-v1" + space), titles = new Map((Array.isArray(index?.threads) ? index.threads : []).filter((t) => t && typeof t.id === "string").map((t) => [t.id, String(t.title ?? "")]));
   const asked = q.get("chat"), home = q.has("home") || !(q.has("chat") || q.has("new") || q.has("pair"));
   // (the chat the page will show: the one asked for, else the one shown last)
   const chat = home || q.has("new") || q.has("pair") ? "" : asked && titles.has(asked) ? asked : asked ? "" : typeof index?.current === "string" ? index.current : "";
@@ -278,7 +278,7 @@
     const DRAFTS = "sagebrush-agents-drafts-v1", EARLY = "sb-host-early-v1", beside = [];
     try {
       for (const [id, text] of F.words) {
-        const its = !!id && !host(id) && (titles.has(id) || id === chat);
+        const its = !!id && !host(id) && space !== "?" && (titles.has(id) || id === chat);
         if (its) {
           const d = json(DRAFTS) ?? {}, now = typeof d[id] === "string" ? d[id] : "";
           if (!now.trim() || now === F.from.get(id) || text.startsWith(now)) {
@@ -287,10 +287,12 @@
             continue;
           }
         }
-        if (text.trim()) beside.push({ chat: its || host(id) ? id : "", page: me, of: its ? "" : get("sb-hosts-owner") ?? "", at: Date.now(), on: 0, text });
+        if (text.trim()) beside.push({ chat: its || host(id) ? id : "", page: me, of: its ? "" : get("sb-hosts-owner") ?? "", at: Date.now(), on: 0, text, sp: space });
       }
       const l = json(EARLY), was = Array.isArray(l) ? l : [], all = [...was.filter((x) => x?.page !== me), ...beside];
       if (beside.length || all.length < was.length) localStorage.setItem(EARLY, JSON.stringify(all));
+      // (whose chats they're among isn't known yet: this tab's next page has them, by this page's name; page/drafts.ts)
+      if (space === "?" && beside.length) { const l = JSON.parse(sessionStorage.getItem("sb-early-page") ?? "[]"); sessionStorage.setItem("sb-early-page", JSON.stringify([me, ...(Array.isArray(l) ? l : [])])); }
       return !localStorage.onlyHere || ![...F.words.values()].some((x) => x.trim());
     } catch { return false; }
   }

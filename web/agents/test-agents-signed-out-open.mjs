@@ -33,7 +33,7 @@ const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch:
 const origin = `http://127.0.0.1:${site.port}`;
 const home = mkdtempSync(join(tmpdir(), "sb-signed-out-")), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 mkdirSync(join(home, "work"));
-writeFileSync(join(home, "plan.txt"), "kept words\n");
+writeFileSync(join(home, "plan.txt"), "kept words\n"); writeFileSync(join(home, "second.txt"), "more of it\n");
 Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), SHELL: "/bin/sh", PS1: "$ " });
 const H = startHost({ dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, port: 0 });
 
@@ -155,10 +155,13 @@ try {
     ok(await seen(L, `!!${NOTICE} && !/lab box|first words/.test(${SHOWN})`, 5000), "…nor does what the link says stay, in the other tab", said);
     await over(); await over();
     ok(await L.ev(`!/lab box|first words/.test(${SHOWN})`), "…nor is it said when it's pointed at then", await L.ev(`${PEEK}?.innerText`));
-    // (nothing is said at the page's foot in the two seconds after its chats went: pressed again then)
-    let hid = false;
-    for (let i = 0; i < 4 && !hid; i++) { await L.ev(`(${LINK}.click(), true)`); hid = await seen(L, `/hidden here until its account is signed in/.test(document.querySelector("#toast:not([hidden])")?.innerText ?? "")`, 1500); }
-    ok(hid, "…pressed: it says that the chat is hidden", said);
+    // (nothing is said at the page's foot in the two seconds after its chats went: pressed again then. Once nobody is
+    //  signed in the chat with the link is shut too, for it's the account's: chats-shut.ts)
+    if (state === "asked") {
+      let hid = false;
+      for (let i = 0; i < 4 && !hid; i++) { await L.ev(`(${LINK}.click(), true)`); hid = await seen(L, `/hidden here until its account is signed in/.test(document.querySelector("#toast:not([hidden])")?.innerText ?? "")`, 1500); }
+      ok(hid, "…pressed: it says that the chat is hidden", said);
+    } else ok(await seen(L, `!${LINK}?.checkVisibility({ visibilityProperty: true }) && !/a question of mine/.test(document.querySelector("#log").innerText)`, 5000), "…the chat with that link is shut, so there's nothing to press", said);
 
     who = "acct-1";
     await P.look();
@@ -178,12 +181,52 @@ try {
     await L.ev(`(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
   }
 
+  // ---- nothing here would be lost by a load: once nobody is signed in the page loads again, and once more for the account
+  if (await P.ev(`!!${WIN}`)) await P.click(`${WIN}.querySelector('[data-key="close"]')`);
+  // (two files open, the first of them in front)
+  for (const x of [ROW, ROW.replace('"plan.txt"', '"second.txt"')]) { await P.click(x); await sleep(300); await P.ev(`(${x}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`); await sleep(500); }
+  const TAB = (name) => `[...document.querySelectorAll("#artifacts .tab-wrap [data-tab]")].find((t) => t.textContent.includes("${name}"))`;
+  await seen(P, `!!${TAB("second.txt")} && !${FILE}`);
+  await P.click(TAB("plan.txt"));
+  const FRONT = `JSON.stringify([...document.querySelectorAll("#artifacts .tab-wrap")].map((t) => [t.textContent.trim(), t.className, t.querySelector("[data-tab]")?.className]))`;
+  ok(await seen(P, `!!${TAB("second.txt")} && ${FILE} && ${SHELL}`), "(two files open and the shell, the first file in front)", said);
+  await sleep(1500);
+  const front = await P.ev(FRONT);
+  // (…and the same beside the chat of this browser's own)
+  await L.send("Page.bringToFront");
+  for (const x of [ROW, ROW.replace('"plan.txt"', '"second.txt"')]) { await L.click(x); await sleep(300); await L.ev(`(${x}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`); await sleep(500); }
+  await L.click(TAB("plan.txt"));
+  ok(await seen(L, `!!${TAB("second.txt")} && ${FILE}`), "(…and beside this browser's own chat, in the other tab)", said);
+  const beside = await L.ev(FRONT);
+  await P.send("Page.bringToFront");
+  await P.ev(`(window.onbeforeunload = null, window.__same = true, true)`);
+  who = null;
+  await P.look();
+  ok(await seen(P, `!window.__same && !!${NOTICE} && !${NAMES}.test(${SHOWN})`, 20_000), "signed out with nothing unsaved: the page loads again, and nothing of the host is in it", said);
+  ok(all(await kept(P)), "…and nothing is deleted", await kept(P));
+  await P.ev(`(window.__out = true)`);
+  who = "acct-1";
+  await P.look();
+  ok(await seen(P, `!window.__out && ${ON} && /first words/.test(${LOG})`, 30_000), "the same account again: the page loads with its chats, the same one in front", said);
+  ok(await seen(P, SHELL, 15_000), "…the shell is in the panel as it was", said);
+  ok(await seen(P, FILE, 15_000), "…the file is open", said);
+  ok(await P.ev(FRONT) === front, "…both files' tabs are there, the same one in front", [front, await P.ev(FRONT)]);
+  ok(H.terms.list({ key: "" }).length === 1, "…the same shell, and no other", H.terms.list({ key: "" }).length);
+  await F.look();
+  ok(await seen(F, `${ON} && ${FILE}`, 30_000), "…the file is open in Home, in its tab", said);
+  await L.look();
+  ok(await seen(L, `!!${LINK}?.checkVisibility({ visibilityProperty: true }) && /a question of mine/.test(${LOG})`, 30_000), "…and the other tab has its own chat again, with the link", said);
+  ok(await seen(L, FILE, 15_000) && await L.ev(FRONT) === beside, "…both files beside it, the same one in front", [beside, await L.ev(FRONT)]);
+  ok(!/this link names/.test(await P.ev(`document.querySelector("#toast").textContent`) + await L.ev(`document.querySelector("#toast").textContent`)), "…with no word that a chat was deleted");
+
   // ---- another account, and asked again it says so too
   who = "acct-2";
   await P.look();
   ok(await seen(P, `!${NAMES}.test(${SHOWN})`, 8000) && await P.ev(`!${TERM} && !${WIN}`), "another account, said twice: nothing of the host is in the page", said);
   let k; for (let i = 0; i < 50 && ((k = await kept(P)).hosts || k.chats || k.file || k.names); i++) await sleep(100);
   ok(!k.hosts && !k.chats && !k.file && !k.names && H.transport.connections() === 0 && await P.ev(`!/plan\\.txt|machine:|"up"/.test(JSON.stringify({ ...sessionStorage }))`), "…its chat, its file and what was open of it are deleted", [k, await P.ev(`JSON.stringify({ ...sessionStorage }).slice(0, 600)`)]);
+  await L.look();
+  ok(await seen(L, `!/plan\\.txt/.test(JSON.stringify({ ...sessionStorage }))`, 8000), "…nor does the other tab keep which file was open", await L.ev(`JSON.stringify({ ...sessionStorage }).slice(0, 600)`));
   ok(!P.errors.length && !L.errors.length && !F.errors.length, "no page errors", [P.errors, L.errors, F.errors]);
 } catch (e) { ok(false, `the test ran to its end: ${e?.stack ?? e}`); }
 finally { await B.close(); H.stop(); site.stop(true); dist?.kill("SIGKILL"); rmSync(home, { recursive: true, force: true }); }

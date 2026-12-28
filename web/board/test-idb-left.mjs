@@ -60,7 +60,7 @@ const conclusive = async (what, run) => {
 };
 // (let go by the message; or, with the cache emptied each time, one was sent at least)
 const letGo = (r, what) => ok(r.why.includes(MESSAGE) || (emptied(r.why) && r.said >= 1), `${what} (${r.why || "not dropped"}, ${r.said} sent)`);
-// (before the module: every open counted, and the messages sent when its first event came, before any other listener of it;
+// (before the module: every open counted, but not the channel on which tabs say that hosts are forgotten, and the messages sent when its first event came, before any other listener of it;
 //  with window.hold, an upgrade kept unfinished until window.halted)
 const EARLY = readFileSync(join(here, "../agents/chats-early.js"), "utf8");
 const PAGE = (js, early) => `<!doctype html><meta charset="utf-8"><title>left</title><script>
@@ -79,7 +79,7 @@ IDBFactory.prototype.open = function (...a) {
   return r;
 };
 const Channel = window.BroadcastChannel;
-window.BroadcastChannel = class extends Channel { constructor(n) { super(n); channels++; } close() { super.close(); channels--; } postMessage(m) { said++; super.postMessage(m); } };
+window.BroadcastChannel = class extends Channel { constructor(n) { super(n); this.open1 = n !== "sagebrush-hosts-forget"; if (this.open1) channels++; } close() { super.close(); if (this.open1) channels--; } postMessage(m) { if (this.open1) said++; super.postMessage(m); } };
 const all = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const start = (p) => { window.db = null; window.failed = null; p.then((d) => (window.db = d ?? "none"), (e) => (window.failed = String(e))); return true; };
 const seen = async (p) => { const t = performance.now(), d = await Promise.race([p, new Promise((r) => setTimeout(() => r(null), ${WAIT}))]); return { ms: performance.now() - t, db: d }; };

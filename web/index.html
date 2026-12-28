@@ -915,6 +915,7 @@ import { docsHref } from "./docs-link.ts";
 import { createDownloadDialog } from "./share-client/download.ts";
 import { missedNotice, pairedAuthor, versionLine } from "./workspace/author.ts";
 import { uiNextOn } from "./workspace/ui-next-read.ts";
+import { named, spaceNow } from "./workspace/agent-chat/chat-space.ts";
 import { installAgentHistory, takeMissed, Workspace, D11, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, askAboutNewBrowsers, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
 import { followFiles, mountAccount } from "./workspace/account.ts";
@@ -6738,7 +6739,9 @@ function wsSections() {
   // (the Agents page's chats: the list its store keeps (agent-chat/thread-store.ts INDEX_KEY), which has the old key's
   //  too; the old key itself for the old page, or where the new one hasn't been opened yet)
   let threads = [];
-  try { threads = JSON.parse((uiNextOn() && localStorage.getItem("sagebrush-agents-index-v1")) || localStorage.getItem("sagebrush-agents-preview-v1") || "{}").threads ?? []; } catch {}
+  // (those of whoever is signed in; the old page's only where the first store is theirs)
+  const its = spaceNow();
+  try { threads = JSON.parse((uiNextOn() && localStorage.getItem(named("sagebrush-agents-index-v1", its))) || (!its && localStorage.getItem("sagebrush-agents-preview-v1")) || "{}").threads ?? []; } catch {}
   if (!Array.isArray(threads)) threads = [];
   const list = el("div", { className: "ws-threads" });
   // (Pinned, then Recent, as the Agents page lists them)

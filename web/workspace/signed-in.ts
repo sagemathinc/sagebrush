@@ -253,6 +253,11 @@ export function whoMade(): (at: number, out?: boolean) => string | null {
     return at > 0 && out ? one([all.find((t) => t.who && t.from > at)?.who ?? ""]) : null;
   };
 }
+/** Every account that was ever signed in here, as far as is known (their hashes; MIXED: more than can be told). */
+export function accountsEver(): string[] {
+  const { n, who } = accountsSeen();
+  return [...new Set([...turns().map((t) => t.who), who, n > 1 ? MIXED : ""])].filter(Boolean);
+}
 const nameOf = (t: Turn): string => `${t.who} ${t.from} ${t.read} ${t.to}`;
 /** Whether another account than `who` was signed in here at `at` (null: a time not known, so at any time kept here).
  *  `past`: the turns that no longer count (awayPast). */

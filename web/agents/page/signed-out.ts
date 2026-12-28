@@ -13,7 +13,7 @@
 //   stays, without the chats (host-agents.ts putAway).
 // - What was typed and not sent stays to be seen and copied, in the notice at the top. The notice has a way to sign in, and
 //   one to take the computers' chats out of this browser for good.
-import { ACCOUNT_READ, askSite, loadAgain, lookUp, STAYS } from "../../workspace/account";
+import { ACCOUNT_READ, askSite, lookUp, STAYS } from "../../workspace/account";
 import { signInUrl } from "../../share-client/upload";
 import { DOUBT_EVENT, DOUBT_KEY, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
@@ -21,6 +21,7 @@ import { signInPressed } from "../../workspace/hostlink/first-account";
 import { askOwner, copyHidden, copyKept, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, inDoubt, isHostChat, isNewHostChat, linkEpoch, onlyHere, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { asks } from "./afresh";
+import { loadAgain } from "./chats-at";
 import { CLOSE_MENUS, hushToasts } from "./dom";
 import { copyText } from "./render";
 import { flushDrafts } from "./drafts";
@@ -112,7 +113,7 @@ const its = (id: string) => isHostChat(id) || isNewHostChat(id);
 /** What the person wrote for the computers and hasn't sent or saved, in words for a question; "" none. */
 const unsent = (): string => { const l = unsentSaid(); return l && `\n\nThis goes too, not sent or saved yet: ${l}.`; };
 /** What was typed a moment ago is kept now, as the rest of it is; and which of it was on this tab's screen. */
-function keepTyped() {
+export function keepTyped() {
   flushDrafts(); flush();
   const answers = keepAnswers();
   text.set([...(draftOf && its(draftOf) && editor.value.trim() ? [draftOf] : []), ...answers]);

@@ -24,7 +24,7 @@ import { asWhom, HOSTS_INVITATION, invitation, whileThem } from "./by-invitation
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 import { commandLine, RELEASE, tokenRoom } from "./host-install";
-import { linkOf } from "./host-live";
+import { linkOf, onOurs } from "./host-live";
 import { justPaired, sayApart } from "./global";
 import { versionLine } from "./host-update";
 import { chooseNext, uiNext } from "./ui-flag";
@@ -305,12 +305,17 @@ function askToPair(link: Pairing) {
     advice = true;
   };
   // (asked anew for such a link, as the page may have been open for long, and as the person comes back from signing in)
-  const ask = () => void knowOwner(ours).then((whose) => {
+  const ask = () => void knowOwner(ours).then(async (whose) => {
+    // (another question may have taken that one's place: its answer is the one that counts)
+    while (ownerAsked()) whose = await knowOwner();
     name();
     if (!d.open || yes.disabled) return;
     if (signedOut(whose)) { if (!msg.textContent) saySignIn(); }
     else if (advice && whose === "in") { advice = false; msg.textContent = ""; yes.textContent = "Pair"; }
   });
+  // (…and where it had no answer, as soon as another one has)
+  onOurs.add(name);
+  d.addEventListener("close", () => { if (!d.isConnected || dropped) onOurs.delete(name); });
   ask();
   const again = () => { if (advice && !yes.disabled && document.visibilityState === "visible") ask(); };
   addEventListener("focus", again); document.addEventListener("visibilitychange", again);

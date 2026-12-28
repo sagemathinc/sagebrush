@@ -77,6 +77,10 @@ export const PANE_TAB = "sb-pane-tab-v1";
 /** The terminals of this tab's own on the computers, in the tab's storage: a list of {host, id, name, what}
  *  (agents/page/host-term.ts). */
 export const HOST_TERMS = "sb-host-terms-v1";
+/** (this tab's) the host's chat and its file that were shown as nobody was signed in any more: page/host-agents.ts */
+export const HOST_AT = "sb-host-at-v1";
+/** (the same of this browser's own chats, each store's: page/chats-at.ts) */
+export const CHATS_AT = "sagebrush-agents-chats-at";
 /** What's typed for the computers' notes and not saved, in the tab's storage: "<host>/<note>", or "new <host>" for a new
  *  one (agents/memory/view.ts). */
 export const NOTE_DRAFTS = "sb-host-note-drafts-v1";
@@ -151,7 +155,9 @@ export function forgetSeen(host: string) {
  *  files and not saved stays in its tab: only here is it still), every host's at a sign-out, that text too. `tab`: only what's this tab's own. `chat`: more chats that are the host's, by
  *  their ids, whose drafts go. */
 export function forgetKept(host?: string, tab = false, chat: (id: string) => boolean = () => false): void {
-  try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {}
+  // (each account's own: agent-chat/chat-space.ts)
+  const each = (key: string) => { try { return Object.keys(localStorage).filter((k) => k === key || k.startsWith(`${key}@`)); } catch { return []; } };
+  for (const k of each(FIRST_PAINT_KEY)) try { localStorage.removeItem(k); } catch {}
   const edit = editor(tab);
   const ids = new Set<string>();
   edit(HOST_CHAT_LISTS, (v) => {
@@ -559,7 +565,7 @@ function forgetNow(id?: string) {
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
   for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_READER, HOST_ANSWERS, HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
-  try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
+  try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(HOST_AT); sessionStorage.removeItem(NOTE_DRAFTS); for (const k of Object.keys(sessionStorage)) if (k.startsWith(CHATS_AT)) sessionStorage.removeItem(k); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
     copySettled(); links.unmarked = undefined;
@@ -619,6 +625,8 @@ function leaving(): Leaving | null {
 /** Whether a sign-out has begun in this browser, in any tab, and isn't known to be over: what the site says of who is
  *  signed in is no answer to act on till it is (page/linux-may.ts). */
 export const signingOut = (): boolean => leaving() !== null;
+/** …begun lately: one whose tab was closed meanwhile is waited for no longer than this. */
+export const signOutWaits = (): boolean => { const p = leaving(); return !!p && Math.abs(Date.now() - p.at) < LEAVING_MS; };
 const stay = () => { try { localStorage.removeItem(LEAVING_KEY); } catch {} };
 
 /** The site says, asked at `at`, that nobody is signed in, and a sign-out had begun (here, at `from`; else in another tab
