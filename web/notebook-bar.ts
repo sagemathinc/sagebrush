@@ -116,9 +116,11 @@ export function menuOf(btn: HTMLElement, menu: HTMLElement, signal?: AbortSignal
 const autoPlain = (opt: HTMLOptionElement) => opt.textContent!.replace(/^Auto /, "");
 /** Auto's list closed: the chosen time says "Auto 10 s". */
 export function labelAuto(auto: HTMLSelectElement) {
-  for (const opt of auto.options) opt.textContent = autoPlain(opt);
-  const opt = auto.selectedOptions[0];
-  if (opt && opt.value !== "about") opt.textContent = "Auto " + opt.textContent;
+  const chosen = auto.selectedOptions[0];
+  for (const opt of auto.options) {
+    const text = (opt === chosen && opt.value !== "about" ? "Auto " : "") + autoPlain(opt);
+    if (opt.textContent !== text) opt.textContent = text;
+  }
 }
 /** Auto's value as a time budget (ms; Infinity: always, 0: never). */
 export const budgetOf = (v: string) => (v === "always" ? Infinity : v === "never" ? 0 : Number(v) || 10000);
@@ -144,7 +146,8 @@ export function reactiveControls(o: { nb: any; readOnly?(): boolean; autorun: HT
   runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity }); };
   function show() {
     const r = nb.reactive;
-    autorunEl.hidden = !nb.reactiveOn;
+    // fitBar observes labels and visibility. Writing the same values still makes it measure the whole bar.
+    if (autorunEl.hidden !== !nb.reactiveOn) autorunEl.hidden = !nb.reactiveOn;
     o.shown?.(!!nb.reactiveOn);
     if (nb.reactiveOn) {
       const b = nb.budget, v = b === Infinity ? "always" : b === 0 ? "never" : String(b);
@@ -155,9 +158,10 @@ export function reactiveControls(o: { nb: any; readOnly?(): boolean; autorun: HT
     // (there as long as the notebook is reactive, greyed with nothing stale, and as wide whatever it counts: a run moves
     //  none of the buttons beside it. How long it would take is in its tooltip)
     const s = r?.staleSummary(), n = s?.cells.length ?? 0;
-    runStaleEl.hidden = !nb.reactiveOn;
+    if (runStaleEl.hidden !== !nb.reactiveOn) runStaleEl.hidden = !nb.reactiveOn;
     runStaleEl.disabled = !n || !!o.readOnly?.();
-    runStaleEl.textContent = n ? `Run ${n} stale` : BAR_TEXT.runstale[0];
+    const label = n ? `Run ${n} stale` : BAR_TEXT.runstale[0];
+    if (runStaleEl.textContent !== label) runStaleEl.textContent = label;
     runStaleEl.title = n ? "" : BAR_TEXT.runstale[1];
     if (s && n) {
       // (an estimate from the cells' last run times: "+" when some were never timed)
@@ -176,8 +180,8 @@ export function reactiveControls(o: { nb: any; readOnly?(): boolean; autorun: HT
 export function runOrStop(cells: HTMLElement, runAll: HTMLElement, stop: HTMLElement) {
   const showBusy = () => {
     const busy = !!cells.querySelector(".cell.running, .cell.queued");
-    runAll.hidden = busy;
-    stop.hidden = !busy;
+    if (runAll.hidden !== busy) runAll.hidden = busy;
+    if (stop.hidden !== !busy) stop.hidden = !busy;
   };
   const watch = new MutationObserver(showBusy);
   watch.observe(cells, { subtree: true, attributes: true, attributeFilter: ["class"], childList: true });
@@ -226,12 +230,26 @@ export function fitBar(bar: HTMLElement, search: HTMLInputElement, free = () => 
     if (free()) return;
     for (const step of ["fit1", "fit2"]) { if (oneRow()) return; bar.classList.remove("fit1", "fit2"); bar.classList.add(step); }
   };
-  // (its own width, which is its place's: what's around it may have no box to watch. Its height is what this changes)
+  // The bar's own width, including its first layout. Fitting also changes its height, and its parent's.
   let wide = -1;
-  const size = new ResizeObserver(() => { const w = bar.clientWidth; if (w !== wide) { wide = w; fit(); } });
+  const size = new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width;
+    if (width !== wide) { wide = width; if (width) fit(); }
+  });
   size.observe(bar);
   const full = search.placeholder, ctx = document.createElement("canvas").getContext("2d")!;
+  // When the bar wraps, the magnifier may be at either end of a row. Let the focused field
+  // expand to its right as far as the bar allows, then to its left.
+  const box = search.parentElement!;
+  const placeSearch = () => {
+    if (document.activeElement !== search) return;
+    const r = bar.getBoundingClientRect();
+    search.style.setProperty("--nbb-limit", `${r.width - 16}px`);
+    search.style.setProperty("--nbb-room", `${r.right - box.getBoundingClientRect().left - 8}px`);
+  };
+  search.addEventListener("focus", placeSearch, { signal });
   const room = new ResizeObserver(() => {
+    placeSearch();
     const cs = getComputedStyle(search), room = search.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     ctx.font = `${cs.fontSize} ${cs.fontFamily}`;
     const fits = (t: string) => ctx.measureText(t).width + 16 <= room; // (and the room the search field's own decoration keeps)
@@ -239,9 +257,10 @@ export function fitBar(bar: HTMLElement, search: HTMLInputElement, free = () => 
     if (search.placeholder !== want) search.placeholder = want;
   });
   room.observe(search);
+  room.observe(box);
+  room.observe(bar);
   const changed = new MutationObserver(fit);
   changed.observe(bar, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
-  fit();
   signal?.addEventListener("abort", () => { size.disconnect(); room.disconnect(); changed.disconnect(); });
   return fit;
 }
@@ -322,7 +341,7 @@ const CSS = `
 .sbnb-bar .nb-docsearchbox { container: sbnbsearch / inline-size; }
 @container sbnbsearch (max-width: 8em) {
   .sbnb-bar [data-nb="docsearch"]:not(:focus) { cursor: pointer; }
-  .sbnb-bar [data-nb="docsearch"]:focus { position: absolute; left: 0; top: 0; bottom: 0; width: min(18em, 60vw); z-index: 21; }
+  .sbnb-bar [data-nb="docsearch"]:focus { --wide: min(18em, 60vw, var(--nbb-limit, 100vw)); position: absolute; left: min(0px, var(--nbb-room, 100vw) - var(--wide)); top: 0; bottom: 0; width: var(--wide); z-index: 21; }
 }
 .sbnb-bar [data-nb="docsearch"] { width: 100%; box-sizing: border-box; font: inherit; padding: 5px 10px 5px 29px; border: 1px solid var(--nbb-line); border-radius: 6px; color: var(--nbb-fg); background: var(--nbb-cell) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.8' cy='6.8' r='4.6' fill='none' stroke='%23767b77' stroke-width='1.6'/%3E%3Cpath d='M10.3 10.3 14 14' stroke='%23767b77' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 9px 50% / 14px 14px; }
 .sbnb-bar .nb-docresults { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; width: min(600px, 92vw); max-height: 70vh; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: var(--nbb-cell); border: 1px solid var(--nbb-line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font-size: 14px; }

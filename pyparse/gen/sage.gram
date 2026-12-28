@@ -13,7 +13,7 @@
 # R.<x,y> = v
 # R.<x>, phi = v
 # R.<x> = S = v
-# f(x, y) = e
+# f(x, y) = e      (e also with a comma after it, *e, and y := e)
 simple_stmt[stmt_ty] (memo):
     | sage_gens
     | sage_function
@@ -21,20 +21,24 @@ simple_stmt[stmt_ty] (memo):
     | PYTHON
 
 sage_gens[stmt_ty]:
-    | r=NAME '.<' n=sage_gens_names '>' m=[sage_gens_more] '=' s=sage_gens_also* v=sage_value &(';' | NEWLINE) {
+    | r=NAME '.<' n=sage_gens_names '>' m=[sage_gens_more] '=' s=sage_gens_also* v=sage_gens_value &(';' | NEWLINE) {
         _sage_gens(p, r, n, m, s, v, EXTRA) }
 sage_gens_names: a=','.sage_name+ { _sage_names(p, a, EXTRA) }
 sage_gens_more:
     | ',' a=','.NAME+ [','] { _sage_more(p, a, EXTRA) }
     | ',' { _sage_more(p, NULL, EXTRA) }
 sage_gens_also: a=star_targets '=' { a }
+sage_gens_value:
+    | a=star_expressions { _sage_value(p, a, EXTRA) }
+    | a=yield_expr { _sage_value(p, a, EXTRA) }
 # (a name with its letters as typed, which Python's node no longer has)
 sage_name: n=NAME { _sage_name(p, n) }
 
 sage_function[stmt_ty]:
-    | f=NAME '(' a=','.NAME+ [','] ')' '=' v=sage_value &(';' | NEWLINE) { _sage_function(p, f, a, v, EXTRA) }
-
-sage_value: a=star_expressions { _sage_value(p, a, EXTRA) }
+    | f=NAME '(' a=','.NAME+ [','] ')' '=' v=sage_function_value &(';' | NEWLINE) { _sage_function(p, f, a, v, EXTRA) }
+sage_function_value:
+    | a=star_expressions &(';' | NEWLINE) { _sage_value(p, a, EXTRA) }
+    | a=(assignment_expression | sage_starred) [','] { _sage_value(p, a, EXTRA) }
 
 # (once "f(x) =" is read, Python's advice on "cannot assign to function call" is wrong: the error is in the value)
 invalid_sage_function:
@@ -77,16 +81,21 @@ atom[expr_ty]:
     | '[' a=sage_items ']' { _sage_range(p, "ellipsis_range", a, EXTRA) }
     | '(' a=sage_items ')' { _sage_range(p, "ellipsis_iter", a, EXTRA) }
 
-# (the last item can be step=2; the actions refuse every other keyword)
+# (items as in a call: a, *a, y := a, and last step=2 and **k; the actions refuse every other keyword)
 sage_items:
-    | a=expression b=sage_item+ ',' k=','.sage_keyword+ [','] { _sage_items(p, a, b, k) }
-    | a=expression b=sage_item* [','] d='..' [','] k=','.sage_keyword+ [','] { _sage_open_items(p, a, b, d, k) }
-    | a=expression b=sage_item+ [','] { _sage_items(p, a, b, NULL) }
-sage_keyword: n=NAME '=' e=expression { _sage_keyword(p, n, e, EXTRA) }
+    | a=sage_entry b=sage_item+ ',' k=','.sage_keyword+ [','] { _sage_items(p, a, b, k) }
+    | a=sage_entry b=sage_item* [','] d='..' [','] k=','.sage_keyword+ [','] { _sage_open_items(p, a, b, d, k) }
+    | a=sage_entry b=sage_item+ [','] { _sage_items(p, a, b, NULL) }
+sage_keyword:
+    | n=NAME '=' e=expression { _sage_keyword(p, n, e, EXTRA) }
+    | '**' e=expression { _sage_keyword(p, NULL, e, EXTRA) }
+    | sage_starred
+sage_entry: assignment_expression | sage_starred | a=expression !':=' { a }
+sage_starred: '*' e=expression { _PyAST_Starred(e, Load, EXTRA) }
 sage_item:
-    | [','] d='..' [','] !(NAME '=') e=expression { _sage_dots(p, d, e) }
+    | [','] d='..' [','] !(NAME '=') e=sage_entry { _sage_dots(p, d, e) }
     | [','] d='..' &([','] (']' | ')')) { _sage_dots(p, d, NULL) }
-    | ',' !(NAME '=') e=expression { _sage_one_item(p, e) }
+    | ',' !(NAME '=') e=sage_entry { _sage_one_item(p, e) }
 
 # a pattern's numbers are Python's
 sage_plain_number: n=NUMBER { _sage_plain_number(p, n) }
