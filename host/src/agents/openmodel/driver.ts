@@ -58,7 +58,7 @@ type Session = { v: number; history?: { chars?: number }; model: string; message
  *  or another model's); then each message as the model has it (`m`), that the model answers (`heard`: only then it had what
  *  came before), and that a tool call it wrote as text is run for it (`runs`), whose result is a message to it (`result`), which
  *  nobody gives it again. */
-type StepLine = { model: string; turn?: string; on: string; follows: boolean } | { heard: true } | { runs: true } | { m: AgentMessage; result?: true };
+type StepLine = { model: string; turn?: string; on: string; follows: boolean } | { heard: true } | { runs: true } | { m: AgentMessage; result?: true; read?: string[] };
 const TEXT_CALL_RESULT = `${TEXT_CALL_NUDGE}\nIts result`;
 const CUT_CALL = "Error: not known: the host stopped while this ran. It may have been done, in part or wholly: look before you do it again.";
 /** What steps add to the session: what the turn began with, also if the model hadn't begun to answer it; of what came
@@ -152,7 +152,7 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
 
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
 /** a message sent into a running turn; read: told once the model has it (turn.ts) */
-type Steer = { text: string; read?: () => void; /** the person's words */ person: boolean };
+type Steer = { text: string; ids?: string[]; read?: () => void; /** the person's words */ person: boolean };
 type TurnState = { ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
 /** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
 const HOLD = 256;
@@ -178,12 +178,22 @@ export class OpenModelDriver {
   }
   private stepsFile(chat: string) { return join(this.o.dir(chat), "agent", "openmodel-steps.jsonl"); }
   private sessionSum(chat: string) { try { return createHash("sha256").update(readFileSync(this.file(chat))).digest("hex").slice(0, 16); } catch { return ""; } }
-  /** The steps of a turn that ended before its session was written (its host's end cut it off) are put into that. */
-  private takeSteps(chat: string) {
+  private readSteps(chat: string): StepLine[] {
     let all: string[];
-    try { all = readFileSync(this.stepsFile(chat), "utf8").split("\n"); } catch { return; }
+    try { all = readFileSync(this.stepsFile(chat), "utf8").split("\n"); } catch { return []; }
     const l: StepLine[] = [];
     for (const x of all) if (x) try { l.push(JSON.parse(x)); } catch { break; }
+    return l;
+  }
+  /** The answer and the ids it acknowledges occupy one line. The host may
+   *  have stopped before it copied all their read receipts into the chat. */
+  answered(chat: string, turn: string): string[] {
+    const steps = this.readSteps(chat), head = steps?.[0];
+    return steps && head && "turn" in head && head.turn === turn ? steps.flatMap((x) => "m" in x ? x.read ?? [] : []) : [];
+  }
+  /** The steps of a turn that ended before its session was written (its host's end cut it off) are put into that. */
+  private takeSteps(chat: string) {
+    const l = this.readSteps(chat);
     const head = l[0];
     // (written since: they're in it. Or the whole turn is given again)
     if (!head || !("on" in head) || head.on !== this.sessionSum(chat) || head.turn && this.o.again?.(chat, head.turn)) return;
@@ -277,7 +287,7 @@ export class OpenModelDriver {
       get ended() { return t.ended; },
       limited: false,
       canSteer: () => !(t.ended || !began),
-      steer: (text: string, read?: () => void, person = true) => { if (t.ended || !began) return false; steers.push({ text, read, person }); return true; },
+      steer: (text: string, read?: () => void, person = true, ids?: string[]) => { if (t.ended || !began) return false; steers.push({ text, read, person, ids }); return true; },
       interrupt: () => { if (t.ended) return; ac.abort(); t.end("interrupted"); },
       done,
     };
@@ -289,23 +299,33 @@ export class OpenModelDriver {
     let went: Steer[] = [];
     // The requests can be retried inside Pi. Only a completed assistant message
     // acknowledges these words. An error leaves them for the chat to give again.
-    const unanswered: AgentMessage[] = [];
-    const take = (between = true) => { const l = steers.splice(0); went.push(...l); const marked = between || l.some((x) => !x.person); return l.map((x) => (!x.person ? TOLD_PREFIX : marked ? STEER_PREFIX : "") + x.text); };
+    let first: AgentMessage | undefined, next: string | undefined;
+    const take = (between = true) => {
+      const l = steers.splice(0);
+      if (!l.length) return [];
+      const marked = between || l.some((x) => !x.person);
+      const words = l.map((x) => (!x.person ? TOLD_PREFIX : marked ? STEER_PREFIX : "") + x.text);
+      if (!went.length) next = (between ? words[0] : words.join("\n\n")).trim();
+      went.push(...l);
+      return words;
+    };
     // (its steps, kept as they come. asked: the model was given something since it last answered)
     let write: (x: StepLine) => void = () => {}, asked = false;
     const kept = (m: AgentMessage) => {
-      const x = m as { role?: string; stopReason?: string };
+      const x = m as { role?: string; stopReason?: string; content?: unknown };
       if (x.role === "system" || x.stopReason === "error" || x.stopReason === "aborted") return;
-      asked = x.role === "user" || asked && x.role !== "assistant";
-      write({ m, ...(x.role === "user" && textOfMsg(x).startsWith(TEXT_CALL_RESULT) ? { result: true as const } : {}) });
-      if (x.role === "user" && went.length) {
-        // Pi puts any nudge or result of a text call before the corrections, also
-        // as a user message. Keep that result, even when the request fails.
-        unanswered.push(m);
-        if (unanswered.length > went.length) unanswered.shift();
-      }
-      if (x.role === "assistant" && !t.ended) {
-        unanswered.length = 0;
+      // An empty answer (including thinking alone) can lead to another request.
+      // Neither it nor a partial response makes the correction part of history.
+      const answer = x.role === "assistant";
+      if (answer && went.length && (t.ended || !textOfMsg(x) && !(Array.isArray(x.content) && x.content.some((c) => c.type === "toolCall")))) return;
+      // Pi puts its own nudges and text call results before the corrections.
+      const text = x.role === "user" ? textOfMsg(x) : undefined;
+      if (next !== undefined && text === next) { first = m; next = undefined; }
+      const read = answer ? went.flatMap((w) => w.ids ?? []) : [];
+      asked = x.role === "user" || asked && !answer;
+      write({ m, ...(m !== first && text?.startsWith(TEXT_CALL_RESULT) ? { result: true as const } : {}), ...(read.length ? { read } : {}) });
+      if (answer && !t.ended) {
+        first = next = undefined;
         const answered = went;
         went = [];
         for (const w of answered) w.read?.();
@@ -426,13 +446,15 @@ export class OpenModelDriver {
         flush();
         session = r.session;
         if (r.stop === "final" && r.truncated) { say(`om${runs}-cut-${turnId.slice(-6)}`, "\n\n_(The answer was cut off: the model reached its output limit.)_"); flush(); }
-        if (r.stop === "error" && unanswered.length) {
-          const pending = new Set(unanswered);
-          session = session.filter((m) => !pending.has(m));
+        if (first) {
+          // The chat still owns these words. Remove the whole unanswered tail,
+          // including any empty reply and the nudge it led to.
+          const at = session.indexOf(first);
+          if (at >= 0) session = session.slice(0, at);
         }
         // (the person's words after the model's last step: answered in this turn too, the session going on; also after
         //  a step cap, or the guard that stops a model going in circles, so a message said "delivered" is never dropped)
-        if ((r.stop === "final" || r.stop === "cap" || r.stop === "stuck") && steers.length && !t.ac.signal.aborted) { text = take(false).join("\n\n"); continue; }
+        if (!went.length && (r.stop === "final" || r.stop === "cap" || r.stop === "stuck") && steers.length && !t.ac.signal.aborted) { text = take(false).join("\n\n"); continue; }
         // (the session is kept whatever the outcome (what the model did is the next turn's to know), but never for a
         //  conversation dropped or removed meanwhile, nor once the host is stopping)
         if (!t.dropped) {
@@ -440,7 +462,7 @@ export class OpenModelDriver {
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
-        if (r.stop === "error") {
+        if (r.stop === "error" || went.length) {
           const why = r.errors.at(-1) ?? "the model didn't answer";
           const code = /credit limit|out of credits/.test(why) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
           return t.end("error", code, why);
