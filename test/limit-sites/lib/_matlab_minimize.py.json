@@ -54,6 +54,21 @@
   "owner": "MATLAB numerical methods",
   "reason": "the interval the function may be asked in, given by the caller, and the floating-point format; no size limit"
  },
+ "lib/_matlab_minimize.py :: _vanishes :: def _vanishes(look, seen, found, low, high, limits, room, fmt): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals (exitflag 0), and the ends of the bracket its zero lies in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _vanishes :: raise _End(0, 'evaluation limit reached before a zero could be told from a jump') #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals (exitflag 0), and the ends of the bracket its zero lies in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _vanishes :: whole = 0.5 * limits[1] - 0.5 * limits[0] #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals (exitflag 0), and the ends of the bracket its zero lies in; no size limit of ours"
+ },
  "lib/_matlab_minimize.py :: find_bracket :: change up to the largest number. -1 stopped by out. 0 for maxfev is our own (the page has no #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
@@ -188,6 +203,11 @@
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: zero.from_one_start :: lambda: len(history) < maxfev + 4, fmt) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals (exitflag 0), and the ends of the bracket its zero lies in; no size limit of ours"
  },
  "lib/_matlab_minimize.py :: zero.solve :: if _looks_singular(look, history[known:], low, high, limits, fmt): #0": {
   "class": "none",

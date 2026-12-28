@@ -1277,6 +1277,9 @@ The rest:
     from the page's table; the interval is the last pair of neighbors; after
     the first step up to two points are tried where a parabola through the
     values foresees a change of sign, so that two close zeros are parted;
+    what lies between two neighboring points without a change of sign in their
+    values isn't seen: 1/(x - 3) + 2 from 0 answers NaN (-6), not the zero 2.5,
+    which an interval such as [0 2.9] finds;
   - both sides advance to about the same distance, r |x0|, so the side of 0
     takes several points in the steps r = 1 and 2.  A NaN, infinite or complex
     value ends the search on its side only; without a change of sign the first
@@ -1298,6 +1301,16 @@ The rest:
   - exitflag -5 is given when abs(f(x)) keeps growing toward the change of
     sign, as at a pole; telling this can take up to 4 more evaluations, which
     funcCount counts and iterations doesn't;
+  - from one start, where f changes its sign by a jump, x is no zero.  The
+    search goes on for one; if it finds none, the place of the jump (or of the
+    first pole) is returned with its function value and exitflag -5.  The page
+    says nothing of functions that aren't continuous: it calls x the "location
+    of root or sign change", and -5 ("might have converged to a singular point")
+    is its one flag for a doubtful x.  Telling a zero from a jump can take some
+    twenty more evaluations, up to some fifty more where TolX is coarse.  A
+    continuous function that rises within a few neighboring numbers looks like
+    a jump, and a jump far below the function's size like a zero.  In an
+    interval given, a jump is still answered with exitflag 1;
   - where x0 or the function's value there is single, the points are rounded to
     single precision and stay finite in it; x has the class of x0;
   - a NaN or complex value inside the interval is an error, and so is a NaN,

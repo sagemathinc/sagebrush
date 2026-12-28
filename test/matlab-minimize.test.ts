@@ -61,6 +61,31 @@ test("fzero from one start: the zero near x0 on either side, also behind an over
     cases.map(([, x0]) => (x0 === ".5:.5:5" || x0 === "-5:.5:-.5" ? "10 of 10" : x0[0] === "[" ? "11 of 11" : "1 of 1")));
 });
 
+test("fzero from one start: a jump is not a zero, and the zero beside it is found from both sides", () => {
+  // (x is a zero only where the function's value is 0 up to rounding: mod, floor and sign change their sign at jumps too)
+  const near = [["mod(x,24)-12", "[2 6 11 13 20 23 -2 -11 25]"], ["mod(x,1)-.5", "[.1 .3 .45 .6 .9 1.1 -.1 7.7 20]"],
+    ["mod(x,2*pi)-pi", "[1 2 3 4 6 -1]"]];
+  assert.deepEqual(run(near.map(([f, x0]) => `k = 0; for s = ${x0}, [x, v, g] = fzero(@(x) ${f}, s); k = k + (g == 1 && abs(v) <= 1e-13 && abs(${f}) <= 1e-13); end, fprintf('%d of %d\\n', k, numel(${x0}));`)),
+    ["9 of 9", "9 of 9", "6 of 6"]);
+  // (only jumps, and only poles near: never exit flag 1 with a value that isn't 0)
+  assert.deepEqual(run(["o = optimset('Display', 'off');", "for f = {@(x) sign(x-1)+.5, @(x) floor(x)+.5, @(x) (x>2)-.5, @(x) tan(x)-tan(1.6069)}, k = 0;",
+    "for s = [-1 0 .5 1.5 3], [x, v, g] = fzero(f{1}, s, o); k = k + (g ~= 1 || abs(v) < 1e-9); end, fprintf('%d ', k); end, fprintf('\\n');"]), ["5 5 5 5 "]);
+  // (without a zero the message says why x is none)
+  assert.deepEqual(run(["[x, v, g] = fzero(@(x) sign(x-1)+.5, 3); fprintf('%d %d\\n', abs(x - 1) < 1e-14, g);"]).map((l) => l.replace(/^.*(, but .*)$/, "$1")),
+    [", but the function jumps over 0 there, so x is no zero.", "1 -5"]);
+});
+
+test("fzero from one start: poles, close zeros and undefined sides", () => {
+  holds(["o = optimset('Display', 'off'); [a, ~, fa] = fzero(@(x) tan(x/100-1), 0, o); [b, ~, fb] = fzero(@(x) 1/sin(x)^3-.8, 1.4, o); [c, ~, fc] = fzero(@(x) exp(x^2)+sqrt(1-x), .5, o);",
+    "[d, vd, fd] = fzero(@(x) 1/sin(x)+10*x, 3, o); [e, ~, fe] = fzero(@(x) (x-1.7)*(x-2.5), 1000, o); [h, ~, fh, oh] = fzero(@(x) 1/sin(x/100-2), 0, o);"], [
+    // (a pole at 100-50*pi is no zero; 1/sin(x)^3 is never between -1 and 1, also not far out; the first undefined value met is complex)
+    "fa == 1 && abs(a - 100) < 1e-11", "fb == -5 && abs(b - pi) < 1e-14", "fc == -4 && isnan(c)",
+    // (a zero just behind the pole at pi, and two zeros seen from far away)
+    "fd == 1 && abs(d - 3.173112669067783) < 1e-13 && abs(vd) < 1e-11", "fe == 1 && e == 2.5",
+    // (a pole where the last few numbers all give the same value is still told as a pole, not as a jump)
+    "fh == -5 && abs(h - 200 + 100*pi) < 1e-12 && contains(oh.message, 'singular point')"]);
+});
+
 test("fzero: calls, the interval named, states and the display after a pole", () => {
   // (tan(x)-1 from -.2 and 1/x-1 from .1 meet a pole before their zero; pos raises an error across 0 from the start)
   assert.deepEqual(run(["global n", "o = optimset('Display', 'off');", "for c = {{@(x) 1/x-1, .1}, {@(x) tan(x)-1, -.2}, {@(x) exp(x)-2, 100}, {@(x) 1/(x-1)+2, 2.2}, {@(x) pos(x)-100, 1}}",
