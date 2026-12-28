@@ -266,6 +266,10 @@ def polynomial_member(R, x, B=None):
         (True, False, True)
         sage: QQ[['x']].gen() in QQ['x'], QQ['x,y'](2) in GF(5)['x,y'], ZZ['x,y'](2) in GF(5)['x,y']
         (True, False, True)
+        sage: u = QQ[['x']].gen(); u + O(u^2) in QQ['x'], u/2 + O(u^2) in ZZ['x'], u + O(u^2) in QQ['x,y']
+        (True, False, False)
+        sage: O(u^2) in GF(5)['x'], O(ZZ[['x']].gen()^2) in GF(5)['x'], O(GF(5)[['x']].gen()^2) in GF(7)['x']
+        (False, True, False)
         sage: t = GF(5)[['x']].gen(); O(t^2) in GF(5)['x'], 1 + t + O(t^3) in ZZ['x'], O(t^2) in GF(7)['x'], O(t^2) in GF(5)['y']
         (True, True, False, False)
         sage: x = SR.var('x'); x in QQ['x,y'], (x == 1) in QQ['x,y'], (x == 1) in QQ['x']['y']
@@ -332,6 +336,8 @@ def polynomial_member(R, x, B=None):
             return x in B
         if _characteristic(x) and B is not _ZZ[0] and not _ring_characteristic(B):
             return False
+        if (x._prec is not None or not any(x._c)) and B is not _ZZ[0] and x._R._base is not _ZZ[0] and _ring_characteristic(B) != _ring_characteristic(x._R._base):
+            return False  # (O(x^2) of QQ[[x]] is not in GF(5)['x'])
         return _all_in(x._c, B)
     if _is_a(x, _POLYNOMIALS):
         P, C = x.parent(), x.base_ring()

@@ -16,6 +16,7 @@ import * as readline from "readline";
 import { PassThrough } from "stream";
 import { oneLine } from "./terminal-text";
 import { nameTaken } from "./fs-write";
+import { licencesText } from "./licences";
 import { initParser, compile, execModule, R, libDir, findModuleSource, markRunByDashM, packageModuleNames, installPackageSet, coreBuildId, reservedNames, optionalPackageHint } from "./compile";
 import { prepareSet } from "./pkgcache";
 import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage, type Recover } from "./magma";
@@ -1123,8 +1124,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
       return;
     } else if (a === "--licenses") {
       const files: [string, string][] = (globalThis as any).__SAGEBRUSH_NOTICES__ ?? [];
-      process.stdout.write("Sagebrush is licensed under the MIT license or the Apache License 2.0, at your option; it also contains\nthe components below, each under its own license.\n\n");
-      for (const [name, text] of files) process.stdout.write(`==== ${name} ====\n\n${text.trim()}\n\n`);
+      process.stdout.write(licencesText(files));
       if (!files.length) process.stdout.write("(see LICENSE-MIT, LICENSE-APACHE and packages/sagebrush/THIRD-PARTY-NOTICES.txt in the repository)\n");
       return;
     } else if (a === "-h" || a === "--help") {

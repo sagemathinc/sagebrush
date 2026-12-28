@@ -429,7 +429,8 @@ def _to_s(v):
         t, r = Expression(_sym_s(v.variable_name())), Expression("n0/1;")
         for i, c in enumerate(v._c):
             if c != 0:
-                r = r + _expr(c) * t ** i
+                k = type(c).__name__
+                r = r + (SR_parent(c._num) / SR_parent(c._den) if k == "MFraction" else SR_parent(c) if k == "MPolynomial" else _expr(c)) * t ** i
         return r._s
     sr = getattr(v, "_symbolic_", None)
     if sr is not None:
@@ -1639,6 +1640,9 @@ class Expression:
             elif type(other._lo) is float and (self._s == ("c-" if other._lo > 0 else "c+")
                                                and getattr(self, "_sr_infinity", False) or not self.variables() and _finite_real(self)):
                 return _atoms()._IntervalRelation(self, other, op, left)  # (RIF(oo) > pi, RIF(oo) > SR(-oo))
+        if self._s[:1] == "R" and (_is_poly(other) and not getattr(other._ring, "_symbolic", False) and other._ring.base_ring() is not SR_parent
+                                   or type(other).__name__ == "FractionFieldElement") and not other.parent().characteristic():
+            return op == "!="  # (an equation is no expression to compare with)
         if (self._s[:1] in ("z", "R", "g", "h", "w") or getattr(self, "_gaussian", False)
                 or self._s in ("c+", "c-") or isinstance(other, Expression)
                 and (other._s.startswith(("z", "g", "h", "w")) or getattr(other, "_gaussian", False))):
@@ -1654,6 +1658,11 @@ class Expression:
             other = other._lo
         if op in ("==", "!=") and type(other).__name__ == "Polynomial_ff" and other._over_residues():
             return op == "!="
+        if type(other).__name__ in ("MPolynomial", "MFraction"):
+            from _sage_mpoly import _relation
+            r = _relation(other, self, op, left=not left)
+            if r is not None:
+                return r
         if type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
             return NotImplemented  # (as in _bin)
         if (type(other).__name__ == "NumberFieldElement" and other._K._n > 2
