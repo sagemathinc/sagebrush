@@ -1,0 +1,76 @@
+refused after the start: 0
+line float64 float64 () 1.772453851 bool True int32 0 float64 int32
+back float64 float64 () -0.882081391 bool True int32 0 float64 int32
+equal float64 float64 () 0.0 bool True int32 0 float64 int32
+nan limit ndarray float64 (2,) [nan, 0.746824133] ndarray [False, True] int32 [-3, 0] float64 int32
+nan inside float64 float64 () nan bool False int32 -3 float64 int32
+zero float64 float64 () 0.0 bool False int32 -2 float64 int32
+ends float64 float64 () -4.0 bool True int32 0 float64 int32
+overflow float64 float64 () 2.0 bool True int32 0 float64 int32
+broadcast ndarray float64 (2, 3) [[1.0, 5.333333333, 40.5], [0.0, 4.666666667, 40.0]] ndarray [[True, True, True], [True, True, True]] int32 [[0, 0, 0], [0, 0, 0]] float64 int32
+float32 float32 float32 () 0.7468240261077881 bool True int32 0 float32 int32
+float32 args ndarray float64 (2,) [1.0, 1.0] ndarray [True, True] int32 [0, 0] float64 int32
+int ndarray float64 (2,) [3.0, 2.0] ndarray [True, True] int32 [0, 0] float64 int32
+empty ndarray float64 (0,) [] ndarray [] int32 [] float64 int32
+complex ndarray complex128 (2,) [(0.364423105+0.39433438j), (0.2+0.4j)] ndarray [True, True] int32 [0, 0] complex128 int32
+complex64 complex64 complex64 () 0.5j bool True int32 0 complex64 int32
+log ndarray float64 (2,) [5000.0, 4999.0] ndarray [True, True] int32 [0, 0] float64 int32
+log back complex128 complex128 () (4999.541324855+3.141592654j) bool True int32 0 float64 int32
+log negative complex128 complex128 () (4999.541324855+3.141592654j) bool True int32 0 complex128 int32
+log tolerances float64 float64 () -0.291925553 bool True int32 0 float64 int32
+log equal float64 float64 () -inf bool True int32 0 float64 int32
+whole ndarray float64 (2,) [0.5, 0.212347807] ndarray [True, True] int32 [0, 0] float64 int32
+{(2,)}
+more of one ndarray float64 (3,) [0.5, 0.045647263, 0.333333333] ndarray [True, True, True] int32 [0, 0, 0] float64 int32
+callback float64 float64 () 0.746824133 bool True int32 0 float64 int32
+(1, False, np.True_) (0, True, np.False_)      success: True
+      status: 0
+    integral: 0.0
+       error: 0.0
+stopped ndarray float64 (2,) [0.0, 0.0] ndarray [True, False] int32 [0, -4] float64 int32
+maxlevel ValueError `maxfun`, `maxlevel`, and `minlevel` must be non-negative.
+maxlevel ValueError `maxfun`, `maxlevel`, and `minlevel` must be integers.
+minlevel ValueError `maxfun`, `maxlevel`, and `minlevel` must be integers.
+atol ValueError `atol` and `rtol` must be non-negative and finite.
+rtol ValueError `atol` and `rtol` must be non-negative and finite.
+rtol ValueError `atol` and `rtol` must be real numbers.
+atol ValueError `atol` and `rtol` must be real numbers.
+log ValueError `log` must be True or False.
+log, atol ValueError `atol` and `rtol` may not be positive infinity.
+callback ValueError `callback` must be callable.
+args, b ValueError shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (2,) and arg 1 with shape (3,).
+a ValueError All elements of `a` and `b` must be real numbers.
+f ValueError `f` must be callable.
+f ValueError When `preserve_shape=False`, the shape of the array returned by `func` must be the same as the broadcasted shape of `x` and all other `args`.
+f ZeroDivisionError division by zero
+f TypeError ufunc 'isinf' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+zeta float64 float64 () 1.6449341 bool True int32 0 float64 int32
+finite ndarray float64 (2, 2) [[1.549767731, 0.549767731], [1.549767731, 0.549767731]] ndarray [[True, True], [True, True]] int32 [[0, 0], [0, 0]] float64 int32
+steps ndarray float64 (3,) [1.549767731, 1.183864953, 2.384652976] ndarray [True, True, True] int32 [0, 0, 0] float64 int32
+wrong steps ndarray float64 (4,) [nan, nan, nan, nan] ndarray [False, False, False, False] int32 [-1, -1, -1, -1] float64 int32
+none ndarray float64 (3,) [0.0, nan, nan] ndarray [True, False, False] int32 [0, -1, -1] float64 int32
+whole line float64 float64 () 1.7726372 bool True int32 0 float64 int32
+from below float64 float64 () 1.5819767 bool True int32 0 float64 int32
+exponents ndarray float64 (3,) [1.2020569, 1.0823232, 1.0083493] ndarray [True, True, True] int32 [0, 0, 0] float64 int32
+float32 sum float32 float32 () 1.5497699975967407 bool True int32 0 float32 int32
+empty sum ndarray float64 (0,) [] ndarray [] int32 [] float64 int32
+log sum ndarray float64 (2,) [3000.458675, 3000.456193] ndarray [True, True] int32 [0, 0] float64 int32
+log none float64 float64 () -inf bool True int32 0 float64 int32
+true and false float64 float64 () 7.0 bool True int32 0 float64 int32
+zeros ndarray float64 (2,) [0.0, 0.0] ndarray [False, True] int32 [-2, 0] float64 int32
+maxterms ValueError `maxterms` must be a non-negative integer.
+maxterms ValueError `maxterms` must be a non-negative integer.
+tolerances ValueError `atol`, and `rtol` must be non-negative and finite.
+tolerances ValueError `atol` and `rtol` must be real numbers.
+log, tolerances ValueError `atol`, `rtol` may not be positive infinity or NaN.
+step ValueError All elements of `a`, `b`, and `step` must be real numbers.
+f ValueError Abscissae and function output must be real numbers.
+f ValueError `f` must be callable.
+b, a ValueError Array shapes are incompatible for broadcasting.
+a peak at 0 far from the ends True True; a peak True True; |x|^-1/2 True True; negative terms True True; few terms True True; as many as there are True True; level 13 True False; 13
+-2 -1 -1
+-3
+0.5j
+[0.125 1.   ]
+{'float64'}
+True True True

@@ -253,6 +253,8 @@ export function registerJournalWriter(kind: (typeof JOURNAL_KINDS)[number]): voi
 export class WorkspaceError extends Error {
   constructor(public code: WorkspaceErrorCode, message: string, public current?: unknown) { super(message); }
 }
+/** Whether `e` says that the workspace is full. By its code: it may come from another script of the page, whose class it is. */
+export const isLimit = (e: unknown): e is WorkspaceError => (e as { code?: unknown } | null)?.code === "limit";
 /** `entry` is in Cloud, not on this device. */
 export class NotHere extends WorkspaceError {
   constructor(public entry: Entry) { super("missing", notHere(entry.path)); }
@@ -1482,7 +1484,8 @@ export class Workspace {
    * (arrived by sync: its record is made from that history at its first open); a board's record.  The Files list says
    * "on another device" for another device's documents not among them.  `unread`: the synced histories couldn't be read,
    * so a notebook not among them may be here all the same. */
-  /** `records`: the notebooks that have a record. `arrived`: those with a synced history here. */
+  /** `records`: the notebooks that have a record. `arrived`: those with a synced history here, of one version at
+   *  least (one that was only started has none yet, and no record can be made from it). */
   async contentIds(): Promise<{ notebook: Set<string>; board: Set<string>; records: Set<string>; arrived: Set<string>; unread?: boolean }> {
     let unread = false;
     const records = new Set<string>(this.main ? ((await this.mainTx("notebooks", "readonly", (st) => st.getAllKeys())) as string[]).filter((k) => k !== FENCE) : []);
@@ -1500,7 +1503,12 @@ export class Workspace {
               const h = r?.v?.h;
               if (typeof h !== "string") continue;
               const m = st.get([SYNC_NB + h, "m"]);
-              m.onsuccess = () => { if (m.result?.v) for (const s of [notebook, arrived]) s.add(r.time.slice(pre.length)); };
+              m.onsuccess = () => {
+                if (!m.result?.v) return;
+                notebook.add(r.time.slice(pre.length));
+                const j = st.get([SYNC_NB + h, "j"]);
+                j.onsuccess = () => { if (j.result?.v?.j) arrived.add(r.time.slice(pre.length)); };
+              };
             }
           };
           tx.oncomplete = () => ok();

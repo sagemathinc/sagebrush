@@ -64,6 +64,15 @@ export { CLOSE_MENUS } from "./close-menus";
 export function hushToasts(ms: number) {
   hush = Date.now() + ms;
   for (const id of ["toast", "kept-said"]) { const t = document.getElementById(id); if (t) { t.hidden = true; t.replaceChildren(); } }
+  if (Date.now() < sureTill) again();
+}
+let sureTill = 0, again = () => {};
+/** `toast`, for what must be heard and names nothing of anybody's: where that is hushed, or hushed as it's said, it's said
+ *  once the hush is over. */
+export function toastSure(text: string, ms: number) {
+  sureTill = Date.now() + ms;
+  again = () => void setTimeout(() => toastSure(text, ms), hush - Date.now() + 20);
+  if (hushed()) again(); else toast(text, ms);
 }
 
 let keptTimer = 0;

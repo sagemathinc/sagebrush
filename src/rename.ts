@@ -2302,6 +2302,9 @@ export function restoreDefNames(tree: any, scoped: Record<string, string>): void
     if (Array.isArray(n)) return n.forEach(texts);
     if ((n._type === "JoinedStr" || n._type === "TemplateStr") && Array.isArray(n.values)) n.values.forEach((v: any, i: number) => { if (v?._type === "Constant" && typeof v.value === "string") v.value = texts1(v, n.values[i + 1]); });
     if (n._type === "Interpolation" && typeof n.str === "string") n.str = written(n.str);
+    // (Sage's S.<x> = ZZ[] is S = ZZ['x'], or a call with names=('x',): strings made of the names, which the ring keeps)
+    const made = n._type === "keyword" && n.arg === "names" ? n.value : n._type === "Subscript" ? n.slice : null;
+    if (made) for (const c of made.elts ?? [made]) if (c?._type === "Constant" && typeof c.value === "string") c.value = written(c.value);
     for (const k of Object.keys(n)) if (k !== "_type") texts(n[k]);
   };
   texts(tree.body);

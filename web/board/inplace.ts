@@ -21,6 +21,8 @@ import { icon } from "./icons";
 import { BlockEditor, fitHeight } from "./blocks";
 import { COLORS } from "./colors";
 import { mdWanted } from "../mdedit/option";
+import { TEXT_FIELDS } from "./merge";
+import { typedOver } from "./take";
 
 /** What a note uses of the new Markdown editor (web/notebook/md-editor.ts). By itself: that file's own types would bring
  *  the whole editor into the board's stricter type check. */
@@ -94,6 +96,9 @@ export interface InPlaceHost {
 // a small or touch screen: the toolbar docks above the keyboard
 const phone = () => innerWidth < 600 || matchMedia("(pointer: coarse)").matches;
 
+// (what is written here of an item)
+const FIELDS = ["title", "text", "color", "image", "code", "hideCode", "detail", "ref"];
+
 export class InPlace {
   el!: HTMLElement;
   private bar = document.createElement("div");
@@ -118,6 +123,14 @@ export class InPlace {
   private headHeight = 0; // (an untitled code item's head, as shown)
   private hideCode = false;
   private color: string | undefined;
+  // (its item in the document, and what its fields said, as it was opened or last kept: how a change made elsewhere is
+  // told from what is typed here)
+  private had: any = null;
+  private said: any = null;
+  // A color choice or a run saves without closing the fields. They still show just this writer's part.
+  // To keep typing, merge with the other writer's part again, not with the result of our own merge.
+  private apart = new Map<string, { was: unknown; other: unknown }>();
+  deleted = false; // retained for typing after a deletion elsewhere
   private stepped = false; // whether this visit has an undo step (what it keeps next joins it)
   private ended = false;
   private ending: Promise<void> | null = null;
@@ -160,6 +173,7 @@ export class InPlace {
     this.listen();
     this.fit();
     if (!(this.text instanceof BlockEditor)) this.text.settled();
+    this.known(n);
     // the field to write in: the one double-clicked, where it was; else a
     // code item's code, a new or untitled note's title, or the end of its text
     let first: HTMLElement;
@@ -953,8 +967,42 @@ export class InPlace {
     if (dx || dy) this.host.board.panBy(dx, dy);
   }
 
-  // What the fields say, written into its node.
+  // What the fields say, written into its node: over the node as it was opened; what was changed elsewhere since stays,
+  // and a text changed on both sides has both (take.ts).
   private apply(d: BoardDoc, n: any) {
+    const now = { ...n };
+    this.fill(d, n);
+    for (const k of FIELDS) {
+      const typed = n[k];
+      const prior = this.apart.get(k);
+      let change = prior;
+      if (now[k] !== this.had[k]) {
+        change = { was: this.said[k], other: now[k] };
+        // The fields still contain just the first part of a conflict. If
+        // only the second changed, keep merging with that part alone.
+        if (prior && typeof prior.other === "string" && typeof now[k] === "string" && TEXT_FIELDS.includes(k)) {
+          const prefix = this.said[k] + (k === "title" ? " / " : "\n\n");
+          if (this.had[k] === prefix + prior.other && now[k].startsWith(prefix)) {
+            change = { was: prior.was, other: now[k].slice(prefix.length) };
+          }
+        }
+      }
+      this.apart.delete(k);
+      if (!change || typed === now[k]) continue;
+      const { was, other } = change;
+      const v = typed === was ? other : typeof typed === "string" && typeof other === "string" && TEXT_FIELDS.includes(k) ? typedOver(k, typeof was === "string" ? was : "", typed, other) : typed ?? other;
+      if (v !== typed) this.apart.set(k, change);
+      if (v === undefined) delete n[k]; else n[k] = v;
+    }
+  }
+  private fields() { const o: any = {}; this.fill({} as BoardDoc, o); return o; }
+  private known(n: any) {
+    this.had = JSON.parse(JSON.stringify(n));
+    this.said = this.fields();
+  }
+  /** Whether something was typed or changed in it that isn't kept yet. */
+  get typed() { return JSON.stringify(this.fields()) !== JSON.stringify(this.said); }
+  private fill(d: BoardDoc, n: any) {
     const v = (el: HTMLInputElement | HTMLTextAreaElement | null) => (el?.value ?? "").trim();
     const set = (k: string, val: string | boolean | undefined) => { if (val) n[k] = val; else delete n[k]; };
     set("title", v(this.title));
@@ -975,7 +1023,10 @@ export class InPlace {
 
   /** Keep what is written: the visit's undo step, or part of it. */
   private async save() {
-    const r = await this.host.commit((d) => { const n = this.host.node(d, this.id); if (n) this.apply(d, n); }, this.fresh || this.stepped);
+    const r = await this.host.commit((d) => {
+      const n = this.host.node(d, this.id);
+      if (n) { this.apply(d, n); this.known(n); }
+    }, this.fresh || this.stepped);
     if (r !== null) this.stepped = r;
   }
 

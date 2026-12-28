@@ -54,7 +54,7 @@ import { loadRemotePicture, safeImage } from "../safe-html";
 import { Toolbar, defaultTools } from "./toolbar";
 import { PenRow } from "./pen";
 import { effect } from "@preact/signals-core";
-import { Editor, menuKey, tidy } from "./edit";
+import { Editor, type EditSource, menuKey, tidy } from "./edit";
 import { deployedText, lastDeploy } from "../deploys";
 import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
@@ -72,6 +72,22 @@ import css from "./board.css" with { type: "text" };
 // (a board's text: \(...\) is math in it, as in CoCalc's)
 const markdown = (s: string, o: Options = {}) => render(s, { texParens: true, ...o });
 
+/** How a document from elsewhere is shown (BoardStore's subscribe). */
+export interface FromElsewhere {
+  /** The stored revision, before taking out fields the editor does not display. */
+  asRead?: BoardDoc;
+  /** its new and changed code waits for the person's Run (a write made elsewhere, whoever wrote it: write access isn't
+   * leave to run code) */
+  held?: true;
+  /** the document with what the page has of its own in it (take.ts; `own`: it has some; `theirs`: the document without
+   * it, a version of its own in TimeTravel), asked at the moment it is shown, with the document shown then; null: not
+   * to be shown */
+  with?: (shown: BoardDoc) => { doc: BoardDoc; own: boolean; theirs?: BoardDoc; base?: BoardDoc } | null;
+  /** told as it is shown, before anything else can happen; what the page had of its own is saved after it */
+  shown?: () => void;
+  /** another version than the one the person's steps were made on (theirs is kept elsewhere): Undo forgets them */
+  instead?: true;
+}
 /** Where a board's document comes from, and where its edits go. */
 export interface BoardStore {
   /** The document to show (and the original, before this browser's or this
@@ -94,11 +110,8 @@ export interface BoardStore {
   /** The document as it is elsewhere, when it changes there (another person;
    * or newer than the copy load() gave at once: cached.ts), with a notice
    * for the caption (a merge's); shown in place, `f` resolving once it is
-   * (edits made before were made from the one before).  `held`: its new and changed code waits for the person's Run
-   * (a write made elsewhere, whoever wrote it: write access isn't leave to run code).  `fenced`: shown only if the
-   * board still shows what it showed when this came (no edit meanwhile, while its pictures were read); `f` resolves
-   * to false when it stood down.  Returns: stop. */
-  subscribe?(f: (doc: BoardDoc, notice?: string, from?: { held?: true; fenced?: true }) => unknown): () => void;
+   * (edits made before were made from the one before) to whether it was.  Returns: stop. */
+  subscribe?(f: (doc: BoardDoc, notice?: string, from?: FromElsewhere) => unknown): () => void;
   /** Whether Edit is offered (`hidden`: not at all) and allowed now (not: left, with `why` said), as it
    * changes, the current state at once.  None: always.  Returns: stop. */
   editing?(f: (s: { allowed: boolean; hidden?: boolean; why?: string }) => void): () => void;
@@ -553,16 +566,24 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     $("runpaused").title = why === "unconfined" && usesFallback ? "This board uses a fallback runtime. Approve its code to run it." : why === "stopped" ? "This board's code was stopped the last time it ran: it hasn't run yet" : why === "unconfined" ? "Files can't be protected here, and this code hasn't been approved: it hasn't run yet" : "This board came from a file you brought in: its code hasn't run yet";
     $("runpaused").hidden = !any;
   }
-  async function gateSync(d: BoardDoc, order: CodeCell[], by: "person" | "elsewhere" | "load") {
+  // Cleaning a document for display can remove fields. Check the revision as
+  // read before allowing its code, and keep that decision through local edits
+  // and redraws until a new revision is actually shown.
+  let knownItems = true;
+  function digestOf(...args: Parameters<typeof codeDigest>) {
+    return knownItems ? codeDigest(...args) : Promise.resolve(null);
+  }
+  async function gateSync(d: BoardDoc, order: CodeCell[], by: EditSource | "load", rememberOnly = false) {
     const cells = withPreviews(d, order, byPage), mode = d.mode ?? "python", gate = host.codeGate;
     let digest: string | null = null;
     if (gate) {
       const fallback = usesFallback;
-      const g = ++gateGen, before = decided, empty = !order.length && !runnableOf(d)?.length;
+      const g = ++gateGen, before = decided, empty = knownItems && !order.length && !runnableOf(d)?.length;
       let settle!: (x: Decision) => void;
       decided = new Promise<Decision>((r) => (settle = r));
       try {
-        digest = await codeDigest(cells, d, mode, d.seed ?? SEED);
+        digest = await digestOf(cells, d, mode, d.seed ?? SEED);
+        if (rememberOnly) { await before; return; }
         // (one of Sagebrush's own examples, its code exactly as shipped: Sagebrush's code, allowed in this page, as it
         // is each time it is shown so, nothing written to the person's storage; any change to it, by anyone, gives
         // another digest, which this doesn't allow)
@@ -578,7 +599,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (g !== gateGen || destroyed) return;
       shownDigest = digest;
       lastIds = cells.map((x) => x.id);
-      const any = order.length > 0 || !empty;
+      const any = order.length > 0 || !!runnableOf(d)?.length;
       const sameBoard = codeEpoch === board.epoch;
       codeEpoch = board.epoch;
       const recoloured = shownMode !== null && shownMode !== mode;
@@ -602,7 +623,16 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (a board of questions only, their checks its only code: given too, so its digest is the engines')
     if (order.length || code || (gate && runnableOf(d)?.length)) engine()?.sync(cells, mode, d.seed, digest).catch((e) => console.warn("board: code items:", e));
   }
-  async function show(d: BoardDoc, view = false, ifStill?: BoardDoc, by: "person" | "elsewhere" | "load" = "load"): Promise<boolean> {
+  // A page can move while a note is open. Look for the note on the same page that show will follow.
+  function pageAfter(d: BoardDoc) {
+    const id = doc && (doc.pages?.length ? doc.pages : paged({ ...doc }))[pageIx]?.id;
+    // On the first move to pages the canvas never had an explicit id.
+    // A writer may have used the generated name for a different page.
+    const match = doc && !doc.pages?.length && d.pages ? editor.pageWithEdge(doc, d.pages) : -1;
+    const i = match >= 0 ? match : id && d.pages ? d.pages.findIndex((p) => p.id === id) : -1;
+    return { id, index: i >= 0 ? i : Math.min(pageIx, pageCount(d) - 1) };
+  }
+  async function show(d: BoardDoc, view = false, ifStill?: () => boolean, by: EditSource | "load" = "load", asRead?: BoardDoc): Promise<boolean> {
     const g = loadGen, over = () => destroyed || g !== loadGen;
     if (over()) return false;
     // (another document than the one shown, during a drag or resize: the
@@ -641,7 +671,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (!view && !replacing && doc !== again) return false;
     // (a document from elsewhere, fenced: an edit made here while it awaited its pictures or KaTeX wins; it stands
     //  down.  From here to the end, nothing is awaited)
-    if (ifStill && doc !== ifStill) return false;
+    if (ifStill && !ifStill()) return false;
     if (!view) {
       // (each decision, pending or done, kept only while its page's
       // question, as defined, has the words it was asked about: any other
@@ -662,16 +692,26 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
           if (run && now !== was.get(k) && now !== run.given) run.stale = true;
         }
       }
-      // Another tab can insert a page before the one being edited.
-      const id = by === "elsewhere" && doc?.pages?.[pageIx]?.id;
-      if (id && d.pages) {
-        const i = d.pages.findIndex((p) => p.id === id);
-        if (i >= 0 && i !== pageIx) {
-          pageIx = i;
+      if (by === "elsewhere" && d.pages) {
+        const { id, index } = pageAfter(d);
+        // (an older version is being looked at: moved to as the bar is closed)
+        if (id && !$("tt").hidden) ttPage ??= { at: pageIx, id };
+        else if (index !== pageIx) {
+          pageIx = index;
           host.address?.set(hashFor(at));
         }
       }
+      if (host.codeGate && asRead) {
+        try { knownItems = runnableOf(asRead) !== null; } catch { knownItems = false; }
+      }
       doc = d;
+      // (an older version is being looked at: it stays on the screen; this is drawn as the bar is closed)
+      if (by === "elsewhere" && !$("tt").hidden) {
+        if (host.codeGate) gating = gateSync(d, order, by, true);
+        ttSince = true;
+        ttUpdate();
+        return true;
+      }
     }
     board.onDecide = host.answers && !view ? decideWords : null;
     pageIx = Math.max(0, Math.min(pageCount(d) - 1, pageIx));
@@ -816,7 +856,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (viewing || !c || !a?.check) return;
     // (a check is the board's code too: unconfined, it runs only if the board's code as it is now may run)
     if (host.codeGate && (paused || !confinedNow())) {
-      const d0 = doc!, digest = await codeDigest(withPreviews(d0, codeOrder(d0), byPage), d0, d0.mode ?? "python", d0.seed ?? SEED);
+      const d0 = doc!, digest = await digestOf(withPreviews(d0, codeOrder(d0), byPage), d0, d0.mode ?? "python", d0.seed ?? SEED);
       if (paused || (!confinedNow() && !mayRun(digest))) return holdCode(stoppedHere ? "stopped" : "unconfined", true);
       if (doc !== d0) return;
     }
@@ -1240,7 +1280,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (tests only, on a loopback page: the first load held until the test lets it go, so it can act meanwhile)
     const held = loads === 1 && /^(127\.0\.0\.1|localhost)$/.test(globalThis.location?.hostname ?? "") ? (globalThis as any).__sbTestHoldLoad : undefined;
     if (held) { (globalThis as any).__sbTestLoadHeld = true; await held; }
-    if (!(await show(d))) return;
+    if (!(await show(d, false, undefined, "load", d))) return;
     if (boardHistory) remember();
     at = -1;
     const n = Number(m?.[2] ?? m?.[3] ?? 0);
@@ -1578,15 +1618,31 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // a document from elsewhere (the store's: another person's change, or the
   // remote's, newer than the copy shown first): shown in place, the same
   // document (its camera, outputs and history kept), once the first is; the
-  // undo steps before it forgotten, so that an undo cannot write the older
-  // document back over it
+  // person's undo steps then have it in them (Editor.took), so that an undo
+  // takes back their own steps and never writes an older document over it
   // (one after another: an older one never drawn over a newer; resolved once shown, for the store)
   let elsewhere: Promise<unknown> = opened ?? Promise.resolve();
-  const unsubscribe = host.store?.subscribe?.((d, note, from) => {
-    const shown = elsewhere.then(async () => {
-      if (destroyed || !doc) return false;
-      closeTimeTravel(false);
-      const prev = doc;
+  const unsubscribe = host.store?.subscribe?.((given, note, from) => {
+    let gen = -1;
+    const once = async (): Promise<boolean | "again"> => {
+      // (a drag goes on, and an edit being drawn is kept first: both are in the board this is put into)
+      await editor.still();
+      if (gen < 0) gen = loadGen;
+      if (destroyed || !doc || gen !== loadGen) return false;
+      if (from?.instead) closeTimeTravel(false);
+      const before = pageOf(doc, pageIx);
+      // A note id is local to its page. Finish there before the page disappears
+      // so the merge sees the typing, even if another page has a note of that id.
+      if (editor.writing && doc.pages?.length && (!before.id || !given.pages?.some(p => p.id === before.id))) {
+        await editor.keepWriting();
+        return "again";
+      }
+      const prev = doc, m = from?.with ? from.with(prev) : { doc: given, own: false, theirs: undefined, base: undefined };
+      if (!m) return false;
+      let d = m.doc, own = m.own;
+      // (what the person is writing in was deleted elsewhere: it stays, at the top level)
+      const { index } = pageAfter(d), stays = editor.writingGone(pageOf(d, index));
+      if (stays) { d = JSON.parse(JSON.stringify(d)); (pageOf(d, index).nodes ??= []).push(stays); own = true; }
       // (written elsewhere: shown, its new and changed code not run until the person runs it, with "Run this board's
       //  code"; what didn't change keeps its outputs.  Set before it is drawn, and put back if it stands down)
       const wasPaused = paused, wasTitle = $("runpaused").title;
@@ -1594,16 +1650,20 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         paused = true;
         $("runpaused").title = "This board was changed elsewhere: its new and changed code hasn't run yet";
       }
-      if (!(await show(d, false, from?.fenced ? prev : undefined, "elsewhere"))) {
+      const fence = from?.with ? () => doc === prev && editor.isStill : undefined;
+      if (!(await show(d, false, fence, "elsewhere", from?.asRead ?? given))) {
         paused = wasPaused;
         $("runpaused").title = wasTitle;
-        return false;
+        return from?.with && !destroyed ? "again" : false;
       }
-      editor.forget();
-      remember(prev);
+      from?.shown?.();
+      if (from?.instead) editor.forget(); else editor.took(prev, doc!, before, m.base, m.theirs ?? (stays ? m.doc : doc!), !!stays);
+      if (own) { try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); } }
+      remember(prev, m.theirs);
       if (note) say(note);
       return true;
-    });
+    };
+    const shown = elsewhere.then(async () => { for (;;) { const r = await once(); if (r !== "again") return r; } });
     elsewhere = shown.catch(fail);
     return shown;
   });
@@ -2175,7 +2235,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (gate && d) {
       // (the person's Run: this code, as it is now, approved; and not opened paused again for a stop)
       const order = codeOrder(d), cells = withPreviews(d, order, byPage), mode = d.mode ?? "python";
-      const digest = await codeDigest(cells, d, mode, d.seed ?? SEED);
+      const digest = await digestOf(cells, d, mode, d.seed ?? SEED);
       if (doc !== d || destroyed) return;
       if (!digest) return say("This board's code can't be approved here: it has parts this page doesn't know, and files can't be protected here.");
       if (approve(digest)) gate.approved?.();
@@ -2317,7 +2377,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     pageIx = 0;
     newOutputs(true);
     writtenHere = host.store?.writtenHere?.(false) ?? false;
-    await editor.commit((d) => { for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(original))); });
+    await editor.commit((d) => { for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(original))); }, false, true, undefined, "history");
     // (the original again: no edits of it are kept)
     host.store?.revert?.();
     board.focus(undefined, true);
@@ -2735,10 +2795,11 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     }
     recordedFrom = d;
   };
-  function remember(prev?: BoardDoc | null) {
+  function remember(prev?: BoardDoc | null, between?: BoardDoc) {
     if (host.noVersions?.()) return;
     if (!remembered && prev && prev !== replaced) toRecord.push(prev);
     remembered = true;
+    if (between) toRecord.push(between);
     if (doc) toRecord.push(doc);
     if (!recordFrame) recordFrame = requestAnimationFrame(() => setTimeout(() => { recordFrame = 0; if (toRecord.length) recordNow().catch((e) => console.warn("board: TimeTravel:", e)); }, 0));
   }
@@ -2763,6 +2824,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   let viewing: BoardDoc | null = null;
   let liveCode: Board["code"] = null;
   const slider = $("ttslider") as HTMLInputElement;
+  let ttSince = false, ttPage: { at: number; id: string } | null = null;
   async function openTimeTravel() {
     const g = historyGen;
     const h = await recordNow();
@@ -2778,6 +2840,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (code is shown, not run: the live outputs are the board's as it is now)
     liveCode = board.code;
     board.setCode(null);
+    ttSince = false;
     slider.max = String(h.versions().length - 1);
     slider.value = slider.max;
     ttUpdate();
@@ -2790,7 +2853,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (atEnd) slider.value = slider.max;
     const i = Number(slider.value), v = vs[i];
     if (!v) return;
-    $("ttwhen").textContent = `Version ${i + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+    $("ttwhen").textContent = `Version ${i + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` + (ttSince && i < vs.length - 1 ? " · the board has changed meanwhile" : "");
     ($("ttrevert") as HTMLButtonElement).disabled = i === vs.length - 1;
     viewing = boardHistory!.docAt(v.time);
     // (a version being looked at: its questions shown, not answered, CORR-448-3)
@@ -2803,6 +2866,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if ($("tt").hidden) return;
     $("tt").hidden = true;
     viewing = null;
+    const i = ttPage?.at === pageIx ? doc?.pages?.findIndex((p) => p.id === ttPage!.id) ?? -1 : -1;
+    if (i >= 0) pageIx = i;
+    ttPage = null;
     board.onAnswer = answer;
     board.onCheck = checked;
     if (liveCode) board.setCode(liveCode);
@@ -2819,7 +2885,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     closeTimeTravel(false);
     if (!inEdit()) return;
     // (an edit like any other: undoable, and a version itself; the toolbar's tools are a setting, left as they are)
-    await editor.commit((d) => { const tools = d.tools; for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(v))); if (tools) d.tools = tools; else delete d.tools; });
+    await editor.commit((d) => { const tools = d.tools; for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(v))); if (tools) d.tools = tools; else delete d.tools; }, false, true, undefined, "history");
   };
   on(window, "keydown", (e: KeyboardEvent) => { if (e.key === "Escape" && !$("tt").hidden && mine()) { e.preventDefault(); e.stopImmediatePropagation(); closeTimeTravel(); } }, true);
   $("timetravel").hidden = !host.history;

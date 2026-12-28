@@ -129,6 +129,12 @@ class MAssoc(_AssocBase):
         if s.items and type(x) is type(s.items[0]) in (int, str, _m._Cat):
             s.add(x)
             return s._item_key(x)
+        if _m._is_curve(x) and s.items and s._item_key(x) in self.vals:
+            return s._item_key(x)  # (a curve is itself alone)
+        rep = s.items[0] if s.items else getattr(s, "_wit", None)
+        if not self._null() and _m._is_curve(rep) != _m._is_curve(x):
+            # (curves are indexes beside curves only)
+            raise MagmaError("No over-structure for index and index universe", ":=", False, pos)
         if type(x) is str and self._null():
             self.strings = True
             s = self.keys = _keep(_STRINGS)
@@ -234,7 +240,10 @@ class MAssoc(_AssocBase):
             raise MagmaError("Illegal null set", "'Universe'", True)
         if self.strings:
             return _STRINGS
-        return _m.Universe(self.keys)
+        s = self.keys
+        if not s.items and _m._fixed_universe(s) is None:
+            s = _m._set([s._wit])  # (all removed)
+        return _m.Universe(s)
 
     def __repr__(self):
         if self._null():
@@ -297,7 +306,10 @@ def remove(A, x):
     A = A._copy()
     A.tag = object()
     if k in A.vals:
-        _m._remember(A.keys)
-        A.keys.remove(A.keys.keys[k])
+        s, old = A.keys, A.keys.keys[k]
+        _m._remember(s)
+        s.remove(old)
         del A.vals[k]
+        if not A.vals and not A.strings and _m._fixed_universe(s) is None and getattr(s, "_wit", None) is None:
+            s._wit = old  # (the last one: the universe stands, as Magma's, by a tuple, a boolean, a set, a vector or a curve too)
     return A

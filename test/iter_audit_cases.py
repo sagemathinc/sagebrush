@@ -129,3 +129,20 @@ class HookOld:
 class RO(reversed):
     def __next__(self): return 'override'
 show("4 reverse hook's existing iterator", lambda: (next(RO(HookOld())), type(RO(HookOld())).__name__, type(RO((1, 2))).__name__))
+class LH(list):
+    def __reversed__(self): return iter(['hook'])
+class LHH(LH): pass
+class LS(list): pass
+class LN(list): __reversed__ = None
+class TH(tuple):
+    def __reversed__(self): return map(str, range(len(self)))
+show("4 reverse hook of a list or tuple subclass", lambda: (list(reversed(LH([1, 2]))), list(reversed(LHH())), list(reversed(LS([1, 2]))), [x for x in reversed(TH([7, 8]))]))
+show("4 reverse hook None", lambda: reversed(LN([1])))
+class LU(list):
+    def __reversed__(self): return super().__reversed__()
+def grown():
+    a = [1, 2]; r = a.__reversed__(); a.append(3); return next(r), r.__length_hint__(), list(r), next(r, 'end')
+show("4 list's own __reversed__", lambda: (list(reversed(LU([1, 2, 3]))), list([1, 2].__reversed__()), list(list.__reversed__(LU('ab'))), [].__reversed__().__length_hint__(), hasattr((), '__reversed__')))
+show("4 list's own __reversed__, the list changed", grown)
+show("4 list's own __reversed__, a tuple", lambda: list.__reversed__((1, 2)))
+show("4 list's own __reversed__, its type", lambda: (type([1].__reversed__()) is type(reversed([1])), type(RO(LU([1]))) is type([1].__reversed__())))

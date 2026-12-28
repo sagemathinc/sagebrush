@@ -448,6 +448,9 @@ def _binop(name, rev=False, py=None):
             op = "//" if name == "floor_divide" else "%"
             raise TypeError(f"unsupported operand type(s) for {op}: '{a}' and '{b}'")
         if not isinstance(other, (int, float, complex, ndarray, generic, _np.flatiter)):
+            if getattr(type(other), "_meets_numpy", False):
+                # (a matrix or vector of Sage's: the operation with its array)
+                return other._with_numpy_number(pyop, self, not rev)
             if not rev and _np.is_rational(other):
                 # (a Sage Rational: as the NumPy scalar its array of no dimensions holds)
                 r = _np.scalar_rational(name, self, other)
@@ -2639,7 +2642,7 @@ _BOOL_OUT = frozenset(["equal", "not_equal", "less", "less_equal", "greater", "g
 _FLOAT_OUT = frozenset(["true_divide", "arctan2", "hypot", "copysign", "logaddexp", "sqrt", "cbrt", "exp", "exp2",
                         "expm1", "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan",
                         "sinh", "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "rint", "fabs"])
-_BITWISE = frozenset(["bitwise_and", "bitwise_or", "bitwise_xor", "invert", "left_shift", "right_shift"])
+_BITWISE = frozenset(["bitwise_and", "bitwise_or", "bitwise_xor", "invert", "left_shift", "right_shift", "gcd", "lcm"])
 
 
 def _can_cast_rule(a, b, casting):
@@ -2863,7 +2866,8 @@ def _pack(v, dt):
 
 # (ufunc.reduce's integer steps in Python ints, for an int64 or uint64 result past 2**53, B74)
 _WIDE_STEP = {"add": lambda x, y: x + y, "multiply": lambda x, y: x * y, "maximum": _builtins.max, "minimum": _builtins.min,
-              "bitwise_and": lambda x, y: x & y, "bitwise_or": lambda x, y: x | y, "bitwise_xor": lambda x, y: x ^ y}
+              "bitwise_and": lambda x, y: x & y, "bitwise_or": lambda x, y: x | y, "bitwise_xor": lambda x, y: x ^ y,
+              "gcd": _math.gcd, "lcm": _math.lcm}
 
 
 def _scalar_cast(v, dt):
@@ -3155,7 +3159,7 @@ class ufunc:
         # Bare calls can skip loop selection except for the operations
         # whose boolean inputs need conversion.
         self._plain = self._op not in ("square", "conjugate", "positive", "sign", "left_shift", "right_shift",
-                                       "floor_divide", "remainder", "fmod")
+                                       "floor_divide", "remainder", "fmod", "gcd", "lcm")
         # (a plain function of one operand: its kernel, looked up once)
         self._one = getattr(_np, "u_" + self._op, None) if nin == 1 and self._plain else None
 
@@ -3488,6 +3492,13 @@ class ufunc:
         return asarray(self._apply([dummy(x) for x in args], where=True)).dtype
 
     def _bool_loop(self, args):
+        if self._op in ("gcd", "lcm"):
+            from numpy._ufunc_loops import _default_loop
+            if _default_loop(self._op, self.__name__, args, uniform=True) is None:  # (its refusal of numbers but integers)
+                dts = [asarray(x).dtype for x in args]
+                if _builtins.any(d.kind == "U" for d in dts):
+                    raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%r, %r) -> None" % (self.__name__, *dts))
+            return args
         """bool operands (a list or tuple of bools too) as NumPy's loops take them: square, conjugate (the ufunc), the
         shifts, floor_divide and remainder have no bool loop and compute in int8; positive and sign have none at all,
         NumPy's UFuncTypeError"""
@@ -3509,7 +3520,7 @@ class ufunc:
         dt = _dtype_of(dtype)
         op = self._op
         if (dt.kind != "b" if op in _BOOL_OUT else dt.kind in "biu" if op in _FLOAT_OUT
-                else dt.kind not in ("iu" if op in ("left_shift", "right_shift") else "biu") if op in _BITWISE
+                else dt.kind not in ("iu" if op in ("left_shift", "right_shift", "gcd", "lcm") else "biu") if op in _BITWISE
                 else dt.kind == "c" and op in ("floor_divide", "remainder", "fmod")
                 or dt.kind == "b" and op in ("square", "reciprocal", "power", "floor_divide", "remainder", "fmod")):
             raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
@@ -3652,6 +3663,9 @@ class ufunc:
             return _np.binary(self._op, args[0], args[1], False, ufunc, order, None, where)
         except NotImplementedError:
             r = _no_string_loop(self, args)
+            if self._op in ("gcd", "lcm"):
+                from numpy._object_loops import wide_gcd
+                r = wide_gcd(self, *args)
             if r is None:
                 raise
             return r
@@ -4018,7 +4032,7 @@ class ufunc:
                 and a.dtype.kind in "biu"):
             # (an int64 or uint64 scalar result from initial: each step in Python ints, wrapped as NumPy's loop wraps
             # them, silently; exact past 2**53, where the runtime's scalars refuse)
-            v, step = _builtins.int(acc), _WIDE_STEP[self._op]
+            v, step = _builtins.int(acc), self._wide_step(L)
             for i in range(i0, n):
                 v = step(v, _builtins.int(a[i]))
             v = L.type(v % 2 ** 64 if L.kind == "u" else (v + 2 ** 63) % 2 ** 64 - 2 ** 63)
@@ -4036,6 +4050,11 @@ class ufunc:
             return acc.reshape(tuple(1 if i in axes else shp[i] for i in range(nd)))
         return acc[()] if acc.ndim == 0 else acc
 
+    def _wide_step(self, L):
+        step = _WIDE_STEP[self._op]
+        # (lcm(2**64 wrapped, 3) isn't 3 * 2**64 wrapped: each of its steps wraps)
+        return step if self._op != "lcm" else lambda x, y: _builtins.int(_scalar_cast(step(x, y), L))
+
     def _lanes_ok(self, a, L, start):
         """whether _lanes_exact can take this reduction: an integer loop of add, multiply, maximum or minimum (or a
         bitwise one) over an integer or bool operand, from an integer initial"""
@@ -4051,7 +4070,7 @@ class ufunc:
         red = tuple(_builtins.sorted(set(_reduce_axes(A, axis))))
         kept = [i for i in range(A.ndim) if i not in red]
         m = None if where is True else broadcast_to(asarray(_where_mask(A, where, axis)), A.shape)
-        step = _WIDE_STEP[self._op]
+        step = self._wide_step(L)
         vals = []
         for k in _itertools.product(*[range(A.shape[i]) for i in kept]):
             v = _builtins.int(start)
@@ -4216,6 +4235,10 @@ class ufunc:
             res.append(acc)
         return moveaxis(array(res, dtype=rdt), 0, axis)
 
+    def reduceat(self, array, indices, axis=_omitted, dtype=_omitted, out=_omitted):
+        from numpy._manip import _reduceat
+        return _reduceat(self, array, indices, axis, dtype, out)
+
     def _acc_loop(self, dt1, dt2):
         """accumulate's loop dtype for operands of dt1 and dt2, as NumPy resolves it, no value computed: the ufunc's on
         empty operands (bools as _bool_loop takes them), its TypeError where it has none; a complex maximum, minimum,
@@ -4255,6 +4278,8 @@ class ufunc:
             # (a copy: b may be a view of a, and NumPy takes its values
             # before a changes)
             bs = b.ravel().copy()
+        if b is not None and not pos.size and "O" not in (a.dtype.char, b.dtype.char):
+            self(empty((0,), a.dtype), empty((0,), b.dtype))  # (its loop is asked for, for no element too)
         if a.dtype.kind == "O" or (b is not None and b.dtype.kind == "O"):
             from numpy._object_loops import at
             _out_writeable(a)
@@ -4294,18 +4319,18 @@ _BINARY = ["add", "subtract", "multiply", "true_divide", "floor_divide", "remain
            "maximum", "minimum", "fmax", "fmin", "arctan2", "hypot", "copysign", "logaddexp",
            "equal", "not_equal", "less", "less_equal", "greater", "greater_equal",
            "logical_and", "logical_or", "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor",
-           "left_shift", "right_shift"]
+           "left_shift", "right_shift", "gcd", "lcm"]
 _UNARY = ["negative", "positive", "absolute", "sign", "square", "sqrt", "cbrt", "exp", "exp2", "expm1",
           "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan", "sinh",
           "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "floor", "ceil",
           "trunc", "rint", "reciprocal", "isnan", "isinf", "isfinite", "signbit", "logical_not", "invert"]
 # (the reductions whose order NumPy may change: several axes at once; any other's, one axis at most)
 _REORDERABLE = frozenset(["add", "multiply", "maximum", "minimum", "fmax", "fmin", "logical_and", "logical_or",
-                          "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor", "hypot", "logaddexp"])
+                          "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor", "hypot", "logaddexp", "gcd"])
 # (NumPy's identities: a reduction starts from its identity, in the loop's dtype, where no initial is given (hypot's
 # of [-3.] is 3.0), and an empty one gives it)
 _IDENTITY = {"add": 0, "multiply": 1, "logical_or": False, "logical_and": True, "logical_xor": False, "bitwise_or": 0,
-             "bitwise_and": -1, "bitwise_xor": 0, "hypot": 0, "logaddexp": -inf}
+             "bitwise_and": -1, "bitwise_xor": 0, "hypot": 0, "logaddexp": -inf, "gcd": 0}
 # NumPy's __array_ufunc__ override protocol (NEP 13), for ufunc calls and their methods: an operand or output whose type
 # defines __array_ufunc__ takes the operation, (ufunc, method, *inputs, **kwargs), the inputs positional and every other
 # argument given as a keyword (out= always a tuple). Overriding types are asked in order of appearance, inputs then
@@ -4760,6 +4785,10 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
                 return bound(a_min, a_max, out=out, **rest)
             except TypeError:
                 pass
+    if type(out) in (tuple, list):
+        if type(out) is tuple and len(out) == 1 and out[0] is Ellipsis:
+            raise TypeError("must use `...` as `out=...` and not per-operand/in a tuple")
+        out = None if type(out) is tuple and len(out) == 1 and out[0] is None else _one_out(out)
     where = kw.get("where", True)
     if where is not True and not (type(where) is ndarray and where.dtype == bool_):
         # (first, as NumPy's: the mask an array converts to by the safe rule, or each item's own truth)
@@ -4903,83 +4932,6 @@ def sinc(x):
     x = pi * asarray(x)
     y = where(x, x, finfo(x.dtype).eps if x.dtype.kind == "f" else 1e-20)
     return sin(y) / y
-
-
-def _object_gcd(a, b):
-    # (NumPy's object loop: math.gcd, else Euclid's algorithm with the objects' own %)
-    try:
-        return _math.gcd(a, b)
-    except TypeError:
-        pass
-    if not (_math.isfinite(a) and _math.isfinite(b)):
-        raise ValueError("Can only find greatest common divisor of finite arguments, found \"%s\" and \"%s\"" % (a, b))
-    while b:
-        a, b = b, a % b
-    return _builtins.abs(a)
-
-
-def _object_lcm(a, b):
-    g = _object_gcd(a, b)
-    return _builtins.abs(a // g * b) if g else g
-
-
-def _gcd_lcm(name, f, a, b):
-    """gcd or lcm (f, of two Python ints) elementwise, in the loop NumPy selects (#14616): the integer type the
-    operands promote to, a Python scalar weak (NEP 50), so an int32 array with a Python int is int32; the result of
-    the exact values wrapped to the loop's width, as NumPy's C arithmetic wraps it; NumPy's UFuncTypeError for
-    bools, floats or a uint64 with a signed int, which promote to no integer loop"""
-    from numpy._ufunc_loops import _LOOP_NAMES, _default_loop
-    a, b = _default_operands((a, b))
-    if _np.object_int(a, True) or _np.object_int(b, True):
-        a, b = asarray(a), asarray(b)
-    loop = _default_loop(name, name, (a, b), uniform=True)
-    if loop is None or loop[2] == "O":
-        a, b = asarray(a), asarray(b)  # (an object or string operand: as before)
-        dt = result_type(a, b)
-        if dt.kind == "U":
-            raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%r, %r) -> None"
-                                  % (name, a.dtype, b.dtype))
-    else:
-        dt = _dtype_of(_LOOP_NAMES[loop[2]])
-        for x in (a, b):
-            # (a Python int past a C long is NumPy's OverflowError in these words, but in a uint32 or uint64 loop one
-            # below 2**64, which is in range there or refused as out of bounds as any other)
-            if (isinstance(x, _builtins.int) and not isinstance(x, (_builtins.bool, generic))
-                    and not -2 ** 63 <= x < 2 ** 63 and not (loop[2] in "IL" and 0 <= x < 2 ** 64)):
-                raise OverflowError("Python int too large to convert to C long")
-            if (isinstance(x, _builtins.int) and not isinstance(x, (_builtins.bool, generic))
-                    and not iinfo(dt).min <= x <= iinfo(dt).max):
-                # (out of the loop's range, in these words (a uint32 loop's 2**64 - 1 too, which _admit's
-                # _int_out_of_bounds words as a C long's), as NumPy's)
-                raise OverflowError("Python integer %d out of bounds for %s" % (x, dt.name))
-        a, b = [asarray(x) for x, _ in ufunc(name, 2)._admit((a, b), [dt, dt], "same_kind")]
-    shape = _float_out_shape([a.shape, b.shape], None)  # (NumPy's broadcast error)
-    # (a Python int past 2**53 in a 64-bit loop is held as a 0-d object array (_cast_in, #14731): its value)
-    av, bv = [[_builtins.int(x[()])] * _math.prod(shape) if dt.kind in "iu" and x.dtype.kind == "O" and x.ndim == 0
-              else broadcast_to(x, shape).ravel().tolist() for x in (a, b)]
-    if dt.kind == "O":
-        f = _object_gcd if name == "gcd" else _object_lcm
-        vals = [f(x, y) for x, y in zip(av, bv)]
-    else:
-        vals = [f(_builtins.int(x), _builtins.int(y)) for x, y in zip(av, bv)]
-    out = array([_scalar_cast(v, dt) for v in vals] if dt.kind in "iu" else vals, dtype=dt)
-    return out.reshape(shape) if shape else out[0]
-
-
-def gcd(a, b, *, subok=_omitted):
-    _check_subok(subok)
-    r = _function_override(gcd, (a, b), subok)
-    if r is not _NOOVR:
-        return r
-    return _ufunc_result(gcd, (a, b), _gcd_lcm("gcd", _math.gcd, a, b), subok)
-
-
-def lcm(a, b, *, subok=_omitted):
-    _check_subok(subok)
-    r = _function_override(lcm, (a, b), subok)
-    if r is not _NOOVR:
-        return r
-    return _ufunc_result(lcm, (a, b), _gcd_lcm("lcm", _math.lcm, a, b), subok)
 
 
 # ------------------------------------------------------------------ reductions
@@ -9385,7 +9337,7 @@ def _dot2(a, b):
     if _fp_watch and "O" not in (a.dtype.kind, b.dtype.kind):
         with errstate(all="ignore"):
             r = _dot2_values(a, b)
-        _np._fp_products("dot", a, b, True)
+        _np._fp_products("dot", a, b, r, True)
         return r
     return _dot2_values(a, b)
 
@@ -9399,17 +9351,72 @@ def _dot2_values(a, b):
     s, x = (b, a) if _blas_scalar(b) else (a, b)
     if s.size != 1:
         return r
-    s, x = s.reshape(()).astype(r.dtype), x.astype(r.dtype).reshape(r.shape)
+    s = s.reshape(()).astype(r.dtype)
     if r.size == 1:
-        if r.dtype.kind == "f":
-            return multiply(x, s)
-        xr, xi, sr, si = x.real, x.imag, s.real, s.imag
-        p = empty(r.shape, r.dtype)
-        p.real = xr * sr - xi * si
-        p.imag = xr * si + xi * sr
-        return p
+        return _product1(x.astype(r.dtype).reshape(r.shape), s, r.dtype)
     if s == 0:
         return zeros(r.shape, r.dtype)
+    return r
+
+
+def _dot0(a, b):
+    # (a 0-d operand times a 1-D or 2-D one of floats or complex numbers is the scaling of _dot2, a matrix's along its
+    # longer axis; None: multiply's)
+    dt = result_type(a.dtype, b.dtype) if a.dtype.kind in "biufc" and b.dtype.kind in "biufc" else None
+    x, s = (a, b) if b.ndim == 0 else (b, a)
+    if dt is None or dt.char not in "fdFD" or x.ndim > 2 or not x.size:
+        return None
+    x, s = asarray(x, dtype=dt), s.astype(dt)
+    if _fp_watch:
+        with errstate(all="ignore"):
+            r = _scaled(x, s, dt)
+        if x.size == 1:
+            _np._fp_products("dot", x.reshape(1), s.reshape(1), r.reshape(()), True)
+        elif s != 0:  # (a zero scale: nothing is computed)
+            y, by_rows = _lines(x)
+            _np._fp_products("dot", (y if by_rows else y.copy().T)[..., None], s.reshape(1), r.reshape(y.shape) if by_rows else r.T, True)
+        return r
+    return _scaled(x, s, dt)
+
+
+def _lines(x):
+    # (the lines of x that NumPy scales one by one, along its longer axis, and whether they are its rows; an operand
+    # strided backwards is copied first)
+    if _builtins.min(x.strides) < 0:
+        x = x.copy()
+    if x.ndim == 1 or 1 in x.shape or x.shape[0] < x.shape[1]:
+        # (each row contiguous where x's is)
+        return x if x.ndim == 1 else x.T if x.shape[1] == 1 else x, True
+    return x, False
+
+
+def _product1(x, s, dt):
+    # (the product of two lone elements, each operation rounded)
+    if dt.kind == "f":
+        return multiply(x, s)
+    xr, xi, sr, si = x.real, x.imag, s.real, s.imag
+    r = empty(x.shape, dt)
+    r.real = xr * sr - xi * si
+    r.imag = xr * si + xi * sr
+    return r
+
+
+def _scaled(x, s, dt):
+    if x.size == 1:
+        return _product1(x, s, dt)
+    if s == 0:
+        return zeros(x.shape, dt)
+    if dt.kind == "f":
+        r = multiply(x, s)
+        r += 0
+        return r if r.flags.c_contiguous else r.copy()
+    y, by_rows = _lines(x)
+    if by_rows:
+        return _np.matmul(y[..., None], s.reshape(1), False, "dot").reshape(x.shape).copy()
+    xr, xi, sr, si = y.real, y.imag, s.real, s.imag
+    r = empty(x.shape, dt)
+    r.real = xr * sr - xi * si + sr.dtype.type(0)
+    r.imag = xr * si + xi * sr + sr.dtype.type(0)
     return r
 
 
@@ -9457,6 +9464,9 @@ def dot(a, b, out=None):
     if out is not None:
         return _dot_into(a, b, out)
     if a.ndim == 0 or b.ndim == 0:
+        r = _dot0(a, b)
+        if r is not None:
+            return r if type(r) is not ndarray or r.ndim else r[()]
         if _fp_watch and "O" not in (a.dtype.kind, b.dtype.kind):
             with errstate(all="ignore"):
                 r = multiply(a, b)
@@ -9470,7 +9480,7 @@ def dot(a, b, out=None):
         # (matmul's sums, but C-contiguous, as NumPy's dot allocates its result: not matmul's batched layout)
         r = _np.matmul(a, b, True)
         if _fp_watch and "O" not in (a.dtype.kind, b.dtype.kind):
-            _np._fp_products("dot", a, b, True)
+            _np._fp_products("dot", a, b, r, True)
         return r
     r = _dot2(a, b)
     return r if type(r) is not ndarray or r.ndim else r[()]
@@ -9487,7 +9497,7 @@ def _matmul_loop(a, b, out, casting="same_kind", dtype=None):
     for i, x in enumerate((a, b)):
         if not _can_cast_rule(x.dtype, dt, casting):
             raise _UFuncTypeError("Cannot cast ufunc 'matmul' input %d from %r to %r with casting rule '%s'" % (i, x.dtype, dt, casting))
-    return a.astype(dt), b.astype(dt)
+    return asarray(a, dtype=dt), asarray(b, dtype=dt)  # (an operand of that dtype as it is, strides and all)
 
 
 def matmul(*args, out=_NoValue, **kw):
@@ -9498,7 +9508,7 @@ def matmul(*args, out=_NoValue, **kw):
     if out is _NoValue and not kw and len(args) == 2 and type(args[0]) is ndarray and type(args[1]) is ndarray:
         r = _np.matmul(args[0], args[1])
         if _fp_watch:
-            _np._fp_products("matmul", args[0], args[1])
+            _np._fp_products("matmul", args[0], args[1], r)
         return r if type(r) is not ndarray or r.ndim else _ufunc_result(matmul, args, r)
     subok, axes = kw.pop("subok", _omitted), kw.pop("axes", _omitted)
     given = dict((k, kw.pop(k)) for k in ("casting", "dtype") if k in kw)
@@ -9544,7 +9554,7 @@ def matmul(*args, out=_NoValue, **kw):
         return _matmul_into(a, b, out)
     r = _np.matmul(a, b)
     if _fp_watch and "O" not in (a.dtype.kind, b.dtype.kind):
-        _np._fp_products("matmul", a, b)
+        _np._fp_products("matmul", a, b, r)
     return _ufunc_result(matmul, args[:2], r, subok, out is not Ellipsis)
 
 
@@ -9573,7 +9583,7 @@ def _matmul_axes(a, b, axes, out, args, subok):
         return target
     r = asarray(_np.matmul(a, b))
     if _fp_watch:
-        _np._fp_products("matmul", a, b)
+        _np._fp_products("matmul", a, b, r)
     return _ufunc_result(matmul, args, moveaxis(r, last[2], axes[2]) if r.ndim else r, subok, out is not Ellipsis)
 
 
@@ -9662,7 +9672,7 @@ def _matmul_into(a, b, out):
                          "The dimension size of 1 does not match the expected output shape.")
     r = asarray(_np.matmul(a, b))
     if _fp_watch and r.dtype.kind in "fc":
-        _, held = _np._fp_catch(lambda: _np._fp_products("matmul", a, b))
+        _, held = _np._fp_catch(lambda: _np._fp_products("matmul", a, b, r))
         _fp_store(out, r, "cast", held, (a, b), True)
         return out
     # (its floating-point errors reported before out is written)
@@ -9676,7 +9686,7 @@ def _imatmul_fp(a, b, r):
     # every operand is finite and the product is not, an invalid value where it is a NaN (inf - inf of two overflows).
     # With an operand not finite nothing is reported; underflow is not detected)
     if _fp_watch and r.dtype.kind in "fc":
-        return _np._fp_products("matmul", a, b)
+        return _np._fp_products("matmul", a, b, r)
     if r.dtype.kind in "fc" and r.size and (_err["over"] != "ignore" or _err["invalid"] != "ignore"):
         fin = isfinite(r)
         if not fin.all() and isfinite(a).all() and isfinite(b).all():
@@ -9705,14 +9715,15 @@ def _imatmul(self, *args, **kw):
 def vdot(a, b):
     # (NumPy's vdot is a dot of the flattened operands, a BLAS dot: not dot's scaling of a lone element)
     a, b = _dot_args(a, b)
-    r = asarray(_np.matmul(a.ravel().conj(), b.ravel()))
-    return r[()]
+    if "O" in (a.dtype.kind, b.dtype.kind):
+        return asarray(_np.matmul(a.ravel().conj(), b.ravel()))[()]
+    return asarray(_np.matmul(a if a.ndim == 1 else a.reshape(-1), b if b.ndim == 1 else b.reshape(-1), False, "vdot"))[()]
 
 
 def inner(a, b, /):
     a, b = _dot_args(a, b)
     if a.ndim == 0 or b.ndim == 0:
-        return dot(a, b) if _fp_watch else a * b
+        return dot(a, b)
     # (NumPy's inner is its dot of a with b's last axis made its second last: of 1-D and 2-D operands, dot's
     # product; its error names that transposed shape)
     if a.shape[-1] != b.shape[-1]:
@@ -11708,6 +11719,20 @@ def polyder(p, m=1):
     return poly1d(val) if truepoly else val
 
 
+def _refit(vander, degrees, x, y, w, rcond, s, cov=False):
+    """A polynomial fit again, without the digits that a solution in doubles loses (lib/_packs/polyfit_lsq_polyfit.py), or None:
+    the singular values s say that it lost few (of a covariance: twice as many), or the kernel isn't there."""
+    # (a float32 basis has 7 digits to begin with, and singular values below 1e-7 are noise)
+    few = 1e-3 if s.dtype == float32 else 1e-4 if cov else 1e-7
+    if not (len(s) and s[-1] < few * s[0] or cov and x.dtype.kind == "c"):
+        return None
+    try:
+        from _packs.polyfit_lsq_polyfit import refit
+        return refit(vander, degrees, x, y, w, rcond, cov)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
+
+
 def polyfit(x, y, deg, rcond=None, full=False, w=None, cov=False):
     order = int(deg) + 1
     # (+ 0.0: float32 stays float32, and its eps sets rcond)
@@ -11734,6 +11759,7 @@ def polyfit(x, y, deg, rcond=None, full=False, w=None, cov=False):
         if w.shape[0] != y.shape[0]:
             raise TypeError("expected w and y to have the same length")
         lhs *= w[:, newaxis]
+        rhs = y.copy()
         if rhs.ndim == 2:
             rhs *= w[:, newaxis]
         else:
@@ -11743,16 +11769,24 @@ def polyfit(x, y, deg, rcond=None, full=False, w=None, cov=False):
     lhs /= scale
     c, resids, rank, s = linalg.lstsq(lhs, rhs, rcond)
     c = (c.T / scale).T
+    better = _refit(vander, arange(order), x, y, w, rcond, s, not full and cov) if rank == order else None
+    if better:
+        c, resids, s = better[0][::-1], *better[1:3]
     if rank != order and not full:
         import warnings
         warnings.warn("Polyfit may be poorly conditioned", exceptions.RankWarning, stacklevel=2)
     if full:
         return c, resids, rank, s, rcond
     elif cov:
-        Vbase = linalg.inv(dot(lhs.T, lhs))
-        Vbase /= outer(scale, scale)
+        if better:
+            Vbase = better[3][::-1, ::-1]
+        else:
+            Vbase = linalg.inv(dot(lhs.T, lhs))
+            Vbase /= outer(scale, scale)
         if cov == "unscaled":
             fac = 1
+        elif better:
+            fac = better[4]
         else:
             if len(x) <= order:
                 raise ValueError("the number of data points must exceed order to scale the covariance matrix")
@@ -12016,7 +12050,8 @@ class poly1d:
 
 # (functions few programs call, by the module of numpy they are in: it is imported at the first use of one)
 _ON_DEMAND = {
-    "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt"),
+    "_on_demand": ("block", "copyto", "divmod", "fix", "genfromtxt"),
+    "_einsum": ("einsum", "einsum_path"),
     "_manip": ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split",
                "unique_all", "unique_counts", "unique_inverse", "unique_values", "vsplit"),
     "_npyio": ("fromfile", "fromstring", "load", "loadtxt", "save", "savetxt", "savez", "savez_compressed"),
@@ -12055,8 +12090,8 @@ def __dir__():
 
 
 # (the functions that keep NumPy's matrix subclass; the ufuncs and the reductions ask the matrix itself)
-for _n in ("apply_along_axis", "clip", "conjugate", "dot", "float_power", "gcd", "heaviside", "inner", "isclose", "kron",
-           "lcm", "matmul", "nextafter", "polyadd", "polysub"):
+for _n in ("apply_along_axis", "clip", "conjugate", "dot", "float_power", "heaviside", "inner", "isclose", "kron",
+           "matmul", "nextafter", "polyadd", "polysub"):
     globals()[_n] = _keeps_matrix(globals()[_n])
 for _n in ("angle", "argsort", "cumprod", "cumsum", "cumulative_prod", "cumulative_sum", "delete",
            "ediff1d", "empty_like", "flip", "fliplr", "flipud", "full_like", "gradient", "imag", "insert",

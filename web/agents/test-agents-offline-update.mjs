@@ -7,7 +7,7 @@
 //   bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-offline-update.mjs
 import { check } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
-import { BUILD, PYTHON, VERSION, build, driven, file, sha, site, sleep } from "./offline-kit.mjs";
+import { BUILD, PAGE, PYTHON, VERSION, build, driven, file, sha, site, sleep } from "./offline-kit.mjs";
 
 const { ok, done } = check("agents-offline-update");
 const CORE = PYTHON.find((f) => /core\.src\./.test(f)), ANALYZER = "sagebrush-analyze.js", PART = "agents/memory.js", ICON = "icons/icon-192.png";
@@ -24,7 +24,7 @@ const scene = async (what, f) => {
 // (the page opened once, its notebook run, all of it kept; then a page that isn't kept, from where another build is asked for)
 const kept1 = async (D) => {
   await D.go();
-  const all = await D.keptBy("agents/", VERSION) && (await Promise.all(PYTHON.map((f) => D.keptBy(f, VERSION)))).every(Boolean);
+  const all = await D.keptBy(PAGE, VERSION) && (await Promise.all(PYTHON.map((f) => D.keptBy(f, VERSION)))).every(Boolean);
   await D.go("", "/agents/connect/");
   return all;
 };
@@ -62,7 +62,7 @@ const scenes = [
     await sleep(3000);
     go();
     ok(await D.keptBy("board/", VERSION) && await D.keptBy("sagebrush-latex.js", VERSION), "once it is, both are kept", [await D.kept("board/"), await D.kept("sagebrush-latex.js")]);
-    ok(await D.keptBy("agents/", VERSION), "…beside the page itself");
+    ok(await D.keptBy(PAGE, VERSION), "…beside the page itself");
     S.stop();
     await D.home("latex");
     ok(await D.seen(TEX), "without a server the editor opens");
@@ -114,10 +114,10 @@ const scenes = [
     ok(await kept1(D), "(this build, kept whole)");
     S.other = NEXT.files; S.failing = new Set([NEWCORE]); S.asked = [];
     await D.update();
-    ok((await D.kept("agents/")) === VERSION && S.asked.includes(NEWCORE), "another build whose Python file can't be had: the build before stays", [await D.kept("agents/"), S.asked]);
+    ok((await D.kept(PAGE)) === VERSION && S.asked.includes(NEWCORE), "another build whose Python file can't be had: the build before stays", [await D.kept(PAGE), S.asked]);
     S.failing = new Set(); S.asked = [];
     await D.update();
-    ok(await D.keptBy("agents/", NEXT.id), "it can: the new one is kept");
+    ok(await D.keptBy(PAGE, NEXT.id), "it can: the new one is kept");
     const all = PYTHON.map((f) => (f === CORE ? NEWCORE : f)), there = await Promise.all(all.map((f) => D.keptIn(f, NEXT.id)));
     ok(there.every(Boolean), "…with what every Python cell needs, at once", there);
     ok(!S.asked.some((f) => PYTHON.includes(f)), "…the files that are the same not asked for again", S.asked);
@@ -129,12 +129,12 @@ const scenes = [
     ok(await kept1(D), "(this build, kept whole)");
     S.other = new Map(NEXT.files); S.other.delete(ANALYZER);
     await D.update();
-    ok((await D.kept("agents/")) === VERSION, "a server that still gives the last build's analyzer: the new build doesn't take over", await D.kept("agents/"));
+    ok((await D.kept(PAGE)) === VERSION, "a server that still gives the last build's analyzer: the new build doesn't take over", await D.kept(PAGE));
     ok(...(([a, b]) => [a, "…and the build before works without a server", b])(await works(D, BUILD)));
     S.other = NEXT.files; S.start();
     await D.go("", "/agents/connect/");
     await D.update();
-    ok(await D.keptBy("agents/", NEXT.id), "given the right one, it does");
+    ok(await D.keptBy(PAGE, NEXT.id), "given the right one, it does");
     ok(...(([a, b]) => [a, "…and works without a server", b])(await works(D, NEXT.id)));
   }),
   () => scene("the same version again", async (D) => {
@@ -184,7 +184,7 @@ const scenes = [
     await D.P.ev(`fetch("/${PART}").then((r) => r.text()).then(() => true)`);
     S.other = NEXT.files; S.asked = [];
     await D.update();
-    ok(await D.keptBy("agents/", NEXT.id) && await D.keptIn(PART, NEXT.id), "a file the browser's own cache still has as it was: asked for past that cache", [await D.kept("agents/"), S.asked]);
+    ok(await D.keptBy(PAGE, NEXT.id) && await D.keptIn(PART, NEXT.id), "a file the browser's own cache still has as it was: asked for past that cache", [await D.kept(PAGE), S.asked]);
   }),
 ];
 await Promise.all([0, 1].map(async () => { for (let f; (f = scenes.shift()); ) await f(); }));

@@ -1,0 +1,37 @@
+{
+ "engine/algo-rational-aaa/tests/wide.rs :: a_failed_clean_up_leaves_the_fit :: assert_eq!((fit.r, fit.max_error, plain.clean_up), (plain.r, plain.max_error, CleanUp::NotRun)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/wide.rs :: an_error_beyond_the_range_is_infinite :: assert_eq!((fit.max_error, fit.relative_error, fit.converged), (f64::INFINITY, 2.0, false)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/wide.rs :: an_error_beyond_the_range_is_infinite :: let fit = checked(&z, &f, Options { mmax: 1, ..Options::default() }, \"largest\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/wide.rs :: converged_is_relative_error_against_tol :: let fit = checked(&z, &f, Options { tol: e, mmax: 3, clean_up: None }, &format!(\"{it}\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/wide.rs :: converged_is_relative_error_against_tol :: let o = Options { tol: 0.0, mmax: 2, clean_up: None }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/wide.rs :: converged_is_relative_error_against_tol :: let o = Options { tol: 0.5157552227712278, mmax: 2, clean_up: None }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/wide.rs :: small_values_at_ordinary_points :: assert!(fit.errors.len() == 3 && fit.max_error <= 1.0001e-150, \"{fit:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

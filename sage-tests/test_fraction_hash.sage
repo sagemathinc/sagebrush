@@ -60,7 +60,11 @@ x, y = ZZ['x,y'].gens(); a = x/y
 for q in (2, 3, 5, 7, 11, 13, 101):
     b = GF(q)(1)*a; print((a == b, hash(a) == hash(b), len({a, b}), {a: 7}.get(b)), end=' ')
 print()
-# Over SR: unequal, as in Sage, with one hash.
+# Over SR: unequal, as in Sage.  The hashes differ (Sage: one hash), since equal quotients over SR, whose common factors
+# aren't taken out, have one hash here: the row after it.
 X, Y = x.change_ring(SR), y.change_ring(SR)
 for a, b in ((x/y, X/Y), (x/(2*y), X/(2*Y)), ((2*x + 1)/(3*y + 1), (2*X + 1)/(3*Y + 1)), (1/(x + 2), 1/(X + 2))): print((a == b, hash(a) == hash(b), len({a, b}), {a: 7}.get(b)), end=' ')
+print()
+t = SR.var('t')
+for a, b in ((X/Y, X^2/(X*Y)), (X/Y, (X + t)*X/((X + t)*Y)), (X/Y, t*X/(t*Y)), (X/Y, 2*X/(2*Y))): print((a == b, hash(a) == hash(b), len({a, b}), {a: 7}.get(b)), end=' ')
 print()

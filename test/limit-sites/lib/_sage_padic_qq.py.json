@@ -24,6 +24,11 @@
   "owner": "p-adics (extensions)",
   "reason": "precision cap and limit as words, error text: not caps"
  },
+ "lib/_sage_padic_qq.py :: UnramifiedExtensionElement._coerce :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (P, o.parent())) #1": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "a TypeError for operands whose parents have no common one, as in Sage: refuses no size"
+ },
  "lib/_sage_padic_qq.py :: UnramifiedExtensionElement.norm :: raise NotImplementedError(\"only the trace and norm to %r are available\" % (B,)) #0": {
   "class": "coverage",
   "owner": "p-adics (extensions)",

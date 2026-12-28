@@ -26,6 +26,8 @@ members = [
     "algos-charts",
     # chebyshev
     "algos-chebyshev",
+    "algo-chebyshev-barycentric",
+    "algo-chebyshev-barycentric-check",
     # chemistry
     "algos-chemistry",
     # choice
@@ -50,6 +52,7 @@ members = [
     "algos-counts",
     # cubature
     "algos-cubature",
+    "algo-cubature-cubature",
     # curves
     "algos-curves",
     # cylinder
@@ -105,6 +108,10 @@ members = [
     "algos-image",
     # interpolate
     "algos-interpolate",
+    "algo-interpolate-bspline",
+    "algo-interpolate-gridded-nd",
+    "algo-interpolate-piecewise-cubic",
+    "algo-interpolate-scipy-splines",
     # kernels
     "algos-kernels",
     # krylov
@@ -171,6 +178,10 @@ members = [
     "algo-optimize-qap-check",
     # orthogonal
     "algos-orthogonal",
+    "algo-orthogonal-gauss-legendre",
+    "algo-orthogonal-gauss-legendre-check",
+    "algo-orthogonal-golub-welsch",
+    "algo-orthogonal-golub-welsch-check",
     # panel
     "algos-panel",
     # partition
@@ -186,6 +197,10 @@ members = [
     "algos-physics",
     # plant
     "algos-plant",
+    # polyfit
+    "algos-polyfit",
+    "algo-polyfit-lsq-polyfit",
+    "algo-polyfit-lsq-polyfit-check",
     # polygons
     "algos-polygons",
     # power
@@ -194,8 +209,19 @@ members = [
     "algos-quadprog",
     # quadrature
     "algos-quadrature",
+    "algo-quadrature-adaptive-gk",
+    "algo-quadrature-fixed-rules",
+    "algo-quadrature-quadgk",
+    "algo-quadrature-tanhsinh",
+    "algo-quadrature-tanhsinh-check",
     # quality
     "algos-quality",
+    # rational
+    "algos-rational",
+    "algo-rational-aaa",
+    "algo-rational-aaa-check",
+    "algo-rational-pade-fh",
+    "algo-rational-pade-fh-check",
     # records
     "algos-records",
     "algo-records-quantiles",
@@ -219,6 +245,9 @@ members = [
     "algos-sampler",
     # scattered
     "algos-scattered",
+    "algo-scattered-rbf",
+    "algo-scattered-scattered",
+    "algo-scattered-sphere-lebedev",
     # season
     "algos-season",
     # segment
@@ -259,6 +288,9 @@ members = [
     "algo-text-difflib-check",
     # transforms
     "algos-transforms",
+    "algo-transforms-hankel-abel",
+    "algo-transforms-laplace-inversion",
+    "algo-transforms-oscillatory-weighted",
     # triangles
     "algos-triangles",
     # vision
