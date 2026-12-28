@@ -59,3 +59,15 @@ false
                                         ^
 Runtime error in :=: No over-structure for index and index universe
 5 1 0
+8 7 2
+true 7
+4
+
+>> A[1] := 2;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+8 7 2
+
+>> A := AssociativeArray({1,2}); A[E] := 2;
+                                  ^
+Runtime error in :=: No over-structure for index and index universe

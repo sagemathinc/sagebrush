@@ -123,6 +123,12 @@ class MAssoc(_AssocBase):
     def _place(self, x, pos):
         """x as an index, for a write: a new one, or one outside the universe, can make the universe larger."""
         s = self.keys
+        rep = s.items[0] if s.items else getattr(s, "_wit", None)
+        if rep is None and _declared(s) is not None:
+            rep = next((y for y in _m._iter(_declared(s)) if y is not _m._UNDEF), None)
+        if not self._null() and _m._is_curve(rep) != _m._is_curve(x):
+            # (curves are indexes beside curves only)
+            raise MagmaError("No over-structure for index and index universe", ":=", False, pos)
         if _declared(s) is not None and _m._member_of(s.universe, x) is _m._NOCOERCE:
             self._widen(s.universe, x, pos)
             s = self.keys
@@ -131,10 +137,6 @@ class MAssoc(_AssocBase):
             return s._item_key(x)
         if _m._is_curve(x) and s.items and s._item_key(x) in self.vals:
             return s._item_key(x)  # (a curve is itself alone)
-        rep = s.items[0] if s.items else getattr(s, "_wit", None)
-        if not self._null() and _m._is_curve(rep) != _m._is_curve(x):
-            # (curves are indexes beside curves only)
-            raise MagmaError("No over-structure for index and index universe", ":=", False, pos)
         if type(x) is str and self._null():
             self.strings = True
             s = self.keys = _keep(_STRINGS)
