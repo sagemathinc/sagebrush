@@ -2470,6 +2470,8 @@ def _integer_class(sa, methods):
         for name in ("__%s__" % op, "__r%s__" % op):
             def f(a, b, _g=getattr(int, name), _left=not name.startswith("__r") or name == "__rshift__",
                   _back={"__lshift__": int.__rshift__, "__rshift__": int.__lshift__}.get(name)):  # (3 << np.int64(-1) is 3 >> 1)
+                if _back is not None and isinstance(b, int) and -2 ** 63 <= b < 0:
+                    return wrap(_back(a, -int(b)))  # (8 << -2 is 8 >> 2; a raw int's is Python's ValueError)
                 r = _g(a, b)
                 if r is NotImplemented and _left:
                     b = right(b)
