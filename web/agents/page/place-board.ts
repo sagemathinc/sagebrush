@@ -419,7 +419,7 @@ export function asWas(was: string, now: string): string {
 export function boardLook(name: string): Look {
   const el = Object.assign(document.createElement("div"), { className: "board-host" }), f = document.createElement("iframe");
   const note = Object.assign(document.createElement("p"), { className: "tt-note", hidden: true });
-  let text: string | null = null, ready = false, nth = 0, there = () => {};
+  let text: string | null = null, ready = false, nth = 0, there = (_: boolean) => {};
   note.setAttribute("role", "status");
   f.className = "board-frame";
   f.title = `${name}, as it was`;
@@ -435,13 +435,13 @@ export function boardLook(name: string): Look {
     else if (m.sagebrush === "looked" && m.look === nth) {
       note.hidden = !m.error; note.textContent = m.error ? `This version can't be shown: ${m.error}` : "";
       f.style.visibility = m.error ? "hidden" : "";
-      there();
+      there(!m.error);
     }
   };
   addEventListener("message", heard);
   const cover = openingOver(f);
   el.append(note, f, cover.el);
-  return { el, show(t) { text = t; nth++; const done = new Promise<void>((ok) => { there = ok; }); post(); return done; }, end() { removeEventListener("message", heard); cover.done(); el.remove(); } };
+  return { el, show(t) { text = t; nth++; const done = new Promise<boolean>((ok) => { there = ok; }); post(); return done; }, end() { removeEventListener("message", heard); cover.done(); el.remove(); } };
 }
 
 /** The frame.  `edited`: the file's new text, by the person; `say`: what's wrong with the board as it is, or null. */

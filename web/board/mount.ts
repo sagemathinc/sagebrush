@@ -64,8 +64,7 @@ import { render, type Options } from "../markdown";
 import { IMAGE_TYPES, prepare, type ImageStore } from "./images";
 import { COLORS } from "./colors";
 import type { Version } from "./history";
-import type { Everywhere } from "../timetravel/everywhere";
-import { isBefore, placeOf, type Chosen } from "../timetravel/chosen";
+import { isBefore, placeOf, type AllVersions, type Chosen } from "../timetravel/chosen";
 import { track, active } from "./focus";
 import { shortcutMode, EDIT_TITLE, EDITING_TITLE } from "../doc-mode";
 import { versionLine } from "../workspace/author";
@@ -162,7 +161,7 @@ export interface BoardHost {
   /** TimeTravel's history, asked for the first time it is needed */
   history?: (id: string | null) => Promise<BoardTimeTravel | null>;
   /** That one's versions with every other browser's, where the board's place keeps them (web/timetravel/everywhere.ts) */
-  everywhere?: (id: string | null, own: BoardTimeTravel, changed: () => void) => Promise<Everywhere<BoardDoc>>;
+  everywhere?: (id: string | null, own: BoardTimeTravel, changed: () => void) => Promise<AllVersions<BoardDoc>>;
   /** TimeTravel shown by the page this one is a frame of, which keeps the versions */
   timeTravel?: () => void;
   /** Forget the versions of the document named `id` (another document is shown in its place), opened or not. */
@@ -2844,7 +2843,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   let liveCode: Board["code"] = null;
   const slider = $("ttslider") as HTMLInputElement;
   // A fresh request for each move in this browser's own history, even back to the same number after closing.
-  let all: Everywhere<BoardDoc> | null = null, ttAt: Chosen | null = null, ttTo: { index: number } | null = null;
+  let all: AllVersions<BoardDoc> | null = null, ttAt: Chosen | null = null, ttTo: { index: number } | null = null;
   // (the version being drawn, or drawn; what is on the screen, which Revert makes the board; whether earlier ones couldn't be read for the one chosen)
   let ttIs = "", ttSeen: BoardDoc | null = null, ttNot = false;
   let ttSince = false, ttPage: { at: number; id: string } | null = null;
@@ -2873,7 +2872,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (g !== historyGen || destroyed || $("tt").hidden || all) return more?.close();
     all = more ?? null;
     // (moved meanwhile)
-    if (all && ttTo !== null) { const v = all.goTo(ttTo.index); if (v) ttChoose(v, slider.value === slider.max); ttTo = null; }
+    // (the slider may have been moved as they were read)
+    const to = ttTo as { index: number } | null;
+    if (all && to) { const v = all.goTo(to.index); if (v) ttChoose(v, slider.value === slider.max); ttTo = null; }
     ttUpdate();
   }
   const ttChoose = (v: { time: string; ms: number }, end: boolean) => { ttAt = { time: v.time, ms: v.ms, end }; };

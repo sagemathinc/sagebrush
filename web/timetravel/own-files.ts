@@ -3,13 +3,13 @@
 import type { Workspace } from "../workspace/api";
 import { authorOf } from "../workspace/author";
 import { formOf, lf } from "../workspace/line-ends";
-import type { Earlier, TextHistoryOptions } from "./text-history";
+import type { Earlier, Had, TextHistoryOptions } from "./text-history";
 
 /** What a file's history is kept under in this browser's history database (api.ts dropContents lets it go with the file). */
 export const fileHistoryKey = (fid: string) => `file:${fid}:text`;
 
-type Files = Pick<Workspace, "history" | "versionById" | "pathOfFile" | "others">;
-export function ownHistory(ws: () => Files | null | undefined, fid: () => string | undefined): Pick<TextHistoryOptions, "key" | "who" | "earlier" | "mine"> {
+type Files = Pick<Workspace, "history" | "versionById" | "pathOfFile" | "read" | "others">;
+export function ownHistory(ws: () => Files | null | undefined, fid: () => string | undefined): Pick<TextHistoryOptions, "key" | "who" | "earlier" | "had" | "mine"> {
   // (the versions an agent's writes left, in the order they were kept)
   const byAgents = async (since: number) => {
     const w = ws(), id = fid(), at = w && id ? await w.pathOfFile(id) : null;
@@ -28,6 +28,32 @@ export function ownHistory(ws: () => Files | null | undefined, fid: () => string
     key: () => { const id = fid(); return id ? fileHistoryKey(id) : null; },
     who: async (text) => { const v = (await byAgents(0)).at(-1); return v && v.by.step === "after" && v.text === lf(text) ? { author: v.by.author, step: "after" } : null; },
     earlier: byAgents,
+    // (the workspace keeps every text that another was written over, and has the one that's there now. Read until none was
+    //  written meanwhile, so that none is missing between the two)
+    had: async (after, since) => {
+      const w = ws(), id = fid();
+      for (let i = 0; w && id && !w.others && i < 5; i++) {
+        const at = await w.pathOfFile(id);
+        if (!at.ok || at.entry.remote) return [];
+        const kept = (await w.history(at.path)).filter((v) => v.fid === id), now = await w.read(at.path);
+        if (now.entry.kind !== "file" || now.entry.fid !== id || now.rev !== at.entry.rev) continue;
+        const out: Had[] = [];
+        let from = since;
+        for (const v of kept) {
+          const author = authorOf(v.author), step = author ? v.step === "before" ? "before" as const : "after" as const : undefined;
+          // (one that was written over at `t` is there since the one before it was)
+          const by = author ? { author, step, at: v.t } : { elsewhere: true as const, at: Math.max(from, since) };
+          from = v.t;
+          if (v.t < since || v.id! <= after) continue;
+          const f = formOf(await w.versionById(at.path, v.id!).catch(() => new Uint8Array([0xff])));
+          if (f) out.push({ id: v.id!, t: v.t, text: f.text, by, ...(step === "after" ? { stays: true } : {}) });
+        }
+        const c = now.content, f = typeof c === "string" ? { text: lf(c) } : c instanceof Uint8Array ? formOf(c) : null, t = now.entry.updated;
+        if (f) out.push({ t, text: f.text, by: { elsewhere: true, at: t }, stays: true });
+        return out;
+      }
+      return [];
+    },
     // (not once another account has been in here since the page was opened: api.ts others)
     mine: () => !ws()?.others,
   };

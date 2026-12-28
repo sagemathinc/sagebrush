@@ -135,6 +135,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
     }
     const mine = at;
     for (let i = 0; own && draw && i < 20; i++) {
+      const asked = Date.now();
       const r = await workspace!.read(mine).catch((e) => { if ((e as { code?: string }).code === "missing") return null; throw e; });
       const theirs = r && r.entry.kind === "file" && r.entry.fid === fid ? textOf(r.content) : null;
       const all = theirs === null ? null : joinTexts(mine, base, now, theirs);
@@ -153,7 +154,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
       draw(all);
       drew();
       // (what the other wrote is a version of its own first)
-      tt?.came(all, theirs !== null && theirs !== all ? theirs : undefined);
+      tt?.came(all, theirs !== null && theirs !== all ? theirs : undefined, asked);
       return;
     }
     admit();
@@ -174,6 +175,8 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
     writes++;
     inflight = inflight.then(async () => {
       if (!open || stopped || rev < 0) return;
+      // (what the file is about to have is a version, also where the typing goes on)
+      if (!apart) tt?.flush();
       // (the text as it is at this one's turn: a write before it may have put a change made elsewhere into it)
       const raw = latest(), now = value();
       // (nothing new to write: said as saved once the text shown is the file's, so no "Saving…" stays, #1617)
@@ -198,7 +201,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         stopped = true;
         say((e as { code?: string }).code === "conflict" ? "Not saved: changed or replaced elsewhere since (your text stays here; reopen to see that version)" : `Not saved: ${(e as Error).message}`);
       }
-    }).finally(() => { writes--; asksFirst(unsaved()); });
+    }).finally(() => { writes--; asksFirst(unsaved()); if (behind && clean()) look(); });
     return inflight;
   };
   let apart = false; // Changes now go to a copy beside the original.
@@ -207,22 +210,22 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
   let pictures: ReturnType<typeof picturesOf> | null = null; // (a Markdown file's)
   const hereNow = () => locations().find((l) => l.id === "browser"), past = pastMarkdown(hereNow, path, () => pictures);
   // Keep the identity fixed even while a last write to the previous history is still queued.
-  const startHistory = (id: string | undefined) => {
+  const startHistory = (id: string | undefined, asked: number) => {
     void tt?.close();
     if (!uiNext() || !saved.parentElement) return;
     tt = fileHistory(saved.parentElement, box, historySource({ id: "browser", kind: "browser" }, path, () => id), {
-      name: path.split("/").pop()!, text: () => (rev < 0 ? null : latest()), may: () => id === fid && open && !stopped && guard === "open" && rev >= 0,
+      name: path.split("/").pop()!, text: () => (rev < 0 ? null : value()), may: () => id === fid && open && !stopped && guard === "open" && rev >= 0,
       revert: (t) => { text = t; draw?.(t); changed(t); tt?.flush(); },
       ...(a.kind === "markdown" ? { looks: past.looks } : {}),
       source: (e, t) => (t.length <= FILE_COLOR_MAX ? drawTokens(e, tokensOf(t, langOf(path) ?? blockLang(t, /\.([^./]+)$/.exec(path)?.[1] ?? ""))) : (e.textContent = t)),
     });
-    tt.opened(latest());
+    tt.opened(value(), asked);
     tt.more.hidden = false;
   };
-  const changed = (value: string) => {
+  const changed = (t: string) => {
     if (!alive) return;
-    text = value;
-    if (!apart) tt?.typed(value);
+    text = t;
+    if (!apart) tt?.typed(value());
     // (not over why a write failed (nothing more is written from here), nor over Closing…)
     if (!stopped && guard === "open") say("Saving…");
     clearTimeout(timer);
@@ -255,7 +258,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
   // (the next UI: changed elsewhere (another tab, an agent) while it's shown, and nothing typed here that the file hasn't:
   //  shown as it is now. With something typed, it stays as it is, and its write says so)
   let draw: ((t: string) => void) | null = null; // (the editor given another text; none: it can't be)
-  let looking: Promise<void> | null = null, again = false;
+  let looking: Promise<void> | null = null, again = false, behind = false; // (behind: it was written while there was something typed here: looked at once there isn't, also where that was undone)
   let composing = false;
   const composes = () => { composing = true; }, composed = () => { if (composing) { composing = false; setTimeout(() => { if (alive && open) { if (unsaved()) changed(latest()); else look(); } }); } };
   box.addEventListener("compositionstart", composes);
@@ -267,9 +270,12 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
       do {
         again = false;
         await inflight;
+        behind = true;
         if (!draw || !clean()) return;
-        const r = await workspace!.read(path);
-        if (!clean() || (r.rev === rev && r.entry.kind === "file" && r.entry.fid === fid)) continue;
+        const asked = Date.now(), r = await workspace!.read(path);
+        if (!clean()) continue;
+        behind = false;
+        if (r.rev === rev && r.entry.kind === "file" && r.entry.fid === fid) continue;
         const t = textOf(r.content);
         if (t === null) return;
         rev = r.rev;
@@ -279,14 +285,15 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
           text = savedText = t;
           draw(t);
           drew();
-          if (previous === fid) tt?.came(t);
-        }
-        if (previous !== fid) startHistory(fid);
+          if (previous === fid) tt?.came(t, undefined, asked);
+        } else if (previous === fid) tt?.stirred();
+        if (previous !== fid) startHistory(fid, asked);
       } while (again);
     })().catch(() => {}).finally(() => { looking = null; });
   };
   const unwatch = uiNext() ? workspace!.watch(look) : () => {};
   // (the file as it is now: the agent may have written it again since this artifact)
+  const asked = Date.now();
   void Promise.all([workspace!.read(path), latexMod]).then(
     ([r, m]) => {
       if (!alive) return;
@@ -425,7 +432,9 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         lines.drawn();
       }
       drew();
-      startHistory(fid);
+      startHistory(fid, asked);
+      // (written since it was read)
+      if (behind) look();
     },
     () => {
       if (!alive) return;

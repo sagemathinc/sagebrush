@@ -127,7 +127,7 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
       if (body.firstChild !== look.el || body.childNodes.length > 1) body.replaceChildren(look.el);
       // (what is in the frame till then is another version: nothing to revert to yet)
       seen = null; up = false; revert.disabled = true;
-      void look.show(text).then(() => { if (drawn === id && !up) { up = true; draw(); } });
+      void look.show(text).then((is) => { if (is !== false && drawn === id && !up) { up = true; draw(); } });
       return;
     }
     const page = el("div");

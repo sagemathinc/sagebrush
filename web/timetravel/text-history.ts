@@ -15,6 +15,8 @@ import type { Look } from "./space-look";
 export type By = { author?: Author; step?: "before" | "after"; elsewhere?: true; at?: number };
 /** A text the file had before its history began, or while nobody had it open here. */
 export type Earlier = { text: string; by: By & { at: number }; /** the copy of it that was shown while it was read */ copy?: true };
+/** A text the file had: written over at `t`, or (`stays`) there from `t` on. `id`: none, it's the one the file has now. */
+export type Had = { id?: number; t: number; text: string; by: By & { at: number }; stays?: true };
 export type TextHistoryOptions = {
   /** the bundle (web/timetravel/main.ts) */
   module: string;
@@ -29,6 +31,11 @@ export type TextHistoryOptions = {
   who?(text: string): By | null | Promise<By | null>;
   /** what the file had before, since `ms` */
   earlier?(ms: number): Promise<Earlier[]>;
+  /** where every text the file has is known: those it had since `since`, whoever wrote them, in their order, and the one it
+   *  has now; of those kept, the ones after the `after`th */
+  had?(after: number, since: number): Promise<Had[]>;
+  /** whether the file was read; not: what is shown is a copy this browser had of it, and nothing is written till then (sure()) */
+  sure?(): boolean;
   name: string;
   /** the text as it is now; null: not here yet */
   text(): string | null;
@@ -59,10 +66,15 @@ export type TextHistoryOptions = {
 };
 export type TextHistory = {
   /** the text as it was read: what the next edit starts from. Nothing is kept of it */
-  opened(text: string): void;
+  opened(text: string, /** as it was read */ at?: number): void;
   typed(text: string): void;
-  /** `theirs`: what the other wrote, where `text` is that put together with what was typed here: a version too, before it */
-  came(text: string, theirs?: string): void;
+  /** `theirs`: what the other wrote, where `text` is that put together with what was typed here: a version too, before it. `asked`: when
+   *  the file was asked for what came */
+  came(text: string, theirs?: string, asked?: number): void;
+  /** the file was written elsewhere, and has the text again that is known here: what it had between is asked for */
+  stirred(): void;
+  /** the file was read, and what it has told: what waited for that is written */
+  sure(): void;
   /** what was typed is a version now */
   flush(): void;
   readonly shown: boolean;
@@ -74,12 +86,12 @@ export type TextHistory = {
  *  nothing can be fetched doesn't keep a whole file for every pause. `its`: made while the file's account was in; `by`: it came
  *  from elsewhere, and who made it. `at`: when it was typed, or came; `baseAt`: …the text before it. By that it's known whose a
  *  version is, where nobody was signed in (signed-in.ts whoMade), however long it waits to be written. */
-export type Change = { base: string | null; from: number; to: number; insert: string; its: boolean; at: number; baseAt: number; by?: Promise<By | null> };
+export type Change = { base: string | null; from: number; to: number; insert: string; its: boolean; at: number; baseAt: number; by?: Promise<By | null>; asked?: number };
 /** What keeps the versions of what is open, from its first change on, or as it's first shown (main.ts). */
 export type Keeper = {
   take(l: Change[]): void;
-  /** `at`: since when that is its text; `still`: whether that is still asked for by then */
-  show(on: boolean, text: string, at: number, still: () => boolean): Promise<void>;
+  /** `text`: null, what the file has isn't known yet; `at`: since when that is its text; `still`: whether that is still asked for by then */
+  show(on: boolean, text: string | null, at: number, still: () => boolean): Promise<void>;
   close(): Promise<void>;
 };
 /** The bundle (main.ts, which says that it is this). `ready`: options' ready(), asked at the first change; `shut`: the panel is
@@ -97,23 +109,23 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
   // (a place's is an account's own: one open since before that changed adds nothing, and what it had by then is still kept)
   const same = sameAccount();
   let ready: Promise<unknown> | null = null, keeper: Promise<Keeper> | null = null;
-  /** what waits for the bundle, and the text it comes to (null: none does); kept for the next time if it can't be fetched now */
+  /** what waits for the bundle, or for the file to be read, and the text it comes to (null: none does); kept for the next time if it can't be fetched now */
   const waiting: Change[] = [];
   let tail: string | null = null;
+  const unsure = () => o.sure?.() === false;
   const send = async () => {
     // Take the moves already under way. A later rename may itself be waiting for this view to close.
     ready ??= Promise.resolve(o.ready?.()).catch(() => {});
     keeper ??= bundle(o.module).then((m) => m.keeper(o, ready!, show, () => { const was = on; on = false; return was; })).catch((e) => { console.warn("history:", e); keeper = null; throw e; });
     const k = await keeper;
-    k.take(waiting.splice(0));
-    tail = null;
+    if (!unsure() || over) { k.take(waiting.splice(0)); tail = null; }
     return k;
   };
-  const change = (text: string, base: string, at: number, baseAt: number, its: boolean, by?: Change["by"]) => {
-    const [{ from, to, insert }] = singleEdit(base, text);
-    waiting.push({ base: tail === base ? null : base, from, to, insert: text.slice(from, from + insert), its, at, baseAt, by });
+  const change = (text: string, base: string, at: number, baseAt: number, its: boolean, by?: Change["by"], asked?: number) => {
+    const { from, to, insert } = text === base ? { from: 0, to: 0, insert: 0 } : singleEdit(base, text)[0];
+    waiting.push({ base: tail === base ? null : base, from, to, insert: text.slice(from, from + insert), its, at, baseAt, by, asked });
     tail = text;
-    send().catch(() => {});
+    if (!unsure()) send().catch(() => {});
   };
   const flush = () => {
     if (!timer) return;
@@ -131,11 +143,15 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
     if (x && text === null) return;
     on = x;
     const at = text === last ? lastAt : Date.now();
-    try { await (await send()).show(x, text ?? "", at, () => on === x); }
+    try { await (await send()).show(x, unsure() ? null : text ?? "", at, () => on === x); }
     catch { if (x) { on = false; o.say(NOT_LOADED); } }
   }
   return {
-    opened(text) { if (!timer && text !== last) { last = text; lastAt = Date.now(); } },
+    opened(text, at = Date.now()) {
+      if (timer) return;
+      if (text !== last) { last = text; lastAt = at; }
+    },
+    sure() { if (!over && last !== null && (on || waiting.length)) { const text = last, at = lastAt; void send().then((k) => k.show(on, text, at, () => on)).catch(() => {}); } },
     typed(text) {
       if (over || (!timer && text === last) || o.mine?.() === false) return;
       // (whose it is as it's typed, not half a second later)
@@ -145,7 +161,7 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
       clearTimeout(timer);
       timer = window.setTimeout(flush, AFTER_MS);
     },
-    came(text, theirs) {
+    came(text, theirs, asked) {
       if (over) return;
       flush();
       for (const t of theirs === undefined ? [text] : [theirs, text]) {
@@ -154,16 +170,18 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
         last = t; lastAt = at;
         // (asked at once: who is at work now may not be, a moment later)
         const by = theirs === undefined || t === theirs ? Promise.resolve(o.who?.(t)).catch(() => null) : undefined;
-        if (base !== null) change(t, base, at, baseAt, same(), by);
+        if (base !== null) change(t, base, at, baseAt, same(), by, asked);
       }
     },
+    // (not in the middle of typing: what came meanwhile is asked for with the next version)
+    stirred() { if (!over && !timer && last !== null && o.had) { change(last, last, Date.now(), lastAt, same(), Promise.resolve(null)); } },
     flush,
     get shown() { return on; },
     show,
     close() {
       flush();
       over = true;
-      return ready ? send().then((k) => k.close()).catch(() => {}) : Promise.resolve();
+      return ready || waiting.length ? send().then((k) => k.close()).catch(() => {}) : Promise.resolve();
     },
   };
 }

@@ -165,8 +165,13 @@ try {
   // ---- a board of three versions, the first with math, which hasn't been fetched yet
   await go("?new=python");
   const note = (t) => ev(`window.sagebrush.board.edit((d) => { d.nodes = [{ id: "n", text: ${JSON.stringify(t)} }]; }).then(() => 1)`), body = "document.body.innerText";
-  for (const t of ["Math $x$", "Plain", "Current"]) { await note(t); await sleep(150); }
-  const three = await ev("location.search"), total = await ev("window.sagebrush.board.versions().then((l) => l.length)");
+  // (each a version of its own before the next is written, and all of them stored before the page is left, however slow it is)
+  const stored = `new Promise((ok) => { const r = indexedDB.open("sagebrush-board-history"); r.onsuccess = () => { const a = r.result.transaction("history").objectStore("history").getAll(); a.onsuccess = () => { r.result.close(); ok(a.result.filter((x) => x.env && x.nb === "board:" + new URLSearchParams(location.search).get("doc")).length); }; }; })`;
+  const texts = `(async () => { const b = window.sagebrush.board, l = await b.versions(), out = []; for (let i = 0; i < l.length; i++) out.push((await b.version(i)).nodes?.[0]?.text ?? ""); return out; })()`;
+  for (const t of ["Math $x$", "Plain", "Current"]) { await note(t); await until(`${texts}.then((l) => l.at(-1) === ${JSON.stringify(t)})`); }
+  const three = await ev("location.search"), has = await ev(texts), total = has.length;
+  await until(`${stored}.then((n) => n >= ${total})`);
+  ok(same(has.slice(-3), ["Math $x$", "Plain", "Current"]), "three edits, each a version", has);
   // (fetched again, whatever the browser has of it by now)
   await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Network.setBypassServiceWorker", { bypass: true });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-math*" }] });

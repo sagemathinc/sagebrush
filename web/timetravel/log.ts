@@ -1,7 +1,7 @@
 // A text file's history: its versions as patches of one record {type: "text", text} (web/notebook/patch-history.js, the
 // notebooks' and the boards'), the text patched character by character. Or a whiteboard's, whose file is open beside a chat:
 // the records of the board page's own history (board-form.ts); or a space's (space-form.ts).
-import { mergeText, resolveText } from "../workspace/review/merge3";
+import { isJson, mergeLines } from "../workspace/merge-lines";
 import type { By } from "./text-history";
 
 export type Doc = { get(w: object): any[]; getOne(w: object): any; set(r: object): Doc; withRecords?(l: object[]): Doc };
@@ -23,14 +23,17 @@ export type Form = {
   merged(c: Doc, text: string, base: string): Doc | null;
   /** null: there is none yet */
   textOf(c: Doc): string | null;
+  /** whether what is typed on an older one than the last is put together with that one whoever wrote it (a whiteboard's always can
+   *  be, as on its own page); not: only with what another tab typed, for a text that came is the file's own */
+  joins?: true;
   /** whether two texts are the same file */
   same(a: string, b: string): boolean;
 };
 export const TEXT: Form = {
   schema: { primaryKeys: ["type"], stringCols: ["text"] },
   put: (c, text) => c.set({ type: "text", text }),
-  // (by lines)
-  merged(c, text, base) { const m = mergeText(base, text, TEXT.textOf(c) ?? ""); return m.conflicts ? null : TEXT.put(c, resolveText(m, {})); },
+  // (by lines, where the file's own would be too: workspace/merge-both.ts joinTexts)
+  merged(c, text, base) { const l = [base, text, TEXT.textOf(c) ?? ""] as const, m = l.some(isJson) ? null : mergeLines(...l); return m === null ? null : TEXT.put(c, m); },
   textOf: (c) => c.getOne({ type: "text" })?.text ?? null,
   same: (a, b) => a === b,
 };
@@ -108,26 +111,45 @@ export class TextLog {
     const d = this.form.put(c, text);
     if (d) return this.commit(d, by);
   }
+  /** the last text the file is known to have had, and the version it is */
+  private file: { text: string; time: string | null } | null = null;
+  /** The file had this text, after the last one it's known to have had: a version, unless one since then has it (what was typed
+   *  here, and written). `at`: it has it now, as the last version says too. */
+  had(text: string, by: By, at?: number) {
+    return this.run(() => this.dated(at ?? by.at, () => {
+      const f = this.file, all = this.h.versions().slice(-BACK);
+      if (at === undefined) {
+        if (f && this.same(f.text, text)) return;
+        const since = all.slice(all.findIndex((v) => v.time === f?.time) + 1).find((v) => this.same(this.textAt(v.time), text));
+        if (since) return void (this.file = { text, time: since.time });
+      }
+      const p = this.put(text, by), is = () => { this.file = { text, time: this.h.versions().at(-1)?.time ?? null }; };
+      return p ? p.then(is) : is();
+    }));
+  }
   /** Whether a text is one of the last versions. */
-  had(text: string): boolean { return this.h.versions().slice(-BACK).some((v) => this.same(this.textAt(v.time), text)); }
+  has(text: string): boolean { return this.h.versions().slice(-BACK).some((v) => this.same(this.textAt(v.time), text)); }
   /** What the file had as this page opened it, a version if it isn't one: changed since the last one, or the first. */
   begin(text: string, by: By | null, at?: number) {
     return this.run(() => this.dated(at, () => {
       if (!this.fresh) return;
       this.fresh = false;
-      const head = this.head();
+      const head = this.head(), is = () => { this.file = { text, time: this.h.versions().slice(-BACK).findLast((v) => this.same(this.textAt(v.time), text))?.time ?? null }; };
+      is();
       if (head !== null && this.same(head, text)) return;
       // (one of the versions, and the last was made since the file had it: another tab has it open, and went on from there. Had
       //  after that one was made, it was put back elsewhere, and what is typed now is made on it, not on that one)
-      if (head !== null && (this.versions().at(-1)?.ms ?? 0) >= (at ?? Date.now()) && this.had(text)) return;
-      return this.put(text, head === null ? by ?? undefined : by ?? { elsewhere: true });
+      if (head !== null && (this.versions().at(-1)?.ms ?? 0) >= (at ?? Date.now()) && this.has(text)) return;
+      const p = this.put(text, head === null ? by ?? undefined : by ?? { elsewhere: true });
+      return p ? p.then(is) : is();
     }));
   }
   /** What the person made of `base`: put together with what another tab kept meanwhile. */
   typed(text: string, base: string, at?: number) {
     return this.run(() => this.dated(at, () => {
       const c = this.h.committed(), head = this.head();
-      if (!this.problem && c && head !== null && !this.same(head, base) && !this.same(head, text)) {
+      const theirs = () => { const v = this.h.versions().at(-1), by = v && this.byOf(v.time); return !this.form.joins && !!(by?.elsewhere || by?.author); };
+      if (!this.problem && c && head !== null && !this.same(head, base) && !this.same(head, text) && !theirs()) {
         const m = this.form.merged(c, text, base);
         if (m) return this.commit(m);
       }
@@ -137,6 +159,6 @@ export class TextLog {
   /** The file's text as it is now, whoever changed it. */
   came(text: string, by: By, at?: number) { return this.run(() => this.dated(at, () => this.put(text, by))); }
   /** Every version forgotten but the text as it is now. */
-  async clear(text: string, check?: () => Promise<void>) { await this.run(async () => { await this.h.clear(check); this.fresh = false; await this.put(text); }); }
+  async clear(text: string, check?: () => Promise<void>) { await this.run(async () => { await this.h.clear(check); this.fresh = false; await this.put(text); this.file = { text, time: this.h.versions().at(-1)?.time ?? null }; }); }
   async close() { await this.pending; await this.h.store.appending; this.h.close(); }
 }

@@ -12,7 +12,7 @@ import { openVersions } from "./host-versions";
 import { earlierVersions } from "./my-files";
 import { hostAgents, workspace } from "./state";
 
-type Source = Pick<TextHistoryOptions, "key" | "ready" | "another" | "who" | "earlier" | "saved" | "mine" | "clearCheck">;
+type Source = Pick<TextHistoryOptions, "key" | "ready" | "another" | "who" | "earlier" | "had" | "saved" | "mine" | "clearCheck">;
 /** Where a file's history is, and who changed it, where that's known. `fid`: this browser's file's identity. */
 export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: string, fid?: () => string | undefined): Source {
   if (loc.kind === "browser") {
@@ -59,7 +59,7 @@ export function travelMore(of: () => ((on?: boolean) => Promise<boolean>) | unde
   return b;
 }
 /** …and its ⋯ at the end of `head`, `box` the file's own view. */
-export function fileHistory(head: HTMLElement, box: HTMLElement, src: Source, o: Pick<TextHistoryOptions, "name" | "text" | "may" | "revert" | "looks" | "source" | "board" | "space" | "settled">): TextHistory & { more: HTMLButtonElement } {
+export function fileHistory(head: HTMLElement, box: HTMLElement, src: Source, o: Pick<TextHistoryOptions, "name" | "text" | "may" | "revert" | "looks" | "source" | "board" | "space" | "settled" | "sure">): TextHistory & { more: HTMLButtonElement } {
   const module = new URL("./timetravel.js", import.meta.url).href, say = (t: string) => toast(t, 3000);
   let closed = false, panel: HTMLElement | undefined;
   const h = textHistory({

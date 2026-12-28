@@ -30,6 +30,7 @@ export function boardText(l: object[]): string {
 }
 export const BOARD: Form = {
   schema: SCHEMA,
+  joins: true,
   put(c, text) { const l = recordsOf(text); return l && have(c, l); },
   merged(c, text, base) {
     const [b, l] = [recordsOf(base), recordsOf(text)], m = b && l && boardMerge3(b, all(c), l, { work: 2_000_000 });

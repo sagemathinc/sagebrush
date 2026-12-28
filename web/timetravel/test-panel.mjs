@@ -95,7 +95,7 @@ async function page() {
     return R.earlier;
   };
   /** What shows a board or a space as it was, a while after it's asked to (`drawn()`); never one asked for before another. */
-  window.slowLook = () => { const el = document.createElement("div"); let nth = 0; return { el, end() { el.remove(); }, show(t) { const n = ++nth; return new Promise((ok) => { const f = () => { if (n === nth) { el.textContent = t; ok(); } }; if (window.slow) (window.late ??= []).push(f); else f(); }); } }; };
+  window.slowLook = () => { const el = document.createElement("div"); let nth = 0; return { el, end() { el.remove(); }, show(t) { const n = ++nth; return new Promise((ok) => { const f = () => { if (n === nth) { el.textContent = t; ok(!window.broken); } }; if (window.slow) (window.late ??= []).push(f); else f(); }); } }; };
   window.drawn = async () => { for (const f of (window.late ?? []).splice(0)) f(); await sleep(20); };
   return true;
 }
@@ -138,6 +138,8 @@ try {
   const shown = await ev('drawn().then(() => ({ ...R.now(), wrote: R.press() }))');
   ok(newest.text === "text 39 of this" && asked.info === "Version 38 of 40" && asked.off && asked.wrote === null && next.off && next.wrote === null, "a board that isn't drawn yet can't be reverted to", { newest, asked, next });
   ok(shown.info === "Version 37 of 40" && shown.text === "text 36 of this" && !shown.off && shown.wrote === shown.text, "…once it is, that one can", shown);
+  const failed = await ev('(window.broken = true, R.to(30), drawn().then(() => ({ ...R.now(), wrote: R.press() })))'), mended = await ev('(window.broken = false, R.to(29), drawn().then(() => ({ ...R.now(), wrote: R.press() })))');
+  ok(failed.info === "Version 31 of 40" && failed.off && failed.wrote === null && !mended.off && mended.wrote === "text 29 of this", "…and one that can't be drawn stays one that can't be reverted to; the next can again", { failed, mended });
   await ev("(window.slow = false, R.end())");
 
   // ---- the version chosen is further back than what is read again

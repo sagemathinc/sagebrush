@@ -130,7 +130,7 @@ export async function changedElsewhere(path: string, was: string, came: string[]
   const at = Date.now(), who = ownerNow(), by = { author: { kind: "agent", actor: "agent:claude", label: "Claude Code", place: "this browser", person: null } as any, step: "after" as const };
   const h = textHistory({
     module: "/agents/timetravel.js", name: path, key: () => historyNamed(historyOf(PLACE, path), who), text: () => came.at(-1) ?? was, may: () => true, revert() {}, place() {}, shown() {}, say() {},
-    who: () => by, earlier: async (ms) => known.map((k) => ({ text: k.text, by: { ...by, at: at + k.after } })).filter((k) => k.by.at > ms),
+    who: () => by, had: async (after, ms) => known.map((k, i) => ({ id: i + 1, t: at + k.after, text: k.text, by: { ...by, at: at + k.after }, stays: true as const })).filter((k) => k.id > after && k.t > ms),
   });
   h.opened(was);
   for (const t of came) { await sleep(20); h.came(t); }
