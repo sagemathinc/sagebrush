@@ -38,7 +38,7 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import { memoryGuard } from "./modules";
 import { areaBytes } from "./algos-modules";
-import { INTR, INTR_CTRL_C } from "./interrupt";
+import { POLL_INTR as INTR, INTR_CTRL_C } from "./interrupt";
 import { initialMemory, moduleAllowance } from "./engine";
 import { ARRAY_LIMITS, NDArray } from "./numpy";
 import { RetiredDebt } from "./retired-debt";

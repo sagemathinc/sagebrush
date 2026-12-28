@@ -13,7 +13,7 @@ import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
 import { NDArray, admitWork, empty, copy as ndCopy, jitSupport, warnsOnWrite } from "../runtime/numpy";
 import { glibcPow, glibcPowf } from "../runtime/libm";
-import { INTR } from "../runtime/interrupt";
+import { POLL_INTR as INTR } from "../runtime/interrupt";
 import { rational, typeOf } from "./types";
 import { type ScalarTy, type Ty, tyKey } from "./ir";
 

@@ -15,7 +15,7 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import { glibcPow } from "./libm";
 import { floatRepr } from "./format";
-import { INTR, INTR_CTRL_C, INTR_FLUSH, takeFlush } from "./interrupt";
+import { POLL_INTR as INTR, INTR_CTRL_C, INTR_FLUSH, takeFlush } from "./interrupt";
 import { raiseCtrlC } from "./ctrlc";
 import { stdout, stderr } from "./builtins";
 

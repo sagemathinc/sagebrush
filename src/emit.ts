@@ -1873,7 +1873,7 @@ function* allScopes(s: Scope): Generator<Scope> {
 }
 
 // Ctrl-C: every loop iteration of compiled Python tests the interrupt flag
-// (runtime/interrupt.ts), one typed-array load.
+// (runtime/interrupt.ts), one load, atomic on shared memory in SpiderMonkey.
 // (bits 0 and 4: Ctrl-C and the page's flush request; the word's other bits,
 // a frame request or a persistent armed allowance, never take a loop to
 // interrupted(); src/runtime/interrupt.ts)

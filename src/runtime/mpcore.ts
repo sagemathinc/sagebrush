@@ -12,7 +12,7 @@ import { assetBytes } from "./wasm-asset";
 import * as Obj from "./object";
 import { importModule, memoryGuard, newBuiltinModule } from "./modules";
 import * as O from "./ops";
-import { INTR, INTR_CTRL_C } from "./interrupt";
+import { POLL_INTR as INTR, INTR_CTRL_C } from "./interrupt";
 import { admitHeap } from "./heap";
 
 interface Core {
