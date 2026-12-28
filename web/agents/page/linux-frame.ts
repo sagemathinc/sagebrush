@@ -176,13 +176,15 @@ const signInAfter = (whose: string, short: string): string =>
 const DRESS_MS = 700;
 
 /** The in-browser agents, their frame made at the first turn (or >_) that needs it. */
+/** A frame closed whose Linux still ends (nothing new begins here till then: the disk is that one's). */
+let ending: Promise<void> | null = null;
 export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   if (!document.getElementById("lp-css")) document.head.append(el("style", { id: "lp-css", textContent: css }));
   let host: FrameHost | null = null, tab: OwnTab | null = null, look: FrameLook | null = null;
   // (dressed: the frame draws its terminal as the page's; unasked: it's shown because the frame asked, for a sign-in)
   let dressed = false, unasked = false, late: ReturnType<typeof setTimeout> | undefined;
   /** this tab has Linux: what is to go to the frame may */
-  let has = !d.claim;
+  let has = !d.claim && !ending;
   /** where the keyboard was as the person opened it: the terminal's once it's there, if it's there still */
   let from: Element | null = null;
   // (Linux's memory: a line under its terminal, there when the person opened that, not while a sign-in is in it; and
@@ -277,7 +279,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       dropped: (why) => console.warn(`linux frame: ${why}`),
     });
     const h = host;
-    if (!has) void d.claim!().then((ok) => {
+    if (!has) void (ending ?? Promise.resolve()).then(() => d.claim?.() ?? true).then((ok) => {
       if (host !== h) { if (ok && !host) d.dropped?.(); return; }
       if ((has = ok)) return h.release();
       away("Linux is open in another tab of this browser, so nothing was sent. Press Use it here, then Retry.");
@@ -287,12 +289,29 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   /** The frame gone, and its Linux with it: made anew when it's needed. */
   function away(why?: string) {
     host?.close(why); host = null;
-    clearTimeout(late);
     tab?.gone(); tab = null;
+    afresh();
+    if (d.claim && has) { has = false; d.dropped?.(); }
+  }
+  /** …closed at once, and out of sight; the frame gone once its Linux has written its disk and ended. */
+  function ends(why?: string) {
+    const h = host, t = tab, lock = !!d.claim && has;
+    if (!h?.connected() || !t) return away(why);
+    host = tab = null;
+    t.going();
+    afresh();
+    if (lock) has = false;
+    const mine = ending = h.end(why).then((written) => {
+      t.gone();
+      if (lock) d.dropped?.();
+      if (!written) d.say?.("Linux in this tab was closed before it could say that everything was saved: what was written in its last moments can be missing.");
+    }).finally(() => { if (ending === mine) ending = null; });
+  }
+  function afresh() {
+    clearTimeout(late);
     dressed = unasked = false; sized = null; asking = "";
     termBtn.title = "Linux in this tab: show the terminal";
     termBtn.setAttribute("aria-pressed", "false");
-    if (d.claim && has) { has = false; d.dropped?.(); }
   }
   termBtn.onclick = () => {
     if (d.terminal?.() || (!tab?.shown && d.elsewhere?.(openTerminal)) || d.may?.() === false) return;
@@ -537,7 +556,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       return true;
     },
     close(why) {
-      away(why);
+      ends(why);
       unchoose?.();
       for (const e of TOLD) removeEventListener(e, changed);
       (document.getElementById("lp-reload") as HTMLDialogElement | null)?.close();

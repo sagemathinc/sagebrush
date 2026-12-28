@@ -519,6 +519,8 @@ function turnedOff(why = OFF) {
 }
 /** The machine, once it runs; ended for good, its disk written first. */
 let machine = null;
+/** That Linux's end, once it is to end: whether its disk was written first. */
+let goes = null;
 function endLinux() {
   const vm = machine;
   machine = null;
@@ -526,9 +528,9 @@ function endLinux() {
   try { pty?.kill("SIGKILL"); } catch {}
   pty = null;
   $("term").replaceChildren();
-  void vm.sync({ timeout: 10000 }).catch(() => {}).then(() => vm.stop()).catch((e) => {
-    console.warn("Linux wasn't ended:", e);
-    status(STUCK, null, "close this tab", true);
+  goes = vm.sync({ timeout: 10000 }).catch(() => false).then(async (written) => {
+    try { await vm.stop(); } catch (e) { console.warn("Linux wasn't ended:", e); status(STUCK, null, "close this tab", true); }
+    return written;
   });
 }
 /**
@@ -694,11 +696,15 @@ function extraKeys() {
 // What was written goes to the disk at once: looked for twice a second in Linux itself, whoever wrote it, with no program started
 // while there is nothing. Left to the kernel, it's written a second or more later, and a file being appended to (an agent's
 // record of its chat) was found cut at a block, or with zero bytes in place of its last lines, when the page went away between.
+// (one line of /proc/vmstat is looked at, where it was found at first: all of them, one by one, took a battery's worth. Any
+//  other line there counts as something unsaved.)
 const SAVER = `exec 3<> <(:)
+n=0
+while read -r k v; do [ "$k" = nr_dirty ] && break; n=$((n + 1)); done < /proc/vmstat
 while :; do
   read -rt 0.5 -u 3
-  while read -r k v; do [ "$k" = nr_dirty ] && break; done < /proc/vmstat
-  [ "$v" = 0 ] || sync -f /data
+  mapfile -ts $n -n 1 m < /proc/vmstat
+  [ "$m" = "nr_dirty 0" ] || sync -f /data
 done`;
 const T = { t0: 0 };
 const mark = (k) => (T[k] = ((performance.now() - T.t0) / 1000).toFixed(1));
@@ -859,6 +865,8 @@ async function endMachine() {
 const stopAll = () => { for (const t of [...turns.values()]) handles.get(t.id)?.interrupt(); };
 /** Linux goes to another tab: what it has written first, and only once that is on the disk is anything ended here. */
 async function leave() {
+  // (somebody else's by now: it ends already, or as it's there)
+  if (over) { await linux?.catch(() => {}); return (await goes) ?? true; }
   const starting = machine ? null : linux;
   if (machine) {
     if (!(await machine.sync({ timeout: 15000 }))) return false;

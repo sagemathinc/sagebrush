@@ -138,6 +138,10 @@ export interface FrameHost {
   /** Linux there written to its disk and ended, for another tab to have it: true once the frame says so. False: it couldn't
    *  be written, or the frame didn't say (an older one doesn't know this), and nothing was given up. */
   leave(): Promise<boolean>;
+  /** closed, as `close`: at once nothing goes there and nothing it says or asks is heard. But its Linux may write its disk
+   *  and end first: the answer comes then, or after END_MS, and only then is the frame to be taken away (that ends its Linux
+   *  whatever it does). False: it hasn't said that its disk is written */
+  end(why?: string): Promise<boolean>;
   /** whether the frame took the port */
   connected(): boolean;
   /** the chats with a turn running in the frame now */
@@ -249,6 +253,8 @@ const IN: Record<string, (v: any) => boolean> = {
 };
 /** How long the frame may take to write its disk, twice, and end Linux. */
 const LEAVE_MS = 45_000;
+/** How long the page keeps a frame it has closed, out of sight, for its Linux to write its disk and end. */
+export const END_MS = 10_000;
 
 /** Host the frame: wait for its hello, hand it a port, and serve it under the grant. */
 export function hostFrame(o: FrameHostOptions): FrameHost {
@@ -502,6 +508,25 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     regrant() { if (port) tellGrant(port); },
     connected: () => !!port,
     running: () => [...turns.values()].filter((t) => !t.stopping).map((t) => t.chat),
+    end(why) {
+      const from = port;
+      // (its agents stop now, not as Linux ends)
+      if (from) for (const [id, t] of turns) if (t.gen === portGen) stop(id);
+      port = null;
+      this.close(why);
+      if (!from) return Promise.resolve(true);
+      return new Promise<boolean>((r) => {
+        const done = (ok: boolean) => { clearTimeout(t); from.onmessage = null; try { from.close?.(); } catch {} r(ok); };
+        const t = setTimeout(() => done(false), END_MS);
+        from.onmessage = ({ data }) => {
+          const k = oneKey(data), v = k && (data as Record<string, any>)[k];
+          if (k === "left" && IN.left(v)) done(v.ok);
+          // (a program there that still asks for the person's files isn't left waiting: its disk's writing would wait too)
+          else if (k === "file" && IN.file(v)) from.postMessage({ filed: { id: v.id, code: "EACCES", message: "Linux in this tab was closed." } });
+        };
+        from.postMessage({ leave: {} });
+      });
+    },
     close(why = "Linux in this tab was closed.") { o.win.removeEventListener("message", onHello); leaving?.(false); endAll(why); try { port?.close?.(); } catch {} port = null; },
   };
 }

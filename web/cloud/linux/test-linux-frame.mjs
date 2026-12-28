@@ -1085,6 +1085,26 @@ try {
     await evalIn(N.X, "(globalThis.__syncThrows = true)"); as("acct_2");
     await turn(984, "n1", "", "hello");
     ok(await ends(984, OTHER_IN) && await until(async () => (await got(N.X)).closed, 5000), "another account signed in, and the disk can't be written: Linux is ended all the same", await got(N.X));
+    // (in the order of the page: told so, it asks the frame to leave, and takes it away as that is answered)
+    const order = () => ev("JSON.stringify(__h.log.flatMap((m) => (m.off ? ['off'] : m.left ? ['left ' + m.left.ok] : [])))").then(JSON.parse);
+    for (const [i, bad, words] of [[988, "", "left true"], [990, "(globalThis.__syncThrows = true)", "left false"]]) {
+      as("acct_1");
+      N = await started(i); await until(() => steerOn(i));
+      await evalIn(N.X, `(globalThis.__holdSync = new Promise((r) => { globalThis.__goSync = r; }), ${bad || "true"})`); as("acct_2");
+      await turn(i + 1, "n1", "", "hello"); await until(async () => (await order()).length > 0, 4000);
+      await ev("__h.port.postMessage({ leave: {} })"); await sleep(400);
+      const early = [await order(), (await got(N.X)).closed];
+      await evalIn(N.X, "(__goSync(), true)");
+      const said = await until(async () => (await order()).length === 2, 3000), then = [await order(), (await got(N.X)).closed];
+      ok(said && JSON.stringify(early) === '[["off"],false]' && JSON.stringify(then) === JSON.stringify([["off", words], true]), `another account, and a disk that takes a while${bad ? " and can't be written" : ""}: the page hears "left" only once Linux has ended`, { early, then });
+    }
+    as("acct_1");
+    N = await started(992, `globalThis.__holdKernel = new Promise((r) => { globalThis.__goKernel = r; }); ${HOLD}`);
+    await until(() => evalIn(N.X, "!!globalThis.__refresh && document.getElementById('say').textContent.startsWith('Starting Linux')"));
+    as("acct_2"); await refresh(N.X); await ev("__h.port.postMessage({ leave: {} })"); await sleep(400);
+    const startedYet = await order();
+    await evalIn(N.X, "__goKernel(); true");
+    ok(await until(async () => (await order()).at(-1) === "left true", 5000) && startedYet.join() === "off" && (await got(N.X)).closed, "  ...while Linux starts: once it was there and has ended", { startedYet, now: await order() });
     as("acct_2");
     N = await started(981); await until(() => steerOn(981));
     await evalIn(N.X, "(globalThis.__noStop = true)"); as(2);
@@ -1339,10 +1359,12 @@ try {
     mkdirSync(at("bin")); writeFileSync(at("bin/sync"), `#!/bin/sh\necho "$@" >> "${at("synced")}"\n`, { mode: 0o755 });
     const stat = (n) => writeFileSync(at("vmstat"), `nr_free_pages 5\nnr_dirty ${n}\nnr_writeback 7\n`), synced = () => (existsSync(at("synced")) ? read(at("synced"), "utf8").trim().split("\n") : []);
     stat(0);
-    const p = spawn("bash", ["-c", loop.replace("/proc/vmstat", at("vmstat"))], { env: { PATH: `${at("bin")}:${process.env.PATH}` }, stdio: "ignore" });
+    const p = spawn("bash", ["-c", loop.replaceAll("/proc/vmstat", at("vmstat"))], { env: { PATH: `${at("bin")}:${process.env.PATH}` }, stdio: "ignore" });
     await sleep(1600); const idle = synced().length;
     stat(3); await sleep(1300); const busy = synced(); stat(0); await sleep(700); const then = synced().length; await sleep(1200);
     ok(loop.includes("/proc/vmstat") && idle === 0 && busy.length >= 1 && busy.length <= 3 && busy.every((l) => l === "-f /data") && synced().length === then && p.exitCode === null, "nothing unsaved: no sync; something is: Linux's disk synced within a second, till nothing is", [idle, busy, then, synced().length, p.exitCode]);
+    writeFileSync(at("vmstat"), "nr_dirty 0\nnr_free_pages 5\nnr_writeback 7\n"); await sleep(1300);
+    ok(synced().length > then, "  ...another line where that one was: synced all the same", [then, synced().length]);
     p.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true });
   }
   // ---- the script that takes a sign-in off, in a real shell
