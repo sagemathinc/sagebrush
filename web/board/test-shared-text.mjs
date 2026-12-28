@@ -34,6 +34,32 @@ for (const [what, field, was, steps, want] of [
   ["the title replaced, typed on", BOARD_TITLE, "Shared", ["Shared Mine", ["replacement"], "Shared Mine MORE"], "Shared Mine MORE"],
   ["the title only looked at, replaced", BOARD_TITLE, "Shared", [["replacement"]], "replacement"],
   ["the title cleared, replaced", BOARD_TITLE, "Shared", [undefined, ["replacement"]], undefined],
+  // (another text typed over what there was, others put theirs around it, and it is corrected: no earlier wording of it is left)
+  ["all of it another, a paragraph after it, corrected", "text", N, ["Meeting at 9", ["Meeting at 9\n\nRoom A"], "Meeting at 10"], "Meeting at 10\n\nRoom A"],
+  ["…three times", "text", N, ["Meeting at 9", ["Meeting at 9\n\nRoom A"], "Meeting at 10", "Meeting at 11", "Lunch at 12"], "Lunch at 12\n\nRoom A"],
+  ["…a paragraph before it", "text", N, ["Meeting at 9", ["Room A\n\nMeeting at 9"], "Meeting at 10"], "Room A\n\nMeeting at 10"],
+  ["…three times", "text", N, ["Meeting at 9", ["Room A\n\nMeeting at 9"], "Meeting at 10", "Meeting at 11", "Lunch at 12"], "Room A\n\nLunch at 12"],
+  ["…their paragraph changed", "text", N, ["Meeting at 9", ["Meeting at 9\n\nRoom A"], ["Meeting at 9\n\nRoom B"], "Meeting at 10"], "Meeting at 10\n\nRoom B"],
+  ["…each time", "text", N, ["Meeting at 9", ["Meeting at 9\n\nRoom A"], "Meeting at 10", ["Meeting at 10\n\nRoom B"], "Meeting at 11", ["Meeting at 11\n\nRoom C and D"], "Lunch at 12"], "Lunch at 12\n\nRoom C and D"],
+  ["…another paragraph typed here changed by them", "text", N, ["Meeting at 9\n\nBring cake", ["Meeting at 9\n\nBring cakes"], "Meeting at 10\n\nBring cake"], "Meeting at 10\n\nBring cake\n\nBring cakes"],
+  ["…one between two typed here", "text", N, ["Meeting at 9\n\nBring cake", ["Meeting at 9\n\nRoom A\n\nBring cake"], "Meeting at 10\n\nBring cake"], "Meeting at 10\n\nRoom A\n\nBring cake"],
+  ["…a word after it", "text", N, ["Meeting at 9", ["Meeting at 9 sharp"], "Meeting at 10"], "Meeting at 10 sharp"],
+  ["…a label", "label", "then", ["Mine 9", ["Mine 9 / Room A"], "Mine 10"], "Mine 10 / Room A"],
+  ["…code", "code", "x = 1", ["y = 2", ["y = 2\nz = 3"], "y = 4"], "y = 4\nz = 3"],
+  // (what is typed here corrected by them, again and again: theirs once, as they had it last; what both have, once)
+  ["corrected there", "text", "Plan", ["Plan\nWe shoud meet", ["Plan\nWe should meet"]], "Plan\nWe shoud meet\n\nWe should meet"],
+  ["…three times", "text", "Plan", ["Plan\nWe shoud meet", ...Array(3).fill([(t) => t.replace("shoud", "should")])], "Plan\nWe shoud meet\n\nWe should meet"],
+  ["…each time another way", "text", "Plan", ["Plan\nWe shoud meet", ...["should", "shall", "could"].map((w) => [(t) => t.replace("shoud", w)])], "Plan\nWe shoud meet\n\nWe could meet"],
+  ["…all of it written anew", "text", "Plan", ["Plan\nWe shoud meet", ...Array(3).fill(["Plan\nWe should meet"])], "Plan\nWe shoud meet\n\nWe should meet"],
+  ["…and typed on", "text", "Plan", ["Plan\nWe shoud meet", ["Plan\nWe should meet"], "Plan\nWe shoud meet at 9", [(t) => t.replace("shoud", "should")]], "Plan\nWe shoud meet at 9\n\nWe should meet at 9"],
+  ["…both corrected", "text", "Plan", ["Plan\nWe shoud meet", ["Plan\nWe should meet"], [(t) => t.replaceAll("meet", "eat")]], "Plan\nWe shoud meet\n\nWe should eat"],
+  // (…and written once more over that, before this page's own was saved)
+  ["…written again as they have it", "text", N, ["We shoud", ["We should"], ["We should\n\nWe should"], ["We should\n\nWe should", "We should\n\nWe should"]], "We shoud\n\nWe should"],
+  ["…with more", "text", N, ["We shoud", ["We should"], ["We should\n\nWe should"], ["We should\n\nWe should\n\nat 9", "We should\n\nWe should"]], "We shoud\n\nWe should\n\nat 9"],
+  // (spaces typed here next to theirs)
+  ["a space typed next to theirs", "text", "card\ncre", ["a cre", ["100 a cre"], " red a cre", " red a cre\nba Budget"], "100  red a cre\nba Budget"],
+  ["…and their line after it", "text", "tea\nmilk", ["tea at \nmilk", ["tea at  or juice\nfor Eve milk"], "tea at noon \nmilk or so"], "tea at  noon or juice\nfor Eve milk or so"],
+  ["…on a label", "label", "tea", ["tea please ", ["steak tea"], "tea please now "], "tea please now / steak tea"],
   // (one text in the other by chance)
   ["another text that holds this one, typed on", "text", N, ["10", ["Budget 100 USD"], "105"], "105\n\nBudget 100 USD"],
   ["…of whole words", "text", N, ["10", ["costs 10 USD"], "105"], "105\n\ncosts 10 USD"],
@@ -47,7 +73,7 @@ for (const [what, field, was, steps, want] of [
 ]) {
   const t = new SharedText(field, was, was);
   let typed = was;
-  for (const x of steps) if (Array.isArray(x)) t.take(x.length > 1 ? x[1] : t.now, x[0]); else t.keep((typed = x));
+  for (const x of steps) if (Array.isArray(x)) t.take(x.length > 1 ? x[1] : t.now, typeof x[0] === "function" ? x[0](t.now) : x[0]); else t.keep((typed = x));
   is(t.text(typed), want, what);
 }
 {
@@ -62,6 +88,47 @@ for (const [what, field, was, steps, want] of [
     c.take(c.now, doc); doc = c.keep(N + " C0 C1");
     a.take(a.now, doc);
     is([a.keep(N + " A0 A1"), c.now].map((t) => t.split("\n\n").sort().join("\n\n")), [want, want], "two writing in it " + (turns ? "in turn" : "at one moment"));
+  }
+}
+{
+  // (long texts; and what is known of one as its page ends: each text once, what is typed again after it as if it had stayed)
+  for (const field of ["text", "code"]) {
+    const long = Array.from({ length: 3000 }, (_, i) => `line ${i} of a long text, with some words in it: ${i * 7}`).join("\n");
+    // (the processor's time, the best of five: another process may have it for a while)
+    const best = (f) => Math.min(...[1, 2, 3, 4, 5].map(() => { const at = process.cpuUsage(); f(); return process.cpuUsage(at).user / 1000; }));
+    let t = null;
+    const took = { open: best(() => { t = new SharedText(field, long, long); }) };
+    let typed = long;
+    for (let i = 0; i < 20; i++) t.keep((typed += "\nmore " + i));
+    took.keep = best(() => t.keep((typed += "\nand more")));
+    took.take = best(() => t.take(t.now, "above\n" + t.now));
+    is(Object.entries(took).filter(([, ms]) => ms >= 200), [], `a ${field} of 3,000 lines, in ms`);
+    const s = JSON.stringify(t.state), u = SharedText.from(JSON.parse(s));
+    is(s.length < 2 * long.length, true, `a ${field} of 3,000 lines, kept as its page ends (${s.length} of ${long.length})`);
+    is([u.now === t.now, u.other === t.other, u.keep(typed + "\nlast") === t.keep(typed + "\nlast")], [true, true, true], "…and as it was");
+  }
+  // (kept, and nothing typed for a while: a text as any)
+  const t = new SharedText("text", N, N);
+  t.keep(M);
+  is([t.settled(M), t.settled(N)], [false, false], "just typed");
+  t.since -= 3000;
+  is([t.settled(M), t.settled(N)], [true, false], "typed a while ago");
+  const x = t.stand(T);
+  is([x.now, x.mine, x.stood], [T, false, true], "theirs stands");
+  t.keep(M + " MORE");
+  is(t.settled(M + " MORE"), false, "typed on");
+  // (what a page left, there already: once)
+  const D = (text) => ({ nodes: text === null ? [] : [{ id: "b", kind: "text", text }] }), of = itemOf("b");
+  const left = (was, typed) => {
+    const t = new SharedText("text", was, was);
+    t.keep(typed);
+    return JSON.parse(JSON.stringify({ doc: D(typed), base: D(was), open: leftOpen([{ texts: new Map([["text", t]]), here: (d) => of(d, d), of, any: (d) => d.nodes, where: () => ({ item: "b" }) }], D(typed), D(typed)) }));
+  };
+  for (const [was, typed, now, want] of [["N", "N MINE", "N MINE"], ["N", "N MINE", "N MINE LATER"], ["a list\n- one", "a list\n- one\n- two", "a list\n- one\n- two\n- three"], ["x", "x y x y", "x y x y"], ["at 9", "at 10", "at 10 sharp"], ["N", "N MINE", "N THEIRS", "N MINE THEIRS"], ["N MINE", "N", "N MINE", "N"]]) {
+    const l = left(was, typed);
+    let d = D(now);
+    for (let i = 0; i < 3; i++) d = joinLeft(l, d);
+    is(d.nodes[0].text, want ?? now, `left: ${typed}, there: ${now}, three times`);
   }
 }
 
@@ -83,6 +150,66 @@ for (let k = 0; k < rounds; k++) {
   }
   is(words(t.text(typed)), [...mine, ...theirs].sort().join(" "), `random ${k}: ${JSON.stringify(log)} → ${JSON.stringify(t.text(typed))}`);
 }
+// ---- one who corrects their own words, a text of their own mostly, between others' additions and changes to those: each word is
+// there as it was written last, and no earlier wording of it
+for (let k = 0; k < rounds; k++) {
+  const rand = random(seed0 * 7e6 + k), field = ["text", "text", "label", "code"][rand(4)], sep = field === "label" ? " / " : field === "code" ? "\n" : "\n\n", gap = field === "code" ? "_" : " ", log = [];
+  let n = 0;
+  const word = (who) => ({ who, id: n++, v: 0 }), says = (w) => `${w.who}${w.id}v${w.v}`;
+  const mine = Array.from({ length: 1 + (field !== "label" && rand(2)) }, () => Array.from({ length: 1 + rand(3) }, () => word("m"))), was = rand(3) ? "a second note" : undefined;
+  const text = (l) => l.map((p) => p.map(says).join(gap)).join(sep), t = new SharedText(field, was, was);
+  // (the board's paragraphs: this person's, as they are now, and others' around and between them)
+  let typed = text(mine), all = mine.map((_, i) => i), theirs = new Map();
+  t.keep(typed);
+  for (let i = 2 + rand(10); i > 0; i--) {
+    if (rand(2)) {
+      const p = mine[rand(mine.length)], op = rand(4);
+      if (op) p[rand(p.length)].v++; else p.push(word("m"));
+      typed = text(mine);
+      log.push(typed);
+      t.keep(typed);
+    } else {
+      const keys = [...theirs.keys()], op = keys.length ? rand(3) : 1;
+      if (op) { const id = "t" + n; theirs.set(id, [word("t"), ...(rand(2) ? [word("t")] : [])]); all.splice([0, all.length, rand(all.length + 1)][rand(3)], 0, id); }
+      else { const p = theirs.get(keys[rand(keys.length)]); p[rand(p.length)].v++; }
+      const next = all.map((x) => (typeof x === "string" ? theirs.get(x) : mine[x]).map(says).join(gap)).join(sep);
+      log.push([next]);
+      t.take(t.now, next);
+    }
+  }
+  const got = t.text(typed), want = all.map((x) => (typeof x === "string" ? theirs.get(x) : mine[x]).map(says).join(gap)).join(sep);
+  is(got.split(sep).sort(), want.split(sep).sort(), `own words corrected ${k}, ${field}: ${JSON.stringify(log)} → ${JSON.stringify(got)}`);
+}
+// ---- one who writes at two or three places and pauses anywhere, within a word too; and another who adds words before or after a
+// line, or a line: each word is there, and none that was only begun (once in very many rounds one stays in what they wrote)
+let begun = 0;
+for (let k = 0; k < rounds; k++) {
+  const rand = random(seed0 * 8e6 + k), pick = (l) => l[rand(l.length)], field = pick(["text", "text", "label"]), split = (t) => t.split(/\s+/).filter(Boolean);
+  const was = field === "label" ? "Buy tea" : pick(["Buy tea", "Buy tea ", "Buy tea\nCall Bob", "List: \nBuy tea\nCall Bob", "Buy tea and milk"]), t = new SharedText(field, was, was), log = [was], words = split(was);
+  let doc = was, typed = was;
+  const other = () => {
+    const w = pick(["steak", "or juice", "for Eve"]), at = rand(field === "label" ? 2 : 3), l = doc.split("\n"), q = rand(l.length);
+    if (at === 0) l[q] = w + " " + l[q]; else if (at === 1) l[q] += (l[q].endsWith(" ") ? "" : " ") + w; else l.push(w);
+    words.push(...split(w));
+    log.push([l.join("\n")]);
+    doc = t.take(doc, l.join("\n"));
+  };
+  for (let i = 2 + rand(2); i > 0; i--) {
+    const spots = [...typed].flatMap((c, i) => (!i || /\s/.test(c) ? [i] : [])).concat(typed.length), at = pick(spots), w = pick(["honey", "two eggs", "please", "at noon today"]), was = typed;
+    const more = (field !== "label" && at === was.length && !rand(3) ? "\n" : at && !/\s/.test(was[at - 1]) ? " " : "") + w + (at < was.length ? (/\s/.test(was[at]) ? "" : " ") : rand(3) ? "" : " ");
+    words.push(...split(w));
+    for (const n of [1 + rand(more.length), 1 + rand(more.length), more.length].sort((a, b) => a - b)) {
+      log.push((typed = was.slice(0, at) + more.slice(0, n) + was.slice(at)));
+      if (n === more.length || rand(2)) doc = t.keep(typed);
+      if (!rand(5)) other();
+    }
+  }
+  const got = new Set(split(doc)), want = new Set(words);
+  const more = [...got].filter((w) => w !== "/" && !want.has(w));
+  if (more.length) begun++;
+  is([[...want].filter((w) => !got.has(w)), more.filter((w) => !log.flat().some((t) => split(t).includes(w)))], [[], []], `paused anywhere ${k}, ${field}: ${JSON.stringify(log)} → ${JSON.stringify(doc)}`);
+}
+is(begun <= rounds / 1000, true, `a word begun left in few rounds (${begun} of ${rounds})`);
 // ---- two or three with one text open: each keeps over what it last saw, and takes in first what was written since
 for (let k = 0; k < rounds; k++) {
   const rand = random(seed0 * 2e6 + k), was = "alpha beta", field = ["text", "label"][rand(2)];
@@ -202,7 +329,8 @@ is(twice <= rounds / 1000, true, `both whole in few rounds (${twice} of ${rounds
         // (what it said as it was opened, or what is typed here and no more: nothing of theirs)
         // (…and what begins or ends with what was there, by chance or not, is more put to it)
         const more = base && /^\s/.test(next.slice(base.length)) && next.startsWith(base) ? next.slice(base.length).trim() : base && next.endsWith(base) && /\s$/.test(next.slice(0, -base.length)) ? next.slice(0, -base.length).trim() : null;
-        theirs = next === base ? theirs : next === was || next === t.said ? null : { own: more ?? (op < 2 || !base ? next.split("\n").filter((l) => op > 1 || !base || !split(base).length || !base.split("\n").includes(l) || !base.includes("\n")).join("\n") : own) };
+        theirs = next === base ? theirs : next === was || next === t.said || next === t.other || (base !== next && split(next).length && log.includes(next) && piece(base, next)) || (base ?? "").split(sep).includes(next) || [t.said, base].some((x) => split(next).join(" ") === split(x).join(" ")) ? null : { own: more ?? (op < 2 || !base ? next.split("\n").filter((l) => op > 1 || !base || !split(base).length || !base.split("\n").includes(l) || !base.includes("\n"))
+              .filter((l) => ![typed, ...log].some((x) => typeof x === "string" && x.includes("\n") && x.split("\n").includes(l))).join("\n") : own) };
         log.push([base, next]);
         doc = t.take(base, next);
         at = doc;
@@ -214,11 +342,13 @@ is(twice <= rounds / 1000, true, `both whole in few rounds (${twice} of ${rounds
       // (each stretch of it that wasn't there as it was opened)
       const a = split(typed), old = new Set(align(split(was), a)), runs = a.map((w, i) => (old.has(i) ? "\n" : w)).join(" ").split("\n").filter((x) => x.trim());
       if (mine && !piece(now, typed) && !runs.every((x) => within(now, x))) bad = "not what is typed";
-      if (theirs && !piece(now, theirs.own) && !(within(now, theirs.own) && split(theirs.own).length > 1)) bad = "not theirs";
+      // (…and what begins or ends with what this person had typed by then: that with more put to it)
+      const put = () => log.some((m) => typeof m === "string" && ((theirs.own.startsWith(m + " ") && piece(now, theirs.own.slice(m.length))) || (theirs.own.endsWith(" " + m) && piece(now, theirs.own.slice(0, -m.length)))));
+      if (theirs && !piece(now, theirs.own) && !put() && !(within(now, theirs.own) && split(theirs.own).length > 1)) bad = "not theirs";
       if (split(now).some((w) => w !== "/" && !words.has(w))) bad = "a word of two";
       if (split(now).length > (n + 1) * 24) bad = "it grows";
       // (a text of theirs that this page's hold by chance is told apart by how often it is there)
-      if (!bad && theirs && mine && log.length === 3 && Array.isArray(log[2]) && log[2][0] === log[1] && !split(was).some((w) => split(typed).includes(w)) && typed !== log[2][1] && !piece(log[2][1], typed) && now !== typed + sep + log[2][1]) bad = "not both whole";
+      if (!bad && theirs && mine && log.length === 3 && Array.isArray(log[2]) && log[2][0] === log[1] && !split(was).some((w) => split(typed).includes(w)) && typed !== log[2][1] && !piece(log[2][1], typed) && !log[2][1].split("\n").some((l) => l && typed.split("\n").includes(l)) && now !== typed + sep + log[2][1]) bad = "not both whole";
     }
     is(bad, "", `by chance ${k}, ${field}: ${JSON.stringify(log)} → ${JSON.stringify(t.text(typed))}`);
   }

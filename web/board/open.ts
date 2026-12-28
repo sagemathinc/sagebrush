@@ -22,6 +22,8 @@ export interface Open {
   shown?(d: BoardDoc): void;
   /** theirs is shown until the next key */
   yields?: boolean;
+  /** whether a field is still being written, or can't show another text (none given: no) */
+  busy?(field: string): boolean;
   /** where it is, to be found again when the board is opened next */
   where(d: BoardDoc): Where | null;
 }
@@ -30,6 +32,11 @@ type Where = { item: string } | { edge: number } | { title: true };
 export type LeftOpen = Where & { page?: string; texts: SharedState[] };
 /** What a page left as it ended: its board, what that was made from, and what was open on it. */
 export interface Left { doc: BoardDoc; base: BoardDoc; open: LeftOpen[] }
+
+/** Said as something open closes: nothing of it was the person's, or any more. */
+export const DELETED = "**What you had open was deleted elsewhere.**";
+/** Whether something of it is the person's still, for a change made of `base` (shared-text.ts `settled`). */
+export const atStake = (o: Pick<Open, "texts" | "busy">, base: any) => [...o.texts].some(([k, t]) => t.mine && (!t.settled(base?.[k]) || !!o.busy?.(k)));
 
 /** An item of a page, by its id, with where it is. */
 export function find(doc: BoardDoc | BoardPage, id: string): { node: DocNode; parent: DocGroup | null; siblings: DocNode[] } | null {
@@ -94,7 +101,7 @@ export function joinOpen(opens: Open[], prev: BoardDoc, base: BoardDoc, theirs: 
   let out = copy(d), own = false;
   const its: { t: any; b: any; n: any }[] = [];
   opens.forEach((o, i) => {
-    const mine = [...copies[i].values()].some((t) => t.mine), b = o.of(base, page(base)), t = o.of(theirs, page(theirs));
+    const b = o.of(base, page(base)), t = o.of(theirs, page(theirs)), mine = atStake(o, b);
     let n = o.of(out, page(out));
     if (!n && mine && o.back) {
       // (taken away there: as anything one side changed and the other took away)
@@ -115,7 +122,11 @@ export function joinOpen(opens: Open[], prev: BoardDoc, base: BoardDoc, theirs: 
     for (const k of all[0].texts.keys()) {
       const xs = all.map((x) => x.texts.get(k)).filter((x): x is SharedText => !!x), i = Math.max(0, b ? xs.findLastIndex((x) => x.knows(b[k])) : 0);
       let v = xs[xs.length - 1].now;
-      if (t && !(b && xs[i].knows(b[k]) && (t[k] ?? "") === (b[k] ?? ""))) xs.slice(i).forEach((x, j) => { v = x.take(j ? x.opened : b ? b[k] : x.now, j ? v : t[k], all[0].o.yields); });
+      // (a text as any by now: theirs stands, in the field too)
+      if (t && b && (t[k] ?? "") !== (b[k] ?? "") && xs.every((x) => x.settled(b[k])) && !all.some((x) => x.o.busy?.(k))) {
+        v = t[k];
+        for (const x of all) if (x.texts.has(k)) x.texts.set(k, x.texts.get(k)!.stand(v));
+      } else if (t && !(b && xs[i].knows(b[k]) && (t[k] ?? "") === (b[k] ?? ""))) xs.slice(i).forEach((x, j) => { v = x.take(j ? x.opened : b ? b[k] : x.now, j ? v : t[k], all[0].o.yields); });
       put(n, k, v);
       if (!t || (v ?? "") !== (t[k] ?? "")) own = true;
     }
@@ -160,7 +171,15 @@ export function joinLeft(l: Left, now: BoardDoc): BoardDoc | null {
         back: (_, p) => p.edges?.[(at = edgeBack(p, e))] ?? null,
       };
     });
+    // (put there before: what is there stands)
+    const there = opens.map((o) => o.of(now, page(now)));
+    const has = opens.flatMap((o, i) => [...o.texts.keys()].flatMap((k) => {
+      const n = there[i], all = opens.filter((_, j) => there[j] === n);
+      return n && all.every((x) => x.texts.get(k)?.has(n[k]) ?? true) ? [{ o, k, v: n[k] }] : [];
+    }));
+    for (const { o, k } of has) o.texts.delete(k);
     d = joinOpen(opens, l.doc, l.base, now, d, page)?.doc ?? d;
+    for (const { o, k, v } of has) { const n = o.of(d, page(d)); if (n) put(n, k, v); }
   }
   return d;
 }

@@ -4,8 +4,10 @@
 import { getOwn, paged, type BoardDoc, type BoardPage, type DocNode, type DocNote } from "./doc";
 import { typedOver } from "./take";
 
-/** Code typed in an item, not in the board yet: the item with it, on which page, and the item's code in the board (`saved`: put into it by that save of its page, if that was kept). */
-export interface TypedCode { page: string; item: DocNote; was?: string; saved?: number }
+/** Code typed in an item, not in the board yet: the item with it, on which page, and the item's code in the board (`saved`: put into it by that save of its page, if that was kept; `in`: a later page's, that took it up). */
+export interface TypedCode { page: string; item: DocNote; was?: string; saved?: number; in?: SavedIn }
+/** The save a text left by a page is in since: whose page's, and which. */
+export type SavedIn = [session: string, n: number];
 
 /** The page's id, a board of one canvas having that `paged` gives it. */
 export const pageId = (d: BoardDoc, p: BoardPage) => (d.pages?.length ? p.id : paged({ ...d })[0].id) ?? "";

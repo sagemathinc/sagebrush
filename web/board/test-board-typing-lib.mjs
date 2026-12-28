@@ -1,6 +1,7 @@
 // ci: none (imported by web/board/test-board-typing.mjs and test-board-typing-others.mjs, not a test itself)
 // What the two share: the built site and headless Chromium, a board of the workspace opened in one tab (`A`) and written by
-// another writer in a second one (`agent`), and the keys and clicks that open its items and write in them.
+// another writer in a second one (`agent`), and the keys and clicks that open its items and write in them. Several runs go side
+// by side, each in a browser of its own: only one tab of a browser is in front, as the one a person writes in.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,33 +14,40 @@ export const KEEP_AT_MOST_MS = 2000; // (typing.ts)
 export const SAVED_MS = 700; // (and the time a loaded machine takes to write it)
 const { origin, stop } = await serve({ "": process.env.SB_DIST ?? new URL("../dist", import.meta.url).pathname });
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = mkdtempSync(join(tmpdir(), "sb-typing-prof-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1280,800", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-chrome.stderr.on("data", () => {});
-const port = await devtoolsPort(profile, 60_000, { child: chrome });
 export const J = JSON.stringify, W = "window.sagebrush.workspace", S = "window.sagebrush.board.snapshot()";
 const fails = [];
 let checks = 0;
 const check = (ok, what, got) => { checks++; console.log((ok ? "  ok " : "  -- ") + what); if (!ok) fails.push(what + (got === undefined ? "" : "  " + J(got)?.slice(0, 700))); return !!ok; };
-async function tab() {
-  const t = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
-  const errors = [];
-  let c = null;
-  c = await connectCDP(t.webSocketDebuggerUrl, { onEvent: (m) => {
-    if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? "?");
-    // (asked whether to leave: yes)
-    if (m.method === "Page.javascriptDialogOpening") c.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
-  } });
-  for (const m of ["Page.enable", "Runtime.enable"]) await c.send(m);
-  const ev = async (expression) => { const r = await c.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 500)); return r.result?.value; };
-  const until = async (expr, ms = 15000) => { const s = Date.now(); while (Date.now() - s < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
-  const close = () => fetch(`http://127.0.0.1:${port}/json/close/${t.id}`).catch(() => {});
-  return { ...c, ev, until, errors, close, front: () => c.send("Page.bringToFront"), go: (url) => c.send("Page.navigate", { url }) };
-}
 export const near = async (f, ms = 15000) => { const s = Date.now(); while (Date.now() - s < ms) { if (await f().catch(() => false)) return true; await sleep(60); } return false; };
 
-/** `run` with all of it; ends the process, `name` said. */
-export async function typing(name, run) {
+/** Each of `runs` with all of it, side by side; ends the process, `name` said. */
+export async function typing(name, ...runs) {
+  await Promise.all(runs.map(alone));
+  stop();
+  if (fails.length) { for (const f of fails) console.log("FAIL " + f); console.log(`${fails.length} of ${checks} failed`); process.exit(1); }
+  console.log(`ok: ${name} (${checks} checks)`);
+  process.exit(0);
+}
+async function alone(run) {
+  const profile = mkdtempSync(join(tmpdir(), "sb-typing-prof-"));
+  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1280,800", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  chrome.stderr.on("data", () => {});
+  const port = await devtoolsPort(profile, 60_000, { child: chrome });
+  async function tab() {
+    const t = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
+    const errors = [];
+    let c = null;
+    c = await connectCDP(t.webSocketDebuggerUrl, { onEvent: (m) => {
+      if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? "?");
+      // (asked whether to leave: yes)
+      if (m.method === "Page.javascriptDialogOpening") c.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
+    } });
+    for (const m of ["Page.enable", "Runtime.enable"]) await c.send(m);
+    const ev = async (expression) => { const r = await c.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 500)); return r.result?.value; };
+    const until = async (expr, ms = 15000) => { const s = Date.now(); while (Date.now() - s < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
+    const close = () => fetch(`http://127.0.0.1:${port}/json/close/${t.id}`).catch(() => {});
+    return { ...c, ev, until, errors, close, front: () => c.send("Page.bringToFront"), go: (url) => c.send("Page.navigate", { url }) };
+  }
   const errors = [];
   try {
     const B = await tab();
@@ -66,7 +74,7 @@ export async function typing(name, run) {
     const inFile = (f, ms = 3000) => near(async () => f(await file()), ms);
     const mouse = (t, type, x, y, clickCount = 1) => t.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount });
     const twice = async (t, p) => { for (const n of [1, 2]) { await mouse(t, "mousePressed", p.x, p.y, n); await mouse(t, "mouseReleased", p.x, p.y, n); } };
-    const press = async (key, mods = 0, t = A) => { const code = key.length === 1 ? "Key" + key.toUpperCase() : key, vk = key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Escape: 27, End: 35, Enter: 13 }[key]; for (const type of ["rawKeyDown", "keyUp"]) await t.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers: mods }); };
+    const press = async (key, mods = 0, t = A) => { const code = key.length === 1 ? "Key" + key.toUpperCase() : key, vk = key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Escape: 27, End: 35, Enter: 13, ArrowLeft: 37 }[key]; for (const type of ["rawKeyDown", "keyUp"]) await t.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers: mods }); };
     const type = (text, t = A) => t.send("Input.insertText", { text });
     const saved = (t = A) => t.until(`window.sagebrush.saveLog && (async () => { const q = window.sagebrush.wsFlush(); await q; return window.sagebrush.wsFlush() === q; })()`);
     const opened = async (t) => {
@@ -93,9 +101,13 @@ export async function typing(name, run) {
     const spot = (k, t = A) => t.ev(`(() => { window.board.render(); const s = ${S}, i = s.items.find((i) => i.id === ${J(k)}), r = window.board.el.getBoundingClientRect(), c = s.camera; return { x: r.left + (i.x + i.w / 2 - c.x) * c.z, y: r.top + (i.y + ${k === "g" ? 14 : "i.h / 2"} - c.y) * c.z }; })()`);
     const write = async (k, t = A) => {
       await t.front();
-      const p = await spot(k, t);
-      await twice(t, p);
-      if (!await t.until(`!!document.querySelector(".board-editing")`, 5000)) throw new Error(`${k} isn't being written in: ` + J([p, await t.ev(`[document.elementFromPoint(${p.x}, ${p.y})?.outerHTML.slice(0, 200), ${S}.items.map((i) => [i.id, i.y, i.h])]`)]));
+      // (drawn anew at that moment, as its fonts come say: clicked once more)
+      for (let i = 0; ; i++) {
+        const p = await spot(k, t);
+        await twice(t, p);
+        if (await t.until(`!!document.querySelector(".board-editing")`, 4000)) break;
+        if (i > 1) throw new Error(`${k} isn't being written in: ` + J([p, await t.ev(`[document.elementFromPoint(${p.x}, ${p.y})?.outerHTML.slice(0, 200), ${S}.items.map((i) => [i.id, i.y, i.h])]`)]));
+      }
       await sleep(120);
       await press("End", 2, t);
     };
@@ -116,8 +128,5 @@ export async function typing(name, run) {
     const thrown = errors.flat();
     check(!thrown.length, "no error on any page", thrown.slice(0, 3));
   } catch (e) { fails.push("threw: " + (e?.stack ?? e)); }
-  finally { chrome.kill(); stop(); await sleep(300); try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {} }
-  if (fails.length) { for (const f of fails) console.log("FAIL " + f); console.log(`${fails.length} of ${checks} failed`); process.exit(1); }
-  console.log(`ok: ${name} (${checks} checks)`);
-  process.exit(0);
+  finally { chrome.kill(); await sleep(300); try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {} }
 }

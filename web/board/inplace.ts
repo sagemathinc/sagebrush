@@ -25,13 +25,18 @@ import { BlockEditor, fitHeight } from "./blocks";
 import { COLORS } from "./colors";
 import { mdWanted } from "../mdedit/option";
 import { SharedText, type Texts } from "./shared-text";
+import { atStake } from "./open";
 import { Typing, type Going } from "./typing";
+import { placesIn } from "../workspace/text-place";
 
 /** What a note uses of the new Markdown editor (web/notebook/md-editor.ts). By itself: that file's own types would bring
  *  the whole editor into the board's stricter type check. */
 interface MdText {
   readonly el: HTMLElement;
-  readonly editor: { readonly c: HTMLElement; readonly ta?: HTMLTextAreaElement | null };
+  readonly editor: {
+    readonly c: HTMLElement; readonly ta?: HTMLTextAreaElement | null; readonly focused: boolean; select(): void;
+    readonly m: { readonly T: string; readonly a: number; readonly f: number; readonly lo: number; readonly hi: number; set(a: number, f?: number): void };
+  };
   value: string;
   focus(where?: "start" | "end" | { x: number; y: number; spot?: MdSpot | null } | { a: number; f: number }): void;
   /** where the caret is on the page, while it is in the text */
@@ -999,6 +1004,42 @@ export class InPlace {
   get typed() { const f = this.fields(); return [...this.texts].some(([k, t]) => (f[k] ?? "") !== (t.said ?? "")); }
   /** Whether something of it, kept or not, is this person's. */
   get mine() { return this.typed || [...this.texts.values()].some((t) => t.mine); }
+  /** …still, for a change made elsewhere of `base`, the item then (open.ts). */
+  atStake(base: any) { return this.typed || atStake({ texts: this.texts, busy: (k) => this.busy(k) }, base); }
+  /** Whether a field is being written, or can't show what others make of it (open.ts). */
+  busy(k: string): boolean {
+    if (this.ended) return false;
+    const there: Record<string, unknown> = { title: true, text: true, color: true, code: this.hasCode, detail: this.detail, ref: this.ref };
+    return this.composing || !there[k] || ((this.fields()[k] ?? "") !== (this.texts.get(k)?.said ?? ""));
+  }
+  /** What others made of a field that is a text as any by now is in the board: here too, the caret at the same words. */
+  came() {
+    const its = [...this.texts].filter(([, t]) => t.stood);
+    if (this.ended || !its.length) return;
+    for (const [k, t] of its) {
+      const v = String(t.now ?? "");
+      if (k === "text") this.sayText(v);
+      else if (k === "color") { this.color = v || undefined; this.refresh(); }
+      else sayNow({ title: this.title, code: this.code!, detail: this.detail!, ref: this.ref! }[k]!, v);
+      if (v && k === "title") this.title.hidden = false;
+      if (k === "code") this.relabel?.(true);
+    }
+    const said = this.fields();
+    for (const [k, t] of its) this.texts.set(k, t.shown(said[k]));
+    this.fit();
+    this.place();
+  }
+  private sayText(v: string) {
+    const t = this.text;
+    if (v) t.el.hidden = false;
+    if (t.value === v) return;
+    if (t instanceof BlockEditor) return t.follow(v, placesIn(t.value, v));
+    const { a, f, lo, hi, T } = t.editor.m, to = placesIn(T, v.replace(/\r\n?/g, "\n"));
+    t.value = v;
+    const [s, e] = to.range(lo, hi);
+    t.editor.m.set(f < a ? e : s, f < a ? s : e);
+    if (t.editor.ta) t.editor.ta.setSelectionRange(s, e, f < a ? "backward" : "forward"); else if (t.editor.focused) t.editor.select();
+  }
   private fill(d: BoardDoc, n: any) {
     const v = (el: HTMLInputElement | HTMLTextAreaElement | null) => (el?.value ?? "").trim();
     const set = (k: string, val: string | boolean | undefined) => { if (val) n[k] = val; else delete n[k]; };
@@ -1117,6 +1158,13 @@ const clearTop = () => Math.max(48, document.querySelector(".board-toolbar:not([
 const SHOWN = 500;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
+/** A field says what others made of it, its caret or selection at the same words. */
+export function sayNow(e: HTMLInputElement | HTMLTextAreaElement, v: string) {
+  if (e.value === v) return;
+  const [s, z] = placesIn(e.value, v).range(e.selectionStart ?? 0, e.selectionEnd ?? 0), way = e.selectionDirection ?? undefined;
+  e.value = v;
+  e.setSelectionRange(s, z, way);
+}
 function area(cls: string, value: string, placeholder: string) {
   const ta = document.createElement("textarea");
   ta.className = cls;

@@ -13,7 +13,7 @@ import { answerProblem, ASK_LIMITS } from "./ask";
 import { getOwn, setOwn, inkNode, isNote, paged, pageOf, STICKER_SIZE, GROUP_PAD, ITEM_GAP, type AskAnswer, type BoardDoc, type BoardPage, type DocEdge, type DocGroup, type DocNode, type DocNote } from "./doc";
 import { EMOJI } from "./stickers";
 import { ONLY_PICTURES, PICTURE_GONE, prepare, type ImageStore, type ImageInfo } from "./images";
-import { InPlace, type InPlaceHost } from "./inplace";
+import { InPlace, sayNow, type InPlaceHost } from "./inplace";
 import type { DocEntry } from "../docsearch";
 import { answerOnly } from "./answer-only";
 import { carry } from "./take";
@@ -21,7 +21,7 @@ import { canon } from "./merge";
 import { Typing, type Going } from "./typing";
 import { pageId, type TypedCode } from "./typed-code";
 import { SharedText, type Texts } from "./shared-text";
-import { edgeBack, edgeIn, find, itemBack, itemOf, joinOpen, leftOpen, put, stillLeft, without, type LeftOpen, type Open } from "./open";
+import { atStake, DELETED, edgeBack, edgeIn, find, itemBack, itemOf, joinOpen, leftOpen, put, stillLeft, without, type LeftOpen, type Open } from "./open";
 
 
 /** Whether a key is a menu's, not the board's: the focus in an open menu (the account's, File, More), whose keys run
@@ -495,11 +495,12 @@ export class Editor {
   }
   /** Whether that is so now. */
   get isStill() { return !this.pending && !this.moving; }
-  /** What is being written in an item that isn't on the incoming page (deleted elsewhere): the item as it was, to stay; null: none. */
-  writingGone(page: BoardPage): DocNode | null {
+  /** What is being written in an item that isn't on the incoming page (deleted elsewhere), made of `base`: the item as it was,
+   * to stay; "gone": nothing of it is at stake any more; null: none. */
+  writingGone(page: BoardPage, base: BoardPage): DocNode | "gone" | null {
     const w = this.inplace, cur = this.doc();
     if (!w?.active || !w.mine || !cur || find(page, w.id)) return null;
-    return find(this.pg(cur), w.id)?.node ?? null;
+    return w.atStake(find(base, w.id)?.node) ? find(this.pg(cur), w.id)?.node ?? null : "gone";
   }
   /** The board's title being written (mount.ts). */
   title: Open | null = null;
@@ -510,7 +511,7 @@ export class Editor {
   private itemOpen(w: InPlace): Open {
     const of = itemOf(w.id), ed = this;
     // (taken away elsewhere while it is written in: writingGone; just left: here)
-    return { texts: w.texts, here: (d) => of(d, ed.pg(d)), of, any: (d, p) => [of(d, p)].filter(Boolean), where: () => ({ item: w.id }), get back() { return w.active ? undefined : itemBack(w.id); } };
+    return { texts: w.texts, here: (d) => of(d, ed.pg(d)), of, any: (d, p) => [of(d, p)].filter(Boolean), where: () => ({ item: w.id }), busy: (k) => w.busy(k), shown: () => w.came(), get back() { return w.active ? undefined : itemBack(w.id); } };
   }
   // (just left: what was typed there is this person's for whatever others write until a moment after)
   private lately: Open[] = [];
@@ -539,8 +540,11 @@ export class Editor {
   get labelling() { return !!this.edge || this.lately.length > 0; }
   /** …and its arrow, of the page shown, is on that one (the board has one canvas again). */
   labelIn(was: BoardPage, page: BoardPage) { return !!this.edge && !this.inplace && this.edgeSel !== null && edgeIn(was, page, this.edgeSel) >= 0; }
-  /** Whether something of an item or an arrow open here is the person's. */
-  get atStake() { return !!this.inplace?.active && this.inplace.mine || this.opens.some((o) => o !== this.title && [...o.texts.values()].some((t) => t.mine)); }
+  /** Whether something of an item or an arrow open here is the person's still, for a change made of `base`. */
+  atStake(base: BoardDoc, page: (d: BoardDoc) => BoardPage) {
+    const p = page(base), w = this.inplace;
+    return (!!w?.active && w.atStake(find(p, w.id)?.node)) || this.opens.some((o) => o !== this.title && atStake(o, o.of(base, p)));
+  }
   /** What is typed here so far, in the document. */
   keepDue() { for (const t of [...this.due]) t.now(); }
   /** A document made without what is typed in what is open here, by what is known now (open.ts). */
@@ -1245,6 +1249,7 @@ export class Editor {
       if (r !== true && going !== "gone") { texts.set("label", was); sel = at; }
       return r === true;
     }, this.due);
+    const other = () => $<HTMLSelectElement>(".be-arrow").value !== (e.arrow ?? "") || $<HTMLSelectElement>(".be-line").value !== (e.line ?? "") || reversed;
     let composing = false;
     field.addEventListener("compositionstart", () => { typing.now(); typing.stop(); composing = true; });
     field.addEventListener("compositionend", () => { composing = false; typing.touch(); });
@@ -1259,14 +1264,28 @@ export class Editor {
         next = edgeBack(p, was.edges?.[sel]);
         return p.edges?.[next] ?? null;
       },
-      shown: () => { sel = next; if (sel >= 0 && this.edge === open) this.selectEdge(sel); },
+      busy: () => composing,
+      shown: () => {
+        sel = next;
+        const t = texts.get("label")!;
+        if (t.stood && this.edge === open) { sayNow(field, String(t.now ?? "")); texts.set("label", t.shown(typed())); }
+        if (this.edge !== open) return;
+        if (sel >= 0) return this.selectEdge(sel);
+        // (deleted elsewhere, and nothing of it is this person's any more, or was)
+        const d = this.doc();
+        if (composing || !d || like(this.pg(d)).length || (typed() ?? "") !== (t.said ?? "") || other()) return;
+        shut();
+        this.close();
+        this.say(DELETED);
+      },
     });
     const shut = () => { typing.stop(); this.panelDone = null; if (this.edge === open) this.edge = null; };
     const cancel = async () => {
       shut();
       this.close();
       const s = visit.step, x = texts.get("label")!;
-      if (!s) return;
+      // (nothing of it there any more: another's label stands)
+      if (!s || !x.seenMine) return;
       x.undo();
       // (as if nothing had been typed: its step taken back, what others did since staying; another step after it: its label)
       const d = this.undos.at(-1) === s ? this.withOutside(s) : null, cur = this.doc();
@@ -1277,12 +1296,11 @@ export class Editor {
     };
     const done = () => {
       shut();
-      const arrow = $<HTMLSelectElement>(".be-arrow").value, line = $<HTMLSelectElement>(".be-line").value;
-      const other = arrow !== (e.arrow ?? "") || line !== (e.line ?? "") || reversed;
+      const arrow = $<HTMLSelectElement>(".be-arrow").value, line = $<HTMLSelectElement>(".be-line").value, changed = other();
       this.close();
       void this.leave(open, this.commit((d) => {
         label(d);
-        const x = edgeOf(d) ?? (other ? again(d, { ...e, label: text.other as string | undefined }) : null);
+        const x = edgeOf(d) ?? (changed ? again(d, { ...e, label: text.other as string | undefined }) : null);
         if (!x) return;
         const set = (k: "arrow" | "line", v: string) => put(x, k, v);
         if (arrow !== (e.arrow ?? "")) set("arrow", arrow);

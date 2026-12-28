@@ -225,7 +225,8 @@ await typing("what is typed on a board is kept as it is typed", async ({ A, B, i
   await H.go(`${origin}/__bj/`);
   await H.until("window.ready === true");
   check(await H.ev(activateExpr), "(the journal is on)", await H.ev(activateExpr));
-  for (const how of ["the page reloaded", "the tab closed"]) {
+  // (each some times, opened twice right after: the page may end at any step of its save)
+  for (let i = 0; i < 4; i++) for (const how of ["the page reloaded", "the tab closed"]) {
     await start();
     await write("b");
     await type(" MINE");

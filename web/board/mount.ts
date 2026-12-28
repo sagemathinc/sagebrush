@@ -59,7 +59,8 @@ import { Typing } from "./typing";
 import { BOARD_TITLE, SharedText, type Texts } from "./shared-text";
 import type { TypedCode } from "./typed-code";
 import { takeIn } from "./take";
-import type { Open } from "./open";
+import { DELETED, type Open } from "./open";
+import { sayNow } from "./inplace";
 import { deployedText, lastDeploy } from "../deploys";
 import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
@@ -1676,7 +1677,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       // (…and is the person's: the page stays with it, as with anything one side changed and the other took away)
       if (!gone && (editor.writing || editor.labelling) && doc.pages?.length && (!before.id || !given.pages?.some(p => p.id === before.id)) && !(!given.pages?.length && editor.labelIn(before, pageOf(given, 0)))) {
         gone = true;
-        if (editor.atStake) without = editor.without(its);
+        if (editor.atStake((from?.with ? from.with(doc)?.base : null) ?? doc, its)) without = editor.without(its);
         await editor.keepWriting();
         return "again";
       }
@@ -1688,7 +1689,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       const open = editor.joinOpen(prev, m.base ?? prev, m.theirs ?? m.doc, d, its);
       if (open) ({ doc: d, bare } = open), own ||= open.own;
       // (what the person is writing in was deleted elsewhere: it stays, at the top level)
-      const { index } = pageAfter(d), stays = editor.writingGone(pageOf(d, index));
+      const { index } = pageAfter(d), left = editor.writingGone(pageOf(d, index), its(m.base ?? prev)), stays = left === "gone" ? null : left;
       if (stays) { d = JSON.parse(JSON.stringify(d)); (pageOf(d, index).nodes ??= []).push(stays); own = true; }
       // (written elsewhere: shown, its new and changed code not run until the person runs it, with "Run this board's
       //  code"; what didn't change keeps its outputs.  Set before it is drawn, and put back if it stands down)
@@ -1706,6 +1707,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       from?.shown?.();
       if (from?.instead) editor.forget(); else editor.took(prev, doc!, before, bare(m.base ?? prev), bare(m.theirs ?? (own ? m.doc : doc!)), !!stays);
       open?.shown(doc!);
+      if (left === "gone") say(DELETED);
       if (own) { try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); } }
       remember(prev, m.theirs);
       if (note) say(note);
@@ -1740,9 +1742,14 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     }, editor.due);
     const open: Open = (editor.title = {
       texts, here: (d) => d, of: (d) => d, any: (d) => [d], get yields() { return editor.title === open; }, where: () => ({ title: true }),
-      // (another's title is shown under this one, and this one put there again with the next key, or as the page goes: two
-      //  who write it at once don't take turns for ever)
-      shown: () => { if (text().mine && text().now !== text().text(typed())) typing.wait(); },
+      busy: () => composing,
+      shown: () => {
+        // (theirs, where this one was kept a while ago already: in the field too)
+        if (text().stood && editor.title === open) { sayNow(input, String(text().now ?? "")); texts.set("title", text().shown(typed())); host.titleEdited?.(doc?.title ?? "", doc?.title ?? ""); }
+        // (else another's title is shown under this one, and this one put there again with the next key, or as the page
+        //  goes: two who write it at once don't take turns for ever)
+        if (text().mine && text().now !== text().text(typed())) typing.wait();
+      },
     });
     input.addEventListener("compositionstart", () => { typing.now(); typing.stop(); composing = true; });
     input.addEventListener("compositionend", () => { composing = false; typing.touch(); });

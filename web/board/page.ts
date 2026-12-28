@@ -58,7 +58,7 @@ import { canon, boardMerge3 } from "./merge";
 // (a TimeTravel version's merge (history.ts recordInto): the journal's ledger, no deadline, the same on every device)
 const pageMerge = (base: any[], head: any[], local: any[]) => boardMerge3(base, head, local, { work: 2_000_000 });
 import { takeIn } from "./take";
-import { readTypedCode, withTypedCode, type TypedCode } from "./typed-code";
+import { readTypedCode, withTypedCode, type SavedIn, type TypedCode } from "./typed-code";
 import { joinLeft, type LeftOpen } from "./open";
 import { mountBoard, type BoardHost, type BoardTimeTravel, type FromElsewhere } from "./mount";
 import { DOC_INDEX, prepareIndex, type DocEntry } from "../docsearch";
@@ -1233,22 +1233,36 @@ const NOBODY: BoardWrote = { saves: {}, last: [] };
 const wroteLately = async () => (local && ws ? await ws.boardWrote(source.slice(6)).catch(() => NOBODY) : NOBODY);
 async function typedLeft(doc: BoardDoc): Promise<BoardDoc> {
   if (fromParent || fromLocal || unsaved || wsBlocked || keepsNothing()) return doc;
-  const keys = await leftKeys(typedPrefix, () => false), { saves } = keys.length ? await wroteLately() : NOBODY;
+  const keys = await leftKeys(typedPrefix, () => false), has = keys.length ? hasSave((await wroteLately()).saves) : () => false;
   for (const [k, session, v] of keys) {
     try {
       const t = readTypedCode(v);
       if (!t) continue;
-      const d = t.saved !== undefined && (saves[session] ?? -1) >= t.saved ? null : withTypedCode(doc, t);
-      if (d) host.store!.save((doc = d));
+      const d = (t.saved !== undefined && has([session, t.saved])) || has(t.in) ? null : withTypedCode(doc, t);
+      if (d) { host.store!.save((doc = d)); putIn(k, t); }
       onceKept(() => localStorage.removeItem(k));
     } catch (e) { console.warn("board: code typed on a page that ended, not put into it yet:", e); }
   }
   return doc;
 }
+/** What this page has of others' saves that the record may not have yet: the pending copy it took up, what ended pages left. */
+const tookUp = new Map<string, number>();
+/** What a page left (`v`, kept at `k`) is in this page's last save: said there, so if this page ends before that is known, it
+ * isn't put into the board once more. */
+function putIn(k: string, v: { in?: SavedIn }) {
+  if (local && ws) try { localStorage.setItem(k, JSON.stringify({ ...v, in: [SESSION, wsSeq] satisfies SavedIn })); } catch {}
+}
+/** Whether a page's save is in the board opened here: the record has it, or had it (`saves`); this page took it up; or what
+ * that page itself left, which is put into it too, has it. */
+const hasSave = (saves: BoardWrote["saves"]) => (s: SavedIn | undefined): boolean => {
+  if (!Array.isArray(s)) return false;
+  const [session, n] = s, left = readLeft(localStorage.getItem(LEFT + source.slice(6) + ":" + session) ?? "");
+  return Math.max(saves[session] ?? -1, tookUp.get(session) ?? -1, left?.n ?? -1) >= n;
+};
 /** A write so soon after a page ended is as if it had been open still: whoever made it may not have known what was typed last. */
 const LEFT_MS = 100;
 /** `n`, `rev`: its last save, and the board's revision it knew. */
-type PageLeft = { gone: boolean; at: number; n: number; rev: number; doc: BoardDoc; base: BoardDoc; flight?: { n: number; doc: BoardDoc }; open: LeftOpen[] };
+type PageLeft = { gone: boolean; at: number; n: number; rev: number; doc: BoardDoc; base: BoardDoc; flight?: { n: number; doc: BoardDoc }; open: LeftOpen[]; in?: SavedIn };
 function readLeft(v: string): PageLeft | null {
   try { const l = JSON.parse(v); return [l?.n, l?.rev, l?.at].every(Number.isSafeInteger) && isBoard(l.doc) && isBoard(l.base) && Array.isArray(l.open) && (!l.flight || isBoard(l.flight.doc)) ? l : null; } catch { return null; }
 }
@@ -1260,17 +1274,18 @@ async function pagesLeft(id: string, doc: BoardDoc): Promise<{ doc: BoardDoc; no
   for (const [k, session, v] of keys) {
     const l = readLeft(v), pend = readPending(id), saved = saves[session] ?? -1;
     // (all of it is saved, and the others wrote later, or nobody did: they knew it, and the board is as they made it)
-    const next = l && last.find(([rev, , by]) => rev > l.rev && by !== session), known = !!l && saved >= l.n && !(next && last[0][0] <= l.rev + 1 && next[1] <= l.at + LEFT_MS);
+    const next = l && last.find(([rev, , by]) => rev > l.rev && by !== session), known = !!l && (hasSave(saves)(l.in) || (saved >= l.n && !(next && last[0][0] <= l.rev + 1 && next[1] <= l.at + LEFT_MS)));
     if (l && !known) try {
       const made = saved >= l.n ? l.doc : l.flight && saved >= l.flight.n ? l.flight.doc : l.base;
       for (const d of [l.doc, made, doc]) await host.images.absorb(d);
       const now = cleanDoc(doc), both = joinLeft({ doc: cleanDoc(l.doc), base: cleanDoc(made), open: l.open }, now);
-      if (both && canon(both) !== canon(now)) host.store!.save((doc = both));
+      if (both && canon(both) !== canon(now)) { host.store!.save((doc = both)); putIn(k, l); }
       else if (!both && saved < l.n) {
         await makeInWorkspace(ws!, { ...l.doc, title: (l.doc.title || "Untitled board") + " (unsaved changes from a closed page)" }, isHere(hereKey(id)), undefined, { copyOf: id });
         notice = "**Changes left by a page closed while saving were made after this board changed elsewhere.** They are kept as a board of their own, \"" + safeTitle(l.doc.title) + " (unsaved changes from a closed page)\".";
       }
     } catch (e) { console.warn("board: what a page that ended left, not put into it yet:", e); continue; }
+    if (l) tookUp.set(session, l.n);
     onceKept(() => { localStorage.removeItem(k); if (pend && pend !== "unread" && pend.session === session) dropPending(id, pend.header + "\n"); });
   }
   return { doc, notice };
@@ -1328,6 +1343,7 @@ async function journalLoad(id: string, path: string, pend: ReturnType<typeof rea
       const at = prov && prov.rev === settled.rev ? prov : null;
       const [tagSession, tagN] = String(at?.tag ?? "").split(":");
       if (settled.rev === pend.base || (at?.stampOf !== undefined && at.stampOf === pend.base) || (tagSession === pend.session && Number(tagN) < pend.n)) {
+        tookUp.set(pend.session, pend.n);
         try { wsSave(id, pend.doc, pend.header); } catch (e) { console.warn("workspace:", e); }
         return { doc: pend.doc, original: null, ...(notice ? { notice } : {}) };
       }
@@ -1650,6 +1666,7 @@ const host: BoardHost = {
                 wsEpoch++;
                 wsRev = rec.rev;
                 wsAt = rec.content as BoardDoc;
+                tookUp.set(pend.session, pend.n);
                 wsSave(id, pend.doc);
                 return { doc: pend.doc, original: null };
               }
@@ -1678,6 +1695,7 @@ const host: BoardHost = {
             wsEpoch++;
             wsRev = 1;
             wsAt = pend.doc;
+            tookUp.set(pend.session, pend.n);
             // (the board journal: the row made, then its store's load stamps it; the copy dropped only after)
             if (journalOn) wsRev = (await openJournal(id)).recovered.doc.rev;
             dropPending(id, pend.header + "\n");

@@ -702,10 +702,18 @@ note) edits an item where it is (web/board/inplace.ts):
   both texts are there. Where what is typed is in the board's text is known
   piece by piece, never looked for: where the others only added to its
   lines, theirs stay around it; else both are there whole, one after the
-  other. An arrow, item or page taken away meanwhile, or up to a second
+  other (whole lines both have, once), and what they make of what is typed
+  next replaces what they made of it before. What someone typed stays
+  theirs, whoever wrote it back: corrected, no earlier wording of it is
+  left. Once it is kept and nothing was typed in that text for three
+  seconds, it is a text as any: a change made elsewhere stands, in the open
+  field too, its caret at the same words, and so does its deletion. Before
+  that an arrow, item or page taken away meanwhile, or up to a second
   after it was left, stays if something was typed in it, and only then.
   A page that ends keeps what that takes beside the board in this browser,
-  and the next opening goes on from there (web/board/open.ts).
+  and the next opening goes on from there (web/board/open.ts), once: which
+  page's save has it is known by the board's record, under the journal too
+  (a save's intent has its tag).
 - **The board keeps the element** while it is edited: laid out again (its
   code run, say), it is placed but not rebuilt, so its fields and output
   stay; it stays mounted wherever the camera goes. Its height follows its
