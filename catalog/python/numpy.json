@@ -701,7 +701,7 @@
     "summary": "Writes the elements in C order to a file, binary (sep='') or as text with sep between them.",
     "examples": [
       {
-        "code": "np.array([1, 2, 3]).tofile('a.txt', sep=',')\nopen('a.txt').read()",
+        "code": "np.array([1, 2, 3]).tofile('numbers.txt', sep=',')\nopen('numbers.txt').read()",
         "expected": "'1,2,3'\n"
       }
     ],
