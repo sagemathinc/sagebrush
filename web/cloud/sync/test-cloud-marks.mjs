@@ -8,7 +8,7 @@
 //   SEED=<n> ROUNDS=1 LOG=1 node web/cloud/sync/test-cloud-marks.mjs
 import { createHash } from "node:crypto";
 import { buildEntry } from "./test-harness.mjs";
-import { cases, KINDS, round } from "./marks-model.mjs";
+import { cases, KINDS, moments, round } from "./marks-model.mjs";
 
 const source = buildEntry("test-cloud-volume-entry.ts");
 const shaOf = (b) => createHash("sha256").update(b).digest("hex");
@@ -18,7 +18,7 @@ const ROUNDS = Number(process.env.ROUNDS ?? 400), first = Number(process.env.SEE
 /** rounds in which a file is moved to a name it had, just as another comes there */
 const MOVED = [438540085, 1612003390];
 /** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
-const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 30000609];
+const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648];
 const run = async (M, seed, rounds, count, back) => {
   for (const n of names) if (!M[n]) throw new Error("no " + n);
   for (let i = 0; i < rounds; i++) {
@@ -29,7 +29,7 @@ const run = async (M, seed, rounds, count, back) => {
 };
 const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3))) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -102,11 +102,16 @@ const PLANTS = [
   ["a file put back from Trash, its removal not answered, goes on standing for its old path", "!since?.has(was.mark.v)", "!since", 1],
   ["one put back, its removal not found among the last commits, is taken off the list", "c.files[p] === null)", "false)", 1],
   ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
-  ["a file moved to a name it had before is taken for an earlier version of the one there", "earlier && !await movedHere(p, now)", "earlier", 1],
-  ["…or, moved back from where the volume has it too, for the volume's own", "now !== null && movedBack(p, now)", "false", 1],
-  ["…or for one the volume let go of", "!movedBack(p, local.get(p))", "true", 1],
-  ["…or, listed at both names as it was moved, for two files", "!!a && !!b && a[1] !== b[1]", "true", 8000335, true],
-  ["…or isn't known for one found there before the sync began again", "if (sha !== null)\n          isFound(p, sha);", "void 0;", 11000117, true],
+  ["a file moved to a name it had before is taken for an earlier version of the one there", "if (await movedHere(p, now))", "if (false)", 1],
+  ["…or for just what the volume had there", "known(p).includes(now) && await movedHere(p, now)", "false", 1],
+  ["…or for one the volume let go of", "if (!wasMoved(p))", "if (true)", 1],
+  ["…or for what makes way for a file with its folder's name", "&& !wasMoved(q)", "", 1, "moments"],
+  ["…or isn't known by the record", "if (q in baseFiles)\n          add(", "if (false)\n          add(", 1],
+  ["…or by what this sync wrote", "isHome(p, ident)", "0", 1],
+  ["…or by what it found there", "for (const id of this.files.which ?", "for (const id of true ? [] : this.files.which ?", 1],
+  ["…or by its mark", "if (m.id && !m.trashed && !m.mark.out)", "if (false)", 1],
+  ["…or, gone from there again as it is asked which it is, for none", "return id ? [id] : ", "return true ? [id].filter(Boolean) : ", 24000372, true],
+  ["…or for good by where a sync before had it", "this.homes.clear();\n    return this.tell(", "return this.tell(", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
@@ -115,7 +120,7 @@ for (const [what, find, put, seed, back] of PLANTS) {
   if (process.env.ONLY && !what.includes(process.env.ONLY)) continue;
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
   const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed);
-  let bad = await cases(M);
+  let bad = (await cases(M)) ?? (back === "moments" ? await moments(M) : null);
   // (a round that goes wrong without the fault too says nothing about it)
   for (let at = from; !bad && at < from + span; at++) {
     const r = await run({ ...M, apart: true }, at, from + span - at, {}, back);

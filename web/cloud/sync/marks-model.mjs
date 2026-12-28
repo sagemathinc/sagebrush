@@ -1113,6 +1113,61 @@ const CASES = {
     await b.ws.rename("/y", "/x"), await b.sync(), await a.sync(), await b.sync();
     return state({ x: "two", "x (conflict, dev-b)": "one" });
   },
+  "…after a long look at the volume's history, which another waits for": async ({ a, b, state, client }) => {
+    await a.make("x", "one"), await a.sync(), await a.ws.rename("/x", "/w"), await a.sync(), await b.sync();
+    await a.make("x", "one"), await a.sync(); for (const t of ["two", "new"]) await a.write("x", t), await a.sync();
+    await b.ws.rename("/w", "/x"); const { now } = performance; let late = 0;
+    performance.now = () => now.call(performance) + (late += 3000);
+    try { await b.sync(); } finally { performance.now = now; }
+    await b.sync(), await a.sync(), await b.sync();
+    return state({ x: "new", "x (conflict, dev-b)": "one" });
+  },
+  "…fetched only just before": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.sync(), await a.ws.rename("/x", "/w"), await a.sync(), await b.sync(), await b.letGo("w");
+    await a.make("x", "one"), await a.sync(), await a.write("x", "two"), await a.sync();
+    const e = b.ws.entries.get("/w"), { write } = b.files;
+    b.files.write = async (p, ...rest) => { if (p === "x") { b.files.write = write; await b.ws.install(e.ident ?? e.fid, e.cloud, enc.encode("one")); await b.ws.rename("/w", "/x"); } return write(p, ...rest); };
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    return b.files.write !== write ? "not moved" : state({ x: "two", "x (conflict, dev-b)": "one" });
+  },
+  "…or one only listed till then": async ({ a, state, browser }) => {
+    const d = await browser("d", { listOnly: true });
+    await a.make("x", "one"), await a.sync(), await a.ws.rename("/x", "/w"), await a.sync(), await d.sync();
+    await a.make("x", "one"), await a.sync(), await a.write("x", "two"), await a.sync();
+    const e = d.ws.entries.get("/w");
+    if (!e.remote) return "not only listed";
+    await d.ws.install(e.ident, e.cloud, enc.encode("one")), await d.ws.rename("/w", "/x");
+    await d.sync(), await a.sync(), await d.sync(), await a.sync();
+    return state({ x: "two", "x (conflict, dev-d)": "one" }, [a, d]);
+  },
+  "a file moved by the person and synced has its new name from then on: what comes for that is just written": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.sync(), await b.make("y", "other"), await b.sync();
+    await b.ws.rename("/x", "/w"), await b.sync(), await a.sync(), await a.write("w", "two"), await a.sync(), await b.sync(), await a.sync();
+    return state({ w: "two", y: "other" });
+  },
+  "…and written since, just as an older one of the volume's was": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.sync(), await a.write("x", "draft"), await a.sync(), await a.ws.rename("/x", "/w"), await a.make("x", "two"), await a.sync();
+    const { write } = b.files;
+    b.files.write = async (p, ...rest) => { if (p === "x" && b.ws.entries.has("/w")) { b.files.write = write; await b.ws.rename("/w", "/x"); await b.write("x", "one"); } return write(p, ...rest); };
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    return b.files.write !== write ? "not moved" : state({ x: "two", "x (conflict, dev-b)": "one" });
+  },
+  "one here with the contents that another name's file had till now isn't that one: the volume's later one, and nothing twice": async ({ a, b, state }) => {
+    await a.make("w", "one"), await a.sync(), await b.sync();
+    await a.make("x", "one"), await a.sync(), await a.write("w", "updated"), await a.write("x", "two"), await a.sync();
+    await b.make("x", "one"), await b.sync(), await a.sync(), await b.sync();
+    return state({ w: "updated", x: "two" });
+  },
+  "a notebook moved to a name it had, just as another run of its cells comes there: both stay": async ({ a, b, browser }) => {
+    const nb = (o) => JSON.stringify({ cells: [{ cell_type: "code", id: "c1", metadata: {}, execution_count: 1, source: ["1"], outputs: [{ output_type: "stream", name: "stdout", text: [o] }] }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+    await a.make("x.ipynb", nb("old")), await a.sync(), await a.ws.rename("/x.ipynb", "/w.ipynb"), await a.make("x.ipynb", nb("new")), await a.sync();
+    const { write } = b.files;
+    b.files.write = async (p, ...rest) => { if (p === "x.ipynb" && b.ws.entries.has("/w.ipynb")) { b.files.write = write; await b.ws.rename("/w.ipynb", "/x.ipynb"); } return write(p, ...rest); };
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    const d = await browser("d"); await d.sync();
+    const all = d.ws.files().map((e) => dec.decode(e.bytes)).join();
+    return b.files.write !== write ? "not moved" : all.includes("old") && all.includes("new") ? null : `the volume has ${d.ws.files().map((e) => e.path)}: ${all}`;
+  },
   "a file here that the volume had there once, and has under another name, which comes here too: the volume's later one, and nothing twice": async ({ a, b, state }) => {
     await a.make("x", "one"), await a.sync(), await a.ws.rename("/x", "/w"), await a.make("x", "two"), await a.sync();
     await b.make("x", "one"), await b.sync(), await a.sync(), await b.sync();
@@ -1126,10 +1181,19 @@ async function one(M, f) {
   const browser = async (name, o = {}, max = 0, most = 0) => {
     const m = new Map(), store = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, ws = memWorkspace(M, name, max, most), own = {}, files = myFilesFiles(ws, { scope: vid, store, owned: async (l) => (own.owned ? own.owned(l) : () => true), adopt: (e) => own.adopt?.(e) });
     files.letGo = async (l) => l.map(({ path, sha, mark }) => ws.letGo("/" + path, sha, { vid, ...mark }));
+    // (a notebook as its text: this workspace has no documents)
+    for (const m of ["write", "put"]) { const f = files[m]; files[m] = async (p, bytes, expect, ident) => {
+      const at = "/" + p, e = ws.entries.get(at);
+      if (!p.endsWith(".ipynb")) return f.call(files, p, bytes, expect, ident);
+      if (expect !== undefined && (e?.sha256 ?? null) !== expect) return false;
+      await (e ? ws.write(at, bytes) : ws.create(at, { content: bytes, ident }));
+      return true;
+    }; }
     const repo = await VolumeSync.open(client, mockCore, vid, PASS), edit = repo.edit.bind(repo), b = { ws, files, own, map: m, most: Infinity };
     repo.edit = (from, changes, ...rest) => (changes.length > b.most ? Promise.reject(new CoreError("TooLarge", "split")) : edit(from, changes, ...rest));
     b.again = () => { b.vs = new VolumeSync(files, { ...o, vid, client, repo, device: "dev-" + name, merge: mergeBoth, store, now: () => ++clock }); };
     b.again();
+    b.write = (p, text) => ws.write("/" + p, enc.encode(text));
     b.make = (p, text) => ws.create("/" + p, { content: enc.encode(text) });
     b.letGo = async (p) => { if ((await b.vs.letGo(new Map([[p, ws.entries.get("/" + p).sha256]])))[0] !== p) throw new Error(p + " stays"); };
     // (as my-files.ts does before a sign-out, `paths` read back from the volume; and then the page is another)
@@ -1147,6 +1211,57 @@ async function one(M, f) {
   };
   return f({ a, b, state, browser, client });
 }
+/** Fixed stories in which nobody deletes or overwrites anything: a file moved and moved on (or back) in one sync of a, at
+ *  every pair of its moments (before and after each look at the files, and each request; `every`: each so many of them).
+ *  Every text has to be in the volume at the end. */
+const mv = async (x, p, q) => { try { await x.ws.rename("/" + p, "/" + q); return true; } catch (e) { if (!e.code) throw e; return false; } };
+const STORIES = {
+  "b moved x to w and made another x": { a: ["x"], b: async (b) => { await mv(b, "x", "w"), await b.make("x", "new"); }, made: ["new"] },
+  "b moved x to w, and z to x": { a: ["x", "z"], b: async (b) => { await mv(b, "x", "w"), await mv(b, "z", "x"); } },
+  "b moved x to w": { a: ["x"], b: (b) => mv(b, "x", "w") },
+  "b moved d/x to e/w and made another": { x: "d/x", w: "e/w", a: ["d/x"], b: async (b) => { await mv(b, "d/x", "e/w"), await b.make("d/x", "new"); }, made: ["new"] },
+  "b moved d/x to w and made a file d": { x: "d/x", a: ["d/x"], b: async (b) => { await mv(b, "d/x", "w"), await b.ws.remove("/d"), await b.make("d", "new"); }, made: ["new"] },
+  "x and w changed places": { a: ["x", "w"], b: async (b) => { await mv(b, "x", "t"), await mv(b, "w", "x"), await mv(b, "t", "w"); } },
+  "a had moved it from w before, b moved it back there and made another x": { a: ["w"], first: async (a) => { await mv(a, "w", "x"), await a.sync(); }, b: async (b) => { await mv(b, "x", "w"), await b.make("x", "new"); }, made: ["new"] },
+  "b moved x to w, made another x, and let go of w": { a: ["x"], b: async (b) => { await mv(b, "x", "w"), await b.make("x", "new"), await b.sync(), await b.letGo("w"); }, made: ["new"] },
+  "b moved x to w, and z to x, and let go of w": { a: ["x", "z"], b: async (b) => { await mv(b, "x", "w"), await mv(b, "z", "x"), await b.sync(), await b.letGo("w"); } },
+  "b moved x to w, and let go of it": { a: ["x"], b: async (b) => { await mv(b, "x", "w"), await b.sync(), await b.letGo("w"); } },
+  "a hasn't got its contents": { a: ["x"], first: (a) => a.letGo("x"), b: async (b) => { await mv(b, "x", "w"), await b.make("x", "new"); }, made: ["new"] },
+};
+const tell = (st, i, j, to) => async ({ a, b, client, browser }) => {
+  const { x = "x", w = "w" } = st, texts = [...st.a.map((p) => "of " + p), ...(st.made ?? [])];
+  for (const p of st.a) await a.make(p, "of " + p);
+  await a.sync(), await b.sync(), await st.first?.(a), await b.sync(), await st.b(b), await b.sync();
+  let n = 0, moves = 0, on = true;
+  const moment = async () => {
+    if (!on) return;
+    const k = n++; on = false;
+    if (k === i && (await mv(a, x, to ?? w))) moves++;
+    if (k === j && moves === 1 && (await mv(a, to ?? w, x))) moves++;
+    on = true;
+  };
+  for (const [o, names] of [[a.files, Object.keys(a.files).filter((m) => a.files[m]?.constructor.name === "AsyncFunction")], [client, ["head", "read", "push", "commit"]]])
+    for (const m of names) { const f = o[m]; o[m] = async function (...args) { await moment(); const is = await f.apply(this, args); await moment(); return is; }; }
+  const first = await a.vs.sync();
+  on = false;
+  for (let k = 0; k < 4; k++) await a.vs.sync(), await b.vs.sync();
+  const d = await browser("d"); await d.sync();
+  const have = d.ws.files().map((e) => dec.decode(e.bytes)), gone = texts.filter((t) => !have.includes(t));
+  return { n, moves, bad: gone.length ? `"${gone}" is gone; the volume has ${d.ws.files().map((e) => `${e.path} = ${dec.decode(e.bytes)}`)} (first ${first.state})` : null };
+};
+export const moments = async (M, every = 1) => {
+  let runs = 0, both = 0;
+  for (const [what, st] of Object.entries(STORIES)) for (const to of [undefined, "other"]) {
+    const { n } = await one(M, tell(st, -1, -1, to));
+    for (let i = 0; i < n; i++) for (let j = i; j < n + 4; j++) {
+      if ((i * 31 + j) % every) continue;
+      const r = await one(M, tell(st, i, j, to)).catch((e) => ({ bad: e.stack }));
+      runs++, (both += r.moves === 2 ? 1 : 0);
+      if (r.bad) return { what: `${what}; a moved it to ${to ?? "the same name"} at ${i} and back at ${j}: ${r.bad}`, seed: "a story", log: [], rounds: runs };
+    }
+  }
+  return both * every < 1000 ? { what: `there and back in only ${both} of ${runs}`, seed: "a story", log: [], rounds: runs } : null;
+};
 export const cases = async (M) => {
   for (const [what, f] of Object.entries(CASES)) {
     const bad = await one(M, f).catch((e) => e.stack);
