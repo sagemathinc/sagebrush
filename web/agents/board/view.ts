@@ -18,10 +18,12 @@ export type ViewOptions = {
   /** show the sidebar (a narrow window) */
   side: () => void;
   leave: () => void;
+  /** the hosts that get a post for every host only once they're updated */
+  behind?: () => { id: string; name: string }[];
   /** the thread shown changed ("<computer>/<thread>", "" for none) */
   at: (key: string) => void;
 };
-export type View = { open(key: string): void; changed(host: string | null, thread?: string): void; gone(): void };
+export type View = { open(key: string): void; changed(host: string | null, thread?: string): void; /** which hosts are behind has changed */ behind(): void; gone(): void };
 
 type Kid = Node | string | null | undefined | false;
 type Props = Record<string, unknown>;
@@ -329,7 +331,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     let who: ReturnType<typeof whom>, wake: ReturnType<typeof waker>;
     async function forHost() {
       const at = host, all = at === EVERY ? EVERY : "host", scope = at === EVERY ? EVERY : draft("new/scope") || "host", every = el("option", "", { value: all }, at === EVERY ? "every agent on every host" : "every agent there");
-      limit.textContent = boards.get(at)?.limit ?? "";
+      limit.textContent = boards.get(at)?.limit ?? ""; drawLate();
       const tags = (l: Agent[]) => [...new Set(l.flatMap((a) => a.tags ?? []))].sort().map((t) => `group:${t}`);
       const set = (l: string[]) => { scopePick.replaceChildren(every, ...[...new Set([...l, ...(scope === all ? [] : [scope])])].map((s) => el("option", "", { value: s }, `group ${groupOf(s)}`))); scopePick.value = scope; };
       // (what was chosen is there at once: a post is never for more than it says while the computer is asked)
@@ -376,7 +378,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) post.click(); } };
     const body = el("div", "posts form", {}, title, text,
       el("div", "opts", {}, el("label", "", {}, "Computer ", hostPick), el("label", "", {}, "For ", scopePick), slot, el("label", "", {}, "Until ", until)),
-      off, say, el("div", "acts", {}, wslot, el("span", "grow"), button("Cancel", () => go(null)), post), limit);
+      off, say, el("div", "acts", {}, wslot, el("span", "grow"), button("Cancel", () => go(null)), post), limit, late(() => host));
     const me: Form = (form = { busy: false, hosts, parts: [el("div", "head", {}, back(), heading("Post an instruction"), el("p", "sub", {}, "Each agent it's for gets it whole as its next turn starts, and follows it as if you had sent it there. It holds until its end date, until you withdraw it, or until you mark its thread done.")), body] });
     main.replaceChildren(...me.parts);
     hosts();
@@ -763,8 +765,23 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     wait(sending.has(key));
     text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) reply.click(); } };
     if (p.t!.untrusted) return el("div", "reply", { hidden: true });
-    return el("div", "reply", {}, box, el("p", "limit", {}, boards.get(p.host)?.limit ?? ""));
+    return el("div", "reply", {}, box, el("p", "limit", {}, boards.get(p.host)?.limit ?? ""), late(() => p.host));
   }
+  /** Under what goes to every host: which of them have it only once they're updated. Last there, so that nothing moves as it
+   *  comes or goes. */
+  const lates = new WeakMap<Element, () => string>();
+  function late(host: () => string) {
+    const e = el("div", "late", { role: "status" });
+    lates.set(e, host); fillLate(e, host());
+    return e;
+  }
+  function fillLate(e: HTMLElement, host: string) {
+    const l = (host === EVERY && o.behind?.()) || [], key = JSON.stringify(l.map((h) => [h.id, h.name]));
+    if ((e.dataset.of ?? "[]") === key && (host === EVERY) === ("of" in e.dataset)) return;
+    if (host === EVERY || l.length) e.dataset.of = key; else delete e.dataset.of;
+    e.replaceChildren(...l.map((h) => el("p", "limit", {}, `${h.name} needs an update before its agents get this.`)));
+  }
+  function drawLate() { for (const e of main.querySelectorAll<HTMLElement>(".late")) fillLate(e, lates.get(e)!()); }
 
   function changed(host: string | null, thread?: string) {
     read.changed(host, thread);
@@ -781,7 +798,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       if (m) { if (!(shown?.kind === "thread" && shown.host === m[1] && shown.id === m[2])) go({ kind: "thread", host: m[1], id: m[2] }, false); else { drawList(); if (pane?.t) toPlace(pane); } }
       else go(null, false);
     },
-    changed,
+    changed, behind: drawLate,
     gone() { clearTimeout(nearing); clearTimeout(over); read.clear(); places.clear(); show = "All"; shown = null; pane = null; cards = new Map(); old = null; missed = []; signed++; form = null; found = null; query = ""; search.value = ""; asking++; drawing++; full = null; agents.clear(); root.classList.remove("open"); main.replaceChildren(); drawList(); },
   };
 }

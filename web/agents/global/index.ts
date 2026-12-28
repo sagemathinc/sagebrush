@@ -64,7 +64,7 @@ export async function openPart(o: PartOptions) {
   if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string"), false); else if (e.data?.went) heard([], true); };
   const tell = (ids: string[]) => { if (!gate.over()) chan?.postMessage(ids); };
   const copy = await openCopy({ db, signer, tell, gate, begin: () => beginIn(db) }).catch((e) => { gate.close(); chan?.close(); throw e; });
-  const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, tell: () => tell([]) });
+  const notes = openNotes(copy), behindChanged = new Set<() => void>(), carry = openCarry(copy, undefined, undefined, () => { if (!gate.over()) for (const f of [...behindChanged]) f(); }), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, tell: () => tell([]) });
   // (what can't be read now is read by and by: it's not certain who is signed in for a moment, say, and then it is)
   let later: ReturnType<typeof setTimeout> | undefined, wait = 1000;
   heard = (ids, afresh) => { copy.heard(ids, afresh).then(() => { wait = 1000; return board.heard(); }, () => { if (gate.over()) return; clearTimeout(later); later = setTimeout(() => heard([], true), wait); wait = Math.min(2 * wait, 60_000); }); };
@@ -78,7 +78,7 @@ export async function openPart(o: PartOptions) {
     copy, notes, board, marks, projects: openProjects(copy), orders: openOrders(copy),
     /** what they opened; `name`: what this browser is called there */
     historyOf: (name: string) => (history ??= openHistory(copy, { name })),
-    together: openTogether(copy),
+    together: openTogether(copy), behindChanged,
     carry: { ...carry, met: (p: Peer) => carry.met(host(p)) },
     call: (method: string, p?: unknown): Promise<Reply> => gate.through(() => serve(method, p)).catch((e) => ({ error: { code: -32603, message: `it couldn't be done in this browser: ${(e as Error).message}` } })),
     tools: { ...tools, call: (...a: Parameters<typeof tools.call>) => gate.through(() => tools.call(...a)), started: (...a: Parameters<typeof tools.started>) => gate.open() && tools.started(...a) },
