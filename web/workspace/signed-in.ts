@@ -79,6 +79,8 @@ function unread(): { first: number; last: number } | null {
   return m ? { first: Number(m[1]), last: Number(m[2]) } : null;
 }
 
+export { OWNER_KEY, ownerNow, sameAccount } from "./owner";
+
 /** The account signed in here (its hash), "" none, null not known. */
 export const signedInHere = (): string | null => get(SIGNED_IN_KEY);
 /** When that was read (what was made here before isn't that account's by it), or 0. */

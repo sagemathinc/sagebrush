@@ -219,7 +219,7 @@ export class NotebookHistory extends PatchHistory {
     this.store.append = (env, from) => append.call(this.store, this.when === null ? env : { ...env, wall: this.when }, from);
     this.store.whole = (env) => {
       const mine = this.unsure.get(env.time);
-      return mine && env.time > this.since ? rooted(env, mine.doc) : null;
+      return mine && env.time > this.since ? rooted(env, mine.doc, codec) : null;
     };
     return this;
   }
@@ -935,25 +935,27 @@ export function checkPublishedHistory(envs) {
   });
   return envs;
 }
-export function replayHistory(envs) {
+function replayStore(envs) {
   const store = new MemoryPatchStore(envs);
   store.clear = async () => {};
-  return new NotebookHistory(store);
+  return store;
 }
+export const replayHistory = (envs) => new NotebookHistory(replayStore(envs));
 /** The change `env` made from none: `doc` is its version. */
-function rooted(env, doc) {
+function rooted(env, doc, format) {
   const { hash: _h, inexact: _i, mergeParent: _p, mergePatch: _m, ...e } = env;
-  return { ...e, patch: codec.makePatch(codec.fromString(""), doc), parents: [] };
+  return { ...e, patch: format.makePatch(format.fromString(""), doc), parents: [] };
 }
 /** The changes `envs` are kept in more than one history from now on: `of`, by a change's id, says in which. How each of `times`
  * is kept there: as it is, or, made from one that is in another history (or gone), as a first one, its version the same. One
  * whose version can't be had any more is left out. */
-export async function parted(envs, of, times) {
-  const h = await replayHistory(envs).init(), by = new Map(envs.map((e) => [e.time, e])), out = new Map();
+export async function parted(envs, of, times, schema = undefined) {
+  const format = schema ? createImmerDbCodec(schema) : codec;
+  const h = await (schema ? new PatchHistory(replayStore(envs), format) : replayHistory(envs)).init(), by = new Map(envs.map((e) => [e.time, e])), out = new Map();
   for (const time of times) {
     const env = by.get(time);
     if ((env.parents ?? []).every((p) => of.has(p) && of.get(p) === of.get(time))) { out.set(time, env); continue; }
-    try { out.set(time, rooted(env, h.valueAt(time))); } catch {}
+    try { out.set(time, rooted(env, h.valueAt(time), format)); } catch {}
   }
   h.close();
   return out;
