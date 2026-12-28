@@ -2133,7 +2133,7 @@ const typedUnsaved = () => {
   const doc = nb.snapshot();
   return written(doc) === was ? null : { ...doc, name: docName() };
 };
-if (!LOCAL) keepTyped(typedUnsaved, (is) => typedCells?.elsewhere(is));
+if (!LOCAL) keepTyped(typedUnsaved, () => typedCells?.drafts() ?? [], () => typedCells?.again());
 // (what is typed in one of this browser's notebooks and isn't saved as the page goes: back when it is opened again, here or
 // beside a chat: web/page/cells-kept.ts. One left for another: kept till its saves, made as it is left, are done)
 let typedCells = null, typedLeft = [];

@@ -6,8 +6,9 @@
 // One that isn't the last text typed (that didn't fit) is never put in by itself: it's offered, and stays kept till that is
 // answered.
 // Only text, and a cell's kind (Markdown, code): a cell deleted or moved just before the page went is as it was, and what a run gave is not kept here.
-import { flush, inTab, keepFile, keepInTab, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab } from "../agents/page/kept-files";
+import { type DraftRef, draftsOf, flush, inTab, keepFile, keepInTab, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
+import { typedOf, typedMade } from "./typed-kept";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
 
 type Cell = { id: string; type?: string; code: string };
@@ -55,9 +56,9 @@ export function askBar(name: string, answer: (put: boolean) => void): HTMLElemen
 }
 /** Keeps what's typed in `nb` while it shows the notebook `ref` of this browser's (`shown()`: still), named `name()` to the
  *  person, and puts back what a page gone before this one left of it. `end(true)`: nothing of it is kept any more; `wait()`: over, and what isn't
- *  saved is for the notebook's next view, in this page or a later one. `elsewhere(true)`: the page goes and its text is kept as a notebook
- *  of its own (typed-kept.ts), so it isn't put back in this one too; `elsewhere(false)`: that was taken back. */
-export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: () => boolean; back: () => void; /** shows askBar's */ ask: (bar: HTMLElement) => void }): { ref: string; end: (drop: boolean) => void; wait: () => void; elsewhere: (is: boolean) => void } {
+ *  saved is for the notebook's next view, in this page or a later one. `drafts()`: the page goes and its text is kept for a notebook of its
+ *  own too (typed-kept.ts): what is kept here of it, to be let go of once that notebook is stored; `again()`: that was taken back. */
+export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: () => boolean; back: () => void; /** shows askBar's */ ask: (bar: HTMLElement) => void }): { ref: string; end: (drop: boolean) => void; wait: () => void; drafts: () => DraftRef[]; again: () => void } {
   const k = UNSAVED_PREFIX + JSON.stringify(["browser", `notebook:${o.ref}`]);
   let on = true, sent: Cell[][] = [], last: Kept | null = null, asking: HTMLElement | null = null;
   const typed = (): Kept | null => {
@@ -90,6 +91,8 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
   void (async () => {
     await settling();
     if (!on || (!mayBeLeft(k) && !inTab(k, "notebook"))) return;
+    // (it's to be a notebook of its own, so it isn't put back here too; kept here till that's stored, for if this tab is closed first)
+    if (typedOf(k)) { await typedMade; if (!on || typedOf(k) || (!mayBeLeft(k) && !inTab(k, "notebook"))) return; }
     // (shown before it can be written, or while another tab writes it: once it can)
     await new Promise<void>((ok) => { const look = () => { if (!nb.readOnly) ok(); }; offs.push(nb.on("readonly", look)); look(); });
     if (!on || !o.shown()) return;
@@ -113,5 +116,5 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
     if (its && await put(its.text)) keep();
   })().catch((e) => console.warn("typed text:", e));
   const end = (drop: boolean) => { if (on && drop) keepFile(k, null); on = false; asking?.remove(); for (const f of offs.splice(0)) f(); };
-  return { ref: o.ref, end, wait() { const v = typed(); if (v) { keepFile(k, v, keepInTab(k, v)); flush(); } end(!v); }, elsewhere(is) { if (is && on && !asking?.isConnected) keepFile(k, null); else if (!is) keep(); } };
+  return { ref: o.ref, end, wait() { const v = typed(); if (v) { keepFile(k, v, keepInTab(k, v)); flush(); } end(!v); }, drafts: () => (on ? draftsOf(k) : []), again: keep };
 }

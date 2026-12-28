@@ -109,6 +109,16 @@ function settle(id: string, key: string, at: number): boolean {
     return true;
   } catch { return false; }
 }
+/** A text kept here of file `k`, by its draft, up to when. */
+export type DraftRef = { k: string; id: string; at: number };
+/** What this page keeps of file `k`'s text, kept now: its draft, and those it was typed on from. */
+export function draftsOf(k: string): DraftRef[] {
+  flush();
+  const d = drafts.get(k);
+  return d?.text === undefined || d.others ? [] : [d, ...(d.from ?? [])].map(({ id, at }) => ({ k, id, at }));
+}
+/** That text is somewhere else for good: kept here no more (what was typed after it is). */
+export function doneWith(l: DraftRef[]) { for (const { k, id, at } of l) { const [place, path] = fileOf(k); settle(id, keyOf(place, path, id), at); } }
 const noted = (id: string, key: string, at: number) => Number(localStorage.getItem(settledKey(id, key)) ?? 0) >= at;
 /** (Or, where there was no room for the note, a text typed on from it says so.) */
 const isSettled = (id: string, key: string, at: number) => { try { return noted(id, key, at) || rows().some((r) => r.row.was?.some((w) => w.at >= at && tag(w.id, keyOf(r.place, r.path, w.id)) === tag(id, key))); } catch { return false; } };
@@ -302,6 +312,21 @@ function claim(id: string, key: string): Promise<boolean> {
     ok(!!lock);
     return lock ? tillLeft() : undefined;
   }).catch(() => ok(true)));
+}
+/** Without locks: this page's drafts say when it was last known to be open. */
+const open = (on: number) => { for (const r of rows()) if (isMine(r) || holds(held, r.id, r.key)) try { localStorage.setItem(r.key, JSON.stringify({ ...r.row, on })); } catch {} };
+/** Texts kept here that this tab has too, for something else to be made of them (page/typed-kept.ts): its page's while it's open,
+ *  though it doesn't show them, so no other page puts them back meanwhile.  (One waiting for the lock counts as open: the page
+ *  before this one may take a moment to end.) */
+export async function holdDrafts(l: DraftRef[]) {
+  await here.busy;
+  if (here.left) return;
+  for (const { k, id } of l) {
+    const [place, path] = fileOf(k), key = keyOf(place, path, id), name = LOCK + tag(id, key);
+    if (holds(held, id, key)) continue;
+    if (locks) locks.request(name, () => { if (!here.left) held.add(name); return tillLeft(); }).catch(() => {});
+    else { held.add(name); open(Date.now()); }
+  }
 }
 /** Which drafts are of pages closed since (`r`: their records, if any). */
 async function closed(): Promise<(r: Left) => boolean> {
@@ -574,7 +599,6 @@ if (typeof window !== "undefined") {
     const go = () => { for (const m of [waiting, missed, missedInTab, drafts]) for (const k of [...m.keys()]) if (hostOf(k) || shut(k)) m.delete(k); };
     go(); setTimeout(go);
   });
-  const open = (on: number) => { for (const r of rows()) if (isMine(r)) try { localStorage.setItem(r.key, JSON.stringify({ ...r.row, on })); } catch {} };
   const last = () => {
     for (const [k, x] of [...missedInTab]) keepInTab(k, x.v, x.at);
     for (const [k, x] of missed) if (!waiting.has(k)) waiting.set(k, x);
