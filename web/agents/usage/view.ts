@@ -110,7 +110,8 @@ export function mountUsage(o: ViewOptions): View {
     // (all of it paid one way: that's said without its amount again)
     const how = [...paid].sort((a, b) => b[1] - a[1]).map(([k, usd]) => (paid.size === 1 && usd > sum.usd * 0.999 ? PAID[k] : `${money(usd)} ${PAID[k]}`));
     const big = !total ? (waits ? "…" : "Nothing used") : sum.usd || !sum.none ? sum.usd < 0.01 && !sum.none ? money(sum.usd).replace(/^u/, "U") : `${sum.none ? "At least " : "About "}${usdWords(sum.usd)}` : "Cost not known";
-    const head = el("div", "use-head", {}, el("div", "use-big", {}, big), el("div", "use-sub", {}, el("div", "", {}, total ? `through the API · ${few(total)} tokens` : waits ? "Adding it up" : ""), el("div", "", {}, how.join(", ").replace(/^./, (x) => x.toUpperCase()))));
+    const pending = total && waits ? el("div", "", { role: "status" }, "Partial total. Still waiting for a computer to reply.") : null;
+    const head = el("div", "use-head", {}, el("div", "use-big", {}, big), el("div", "use-sub", {}, el("div", "", {}, total ? `through the API · ${few(total)} tokens` : waits ? "Adding it up" : ""), pending, el("div", "", {}, how.join(", ").replace(/^./, (x) => x.toUpperCase()))));
 
     // If only a computer has usage, keep the chart's focus here while waiting for the new day's totals.
     if (!total && waits) { head.dataset.key = "chart"; head.tabIndex = -1; }

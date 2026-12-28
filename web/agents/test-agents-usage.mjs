@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { UsageBook } from "../../host/src/chats/usage-book.ts";
 import { ConversationLog } from "../../host/src/chats/log.ts";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
@@ -232,6 +233,21 @@ try {
   const its = file2 ? readFileSync(join(downs, file2), "utf8").split("\r\n").filter((r) => r.includes(",lab box,chata")) : [];
   ok("US-file-names", named && both && its.length > 0 && its.every((r) => r.includes(TITLES[0])), "two computers of one name: the file has the chats' titles all the same", [named, both, its.slice(0, 2)]);
   await called("lab box", "old mac"); await press("range today"); await big("/\\$/"); await press("range 7"); await big("/\\$/");
+
+  // At midnight the browser has its new sum before the computer replies.
+  await press("close"); await until(`!document.querySelector("${D}")`);
+  await clock(midnight - 300);
+  await ev(`(document.querySelector("#usage-btn").click(), true)`);
+  await big("/\\$/");
+  const get = UsageBook.prototype.get;
+  let release;
+  const wait = new Promise((done) => { release = done; });
+  UsageBook.prototype.get = async function (a) { await wait; return get.call(this, a); };
+  await clock(midnight + 300);
+  await big("/^Cost not known$/", 4000);
+  const partial = await text(`${D} .use-head`);
+  UsageBook.prototype.get = get; release();
+  ok("US-partial", /Cost not known/.test(partial) && /waiting/i.test(partial) && await big("/\\$/") && !/waiting/i.test(await text(`${D} .use-head`)), "a partial total says a computer has yet to answer until it does", partial);
 
   // A host's new totals arrive after the change of day. Keep using the arrows without refocusing the chart.
   await press("close"); await until(`!document.querySelector("${D}")`);
