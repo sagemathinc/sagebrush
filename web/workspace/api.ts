@@ -268,6 +268,16 @@ export const BOARD_KEYS = {
   here: (id: string) => "sagebrush-board:local:" + id + "#here",
   pending: (id: string) => "sagebrush-workspace-pending:" + id,
   unread: (id: string) => "sagebrush-workspace-pending-unread:" + id,
+  base: (id: string) => "sagebrush-workspace-pending-base:" + id,
+  retitled: (id: string) => "sagebrush-board-retitled:" + id,
+};
+/** …and of code typed in it, a page's name after this. */
+const boardTyped = (id: string) => "sagebrush-board-typed:" + id + ":";
+/** The board of this browser's such a key is of; null: it's none of these. */
+const boardOfKey = (k: string): string | null => {
+  if (k.startsWith(BOARD_KEYS.local(""))) return k.slice(BOARD_KEYS.local("").length).slice(0, 12);
+  for (const f of [BOARD_KEYS.pending, BOARD_KEYS.unread, BOARD_KEYS.base, BOARD_KEYS.retitled]) if (k.startsWith(f(""))) return k.slice(f("").length);
+  return /^sagebrush-board-typed:([0-9a-f]{12}):/.exec(k)?.[1] ?? null;
 };
 // (dropVersions: files' versions dropped per transaction, and records per transaction when all go)
 /** dropVersions and emptyTrash's versions: at most DROP_PAGE records read a request, and DROP_REQUESTS requests a
@@ -1437,7 +1447,6 @@ export class Workspace {
   localUnknown = false;
   // (how many keys a step went through; a throw when localStorage can't be had, listed or emptied)
   private async purgeLocal(): Promise<number> {
-    const doomedKey = (k: string | null) => !!k && (k.startsWith("sagebrush-board:local:") || k.startsWith(BOARD_KEYS.pending("")) || k.startsWith(BOARD_KEYS.unread("")));
     const ls: Storage = globalThis.localStorage;
     if (!ls) throw new Error("no localStorage");
     if (!this.localDoomed?.length && !this.localChecked) {
@@ -1445,15 +1454,13 @@ export class Workspace {
       this.localChecked = this.localDoomed !== null;
       const keys: string[] = [];
       for (let i = 0, n = ls.length; i < n; i++) { const k = ls.key(i); if (k !== null) keys.push(k); }
-      this.localDoomed = keys.filter(doomedKey);
+      this.localDoomed = keys.filter((k) => boardOfKey(k) !== null);
     }
     const page = this.localDoomed!.splice(0, LOCAL_PAGE);
     if (!page.length) return 0;
-    // (the board each key names: "sagebrush-board:local:REF…", or the pending copy's prefix and REF)
-    const refOf = (k: string) => (k.startsWith("sagebrush-board:local:") ? k.slice(22, 34) : k.slice((k.startsWith(BOARD_KEYS.unread("")) ? BOARD_KEYS.unread("") : BOARD_KEYS.pending("")).length));
     const ours = await inTx(this.ws, "entries", "readonly", async (tx) => {
       const ix = tx.objectStore("entries").index("byRef");
-      const found = await Promise.all(page.map((k) => req(ix.getKey(["board", refOf(k)]))));
+      const found = await Promise.all(page.map((k) => req(ix.getKey(["board", boardOfKey(k)!]))));
       return new Set(page.filter((_, i) => found[i] !== undefined));
     });
     // (read just before each removal: never a key the workspace's board has; a later replacement of one listed
@@ -3055,6 +3062,7 @@ export class Workspace {
           try {
             const ls = (globalThis as any).localStorage as Storage | undefined;
             for (const k of Object.values(BOARD_KEYS)) ls?.removeItem(k(e.ref));
+            for (const k of Object.keys(ls ?? {})) if (k.startsWith(boardTyped(e.ref!))) ls!.removeItem(k);
           } catch {}
         }
       } catch (err) { console.warn("workspace: emptying Trash:", err); }

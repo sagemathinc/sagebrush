@@ -5,12 +5,15 @@
 /** After the last key (the notebook's); and after the first one not kept yet, for someone who doesn't stop. */
 export const KEEP_MS = 500, KEEP_AT_MOST_MS = 2000;
 
+/** Whether the page is out of sight (it may be ended there), or going. */
+export type Going = false | "away" | "gone";
+
 export class Typing {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private since: number | null = null;
-  /** `keep` keeps what the field says now (`going`: the page is); false: not now (a change is being drawn), asked again.
-   * `due`: those with something to keep. */
-  constructor(private keep: (going: boolean) => boolean, private due: Set<Typing>) {}
+  /** `keep` keeps what the field says now; false: not now (a change is being drawn), asked again. `due`: those with
+   * something to keep. */
+  constructor(private keep: (going: Going) => boolean, private due: Set<Typing>) {}
   /** A key. */
   touch() {
     const now = Date.now();
@@ -19,8 +22,13 @@ export class Typing {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.now(), Math.max(0, Math.min(KEEP_MS, this.since + KEEP_AT_MOST_MS - now)));
   }
+  /** Something to keep with the next key, or as the page goes: not by itself. */
+  wait() {
+    this.since ??= Date.now();
+    this.due.add(this);
+  }
   /** Kept now, if anything is due. */
-  now(going = false) {
+  now(going: Going = false) {
     if (this.since === null) return;
     this.stop();
     if (!this.keep(going)) this.touch();

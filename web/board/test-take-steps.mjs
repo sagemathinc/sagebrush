@@ -26,10 +26,16 @@ const board = {
 const editor = new Editor(board, () => doc, async d => { doc = d; }, page);
 editor.setOn(true);
 const other = (change) => {
-  const was = doc, before = page(was);
-  doc = structuredClone(was);
-  change(doc, page(doc));
-  editor.took(was, doc, before);
+  // (as mount.ts takes a board in: what is open here put over it)
+  const was = doc, before = page(was), old = index, theirs = structuredClone(was);
+  change(theirs, page(theirs));
+  const now = index, its = d => pageOf(d, !!d.pages === !!was.pages ? old : now);
+  index = old;
+  const open = editor.joinOpen(was, was, theirs, theirs, its);
+  doc = open?.doc ?? theirs;
+  index = now;
+  editor.took(was, doc, before, open?.bare(was), open?.bare(theirs) ?? doc);
+  open?.shown();
 };
 const link = label => ({ from: "a", to: "b", label });
 for (let seed = 1; seed <= rounds; seed++) {

@@ -11,8 +11,9 @@
 // { } (hide the code), + image, + code, + detail, + link, color, delete.
 // There is no Cancel: leaving (a click outside, Esc) keeps what was written,
 // and a whole visit is one undo step.  A part left empty is taken off.
-// What is typed is kept meanwhile too (typing.ts), with nothing of it drawn or
-// run until the item is left.
+// What is typed is kept meanwhile too (typing.ts), with nothing of it drawn;
+// its code beside the board, which has it when the item is left or run
+// (typed-code.ts).
 
 import type { Board } from "./board";
 import { LANGUAGE_NAMES as LANGUAGES, getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
@@ -23,9 +24,8 @@ import { icon } from "./icons";
 import { BlockEditor, fitHeight } from "./blocks";
 import { COLORS } from "./colors";
 import { mdWanted } from "../mdedit/option";
-import { TEXT_FIELDS } from "./merge";
-import { typedOver } from "./take";
-import { Typing } from "./typing";
+import { SharedText, type Texts } from "./shared-text";
+import { Typing, type Going } from "./typing";
 
 /** What a note uses of the new Markdown editor (web/notebook/md-editor.ts). By itself: that file's own types would bring
  *  the whole editor into the board's stricter type check. */
@@ -62,14 +62,14 @@ export interface InPlaceHost {
   commit(f: (d: BoardDoc) => void, visit: boolean): Promise<boolean | null>;
   /** keep a change as it is typed, one undo step with the visit's, nothing drawn (edit.ts `keepTyped`): false: not now;
    * "aside": in the store only, the board being drawn (the page is `going`) */
-  keep(f: (d: BoardDoc) => void, going: boolean): boolean | "aside";
-  /** the item's code was `code` until it was kept as it is typed: that is what runs until the item is left or run */
-  holdCode(code: string | undefined): void;
-  /** the code that runs, where that isn't what the document has (null: it is) */
-  heldCode(): { code?: string } | null;
+  keep(f: (d: BoardDoc) => void, going: Going): boolean | "aside";
+  /** keep the item's code as it is typed, beside the board (typed-code.ts); null: there is none but what the board has */
+  keepCode(code: string | null): void;
   /** those with something typed and not kept yet */
   due: Set<Typing>;
   remove(d: BoardDoc, id: string): void;
+  /** whether some of the item's `field`, as it is now, was written lately (edit.ts `fresh`) */
+  fresh(id: string, field: string): () => boolean;
   /** run a code item (as its code is in the document) */
   run(id: string): void;
   /** the board's code highlighter (its language), once the notebook is loaded */
@@ -135,16 +135,10 @@ export class InPlace {
   private headHeight = 0; // (an untitled code item's head, as shown)
   private hideCode = false;
   private color: string | undefined;
-  // (its item in the document, and what its fields said, as it was opened or last kept: how a change made elsewhere is
-  // told from what is typed here)
-  private had: any = null;
-  private said: any = null;
-  // A color choice or a run saves without closing the fields. They still show just this writer's part.
-  // To keep typing, merge with the other writer's part again, not with the result of our own merge.
-  private apart = new Map<string, { was: unknown; other: unknown }>();
+  // (each field of its item in the document, while others write it too: what is typed here is this person's until it is
+  // left, kept meanwhile or not)
+  texts: Texts = new Map();
   deleted = false; // retained for typing after a deletion elsewhere
-  /** something typed in this visit is kept already */
-  wrote = false;
   private typing: Typing;
   private before: any = null; // (what the fields said as an input method began: what is kept while it is at work)
   private ended = false;
@@ -190,7 +184,8 @@ export class InPlace {
     this.listen();
     this.fit();
     if (!(this.text instanceof BlockEditor)) this.text.settled();
-    this.known(n);
+    const now = n as any, said = this.fields();
+    for (const k of FIELDS) this.texts.set(k, new SharedText(k, now[k], said[k], this.host.fresh(this.id, k)));
     // the field to write in: the one double-clicked, where it was; else a
     // code item's code, a new or untitled note's title, or the end of its text
     let first: HTMLElement;
@@ -988,41 +983,22 @@ export class InPlace {
     if (dx || dy) this.host.board.panBy(dx, dy);
   }
 
-  // What the fields say, written into its node: over the node as it was opened; what was changed elsewhere since stays,
-  // and a text changed on both sides has both (take.ts).
-  private apply(d: BoardDoc, n: any) {
-    const now = { ...n };
-    this.fill(d, n);
-    for (const k of FIELDS) {
-      const typed = n[k];
-      const prior = this.apart.get(k);
-      let change = prior;
-      if (now[k] !== this.had[k]) {
-        change = { was: this.said[k], other: now[k] };
-        // The fields still contain just the first part of a conflict. If
-        // only the second changed, keep merging with that part alone.
-        if (prior && typeof prior.other === "string" && typeof now[k] === "string" && TEXT_FIELDS.includes(k)) {
-          const prefix = this.said[k] + (k === "title" ? " / " : "\n\n");
-          if (this.had[k] === prefix + prior.other && now[k].startsWith(prefix)) {
-            change = { was: prior.was, other: now[k].slice(prefix.length) };
-          }
-        }
-      }
-      this.apart.delete(k);
-      if (!change || typed === now[k]) continue;
-      const { was, other } = change;
-      const v = typed === was ? other : typeof typed === "string" && typeof other === "string" && TEXT_FIELDS.includes(k) ? typedOver(k, typeof was === "string" ? was : "", typed, other) : typed ?? other;
-      if (v !== typed) this.apart.set(k, change);
+  // What the fields say, written into its node, with what others made of it meanwhile (shared-text.ts).
+  private apply(d: BoardDoc, n: any, code: boolean) {
+    const typed: any = {};
+    this.fill(d, typed);
+    for (const [k, t] of this.texts) {
+      t.take(t.now, n[k]);
+      if (!code && (k === "code" || (k === "hideCode" && n.code === undefined))) continue;
+      const v = t.keep(typed[k]);
       if (v === undefined) delete n[k]; else n[k] = v;
     }
   }
   private fields() { const o: any = {}; this.fill({} as BoardDoc, o); return o; }
-  private known(n: any) {
-    this.had = JSON.parse(JSON.stringify(n));
-    this.said = this.fields();
-  }
   /** Whether something was typed or changed in it that isn't kept yet. */
-  get typed() { return JSON.stringify(this.fields()) !== JSON.stringify(this.said); }
+  get typed() { const f = this.fields(); return [...this.texts].some(([k, t]) => (f[k] ?? "") !== (t.said ?? "")); }
+  /** Whether something of it, kept or not, is this person's. */
+  get mine() { return this.typed || [...this.texts.values()].some((t) => t.mine); }
   private fill(d: BoardDoc, n: any) {
     const v = (el: HTMLInputElement | HTMLTextAreaElement | null) => (el?.value ?? "").trim();
     const set = (k: string, val: string | boolean | undefined) => { if (val) n[k] = val; else delete n[k]; };
@@ -1047,40 +1023,41 @@ export class InPlace {
   // (code left empty: no code)
   private codeNow() { return this.hasCode ? this.code!.value.replace(/\s+$/, "") : ""; }
 
-  /** Keep what is written: the visit's undo step, or part of it. */
-  private async save() {
+  /** Keep what is written: the visit's undo step, or part of it (`code`: its code too, which then runs). */
+  private async save(code = false) {
     this.typing.stop();
     await this.host.commit((d) => {
       const n = this.host.node(d, this.id);
-      if (n) { this.apply(d, n); this.known(n); }
+      if (n) this.apply(d, n, code);
     }, true);
+    this.keepCode();
   }
   /** What is typed so far, kept while it is being written (typing.ts): the fields, the caret and an input method's work are
-   * left alone, and nothing is drawn or run. */
-  private keep(going: boolean): boolean {
+   * left alone, and nothing is drawn or run. Its code goes to the board only as the page does. */
+  private keep(going: Going): boolean {
     if (this.ended) return true;
-    const { had, said } = this, apart = new Map(this.apart), typed = this.typed;
+    const texts = new Map([...this.texts].map(([k, t]) => [k, t.copy()]));
     const r = this.host.keep((d) => {
-      const n = this.host.node(d, this.id) as DocNote | null;
-      if (!n) return;
-      const code = n.code;
-      this.apply(d, n);
-      // (all of its code taken out: a code item still, while it is being written)
-      if (this.hasCode && code !== undefined && n.code === undefined) n.code = "";
-      if (n.code !== code) this.host.holdCode(code);
-      this.known(n);
+      const n = this.host.node(d, this.id);
+      if (n) this.apply(d, n, going === "gone");
     }, going);
+    if (r !== "aside" || going !== "gone") this.keepCode(); else this.host.keepCode(null);
     // (not in the document: what is known of it is as before)
-    if (r !== true) { this.had = had; this.said = said; this.apart = apart; return false; }
-    if (typed) this.wrote = true;
-    return true;
+    if (r !== true) this.texts = texts;
+    return r === true;
+  }
+  private keepCode() {
+    const t = this.texts.get("code")!, typed = this.fields().code as string | undefined;
+    if ((typed ?? "") === (t.said ?? "")) return this.host.keepCode(null);
+    this.host.keepCode(String(t.text(typed) ?? ""));
+    if (!this.ended) this.typing.wait();
   }
 
   /** Run its code as it is written (Shift+Enter, ▶): kept, then run. */
   async run() {
     if (!this.hasCode) return;
-    const d = this.host.doc(), held = this.host.heldCode(), before = held ? held.code : d && (this.host.node(d, this.id) as DocNote | null)?.code, c = this.codeNow();
-    await this.save();
+    const d = this.host.doc(), before = d && (this.host.node(d, this.id) as DocNote | null)?.code, c = this.codeNow();
+    await this.save(true);
     // (changed code runs as the board is laid out again; unchanged, it is run here)
     if (c && c === before) this.host.run(this.id);
   }
@@ -1100,7 +1077,7 @@ export class InPlace {
     if (this.ended) return Promise.resolve();
     this.close();
     return (this.ending = (async () => {
-      await this.save();
+      await this.save(true);
       this.finish();
     })());
   }
@@ -1109,6 +1086,8 @@ export class InPlace {
   abandon() {
     if (this.ended) return;
     this.close();
+    this.host.keepCode(null);
+    this.texts = new Map();
     this.finish();
   }
 

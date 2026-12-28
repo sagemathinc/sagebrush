@@ -414,6 +414,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
   const settling = new Map<string, (ok: boolean) => void>(), enginePart = engineParts();
   // (typed in a note while the file is, for a moment, no board: taken once it is one again, joined with it; the note left
   //  first, or HALF_MS later, it's an edit of what isn't a board, as any)
+  // (from() takes an edit into the file before it first waits for anything: so they go in, all of them, in their order)
   let typed: unknown[] = [], half = 0;
   const take = () => { clearTimeout(half); half = 0; for (const m of typed.splice(0)) void from(m, true); };
   const post = (m: object, t: Transferable[] = []) => port?.postMessage({ version: 1, ...m }, t);

@@ -692,8 +692,15 @@ note) edits an item where it is (web/board/inplace.ts):
   out of sight. The same for an arrow's label and the board's title, whose
   Esc puts back what they were. It goes to the document and the store, in the
   visit's one undo step; nothing is drawn, the fields and the caret are left
-  alone, what an input method is composing waits for it to end, and code
-  runs as it was until the item is left or run.
+  alone, and what an input method is composing waits for it to end. Code
+  goes to the board only when its item is left or run, or the page goes, as
+  every tab that shows a board runs what it says: until then it is kept
+  beside it in this browser (web/board/typed-code.ts), and is in the board at
+  the next opening if the page ended before that.
+- **While others write the same text** (web/board/shared-text.ts), what is
+  typed in one visit is one change, however often it was kept: at its end,
+  both texts are there, each once. An arrow, item or page taken away
+  meanwhile stays if something was typed in it, and only then.
 - **The board keeps the element** while it is edited: laid out again (its
   code run, say), it is placed but not rebuilt, so its fields and output
   stay; it stays mounted wherever the camera goes. Its height follows its
