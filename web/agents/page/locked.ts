@@ -2,7 +2,10 @@
 // (workspace/signed-in.ts).
 import { signInUrl } from "../../share-client/upload";
 import { filesLocked, signedInHere } from "../../workspace/signed-in";
-import { listApart } from "./older-files";
+import { toast } from "./dom";
+
+/** page/older-files.ts, a file of its own (web/build.ts). */
+export const loadOlder = () => import(new URL("./older-files.js", import.meta.url).href) as Promise<typeof import("./older-files")>;
 
 /** `open`: opens the files, once their account is signed in again. (A page that has read that itself loads again; this one may
  *  have heard of it from another tab alone) */
@@ -11,9 +14,9 @@ export function lockedWords(open: () => void): HTMLElement {
   box.append(p);
   if (!filesLocked()) { p.append(Object.assign(document.createElement("button"), { textContent: "Open your files", onclick: open })); return box; }
   // (once it's on the page)
-  setTimeout(() => void listApart(box));
+  setTimeout(() => void loadOlder().then((m) => m.listApart(box, toast)).catch((e) => console.warn("made while signed out:", e)));
   if (signedInHere()) { p.textContent = "The files in this browser are another account's."; return box; }
-  const a = Object.assign(document.createElement("a"), { textContent: "Sign in", href: signInUrl(location.pathname + location.search + location.hash) });
+  const a = Object.assign(document.createElement("a"), { textContent: "Sign in", href: signInUrl(location.pathname + location.search) });
   // (as the account's own Sign in: what isn't saved yet is saved first)
   a.onclick = (e) => {
     const own = document.querySelector<HTMLElement>("#acctslot a.sbacct-in");

@@ -66,7 +66,8 @@ function pages(dir, rel = "") {
 }
 
 // One URL's framing, as a list of problems (empty: as it should be).
-export function framingProblems(rules, url) {
+// (`site`: the site's folder, whose first page is the Agents page: web/build.ts SITE_MOVED)
+export function framingProblems(rules, url, site = false) {
   const h = effective(rules, url);
   const csps = h.filter(([n]) => n === "content-security-policy").map(([, v]) => v);
   const xfo = h.filter(([n]) => n === "x-frame-options").map(([, v]) => v.toUpperCase());
@@ -76,7 +77,7 @@ export function framingProblems(rules, url) {
   if (fa.length !== 1) return [...out, `frame-ancestors given ${fa.length} times`];
   const src = fa[0].replace(/^frame-ancestors\s+/i, "").trim();
   const embeddable = EMBEDDABLE.some((p) => url.startsWith(p));
-  if (url === "/agents" || url.startsWith("/agents/")) {
+  if (url === "/agents" || url.startsWith("/agents/") || (site && (url === "/" || url === "/index.html"))) {
     if (src !== "'none'") out.push(`frame-ancestors ${src}, not 'none'`);
     if (xfo.length !== 1 || xfo[0] !== "DENY") out.push(`X-Frame-Options ${JSON.stringify(xfo)}, not DENY`);
   } else if (embeddable) {
@@ -92,8 +93,8 @@ export function framingProblems(rules, url) {
 
 function wrongOf(dir, headers = headersFor) {
   const rules = parseHeaders(headers(dir));
-  const urls = pages(dir).flatMap(urlsOf);
-  return { urls, wrong: urls.map((u) => [u, framingProblems(rules, u)]).filter(([, p]) => p.length) };
+  const urls = pages(dir).flatMap(urlsOf), site = existsSync(join(dir, "notebook.html"));
+  return { urls, wrong: urls.map((u) => [u, framingProblems(rules, u, site)]).filter(([, p]) => p.length) };
 }
 // script-src (security audit G-2), per policy: exactly the tokens it has today (web/csp-policy.mts, the
 // files-runner srcdoc's meta, the preview Worker's scripts), less the analytics beacon's host; 'sha256-' hashes
@@ -262,6 +263,17 @@ try {
     const { urls, wrong } = wrongOf(fx, m.headersFor), expect = urls.filter(want);
     ok(expect.length > 0 && JSON.stringify(wrong.map(([u]) => u)) === JSON.stringify(expect), `control ${name}: exactly its ${expect.length} URLs fail (${wrong.map(([u]) => u).join(", ") || "none"} did)`);
     m.done();
+  }
+  // C-SITE: the site's folder, / given the notebook page's policy ('self') -> exactly / and /index.html fail; and as it is, none
+  {
+    const at = mkdtempSync(join(tmpdir(), "sb-fa-site-"));
+    for (const f of ["index.html", "notebook.html"]) writeFileSync(join(at, f), "<!doctype html><title>x</title>");
+    ok(wrongOf(at).wrong.length === 0, "the site's folder: / isn't framed by anyone, /notebook as the notebook page is");
+    const m = await mutated((s) => once(s, `site && g.patterns[0] === "/" ? agentsPagePolicy :`, `site && g.patterns[0] === "/" ? machinePagePolicy :`), "C-SITE", "csp.ts");
+    const { wrong } = wrongOf(at, m.headersFor);
+    ok(JSON.stringify(wrong.map(([u]) => u)) === JSON.stringify(["/", "/index.html"]), `control C-SITE (/ framed by 'self'): exactly / and /index.html fail (${wrong.map(([u]) => u).join(", ") || "none"} did)`);
+    m.done();
+    rmSync(at, { recursive: true, force: true });
   }
   const PAGE_SRC = `"script-src 'self' 'wasm-unsafe-eval'"`, FRAME_SRC = `"script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob:"`;
   for (const [name, edit, want, wantMeta] of [

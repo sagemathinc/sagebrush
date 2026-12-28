@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=10
+// ci: web-sync.8 order=210
 // ci: sync-slowed order=10
 // Tests for the sync service (web/cloud/sync/, web/cloud/design/sync-server.md), in
 // Miniflare with real Durable Objects (SQLite), D1 and R2.

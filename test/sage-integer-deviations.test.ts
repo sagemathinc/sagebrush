@@ -18,7 +18,7 @@ print(inverse(3))
 `;
   const out = execFileSync("node", [cli, "--sage", "-c", program], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n"), [
-    "2 25/18 2 25/18", "(1/2, 0)", "-1", "x + 110012 5", "1/2 1/2 3", "-4",
+    "2 25/18 2 25/18", "(1/2, 0)", "-1", "x + 110012 5", "1/2 -3 3", "-4",
   ]);
 });
 
@@ -33,4 +33,26 @@ print(divisors(6.0), RealField(30, rnd='RNDU')(2).log(-2))
 `;
   const out = execFileSync("node", [cli, "--sage", "-c", program], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n"), ["6", "TypeError", "[1.00000000000000]", "[1.00000000000000] 0.046420324 - 0.21039362*I"]);
+});
+
+// (Sage 10.10's answers. In the CPython package an Integer before one of these gives the wider type, so the shared
+// sage-tests/test_integer_names_numpy.sage compares only the values: design/sage-deviations.md)
+test("an Integer before a NumPy number of a small float type keeps that type, after it the type is float64, by a literal or a name", () => {
+  const program = `
+import numpy as np
+for T in (np.float32, np.float64, np.complex64):
+    print(T.__name__, *(type(x).__name__ for x in (2 + T(1), T(1) + 2, 2*T(1), 2 - T(1), 2/T(1))))
+def fold(L):
+    s = 1
+    for x in L: s += x
+    p = 1
+    for x in L: p = p*x
+    return type(s).__name__, type(p).__name__
+print(fold(np.array([1, 2], dtype='float32')))
+`;
+  const out = execFileSync("node", [cli, "--sage", "-c", program], { encoding: "utf8" });
+  assert.deepEqual(out.trim().split("\n"), [
+    "float32 float32 float64 float32 float32 float32", "float64 float64 float64 float64 float64 float64",
+    "complex64 complex64 complex128 complex64 complex64 complex64", "('float32', 'float32')",
+  ]);
 });
