@@ -381,7 +381,7 @@ try {
   }
   signIn("a");
   // ---- it can't be used now: its Linux writes its disk and ends first, out of sight, and only then the page takes the frame away
-  const frames = () => ev(`JSON.stringify([...document.querySelectorAll(".lp-panel iframe")].map((f) => { const b = f.closest(".lp-panel"); return [getComputedStyle(f).visibility, b.closest("[inert]") !== null]; }))`).then(JSON.parse);
+  const framesNow = () => ev(`JSON.stringify([...document.querySelectorAll(".lp-panel iframe")].map((f) => { const b = f.closest(".lp-panel"); return [getComputedStyle(f).visibility, b.closest("[inert]") !== null]; }))`).then(JSON.parse);
   for (const [what, ms, left] of [["100 ms", 100, true], ["3 s", 3000, true], ["too long", 60_000, true], ["3 s, and it couldn't write it", 3000, false]]) {
     await fresh();
     await say("wait"); const id = await shown();
@@ -390,14 +390,14 @@ try {
     let go; site.leaving = new Promise((r) => (go = r)); site.left = left;
     const t0 = Date.now(), timer = setTimeout(go, ms + 600);
     await say("say off off"); await until(`document.getElementById("log").innerText.includes("Said by the frame: off")`, 3000);
-    const kept = await frames();
+    const kept = await framesNow();
     await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`); await sleep(100);
     await until(`document.getElementById('send-hint-act').textContent === "Try again"`, 3000);
     await ev(`(document.getElementById('send-hint-act').click(), true)`); await until(BUTTON, 5000);
     // (offered again: the message that waits makes a new frame, which is given nothing before the old one is gone)
     let early = false, both = 0;
-    while (Date.now() - t0 < Math.min(ms, 9000)) { early ||= said().includes("words after it"); both = Math.max(both, (await frames()).filter(([v]) => v === "visible").length); await sleep(50); }
-    const on = await until(`document.getElementById("log").innerText.includes("frame: words after it")`, 9000), took = Date.now() - t0, now = await frames();
+    while (Date.now() - t0 < Math.min(ms, 9000)) { early ||= said().includes("words after it"); both = Math.max(both, (await framesNow()).filter(([v]) => v === "visible").length); await sleep(50); }
+    const on = await until(`document.getElementById("log").innerText.includes("frame: words after it")`, 9000), took = Date.now() - t0, now = await framesNow();
     const words = await ev(`document.body.innerText.includes("closed before it could say that everything was saved")`);
     clearTimeout(timer); go(); site.leaving = null; site.left = true;
     ok("LO-end", kept.length === 1 && kept[0][0] === "hidden" && kept[0][1] && !early && both <= 1 && on && now.length === 1 && (ms > 10_000 ? took > 9500 && took < 16_000 : true) && words === (!left || ms > 10_000), `its Linux takes ${what}: the frame stays till then, out of sight, what waits goes to a new one only after that${!left || ms > 10_000 ? ", and the person is told that the last moments can be missing" : ""}`, { kept, early, both, on, took, now, words });
