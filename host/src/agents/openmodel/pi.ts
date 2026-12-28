@@ -105,11 +105,11 @@ export function retryAfterMs(h: string | null, now = Date.now()): number | null 
 export const ROOM = 32_000, ROOM_OWN = 8192;
 const ROOMS = [8192, 2048, 1024];
 const MAX_ATTEMPTS = 8;
-// An input-only limit can go straight to a shorter history. Otherwise try a smaller
-// reply first, even if the endpoint gives no breakdown or names only max_tokens.
-const INPUT_LIMIT = /too many (?:input tokens|tokens in the messages)|(?:prompt|input) (?:is too long|exceeds)/i;
+// Only a stated limit on the reply itself can cut the reply below 2048 before
+// trimming history. A count of tokens requested alongside the input isn't a limit.
+const OUTPUT_CAP = /(?:at most|up to|maximum of) (\d+) (?:completion|output) tokens|max_(?:completion_)?tokens["']? (?:must be (?:at most|<=)|cannot exceed) (\d+)/i;
 const OUTPUT_SIZE = /max_(?:completion_)?tokens|\d+ (?:in |for )?(?:the )?(?:output|completion|response)/i;
-const OTHER_FAILURE = /api[_ -]?key|unauthori[sz]ed|permission denied|privacy|data policy|reasoning|failed to generate|(?:unknown|invalid|unsupported|missing) (?:model|tool)|model.{0,50}not found|schema|tool[_ -]?choice/i;
+const OTHER_FAILURE = /api[_ -]?key|unauthori[sz]ed|permission denied|privacy|data policy|reasoning (?:is )?(?:not supported|disabled)|unsupported reasoning|failed to generate|(?:unknown|invalid|unsupported|missing) (?:model|tool)|model.{0,50}not[_ ]found|(?:invalid|bad|unsupported) (?:tool )?schema|tool[_ -]?choice/i;
 type History = { chars?: number; shortened?: () => void };
 type Message = { role: string; content: string | { text?: string }[] };
 
@@ -204,11 +204,13 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       if (size && body && attempts < MAX_ATTEMPTS) {
         const had = askedRoom(), reply = ROOMS.find((x) => x < had);
         const output = OUTPUT_SIZE.test(reasons);
-        const inputOnly = !output && INPUT_LIMIT.test(reasons);
+        const cap = OUTPUT_CAP.exec(reasons);
+        const max = Number(cap?.[1] ?? cap?.[2]);
+        if (max > 0 && max < had) { original = max; setRoom(max); continue; }
         original ||= had;
         // Leave room for tool arguments. Before going below 2048, remove older exchanges.
         // Reserve the last two tries for the question and the latest step, then a short reply.
-        if (!inputOnly && reply && reply >= 2048 && attempts < MAX_ATTEMPTS - 2) {
+        if (reply && reply >= 2048 && attempts < MAX_ATTEMPTS - 2) {
           setRoom(trimmed ? 2048 : reply);
           continue;
         }

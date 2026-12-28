@@ -314,13 +314,15 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   writeFileSync(join(work, "paragraph.txt"), "a line of text\n".repeat(420));
   for (const file of [true, false]) {
     const c = newChat(file ? "a file each time" : "long answers");
-    let refused = 0, turns = 0, reads = 0, intact = true;
+    const refused = [];
+    let turns = 0, reads = 0, intact = true;
     script = (b) => {
-      intact &&= b.max_tokens === 32000 && lastUser(b).includes("question " + (turns + 1));
+      intact &&= lastUser(b).includes("question " + (turns + 1));
       if (JSON.stringify(b.messages).length > 32768 * 4) {
-        refused++;
+        refused.push(b.max_tokens);
         return { status: 400, error: { error: { message: "This model's maximum context length is 32768 tokens. You requested too many tokens in the messages." } } };
       }
+      intact &&= b.max_tokens === 32000;
       if (file && b.messages.at(-1).role !== "tool") return { call: { name: "read", args: { path: "paragraph.txt" } } };
       if (file && textOf(b.messages.at(-1).content).includes("a line of text")) reads++;
       turns++;
@@ -328,7 +330,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     };
     for (let i = 1; i <= 60; i++) if (!await ask(c, i)) break;
     const said = events(c.L).some((e) => e.type === "text_delta" && /left out/i.test(e.text));
-    ok(intact && said && refused === 1 && turns === 60 && reads === (file ? 60 : 0), "60 turns in a 32k context, the limit learned once in this chat: " + (file ? "a file each time" : "600 words each time"), { intact, said, refused, turns, reads });
+    ok(intact && said && refused.join() === "32000,8192,2048" && turns === 60 && reads === (file ? 60 : 0), "60 turns in a 32k context, the limit learned once in this chat: " + (file ? "a file each time" : "600 words each time"), { intact, said, refused, turns, reads });
   }
   for (const error of [{ error: { code: "context_length_exceeded", message: "Invalid request" } }, { detail: "Prompt is too long" }, { error: { metadata: { raw: "Input exceeds the context window" } } }]) {
     const c = newChat("short context");
@@ -340,9 +342,8 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
       return b.messages.length > 2 ? { status: 400, error } : { text: "fits ".repeat(7200) };
     };
     const done = await ask(c, 4) && await ask(c, 5);
-    // Without an input-specific reason the same messages are tried first with less room for the reply.
-    const attempts = sizes.filter(([, n]) => n === 32000);
-    ok(done && attempts.map(([n]) => n).join() === "8,4,2,2" && sizes.length <= 9 && sizes.every(([, , q], i) => q.includes(i === sizes.length - 1 ? "question 5" : "question 4")), "less each time, down to the question alone: " + JSON.stringify(error), sizes);
+    const expected = [[8, 32000], [8, 8192], [8, 2048], [4, 32000], [4, 2048], [2, 32000], [2, 32000]];
+    ok(done && JSON.stringify(sizes.map(([n, room]) => [n, room])) === JSON.stringify(expected) && sizes.every(([, , q], i) => q.includes(i === sizes.length - 1 ? "question 5" : "question 4")), "less each time, down to the question alone: " + JSON.stringify(error), sizes);
   }
   {
     const c = newChat("a read longer than the learned allowance");
@@ -377,7 +378,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     ok(done && JSON.stringify(attempts) === JSON.stringify([...(read ? [[32000, 2, false]] : []), [32000, 4, read], [8192, 4, read]]), "a combined limit leaves the " + (read ? "file read" : "previous answer") + " intact", attempts);
   }
   {
-    const local = H.models.add({ provider: "endpoint", base: OR, model: "local-32k", name: "Local", key: "local-test-key" });
+    const local = H.models.add({ provider: "endpoint", base: OR, model: "local-32k", name: "Local", key: KEY });
     const c = newChat("a file late in the conversation", local.id), rooms = [];
     const content = " lorem".repeat(1500);
     let writing = false;
@@ -405,7 +406,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     ok(done && sizes.join() === "32000,8192,2048,1024,32000", "a last resort for one long question leaves the next reply its full room", sizes);
   }
   for (const own of [false, true]) {
-    const c = newChat("shared context", own ? H.models.add({ provider: "endpoint", base: OR, model: "own-32k", name: "Own", key: "test-only-key" }).id : m.id);
+    const c = newChat("shared context", own ? H.models.add({ provider: "endpoint", base: OR, model: "own-32k", name: "Own", key: KEY }).id : m.id);
     let answered = 0, refused = 0, tries = 0, most = 0;
     script = (b) => {
       most = Math.max(most, ++tries);
@@ -451,6 +452,16 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     let tries = 0;
     script = () => { tries++; return { status: 422, error: { error: { message: "Bad tool schema" } } }; };
     ok(!await ask(c, 1) && tries === 1, "a tool schema error is not retried", tries);
+  }
+  {
+    const c = newChat("output only"), sizes = [];
+    script = (b) => {
+      sizes.push([b.messages.length, b.max_tokens]);
+      if (b.max_tokens > 1024) return { status: 400, error: { error: { message: "max_tokens is too large: this model supports at most 1024 completion tokens" } } };
+      return { text: "earlier answer" };
+    };
+    const done = await ask(c, 1) && await ask(c, 2) && await ask(c, 3);
+    ok(done && sizes.at(-1)[0] === 6 && sizes.at(-1)[1] === 1024 && sizes.length <= 6, "an explicit output cap below 2048 leaves all earlier answers intact", sizes);
   }
   // Here even 60,000 characters can be too much. A shorter prompt has the normal reply allowance again.
   for (const message of [
