@@ -85,6 +85,8 @@ export type HostStatus = {
   waiting?: { why: string; port?: number };
   /** notebooks on it that hold variables a restart would lose */
   notebooks?: number;
+  /** what's sent while a restart waits is kept for after it, and the turns that "now" stops go on then */
+  keeps?: true;
   ready?: string; draining?: { to: string; when: "idle" | "now"; waiting: number; paused?: boolean }; note?: { text: string };
 };
 /** `off`: the relay the link names, by its address, doesn't bring anyone here now, and why (link/relaylink.ts RelayOff) */
@@ -104,6 +106,7 @@ export function checkStatus(x: unknown): HostStatus {
     started: int(a.started, "start time"), turns: int(a.turns, "number of turns"),
     ...(a.port === undefined ? {} : { port: portOf(a.port) }),
     ...(w ? { waiting: { why: plain(w.why), ...(w.port === undefined ? {} : { port: portOf(w.port) }) } } : {}),
+    ...(a.keeps === true ? { keeps: true as const } : {}),
     ...(a.ready === undefined ? {} : { ready: version(a.ready) }),
     ...(d ? { draining: { to: version(d.to), when: d.when === "now" ? ("now" as const) : ("idle" as const), waiting: int(d.waiting, "number of turns"), paused: d.paused !== false } } : {}),
     ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }),

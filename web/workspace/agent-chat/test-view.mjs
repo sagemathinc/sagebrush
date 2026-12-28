@@ -77,6 +77,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(tag({ receipt: "queued", receipt_reason: "not_steerable" }) === "Queued until this turn ends: this turn can't take guidance", "queued by a turn that refuses guidance (a review or a compaction): said so");
   check(tag({ receipt: "queued", receipt_reason: HOSTILE }) === "Queued, runs next" && tag({ receipt: HOSTILE }) === "Steering: the agent reads it at its next step", "a hostile receipt or reason: fixed words only");
   check(userNode({ kind: "user", id: "s", mode: "steer", text: "go" }, hooks.md).className === "user steer", "class steer");
+  check(tag({ mode: "sent", receipt: "rejected", receipt_reason: "busy" }) === "Not delivered: the agent had too many messages waiting" && tag({ mode: "sent", receipt: "rejected" }) === "Not delivered: the agent didn't take it" && tag({ mode: "sent" }) === undefined, "a message refused before its turn: said so under it", tag({ mode: "sent", receipt: "rejected" }));
   {
     // (a message only the person may send again: said, with Send where the page can)
     const e = { kind: "user", id: "u", mode: "queued", unsent: true, text: "go" };

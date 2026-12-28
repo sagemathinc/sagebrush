@@ -10,7 +10,7 @@ import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
 import { toast } from "./dom";
 import { md } from "./render";
-import { askFrame, filesTree, type Released } from "./files";
+import { askFrame, TEX_READY, filesTree, type Released } from "./files";
 import { sha256Hex } from "../../workspace/sha256-hex";
 import { signedInHere } from "../../workspace/signed-in";
 
@@ -105,7 +105,7 @@ async function readToShow(loc: FileLocation, path: string, kept: boolean, give: 
   give(await loc.read(path));
 }
 
-type FileHost = { text: () => string; flush: () => Promise<void>; leave?: () => Promise<boolean>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; leave?: () => Promise<boolean>; saved?: () => Promise<boolean>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 
 /** how long an answer about a file of the place stands before the place is asked again, where nothing says it changed */
 const STANDS_MS = 2_000;
@@ -320,7 +320,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   //  at again)
   const unwatch = loc.onChange(() => { askAgain(); if (large) void smaller(); else if (loc.status() === "online") changed(folder); }, o.path);
   // (as a workspace .tex: files.ts mountTexFrame)
-  const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
+  const mayClose = () => askFrame(frame, TEX_READY);
   const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };
   let releasing: Promise<Released> | null = null;
   return {
@@ -329,6 +329,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     settle: async () => { if (!(await mayClose())) throw new Error(`${o.path.split("/").pop()}'s last edit isn't written yet`); await Promise.all(writing); },
     // (kept: the editor says so, and what it was still writing through this page is written, not only sent)
     leave: async () => (await mayClose()) && (await Promise.all(writing)).every(Boolean),
+    saved: async () => (await askFrame(frame, TEX_READY, "saved")) && (await Promise.all(writing)).every(Boolean),
     stay: () => frame.contentWindow?.postMessage({ t: "stay" }, location.origin),
     release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
       if (!ok) return { ok: false, why: `${o.address}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
