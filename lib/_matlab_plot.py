@@ -128,6 +128,9 @@ class GObj(_m.HandleObj):
     # (whether its color was given, and its place in the axes' color order)
     fixed_color = False
     color_at = None
+    # (spy's marks: a dot drawn as wide as MarkerSize says, and a mark at the axes' edge drawn whole)
+    full_dot = False
+    clip = True
 
     def __init__(self, parent, **props):
         _m.HandleObj.__init__(self)
@@ -414,6 +417,11 @@ class Root(GObj):
     def defaults(self):
         return {"ShowHiddenHandles": _m.Char("off"), "CurrentFigure": None, "ScreenSize": np.array([[1.0], [1.0], [1920.0], [1080.0]])}
 
+    def mget(self, name):
+        # (no figure: 0-by-0, as groot's page shows it)
+        r = GObj.mget(self, name)
+        return np.zeros((0, 0)) if name.lower() == "children" and type(r) is np.ndarray else r
+
     def get_prop(self, k):
         if k == "CurrentFigure":
             f = _current_figure()
@@ -422,9 +430,10 @@ class Root(GObj):
 
     def set_prop(self, k, value):
         if k == "CurrentFigure":
-            if not isinstance(value, Figure) or not value.valid:
+            f = _objects(value) if isinstance(value, GObj) or _m._isnumlike(value) and not _m._istext(value) else []
+            if len(f) != 1 or not isinstance(f[0], Figure) or not f[0].valid:
                 raise _m._err("CurrentFigure must be a figure.")
-            _select(value)
+            _select(f[0])
             return
         self.props[k] = value
 
@@ -770,7 +779,7 @@ class Axes(GObj):
         """[left bottom width height] in the axes' Units: set, a subplot's, or the default"""
         p = getattr(self, "manual_pos", None)
         if not p or len(p) != 4:
-            p = _tile_position(self.parent, self.grid) if self.in_tiles() else _grid_position(self.grid) if self.grid is not None else [0.13, 0.11, 0.775, 0.815]
+            p = _tile_position(self.parent, self.grid) if self.in_tiles() else _subplot_position(self.grid) if self.grid is not None else [0.13, 0.11, 0.775, 0.815]
         return _in_units(p, _m._text(self.props["Units"]).lower(), self.figure())
 
     def in_tiles(self):
@@ -1007,9 +1016,16 @@ def _in_units(p, units, f):
     return [(p[0] * w + one) / q, (p[1] * h + one) / r, p[2] * w / q, p[3] * h / r]
 
 
-def _grid_position(grid, box=(0.13, 0.11, 0.775, 0.815), gap=(0.24, 0.28)):
-    """a subplot's position: the default axes' box shared by the cells, 24% of a column's pitch and 28% of a row's
-    between them, which gives the documented positions of subplot(2,1,1) and subplot(1,2,1)"""
+def _subplot_position(grid, area=(0.13, 0.11, 0.775, 0.815)):
+    """a subplot's position: the default axes' box shared by the cells, with room for their text between them
+    (lib/_matlab_subplot.py: Sagebrush's rule)"""
+    import _matlab_subplot
+    m, n, ps = grid
+    return _matlab_subplot.position(m, n, ps, area)
+
+
+def _grid_position(grid, box, gap):
+    """the place of the cells a grid position covers in the box, gap between them as parts of a cell's pitch"""
     m, n, ps = grid
     rows = [(p - 1) // n for p in ps]
     cols = [(p - 1) % n for p in ps]
@@ -2325,30 +2341,45 @@ for _k in ("semilogx", "semilogy", "loglog"):
 
 @_fn("spy")
 def spy_(nargout, args):
-    """spy(S), spy(S, LineSpec), spy(S, MarkerSize), spy(S, LineSpec, MarkerSize): a marker at
-    each nonzero (its column across, its row down), the limits 0 to n + 1 and 0 to m + 1,
-    equal axes, and the count of nonzeros as the x label"""
+    """spy(S), spy(S, LineSpec), spy(S, MarkerSize), spy(S, LineSpec, MarkerSize): a mark at each nonzero, its column
+    across and its row down; what is drawn is described by lib/_matlab_spy.py"""
     import _matlab_sparse as sp
+    import _matlab_spy
     ax, args = _axes_arg(args)
     if not args:
         raise _m._err("Not enough input arguments.")
     S = sp._as_sparse(args[0]) if type(args[0]) is not _m.Sparse else args[0]
-    spec, size = "b.", None
-    for a in args[1:]:
-        if _m._istext(a):
-            spec = _m._text(a)
-        else:
-            size = _m._scalar(a)
-    rows = (S.ir + 1).astype(np.float64).reshape((1, -1))
-    cols = (sp._cols(S) + 1).astype(np.float64).reshape((1, -1))
-    line = _line_args(ax, [_m._box(cols), _m._box(rows), _m.Char(spec), _m.Char("MarkerSize"), size if size is not None else 6.0])
-    ax.props["YDir"] = _m.Char("reverse")
-    ax.mset("XLim", _colvec([0.0, S.n + 1.0]))
-    ax.mset("YLim", _colvec([0.0, S.m + 1.0]))
-    ax.props["DataAspectRatioMode"] = _m.Char("manual")
-    ax.get_prop("XLabel").props["String"] = _m.Char("nz = %d" % sp.nnz(S))
+    opts = [_spy_spec(_m._text(a)) if _m._istext(a) else _m._scalar(a, "MarkerSize") for a in args[1:]]
+    try:
+        plan = _matlab_spy.spy_plan(S.m, S.n, S.ir + 1, sp._cols(S) + 1, opts)
+    except ValueError as e:
+        raise _m._err(str(e))
+    line = _line_args(ax, [_m._box(plan["x"].reshape((1, -1))), _m._box(plan["y"].reshape((1, -1))), _m.Char(plan["linespec"]),
+                           _m.Char("MarkerSize"), plan["marker_size"]])
+    for ln in line:
+        # (the size is the mark's full width, a dot's too; and a mark at the edge is drawn whole)
+        ln.full_dot, ln.clip = True, plan["clip"]
+    ax.props["YDir"] = _m.Char(plan["ydir"])
+    ax.mset("XLim", _colvec(list(plan["xlim"])))
+    ax.mset("YLim", _colvec(list(plan["ylim"])))
+    ax.props["PlotBoxAspectRatio"] = _colvec(list(plan["plot_box_aspect"]))
+    ax.props["PlotBoxAspectRatioMode"] = _m.Char("manual")
+    ax.props["Box"] = _m.Char("on")
+    ax.get_prop("XLabel").props["String"] = _m.Char(plan["xlabel"])
     ax.touch()
     return _harr(line) if nargout else None
+
+
+def _spy_spec(s):
+    """a LineSpec as spy's page spells it: the colors and markers plot's own parser takes, one-letter p and h too"""
+    if not _islinespec(s if type(s) is not str else _m.Char(s)):
+        return s
+    color, ls, marker = _linespec(s)
+    if ls is not None:
+        return s
+    names = {"s": "square", "d": "diamond", "p": "pentagram", "h": "hexagram"}
+    letter = next((c for c, v in _NAMED.items() if len(c) == 1 and v == color), "") if color is not None else ""
+    return letter + (names.get(marker, marker) if marker else "")
 
 
 @_fn("plot3")
@@ -4166,9 +4197,18 @@ def view_(nargout, args):
         raise _m._err("view: one output is not supported; use [caz, cel] = view.")
 
 
+def _objects(v):
+    """_m._handles, and a number for the object it stands for: 0 for the root, n for the open figure whose Number is n"""
+    if _m._isnumlike(v) and not _m._istext(v) and _m._numel(v) and not np.any(np.imag(_m._arr(v))):
+        numbered = {**_numbered(), 0.0: _root}
+        if all(x in numbered for x in _vec(v)):
+            return [numbered[x] for x in _vec(v)]
+    return _m._handles(v)
+
+
 @_fn("set")
 def set_(nargout, args):
-    objs = _m._handles(args[0])
+    objs = _objects(args[0])
     rest = list(args[1:])
     if len(rest) == 1 and type(rest[0]) is _m.Struct:
         d = rest[0].a[0]
@@ -4189,7 +4229,7 @@ def set_(nargout, args):
 
 @_fn("get")
 def get_(nargout, args):
-    objs = _m._handles(args[0])
+    objs = _objects(args[0])
     if not objs:
         return np.zeros((0, 0)) if nargout else _m.NOVAL
     if len(args) == 1:
@@ -4216,7 +4256,7 @@ def get_(nargout, args):
 def _valid(typed):
     def g(nargout, args):
         """whether each element is a graphics object that still exists (of the type given); a number is one when it is
-        an open figure's"""
+        an open figure's, or 0, the root's"""
         if not args:
             raise _m._err("Not enough input arguments.")
         if len(args) > (2 if typed else 1):
@@ -4230,6 +4270,8 @@ def _valid(typed):
             return _m._box(np.array([is_a(x) for x in v.a], dtype=bool).reshape(_m._stored(v.shape)))
         if _m._isnumlike(v) and not _m._istext(v):
             nums = set(f.props["Number"] for f in _state["figs"] if _m._text(f.props["IntegerHandle"]) == "on") if t in (None, "figure") else set()
+            if t in (None, "root"):
+                nums.add(0.0)
             a = _m._farr(v)
             return _m._box(np.array([x in nums for x in a.reshape(-1).tolist()], dtype=bool).reshape(a.shape))
         return False
@@ -4509,7 +4551,7 @@ def findobj_(nargout, args):
     """the objects under the given ones (or the root) whose properties have the given values"""
     roots = []
     if args and not _m._istext(args[0]):
-        roots = list(_m._handles(args[0]))
+        roots = _objects(args[0])
         args = args[1:]
     else:
         roots = [_root] + [f for f in _state["figs"] if f.valid]
@@ -4541,14 +4583,10 @@ def findobj_(nargout, args):
                 break
         if ok:
             out.append(o)
-        for c in reversed(o.children):
+        for c in reversed([f for f in _state["figs"] if f.valid] if o is _root else o.children):
             walk(c)
     for r in roots:
-        if r is _root:
-            for f in reversed([f for f in _state["figs"] if f.valid]):
-                walk(f)
-        else:
-            walk(r)
+        walk(r)
     return _harr(out) if out else np.zeros((0, 1))
 
 
@@ -4572,6 +4610,8 @@ def fplot_(nargout, args):
     """fplot(f, [a b]): f at 200 points of [a, b] (default [-5 5]); fplot(x(t), y(t), [a b])"""
     ax, args = _axes_arg(args)
     fs = [a for a in args if isinstance(a, (_m.Anon, _m.Function, _m.Builtin, _m.Handle))]
+    if not fs:
+        raise _m._err("fplot: the function must be a function handle, such as @cos.")
     rest = [a for a in args if not any(a is f for f in fs)]
     lim = [-5.0, 5.0]
     if rest and not _m._istext(rest[0]):
@@ -4860,6 +4900,8 @@ def render(fig):
         max_._opts["markup"] = _mtex.MARKUP
         # (MATLAB's log axes: its own log-domain rule, not matplotlib's log autoscaling and nonpositive-limit warning)
         max_._opts["log_autoscale"] = "domain"
+        # (MATLAB's order: what is plotted later over what was there, not matplotlib's zorders)
+        max_._opts["as_added"] = True
         if ax.is3d():
             _draw_axes3d(ax, max_, mfig, _MCmap(ax.get_prop("Colormap")), _vec(ax.get_prop("CLim")))
         else:
@@ -5289,6 +5331,11 @@ def _draw_line(c, mx, label, stairs=False, xy=None):
     ls = _m._text(c.props["LineStyle"])
     marker = _mpl_marker(_m._text(c.props["Marker"]))
     kw = {"color": col, "linewidth": _lw(c.props["LineWidth"]), "markersize": _f(c.props["MarkerSize"])}
+    if marker == "." and c.full_dot:
+        # (lib/_graphics.py draws "." 0.45 times as wide as its size, close to matplotlib's half)
+        kw["markersize"] /= 0.45
+    if not c.clip:
+        kw["clip_on"] = False
     if label:
         kw["label"] = label
     if stairs:
@@ -6580,8 +6627,8 @@ def _tile_position(t, grid):
         # (in a figure too small for them, no room for the axes rather than less than none)
         box = (min(1.0, (left + more) / w), min(1.0, (below + more) / h), max(0.0, 1 - (left + 3 * more) / w), max(0.0, 1 - (below + more + over) / h))
     if gap == "loose":
-        space = (0.24, 0.28)
-    elif gap == "none":
+        return _subplot_position(grid, box) if box[2] > 0 and box[3] > 0 else _grid_position(grid, box, (0.0, 0.0))
+    if gap == "none":
         space = (0.0, 0.0)
     else:
         more = 12 if gap == "compact" else 2

@@ -191,6 +191,8 @@ export const EMPTY_NUDGE = "Your last reply was empty. Reply to the person now: 
 export const TEXT_CALL_NUDGE = "Your last reply was a tool call written as text, not a call: it has been run for you. Now reply to the person in plain words (or call a tool the proper way).";
 export const LAST_REPLY = "You have one reply left: give your final answer now.";
 export const STEER_PREFIX = "The person adds, while you work: ";
+/** …and how one starts that isn't the person's: another agent's message. */
+export const TOLD_PREFIX = "This came while you work, and isn't the person's words: ";
 
 /** A reply whose whole text is a tool call written as JSON, in one of the explicit forms models use for it: gpt-oss's
  *  {"turn_meta": {...}}, or {"name"|"tool": "write", "arguments"|"args": {...} or its JSON text}. Its tool must be one
@@ -217,21 +219,33 @@ export function textToolCall(text: string, tools: Map<string, Set<string>>): { n
   return null;
 }
 
+/** What one request used, as its provider said (meters.mjs's words for it). Its cost only when the provider says it. */
+export type RequestUse = { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; cost_usd?: number };
+/** pi-ai's usage of a request, in those words. (It writes 0 for the thinking and the cache a provider says nothing of: those are left out.) */
+export const requestUse = (u: AssistantMessage["usage"] | undefined): RequestUse | null => {
+  if (!u || !(u.input || u.output || u.cacheRead || u.cacheWrite)) return null;
+  return { input_tokens: u.input ?? 0, output_tokens: u.output ?? 0, ...(u.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(u.cost?.totalFromProvider ? { cost_usd: u.cost.total } : {}) };
+};
+
 export type RunOpts = {
   /** model turns at most (0: no cap; the repeat and failure guards still end a run that spins) */
   maxSteps: number; maxTokens: number; temperature: number; signal: AbortSignal;
   system: string; specs: ToolSpec[];
   /** the conversation's Pi transcript so far (tool calls and results too) */
   session?: AgentMessage[];
-  /** the person's words while the run works: taken at each model turn's end */
+  /** what came while the run works, each saying whose words it is (STEER_PREFIX, TOLD_PREFIX): taken at each model turn's end */
   steer?: () => string[];
   onText?: (turn: number, delta: string) => void;
+  /** each message as it's in the transcript: what it was given, its own, a tool's result */
+  onMessage?: (m: AgentMessage) => void;
   /** that model turn's streamed text is taken back (it was a tool call written as text, run for it instead) */
   onRetract?: (turn: number) => void;
   onCall?: (s: Step) => void;
   onStep?: (s: Step) => void;
   /** a model turn's tokens and how fast it read (to its first token) and wrote (after it) */
   onSpeed?: (s: { input: number; output: number; prefillMs: number; decodeMs: number }) => void;
+  /** what a request used, as soon as it's over, however it ended */
+  onUse?: (u: RequestUse) => void;
 };
 
 /** Runs `prompt` on Pi's Agent with our tools. */
@@ -270,9 +284,11 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     steeringMode: "all",
     identity: null as any,
     finishTurn: async ({ message, toolResults }) => {
+      // (what came meanwhile goes into the next request, whatever that one is for)
+      const came = () => { for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: t, timestamp: Date.now() }); };
       if (message.stopReason === "error" || message.stopReason === "aborted") return;
       const noCall = !toolResults.length && !message.content.some((c) => c.type === "toolCall");
-      if (noCall && !textOf(message) && !nudged && calls < cap) { nudged = true; agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() }); return { action: "continue" }; }
+      if (noCall && !textOf(message) && !nudged && calls < cap) { nudged = true; agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() }); came(); return { action: "continue" }; }
       const tc = noCall ? textToolCall(textOf(message), toolArgs) : null;
       if (tc && textCalls < 2 && calls < cap) {
         textCalls++;
@@ -289,12 +305,13 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         o.onStep?.(s);
         if (stuck) return { action: "end" };
         agent.steer({ role: "user", content: `${TEXT_CALL_NUDGE}\nIts result${s.result.isError ? " (an error)" : ""}:\n${clip(s.result.text) || "(no output)"}`, timestamp: Date.now() });
+        came();
         return { action: "continue" };
       }
       if (stuck) return { action: "end" };
       if (calls >= cap) return { action: "end" };
       if (toolResults.length && calls === cap - 1) agent.steer({ role: "user", content: LAST_REPLY, timestamp: Date.now() });
-      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: STEER_PREFIX + t, timestamp: Date.now() });
+      came();
       return undefined;
     },
   });
@@ -308,10 +325,12 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (!firstAt && ae?.type !== "start") firstAt = performance.now();
       if (ae?.type === "text_delta" && typeof ae.delta === "string") o.onText?.(calls + 1, ae.delta);
     }
+    if (e.type === "message_end") o.onMessage?.(e.message);
     if (e.type === "message_end" && (e.message as AssistantMessage).role === "assistant") {
       const m = e.message as AssistantMessage;
       calls++;
-      const u = m.usage;
+      const u = m.usage, use = requestUse(u);
+      if (use) o.onUse?.(use);
       const pin = (u?.input ?? 0) + (u?.cacheRead ?? 0) + (u?.cacheWrite ?? 0);
       tokensIn += pin; tokensOut += u?.output ?? 0; cost += u?.cost?.total ?? 0;
       if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }
@@ -366,7 +385,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
  *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. */
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   let out = s;
-  const nudge = (t: string) => t.startsWith(STEER_PREFIX) || t === EMPTY_NUDGE || t.startsWith(TEXT_CALL_NUDGE) || t === LAST_REPLY;
+  const nudge = (t: string) => t.startsWith(STEER_PREFIX) || t.startsWith(TOLD_PREFIX) || t === EMPTY_NUDGE || t.startsWith(TEXT_CALL_NUDGE) || t === LAST_REPLY;
   // (a person's message: Pi keeps it as text, or as parts)
   const textOf = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => (p?.type === "text" ? String(p.text ?? "") : "")).join("") : null);
   const person = (m: AgentMessage) => { if ((m as { role?: string }).role !== "user") return false; const t = textOf((m as { content?: unknown }).content); return t !== null && !nudge(t); };

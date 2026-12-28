@@ -47,3 +47,21 @@ print(["%.9g" % x for x in np.linalg.svdvals(np.array([[[1e-50, 1], [0, 1]], [[2
 B = np.array([[1e-50, 1, 0], [0, 1, 1], [0, 0, 1]])
 print("%.9g" % np.linalg.cond(B), "%.9g" % (np.linalg.svd(B)[2][2] * [1, 0, 0]).sum().__abs__())
 print(np.linalg.matrix_rank(np.ones((4, 4))), np.linalg.matrix_rank(np.zeros((3, 3))), np.linalg.svdvals(np.zeros((3, 3))).tolist())
+
+# a small value that the matrix's bidiagonal form loses, or the QR of a tall one, or that is one of 50 (B4388)
+h = 1e142
+show("far apart", [[h, 0, h], [0, 1, 0], [0, 0, h]])
+A = np.array([[1, 0, 0, 0, 0], [0, 1e-50, 0, 0, 0], [1e-5, 0, 1e-5, 0, 0]])
+show("wide small", A)
+A = np.array([[h, 0, h], [0, 1, 0], [0, 0, h]])
+print(np.linalg.matrix_rank(A, tol=0), "%.9g" % np.linalg.cond(A), "%.9g" % np.linalg.pinv(A, rcond=0)[1, 1])
+for n in (50, 51, 90):  # (above 50 by the kernel's own iteration)
+    A = np.eye(n)
+    A[0, 0], A[0, 1] = 1e-20, 1
+    print(n, "%.9g" % np.linalg.svdvals(A)[-1], np.linalg.matrix_rank(A, tol=0), "%.9g" % np.linalg.cond(A))
+print(["%.9g" % x for x in np.linalg.svdvals([[1, 0, 0], [0, 0, 2.0 ** -1022], [0, 0, 0]])])
+print(["%.9g" % x for x in np.linalg.svdvals(np.array([[2.0, 0, 0], [1, 2, 0], [0, 1, 1e17]]) @ np.eye(3))])
+A = np.array([[2, 1, 0], [1, 2, 1], [0, 1, 1e17]])
+print(["%.9g" % x for x in np.linalg.svd(A, hermitian=True)[1]], np.linalg.matrix_rank(A, tol=.1, hermitian=True))
+# (a large column beside one of tiny numbers, which scaling the matrix takes below 1e-308: fewer digits)
+print(["%.6g" % x for x in np.linalg.svdvals([[-2.5e-273, -4.3e290], [1.714e-321, -2e-159], [7e-163, 5.2e-246]])])

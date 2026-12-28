@@ -25,12 +25,15 @@ export type Commit = {
   on_conflict?: string;
 };
 
+export type Full = { what: "stored" | "commits" | "day"; used: number; max: number; again_ms?: number };
 export class CloudError extends Error {
   readonly status: number;
   readonly code: string;
   readonly head: ConflictHead | undefined;
   /** the refusal was the token route's (getting access), not the call's own: a 404 here says nothing of a volume */
   fromToken = false;
+  /** the account's limits have no room for this push (code "full"): which one, what is used of it, and when a day's begins anew */
+  full?: Full;
   constructor(status: number, code: string, message: string, head?: ConflictHead) {
     super(message);
     this.name = "CloudError";
@@ -91,7 +94,7 @@ export class CloudClient {
             // reset here in another tab. Either way the person sets this browser up)
             let proof: Awaited<ReturnType<CloudDevice["cloudProof"]>> | undefined;
             try { proof = await (await this.device?.())?.cloudProof(v.challenge); } catch (e) { if ((e as { code?: unknown } | null)?.code !== "no_device") throw e; }
-            if (!proof) throw new CloudError(403, "device", "this account's drive opens only on its own devices: set up this browser from another of them (Sync panel)");
+            if (!proof) throw new CloudError(403, "device", "this account's drive opens only on its own devices: set up this browser from another of them (Storage panel)");
             v = (await this.parse(await this.fetchFn(url, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ challenge: v.challenge, ...proof }) }))) as Got;
           }
         } catch (e) { if (e instanceof CloudError) e.fromToken = true; throw e; }
@@ -109,13 +112,15 @@ export class CloudClient {
 
   private async parse(r: Response): Promise<unknown> {
     if (r.ok) return r.json();
-    let e: { error?: { code?: string; message?: string }; head?: Head } = {};
+    let e: { error?: { code?: string; message?: string; full?: Full }; head?: Head } = {};
     try {
       e = (await r.json()) ?? {};     // (`null` is JSON too: #13440)
     } catch {
       // (not the route's JSON: a proxy's page; the status alone)
     }
-    throw new CloudError(r.status, e.error?.code ?? "http", e.error?.message ?? `HTTP ${r.status}`, e.head);
+    const error = new CloudError(r.status, e.error?.code ?? "http", e.error?.message ?? `HTTP ${r.status}`, e.head);
+    if (e.error?.full) error.full = e.error.full;
+    throw error;
   }
 
   /** One call with the token; on a 401, once more with a fresh one (the token lapsed, or the session's changed). */
@@ -191,11 +196,18 @@ export class CloudClient {
     return (await this.parse(await this.call("GET", `volumes/${CloudClient.vid(vid)}/head`))) as Head;
   }
 
+  /** What the volume takes in Cloud's storage: its objects as they are stored (sealed), with the versions it keeps. */
+  async usage(vid: string): Promise<{ bytes: number; generation: number }> {
+    const u = (await this.parse(await this.call("GET", `volumes/${CloudClient.vid(vid)}/usage`))) as { bytes?: unknown; generation?: unknown };
+    if (!Number.isSafeInteger(u?.bytes) || (u.bytes as number) < 0 || !Number.isSafeInteger(u.generation)) throw new CloudError(0, "invalid", "a volume's usage: not a number of bytes");
+    return u as { bytes: number; generation: number };
+  }
+
   // ---- a push: its lease, its staged objects, its commit
   /** A lease to stage objects against base_generation.  The route grants it whatever the volume's generation is: a stale
    *  base is found at commit (a 409 carrying the current generation and snapshot). */
-  async push(vid: string, base_generation: number): Promise<{ push_id: string; lease_ms: number }> {
-    return (await this.parse(await this.call("POST", `volumes/${CloudClient.vid(vid)}/pushes`, { json: { base_generation } }))) as { push_id: string; lease_ms: number };
+  async push(vid: string, base_generation: number, o: { bytes?: number; deletes?: boolean } = {}): Promise<{ push_id: string; lease_ms: number; stored?: number; stored_max?: number }> {
+    return (await this.parse(await this.call("POST", `volumes/${CloudClient.vid(vid)}/pushes`, { json: { base_generation, ...o } }))) as { push_id: string; lease_ms: number; stored?: number; stored_max?: number };
   }
 
   async renew(vid: string, push_id: string): Promise<{ lease_ms: number }> {
@@ -229,6 +241,8 @@ export class CloudClient {
     const path = `volumes/${CloudClient.vid(vid)}/objects/` + (kind === "config" ? "config" : `${kind}/${id}`);
     const r = await this.call("GET", path, range ? { headers: { range: `bytes=${range[0]}-${range[1]}` } } : {});
     if (!r.ok) await this.parse(r);
-    return new Uint8Array(await r.arrayBuffer());
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    // (whoever answers may give the whole object all the same, as HTTP allows: 200. A 206 is what was asked for, or wrong)
+    return range && r.status === 200 ? bytes.slice(range[0], range[1] + 1) : bytes;
   }
 }

@@ -91,14 +91,15 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     //  may not allow them across origins, and a browser's preflight would then fail the request; nothing needs them)
     const headers = new Headers(init?.headers);
     for (const k of [...headers.keys()]) if (/^x-stainless/i.test(k)) headers.delete(k);
-    // (no key: no Authorization header at all (the SDK's stand-in "none" never sent): an endpoint without keys)
-    if (keyless?.()) headers.delete("authorization");
     init = { ...init, headers };
     // (a provider's error words never carry the request's key, nor anything like one: some echo the headers back)
-    const own = (headers.get("authorization") ?? "").replace(/^\s*bearer\s+/i, "");
+    const own = keyless?.() ? "" : (headers.get("authorization") ?? "").replace(/^\s*bearer\s+/i, "");
     const clean = (x: string) => scrubSecrets(x, [own]);
     for (;;) {
       attempts++;
+      // (no key: no Authorization header at all (the SDK's stand-in "none" never sent): an endpoint without keys. Asked at
+      //  each try, which ends here once the key isn't theirs to use any more)
+      if (keyless?.()) headers.delete("authorization");
       const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}), credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
       if (r.ok) {
         // (a request with web search: its stream also read here, for the searches and their pages)
@@ -218,6 +219,9 @@ export type PiRunOpts = RunOpts & {
   onDelta?: (chars: number) => void;
   /** a model turn's tokens and, from its timing, how fast it read (to its first token) and wrote (after it) */
   onSpeed?: (s: { input: number; output: number; prefillMs: number; decodeMs: number }) => void;
+  /** what a request used, as soon as it's over, however it ended (meters.mjs's words for it): its cost only when the
+   *  provider says it */
+  onUse?: (u: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; cost_usd?: number }) => void;
 };
 /** How many identical calls in a row pause a run with no step cap (William, Dec 20: one cheap guard, never a silent end). */
 export const REPEAT_PAUSE = 5;
@@ -314,6 +318,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       // (pi-ai's input excludes the cached part: the prompt's tokens are both, as our backends count them)
       const pin = (u?.input ?? 0) + (u?.cacheRead ?? 0) + (u?.cacheWrite ?? 0);
       tokensIn += pin; tokensOut += u?.output ?? 0; cost += u?.cost?.total ?? 0;
+      // (pi-ai writes 0 for the thinking and the cache a provider says nothing of: those are left out)
+      if (pin || u?.output) o.onUse?.({ input_tokens: u?.input ?? 0, output_tokens: u?.output ?? 0, ...(u?.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u?.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u?.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(u?.cost?.totalFromProvider ? { cost_usd: u.cost.total } : {}) });
       if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }
       const usage: Usage = { prompt_tokens: pin, completion_tokens: u?.output, cost: u?.cost?.total };
       const ms = Math.round((m as any).durationMs ?? performance.now() - turnStart);

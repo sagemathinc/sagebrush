@@ -514,7 +514,6 @@ np.floor(b) -> 9223372036854775808 | - | int
 np.ceil(b) -> 9223372036854775808 | - | int
 np.logical_not(b) -> False | - | bool
 np.sin(b) -> TypeError
-np.exp(b) -> TypeError
 np.log2(b) -> TypeError
 np.rint(b) -> TypeError
 np.cbrt(b) -> TypeError

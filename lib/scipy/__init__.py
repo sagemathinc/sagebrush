@@ -14,7 +14,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
     def _missing(msg, name, mod):
         return AttributeError(msg)
 
-_SUBMODULES = ("cluster", "constants", "datasets", "fft", "integrate", "interpolate", "io", "linalg", "ndimage", "optimize", "signal", "sparse", "spatial", "special", "stats")
+_SUBMODULES = ("cluster", "constants", "datasets", "differentiate", "fft", "integrate", "interpolate", "io", "linalg", "ndimage", "optimize", "signal", "sparse", "spatial", "special", "stats")
 
 
 def __getattr__(name):

@@ -94,13 +94,13 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 - `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <handle>`).
 - The receiving agent is given it framed as quoted material from that agent, never as the person's instructions.
 - The sender is the calling conversation's handle, from the tool endpoint's token.
-- What one agent sends another goes in the order it was sent. While one waits, whatever for, the next waits behind it.
+- What one agent sends another goes in the order it was sent. While one waits, whatever for, the next waits behind it. An agent that works gets it into its turn ([agents.md](agents.md)).
 
 **On another host**
 - `list_agents` shows who there shares a tag, with only the tags they share, and no chat's title. The same tag on two hosts is one group. It asks for the tags of the agent that wants to know. A message asks about the one agent it's for.
 - Tags go to another host as hashes, keyed with what only the two hosts can work out ([global.md](global.md), What each can do).
 - A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why. Its text stays here until the other host has just said that the two agents still share a tag.
-- It has one id, and one state: it waits here, it waits in the recipient's queue there, or it's over (delivered, or not). Only the other host's answer about that id changes it. Where an answer got lost, that host is asked what became of the id before anything is done or said. So it arrives once, or it's said that it didn't. It has arrived when its agent is given it, which the other host writes down first: stopped just before that, it gets the message again.
+- It has one id, and one state: it waits here, it waits there (in the recipient's queue, or in its turn, not read yet), or it's over (delivered, or not). Only the other host's answer about that id changes it. Where an answer got lost, that host is asked what became of the id before anything is done or said. So it arrives once, or it's said that it didn't. It has arrived when its agent is given it, which the other host writes down first: stopped just before that, it still has the message, in its place among what waits, and gives it once it's back.
 - One that waited in a queue there as that host stopped goes again, before those sent after it. One that the person's Stop dropped doesn't.
 - `within_minutes` counts from the call.
 - Which host it's from is the receiving host's own word, from the record the person signed. The handle and tags are the sending host's word.
@@ -142,6 +142,11 @@ The gardener runs hourly, through the change log, so each of its rewrites can be
 ## Reading other chats, chat search, context notes (part 3)
 
 **Reading other chats.** An agent may list, read and search the host's other conversations (`chat_list`, `chat_read`, `chat_search`). That way it can see what another agent did or found, without the person carrying it between them. `chat_read` gives messages; `tools: true` adds the tool calls.
+
+**Links to messages.** `find_message` finds messages by words or time (or gives the latest) with a link to each, and with `link`, the message a link names. The agent writes one as `[my 10:00 message](message:<chat>/<entry>)`, and the page goes to it when the person clicks.
+- The address is the chat's id and the log's own id of the message or turn (`web/workspace/message-link.ts`), so it outlives a new title, a compacted context and a reload.
+- Every agent has it for its own chat. Another chat's messages follow the rule below for reading one.
+- An open model without the chat tools finds only what was said since the chat was given to an open model.
 
 **The host is the isolation boundary.**
 - Every agent on a host can read that host's conversations and its cloud volume. There's no per-chat hiding.

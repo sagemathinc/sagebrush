@@ -1,6 +1,6 @@
 // A host that's killed, stopped or out of disk while it has another host's message (chats/chats.ts, messages/away.ts): what
-// it says became of the message afterwards. Had, only if it's written down that its agent was being given it; else it comes
-// again, and runs once. With the real conversations and the stand-ins of Claude Code and Codex: a kill is a copy of the
+// it says became of the message afterwards. Had, only if it's written down that its agent was being given it; else it waits
+// there again, and runs once as the host is up. With the real conversations and the stand-ins of Claude Code and Codex: a kill is a copy of the
 // host's folder, made after each line of its log.
 //   bun host/test/test-message-killed.mjs
 // ci: checks.1 order=62 runner=bun
@@ -19,7 +19,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 mkdirSync(join(home, "work"), { recursive: true });
 const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 /** how often an agent was given a text with these words */
-const given = (words) => [...lines(process.env.STUB_REQUESTS).map((x) => x.text), ...lines(process.env.STUB_LOG).flatMap((x) => x.turnStart?.text ?? [])].filter((t) => t.includes(words)).length;
+const given = (words) => [...lines(process.env.STUB_REQUESTS).map((x) => x.text), ...lines(process.env.STUB_LOG).flatMap((x) => (x.turnStart ?? x.turnSteer)?.text ?? [])].filter((t) => t.includes(words)).length;
 const open = (dir, more = {}) => new Chats({
   dir, onEvent: () => {}, account: () => ({ id: "default", configDir: join(home, "accounts") }), ...more,
   claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", onProcess: () => {} },
@@ -44,25 +44,26 @@ for (const agent of ["claude", "codex"]) {
     C.stopAll();
     const wrong = []; let first = null;
     for (const k of at) {
-      const D = open(k.to), b = D.became(id, m), right = k.noted[0] ? b === "had" : b === "dropped";
+      const D = open(k.to), b = D.became(id, m), right = b === (k.noted[0] ? "had" : "queued");
       if (!right) wrong.push([k.line, b, k.noted[0]]); else if (!k.noted[0]) first = k;
       D.stopAll();
       const again = open(k.to); if (again.became(id, m) !== b) wrong.push([k.line, "at the next start", again.became(id, m)]); again.stopAll();
     }
-    ok(at.length > 3 && first && !wrong.length, `${agent}: killed after each line of a turn (${at.length}): had where it's written that its agent is being given it, else it can come again; every later start says the same`, [at.map((k) => [k.line, k.noted[0]]), wrong]);
-    const D = open(first.to), was = given(words), r = D.send(id, { id: m, text: words, from }); await until(() => !D.isRunning(id), 15_000);
-    ok(r === "started" && given(words) === was + 1 && D.became(id, m) === "had" && D.send(id, { id: m, text: words, from }) === "duplicate", `${agent}: …it comes again: its agent is given it, once`, [r, was, given(words)]);
+    ok(at.length > 3 && first && !wrong.length, `${agent}: killed after each line of a turn (${at.length}): had where it's written that its agent is being given it, else it waits again; every later start says the same`, [at.map((k) => [k.line, k.noted[0]]), wrong]);
+    const D = open(first.to), was = given(words), r = D.send(id, { id: m, text: words, from }); D.resume(); await until(() => !D.isRunning(id), 15_000);
+    ok(r === "duplicate" && given(words) === was + 1 && D.became(id, m) === "had" && D.send(id, { id: m, text: words, from }) === "duplicate", `${agent}: …it runs as the host is up: its agent is given it, once, also if it's brought again`, [r, was, given(words)]);
     D.stopAll();
   }
-  // ================= …and two that waited behind a turn
+  // ================= …and two that come while a turn runs, and go into it (given, and not known to be read: they wait
+  //  here, for a turn that says that they may have come already)
   {
     const dir = fresh(), C = open(dir), id = C.create(agent, "t").id, ids = [`ap-${agent}2`, `ap-${agent}3`];
     C.send(id, { id: `p${agent}`, text: "hold the line" });
     const at = await killed(C, id, dir, ids, async () => { ids.forEach((m, i) => C.send(id, { id: m, text: `behind ${i}`, from })); await until(() => !C.isRunning(id) && ids.every((m) => noted(C, id, m)), 20_000); });
     C.stopAll();
     const wrong = [];
-    for (const k of at) { const D = open(k.to); ids.forEach((m, i) => { const b = D.became(id, m); if (k.came[i] && b !== (k.noted[i] ? "had" : "dropped")) wrong.push([k.line, m, b, k.noted[i]]); }); D.stopAll(); }
-    ok(at.length > 5 && at.at(-1).noted.every(Boolean) && !wrong.length, `${agent}: …two that waited behind a turn: the same`, [at.map((k) => [k.line, ...k.noted]), wrong]);
+    for (const k of at) { const D = open(k.to); ids.forEach((m, i) => { const b = D.became(id, m), is = (s) => evs(D, id).some((e) => e.method === "chat.receipt" && e.params.id === m && e.params.state === s); if (k.came[i] && b !== (k.noted[i] ? (is("read") ? "had" : "queued") : is("queued") ? "queued" : "dropped")) wrong.push([k.line, m, b, k.noted[i]]); }); D.stopAll(); }
+    ok(at.length > 5 && at.at(-1).noted.every(Boolean) && !wrong.length, `${agent}: …two that came into a turn: the same, and one it isn't known to have read waits here`, [at.map((k) => [k.line, ...k.noted]), wrong]);
   }
   // ================= …and the disk is full from the second line of that on
   {
@@ -93,15 +94,34 @@ for (const agent of ["claude", "codex"]) {
   const a = begin(); await until(() => a.C.became(a.id, "ap-s") === "had", 15_000);
   ok(a.was === "starting" && noted(a.C, a.id, "ap-s"), "its turn has begun and its agent has nothing yet: that's what is said, and had once it's given", [a.was, a.C.became(a.id, "ap-s")]); a.C.stopAll();
   const b = begin(); b.C.stopAll(); await until(() => !b.C.isRunning(b.id), 5000); const D = open(b.dir);
-  ok(D.became(b.id, "ap-s") === "dropped" && !noted(D, b.id, "ap-s"), "the host stops just then: it can come again", D.became(b.id, "ap-s")); D.stopAll();
+  ok(D.became(b.id, "ap-s") === "queued" && !noted(D, b.id, "ap-s"), "the host stops just then: it waits there again", D.became(b.id, "ap-s")); D.stopAll();
   const u = begin(); u.C.paused = "restarting"; u.C.interruptAll(); await until(() => !u.C.isRunning(u.id), 5000); u.C.stopAll(); const U = open(u.dir);
-  ok(U.became(u.id, "ap-s") === "dropped" && !noted(U, u.id, "ap-s"), "…or restarts for an upgrade", U.became(u.id, "ap-s")); U.stopAll();
+  ok(U.became(u.id, "ap-s") === "queued" && !noted(U, u.id, "ap-s"), "…or restarts for an upgrade", U.became(u.id, "ap-s")); U.stopAll();
+  // (…and where that's called off: it goes on by itself, and runs once, also if it's brought again)
+  const v = begin(), g1 = given("while it starts"); v.C.paused = "restarting"; v.C.interruptAll(); await until(() => !v.C.isRunning(v.id), 5000); const held = v.C.became(v.id, "ap-s"); v.C.paused = null;
+  const r1 = v.C.send(v.id, { id: "ap-s", text: "while it starts", from }); await until(() => v.C.became(v.id, "ap-s") === "had" && !v.C.isRunning(v.id), 15_000);
+  ok(held === "starting" && r1 === "duplicate" && given("while it starts") === g1 + 1, "…a restart that's called off: its agent is given it then, once", [held, r1, given("while it starts") - g1]); v.C.stopAll();
+  // (something had gone wrong in its turn, and the host is killed again and again)
+  { const w = begin(), l = w.C.get(w.id), said = []; l.append("turn.event", { turn_id: evs(w.C, w.id)[0].params.turn_id, agent: "codex", event: { type: "turn_error", code: "x", message: "something went wrong" } });
+    for (const k of [1, 2, 3]) { const to = `${w.dir}-t${k}`; cpSync(k === 1 ? w.dir : `${w.dir}-t${k - 1}`, to, { recursive: true }); if (k === 1) w.C.stopAll(); const X = open(to); said.push(X.became(w.id, "ap-s")); }
+    ok(said.join() === "queued,queued,queued", "…killed again and again after something went wrong in its turn: each start says that it waits", said); }
+  // (with one of the person's between them: each keeps its place)
+  { const w = begin(); w.C.send(w.id, { id: "p-s", text: "the person's own" }); w.C.send(w.id, { id: "ap-t", text: "and another", from }); w.C.stopAll(); await until(() => !w.C.isRunning(w.id), 5000);
+    const X = open(w.dir), b = ["ap-s", "p-s", "ap-t"].map((m) => X.became(w.id, m)), order = X.queued.get(w.id)?.map((x) => x.id); X.stopAll();
+    ok(b.join() === "queued,queued,queued" && order?.join() === "ap-s,p-s,ap-t", "…with a message of the person's that waits: all of them go on waiting here, in their order", [b, order]); }
   const c = begin(), at = await killed(c.C, c.id, c.dir, ["ap-s"], async () => { c.C.interrupt(c.id); await until(() => !c.C.isRunning(c.id), 5000); }), now = c.C.became(c.id, "ap-s"); c.C.stopAll(); const E = open(c.dir);
   ok(now === "stopped" && E.became(c.id, "ap-s") === "stopped", "the person stops it just then: stopped, also after a restart", [now, E.became(c.id, "ap-s")]); E.stopAll();
   const said = (l, id) => l.map((k) => { const X = open(k.to), b = X.became(id, "ap-s"); X.stopAll(); return [k.line, b]; }), then = said(at, c.id);
   ok(then.length > 1 && then.every(([, b]) => b === "stopped"), "…and where the host is killed after any line of that", then);
+  // (a host that stops, or restarts for an upgrade, just after the person's Stop: that Stop stands, also for what waited)
+  for (const [how, end] of [["stops", (C) => C.stopAll()], ["restarts", (C) => { C.paused = "restarting"; C.interruptAll(); }]]) {
+    const w = begin(), all = (C) => ["ap-s", "ap-t"].map((m) => C.became(w.id, m)).join(); w.C.send(w.id, { id: "ap-t", text: "behind it", from });
+    const l3 = await killed(w.C, w.id, w.dir, ["ap-s"], async () => { w.C.interrupt(w.id); end(w.C); await until(() => !w.C.isRunning(w.id), 5000); }), now = all(w.C), X = open(w.dir), later = all(X);
+    const each = l3.map((k) => { const Y = open(k.to), b = all(Y); Y.stopAll(); return [k.line, b]; }); X.stopAll(); w.C.stopAll();
+    ok(now === "stopped,stopped" && later === now && each.length && each.every(([, b]) => b === now), `…and the host ${how} just after the person's Stop: both stopped, whenever it's killed`, [now, later, each]);
+  }
   const h = begin(), at2 = await killed(h.C, h.id, h.dir, ["ap-s"], async () => { h.C.stopAll(); await until(() => !h.C.isRunning(h.id), 5000); }), then2 = said(at2, h.id);
-  ok(then2.length && then2.every(([, b]) => b === "dropped"), "…a host that stops, killed after any line of that: it can come again", then2);
+  ok(then2.length && then2.every(([, b]) => b === "queued"), "…a host that stops, killed after any line of that: it waits there again", then2);
   // (its program is being installed: the turn waits, over a restart too)
   let go; const dir = fresh(), wait = () => () => new Promise((r) => { go = r; }), P = open(dir, { prepare: wait }), id = P.create("codex", "t").id;
   P.send(id, { id: "ap-i", text: "once it's installed", from }); const w1 = P.became(id, "ap-i");

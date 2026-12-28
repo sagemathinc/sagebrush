@@ -1,0 +1,151 @@
+w^3 - w^2 - 8*w + 12 Univariate Polynomial Ring in w over Integer Ring (w + 3) * (w - 2)^2
+(w^6 - 2*w^5 - 15*w^4 + 40*w^3 + 40*w^2 - 192*w + 146)/(w^3 - w^2 - 8*w + 12) Fraction Field of Univariate Polynomial Ring in w over Integer Ring
+1/3*w^2 - 7/5 w^3 - w^2 - 8*w + 12 v^3 - v^2 - 8*v + 12
+(w - sqrt3) * (w + sqrt3)
+TypeError no conversion of this rational to integer
+Sparse Univariate Polynomial Ring in w over Integer Ring Univariate Polynomial Ring in w over Integer Ring (using NTL) False False True Sparse Univariate Polynomial Ring in w over Rational Field
+Number Field in I with defining polynomial x^2 + 1 with I = 1*I Complex Field with 53 bits of precision 1.00000000000000
+Number Field in j with defining polynomial x^2 + 1 with j = 1*I Complex Field with 53 bits of precision
+17 <class 'sage.rings.integer.Integer'> True 17/2 Integer Ring
+u^2 + 13
+TypeError self must be an integral domain
+a*b*c^2 + 3*b^2*c^2 + 2*a^3*d + b^3*d - a^2*c*d - c
+TypeError keys do not match self's parent
+-a*c - b*c a^3 + a^2*c + c^2 True
+-a*b + b^2 + c a^3 + a^2*b^2 - a*b^3 True
+-a*c - b*c a^3 + a^2*c + c^2 True
+-a*b + b^2 + c a^3 + a^2*b^2 - a*b^3 True
+a^2 + a*b + b^2 b^3 + b^2*c + c^2 True
+-a*b + b^2 + c a^3 + a^2*b^2 - a*b^3 True
+True True False
+w - 2 3*w + 6 5*w + 1
+3*w + 1/7
+True Univariate Polynomial Ring in w over Integer Ring Sparse Univariate Polynomial Ring in w over Integer Ring
+TypeError unused is not a variable of Univariate Polynomial Ring in w over Rational Field
+0.714 - 0.222*I Complex Field with 53 bits of precision
+1 a - 2*b (1, a - 2*b)
+a^2 - a*b -3*a^3 + a^2*b + 2*a*b^2 + b^3 (a^2 - a*b, -3*a^3 + a^2*b + 2*a*b^2 + b^3)
+-1 -2*a (-1, -2*a)
+a - 2*b a*b + 6*b^2 (a - 2*b, a*b + 6*b^2)
+I True True True
+[(True, True, True, True, True, True, True), (True, True, True, True, True, True, True)]
+True True True True True
+[1, 1] 1/2
+w + 1
+TypeError unable to convert 1 to a rational
+TypeError not in prime subfield
+w + sqrt2 w + I
+(sqrt2 + 2)*w + 3*sqrt2
+False True True
+False True True
+False True True
+False True True
+False True True
+False True True
+False True True
+Univariate Polynomial Ring in w over Finite Field of size 7 (using NTL) False True
+ValueError unknown implementation 'NTL' for dense polynomial rings over Real Field with 53 bits of precision
+[20, 20]
+a + b
+TypeError self must be an integral domain
+ZeroDivisionError fraction has denominator 0
+w^2 + 1 [5]
+True True
+(1, 0) w
+TypeError w is not a constant polynomial
+TypeError w is not a constant polynomial
+TypeError w is not a constant polynomial
+TypeError w is not a constant polynomial
+ArithmeticError Division non exact (consider coercing to polynomials over the fraction field)
+TypeError
+TypeError
+[1, 0, 0, 1] True True
+[2, 4, 0, 2] True
+[1, 0, 0, 1] TypeError True
+[2, 1, 0, 2] True
+[1, 0, 0, 1] True True
+[2, 4, 0, 2] True
+[1, 0, 0, 1] True True
+[2, 4, 0, 2] True
+[1, 0, 0, 1] True True
+[2, 4, 0, 2] True
+[1, 0, 0, 1] True True
+[2, 4, 0, 2] True
+[1.00000000000000, 0.000000000000000, 0.000000000000000, 1.00000000000000] True True
+[2.00000000000000, 4.00000000000000, 0.000000000000000, 2.00000000000000] True
+[1.00000000000000, 0.000000000000000, 0.000000000000000, 1.00000000000000] True True
+[2.00000000000000, 4.00000000000000, 0.000000000000000, 2.00000000000000] True
+[1.0, 0.0, 0.0, 1.0] True True
+[2.0, 4.0, 0.0, 2.0] True
+[1.0, 0.0, 0.0, 1.0] True True
+[2.0, 4.0, 0.0, 2.0] True
+[1 + O(5^6), 0, 0, 1 + O(5^6)] True True
+[2 + O(5^6), 4 + O(5^6), 0, 2 + O(5^6)] True
+[1 0]
+[0 1]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+Univariate Polynomial Ring in y over Finite Field of size 7 y^2 + 1
+13 (26, 39)
+u + sqrt(3)
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+t - 1 t^2 - 1 [True, True, True, True, True, True, True, True, True] True
+t - 1 t^2 - 1 [True, True, True, True, True, True, True, True, True] True
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+t + 6 t^2 + 6 [True, True, True, True, True, True, True, True, True] True
+-1 -2
+TypeError
+-1 -2
+TypeError
+[6, 2, -1]
+w + a - 1 w + 2*a
+True False
+1.00000000000000*u^2 1.00000000000000*u^3 - 1.00000000000000*u + 1.00000000000000
+1.0000000000000000000000*u^2 1.0000000000000000000000*u^3 - 1.0000000000000000000000*u + 1.0000000000000000000000
+1.0000000000000000000000*u^2 1.0000000000000000000000*u^3 - 1.0000000000000000000000*u + 1.0000000000000000000000
+1.0*u^2 1.0*u^3 - 1.0*u + 1.0
+1.0*u^2 1.0*u^3 - 1.0*u + 1.0
+TypeError
+w
+(x + 1.00000000000000)/x Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision 1.50000000000000
+(4.00000000000000*x^2 + 4.00000000000000*x + 1.00000000000000)/(x^2 + 2.00000000000000*x + 1.00000000000000) 0
+(x + 1.00000000000000)/x Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision 1.50000000000000
+(4.00000000000000*x^2 + 4.00000000000000*x + 1.00000000000000)/(x^2 + 2.00000000000000*x + 1.00000000000000) 0
+(x + 1.0)/x Fraction Field of Univariate Polynomial Ring in x over Real Double Field 1.5
+(4.0*x^2 + 4.0*x + 1.0)/(x^2 + 2.0*x + 1.0) 0
+(x + 1.0)/x Fraction Field of Univariate Polynomial Ring in x over Complex Double Field 1.5
+(4.0*x^2 + 4.0*x + 1.0)/(x^2 + 2.0*x + 1.0) 0
+(x + 1.0000000000000000000000000000)/x Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision 1.5000000000000000000000000000
+(4.0000000000000000000000000000*x^2 + 4.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x + 1.0000000000000000000000000000) 0
+(x + 1.0000000000000000000000000000)/x Fraction Field of Univariate Polynomial Ring in x over Complex Field with 100 bits of precision 1.5000000000000000000000000000
+(4.0000000000000000000000000000*x^2 + 4.0000000000000000000000000000*x + 1.0000000000000000000000000000)/(x^2 + 2.0000000000000000000000000000*x + 1.0000000000000000000000000000) 0
+(1.00000000000000*p + 1.00000000000000)/(1.00000000000000*p) Fraction Field of Sparse Univariate Polynomial Ring in p over Complex Field with 53 bits of precision
+(y + 0.500000000000000)/y
+(y^2 + y + 1)/y^2 Fraction Field of Univariate Polynomial Ring in y over Rational Field
+(3*y^2 + 3*y + 1)/(y^2 + 2*y + 1) Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+(1 + O(5^6))*t + 1 + O(5^6) (1 + O(5^6))*t + 1 + O(5^6) 1 + O(5^6)
+((1 + O(5^6))*x + 1 + O(5^6))/((1 + O(5^6))*x)
+((1 + O(5^6))*y + 1 + O(5^6))/((1 + O(5^6))*y)
+2*t + 1 (2*t + 1, 1, 0) True
+2*t + 1 (2*t + 1, 0, 1) True
+2*t + 1 (2*t + 1, 1, 0) True
+0 (0, 0, 1) True
+t + 4 (t + 4, 4, 0) False
+t + 4 (t + 4, 4, 0) False
+(sqrt2*y + 1)/y Fraction Field of Univariate Polynomial Ring in y over Number Field in sqrt2 with defining polynomial x^2 - 2 with sqrt2 = 1.414213562373095?
+[2*sqrt2 + 1]
+[2*a - 1]
+z + 2.00000000000000 Univariate Polynomial Ring in z over Real Field with 53 bits of precision
+z + 2.00000000000000 Univariate Polynomial Ring in z over Complex Field with 53 bits of precision
+z + 2.0 Univariate Polynomial Ring in z over Real Double Field
+z + 2.00000000000000 Univariate Polynomial Ring in z over Complex Field with 53 bits of precision
+(2.00000000000000*l + 1.00000000000000)/l Fraction Field of Univariate Polynomial Ring in l over Real Field with 53 bits of precision
+(2*d + 1)/d (3*d^2 + 3*d + 1)/(d^2 + 2*d + 1)

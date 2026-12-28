@@ -15,7 +15,9 @@
         "expected": "\nr =\n\n     2\n     1\n\n\nc =\n\n     1\n     2\n\n"
       }
     ],
-    "differs": [],
+    "differs": [
+      "Elements of some ordinary ranges can differ from MATLAB in the last digit, so `==` on them can differ too: element 4 of `0:0.1:0.5` is 0.30000000000000004 here and 0.3 in a recorded MATLAB. So `find(y == 0.3)` can find other elements. Compare with a tolerance, as `find`'s page advises: `find(abs(y - 0.3) < 0.001)`."
+    ],
     "status": "full",
     "see_also": [
       "any",

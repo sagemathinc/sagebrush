@@ -9,12 +9,12 @@
   "owner": "pyjs runtime",
   "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
  },
- "src/runtime/numpy_linalg.ts :: D :: const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS; #0": {
+ "src/runtime/numpy_linalg.ts :: D :: const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS, near = fine ? 2 ** -52 : tol; #0": {
   "class": "none",
   "owner": "pyjs runtime",
   "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
  },
- "src/runtime/numpy_linalg.ts :: D :: const thresh = Math.max(tol * sminoa, maxitr * (n * (n * LS_SAFMIN))); #0": {
+ "src/runtime/numpy_linalg.ts :: D :: const thresh = Math.max(near * sminoa, maxitr * (n * (n * LS_SAFMIN))); #0": {
   "class": "none",
   "owner": "pyjs runtime",
   "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"

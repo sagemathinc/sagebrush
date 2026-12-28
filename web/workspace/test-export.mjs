@@ -1395,6 +1395,28 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
       if (extra.length) console.log("(framing: entries the page added on its reload, taken out: " + JSON.stringify(extra).slice(0, 300) + ")");
       await idb("sagebrush-workspace", "entries", `(s) => { for (const k of ${JSON.stringify(extra)}) s.delete(k); return null; }`);
     };
+    // (the page writes after its reload, at a time of its own: with no last document to open, it opens and saves its
+    // Welcome notebook (index.html's openHostMade), sometimes after any one only() (master a2fd6363's red, the test review's
+    // repro on #601: /Welcome.ipynb, 13 bytes; master 82700813's, in the framing rows).  So each export of `rows` is checked
+    // for entries the test didn't put there (in its archive, or, for a refused one, in the workspace as it ran) and, with
+    // any, named in `strayed` and made again after only(), at most 3 times; the verdicts are the clean attempt's (null: none))
+    const cleanly = (what, rows, strayed) => {
+      const own = new Set(rows.map((e) => e.path)), strange = (q) => !own.has(q) && !keep({ path: q });
+      return async (file, extra, control = false) => {
+        for (let i = 0; i < 3; i++) {
+          await hooks(extra);
+          await only(rows);
+          // (the control, its first attempt only: a late write as the page's, AFTER only() and before the export)
+          if (control && i === 0) await idb("sagebrush-workspace", "entries", `(s) => { s.put(${JSON.stringify(folder("/late00000001", 999999))}); return null; }`);
+          const r = await exportOnce(join(out, file));
+          const strays = (r.stopped ? await idb("sagebrush-workspace", "entries", `(s) => s.getAllKeys()`) : (inspect(join(out, file)).entries ?? []).map((e) => e.path)).filter(strange);
+          if (!strays.length) return r;
+          strayed.push(...strays);
+          console.log(`(${what}: ${file}, attempt ${i + 1}: entries the page wrote after only(), named, taken out, exported again: ${JSON.stringify(strays).slice(0, 300)})`);
+        }
+        return null;
+      };
+    };
     // (a folder's record: 89 + 2 L + 2 F bytes for an ASCII path of L characters, ident and fid of F, 13-digit times)
     const t = 1761900000000, F = 8;
     const rec = (L) => 89 + 2 * L + 2 * F;
@@ -1420,9 +1442,8 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
       check(rows.slice(1).every((e) => e.path.length >= 9 && e.path.length <= 1024 && e.path.length - 3 <= 255), "framing: the fixture's paths and names are within the workspace's bounds");
       await putAll([...saved.filter(keep), ...rows]);
       await reload();
-      await only(rows);
-      await hooks();
-      const x = await exportOnce(join(out, "framing.zip"));
+      const late = [], x = (await cleanly("framing", rows, late)("framing.zip", undefined, true)) ?? { stopped: "the page kept writing entries of its own" };
+      check(late.includes("/late00000001"), "framing: the control's late write (after only(), before the export) was seen as a stray, and the export made again without it: " + JSON.stringify(late).slice(0, 300));
       const st = x.stats ?? {};
       const want = rows.reduce((n, e) => n + rec(e.path.length), 0);
       check(st.rowBytes === want && st.records === rows.length, `framing: the fixture's records are the sizes the test computed: ${st.rowBytes} bytes (computed ${want}), ${st.records} records (${rows.length})`);
@@ -1448,29 +1469,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
       const need = 46 + 12 + 13 + P8.reduce((n, e) => n + (46 + 12 + bytes(e.path) + 7) + (bytes(JSON.stringify({ path: e.path, kind: "folder", fid: e.fid, created: e.created, modified: e.updated, captured: cap13 })) + 1) + (bytes(JSON.stringify([e.path, "folder", e.ident])) + 1) + rec(e.path.length) + bytes(JSON.stringify(e)) + 1, 0);
       await putAll([...saved.filter(keep), ...P8]);
       await reload();
-      await only(P8);
-      // (the page writes after its reload, at a time of its own: with no last document to open, it opens and saves its
-      // Welcome notebook (index.html's openHostMade), sometimes after any one only() (master a2fd6363's red, the test review's
-      // repro on #601: /Welcome.ipynb, 13 bytes).  So each P-8 export is checked for entries the test didn't put there
-      // (in its archive, or, for a refused one, in the workspace as it ran) and, with any, named and made again after
-      // only(), at most 3 times; the verdicts are the clean attempt's)
-      const mineP = new Set(P8.map((e) => e.path));
-      const strayKeys = async () => (await idb("sagebrush-workspace", "entries", `(s) => s.getAllKeys()`)).filter((q) => !mineP.has(q) && !keep({ path: q }));
-      const strayed = [];
-      const exportClean = async (file, extra, control = false) => {
-        for (let i = 0; i < 3; i++) {
-          await hooks(extra);
-          await only(P8);
-          // (the control, its first attempt only: a late write as the page's, AFTER only() and before the export)
-          if (control && i === 0) await putAll([...(await idb("sagebrush-workspace", "entries", `(s) => s.getAll()`)), folder("/late00000001", 999)]);
-          const r = await exportOnce(join(out, file));
-          const strays = r.stopped ? await strayKeys() : (inspect(join(out, file)).entries ?? []).map((e) => e.path).filter((q) => !mineP.has(q) && !keep({ path: q }));
-          if (!strays.length) return r;
-          strayed.push(...strays);
-          console.log(`(P-8: ${file}, attempt ${i + 1}: entries the page wrote after only(), named, taken out, exported again: ${JSON.stringify(strays).slice(0, 300)})`);
-        }
-        return null;
-      };
+      const strayed = [], exportClean = cleanly("P-8", P8, strayed);
       // (the test's sum against the export's own accounting: its plan's three bounds and its records, with OPFS)
       const pre = await exportClean("p8pre.zip", `onPlan: (plan) => { window.__plan = [plan.cdSpool, plan.manSpool, plan.capSpool]; }`, true);
       check(!!pre && strayed.includes("/late00000001"), "P-8: the control's late write (after only(), before the export) was seen as a stray, and the export made again without it: " + JSON.stringify(strayed).slice(0, 300));

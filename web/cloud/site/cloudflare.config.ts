@@ -115,6 +115,8 @@ export default defineConfig({
               CLOUD_BUCKET: bindings.r2({ name: "sagebrush-cloud-dev" }),
               SYNC_VOLUME: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncVolume" }),
               CLOUD_VOLUMES: bindings.text("1"),
+              // (the files stored for a closed account are deleted with it, for good: here only. Nothing else is by this)
+              CLOUD_DELETES: bindings.text("1"),
               R2_ACCOUNT_ID: bindings.secret(),
               R2_PARENT_ACCESS_KEY_ID: bindings.secret(),
               R2_PARENT_SECRET_ACCESS_KEY: bindings.secret(),

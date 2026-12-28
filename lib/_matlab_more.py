@@ -73,7 +73,7 @@ def _subs(k, dims):
 
 
 @_bi("split")
-def split_(nargout, *args):
+def split_(nargout, *args, cut=None):
     """newStr = split(str), split(str, delimiter), split(str, delimiter, dim):
     str divided at the delimiters (whitespace characters when there is none),
     which the pieces do not include; [newStr, match] = split(...) also
@@ -95,7 +95,10 @@ def split_(nargout, *args):
     if nargout > 2:
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     texts, dims, isstr = _texts(args[0], "split")
-    if len(args) >= 2:
+    if cut is not None:
+        # (a pattern, _matlab_fn/text_pattern.py: cut(t) gives t's pieces and the delimiters found)
+        delims = []
+    elif len(args) >= 2:
         delims, _, _ = _texts(args[1], "split", "delimiter")
         if any(d == "" for d in delims):
             raise _err("split: a delimiter must not be empty.")
@@ -109,6 +112,11 @@ def split_(nargout, *args):
                            "for text that begins or ends with whitespace, or has adjacent whitespace characters, give the delimiter.")
     pieces, matches = [], []
     for t in texts:
+        if cut is not None:
+            p, mt = cut(t)
+            pieces.append(p)
+            matches.append(mt)
+            continue
         p, mt = [], []
         start = i = 0
         while i < len(t):
@@ -367,6 +375,21 @@ _insert("insertAfter", True)
 _insert("insertBefore", False)
 
 
+def _finders(p, dims, name, texts):
+    if p.mclass != "pattern":
+        raise _err("%s: the start and the end must be text, patterns or positions, not %s." % (name, p.mclass))
+    import _matlab_fn.text_pattern
+    return _matlab_fn.text_pattern.finders(p, dims, name, texts)
+
+
+def _found(t, p, i):
+    """the [start, end) of the first match in t of p, text or what finds a pattern, from i on; None if there is none"""
+    if type(p) is not str:
+        return p.find(t, i)
+    k = t.find(p, i)
+    return None if k < 0 else (k, k + len(p))
+
+
 def _spans(name, args, extra):
     """extractBetween, replaceBetween and eraseBetween's arguments: the texts, their size, whether they are strings,
     for each text the [start, end) of every part between its two marks, and the arguments between these and the options"""
@@ -385,8 +408,8 @@ def _spans(name, args, extra):
         if b not in ("inclusive", "exclusive"):
             raise _err("%s: the option is 'Boundaries', 'inclusive' or 'exclusive'." % name)
         inclusive = b == "inclusive"
-    starts = _for_each(args[1], dims, name, "the start")
-    ends = _for_each(args[2], dims, name, "the end")
+    starts, ends = [_finders(a, dims, name, texts) if isinstance(a, _m.ValueObj) else _for_each(a, dims, name, what)
+                    for a, what in ((args[1], "the start"), (args[2], "the end"))]
     spans = []
     for k, (t, a, b) in enumerate(zip(texts, starts, ends)):
         found = []
@@ -398,13 +421,15 @@ def _spans(name, args, extra):
                 raise _past(name, k)
             found.append((i, j))
         else:
-            i = t.find(a)
-            while i >= 0:
-                j = t.find(b, i + len(a))
-                if j < 0:
+            s = _found(t, a, 0)
+            while s is not None:
+                e = _found(t, b, s[1])
+                if e is None:
                     break
-                found.append((i, j + len(b)) if inclusive else (i + len(a), j))
-                i = t.find(a, j + len(b))
+                found.append((s[0], e[1]) if inclusive else (s[1], e[0]))
+                if s[0] == e[1]:
+                    raise _err("%s: patterns that match no characters at one place are not supported in Sagebrush." % name)
+                s = _found(t, a, e[1])
         spans.append(found)
     return texts, dims, isstr, spans, args[3:3 + extra]
 
