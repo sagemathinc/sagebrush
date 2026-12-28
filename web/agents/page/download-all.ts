@@ -2,7 +2,7 @@
 // the export the classic page's Storage panel has (workspace/export/entry.ts, a chunk of its own, loaded as it's asked
 // for): it counts what's there and names what it has to leave out, then Save…. Closed, it's cancelled.
 import { LIMITS, type Workspace, WorkspaceError } from "../../workspace/api";
-import type { openExport } from "../../workspace/export/entry";
+import type { openExport, texNotSaved } from "../../workspace/export/entry";
 import { TRASH } from "../../workspace/paths";
 import { toast } from "./dom";
 
@@ -32,8 +32,15 @@ export function downloadAll(ws: Workspace, save: () => Promise<string[]>) {
         unsaved.append(el("p", { className: "warn", textContent: `Not all that was typed in ${one ? left[0] : "these files"} could be saved: the .zip has ${one ? "it" : "them"} as last saved.` }), ...(one ? [] : [el("ul", {}, ...left.map((p) => el("li", { textContent: p })))]));
         unsaved.hidden = false;
       }
-      const m = (await import(/* @vite-ignore */ at("sagebrush-export.js"))) as { openExport: typeof openExport };
+      const m = (await import(/* @vite-ignore */ at("sagebrush-export.js"))) as { openExport: typeof openExport; texNotSaved: typeof texNotSaved };
+      // (a .tex closed before its last save: its text is kept beside it, and only its opening puts it in)
+      const kept = (await m.texNotSaved(ws).catch(() => [])).filter((p) => !left.includes(p));
       if (over.signal.aborted) return;
+      if (kept.length) {
+        const one = kept.length === 1;
+        unsaved.append(el("p", { className: "warn", textContent: `What was last typed in ${one ? kept[0] : "these files"} isn't saved in ${one ? "it" : "them"} yet. Open ${one ? "it" : "each"} once and it is; the .zip has ${one ? "it" : "them"} as last saved.` }), ...(one ? [] : [el("ul", {}, ...kept.map((p) => el("li", { textContent: p })))]));
+        unsaved.hidden = false;
+      }
       box.textContent = CHECKING;
       await last;
       if (over.signal.aborted) return;

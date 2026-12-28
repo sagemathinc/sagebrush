@@ -11,6 +11,8 @@ export { capsInEffect } from "./run";
 export { writerCheck } from "./run";
 // (File > Download "with its files (.zip)": the chosen files, written by this chunk's writer)
 export { zipPicks } from "./selected";
+// (the Agents page's Download everything: the .tex files with typed text that isn't in them)
+export { texNotSaved } from "./kept";
 
 export type ExportHost = {
   say(m: string): void;

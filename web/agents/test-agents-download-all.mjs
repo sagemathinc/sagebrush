@@ -210,6 +210,44 @@ try {
   await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
   ok("DA-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
+  // ---- .tex files nobody has open, closed before their last save: each has its text in a draft
+  await send("Page.reload");
+  await sleep(300);
+  await until(`document.readyState === 'complete' && !!${top}`, 30000);
+  await ev(`(window.__SB_EXPORT_TEST__ = { noPicker: true, onHand: (blob, name) => { window.__zip = { blob, name }; } }, true)`);
+  const TEX = "\\documentclass{article}\n\\begin{document}\nOne.\n\\end{document}\n";
+  for (const p of ["/late.tex", "/big.tex", "/same.tex", "/no.tex", "/binned.tex"]) await make(p, TEX);
+  await make("/mark.tex", "\ufeff" + TEX.replaceAll("\n", "\r\n"));
+  await ev(`(async () => {
+    const w = window.__pageFiles.w, T = ${JSON.stringify(TEX)};
+    for (const k of Object.keys(localStorage)) if (k.startsWith("sb-tex-draft:")) localStorage.removeItem(k);
+    const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-tex-drafts", 1); q.onupgradeneeded = () => q.result.createObjectStore("drafts", { keyPath: ["fid", "writerId"] }); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
+    const d = async (p, text, more = {}) => ({ fid: (await w.stat(p)).fid, writerId: "0123456789abcdef".repeat(2), gen: 1, path: p, baseRev: (await w.stat(p)).rev, text, t: 1, ...more });
+    const ls = (x) => localStorage.setItem("sb-tex-draft:" + x.fid + ":" + x.writerId, JSON.stringify(x));
+    ls(await d("/late.tex", "% typed late\\n" + T)); ls(await d("/same.tex", T)); ls(await d("/mark.tex", "\\ufeff" + T)); ls(await d("/no.tex", "% turned down\\n" + T, { down: 1 })); ls(await d("/binned.tex", "% gone\\n" + T));
+    const big = await d("/big.tex", "%" + "x".repeat(1100000) + "\\n" + T);
+    const tx = db.transaction("drafts", "readwrite"); tx.objectStore("drafts").clear(); tx.objectStore("drafts").put(big);
+    await new Promise((r) => (tx.oncomplete = r)); db.close();
+    await w.remove("/binned.tex");
+    return true;
+  })()`);
+  await start();
+  const r8 = await ready(), drafted = await said();
+  ok("DA-drafts", r8 && /What was last typed in these files isn't saved in them yet/.test(drafted) && drafted.includes("/late.tex") && drafted.includes("/big.tex") && !/same\.tex|mark\.tex|no\.tex|binned/.test(drafted) && !/could be saved/.test(drafted), "a .tex with text only in a draft, a small and a large one: named; not one that has it (another's line ends too), one turned down, or one in the Trash", drafted.slice(0, 600));
+  await press("Cancel");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+  // (opened once, as the window says: its text is in it)
+  await show("/late.tex", `!!${FR("tex-frame")}?.contentDocument?.querySelector(".tex-page[data-view] .tex-src") && ((t) => /typed late/.test(t.value) && !t.readOnly)(${FR("tex-frame")}.contentDocument.querySelector(".tex-src"))`);
+  await seen(`window.__pageFiles.w.read("/late.tex").then((r) => /typed late/.test(typeof r.content === "string" ? r.content : new TextDecoder().decode(r.content)))`, 10000);
+  await start();
+  const r9 = await ready(), one = await said();
+  await press("Save…");
+  await seen(`/Exported sagebrush-/.test(${D}?.innerText ?? "")`, 30000);
+  ok("DA-drafts-opened", r9 && /What was last typed in \/big\.tex isn't saved in it yet\. Open it once and it is; the \.zip has it as last saved\./.test(one) && !/late\.tex/.test(one) && (await inZip("files/late.tex")).startsWith("% typed late"), "opened once, it isn't named any more, and its text is in the .zip", one.slice(0, 600));
+  await press("Close");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+  ok("DA-drafts-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
   // (the export's own part of the page can't be had)
   await send("Page.reload");
   await sleep(300);
