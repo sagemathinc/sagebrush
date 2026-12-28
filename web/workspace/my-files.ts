@@ -1263,6 +1263,8 @@ export class MyFiles {
     if (!(await files.owned(rel))) throw new Error("this file isn't in My files yet");
     for (let tries = 0; tries < 3; tries++) {
       await this.flush();
+      // (one only listed here comes first: what is there now is what the version is written over, and what undoes it)
+      await this.h.ws.fetched(await this.h.ws.stat(path));
       files.fresh?.();
       const now = await files.sha(rel);
       if (now === to) return null;
