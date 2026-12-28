@@ -721,8 +721,14 @@ def _npy_read(f, allow_pickle, limit, real=False):
         data = _exactly(f, count * dtype.itemsize, "array data")
     if dtype.kind == "U":
         n = dtype.itemsize // 4
-        text = data.decode("utf-32-be" if descr[:1] == ">" else "utf-32-le", "surrogatepass")
-        a = np.array([text[k * n:k * n + n].rstrip("\0") for k in range(count)], dtype="<U%d" % n)
+        coding = "utf-32-be" if descr[:1] == ">" else "utf-32-le"
+        try:
+            text = data.decode(coding, "surrogatepass")
+            parts = [text[k * n:k * n + n] for k in range(count)]
+        except NotImplementedError:
+            # (two lone surrogates side by side, but in two elements)
+            parts = [data[k:k + 4 * n].decode(coding, "surrogatepass") for k in range(0, len(data), 4 * n)]
+        a = np.array([t.rstrip("\0") for t in parts], dtype="<U%d" % n)
     elif data:
         a = np.frombuffer(data, dtype=dtype).copy()
     else:
@@ -786,8 +792,10 @@ class NpzFile(Mapping):
 
     def __init__(self, fid, own_fid=False, allow_pickle=False, pickle_kwargs=None, *, max_header_size=_HEADER_LIMIT):
         self._open = fid if hasattr(fid, "read") else open(os.fspath(fid), "rb")
-        self._places = _zip_places(self._open)
-        names = list(self._places)
+        # (a name may be there twice: the last one is read)
+        places = _zip_places(self._open)
+        self._places = dict(places)
+        names = [name for name, _ in places]
         self.files = [name.removesuffix(".npy") for name in names]
         self._files = dict(zip(self.files, names))
         self._files.update(zip(names, names))
@@ -803,7 +811,7 @@ class NpzFile(Mapping):
         self.close()
 
     def close(self):
-        if self._own:
+        if self._own and self._open is not None:
             self._open.close()
         self._open = self.fid = self.f = None
 
@@ -838,8 +846,13 @@ class NpzFile(Mapping):
 _CP437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xa0"
 
 
+def _zip_name(name, flags):
+    return name.decode("utf-8") if flags & 0x800 else "".join(chr(c) if c < 128 else _CP437[c - 128] for c in name)
+
+
 def _zip_places(f):
-    """name -> (method, CRC-32, compressed size, size, where its local header is), from the archive's directory"""
+    """The pairs of a name and (method, CRC-32, compressed size, size, where its local header is), from the archive's
+    directory"""
     f.seek(0, 2)
     size = f.tell()
     f.seek(max(0, size - 65557))
@@ -859,14 +872,14 @@ def _zip_places(f):
     # (what stands before the archive, if anything)
     before = end - length - start
     f.seek(start + before)
-    data, k, out = _exactly(f, length, "the archive's directory"), 0, {}
+    data, k, out = _exactly(f, length, "the archive's directory"), 0, []
     for _ in range(many):
         if data[k:k + 4] != b"PK\x01\x02":
             raise ValueError("Bad magic number for central directory")
         flags, method, _, crc, packed, full, n, extra, comment = struct.unpack("<HHIIIIHHH", data[k + 8:k + 34])
         place, = struct.unpack("<I", data[k + 42:k + 46])
         name = data[k + 46:k + 46 + n]
-        name = name.decode("utf-8") if flags & 0x800 else "".join(chr(c) if c < 128 else _CP437[c - 128] for c in name)
+        name = _zip_name(name, flags)
         x, stop = k + 46 + n, k + 46 + n + extra
         while x + 4 <= stop:
             tag, m = struct.unpack("<HH", data[x:x + 4])
@@ -878,7 +891,7 @@ def _zip_places(f):
             x += 4 + m
         if flags & 1:
             raise NotImplementedError("File %r is encrypted, which isn't supported" % name)
-        out[name] = method, crc, packed, full, place + before
+        out.append((name, (method, crc, packed, full, place + before)))
         k = stop + comment
     return out
 
@@ -889,7 +902,10 @@ def _zip_read(f, name, method, crc, packed, full, place):
     head = f.read(30)
     if head[:4] != b"PK\x03\x04":
         raise ValueError("Bad magic number for file header")
-    n, extra = struct.unpack("<HH", head[26:30])
+    flags, n, extra = *struct.unpack("<H", head[6:8]), *struct.unpack("<HH", head[26:30])
+    own = f.read(n)
+    if _zip_name(own, flags) != name:
+        raise ValueError("File name in directory %r and header %r differ." % (name, own))
     f.seek(place + 30 + n + extra)
     data = _exactly(f, packed, "%r in the archive" % name)
     if method == 8:

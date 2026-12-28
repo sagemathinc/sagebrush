@@ -256,7 +256,17 @@ def argpartition(a, kth, axis=-1, kind="introselect", order=None):
 # ---- choose, and unique's four forms of the array API standard
 
 def choose(a, choices, out=None, mode="raise"):
-    choices = list(choices) if not isinstance(choices, np.ndarray) else [np.asarray(x) for x in choices]
+    # (a row of a matrix of choices has two dimensions)
+    return _choose(a, choices._a[:, None] if isinstance(choices, np._matrix_type) else choices, out, mode)
+
+
+def _choose(a, choices, out, mode):
+    if isinstance(choices, (dict, set, frozenset)):
+        raise TypeError("dict is not a sequence" if isinstance(choices, dict) else "%r object does not support indexing" % type(choices).__name__)
+    iter(choices), len(choices)  # (NumPy's errors for a number, an array of no dimensions and an iterator)
+    # (the choices of an array are parts of it, an element of objects too, and keep its type, byte order and width)
+    to = choices.dtype if isinstance(choices, np.ndarray) else None
+    choices = list(choices) if to is None else [choices[j, ...] for j in range(len(choices))]
     if not choices:
         raise ValueError("0-length sequence.")
     a = np.asarray(a)
@@ -266,7 +276,10 @@ def choose(a, choices, out=None, mode="raise"):
     weak = [type(x) in (_int, np._builtins.float, complex) for x in choices]
     choices = [x if w else np.asarray(x) for x, w in zip(choices, weak)]
     kinds = {x.dtype for x, w in zip(choices, weak) if not w}
-    to = kinds.pop() if len(kinds) == 1 and not np._builtins.any(weak) else np.result_type(*choices)
+    if to is None:
+        to = kinds.pop() if len(kinds) == 1 and not np._builtins.any(weak) else np.result_type(*choices)
+        if to.byteorder == ">":
+            to = to.newbyteorder("=")
     choices = [np.asarray(x).astype(to) for x in choices]
     shape = np.broadcast_shapes(*[x.shape for x in choices], a.shape)
     mode, n = _clipmode(mode), len(choices)
@@ -286,17 +299,23 @@ def choose(a, choices, out=None, mode="raise"):
     r = np.broadcast_to(choices[0], shape)
     for j in range(1, n):
         r = np._np.where3(k == j, np.broadcast_to(choices[j], shape), r)
-    r = np.array(r)
+    r = np.ascontiguousarray(r).reshape(shape).astype(to)
     if out is not None:
         out[...] = r.astype(out.dtype)
         return out
     return r if shape else r[()]
 
 
+_choose = np._keeps_matrix(_choose, first=True)
+_results = {}
+
+
 def _result(name, *fields):
-    from collections import namedtuple
-    t = namedtuple("Unique%sResult" % name, fields)
-    t.__module__ = "numpy.lib._arraysetops_impl"
+    t = _results.get(name)
+    if t is None:
+        from collections import namedtuple
+        t = _results[name] = namedtuple("Unique%sResult" % name, fields)
+        t.__module__ = "numpy.lib._arraysetops_impl"
     return t
 
 
@@ -320,7 +339,7 @@ for _n in ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partiti
            "unique_inverse", "unique_values", "vsplit"):
     _f = globals()[_n]
     _f.__module__ = "numpy"
-    if _n[:3] not in ("put", "uni"):
+    if _n[:3] not in ("cho", "put", "uni"):
         globals()[_n] = np._keeps_matrix(_f, first=True)
 del _n, _f
 
