@@ -312,6 +312,9 @@ export function renderThread() {
     if (kept && !nearEnd && log.scrollTop < top) log.scrollTop = top;
   }
   if (finishing?.classList.contains("going") && prev && sameReply(finishing, prev)) {
+    // A reloaded chat can still be held at the bottom while images and formulas settle.
+    // Its resize observer mustn't undo the decision to stay here.
+    letGo();
     endTop = { chat: "", top: 0 };
   } else if (nearEnd) follow(); // (however much was added at once: a long message, a long part of a reply)
   // (what the chat holds, not what is drawn of it: the Turns view draws a turn at a time, and nothing came by that)

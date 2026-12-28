@@ -173,6 +173,8 @@ await hostPage("still-turn", { ms: 5 }, async (K) => {
       return until(`!!document.querySelector('${last} .msg')`, 8000);
     };
     const record = () => ev("(__turns.begin(), true)"), read = () => ev("__turns.end()");
+    // Reopening this chat also exercises the resize observer that holds a chat at its last place.
+    await show("claude", "chat");
     await begin("expanded");
     run("list"); done("list", "output\n".repeat(9));
     await until(`!!document.querySelector('${last} details.steps')`, 8000);
@@ -185,6 +187,7 @@ await hostPage("still-turn", { ms: 5 }, async (K) => {
     ok("SW-output", before > 0 && Math.abs(after - before) < 0.6, "the expanded output stays where it was as an answer arrives", { before, after });
     await finish();
 
+    await show("claude", "chat");
     for (const what of ["edits", "thought"]) {
       await begin(what);
       if (what === "edits") for (const k of ["one", "two", "three"]) { run(k, "Edit"); done(k, "saved"); }
@@ -195,6 +198,7 @@ await hostPage("still-turn", { ms: 5 }, async (K) => {
       ok("SW-finish-" + what, r.n > 1 && !r.moves.length && r.y[0] === r.y[1], "finishing after " + what + " moves nothing", r);
     }
 
+    await show("claude", "chat");
     await begin("up two");
     run("first"); await sleep(900); done("first", "ok");
     await sleep(200);
