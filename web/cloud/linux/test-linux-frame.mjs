@@ -37,6 +37,8 @@
 //   - a Codex turn with no model or thinking level reports the thread's own (Codex keeps a turn's overrides);
 //   - Linux's memory: a size for the device, 512 MB at least, or the one the person chose, one of those offered and no other;
 //     the page told what it was asked for and what it has;
+//   - a program's file is asked for in pieces as Linux reads it, each checked for its length and none kept; a lost connection,
+//     silence, an error or a lapsed session goes on at the byte it stopped at; a refusal ends it, in words;
 //   - the app origin can't see the guest's storage (a credential canary written in the frame).
 //   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
 import { createHmac, randomBytes } from "node:crypto";
@@ -74,7 +76,6 @@ const CATALOG = { models: [
 ] };
 export async function checkSupport() { return { ok: true, problems: [] }; }
 export const autoMemoryMiB = () => ({ mib: globalThis.__deviceMiB ?? 2048, why: "auto" });
-export class MemoryFs { writeFile() {} }
 export class FsError extends Error { constructor(code, message) { super(message); this.code = code; } }
 F.mounts = [];
 function stream() { let c; const s = new ReadableStream({ start(x) { c = x; } }); return { s, c }; }
@@ -190,6 +191,16 @@ export async function createKernel(opts) {
       if (/claude --version|\.local\/bin\/claude --version/.test(s)) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
       if (s.includes(".claude/.credentials.json")) return signedIn("claude");
       if (s.includes(".codex/auth.json")) return signedIn("codex");
+      // (Codex not there yet: its install reads the mounted file from start to end, as cp does, and what it read is summed up)
+      if (globalThis.__fresh && s.includes("test -x ~/.local/lib/codex-")) return { exitCode: 1, stdout: "", stderr: "" };
+      if (globalThis.__fresh && s.includes("/codex.tgz ~/.cache")) {
+        const { fs, o } = F.mounts.findLast((m) => m.at === "/opt/sb-provided/codex"), f = await fs.open("/codex.tgz", {}), size = (await fs.getattr("/codex.tgz")).size, got = F.read = { size, ro: o.readOnly, n: 0, wrong: 0 };
+        try {
+          while (got.n < size) { const b = await f.read(got.n, 1 << 20); if (!b.length) break; for (let i = 0; i < b.length; i += 997) if (b[i] !== (((got.n + i) * 7 + ((got.n + i) >>> 12)) & 255)) got.wrong++; got.n += b.length; }
+          got.back = await f.read(0, 10).then(() => "read", (e) => e.code);
+        } catch (e) { got.code = e.code; return { exitCode: 1, stdout: "", stderr: "cp: error reading: Input/output error" }; }
+        return { exitCode: 0, stdout: "codex-cli 0.177.4\n", stderr: "" };
+      }
       if (s.includes("codex debug models")) return { exitCode: 0, stdout: JSON.stringify(CATALOG), stderr: "" };
       return { exitCode: 0, stdout: "", stderr: "" };
     },
@@ -281,11 +292,27 @@ APP = `http://localhost:${app.port}`;
 const env = { APP_ORIGIN: APP, RELAY_ORIGIN: RELAY, LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: { head: async () => null, get: async () => null } };
 // (which deployment's Worker answers: DEV's, but where production's is tried)
 let serving = worker;
+// (Codex's file: its listed size, each byte known by its place; and one trouble at a time, as `trouble` says)
+const TGZ = 158903045, pieces = [];
+let trouble = null;
+function tarball(req) {
+  const m = /^bytes=(\d+)-(\d+)$/.exec(req.headers.get("range") ?? ""), at = Number(m?.[1]), to = Number(m?.[2]) + 1;
+  pieces.push([at, to]);
+  const t = trouble?.(at, to, pieces.length) ?? {};
+  if (t.status) return new Response("no", { status: t.status });
+  const b = new Uint8Array((t.more ?? 0) + to - at);
+  for (let i = 0; i < b.length; i++) b[i] = ((at + i) * 7 + ((at + i) >>> 12)) & 255;
+  const headers = { "content-type": "application/gzip", "content-range": `bytes ${at}-${to - 1}/${TGZ}`, ...ISO };
+  if (t.cut === undefined) return new Response(b, { status: 206, headers });
+  // (part of it, and then nothing more, or the end)
+  return new Response(new ReadableStream({ start(c) { c.enqueue(b.slice(0, t.cut)); if (!t.quiet) c.close(); } }), { status: 206, headers });
+}
 const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const u = new URL(req.url);
   if (u.pathname === "/linux/session") order.push("session");
   if (u.pathname.startsWith("/linux/assets/")) {
     const s = STANDINS[u.pathname.slice("/linux/assets/".length)];
+    if (u.pathname === "/linux/assets/agents/codex-0.177.4-linux-arm64.tgz") return tarball(req);
     order.push("asset");
     return s ? new Response(s[1], { headers: { "content-type": s[0], ...ISO } }) : new Response("no", { status: 404 });
   }
@@ -1093,6 +1120,40 @@ try {
   ok(await until(() => steerOn(99)) && (await mounts()) === 1, "offered before Linux starts: mounted as it starts");
   N = await started(100, "globalThis.__noMount = true", true);
   ok(await until(() => steerOn(100)) && (await mounts()) === 0 && (await evalIn(N.X, "__fake.refused")) === 1, "a Linux that can't mount it: the agent works without");
+  // ---- a program installed: its file asked for in pieces as Linux reads it, never held whole; and what a bad connection does
+  {
+    const PIECE = 4 << 20, HALF = 20 * PIECE;
+    /** Codex installed in a fresh page, with that trouble: what Linux read, what was asked of the server, what was said. */
+    const install = async (id, t, before = "") => {
+      trouble = t; pieces.length = 0;
+      const X = (await started(id, `globalThis.__fresh = true; ${before}`)).X, tokens = site.made;
+      await turn(id + 100, "n9", "", "hello", "codex");
+      await until(() => finished(id + 100), 60000);
+      return { read: JSON.parse(await evalIn(X, "JSON.stringify(__fake.read ?? null)")), pieces: [...pieces], tokens: site.made - tokens, end: JSON.stringify(await outcome(id + 100)), said: JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.status).map((m) => m.status.text))")), took: await evalIn(X, "__fake.codexPrompts.length") };
+    };
+    const whole = (r) => r.read?.n === TGZ && r.read.wrong === 0 && !r.read.code && r.took === 1;
+    const follows = (r) => r.pieces.every(([a, b], i) => a < b && b - a <= PIECE && b <= TGZ && (i === 0 ? a === 0 : a === r.pieces[i - 1][1]));
+    const brief = (r) => ({ ...r, pieces: [r.pieces.length, r.pieces.slice(18, 24)], said: r.said.slice(-4) });
+    let r = await install(110, null);
+    ok(whole(r) && r.read.size === TGZ && r.read.ro === true && follows(r) && r.pieces.length === Math.ceil(TGZ / PIECE), "Codex installed: its file asked for in pieces of 4 MiB, each once and in order, and Linux read it whole and right", brief(r));
+    ok(r.read.back === "EIO", "  ...what was read is let go: going back to the start is an error, never wrong bytes", r.read);
+    ok(r.said.some((s) => /^Installing Codex 0\.177\.4… 80 of 159 MB$/.test(s) || /… \d+ of 159 MB$/.test(s)), "  ...the person sees how far it is", r.said.slice(-5));
+    const once = (what) => { let done = false; return (a) => { if (a !== HALF || done) return null; done = true; return what; }; };
+    r = await install(111, once({ cut: 1 << 20 }));
+    ok(whole(r) && r.pieces.some(([a, b]) => a === HALF + (1 << 20) && b === HALF + PIECE) && r.said.some((s) => /85 of 159 MB: the connection is lost, trying again$/.test(s)), "a connection cut inside a piece: said, and it goes on at the byte it stopped at", brief(r));
+    r = await install(112, once({ cut: 1000, quiet: true }), "{ const real = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 20000 ? 400 : ms, ...a); }");
+    ok(whole(r) && r.pieces.some(([a]) => a === HALF + 1000), "a server that falls silent: asked again after a while, never waited for without end", brief(r));
+    let no = 0;
+    r = await install(113, (a) => (a === HALF && no++ < 2 ? { status: 503 } : null));
+    ok(whole(r) && r.pieces.filter(([a]) => a === HALF).length === 3, "a server's error, twice: asked again, and it goes on", brief(r));
+    r = await install(114, once({ status: 401 }));
+    ok(whole(r) && r.tokens >= 1, "the frame's session has lapsed: another token, and it goes on", brief(r));
+    for (const [id, what, says, why] of [[115, () => ({ status: 404 }), "84 of 159 MB (HTTP 404)", "a refusal"], [116, () => ({ more: 10 }), "of 159 MB (more came than was asked for)", "more than was asked for"]]) {
+      r = await install(id, (a) => (a === HALF ? what() : null));
+      ok(r.read?.code === "EIO" && r.took === 0 && r.pieces.filter(([a]) => a >= HALF).length === 1 && r.end.includes(`${says}.`) && r.end.includes("the download stopped at 8"), `${why}: not asked again, nothing installed, and the turn says where it stopped and why`, brief(r));
+    }
+    trouble = null;
+  }
   code = failures ? 1 : 0;
 } catch (e) {
   console.log("FAIL " + (e?.stack ?? e));
