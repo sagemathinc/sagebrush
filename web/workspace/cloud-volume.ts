@@ -119,6 +119,8 @@ export interface BaseStore {
   set(key: string, value: string): void;
 }
 
+export const RECORD_TEXTS = [":pull", ":copies", ":joined", ":sought"] as const;
+export type RecordText = (typeof RECORD_TEXTS)[number];
 /** What a device has agreed with a volume, its journal and its conflict copies, as the sync asks for and says them. As texts
  *  in a BaseStore (TextRecord), or as rows in IndexedDB (record-store.ts), where what is said is there at once and written soon
  *  after: `kept` waits for that. */
@@ -126,10 +128,11 @@ export interface BaseRecord {
   base(): Base | null;
   /** throws if it can't be, or `kept` does */
   keep(b: Base | null): void;
-  /** the journal (":pull"), the conflict copies not yet reported (":copies"), and what was put together (":joined") */
-  text(what: ":pull" | ":copies" | ":joined"): string;
-  write(what: ":pull" | ":copies" | ":joined", text: string): void;
-  append(what: ":pull" | ":copies" | ":joined", more: string): void;
+  /** the journal (":pull"), the conflict copies not yet reported (":copies"), what was put together (":joined"), and how far
+   *  one looked back for files that wait for that (":sought") */
+  text(what: RecordText): string;
+  write(what: RecordText, text: string): void;
+  append(what: RecordText, more: string): void;
   /** something that is another whenever the base is */
   mark(): unknown;
   /** what other tabs have written is here from now on */
@@ -966,6 +969,8 @@ export type VolumeOptions = {
   record?: (key: string) => BaseRecord;
   /** where the index files read are kept from page to page (index-store.ts); none: they are asked of Cloud by each page */
   index?: IndexKeep;
+  /** the same of the snapshots read in looking back for an earlier version (`earlier`) */
+  past?: IndexKeep;
   now?: () => number;
   /** for tests: called after every staged object is uploaded, before the commit (a crash point) */
   hooks?: { beforeCommit?: (staged: number) => Promise<void> };
@@ -980,8 +985,11 @@ export type VolumeOptions = {
   lacking?: (path: string, mine: Bytes) => ((was: Bytes) => boolean) | null;
 };
 
-/** How far one sync looks back for what a file here was in the volume once: snapshots, and versions of files read whole. */
-export const EARLIER = { snapshots: 3000, reads: 200 };
+/** How far one looks back for what a file here was in the volume once: snapshots, and versions of it read whole; and for how
+ *  long in one pass, for all its files (ms): then the rest of the files go on, and the next pass looks on. */
+export const EARLIER = { snapshots: 3000, reads: 200, ms: 5000 };
+
+type Sought = { sha: string; from: string; at: string; last: string; n: number; reads: number };
 
 /** A file put together with the volume's version `sha`, of `snapshot`. `is`: what it is once written, noted before that; left
  *  out once it is known to be written. */
@@ -1053,7 +1061,7 @@ export class VolumeSync {
       if (range || !/^(index|snapshots)\//.test(key)) return fetch(key, range);
       const had = this.kept.get(key);
       if (had) return had.slice();
-      const id = key.slice(key.indexOf("/") + 1), index = key.startsWith("index/") ? o.index : undefined, whole = async (b: Bytes) => (await sha256(b)) === id;
+      const id = key.slice(key.indexOf("/") + 1), index = key.startsWith("index/") ? o.index : this.searching ? o.past : undefined, whole = async (b: Bytes) => (await sha256(b)) === id;
       const here = await index?.get(id);
       if (here && (await whole(here))) { this.kept.set(key, here); return here.slice(); }
       const b = await fetch(key);
@@ -1162,7 +1170,7 @@ export class VolumeSync {
     if (cloud) next.cloud = cloud;
     // (the record first: the journal of another says nothing)
     this.record.keep(Object.keys(files).length || next.owed || cloud || seen ? next : null);
-    for (const w of [":pull", ":copies", ":joined"] as const) this.record.write(w, "");
+    for (const w of RECORD_TEXTS) this.record.write(w, "");
     await this.record.kept().catch(async (e) => {
       this.record.unsaid?.();
       await this.record.fresh().catch(() => {}); // (`agreed` is as it was)
@@ -1337,8 +1345,10 @@ export class VolumeSync {
       this.conflicts = [...new Set([...this.conflicts, ...this.noted()])];
       let rounds = 0;
       do {
-        this.again = false;
+        this.again = this.stepped = false;
+        this.waits.clear();
         s = await this.once();
+        if (s.state === "idle") this.looked();
         for (const c of this.conflicts) if (!told.includes(c)) told.push(c);
         // (a folder with more than this copy holds, which this very pull made room in: looked at whole, once)
         if (rounds === 0 && s.state === "idle" && s.over && (await this.withRoom(s.over)).length) this.again = true;
@@ -1637,7 +1647,7 @@ export class VolumeSync {
     // (a conflict copy's name for p, `more` units of the path still to come after it; null: there is no room for one. Then
     //  neither version is moved or written over: the volume's stays in the volume, ours here, said (`long`), and the other
     //  files go on)
-    const long = new Set<string>();
+    const long = new Set<string>(), seeking = new Set<string>(), notSaid = new Set<string>();
     const copyName = (p: string, more = 0): string | null => {
       try { return conflictName(p, device, taken, (this.files.maxPath ?? Infinity) - more); }
       catch (e) { if (e instanceof NoRoom) return null; throw e; }
@@ -1716,7 +1726,9 @@ export class VolumeSync {
     // here, the person removed it)
     const undone = [...journal.did].filter(([p, was]) => was.length > 1 || was[0] !== (baseFiles[p] ?? null)).map(([p]) => p).filter((p) => !(twins.has(p) && apart.has(p)));
     // (one left for want of a copy's name stays so until the one here is renamed or gone: not read again at every look)
-    for (const p of away) if (cramped(p)) long.add(p);
+    //  (but one that waits for a look at its earlier versions may need no copy)
+    const waiting = (p: string) => { const s = this.looks().get(p); return s !== undefined && s.sha === local.get(p); };
+    for (const p of away) if (cramped(p) && !waiting(p)) long.add(p);
     const free = [...away].filter((p) => !long.has(p) && !this.files.unsynced?.(p) && !isTaken(p) && ![...skipped].some((q) => stands(q, p)));
     // (with `listOnly`, what there is no room for isn't listed one by one: `over` says of which folders)
     const roomy = new Map<string, boolean>(), fits = (p: string) => { if (!roomy.has(p)) roomy.set(p, this.o.listOnly || (this.files.fits?.(p) ?? true)); return roomy.get(p)!; };
@@ -1936,10 +1948,11 @@ export class VolumeSync {
           if (bytes && (size += bytes.length) <= HELD_BYTES) ready.set(p, bytes);
         }
       };
-      const merged = new Map<string, string>(), line = [headSnap], looked = { reads: 0 };
+      const merged = new Map<string, string>();
+      let until: number | null = null;
       /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one, and `mine`, if that is to be kept
        *  beside it; null: not to be had. */
-      const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<{ bytes: Bytes; mine: Bytes | null } | null> => {
+      const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<{ bytes: Bytes; mine: Bytes | null } | "later" | null> => {
         // (contents that aren't here, of a file moved to this name: nothing to put together, both are kept)
         if (isToken(now)) return null;
         const was = baseFiles[p];
@@ -1954,7 +1967,9 @@ export class VolumeSync {
         const base = was !== undefined && from ? await repo.read(from, p, this.fetch).catch(noLonger) : null;
         if (was !== undefined && !(base && (await sha256(base)) === was)) return null;
         // (asked first: a notebook that is a version from before may be the same but for its runs, and the volume's are newer)
-        const both = was === undefined && !unsure.has(p) && (await this.earlier(line, p, mine, looked)) ? { bytes: theirs } : this.o.merge(p, base, mine, theirs);
+        const earlier = was === undefined && !unsure.has(p) && (await this.earlier(headSnap, p, mine, now, (until ??= performance.now() + EARLIER.ms)));
+        if (earlier === "later") return earlier;
+        const both = earlier ? { bytes: theirs } : this.o.merge(p, base, mine, theirs);
         return both && { bytes: both.bytes, mine: both.keepCopy ? mine : null };
       };
       const readAhead = async (from: number) => {
@@ -1969,6 +1984,8 @@ export class VolumeSync {
           const sha = await sha256(bytes);
           ahead.set(p, { bytes, sha });
           size += bytes.length;
+          // (one both had before they met may have to wait (`earlier`): said once that is known, before it is written)
+          if (local.has(p) && baseFiles[p] === undefined && !known(p).includes(local.get(p)!)) { notSaid.add(p); continue; }
           if (!this.files.unsynced?.(p) && !apart.has(p) && local.get(p) !== sha && !unchanged(p, sha)) expected.push({ p, from: known(p), next: sha, ...(local.has(p) ? {} : { ident: this.files.ident?.(p) }) });
         }
         journal.expect(expected);
@@ -2078,7 +2095,11 @@ export class VolumeSync {
           //  the person's is, and what it is put together with is noted before and after: were this sync cut short, the next
           //  one starts from there, or keeps both, so nothing deleted here meanwhile is back)
           if (now !== null && !known(p).includes(now)) {
-            const one = await bothOf(p, now, bytes, sha), both = one?.bytes, is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
+            const one = await bothOf(p, now, bytes, sha);
+            // (not known yet what the two are to each other: both stay where they are till then, and the rest goes on)
+            if (one === "later") { leave(p); seeking.add(p); this.again = true; break; }
+            if (notSaid.delete(p)) { journal.expect([{ p, from: known(p), next: sha }]); await this.noteKept(); }
+            const both = one?.bytes, is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
             const by = one?.mine ? kept?.copy ?? copyName(as(p)) : null, safe = !one?.mine || (by !== null && (await copied(by, one.mine, now, kept?.sha ?? null)));
             if (by !== null && safe) kept = { copy: by, sha: now };
             // (one nothing was known of before has no version both started from, so nothing to note: cut short, the journal says what was
@@ -2238,7 +2259,7 @@ export class VolumeSync {
     const lost: string[] = []; // (listed here without contents that no snapshot has any more)
     const tooLarge: string[] = [], tooLargeAt: Record<string, string> = Object.create(null);
     const idle = (generation: number, snapshot: string | null): SyncState => ({ state: "idle", generation, snapshot, conflicts: [...new Set(this.conflicts)], ...(this.stored ? { stored: this.stored } : {}),
-      ...(tooLarge.length ? { too_large: tooLarge, too_large_at: tooLargeAt } : {}), ...(Object.keys(unread).length ? { unread: Object.keys(unread).sort() } : {}), ...(Object.keys(unread).some(forRoom) ? { no_room: Object.keys(unread).filter(forRoom).sort() } : {}), ...(away.size + held.length ? { name_taken: [...new Set([...away, ...held])] } : {}), ...(long.size ? { too_long: [...long].sort() } : {}), ...(lost.length ? { lost: lost.sort() } : {}), ...(over.size ? { over: [...over].sort() } : {}) });
+      ...(tooLarge.length ? { too_large: tooLarge, too_large_at: tooLargeAt } : {}), ...(Object.keys(unread).length ? { unread: Object.keys(unread).sort() } : {}), ...(Object.keys(unread).some(forRoom) ? { no_room: Object.keys(unread).filter(forRoom).sort() } : {}), ...(away.size + held.length ? { name_taken: [...new Set([...away, ...held])].filter((p) => !seeking.has(p)) } : {}), ...(long.size ? { too_long: [...long].sort() } : {}), ...(lost.length ? { lost: lost.sort() } : {}), ...(over.size ? { over: [...over].sort() } : {}) });
 
     if (ours.size === 0) {
       await standing();
@@ -2618,30 +2639,73 @@ export class VolumeSync {
   }
   /** Whether the volume had exactly these bytes at `p` once (or what they are taken for: VolumeOptions.lacking), in the versions
    *  of it that led to HEAD's: as far back as `p` was there, and the volume keeps them, but no further than EARLIER (then both
-   *  files are kept). `line`: HEAD's snapshot, and those before it as they are read, for every file of a sync; `looked`: what they
-   *  read. */
-  private async earlier(line: Snapshot[], p: string, bytes: Bytes, looked: { reads: number }): Promise<boolean> {
-    let last = "";
-    const like = this.o.lacking?.(p, bytes);
-    for (let i = 1; ; i++) {
-      if (i === line.length) {
-        const at = line[i - 1].parent;
-        if (!at || i > EARLIER.snapshots) return false;
-        const snap = await this.repo!.snapshot(at, this.fetch).catch(noLonger);
-        if (!snap) return false;
-        line.push(snap);
+   *  files are kept). They name each other, so they come one after another. (A version of the size and time of the one after it
+   *  isn't told from that one.) "later": not known by `until`, but for the first read of a pass. The file waits then, the others
+   *  go on, and the next pass goes on from there, in this page or another. */
+  private async earlier(head: Snapshot, p: string, bytes: Bytes, sha: string, until: number): Promise<boolean | "later"> {
+    const like = this.o.lacking?.(p, bytes), sought = this.looks(), end = (r: boolean) => { sought.delete(p); return r; };
+    const snapshot = async (id: string) => {
+      const snap = this.snaps.get(id) ?? (await this.repo!.snapshot(id, this.fetch).catch(noLonger));
+      if (snap) this.snaps.set(snap.id, snap);
+      return snap;
+    };
+    let s = sought.get(p), at = head, last = "", n = 0, reads = 0;
+    if (s?.sha !== sha) s = undefined;
+    this.searching = true;
+    try {
+      for (;;) {
+        // (looked at before, as far as that went)
+        if (s && at.id === s.from) {
+          const there = s.at === at.id ? at : await snapshot(s.at);
+          if (!there) return end(false);
+          [at, last] = [there, s.last];
+          n += s.n; reads += s.reads; s = undefined;
+        }
+        if (!s && this.stepped && performance.now() > until) { sought.set(p, { sha, from: head.id, at: at.id, last, n, reads }); this.waits.add(p); return "later"; }
+        this.stepped = true;
+        if (!at.parent || ++n > EARLIER.snapshots) return end(false);
+        const snap = await snapshot(at.parent);
+        if (!snap) return end(false);
+        const node = await this.fileAt(snap, p).catch(noLonger), is = node ? `${node.size} ${node.mtime_ms}` : "";
+        if (!is) return end(false);
+        if (is !== last) {
+          if (node!.size === bytes.length && (await this.repo!.holds(snap, p, bytes, this.fetch).catch(noLonger))) return end(true);
+          if (like && ++reads > EARLIER.reads) return end(false);
+          const was = like && (await this.repo!.read(snap, p, this.fetch).catch(noLonger));
+          if (was && like!(was)) return end(true);
+        }
+        [at, last] = [snap, is];
       }
-      const n = await this.fileAt(line[i], p).catch(noLonger), is = n ? `${n.size} ${n.mtime_ms}` : "";
-      if (!is) return false;
-      if (is !== last) {
-        if (n!.size === bytes.length && (await this.repo!.holds(line[i], p, bytes, this.fetch).catch(noLonger))) return true;
-        if (like && ++looked.reads > EARLIER.reads) return false;
-        const was = like && (await this.repo!.read(line[i], p, this.fetch).catch(noLonger));
-        if (was && like!(was)) return true;
-      }
-      last = is;
-    }
+    } finally { this.searching = false; }
   }
+  /** how far `earlier` came with each file that waits for it (the record's ":sought"): what is here, and from which snapshot to
+   *  which. Read anew when another tab wrote it. */
+  private sought = new Map<string, Sought>();
+  private soughtIs = "";
+  private looks(): Map<string, Sought> {
+    const text = this.record.text(":sought");
+    if (text !== this.soughtIs) {
+      let l: [string, Sought][] = [];
+      try { l = JSON.parse(text || "[]"); } catch {}
+      this.sought = new Map(Array.isArray(l) ? l : []);
+      this.soughtIs = text;
+    }
+    return this.sought;
+  }
+  /** …kept after a pass, of the files that still wait. (A store that refuses it: this page still has it) */
+  private looked(): void {
+    const sought = this.looks();
+    for (const p of [...sought.keys()]) if (!this.waits.has(p)) sought.delete(p);
+    const text = sought.size ? JSON.stringify([...sought]) : "";
+    try { if (text !== this.soughtIs) this.record.write(":sought", text); } catch {}
+    this.soughtIs = this.record.text(":sought");
+    if (!sought.size) this.snaps.clear();
+  }
+  /** in this pass: the files left to wait, and whether anything was read for one */
+  private waits = new Set<string>();
+  private stepped = false;
+  private snaps = new Map<string, Snapshot>();
+  private searching = false;
 
   /** Whether HEAD is the base's snapshot or a later one. */
   private async follows(head: Snapshot, base: string, time: number): Promise<boolean> {

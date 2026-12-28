@@ -14,8 +14,8 @@ import type { Workspace } from "./api";
 import { req } from "./db";
 
 /** The switch: what the notebook page's sync had here, as the account that is signed in here, is My files' from the moment
- *  this browser is its copy (my-files-other.ts bindHere). Off: those files stay held until the person moves them. */
-export const TAKE_OVER = { on: false };
+ *  this browser is its copy (my-files-other.ts bindHere). (Off, for the suites: those files stay held until the person moves them.) */
+export const TAKE_OVER = { on: true };
 
 /** (a copy made before the drive had keys was kept under another name: nothing reads it, and its files count as held) */
 export const MY_FILES_KEY = "myfiles-keys";
