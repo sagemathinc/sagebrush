@@ -106,6 +106,15 @@ function moreMenu(button: HTMLElement, menu: HTMLElement) {
   document.addEventListener("pointerdown", (e) => { if (isOpen() && !menu.contains(e.target as Node) && !button.contains(e.target as Node)) set(false); });
   menu.parentElement!.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) { set(false); button.focus(); } });
 }
+/** On a narrow screen what edits cells (view.html) shows from here on, till the same button hides it: a reader has none of
+ * it over the page */
+function editCells(at: HTMLElement, button: HTMLElement) {
+  button.onclick = () => {
+    const on = at.classList.toggle("editing");
+    button.textContent = on ? "Done editing cells" : "Edit cells";
+    button.setAttribute("aria-pressed", String(on));
+  };
+}
 /** Code longer than this many lines is one line on a narrow screen till it is opened */
 const LONG_CODE = 8;
 /** Each code cell's long code, on a narrow screen (view.html): "Show the code (24 lines)" under its result.  Only what
@@ -873,6 +882,7 @@ async function main() {
   };
 
   moreMenu($("#nbmoreb"), $("#nbmore"));
+  editCells($("#nb"), $("#editcells"));
   moreMenu($("#talkmoreb"), $("#talkmore"));
   $("#runall").onclick = () => nb?.runAll();
   $("#stop").onclick = () => nb?.interrupt();

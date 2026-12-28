@@ -14,7 +14,8 @@
 //   - the first edit makes the reader's copy at /GitHub/<owner>/<repo>/<path>, with the files of its folder beside it;
 //   - a file whose bytes aren't the ones listed (its git blob id) can't be read: EIO, and the cell says why;
 //   - on a phone's width: the bar one line with one main button, results first, long code behind "Show the code (24 lines)",
-//     and nothing saved with its code called stale: only a change of the code does;
+//     and nothing saved with its code called stale: only a change of the code does; each cell the page's whole width, and
+//     nothing that edits cells till "Edit cells", nor ever over the bar or another cell;
 //   - not found (or private), GitHub's limit (with jsDelivr's listing, and the banner's line), the limit with jsDelivr
 //     failing too, and an address that isn't one: each said in one line.
 //   bun web/build.ts && CHROME=chromium node web/gh/test-gh-page.mjs
@@ -46,7 +47,7 @@ const FILES = { "examples/notebooks/count-zeros.ipynb": fx("count-zeros.ipynb"),
   "examples/zeta-only/b.txt": Buffer.from("b\n"),
   // (saved with its results: long code, short code, and long code whose cell shows nothing)
   "examples/phone/a-long-name-for-a-notebook-read-on-a-phone.ipynb": Buffer.from(JSON.stringify({ cells: [
-    { cell_type: "code", execution_count: 1, metadata: {}, outputs: [{ output_type: "stream", name: "stdout", text: "saved long\n" }], source: Array.from({ length: 23 }, (_, i) => `x${i} = ${i}`).join("\n") + "\nprint('ran long')" },
+    { cell_type: "code", execution_count: 1, metadata: {}, outputs: [{ output_type: "stream", name: "stdout", text: "saved long\n" }], source: Array.from({ length: 23 }, (_, i) => [`# numbers, from ${i}`, "def f(s): return s + 'a' * 2"][i] ?? `x${i} = ${i}`).join("\n") + "\nprint('ran long')" },
     { cell_type: "code", execution_count: 2, metadata: {}, outputs: [{ output_type: "stream", name: "stdout", text: "saved short\n" }], source: "print('ran short')" },
     { cell_type: "code", execution_count: 3, metadata: {}, outputs: [], source: Array.from({ length: 9 }, (_, i) => `y${i} = ${i}`).join("\n") },
   ], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 })) };
@@ -226,7 +227,7 @@ try {
   ok(JSON.stringify(await shownIn("#nbbar button")) === JSON.stringify(["▶ Run all", "…"]), "…with one main button, and the rest behind \"…\"", await shownIn("#nbbar button"));
   await ev(`document.querySelector("#nbmoreb").click(), 1`);
   const menu = await ev(`(() => { const m = document.querySelector("#nbmore").getBoundingClientRect(); return { in: m.left >= 0 && m.right <= innerWidth, focus: document.activeElement?.id, open: document.querySelector("#nbmoreb").getAttribute("aria-expanded") }; })()`);
-  ok(JSON.stringify(await shownIn("#nbmore button")) === JSON.stringify(["Download .ipynb", "Copy to my workspace"]) && menu.in && menu.focus === "download" && menu.open === "true", "\"…\" opens them as a menu, the focus in it", { menu, b: await shownIn("#nbmore button") });
+  ok(JSON.stringify(await shownIn("#nbmore button")) === JSON.stringify(["Download .ipynb", "Edit cells", "Copy to my workspace"]) && menu.in && menu.focus === "download" && menu.open === "true", "\"…\" opens them as a menu, the focus in it", { menu, b: await shownIn("#nbmore button") });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   ok(await ev(`!document.querySelector("#nbmore").offsetParent && document.activeElement.id === "nbmoreb"`), "…and Escape closes it");
   const marks = () => ev(`({ stale: document.querySelectorAll("#nb .stale").length, word: /stale/.test(document.querySelector("#nb").innerText), faded: [...document.querySelectorAll("#nb .out, #nb .n")].filter((x) => getComputedStyle(x).opacity !== "1").length })`);
@@ -245,6 +246,57 @@ try {
   f = await folds();
   ok(f.every((x) => x.line === null && x.code !== null) && f[0].code < f[0].out && JSON.stringify(await shownIn("#nbbar button")) === JSON.stringify(["▶ Run all", "■ Stop", "Download .ipynb", "Copy to my workspace"]), "on a wide screen all the code is there, above its results, and all the bar's buttons", { f, b: await shownIn("#nbbar button") });
   await send("Emulation.setDeviceMetricsOverride", { width: 402, height: 760, deviceScaleFactor: 1, mobile: true });
+  // (a cell has the whole width, its count and Run in the line under its result, over nothing)
+  const box = (q, i = 0) => `(() => { const e = document.querySelectorAll("#nb .cell")[${i}]?.querySelector(${JSON.stringify(q)}); if (!e?.offsetParent || getComputedStyle(e).visibility !== "visible") return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; })()`;
+  const parts = await ev(`({ out: ${box(".out", 1)}, ed: ${box(".ed", 1)}, n: ${box(".n", 1)}, run: ${box(".runb", 1)}, time: ${box(".time", 1)} })`);
+  ok(parts.ed && parts.ed.l < 24 && parts.ed.r > 402 - 24 && parts.n.t >= parts.out.b - 1 && parts.run.t >= parts.out.b - 1 && parts.n.r <= parts.run.l && parts.run.r <= 402, "a cell has the page's width, its count and Run on the line under its result", parts);
+  // (what edits cells: nothing of it till it is asked for, though a cell is chosen; then in lines of its own)
+  const editing = () => ev(`[...document.querySelectorAll("#nb .head, #nb .adder, #nb .addend")].filter((e) => e.offsetParent && getComputedStyle(e).visibility === "visible").map((e) => e.className).sort().join()`);
+  const choose = (i) => ev(`(() => { const o = document.querySelectorAll("#nb .cell")[${i}]; o.scrollIntoView({ block: "center" }); const b = (o.querySelector(".ed").offsetParent ? o.querySelector(".ed") : o.querySelector(".out")).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + Math.min(10, b.height / 2) }; })()`).then(async (at) => { for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 }); await sleep(150); });
+  await choose(1);
+  ok(await ev(`document.querySelectorAll("#nb .cell")[1].classList.contains("active")`) && (await editing()) === "", "a cell touched: nothing that edits cells is shown", await editing());
+  await ev(`(document.querySelector("#nbmoreb").click(), [...document.querySelectorAll("#nbmore button")].find((b) => b.textContent === "Edit cells").click()), 1`);
+  await choose(1);
+  const tools = await ev(`({ all: ${box(".body", 1)}, head: ${box(".head", 1)}, add: ${box(".adder", 1)}, next: (() => { const b = document.querySelectorAll("#nb .cell")[2].getBoundingClientRect(); return { t: b.top }; })() })`);
+  ok((await editing()) === "addend,adder,head" && tools.head.t >= tools.all.b - 1 && tools.add.t >= tools.head.b - 1 && tools.next.t >= tools.add.b - 1, "after \"Edit cells\": the chosen cell's controls, then + Code and + Text, each in a line of its own under the cell", { tools, shown: await editing() });
+  await ev(`(document.querySelector("#nbmoreb").click(), [...document.querySelectorAll("#nbmore button")].find((b) => b.textContent === "Done editing cells").click()), 1`);
+  ok((await editing()) === "", "…till \"Done editing cells\"", await editing());
+  // (its code is there to change and run all the same: only adding, moving and deleting cells wait for "Edit cells")
+  await choose(1);
+  const typed = await ev(`(() => { const t = document.querySelectorAll("#nb .cell textarea")[1]; t.setSelectionRange(t.value.length, t.value.length); return document.activeElement === t; })()`);
+  await send("Input.insertText", { text: "; print(6 * 7)" });
+  const go1 = await ev(`(() => { const b = document.querySelectorAll("#nb .cell")[1].querySelector(".runb"); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...go1, button: "left", clickCount: 1 });
+  ok(typed && await until(`/ran short\\n42/.test(document.querySelectorAll("#nb .cell .out")[1].textContent)`, 120000) && (await editing()) === "", "without it a cell's code can be changed and run", { typed, out: await ev(`document.querySelectorAll("#nb .cell .out")[1].textContent`) });
+  await ev(`(() => { const t = document.querySelectorAll("#nb .cell textarea")[1]; t.value = "print('ran short')"; t.dispatchEvent(new Event("input", { bubbles: true })); return 1; })()`);
+  await ev(`document.querySelectorAll("#nb .cell")[1].querySelector(".runb").click(), 1`);
+  await until(`document.querySelectorAll("#nb .cell .out")[1].textContent.trim() === "ran short"`, 30000);
+  // (a wide page shows a cell's controls at its top: under the bar, when the cell's top is there)
+  await send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 420, deviceScaleFactor: 1, mobile: false });
+  await choose(0);
+  await ev(`(window.scrollBy(0, document.querySelector("#nb .cell .head").getBoundingClientRect().top - document.querySelector("#nbbar").getBoundingClientRect().top - 6), 1)`);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 500, y: 100 });
+  await sleep(150);
+  const covered = await ev(`(() => { const bar = document.querySelector("#nbbar"), c = document.querySelector("#nb .cell"), h = c.querySelector(".head"); const b = h.getBoundingClientRect(), s = bar.getBoundingClientRect(), at = [...bar.querySelectorAll("button")].filter((x) => x.offsetParent); return { over: b.top < s.bottom && b.bottom > s.top && getComputedStyle(h).visibility === "visible", head: [b.top, b.bottom], bar: [s.top, s.bottom], free: at.every((x) => { const r = x.getBoundingClientRect(); return [r.left + 3, (r.left + r.right) / 2, r.right - 3].every((px) => bar.contains(document.elementFromPoint(px, (r.top + r.bottom) / 2))); }) }; })()`);
+  ok(covered.over && covered.free, "on a wide page a cell's controls go under the bar, never over its buttons", covered);
+  await send("Emulation.setDeviceMetricsOverride", { width: 402, height: 760, deviceScaleFactor: 1, mobile: true });
+  // (all of it can be read, light and dark: the least contrast of the text shown, over what is behind it)
+  await ev(`(document.querySelector("#nb").classList.add("editing"), [...document.querySelectorAll("#nb .codefold")].filter((b) => b.textContent.startsWith("Show")).forEach((b) => b.click())), 1`);
+  for (const scheme of ["light", "dark"]) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+    await sleep(300);
+    const least = await ev(`(() => {
+      const rgb = (c) => { const m = c.match(/[0-9.]+/g).map(Number); return { c: m.slice(0, 3), a: m[3] ?? 1 }; };
+      const lum = (c) => { const [r, g, b] = c.map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const behind = (e) => { for (; e; e = e.parentElement) { const b = rgb(getComputedStyle(e).backgroundColor); if (b.a === 1) return b.c; } return [255, 255, 255]; };
+      const all = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let t; (t = w.nextNode()); ) { const e = t.parentElement; if (!t.data.trim() || !e.offsetParent || !e.closest("#nb, #nbbar, #status, #filestoggle") || e.closest("textarea, option") || getComputedStyle(e).visibility !== "visible") continue; const [a, b] = [lum(rgb(getComputedStyle(e).color).c), lum(behind(e))].sort((x, y) => y - x); all.push([Math.round(100 * (a + 0.05) / (b + 0.05)) / 100, t.data.trim().slice(0, 20), e.className || e.id || e.tagName]); }
+      all.sort((x, y) => x[0] - y[0]); return { n: all.length, code: all.filter((x) => x[2].length <= 3).length, low: all.slice(0, 4), dark: lum(behind(document.querySelector("#nb .ed"))) < 0.2 };
+    })()`);
+    ok(least.n > 60 && least.low[0][0] >= 4.5 && least.dark === (scheme === "dark"), `${scheme}: the code, the results and the buttons can be read (contrast 4.5 and more)`, least);
+  }
+  await send("Emulation.setEmulatedMedia", { features: [] });
+  await ev(`document.querySelector("#nb").classList.remove("editing"), 1`);
   // (only a change of the code makes a result stale; the code as it was again, it isn't)
   const type = (text) => ev(`(() => { const t = document.querySelectorAll("#nb .cell textarea")[1]; t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); return [...document.querySelectorAll("#nb .cell")].map((c) => c.classList.contains("stale")); })()`);
   ok(JSON.stringify(await type("print('other')")) === "[false,true,false]" && (await marks()).word, "a change of a cell's code: its result alone is stale", await marks());
