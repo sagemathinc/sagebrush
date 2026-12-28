@@ -7,6 +7,7 @@
 // model and gives the next turn the conversation; the classic UI (the default) shows none of it and asks nothing.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-page.mjs
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -44,7 +45,7 @@ const stub = createServer((req, res) => {
     seen.push({ method: req.method, url, auth: req.headers.authorization ?? "", body });
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
     if (url === "/api/v1/models") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify(CATALOGUE)); }
-    if (url === "/api/v1/key") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5 } })); }
+    if (url === "/api/v1/key") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: /-ben-/.test(req.headers.authorization ?? "") ? 0.75 : 1.5, usage: 0.5 } })); }
     if (url !== "/api/v1/chat/completions" || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
     const j = JSON.parse(body || "{}");
     const users = (j.messages ?? []).filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join("")));
@@ -87,11 +88,11 @@ try {
   await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
-  let exceptions = [], held = 0;
+  let exceptions = [], held = 0, paused = [];
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
-    else if (m.method === "Fetch.requestPaused") held++;
+    else if (m.method === "Fetch.requestPaused") held++, paused.push(m.params.requestId);
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
   const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
@@ -112,6 +113,9 @@ try {
     exceptions = [];
     await send("Page.navigate", { url });
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+    // (the message box is drawn before this browser's files are open, and the header's button answers only after that, as the
+    //  address says which chat it is)
+    await until(`!/[?&]chat(&|$)/.test(location.search)`);
     await sleep(500);
   };
   const say = async (text, wait) => {
@@ -129,7 +133,7 @@ try {
   const logText = () => ev(`document.getElementById('log').innerText`);
   // (the chats as stored: the next UI keeps them in IndexedDB (agent-chat/thread-store.ts), the classic page in localStorage)
   const store = () => ev(`(async () => { if (window.__sbChatStore) { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return JSON.stringify({ current: r.current, threads: r.threads }); } return localStorage.getItem(${JSON.stringify(STORE)}) ?? ""; })()`);
-  const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(KEY)} }));`;
+  const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v2', JSON.stringify({ '': { openrouter: ${JSON.stringify(KEY)} } }));`;
 
   // ---- the next UI: choose an open model from the header's popover
   await open("&ui=next", SETUP);
@@ -244,7 +248,7 @@ try {
   ok("OM-stop-using", !/"openModel"/.test(s3) && !/"omSession"/.test(s3), "Stop using it: the chat's model and its transcript forgotten, not written back by the stopped turn");
 
   // ---- an endpoint's saved key: never carried to another endpoint typed after it
-  await open("&ui=next", `localStorage.setItem('sb-open-model-last-tab', 'endpoint'); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ 'http://10.0.0.1/v1': 'sk-A-SAVED' }));`);
+  await open("&ui=next", `localStorage.setItem('sb-open-model-last-tab', 'endpoint'); localStorage.setItem('sb-open-model-keys-v2', JSON.stringify({ '': { 'http://10.0.0.1/v1': 'sk-A-SAVED' } }));`);
   const carried = await ev(`(async () => {
     const { pickOpenModel } = await import('/agents/open-models.js');
     const p = pickOpenModel(null);
@@ -259,7 +263,7 @@ try {
     set(model, 'm1');
     document.querySelector('.om-dlg .om-use').click();
     await p;
-    return { shown, filled, shownAfter, after, keys: JSON.parse(localStorage.getItem('sb-open-model-keys-v1') ?? '{}') };
+    return { shown, filled, shownAfter, after, keys: JSON.parse(localStorage.getItem('sb-open-model-keys-v2') ?? '{}')[''] ?? {} };
   })()`);
   ok("OM-key-carry", carried.shown && carried.filled === "" && !carried.shownAfter && carried.after === "" && !Object.values(carried.keys).filter((k) => k === "sk-A-SAVED").slice(1).length && !carried.keys["https://other.example.net/v1"], "an endpoint's kept key shown as kept (never put in the field) for its URL only, and never saved for another", carried);
 
@@ -363,6 +367,88 @@ try {
   ok("OM-stop-loading", held > 0 && waited && await until(`document.querySelector('#stop').hidden && /Interrupted/.test(document.getElementById('log').innerText)`, 2000).catch(notYet), "Stop before the open models' code has come: the turn ends at once", [held, waited, (await logText()).slice(-300)]);
   await send("Fetch.disable");
   await send("Network.setCacheDisabled", { cacheDisabled: false });
+
+  // ---- a key typed signed out, then somebody signs in: asked once whether their account uses it; and it's theirs alone then
+  {
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch.bind(window); window.fetch = (u, ...a) => { const id = String(u?.url ?? u).endsWith("/api/share/me") ? localStorage.getItem("test-me") : null; const say = (id) => (id ? new Response(JSON.stringify({ account_id: id, name: id, email: id + "@example.com" }), { headers: { "content-type": "application/json" } }) : new Response("", { status: 401 })); return id === null ? f(u, ...a) : id === "?" ? new Promise((r) => { (window.__asked ??= []).push((id) => r(say(id))); }) : Promise.resolve(say(id)); }; }` });
+  const mark = async (id) => { await ev(`(localStorage.setItem('test-me', ${JSON.stringify(id)}), true)`); await open("&ui=next", null); await sleep(1500); };
+  const press = async (sel) => { const [x, y] = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
+  const ASKS = `!!document.querySelector('dialog.sb-mkeys[open]')`, paid = () => seen.filter((s) => s.method === "POST" && s.auth.includes(KEY)).length, paidBy = (id) => seen.filter((s) => s.method === "POST" && s.auth.includes(`sk-fake-${id}-`)).length;
+  const row = async () => { await ev(`(window.p1 = import('/agents/open-models.js').then((c) => { c.pickOpenModel(null); }), true)`); await until(`!!document.querySelector('.om-dlg .om-key-block')`); const r = await ev(`(() => { const on = (s) => { const e = document.querySelector('.om-dlg ' + s); return !!e && e.getClientRects().length > 0; }; return [on('.om-key-saved'), on('.om-key-before'), on('.om-key')]; })()`); return r.join(); };
+  await open("&ui=next", `localStorage.setItem('test-me', ''); ${SETUP}`);
+  await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-use').click(), true)`);
+  await until(`!!document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]')`);
+  await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`); await until(`!document.querySelector('.om-dlg .om-use').disabled`);
+  await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg') && !!document.querySelector('#agent-opts .om-line')`);
+  await say("signed out", `/hello: signed out/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const n0 = paid();
+  await mark("ada"); await until(ASKS);
+  const words = await ev(`document.querySelector('dialog.sb-mkeys').innerText`);
+  await press("dialog.sb-mkeys .sb-no"); await until(`!(${ASKS})`);
+  await say("not yet", `document.querySelector('#stop').hidden && /needs your key/.test(document.getElementById('log').innerText)`);
+  const none = paid() - n0; await mark("ada"); await sleep(1500);
+  ok("OM-key-asked", /^Is this key yours\?\s+This browser has a key for OpenRouter from before\.\s+Not now\s+Use it$/.test(words) && n0 > 0 && none === 0 && !(await ev(ASKS)), "a key typed signed out, and somebody signs in: asked whether their account uses it; not now: it isn't used, and they aren't asked again", { words, n0, none });
+  const r1 = await row(); await press(".om-dlg .om-key-take"); await until(`document.querySelector('.om-dlg .om-key-saved').getClientRects().length > 0`); await ev(`(document.querySelector('.om-dlg .om-cancel')?.click(), true)`); await mark("ada");
+  await say("it is mine", `/hello: it is mine/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  ok("OM-key-taken", r1 === "false,true,true" && paid() > n0, "…the key's row in the picker offers it: taken, it's used", r1);
+  // (the picker open, and another account comes in, in another tab: it closes, and a key typed in it is nobody's)
+  const shown = await row(); await ev(`(document.querySelector('.om-dlg .om-key-replace').click(), document.querySelector('.om-dlg .om-key').value = 'sk-fake-typed-for-ada-0123', document.querySelector('.om-dlg .om-key').dispatchEvent(new Event('input')), true)`);
+  const ada = await ev(`localStorage.getItem('sagebrush-signed-in')`); await ev(`(localStorage.setItem('sagebrush-signed-in', 'b'.repeat(64)), dispatchEvent(new StorageEvent('storage', { key: 'sagebrush-signed-in' })), true)`);
+  const closed = await until(`!document.querySelector('.om-dlg')`, 5000).catch(notYet), typed = await ev(`Object.values(localStorage).some((v) => v.includes('typed-for-ada'))`);
+  await ev(`(localStorage.setItem('sagebrush-signed-in', ${JSON.stringify(ada)}), true)`);
+  ok("OM-key-open", shown.startsWith("true") && closed && !typed, "the picker is open as another account comes in, in another tab: it closes, with the key shown and the one being typed", { shown, closed, typed });
+  const n1 = paid(), rows = [];
+  for (const who of ["", "ben"]) { await mark(who); await sleep(1500); rows.push(await ev(ASKS), await row()); await mark(who); await say(`from ${who || "nobody"}`, `document.querySelector('#stop').hidden && /from ${who || "nobody"}[^]*needs your key/.test(document.getElementById('log').innerText)`); }
+  ok("OM-key-theirs", rows.join() === "false,false,false,true,false,false,false,true" && paid() === n1, "…and for nobody else: signed out, or another account in, it's neither shown, offered nor sent", { rows, sent: paid() - n1 });
+
+  // (from here each of two accounts has a key; `other`: somebody else, or nobody, is signed in now, in another tab; `answer`:
+  //  what the site says to a page that has been waiting for it)
+  const hashOf = (id) => (id ? createHash("sha256").update(`sagebrush-account\n${id}`).digest("hex") : ""), KEYS = "sb-open-model-keys-v2", ofWho = (id) => `sk-fake-${id}-0123456789abcdef`;
+  const two = `localStorage.setItem('${KEYS}', ${JSON.stringify(JSON.stringify({ [hashOf("ada")]: { openrouter: ofWho("ada") }, [hashOf("ben")]: { openrouter: ofWho("ben") } }))});`;
+  const other = (id) => ev(`(localStorage.setItem('test-me', '${id}'), localStorage.setItem('sagebrush-signed-in', '${hashOf(id)}'), localStorage.setItem('sagebrush-signed-in-asked', String(Date.now())), dispatchEvent(new StorageEvent('storage', { key: 'sagebrush-signed-in' })), true)`);
+  const answer = async (id) => { await until(`!!window.__asked?.length`); await ev(`(localStorage.setItem('test-me', '${id}'), window.__asked.splice(0).forEach((f) => f('${id}')), true)`); await until(`localStorage.getItem('sagebrush-signed-in') === '${hashOf(id)}' && Number(localStorage.getItem('sagebrush-signed-in-asked')) >= performance.timeOrigin`); await sleep(300); };
+  const fill = (sel, v) => ev(`(() => { const e = document.querySelector('.om-dlg ${sel}'); e.focus(); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event('input')); return true; })()`), val = (sel) => ev(`document.querySelector('.om-dlg ${sel}')?.value ?? null`), click = (sel) => ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`);
+  const withKey = (k) => seen.filter((x) => x.auth.includes(k)).length, picker = () => ev(`(import('/agents/open-models.js').then((c) => { c.pickOpenModel(null); }), true)`), shows = (sel) => ev(`(document.querySelector(${JSON.stringify(sel)})?.getClientRects().length ?? 0) > 0`);
+  const waits = async () => { await ev(`(localStorage.setItem('test-me', '?'), true)`); await open("&ui=next", null); };
+
+  await mark("ada"); await ev(`(() => { ${two} localStorage.setItem('sb-open-model-last-tab', 'openrouter'); return true; })()`); await waits();
+  await picker(); await until(`!!document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]')`);
+  const TYPED = "sk-fake-typed-while-waiting-0123"; await fill(".om-key", TYPED); await click(`.om-dlg .om-item[data-id="tiny/agent-1b"]`); await click(".om-dlg .om-use"); await sleep(900);
+  const early = [withKey(TYPED), withKey(ofWho("ada")), await shows(".om-dlg .om-key-saved"), await ev(`document.querySelector('.om-dlg .om-key-bad').textContent`)];
+  await answer("ada"); await sleep(900); const stay = [await val(".om-key"), withKey(TYPED), await shows(".om-dlg .om-key-bad")]; await ev(`(document.querySelector('.om-dlg .om-cancel, .om-dlg .om-foot button').click(), true)`);
+  ok("OM-key-wait", early.slice(0, 3).join() === "0,0,false" && /^It isn't known yet who is signed in here/.test(early[3]) && stay[0] === TYPED && stay[1] > 0 && !stay[2], "a key typed in the picker before it's known who is signed in: asked with nowhere, and not taken; the same account then: it's still there", [early, stay]);
+
+  await waits(); await picker(); await until(`!!document.querySelector('.om-dlg [data-tab="endpoint"]')`); await click('.om-dlg [data-tab="endpoint"]'); await fill(".om-url", `${STUB}/api/v1`); await fill(".om-model", "mine"); await answer("ada");
+  const same = [await val(".om-url"), await val(".om-model")]; await click(".om-dlg .om-foot button");
+  await waits(); await picker(); await until(`!!document.querySelector('.om-dlg .om-url')`); await fill(".om-url", `${STUB}/api/v1`); await fill(".om-key", TYPED); await answer("ben");
+  ok("OM-key-fields", same.join() === `${STUB}/api/v1,mine` && !(await ev(`!!document.querySelector('.om-dlg')`)), "what is typed in the picker meanwhile: the same account keeps it; another one is there: it closes", [same, await val(".om-url")]);
+
+  // (sent as the page still loads the open models' code, and another account is in by the time it has come)
+  await mark("ada"); await say("before the switch", `document.querySelector('#stop').hidden && /hello: before the switch/.test(document.getElementById('log').innerText)`);
+  await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Fetch.enable", { patterns: [{ urlPattern: "*open-models.js*" }] }); paused = []; await open("&ui=next", null); await sleep(1200);
+  const b0 = withKey(ofWho("ben")), a0 = paidBy("ada"); await say("from ada alone"); await other("ben"); await sleep(300);
+  await send("Fetch.disable"); await send("Network.setCacheDisabled", { cacheDisabled: false }); await until(`document.querySelector('#stop').hidden && /Who is signed in here has changed/.test(document.getElementById('log').innerText)`).catch(notYet);
+  ok("OM-key-late", paused.length > 0 && paidBy("ben") === 0 && paidBy("ada") === a0 && /Who is signed in here has changed, so this turn was stopped/.test(await logText()), "a message sent before the open models' code has come, and then somebody else is in: it's sent with no key", [paused.length, withKey(ofWho("ben")) - b0, (await logText()).slice(-300)]);
+
+  // (the credit under the composer and in the settings)
+  await mark("ada"); await until(`/1\\.50 left/.test(document.querySelector('#agent-opts .om-line')?.innerText ?? '')`); await click("#agent-opts .om-line"); await until(`/left/.test(document.querySelector('.om-set-dlg .om-keyinfo')?.textContent ?? '')`);
+  const credit = () => ev(`[!!document.querySelector('.om-set-dlg'), /\\S+(?= left)/.exec(document.querySelector('#agent-opts').innerText)?.[0] ?? '']`), was = await credit();
+  await other("ben"); await sleep(900); const bens = await credit(); await other(""); await sleep(600); const nobodys = await credit();
+  ok("OM-key-credit", [was, bens, nobodys].join("|") === "true,$1.50|false,$0.75|false,", "what is left of a key goes from the settings and the composer with its account; the next one sees theirs", [was, bens, nobodys]);
+
+  // (one from before, and no room in the browser's storage)
+  const OLD = "sk-fake-from-before-0123456789", full = (on) => ev(`(() => { localStorage.removeItem('test-fill'); if (${on}) { let v = '', n = 6e6; while (n >= 1) { try { localStorage.setItem('test-fill', v + 'x'.repeat(n)); v += 'x'.repeat(n); } catch { n = Math.floor(n / 2); } } } return true; })()`);
+  await ev(`(localStorage.removeItem('${KEYS}'), localStorage.removeItem('sb-open-model-keys-asked'), localStorage.setItem('sb-open-model-last-tab', 'openrouter'), localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(OLD)} })), true)`);
+  await mark("ada"); await until(ASKS); const n2 = withKey(OLD); await full(true); await press("dialog.sb-mkeys .sb-yes"); await sleep(300);
+  const told = [await ev(ASKS), await ev(`document.querySelector('.sb-mkeys-full')?.innerText ?? ''`), withKey(OLD) - n2]; if (told[0]) await press("dialog.sb-mkeys .sb-no"); await until(`!(${ASKS})`);
+  const r2 = await row(); await click(".om-dlg .om-key-take"); const told2 = await ev(`document.querySelector('.om-dlg .om-key-bad').innerText`); await full(false); await click(".om-dlg .om-key-take"); const got = [await shows(".om-dlg .om-key-saved"), await shows(".om-dlg .om-key-bad")];
+  ok("OM-key-full", told.join("|") === "true|This browser's storage is full. Make some room, then try again.|0" && r2 === "false,true,true" && told2 === told[1] && got.join() === "true,false", "a key from before, with no room to keep it: the question and the picker say so, and it's offered still; then it's theirs", [told, r2, told2, got]);
+  await full(true); await click(".om-dlg .om-key-clear"); await click(".om-dlg .om-key-forget"); await sleep(200);
+  await fill(".om-key", TYPED); await until(`!!document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]')`); await click(`.om-dlg .om-item[data-id="tiny/agent-1b"]`); await click(".om-dlg .om-use"); const room = [await ev(`document.querySelector('.om-dlg .om-key-bad')?.innerText ?? ''`), await ev(`document.querySelector('.om-dlg .om-key-state')?.innerText ?? ''`)];
+  await ev(`(document.querySelector('.om-dlg .om-use')?.click(), true)`); await sleep(200); room.push(await ev(`!document.querySelector('.om-dlg')`)); await full(false); await mark("ada"); const r3 = await row();
+  ok("OM-key-forget", r3 === "false,false,true" && !(await ev(`Object.values(localStorage).some((v) => v.includes(${JSON.stringify(OLD)}))`)) && !/left/.test(await ev(`document.querySelector('#agent-opts').innerText`)), "forgotten with a full storage: it's gone for good, and what was left of it with it", r3);
+  ok("OM-key-room", /^This browser's storage is full, so the key is kept until this tab closes\.$/.test(room[0]) && /^Key kept until this tab closes/.test(room[1]) && room[2] === true, "a key to be remembered, with no room for it: said, and then used", room);
+  }
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint
   const before3 = seen.length;
