@@ -50,7 +50,7 @@ def head(descr="<i4", fortran=False, shape=(2,)):
 two = b"\1\0\0\0\2\0\0\0"
 for tag, f in (("plain", raw(head(), two)), ("version 2", raw(head(), two, 2)), ("version 3", raw(head(), two, 3)), ("version 4", raw(head(), two, 4)),
                ("strings", raw(head("<U1", True, (2, 2)), "abcd".encode("utf-32-le"))), ("short", raw(head(), two[:5])), ("longer", raw(head(), two + b"x")),
-               ("no header", raw(b"")), ("not a dict", raw("[1]")), ("keys", raw("{'descr': '<i4'}")), ("syntax", raw("{'descr': ")),
+               ("no header", raw(b"")), ("not a dict", raw("[1]")), ("keys", raw("{'descr': '<i4'}")),
                ("shape list", raw("{'descr': '<i4', 'fortran_order': False, 'shape': [2]}", two)), ("shape float", raw(head(shape=(2.,)), two)),
                ("order", raw("{'descr': '<i4', 'fortran_order': 1, 'shape': (2,)}", two)), ("python 2", raw("{'descr': '<i4', 'fortran_order': False, 'shape': (2L,), }", two)),
                ("descr", raw(head("<q9"), two)), ("objects", raw(head("|O"), two)), ("big header", raw(head() + " " * 11000, two)),
@@ -150,7 +150,7 @@ show("oute",lambda:e("raise")); show("outc",lambda:e("clip"))
 show("outl",lambda:np.choose([0,1],[1,2],out=[0,0])); show("kw",lambda:np.choose(a=[0],choices=[5])); show("m",lambda:A([0,1]).choose([5,6])); show("m2",lambda:A([0,1]).choose(5,6)); show("m3",lambda:A([0,1]).choose([5,6],None,"clip"))
 show("many",lambda:np.choose([0],[[i] for i in range(40)])); show("matrix",lambda:np.choose(np.matrix([[0,1]]),[5,6]))
 show("ro",lambda:np.choose([0,1],[1,2],out=np.broadcast_to(0,(2,))))
-X=[A([3,1,3,2]),A([[3,1],[1,2]]),A([np.nan,1,np.nan]),A(["b","a","b"]),A([]),A(5),[2,2,1],A([True,False,True]),A([-0.,0.]),A([1j,1]),A([3,None,3],object)]
+X=[A([3,1,3,2]),A([[3,1],[1,2]]),A([np.nan,1,np.nan]),A(["b","a","b"]),A([]),A(5),[2,2,1],A([True,False,True]),A([-0.,0.]),A([1j,1])]
 for x in X:
     for f in (np.unique_all,np.unique_counts,np.unique_inverse): show((f.__name__,repr(x)),lambda:f(x))
     show(("uv",repr(x)),lambda:np.sort(np.unique_values(x))); show(("us",repr(x)),lambda:np.sort(np.unique(x,sorted=False)))

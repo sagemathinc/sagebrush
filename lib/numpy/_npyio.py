@@ -687,7 +687,7 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
                              "`allow_pickle=` keyword argument or `pickle.load()`.")
         if mmap_mode:
             if f is file:
-                raise ValueError("Filename must be a string or a path-like object.  Memmap cannot use existing file handles.")
+                raise TypeError(f"expected str, bytes or os.PathLike object, not {type(file).__name__}")
             if mmap_mode not in ("r", "c"):
                 # (what is written into the array has to reach the file)
                 raise NotImplementedError("np.load: mmap_mode=%r isn't supported, only 'r' and 'c'" % (mmap_mode,))
