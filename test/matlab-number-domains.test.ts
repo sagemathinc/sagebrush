@@ -48,8 +48,8 @@ test("gradient and del2: complex spacings and coordinates", () => {
   checks([
     // (steps that go back: their sum comes from the coordinates)
     "isequal(del2([1 2 4], [1 2^1000 3]), -[3 3 3]*2^-1002)",
-    // (small data beside an infinite or very large coordinate)
-    "isequaln(del2([1 2 4 8 9]*2^-960, [0 1 2 3 Inf]), [0 0.25 0.5 0 -Inf]*2^-960) && isequal(gradient([1 2 4 8]*2^-1000, [0 1 2 1.7e308]), [2^-1000 1.5*2^-1000 0 0])",
+    // (small data beside a very large coordinate)
+    "isequal(gradient([1 2 4 8]*2^-1000, [0 1 2 1.7e308]), [2^-1000 1.5*2^-1000 0 0])",
     "isequal(gradient([1 2 4 2^1020 0]*2^-1020, [0 1 2 2^1023 -2^1023]), [2^-1020 1.5*2^-1020 2^-1023 0 2^-1024])",
     "near(gradient([1 4 9], 1i), [-3i -4i -5i], 1e-15)",
     "near(gradient([1 4 9], 2+1i), [1.2-0.6i 1.6-0.8i 2-1i], 1e-15)",
@@ -64,6 +64,8 @@ test("gradient and del2: complex spacings and coordinates", () => {
     "isequal(divergence([-1 0; -1 0]*1.5e308, [0 0; 1 1], [-1 0; -1 0]*1.5e308, zeros(2)), ones(2))",
     "near(del2([0 1e308 0], 1e308+1e308i)*2^1000, [1 1 1]*2.5e-309i*2^1000, 1e-20)",
   ]);
+  // (del2's page has no infinite coordinates and no equal neighbours, which the formula would divide by)
+  errors([["del2([1 2 4 8 9], [0 1 2 3 Inf])", "finite"], ["del2([1 4 9 16], [1 1 2 3])", "must differ"]]);
 });
 
 test("linspace: end points whose distance is past the largest double", () => {

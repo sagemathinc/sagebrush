@@ -181,7 +181,7 @@ def annotation(text, xy, xytext, xycoords, textcoords, arrowprops, annotation_cl
     if kw.get("clip_on"):
         o["clip_axes"] = True  # (clip_on=True: the text and its box clipped to the Axes, not the arrow, as matplotlib's)
     if kw.get("zorder") is not None:
-        o["zorder"] = float(kw["zorder"])
+        o["zorder"] = kw["zorder"]
     if terr:
         tx = ty = 0.0  # (no place for the text: it raises first)
     # (an annotation has no clip box: it is drawn wherever it is)
