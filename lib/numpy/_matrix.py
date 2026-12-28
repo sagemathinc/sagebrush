@@ -442,3 +442,43 @@ call = _stands_for_c(call, None)
 matrix.__module__ = "numpy"
 numpy.matrix = numpy._matrix_type = matrix
 numpy._as_matrix = _as_matrix
+
+
+def _rows_of(text, gdict, ldict):
+    # (bmat's string: names of arrays, separated by spaces or commas, their rows by semicolons)
+    rows = []
+    for row in text.split(";"):
+        found = []
+        for name in row.replace(",", " ").split():
+            if name in ldict:
+                found.append(ldict[name])
+            elif name in gdict:
+                found.append(gdict[name])
+            else:
+                raise NameError(f"name {name!r} is not defined")
+        rows.append(numpy.concatenate(found, axis=-1))
+    return numpy.concatenate(rows, axis=0)
+
+
+def bmat(obj, ldict=None, gdict=None):
+    if isinstance(obj, str):
+        if gdict is not None and ldict is None:
+            raise TypeError("'NoneType' object is not subscriptable")
+        if gdict is None:
+            import sys
+            frame = sys._getframe().f_back
+            if frame.f_code.co_name != "<module>":
+                # (a function's own variables can't be read from outside it here)
+                raise NotImplementedError("np.bmat of a string can't see the variables of the function that calls it here: give them, "
+                                          "np.bmat(%r, locals(), globals()), or the matrices, np.bmat([[A, B], [C, D]])" % obj)
+            gdict = ldict = frame.f_globals
+        return matrix(_rows_of(obj, gdict, ldict))
+    if isinstance(obj, (tuple, list)):
+        rows = []
+        for row in obj:
+            if isinstance(row, (ndarray, matrix)):
+                return matrix(numpy.concatenate(obj, axis=-1))
+            rows.append(numpy.concatenate(row, axis=-1))
+        return matrix(numpy.concatenate(rows, axis=0))
+    if isinstance(obj, (ndarray, matrix)):
+        return matrix(obj)

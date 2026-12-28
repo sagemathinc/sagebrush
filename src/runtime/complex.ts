@@ -613,7 +613,7 @@ function catanh(z: PyComplex): PyComplex {
     errno = 0;
     return C(z.re / 4 / h / h, copysign(PI / 2, z.im));
   }
-  if (z.re === 1 && ay < CM_SQRT_DBL_MIN) {
+  if (z.re === 1 && ay <= CM_SQRT_DBL_MIN) {
     // (atanh(1 +/- 0i) is inf +/- 0i, a domain error)
     if (ay === 0) {
       errno = EDOM;
@@ -915,6 +915,19 @@ function mathError(): never {
   raise(T.OverflowError, "math range error");
 }
 
+// (the functions that numpy's ufuncs share with cmath, without its errors: numpy.ts. Where C leaves the sign of a zero or
+// of an infinity open, for an infinite real part with a NaN, NumPy's, which follows the NaN's sign)
+type Pair = (re: number, im: number) => [number, number];
+const pair = (f: (z: PyComplex) => PyComplex, open?: number, odd = false): Pair => (re, im) => {
+  const w = f(new PyComplex(re, im));
+  if (odd && isnan(re) && isinf(im)) return [copysign(w.re, re), w.im];
+  return [w.re, open !== undefined && isinf(re) && isnan(im) ? (Object.is(copysign(1, im), -1) ? -open : open) : w.im];
+};
+export const complexFunctions = {
+  sin: pair(csin), cos: pair(ccos), tan: pair(ctan), sinh: pair(csinh), cosh: pair(ccosh), tanh: pair(ctanh, 0),
+  arcsin: pair(casin, Infinity), arccos: pair(cacos, -Infinity), arctan: pair(catan, 0), arcsinh: pair(casinh, undefined, true), arccosh: pair(cacosh),
+  arctanh: pair(catanh, undefined, true),
+};
 newBuiltinModule("cmath", (m) => {
   const fn = (name: string, f: any) => {
     f.__name__ = name;

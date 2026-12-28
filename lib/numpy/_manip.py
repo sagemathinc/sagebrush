@@ -342,3 +342,128 @@ for _n in ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partiti
     if _n[:3] not in ("cho", "put", "uni"):
         globals()[_n] = np._keeps_matrix(_f, first=True)
 del _n, _f
+
+
+def _reduceat(uf, a, indices, axis, dtype, out):
+    """ufunc.reduceat: at each index i of indices, the reduction from there to the next index, or the element alone
+    where the next one is no larger"""
+    name = uf.__name__
+    if uf.nin != 2:
+        raise ValueError("reduceat only supported for binary functions")
+    r = np._method_override(uf, "reduceat", (a, indices), (("axis", axis), ("dtype", dtype), ("out", out)))
+    if r is not np._NOOVR:
+        return r
+    given, a = a, np.asarray(a)
+    operand = a
+    if np.ndim(indices) == 0:
+        raise ValueError("object of too small depth for desired array")
+    ind = indices if isinstance(indices, np.ndarray) else np.asarray(indices, dtype=np.int64)
+    if ind.ndim > 1:
+        raise ValueError("object too deep for desired array")
+    if ind.dtype.kind not in "iub" or ind.dtype == np.uint64:
+        raise TypeError(f"Cannot cast array data from {ind.dtype!r} to dtype('int64') according to the rule 'safe'")
+    ind, ind_stride = [int(i) for i in ind], ind.strides[0]
+    if a.ndim == 0:
+        raise TypeError("cannot reduceat on a scalar")
+    axis = 0 if axis is np._omitted else axis
+    axes = np._reduce_axes(a, axis)
+    if len(axes) != 1:
+        raise ValueError("reduceat does not allow multiple axes")
+    axis = axes[0]
+    dtype = None if dtype is np._omitted else dtype
+    if dtype is not None:
+        np._general_dtype(dtype)
+    out = None if out is np._omitted or out is None or out is Ellipsis else np._one_out(out)
+    n = a.shape[axis]
+    for i in ind:
+        if not 0 <= i < n:
+            raise IndexError(f"index {i} out-of-bounds in {name}.reduceat [0, {n})")
+    a = np.moveaxis(a, axis, 0)
+    shape = (len(ind),) + a.shape[1:]
+    want = shape[1:axis + 1] + shape[:1] + shape[axis + 1:]
+    # (out may be larger where the operand has one element or one section is asked for: the sums are repeated along the
+    # one, only the first place is written along the other, as NumPy's iterator does)
+    if out is not None and (out.ndim != len(want) or any([m != k and k != 1 for m, k in zip(out.shape, want)])):
+        raise ValueError("provided out is the wrong size for the reduction." if out.ndim == len(want) else
+                         f"output parameter for reduction operation {name} has the wrong number of dimensions: "
+                         f"Found {out.ndim} but expected {len(want)}")
+    # (the loop is that of accumulate: asked with an empty operand)
+    none = np.empty((0,), a.dtype)
+    if uf._op in np._BOOL_OUT and uf._op[:8] != "logical_" and a.dtype.kind == "O" and dtype is None:
+        raise np._UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (<class 'numpy.dtypes.BoolDType'>, "
+                                 "<class 'numpy.dtypes.ObjectDType'>, <class 'numpy.dtypes.BoolDType'>) -> None" % name)
+    if a.dtype.kind == "U":
+        try:
+            uf.accumulate(none, 0, dtype)
+        except TypeError as e:
+            raise TypeError(str(e).replace(".accumulate", ".reduceat")) from None
+    if out is None:
+        loop = uf.accumulate(none, 0, dtype).dtype
+    elif dtype is None and uf._op in ("logical_or", "logical_and", "logical_xor"):
+        loop = np.dtype("O" if "O" in (a.dtype.char, out.dtype.char) else "?")
+    else:
+        loop = dtype if dtype is not None else uf._acc_loop(out.dtype, a.dtype)
+        uf.accumulate(none, 0, loop, np.empty((0,), out.dtype))
+        loop = uf.accumulate(none, 0, loop).dtype
+    if out is not None and out.shape[axis] > len(ind) and loop.kind == "b" and out.dtype.kind != "b":
+        # (NumPy turns what stands in the places after the first into 0 and 1)
+        raise NotImplementedError(f"{name}.reduceat with an out longer than its one section is only supported for an out of booleans")
+    ends = [j if j > i else i + 1 for i, j in zip(ind, ind[1:] + [n])]
+    # (the result's axes lie in memory as NumPy's iterator orders them: the operand's strides decide, but for the axis
+    # of the sections, over which only the indices move)
+    order = np._iter_axes([0 if k == axis else m for k, m in enumerate(operand.strides)],
+                          [ind_stride if k == axis else 0 for k in range(operand.ndim)]) if a.ndim > 1 else [0]
+    a = a.astype(loop) if a.dtype != loop else a
+
+    def compute():
+        res = _sections(uf, a, ind, ends, loop, [k - (k > axis) for k in order if k != axis])
+        if not (isinstance(res, np.ndarray) and res.ndim > 1):
+            return res
+        return np.ascontiguousarray(np.moveaxis(res, 0, axis).transpose(order)).transpose(np.argsort(order))
+    held = ()
+    if np._fp_watch and uf._op not in np._FP_QUIET and loop.kind in "fciu":
+        res, held = np._np._fp_catch(compute)
+        if loop.kind in "fc" and uf._op == "add" and not np.isfinite(res).all():
+            # (the errors met on the way to a sum that is no finite number)
+            _, held = np._np._fp_catch(lambda: [uf.reduce(a[i:j], 0, loop) for i, j in zip(ind, ends) if j - i > 1])
+    else:
+        res = compute()
+    if out is None:
+        res = np._reduction_result(given, res, None)
+    else:
+        to = np.moveaxis(out, axis, 0)[:len(ind)]
+        np._store(to, np.broadcast_to(np.moveaxis(res, axis, 0), to.shape), "reduceat")
+        res = out
+    if held:
+        np._np._fp_say([(k, "reduceat") for k, _ in held])
+    return res
+
+
+def _sections(uf, a, ind, ends, loop, order=()):
+    # (reduceat along a's first axis, in the loop's type; order the axes in the iterator's order, for the calls of a
+    # loop of objects)
+    if loop.kind == "O":
+        return np.moveaxis(np._np.obj_sections(uf._op, np.moveaxis(a, 0, -1), ind, ends, order), -1, 0)
+    if uf._op == "add" and loop.kind in "fc":
+        return np.moveaxis(np._np.sum_sections(np.ascontiguousarray(np.moveaxis(a, 0, -1)), ind, ends), -1, 0)
+    res = a[ind]
+    longest = max([j - i for i, j in zip(ind, ends)], default=1)
+    single = uf._op == "multiply" and loop == np.complex64
+    if single or longest <= max(8, len(ind)):
+        # (step by step for all sections at once)
+        at, end = np.array(ind, dtype=np.int64), np.array(ends, dtype=np.int64)
+        for k in range(1, longest):
+            here = np.flatnonzero(at + k < end)
+            x, y = res[here], a[at[here] + k]
+            if single:
+                # (a reduction rounds each part's products to float32, which a call of multiply doesn't)
+                re, im = x.real * y.real - x.imag * y.imag, x.real * y.imag + x.imag * y.real
+                x.real, x.imag = re, im
+                res[here] = x
+            else:
+                res[here] = uf(x, y)
+    else:
+        for k, (i, j) in enumerate(zip(ind, ends)):
+            if j - i > 1:
+                res[k] = uf.reduce(a[i:j], 0, loop)
+    return res

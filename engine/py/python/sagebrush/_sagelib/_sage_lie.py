@@ -186,7 +186,9 @@ class CartanType_:
     """
 
     def __init__(self, letter, n, affine=False, dual=False, relabel=None, components=None):
-        self._letter, self._n, self._affine, self._dual = letter, n, affine, dual
+        # (_given is n of the type that was given, an int or an Integer, for rank() and the entries; F4 and G2 have an int)
+        self._given = n if letter not in ("F", "G") else int(n)
+        self._letter, self._n, self._affine, self._dual = letter, n if n is None else int(n), affine, dual
         self._relabel = relabel
         self._components = components
 
@@ -242,11 +244,15 @@ class CartanType_:
     def __getitem__(self, i):
         if self._components:
             raise IndexError("reducible Cartan type")
-        t = [self._letter, self._n] + ([1] if self._affine else [2] if self._letter == "BC" else [])
+        t = [self._letter, self._given] + ([1] if self._affine else [2] if self._letter == "BC" else [])
         return t[i]
 
     def __iter__(self):
         return iter([self[i] for i in range(3 if self._affine or self._letter == "BC" else 2)])
+
+    def _whole(self):
+        """Whether rank() is an Integer under CPython (sagebrush/_integers.py): the number given was one, or one of them."""
+        return any(c._whole() for c in self._components) if self._components else type(self._given) is not int
 
     def type(self):
         """The letter.
@@ -422,7 +428,7 @@ class CartanType_:
         """
         if self._components:
             return CartanType_(None, None, components=[c.dual() for c in self._components])
-        l, n = self._letter, self._n
+        l, n = self._letter, self._given
         if self.is_finite():
             if self._relabel and l in "FG":
                 return CartanType_(l, n)
@@ -431,9 +437,9 @@ class CartanType_:
             if l == "C" and n >= 2:
                 return CartanType_("B", n)
             if l == "B" and n == 1:
-                return CartanType_("C", 1)
+                return CartanType_("C", n)
             if l == "C" and n == 1:
-                return CartanType_("B", 1)
+                return CartanType_("B", n)
             if l == "F":
                 return CartanType_("F", 4, relabel={1: 4, 2: 3, 3: 2, 4: 1})
             if l == "G":
@@ -451,7 +457,7 @@ class CartanType_:
             sage: CartanType("E6").affine()
             ['E', 6, 1]
         """
-        return CartanType_(self._letter, self._n, affine=True)
+        return CartanType_(self._letter, self._given, affine=True)
 
     def classical(self):
         """The classical (finite) type of an affine type.
@@ -464,8 +470,8 @@ class CartanType_:
         if self.is_finite():
             return self
         if self._letter == "BC":
-            return CartanType_("C", self._n)
-        c = CartanType_(self._letter, self._n)
+            return CartanType_("C", self._given)
+        c = CartanType_(self._letter, self._given)
         if self._dual:
             c = c.dual()
         if self._relabel:
@@ -475,7 +481,7 @@ class CartanType_:
                 v = r.get(k, k)
                 m[k] = self._relabel.get(v, v)
             m = {k: v for k, v in m.items()}
-            c = CartanType_(c._letter, c._n, relabel=None if all(k == v for k, v in m.items()) else m)
+            c = CartanType_(c._letter, c._given, relabel=None if all(k == v for k, v in m.items()) else m)
         return c
 
     def a(self):
@@ -801,23 +807,24 @@ def CartanType(*args):
         if t and all(isinstance(c, (list, tuple, CartanType_)) for c in t):
             return CartanType_(None, None, components=[CartanType(c) for c in t])
         l, n = str(t[0]), int(t[1])
+        given = t[1] if isinstance(t[1], int) else n
         if len(t) == 2:
             if not _finite_ok(l, n):
                 raise ValueError("%s is not a valid Cartan type" % (t,))
-            return CartanType_(l, n)
+            return CartanType_(l, given)
         r = int(t[2])
         if r == 1:
             if l == "A" and n == 0:
                 raise ValueError("%r is not a valid Cartan type" % (list(t),))
-            return CartanType_(l, n, affine=True)
+            return CartanType_(l, given, affine=True)
         if l == "BC" and r == 2:
-            return CartanType_("BC", n)
+            return CartanType_("BC", given)
         if l == "A" and r == 2:
             if n % 2 == 0:
-                return CartanType_("BC", n // 2)
-            return CartanType_("B", (n + 1) // 2, affine=True, dual=True)
+                return CartanType_("BC", _sa().Integer(n // 2))
+            return CartanType_("B", _sa().Integer((n + 1) // 2), affine=True, dual=True)
         if l == "D" and r == 2:
-            return CartanType_("C", n - 1, affine=True, dual=True)
+            return CartanType_("C", given - 1, affine=True, dual=True)
         if l == "E" and n == 6 and r == 2:
             return CartanType_("F", 4, affine=True, dual=True)
         if l == "D" and n == 4 and r == 3:

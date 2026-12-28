@@ -38,9 +38,9 @@ try {
   for (let i = 0; i < 100 && ![...b.attached.values()].some((t) => t.type === "worker"); i++) await sleep(100);
   const worker = [...b.attached.values()].find((t) => t.type === "worker");
   ok(!!worker, "(a worker is attached: its own session)");
-  // (the worker's call first; the page's, 300 ms later, is still waiting when the worker's deadline comes)
+  // (the worker's call first; the page's, half a deadline later, is still waiting when the worker's has come and been looked into)
   const wp = fails(b.ev("new Promise(() => {})", worker?.sessionId));
-  await sleep(300);
+  await sleep(CDP_MS / 2);
   const other = fails(b.ev("new Promise(() => {})"));
   const werr = await wp;
   await other;

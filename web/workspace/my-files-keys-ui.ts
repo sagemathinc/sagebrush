@@ -308,6 +308,8 @@ export class KeysUI {
             p(takes(o) ? "Your files here go into My files, encrypted. Every browser where you use it has them." : "Your files here stay in this browser, and only here until you move them to Cloud."),
             ...(takes(o) && o.older ? [p(`${files(o.older, "has", "have")} a newer version that isn't in this browser. The older ${o.older === 1 ? "one stays" : "ones stay"} in this browser until you move ${o.older === 1 ? "it" : "them"} to Cloud.`)] : []),
             ...(takes(o) && o.others ? [p(`${files(o.others, "was", "were")} made here while another account was signed in, or may have been. ${o.others === 1 ? "It stays" : "They stay"} in this browser until you move ${o.others === 1 ? "it" : "them"} to Cloud.`)] : []),
+            ...(takes(o) && o.early ? [p(`${files(o.early, "is", "are")} from before this browser kept who was signed in. ${o.early === 1 ? "It goes" : "They go"} too.`),
+              h("details", { className: "mfk-which" }, h("summary", { textContent: "Which" }), h("div", { className: "mfk-list" }, ...o.earlyNames.map((n) => h("div", { textContent: n.slice(1) })), ...(o.early > o.earlyNames.length ? [h("div", { textContent: `and ${o.early - o.earlyNames.length} more` })] : [])))] : []),
             ...(o.on ? [p(`The notebook page stops syncing them in this browser${o.otherAccount ? " (to another account)" : ""}.`)] : []),
             p("Nothing on the server is deleted."),
             ...(o.away ? [p(takes(o) ? `${files(o.away, "is", "are")} only listed here. ${o.away === 1 ? "It comes once a browser that has it" : "They come once a browser that has them"} uses My files too.`

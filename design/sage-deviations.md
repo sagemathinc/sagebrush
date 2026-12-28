@@ -614,6 +614,39 @@ and `sum([])/2` is the rational number 0.
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## Python ints and Integers under CPython
+
+In the browser and in the JavaScript command line an integer has one type. The Python package has two, as Sage, and what is
+an `Integer` in Sage 10.10 is one for the user, so that `K.degree()/2` is a rational number and no float. What differs:
+
+| Values | Sage 10.10 | Python package |
+| --- | --- | --- |
+| `AA(0).sign()` | `Integer` (`int` for other numbers) | `int` |
+| The rank and nullity of a graph's adjacency matrix | `Integer` (`int` for `matrix(ZZ, 2, 2, 1)`) | `int` |
+| The rank of a Cartan type written with an `int` once and with an `Integer` later | that of the first one of the session | that of the number given, `int` or `Integer` |
+| `True + n`, `pow(3, 2, n)` with an `Integer` n, and under Python before 3.14 `pow(3, n, 7)` | `Integer` | `int`: Python asks the `int` first, and it answers |
+| `sqrt(4)` of a Python `int` | the symbolic 2 | `Integer` |
+
+`~n` is 1/n for an `Integer` in both, and Python's -n - 1 for an `int`. In the browser and in the JavaScript command line there is
+one type, and `~7` is -8. The norm, trace and list of a number field element and the norm of an ideal are `Rational` in Sage and in
+the Python package; in the browser they are an `Integer` if the value is integral, with the same quotients, but there
+`is_prime(P.norm())` is True for a prime ideal P of prime norm, where Sage and the package say, with a warning, that no rational number is prime.
+
+NumPy takes a `Rational` as a float64, or as an int64 if it is whole, as in Sage. A rational number that is not whole and past the
+doubles, as 10^400/3, stays an exact object in an array; Sage has `inf`. Beside an `Integer` from 2^63 to 2^64 - 1, which is a
+uint64 to NumPy here and an object in Sage, it makes a float64 array. Beside texts, `np.array([1/2, 'a'])` holds the text `'1/2'`,
+cut off after 32 characters, which is NumPy's length for a number; Sage raises `ValueError`. A list with `dtype=object` keeps its numbers.
+
+A symbolic number that is whole, such as the degree or an exponent of a symbolic expression, is an index, a count and a size, as in Sage.
+Here it is one too in `identity_matrix(SR(2))`, `zero_matrix(SR(2))`, `inverse_mod(SR(3), 7)`, `pow(int(2), SR(3), 7)`
+and `int(1) << SR(3)`, where Sage raises an error. A symbolic decimal, `SR(2.0)`, is no index here; Sage takes it as 2.
+In the Python package `lcm(2.5, SR(4))` is 10.0 and `gcd(2.5, SR(4))` is 1, both symbolic, in either order, as in Sage; in the browser and in
+the JavaScript command line both are refused. These are the four lines in which `sage-tests/test_ff_lcm_pairs.sage` differs under CPython.
+
+`deepcopy(F)` of a factorization is equal to F. Sage 10.10 loses the unit: `deepcopy(factor(-12))` is 2^2 * 3 there, with value 12.
+
+Pinned by `engine/py/test_integers.py`, `sage-tests/test_integer_types.sage` and `sage-tests/test_symbolic_index.sage`.
+
 ## Membership in a ring depends on the value alone
 
 In Sage 10.10 `x in R` converts `x` and compares, so the answer can depend on how a number was written, and the
@@ -1333,10 +1366,11 @@ compares random nested entries with fractions over `QQ[x,y]`.
 | `f(1/(10^18 + 9))`, with `f = EllipticCurve('11a1').modular_symbol()` | `7/10` | `1/5` | {0, 1/q} is the image of {0, oo} under [1, 0; q, 1], so the value depends on q modulo 11 only, and f(1/10) = 1/5 in both systems. The same for f((2^59 + 1)/(2^59 - 1)) on 37a1: `0` in Sage, `-1` here and at the equal value f(2/41). |
 | `CuspForms(11, 1).hecke_polynomial(4)`, `ModularForms(2, 1).hecke_polynomial(4)` | `ValueError` | `1` | Gamma0(N) has no forms of weight 1, and the characteristic polynomial of the 0 by 0 matrix is 1, as Sage gives it for `CuspForms(1, 1)`. |
 | `Cusp(-5).galois_action(5, 12)`, `Cusp(0).galois_action(11, 12)`, `Cusp(30).galois_action(2, 27)`, `Cusp(2/7).galois_action(1, 1)` | `-5/-7`, `0/-1`, `30/149`, `0` | `-5/17`, `12/11`, `30/41`, `2/7` | The same classes. The image of u/v is the class of u/(v t'), t t' = 1 modulo N (Stevens, Arithmetic on Modular Curves, section 1.3); where u and v t' have a common factor any v t' + k N prime to u will do, and here it is the one with the least k. At level 1 all cusps are equivalent and every t is 1, so the cusp stays; Sage prints Infinity or 0 there. |
+| `T == 1 + 5*L.gen()`, with `T = CuspForms(11, 2, base_ring=GF(5)).T(1)` and `L = LaurentSeriesRing(ZZ, 'q')`; the same for `L(1)` and `LaurentSeriesRing(GF(5), 'q')(1)`, and from the left | `False` | `True` | T is the constant 1 of GF(5), and Sage has `GF(5)(1) == 1 + 5*L.gen()` and `matrix([[GF(5)(1)]]) == 1 + 5*L.gen()` True, as well as `T == 1 + 5*ZZ[['q']].gen()`; over QQ, `T == L(1)` is True in both systems. One rule holds here: an operator equals x when x is a constant at every level of its ring and that ring's constants map to the operator's field. |
 | `Cusp(x*i)`, x = 1.23456789, i = 1 from `range(2)` | `111246778/90109891` | `123456789/100000000` | Sage tells a Python int from an Integer, and has the second value for `Cusp(x*1)`. In the browser and in the JavaScript command line both are one type, and the value for an Integer is given; the native command line answers as Sage. |
 
 Pinned by `engine/py/test_modular_forms.py`, and from `sturm_bound` on by the doctests of `sturm_bound`, `eisenstein_subspace`,
-`q_expansion_basis`, `hecke_matrix` and `EllipticCurveModularSymbol` in `lib/_sage_modular.py` and of `galois_action` in `lib/_sage_modsym.py`.
+`q_expansion_basis`, `hecke_matrix`, `_as_constant` and `EllipticCurveModularSymbol` in `lib/_sage_modular.py` and of `galois_action` in `lib/_sage_modsym.py`.
 
 ## The order of factorizations of ideals
 
@@ -1748,8 +1782,14 @@ The coefficients of a polynomial over `RR`, `CC`, `RDF`, `CDF`, `RealField(n)` o
 | `xgcd(f, g)[0]` with the roots 1/2, 1/4, 3, 7 of `f` and 1/2, 1/4, 5, 11 of `g` | `1.00000000000000` | `x^2 - 0.750000000000000*x + 0.125000000000000` |
 | `matrix(RR, [[0]]).charpoly().is_gen()` | `False`, though it is `x` | `True` |
 | a coefficient that is infinite or NaN | `NaN`, `0` or `-infinity` | `ValueError` |
+| `f = AA['x']([-4, 0, 1]); p = matrix(RR, [[2, 1], [0, 3]]).charpoly(); gcd(f, p), gcd(p, f)` | `1.00000000000000`, `x - 2.00000000000000` | `x - 2.00000000000000` twice |
+| `pow(p, -1, q)`, `pow(p, 2, 0*p)` | `1/p`, `p^2`: the modulus is ignored | the inverse of `p` modulo `q` or an error; `ZeroDivisionError` |
+| `p // AA['x']([1, 1])` over RDF, CC and CDF; `matrix(RR, [[2]]).charpoly()/QQbar['x']([1, 1])` | `TypeError` | the quotient, as Sage has it for the other fields |
+| `m = x + I` over `QuadraticField(-1, 'i')`, `RR['x']([3, 1]).inverse_mod(m)` | `0.100000000000000*x + 0.300000000000000`, which is no inverse | `0.300000000000000 + 0.100000000000000*I` |
+| `g = 7*x - 1000000; ((g*x^4 + g)/(3*g)).partial_fraction_decomposition()` | the constant `-21212.3710811956`, and a part `-3.03e9/(x - 142857.14...)` | `(0.333333333333333*x^4 + 0.333333333333333, [])` |
+| `pow(0*x, -1, x)`; `AA['x']([1, 1]).inverse_mod(x + 3)`; `inverse_mod(AA(1), x + 3)` | `+infinity`; errors | `ZeroDivisionError`; `-0.500000000000000`; `1` |
 
-Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage` and `test_inexact_poly_functions_dev.sage`; the answers that agree by `sage-tests/test_inexact_poly_gcd.sage` and `test_inexact_poly_functions.sage`.
+Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage`, `test_inexact_poly_functions_dev.sage` and `test_inexact_poly_operands_dev.sage`; the answers that agree by `sage-tests/test_inexact_poly_gcd.sage`, `test_inexact_poly_functions.sage` and `test_inexact_poly_operands.sage`.
 
 ## Rounding, norms and roots of algebraic numbers
 
