@@ -625,7 +625,8 @@ class SeriesRing_(_ParentMethods):
 
     def _coefficient(self, c):
         """c in the base; an element of GF(p) that the base does not take, by its integer lift
-        (Sage's S(GF(5)['x'].gen()) over K['x'] is the series x)."""
+        (Sage's S(GF(5)['x'].gen()) over K['x'] is the series x) unless Sage refuses it too
+        (_takes_lifts: 3 of GF(5) is no element of GF(4))."""
         if _is_symbolic(c):
             from _sage_series_coerce import from_symbolic
             return from_symbolic(c, self._base)
@@ -636,7 +637,7 @@ class SeriesRing_(_ParentMethods):
         try:
             return self._base(c)
         except (TypeError, ValueError):
-            if type(c).__name__ == "IntegerMod_int" and hasattr(c, "lift"):
+            if type(c).__name__ == "IntegerMod_int" and hasattr(c, "lift") and _takes_lifts(_bottom_ring(self)):
                 return self._base(c.lift())
             raise
 
@@ -769,6 +770,13 @@ class SeriesRing_(_ParentMethods):
             if T is not False and T != B:
                 return False  # (nor is a series over GF(2), which converts by its lift, one over ZZ or Z/4)
         return _series_member(self, x)
+
+
+def _takes_lifts(B):
+    """Whether an element of GF(p) goes to the ring B by its integer lift where B has no map of its
+    own: not to AA, QQbar, a finite field that isn't prime, or the p-adic numbers of another prime."""
+    sa = _sa()
+    return not (B is sa.AA or B is sa.QQbar or _is_padic(B) or type(B).__name__ == "FiniteField_ext")
 
 
 def _same_ring(A, B):

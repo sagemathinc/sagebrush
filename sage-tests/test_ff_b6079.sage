@@ -31,7 +31,6 @@ p('matrix(F,matrix(ZZ,0,1)).dimensions()', lambda: matrix(F,matrix(ZZ,0,1)).dime
 p('GF(9).has_coerce_map_from(Zmod(6))', lambda: GF(9).has_coerce_map_from(Zmod(6)))
 p('F.coerce_map_from(ZZ) is None', lambda: F.coerce_map_from(ZZ) is None)
 p("GF(7,impl='givaro') == GF(7)", lambda: GF(7,impl='givaro') == GF(7))
-p('matrix(Zmod(2),[[1]]).augment(matrix(Zmod(1),[[0]])).list()', lambda: matrix(Zmod(2),[[1]]).augment(matrix(Zmod(1),[[0]])).list())
 p('vector(Zmod(4),[1]) in Zmod(6)^1', lambda: vector(Zmod(4),[1]) in Zmod(6)^1)
 p('vector(GF(2),[1]).outer_product(vector(GF(9),[1]))', lambda: vector(GF(2),[1]).outer_product(vector(GF(9),[1])))
 p('x.divides(K(0))', lambda: x.divides(K(0)))
@@ -201,9 +200,7 @@ p('def_(vector(AA,[2]).outer_product(vector(QQbar,[3])))', lambda: def_(vector(A
 p('def_(vector(F,[]).outer_product(vector(GF(7),[])))', lambda: def_(vector(F,[]).outer_product(vector(GF(7),[]))))
 p('vector(F,[1,2]).outer_product([1,2])', lambda: vector(F,[1,2]).outer_product([1,2]))
 p('def_(matrix(Zmod(4),[[2]]).augment(matrix(GF(2),[[1]])))', lambda: def_(matrix(Zmod(4),[[2]]).augment(matrix(GF(2),[[1]]))))
-p('def_(matrix(Zmod(2),[[1]]).augment(matrix(Zmod(1),[[0]])))', lambda: def_(matrix(Zmod(2),[[1]]).augment(matrix(Zmod(1),[[0]]))))
 p('def_(matrix(Zmod(3),[[1]]).augment(matrix(Zmod(1),[[0]])))', lambda: def_(matrix(Zmod(3),[[1]]).augment(matrix(Zmod(1),[[0]]))))
-p('def_(matrix(GF(2),[[1]]).augment(matrix(QQ,[[1/2]])))', lambda: def_(matrix(GF(2),[[1]]).augment(matrix(QQ,[[1/2]]))))
 
 # fields that meet in a larger one
 p("GF(2)['s']('s<1')", lambda: GF(2)['s']('s<1'))

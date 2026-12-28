@@ -2711,8 +2711,12 @@ class QuotientRing_:
         if type(self) is QuotientRing_ and _is_absolute_nf_element(x) and not _nf_base(self):
             # (a number field's element is read as a polynomial in its generator, as Sage's
             # conversion: the isomorphism where the moduli agree)
+            B = self._R.base_ring()
+            if B is _sa().AA or B is _sa().QQbar:
+                # (a number of B by its embedding, as Sage: sqrt(2) isn't the class w, w^2 = -1)
+                return QuotientElement(self, self._R(B(x)))
             c = x.list()
-            if self._R.base_ring() is _sa().ZZ and any(_F(y).denominator != 1 for y in c):
+            if B is _sa().ZZ and any(_F(y).denominator != 1 for y in c):
                 raise TypeError("no conversion of this rational to integer")
             return QuotientElement(self, self._R(c) % self._f)
         if type(x).__name__ == "MPolynomial":

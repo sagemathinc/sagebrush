@@ -132,3 +132,42 @@ print(sm.matrix(ZZ, 2, 2, Odd({(1, 1): 5})).list())
     ].join("\n"),
   );
 });
+
+// A.augment(B) and A.stack(B) admit the size of the whole result before a row
+// of it is made, whichever classes of matrix the two are and the result is.
+test("a join is refused at the size where the same matrix, made directly, is", () => {
+  const src = `
+import _sage_ffmat as fm
+x = QQ['x'].gen()
+E = [("RR", RR(1)), ("SR", pi), ("GF(5)", GF(5)(2)), ("GF(5)['x']", GF(5)['x'].gen()), ("ZZ", 1), ("QQ", 1/2), ("series", QQ[['t']].gen()), ("AA", AA(2).sqrt()), ("RIF", RIF(1)), ("QQ['x']", x), ("Frac", 1/x), ("K", QuadraticField(2).gen())]
+real, wrong, refused = fm._heap_limit, [], 0
+for a, e in E:
+    for b, f in E:
+        for how in ("augment", "stack"):
+            A = matrix([[e]])
+            B = matrix([[f]*200]) if how == "augment" else matrix([[f]]*200)
+            for v, w in ((A, B), (B, A)):
+                try:
+                    getattr(v, how)(w)
+                except (TypeError, NotImplementedError):
+                    continue
+                fm._heap_limit = lambda: 4096
+                try:
+                    r = getattr(v, how)(w).dimensions()
+                except MemoryError as m:
+                    r = type(m).__name__
+                fm._heap_limit = real
+                refused += 1
+                if r != "SagebrushMemoryError":
+                    wrong.append((a, how, b, r))
+print(refused > 300, wrong)
+fm._heap_limit = lambda: 4096
+for f in (lambda: matrix(RR, 1, 1).augment(matrix(SR, 1, 30)), lambda: matrix(SR, 1, 31)):
+    try:
+        print(f().dimensions())
+    except MemoryError as e:
+        print(type(e).__name__, e.need_bytes, e.limit_bytes)
+`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "True []\nSagebrushMemoryError 1056 1024\nSagebrushMemoryError 1056 1024\n");
+});
