@@ -2,6 +2,7 @@
 // openAddress, dropPreview, pinTab and moveTab): a single click in the Files tree opens its file in the preview tab, its
 // title in italics, which the next single click replaces; a double click, an edit, a Run, or a double click on its tab
 // keeps it, a normal tab. Tabs are dragged into another order, kept with the place.
+import { pickTab, tabKey } from "./pane-tab";
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { Released } from "./files";
 import { fileOpened } from "./hooks";
@@ -47,6 +48,7 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
   // (beside a chat, a tab closed keeps its artifact with the chat (#1792): its file opened again from Files is a tab as a
   //  new one is, a single click's the preview tab, never a kept tab with the next click's added beside it)
   const back = !!a && uiNext() && (how.preview || how.pin) && Array.isArray(thread.closed) && thread.closed.includes(a.id);
+  const added = !a || !!back;
   if (!a || back) {
     const was = a;
     a = was ?? ({ ...art } as TabArt);
@@ -74,8 +76,8 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
   if (paneOf() !== thread && !how.agent && Array.isArray(thread.closed)) thread.closed = thread.closed.filter((x) => x !== a!.id);
   keep(thread);
   // (once it's among the tabs, where what follows the person's opens looks it up)
-  if (!how.agent) fileOpened(thread, a.id);
-  if (paneOf() !== thread) return;
+  if (!how.agent) fileOpened(thread, a.id, added);
+  if (paneOf() !== thread) { if (!how.agent && thread !== FILES) pickTab(thread.id, tabKey(a)); return; }
   setOpenArtifact(a.id);
   setHeadKey("");
   renderArtifacts();

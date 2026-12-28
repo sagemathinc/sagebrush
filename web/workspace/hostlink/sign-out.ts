@@ -69,6 +69,8 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
 /** Where the person was reading in each chat, in the tab's storage: a list of [chat, place] (agents/page/read-place.ts). */
 export const READ_PLACES = "sb-read-places-v1";
+/** File in front by chat, in this tab (agents/page/pane-tab.ts). */
+export const PANE_TAB = "sb-pane-tab-v1";
 /** The terminals of this tab's own on the computers, in the tab's storage: a list of {host, id, name, what}
  *  (agents/page/host-term.ts). */
 export const HOST_TERMS = "sb-host-terms-v1";
@@ -124,6 +126,8 @@ const without = (v: any, gone: (k: string) => boolean) => Object.fromEntries(Obj
 function forgetFiles(host: string | undefined, edit: Edit) {
   const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
   const its = (k: unknown) => typeof k === "string" && at(k.split("\u0000")[0]);
+  // A host file may also be open in a chat of this browser.
+  edit(PANE_TAB, (v) => without(v, (id) => typeof v[id] === "string" && v[id].startsWith(host === undefined ? "loc:machine:" : `loc:machine:${host}:`)), () => sessionStorage);
   edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
   edit(FILES_BIG_KEY, (v) => without(v, its));
   edit(HOST_KERNELS, (v) => without(v, its));
@@ -159,6 +163,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(HOST_TERMS, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []), () => sessionStorage);
   edit(NOTE_DRAFTS, (v) => without(v, (k) => host === undefined || k === `new ${host}` || k.startsWith(`${host}/`)), () => sessionStorage);
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
+  edit(PANE_TAB, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))), () => sessionStorage);
   edit(READ_PLACES, (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.[0] === "string" && !(ids.has(x[0]) || chat(x[0]) || (host === undefined && (isNewHostChat(x[0]) || isHostChat(x[0]))))) : []), () => sessionStorage);
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
   edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
