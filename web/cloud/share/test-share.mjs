@@ -281,7 +281,7 @@ for (const ret of ["/\t/evil.example/proof", "/\n/evil.example/", "/\r/evil.exam
 }
 ok((await returnOf("/s/abc?x=1#y")) === "/s/abc?x=1#y", "an ordinary return path is kept");
 // (a quick link's cells, a z= or c= fragment, are never kept)
-for (const [ret, want] of [["/?share#m=sage&z=abc-_123", "/?share"], ["/?share#c=eyJ4", "/?share"], ["/docs/storage#leaves", "/docs/storage#leaves"], ["/#m=sage", "/#m=sage"]]) {
+for (const [ret, want] of [["/?share#m=sage&z=abc-_123", "/?share"], ["/?share#c=eyJ4", "/?share"], ["/docs/storage#leaves", "/docs/storage#leaves"], ["/#m=sage", "/#m=sage"], ["/agents/#outside=a-bot&code=ab12", "/agents/"], ["/agents/#x=1&code=ab12", "/agents/"], ["/agents/?a=1#host=b&pair=CD34", "/agents/?a=1"]]) {
   const got = await returnOf(ret);
   ok(got === want, `the return ${ret}: ${want} (${got})`);
 }

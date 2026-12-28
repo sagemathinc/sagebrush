@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-orthogonal-gauss-legendre"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Gauss-Legendre nodes and weights, each in constant time, for n below 2^52"
+
+[lib]
+name = "quad_gauss_legendre"
+
+[dev-dependencies]
+quad_gauss_legendre_check = { path = "../algo-orthogonal-gauss-legendre-check", package = "sagebrush-algos-orthogonal-gauss-legendre-check" }
+
+[lints]
+workspace = true

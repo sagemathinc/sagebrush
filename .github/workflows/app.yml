@@ -40,8 +40,9 @@ on:
         default: false
 
 concurrency:
-  # (a push to a track/* branch gets a group of its own, as in ci.yml: one pending run per group would cancel the rest)
-  group: app-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || github.event.pull_request.number || github.ref }}
+  # (a push to a track/* branch gets a group of its own, as in ci.yml: one pending run per group would cancel the rest;
+  #  so does the nightly run: beside master's pushes the next landing cancelled it while it waited)
+  group: app-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
 jobs:

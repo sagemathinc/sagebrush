@@ -1,0 +1,7 @@
+{
+ "engine/algo-transforms-laplace-inversion/tests/limits.rs :: rough_roots_change_only_the_time :: let size = q.coefficients.iter().map(|c| c.abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
