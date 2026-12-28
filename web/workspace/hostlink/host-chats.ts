@@ -90,6 +90,8 @@ type Sent = {
   passed?: true;
   /** a call with it is on its way; one got no answer; one was refused on this connection */
   going?: boolean; doubt?: boolean; refused?: boolean;
+  /** since when it was in its conversation, of one that is in the box again */
+  sent?: number;
   /** how many times it came too late for the host to do it */
   late?: number;
   /** its place among the calls that change its conversation, until its fate is known */
@@ -106,12 +108,16 @@ type Sent = {
   giving?: boolean; theirs?: boolean; there?: boolean;
   /** the host is being asked for it by its id; it never had it, and this page gave its words back */
   asked?: boolean; gave?: true;
+  /** words in the box from before the page was loaded, or from another page: they may have been sent again there since */
+  boxed?: true;
 };
 /** What a browser's pages know together of these (sent-record.ts): what became of them; whether this page may give
  *  one back (sent-record.ts claim); and what became of one here. Without: this page is the only one. */
-type Shared = { fates(): Map<string, Fate>; claim(id: string, asked?: true): Promise<Claim>; share(p: { conversation: string; id: string; text: string }, fate: Fate): void;
+type Shared = { fates(): Map<string, Fate>; claim(id: string, asked?: true): Promise<Claim>; share(p: { conversation: string; id: string; text: string; sent?: number; gave?: true }, fate: Fate): void;
   /** its host is asked now whether it had it: its words are kept till that's known */ asks?(p: { conversation: string; id: string; text: string; at?: number; steer?: boolean; turn?: string; passed?: boolean }): void;
-  /** one sent before these goes back to the box: they don't go by themselves any more, on any page; and which are so */ stay?(ids: string[]): void; stays?(): Set<string>; };
+  /** it didn't go, for certain: its words are the box's */ failed?(p: { conversation: string; id: string; text: string; sent?: number }): void;
+  /** one sent (then, in that conversation) before these goes back to the box: they don't go by themselves any more, on any page, nor do others sent after it there; and which are so, with those that went back like that */ stay?(ids: string[], conversation: string, sent: number): void; stays?(): Set<string>;
+  /** whether one sent at `at` in a conversation was sent after one that went back like that, and before that did */ behind?(): (conversation: string, at: number) => boolean; };
 /** What a host said of one taken back. "back": it won't run it; "later": it can't be asked now, and is told first of all
  *  when it can; "begun": it runs already (its event shows it); "ran": it began, and isn't known to run still; "old": its program is too old to be told, so it may still
  *  run. */
@@ -206,7 +212,7 @@ export class HostChats {
   /** Nothing waits for this message any more. */
   private settled(p: Sent) { if (p.place) this.order.over(p.place); delete p.place; }
 
-  constructor(private client: Caller, public on: { list?: () => void; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with */ back?: (conversation: string, text: string, mark?: number) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
+  constructor(private client: Caller, public on: { list?: () => void; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with; `sent`: when; `id`: its own */ back?: (conversation: string, text: string, mark?: number, sent?: number, id?: string) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
 
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
@@ -556,6 +562,7 @@ export class HostChats {
     if (p.at === undefined) return { state: "withdrawn", id };
     if (never) { this.giveBack(p); return { unsure: "it isn't there", id }; }
     if (state === "withdrawn") {
+      this.wentBack(p);
       this.forget(p, "back");
       this.unshow(p);
       // (these are words from the box, whose first sending was taken back elsewhere: a message of their own)
@@ -569,7 +576,11 @@ export class HostChats {
     }
     // (refused, or it never left: not sent, for certain. Its id is kept for the same words sent again)
     if (!p.doubt && (r.error || r.unsent)) {
+      p.sent = p.at;
       delete p.at;
+      // (another page may send it again from there: then what that one knows of it counts)
+      p.boxed = true;
+      this.on.shared?.failed?.({ conversation, id, text: p.text, sent: p.sent });
       this.trim((x) => x.at === undefined && !x.taken);
       this.unshow(p);
       return { failed: held || why(r), id };
@@ -578,8 +589,8 @@ export class HostChats {
     if (!r.unsent) p.doubt = true;
     const e = this.entry(p);
     if (e && !e.doubt) { e.doubt = true; this.on.change?.(conversation); }
-    // (it was to go again and didn't: decided anew, and without the one before it, it's the person's)
-    if (held) { if (without) this.goesBack(p); void this.catchUp(conversation); }
+    // (it was to go again and didn't: decided anew; one before it that was given back has marked it, so it's the person's)
+    if (held) void this.catchUp(conversation);
     if (!r.error) return { unsure: why(r), id };
     if (tooLate) { void this.catchUp(conversation); return { unsure: why(r), id }; }
     // (refused now, which says nothing of the time before: its log does)
@@ -682,8 +693,10 @@ export class HostChats {
   private goesBack(p: Sent) {
     const l = this.of(p.conversation), its = l.slice(l.indexOf(p)).filter((x) => x.at !== undefined);
     for (const x of its) x.passed = true;
-    this.on.shared?.stay?.(its.map((x) => x.id));
+    if (p.at !== undefined) this.on.shared?.stay?.(its.map((x) => x.id), p.conversation, p.at);
   }
+  /** One went back to the box on another page: what was sent after it there or here doesn't go by itself either. */
+  private wentBack(p: Sent) { if (p.at !== undefined && this.on.shared?.stays?.().has(p.id)) this.goesBack(p); }
   private gives(p: Sent) {
     this.goesBack(p);
     if (p.place) p.place.gave = true;
@@ -710,6 +723,7 @@ export class HostChats {
     const p = this.sent.get(id);
     // (one this page is asking its host for: what that says is what counts)
     if (!p || p.asked) return;
+    if (how !== "there") this.wentBack(p);
     if (how === "back") { this.unshow(p); this.forget(p); }
     // (its event comes, or came: until then it stays in sight, and isn't sent)
     else if (how === "there") { if (p.at !== undefined && !p.there) { p.there = true; this.settled(p); if (this.client.dated) void this.catchUp(p.conversation); } }
@@ -719,8 +733,8 @@ export class HostChats {
    *  written again.) */
   hear() {
     if (!this.on.shared || !this.sent.size) return;
-    const all = this.on.shared.fates(), stay = this.on.shared.stays?.();
-    for (const p of [...this.sent.values()]) { if (p.at !== undefined && stay?.has(p.id)) p.passed = true; const how = all.get(p.id); if (how) this.elsewhere(p.id, how); else if (p.taken) this.on.shared.share(p, "taken"); }
+    const all = this.on.shared.fates(), stay = this.on.shared.stays?.(), behind = this.on.shared.behind?.();
+    for (const p of [...this.sent.values()]) { if (p.at !== undefined && (stay?.has(p.id) || behind?.(p.conversation, p.at))) p.passed = true; const how = all.get(p.id); if (how) this.elsewhere(p.id, how); else if (p.taken) this.on.shared.share(p, "taken"); }
   }
   /** The host has it. */
   private landed(p: Sent) {
@@ -766,7 +780,7 @@ export class HostChats {
     // (as `next` has it for one that came all the same: told again, once it answers)
     return { was, text: p.text };
   }
-  private take(p: Sent) { this.settled(p); delete p.at; p.doubt = false; p.taken = true; this.on.shared?.share(p, "taken"); this.unshow(p); this.on.back?.(p.conversation, p.text, p.mark); }
+  private take(p: Sent) { this.settled(p); p.sent = p.at; delete p.at; p.doubt = false; p.taken = true; this.on.shared?.share(p, "taken"); this.unshow(p); this.on.back?.(p.conversation, p.text, p.mark, p.sent, p.id); }
   private toldOld(p: Sent) { p.told = true; this.trim((x) => x.told); }
   /** The host is told that one was taken back, and the person if it turns out otherwise than they know. */
   private async say(p: Sent) {
@@ -822,7 +836,7 @@ export class HostChats {
    *  in doubt since `at`, or in the box. */
   unanswered(conversation: string, text: string, id: string, at?: number, steer?: boolean, passed?: boolean, turn?: string, mark?: number) {
     if (this.sent.has(id)) return;
-    const p: Sent = { conversation, id, text, ...(at === undefined ? {} : { at, doubt: true }), ...(steer ? { steer: true as const } : {}), ...(turn ? { turn } : {}), ...(passed ? { passed: true as const } : {}), ...(mark === undefined ? {} : { mark }) };
+    const p: Sent = { conversation, id, text, ...(at === undefined ? { boxed: true as const } : { at, doubt: true }), ...(steer ? { steer: true as const } : {}), ...(turn ? { turn } : {}), ...(passed ? { passed: true as const } : {}), ...(mark === undefined ? {} : { mark }) };
     this.sent.set(id, p);
     this.show(p);
   }
@@ -833,8 +847,8 @@ export class HostChats {
   /** Whether what the host says next may be that it has a message of this conversation which got no answer. */
   waitsForAnswer(conversation: string): boolean { return this.of(conversation).some((p) => p.doubt || !p.going); }
   /** The messages whose fate isn't known, in the order they were sent, for the page to keep as it goes; on their way too. */
-  unansweredAll(): { conversation: string; id: string; text: string; at?: number; steer?: true; turn?: string; passed?: true }[] {
-    return [...this.sent.values()].filter((p) => !p.taken).map(({ conversation, id, text, at, steer, turn, passed }) => ({ conversation, id, text, ...(at === undefined ? {} : { at }), ...(steer ? { steer } : {}), ...(turn ? { turn } : {}), ...(passed ? { passed } : {}) }));
+  unansweredAll(): { conversation: string; id: string; text: string; at?: number; steer?: true; turn?: string; passed?: true; boxed?: true; sent?: number }[] {
+    return [...this.sent.values()].filter((p) => !p.taken).map(({ conversation, id, text, at, steer, turn, passed, boxed, sent }) => ({ conversation, id, text, ...(boxed ? { boxed } : {}), ...(at === undefined && sent !== undefined ? { sent } : {}), ...(at === undefined ? {} : { at }), ...(steer ? { steer } : {}), ...(turn ? { turn } : {}), ...(passed ? { passed } : {}) }));
   }
   /** …and those taken back that the host hasn't confirmed. */
   takenAll(): { conversation: string; id: string; text: string; told?: true }[] {
@@ -980,6 +994,7 @@ export class HostChats {
           // (one that never came, asked for from here: its words go in the box, also if the page went before they did)
           if (mine && mine.at !== undefined && c.sending?.has(mine.id) && (mine.asked || (this.on.shared && !this.on.shared.fates().has(mine.id)))) { if (!mine.giving) { this.goesBack(mine); this.giveBack(mine); } break; }
           // (one this page knows only as words in a box: another page may have sent it again since, and has them)
+          if (mine) this.wentBack(mine);
           if (mine) this.forget(mine, mine.at === undefined && !mine.taken ? undefined : "back");
           c.sending?.delete(p.id as string);
           t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
