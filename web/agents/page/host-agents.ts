@@ -29,7 +29,7 @@ import { locations } from "../../workspace/locations";
 import { NOT_SENT, unsentShown } from "./first-paint";
 import { kindOf } from "../../workspace/paths";
 import { hooks, saysWaits } from "./hooks";
-import { bringChat, fileMode, leaveFiles, placeMoves, syncPlaceUrl, toHomeUnsaved } from "./home";
+import { bringChat, fileMode, leaveFiles, boardPlace, placeMoves, syncPlaceUrl, toHomeUnsaved } from "./home";
 import { over, ran } from "./left";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
 import { factsOf } from "./host-facts";
@@ -46,7 +46,7 @@ import { afterReload, before, draftsPending, dropDraft, dropOwnEarly, earlyDraft
 import { listPlace, renderSidebar } from "./sidebar";
 import { betterTitle, titleFrom } from "../../workspace/agent-chat/title";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
-import { LINUX_PROTO, delegateUi, draftOf, editor, hosts, openArtifact, setHostAgents, setOpenArtifact } from "./state";
+import { LINUX_PROTO, delegateUi, draftOf, editor, hosts, openArtifact, paneChanges, setHostAgents, setOpenArtifact } from "./state";
 import type { TabArt } from "./tabs";
 import { renderHeader } from "./header";
 import { openHostShell } from "./host-term";
@@ -740,12 +740,29 @@ function oneTabEach(t: Thread) {
 }
 const outside = (l: Live, a: Artifact) => { if (!a.body) { a.kind = "markdown"; a.body = `This file is on ${l.record.name}, outside the files it shares with this browser. Ask the agent there for a copy in its home folder to open it here.`; } };
 const unplaced = new WeakMap<Artifact, string>();
+// A chat shown before its files arrive. Keep the choice through a broken connection, but only
+// until another view or a file is chosen, even if the person closes it again before the reply.
+let firstPane: { chat: string; place: number; pane: number } | null = null;
+let paneChat = "";
+function waitForPane(t: Thread) {
+  if (paneChat === t.id) return;
+  paneChat = t.id;
+  firstPane = !fileMode && !boardPlace.on && delegateUi?.showing() == null && isHostChat(t.id) && !t.artifacts.length && openArtifact === null && !hostOf(t.id)?.chats.lastOf(t.id)
+    ? { chat: t.id, place: placeMoves(), pane: paneChanges } : null;
+}
+function firstFiles(t: Thread) {
+  const wanted = firstPane;
+  if (wanted?.chat !== t.id) return;
+  firstPane = null;
+  if (t.id === state.current && !fileMode && !boardPlace.on && wanted.place === placeMoves() && wanted.pane === paneChanges) setOpenArtifact(lastOpen(t));
+}
 /** A chat changed: its files are the host's, a new one of the running turn is shown, and it's drawn if it's the one shown. */
 function drawn(l: Live, id: string) {
   const t = l.chats.thread(id);
   if (!t) return;
   placed(l, t);
-  const had = arts.get(id), turn = runningTurn(t);
+  const had = firstPane?.chat === id ? undefined : arts.get(id), turn = runningTurn(t);
+  if (!l.chats.problem(id)) firstFiles(t);
   arts.set(id, new Set(t.artifacts.map(seenAs)));
   if (had && turn && id === state.current && !fileMode) { const a = t.artifacts.findLast((x) => !had.has(seenAs(x)) && x.turn_id === turn.turn_id); if (a) setOpenArtifact(a.id); }
   keep(l, id);
@@ -772,7 +789,7 @@ async function loadIt(l: Live, id: string) {
       if (!sameMarks(l.chats.thread(id)?.reader, marksKept.get(id))) mark(l, id);
       if (late) keep(l, id);
       if (up && id === state.current) {
-        if (openArtifact === null && !fileMode) setOpenArtifact(lastOpen(current()));
+        if (k.thread.artifacts.length) firstFiles(current());
         renderAll();
         if (!late && !past.thread()) toPlace(id);
       }
@@ -780,15 +797,11 @@ async function loadIt(l: Live, id: string) {
   }
   // (drawn by the page: a click on it has asked already (show))
   read.add(id);
-  // (no file of it known here till now: with those the host tells of, the panel beside it opens as it does for a chat
-  //  whose files were known as it was shown)
-  const none = !l.chats.thread(id)?.artifacts.length;
   if ((l.link.refused && !l.link.opening) || !(await openLink(l.record, l.link, true))) { redraw(); return; }
   await catchUp(l);
   const t = await l.chats.open(id);
   // (this browser had no copy of it)
   setMarks(t, takeMarks(l.record.id, id, t.reader));
-  if (none && up && id === state.current && openArtifact === null && !fileMode) setOpenArtifact(lastOpen(current()));
   if (up && id === state.current) { renderAll(); if (!past.thread()) placeCame(id); }
 }
 
@@ -1712,6 +1725,7 @@ if (typeof window !== "undefined" && uiNext()) {
   });
   // (a chat there has no notes: none offered)
   hooks.threadRender.push((t) => { const n = document.querySelector<HTMLElement>("#note"); if (n) n.hidden = drafts.has(t.id) || !!hostOf(t.id); });
+  hooks.threadRender.push(waitForPane);
   hooks.threadRender.push((t) => { if (!up) { up = true; queueMicrotask(() => { goWanted(); saySought(); }); } asks(t); });
   // (a file opened beside a host's chat is a tab of it, kept with it here)
   hooks.paneShown.push(() => { if (!fileMode && drafts.has(state.current)) keepDrafts(); const l = !fileMode && openArtifact !== undefined ? hostOf(state.current) : undefined; if (l) keep(l, state.current); });

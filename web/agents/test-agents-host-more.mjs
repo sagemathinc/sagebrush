@@ -466,6 +466,38 @@ try {
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(1500);
   ok("HM-own-file", opened && said2 && back && clicked && await seen(local, 5000), "a file of this browser beside a host's chat: it's shown, after another message, another chat and a reload too", { opened, said: said2, back, clicked, pane: await ev(pane) });
 
+  // ---- a chat's first history comes after a choice here, or over a new connection
+  for (const step of ["board", "close", "reconnect"]) {
+    const { conversation: { id } } = await there("chat.create", { agent: "claude", title: "Late files " + step });
+    H.chats.send(id, { id: "m-" + step, text: "tool from-afar.md" });
+    for (let i = 0; i < 200 && !(H.chats.get(id)?.last > 0 && !H.chats.isRunning(id)); i++) await sleep(50);
+    let release, calls = 0;
+    const held = new Promise((r) => { release = r; });
+    at["chat.events"] = async (p) => { if (p.conversation === id) { calls++; await held; } };
+    const panel = 'document.body.classList.contains("has-artifact")', board = 'document.body.classList.contains("board-on") && new URLSearchParams(location.search).has("board")';
+    try {
+      await pick(id);
+      for (let i = 0; i < 200 && !calls; i++) await sleep(50);
+      if (!calls) throw new Error("the chat wasn't asked for");
+      if (step === "board") {
+        await click("#side-board"); await until(board);
+      } else if (step === "close") {
+        await until(`!!${mine}`); await ev(`(${mine}.click(), true)`); await until(local);
+        await click("#artifacts #close"); await until(`!${panel}`);
+      } else {
+        await ev("(window.__line.close(), true)");
+        for (let i = 0; i < 400 && calls < 2; i++) await sleep(50);
+        if (calls < 2) throw new Error("the chat wasn't asked for again");
+      }
+    } finally { delete at["chat.events"]; release(); }
+    await until('/from-afar/.test(document.querySelector("#log").textContent)');
+    const detail = () => ev(`[document.body.className, location.search, ${text("#arts-top")}]`);
+    if (step === "board") ok("HM-files-board", await ev(`(${board}) && !${panel}`), "the files arrive after Board was opened: still on Board", await detail());
+    if (step === "close") ok("HM-files-closed", await ev(`!${panel}`), "the panel was opened and closed while waiting: still closed", await detail());
+    if (step === "reconnect") ok("HM-files-back", await seen(`${panel} && /from-afar/.test(${pane})`, 5000), "the connection broke before the files came: the panel opens when they arrive", await detail());
+    await pick(A); await there("chat.remove", { conversation: id });
+  }
+
   // ---- a file the agent there made, of the same name as this browser's, the page loaded before the host has said which
   //      folder its agents work in: never this browser's file
   await newThere();
