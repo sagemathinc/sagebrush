@@ -127,7 +127,7 @@ for (const [what, find, put, seed, back] of PLANTS) {
   if (process.env.ONLY && !what.includes(process.env.ONLY)) continue;
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
   const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed), many = back === true || back === "together", apart = back !== "together";
-  let bad = (await cases(M)) ?? (back instanceof RegExp ? await moments(M, /closed/.test(back) ? 1 : 7, { only: back }) : null);
+  let bad = (await cases(M)) ?? (back instanceof RegExp ? await moments(M, /closed/.test(back) ? 1 : 7, { only: back, near: /closed/.test(back) ? 8 : Infinity }) : null);
   // (a round that goes wrong without the fault too says nothing about it)
   for (let at = from; !bad && at < from + span; at++) {
     const r = await run({ ...M, apart }, at, from + span - at, {}, many);
