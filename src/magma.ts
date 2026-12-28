@@ -3958,18 +3958,22 @@ interface ChainMark {
 // Intrinsics that change their first argument, P(~S, ...), so that it has a value before the call (Magma's own error
 // otherwise); any other procedure may be the one that gives its reference argument one
 const IN_PLACE = new Set("Append AssignNames ChangeUniverse ExtractRep Insert Remove Reverse Rotate Undefine".split(" "));
-/** The place in toks of the variable whose part S[i], S[i]`f, ... ends at toks[k]. */
+/** The place in toks of the variable whose part S[i], S[i]`f, r``k, r``(e)[i], ... ends at toks[k]. */
 function pathHead(toks: Tok[], k: number): number {
   for (;;) {
-    if (toks[k]?.t === "op" && toks[k].v === "]") {
-      for (let depth = 0; k >= 0; k--) {
+    let index = false;
+    if (toks[k]?.t === "op" && ["]", ")", ">"].includes(toks[k].v)) {
+      // (back to what opens it: an index's "[", or a field name's own (e) or case< >)
+      for (let depth = 0; k > 0; k--) {
         if (toks[k].t !== "op") continue;
-        if (toks[k].v === "]") depth++;
-        else if (toks[k].v === "[" && --depth === 0) break;
+        if (["]", ")", "}", ">"].includes(toks[k].v)) depth++;
+        else if (["[", "(", "{", "<"].includes(toks[k].v) && --depth === 0) break;
       }
-      k--;
+      if (toks[k].v === "<") k--;
+      index = toks[k - 1]?.v !== "`";
     }
-    else if (toks[k - 1]?.v === "`") k -= 2;
+    if (index) k--;
+    else if (toks[k - 1]?.v === "`") k -= toks[k - 2]?.v === "`" ? 3 : 2;
     else return k;
   }
 }
