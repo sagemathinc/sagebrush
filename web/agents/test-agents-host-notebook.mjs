@@ -339,6 +339,11 @@ try {
   const inFrame = await ev(`[document.querySelectorAll('iframe[sandbox="allow-scripts"][src$="/runner/"]').length, window.__plain.length]`);
   ok("HN-here-frame", inFrame[0] === 1 && inFrame[1] === 0, "…in the runner's frame, no worker of the page's own", inFrame);
   ok("HN-here-only", H.kernels.count() === 0, "…and nothing runs there");
+  // (what a cell writes here isn't in the host's folder: said, and where to find it; the cell then fails, without the host's files)
+  const runs0 = readFileSync(join(home, "proj", "runs.txt"), "utf8"), note = `(${cell("first")}.querySelector(":scope > .nb-written")?.textContent ?? "")`;
+  ok("HN-here-quiet", (await ev(`${nb}.querySelectorAll(".nb-written").length`)) === 0, "a cell that wrote no file, or wrote it on the host, says nothing of files");
+  await run("first");
+  ok("HN-here-written", await seen(`/^runs\.txt is only in this page, not in lab box: it's gone when the notebook is closed or the page is loaded again\. To keep files, download them from ⋯, Python's files\.$/.test(${note})`, 60000) && readFileSync(join(home, "proj", "runs.txt"), "utf8") === runs0, "…a file it writes here is only in this page: said under the cell, with how to keep it", await ev(note));
   await more("runon");
   await until(`/Runs on lab box/.test(${word("hnb-where")})`);
   await run("after");

@@ -120,7 +120,11 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: skipped :: if (info.notRun === \"unstarted\" && !cleared && cell.out.childNodes.length) { #0": {
+  "web/notebook/notebook.js :: keptOutput :: const keptOutput = () => !started && !cleared && cell.out.childNodes.length > 0; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: showStatus :: if (st.why === \"unstarted\" && st.note && !cell.out.childNodes.length) appendText(cell.out, st.note, true); #0": {
    "owner": "phase-2",
    "role": "host"
   },
@@ -176,11 +180,15 @@
    "owner": "phase-2",
    "role": "selftest"
   },
-  "web/notebook-console.ts :: pictures :: display(b: Record<string, string>) { const box = pictures(); box.replaceChildren(); nb.output.display(box, b); out(`[${b[\"text/plain\"] ?? \"picture\"}: shown on the right]\\n`, false); }, #0": {
+  "web/console-host.ts :: consoleHost :: pictures(): HTMLElement; #0": {
    "owner": "phase-3",
    "role": "host"
   },
-  "web/notebook-console.ts :: pictures :: interact(spec: object) { const box = pictures(); nb.output.forget(box); box.replaceChildren(); nb.output.interact(box, spec); out(\"[controls shown on the right]\\n\", false); }, #0": {
+  "web/console-host.ts :: end :: display(b: Record<string, string>) { const box = o.pictures(); box.replaceChildren(); o.output().display(box, b); out(`[${b[\"text/plain\"] ?? \"picture\"}: shown on the right]\\n`, false); }, #0": {
+   "owner": "phase-3",
+   "role": "host"
+  },
+  "web/console-host.ts :: end :: interact(spec: object) { const box = o.pictures(); o.output().forget(box); box.replaceChildren(); o.output().interact(box, spec); out(\"[controls shown on the right]\\n\", false); }, #0": {
    "owner": "phase-3",
    "role": "host"
   }

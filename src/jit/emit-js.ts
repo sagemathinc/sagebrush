@@ -9,7 +9,7 @@
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
 import { isFloat } from "./contract-python";
 import { type Contract, atLine, plain, refuse } from "./infer";
-import { type Ctx, Deopt, H, INTR, box, genNow, newCtx, rollback, unbox, unboxValue, whole } from "./rt";
+import { type Ctx, Deopt, H, INTR, pollJS, box, genNow, newCtx, rollback, unbox, unboxValue, whole } from "./rt";
 import { structured } from "./structured";
 import { always, fast as flexible, type Spec } from "./state";
 import { repeats } from "./wide";
@@ -418,7 +418,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         const arr = tyOf(a[0]), how = String(i.imm);
         if (arr.k !== "arr") return refuse("a reduction of a non-array");
         // (Stop polled before a reduction, as the interpreter's own loops are; an int64 sum also inside)
-        const poll = "if (INTR[0] & 17) H.intr(c);";
+        const poll = pollJS;
         if (arr.el.rep === "f32") return [poll, `${v} = ${konst(reduce32(how))}(${name(a[0])});`];
         if (how === "median") return [poll, `${v} = ${konst(median)}(c, ${name(a[0])}, ${plan.partition.has(i)});`];
         if (how === "sum") return [poll, `${v} = ${arr.el.rep === "f64" ? `H.sumF(${name(a[0])})` : `H.sumI(c, ${name(a[0])})`};`];
@@ -502,7 +502,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       visited.add(b);
       const from = lines.length;
       if (slow || !direct) lines.push(`case ${b.id + (slow ? offset : 0)}:`);
-      if (b.poll) lines.push("if (INTR[0] & 17) H.intr(c);");
+      if (b.poll) lines.push(pollJS);
       if (dead) free(dead.at.get(b));
       for (const i of b.insts) {
         if (slow && checked(i)) lines.push(`case ${resume(i)}:`);

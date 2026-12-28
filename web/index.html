@@ -888,11 +888,13 @@ import { fallbackFiles } from "./notebook/fallback-files.js";
 import { FALLBACK_MODES, FALLBACK_TITLES, OCTAVE_UNAVAILABLE, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/octave-names.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
-import { RunnerWorker } from "./notebook/runner-worker.js";
+import { RunnerWorker, outsideFrame } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
 import { RUNNER_BROWSER } from "./notebook/runner-browser.js";
-import { createRunnerPill, givenUp } from "./notebook/runner-pill.js";
+import { createRunnerPill } from "./notebook/runner-pill.js";
+import { consoleHost } from "./console-host.ts";
 import { stopWords } from "./notebook/stop-guard.js";
+import { sandboxed } from "./notebook/page-worker.js";
 const runnerPill = createRunnerPill({ mount: document.getElementById("nbline"), before: document.getElementById("status") });
 // Python runs in the runner, an opaque-origin sandboxed frame (design/runner.md),
 // where the page is cross-origin isolated (the runner hands files to the
@@ -906,8 +908,9 @@ const RUNNER = !(new URLSearchParams(location.search).get("runner") === "0" && /
 // again while the browser says it is offline; online, each tries it anew)
 let runnerGaveUp = false;
 const runnerAway = () => runnerGaveUp && navigator.onLine === false;
-// (whether a run goes to an interpreter outside the runner where one is the rule: only the person's own Run may)
-const runsPlain = (k) => { const w = k?.worker?.raw ?? k?.worker; return RUNNER && (w ? givenUp(w) : runnerAway()); };
+// (whether a run goes to an interpreter outside the runner, not so by design (page-worker.js sandboxed), as where the page
+// isn't cross-origin isolated: only the person's own Run may; `sagebrush notebook`'s Python is the computer's own)
+const runsPlain = (k) => !LOCAL && (!sandboxed(k) || (!k?.worker && runnerAway()));
 import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSentDb, idb, getBlob, putBlob, bytesHash, setSaveGate, FENCE, onHistoryRefused, LOCK_WAIT, deleteNotebookRecord } from "./notebook/stores.js";
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
@@ -1266,7 +1269,9 @@ function makeKernel(owner) {
       if (silent) return refuse("Python here is an older version and can't reach this project's files.");
       timer ||= setTimeout(() => w === k.worker && refuse("Python here didn't say whether it can reach this project's files."), PROJECT_ASK_MS);
     };
-    const off = k.on("ready", look), end = () => { off(); clearTimeout(timer); };
+    // (one whose start failed meanwhile is said by the kernel, and nothing waits here for it)
+    const offs = [k.on("ready", look), k.on("unready", () => { end(); no(new Error("it did not start")); })];
+    const end = () => { for (const off of offs) off(); clearTimeout(timer); };
     projectAsked.set(w, (m) => {
       // (not an answer: a frame given up, whose waiting runs are answered as not run, and the page's own interpreter in its
       //  place is asked the same; or an interpreter that couldn't start, which says so of each run itself)
@@ -1305,7 +1310,7 @@ function makeKernel(owner) {
       const plain = () => (TAURI ? new NativeWorker(TAURI.core, { name, fallback: own }) : own());
       // (offline, a sandbox this page has given up on isn't waited for again: the next interpreter, after a grant or a restart,
       // is what its fallback would have been, without first holding a run for it)
-      return LOCAL ? new RemoteWorker() : RUNNER && !runnerAway() ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), plain()) }) : RUNNER ? Object.assign(plain(), { gaveUp: true }) : plain();
+      return LOCAL ? new RemoteWorker() : RUNNER && !runnerAway() ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), outsideFrame(plain())) }) : RUNNER ? outsideFrame(plain()) : plain();
     },
     // the browser's files (and, in the app, the notebook's folder) for Python's open()
     // (a resumed session: the files it had, from the journal)
@@ -1661,6 +1666,9 @@ function useKernel(id) {
   nb.setKernel(kernel, { stale: false });
   startKernel(e);
   if (e.started && kernel.ready) statusEl.textContent = `ready (sagebrush ${kernel.version})`;
+  // (one that couldn't start, as when it was restarted while its notebook wasn't shown (notebookPkgset): tried again)
+  else if (e.started && kernel.startError) kernel.retryStart();
+  else if (e.started && kernel.unready) statusEl.textContent = `error: ${kernel.unready}`;
   return e;
 }
 // Writes to the computer's files, in one order for each file, whoever makes them: a notebook's saves, and what Python
@@ -2377,12 +2385,16 @@ async function resumeFrom(srcId, at) {
   await open(await storeForNew(id, { ...meta, id, name, mode: doc.mode, cells: doc.cells }), id);
   return { plan, version: v.index + 1 };
 }
+// (nothing is computed again where the interpreter can't start: said, the cells as they are)
+const sayNotStarted = (k) => { statusEl.textContent = `not computed again: ${k.unready ?? k.refusal.trim()}`; };
 async function replayResumed({ plan, version }) {
+  // (its interpreter was made for this: a start refused since then is this one's)
+  const asked = 0;
   // The reactive notebook: the session is a function of the document, so a
   // version is resumed by recomputing its cells (with their per-cell seeds),
   // after putting back the files as they were then: no journal of runs needed.
   if (nb.reactiveOn) {
-    if (!kernel.ready) await new Promise((r) => { const off = kernel.on("ready", () => { off(); r(); }); });
+    if (!(await kernel.whenReady(asked))) return void sayNotStarted(kernel);
     await recompute(plan, `version ${version}`);
     return;
   }
@@ -2391,7 +2403,7 @@ async function replayResumed({ plan, version }) {
     return;
   }
   if (!plan.session || !plan.runs) { statusEl.textContent = `Version ${version}: no code had run then.`; return; }
-  if (!kernel.ready) await new Promise((r) => { const off = kernel.on("ready", () => { off(); r(); }); });
+  if (!(await kernel.whenReady(asked))) return void sayNotStarted(kernel);
   const report = await recreating(() => journal.replay(plan, ({ done, total, left }) => {
     statusEl.textContent = `recreating the session of version ${version}: run ${Math.min(done + 1, total)} of ${total} · ${fmtEstimate(left)} left`;
   }));
@@ -2433,13 +2445,14 @@ $("#ttrevert").onclick = async () => {
 // every cell in graph order (per-cell seeds: the same random numbers).
 async function recompute(plan, what) {
   if (!kernel) return null;
-  const ready = new Promise((r) => { const off = kernel.on("ready", () => { off(); r(); }); });
+  kernel.pressed();
+  const asked = kernel.refusals;
   kernel.restart();
   // (and the fallback runtimes of the interpreter the notebook runs on (a remote one too): a version recomputes from
   //  nothing)
   restartFallbacks(nb.kernel);
   restartFallbacks(kernel);
-  await ready;
+  if (!(await kernel.whenReady(asked))) { sayNotStarted(kernel); return null; }
   let missing = [];
   const report = await recreating(async () => {
     if (plan?.events?.some((e) => e.file)) missing = (await journal.replay({ ...plan, events: plan.events.filter((e) => e.file) })).diverged.map((d) => d.reason);
@@ -2527,36 +2540,13 @@ async function toggleConsole(show = consoleEl.hidden) {
   consoleNb = createNotebook(document.createElement("div"), { kernel: consoleKernel });
   consoleKernel.start();
   // (in the notebook's language; its pictures and controls drawn by consoleNb)
-  const kernel = consoleKernel, nb = { get mode() { return window.sagebrush.notebook.mode; }, get output() { return consoleNb.output; } };
-  // (exit(), quit() or Ctrl+D at an empty prompt: this session ends and a new one starts, its pictures gone too)
-  const renew = () => new Promise((r) => {
-    const box = $("#cplot");
-    nb.output.forget(box);
-    box.replaceChildren();
-    box.hidden = true;
-    const off = kernel.on("ready", () => { off(); r(); });
-    kernel.restart("");
+  const session = consoleHost({
+    kernel: consoleKernel, mode: () => window.sagebrush.notebook.mode, output: () => consoleNb.output, plot: $("#cplot"), pictures: consolePictures,
+    status: (t) => { statusEl.textContent = t; }, announce,
   });
-  consoleUi = openConsole($("#term"), {
-    // Pictures (and @interact controls) from the console go to the panel beside it.
-    run: (src, out) => new Promise((resolve) => kernel.execute(src, { mode: nb.mode, repl: true }, {
-      start() {}, out, done: (ms, info) => (info?.exited ? renew().then(() => resolve(true)) : resolve()),
-      display(b) { const box = consolePictures(); box.replaceChildren(); nb.output.display(box, b); out(`[${b["text/plain"] ?? "picture"}: shown on the right]\n`, false); },
-      interact(spec) { const box = consolePictures(); nb.output.forget(box); box.replaceChildren(); nb.output.interact(box, spec); out("[controls shown on the right]\n", false); },
-      clear() {},
-      stopped(message) { out("\n" + message.trim() + "\n", true); resolve(); },
-      skipped() { resolve(); },
-    })),
-    end: renew,
-    more: (src) => kernel.ask({ check: src }, nb.mode, false).then((m) => !!m.more),
-    complete: (line) => kernel.ask({ complete: line }, nb.mode, {}).then((m) => [m.matches ?? [], m.prefix ?? ""]),
-    interrupt: () => kernel.interrupt(),
-    sage: isSage,
-    version: () => kernel.version,
-    announce,
-  });
-  if (!consoleKernel.ready) await new Promise((r) => { const off = consoleKernel.on("ready", () => { off(); r(); }); });
-  statusEl.textContent = `console ready (sagebrush ${consoleKernel.version}): a scratchpad with its own interpreter`;
+  consoleUi = openConsole($("#term"), session);
+  const why = await session.started();
+  if (why) consoleUi.say(why);
 }
 function consolePictures() {
   const box = $("#cplot");
@@ -5927,7 +5917,7 @@ const tools = [
     async execute() {
       if (octaveRefusal(nb.mode)) return refusedRun();
       const r = await nb.verify();
-      return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report, ...promptNumbers() }) }] };
+      return { content: [{ type: "text", text: JSON.stringify(r.unstarted ? { notRun: r.unstarted } : { same: r.same.length, changed: r.changed, report: r.report, ...promptNumbers() }) }] };
     },
   },
   {

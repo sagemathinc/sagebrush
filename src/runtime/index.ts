@@ -1,7 +1,7 @@
 // The runtime object handed to compiled modules, plus function creation and
 // tracebacks.
 
-import { INTR, consumeCtrlC, takeFlush } from "./interrupt";
+import { INTR, readIntr, consumeCtrlC, takeFlush } from "./interrupt";
 import { raiseCtrlC } from "./ctrlc";
 import * as Obj from "./object";
 import * as O from "./ops";
@@ -1223,6 +1223,9 @@ B.builtins.__pyjs_host__ = Obj.builtin((op: any, ...args: any[]) => {
 // With no such host, as CPython's with a redirected stdin: the prompt written to sys.stdout as it is now, then a line
 // of sys.stdin as it is now, not echoed; the program's own stdin only when it is a pipe or a file (R.stdinInput), else,
 // or at its end, EOFError.
+// (the EOFErrors raised here because nobody could be asked for a line, neither a host nor a stdin of the program's: whoever
+// shows one says so (notebook-session.ts). A program's own EOFError, and the end of an input there was, are not among them)
+const nobodyToAsk = new WeakSet<object>();
 B.builtins.input = Obj.builtin((...args: any[]) => {
   if (args.length > 1) raise(T.TypeError, `input expected at most 1 argument, got ${args.length}`);
   const ask = R.host != null && Object.hasOwn(R.host, "input") ? R.host.input : null;
@@ -1255,6 +1258,14 @@ B.builtins.input = Obj.builtin((...args: any[]) => {
     }
     const text = Obj.unbox(line);
     if (typeof text !== "string") return raise(T.TypeError, "object.readline() returned non-string");
+    if (fin === B.stdin && R.stdinInput !== true) {
+      try {
+        raise(T.EOFError, "EOF when reading a line");
+      } catch (e) {
+        nobodyToAsk.add(Obj.toPyExc(e));
+        throw e;
+      }
+    }
     if (text === "") return raise(T.EOFError, "EOF when reading a line");
     return text.endsWith("\n") ? text.slice(0, -1) : line;
   }
@@ -2422,7 +2433,9 @@ export const R: any = {
   host: null,
   /** Set by an embedding whose program's stdin is a pipe or a file (the CLI's): input() reads its lines. */
   stdinInput: false,
+  nobodyToAsk,
   INTR,
+  POLL: readIntr,
   interrupted,
   // live progress (design-estimates-progress r4 §6): R.progress.snapshot()
   // is every call in progress, as progress/1 records; .buffer the shared slots

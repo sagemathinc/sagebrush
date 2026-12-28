@@ -1984,6 +1984,7 @@ export function createNotebook(root, opts = {}) {
     // (where its output goes now: the buffer until it is shown, then the interact's own output)
     const box = () => it.buffer ?? it.out;
     const ik = kernel;
+    ik?.pressed?.(); // (a control moved: what reads it may rerun, whatever was refused before)
     const sink = {
       start() {
         const t0 = performance.now();
@@ -2223,9 +2224,20 @@ export function createNotebook(root, opts = {}) {
     const d = found.cell, bar = cell.out.appendChild(h("div", "fixes definer"));
     const b = bar.appendChild(h("button", "", { title: `Run ${label(d.id)}, then try this cell again` }));
     b.append(found.sure ? "Run the cell that defines " : "Run a cell that may define ", h("code", "", { textContent: name }));
-    b.onclick = async () => { b.disabled = true; await run(d, true); await run(cell, true); };
+    b.onclick = async () => { b.disabled = true; await runInTurn([d, cell], true); };
   }
 
+  // Cells asked for at once and run one after another: none after a refused start (WorkerKernel.refusals).
+  async function runInTurn(which, gesture = false) {
+    const k = kernel;
+    let refusals;
+    for (const c of which) {
+      if (refusals !== undefined && k.refusals !== refusals) return;
+      const r = run(c, gesture);
+      refusals ??= k?.refusals;
+      await r;
+    }
+  }
   // (`gesture`: a person's Run, from its handler: their consent to run the cell as shown is captured)
   // (`too`: the cells it needs run first, none asked about)
   // (`seen`: what the person saw as they pressed it, when this is a Run they pressed earlier: seenNow)
@@ -2234,6 +2246,7 @@ export function createNotebook(root, opts = {}) {
     if (cell.type === "raw") return Promise.resolve(); // raw text is not run
     // (a Run the page knows its interpreter would refuse: no cell touched, its outputs kept; the page says why instead)
     if (opts.refuseRun?.(cell)) return Promise.resolve({ ok: false, ms: 0, stopped: true });
+    kernel?.pressed?.();
     // On a remote kernel a Run can be in flight for a round trip or more before the cell even shows it queued.
     // A person's Run of a text whose Run is already requested and not yet settled (pending, queued or running)
     // is a double click: nothing more.  A Run of any other text is their new run: it is queued behind the ones
@@ -2264,7 +2277,7 @@ export function createNotebook(root, opts = {}) {
         : scheduler.run([cell.id], { ...(gesture ? consentFor([cell.id, ...need]) : {}), pending, seen, first: (ids) => sayUpstream(cell, ids.length) })
           .then((report) => {
             // (its own action left it stale (held while it waited): said now)
-            if (cell.waitingRun && report?.stale?.includes(cell.id)) { cell.waitingRun = false; showStatus(cell, { state: "stale", why: "ancestor" }); }
+            if (cell.waitingRun && report?.stale?.includes(cell.id) && !report.unstarted) { cell.waitingRun = false; showStatus(cell, { state: "stale", why: "ancestor" }); }
             for (const id of report?.failed ?? []) { const c = cellById(id); if (c) void offerDefiner(c); }
             return report;
           }))
@@ -2283,6 +2296,8 @@ export function createNotebook(root, opts = {}) {
   // (runK: the kernel this run is on, as the caller saw it: its outputs and the cell's mark follow it, not the page's
   //  kernel when they arrive)
   function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel, stillPlanned = null) {
+    // (an interpreter whose start is refused from here on never begins this run, though it is sent only later)
+    const asked = runK?.refusals;
     // (the document the run is for, by its id: a run that ends while another one is shown on this interpreter is kept
     //  for it, never given to the document shown)
     const docAtStart = meta.id ?? null, owner = shown;
@@ -2328,10 +2343,10 @@ export function createNotebook(root, opts = {}) {
     const keep = replay || deferClear;
     // (a Run all's run (stopGroup) keeps the cell's outputs and count until it starts (start clears them): one the
     // interpreter skips, after an earlier cell of the Run all failed, ends as it was, as a cell Jupyter's Run all
-    // doesn't reach keeps its saved outputs and execution count; so does a run asked before the interpreter is ready,
-    // which may never start: not one on a host (onHost), whose wait is said, and may be cancelled, without a "Not run." of
-    // before in the cell)
-    const grouped = typeof extra?.stopGroup === "string" || (!viaWave && runK?.ready === false && !runK.remote && !runK.onHost?.() && !isFallback());
+    // doesn't reach keeps its saved outputs and execution count; so does every run of an interpreter in this browser, as it
+    // may never begin (its start refused, a Stop, WorkerKernel.endRuns): not one on a host (onHost), whose wait is said, and may
+    // be cancelled, without a "Not run." of before in the cell)
+    const grouped = typeof extra?.stopGroup === "string" || (!viaWave && !!runK && !runK.remote && !runK.onHost?.() && !isFallback());
     // (the run prompt it had: a reactive cell shows its position instead, setPrompt)
     const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText, timedBefore = cell.timed;
     if (!viaWave && !grouped && !keep && !stillPlanned) clear();
@@ -2416,8 +2431,17 @@ export function createNotebook(root, opts = {}) {
     // shows its position, so its syntax error names that: Cell In[position])
     let sent = false;
     const countNow = () => { sent = true; k.cellsSent = (k.cellsSent || 0) + 1; return (k.execCount || 0) + k.cellsSent; };
+    // (a run that never began: the cell's number and what its output is from, as they were)
+    const asBefore = () => {
+      setPrompt(cell, before === "[*]" ? cell.nBefore ?? "[ ]" : before);
+      cell.ranText = ranBefore;
+      cell.timed = timedBefore;
+    };
+    // (one whose cell still has its output keeps it, and says beside it that it wasn't run, `why`)
+    const keptOutput = () => !started && !cleared && cell.out.childNodes.length > 0;
+    const sayNotRun = (why) => { cell.time.textContent = "not run"; cell.time.title = why.trim(); };
     const unsent = () => { if (sent) { sent = false; k.cellsSent = Math.max(0, (k.cellsSent || 0) - 1); } };
-    return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode: runMode, cell: cell.id, count: ((n) => cell.position ?? n)(countNow()), forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
+    return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode: runMode, cell: cell.id, count: ((n) => cell.position ?? n)(countNow()), forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(asked === undefined ? {} : { asked }), ...(extra ?? {}) }, {
       start() {
         begin();
         if (!keep && !grouped) keepResult(cell); // (asked for again while an earlier run of it was under way: that one's result)
@@ -2538,6 +2562,12 @@ export function createNotebook(root, opts = {}) {
         // (less any wait for a person at input(), as for a finished run)
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         waitFrom = null;
+        if (message && grouped && keptOutput()) {
+          settle(cell);
+          asBefore();
+          sayNotRun(message);
+          return resolve({ ok: false, ms: 0, stopped: true });
+        }
         const ran = cell.el.classList.contains("running") && cell.t0 != null ? Math.max(0, performance.now() - cell.t0 - waited) : null;
         if (message) clear();
         settle(cell);
@@ -2557,9 +2587,7 @@ export function createNotebook(root, opts = {}) {
         if (deferClear && !grouped && !replay) clear();
         settle(cell);
         if ((grouped || stillPlanned) && !cleared) {
-          setPrompt(cell, before === "[*]" ? cell.nBefore ?? "[ ]" : before);
-          cell.ranText = ranBefore;
-          cell.timed = timedBefore;
+          asBefore();
           // (GNU R: a cell above it ran again, so its output may be out of date: stale, as done says of the cells below)
           if (runMode === "gnur" && cell.el.isConnected) {
             markStale(cell);
@@ -2568,11 +2596,9 @@ export function createNotebook(root, opts = {}) {
         } else setPrompt(cell, "[ ]");
         // (not sent at all: a remote run that wasn't approved, or changed; the scheduler marks it stale)
         if (info?.notRun) {
-          // (its interpreter never started: a cell with an output keeps it, and says beside it that it wasn't run)
-          if (info.notRun === "unstarted" && !cleared && cell.out.childNodes.length) {
-            cell.time.textContent = "not run";
-            cell.time.title = info.note.trim();
-          } else if (info.note) {
+          // (its interpreter never started: a cell with an output keeps it)
+          if (info.notRun === "unstarted" && keptOutput()) sayNotRun(info.note);
+          else if (info.note) {
             clear();
             appendText(cell.out, info.note, true);
           }
@@ -2621,9 +2647,9 @@ export function createNotebook(root, opts = {}) {
   let runAllGroups = 0;
   // (GNU R, the fallback runtime, too: its kernel sends a group's runs one after another and skips them after a failed
   // one, fallback-kernel.js. In the reactive notebook the scheduler stops below a failed R cell)
-  // (a blank cell, which runs nothing and is cleared (execCell), is cleared only once the group's cells before it have
-  // all succeeded: one after a failed cell keeps its outputs and count, as the cells Run all doesn't reach do)
-  const runAll = (gesture = false, seen = undefined) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll({ ...(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}), stopAtFailure: true, ...(seen ? { seen } : {}) }) : seen ? runSeen(cells().filter((c) => c.type === "code"), seen, [...seen.keys()]) : runEach(mode === "r" || mode === "gnur" ? { stopGroup: `all${++runAllGroups}` } : null));
+  // (a blank cell, which runs nothing and is cleared (execCell), is cleared only when its turn comes, in every language:
+  // one Run all doesn't reach, after a failed cell of the group, a Stop or a refused start, keeps its outputs and count)
+  const runAll = (gesture = false, seen = undefined) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), kernel?.pressed?.(), reactive() ? engine().runAll({ ...(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}), stopAtFailure: true, ...(seen ? { seen } : {}) }) : seen ? runSeen(cells().filter((c) => c.type === "code"), seen, [...seen.keys()]) : runEach(mode === "r" || mode === "gnur" ? { stopGroup: `all${++runAllGroups}` } : null));
   /** What the person sees now, for a Run that starts later: its `seen` (run, runAll, runCells). */
   const seenNow = () => new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, { code: c.version.text, version: c.version }]));
   // Cells whose Run was pressed earlier, in a notebook that isn't reactive: what each needs isn't known here, so none runs
@@ -2647,22 +2673,33 @@ export function createNotebook(root, opts = {}) {
     const written = (c) => fromElsewhere.has(c.version) && seen.get(c.id)?.version !== c.version;
     const theirs = which.findIndex((c) => written(c) || (gone >= 0 && order.indexOf(c.id) > gone));
     if (theirs >= 0) for (const [k, c] of which.slice(theirs).entries()) showStatus(c, { state: "stale", why: "changed", note: k || !written(c) ? "not run: a cell above it changed in the file after you pressed Run" : NOT_RUN });
-    return Promise.all((theirs < 0 ? which : which.slice(0, theirs)).map((c) => run(c)));
+    return runTogether(theirs < 0 ? which : which.slice(0, theirs));
   };
-  const runEach = (extra) => {
-    const runs = [], owner = shown, k = kernel;
-    for (const c of cells()) {
-      if (extra && c.type === "code" && !c.ta.value.trim()) {
-        const blank = resultOf(c), executed = { code: blank.code, mode, token: k?.lastCellRun?.get(c.id) };
+  const runEach = (extra) => runTogether(cells(), extra);
+  const runTogether = (which, extra = null) => {
+    const runs = [], owner = shown, k = kernel, asked = k?.refusals;
+    // (whether the Run goes on after these: R's not after a failed cell, nor any after a Stop, or where what it asked for
+    // was ended meanwhile: its interpreter's start refused, WorkerKernel.endRuns)
+    const goesOn = (rs, group = extra) => !rs.some((r) => (group ? r?.ok === false : r?.stopped || r?.notRun)) && (asked === undefined || (k.refusedSince?.(asked) ?? null) === null);
+    // (a blank cell above the first with code: once that one has run, as its interpreter may never start)
+    let first = null;
+    const firstRun = new Promise((r) => { first = r; });
+    for (const c of which) {
+      if (c.type === "code" && !c.ta.value.trim() && !remoteRuns()) {
+        const above = !!first, blank = resultOf(c), executed = { code: blank.code, mode, token: k?.lastCellRun?.get(c.id) };
         // (blank when Run all was asked for: cleared as a blank cell, never run with text typed into it meanwhile)
-        runs.push(Promise.all(runs).then((rs) => {
-          if (rs.some((r) => r?.ok === false)) return { ok: false, ms: 0, stopped: true };
+        runs.push((above ? firstRun.then((r) => [r]) : Promise.all(runs)).then((rs) => {
+          if (!goesOn(rs, above ? null : extra)) return { ok: false, ms: 0, stopped: true };
           if (owner === shown) return unchangedSince(c, executed, blank) ? execCell(c, "", [], null, extra) : { ok: true, ms: 0 };
           if (owner.left) saveParked(owner, c, { blank, executed, failed: false, host: !!k?.remote }, k);
           return { ok: true, ms: 0 };
         }));
-      } else runs.push(run(c, false, false, extra));
+        continue;
+      }
+      runs.push(run(c, false, false, extra));
+      if (c.type === "code" && first) { first(runs.at(-1)); first = null; }
     }
+    first?.();
     return Promise.all(runs);
   };
 
@@ -2705,6 +2742,9 @@ export function createNotebook(root, opts = {}) {
         beginAction() { actionMode = mode; if (shown()) shownActionMode = mode; },
         endAction() { actionMode = null; if (shown()) shownActionMode = null; },
         // (a cell's code is its text version's text: what a consent captured is what is registered)
+        // (when the person last asked for a run, and why nothing asked then is to begin any more: WorkerKernel.refusals)
+        asked: () => k.pressedAt,
+        refusedSince: (asked) => (asked === undefined ? null : k.refusedSince?.(asked) ?? null),
         cells: () => (shown() ? (lastCells = cells().filter((c) => c.type === "code").map((c) => ({ id: c.id, code: c.version.text, version: c.version, manual: !!c.metadata?.sagebrush?.manual }))) : lastCells),
         ...(opts.holdRemote ? { elsewhere: (v) => fromElsewhere.has(v), deleted: (id) => goneThere.has(id) } : {}),
         analyze(code) {
@@ -2869,7 +2909,7 @@ export function createNotebook(root, opts = {}) {
     // a language switch: stale) doesn't clear its queued mark; its own action's queued, or an error (which never
     // queues it) or why it isn't run (a note), ends the wait, and is shown)
     if (cell.waitingRun) {
-      if ((st.state === "stale" && !(st.why === "changed" && st.note)) || st.state === "running" || st.state === "done") return;
+      if ((st.state === "stale" && !(st.note && (st.why === "changed" || st.why === "unstarted"))) || st.state === "running" || st.state === "done") return;
       cell.waitingRun = false;
     }
     clearProblem(cell);
@@ -2906,13 +2946,15 @@ export function createNotebook(root, opts = {}) {
       cell.drawnOver = null;
       if (over && over.at === cell.out.firstChild) { cell.out.textContent = ""; loadOutputs(cell.out, over.outputs); }
       const ms = kernel?.reactive?.times.get(cell.id);
-      const why = { module: st.note?.trim() || "an imported module changed", budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it", changed: st.note ?? "it, or a cell it depends on, changed since it last ran" }[st.why] ?? "";
+      const why = { module: st.note?.trim() || "an imported module changed", budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it", unstarted: st.note?.trim(), changed: st.note ?? "it, or a cell it depends on, changed since it last ran" }[st.why] ?? "";
       cls.add("stale");
       cell.staleWhy = st.why;
+      // (a cell with an output keeps it, the reason beside it; one without says it there, as a run refused later does)
+      if (st.why === "unstarted" && st.note && !cell.out.childNodes.length) appendText(cell.out, st.note, true);
       // (with how long it took last time, if known)
       const est = ms != null && ms > 0 && st.why !== "budget" ? ` (~${secs(ms)})` : "";
-      cell.time.textContent = st.why === "changed" && st.note ? why : "stale" + (st.why === "budget" || st.why === "manual" || (st.why === "module" && st.note) ? ": " + why : "") + est;
-      cell.time.title = `Stale: ${why}. Run the cell to update it.`;
+      cell.time.textContent = st.why === "unstarted" ? "not run" : st.why === "changed" && st.note ? why : "stale" + (st.why === "budget" || st.why === "manual" || (st.why === "module" && st.note) ? ": " + why : "") + est;
+      cell.time.title = st.why === "unstarted" ? why : `Stale: ${why}. Run the cell to update it.`;
       // (the cell the restart stopped says so, not merely stale)
       if (cell.stoppedAfter != null) {
         cell.time.textContent = stoppedText(cell.stoppedAfter);
@@ -5626,7 +5668,7 @@ export function createNotebook(root, opts = {}) {
     schedule();
     let report = null;
     if (doRun && reactive()) report = await engine().run(changed, { remove: removed, ...(b !== undefined ? { budget: b } : {}) });
-    else if (doRun) for (const id of changed) await run(cellById(id));
+    else if (doRun) await runInTurn(changed.map(cellById));
     else if (register && reactive()) await engine().run(changed, { remove: removed });
     const ran = report ? report.ran : changed;
     return { ids, report, outputs: Object.fromEntries(ran.map((id) => [id, cellById(id) ? outputText(cellById(id).out) : ""])) };
@@ -5693,9 +5735,13 @@ export function createNotebook(root, opts = {}) {
     // A loaded result has the file's count, one computed here none.
     const whole = (c) => outputKey(saveOutputs(c.out), true, ids);
     const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, HTML_TEXT_MAX, false), outputText(c.out, Infinity, false)]]));
-    const ready = new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
+    kernel.pressed?.();
+    const asked = kernel.refusals;
+    const ready = kernel.whenReady ? null : new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
-    await ready;
+    // (one whose start is refused, or fails, runs nothing: there is nothing to compare, and every cell keeps its output)
+    if (ready) await ready;
+    else if (!(await kernel.whenReady(asked))) return { same: [], changed: [], report: null, unstarted: kernel.unready ?? kernel.refusal.trim() };
     const report = reactive() ? await engine().runAll() : (await Promise.all(cells().map((c) => run(c))), null);
     const same = [], changed = [];
     for (const c of cells()) {
@@ -5867,10 +5913,11 @@ export function createNotebook(root, opts = {}) {
       }));
     },
     /** Run cells (ids) and delete others as one action, then what depends on them (the reactive notebook; resolves to its report). */
-    // (programmatic: never with a person's consent)
+    // (programmatic: never with a person's consent; `unasked`: nor a new Run, so nothing where a start was refused since the
+    // last one)
     // (an explicit run, as run and runAll are (Run stale's, the page's): a permission widened since this interpreter
     // started starts a new one first (confinement phase 2), whose restart makes every cell stale)
-    runCells(ids, { consent: _consent, ...o } = {}) { if (opts.refuseRun?.(null)) return Promise.resolve(null); opts.onExplicitRun?.(ids, o.seen); const which = () => ids.map((id) => cellById(id)).filter(Boolean); return reactive() ? engine().run(ids, o) : o.seen ? runSeen(which(), o.seen, ids) : Promise.all(which().map((c) => run(c))); },
+    runCells(ids, { consent: _consent, unasked = false, ...o } = {}) { if (opts.refuseRun?.(null)) return Promise.resolve(null); opts.onExplicitRun?.(ids, o.seen); if (!unasked) kernel?.pressed?.(); const which = () => ids.map((id) => cellById(id)).filter(Boolean); return reactive() ? engine().run(ids, o) : o.seen ? runSeen(which(), o.seen, ids) : Promise.all(which().map((c) => run(c))); },
     applyEdits, graph, verify, fixRedefinitions,
     setMode, setType, setInput, renderMd, select, edit, figures, setFigures,
     /** X1: load the language's environment now, for the user's choice of it (index.html's menu). */

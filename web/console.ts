@@ -7,11 +7,12 @@ import { FitAddon } from "@xterm/addon-fit";
 import css from "@xterm/xterm/css/xterm.css" with { type: "text" };
 
 export interface Host {
-  /** Run `src` in REPL mode; `out` receives its output.  Resolves when done: true if it left the prompt (exit() or
-   *  quit(), Magma's quit;, MATLAB's exit), the host having ended the session and started a new one. */
-  run(src: string, out: (text: string, isErr: boolean) => void): Promise<boolean | void>;
-  /** Ctrl+D at an empty prompt: end the session and start a new one.  Resolves when the new one is there. */
-  end(): Promise<void>;
+  /** Run `src` in REPL mode; `out` receives its output, or why it wasn't run.  Resolves when done: to {ended} if it left
+   *  the prompt (exit() or quit(), Magma's quit;, MATLAB's exit), the host having ended the session (end). */
+  run(src: string, out: (text: string, isErr: boolean) => void): Promise<{ ended: string } | void>;
+  /** Ctrl+D at an empty prompt: end the session and start a new one.  Resolves when the new one is there, to "", or when
+   *  it can't start, to why. */
+  end(): Promise<string>;
   /** Is `src` an incomplete statement? */
   more(src: string): Promise<boolean>;
   /** Tab completion of the end of `line`: [matches, the text they replace]. */
@@ -26,6 +27,7 @@ export interface Host {
 
 const HISTORY_KEY = "sagebrush-console-history";
 const ENDED = "Session ended. A new one started: earlier variables are gone.";
+const NOT_AGAIN = "Session ended, and a new one couldn't start. Ctrl+D tries again.";
 
 export function openConsole(el: HTMLElement, host: Host) {
   if (!document.getElementById("xterm-css")) {
@@ -149,16 +151,17 @@ export function openConsole(el: HTMLElement, host: Host) {
       said += text;
       term.write(isErr ? `\x1b[31m${text}\x1b[0m` : text);
     });
-    if (ended === true) return sessionEnded(said);
+    if (ended) return sessionEnded(ended.ended, said);
     host.announce(said.trim() === "" ? "done" : said.slice(-600));
     busy = false;
     newPrompt(ps1());
   }
 
-  // The session ended (exit(), or Ctrl+D at an empty prompt) and a new one started: said, then a fresh prompt.
-  function sessionEnded(said = "") {
-    term.write((said === "" || said.endsWith("\n") ? "" : "\r\n") + ENDED + "\r\n");
-    host.announce(ENDED);
+  // The session ended (exit(), or Ctrl+D at an empty prompt) and a new one started, or couldn't (`why`): said, then a fresh
+  // prompt.
+  function sessionEnded(why: string, said = "") {
+    term.write((said === "" || said.endsWith("\n") ? "" : "\r\n") + (why ? `\x1b[31m${why}\x1b[0m\r\n${NOT_AGAIN}` : ENDED) + "\r\n");
+    host.announce(why ? `${why} ${NOT_AGAIN}` : ENDED);
     buf = [];
     busy = false;
     newPrompt(ps1());
@@ -225,7 +228,7 @@ export function openConsole(el: HTMLElement, host: Host) {
     if (data === "\x04" && line === "" && buf.length === 0) {
       busy = true;
       term.write("\r\n");
-      void host.end().then(() => sessionEnded());
+      void host.end().then((why) => sessionEnded(why));
       return;
     }
     switch (data) {
@@ -318,9 +321,13 @@ export function openConsole(el: HTMLElement, host: Host) {
   return {
     focus: () => term.focus(),
     setTheme: () => (term.options.theme = themeFromCss()),
-    /** The worker was restarted under running code. */
-    restarted(message: string) {
-      term.write(`\x1b[31m${message.trim()}\x1b[0m\r\n`);
+    /** Say `message` in the terminal, above the prompt and what is typed at it. */
+    say(message: string) {
+      if (busy) return term.write(`\x1b[31m${message.trim()}\x1b[0m\r\n`);
+      const up = Math.floor(curShown / term.cols);
+      term.write(`${up ? `\x1b[${up}A` : ""}\r\x1b[J\x1b[31m${message.trim()}\x1b[0m\r\n`);
+      curShown = 0;
+      redraw();
     },
     dispose: () => term.dispose(),
   };

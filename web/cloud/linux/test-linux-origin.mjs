@@ -183,6 +183,15 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
   ok(fjs.includes(`url: A + "agents/codex-0.177.4-linux-arm64.tgz", gzip: false, name: "codex.tgz", size: ${codex.size}`) && fjs.includes('integrity: "sha512-vjnkpPe0ZsQRgJSin3gjQ7pxkwXwjNKl6JCVna1aATurelz76ezktRGvjhkZY+T8GK/bGsjFiBgVAtOXt1nM1Q=="') && /sha512sum -c --quiet/.test(fjs), "Codex: the listed tarball, checked against npm's sha512 in the guest before it is unpacked");
   ok(/if \(n !== p\.size\) throw/.test(fjs), "a provided file of another size than listed is never mounted");
   ok(!/wisp\.pi0\.io|DEFAULT_WISP/.test(fjs) && /const NOWHERE = "wss:\/\/relay\.invalid\/";/.test(fjs) && (fjs.match(/servers:/g) ?? []).length === 1 && /servers: \[NOWHERE\]/.test(fjs), "the guest's network: an address that exists nowhere, which only the frame's own WebSocket turns into Sagebrush's relay; never a public proxy");
+  // (the SDK's own names, of the very file that is served: a call of one it doesn't have, with "?.", does nothing and says nothing)
+  {
+    const sdk = JSON.parse(readFileSync(new URL("./sdk-surface.json", import.meta.url), "utf8")), code = fjs.replace(/^\s*\/\/.*$/gm, "");
+    const asks = (of) => [...new Set([...code.matchAll(new RegExp(`(?<![\\w.$])(?:${of})\\??\\.([A-Za-z]\\w*)`, "g"))].map((m) => m[1]))].sort(), not = (of, has) => asks(of).filter((k) => !has.includes(k));
+    ok(sdk.sha256 === ASSETS[`${UK3}/web.mjs`].sha256 && UK3 === `unkernel-${sdk.version}`, "sdk-surface.json is the served SDK's (else: gen-sdk-surface.mjs)", [sdk.version, sdk.sha256]);
+    ok(["exec", "spawn", "mount", "addCommand", "sync", "stop"].every((k) => asks("vm").includes(k)) && !not("vm|machine", sdk.kernel).length && !not("uk", sdk.module).length && !not("pty", sdk.pty).length && !not("me\\.p|cx\\.p|mine\\.p", sdk.process).length,
+      "what the frame asks of Linux, its terminals and programs is there in the SDK", [not("vm|machine", sdk.kernel), not("uk", sdk.module), not("pty", sdk.pty), not("me\\.p|cx\\.p|mine\\.p", sdk.process)]);
+    ok(!/\b(vm|machine|pty|p)\??\.\w+\?\.\(/.test(code), "  ...and asked plainly, not with \"?.\"", /\b(vm|machine|pty|p)\??\.\w+\?\.\(.{20}/.exec(code)?.[0]);
+  }
   ok(/gpu: false, gl: false/.test(fjs), "no virtio-gpu or GL renderer: the GPU files are never fetched");
   ok(!/lp-stub|lp-test|lp-mem|lp-cpus|localStorage\.getItem\("lp-/.test(fjs), "no test hooks in the frame (stub agents, memory and CPU switches)");
   // (ch: the relay's channel, a BroadcastChannel: this origin only; and the relay's socket's word to itself, a 0)

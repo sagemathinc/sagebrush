@@ -25,7 +25,8 @@ try {
   writeFileSync(join(site, "entry.js"), [
     `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
     `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
-    `export * from ${J(join(web, "notebook/page-worker.js"))};`,
+    `export { pageWorkerLine, sandboxed } from ${J(join(web, "notebook/page-worker.js"))};`,
+    `export { pageKernel, sealedWorker } from ${J(join(web, "notebook/page-kernel.ts"))};`,
     `export { browserLocation } from ${J(join(web, "workspace/location-browser.ts"))};`,
     `export { fileTools } from ${J(join(web, "agents/om/file-tools.ts"))};`,
     `export { mountNotebook } from ${J(join(web, "agents/notebook-artifact.ts"))};`,

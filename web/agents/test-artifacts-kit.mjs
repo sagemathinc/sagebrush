@@ -229,7 +229,7 @@ cdp.onmessage = (ev) => {
   else if (m.method === "Network.loadingFailed") bad.push(`failed (${m.params.errorText}${m.params.canceled ? ", canceled" : ""}) ${urls.get(m.params.requestId) ?? m.params.requestId}`.slice(0, 300));
   else if (m.method === "Page.loadEventFired") { loads++; stamp(`load event ${loads}`); }
   else if (m.method === "Target.detachedFromTarget") liveWorkers.delete(m.params.sessionId);
-  else if (m.method === "Fetch.requestPaused") paused.push(m.params.requestId);
+  else if (m.method === "Fetch.requestPaused") refusing ? void send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "Failed" }) : paused.push(m.params.requestId);
   else if (m.method === "Target.attachedToTarget" && m.params.targetInfo.type === "worker") {
     workers.push(m.params.targetInfo.url);
     liveWorkers.set(m.params.sessionId, m.params.targetInfo.url);
@@ -320,6 +320,10 @@ export async function resume() {
   for (const id of paused.splice(0)) await send("Fetch.continueRequest", { requestId: id });
   await send("Fetch.disable");
 }
+/** Every request for `name` fails, until allow(). */
+let refusing = false;
+export async function refuse(name) { refusing = true; await send("Fetch.enable", { patterns: [{ urlPattern: `*/${name}*`, requestStage: "Request" }] }); }
+export async function allow() { refusing = false; await send("Fetch.disable"); }
 /** Another tab's exclusive hold on the workspace (navigator.locks): every save and create waits until window.__release(). */
 export async function lockWorkspace() {
   await ev(`(() => { window.__release = null; navigator.locks.request("sagebrush-workspace", { mode: "exclusive" }, () => new Promise((r) => (window.__release = r))); return true; })()`);
@@ -357,8 +361,10 @@ export async function poke(i, text) {
 }
 export const live = (name) => [...liveWorkers.values()].filter((u) => u.includes(name)).length;
 export const tabJs = (path) => `document.querySelector('#artifacts .tab[data-tab="${path}"]')`;
-// (the interpreters started: each in a frame of its own, asked for by its page's address, or in a plain worker)
-export const workerCount = () => workers.filter((u) => u.includes("sagebrush-worker.js")).length + requested.filter((u) => u === `${site}/runner/`).length;
+/** The interpreters started in a worker of the page itself. */
+export const plainCount = () => workers.filter((u) => u.includes("sagebrush-worker.js")).length;
+/** The interpreters started: each in a runner's frame of its own (its page asked for once), or in a worker of the page. */
+export const workerCount = () => plainCount() + requested.filter((u) => /\/runner\/(index\.html)?([?#]|$)/.test(u)).length;
 export const loaded = (name) => requested.some((u) => new URL(u).pathname.endsWith("/" + name));
 
 /** Open the page with a pairing link, connect, and allow everything (the person's grant dialog); `run: false`: with
