@@ -148,6 +148,8 @@ export function steerReads() {
     request() { now.push(...next); next = []; idle = false; },
     /** some that the agent isn't known to have yet */
     waits: () => [...sent, ...pending, ...given, ...next, ...now].some((x) => !x.known),
+    /** …or that it has, by its record, and nothing said or done after it was heard here yet */
+    unanswered: () => [sent, pending, given, next, now].some((l) => l.length > 0),
     work() { const r = now; now = []; for (const x of r) reads(x); },
   };
 }
