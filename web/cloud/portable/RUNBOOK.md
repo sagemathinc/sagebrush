@@ -479,7 +479,7 @@ If `data/share.sqlite` is replaced by an older one, or copied without its `share
 
 - If you know that a database is older, copy the site's `bucket` folder before you start the server with it. One saved in the middle of an upload may not be noticed if nothing else was added after it, and that upload's files are then removed a day later.
 - Stop the server, and put the right `share.sqlite` back, with its `share.sqlite-wal` if there is one. If you started the server in between, what people added in that time isn't listed in the right one: `check` says so. Do it before people go on working: if somebody deletes a share in the older database, files go that a later share of theirs may use too, and only the right database knows of that one.
-- If there is no other, restore a backup into a new folder (above) and compare, or go on with the older database: people add again what is missing. The files that nothing lists take up space, and no command removes them yet.
+- If there is no other, restore a backup into a new folder (above) and compare, or go on with the older database: people add again what is missing. The files that nothing lists take up space, and no command removes them yet. That includes what a deletion that was cut short left behind (section 8): that cleanup waits for as long as you use the older database.
 - An account made after the older database was saved isn't there any more either, so `delete` can't remove what it had. Keep that in mind if somebody asks you to.
 - The other way round, what was deleted after the older database was saved is listed again: an account with its email and its sign-in, and shares whose files are gone. If you go on with the older database, run `delete` again for the accounts that you had deleted (section 8).
 
