@@ -1243,6 +1243,125 @@
    "pr": 25761
   },
   {
+   "name": "matplotlib.collections.LineCollection.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.collections.PathCollection.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.legend.Text.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Circle.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Ellipse.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.FancyArrow.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.FancyArrowPatch.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Patch.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Polygon.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Rectangle.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Shadow.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Wedge.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Cell.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Patch.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Rectangle.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Text.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.text.Text.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
    "name": "numpy.hsplit",
    "old": "(ary, n)",
    "new": "(ary, indices_or_sections)",
