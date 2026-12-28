@@ -28,7 +28,7 @@
 - Sagebrush has no lazy fields: `gen_embedding()`, `coerce_embedding()` and `specified_complex_embedding()` go to `AA` or `QQbar`, with the exact number.
 - `places(all_complex=True)` rounds the exact root: the roots of `x^2 - 2` print 1.41421356237310 (Sage 1.41421356237309). `CC.zeta(4)` has real part zero (Sage about 6.12e-17).
 - Numbers of a cyclotomic field with a chosen place are ordered by real part, then imaginary part, so never both `f > w` and `w > f`, as Sage prints for `f` at $-i$ and `w` at $i$. Without a place there is no order: TypeError (Sage calls `u > 0` and `0 > u` both True).
-- Decimals in strings are exact: `K('1e23')` is $10^{23}$ (Sage: the nearest double), and `K(['0.5', '1'])` is read (Sage: TypeError).
+- Decimals in strings are exact, for elements and for polynomials over the field: `K('1e23')` is $10^{23}$ (Sage: the nearest double), and `K(['0.5', '1'])` is read (Sage: TypeError).
 - A real element of a cyclotomic field meets a real interval: with `w = CyclotomicField(8).gen()` and `r = w + w^7`, `RIF(r)` is 1.414213562373095? (Sage: TypeError) and `r*RIF(1)` is a real interval (Sage: a complex one).
 - A conversion keeps the number: with `f` at $-i$, `f.parent()(w)` is `-f` (Sage: `f`), and with a fifth root `b` at exponent 2 and a fifteenth root `v` at exponent 7, `b.parent()(v^3)` is `b` (Sage: `b^2`). So the numerical Gauss sum over such a field agrees with the exact one; Sage's doesn't.
 - For the equation `x - 1` the map of the generator goes to `QQ`, so that it takes fractions (Sage: `ZZ`).

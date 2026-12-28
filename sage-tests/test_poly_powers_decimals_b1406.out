@@ -3,8 +3,8 @@ R x^-2^2 TypeError
 R x^2.0 x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
 R x^(0.5+0.5) x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
 R x^1e1 x^10 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
-R 1e23 99999999999999991611392 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
-R 0.123456789*1000000000-123456789 -1/109890109 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R 1e23 100000000000000000000000 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R 0.123456789*1000000000-123456789 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
 R 2^3^2 512 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
 R -2^2 -4 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
 R (x+1)^2^1 x^2 + 2*x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
