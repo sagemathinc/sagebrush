@@ -2119,14 +2119,14 @@ class SymbolicFunction:
 
     def _wrap(self, r, args=None):
         """r, computed from expressions, with the arguments."""
-        from _sage_expr import Expression
+        from _parents import _is_expression
         from _sage_matrix import Matrix, Vector
         args = args or self._args
         if isinstance(r, Matrix) and getattr(r.base_ring(), "_symbolic_ring", False):
             M = Matrix(r.base_ring(), [[SymbolicFunction(e, args) for e in row] for row in r._rows], r.ncols())
             M._subdiv = r._subdiv
             return M
-        if isinstance(r, Expression) or isinstance(r, Vector) and all(isinstance(e, Expression) for e in r):
+        if _is_expression(r) or isinstance(r, Vector) and all(_is_expression(e) for e in r):
             return SymbolicFunction(r, args)
         return r
 
@@ -2338,8 +2338,8 @@ class _Text:
 
 def _evaluate(e, subs):
     """e with the variables named in subs replaced (Sage evaluates)."""
-    from _sage_expr import Expression
-    if not isinstance(e, Expression):
+    from _parents import _is_expression
+    if not _is_expression(e):
         return e
     return e.subs(**subs)
 
@@ -2426,7 +2426,7 @@ def _integer_class(sa, methods):
     def wrap(r):
         return Integer(r) if type(r) is int else r
 
-    from _parents import _numpy_kind
+    from _parents import _is_expression, _numpy_kind
 
     def right(b):
         # (a NumPy integer on the right of one of Sage's comes into ZZ, as in Sage: ZZ(1)/np.int64(3) is 1/3)
@@ -2466,8 +2466,8 @@ def _integer_class(sa, methods):
                 return sa._QQ(1, int(self) ** -int(other))
             if mod is not None and not (isinstance(other, int) and isinstance(mod, int)):
                 # (a whole number of QQ or SR as exponent or modulus)
-                numbers = (int, sa.Rational, sa._Expr)
-                return sa._power_of_index(self, other, mod) if isinstance(other, numbers) and isinstance(mod, numbers) else NotImplemented
+                whole = all(isinstance(n, (int, sa.Rational)) or _is_expression(n) for n in (other, mod))
+                return sa._power_of_index(self, other, mod) if whole else NotImplemented
             r = int.__pow__(self, other, mod)
             return wrap(r) if r is not NotImplemented else r
 
