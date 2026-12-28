@@ -86,6 +86,7 @@ import { MAX_MESSAGE, TurnOver } from "../chats/chats.ts";
 import { CHAT_ALL, QUERY_MAX, type ChatIndex } from "../chats/search-index.ts";
 import type { Models } from "../agents/models.ts";
 import { validateContext } from "../xchat/context-note.ts";
+import type { By } from "../xchat/word.ts";
 
 const MSG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 /** a chat.events page's JSON, at most (well under the channel's 16 MiB, whatever the events hold) */
@@ -130,7 +131,7 @@ const keyOf = (o: Record<string, unknown>) => {
 };
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
-export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null) {
+export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null, /** the device that calls, from its connection */ by: (ctx: CallContext) => By | undefined = () => undefined) {
   const known = (c: string) => { const l = chats.get(c); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation on this host"); return l; };
 
   t.register({
@@ -149,7 +150,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     handler: (p, ctx) => {
       known(p.conversation);
       if (chats.paused && chats.refuses) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
-      try { return { state: chats.send(p.conversation, { ...p.m, ...inZone(ctx, p.tz), steer: p.steer, turn: p.turn }) }; }
+      try { return { state: chats.send(p.conversation, { ...p.m, by: by(ctx), ...inZone(ctx, p.tz), steer: p.steer, turn: p.turn }) }; }
       // (AccountError: the sign-in it would run on is on its way out: the message wasn't taken, and can be sent again)
       catch (e) { if (e instanceof TurnOver || e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
     },
@@ -171,7 +172,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     handler: (p, ctx) => {
       known(p.conversation);
       if (chats.paused && chats.refuses) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
-      const state = chats.answer(p.conversation, p.question, { ...p.m, ...inZone(ctx, p.tz) });
+      const state = chats.answer(p.conversation, p.question, { ...p.m, by: by(ctx), ...inZone(ctx, p.tz) });
       if (state === null) throw new VerbError(ERR.BAD_PARAMS, "no such question in this conversation");
       return { state };
     },
