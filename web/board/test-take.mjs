@@ -3,7 +3,7 @@
 // the person's Undo takes back only their own steps, and the board always opens.  Run with Bun:
 //   bun web/board/test-take.mjs
 import { carry, takeIn, typedOver } from "./take.ts";
-import { cleanDoc, formatError, paged, unpaged } from "./doc.ts";
+import { carryFields, cleanDoc, formatError, paged, unpaged } from "./doc.ts";
 import { canon } from "./merge.ts";
 import { editRecords } from "./lossless.ts";
 import { recordProblems } from "./edit-state.ts";
@@ -17,6 +17,18 @@ const N = (id, text, more = {}) => ({ id, text, ...more });
 const all = (d) => { const out = []; const walk = (ns, parent) => { for (const n of ns ?? []) { out.push({ ...n, parent }); walk(n.children, n.id); } }; for (const p of d.pages ?? [d]) walk(p.nodes, ""); return out; };
 const at = (d, id) => all(d).find((n) => n.id === id);
 const ids = (d) => all(d).map((n) => n.id).sort().join();
+
+// ---- fields of an arrow that this page doesn't know: kept on that arrow, or dropped, never on another
+{
+  const nodes = [N("a", "one"), N("b", "two")], arrow = (label, more = {}) => ({ from: "a", to: "b", ...(label ? { label } : {}), ...more });
+  const waves = (was, now) => carryFields({ title: "T", nodes, edges: was }, B(nodes, now)).edges.map((e) => e.wave ?? "").join();
+  ok(waves([arrow("then", { wave: 1 })], [arrow("again")]) === "1", "the one arrow between two items keeps them under another label");
+  const two = [arrow("then", { wave: 1 }), arrow("again", { wave: 2, hidden: false })];
+  ok(waves(two, [arrow("then"), arrow("again")]) === "1,2", "two arrows as they were keep theirs, hidden: false or not");
+  ok(waves(two, [arrow("again"), arrow("again")]) === ",2", "one of two renamed as the other: the other keeps its own, the renamed one hasn't it too");
+  ok(waves(two, [arrow("again")]) === "2" && waves(two, [arrow("again"), arrow("then")]) === "2,1", "one deleted, or their order changed: each that looks as it did keeps its own");
+  ok(waves(two, [arrow("new")]) === "" && waves(two, [arrow("then"), arrow("new"), arrow("new")]) === "1,,", "an arrow that may be either of them, or a new one, has none");
+}
 
 // ---- one item each
 const base = B([N("a", "one\ntwo\nthree", { x: 0, y: 0 }), N("b", "bee"), N("c", "sea")], [{ from: "a", to: "b", label: "then" }]);

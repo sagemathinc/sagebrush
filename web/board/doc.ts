@@ -710,13 +710,13 @@ const DOC_KEYS = ["format", "version", "title", "mode", "engine", "seed", "refBa
 
 // Extra fields belong to the stored revision. Keep them out of the editor, including
 // its comparisons and Undo. Never put back a known field the person removed.
-const nodeFields = new Set(("id kind title text image code hideCode mode detail ref color shape fit x y w h preview layout columns direction children " +
-  "points size opacity emoji icon input options required min max step low high lines answer note check checkMs hints next decide example attempts wrongAttempts result").split(" "));
-const edgeFields = new Set(["from", "to", "label", "hidden", "arrow", "line"]);
-const pageFields = new Set(["id", "title", "template", "uses", ...PAGE_KEYS]);
-const boardFields = new Set([...DOC_KEYS, "id", "template", "uses"]);
-
 export function carryFields(base: BoardDoc, edit: BoardDoc): BoardDoc {
+  // (in here, so that a bundle without this function has no lists either: the export)
+  const nodeFields = new Set(("id kind title text image code hideCode mode detail ref color shape fit x y w h preview layout columns direction children " +
+    "points size opacity emoji icon input options required min max step low high lines answer note check checkMs hints next decide example attempts wrongAttempts result").split(" "));
+  const edgeFields = new Set(["from", "to", "label", "hidden", "arrow", "line"]);
+  const pageFields = new Set(["id", "title", "template", "uses", ...PAGE_KEYS]);
+  const boardFields = new Set([...DOC_KEYS, "id", "template", "uses"]);
   function extra<T extends object>(old: any, next: T, known: Set<string>): T {
     if (!old) return next;
     const keys = Object.keys(old).filter(k => !known.has(k) && !Object.hasOwn(next, k));
@@ -739,17 +739,23 @@ export function carryFields(base: BoardDoc, edit: BoardDoc): BoardDoc {
     const out = { ...next };
     if (next.nodes) out.nodes = next.nodes.map(node);
     if (next.edges && Array.isArray(old.edges)) {
-      // Match parallel arrows by their visible fields. After a label or style change
-      // use the endpoints alone only if they name one arrow on both sides.
-      const arrows = new Map<string, DocEdge | undefined>(), pairs = new Set<string>();
+      // An arrow has no id. Its extra fields stay where it looks as it did: at its place among the arrows between its
+      // two items (none came or went), or as the one arrow with these looks before and after. An arrow that is the
+      // only one between its items keeps them whatever it looks like. Else they go, never to another arrow.
       const pair = (e: DocEdge) => JSON.stringify([e.from, e.to]);
-      const exact = (e: DocEdge) => JSON.stringify([e.from, e.to, e.label, e.hidden, e.arrow, e.line]);
-      for (const e of old.edges) if (e) for (const key of [pair(e), exact(e)]) arrows.set(key, arrows.has(key) ? undefined : e);
-      for (const e of next.edges) {
-        if (pairs.has(pair(e))) arrows.delete(pair(e));
-        pairs.add(pair(e));
-      }
-      out.edges = next.edges.map(e => extra(arrows.get(exact(e)) ?? arrows.get(pair(e)), e, edgeFields));
+      const looks = (e: DocEdge) => JSON.stringify([e.from, e.to, e.label, !!e.hidden, e.arrow, e.line]);
+      const grouped = (edges: DocEdge[], of: (e: DocEdge) => string) => {
+        const m = new Map<string, DocEdge[]>();
+        for (const e of edges) if (e) m.set(of(e), [...(m.get(of(e)) ?? []), e]);
+        return (e: DocEdge) => m.get(of(e)) ?? [];
+      };
+      const was = [pair, looks].map(of => grouped(old.edges!, of)), now = [pair, looks].map(of => grouped(next.edges!, of));
+      out.edges = next.edges.map(e => {
+        const at = was[0](e)[now[0](e).indexOf(e)];
+        if (at && was[0](e).length === now[0](e).length && looks(at) === looks(e)) return extra(at, e, edgeFields);
+        const i = [1, 0].find(i => was[i](e).length === 1 && now[i](e).length === 1);
+        return i === undefined ? e : extra(was[i](e)[0], e, edgeFields);
+      });
     }
     return out;
   }
