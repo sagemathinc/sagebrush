@@ -7461,6 +7461,16 @@ def _ff_slot(intern, parent, i):
     return s
 
 
+# the types whose values hold nothing over a finite field, nor another collection
+_FF_NONE = {int, bool, str, _sa.Integer, _sa.Rational}
+
+
+def _ff_plain(x):
+    """Whether every member of x, a list with some, is a number or a string (_FF_NONE), asked at once: walking a long
+    one takes ten times as long, and a sequence can be in many others ([[S] : j in [1..4000]])."""
+    return type(x[0]) in _FF_NONE and set(map(type, x)) <= _FF_NONE
+
+
 def _ff_nest_scan(xs, intern, universes=False, polys=None):
     """The preflight of nested collections (LIMIT-PR45-3/4): an iterative
     walk (an explicit stack, never recursion) over the list xs and its sets,
@@ -7542,6 +7552,10 @@ def _ff_nest_scan(xs, intern, universes=False, polys=None):
                         polys.setdefault(_ff_slot(intern, here, i), {}).setdefault(id(R.F.K), R.F)
             if isinstance(x, MTuple):
                 stack.append((iter(enumerate(x)), d + 1, here, True))
+            elif not universes and isinstance(x, MSeq) and len(x) > 8 and _ff_plain(x):
+                nodes += len(x)
+                tallest = max(tallest, len(stack) + 1)
+                continue
             else:
                 members = _ff_walk(x)
                 if universes:

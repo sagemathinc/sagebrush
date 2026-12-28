@@ -64,6 +64,30 @@ test("a shared inner sequence one level deeper, [[S] : ...], is typed once too: 
   assert.match(r.stdout, /after\n$/);
 });
 
+test("a sequence of numbers or strings only is asked for finite fields' elements by its members' types, any other member by member", () => {
+  // (walking the shared S of the test above, once for each [S], was half its time.  One element anywhere, or a declared
+  // field, is still found, and the members are counted as before)
+  const { mkdtempSync, writeFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { tmpdir } = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const f = join(mkdtempSync(join(tmpdir(), "magma-plain-rows-")), "rows.py");
+  writeFileSync(f, [
+    "import _magma as m",
+    "F = m._sa.GF(5); g = F(2)",
+    "def scan(row):",
+    "    nodes, fields, counts, _ = m._ff_nest_scan([row], {})",
+    "    return nodes, len(fields), sum(counts.values())",
+    "print(m._ff_plain([1] * 600), m._ff_plain(['a', 1, True, m._sa.QQ(1) / 2]), m._ff_plain([1] * 599 + [g]), m._ff_plain([1, m.MSeq([g])]))",
+    "for row in ([1] * 600, ['a'] * 600, [1] * 599 + [g], [g] + [1] * 599, [1] * 599 + [m.MSeq([g])]):",
+    "    print(scan(m.MSeq(row)))",
+    "print(scan(m.MSeq([1] * 600, m._ffwrap(F))))",
+    "",
+  ].join("\n"));
+  const r = spawnSync(process.execPath, [CLI, f], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.stdout, "True True False False\n(601, 0, 0)\n(601, 0, 0)\n(601, 1, 1)\n(601, 1, 1)\n(602, 1, 1)\n(601, 1, 0)\n", r.stderr);
+});
+
 test("AssignNames' error scans a sequence held many times once, at any depth: a count, not a time (#5453)", () => {
   // (a rescan of the shared S per hold costs a fraction of a second, lost in a run's start; S counts its scans)
   const { mkdtempSync, writeFileSync } = require("node:fs");
