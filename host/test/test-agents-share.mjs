@@ -27,8 +27,11 @@ else {
     return a;
   };
   const cg = `/sys/fs/cgroup/user.slice/user-${process.getuid()}.slice/user@${process.getuid()}.service/${top}.slice`;
+  // (where the machine has swap, what's over the limit goes there and nothing is ended: these have none)
+  const noSwap = () => spawnSync("systemctl", ["--user", "set-property", "--runtime", `${top}-agents.slice`, "MemorySwapMax=0"], { env }).status === 0;
+  const ends = (a) => Promise.race([a.over, new Promise((_, no) => setTimeout(() => no(new Error(`it hasn't ended: ${JSON.stringify(a.out)}`)), 60_000).unref())]);
   try {
-    ok(await S.limits && !said.length, "the limits are set", said);
+    ok(await S.limits && noSwap() && !said.length, "the limits are set", said);
     const a = agent("one"), b = agent("two"), its = await a.say("who", /^keeper (\S+)\n(\d+) (\d+)$/m);
     ok(read(join(cg, `${top}-agents.slice`, "memory.max")) === String(344 << 20) && Number(read(join(cg, "cpu.weight")) ?? 0) < 100 && existsSync(a.cgroup), "all agents together: the memory but for a reserve, and less of the CPU than what else runs", [read(join(cg, `${top}-agents.slice`, "memory.max")), read(join(cg, "cpu.weight"))]);
     ok(its && Number(its[2]) > Number(its[1]) && Number(its[3]) >= 5 && a.cgroup.endsWith("/t-one.scope"), "an agent is ended before its keeper when the memory is full, and gives way to the host", its?.slice(1));
@@ -38,15 +41,15 @@ else {
     const c = await a.say("child", /^child (\S+)$/m);
     ok(c?.[1] === "-9" && a.place.outOfMemory() && !a.place.outOfMemory() && !b.place.outOfMemory(), "a command that takes all the memory is ended, and known to have been ended for that, once; the other agent's isn't said to be", c);
     ok(await a.say("who", /ended|^\d+ \d+\n[^]*^\d+ \d+$/m) && !/ended/.test(a.out) && a.p.exitCode === null, "…its agent and its keeper run on", a.out);
-    a.p.stdin.write("big\n"); await a.over; await until(() => !existsSync(a.cgroup), 5000);
+    a.p.stdin.write("big\n"); await ends(a); await until(() => !existsSync(a.cgroup), 5000);
     ok(/ended 137/.test(a.out) && !existsSync(a.cgroup) && !b.place.outOfMemory() && a.place.outOfMemory(), "an agent that takes it itself, and whose cgroup is gone by then: known", a.out);
     a.place.over(); ok(!a.place.outOfMemory(), "…and said once");
-    b.p.stdin.write("die\n"); await b.over; await until(() => !existsSync(b.cgroup), 5000); b.place.over();
+    b.p.stdin.write("die\n"); await ends(b); await until(() => !existsSync(b.cgroup), 5000); b.place.over();
     ok(/ended 137/.test(b.out) && !b.place.outOfMemory(), "one that was killed for another reason isn't said to have been ended for memory", b.out);
     // (as a host that was started again finds one: what was before isn't news)
     const d = agent("stays"); await d.say("child", /^child (\S+)$/m); const later = S.place(d.cgroup);
     ok(!later.outOfMemory() && d.place.outOfMemory(), "a host that comes back to an agent takes what was before for no news");
-    d.p.stdin.end(); await d.over;
+    d.p.stdin.end(); await ends(d);
   } finally { for (const u of [`${top}.slice`, `${top}-agents.slice`]) { spawnSync("systemctl", ["--user", "revert", u], { env }); spawnSync("systemctl", ["--user", "stop", u], { env }); } }
 }
 done();
