@@ -150,13 +150,13 @@ class _Samples:
         return tuple((m * weight[0], e + weight[1]) for m, e in parts)
 
 
-def _at(f, x, point, w):
+def _at(f, x, point, w, most=None):
     """f at the point, as _enclosed; an exponential too small to be written is 0."""
     from _sage_expr import Expression, _one
     value = _one("subs", f._s, x._s, point._s)
     try:
-        return _enclosed(value, w)
-    except _NoValue:
+        return _enclosed(value, w, most)
+    except (_NoValue, ArithmeticError):
         rules, todo = [], [f]
         while todo:
             t = todo.pop()
@@ -169,14 +169,16 @@ def _at(f, x, point, w):
             todo.extend(Expression(u) for u in op[1:] if op[0] != "symbol")
         if not rules:
             raise
-        return _enclosed(_one("subs", _one("subs", f._s, *rules)._s, x._s, point._s), w)
+        return _enclosed(_one("subs", _one("subs", f._s, *rules)._s, x._s, point._s), w, most)
 
 
-def _enclosed(value, w):
-    """The number value's real and imaginary parts as (m, e), each to about w bits."""
+def _enclosed(value, w, most=None):
+    """The number value's real and imaginary parts as (m, e), each to about w bits; ArithmeticError if that takes more than most bits."""
     from _sage_expr import _call
     bits = w
     while True:
+        if most is not None and bits > most:
+            raise ArithmeticError("more bits than allowed")
         box = _call("enclose_ball", value._s, str(bits), "")
         if box[0] == "base":
             raise _NoValue("the integrand has a function that is known in double precision only")
@@ -212,9 +214,9 @@ def _more_beyond(sample, ends, k, enough, w):
         for j in range(abs(far) + 8, 10000, w // 2):
             r = (side if sample.kind[:4] == "line" else 1, way * j)
             try:
-                size = max((_size(v) for v in _at(sample.f, sample.x, sample.point(n, k, r), 64) if v[0]), default=None)
+                size = max((_size(v) for v in _at(sample.f, sample.x, sample.point(n, k, r), 64, 4096) if v[0]), default=None)
             except (ValueError, ArithmeticError):
-                break  # (as a rule too small to be written)
+                break  # (as a rule too small to be written, or a sine so far out that it says nothing)
             if size is not None and size + way * j > enough:
                 return True
     return False

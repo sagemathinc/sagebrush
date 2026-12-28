@@ -323,6 +323,28 @@ test("an unevaluated integral has the digits asked for, or refuses, by every way
   ]);
 });
 
+test("the digits of an unevaluated integral: what lies between or beyond the nodes, what cancels around it (review of #26787)", () => {
+  const cases = [
+    // a tail 10^80 wide (the integral is 2), one that diverges, poles inside
+    ["II(exp(-x) + 10^80/(10^80 + x)^2, 0, oo).n(100)", "the integrand has a part far out, beyond the nodes, or the integral diverges"],
+    ["II(exp(-x) + 1/10^100, 0, oo).n(100)", "the integrand has a part far out, beyond the nodes, or the integral diverges"],
+    ["II(exp(-x)/(x - 150)^2, 0, 200).n(100)", "the integrand has a very narrow peak or a pole at about 150.0"],
+    ["II(exp(-x)/(x^2 - 150^2), 0, 200).n(100)", "the integrand has a very narrow peak or a pole at about 150.0"],
+    // cancellation outside of the integral; its small imaginary part; a double beside it
+    ["(II(x^2, 0, 1) - 1/3 + 1/10^40).n(100)", "1.0000000000000000000000000000e-40"],
+    ["(II(x^2, 0, 1) + 1.0).n(100)", "1.3333333333333333333333333333"],
+    ["II(1 + I*x/10^20, 0, 1).n(100)", "1.0000000000000000000000000000 + 5.0000000000000000000000000000e-21*I"],
+    ["log(II(-1 - I*x/10^80, 0, 1)).n(100)", "1.2500000000000000000000000000e-161 - 3.1415926535897932384626433833*I"],
+    ["II(exp(I*x), -1, 1).n(100)", "1.6829419696157930133050046433"],
+    // a width that the ends lose as doubles (mpmath: 7.45624141665737908637695751156...e-13)
+    ["II(sin(sin(x)), 1, 1 + 1/10^12).n(100)", "7.4562414166573790863769575116e-13"],
+  ];
+  const src = ["II = lambda h, a, b: integrate(h, x, a, b, hold=True)", "def T(f):", "    try: print(f())",
+    "    except NotImplementedError as e: print(str(e).split(' bits: ')[-1].split('. ')[0])", ...cases.map(([s]) => `T(lambda: ${s})`)].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, cases.map(([, want]) => want));
+});
+
 test("n() of integrals and sums: 15 digits are a double, equal ends give 0, bound names are not free ones (review of #26765)", () => {
   const src = [
     "t, k, y = var('t k y'); f = sin(sin(x)); J = integrate(f, x, 0, 2); S = sum(1/(k^2 + sqrt(k) + y), k, 1, oo)",

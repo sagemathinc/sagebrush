@@ -372,15 +372,20 @@
   "owner": "sage kernel",
   "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"
  },
- "lib/_sage_expr.py :: _integrals_inside :: raise NotImplementedError( #0": {
-  "class": "coverage",
-  "owner": "Sage numerics",
-  "reason": "An expression whose value is 0 or too close to it for correct digits."
- },
  "lib/_sage_expr.py :: _integral_value :: raise NotImplementedError(\"cannot evaluate integrate(%s, %s, %s, %s): in double precision its ends are one number\" % (f, x, *ends)) #0": {
   "class": "coverage",
   "owner": "Sage numerics",
   "reason": "Two different ends that are one double: refused, since 0 isn't the integral."
+ },
+ "lib/_sage_expr.py :: _integrals_inside :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage numerics",
+  "reason": "A part whose digits can't be certified: the whole expression is refused with that reason."
+ },
+ "lib/_sage_expr.py :: _integrals_inside :: raise NotImplementedError( #0": {
+  "class": "coverage",
+  "owner": "Sage numerics",
+  "reason": "An expression whose value is 0 or too close to it for correct digits."
  },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",

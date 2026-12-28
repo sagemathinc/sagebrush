@@ -12071,7 +12071,7 @@ def _many_digits(f, x, a, b, bits, unsure=None):
     from _sage_tanh_sinh import _NoValue, _definite
     if float(a) > float(b):
         return -_many_digits(f, x, b, a, bits, unsure)
-    first = _in_doubles(f, x, float(a), float(b))
+    first = _in_doubles(f, x, a, b)
     try:
         return _definite(f, x, a, b, bits, first, _special_points(f, x, True), unsure)
     except _NoValue as err:
@@ -12082,7 +12082,11 @@ def _many_digits(f, x, a, b, bits, unsure=None):
 
 
 def _in_doubles(f, x, a, b):
+    """The integral as .n() gives it, or None: also if the ends, as doubles, have lost their distance."""
     try:
+        p, q = float(a), float(b)
+        if _m.isfinite(p) and _m.isfinite(q) and abs(q - p - float(_expr(b) - _expr(a))) > 1e-14 * abs(q - p):
+            return None
         return complex(_integral_value(f, x, a, b, 53))
     except (ValueError, ArithmeticError, NotImplementedError):
         return None
