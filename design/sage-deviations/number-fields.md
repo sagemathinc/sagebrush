@@ -48,3 +48,7 @@
 - A base past the doubles keeps its size: `(AA(10)^400)^RDF(-1/2)` is 1e-200 (Sage 0.0), `(AA(10)^-400)^float(-1)` an `OverflowError` (Sage `ZeroDivisionError`).
 - `AA(-10)^float(308.3)` fits in a complex number and is given; Sage raises `OverflowError`.
 - Last digits: the power of the exact number is rounded once.
+
+## A real place that was given in the complex numbers
+
+For `q` in `QuadraticField(2, embedding=CC(-1.4))` or `CyclotomicField(2)` and a polynomial `p` over a real field, `p(q)`, `+`, `-`, `*`, `/`, `//` and `%` are computed, as the place is real. Sage refuses them all. `gcd`, `resultant` and powers with a modulus are refused here too, as in Sage.
