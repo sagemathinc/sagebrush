@@ -21,7 +21,9 @@
 //                                                             `folder` says; null: nowhere will do, and none can be used)
 //   chat.send {conversation, id, text, steer?, turn?, context?} -> {state: started|delivered|queued|duplicate}  (context:
 //                                                             what's open beside the chat, xchat/context-note.ts;
-//                                                             turn: the one a steer is for: refused if another runs, or none)
+//                                                             turn: the one a steer is for: refused if another runs, or none.
+//                                                             While an update waits for the turns that run: queued, until the
+//                                                             host has started again)
 //   chat.questions {conversation}                         -> {questions: [{id, text, title?, options?, multiple?, at,
 //                                                             turn?}]}   (its agent's open questions, whole, in the
 //                                                             order asked; chat.list has them in short, `questions`)
@@ -140,7 +142,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     },
     handler: (p) => {
       known(p.conversation);
-      if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
+      if (chats.paused && chats.refuses) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
       try { return { state: chats.send(p.conversation, { ...p.m, steer: p.steer, turn: p.turn }) }; }
       // (AccountError: the sign-in it would run on is on its way out: the message wasn't taken, and can be sent again)
       catch (e) { if (e instanceof TurnOver || e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
@@ -162,7 +164,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => { const o = obj(raw); return { conversation: convOf(o), question: questionOf(o), m: messageOf(o) }; },
     handler: (p) => {
       known(p.conversation);
-      if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
+      if (chats.paused && chats.refuses) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
       const state = chats.answer(p.conversation, p.question, p.m);
       if (state === null) throw new VerbError(ERR.BAD_PARAMS, "no such question in this conversation");
       return { state };

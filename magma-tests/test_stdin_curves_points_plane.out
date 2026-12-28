@@ -1,0 +1,234 @@
+[ (0 : 1 : 1), (0 : 2 : 1), (0 : 3 : 1), (0 : 4 : 1) ]
+4
+[ (0 : 1 : 0), (0 : 1 : 0) ]
+{ (0 : 1 : 0) }
+true
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+Set of points of Projective Space of dimension 2 over Rational Field
+Variables: $.1, $.2, $.3 with coordinates in Rational Field
+SetPt
+Pt
+Pt
+Set of points of Projective Space of dimension 2 over Rational Field
+Variables: $.1, $.2, $.3 with coordinates in Rational Field
+
+>> Curve(S[1]);
+        ^
+Runtime error in 'Curve': No appropriate curve found
+
+
+>> 2*S[1];
+    ^
+Runtime error in '*': Bad argument types
+Argument types given: RngIntElt, Pt[FldRat]
+
+
+>> S[2]+S[2];
+       ^
+Runtime error in '+': Bad argument types
+Argument types given: Pt[FldRat], Pt[FldRat]
+
+
+>> -S[2];
+   ^
+Runtime error in '-': Bad argument types
+Argument types given: Pt[FldRat]
+
+
+>> S[1]-S[2];
+       ^
+Runtime error in '-': Bad argument types
+Argument types given: Pt[FldRat], Pt[FldRat]
+
+
+>> S[2]^2;
+       ^
+Runtime error in '^': Bad argument types
+Argument types given: Pt[FldRat], RngIntElt
+
+
+>> Order(S[1]);
+        ^
+Runtime error in 'Order': Bad argument types
+Argument types given: Pt[FldRat]
+
+
+>> IsZero(S[1]);
+         ^
+Runtime error in 'IsZero': Bad argument types
+Argument types given: Pt[FldRat]
+
+
+>> IsId(S[1]);
+       ^
+Runtime error in 'IsId': Bad argument types
+Argument types given: Pt[FldRat]
+
+
+>> S[1][4];
+    ^
+Runtime error in '[]': Index 1 (4) should be in the range [1 .. 3]
+
+
+>> S[1] lt S[2];
+        ^
+Runtime error in 'lt': No comparison algorithm exists for given objects
+
+true
+true
+true
+true
+true
+2
+FldRatElt
+[ 2, 5, 1 ]
+true
+true
+true
+true
+true
+false
+{ (2 : 5 : 1) }
+1
+{ (2 : 5 : 1) }
+{@ (2 : 5 : 1) @}
+Set of points of Projective Space of dimension 2 over Rational Field
+Variables: $.1, $.2, $.3 with coordinates in Rational Field
+2
+(2 : 5 : 1)
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+Set of points of Projective Space of dimension 2 over Rational Field
+Variables: $.1, $.2, $.3 with coordinates in Rational Field
+{ (2 : 5 : 1) }
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+Set of points of E with coordinates in Rational Field
+{ (2 : 5 : 1) }
+{}
+true
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+Set of points of E with coordinates in Rational Field
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+(-64/25 : 59/125 : 1)
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+{ (2 : 5 : 1) }
+[ (2 : 5 : 1) ]
+Set of points of Projective Space of dimension 2 over Rational Field
+Variables: $.1, $.2, $.3 with coordinates in Rational Field
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+1
+1
+[ (2 : 5 : 1), (2 : 5 : 1), (2 : 5 : 1) ]
+[ (2 : 5 : 1), (2 : 5 : 1), (2 : 5 : 1), (0 : 1 : 0) ]
+[ (2 : 5 : 1), (2 : 5 : 1), (2 : 5 : 1), (0 : 1 : 0), (0 : 1 : 0) ]
+[ (0 : 1 : 0), (2 : 5 : 1), (2 : 5 : 1), (0 : 1 : 0), (0 : 1 : 0) ]
+(2 : -5 : 1)
+
+>> Append(S, 1);
+         ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+
+>> S cat [1];
+     ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> [P,R,1];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> [P,1,R];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+<(2 : 5 : 1), (2 : 5 : 1)>
+[ <(2 : 5 : 1), 1>, <(2 : 5 : 1), 2> ]
+[
+    [ (2 : 5 : 1) ],
+    [ (2 : 5 : 1) ]
+]
+[
+    [ (2 : 5 : 1), (2 : 5 : 1) ],
+    [ (2 : 5 : 1) ]
+]
+[* (2 : 5 : 1), (2 : 5 : 1) *]
+[ (-64/25 : 59/125 : 1), (-231/100 : 603/1000 : 1) ]
+(2 : 5 : 1)
+(2 : 5 : 1)
+Elliptic Curve defined by y^2 = x^3 + x + 15 over Rational Field
+(2 : 5 : 1)
+false
+false
+false
+(2 : 5 : 1)
+<(2 : 5 : 1), 1>
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+[ 2, 2 ]
+
+>> G!S[1];
+    ^
+Runtime error in '!': Illegal coercion
+(2 : 5 : 1)
+(2 : 5 : 1)
+true
+true
+false
+true
+true
+true
+true
+false
+
+>> Max([P,-P]);
+      ^
+Runtime error in 'Max': Universe has no comparison algorithm
+
+
+>> Min({P,-P});
+      ^
+Runtime error in 'Min': Universe has no comparison algorithm
+
+
+>> Max(S);
+      ^
+Runtime error in 'Max': Universe has no comparison algorithm
+
+
+>> Sort([P,-P]);
+       ^
+Runtime error in 'Sort': No comparison algorithm for sequence elts
+
+
+>> Sort(S);
+       ^
+Runtime error in 'Sort': No comparison algorithm for sequence elts
+
+[ (2 : -5 : 1), (2 : 5 : 1), (2 : 5 : 1) ]
+(1, 3, 2)
+{ (2 : 5 : 1) }
+{ (2 : 5 : 1) }
+2
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+(-64/25 : 59/125 : 1)
+(0 : 1 : 0)
+(0 : 1 : 0)
+(0 : 1 : 0)
+(0 : 1 : 0)
+
+>> G!(1/2);
+    ^
+Runtime error in '!': Illegal coercion
+
+>> G!(1/1);
+    ^
+Runtime error in '!': Illegal coercion
+(0 : 1 : 0)
+(0 : 1 : 0)
+
+>> H!(GF(7)!1);
+    ^
+Runtime error in '!': Illegal coercion
