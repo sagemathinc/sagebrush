@@ -3548,6 +3548,9 @@ class Matrix:
         """
         if self._base is _sa().ZZ:
             rows = self.hermite_form()._rows
+        elif self._base is _sa().SR:
+            import _sage_matrix_sr
+            return _sage_matrix_sr.row_space(self)
         else:
             rows = self._rref()[0]
         from _sage_free_module import FreeModule_
