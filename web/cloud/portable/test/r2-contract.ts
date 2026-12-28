@@ -109,6 +109,9 @@ async function contract(b: PortableR2Bucket, name: string): Promise<Row> {
   check(JSON.stringify(after.objects.map((o) => o.key)) === JSON.stringify(want.filter((k) => Buffer.compare(Buffer.from(k), Buffer.from(L + "b")) > 0)), "startAfter", after.objects.map((o) => o.key));
   const delim = await b.list({ prefix: L, delimiter: "/" });
   check(delim.delimitedPrefixes.includes(L + "a/") && !delim.objects.some((o) => o.key.startsWith(L + "a/")), "a delimiter folds a/ into a prefix", delim);
+  // (a/1 and a/2 count once: the page goes on to b, and says that there is more)
+  const part = await b.list({ prefix: L, delimiter: "/", limit: 3 });
+  check(part.truncated && part.objects.map((o) => o.key).join() === [L + "a", L + "b"].join() && part.delimitedPrefixes.join() === L + "a/", "a page counts a folded prefix once", part);
   out.list = { pages, keys: seen.length };
 
   // deletion: one key, many keys (more than one batch), missing keys
