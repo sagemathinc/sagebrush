@@ -30,3 +30,10 @@ for K in GF(5), GF(9, 'a'), GF(101), GF(2), K25:
             try: print(R(s), end=' | ')
             except (TypeError, ZeroDivisionError) as e: print(type(e).__name__, end=' | ')
         print('.')
+# a negative power over a field of fractions is a quotient, and the string the polynomial that it is
+for F in Frac(GF(5)['s']), Frac(GF(9, 'a')['s']), Frac(GF(5)['s,t']), Frac(QQ['s']), Frac(ZZ['s']):
+    print(F)
+    for t in 'x^-1*x', 'x*x^-1', 'x^-1*x + 1/2', '2*x^-1*x', 'x^-2*x^3', '(x + 1)^-1*(x + 1)', '(s*x)^-1*x', 'x^-1*x/2', 'x^(-1)*s*x', 'x^-1', '(x + 1)^-1*x', '1/x':
+        try: print(F['x'](t), end=' | ')
+        except TypeError: print('TypeError', end=' | ')
+    print('.')

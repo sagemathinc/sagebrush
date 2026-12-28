@@ -352,8 +352,10 @@ def mfraction_reduce(num, den):
     if ring._base is _sa().SR:
         return num, den
     if not num._d:
-        # (over RR and RealField(p) a zero keeps its denominator, as in Sage: 0*x/y is no integer)
-        return num, den if _ring_kind(ring._base) == "real" and ring._base is not _sa().RDF else ring.one()
+        # (over RR and RealField(p) a zero over a single term keeps its denominator: 0*x/y is no integer, as in Sage; any
+        # other is a number, as x/(x + 1) - x/(x + 1) is)
+        keep = _ring_kind(ring._base) == "real" and ring._base is not _sa().RDF and len(den._d) == 1 and not den.is_constant()
+        return num, den if keep else ring.one()
     if den == 1:
         return num, den
     if _is_poly_ring(ring._base):

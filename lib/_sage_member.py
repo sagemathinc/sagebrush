@@ -347,8 +347,8 @@ def polynomial_member(R, x, B=None):
         n, d = x.numerator(), x.denominator()
         if B is _ZZ[0] and _characteristic(x):
             return False
-        if d == 1:
-            return polynomial_member(R, n, B)
+        if d == 1 or several and not n and not _inexact(B) and _is_a(x, _SEVERAL):
+            return polynomial_member(R, n, B)  # (0/x over RR keeps its denominator)
         if d.degree() > 0 and _is_a(n, _TOWER):
             # (nothing is cancelled over rounded numbers: 0.5*y/y)
             kind, c = _layer(x)
