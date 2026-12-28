@@ -13,16 +13,17 @@ export type Fate = "taken" | "there" | "back";
 /** `alone`: its chat's draft was too long to keep it. `doubt`: it's shown in the chat, in doubt, sent then. `steer`:
  *  guidance for a turn (`turn`: that one's id). `passed`: one sent after it is there. `taken`: the person took it back, and
  *  its host hasn't said it knows (`told`: it's too old to, and the person was told). `done`: settled, only its id is kept. */
-export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back" };
+export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back" };
 const WEEK = 7 * 86_400_000, DONE_MAX = 200, IN_BOX_MAX = 50, CHARS_MAX = 512 * 1024;
 /** how long a tab that gave one back keeps the others from it: until they've surely heard */
 const HEARD_MS = 5000;
 
-/** What's kept, of the last week. */
+/** What's kept: of the last week; and whatever its age, one that waits or is in doubt till its host has it or the person takes
+ *  it back, and one too long for its chat's draft. (`held`: since when one waits, as another version of the page writes it.) */
 export function readSent(): KeptSent[] {
   try {
     const v = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x?.id === "string" && typeof x.host === "string" && Date.now() - x.at < WEEK) : [];
+    return Array.isArray(v) ? v.filter((x) => typeof x?.id === "string" && typeof x.host === "string" && (Date.now() - x.at < WEEK || (!x.done && (!!x.alone || (!x.taken && (typeof x.held === "number" || typeof x.doubt === "number")))))) : [];
   } catch { return []; }
 }
 /** …written: all that are in doubt or taken back (the chats bound them); of the ones in a box, the latest, and of the
