@@ -229,7 +229,8 @@ try {
   const whole = await seen(`window.__sbFind.past() === null`, 60000);
   await sleep(300);
   // (what's above it is drawn while the page is idle)
-  await seen(`document.querySelectorAll("#log > .turn").length >= ${TURNS}`, 60000);
+  // (counted by the answers: the turns that came meanwhile are at the end, and drawn first)
+  await seen(`[...document.querySelectorAll("#log .msg")].filter((m) => /^Answer \\d+:/.test(m.textContent)).length >= ${TURNS - 3}`, 60000);
   const l7 = await answers();
   ok("HP-live-again", whole && l7.length === TURNS - 3 && !(await ev(atEnd)) && stayed(x7, await places()), "then the live chat, whole, in its place: nothing moves, a little above its end too", { n: l7.length, x7, y7: await places() });
   ok("HP-once", await ev(`[...document.querySelectorAll("#log .user .bubble")].filter((b) => /and once more/.test(b.textContent)).length`) === 1, "…each message in it once");
