@@ -789,12 +789,12 @@ RR PS y][x g==s -> True | <class 'bool'>
 RR PS y][x S(g) -> TypeError
 RR PS y][x s-3 -> -3.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
 RR PS y][x s==h -> False | <class 'bool'>
-RR PS x][y s+g -> y + 1.00000000000000*x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Field with 53 bits of precision
-RR PS x][y g*s -> 1.00000000000000*x*y | Univariate Polynomial Ring in y over Power Series Ring in x over Real Field with 53 bits of precision
+RR PS x][y s+g -> y + x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Field with 53 bits of precision
+RR PS x][y g*s -> x*y | Univariate Polynomial Ring in y over Power Series Ring in x over Real Field with 53 bits of precision
 RR PS x][y s==g -> False | <class 'bool'>
 RR PS x][y g==s -> False | <class 'bool'>
 RR PS x][y S(g) -> TypeError
-RR PS x][y s-3 -> -3.00000000000000 + 1.00000000000000*x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Field with 53 bits of precision
+RR PS x][y s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Field with 53 bits of precision
 RR PS x][y s==h -> True | <class 'bool'>
 RR PS y][y s+g -> TypeError
 RR PS y][y g*s -> TypeError
@@ -845,12 +845,12 @@ RR LS y][x g==s -> False | <class 'bool'>
 RR LS y][x S(g) -> TypeError
 RR LS y][x s-3 -> TypeError
 RR LS y][x s==h -> False | <class 'bool'>
-RR LS x][y s+g -> y + 1.00000000000000*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Field with 53 bits of precision
-RR LS x][y g*s -> 1.00000000000000*x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS x][y s+g -> y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS x][y g*s -> x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Field with 53 bits of precision
 RR LS x][y s==g -> False | <class 'bool'>
 RR LS x][y g==s -> False | <class 'bool'>
 RR LS x][y S(g) -> TypeError
-RR LS x][y s-3 -> -3.00000000000000 + 1.00000000000000*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS x][y s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Field with 53 bits of precision
 RR LS x][y s==h -> True | <class 'bool'>
 RR LS y][y s+g -> TypeError
 RR LS y][y g*s -> TypeError
@@ -901,12 +901,12 @@ CC PS y][x g==s -> True | <class 'bool'>
 CC PS y][x S(g) -> TypeError
 CC PS y][x s-3 -> -3.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
 CC PS y][x s==h -> False | <class 'bool'>
-CC PS x][y s+g -> y + 1.00000000000000*x | Univariate Polynomial Ring in y over Power Series Ring in x over Complex Field with 53 bits of precision
-CC PS x][y g*s -> 1.00000000000000*x*y | Univariate Polynomial Ring in y over Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS x][y s+g -> y + x | Univariate Polynomial Ring in y over Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS x][y g*s -> x*y | Univariate Polynomial Ring in y over Power Series Ring in x over Complex Field with 53 bits of precision
 CC PS x][y s==g -> False | <class 'bool'>
 CC PS x][y g==s -> False | <class 'bool'>
 CC PS x][y S(g) -> TypeError
-CC PS x][y s-3 -> -3.00000000000000 + 1.00000000000000*x | Univariate Polynomial Ring in y over Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS x][y s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Complex Field with 53 bits of precision
 CC PS x][y s==h -> True | <class 'bool'>
 CC PS y][y s+g -> TypeError
 CC PS y][y g*s -> TypeError
@@ -957,12 +957,12 @@ CC LS y][x g==s -> False | <class 'bool'>
 CC LS y][x S(g) -> TypeError
 CC LS y][x s-3 -> TypeError
 CC LS y][x s==h -> False | <class 'bool'>
-CC LS x][y s+g -> y + 1.00000000000000*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Complex Field with 53 bits of precision
-CC LS x][y g*s -> 1.00000000000000*x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS x][y s+g -> y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS x][y g*s -> x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Complex Field with 53 bits of precision
 CC LS x][y s==g -> False | <class 'bool'>
 CC LS x][y g==s -> False | <class 'bool'>
 CC LS x][y S(g) -> TypeError
-CC LS x][y s-3 -> -3.00000000000000 + 1.00000000000000*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS x][y s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Complex Field with 53 bits of precision
 CC LS x][y s==h -> True | <class 'bool'>
 CC LS y][y s+g -> TypeError
 CC LS y][y g*s -> TypeError
@@ -1234,112 +1234,112 @@ Qp PS y][x s+g -> (2 + O(5^6))*x | Power Series Ring in x over Univariate Polyno
 Qp PS y][x g*s -> (1 + O(5^6))*x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 6
 Qp PS y][x s==g -> True | <class 'bool'>
 Qp PS y][x g==s -> True | <class 'bool'>
-Qp PS y][x S(g) -> TypeError
+Qp PS y][x S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
 Qp PS y][x s-3 -> 2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6) + (1 + O(5^6))*x | Power Series Ring in x over Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 6
 Qp PS y][x s==h -> False | <class 'bool'>
 Qp PS x][y s+g -> (1 + O(5^6))*y + (1 + O(5^6))*x | Univariate Polynomial Ring in y over Power Series Ring in x over 5-adic Field with capped relative precision 6
 Qp PS x][y g*s -> ((1 + O(5^6))*x)*y | Univariate Polynomial Ring in y over Power Series Ring in x over 5-adic Field with capped relative precision 6
 Qp PS x][y s==g -> False | <class 'bool'>
 Qp PS x][y g==s -> False | <class 'bool'>
-Qp PS x][y S(g) -> TypeError
+Qp PS x][y S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
 Qp PS x][y s-3 -> 2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6) + (1 + O(5^6))*x | Univariate Polynomial Ring in y over Power Series Ring in x over 5-adic Field with capped relative precision 6
 Qp PS x][y s==h -> True | <class 'bool'>
 Qp PS y][y s+g -> TypeError
 Qp PS y][y g*s -> TypeError
 Qp PS y][y s==g -> False | <class 'bool'>
 Qp PS y][y g==s -> False | <class 'bool'>
-Qp PS y][y S(g) -> TypeError
+Qp PS y][y S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
 Qp PS y][y s-3 -> TypeError
 Qp PS y][y s==h -> False | <class 'bool'>
 Qp PS x][x s+g -> TypeError
 Qp PS x][x g*s -> TypeError
 Qp PS x][x s==g -> False | <class 'bool'>
 Qp PS x][x g==s -> False | <class 'bool'>
-Qp PS x][x S(g) -> TypeError
+Qp PS x][x S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
 Qp PS x][x s-3 -> TypeError
 Qp PS x][x s==h -> True | <class 'bool'>
 Qp PS (y)[x s+g -> NotImplementedError
 Qp PS (y)[x g*s -> NotImplementedError
 Qp PS (y)[x s==g -> True | <class 'bool'>
 Qp PS (y)[x g==s -> True | <class 'bool'>
-Qp PS (y)[x S(g) -> TypeError
+Qp PS (y)[x S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
 Qp PS (y)[x s-3 -> NotImplementedError
 Qp PS (y)[x s==h -> False | <class 'bool'>
 Qp PS (y)[y s+g -> TypeError
 Qp PS (y)[y g*s -> TypeError
 Qp PS (y)[y s==g -> False | <class 'bool'>
 Qp PS (y)[y g==s -> False | <class 'bool'>
-Qp PS (y)[y S(g) -> TypeError
+Qp PS (y)[y S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
 Qp PS (y)[y s-3 -> TypeError
 Qp PS (y)[y s==h -> False | <class 'bool'>
 Qp PS z][x s+g -> (2 + O(5^6))*x | Power Series Ring in x over Univariate Polynomial Ring in z over 5-adic Field with capped relative precision 6
 Qp PS z][x g*s -> (1 + O(5^6))*x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over 5-adic Field with capped relative precision 6
 Qp PS z][x s==g -> True | <class 'bool'>
 Qp PS z][x g==s -> True | <class 'bool'>
-Qp PS z][x S(g) -> TypeError
+Qp PS z][x S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
 Qp PS z][x s-3 -> 2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6) + (1 + O(5^6))*x | Power Series Ring in x over Univariate Polynomial Ring in z over 5-adic Field with capped relative precision 6
 Qp PS z][x s==h -> False | <class 'bool'>
 Qp PS Zy][x s+g -> (2 + O(5^6))*x | Power Series Ring in x over Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 6
 Qp PS Zy][x g*s -> (1 + O(5^6))*x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 6
 Qp PS Zy][x s==g -> True | <class 'bool'>
 Qp PS Zy][x g==s -> True | <class 'bool'>
-Qp PS Zy][x S(g) -> TypeError
+Qp PS Zy][x S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
 Qp PS Zy][x s-3 -> 2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6) + (1 + O(5^6))*x | Power Series Ring in x over Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 6
 Qp PS Zy][x s==h -> False | <class 'bool'>
 Qp LS y][x s+g -> TypeError
 Qp LS y][x g*s -> TypeError
 Qp LS y][x s==g -> False | <class 'bool'>
 Qp LS y][x g==s -> False | <class 'bool'>
-Qp LS y][x S(g) -> TypeError
+Qp LS y][x S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
 Qp LS y][x s-3 -> TypeError
 Qp LS y][x s==h -> False | <class 'bool'>
 Qp LS x][y s+g -> ((1 + O(5^6)))*y + (1 + O(5^6))*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over 5-adic Field with capped relative precision
 Qp LS x][y g*s -> ((1 + O(5^6))*x)*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over 5-adic Field with capped relative precision
 Qp LS x][y s==g -> False | <class 'bool'>
 Qp LS x][y g==s -> False | <class 'bool'>
-Qp LS x][y S(g) -> TypeError
+Qp LS x][y S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
 Qp LS x][y s-3 -> (2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6)) + (1 + O(5^6))*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over 5-adic Field with capped relative precision
 Qp LS x][y s==h -> True | <class 'bool'>
 Qp LS y][y s+g -> TypeError
 Qp LS y][y g*s -> TypeError
 Qp LS y][y s==g -> False | <class 'bool'>
 Qp LS y][y g==s -> False | <class 'bool'>
-Qp LS y][y S(g) -> TypeError
+Qp LS y][y S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
 Qp LS y][y s-3 -> TypeError
 Qp LS y][y s==h -> False | <class 'bool'>
 Qp LS x][x s+g -> TypeError
 Qp LS x][x g*s -> TypeError
 Qp LS x][x s==g -> False | <class 'bool'>
 Qp LS x][x g==s -> False | <class 'bool'>
-Qp LS x][x S(g) -> TypeError
+Qp LS x][x S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
 Qp LS x][x s-3 -> TypeError
 Qp LS x][x s==h -> False | <class 'bool'>
 Qp LS (y)[x s+g -> NotImplementedError
 Qp LS (y)[x g*s -> NotImplementedError
 Qp LS (y)[x s==g -> False | <class 'bool'>
 Qp LS (y)[x g==s -> False | <class 'bool'>
-Qp LS (y)[x S(g) -> TypeError
+Qp LS (y)[x S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
 Qp LS (y)[x s-3 -> NotImplementedError
 Qp LS (y)[x s==h -> False | <class 'bool'>
 Qp LS (y)[y s+g -> TypeError
 Qp LS (y)[y g*s -> TypeError
 Qp LS (y)[y s==g -> False | <class 'bool'>
 Qp LS (y)[y g==s -> False | <class 'bool'>
-Qp LS (y)[y S(g) -> TypeError
+Qp LS (y)[y S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
 Qp LS (y)[y s-3 -> TypeError
 Qp LS (y)[y s==h -> False | <class 'bool'>
 Qp LS z][x s+g -> TypeError
 Qp LS z][x g*s -> TypeError
 Qp LS z][x s==g -> False | <class 'bool'>
 Qp LS z][x g==s -> False | <class 'bool'>
-Qp LS z][x S(g) -> TypeError
+Qp LS z][x S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
 Qp LS z][x s-3 -> TypeError
 Qp LS z][x s==h -> False | <class 'bool'>
 Qp LS Zy][x s+g -> TypeError
 Qp LS Zy][x g*s -> TypeError
 Qp LS Zy][x s==g -> False | <class 'bool'>
 Qp LS Zy][x g==s -> False | <class 'bool'>
-Qp LS Zy][x S(g) -> TypeError
+Qp LS Zy][x S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
 Qp LS Zy][x s-3 -> TypeError
 Qp LS Zy][x s==h -> False | <class 'bool'>
 RDF PS y][x s+g -> 2.0*x | Power Series Ring in x over Univariate Polynomial Ring in y over Real Double Field
@@ -1349,12 +1349,12 @@ RDF PS y][x g==s -> True | <class 'bool'>
 RDF PS y][x S(g) -> TypeError
 RDF PS y][x s-3 -> -3.0 + 1.0*x | Power Series Ring in x over Univariate Polynomial Ring in y over Real Double Field
 RDF PS y][x s==h -> False | <class 'bool'>
-RDF PS x][y s+g -> y + 1.0*x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Double Field
-RDF PS x][y g*s -> 1.0*x*y | Univariate Polynomial Ring in y over Power Series Ring in x over Real Double Field
+RDF PS x][y s+g -> y + x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Double Field
+RDF PS x][y g*s -> x*y | Univariate Polynomial Ring in y over Power Series Ring in x over Real Double Field
 RDF PS x][y s==g -> False | <class 'bool'>
 RDF PS x][y g==s -> False | <class 'bool'>
 RDF PS x][y S(g) -> TypeError
-RDF PS x][y s-3 -> -3.0 + 1.0*x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Double Field
+RDF PS x][y s-3 -> -3.0 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Double Field
 RDF PS x][y s==h -> True | <class 'bool'>
 RDF PS y][y s+g -> TypeError
 RDF PS y][y g*s -> TypeError
@@ -1405,12 +1405,12 @@ RDF LS y][x g==s -> False | <class 'bool'>
 RDF LS y][x S(g) -> TypeError
 RDF LS y][x s-3 -> TypeError
 RDF LS y][x s==h -> False | <class 'bool'>
-RDF LS x][y s+g -> y + 1.0*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Double Field
-RDF LS x][y g*s -> 1.0*x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Double Field
+RDF LS x][y s+g -> y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Double Field
+RDF LS x][y g*s -> x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Double Field
 RDF LS x][y s==g -> False | <class 'bool'>
 RDF LS x][y g==s -> False | <class 'bool'>
 RDF LS x][y S(g) -> TypeError
-RDF LS x][y s-3 -> -3.0 + 1.0*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Double Field
+RDF LS x][y s-3 -> -3.0 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Double Field
 RDF LS x][y s==h -> True | <class 'bool'>
 RDF LS y][y s+g -> TypeError
 RDF LS y][y g*s -> TypeError

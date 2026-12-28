@@ -59,12 +59,14 @@ def _is_int(v):
     # an integer argument (Permutations(3)) rather than a collection; a real
     # number is neither, even 3.0, nor is a residue such as Mod(3, 8), as in
     # Sage. (Having __index__ is not enough: a NumPy array has it, and 1/2.)
+    # Sage takes no symbolic number here either, though SR(3) is an index.
     try:
         _index(v)
     except TypeError:
         return False
+    from _parents import _is_expression
     from _sage_ff import IntegerMod
-    return not isinstance(v, IntegerMod)
+    return not (isinstance(v, IntegerMod) or _is_expression(v))
 
 
 def _members(v):
@@ -717,13 +719,14 @@ class Partition(_Element):
         """The length k asks of to_exp. As in Sage, a k below the largest part need not be an integer, and an empty
         partition has no largest part."""
         from fractions import Fraction
-        from sage_all import _Expr, _index_value
+        from _parents import _is_expression
+        from sage_all import _index_value
         error = TypeError("%s is not an integer" % (k,))
         if k is None and self._p:
             return top
         if type(k) is Fraction:
             raise error
-        if isinstance(k, _Expr):
+        if _is_expression(k):
             try:
                 return _index_value(k)
             except (TypeError, ValueError):
@@ -749,8 +752,8 @@ class Partition(_Element):
         return _Z((-1) ** (sum(self._p) - len(self._p)))
 
     def centralizer_size(self, t=0, q=0):
-        from _sage_expr import Expression
-        if self._p and isinstance(t, Expression) and t == q:
+        from _parents import _is_expression
+        if self._p and _is_expression(t) and t == q:
             # A constant may already make a denominator zero. Only cancel
             # symbolic factors that are defined at the given specialization.
             if t.is_constant() and any((1 - t ** part).is_zero() for part in self._p):

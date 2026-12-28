@@ -9,12 +9,11 @@
 // The record a browser has from before, in localStorage, isn't read: it is dropped, and the sync begins as in a browser that
 // never synced. It compares contents then: a file that is the same here and in Cloud is agreed on, of one that differs both are
 // kept, and one that is only here, or only there, goes to the other.
-import { copyOf, Moved, type Base, type BaseRecord, type BaseStore, type Ident } from "./cloud-volume";
+import { copyOf, Moved, RECORD_TEXTS as TEXTS, type Base, type BaseRecord, type BaseStore, type Ident, type RecordText } from "./cloud-volume";
 
 /** Rows asked for at once. */
 const AT_ONCE = 1000;
-const TEXTS = [":pull", ":copies", ":joined"] as const;
-type What = (typeof TEXTS)[number];
+type What = RecordText;
 /** `rev`: one more at each write. `base`: the record but for its files and their identities. `n`: the next piece of a text */
 type Meta = { rev: number; base: Omit<Base, "files" | "idents"> | null; n: number };
 /** What is still to be written: files and their identities (null: no more), the rest of the record, and texts, anew (`all`) or longer. */
@@ -36,7 +35,7 @@ export class RecordStore implements BaseRecord {
   private meta: Meta = { rev: 0, base: null, n: 0 };
   private files = new Map<string, string>();
   private idents = new Map<string, Ident>();
-  private texts: Record<What, string> = { ":pull": "", ":copies": "", ":joined": "" };
+  private texts: Record<What, string> = { ":pull": "", ":copies": "", ":joined": "", ":sought": "", ":taking": "" };
   private loaded = false;
   /** what was said last wasn't written, another tab having written: so until it is read again */
   private lost = false;

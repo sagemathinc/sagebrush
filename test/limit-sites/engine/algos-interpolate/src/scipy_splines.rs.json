@@ -1,0 +1,27 @@
+{
+ "engine/algos-interpolate/src/scipy_splines.rs :: code :: KnotLimit => own(12), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-interpolate/src/scipy_splines.rs :: copy :: let [kx, ky, s, xa, xb, ya, yb, maxit] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-interpolate/src/scipy_splines.rs :: copy :: let options = GridOptions { bounds: Some((xa, xb, ya, yb)), degrees: (kx as usize, ky as usize), smoothing: s, maxit: maxit as usize }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-interpolate/src/scipy_splines.rs :: copy :: max_knots: Some((nx as usize, ny as usize)), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-interpolate/src/scipy_splines.rs :: copy :: max_knots: Some(most as usize), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
