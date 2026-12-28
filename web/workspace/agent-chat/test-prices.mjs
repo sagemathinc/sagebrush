@@ -50,7 +50,7 @@ is(priced({ type: "turn_usage", usage: {} }), { type: "turn_usage", usage: {} },
   // (a chat in the browser keeps it as a host does)
   globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {}, key: () => null, length: 0 };
   const { ChatSession } = await import("./session.ts");
-  const th = newThread("t", "T"), page = { local: new Map(), host: { emitted() {} }, save() {} };
+  const th = newThread("t", "T"), page = { local: new Map(), steeredEarly: new Map(), host: { emitted() {} }, save() {} };
   for (const d of [{ type: "turn_started" }, { type: "turn_usage", usage: { input_tokens: 1000, output_tokens: 500 }, models: [{ model: "claude-opus-5-6", ...T }] }]) ChatSession.prototype.emit.call(page, th, "u", d);
   is([th.entries.at(-1).models[0].est_usd, th.entries.at(-1).models[0].prices], [0.0165, PRICES_VERSION], "a chat in the browser keeps the cost with the turn");
 }
