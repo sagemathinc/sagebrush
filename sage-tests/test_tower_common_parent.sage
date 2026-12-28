@@ -29,3 +29,27 @@ except Exception as err: print(type(err).__name__)
 c = QQ['s']['x'](2); f = Frac(ZZ['x'])['y'](2)
 print([(c == a, c != a) for a in (CC(2), CDF(2), complex(2), ComplexField(100)(2), RR(2), CC(2, 1), GF(5)(2))], CC(2) == c, complex(2) == c, RR(2) == c)
 print([(f == a, a == f, f != a) for a in (GF(5)(2), GF(7)(2), GF(9, 'a')(2), GF(5)(3))], QQ['s']['x'].gen() == CC(2))
+
+# a constant has the parents of its ring's variables: 2 of QQ['t'] is no element beside x of QQ['s']['x']
+def show(f):
+    try:
+        v = f()
+    except Exception as err:
+        return type(err).__name__
+    return v if isinstance(v, bool) else '%s in %s' % (v, parent(v))
+F = Frac(QQ['s']['x']); x = F.gen(); n = Frac(QQ['s']['y,z'])(2)
+print([(F(2) == a, a == F(2), F(2) != a) for a in (QQ['t'](2), QQbar['y'](2), RDF['y'](2), n, QQ['s'](2), QQ['x,y'](2))])
+print([(n == a, a == n, n != a) for a in (QQ['x'](2), CC['x'](2), Frac(ZZ['x'])(2), AA['x'](2), GF(5)['y'](2), RDF['y'](2), QQ['s'](2), Qp(5, 6)(2), Qp(5, 6)(3))])
+for a in (QQ['t'](2), RDF['y'](2), QQ['s']['y,z'](2)):
+    print(show(lambda: x + a), show(lambda: a*x), show(lambda: x/a), show(lambda: x//a))
+print(show(lambda: 1/QQ['x,z']['y'].gen()*QQ['y,z'](2)), show(lambda: 1/QQ['x,z']['y'].gen()*QQ['z,w'](2)))
+
+# x of QQ['s']['x'] is not the generator of a quotient of QQ['y']; the symbolic ring has every variable
+w = QQ['y'].quotient(QQ['y'].gen()^2 + 1).gen(); X = QQ['s']['x'].gen(); i = SR['s'].quotient(SR['s'].gen()^2 + 1, 'i').gen()
+print(w == X, X == w, w == QQ['s']['y'].gen(), w.parent()(2) == QQ['s']['x'](2), show(lambda: w + X), show(lambda: w*QQ['s']['x'](2)))
+print(show(lambda: x + i), '|', show(lambda: F(2)*i), '|', show(lambda: x/i))
+
+# // of a polynomial over RDF, CDF or CC stays in its ring, so by a constant only
+for K in (RDF, CC, CDF):
+    y = K['x'].gen(); f = Frac(QQ['x'])
+    print(show(lambda: y//f(2)), '|', show(lambda: y//(1/f.gen())), '|', show(lambda: K['x'](2)//F(2)), '|', show(lambda: y//x))

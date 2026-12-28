@@ -564,7 +564,7 @@ def _converted(a, b):
     """
     if not _tower(a) or a._num.parent()._symbolic or type(b).__name__ not in _MEET and type(b).__name__ != "PolynomialInexact":
         return None
-    from _sage_mpoly import _is_fraction, _own_names, _ring_kind, _univariate_ring
+    from _sage_mpoly import _all_names, _is_fraction, _own_names, _ring_kind, _univariate_ring
     T = a._num.parent()
     A, names = T._inner, (*T._inner.variable_names(), T._name)
     B, QQ = A.base_ring(), _sa().QQ
@@ -572,6 +572,8 @@ def _converted(a, b):
     if b.parent().characteristic() != T.characteristic() or len(place) < len(names):
         return None
     q = getattr(b, "_num", b)
+    if not (type(q).__name__ == "_TowerPolynomial" and q._ring._name == T._name) and not _all_names(q) <= place.keys():
+        return None  # (by the rings, whatever the values: 2 of QQ['t'] is no element here, as its t isn't)
     if type(q).__name__ == "_TowerPolynomial":
         S, inner = q._ring, q._ring._inner.variable_names()
         if S._name == T._name and not place.keys() & set(inner) or S._name != T._name and S._name in place and T._name in inner:
@@ -662,6 +664,8 @@ def _paired(a, b, op, reverse=False):
     if isinstance(a, FractionFieldElement) and _tower(a) and _sys.modules["_sage_tower"]._several(b):
         # (a vector or a list isn't a polynomial's coefficients)
         return a, None
+    if isinstance(a, FractionFieldElement) and op != "==" and _tower(a) and type(b) is QuotientElement and b._S._R.base_ring() is _sa().SR:
+        return a, None  # (a is a constant of the symbolic ring: the quotient's own arithmetic)
     if isinstance(a, FractionFieldElement) and _over_series(a, b):
         if type(b).__name__ == "_SeriesPolynomial" and not _tower(a):
             return a, None  # (1/x is one of its coefficients: its own arithmetic)
@@ -1651,6 +1655,8 @@ class FractionFieldElement:
             sage: R.<x> = QQ[]; F = R.fraction_field()
             sage: F(1)//x, (1/x)//2, 2//F(x), x//F(x^2), x//F(x + 1), (x//F(2)).parent() is R
             (1/x, 1/2/x, 2/x, 0, 1, True)
+            sage: CC['x'].gen()//F(2), RR['x'].gen()//F(x)
+            (0.500000000000000*x, x/x)
         """
         t = _within(self, o, "//")
         if t:
@@ -1660,6 +1666,14 @@ class FractionFieldElement:
     def __rfloordiv__(self, o):
         if type(o).__name__ in ("Polynomial", "Polynomial_nf", "_TowerPolynomial"):
             return o // o.parent()(self)
+        if type(o).__name__ == "PolynomialInexact" and (_sys.modules["_sage_mpoly"]._ring_kind(o.base_ring()) == "complex" or o.base_ring() is _sa().RDF):
+            # (over these fields by a constant only)
+            kind, c = _layer(self)
+            while kind == "constant" and _layer(c)[0]:
+                kind, c = _layer(c)
+            if kind != "constant":
+                raise TypeError("the quotient by a fraction that is no constant is not in %s" % (o.parent(),))
+            return o // c
         return self.__rtruediv__(o)
 
     def __pow__(self, n):
@@ -2980,8 +2994,8 @@ class QuotientElement:
         if type(self._S) is QuotientRing_ and _is_absolute_nf_element(o) and not _nf_base(self._S):
             # (Sage computes in K[X]/(f), which is not here: Q(a) or K(w) names the parent)
             return None
-        if _nowhere_in_common(self._S, o):
-            return None
+        if _nowhere_in_common(self._S, o) or type(o).__name__ == "_TowerPolynomial" and _another_variable(o, self._S._R):
+            return None  # (S(o) would read x of QQ['s']['x'] as this ring's variable)
         if type(o).__name__ == "Expression" and type(self) is QuotientElement:
             return None
         try:
