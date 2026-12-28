@@ -409,6 +409,9 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   acct.close();
   const list = (k: string) => { const d = new Database(own, { readwrite: true }); try { d.query("INSERT INTO holdings VALUES (?, ?, 7)").run(sha(k), k); } finally { d.close(); } };
   const index = <T>(f: (d: Database) => T) => { const d = new Database(join(site, "bucket", "index.sqlite"), { readwrite: true }); try { return f(d); } finally { d.close(); } };
+  // (synced long ago: new, and with no record of their accounts, they would say that the database is older than its files)
+  const long = () => index((d) => d.query("UPDATE objects SET uploaded = 1 WHERE CAST(key AS TEXT) LIKE 's/%'").run());
+  long();
   const bytes = new TextEncoder().encode(key), row = index((d) => d.query("SELECT * FROM objects WHERE key = ?").get(bytes) as Row), columns = Object.keys(row);
   const has = () => [row.id, left].map((f) => existsSync(join(data, f))).join(), owed = () => db((d) => (d.query("SELECT count(*) AS n FROM selfhost_meta WHERE k = 'sweep_owed'").get() as Row).n);
   const checked = () => { const r = run("check", "--data", site); return { status: r.status, said: (r.stdout + r.stderr).split("\n").filter((l) => /synced on an earlier release/.test(l)).join("\n") }; };
@@ -417,8 +420,18 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   index((d) => d.query("DELETE FROM objects WHERE key = ?").run(bytes));
   writeFileSync(join(data, left), "left");
   const remove = async (x: string) => { stop = await serve(); run("admin", "--data", site, "create", x); const r = del(x, "--confirm", x).status; await stop(); return r; };
+  // (G has a synced file too that no list names, neither an account's own nor the site's)
+  const remains = async (id: string) => { const b = new PortableDiskBucket(join(site, "bucket"), { readonly: true }); try { return (await b.list({ prefix: `s/${sha("sagebrush-account\n" + id).slice(0, 32)}/`, limit: 9 })).objects.length; } finally { b.close(); } };
+  run("admin", "--data", site, "create", G);
+  const gid = db((d) => (d.query("SELECT account_id FROM selfhost_accounts WHERE email_canon = ?").get(G) as Row).account_id);
+  const more = new PortableDiskBucket(join(site, "bucket"));
+  await more.put(`s/${sha("sagebrush-account\n" + gid).slice(0, 32)}/unlisted`, "synced, and listed nowhere");
+  more.close();
+  long();
+  const had = await remains(gid);
   const status = await remove(G), bad = checked();
   ok(status === 0 && has() === "true,true" && owed() === 1 && /1 of the files synced on an earlier release aren't where/.test(said()), `while a synced file is missing from the index, a deletion removes no file that the index doesn't name (${status}; ${has()}; ${owed()}; ${said().slice(-400)})`);
+  ok(had === 1 && (await remains(gid)) === 0, `a deletion takes what was synced for the account and that nothing lists (${had}; ${await remains(gid)})`);
   ok(bad.status !== 0 && /^FAIL .*1 of the 1 files that people synced.*may be the same ones/m.test(bad.said), `check fails, as the missing one may be there (${bad.status}; ${bad.said})`);
   const none = run("forget-files", "--data", site);
   ok(/^Nothing more can be taken out/.test(none.stdout) && /1 file\(s\) that people synced on an earlier release/.test(none.stdout), `forget-files leaves an account's own list as it is, and says so (${none.status}; ${none.stdout}${none.stderr})`);
@@ -426,6 +439,15 @@ ok((await bucketOf(b)).length === 0 && named(b, [b.id]).join() === "selfhost_aud
   const kept = readFileSync(own);
   writeFileSync(own, "not a database".repeat(100));
   const broken = checked(), index2 = sweepHeld(join(site, "data", "share.sqlite"), join(site, "bucket"));
+  // (one that is empty beside its log: opened, it would lose the log, which has all there is of it)
+  writeFileSync(own, "");
+  writeFileSync(own + "-wal", "a log");
+  const emptied = checked(), index3 = sweepHeld(join(site, "data", "share.sqlite"), join(site, "bucket")), to = join(root, "backups");
+  mkdirSync(to, { mode: 0o755 });
+  run("backup-key", "--data", site, "--out", join(root, "backup-key"));
+  const copied = run("backup", "--data", site, "--to", to);
+  ok(/^FAIL .*with its log still beside it/m.test(emptied.said) && /with its log still beside it/.test(index3 ?? "") && copied.status !== 0 && /with its log still beside it/.test(copied.stderr) && readFileSync(own + "-wal", "utf8") === "a log", `nor is one opened that is empty beside its log, by check, the cleanup or a backup (${emptied.said}; ${index3}; ${copied.status} ${copied.stderr.slice(-300)})`);
+  rmSync(own + "-wal");
   writeFileSync(own, kept);
   ok(/^FAIL .*can't be compared.*SyncAccount/m.test(broken.said) && /can't be compared/.test(index2 ?? ""), `an account's database that can't be read holds the cleanup back too, and check names it (${broken.said}; ${index2})`);
   index((d) => d.query(`INSERT INTO objects (${columns.join()}) VALUES (${columns.map(() => "?").join()})`).run(...columns.map((c) => row[c])));

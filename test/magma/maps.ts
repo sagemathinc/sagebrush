@@ -316,7 +316,7 @@ test("matrix maps admit elements and reject the wrong shape, and maximal order c
   assert.equal(r.stdout,
     "[1 2]\n2\n-2\n" +
     "\n>> O := MaximalOrder(QuadraticField(5)); k := map< O -> Integers() | x :-> Norm(x) >; k(O!2);\n                                                                                         ^\n" + orderCoercion +
-    "3\n\n>> f(B);\n   ^\nRuntime error in map application: Element is not in the domain of the map\n\ntrue\n\n>> B in M;\n     ^\nRuntime error in 'in': Bad argument types\n\n");
+    "3\n\n>> f(B);\n    ^\nRuntime error in map application: Element is not in the domain of the map\n\ntrue\n\n>> B in M;\n     ^\nRuntime error in 'in': Bad argument types\n\n");
 });
 
 test("maximal order membership and matrix coercion into map domains and codomains", () => {
@@ -382,9 +382,9 @@ test("maximal order membership and matrix coercion into map domains and codomain
     "\n>> Matrix(GF(5),1,2,[1,2]) in N;\n                           ^\n" + incompatible +
     "\n>> Matrix(GF(7),2,1,[1,2]) in N;\n                           ^\n" + incompatible +
     "[1 2]\n[1 2]\ntrue\n2\n" +
-    "\n>> g(D);\n   ^\n" + domain +
+    "\n>> g(D);\n    ^\n" + domain +
     "3\n1\n1\n" +
-    "\n>> m(Matrix(GF(5),1,2,[3,4]));\n   ^\n" + domain +
+    "\n>> m(Matrix(GF(5),1,2,[3,4]));\n    ^\n" + domain +
     "\n>> k := map< O -> Integers() | x :-> Norm(x) >; k(O!2);\n                                                   ^\n" + orderCoercion +
     "\n>> k((1+a)/2);\n   ^\n" + orderMap +
     "\n>> k(a/2);\n   ^\n" + orderMap +
@@ -395,10 +395,10 @@ test("maximal order membership and matrix coercion into map domains and codomain
     "\n>> u := (1+a)/2; t := O!u; Norm(t), Parent(t) eq O;\n                       ^\n" + orderCoercion +
     "\n>> u := (1+a)/2; t := O!u; Norm(t), Parent(t) eq O;\n                                ^\nUser error: Identifier 't' has not been declared or assigned\n" +
     "4\n1/4\n[3 0]\n[0 3]\n" +
-    "\n>> N := Parent(Matrix(Q,1,2,[1,2])); f := map<N -> N | x :-> x>; f(2);\n                                                                 ^\n" + domain +
-    "\n>> L := Parent(Matrix(Integers(),2,2,[1,2,3,4])); g := map<L -> Integers() | x :-> Determinant(x)>; g(1/2);\n                                                                                                    ^\n" + domain +
+    "\n>> N := Parent(Matrix(Q,1,2,[1,2])); f := map<N -> N | x :-> x>; f(2);\n                                                                  ^\n" + domain +
+    "\n>> L := Parent(Matrix(Integers(),2,2,[1,2,3,4])); g := map<L -> Integers() | x :-> Determinant(x)>; g(1/2);\n                                                                                                     ^\n" + domain +
     "9\n2\ntrue\n[1 2]\ntrue\n" +
-    "\n>> Inverse(g2)(Matrix(Q,2,2,[1,2,3,4]));\n   ^\n" +
+    "\n>> Inverse(g2)(Matrix(Q,2,2,[1,2,3,4]));\n              ^\n" +
     "Runtime error in map application: Element is not in the codomain of the map\n\n");
 });
 
@@ -444,6 +444,6 @@ test("map rules and inverse rules return matrices and refuse maximal order image
     "\n>> j({});\n   ^\n" + order +
     "\n>> Inverse(k)(2);\n   ^\n" + order +
     "true\n[3 0]\n[0 3]\ntrue\n[3/2   0]\n[  0 3/2]\n[3 0]\n[0 3]\n[3 0]\n[0 3]\n[4 1]\n[2 3]\n" +
-    "\n>> d(3);\n   ^\n" + codomain +
-    "\n>> Inverse(b)(M!1);\n   ^\n" + codomain);
+    "\n>> d(3);\n    ^\n" + codomain +
+    "\n>> Inverse(b)(M!1);\n             ^\n" + codomain);
 });
