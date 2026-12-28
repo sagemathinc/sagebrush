@@ -28,7 +28,6 @@ const ok = (id, cond, msg, detail) => { checks++; if (!cond) fails++; console.lo
 
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
-const PROD = "https://sagebrush.space", DEV = "https://dev.sagebrush.space";
 const PROD = "https://sagebrush.space";
 // (asked: what the frames were given, "TAB words"; frame: each its tab's, told by the page's own ?t=)
 const site = { asked: [], keeps: false };
