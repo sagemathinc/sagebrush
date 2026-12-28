@@ -424,7 +424,7 @@ class Shared {
     const why = String((e as Error)?.message ?? e).slice(0, 200), at = nameIt(q);
     q.say(q.rename ? `${at} isn't renamed in this browser: ${why}. It's still there as it was${q.has.all ? ": restart Python to see it" : ""}`
       : q.folder ? `${at} isn't ${q.folder.present ? "made" : "deleted"} in this browser: ${why}`
-      : q.changes[0].data === null ? `${at} isn't deleted in this browser: ${why}` : `${at} isn't saved in this browser: ${why} (it is still in Python's files)`);
+      : q.changes[0].data === null ? `${at} isn't deleted in this browser: ${why}` : `${at} isn't saved in this browser: ${why.replace(/\.$/, "")}. It's only in Python's memory: gone when Python stops or the page is loaded again`);
   }
   /** Once nothing waits to be kept. */
   async settled() { while (this.draining) await this.draining; }
