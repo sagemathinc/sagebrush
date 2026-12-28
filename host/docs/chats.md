@@ -122,8 +122,8 @@ that one doesn't hold it back: the agent is told of it.
 Another host's agent's message that waited over a start is looked at once more just before its agent is given it, also after
 an installation or a sign-in, and where a turn that goes on gives it again: past its deadline, or a day old, it's dropped
 (`late`); so is one whose host doesn't work with this one any more (`unlinked`), which a `chat.notice` tells the person,
-at the next start if it couldn't be written. What came with it is given without it. A deadline (`within_minutes`) counts
-from when the message is there: the seconds it took between the hosts come on top. The day of one that had gone into the
+at the next start if it couldn't be written. What came with it is given without it. A deadline (`within_minutes`) is
+counted from when the message reaches the other host. The day of one that had gone into the
 running turn already counts from that host's stop, not from its sending. One that was given, but may not have been read
 before its turn was cut off, and can't be given again now, has an `unread` receipt with that reason, and a notice.
 
