@@ -1611,12 +1611,55 @@ async function durabilityFirstSave() {
   const o = await named();
   const w = await openAs(o);
   check(w.durability.state === "first" && !("witness" in W.readLocal(W.placeOf(o.name))), "a first visit: no witness yet");
+  // (looked for older files, none there: a page of this site that then loses its storage before anything was made in it lost nothing)
+  const none = await W.migrate(w, { length: 0, key: () => null, getItem: () => null, setItem() {} });
+  await W.startMigrator(w);
+  await w.flushOpfs();
+  check(none.boards + none.notebooks + none.files === 0 && !("witness" in W.readLocal(W.placeOf(o.name))) && !("witness" in (await W.readOpfs(W.placeOf(o.name)))), "…nor once older files were looked for and none found: " + JSON.stringify([none, localW(o.name)]));
+  // (opened again, and a second time at once, still with nothing made in it)
+  const again = await openAs(o), twice = await openAs(o);
+  await again.flushOpfs();
+  check(again.durability.state !== "confirmed" && !("witness" in W.readLocal(W.placeOf(o.name))) && !("witness" in (await W.readOpfs(W.placeOf(o.name)))), "…nor as it's opened again: " + JSON.stringify([again.durability, localW(o.name)]));
+  again.close(); twice.close();
   await w.create("/a.txt", { content: "a" });
   const lw = localW(o.name);
   check(lw.workspace === w.identity.workspace && lw.generation === 1 && lw.seq >= 1 && lw.entries === 1, "the first save has its witness in localStorage before it is reported: " + JSON.stringify(lw));
   await w.flushOpfs();
   const ow = await opfsW(o.name);
   check(ow.seq === lw.seq && ow.workspace === lw.workspace, "…and in OPFS once flushed: " + JSON.stringify(ow));
+  w.close();
+}
+
+async function durabilityWitnessBack() {
+  const o = await named();
+  const w = await openAs(o), none = { length: 0, key: () => null, getItem: () => null, setItem() {} };
+  await W.migrate(w, none);
+  await w.create("/a.txt", { content: "a" });
+  const key = Object.keys(localStorage).find((k) => localStorage.getItem(k)?.includes(w.identity.workspace));
+  localStorage.removeItem(key);
+  await W.migrate(w, none);
+  check(localW(o.name).entries === 1, "a file here, its witness gone from localStorage: written again at the next look for older files: " + JSON.stringify([key, localW(o.name)]));
+  w.close();
+}
+
+async function durabilityImportCut() {
+  const o = await named();
+  const w = await openAs(o), kept = { "sagebrush-board:local:0123456789ab": JSON.stringify(board("Old")) }, keys = Object.keys(kept);
+  // (the board is in, then what comes after it fails)
+  const main = w.mainTx.bind(w);
+  w.mainTx = (...a) => { throw new DOMException("the notebooks' database was upgraded elsewhere", "InvalidStateError"); };
+  const cut = await W.migrate(w, { length: keys.length, key: (i) => keys[i] ?? null, getItem: (k) => kept[k] ?? null, setItem() {} }).then(() => "", (e) => String(e.name));
+  w.mainTx = main;
+  await W.startMigrator(w).catch(() => {});
+  check(!!cut && localW(o.name).entries === 1, "an import cut off after a board was in: that board has its witness: " + JSON.stringify([cut, localW(o.name)]));
+  w.close();
+}
+
+async function durabilityOlderFound() {
+  const o = await named();
+  const w = await openAs(o), kept = { "sagebrush-board:local:0123456789ab": JSON.stringify(board("Old")) }, keys = Object.keys(kept);
+  const r = await W.migrate(w, { length: keys.length, key: (i) => keys[i] ?? null, getItem: (k) => kept[k] ?? null, setItem() {} });
+  check(r.boards === 1 && localW(o.name).entries === 1, "an older board brought in: its witness is there at once: " + JSON.stringify([r, localW(o.name)]));
   w.close();
 }
 
@@ -3149,7 +3192,7 @@ async function syncLineOff() {
 }
 
 export async function run() {
-  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder, notebookStays]) {
+  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityOlderFound, durabilityWitnessBack, durabilityImportCut, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder, notebookStays]) {
     console.log(`test: ${t.name || t}`);
     try { await t(); } catch (e) { results.push([false, `${t.name} threw: ${e?.stack ?? e}`]); }
   }
