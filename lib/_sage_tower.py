@@ -806,7 +806,8 @@ class _TowerPolynomial:
                 return self._flat_value() == other or _frac._cancels(self, other)
             if isinstance(other, _frac.FractionFieldElement) and isinstance(other.numerator(), _TowerPolynomial):
                 return other == self
-            a, b = self._pair(other, "==")
+            # (the rules for == are those of two polynomials; a number is compared where it is added: 2 of QQ['s']['x'] and CC(2))
+            a, b = self._pair(other, "==" if _parents._is_a(other, _parents._OF_POLYNOMIALS) else "+")
             if type(a) is not _TowerPolynomial:
                 return a == b
             return a._c == b._c

@@ -24,3 +24,8 @@ try: print((M.gen() + QQ['s,w,t'].gen(0)))
 except Exception as err: print(type(err).__name__)
 try: print((AA['u']['s'](1) == T(1), AA['u']['s'](2) == T(1)))
 except Exception as err: print(type(err).__name__)
+
+# a constant equals a number in the ring where their sum is
+c = QQ['s']['x'](2); f = Frac(ZZ['x'])['y'](2)
+print([(c == a, c != a) for a in (CC(2), CDF(2), complex(2), ComplexField(100)(2), RR(2), CC(2, 1), GF(5)(2))], CC(2) == c, complex(2) == c, RR(2) == c)
+print([(f == a, a == f, f != a) for a in (GF(5)(2), GF(7)(2), GF(9, 'a')(2), GF(5)(3))], QQ['s']['x'].gen() == CC(2))
