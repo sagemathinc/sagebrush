@@ -9744,7 +9744,7 @@ def _in_ring(e, ring):
             for t in op[1:]:
                 try:
                     m = monomial(Expression(t))
-                except TypeError:
+                except (TypeError, ValueError):  # (ValueError: a number outside an embedded number field)
                     if not algebraic:
                         raise
                     return None  # (fraction may take the numbers as one)
@@ -9788,7 +9788,7 @@ def _in_ring(e, ring):
                 try:
                     for t in numbers:
                         _in_base(B, t)
-                except TypeError:
+                except (TypeError, ValueError):
                     # (a whole number is converted as one, as in Sage; so is 2*sqrt(-2), which is one number times
                     # one root there and 2*I times sqrt(2) here, neither of them in QQ[sqrt(-2)].  Two roots are two
                     # numbers in Sage as well: sqrt(-2)*sqrt(3)*x is not in QQ[sqrt(-6)][x], and is refused below)
@@ -9800,11 +9800,20 @@ def _in_ring(e, ring):
                             c = c * t
                         try:
                             u, args = ring([_in_base(B, c)]), [t for t in args if t._names()]
-                        except TypeError:
+                        except (TypeError, ValueError):
                             if whole:
                                 raise
             for t in args:
-                a, b = fraction(t)
+                try:
+                    a, b = fraction(t)
+                except ValueError:
+                    if all(n.is_numeric() for n in numbers):
+                        raise
+                    # (I beside a root, as in sqrt(-3)*x: the root is refused in Sage, with a TypeError)
+                    c = numbers[0]
+                    for n in numbers[1:]:
+                        c = c * n
+                    raise TypeError("unable to convert %s to %r" % (c, B)) from None
                 guard(max(u.degree() + a.degree(), v.degree() + b.degree()))
                 u, v = u * a, v if b is one else v * b
             return u, v
@@ -9832,6 +9841,9 @@ def _in_ring(e, ring):
         return ring([_in_base(B, e)])
     one = ring(1)
     foreign = [str(u) for u in e.variables() if str(u) != name]  # (the first of these is named, as in Sage)
+    if foreign and algebraic and kind.startswith("NumberField"):
+        # (before any of its numbers is converted, as in Sage)
+        raise NotImplementedError("%s is not a variable of %r" % (foreign[0], ring))
     try:
         u, v = fraction(e)
     except (TypeError, ZeroDivisionError):

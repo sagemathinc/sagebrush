@@ -320,10 +320,10 @@ def _side(K):
     s = K.__dict__.get("_root_side")
     if s is None:
         # (the field's roots go up by real part, then by imaginary part: the second is the larger or the upper one)
-        if _cyclo_order(K) is not None:
-            s = 1
-        elif K._embedding_key is not None:
+        if K._embedding_key is not None:
             s = 1 if K._embedding_key[1] else -1
+        elif _cyclo_order(K) is not None:
+            s = 1
         elif K._emb is not None:
             s = 1 if K._chosen_root() == K._algebraic_roots()[1] else -1
         else:
@@ -352,12 +352,12 @@ def _hash(x):
     """The hash of an irrational element x: equal elements of different cyclotomic fields hash alike, by their
     coordinates in the smallest cyclotomic field holding them (Sage's zeta9^3 and zeta3 are equal with different
     hashes, audit B1356), and a + b*i as the built-in a + b*I it equals (I in {j} for j^2 = -1, as in Sage)."""
-    if hasattr(x._K, "_cyclotomic_order") and _cyclo_order(x._K) is None:
-        return hash(_cyclotomic_coordinates(x))  # (Magma mode's cyclotomic fields)
+    if hasattr(x._K, "_cyclotomic_order") and (_cyclo_order(x._K) is None or not _nf_embedded(x._K)):
+        return hash(_cyclotomic_coordinates(x))  # (Magma mode's cyclotomic fields, and those without a place)
     K, c = x._K, x._c
     n = _cyclo_order(K)
     if n is not None:
-        n, c = _cyclo_lowest(n, c)
+        n, c = _cyclo_normalized(x)
         if n != 4:
             return _embedded_hash(x)
         a, b = c

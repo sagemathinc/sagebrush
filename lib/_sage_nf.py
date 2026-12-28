@@ -557,6 +557,8 @@ class NumberField_absolute(_ParentMethods):
         if x is None:
             return self(0)
         if _is_tower_element(x):
+            if self._source is x.parent():
+                return self.structure()[1](x)
             from _sage_nf_relative import _below
             from _sage_nf_convert import _descend
             if _below(x.parent(), self):
@@ -604,7 +606,7 @@ class NumberField_absolute(_ParentMethods):
                 if isinstance(x, tuple) and len(x) == 2 and all(isinstance(t, (int, IntegerMod)) for t in x) and x[1]:
                     return self(_F(int(x[0]), int(x[1])))
                 if _is_vector(x) or not isinstance(x, list):
-                    raise TypeError("expected a list of cyclotomic coordinates")
+                    raise TypeError("unable to convert %s to %s" % (x, self))
             elif len(x) != self._n:
                 raise ValueError("Length must be equal to the degree of this number field")
             return self._from_model(self._from_user([int(c) if isinstance(c, IntegerMod) else _real_to_q(c) for c in x]))
@@ -777,10 +779,10 @@ class NumberField_absolute(_ParentMethods):
         # has no canonical map, as in Sage)
         if (isinstance(x, int) and not isinstance(x, bool)) or par is sa.ZZ or par is sa.QQ:
             return self(x)
-        if isinstance(x, (_F, bool, float, complex)) or _residue_operand(x):
-            raise TypeError("no canonical coercion from %s to %s" % (type(x), self))
         if _is_residue(x):
             raise TypeError("no canonical coercion from %s to %s" % (par, self))
+        if isinstance(x, (_F, bool, float, complex)) or _residue_operand(x):
+            raise TypeError("no canonical coercion from %s to %s" % (type(x), self))
         raise NotImplementedError("coerce: a number field coerces its own elements, integers and rationals")
 
     # ---- the user's coordinates (on 1, alpha, alpha^2, ...) and the model's (on 1, y, y^2, ..., y = d alpha)
@@ -2076,12 +2078,32 @@ def _read_element(K, text):
 
 
 def _real_to_q(a):
+    """The rational number that a real coefficient is converted to, as by QQ.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2)
+        sage: K(1.23456789), K(0.1 + 0), K([0.5 * 1, 1])
+        (111246778/90109891, 1/10, a + 1/2)
+
+    The two readings of a literal after x + 0 can differ, as in QQ; Sage gives the first of the values above::
+
+        sage: K(sum([1.23456789]))  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: QQ of x + 0 or x * 1 for a decimal literal x is not implemented: Sage keeps x a literal when 0 or 1 is a Python int and not when it is an Integer, which are one type here; use QQ(x) itself, QQ(float(x)), or QQ('decimal string')
+    """
     if isinstance(a, (int, _F)):
         return _F(a)
     if _sa()._real_kind(a) is not None:
         try:
-            if getattr(a, "_lit_ambiguous", None) is not None:
-                return _F(_sa()._simplest_rational(a, "number field coefficient"))
+            lit = getattr(a, "_lit_ambiguous", None)
+            if lit is not None:
+                # (x + 0 or x * 1 of a decimal literal x: the answer where its readings as a number of RR and as
+                # a literal agree, and QQ's refusal where they differ)
+                from _sage_lang import RealNumber
+                q = _F(_sa()._simplest_rational(a, "number field coefficient"))
+                return q if _F(_sa().QQ(RealNumber(str(lit).lstrip("+")))) == q else _F(_sa().QQ(a))
             return _F(_sa().QQ(a))
         except (ArithmeticError, ValueError):
             pass

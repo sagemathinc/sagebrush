@@ -8,7 +8,7 @@ FU SR(2) 2 False False False | True
 FU Ix TypeError | False
 FU x+y NotImplementedError | False
 FU s5x s*x False False False | True
-FU s-3y TypeError | False
+FU s-3y NotImplementedError | False
 FU AA2 2 False False False | True
 FU AA5r s False False False | True
 FU QI TypeError | False

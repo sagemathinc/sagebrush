@@ -368,7 +368,7 @@ U SR(2) 2 False False False | True
 U Ix ValueError | False
 U x+y NotImplementedError | False
 U s5x s*x False False False | True
-U s-3y ValueError | False
+U s-3y NotImplementedError | False
 U AA2 2 False False False | True
 U AA5r s False False False | True
 U QI TypeError | False
@@ -548,7 +548,7 @@ CU SR(2) 2 False False False | True
 CU Ix ValueError | False
 CU x+y NotImplementedError | False
 CU s5x TypeError | False
-CU s-3y ValueError | False
+CU s-3y NotImplementedError | False
 CU AA2 2 False False False | False
 CU AA5r TypeError | False
 CU QI TypeError | False
@@ -638,7 +638,7 @@ DU SR(2) 2 False False False | False
 DU Ix TypeError | False
 DU x+y NotImplementedError | False
 DU s5x TypeError | False
-DU s-3y TypeError | False
+DU s-3y NotImplementedError | False
 DU AA2 2 False False False | False
 DU AA5r TypeError | False
 DU QI TypeError | False

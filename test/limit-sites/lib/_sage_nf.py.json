@@ -180,6 +180,11 @@
   "owner": "number fields",
   "reason": "An object without a ring of coefficients is over no ring of residues; nothing is limited."
  },
+ "lib/_sage_nf.py :: _real_to_q :: NotImplementedError: QQ of x + 0 or x * 1 for a decimal literal x is not implemented: Sage keeps x a literal when 0 or 1 is a Python int and not when it is an Integer, which are one type here; use QQ(x) itself, QQ(float(x)), or QQ('decimal string') #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "_real_to_q's doctest shows QQ's own refusal of an ambiguous literal (lib/sage_all.py), which it passes through unchanged"
+ },
  "lib/_sage_nf.py :: _residue_ring :: except (AttributeError, TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "number fields",

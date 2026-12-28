@@ -8020,7 +8020,7 @@ class ComplexField_(_ParentMethods):
             im = 0
         if one and type(re).__name__ in ("NumberFieldElement", "_TowerElement") and not _parents._has_embedding(getattr(re, "_K", None)):
             import _sage_real as _sr
-            return _sr._cc_from_mp(_sr._cc_mp()(re), allow_wide=True)
+            return _sr._cc_from_mp(_sr._cc_mp()(re))
         for x in (re, im):
             if isinstance(x, str) and "_" in x:
                 # (Python's complex() accepts digit separators, Sage does
