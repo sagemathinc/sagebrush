@@ -10,7 +10,7 @@
 import { effect, signal } from "@preact/signals-core";
 import { INK, type Board, type InkStyle, type Item } from "./board";
 import { answerProblem, ASK_LIMITS } from "./ask";
-import { getOwn, setOwn, inkNode, isNote, pageOf, STICKER_SIZE, GROUP_PAD, ITEM_GAP, type AskAnswer, type BoardDoc, type BoardPage, type DocEdge, type DocGroup, type DocNode, type DocNote } from "./doc";
+import { getOwn, setOwn, inkNode, isNote, paged, pageOf, STICKER_SIZE, GROUP_PAD, ITEM_GAP, type AskAnswer, type BoardDoc, type BoardPage, type DocEdge, type DocGroup, type DocNode, type DocNote } from "./doc";
 import { EMOJI } from "./stickers";
 import { ONLY_PICTURES, PICTURE_GONE, prepare, type ImageStore, type ImageInfo } from "./images";
 import { InPlace, type InPlaceHost } from "./inplace";
@@ -401,7 +401,11 @@ export class Editor {
       this.undos = this.undos.filter((s) => s.at >= this.outsideGone);
       this.redos = this.redos.filter((s) => s.at >= this.outsideGone);
     }
-    if (this.edgeSel !== null) this.followEdge(before, this.pg(now), this.edgeSel);
+    if (this.edgeSel !== null) {
+      // Use the same identity as mount.pageAfter when a canvas becomes a page.
+      const old = !was.pages?.length && now.pages?.length ? paged({ ...was })[0] : before;
+      this.followEdge(old, this.pg(now), this.edgeSel);
+    }
     if (this.selected.some((id) => !this.board.item(id))) this.select(this.selected.filter((id) => this.board.item(id)));
   }
   // A lone arrow can be renamed. For parallel arrows the match must be unique on both
@@ -1092,14 +1096,14 @@ export class Editor {
     document.body.append(p);
     this.panel = p;
     // (the arrow it is of, wherever it is in the list by now: took; gone meanwhile, made again)
-    const page = this.pg(d).id;
+    const page = d.pages?.length ? this.pg(d).id : paged({ ...d })[0].id;
     const at = () => this.edgeSel ?? -1;
     const done = () => {
       const i = at(), label = $<HTMLInputElement>(".be-label").value.trim(), arrow = $<HTMLSelectElement>(".be-arrow").value, line = $<HTMLSelectElement>(".be-line").value;
       this.close();
       this.commit((d) => {
         const pg = this.pg(d);
-        if (pg.id !== page) return;
+        if (d.pages?.length && pg.id !== page) return;
         let x = pg.edges?.[i] as DocEdge | undefined;
         if (!x) { if (!find(pg, e.from) || !find(pg, e.to)) return; (pg.edges ??= []).push((x = { ...e })); }
         const set = (k: "label" | "arrow" | "line", v: string) => { if (v) (x as any)[k] = v; else delete x[k]; };

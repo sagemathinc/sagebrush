@@ -343,6 +343,21 @@ try {
   const arrows = (await file()).pages[1].edges;
   check(arrows.length === 1 && arrows[0].label === "mine", "inserting a page before the arrow being edited leaves one arrow", arrows);
 
+  // Promoting a single canvas gives it its first page id, wherever that page ends up.
+  for (const first of [false, true]) {
+    await start();
+    await editArrow();
+    await agent(`d => {
+      d.pages = [{ id: "page-1", title: "Page 1", nodes: d.nodes, edges: d.edges }, { id: "new", nodes: [] }];
+      if (${first}) d.pages.reverse();
+      delete d.nodes; delete d.edges;
+    }`);
+    await A.until(`${S}.doc.pages?.length === 2`);
+    await doneArrow();
+    const edges = (await file()).pages.find(p => p.id === "page-1").edges;
+    check(edges.length === 1 && edges[0].label === "mine", "an arrow edit survives adding the first page " + (first ? "before" : "after") + " the canvas", edges);
+  }
+
   await start();
   // Fail the write, then the read that would reconcile it. The following save must still reach the store.
   await A.ev(`(() => {
