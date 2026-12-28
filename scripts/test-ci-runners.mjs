@@ -841,6 +841,20 @@ for (const w of ["ci", "app"]) {
     assert.equal(spawnSync("bash", ["-e", "-c", last.run], { env: { PATH: process.env.PATH, CHANGES: "success", RESULTS: last.env.RESULTS.replace(/\$\{\{ needs\.checks\.result \}\}/, result).replace(/\$\{\{[^}]*\}\}/g, "success") } }).status, code, `ci, with checks ${result}: exit ${code}`);
   n += 18;
 }
+// ---- web-hosts' parts: every suite of the job in exactly one
+{
+  const job = ci.jobs["web-hosts"];
+  assert.deepEqual(job.strategy, { "fail-fast": false, matrix: { part: [1, 2] } }, "web-hosts: its parts, nothing included or excluded, none cancelling another");
+  assert.ok(job["continue-on-error"] === undefined && job.steps.every((s) => s["continue-on-error"] === undefined && s.if === undefined), "web-hosts: every step runs in each part, and no failure is let pass");
+  const runs = job.steps.flatMap((s) => [...(s.run ?? "").matchAll(/^.*web-tests\.mjs.*$/gm)].map((m) => m[0].trim()));
+  assert.deepEqual(runs, ["node scripts/web-tests.mjs run web-hosts.1 --shard ${{ matrix.part }}/2"], "web-hosts: each part runs its own half of the suites");
+  const plan = (...a) => execFileSync(process.execPath, [join(root, "scripts", "web-tests.mjs"), "plan", ...a], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  const halves = job.strategy.matrix.part.map((k) => plan("web-hosts.1", "--shard", `${k}/2`));
+  assert.ok(halves.every((h) => h.length > 0), "web-hosts: no part is empty");
+  assert.deepEqual(halves.flat().sort(), plan().filter((l) => l.startsWith("web-hosts.")).sort(), "web-hosts: every suite of the job, each in one part");
+  assert.ok(ci.jobs.ci.needs.includes("web-hosts") && ci.jobs.ci.steps.some((s) => s.env?.RESULTS?.includes("${{ needs.web-hosts.result }}")), "ci waits for both parts and reads their result");
+  n += 6;
+}
 // node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
 // node_tests, which the changes job passes on, and evaluated, not only matched
 assert.match(ci.jobs["node-tests"].if, /needs\.changes\.outputs\.node_tests == 'true'/, "node-tests: gated on node_tests");
