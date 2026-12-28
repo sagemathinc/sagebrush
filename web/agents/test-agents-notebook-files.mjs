@@ -390,8 +390,8 @@ try {
   await put("/mv/looks.ipynb", nb(`print(open("/mv/d/y.txt").read())`, `with open("/mv/e/x.txt", "a") as b1: b1.write("other\\n")`, `with open("/dl/log.txt", "a") as b2: b2.write("other\\n")`, `with open("/lt/late.txt", "a") as b3: b3.write("mine\\n")`));
   await put("/mv/moves.ipynb", nb(`import os as v0, time as v1\nopen("/mv/begun.txt", "w").write("1")\nv1.sleep(4)\nv0.rename("/mv/d", "/mv/e")\nprint("renamed")`, `with open("/mv/e/new.csv", "a") as v2: v2.write("row\\n")`));
   await put("/dl/deletes.ipynb", nb(`with open("log.txt", "w") as w0: w0.write("mine\\n")`, `import os as w1, time as w2\nopen("begun.txt", "w").write("1")\nw2.sleep(4)\nw1.remove("log.txt")\nprint("removed")`), "create");
-  const allow = async (path) => { await open(path, path.includes("looks") ? 4 : 2); await P.ev(`([...document.querySelectorAll('[data-f="permissions"]')].at(-1).click(), true)`); await ask(3000); await press("Allow file changes anywhere"); await sleep(100); await press("Close"); };
-  await allow("/mv/looks.ipynb");
+  const allow = async (path, cells = 2) => { await open(path, cells); await P.ev(`([...document.querySelectorAll('[data-f="permissions"]')].at(-1).click(), true)`); await ask(3000); await press("Allow file changes anywhere"); await sleep(100); await press("Close"); };
+  await allow("/mv/looks.ipynb", 4);
   const y = await run(0);
   await allow("/mv/moves.ipynb");
   await begin(0);
@@ -427,11 +427,30 @@ try {
   ok("NF-now-large", many === "1099" && (await settled("/big/frames/2.txt", "new", 60000)) === "new" && (await text("/big/frames/0.txt")) === "new" && (await text("/big/before/0.txt")) === "old" && (await settled("/big/before/5.txt", null, 60000)) === null && !(await said("/isn't (saved|made|renamed|deleted) in this browser/", 500)), "more than a thousand files renamed, and new ones written at the old name at once: all are kept", [many, await text("/big/frames/0.txt"), await text("/big/frames/2.txt"), await text("/big/before/0.txt"), await text("/big/before/5.txt")]);
   await esc();
 
+  // ---- a file the person changed while a cell ran that then writes it: Python and the workspace have the same after each cell
+  await go();
+  const cross = { edit: ["edit", "a"], del: ["remove", "a"], ren: ["rename", "a"], delw: ["remove", "w"] };
+  for (const k of Object.keys(cross)) await put(`/xc/${k}/a.txt`, "first\n");
+  await put("/xc/crosses.ipynb", nb(...Object.entries(cross).flatMap(([k, [, mode]]) => [`import time as x${k}\nopen("${k}/begun.txt", "w").write("1")\nx${k}.sleep(2)\nopen("${k}/a.txt", "${mode}").write("+one\\n")\nprint("ran")`, `with open("${k}/a.txt", "a") as y${k}: y${k}.write("+two\\n")\nprint(open("${k}/a.txt").read().split())`])));
+  await allow("/xc/crosses.ipynb", 8);
+  for (const [i, [k, [what, mode]]] of Object.entries(cross).entries()) {
+    const at = `/xc/${k}/a.txt`, one = mode === "w" ? "+one\n" : "first\n+one\n", two = one + "+two\n", W = "window.__pageFiles.w";
+    await begin(2 * i);
+    await settled(`/xc/${k}/begun.txt`, "1", 30000);
+    if (what === "edit") await edit(at, "person\n"); else await P.ev(`${W}.${what}(${J(at)}${what === "rename" ? `, ${J(`/xc/${k}/b.txt`)}` : ""}).then(() => true)`);
+    await idle();
+    const first = await settled(at, one), told = what !== "edit" || (await said("/a\\.txt was changed while this notebook's code ran, and the code has written over that/"));
+    const was = what !== "edit" ? "person\n" : await P.ev(`(async () => { const w = ${W}; for (const v of await w.history(${J(at)})) { const t = new TextDecoder().decode(await w.versionById(${J(at)}, v.id)); if (t === "person\\n") return t; } return null; })()`);
+    await sleep(300); await esc();
+    const py = await run(2 * i + 1), there = await settled(at, two), b = what === "rename" ? await text(`/xc/${k}/b.txt`) : "first\n";
+    ok(`NF-crossed-${k}`, first === one && told && was === "person\n" && py === J(two.trim().split("\n")).replaceAll('"', "'").replaceAll(",", ", ") && there === two && b === "first\n", `${what} as the cell ran, then written by it, and added to by the next: the same in Python and there${what === "edit" ? ", said, and the person's text is an earlier version" : ""}`, [first, told, was, py, there, b]);
+  }
+
   // ---- what couldn't be saved is only in its Python: a rename of its folder takes it along, and nothing takes its place
   await go();
   await put("/uk/old.tmp/log.bin", "older\n");
   await put("/uk/keeps.ipynb", nb(`import os as u0\nu0.makedirs("new.tmp", exist_ok=True)\nopen("new.tmp/big.bin", "w").write("only here\\n")\nopen("new.tmp/small.txt", "w").write("small\\n")\nu0.rename("new.tmp", "new")\nprint("moved")`, `print(open("new/big.bin").read(), open("new/small.txt").read())`, `import os as u2\nopen("old.tmp/log.bin", "w").write("today's\\n")\nu2.rename("old.tmp", "old")\nprint("moved")`, `print(open("old/log.bin").read())`));
-  await allow("/uk/keeps.ipynb");
+  await allow("/uk/keeps.ipynb", 4);
   // (no room for these two)
   await P.ev(`(() => { const w = window.__pageFiles.w; for (const m of ["create", "write", "putFile"]) { const f = w[m]; w[m] = function (p, ...a) { return /^\\/uk\\/.*\\.bin$/.test(p) ? Promise.reject(new DOMException("no room", "QuotaExceededError")) : f.call(this, p, ...a); }; } return true; })()`);
   const kept0 = await run(0), saidBig = await said("/big\\.bin isn't saved in this browser/");
