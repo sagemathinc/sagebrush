@@ -24,7 +24,9 @@ sage_gens[stmt_ty]:
     | r=NAME '.<' n=sage_gens_names '>' m=[sage_gens_more] '=' s=sage_gens_also* v=sage_value &(';' | NEWLINE) {
         _sage_gens(p, r, n, m, s, v, EXTRA) }
 sage_gens_names: a=','.sage_name+ { _sage_names(p, a, EXTRA) }
-sage_gens_more: ',' a=[','.NAME+] [','] { _sage_more(p, a, EXTRA) }
+sage_gens_more:
+    | ',' a=','.NAME+ [','] { _sage_more(p, a, EXTRA) }
+    | ',' { _sage_more(p, NULL, EXTRA) }
 sage_gens_also: a=star_targets '=' { a }
 # (a name with its letters as typed, which Python's node no longer has)
 sage_name: n=NAME { _sage_name(p, n) }

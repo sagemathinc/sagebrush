@@ -2280,7 +2280,7 @@ export function createNotebook(root, opts = {}) {
   // when it is told something, so that one the wave doesn't run keeps it, as one the scheduler doesn't run does)
   // (runK: the kernel this run is on, as the caller saw it: its outputs and the cell's mark follow it, not the page's
   //  kernel when they arrive)
-  function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel) {
+  function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel, stillPlanned = null) {
     // (the document the run is for, by its id: a run that ends while another one is shown on this interpreter is kept
     //  for it, never given to the document shown)
     const docAtStart = meta.id ?? null, owner = shown;
@@ -2310,7 +2310,7 @@ export function createNotebook(root, opts = {}) {
       setFailed(cell, false);
       if (kept && same) kept.after = cell.metadata;
       cell.time.textContent = "";
-      cell.stoppedAfter = null;
+      cell.stoppedAfter = cell.notRun = null;
       freshen(cell);
       cell.errorRun = null;
       clearProblem(cell);
@@ -2330,7 +2330,7 @@ export function createNotebook(root, opts = {}) {
     const grouped = typeof extra?.stopGroup === "string";
     // (the run prompt it had: a reactive cell shows its position instead, setPrompt)
     const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText, timedBefore = cell.timed;
-    if (!viaWave && !grouped && !keep) clear();
+    if (!viaWave && !grouped && !keep && !stillPlanned) clear();
     else if (grouped && before !== "[*]") cell.nBefore = before;
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
     // Page-order scoping renames variables before execution. Match the registered
@@ -2376,6 +2376,11 @@ export function createNotebook(root, opts = {}) {
     const scheduler = k.reactive, session = scheduler?.session;
     const send = viaWave ?? ((c, o, sink) => {
       if (session !== scheduler?.session) return sink.stopped("");
+      // The file can change during cellSeed, after the scheduler queued this run.
+      if (stillPlanned) {
+        if (!stillPlanned()) return sink.skipped({ notRun: "wait" });
+        if (!keep && !grouped) clear();
+      }
       if (runMode === "gnur") o.doc = docAtStart ?? owner;
       return k.execute(c, o, sink);
     });
@@ -2547,7 +2552,7 @@ export function createNotebook(root, opts = {}) {
         //  under a [ ] as if this run had made it)
         if (deferClear && !grouped && !replay) clear();
         settle(cell);
-        if (grouped && !cleared) {
+        if ((grouped || stillPlanned) && !cleared) {
           setPrompt(cell, before === "[*]" ? cell.nBefore ?? "[ ]" : before);
           cell.ranText = ranBefore;
           cell.timed = timedBefore;
@@ -2610,14 +2615,30 @@ export function createNotebook(root, opts = {}) {
   // one, fallback-kernel.js. In the reactive notebook the scheduler stops below a failed R cell)
   // (a blank cell, which runs nothing and is cleared (execCell), is cleared only once the group's cells before it have
   // all succeeded: one after a failed cell keeps its outputs and count, as the cells Run all doesn't reach do)
-  const runAll = (gesture = false, seen = undefined) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll({ ...(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}), stopAtFailure: true, ...(seen ? { seen } : {}) }) : seen ? runSeen(cells().filter((c) => c.type === "code"), seen) : runEach(mode === "r" || mode === "gnur" ? { stopGroup: `all${++runAllGroups}` } : null));
+  const runAll = (gesture = false, seen = undefined) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll({ ...(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}), stopAtFailure: true, ...(seen ? { seen } : {}) }) : seen ? runSeen(cells().filter((c) => c.type === "code"), seen, [...seen.keys()]) : runEach(mode === "r" || mode === "gnur" ? { stopGroup: `all${++runAllGroups}` } : null));
   /** What the person sees now, for a Run that starts later: its `seen` (run, runAll, runCells). */
   const seenNow = () => new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, { code: c.version.text, version: c.version }]));
   // Cells whose Run was pressed earlier, in a notebook that isn't reactive: what each needs isn't known here, so none runs
-  // from the first one on whose text another program wrote since.
-  const runSeen = (which, seen) => {
-    const theirs = which.findIndex((c) => fromElsewhere.has(c.version) && seen.get(c.id)?.version !== c.version);
-    if (theirs >= 0) for (const [k, c] of which.slice(theirs).entries()) showStatus(c, { state: "stale", why: "changed", note: k ? "not run: a cell above it changed in the file after you pressed Run" : "not run: changed in the file after you pressed Run" });
+  // from the first one on whose text another program wrote since, or that it took away.  (`asked`: the ids of all that
+  // the Run was for)
+  const NOT_RUN = "not run: changed in the file after you pressed Run";
+  /** For a Run pressed earlier (`seen`, in the language `was`) that hasn't begun: what was edited, added or deleted here
+   *  since is as what another program wrote or took away. It isn't run, nor what needs it. */
+  const leaveEdited = (seen, was = mode) => {
+    const leave = (c) => { fromElsewhere.add(c.version); editedSince.add(c.version); sinceHere = true; };
+    for (const c of cells()) {
+      if (c.type !== "code" || (fromElsewhere.has(c.version) && seen.get(c.id)?.version !== c.version)) continue;
+      if (was !== mode) c.version = Object.freeze({ text: c.version.text });
+      else if (c.version.text === seen.get(c.id)?.code) continue;
+      leave(c);
+    }
+    for (const id of seen.keys()) if (cellById(id)?.type !== "code" && !goneThere.has(id)) { goneThere.add(id); sinceHere = true; }
+  };
+  const runSeen = (which, seen, asked = which.map((c) => c.id)) => {
+    const order = [...seen.keys()], gone = order.findIndex((id) => asked.includes(id) && goneThere.has(id) && cellById(id)?.type !== "code");
+    const written = (c) => fromElsewhere.has(c.version) && seen.get(c.id)?.version !== c.version;
+    const theirs = which.findIndex((c) => written(c) || (gone >= 0 && order.indexOf(c.id) > gone));
+    if (theirs >= 0) for (const [k, c] of which.slice(theirs).entries()) showStatus(c, { state: "stale", why: "changed", note: k || !written(c) ? "not run: a cell above it changed in the file after you pressed Run" : NOT_RUN });
     return Promise.all((theirs < 0 ? which : which.slice(0, theirs)).map((c) => run(c)));
   };
   const runEach = (extra) => {
@@ -2651,6 +2672,11 @@ export function createNotebook(root, opts = {}) {
   // (the texts another program wrote (applyRemote, where opts.holdRemote says so), by their versions: a Run pressed before
   // one came doesn't run it)
   const fromElsewhere = new WeakSet();
+  // (…and those left alone the same way that were typed here: leaveEdited)
+  const editedSince = new WeakSet();
+  let sinceHere = false;
+  // (…and the code cells it took away, or made prose)
+  const goneThere = new Set();
   const analyses = new Map(); // mode + code -> Promise<analysis>
   const cellById = (id) => cells().find((c) => c.id === id);
   // The scheduler of the interpreter's state: one per interpreter (kept on it).
@@ -2672,7 +2698,7 @@ export function createNotebook(root, opts = {}) {
         endAction() { actionMode = null; if (shown()) shownActionMode = null; },
         // (a cell's code is its text version's text: what a consent captured is what is registered)
         cells: () => (shown() ? (lastCells = cells().filter((c) => c.type === "code").map((c) => ({ id: c.id, code: c.version.text, version: c.version, manual: !!c.metadata?.sagebrush?.manual }))) : lastCells),
-        ...(opts.holdRemote ? { elsewhere: (v) => fromElsewhere.has(v) } : {}),
+        ...(opts.holdRemote ? { elsewhere: (v) => fromElsewhere.has(v), deleted: (id) => goneThere.has(id) } : {}),
         analyze(code) {
           const key = mode + "\0" + code;
           if (!analyses.has(key)) {
@@ -2685,7 +2711,7 @@ export function createNotebook(root, opts = {}) {
           }
           return analyses.get(key);
         },
-        execute(id, code, forget, scoped, extra) {
+        execute(id, code, forget, scoped, extra, stillPlanned) {
           // (nor a Run the page refuses (opts.refuseRun), however it was asked for: an automatic rerun too)
           if (!live() || opts.refuseRun?.(null)) {
             const c = shown() && (actionMode === null || actionMode === mode) ? cellById(id) : null;
@@ -2693,20 +2719,31 @@ export function createNotebook(root, opts = {}) {
             return Promise.resolve({ ok: false, ms: 0, stopped: true });
           }
           const cell = cellById(id);
-          return cell ? execCell(cell, code, forget, scoped, extra, null, k).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
+          return cell ? execCell(cell, code, forget, scoped, extra, null, k, stillPlanned).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
         },
-        forget: (names, ids = [], extra) => !live() ? Promise.resolve() : new Promise((resolve) => k.execute("", { mode, forget: names, ...(extra ?? {}) }, {
-          start() {}, out() {}, display() {}, interact() {}, clear() {}, done: resolve, skipped: resolve,
-          stopped(message, title) {
-            // A standalone removal has no execCell sink. Its owners may
-            // include cells that have already been deleted.
-            if (title && live() && mode === "gnur") for (const id of ids) {
-              const cell = cellById(id);
-              if (cell) appendText(cell.out, message, true);
-            }
-            resolve();
-          },
-        })),
+        // (each fallback language has an interpreter of its own; Sagebrush's share one)
+        runtime: () => (isFallback() ? mode : ""),
+        // (a Stop meanwhile is the whole action's, not this step's, which has often done its work already: heard from the
+        // kernel ("interrupt"), or said in the step's own end: interrupted, or skipped in the queue. Not run for another
+        // reason (`kept`: no connection, say), it isn't a Stop: the cells are asked for, and say why they don't run)
+        forget: (names, ids = [], extra) => !live() ? Promise.resolve() : new Promise((ok) => {
+          let stopped = false;
+          const off = k.on?.("interrupt", () => { stopped = true; });
+          const resolve = (over, kept) => { off?.(); ok({ stopped: stopped || over, kept }); };
+          k.execute("", { mode, forget: names, ...(extra ?? {}) }, {
+            start() {}, out() {}, display() {}, interact() {}, clear() {}, done: (_ms, info) => resolve(!!info?.interrupted, false), skipped: (info) => resolve(!info?.notRun, true),
+            stopped(message, title) {
+              // A standalone removal has no execCell sink. Its owners may
+              // include cells that have already been deleted.
+              if (title && live() && mode === "gnur") for (const id of ids) {
+                const cell = cellById(id);
+                if (cell) appendText(cell.out, message, true);
+              }
+              // (`title`: the removal itself failed, as said above, and would again)
+              resolve(false, !title);
+            },
+          });
+        }),
         // one wave (a remote kernel that sends them: remote-kernel.js executeWave; the gate's host checks it): each
         // entry that runs gets its cell's sink (execCell, its output cleared only when it starts); the others are
         // placeholders.  null if a cell to run is gone (nothing was sent): the scheduler runs cell by cell.
@@ -2727,14 +2764,16 @@ export function createNotebook(root, opts = {}) {
             }, k) : Promise.resolve(undefined)));
             await all;
             const policy = (e) => ({ cell: e.cell, auto: e.auto, est: e.est, parents: e.parents, desc: e.desc, defs: e.defs });
+            let stopped = false; // (a Stop meanwhile: forget's, above)
+            const off = k.on?.("interrupt", () => { stopped = true; });
             const r = await k.executeWave({
               entries: plan.entries.map((e, i) => (e.run ? { ...policy(e), ...regs[i] } : { ...policy(e), place: e.place, ...(e.note ? { note: e.note } : {}) })),
               policy: plan.policy, forget: plan.forget, mode,
-            }, extra?.gate);
+            }, extra?.gate).finally(() => off?.());
             const res = await Promise.all(results);
             cells.forEach((c) => c && markEdited(c));
             if (r.refused) return { refused: r.refused };
-            return { decisions: r.decisions, results: res.map((x, i) => (r.decisions[i]?.kind === "run" ? x : undefined)) };
+            return { decisions: r.decisions, results: res.map((x, i) => (r.decisions[i]?.kind === "run" ? x : undefined)), kept: stopped || !!r.kept };
           },
         } : {}),
         // page-order scoping (src/rename.ts in the analyzer's worker)
@@ -2783,10 +2822,10 @@ export function createNotebook(root, opts = {}) {
   }
   // A cell's error as the last analysis found it (cell.problem, its list of errors), said over the cell's output and not
   // in it, so never part of the document.
-  const clearProblem = (cell) => { cell.problem = null; cell.el.querySelector(".problem")?.remove(); };
+  const clearProblem = (cell) => { cell.problem = null; cell.problemSource = undefined; cell.el.querySelector(".problem")?.remove(); };
   // (an error of the text the cell had when it was last analyzed: nothing to say of another it has now, until undone)
   const problemOf = (cell) => {
-    const code = kernel?.reactive?.submitted(cell.id);
+    const code = cell.problemSource ?? kernel?.reactive?.submitted(cell.id);
     return cell.problem && cell.type === "code" && (code === undefined || code === cell.ta.value) ? cell.problem.map(errorText).join("\n") : null;
   };
   // (whether an output's text says the error `m`: on lines of its own, or after an interpreter's "…Error: " and before its
@@ -2826,6 +2865,18 @@ export function createNotebook(root, opts = {}) {
       cell.waitingRun = false;
     }
     clearProblem(cell);
+    if (st.note === NOT_RUN && editedSince.has(cell.version)) st = { ...st, note: "not run: changed after you pressed Run" };
+    else if (sinceHere && st.note?.startsWith("not run: a cell ")) st = { ...st, note: st.note.replace(" changed in the file after ", " changed after ") };
+    if (st.state === "stale" && st.why === "changed" && st.note) {
+      // (said aloud, once for each Run (`left`): the person who pressed it may be typing in the cell, or be elsewhere on the page)
+      if (st.note.startsWith("not run: changed ") && !(st.left && cell.notRunSaid === st.left)) announce(`Cell ${cell.position ?? index(cell) + 1} ${st.note}`);
+      cell.notRun = st.note;
+      cell.notRunSaid = st.left;
+    }
+    // (why it wasn't run stays said until it is run again, whatever else makes it stale meanwhile: another cell's Run, the
+    // cells gone through again in the notebook's new language (setMode))
+    else if (st.state === "stale" && cell.notRun) st = { state: "stale", why: "changed", note: cell.notRun };
+    else if (st.state === "queued" || (st.state === "error" && st.submitted)) cell.notRun = cell.notRunSaid = null;
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
@@ -2871,6 +2922,7 @@ export function createNotebook(root, opts = {}) {
       cls.remove("cancelled");
       cls.add("error");
       cell.problem = st.errors;
+      cell.problemSource = st.source; // a cycle may be in the file edit, before it is submitted
       markEdited(cell);
       return;
     }
@@ -3008,16 +3060,37 @@ export function createNotebook(root, opts = {}) {
   }
 
   function autosize(ta) {
+    if (sizing) { sizing.push(ta); return; }
     if (!ta.offsetParent) return; // hidden: measured when it shows (the ResizeObserver below)
     ta.style.height = "auto";
     ta.style.height = ta.scrollHeight + "px";
+  }
+  // Many cells made in one go: their editors are sized together after it, so the page is laid out once, not for each.
+  let sizing = null;
+  function sizedOnce(make) {
+    if (sizing) return make();
+    sizing = [];
+    try { return make(); } finally {
+      const all = new Set(sizing); sizing = null;
+      const shown = [...all].filter((ta) => ta.offsetParent);
+      for (const ta of shown) ta.style.height = "auto";
+      const heights = shown.map((ta) => ta.scrollHeight);
+      shown.forEach((ta, i) => { ta.style.height = heights[i] + "px"; });
+    }
   }
   // Wrapped lines change with the width (phone rotation) and the font (web
   // fonts load after the first layout), so size every editor again then.
   let resizing = 0;
   const resizeAll = () => {
     cancelAnimationFrame(resizing);
-    resizing = requestAnimationFrame(() => cellsEl.querySelectorAll(".ed textarea, .mb-edit textarea").forEach(autosize));
+    resizing = requestAnimationFrame(() => {
+      const size = () => cellsEl.querySelectorAll(".ed textarea, .mb-edit textarea").forEach(autosize);
+      // (together only where nothing is scrolled, as when it's just been opened: all of them low for a moment, the
+      // place being read could be lost)
+      let top = true;
+      for (let el = cellsEl; el && top; el = el.parentElement) top = el.scrollTop === 0;
+      if (top) sizedOnce(size); else size();
+    });
   };
   addEventListener("resize", resizeAll);
   document.fonts?.ready.then(resizeAll);
@@ -4968,7 +5041,7 @@ export function createNotebook(root, opts = {}) {
     // (a stored cell without an id shown with one, the same on every device and load (nbformat.js cellIdFor), never one
     // made at random: the history matches cells by id; and saved once by the writer, below, so the ids are stored)
     const stored = list ?? [], given = withCellIds(rest.id, stored), idsGiven = given !== stored;
-    for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id), c);
+    sizedOnce(() => { for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id), c); });
     // (an R cell whose last run failed, as its metadata says (setFailed), is shown marked failed again)
     for (const c of cells()) if (c.type === "code" && sbOf(c).failed === true) c.el.classList.add("error");
     const snap = snapshot();
@@ -5161,12 +5234,22 @@ export function createNotebook(root, opts = {}) {
     // (the language, the same way: the one chosen here since the base stays. A base with none, or with one this page
     // doesn't know, shown as Python, was not left by a choice)
     const was = prior?.doc.mode;
-    if (m && m !== mode) { if (prior && (was === m || (was in LANG_NAME && was !== mode))) dirty = true; else setMode(m, false); }
+    if (m && m !== mode) { if (prior && (was === m || (was in LANG_NAME && was !== mode))) dirty = true; else {
+      const waits = reactive() ? cells().filter((c) => c.el.classList.contains("queued")) : [];
+      setMode(m, false);
+      // (code in another language, its text the same: a Run already waiting never had that on the page)
+      if (opts.holdRemote?.()) {
+        for (const c of cells()) if (c.type === "code") fromElsewhere.add(c.version = Object.freeze({ text: c.version.text }));
+        for (const c of waits) c.notRun = NOT_RUN;
+      }
+    } }
     const order = cells().map((c) => c.id);
     const sameOrder = prior && prior.doc.cells.length === list?.length && prior.doc.cells.every((c, i) => c.id === list[i].id);
     const mine = new Map(cells().map((c) => [c.id, c]));
     let prev = null;
     for (let rc of list ?? []) {
+      if (cellType(rc) === "code") goneThere.delete(rc.id);
+      else if (opts.holdRemote?.() && mine.get(rc.id)?.type === "code") goneThere.add(rc.id);
       const b = base?.get(rc.id);
       let c = mine.get(rc.id);
       rc = withAttachmentNotes(rc, c?.metadata); // (a version's, of its history: its attachments' numbers as they were)
@@ -5336,6 +5419,7 @@ export function createNotebook(root, opts = {}) {
       const keep = base && (!b || b.code !== textOf(c) || (keepsAttachments(c.type) && !same(b.attachments, markedAttachments(c))));
       if (keep) { dirty = true; continue; }
       if (active === c) activate(null);
+      if (opts.holdRemote?.() && c.type === "code") goneThere.add(c.id);
       c.el.remove();
       dropNew(c);
       runOver(c); // (a cell gone with its run queued or under way: that run no longer counts)
@@ -5675,7 +5759,7 @@ export function createNotebook(root, opts = {}) {
     get meta() { return meta; },
     get active() { return active; },
     // (run and runAll: programmatic, so with no person's consent; runAllGesture: only from a person's Run all handler)
-    cells, addCell, seenNow, run: (cell, { seen } = {}) => (opts.onExplicitRun?.([cell.id], seen), seen && !reactive() ? runSeen([cell], seen) : run(cell, false, false, null, seen)), runAll: ({ seen } = {}) => (opts.onExplicitRun?.(undefined, seen), runAll(false, seen)), runAllGesture: () => runAll(true), interrupt, clearOutputs,
+    cells, addCell, seenNow, leaveEdited, run: (cell, { seen } = {}) => (opts.onExplicitRun?.([cell.id], seen), seen && !reactive() ? runSeen([cell], seen) : run(cell, false, false, null, seen)), runAll: ({ seen } = {}) => (opts.onExplicitRun?.(undefined, seen), runAll(false, seen)), runAllGesture: () => runAll(true), interrupt, clearOutputs,
     /** A fresh interpreter; the outputs stay, marked stale until their cells run again. */
     restart() { kernel?.restart(); },
     /** Use another interpreter (each notebook its own, on the full page): the outputs shown become stale unless it made them. */
@@ -5729,7 +5813,7 @@ export function createNotebook(root, opts = {}) {
     // (programmatic: never with a person's consent)
     // (an explicit run, as run and runAll are (Run stale's, the page's): a permission widened since this interpreter
     // started starts a new one first (confinement phase 2), whose restart makes every cell stale)
-    runCells(ids, { consent: _consent, ...o } = {}) { if (opts.refuseRun?.(null)) return Promise.resolve(null); opts.onExplicitRun?.(ids, o.seen); const which = () => ids.map((id) => cellById(id)).filter(Boolean); return reactive() ? engine().run(ids, o) : o.seen ? runSeen(which(), o.seen) : Promise.all(which().map((c) => run(c))); },
+    runCells(ids, { consent: _consent, ...o } = {}) { if (opts.refuseRun?.(null)) return Promise.resolve(null); opts.onExplicitRun?.(ids, o.seen); const which = () => ids.map((id) => cellById(id)).filter(Boolean); return reactive() ? engine().run(ids, o) : o.seen ? runSeen(which(), o.seen, ids) : Promise.all(which().map((c) => run(c))); },
     applyEdits, graph, verify, fixRedefinitions,
     setMode, setType, setInput, renderMd, select, edit, figures, setFigures,
     /** X1: load the language's environment now, for the user's choice of it (index.html's menu). */

@@ -14,14 +14,14 @@ import numpy as np
 from scipy.optimize import minimize
 f = lambda x: float(np.sum((x - 1.0) ** 2))
 cases = [
-    lambda: minimize(f, [0.0, 0.0], method="TNC"),
+    lambda: minimize(f, [0.0, 0.0], method="COBYLA"),
     lambda: minimize(f, [0.0, 0.0], method="SLSQP", bounds=[(0, 1), (0, 1)]),
     lambda: minimize(f, [0.0, 0.0], constraints=[{"type": "eq", "fun": lambda x: x[0] - x[1]}]),
     lambda: minimize(f, [0.0, 0.0], method="trust-constr"),
     lambda: minimize(f, [0.0, 0.0], method="Powell"),
-    lambda: minimize(f, [0.0, 0.0], method="trust-krylov", jac=lambda x: 2 * (x - 1.0), hess=lambda x: 2 * np.eye(2)),
+    lambda: minimize(f, [0.0, 0.0], method="trust-krylov", jac=lambda x: 2 * (x - 1.0), hess="cs"),
     lambda: minimize(f, [0.0], method="Newton-CG", jac=lambda x: 2 * (x - 1.0), hess="3-point"),
-    lambda: minimize(f, np.zeros(3), method="trust-exact", jac=lambda x: x - 1, hess=lambda x: np.eye(3) + 1.0),
+    lambda: minimize(f, np.zeros(3), method="dogleg", jac=lambda x: x - 1 + 0j, hess=lambda x: np.eye(3) + 1.0),
     lambda: minimize(f, np.ones(2, dtype=np.float32), method="trust-ncg", jac=lambda x: x, hessp=lambda x, p: p),
     lambda: minimize(f, np.zeros(2), method="Newton-CG", jac=lambda x: (x - 1).astype(np.float32)),
     lambda: minimize(f, np.zeros(2), method="trust-exact", jac=lambda x: x - 1 + 0j, hess=lambda x: np.eye(2)),
@@ -37,14 +37,14 @@ for c in cases:
         print("NotImplementedError", str(e).split(" is not")[0])
 `);
   assert.equal(out, [
-    "NotImplementedError scipy.optimize: minimize's method 'TNC'",
+    "NotImplementedError scipy.optimize: minimize's method 'COBYLA'",
     "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
     "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
     "NotImplementedError scipy.optimize: minimize's method 'trust-constr'",
     "NotImplementedError scipy.optimize: minimize's method 'Powell'",
-    "NotImplementedError scipy.optimize: minimize's method 'trust-krylov'",
+    "NotImplementedError scipy.optimize: trust-krylov with hess='cs'",
     "NotImplementedError scipy.optimize: Newton-CG with hess='3-point'",
-    "NotImplementedError scipy.optimize: trust-exact with a non-tridiagonal hess",
+    "NotImplementedError scipy.optimize: dogleg with jac dtype complex128",
     "NotImplementedError scipy.optimize: trust-ncg with x0 dtype float32",
     "NotImplementedError scipy.optimize: Newton-CG with jac dtype float32",
     "NotImplementedError scipy.optimize: trust-exact with jac dtype complex128",

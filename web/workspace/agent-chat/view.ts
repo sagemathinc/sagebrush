@@ -59,6 +59,9 @@ export function steerTag(e: UserEntry): string {
   return STEERING;
 }
 
+/** Why a message of the person's that the agent refused went nowhere: a steer's, or one that was to begin a turn. */
+export const undelivered = (e: UserEntry): string => (e.mode === "steer" || e.receipt_reason === "busy" ? steerTag(e) : "Not delivered: the agent didn't take it");
+
 function disclosure(e: UserEntry) {
   if (typeof e.context !== "string" || !e.context) return "";
   const label = e.receipt === "rejected" ? "Task updates weren’t sent to the agent"
@@ -67,8 +70,8 @@ function disclosure(e: UserEntry) {
   return `<details class="told" data-k="told:${esc(messageKey(e.id))}"><summary>${label}</summary><pre>${esc(e.context.slice(0, 4000))}</pre></details>`;
 }
 
-/** Which question of the agent's a message answers. */
-const answersTag = (e: UserEntry) => (e.answers ? `<div class="tag answers">Answers: ${esc(e.answers)}</div>` : "");
+/** The author of an imported message and the question it answers, also inside a turn. */
+const messageTags = (e: UserEntry) => (e.theirs ? '<div class="tag">Someone else</div>' : "") + (e.answers ? `<div class="tag answers">Answers: ${esc(e.answers)}</div>` : "");
 
 const UNSENT = {
   unknown: "Not sent: the agent can't say whether it already has this message",
@@ -90,6 +93,8 @@ export interface Unsent {
   remove?: () => void;
   /** one to a chat on a computer that got no answer: which computer, and what the person can do */
   doubt?: { host: string; back: () => void; again?: () => void };
+  /** one its host keeps till it has updated: taken back; `off`: no update waits there any more, a turn does */
+  update?: { back: () => void; off: boolean };
 }
 export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent = {}): HTMLElement {
   const div = document.createElement("div");
@@ -105,16 +110,18 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   div.className = `user ${cls(e.mode, ["sent", "queued", "note", "steer"])}`;
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
-    answersTag(e) +
-    (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent && !(un.gone !== undefined && e.unsent_why === "page") ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run", "page", "turn"]) as "full"] ?? UNSENT.unknown}</div>` : e.steers && un.gone === undefined ? `<div class="tag">${STEERING}</div>` : e.mode === "queued" ? `<div class="tag">${un.gone !== undefined ? `Queued: ${esc(un.gone)} can't be used here now` : un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
+    messageTags(e) +
+    (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent && !(un.gone !== undefined && e.unsent_why === "page") ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run", "page", "turn"]) as "full"] ?? UNSENT.unknown}</div>` : e.steers && un.gone === undefined ? `<div class="tag">${STEERING}</div>` : e.mode === "queued" ? `<div class="tag">${e.receipt_reason === "update" && !un.update?.off ? "Goes once the host has updated" : un.gone !== undefined ? `Queued: ${esc(un.gone)} can't be used here now` : un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
-    (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "") +
+    (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : e.mode === "sent" && e.receipt === "rejected" ? `<div class="tag">${undelivered(e)}</div>` : "") +
     disclosure(e);
-  const doubt = e.doubt && un.doubt;
-  if (doubt || (e.mode === "queued" && (un.send || un.remove))) {
+  const doubt = e.doubt && un.doubt, kept = e.mode === "queued" && un.update;
+  if (doubt || kept || (e.mode === "queued" && (un.send || un.remove))) {
     const row = document.createElement("div");
     row.className = "att-actions";
-    for (const [words, f] of doubt ? ([["Take back", doubt.back], ["Send again", doubt.again]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+    // (Take back last: the row is aligned to the right, and it's where it was as Send again comes beside it, under a finger
+    //  that's down on it too)
+    for (const [words, f] of doubt ? ([["Send again", doubt.again], ["Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
       if (!f) continue;
       const b = document.createElement("button");
       b.type = "button";
@@ -184,7 +191,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "steer") {
       // (the person's steer, where it went into the turn)
       const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
-      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${answersTag(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
+      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${messageTags(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);

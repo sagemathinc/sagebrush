@@ -59,7 +59,7 @@ The line beside it says when you last exported on this device. When that was mor
 
 With sync on, your notebooks and data files sync between your own browsers and devices, through Sagebrush's server, signed in with your account. Everything is encrypted before it leaves your browser: the server can't read it (see [Encryption](#encryption)). (A self-hosted site doesn't sync: your notebooks and files stay in this browser.) It isn't peer-to-peer, and nothing is shared with other people.
 
-**Turn on sync…** in the Storage panel sets it up. On your first device it makes this browser's keys and shows a recovery code, once: save it. On every other device you approve the new browser from one that already syncs, or use the recovery code. While a new browser waits to be approved, a browser that already syncs asks you about it by itself, once Sagebrush is open and in view there. Where a site doesn't offer sync yet, the panel says so.
+Sync is offered in browsers that have synced before: **Turn on sync…** in the Storage panel turns it on again there. In a browser that never synced, the Storage panel doesn't offer it. Where an account has no keys yet, turning it on makes them: on your first device it makes this browser's keys and shows a recovery code, once: save it. On every other device you approve the new browser from one that already syncs, or use the recovery code. While a new browser waits to be approved, a browser that already syncs asks you about it by itself, once Sagebrush is open and in view there. Where a site doesn't offer sync yet, the panel says so.
 
 - **Data files**, such as CSV tables and images, sync with their contents.
 - **Notebooks:** cells' code and text, and pictures attached to text cells, sync; their outputs don't. Outputs aren't kept in TimeTravel or included in a push to GitHub either.
@@ -70,7 +70,7 @@ With sync on, your notebooks and data files sync between your own browsers and d
 - If a notebook can't sync (the server refuses its changes, or a change is too large), the Sync line says so, its changes stay in this browser, and the panel lists them.
 - Boards' contents don't sync yet. A board made on another device is listed, but can't be opened until boards sync.
 
-**Turn off sync here** stops syncing in this browser. Your files here stay.
+**Turn off sync here** stops syncing in this browser. Your files here stay. You can turn it on again there.
 
 When your plan has a storage limit, the Storage panel shows how much of it you've used. Synced files and what you publish count against the same storage.
 
@@ -88,7 +88,7 @@ What sync's encryption means for you:
 - **Removing a lost device** stops it reading what your devices write afterwards, under new keys. It can't make it forget what it already had. A share someone sends you can lag behind: their Sagebrush may use your previous key for up to 30 days, until it fetches the new one.
 - **A GPU machine you start joins your devices.** Pressing **Start** on a GPU machine adds that machine to your end-to-end workspace: while it's there, it can read and change everything in the workspace, and it can keep a copy of what it read. The machine's administrators, the provider's and Sagebrush's, can read its keys and your files while you use it. It can't add or remove devices or change your recovery code. It's removed, under new keys, when its reservation ends; to remove it earlier, choose **Remove** on the notice that appears after Start, or in your list of devices. To check the machine first, choose **Approve it myself**: Start then waits until you compare the fingerprint the machine shows in its terminal with the one on the page, and approve it. If the machine reports that its sign-in token was already used somewhere else, Sagebrush removes the device that used it, changes the keys and warns you.
 - **The limit of any web page:** a page served by a compromised or compelled server could use the keys while it's open. The desktop app has the stronger guarantee, because its signed builds don't come from the server.
-- **"Delete my synced data" keeps your keys' record:** the chain of your account's keys, your encrypted keys, and each device's name and public key stay on the server. They identify your devices and let you set sync up again; your synced files and history are deleted. Deleting your CoCalc account removes these records too.
+- **"Delete my synced data" keeps your keys' record:** the chain of your account's keys, your encrypted keys, and each device's name and public key stay on the server. They identify your devices and let you set sync up again; your synced files and history are deleted. Deleting your account (**Delete account…** in the account's menu on the Agents page) removes these records too.
 - **Exceptions are explicit:** a link you publish is public, and anyone, the server included, can read it ([Sharing](sharing#publish)); a support bundle is only what you choose to send; and class work opened from a school's course site stays readable by the course's instructors and graders, and the editor says so. Who else may read class work, and how long it's kept, will be decided before that part is built.
 
 Exactly what end-to-end encryption hides, and what the server can still see, is on its own page: [What end-to-end encryption hides](encryption). The design is in Sagebrush's source, in design/e2e-encryption.md.
@@ -99,7 +99,7 @@ A notebook, board or file made on two devices before sync was on is two separate
 
 ## Delete my synced data {#sync-delete}
 
-**Delete my synced data** deletes what sync keeps on the server for your account. Every browser's own copy stays. You confirm by typing "delete".
+**Delete my synced data** deletes your synced files and notebooks, with their history, from the server, for all your browsers. It can't be undone. What you share and your keys stay. Every browser's own copy stays too, but one browser may not have everything: what none of your browsers has is lost, so look in the others first. You confirm by typing "delete".
 
 ## When sync is off in this browser {#sync-off}
 

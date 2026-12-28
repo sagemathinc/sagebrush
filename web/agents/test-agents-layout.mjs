@@ -338,7 +338,7 @@ try {
     // there again, beside a chat and in Home (the dialog's own cases: web/cloud/sync/test-sign-out-everywhere-page.mjs)
     for (const place of ["chat", "home"]) {
       await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }, { urlPattern: "*/api/sync/v1/e2e/chain*" }, { urlPattern: "*/auth/logout-everywhere*" }] });
-      fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1", sign_out_everywhere: true }) };
+      fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1", sign_out_everywhere: true, delete_account: true }) };
       await fresh(1600, { query: "&ui=next" + (place === "home" ? "&home" : "&new") });
       await until(`!!document.querySelector('#acctslot .sbacct-btn')`, 5000);
       fetchAnswer = null; // (no key chain, and the sign-out refused: 404 for both)
@@ -359,6 +359,9 @@ try {
       await sleep(500);
       const text = await ev(shown), after = await ev(where), more = (await ev(`history.length`)) - steps;
       await send("Fetch.disable");
+      // (the page has the account's deletion, last in the menu; its dialog's own cases: test-agents-delete-account.mjs)
+      const items = await ev(`[...document.querySelectorAll('#acctslot [role=menuitem]')].map((b) => b.textContent)`);
+      ok(`S-delete-${place}`, items.at(-1) === "Delete account…", `Delete account… is last in the account's menu (${place})`, items);
       ok(`S-everywhere-${place}`, text === whole && before.home === (place === "home") && JSON.stringify(after) === JSON.stringify(before) && more === 0, `Sign out everywhere, refused: the open file is still shown (${place})`, { whole, text, before, after, more });
     }
   }

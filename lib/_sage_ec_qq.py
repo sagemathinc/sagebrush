@@ -299,7 +299,9 @@ def construct(x, y, j, minimal_twist):
             from sage_all import RR, parent
             x = RR if isinstance(j, float) else parent(j)
         if x is None or x is QQ or x is ZZ:
-            q = _qfrac(j)
+            # (QQ of a real number: the simplest fraction that rounds to it)
+            real = isinstance(j, float) or type(j).__name__ in ("RealNumberMP", "_RealLiteralMP")
+            q = _qfrac(QQ(j) if real else j)
             if x is ZZ and q.denominator != 1:
                 raise ValueError("First parameter must be a ring containing %s" % (j,))
             a = ec.from_j(q, minimal_twist)
@@ -368,6 +370,8 @@ def construct(x, y, j, minimal_twist):
         if any(isinstance(t, _sage_lang.RealNumber) for t in x):
             for t in x:
                 _rational_or_real(t)
+                if type(t).__name__ in ("RealNumberMP", "_RealLiteralMP") and t.parent().precision() < 53:
+                    raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (t.parent(),))
             import _sage_ec_rr
             return _sage_ec_rr.elliptic_curve(x)
         for t in x:

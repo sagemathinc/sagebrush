@@ -18,7 +18,7 @@
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
 import { isHostChat } from "../workspace/hostlink/sign-out";
-import "../workspace/pair-link";
+import "../workspace/pair-arrive";
 // (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
 import "./page/hosts";
 import "./page/host-files";
@@ -44,6 +44,7 @@ import "../notebook/permissions.js";
 import "../workspace/git-branch";
 import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dialog";
 import { Workspace } from "../workspace/api";
+import { showLossNotice } from "../workspace/notice";
 import { installAgentHistory } from "../workspace/agent-history";
 import { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
 import "../workspace/db";
@@ -65,7 +66,7 @@ import { ATTACH_COPY, ATTACH_MAX, mountAttach } from "./attach";
 import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentKnown, agentTried, agentUi, checkOtherTab, mountPairing, wireConnBar } from "./page/connection";
-import { $, setText, toast } from "./page/dom";
+import { $, setText, toast, toastKept } from "./page/dom";
 import { mdWanted, mountMd } from "./page/md-composer";
 import { filesAdding } from "./page/adding";
 import { mountComposerSize } from "./page/composer-size";
@@ -84,16 +85,19 @@ import { copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, render
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
-import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, shownUnused, toFiles } from "./page/side";
+import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, openFromSide, showLocked, shownUnused, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, reload, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
 import { mountPlus } from "./page/plus-menu";
-import { workspaceOpened } from "./page/my-files";
+import { startPageSync } from "../workspace/page-sync";
+import { notebooksLate, workspaceOpened } from "./page/my-files";
+import { loadOlder } from "./page/locked";
+import { openLaunched } from "./page/launched";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { followFiles } from "../workspace/account";
-import { othersHere, OTHERS_WHY } from "../workspace/signed-in";
+import { filesLocked, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
 import "./page/usage";
@@ -529,9 +533,22 @@ async function openWorkspace(again = false): Promise<boolean> {
     if (again && othersHere()) { w.letGo(OTHERS_WHY); throw Object.assign(new Error(OTHERS_WHY), { code: "locked" }); }
     setWorkspace(w);
     followFiles(HOOKED);
+    // (this browser's files lost, or missing changes: said, with the person's choices; until then nothing here changes, and
+    //  My files doesn't sync)
+    const loss = () => { if (["confirmed", "suspected", "resetting", "purging"].includes(w.durability.state)) showLossNotice(w); };
+    loss();
+    w.onDurability(loss);
     mountSideFiles();
+    openLaunched(w, (e) => openFromSide(e, "here"));
     // (the next UI, signed in: My files, this workspace its local copy, where the site has it)
     workspaceOpened();
+    // (what this browser kept before its files were listed, or while they couldn't be opened: listed with them)
+    (globalThis.requestIdleCallback ?? ((f: () => void, _?: object) => setTimeout(f, 0)))(() => void loadOlder().then((m) => {
+      void m.apartLine($("#side-files-body"), toast);
+      return m.bringOlder(w, { open: (e) => void openFromSide(e, "here"), toast, toastKept });
+    }).catch((e) => console.warn("older files:", e)), { timeout: 2_000 });
+    // (the account's sync, where it's on in this browser: what is changed here goes up with no other page open)
+    if (workspace) void startPageSync(workspace, notebooksLate);
     // (the next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);
@@ -547,10 +564,15 @@ async function openWorkspace(again = false): Promise<boolean> {
   $("#connect").hidden = !workspace;
   $("#review").hidden = true;
   if (workspace) { stopReviewButton?.(); stopReviewButton = showWhenBranches(workspace, $("#review")); }
-  $("#ws-error").hidden = !!workspace;
+  // (an account's files, and it isn't signed in here: said where the files would be; nothing went wrong)
+  // (the next UI. The classic one has no Files beside the chat: it says so here; so does each once another account has been in
+  //  since this page was loaded, and its own is in again)
+  const inFiles = locked && uiNext() && filesLocked();
+  $("#ws-error").hidden = !!workspace || inFiles;
+  showLocked(inFiles, () => $("#ws-retry").click());
   // (the sentence once, then the error's own words in the muted details; a failed [Retry] says so anew, and the same
   // text is cleared first, so role=alert announces it again)
-  const msg = workspace ? "" : locked ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
+  const msg = workspace || inFiles ? "" : locked ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
   const t = $("#ws-error-text");
   if (again && msg && t.textContent === msg) {
     t.textContent = "";
@@ -652,4 +674,5 @@ void firstDone(uiNext() ? Promise.allSettled([Promise.race([offered, new Promise
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
 //  was, so this changes the page only when the answer has changed)
 if (uiNext()) startLinuxMay();
-keepOffline("/agents/");
+// (its own address: the site's first page, or /agents/ in a build that has the notebook page there: web/build.ts SITE_MOVED)
+keepOffline(location.pathname === "/" ? "/" : "/agents/");

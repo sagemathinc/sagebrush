@@ -1451,7 +1451,7 @@ def _coerces_to_padic(o, name):
 _PRINGS = {}
 
 
-def PolynomialRing_padic(base, name="x"):
+def PolynomialRing_padic(base, name="x", sparse=False):
     """The univariate polynomial ring over Qp or Zp (K[] and
     PolynomialRing(K, 'x')): arithmetic, printing, evaluation and
     coefficients, Newton polygons and Hensel lifting.
@@ -1463,9 +1463,9 @@ def PolynomialRing_padic(base, name="x"):
         sage: x^2 + 19, (x + 1)*(x - 1)
         ((1 + O(19^5))*x^2 + 19 + O(19^6), (1 + O(19^5))*x^2 + O(19^5)*x + 18 + 18*19 + 18*19^2 + 18*19^3 + 18*19^4 + O(19^5))
     """
-    key = (base, name)
+    key = (base, name, sparse)
     if key not in _PRINGS:
-        _PRINGS[key] = PolynomialRing_padic_(base, name)
+        _PRINGS[key] = PolynomialRing_padic_(base, name, sparse)
     return _PRINGS[key]
 
 
@@ -1481,18 +1481,30 @@ class PolynomialRing_padic_:
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
-    def __init__(self, base, name):
+    def __init__(self, base, name, sparse=False):
         self._base, self._name = base, name
+        self._sparse = sparse
+
+    def is_sparse(self):
+        """Whether this parent was requested as sparse.
+
+        EXAMPLES::
+
+            sage: PolynomialRing(Qp(5), 'v', sparse=True).is_sparse()
+            True
+        """
+        return self._sparse
 
     def __repr__(self):
-        return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+        prefix = "Sparse " if self._sparse else ""
+        return "%sUnivariate Polynomial Ring in %s over %r" % (prefix, self._name, self._base)
 
     def _latex_(self):
         from _sage_poly import _latex_variable_name
         return "%s[%s]" % (self._base._latex_(), _latex_variable_name(self._name))
 
     def __hash__(self):
-        return hash(("padicpoly", self._base, self._name))
+        return hash(("padicpoly", self._base, self._name, self._sparse))
 
     def __eq__(self, o):
         return self is o
@@ -1552,7 +1564,11 @@ class PolynomialRing_padic_:
         if p is not None:
             return p
         if hasattr(x, "list") and hasattr(x, "parent") and hasattr(x, "degree"):
-            return Polynomial_padic(self, [None if c == 0 else self._base(c) for c in x.list()])
+            try:
+                cs = x.list()
+            except ValueError:
+                raise TypeError("fraction must have unit denominator") from None
+            return Polynomial_padic(self, [None if c == 0 else self._base(c) for c in cs])
         if isinstance(x, int) and not isinstance(x, bool) and x == 0:
             return self.zero()
         return Polynomial_padic(self, [self._base(x)])
@@ -1576,62 +1592,213 @@ class _NewtonPolygonParent:
     def __repr__(self):
         return "Parent for Newton polygons"
 
+    def __call__(self, data, last_slope=None):
+        if isinstance(data, _NewtonPolygon):
+            return data
+        if isinstance(data, int):
+            if data not in (0, 1):
+                raise NotImplementedError("only zero and one have a constant Newton polygon here")
+            return _NewtonPolygon([(0, 0)] if data else [])
+        data = list(data)
+        if data and not isinstance(data[0], (list, tuple)):
+            points = [(0, 0)]
+            for slope in sorted(data):
+                points.append((len(points), points[-1][1] + slope))
+            data = points
+        return _NewtonPolygon(data, last_slope)
+
+    def zero(self):
+        return self(0)
+
+    def one(self):
+        return self(1)
+
 
 _NEWTON_PARENT = _NewtonPolygonParent()
 
 
 class _NewtonPolygon:
-    """Lower convex hull of the valuations of a p-adic polynomial."""
+    # A negative power is the reflection of a polygon Q in the origin, whose
+    # breakpoints bound it from above, not from below. With _reflected set,
+    # _points and _tail are those of Q, and every operation goes through Q;
+    # the image of a last slope isn't shown (as in Sage), but comes back with
+    # the next negative power.
+    _reflected = False
 
-    def __init__(self, f):
-        # Include lower bounds for unknown coefficients. If one is a
-        # vertex, its actual height (possibly infinity) matters.
-        hull = _lower_hull((_sa().Integer(i), c.valuation()) for i, c in enumerate(f._c)
-                           if c is not None and not c._x.is_exact_zero())
-        if not hull:
-            raise IndexError("list index out of range")  # (Sage's, for the zero polynomial)
-        for i, _ in hull:
-            if f._c[i].is_zero():
-                raise PrecisionError("The coefficient of %s^%d has not enough precision" % (f._R._name, i))
-        self._vertices = hull
+    def __init__(self, points, last_slope=None):
+        from _sage_polyops import _lower_hull
+        bottom = {}
+        for x, y in points:
+            x, y = _F(x), _F(y)
+            if x not in bottom or y < bottom[x]:
+                bottom[x] = y
+        hull = _lower_hull(sorted(bottom.items()))
+        self._tail = None
+        if hull and last_slope is not None and last_slope is not _sa().infinity:
+            self._tail = _F(last_slope)
+            while len(hull) > 1:
+                (a, b), (c, d) = hull[-2:]
+                if d - b < (c - a) * self._tail:
+                    break
+                hull.pop()
+        self._points = tuple(hull)
+
+    def _is_point(self):
+        return len(self._points) == 1 and self._tail is None
+
+    def _turned(self):
+        """The reflection in the origin."""
+        if not self:
+            return self
+        P = _NewtonPolygon(())
+        P._points, P._tail, P._reflected = self._points, self._tail, not self._reflected
+        return P
+
+    def _of_kind(self, reflected):
+        """The same set as a polygon of the given kind, for a single point."""
+        return self if self._reflected == reflected else _NewtonPolygon(
+            [(-x, -y) for x, y in self._points])._as(reflected)
+
+    def _as(self, reflected):
+        self._reflected = reflected
+        return self
+
+    def _alike(self, other):
+        """Both polygons in one kind (a single point goes with either)."""
+        kind = self._reflected
+        if kind != other._reflected:
+            if self._is_point():
+                kind = other._reflected and not other._is_point()
+            elif not other._is_point():
+                raise NotImplementedError("a negative power of a Newton polygon and an ordinary Newton polygon can't be combined: the one is bounded from above, the other from below")
+        return self._of_kind(kind), other._of_kind(kind), kind
 
     def __repr__(self):
-        n = len(self._vertices)
-        return "Finite Newton polygon with %d %s: %s" % (
-            n, "vertex" if n == 1 else "vertices", ", ".join(map(str, self._vertices)))
+        n = len(self._points)
+        if not n:
+            return "Empty Newton polygon"
+        points = ", ".join(map(str, self.vertices()))
+        if self._tail is None or self._reflected:
+            return "Finite Newton polygon with %d %s: %s" % (n, "vertex" if n == 1 else "vertices", points)
+        if n == 1:
+            return "Newton Polygon consisting of a unique infinite line of slope %s starting at %s" % (self._tail, points)
+        return "Infinite Newton polygon with %d vertices: %s ending by an infinite line of slope %s" % (
+            n, points, self._tail)
 
     def parent(self):
         return _NEWTON_PARENT
 
     def __eq__(self, other):
-        return isinstance(other, _NewtonPolygon) and self._vertices == other._vertices
+        if isinstance(other, int) and other == 0:
+            return not self
+        if not isinstance(other, _NewtonPolygon):
+            return False
+        if self._reflected != other._reflected and self._is_point() and other._is_point():
+            other = other._of_kind(self._reflected)
+        return (self._points, self._tail, self._reflected) == (other._points, other._tail, other._reflected)
+
+    def __bool__(self):
+        return bool(self._points)
 
     def vertices(self, copy=True):
-        """Vertices from left to right."""
-        return list(self._vertices)
+        Q = _sa().QQ
+        if self._reflected:
+            return [(Q(-i), Q(-v)) for i, v in reversed(self._points)]
+        return [(Q(i), Q(v)) for i, v in self._points]
 
     def last_slope(self):
-        """The final ray of a finite polygon is vertical."""
-        return _sa().infinity
+        return _sa().infinity if self._tail is None or self._reflected else _sa().QQ(self._tail)
+
+    def _common_tail(self, other):
+        return min((s for s in (self._tail, other._tail) if s is not None), default=None)
 
     def slopes(self, repetition=True):
-        """Edge slopes, repeated according to their horizontal lengths."""
-        out = []
-        for (a, u), (b, v) in zip(self._vertices, self._vertices[1:]):
-            out.extend([_sa().QQ(v - u) / (b - a)] * (b - a if repetition else 1))
-        return out
+        from _sage_polyops import _hull_slopes
+        result = []
+        for slope, width in _hull_slopes(self._points):
+            if repetition and width.denominator != 1:
+                raise ValueError("repeated slopes require integral widths")
+            count = int(width) if repetition else 1
+            _check_padic_memory("Listing Newton slopes", 32 * (len(result) + count))
+            result.extend([_sa().QQ(slope)] * count)
+        return result[::-1] if self._reflected else result
 
     def __call__(self, x):
-        """Height at a rational abscissa, infinity outside the polygon."""
-        x = _sa().QQ(x)
-        a, u = self._vertices[0]
-        if x == a:
-            return _sa().QQ(u)
-        for b, v in self._vertices[1:]:
-            if a < x <= b:
-                return u + (x - a) * (v - u) / (b - a)
-            a, u = b, v
-        return _sa().infinity
+        if self._reflected:
+            # (-Q(-x) between the first and the last vertex, +Infinity outside)
+            if getattr(x, "_s", None) in ("c+", "c-"):
+                return _sa().infinity
+            x = -_F(x)
+            if not self._points[0][0] <= x <= self._points[-1][0]:
+                return _sa().infinity
+            return -self._turned()(x)
+        if getattr(x, "_s", None) in ("c+", "c-"):
+            if x._s == "c+" and self._tail is not None:
+                if not self._tail:
+                    from _sage_expr import SignError
+                    raise SignError("a Newton polygon with last slope 0 has no value at infinity")
+                if self._tail < 0:
+                    return -_sa().infinity
+            return _sa().infinity
+        x = _F(x)
+        pts = self._points
+        if not pts or x < pts[0][0]:
+            return _sa().infinity
+        if x > pts[-1][0]:
+            if self._tail is None:
+                return _sa().infinity
+            a, b = pts[-1]
+            return _sa().QQ(b + (x - a) * self._tail)
+        for (a, b), (c, d) in zip(pts, pts[1:]):
+            if x <= c:
+                return _sa().QQ(b + (x - a) * (d - b) / (c - a))
+        return _sa().QQ(pts[-1][1])
+
+    def __add__(self, other):
+        if isinstance(other, int) and other == 0:
+            return self
+        if not isinstance(other, _NewtonPolygon):
+            raise TypeError("Newton polygon addition requires a polygon or integer zero")
+        if not self or not other:
+            return self or other
+        a, b, reflected = self._alike(other)
+        return _NewtonPolygon(a._points + b._points, a._common_tail(b))._as(reflected)
+
+    __radd__ = __add__
+
+    def __mul__(self, other):
+        from _sage_polyops import _hull_slopes
+        if isinstance(other, int) and other == 0:
+            return self.parent().zero()
+        if not isinstance(other, _NewtonPolygon):
+            raise TypeError("Newton polygon multiplication requires a polygon or integer zero")
+        if not self or not other:
+            return self.parent().zero()
+        P, Q, reflected = self._alike(other)
+        a, b = P._points, Q._points
+        x, y = a[0][0] + b[0][0], a[0][1] + b[0][1]
+        points = [(x, y)]
+        for slope, width in sorted(_hull_slopes(a) + _hull_slopes(b)):
+            x, y = x + width, y + slope * width
+            points.append((x, y))
+        return _NewtonPolygon(points, P._common_tail(Q))._as(reflected)
+
+    __rmul__ = __mul__
+
+    def __pow__(self, n):
+        if (n is None or isinstance(n, (str, bytes, list, tuple))
+                or type(n).__module__ in ("_sage_padic", "_sage_padic_ext")):
+            raise TypeError("a Newton polygon exponent must be a rational number")
+        factor = _F(_sa().QQ(n))
+        if not factor:
+            return self.parent().one() if self else self
+        if factor < 0:
+            return self._turned() ** _sa().QQ(-factor)
+        # Dilation preserves the breakpoints and the slopes.
+        result = self.parent().zero()
+        result._points = tuple((factor * x, factor * y) for x, y in self._points)
+        result._tail, result._reflected = self._tail, self._reflected
+        return result
 
 
 class Polynomial_padic:
@@ -1776,11 +1943,23 @@ class Polynomial_padic:
         return self[self._top()] if self._top() >= 0 else self._R._base(0)
 
     def newton_polygon(self):
-        """The lower convex hull of the coefficient valuations."""
-        return _NewtonPolygon(self)
+        if self._is_exact_zero():
+            raise IndexError("list index out of range")
+        points, uncertain = [], []
+        for i, c in enumerate(self._c):
+            if c is None or c._x.is_exact_zero():
+                continue
+            if c.is_zero():
+                uncertain.append((i, c.precision_absolute()))
+            else:
+                points.append((i, c.valuation()))
+        polygon = _NewtonPolygon(points)
+        for i, precision in uncertain:
+            if not points or i < points[0][0] or i > points[-1][0] or polygon(i) > precision:
+                raise PrecisionError("The coefficient of %s^%d has not enough precision" % (self._R._name, i))
+        return polygon
 
     def newton_slopes(self, repetition=True):
-        """Root valuations, the negatives of the Newton polygon slopes."""
         return [-s for s in self.newton_polygon().slopes(repetition)]
 
     def is_eisenstein(self, secure=False):
@@ -1826,6 +2005,10 @@ class Polynomial_padic:
 
     def __call__(self, x):
         """The value at x (Horner)."""
+        from _sage_poly import _common_value
+        v = _common_value(self, x)
+        if v is not None:
+            return v
         if not self._c:
             return self._R._base(0)
         r = self._c[-1]
@@ -1834,6 +2017,21 @@ class Polynomial_padic:
             if c is not None:
                 r = r + c
         return r
+
+    def subs(self, *args, **kwds):
+        """Substitute a value for the variable.
+
+        EXAMPLES::
+
+            sage: t = polygen(Qp(5, 6), 't'); (t + 1).subs(t=2)
+            3 + O(5^6)
+            sage: (t + 1).subs(t.parent()(0))
+            (1 + O(5^6))*t + 1 + O(5^6)
+        """
+        from _sage_poly import _univariate_subs
+        return _univariate_subs(self, args, kwds)
+
+    substitute = subs
 
     def _common(self, o):
         """(self, o) in the polynomial ring over the pushout of the bases
@@ -1846,19 +2044,23 @@ class Polynomial_padic:
             (1 + O(5^4) + (2 + O(5^4))*x + O(x^3), (1 + O(5^4))*x + O(x^4))
         """
         R = self._R
+        if type(o).__name__ == "Series":
+            # (a power series: its own reflected operation decides, as Sage's coercion; Zp[x] and
+            # Zp[[u]] have no common parent, not a series read as a scalar)
+            return None
         if isinstance(o, Polynomial_padic):
             S = o._R
             if S is R:
                 return self, o
             if S._name != R._name or S._base.prime() != R._base.prime():
                 raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, S))
-            T = PolynomialRing_padic(_pushout_base(R._base, S._base), R._name)
+            T = PolynomialRing_padic(_pushout_base(R._base, S._base), R._name, R._sparse and S._sparse)
             return T(self), T(o)
         _refuse_foreign_series(self, o)
         if not _coerces_to_padic(o, R._name):
             return None
         try:
-            T = PolynomialRing_padic(_scalar_base(R._base, o), R._name)
+            T = PolynomialRing_padic(_scalar_base(R._base, o), R._name, R._sparse)
             return T(self), T(o)
         except (TypeError, ValueError):
             return None
@@ -1925,13 +2127,15 @@ class Polynomial_padic:
         if isinstance(o, Polynomial_padic):
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
         if not _coerces_to_padic(o, self._R._name):
-            if type(o).__name__ == "_TowerPolynomial" or type(o).__name__ == "Series" and o.parent().variable_name() != self._R._name:
+            if type(o).__name__ in ("_TowerPolynomial", "FractionFieldElement") or type(o).__name__ == "Series" and o.parent().variable_name() != self._R._name:
                 # (their reflected division would read self in their own ring)
                 raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self._R, o.parent()))
             return NotImplemented
+        if type(o).__name__ == "Series":
+            return NotImplemented
         B = _scalar_base(self._R._base, o).fraction_field()
         c = B(o)
-        T = PolynomialRing_padic(B, self._R._name)
+        T = PolynomialRing_padic(B, self._R._name, self._R._sparse)
         return Polynomial_padic(T, [None if a is None else B(a) / c for a in self._c])
 
     def __pow__(self, n):
@@ -1973,6 +2177,8 @@ class Polynomial_padic:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (the series compares, as for +)
         try:
             t = self._common(o)
         except TypeError:

@@ -17,6 +17,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { freePort } from "./free-port.ts";
 
 const CLI = join(import.meta.dir, "..", "cli.ts");
 const GB = 2 ** 30;
@@ -49,12 +50,6 @@ const ok = (c: unknown, what: string) => {
 };
 const run = (args: string[]) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", timeout: 120_000, killSignal: "SIGKILL" });
 const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? "";
-const freePort = () => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const n = l.port;
-  l.stop(true);
-  return n;
-};
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
 // ---- the site, and a share directory with a one-page site

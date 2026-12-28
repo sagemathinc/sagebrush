@@ -5,7 +5,7 @@
 // changed is forgotten and paired again), so a later link can't redirect a pairing.
 import { hostKey, idbStore, type DeviceKey, type KeyStore } from "./device-key";
 import { b64u, connectHost, hello, portOf, type ConnectOptions, type HostAddress, type HostClient, type Reply, type Way } from "./host-client";
-import { blockedHere, loopbackState, onThisDevice, whyNot, type Failure, type LoopbackState } from "./loopback";
+import { blockedHere, loopbackState, onThisDevice, unanswered, UNANSWERED, whyNot, type Failure, type LoopbackState } from "./loopback";
 import { allowedRelay, HOST_ID, NOISE_KEY, relayAddress, type Pairing } from "./pair-url";
 import { HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
 
@@ -14,9 +14,10 @@ const KEY = HOSTS_KEY;
 /** Told (on window) when this tab changes its host records: a host paired or forgotten. */
 export const HOSTS_CHANGED = "sb-hosts-changed";
 
-function valid(r: Partial<HostRecord>): r is HostRecord {
-  return typeof r.id === "string" && HOST_ID.test(r.id) && typeof r.key === "string" && NOISE_KEY.test(r.key) && typeof r.name === "string" && r.name.length <= 80
-    && (r.relay === undefined || relayAddress(r.relay) === r.relay) && (r.port === undefined || (Number.isInteger(r.port) && r.port > 0 && r.port < 65536))
+// (anything may stand in the list: an entry that is no record is passed over, and the others are kept)
+function valid(r: Partial<HostRecord> | null | undefined): r is HostRecord {
+  return !!r && typeof r.id === "string" && HOST_ID.test(r.id) && typeof r.key === "string" && NOISE_KEY.test(r.key) && typeof r.name === "string" && r.name.length <= 80
+    && (r.relay === undefined || (typeof r.relay === "string" && relayAddress(r.relay) === r.relay)) && (r.port === undefined || (Number.isInteger(r.port) && r.port > 0 && r.port < 65536))
     && (r.relay !== undefined || r.port !== undefined) && typeof r.paired === "number";
 }
 
@@ -66,6 +67,8 @@ export type PairOptions = Omit<ConnectOptions, "device"> & {
   connect?: typeof connectHost;
   /** (tests: a stand-in for loopbackState) */
   loopback?: () => Promise<LoopbackState>;
+  /** (tests: a stand-in for unanswered) */
+  question?: typeof unanswered;
   /** (pairing) called just before the code is sent. `signal` stops a pairing only until then: from then on the host may
    *  have paired this browser, so the pairing goes on to its end */
   onCode?: () => void;
@@ -74,14 +77,25 @@ export type PairOptions = Omit<ConnectOptions, "device"> & {
 /** Connect to `a`; once more when the person allowed this device meanwhile but the socket was already lost (loopback.ts),
  *  and a little later when a relay asks for that.
  *  Nothing was sent on a socket that never opened, the pairing code included. Signed out meanwhile (sign-out.ts):
- *  no socket is opened, nor opened again. */
-async function dial(a: HostAddress, o: ConnectOptions & Pick<PairOptions, "connect" | "loopback">): ReturnType<typeof connectHost> {
+ *  no socket is opened, nor opened again. `asked`: whether a way tried before brought up
+ *  the browser's question, which may still be open (loopback.ts unanswered). */
+async function dial(a: HostAddress, o: ConnectOptions & Pick<PairOptions, "connect" | "loopback" | "question">, asked = { left: false }): ReturnType<typeof connectHost> {
   const connect = o.connect ?? connectHost, state = o.loopback ?? loopbackState;
   const epoch = linkEpoch();
   const asks = onThisDevice(a.way) && (await state()) === "prompt";
   if (linkEpoch() !== epoch) return { failed: { code: 1000, reason: "signed out", unopened: true } };
-  let c = await connect(a, o);
-  if (asks && "failed" in c && c.failed.unopened && (await state()) === "granted" && !o.signal?.aborted && linkEpoch() === epoch) c = await connect(a, o);
+  // (only from the moment the socket is made can there be a question: before it, the person may have been in another tab)
+  let closed: (() => Promise<boolean>) | undefined;
+  const over = new AbortController();
+  let c: Awaited<ReturnType<typeof connectHost>>;
+  try {
+    c = await connect(a, asks ? { ...o, onDial: () => { closed ??= (o.question ?? unanswered)({ asked, signal: over.signal }); } } : o);
+    if (asks && "failed" in c && c.failed.unopened) {
+      const now = await state();
+      if (now === "granted" && !o.signal?.aborted && linkEpoch() === epoch) c = await connect(a, o);
+      else if (now === "prompt" && c.failed.code === 1006 && (await closed?.())) return { failed: { ...c.failed, unanswered: true } };
+    }
+  } finally { over.abort(); }
   // (nothing is wrong when a relay says SOON: asked again after a second or so, each at a moment of its own, and twice at most)
   for (let n = 0; n < 2 && soon(c); n++) {
     await pause(1000 + 500 * Math.random(), o.signal);
@@ -135,7 +149,7 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
   if (o.signal?.aborted) return { ok: false, message: "Pairing was cancelled." };
   let device: DeviceKey;
   try { device = o.device ?? (await hostKey(p.host, !!known, o.keys)); } catch (e) { return linkEpoch() !== epoch ? signedOut : { ok: false, message: (e as Error).message }; }
-  const fails: Failure[] = [], ways = addressesOf(p);
+  const fails: Failure[] = [], ways = addressesOf(p), asked = { left: false };
   // (once the code is sent, a stop doesn't count any more, also while it goes a second time, with a new key)
   let renewed = !!o.device, sent = false;
   const stopped = () => !!o.signal?.aborted && !sent;
@@ -143,9 +157,11 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
     const a = ways[i];
     // (signed out while pairing (sign-out.ts): the host isn't given the code, and nothing is kept)
     if (linkEpoch() !== epoch) return signedOut;
-    const c = stopped() ? null : await dial(a, { ...o, ...(sent ? { signal: undefined } : {}), device });
+    const c = stopped() ? null : await dial(a, { ...o, ...(sent ? { signal: undefined } : {}), device }, asked);
     if (linkEpoch() !== epoch) { if (c && "client" in c) c.client.close(1000, "signed out"); return signedOut; }
     if (!c || stopped()) { if (c && "client" in c) c.client.close(1000, "stopped"); return { ok: false, message: "Pairing was cancelled." }; }
+    // (the person closed the browser's question: another way to this device would only ask it again)
+    if ("failed" in c && c.failed.unanswered) return { ok: false, message: UNANSWERED };
     if ("failed" in c) { fails.push({ way: a.way, ...c.failed }); continue; }
     if (!sent) o.onCode?.();
     sent = true;

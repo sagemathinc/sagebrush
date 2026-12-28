@@ -1,0 +1,72 @@
+{
+ "engine/algo-frames-fill/tests/fixed.rs :: bounds :: assert_eq!((out.values, letters(&out.state)), (vec![i64::MAX - 2, i64::MAX - 1, i64::MAX, 0], \"KKFM\".into())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: bounds :: assert_eq!(run(usize::MAX), Err(FillError::Memory)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: bounds :: let out = fill_linear_int(&[i64::MAX - 2, i64::MAX - 1, 0, 0], &[false, false, true, true], Index::Position, None, &both, Round::Down, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: longest_arithmetic :: let (t, d) = (f64::MAX, 5e-324); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: messages :: (MaxGap, \"the largest gap must be a nonnegative number of the index's type\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: nearest_and_spans :: assert_eq!(run([0.0, 1.0, 2.0], Copying::Previous, Some(MaxGap::SpanFloat(d))), [0, want, 2]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: nearest_and_spans :: let run = |x: [f64; 3], copy, max_gap| fill_source(&[false, true, false], Index::float(&x), None, copy, &Rules { max_gap, ..Rules::interpolate() }, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: plans :: let row = |method, by_index, below, above, direction, duplicates| Plan { method, by_index, rules: Rules { limit: None, direction, area: None, max_gap: None, below, above, duplicates } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: published :: assert!(same(&copy(&[1.0, N, N, 2.0], Copying::Next, &Rules { limit: Some(1), ..b }), &[1.0, N, 2.0, 2.0])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: stored :: \"rows\" => MaxGap::Rows(d.parse().unwrap()), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: stored :: \"span\" => MaxGap::Span(d.parse().unwrap()), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: stored :: _ => MaxGap::SpanFloat(d.parse().unwrap()), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: stored :: limit: f[5].parse().ok(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/fixed.rs :: stored :: max_gap: f[8].split_once(':').map(|(k, d)| match k { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

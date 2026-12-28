@@ -3,7 +3,7 @@
 // assembled host (host/src/main.ts): one is kept ready, out of sight and out of reach of the keyboard, once a host is paired
 // (none before); the next .tex opened is shown in that very page, moved to the pane as it is, and another is made after it.
 // What is typed there is written on the host, and Run runs its Sage code, whose classes are fetched only then. Nothing of
-// the notebook page is loaded for it. In a browser that can't move a loaded frame (no moveBefore) none is kept, and a
+// the notebook page is loaded for it. A reference followed in the preview, and Back, leave the document open. In a browser that can't move a loaded frame (no moveBefore) none is kept, and a
 // .tex opens in a page of its own. A preview of the site has the page too. The page does nothing by itself, outside a page that has a file for it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-tex-page.mjs
 import { spawn } from "node:child_process";
@@ -35,6 +35,8 @@ mkdirSync(join(home, "proj"), { recursive: true });
 const tex = (words) => `\\documentclass{article}\n\\begin{document}\n${words}\n\\end{document}\n`;
 writeFileSync(at("one.tex"), tex("The first."));
 writeFileSync(at("two.tex"), tex("The second, \\sage{2^70} and \\sage{int(open('n.txt').read())}."));
+writeFileSync(at("three.tex"), tex("\\tableofcontents \\section{Alpha} The third, see \\ref{sb}. \\section{Beta}\\label{sb} Text."));
+writeFileSync(at("four.tex"), tex("The original."));
 writeFileSync(at("n.txt"), "4711");
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
@@ -132,13 +134,74 @@ try {
   ok("TP-run", await seen(`${page}.document.querySelector('.tex-preview')?.textContent.replace(/[\\s,\u2009]/g, "").includes("1180591620717411303424and4711")`, 90000), "Run runs its Sage code, which reads a file beside it on the host, and the preview has the results", await ev(`[${page}.document.querySelector('.tex-status')?.textContent, ${page}.document.querySelector('.tex-preview')?.textContent.slice(0, 200)]`));
   ok("TP-run-lazy", (await fetched(`/sagebrush-latex-sandbox/`)).length === 1, "…with the classes fetched for it, once");
 
+  // ---- a \ref clicked in the preview, then Back: the frame's own address and history, and the document stays
+  await press(row("three.tex"));
+  const REF = `[...(${page}?.document.querySelectorAll('.tex-preview a[href^="#"]') ?? [])].find((x) => x.textContent === "2" && x.getClientRects().length)`, third = `${named("three.tex")} && /The third/.test(${src}?.value ?? "") && !${page}.document.querySelector(".tex-gone")`;
+  await until(`${named("three.tex")} && !!${REF}`);
+  await ev(`(Object.assign(${src}, { __same: 1 }), ${REF}.scrollIntoView({ block: "center" }), true)`);
+  // (once it keeps still, the same link at the same place: while the preview is drawn anew a click between two links follows nothing; for a moment there may be none)
+  const at3 = () => ev(`(() => { const a = ${REF}, r = a?.getClientRects()[0]; if (!r) { window.__link = null; return null; } const f = ${shown}.querySelector("iframe.tex-frame").getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, same = window.__link === a; window.__link = a; const on = a.contains(${page}.document.elementFromPoint(x, y)); if (!on) a.scrollIntoView({ block: "center" }); return { x: f.x + x, y: f.y + y, on: same && on, to: a.getAttribute("href") }; })()`);
+  let spot = await at3(), still = 0;
+  for (let k = 0; still < 3 && k < 200; k++) { await sleep(100); const now = await at3(); still = now?.on && now.x === spot?.x && now.y === spot?.y ? still + 1 : 0; spot = now; }
+  if (still < 3) throw new Error("the reference in the preview didn't keep still for 20 s");
+  const to = spot.to;
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: spot.x, y: spot.y, button: "left", clickCount: 1 });
+  const went = await seen(`${page}.location.hash === ${JSON.stringify(to)}`);
+  await sleep(1500);
+  ok("TP-ref", went && (await ev(`${third} && ${src}.__same === 1`)), "a reference followed in the preview: the document is still open, in the same editor", await ev(`[${page}.location.hash, ${page}.document.querySelector(".tex-gone")?.textContent ?? null]`));
+  await ev(`(${page}.history.back(), true)`);
+  const came = await seen(`${page}.location.hash === ""`);
+  await sleep(1500);
+  ok("TP-ref-back", came && (await ev(`${third} && ${src}.__same === 1`)), "…and after Back", await ev(`[${page}.location.hash, ${page}.document.querySelector(".tex-gone")?.textContent ?? null]`));
+
+  // ---- typed, and not taken by the host before the page is closed: found again as the file is opened, in another page
+  await press(row("one.tex"));
+  await until(`${named("one.tex")} && /The very first/.test(${src}?.value ?? "")`);
+  const frameOf = () => ev(`new URL(${shown}.querySelector("iframe.tex-frame").src).searchParams.get("tex")`), was = await frameOf();
+  await ev(`(globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${JSON.stringify(LOC)}).writeIfUnchanged = () => Promise.reject(new Error("not now")), true)`);
+  await ev(`(() => { const t = ${src}; t.focus(); const i = t.value.indexOf(" first"); t.setSelectionRange(i, i); return ${page}.document.execCommand("insertText", false, " own"); })()`);
+  await sleep(2500);
+  const before = readFileSync(at("one.tex"), "utf8");
+  await go(`${origin}/agents/?speed=20`);
+  await until(`!!${row("one.tex")}`);
+  ok("TP-draft-ready", await seen(ready, 20000), "the page loaded again: an editor's page is ready");
+  await press(row("one.tex"));
+  const found = await seen(`${named("one.tex")} && /The very own first/.test(${src}?.value ?? "")`, 20000), now = await frameOf();
+  ok("TP-draft", before === tex("The very first.") && found && now !== was, "typed, and not saved as the page was closed: there again as the file is opened, in another editor's page", { before, now, was, text: await ev(`${src}?.value`) });
+  ok("TP-draft-saved", await there(() => readFileSync(at("one.tex"), "utf8") === tex("The very own first.")), "…and written on the host", readFileSync(at("one.tex"), "utf8"));
+
+  // ---- the same, the file changed on the host meanwhile: asked about, and changed there again and put back is no answer
+  await press(row("four.tex"));
+  await until(`${named("four.tex")} && /The original/.test(${src}?.value ?? "")`);
+  await ev(`(globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${JSON.stringify(LOC)}).writeIfUnchanged = () => Promise.reject(new Error("not now")), true)`);
+  await ev(`(() => { const t = ${src}; t.focus(); const i = t.value.indexOf(" original"); t.setSelectionRange(i, i); return ${page}.document.execCommand("insertText", false, " recovered"); })()`);
+  await sleep(500);
+  await send("Page.navigate", { url: `${origin}/agents/connect/` });
+  await until(`location.pathname === "/agents/connect/"`);
+  writeFileSync(at("four.tex"), tex("The new version."));
+  await go(`${origin}/agents/?speed=20`);
+  await until(`!!${row("four.tex")}`);
+  await press(row("four.tex"));
+  const asks = `${named("four.tex")} && /The recovered original/.test(${src}?.value ?? "") && !!${page}.document.querySelector(".tex-mine")?.offsetParent`;
+  ok("TP-asked", (await seen(asks, 20000)) && readFileSync(at("four.tex"), "utf8") === tex("The new version."), "typed and not saved, and the file changed on the host since: asked about, the file as it is", await ev(`${src}?.value`));
+  // (each change told to the editor, and looked at, before the next)
+  await ev(`(window.__told = 0, ${page}.addEventListener("message", (e) => { if (e.data?.t === "place-changed") window.__told++; }), true)`);
+  const told = [];
+  for (const words of ["The updated new version.", "The new version."]) {
+    await ev(`(window.__told = 0, true)`);
+    writeFileSync(at("four.tex"), tex(words));
+    told.push(await seen(`window.__told > 0`, 20000));
+    await sleep(3000);
+  }
+  ok("TP-asked-back", told.every(Boolean) && (await ev(asks)) && readFileSync(at("four.tex"), "utf8") === tex("The new version."), "…changed there again, and put back: still asked about, nothing written", [told, await ev(`${page}?.document.querySelector(".tex-page")?.innerText.slice(0, 200)`), readFileSync(at("four.tex"), "utf8")]);
+
   // ---- a browser that can't move a loaded frame: a page for each
   const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: "delete Element.prototype.moveBefore;" });
   await go(`${origin}/agents/?speed=20`);
   await until(`!!${row("one.tex")} && !("moveBefore" in Element.prototype)`, 20000);
   ok("TP-nomove-none", !(await seen(`!!${spare}`, 3000)), "a browser that can't move a loaded frame: none is kept ready");
   await press(row("one.tex"));
-  ok("TP-nomove", await seen(`${named("one.tex")} && /The very first/.test(${src}?.value ?? "")`, 40000), "…and a .tex opens all the same");
+  ok("TP-nomove", await seen(`${named("one.tex")} && /The very own first/.test(${src}?.value ?? "")`, 40000), "…and a .tex opens all the same");
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 
   // ---- the page alone: nothing in it

@@ -9,6 +9,7 @@ import { writerHandover } from "../page/handover";
 import { withCellIds } from "../notebook/nbformat.js";
 import { NB_HISTORY_HOOK, type AuthoredHistory, type Workspace } from "../workspace/api";
 import type { Author } from "../workspace/author";
+import { TRASH } from "../workspace/paths";
 import { imageFolder, saveImage } from "../workspace/image-store";
 import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/notebook-edit";
 import { ENVELOPE, showsRecord } from "../workspace/notebook-form";
@@ -16,6 +17,7 @@ import type { Kept, PageRun } from "../workspace/run-verbs";
 import type { NotebookChrome } from "./notebook-chrome";
 import { type DownloadFile, type Whole, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
+import { docTell } from "../workspace/doc-tell";
 
 // (stores.js's FENCE, the workspace's record in the notebooks store; test-agents-artifacts checks they're equal)
 export const FENCE = "__sagebrush-workspace__";
@@ -27,6 +29,8 @@ export type NotebookUi = {
   saved(text: string): void;
   /** A bar over the notebook (null: none): its text, its kind, and buttons. */
   bar(b: { kind: "conflict" | "refused" | "readonly" | "gone"; text: string; actions?: { label: string; run: () => void }[] } | null): void;
+  /** Opens the notebook at `path` (this one, under another name now). */
+  open?(path: string): void;
   /** The paired agent's name, for the written-by label. */
   agentName(): string;
   /** A cell started or stopped running (the tab's running mark). */
@@ -50,6 +54,8 @@ export type NotebookHost = {
   /** Whether everything shown is in the store (or was kept as a copy), its pending save made first. The notebook stays
    * as it is either way. */
   leave(): Promise<boolean>;
+  /** The same, and not where the store refused the save: whether what's typed here is in its file */
+  saved(): Promise<boolean>;
   /** Closing (ART-C2 r3): what was edited is saved (CLOSE_SAVE_MS at most), then nothing more is written from here; if
    * the latest content isn't in the store (not saved, refused, let go), it is kept as a copy first. True: closed;
    * false: neither saved nor kept, so the notebook stays, with its bar saying so (the only copy is never dropped). */
@@ -192,7 +198,7 @@ const contentOf = (doc: any) => Object.fromEntries(Object.entries(doc ?? {}).fil
 /** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
 export type NotebookExtras = {
-  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; whole(): Promise<Whole>; flush(): Promise<void> }) => NotebookChrome;
+  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void> }) => NotebookChrome;
   reactive?: boolean;
 };
 export const NOTICE = "Runs here when you click Run, with this browser workspace's full notebook access: the code can read and change any file in your workspace, not only the folders you gave the agent. An agent allowed to read this folder can read the outputs.";
@@ -225,7 +231,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   //  of it ("four copies of my empty notebook"))
   const onlyEdits = !!extras.reactive;
   let touched = false, unsaved = false;
-  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush() }) ?? null;
+  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, stopKernel: () => host.stopKernel(), whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush() }) ?? null;
   if (chrome) { box.insertBefore(chrome.top, el); el.after(chrome.warning); notice.remove(); }
   let cantRun: (mode: unknown) => string | null = () => null; // (the interpreter's, once it is loaded)
   const refuseRun = () => {
@@ -235,6 +241,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     return !!why;
   };
 
+  const opened = Date.now();
   let alive = true; // (false once disposed: every continuation of the mount stops at its next check)
   let bound = false; // (true while the pane may save this document: set at attach, false at let-go and dispose)
   let attached = false;
@@ -294,6 +301,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       nb.flush(); // (its pending save goes out now, the notebook still attached)
       await nb.saved(); // (and is made, or said why not)
     },
+    async saved() { return (await host.leave()) && !(bound && unsaved); },
     async leave() {
       if (releasing) await releasing;
       const comp = nb;
@@ -354,7 +362,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     },
     stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome?.kernelStatus("ended"); ui.kernel?.(); } },
     hidden(on) {
-      el.hidden = on;
+      // A tab owns the whole pane. Only TimeTravel switches between the live editor and a past version inside it.
+      box.hidden = on;
       // (the notebook's popups belong to the document body: a hidden notebook's are closed)
       if (on) for (const p of document.querySelectorAll<HTMLElement>(".sbnb-pop:not(dialog)")) p.hidden = true;
       else nb?.resize();
@@ -391,8 +400,15 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       };
       // (the store's record, in the notebook's form, equals what is shown: a save the store refused ("not saved: ...")
       // still resolves saved(), so it is checked here, positively; the correctness review's C2)
-      // (but for the counts: a reactive notebook counts its cells by their place, and what's stored has none till one is saved)
-      const uncounted = (c: any) => cellForm({ ...c, n: null });
+      // Reactive notebooks display the cell's position in both the prompt and its result. A different count in the
+      // file is fine. Compare the actual output and every other field as before.
+      const uncounted = (c: any) => {
+        const cell = cellForm({ ...c, n: null });
+        if (extras.reactive && Array.isArray(cell.outputs)) {
+          cell.outputs = cell.outputs.map((o) => o?.output_type === "execute_result" ? { ...o, execution_count: null } : o);
+        }
+        return cell;
+      };
       const keptAsShown = (rec: any) => !!rec && Array.isArray(rec.cells) && canonical(rec.cells.map(uncounted)) === canonical(comp.snapshot().cells.map(uncounted));
       // (1) what the person typed, saved first, and seen to be kept; then the document as stored, the form the agent
       // read it in: each named cell's hash checked against that (three-way: the cells it doesn't name aren't looked at)
@@ -836,6 +852,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const hist: any = journal ? await import(new URL("sagebrush-history.js", SITE).href) : null;
     const hdb: IDBDatabase | null = journal ? await mod.openHistoryDb() : null;
     if (!alive) return;
+    if (hist) void docTell.then((t) => Object.assign(hist.DOC_SYNC, t));
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
     const k = (kernel = lazyKernel(mod, () => frozen));
     k.on?.("status", (t: string) => { chrome?.kernelStatus(String(t)); ui.kernel?.(); });
@@ -936,7 +953,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       if (!owned() || frozen) return;
       ui.saved("Saving…");
       clearTimeout(idle);
-      idle = window.setTimeout(() => say(last), 900);
+      idle = window.setTimeout(() => { if (!unsaved) touched = false; say(last); }, 900);
     });
     comp.on("change", () => {
       if (touched) unsaved = true;
@@ -967,8 +984,10 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     });
 
     // The file moved, went to Trash, was replaced, or the workspace was reset: stop saving here, keep what's shown.
-    const gone = (why: string) => {
+    // (`to`: where it is now, for the person to go on there; `sure` false: a notebook with the same cells, which may be it)
+    const gone = (why: string, to?: string, sure = true) => {
       if (!owned()) return;
+      const all = !touched && sure;
       bound = false; // (first: the pending save detach flushes is refused)
       endRuns(); // (an agent's run in it ends now, not when its cell does)
       comp.detach();
@@ -976,7 +995,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       void jstore?.release();
       handover?.bind(null);
       ui.saved("Not saved");
-      ui.bar({ kind: "gone", text: `${why} What's shown here isn't saved anymore.`, actions: [{ label: "Save as a copy…", run: () => void saveCopy() }] });
+      const open = to && ui.open ? [{ label: "Open it", run: () => ui.open!(to) }] : [];
+      ui.bar({ kind: "gone", text: `${why} ${open.length && all ? "Open it to go on." : "What's shown here isn't saved anymore."}`, actions: [...open, ...(open.length && all ? [] : [{ label: "Save as a copy…", run: () => void saveCopy() }])] });
     };
     const saveCopy = () => (copying ??= copyNow().finally(() => { copying = null; }));
     const copyNow = async () => {
@@ -991,12 +1011,34 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         if (alive) ui.bar({ kind: "refused", text: `Couldn't save a copy: ${(e as Error).message}`, actions: [{ label: "Save as a copy…", run: () => void saveCopy() }] });
       }
     };
+    /** The one notebook that came since this was opened with the cells this one's file had when it was put in the Trash. */
+    const like = async (): Promise<string | null> => {
+      const cells = (d: any) => { const l = (d?.cells ?? []).map((c: any) => [c.type ?? "code", c.code ?? ""]); return l.some(([, code]: string[]) => code.trim()) ? JSON.stringify(l) : null; };
+      const was = (await ws.list(TRASH, { recursive: true })).find((x: any) => x.kind === "notebook" && x.ref === ref), had = was ? cells(await ws.contents(was)) : null;
+      if (had === null) return null;
+      const out: string[] = [];
+      for (const x of (await ws.list("/", { recursive: true })) as any[]) if (x.kind === "notebook" && !x.trashed && !x.remote && x.created >= opened && cells(await ws.contents(x).catch(() => null)) === had) out.push(x.path);
+      return out.length === 1 ? out[0] : null;
+    };
     check = async () => {
       if (!owned() || moving) return;
       const at = path;
       const e = await ws.stat(at).catch(() => undefined);
       const f = await fenceOf(db);
       if (!owned() || moving || at !== path) return;
+      // (the sync keeps both of two versions of it: this one is under another name then)
+      if (!e || (e.ref !== ref && !(e as any).trashed)) {
+        const now = await ws.list("/", { recursive: true }).then((l: any[]) => l.find((x) => x.kind === "notebook" && x.ref === ref && !x.trashed), () => undefined);
+        if (!owned() || moving || at !== path) return;
+        if (now) return gone(`This notebook is now ${now.path.split("/").pop()}.`, now.path);
+      }
+      // (moved on another device: the one that came with it is another file here, and only its cells say it may be this one:
+      //  offered, never gone on with)
+      if (!e || (e as any).trashed) {
+        const why = e ? "This notebook went to Trash." : "This notebook was moved or removed.", other = await like().catch(() => null);
+        if (!owned() || moving || at !== path) return;
+        if (other) return gone(`${why} ${other.split("/").pop()} has the same cells.`, other, false);
+      }
       if (!e) return gone("This notebook was moved or removed.");
       if ((e as any).trashed) return gone("This notebook went to Trash.");
       if (e.ref !== ref) return gone("Another notebook replaced this one at the same path.");

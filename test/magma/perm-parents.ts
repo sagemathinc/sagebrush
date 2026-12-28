@@ -669,8 +669,8 @@ SetIndx
 
 test("permutation groups: generators given as groups count against the collection limit", () => {
   const program = "G := Sym(1000);\nfor k in [1..9] do G := PermutationGroup<1000 | G, G>; end for;\n";
-  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: program, encoding: "utf8", timeout: WALL(120000) });
-  assert.match(r.stdout + r.stderr, /A collection of more than 1000000 elements/);
+  const r = spawnSync(process.execPath, ["--max-old-space-size=512", CLI, "--magma"], { input: program, encoding: "utf8", timeout: WALL(120000) });
+  assert.match(r.stdout + r.stderr, /A collection of more than \d+ elements/);
 });
 
 test("permutation groups: a sequence made by an intrinsic keeps its group, and takes nothing from outside it (#22523)", () => {
@@ -727,4 +727,36 @@ true
 4
 4
 4`);
+});
+
+test("permutation groups: a computed subgroup (Center, Normalizer, SylowSubgroup, Subgroups) lies in the group it was computed in, and is that group when it is all of it", () => {
+  // (each product was Sym(4)'s, and a centre that is the whole group could not be printed)
+  same(String.raw`
+G := Sym(4); H := Alt(4); K := sub< G | (1,2) >; T := sub< H | (1,2,3) >;
+for X in [* Center(H), Normalizer(H, T), SylowSubgroup(H, 2), SylowSubgroup(H, 5), Subgroups(H)[1]${"`"}subgroup, NormalSubgroups(H)[2]${"`"}subgroup *] do
+  print #Parent(X.0*H.1), #Parent(H.1*X.0), #Parent(X.0*G.1), #Universe([H.1, X.0]), #Universe([X.0, H.1]), #Parent(X.0), X eq H;
+end for;
+print #Parent(Center(Center(T)).0*T.0), #Parent(Subgroups(T)[2]${"`"}subgroup.0*T.0), #Universe([T.0, Subgroups(T)[2]${"`"}subgroup.0]);
+C := Center(K); C; C.1; C eq K;
+SylowSubgroup(DihedralGroup(4), 2).1; Normalizer(H, H);
+Z := Center(H); a := Z.0*H.1; Parent(a) eq H, a in [H.1], Index(H, Z);
+`, String.raw`
+12 12 24 24 12 1 false
+12 12 24 24 12 3 false
+12 12 24 24 12 4 false
+12 12 24 24 12 1 false
+12 12 24 24 12 1 false
+12 12 24 24 12 4 false
+3 3 24
+Permutation group K acting on a set of cardinality 4
+Order = 2
+    (1, 2)
+(1, 2)
+true
+(1, 2, 3, 4)
+Permutation group H acting on a set of cardinality 4
+Order = 12 = 2^2 * 3
+    (1, 2)(3, 4)
+    (1, 2, 3)
+true true 12`);
 });

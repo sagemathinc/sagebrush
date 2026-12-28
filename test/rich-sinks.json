@@ -1015,19 +1015,11 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/copy-code.ts :: show :: if (!doneTimer) btn.innerHTML = COPY_ICON; #0": {
+  "web/agents/copy-code.ts :: say :: const say = (done: boolean) => { btn.innerHTML = done ? DONE_ICON : COPY_ICON; btn.title = done ? \"Copied\" : \"Copy\"; }; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/copy-code.ts :: show :: btn.innerHTML = DONE_ICON; btn.title = \"Copied\"; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/copy-code.ts :: show :: doneTimer = window.setTimeout(() => { doneTimer = 0; btn.innerHTML = COPY_ICON; btn.title = \"Copy\"; }, 1500); #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/page/files.ts :: back :: if (ext === \"md\" || ext === \"markdown\") { const d = Object.assign(document.createElement(\"div\"), { className: \"doc board-text\" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; } #0": {
+  "web/agents/page/files.ts :: previewIn :: if (ext === \"md\" || ext === \"markdown\") { const d = Object.assign(document.createElement(\"div\"), { className: \"doc board-text\" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; } #0": {
    "kind": "rich",
    "owner": "phase-4",
    "readers": []

@@ -44,7 +44,7 @@ valuation(QQ[x] poly) | TypeError | no canonical coercion from Univariate Polyno
 valuation(B[z] poly) | TypeError | no canonical coercion from Univariate Polynomial Ring in z over Integer Ring to Univariate Polynomial Ring in x over Integer Ring
 (25+5*x+x^2).newton_slopes(5) | [1, 1] | list
 (2+x^3).newton_slopes(2) | [1/3, 1/3, 1/3] | list
-(x^2).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+(x^2).newton_slopes(5) | [+Infinity, +Infinity] | list
 R(0).newton_slopes(5) | [] | list
 R(7).newton_slopes(5) | [] | list
 (x^4+10*x^2+25*x+3).newton_slopes(5) | [0, 0, 0, 0] | list
@@ -53,7 +53,7 @@ R(7).newton_slopes(5) | [] | list
 (125+5*x^2+x^5).newton_slopes(5) | [1, 1, 1/3, 1/3, 1/3] | list
 (1+5*x^2+125*x^5).newton_slopes(5) | [-1/2, -1/2, -2/3, -2/3, -2/3] | list
 (x^3+5*x^2+25).newton_slopes(5) | [2/3, 2/3, 2/3] | list
-(x^3+5*x).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+(x^3+5*x).newton_slopes(5) | [+Infinity, 1/2, 1/2] | list
 (x+25).newton_slopes(5) | [2] | list
 (x^4+125).newton_slopes(5) | [3/4, 3/4, 3/4, 3/4] | list
 (x^2+36*x+6).newton_slopes(6) | [1/2, 1/2] | list
@@ -248,7 +248,7 @@ valuation(QQ[x] poly) | 3 | Integer Ring
 valuation(B[z] poly) | TypeError | no canonical coercion from Univariate Polynomial Ring in z over Rational Field to Univariate Polynomial Ring in x over Rational Field
 (25+5*x+x^2).newton_slopes(5) | [1, 1] | list
 (2+x^3).newton_slopes(2) | [1/3, 1/3, 1/3] | list
-(x^2).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+(x^2).newton_slopes(5) | [+Infinity, +Infinity] | list
 R(0).newton_slopes(5) | [] | list
 R(7).newton_slopes(5) | [] | list
 (x^4+10*x^2+25*x+3).newton_slopes(5) | [0, 0, 0, 0] | list
@@ -257,7 +257,7 @@ R(7).newton_slopes(5) | [] | list
 (125+5*x^2+x^5).newton_slopes(5) | [1, 1, 1/3, 1/3, 1/3] | list
 (1+5*x^2+125*x^5).newton_slopes(5) | [-1/2, -1/2, -2/3, -2/3, -2/3] | list
 (x^3+5*x^2+25).newton_slopes(5) | [2/3, 2/3, 2/3] | list
-(x^3+5*x).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+(x^3+5*x).newton_slopes(5) | [+Infinity, 1/2, 1/2] | list
 (x+25).newton_slopes(5) | [2] | list
 (x^4+125).newton_slopes(5) | [3/4, 3/4, 3/4, 3/4] | list
 (x^2+36*x+6).newton_slopes(6) | [1/2, 1/2] | list
@@ -679,7 +679,7 @@ valuation(QQ[x] poly) | 3 | Integer Ring
 valuation(B[z] poly) | TypeError | no canonical coercion from Univariate Polynomial Ring in z over Number Field in a with defining polynomial t^2 - 2 to Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
 (25+5*x+x^2).newton_slopes(5) | [1, 1] | list
 (2+x^3).newton_slopes(2) | [1/3, 1/3, 1/3] | list
-(x^2).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+(x^2).newton_slopes(5) | [+Infinity, +Infinity] | list
 R(0).newton_slopes(5) | [] | list
 R(7).newton_slopes(5) | [] | list
 (x^4+10*x^2+25*x+3).newton_slopes(5) | [0, 0, 0, 0] | list
@@ -688,7 +688,7 @@ R(7).newton_slopes(5) | [] | list
 (125+5*x^2+x^5).newton_slopes(5) | [1, 1, 1/3, 1/3, 1/3] | list
 (1+5*x^2+125*x^5).newton_slopes(5) | [-1/2, -1/2, -2/3, -2/3, -2/3] | list
 (x^3+5*x^2+25).newton_slopes(5) | [2/3, 2/3, 2/3] | list
-(x^3+5*x).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+(x^3+5*x).newton_slopes(5) | [+Infinity, 1/2, 1/2] | list
 (x+25).newton_slopes(5) | [2] | list
 (x^4+125).newton_slopes(5) | [3/4, 3/4, 3/4, 3/4] | list
 (x^2+36*x+6).newton_slopes(6) | [1/2, 1/2] | list
