@@ -40,13 +40,14 @@ export const stillIn = (account: string): boolean => signedInHere() === account 
 /** What of these files goes where, in an account that has files already (`bring`): into the folder `into`, but for a chat's
  *  working folder (/Agents/<its name and id>), which stays: the chat names it, and its agent goes on in it. */
 export type Place = { into: string; stay?: string[] };
-/** The names there are in Cloud: at the top, and in Agents. */
-export type InCloud = { top: string[]; agents: string[] };
+/** The names there are in Cloud: at the top, and in the folder Agents (none, too, where there is no such folder; null: what has
+ *  that name there is a file, so it can have none). */
+export type InCloud = { top: string[]; agents: string[] | null };
 export async function namesIn(repo: Repo, head: Head, fetch: Fetch): Promise<InCloud | null> {
   if (!head.snapshot) return null;
   await repo.loadIndex(head.index, fetch);
-  const snap = await repo.snapshot(head.snapshot, fetch), top = await repo.list(snap, "", fetch);
-  return { top: top.map((n) => n.name), agents: top.some((n) => n.name === "Agents" && n.type === "dir") ? (await repo.list(snap, "Agents", fetch)).map((n) => n.name) : [] };
+  const snap = await repo.snapshot(head.snapshot, fetch), top = await repo.list(snap, "", fetch), agents = top.find((n) => n.name === "Agents");
+  return { top: top.map((n) => n.name), agents: !agents ? [] : agents.type === "dir" ? (await repo.list(snap, "Agents", fetch)).map((n) => n.name) : null };
 }
 const same = (name: string) => name.normalize("NFC").toLowerCase(), has = (names: string[], name: string) => names.some((x) => same(x) === same(name));
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
@@ -59,6 +60,6 @@ export function freeOf(name: string, taken: string[]): string {
 export function placeFor(cloud: InCloud, here: Pick<Entry, "path" | "kind">[], now = new Date()): Place {
   const day = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const top = here.filter((e) => e.path.lastIndexOf("/") === 0).map((e) => nameOf(e.path));
-  const stay = has(cloud.top, "Agents") && !cloud.agents.length ? [] : here.filter((e) => e.kind === "folder" && /^\/Agents\/[^/]+$/.test(e.path) && !has(cloud.agents, nameOf(e.path))).map((e) => e.path);
+  const theirs = cloud.agents, stay = !theirs ? [] : here.filter((e) => e.kind === "folder" && /^\/Agents\/[^/]+$/.test(e.path) && !has(theirs, nameOf(e.path))).map((e) => e.path);
   return { into: freeOf(`Files from before you signed in, ${day}`, [...cloud.top, ...top]), ...(stay.length ? { stay } : {}) };
 }

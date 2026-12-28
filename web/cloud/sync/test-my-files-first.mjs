@@ -116,6 +116,14 @@ try {
     ok(sorted(await a.ev(`files()`)) === sorted(want) && sorted(await b.ev(`files()`)) === sorted(want), "4: the account has files: these go into a folder of their own, named in words, a chat's stay where the chat has them, and nothing is written over", [await a.ev(`files()`), await b.ev(`files()`)]);
     await a.until(`!!mf.view.brought`, 5000).catch(() => {});
     ok(J(await a.ev(`mf.view.brought ?? null`)) === J({ n: 7, into: FOLDER(1), chats: 1 }), "4: …said, with the folder", await a.ev(`mf.view.brought ?? null`));
+    // (what has the name Agents in Cloud: a folder with nothing in it, which a browser doesn't send but another program may, one
+    //  with other chats', none, and a file)
+    const stays = await a.ev(`(async () => { const out = [], here = [["/Agents", "folder"], ["/Agents/plot 7", "folder"], ["/Agents/note.txt", "file"], ["/x.txt", "file"]].map(([path, kind]) => ({ path, kind }));
+      for (const [type, inside] of [["dir", []], ["dir", ["other 2"]], ["dir", ["plot 7"]], [null, []], ["file", []]]) {
+        const node = (name, type) => ({ name, type, size: 0, mtime_ms: 1 }), list = async (_, d) => (d === "" ? [node("x.txt", "file"), ...(type ? [node("Agents", type)] : [])] : d === "Agents" && type === "dir" ? inside.map((n) => node(n, "dir")) : Promise.reject(new Error("not a folder: " + d)));
+        out.push(m.placeFor(await m.namesIn({ loadIndex: async () => {}, snapshot: async () => ({}), list }, { snapshot: "s", index: [] }, null), here).stay ?? null);
+      } return out; })()`);
+    ok(J(stays) === J([["/Agents/plot 7"], ["/Agents/plot 7"], null, ["/Agents/plot 7"], null]), "4: a chat's folder stays also where Agents in Cloud is an empty folder, or there is none; not where Cloud has that very folder, or a file called Agents", stays);
     await shut(a);
     // (the page closed once the first of them was moved)
     a = await fresh(0, "first-4c"); await a.ev(MAKE);
