@@ -522,7 +522,12 @@ def _read_lines(fname, encoding=None, ahead=True):
     if isinstance(fname, os.PathLike):
         fname = os.fspath(fname)
     if isinstance(fname, str):
-        t = _read_text(str(fname), encoding)
+        try:
+            t = _read_text(str(fname), encoding)
+        except UnicodeDecodeError as e:
+            if e.start < 16384:
+                raise
+            return _lines_before(e, encoding or "utf-8"), None
         if fname.endswith(".gz"):
             t = t.replace("\r\n", "\n").replace("\r", "\n")
         return iter(_split_lines(t)), None
@@ -540,6 +545,13 @@ def _read_lines(fname, encoding=None, ahead=True):
             for _ in range(n):
                 fname.readline()
     return left, done
+
+
+def _lines_before(e, encoding):
+    """The lines that NumPy has from a file it reads 16384 characters at a time, before the piece that isn't text"""
+    t = bytes(e.object[:e.start // 16384 * 16384]).decode(encoding, "ignore").replace("\r\n", "\n").replace("\r", "\n")
+    yield from _split_lines(t[:t.rfind("\n") + 1])
+    raise e
 
 
 def _split_lines(t):
