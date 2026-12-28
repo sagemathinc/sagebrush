@@ -103,7 +103,8 @@ class matrix:
         if "where" in kw:
             kw["where"] = _unmatrix(kw["where"])
         if method == "outer":
-            raise TypeError("%s.outer() was passed a numpy matrix" % uf.__name__)
+            raise TypeError("%s.outer() was passed a numpy matrix as %s argument. Special handling of matrix is removed. Convert to a "
+                            "ndarray via 'matrix.A' " % (uf.__name__, "first" if isinstance(inputs[0], matrix) else "second"))
         if out is not None and method == "__call__" and uf is not matmul:
             nd = _builtins.max([ndim(_unmatrix(x)) for x in inputs])
             for x in out:
@@ -119,7 +120,9 @@ class matrix:
             return _as_matrix(asarray(r) if method == "reduce" else r)
         if len(out) == 1:
             return out[0]
-        return tuple(x if o is None else o for o, x in zip(out, _as_matrix(r)))
+        # (an output not given is a matrix where an operand is)
+        r = _as_matrix(r) if _builtins.any(isinstance(x, matrix) for x in inputs) else r
+        return tuple(x if o is None else o for o, x in zip(out, r))
 
     def __len__(self):
         return len(self._a)
