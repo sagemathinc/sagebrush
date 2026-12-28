@@ -159,8 +159,9 @@ async function order(seed, told) {
       if (m.back && m.had > m.before) wrong.push(`${m.id} given though it was taken back`);
       if (m.end === "lost" || m.end === "waits") wrong.push(`${m.id} ${m.end}`);
       if (m.end === "unlinked" && !notices.some((n) => n.text.includes(`@friend@${m.host}`) && n.text.includes("doesn't work with this one any more"))) wrong.push(`${m.id}: its host was taken out, and nobody was told`);
-      // (answered, it's closed; an answer that its agent may not have had has it open again. Not where there was another)
-      if (m.q && isOpen(m) === (m.end === "given") && !unsure(m) && !cut.has(m.id) && ![...sent.values()].some((x) => x.q === m.q && x !== m)) wrong.push(`${m.id} ${m.end}, and ${m.q} is ${isOpen(m) ? "open" : "closed"}`);
+      // (answered, it's closed; an answer that its agent may not have had has it open again, also one it can't be given again as
+      //  it wasn't signed in for a day. Not where there was another)
+      if (m.q && isOpen(m) === (m.end === "given") && !unsure(m) && !cut.has(m.id) && !notSent.has(m.id) && ![...sent.values()].some((x) => x.q === m.q && x !== m)) wrong.push(`${m.id} ${m.end}, and ${m.q} is ${isOpen(m) ? "open" : "closed"}`);
     }
     if (MANY === 1) console.log(log.map((e) => `${e.method} ${JSON.stringify(e.params).slice(0, 260)}`).join("\n"), "\n", record);
   } catch (e) { wrong.push(String(e?.stack ?? e).slice(0, 400)); }
@@ -191,6 +192,12 @@ if (MANY > 1) {
     await row(`an update cuts a turn off, and all that waited behind it ${words}: the turn goes on`, `given,${end}`, async (DO, w) => { DO.person(); w.now().take(); DO.away(1); await DO.update(); how(DO); });
     await row("…also after a second update", `given,${end}`, async (DO, w) => { DO.person(); w.now().take(); DO.away(1); await DO.update(); how(DO); await DO.update(); });
   }
+  for (const [words, cut] of [["a second update comes", (DO) => DO.update()], ["the host is killed", (DO) => DO.kill()]]) await row(`…and ${words} just as its agent was to be given it: the turn before still goes on`, "given,late",
+    async (DO, w) => { DO.person(); w.now().take(); DO.away(1); await DO.update(); w.now().give(); await cut(DO); DO.hours(2); });
+  await row("a turn that goes on waits for its program over a start of the host, and is cut off as that has come: it goes on again", "given",
+    async (DO, w) => { DO.person(); w.now().take(); DO.gone(); await DO.update(); await DO.update(); await DO.there(); await DO.update(); });
+  await row("…or it isn't signed in, and once it is, an update comes before its agent has it", "given",
+    async (DO, w) => { DO.person(); w.now().take(); DO.out(); await DO.update(); w.now().give(); DO.finish(); await DO.kill(); await DO.in(); w.now().give(); await DO.update(); });
   await row("a message that waits for its agent's program over a start of the host, and past its deadline: not given", "late",
     async (DO, w) => { DO.gone(); DO.away(1); await w.tick(); await DO.update(DO.hours); });
   await row("…also where the deadline passes only while the program is installed", "late", async (DO, w) => { DO.gone(); DO.away(1); await w.tick(); await DO.update(); DO.hours(); await DO.there(); });
