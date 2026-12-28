@@ -15,7 +15,8 @@ import { HOST_SENT } from "./sign-out";
 /** What another page made of one: the person took it back there; its host has it; it's over, its words the person's. */
 export type Fate = "taken" | "there" | "back";
 /** `alone`: its chat's draft was too long to keep it. `doubt`: it's shown in the chat, in doubt, sent then. `steer`:
- *  guidance for a turn (`turn`: that one's id). `passed`: one sent after it is there. `taken`: the person took it back, and
+ *  guidance for a turn (`turn`: that one's id). `passed`: it doesn't go by itself any more, for one sent
+ *  after it is there, or one sent before it went back to the box. `taken`: the person took it back, and
  *  its host hasn't said it knows (`told`: it's too old to, and the person was told). `done`: settled, only its id is kept. */
 export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back"; asked?: number; in?: string };
 const WEEK = 7 * 86_400_000, DONE_MAX = 200, IN_BOX_MAX = 50, CHARS_MAX = 512 * 1024;
@@ -28,13 +29,21 @@ const BUSY_MS = 100, BUSY_LOOKS = 100;
  *  it back, and one too long for its chat's draft. (`held`: since when one waits, as another version of the page writes it.) */
 export function readSent(): KeptSent[] {
   try {
-    const v = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]");
+    const v = withoutThere(JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]"));
     return Array.isArray(v) ? unsettled(v.filter((x) => typeof x?.id === "string" && typeof x.host === "string" && (Date.now() - x.at < WEEK || (!x.done && (!!x.alone || (!x.taken && (typeof x.held === "number" || typeof x.doubt === "number"))))))) : [];
   } catch { return []; }
 }
 /** The second copy of one. An older page keeps it as it is, whatever its age and however many there are, for it's in doubt
  *  (`doubt`); and as its chat is under another name (`in`), that page shows it nowhere and sends it nowhere. */
 const SECOND = "-asked", second = (x: KeptSent) => x.id.endsWith(SECOND);
+/** What's in the storage, without the second copy of one that its host has, whoever wrote so: an older page leaves it there,
+ *  and it would outlast the word of that. Gone from the storage too, as it's read. */
+function withoutThere(v: any): any {
+  if (!Array.isArray(v)) return v;
+  const there = new Set(v.filter((x) => x?.done === "there").map((x) => x.id + SECOND)), l = there.size ? v.filter((x) => !there.has(x?.id)) : v;
+  if (l.length < v.length) try { localStorage.setItem(HOST_SENT, JSON.stringify(l)); } catch {}
+  return l;
+}
 /** …with those in doubt still of which only an older page says that they're over: as old as they are (`asked`). */
 function unsettled(l: KeptSent[]): KeptSent[] {
   for (const s of l.filter(second)) {
@@ -65,6 +74,13 @@ const fate = (x: KeptSent | undefined): Fate | undefined => x?.done ?? (x?.taken
 export const fateOf = (id: string): Fate | undefined => fate(readSent().find((x) => x.id === id));
 /** …of each that something became of. */
 export const fates = (): Map<string, Fate> => new Map(readSent().flatMap((x) => { const f = fate(x); return f ? [[x.id, f] as const] : []; }));
+
+/** One sent before these goes back to its box: from now on no page sends them by itself (and which are so). */
+export function keepStay(ids: string[]) {
+  const l = readSent(), its = new Set(ids.flatMap((id) => [id, id + SECOND])), on = l.filter((x) => its.has(x.id) && !x.passed && !fate(x) && x.doubt !== undefined);
+  if (on.length) writeSent(l.map((x) => (on.includes(x) ? { ...x, passed: true as const } : x)));
+}
+export const staying = (): Set<string> => new Set(readSent().filter((x) => x.passed && !fate(x) && x.doubt !== undefined).map((x) => x.id));
 
 /** What became of one here, for the other pages: at once. (One settled that was never written concerns none of them.) */
 export function shareFate(m: { host: string; chat: string; id: string; text: string }, f: Fate) {

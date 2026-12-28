@@ -2,13 +2,14 @@
 // Messages whose answer is lost (host-chats.ts, sent-record.ts, chat-cache's copies), at random: a host that comes and goes,
 // and up to three pages of one browser, which send, lose answers, freeze, are loaded again days later, read what another page
 // kept of the chat, and give words back. However it goes: words are never in the box while the host has had them; a message
-// runs once, and once more only as the person sends again words that never came; and in the end each is in the chat or in a box.
+// runs once, and once more only as the person sends again words that never came; none goes by itself once one sent before it
+// was given back; and in the end each is in the chat or in a box.
 //   bun web/workspace/hostlink/test-sent-random.mjs [how many] [the first seed]
 import { check } from "../../../host/test/kit.mjs";
 const { ok, done } = check("sent-random");
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, String(v)), removeItem: (k) => void store.delete(k) };
-const { HostChats } = await import("./host-chats.ts"), { claim, fates, keepAsked, readSent, sentHere, shareFate, writeSent } = await import("./sent-record.ts");
+const { HostChats } = await import("./host-chats.ts"), { claim, fates, keepAsked, keepStay, readSent, sentHere, shareFate, staying, writeSent } = await import("./sent-record.ts");
 
 // (the browser's locks, which a page that goes lets go of)
 let locks = new Set();
@@ -43,11 +44,11 @@ function host() {
 
 async function run(seed) {
   store.clear(); ahead = 0; locks = new Set();
-  const r = rnd(seed), one = (l) => l[Math.floor(r() * l.length)], H = host(), wrong = [], steps = [], texts = new Set(), gave = new Map(), boxes = [];
+  const r = rnd(seed), one = (l) => l[Math.floor(r() * l.length)], H = host(), wrong = [], steps = [], texts = new Set(), gave = new Map(), boxes = [], after = new Map(), again = new Set();
   /** given back, and once more by a page that slept through it for longer than the record has it: twice in a box, then */
   const slept = (t) => { const g = gave.get(t) ?? []; return g.length > 1 && g.at(-1) - g[0] > 7 * DAY; };
   let kept = null, n = 0;
-  const pages = new Set();
+  const pages = new Set(), num = (t) => Number(t.split(" ")[1]);
   const load = async (cachedFirst) => {
     const P = { on: true, frozen: false, link: false, box: [], frees: new Set() };
     boxes.push(P.box);
@@ -70,8 +71,9 @@ async function run(seed) {
     P.client = { call, get dated() { return P.link && H.up; } };
     P.chats = new HostChats(P.client, {
       back: (_c, t) => { P.box.push(t); (gave.get(t) ?? gave.set(t, []).get(t)).push(Date.now()); }, begun: () => {}, landed: (_c, t) => { const i = P.box.indexOf(t); if (i >= 0) P.box.splice(i, 1); },
-      unsent: (_c, t) => { if (H.runs(t) && !slept(t)) wrong.push(`said never to have come, though its host had it: ${t}`); },
-      shared: { fates, asks: (p) => { if (P.on) keepAsked({ host: "h", chat: p.conversation, id: p.id, text: p.text, at: p.at, passed: p.passed }); }, claim: async (id) => { const c = await claim(id); if (c.free) { if (P.on) P.frees.add(c.free); else c.free(false); } return c; }, share: (p, how) => shareFate({ host: "h", chat: p.conversation, id: p.id, text: p.text }, how) },
+      // (one that is on its way as the one before it is given back can't be called back)
+      unsent: (_c, t) => { if (H.runs(t) && !slept(t)) wrong.push(`said never to have come, though its host had it: ${t}`); for (const x of P.chats.unansweredAll()) if (x.at !== undefined && !P.chats.sent.get(x.id).going && num(x.text) > num(t) && !H.runs(x.text)) after.set(x.text, t); },
+      shared: { fates, stay: keepStay, stays: staying, asks: (p) => { if (P.on) keepAsked({ host: "h", chat: p.conversation, id: p.id, text: p.text, at: p.at, passed: p.passed }); }, claim: async (id) => { const c = await claim(id); if (c.free) { if (P.on) P.frees.add(c.free); else c.free(false); } return c; }, share: (p, how) => shareFate({ host: "h", chat: p.conversation, id: p.id, text: p.text }, how) },
     });
     P.ear = (m, p) => { if (P.on && !P.frozen && P.link) P.chats.notify(m, p); };
     H.ears.add(P.ear);
@@ -85,6 +87,7 @@ async function run(seed) {
   const up = async (P) => { P.link = true; await P.chats.refresh(); await P.chats.open(CHAT); await P.chats.resume(); };
   /** the page goes, and says what it knows (page/host-agents.ts keepSent) */
   const leave = (P) => {
+    P.chats.hear();
     const at = Date.now(), its = [...P.chats.unansweredAll().map((x) => ({ host: "h", chat: x.conversation, id: x.id, text: x.text, at, ...(x.at === undefined ? {} : { doubt: x.at }), ...(x.passed ? { passed: true } : {}) })), ...P.chats.takenAll().map((x) => ({ host: "h", chat: x.conversation, id: x.id, text: x.text, at, taken: true, ...(x.told ? { told: true } : {}) }))];
     const was = readSent(), over = new Set(was.filter((x) => x.done).map((x) => x.id)), l = its.filter((x) => !over.has(x.id));
     for (const x of l) if (x.doubt !== undefined && was.some((k) => k.id === x.id && k.taken)) { delete x.doubt; x.taken = true; }
@@ -108,7 +111,7 @@ async function run(seed) {
     else if (x < .65) { steps.push("kept"); keep(P); }
     else if (x < .85) { const days = one([0, 0, 1, 8, 40]); steps.push(`loaded again, ${days} days later`); if (r() < .7 && !P.frozen) keep(P); const box = P.box; leave(P); ahead += days * DAY; const Q = await load(r() < .5); Q.box.push(...box.splice(0)); if (r() < .7) await up(Q); }
     else if (x < .92) { steps.push("answers are lost, or no more"); P.loses = P.loses ? 0 : .5; }
-    else if (P.box.length) { const t = P.box.shift(); steps.push(`the person sends again: ${t}`); void P.chats.send(CHAT, t, { id: P.chats.idFor(CHAT, t) }).then((o) => { if ("failed" in o) P.box.push(t); }); await sleep(1); }
+    else if (P.box.length) { const t = P.box.shift(); again.add(t); steps.push(`the person sends again: ${t}`); void P.chats.send(CHAT, t, { id: P.chats.idFor(CHAT, t) }).then((o) => { if ("failed" in o) P.box.push(t); }); await sleep(1); }
     await sleep(one([0, 2, 5]));
   }
   // (all is well again)
@@ -121,6 +124,7 @@ async function run(seed) {
   for (const t of texts) {
     const ran = H.runs(t), boxed = boxes.flat().filter((x) => x === t).length;
     if (slept(t)) { if (ran > 1 + gave.get(t).length) wrong.push(`ran ${ran} times: ${t}`); continue; }
+    if (ran && after.has(t) && !again.has(t)) wrong.push(`went by itself, though one before it was given back: ${t}, after ${after.get(t)}`);
     if (ran > 1) wrong.push(`ran ${ran} times: ${t}`);
     if (ran && boxed) wrong.push(`ran, and is in a box: ${t}`);
     if (!ran && !boxed) wrong.push(`nowhere: ${t}`);
@@ -130,7 +134,8 @@ async function run(seed) {
   for (const P of [...pages]) { P.on = false; H.ears.delete(P.ear); }
   return wrong.length ? { seed, wrong: [...new Set(wrong)], steps } : null;
 }
-const bad = [];
-for (let s = FIRST; s < FIRST + MANY; s++) { const x = await run(s); if (x) bad.push(x); }
-ok(!bad.length, `${MANY} at random: each runs once, is nowhere twice, and is never said not to have come when it had`, { of: bad.length, kinds: bad.flatMap((x) => x.wrong.map((w) => w.replace(/: words.*/, ""))).reduce((o, w) => ((o[w] = (o[w] ?? 0) + 1), o), {}), first: bad[0] });
+// (the three last: words from a box sent again, lost on their way, with a second page that knows them as in a box)
+const bad = [], seeds = [...Array.from({ length: MANY }, (_, i) => FIRST + i), ...(process.argv.length > 2 ? [] : [300667, 810664, 920279])];
+for (const s of seeds) { const x = await run(s); if (x) bad.push(x); }
+ok(!bad.length, `${seeds.length} at random: each runs once, is nowhere twice, and is never said not to have come when it had`, { of: bad.length, kinds: bad.flatMap((x) => x.wrong.map((w) => w.replace(/: words.*/, ""))).reduce((o, w) => ((o[w] = (o[w] ?? 0) + 1), o), {}), first: bad[0] });
 done();
