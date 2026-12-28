@@ -1,0 +1,170 @@
+QQ RR V(y) | 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+QQ RR V(y+1) | 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+QQ RR V(y).valuation() | 1 | Integer Ring
+QQ RR in | [False, False, False, False] | <class 'list'>
+QQ RR in L | [False, False, False] | <class 'list'>
+QQ CC V(y) | 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision
+QQ CC V(y+1) | 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision
+QQ CC V(y).valuation() | 1 | Integer Ring
+QQ CC in | [False, False, False, False] | <class 'list'>
+QQ CC in L | [False, False, False] | <class 'list'>
+QQ RDF V(y) | 1.0*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Double Field
+QQ RDF V(y+1) | 1.0 + 1.0*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Double Field
+QQ RDF V(y).valuation() | 1 | Integer Ring
+QQ RDF in | [False, False, False, False] | <class 'list'>
+QQ RDF in L | [False, False, False] | <class 'list'>
+QQ R100 V(y) | 1.0000000000000000000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 100 bits of precision
+QQ R100 V(y+1) | 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 100 bits of precision
+QQ R100 V(y).valuation() | 1 | Integer Ring
+QQ R100 in | [False, False, False, False] | <class 'list'>
+QQ R100 in L | [False, False, False] | <class 'list'>
+ZZ RR V(y) | 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+ZZ RR V(y+1) | 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+ZZ RR V(y).valuation() | 1 | Integer Ring
+ZZ RR in | [False, False, False, False] | <class 'list'>
+ZZ RR in L | [False, False, False] | <class 'list'>
+ZZ CC V(y) | 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision
+ZZ CC V(y+1) | 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision
+ZZ CC V(y).valuation() | 1 | Integer Ring
+ZZ CC in | [False, False, False, False] | <class 'list'>
+ZZ CC in L | [False, False, False] | <class 'list'>
+ZZ RDF V(y) | 1.0*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Double Field
+ZZ RDF V(y+1) | 1.0 + 1.0*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Double Field
+ZZ RDF V(y).valuation() | 1 | Integer Ring
+ZZ RDF in | [False, False, False, False] | <class 'list'>
+ZZ RDF in L | [False, False, False] | <class 'list'>
+ZZ R100 V(y) | 1.0000000000000000000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 100 bits of precision
+ZZ R100 V(y+1) | 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 100 bits of precision
+ZZ R100 V(y).valuation() | 1 | Integer Ring
+ZZ R100 in | [False, False, False, False] | <class 'list'>
+ZZ R100 in L | [False, False, False] | <class 'list'>
+RR RR V(y) | 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+RR RR V(y+1) | 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+RR RR V(y).valuation() | 1 | Integer Ring
+RR RR in | [False, False, False, False] | <class 'list'>
+RR RR in L | [False, False, False] | <class 'list'>
+RR CC V(y) | 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision
+RR CC V(y+1) | 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision
+RR CC V(y).valuation() | 1 | Integer Ring
+RR CC in | [False, False, False, False] | <class 'list'>
+RR CC in L | [False, False, False] | <class 'list'>
+RR RDF V(y) | 1.0*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Double Field
+RR RDF V(y+1) | 1.0 + 1.0*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Double Field
+RR RDF V(y).valuation() | 1 | Integer Ring
+RR RDF in | [False, False, False, False] | <class 'list'>
+RR RDF in L | [False, False, False] | <class 'list'>
+RR R100 V(y) | 1.0000000000000000000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 100 bits of precision
+RR R100 V(y+1) | 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 100 bits of precision
+RR R100 V(y).valuation() | 1 | Integer Ring
+RR R100 in | [False, False, False, False] | <class 'list'>
+RR R100 in L | [False, False, False] | <class 'list'>
+CC RR V(y) | 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+CC RR V(y+1) | 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+CC RR V(y).valuation() | 1 | Integer Ring
+CC RR in | [False, False, False, False] | <class 'list'>
+CC RR in L | [False, False, False] | <class 'list'>
+CC CC V(y) | 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision
+CC CC V(y+1) | 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision
+CC CC V(y).valuation() | 1 | Integer Ring
+CC CC in | [False, False, False, False] | <class 'list'>
+CC CC in L | [False, False, False] | <class 'list'>
+CC RDF V(y) | 1.0*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Double Field
+CC RDF V(y+1) | 1.0 + 1.0*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Double Field
+CC RDF V(y).valuation() | 1 | Integer Ring
+CC RDF in | [False, False, False, False] | <class 'list'>
+CC RDF in L | [False, False, False] | <class 'list'>
+CC R100 V(y) | 1.0000000000000000000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 100 bits of precision
+CC R100 V(y+1) | 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 100 bits of precision
+CC R100 V(y).valuation() | 1 | Integer Ring
+CC R100 in | [False, False, False, False] | <class 'list'>
+CC R100 in L | [False, False, False] | <class 'list'>
+x*y | TypeError
+y^2+x | TypeError
+[x,1] | TypeError
+[y,1] | y + 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+y,2 | 1.00000000000000*t + O(t^2) | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+Frac x | x | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+1/x | TypeError
+t==y | False | <class 'bool'>
+Frac x,y | y | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+QQ[x,y] x*y | x*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field
+QQ[x,y] y^2+x | x + t^2 | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field
+RR[x] x*y | x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+levels | 1.00000000000000*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+levels in | False | <class 'bool'>
+RR u x-1 | u - 1.00000000000000 | Univariate Polynomial Ring in u over Power Series Ring in t over Real Field with 53 bits of precision
+RR u q-1 | u - 1.00000000000000 | Univariate Polynomial Ring in u over Laurent Series Ring in t over Real Field with 53 bits of precision
+RR u 1/x | TypeError
+RR u 2 | 2.00000000000000 | Univariate Polynomial Ring in u over Power Series Ring in t over Real Field with 53 bits of precision
+CC u x-1 | u - 1.00000000000000 | Univariate Polynomial Ring in u over Power Series Ring in t over Complex Field with 53 bits of precision
+CC u q-1 | u - 1.00000000000000 | Univariate Polynomial Ring in u over Laurent Series Ring in t over Complex Field with 53 bits of precision
+CC u 1/x | TypeError
+CC u 2 | 2.00000000000000 | Univariate Polynomial Ring in u over Power Series Ring in t over Complex Field with 53 bits of precision
+RR[x] u x-1 | x - 1.00000000000000 | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR[x] u q-1 | (x - 1.00000000000000) | Univariate Polynomial Ring in u over Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR[x] u 1/x | TypeError
+RR[x] u 2 | 2.00000000000000 | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR[y] u x-1 | u - 1.00000000000000 | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+RR[y] u q-1 | u - 1.00000000000000 | Univariate Polynomial Ring in u over Laurent Series Ring in t over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+RR[y] u 1/x | TypeError
+RR[y] u 2 | 2.00000000000000 | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+RR[x][y] u x-1 | x - 1.00000000000000 | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR[x][y] u q-1 | (x - 1.00000000000000) | Univariate Polynomial Ring in u over Laurent Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR[x][y] u 1/x | TypeError
+RR[x][y] u 2 | 2.00000000000000 | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+QQ[x] u x-1 | u - 1 | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field
+QQ[x] u q-1 | (x - 1) | Univariate Polynomial Ring in u over Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field
+QQ[x] u 1/x | TypeError
+QQ[x] u 2 | 2 | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field
+u y of QQ[y] | y | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+u 1/t | t^-1 | Univariate Polynomial Ring in u over Laurent Series Ring in t over Rational Field
+u levels | u | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1/x QQ RR | TypeError
+1/x QQ QQ | t^-1 | Laurent Series Ring in t over Rational Field
+in QQ | [True, True] | <class 'list'>
+1/x ZZ RR | TypeError
+1/x ZZ QQ | TypeError
+in ZZ | [False, True] | <class 'list'>
+1/x RR RR | 1.00000000000000*t^-1 | Laurent Series Ring in t over Real Field with 53 bits of precision
+1/x RR QQ | TypeError
+in RR | [False, True] | <class 'list'>
+1/x CC RR | TypeError
+1/x CC QQ | TypeError
+in CC | [False, False] | <class 'list'>
+1/x AA RR | TypeError
+1/x AA QQ | TypeError
+in AA | [False, True] | <class 'list'>
+1/x GF7 RR | TypeError
+1/x GF7 QQ | TypeError
+in GF7 | [False, False] | <class 'list'>
+GF7 Frac x | TypeError
+GF7 x | 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+u+t | u + t | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+t*u-t | t*u - t | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+u+11*t | u + 11.0000000000000*t | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+ZZ QQ x/s | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field
+ZZ QQ x*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field
+ZZ QQbar x/s | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Univariate Polynomial Ring in x over Algebraic Field
+ZZ QQbar x*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Algebraic Field
+ZZ GF7 x/s | x + 6*x*t + x*t^2 + O(t^3) | Power Series Ring in t over Univariate Polynomial Ring in x over Finite Field of size 7
+ZZ GF7 x*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Finite Field of size 7
+ZZ CC x/s | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+ZZ CC x*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+QQ QQ x/s | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field
+QQ QQ x*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field
+QQ GF7 x/s | TypeError
+QQ GF7 x*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Finite Field of size 7
+QQ CC x/s | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+QQ CC x*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+RR QQ x/s | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ x*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQbar x/s | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+RR QQbar x*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+RR CC x/s | x - x*t + x*t^2 + O(t^3) | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+RR CC x*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+QQ s/x | RuntimeError
+QQ x/t | x*t^-1 | Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQbar s/x | RuntimeError
+QQbar x/t | x*t^-1 | Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+GF7 s/x | RuntimeError
+GF7 x/t | x*t^-1 | Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
