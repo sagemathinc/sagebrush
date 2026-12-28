@@ -81,7 +81,8 @@ and runs on a runtime library with MATLAB's semantics:
     comparison of two Simpson values is from Gander and Gautschi (2000),
     integral's and quadgk's vectorized adaptive Gauss-Kronrod rule from
     Shampine (2008), with the (7, 15) pair computed from its definition;
-    integral2 and integral3 iterate it;
+    integral2, integral3 and quad2d have the kernels of
+    lib/_packs/quadrature_quadgk.py, and iterate it where those can't be loaded;
   - **lib/_matlab_linalg.py** and **lib/_matlab_poly.py** (lazy, in the chunk
     matlab-numeric): the matrix factorizations, and the polynomial, interpolation
     and counting functions
@@ -1427,11 +1428,13 @@ The rest:
   waypoints nothing of this happens: a step or a kink can then be missed
   (in up to about 14% of its places), and so can a pulse between the points;
 - integral2's and integral3's: "auto" is the page's "iterated" method
-  (integral over x of integral over y, and z), since the "tiled" method,
-  Shampine's 2-D program, is not available here and is refused; the inner
-  integrals use the same tolerances, and their warnings are reported
-  once. Waypoints, complex integrands and limits, and a Method that is
-  not text are refused;
+  (integral over x of integral over y, and z), which is right more often than
+  the "tiled" one, Shampine's 2-D program (2008), where the integrand has a kink
+  or a jump inside; "tiled" needs finite limits. The outer integral has half of
+  the tolerances and the inner ones the rest, their errors are part of the
+  estimate that is tested, and their warnings are reported once. Waypoints,
+  complex limits, and a Method that is not text are refused, and complex
+  integrands where the kernels can't be loaded;
 - `normest`'s start, its stop and its count: it is the power method. The page gives
   neither the starting vector nor what is counted. Up to a smaller size of 32 all
   unit vectors are iterated at once by squaring S'*S, until the result is within tol
