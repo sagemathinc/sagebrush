@@ -312,6 +312,8 @@ to a 109 KB module:
   the rare branches. `log1p` is Sun's fdlibm's: in the far tail (about one
   exponential in 2,200, one normal in 3,900) a `default_rng` value can differ
   from NumPy's in the last bit, for about one such value in 20,000.
+  `standard_exponential(method="inv")` in float64 is $-\log(1 - u)$ by `log1p`
+  for every value, so about one in a thousand differs in the last bit.
 
 glibc's `exp` and `log` are compiled with fused multiply-adds on x86-64 (the
 FMA build), and NumPy calls them, so matching NumPy bit for bit means
