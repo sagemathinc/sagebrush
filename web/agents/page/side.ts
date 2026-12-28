@@ -18,7 +18,7 @@ import { mayLeaveThread, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
 import { current, isRunning, save, session, state } from "./session";
 import { hasPlaces } from "./may-use";
-import { FILES, fileMode, leaveFiles, paneOf, saveHome, started } from "./home";
+import { askedNotebook, FILES, fileMode, leaveFiles, paneOf, saveHome, started } from "./home";
 import { agentChosen } from "./linux-frame";
 import { delegateUi, editor, hostAgents, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabHow } from "./tabs";
@@ -99,13 +99,33 @@ export function showLocked(on: boolean, open: () => void) {
   openAgain = open;
   box.append(lockedWords(open));
   // (it stays in the address, for when they are open)
-  if (/[?&](tex|code)=/.test(location.search)) toastSure("The file this link names can't be looked for: the files here are an account's.", 12_000);
+  if (askedNotebook !== null || /[?&](tex|code)=/.test(location.search)) toastSure("The file this link names can't be looked for: the files here are an account's.", 12_000);
   if (hears) return;
   hears = true;
   // (said anew once this page has read who is signed in here, or another tab has)
   const anew = () => box.querySelector(".files-locked")?.replaceWith(lockedWords(openAgain));
   addEventListener(SIGNED_IN_EVENT, anew);
   addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY) anew(); });
+}
+/** Follow a copy after a move, never a replacement that took its name. Leave the ref in the address until the
+ *  workspace opens, including over a sign-in. */
+async function openCopy(w: NonNullable<typeof workspace>, ref: string) {
+  const here = () => workspace === w && new URLSearchParams(location.search).get("nb") === ref;
+  await started;
+  if (!here()) return;
+  try {
+    const path = /^[\w-]{1,64}$/.test(ref) ? await w.pathOf("notebook", ref) : undefined;
+    const e = path && await w.stat(path);
+    if (!here()) return;
+    const q = new URLSearchParams(location.search);
+    q.delete("nb");
+    history.replaceState(history.state, "", location.pathname + (q.size ? "?" + q : "") + location.hash);
+    if (!e || e.kind !== "notebook" || e.ref !== ref) return toastSure("The notebook this link names isn't in this browser. It may have been deleted or belong to another account.", 12_000);
+    if (e.trashed || e.path.startsWith("/Trash/")) return toastSure("The notebook this link names is in Trash.", 12_000);
+    await openFromSide(e, "here");
+  } catch {
+    if (workspace === w) toastSure("This notebook couldn't be opened. Try opening it again from the shared page.", 12_000);
+  }
 }
 /** A file named by the address (/?tex=<fid>, /?code=<fid>: workspace/entry-url.ts), opened in Home; the address is Home's then. */
 async function openAsked(w: NonNullable<typeof workspace>) {
@@ -127,7 +147,8 @@ async function openAsked(w: NonNullable<typeof workspace>) {
 }
 export function mountSideFiles() {
   if (sideFiles || !workspace) return;
-  void openAsked(workspace);
+  if (askedNotebook !== null) void openCopy(workspace, askedNotebook);
+  else void openAsked(workspace);
   // (the next UI: the Files tree, every place's files (page/files.ts mountFilesTree); the classic UI: the file browser)
   if (uiNext()) return mountFilesTree($("#side-files-body"), { openEntry: (e, how, tab, into) => void openFromSide(e, how, tab, into), openLocation: (loc, e, tab, into) => openLocationFile(loc, e, undefined, tab, into), shows: (e) => sideShows(e) });
   sideFiles = mountBrowser($("#side-files-body"), {

@@ -51,7 +51,7 @@ try {
     // ---- the notebook page's addresses
     const z = Buffer.from(J(["6 * 7"])).toString("base64url");
     for (const [path, says] of [[`/#c=${z}`, `[...document.querySelectorAll(".cell textarea")].some((t) => t.value === "6 * 7")`], [`/#m=sage&c=${z}`, `[...document.querySelectorAll(".cell textarea")].some((t) => t.value === "6 * 7")`],
-      ["/?open=/nothing-here.ipynb", "true"], ["/?nb=none", "true"], ["/?share=1", "true"], ["/?tex-doc=/articles/none.tex", "true", true]]) {
+      ["/?open=/nothing-here.ipynb", "true"], ["/?share=1", "true"], ["/?tex-doc=/articles/none.tex", "true", true]]) {
       const at = await lands(P, path, path.includes("tex-doc") ? `location.pathname === "/notebook"` : `${NOTEBOOK} && ${says}`);
       const q = path.slice(1).split("#")[0];
       ok(at.path === "/notebook" && at.came.split("#")[0] === "/notebook" + q && (await P.ev(says)), `${path.replace(z, "…")}: the notebook page, at /notebook, the address whole`, at);
@@ -116,11 +116,14 @@ try {
     // (a file's: one after the other, so the one before is what Home had open)
     file(KINDS[0]), none("in Trash", "code", (ids) => ids["binned.txt"], "/is in Trash/"), ...KINDS.slice(1).map(file), none("deleted", "code", (ids) => ids["gone.txt"], GONE),
     file(KINDS[1]), none("no file's", "tex", () => "0000000000000000", GONE), file(KINDS[0]), none("a folder's", "code", (ids) => ids.folder || "folder", GONE), file(KINDS[2]), none("empty", "code", () => "", GONE),
+    // (Share's Open my copy, even after a move and another notebook put at the old name)
+    ...["/", "/index.html"].map((page) => ["the moved notebook in Home", (ids) => page + "?nb=" + ids.nb,
+      `${UP} && ${SHOWN}.includes("# in mine.ipynb") && !${SHOWN}.includes("# replacement") && !new URLSearchParams(location.search).has("nb") && new URLSearchParams(location.search).get("file") === "/moved.ipynb"`]),
+    none("notebook in Trash", "nb", (ids) => ids.trashed, "/is in Trash/"),
+    none("missing notebook", "nb", () => "none", "/isn't in this browser/"),
     // (the notebook page's own)
     ...[["the notebook in it", `/#c=${z}`, CODE], ["the notebook in it", `/#m=sage&c=${z}`, CODE], ["the notebook in it", `/index.html#c=${z}`, CODE],
       ["what is wrong with it", "/#c=abc", `/it is damaged or cut short/.test(${HERE})`],
-      ["that notebook", (ids) => `/?nb=${ids.nb}`, `[...document.querySelectorAll(".cell textarea")].some((t) => t.value === "# in mine.ipynb")`], ["that notebook", (ids) => `/index.html?nb=${ids.nb}`, `[...document.querySelectorAll(".cell textarea")].some((t) => t.value === "# in mine.ipynb")`],
-      ["that it isn't here", "/?nb=none", `/The notebook this link names isn't in this browser/.test(${HERE})`],
       ["that it isn't there", "/?openas=/none.md&fid=x", `/none\\.md as a notebook: it isn't there any more/.test(${HERE})`],
       ["what is wrong with it", "/?open=/nothing-here.ipynb", `/The notebook this link names couldn't be opened/.test(${HERE})`], ["the notebook page", "/?share=1", "true"], ["what is wrong with it", "/?resume=none&at=1", `/can't be resumed/.test(${HERE})`],
       ["the notebook page", "/?remote=1", "true"], ["the notebook page", "/?host=" + "b".repeat(25) + "a", "true"], ["the notebook page", "/?rnames=0", "true"],
@@ -137,6 +140,9 @@ try {
       await w.remove("/binned.txt"); const g = await w.remove("/gone.txt"); await w.emptyTrash([g.path]);
       await w.mkdir("/folder"); out.folder = (await w.stat("/folder")).fid ?? "";
       await w.create("/mine.ipynb", { content: { cells: [{ id: "c1", type: "code", code: "# in mine.ipynb", outputs: [] }] } }); out.nb = (await w.stat("/mine.ipynb")).ref;
+      await w.rename("/mine.ipynb", "/moved.ipynb");
+      await w.create("/mine.ipynb", { content: { cells: [{ id: "other", type: "code", code: "# replacement", outputs: [] }] } });
+      await w.create("/trashed.ipynb", { content: { cells: [] } }); out.trashed = (await w.stat("/trashed.ipynb")).ref; await w.remove("/trashed.ipynb");
       return out; })()`);
   };
   const walk = async (P, ids, how, off = false) => {
@@ -205,9 +211,9 @@ try {
     await keptBy("agents/", WAS);
     S.dir = SITE;
     S.slow.set(`agents/agents-${BUILD}.js`, sleep(3500)); S.slow.set("sagebrush-console.js", sleep(3500));
-    ok((await lands(P, "/?nb=test", NOTEBOOK)).path === "/notebook" && (await keptBy("notebook", VERSION)), "the notebook page opened during the worker's update: kept by the new one");
+    ok((await lands(P, "/?share=1", NOTEBOOK)).path === "/notebook" && (await keptBy("notebook", VERSION)), "the notebook page opened during the worker's update: kept by the new one");
     S.stop();
-    ok((await lands(P, "/?nb=test", NOTEBOOK)).path === "/notebook", "…and there without a network");
+    ok((await lands(P, "/?share=1", NOTEBOOK)).path === "/notebook", "…and there without a network");
     S.start(); S.slow.clear();
     S.dir = SITE;
   });
