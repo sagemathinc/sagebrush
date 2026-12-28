@@ -694,7 +694,7 @@ const GROUP_EVENTS = [
   [{ event_name: "push", ref: "refs/heads/master", run_id: 4343 }, { ci: "ci-master-push-4343", app: "app-refs/heads/master" }],
   [{ event_name: "push", ref: "refs/heads/feature" }, { ci: "ci-refs/heads/feature-push", app: "app-refs/heads/feature" }],
   [{ event_name: "push", ref: "refs/tags/app-v0.9.0" }, { ci: "ci-refs/tags/app-v0.9.0-push", app: "app-refs/tags/app-v0.9.0" }],
-  [{ event_name: "schedule", ref: "refs/heads/master" }, { ci: "ci-refs/heads/master-schedule", app: "app-refs/heads/master" }],
+  [{ event_name: "schedule", ref: "refs/heads/master" }, { ci: "ci-refs/heads/master-schedule", app: "app-nightly" }],
   [{ event_name: "workflow_dispatch", ref: "refs/heads/track/r" }, { ci: `ci-refs/heads/track/r-workflow_dispatch-${"a".repeat(40)}`, app: "app-refs/heads/track/r" }],
   [{ event_name: "push", ref: "refs/heads/track/r", run_id: 4242 }, { ci: "ci-track-push-4242", app: "app-track-push-4242" }],
 ];
