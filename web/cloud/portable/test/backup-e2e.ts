@@ -615,9 +615,9 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
       await new Promise((r) => other.stdout.once("data", r));
       const s = await serve(site);
       await s.stop();
-      waited.push(/Serving/.test(s.log()) ? "" : s.log().slice(-900));
+      waited.push(/Serving/.test(s.log()) ? "Serving" : `not served: ${s.log().slice(-900)}`);
     }
-    ok(waited.join("") === "", `a start waits for a database that another process has locked for a moment (${waited.join("; ")})`);
+    ok(waited.join() === "Serving,Serving", `a start waits for a database that another process has locked for a moment (${waited.join("; ")})`);
     // (all of them gone, with the folder: refused, the step taken, served)
     rmSync(bucket, { recursive: true });
     const refused = await serve(site);
