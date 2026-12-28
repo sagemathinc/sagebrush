@@ -275,6 +275,20 @@ try {
       return { none, at, now };
     })()`);
     ok("HM-end-pixel", pixel.at === 1 && pixel.now < 5, "…also with a pixel left under it when the card comes", pixel);
+    // (two pixels up, by the person, where the browser's whole numbers say there is one: a screen of 1.5, whose pixels are smaller)
+    const up = await ev(`(async () => {
+      const log = document.querySelector("#log"), wrap = document.querySelector(".composer-wrap"), frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const real = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight").get, card = document.createElement("div");
+      Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => real.call(log) - 1 });
+      log.dispatchEvent(new WheelEvent("wheel", { deltaY: -2 }));
+      log.scrollTop -= 300; await frame(); await frame(); log.scrollTop = 1e9; await frame(); await frame();
+      log.scrollTop -= 2; await frame(); await frame();
+      const under = log.scrollHeight - log.scrollTop - log.clientHeight, was = log.scrollTop;
+      card.style.cssText = "flex:none;height:150px"; wrap.prepend(card); await frame(); await frame();
+      const moved = log.scrollTop - was; card.remove(); delete log.scrollHeight; log.scrollTop = 1e9; await frame(); await frame();
+      return [under, moved];
+    })()`);
+    ok("HM-end-up", up[0] === 1 && up[1] === 0, "two pixels up from the end, one by the browser's numbers: what is read stays where it is when a card comes", up);
   }
 
   // (several, and a double press: the second of it is on the next card)

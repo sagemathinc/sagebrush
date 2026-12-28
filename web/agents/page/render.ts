@@ -324,7 +324,7 @@ export function renderThread() {
     // A reloaded chat can still be held at the bottom while images and formulas settle.
     // Its resize observer mustn't undo the decision to stay here.
     letGo();
-    endTop = { chat: "", top: 0 };
+    endTop = { chat: "", top: 0, high: 0 };
   } else if (nearEnd) follow(); // (however much was added at once: a long message, a long part of a reply)
   // (what the chat holds, not what is drawn of it: the Turns view draws a turn at a time, and nothing came by that)
   const now = furthest(thread);
@@ -367,7 +367,7 @@ let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
   const log = $("#log"), b = $("#to-end");
-  if (log.scrollHeight - log.scrollTop - log.clientHeight <= ROUNDED) endTop = { chat: renderedThread, top: log.scrollTop };
+  if (atVery(log, log.scrollHeight - log.scrollTop - log.clientHeight)) noteEnd(log);
   const away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = !away;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
@@ -404,9 +404,13 @@ const ROUNDED = 1.01;
 let tall = 0;
 /** The chat is at its end: there, or what's in it has grown since it was put there. Not once the person has scrolled up,
  *  by however little: what they read stays where it is. */
-export const inEnd = (log: HTMLElement) => { const under = log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall); return under <= ROUNDED || (under < 80 && endTop.chat === renderedThread && log.scrollTop >= endTop.top); };
+export const inEnd = (log: HTMLElement) => { const under = log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall); return atVery(log, under) || (under < 80 && endTop.chat === renderedThread && log.scrollTop >= endTop.top); };
 /** how far it was scrolled as it was last at its end, and in which chat */
-let endTop = { chat: "", top: 0 };
+let endTop = { chat: "", top: 0, high: 0 };
+const noteEnd = (log: HTMLElement) => { endTop = { chat: renderedThread, top: log.scrollTop, high: log.scrollHeight }; };
+/** Nothing is under it but what the rounding leaves. A pixel that is there because the person scrolled up counts (the chat is as
+ *  tall as it was at its end, or taller, and further up than then); one there because the chat got shorter doesn't. */
+const atVery = (log: HTMLElement, under: number) => under <= 0.5 || (under <= ROUNDED && !(endTop.chat === renderedThread && log.scrollHeight >= endTop.high && log.scrollTop < endTop.top - 0.5));
 /** The room kept under the chat (its --kept), and for which chat. */
 let kept = 0, keptOf = "";
 function keepRoom(log: HTMLElement, px: number) { if (kept !== px) { kept = px; log.style.setProperty("--kept", `${px}px`); } }
@@ -448,7 +452,7 @@ function follow() {
   const log = $("#log");
   log.scrollTop = log.scrollHeight;
   // (known at once, not only once the scroll is told: what comes meanwhile, a pixel of a row or a card, doesn't leave it)
-  if (log.clientHeight) endTop = { chat: renderedThread, top: log.scrollTop };
+  if (log.clientHeight) noteEnd(log);
 }
 export function scrollToEnd(force: boolean) {
   const log = $("#log");
