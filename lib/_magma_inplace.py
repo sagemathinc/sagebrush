@@ -528,7 +528,7 @@ def prune(args, refs):
         t = _m._target(_m.Prune, s)
         _remember(t)
         t.pop()
-        return _m._taken_out(_trim(t))
+        return _m._done(_trim(t))
     if isinstance(s, MList):
         if not s:
             raise _arg_error(name, "Argument 1 is not non-empty")

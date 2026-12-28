@@ -2503,8 +2503,8 @@ def _points_space(s):
         if isinstance(u, MSet):
             return _points_space(u)  # ({Points(E) | P})
         return _points_of(u) if isinstance(u, _ECurveQ) else u if getattr(u, "_points", False) else u._point_set() if hasattr(u, "_point_set") else None
-    x = _stands_for(s) if isinstance(s, MSeq) else next(iter(s.items), None)
-    if x is None:
+    x = _stands_for(s) if isinstance(s, MSeq) else s.first()
+    if x is None or x is _UNDEF:
         x = getattr(s, "_wit", None)
     return _points_of(x.curve()) if isinstance(x, _ECPointQ) else x._magma_parent() if _is_point(x) else None
 
@@ -3094,8 +3094,18 @@ def _target(f, s, adds=False, x=None):
 
 
 def _done(s):
-    """s, written into: marked as the variable's own (_Kept) if it is."""
-    return _Kept(s) if getattr(s, "_mine", 0) else s
+    """s, written into: marked as the variable's own (_Kept) if it is, and it knows of its universe what a copy of it would
+    (_keep_inf)."""
+    if not getattr(s, "_mine", 0):
+        return s
+    if getattr(s, "_inf", None) is _NOINF:
+        s._inf = None
+    return _Kept(s)
+
+
+def _put(x):
+    """x to put in a sequence, set or list: a copy, refused if it is nested too deep for a value with x in it."""
+    return x if type(x) in _SCALARS or not _is_copied(x) else _own(MList((x,)))[0]
 
 
 def _plain_place(items, x):
@@ -11446,11 +11456,11 @@ def _refcall(*args, **kw):
         if refs is _VAR and f is Append and len(args) == 2 and type(args[0]) in (MSeq, MList):
             s, x = args
             if type(s) is MSeq:
-                return _Kept(_append(s, x, _mine))
-            x = _own(x)
+                return _done(_append(s, x, _mine))
+            x = _put(x)
             s = _mine(s)
             s.append(x)
-            return _Kept(s)
+            return _done(s)
         return f(*args, **kw)
     except Exception as e:
         if to is not None:
@@ -15716,11 +15726,11 @@ def Append(s, x):
     if isinstance(s, MList):
         # (a list has no universe: any value goes in, as Magma's)
         t = _own(s)
-        t.append(_own(x))
+        t.append(_put(x))
         return t
     if type(s) is MTuple:
         # (a tuple stays a tuple, of the product with x's parent as one more factor: any value goes in, as Magma's)
-        return MTuple(tuple(s) + (_own(x),))
+        return MTuple(tuple(s) + (_put(x),))
     return _fact_settle(_append(s, x, lambda s: _own(s) if isinstance(s, MSeq) else _as_seq(s)))
 
 
@@ -15728,7 +15738,7 @@ def _append(s, x, copy):
     """x put at the end of copy(s), s a sequence: converted into its universe first, so that one that doesn't go in leaves s
     as it was."""
     try:
-        x = _own(_lift("Append", s, x, "Cannot coerce element into the universe"))
+        x = _put(_lift("Append", s, x, "Cannot coerce element into the universe"))
     except MagmaError as e:
         if e.pos is None and e.where == "'Append'":
             e.pos = _call_pos("Append")
@@ -16052,7 +16062,7 @@ def Include(*args):
     """Include(S, x) and Include(~S, x): S with x in it, at its end if the elements have places; a multiset with one
     more x.  An S that has x is unchanged."""
     s, x = _member_args("Include", args, ("set", "indexed", "multi"))
-    x = _own(_lift("Include", s, x))
+    x = _put(_lift("Include", s, x))
     if isinstance(s, MRange):
         n = s.size()
         if _in_range(x, s):
@@ -16088,13 +16098,6 @@ def _trim(s):
     return s
 
 
-def _taken_out(s):
-    """s, from which an element was taken out in place, knows of its universe what a copy of it would (_keep_inf)."""
-    if getattr(s, "_mine", 0) and getattr(s, "_inf", None) is _NOINF:
-        s._inf = None
-    return _done(s)
-
-
 def Exclude(*args):
     """Exclude(S, x) and Exclude(~S, x): S without x, a sequence without the first one, a multiset with one fewer.
     An S without x is unchanged."""
@@ -16119,7 +16122,7 @@ def Exclude(*args):
             _remember(s)
             del s[k]
             _trim(s)
-        return _taken_out(s)
+        return _done(s)
     if x not in s:
         x = _NOCOERCE if _plain_key(x) else next((y for y in s.items if _cmpeq(x, y)), _NOCOERCE)
     s = _target(Exclude, s)
@@ -16127,7 +16130,7 @@ def Exclude(*args):
     if x is not _NOCOERCE:
         _remember(s)
         s.remove(x)
-    return _taken_out(s)
+    return _done(s)
 
 
 def Remove(s, i):
@@ -16138,13 +16141,12 @@ def Remove(s, i):
     s = _target(Remove, s)
     _remember(s)
     del s[i - 1]
-    return _taken_out(_trim(s))
+    return _done(_trim(s))
 
 
 def Insert(s, i, x):
-    if not isinstance(i, int) or isinstance(i, bool):
+    if not isinstance(i, int) or isinstance(i, bool) or not isinstance(s, (MSeq, MRange, MList)):
         raise _bad_types("Insert", (s, i, x), _located("Insert"))
-    _no_poly_seq("Insert", s, i, x)
     if i < 1:
         raise MagmaError("Argument 2 must be positive", "'Insert'", True, _located("Insert"))
     if i >= 1 << 30:
@@ -16154,11 +16156,11 @@ def Insert(s, i, x):
         # (a list has no universe: any value goes in, as Magma's)
         if i > len(s) + 1:
             raise MagmaError("Index out of range", "'Insert'", True, _located("Insert"))
-        x = _own(x)
+        x = _put(x)
         t = _target(Insert, s)
         t.insert(i - 1, x)
         return _done(t)
-    x = _own(_lift("Insert", s, x, "Cannot coerce element into the universe"))
+    x = _put(_lift("Insert", s, x, "Cannot coerce element into the universe"))
     # (past the end: undefined elements up to position i, as Magma's (a
     # Python insert would put x at the end), admitted by the collection
     # bound before they are made, in one extend)
