@@ -16,6 +16,7 @@ from itertools import count as _count
 import types as _types
 from fractions import Fraction as _Fraction
 import sys as _sys
+import _parents
 from _parents import value_member as _member
 import _display_budget
 from _display_budget import _charge
@@ -4216,6 +4217,7 @@ class Expression:
 
 
 Expression.__module__ = "sage.symbolic.expression"
+_parents._EXPRESSION = (Expression,) + _parents._EXPRESSION  # (_parents._is_expression)
 Expression._defined_in = "_sage_expr"
 
 def _cofactor(e, x, k):
@@ -9094,6 +9096,7 @@ def _gaussian_expr(s):
 pi = Expression("cp")
 e = Expression("ce")
 I = _gaussian_expr(_call("const", "I")[0])
+i = I
 oo = infinity = Infinity = Expression("c+")
 euler_gamma = Expression("cg")
 log2 = Expression("cl")
