@@ -401,82 +401,210 @@ def _radical_over_fractions(f):
 
 
 def squarefree_rounded(f):
-    """Whether no square of a nonconstant polynomial divides f up to rounding, for an f that is not 0, in several
-    variables over a real or complex field or over fractions of polynomials (nested ones too) over one.
-
-    A square of a polynomial with the variable x divides f only if f(x) has a double root wherever the other variables
-    are.  That is asked at a few points: a double root z of a polynomial u(x) is a root of its derivative, and with
-    coefficients that are off by e_i, |u(z)| is at most the sum of the e_i*|z|^i.  A coefficient of f counts as off by
-    a few units in its last place, as those of a product are.
+    """Whether no square of a nonconstant polynomial divides f, which is not 0, in several variables over a real or
+    complex field or over fractions of polynomials (nested ones too) over one.  All is decided with exact numbers, the
+    denominators cleared and all variables in one ring.  A square is seen in the numbers as they are stored, or as the
+    simple fractions that some of them are up to rounding (_simple), or where f is a power up to rounding (_is_power).
 
     EXAMPLES::
 
         sage: from _sage_nthroot import squarefree_rounded  # sagebrush only
         sage: R.<x,y> = Frac(CC['s'])[]; s = R.base_ring().gen(); [squarefree_rounded(f) for f in ((x + y/s)^2*(x + 1), (x + s*y/3)^2, x^2 + y/s^2)]  # sagebrush only
         [False, False, True]
-        sage: S.<u,v> = RR[]; [squarefree_rounded(f) for f in ((u + sqrt(2.0)*v)^2*(u - 0.1), (u + v)*(u + (1 + 1e-6)*v))]  # sagebrush only
-        [False, True]
+        sage: S.<u,v> = RR[]; [squarefree_rounded(f) for f in ((u + sqrt(2.0)*v)^2, (u - 0.1)^2*(u + v), (u + 2^24*v^3)^2 + v^4)]  # sagebrush only
+        [False, False, True]
     """
-    from random import Random
-    from _parents import _numbers_in
+    from math import gcd
     sa = _sa()
+    numbers = []
+    _flat_quotient(f, sa.QQ, lambda c: numbers.append(c) or 1)
+    try:
+        F, exact, _ = _exact_numbers(numbers)
+    except ValueError:
+        raise ValueError("is_squarefree is not decided for a polynomial with infinite or undefined coefficients") from None
+    m, p = f.parent().ngens(), int(innermost(f.parent().base_ring()).precision())
+    if len(f.dict()) == 1:
+        return max(map(int, list(f.dict())[0])) < 2
+    simple = [_simple(c, p) for c in exact]
+    for values in (exact, simple) if simple != exact else (exact,):
+        if _has_square(_flat_quotient(f, F, iter(values).__next__)[0], m) if F is sa.QQ else _has_square_modulo(f, values):
+            return False
+    if gcd(*[int(f.degree(x)) for x in f.parent().gens()]) == 1:
+        return True
+    return not _is_power(*_flat_quotient(f, F, iter(exact).__next__), m, p)
 
-    def flat(e):
-        return sum(map(flat, e), ()) if isinstance(e, tuple) else (int(e),)
-    A = innermost(f.parent().base_ring())
-    p = int(A.precision())
-    C = sa.ComplexField(4 * p + 64)
-    P = C["x"]
-    terms = []
-    for e, c in f.dict().items():
-        parts = [_numbers_in(h)[1] for h in (c.numerator(), c.denominator())] if A is not f.parent().base_ring() else [{(): c}]
-        terms.append((flat(e), [[(flat(i), C(a)) for i, a in h.items()] for h in parts]))
-    if not all(a - a == 0 for _, parts in terms for h in parts for _, a in h):
-        raise ValueError("is_squarefree is not decided for a polynomial with infinite or undefined coefficients")
-    n, k = len(terms[0][0]), len(terms[0][1][0][0][0])
-    if not k:
-        F, cs, _ = _exact_numbers(f.dict().values())
-        if F is sa.QQ and not sa.PolynomialRing(F, f.parent().variable_names())(dict(zip(f.dict(), cs))).is_squarefree():
-            return False  # (one as the numbers are stored, whatever its degree)
-    ulps = C(2).real() ** (6 - p)
 
-    def value(h, at):
-        """The value of h and the sum of the sizes of its terms."""
-        v = s = C(0)
-        for i, a in h:
-            for t, b in zip(at, i):
-                a = a * t ** b
-            v, s = v + a, s + a.abs()
-        return v, s.real()
+def _flat_quotient(f, F, number):
+    """(h, d): f is h/d, with h and d in one ring over F that has the variables of f first, then those of its
+    coefficients, layer by layer.  number(c), or number() where it takes no argument, is c in F; the order is fixed.
 
-    def double_root(j, points):
-        """Whether f(x_j) has a double root up to rounding, for these values of the others."""
-        at, inner = points[:n], points[n:]
-        u, off = {}, {}
-        for e, parts in terms:
-            c, s = value(parts[0], inner)
-            if len(parts) > 1:
-                d, t = value(parts[1], inner)
-                c, s = c / d, (s + c.abs() * t / d.abs()) / d.abs()
-            m = C(1)
-            for i in range(n):
-                if i != j:
-                    m = m * at[i] ** e[i]
-            u[e[j]] = u.get(e[j], C(0)) + c * m
-            off[e[j]] = off.get(e[j], C(0).real()) + s * m.abs()
-        u = P([u.get(i, C(0)) for i in range(max(u) + 1)])
-        for z in u.derivative().roots(multiplicities=False):
-            if u(z).abs() <= ulps * sum(s * z.abs() ** i for i, s in off.items()):
-                return True
-        return False
-    random = Random(1)
-    for j in range(n):
-        if max(e[j] for e, _ in terms) > 1:
-            # (at points near 1, then of any size: rounding hides 3*x beside a large x^20, and y^2/10^20 at 1 beside 1)
-            if all(double_root(j, [C(random.choice((-1, 1)) * random.randrange(2 ** 20, 2 ** 21)) / 2 ** 20 * C(2) ** random.randint(*sizes)
-                                   for _ in range(n + k)]) for sizes in ((-1, 1),) * 3 + ((-p, -p // 2), (p // 2, p)) + ((-p, p),) * 5):
-                return False
+    EXAMPLES::
+
+        sage: from _sage_nthroot import _flat_quotient  # sagebrush only
+        sage: K = Frac(RR['s']); x, y = K['x,y'].gens(); _flat_quotient(x/K.gen() + y/2, QQ, lambda c: c.exact_rational())  # sagebrush only
+        (1/2*x1*x2 + x0, x2)
+    """
+    layers, K = [], f.parent()
+    while K is not innermost(K):
+        K = K.ring() if type(K).__name__ == "_FractionField" else K
+        layers.append(K)
+        K = K.base_ring()
+    total = sum(R.ngens() for R in layers)
+    S = _sa().PolynomialRing(F, total, "x")
+    one = S(1)
+    takes = not hasattr(number, "__self__") or not hasattr(number.__self__, "__next__")
+
+    def walk(c, layer, at):
+        """(n, d): c is n/d, where the variables of its layer are those of S from the one numbered at."""
+        if layer == len(layers):
+            return one * F(number(c) if takes else number()), one
+        if hasattr(c, "denominator") and type(c.parent()).__name__ == "_FractionField":
+            a, b = walk(c.numerator(), layer, at)
+            u, v = walk(c.denominator(), layer, at)
+            return a * v, b * u
+        k = layers[layer].ngens()
+        terms = c.dict().items() if type(c).__name__ == "MPolynomial" else [((i,), a) for i, a in enumerate(c.list()) if a]
+        parts, common = [], one
+        for e, a in terms:
+            n, d = walk(a, layer + 1, at + k)
+            parts.append(((0,) * at + tuple(map(int, e)) + (0,) * (total - at - k), n, d))
+            if d != common:
+                common = common * (d // common.gcd(d))
+        h = {}
+        for e, n, d in parts:
+            for i, a in (n if d == common else n * (common // d)).dict().items():
+                i = tuple(int(u) + v for u, v in zip(i, e))
+                h[i] = h.get(i, 0) + a
+        h = S(h)
+        return h, common
+    return walk(f, 0, 0)
+
+
+def _has_square(h, m):
+    """Whether the square of a polynomial that has one of the first m variables divides h, with exact coefficients."""
+    xs = h.parent().gens()
+    if m == len(xs):
+        return not h.is_squarefree()
+    g, xs = h, xs[:m]
+    for d in sorted((d for d in (h.derivative(x) for x in xs) if d), key=lambda d: (d.degree(), len(d.dict()))):
+        g = d.gcd(g)
+        if all(g.degree(x) <= 0 for x in xs):
+            return False
     return True
+
+
+def _has_square_modulo(f, values):
+    """_has_square for the polynomial f of squarefree_rounded with the given numbers of QQ(i), whose exact gcds are
+    far too long: modulo primes where -1 is a square.  Where the degrees stay, a square stays one, so that no square
+    modulo one prime proves that there is none; one is there if three primes of 30 bits show it.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import _has_square_modulo  # sagebrush only
+        sage: x, y = CC['x,y'].gens(); i = QuadraticField(-1, 'I').gen()  # sagebrush only
+        sage: _has_square_modulo(x^2 + y^2 + x*y, [i^0, 2*i, i^2]), _has_square_modulo(x^2 + y^2 + x*y, [i^0, i, i])  # sagebrush only
+        (True, False)
+    """
+    sa = _sa()
+    p, shown, m = 2 ** 30, 0, f.parent().ngens()
+    values = [[sa.QQ(a) for a in c.list()] for c in values]
+    while shown < 3:
+        p = sa.next_prime(p)
+        if p % 4 == 3 or any(int(a.denominator()) % p == 0 for c in values for a in c):
+            continue
+        F = sa.GF(p)
+        i = F(-1).sqrt()
+        try:
+            h = _flat_quotient(f, F, iter([F(a) + F(b) * i for a, b in values]).__next__)[0]
+        except ZeroDivisionError:
+            continue
+        if any(int(h.degree(x)) != int(f.degree(y)) for x, y in zip(h.parent().gens(), f.parent().gens())):
+            continue
+        if not _has_square(h, m):
+            return False
+        shown += 1
+    return True
+
+
+def _is_power(h, d, m, p):
+    """Whether h/d, with one of the first m variables, is a power up to rounding with p bits: a polynomial g is found
+    term by term, and each coefficient of its power is that of h/d, up to a few units in the last place of the sum of
+    the sizes of the products that it is the sum of.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import _is_power  # sagebrush only
+        sage: x, y = QQ['x,y'].gens(); r = RR(2).sqrt().exact_rational(); q = (2*r).numerator()/(2*r).denominator()  # sagebrush only
+        sage: [_is_power(f, QQ['x,y'](1), 2, 53) for f in (x^2 + q*x*y + 2*y^2, x^2 + q*x*y + 2*y^2 + y^4/10^30, x^2 + 1)]  # sagebrush only
+        [True, False, False]
+    """
+    from math import comb, gcd
+    sa = _sa()
+    C = sa.ComplexField(4 * p + 64)
+    power = gcd(*[int(h.degree(x)) for x in h.parent().gens()[:m]])
+
+    def root(q, near, n):
+        """Whether q is an n-th power, with coefficients that are off by the sizes in near too."""
+        first = max(q)
+        if any(i % n for i in first):
+            return False
+        t, e = q[first] ** (C(1) / n), tuple(i // n for i in first)
+        off = n * C(2).real() ** min(2 - p, -(p // 2))
+        lead, rest = n * t ** (n - 1), tuple(i * (n - 1) for i in e)
+        if len(q) > 1 and any(i < j for i, j in zip(max(u for u in q if u != first), rest)):
+            return False  # (the second term of a power is n*lead*t for a term t)
+        zero = (0,) * len(e)
+        powers = [{zero: C(1)}] + [{} for _ in range(n)]  # (of g, and below of g with the sizes of its coefficients)
+        sizes = [{zero: C(1)}] + [{} for _ in range(n)]
+        while True:
+            for table, c in (powers, t), (sizes, C(t.abs())):
+                for i in range(n, 0, -1):
+                    for j in range(1, i + 1):
+                        a = comb(i, j) * c ** j
+                        for u, b in table[i - j].items():
+                            u = tuple(x + j * y for x, y in zip(u, e))
+                            table[i][u] = table[i].get(u, C(0)) + a * b
+            wrong = [u for u in {*q, *powers[n]} if (q.get(u, C(0)) - powers[n].get(u, C(0))).abs() > off * (sizes[n].get(u, C(0)) + near.get(u, 0)).real()]
+            if not wrong:
+                return True
+            u = max(wrong)
+            new = tuple(x - y for x, y in zip(u, rest))
+            if min(new) < 0 or new >= e:
+                return False
+            t, e = (q.get(u, C(0)) - powers[n].get(u, C(0))) / lead, new
+    def is_nth(n):
+        q = {tuple(map(int, e)): C(c) for e, c in (h * d ** (n - 1)).dict().items()}
+        j = next(i for i in range(m) if any(e[i] for e in q))
+        line, near = {}, {}  # (all variables but one have values: fast, and hardly anything but a power passes)
+        for e, c in q.items():
+            for i, k in enumerate(e):
+                if i != j and k:
+                    c = c * (C((-1) ** i * (5 * i + 7)) / 11) ** k
+            u = e[j],
+            line[u], near[u] = line.get(u, C(0)) + c, near.get(u, C(0)) + c.abs()
+        return root({u: c for u, c in line.items() if c}, near, n) and root(q, {}, n)
+    # (the greatest first: few terms, so that rounding does not add up)
+    return any(is_nth(n) for n in range(power, 1, -1) if power % n == 0)
+
+
+def _simple(c, p):
+    """The number c of QQ or QQ(i), stored with p bits, or a fraction with a denominator up to 2^(p/3) that is nearer
+    to it than 8 units in the last place: 1/3 for RR(1/3), which no other number is by chance.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import _simple  # sagebrush only
+        sage: [_simple(RR(c).exact_rational(), 53) for c in (1/3, 0.1*0.1, 2, 0, 1 + 2^-40)], _simple(RR(pi).exact_rational(), 53) == RR(pi).exact_rational()  # sagebrush only
+        ([1/3, 1/100, 2, 0, 1099511627777/1099511627776], True)
+    """
+    from fractions import Fraction
+    if type(c.parent()).__name__ == "NumberField_absolute":
+        K = c.parent()
+        a, b = [_sa().QQ(x) for x in c.list()]
+        return K(_simple(a, p)) + K(_simple(b, p)) * K.gen()
+    a = Fraction(int(c.numerator()), int(c.denominator())) if callable(c.numerator) else Fraction(c.numerator, c.denominator)
+    b = a.limit_denominator(2 ** (p // 3))
+    return _sa().QQ(b.numerator) / b.denominator if p > 20 and a and abs(b - a) * 2 ** (p - 4) <= abs(a) else c
 
 
 def innermost(K):

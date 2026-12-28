@@ -3915,7 +3915,7 @@ class MPolynomial:
         sa = _sa()
         if _is_poly_ring(R._base):
             return _flat_element(self, _flat_ring(R)).is_squarefree()
-        if len(self) > 1 and R._dom.generic:
+        if self and R._dom.generic:
             import _sage_nthroot
             if _ring_kind(_sage_nthroot.innermost(R._base)) in ("real", "complex"):
                 return _sage_nthroot.squarefree_rounded(self)

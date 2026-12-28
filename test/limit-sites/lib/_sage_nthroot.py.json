@@ -72,6 +72,11 @@
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "an unsupported kind of ring, not a cap"
  },
+ "lib/_sage_nthroot.py :: _simple :: b = a.limit_denominator(2 ** (p // 3)) #0": {
+  "class": "none",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the name of a method of Fraction, not a cap"
+ },
  "lib/_sage_nthroot.py :: dense_root :: raise NotImplementedError(\"roots with symbolic coefficients are not available in sagebrush yet\") from None #0": {
   "class": "coverage",
   "owner": "Sage-mode polynomials (roots and radicals)",

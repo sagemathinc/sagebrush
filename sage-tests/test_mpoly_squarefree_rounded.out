@@ -20,4 +20,13 @@ False
 False True True False
 False True
 ValueError is_squarefree is not decided for a polynomial with infinite or undefined coefficients
+ValueError is_squarefree is not decided for a polynomial with infinite or undefined coefficients
 ArithmeticError factorization of 0 is not defined
+[True, True, True, True, True, True, True, True, True, True, True]
+[False, False, False, False]
+[True, False, False]
+[False, True, True, True]
+[False, True, False, False, True, False, True]
+[False, True, False, False, True, False, True]
+[False, True, False, False, True, False, True]
+[False, True, False, False, True, False, True]
