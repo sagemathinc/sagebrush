@@ -832,7 +832,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
       // (its editor still on its way: read until then)
       const wait = was || tried ? null : mdComing();
       if (wait) { drawView(doc.text()); inPlace(box, view, was); void wait.then(() => { if (!gone && !closing && mode === "edit" && !ed) show(focus, true); }); return; }
-      const f = mdFile(doc.text(), { label: path, scroller: box, pictures, changed: (t) => edited(t), turned: () => format.show() });
+      const f = mdFile(doc.text(), { label: path, scroller: box, pictures, changed: (t) => { edited(t); const c = threadOfKey(h.key); if (c) pinTab(c, a.id); }, turned: () => format.show() });
       ed = f;
       inPlace(box, f.el, was, f, focus);
       format.show();
