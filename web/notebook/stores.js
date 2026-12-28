@@ -533,6 +533,16 @@ export async function settleHistory(db, id, who, made, parted) {
   });
   toldAnew(told, true);
 }
+/** Whether versions of the notebook `id` from before `at` are set aside here: kept with no account named, and shown to nobody.
+ * (Once it's settled: settleHistory.)
+ * @param {IDBDatabase} db @param {string} id @param {number} at @returns {Promise<boolean>} */
+export function setAside(db, id, at) {
+  return new Promise((ok, no) => {
+    const r = db.transaction("history", "readonly").objectStore("history").openCursor(IDBKeyRange.bound([id, ""], [id, "\uffff"]));
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => { const c = r.result; if (!c) ok(false); else if (c.value.env?.wall < at) ok(true); else c.continue(); };
+  });
+}
 /** The histories of `from`, and of what is in it if it's a folder, go on as those of `to`; those named in `open` have
  * gone there already, with the notebooks that a page has open: what is still here of them joins them. `who`'s, whose doing it is, go over what an earlier notebook of that name left;
  * any other account's go too where it has none of that name, and else both stay as they are.

@@ -162,8 +162,10 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (MATLAB's data analysis and signal functions, imported only by those built-ins' first call: their own group;
   // one lazy group per MATLAB family, design/matlab.md)
   if (/^_matlab_(data|rescale)$/.test(top)) return "matlab-data";
-  // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
+  // (MATLAB's function functions, the same way: matlab-funfun; the methods some of them import have their own)
   if (top === "_matlab_funfun") return "matlab-funfun";
+  if (top === "_matlab_quadrature") return "matlab-quadrature"; // (integral, quadgk, quad, integral2 and integral3 only)
+  if (top === "_matlab_nnls") return "matlab-nnls"; // (lsqnonneg only)
   // (and the figures and plots, the same way: matlab-plot)
   if (/^_matlab_(plot|spy|subplot)$/.test(top)) return "matlab-plot";
   // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
@@ -175,17 +177,20 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (and eigs, the same way: matlab-eigs)
   if (top === "_matlab_eigs") return "matlab-eigs";
   // (and the nonstiff ODE solvers, the same way: matlab-ode)
-  if (top === "_matlab_ode") return "matlab-ode";
+  if (/^_matlab_(ode|rk)$/.test(top)) return "matlab-ode";
   // (MATLAB's matrix functions, sqrtm, logm, funm and expm's triangular case, imported only by those built-ins:
   // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
   // design/matlab.md)
   if (top === "_matlab_matfun") return "matlab-matfun";
   // (the set functions, with the array functions: setxor is one of these; and the random numbers; and the colon's
   // elements and the scaling by powers of two, which rank, null and rescale import)
-  if (/^_matlab_(sets|random|colon|pow2)$/.test(top)) return "matlab-arrays";
+  if (/^_matlab_(sets|random|linspace|colon|pow2)$/.test(top)) return "matlab-arrays";
+  // (magic, invhilb, del2, corrcoef, sprand, normest and the few-point spline, used by several families: their own group)
+  if (top === "_matlab_matrices") return "matlab-matrices";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (top === "_matlab_fn") return matlabFnGroup(path);
   if (/^_matlab/.test(top)) return "matlab-more";
+  if (top === "_magma_curves") return "magma-curves";
   // (rational functions with the parts and families of polynomials; and Sort with the row and column operations: a
   // group each, so that magma-more's other users don't fetch them)
   if (/^_magma_(ratfun|polyparts|polyfamilies)$/.test(top)) return "magma-polys";
