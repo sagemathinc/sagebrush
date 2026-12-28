@@ -725,7 +725,11 @@ class _ToNumPy:
             elif real and (not grid or R.precision() == 53 and (array or name in ("float64", "longdouble", "bool", "bool_"))):
                 # (a vector has NumPy's numbers as entries then, in Sage: the same numbers, in R here)
                 own = not array and R.precision() < 53 if kind == "float" else R.precision() > 53
-                r = [e % R(float(y)) for e in xs] if own else [_float_remainder(e, float(y)) for e in xs]
+                if array and kind == "float" and not y and R.precision() > 53:
+                    raise ZeroDivisionError("division by zero")
+                # (NumPy's rule: by a float32 or a float16 in that type)
+                short = name in ("float32", "float16") and y and not own
+                r = [e % R(float(y)) if own else float(float(e) % x) if short else _float_remainder(e, float(y)) for e in xs]
         if r is None:
             self._no_operation("%", x)
         return self.parent()([R(e) for e in r])
@@ -734,8 +738,10 @@ class _ToNumPy:
         # (no floors of quotients in SR or in a field GF(q) that isn't prime. By a float in AA or a number field: what Sage gives
         # is the floor for a float near the entry, another integer where the quotient is one)
         xs = self.list()
-        T = type(xs[0]).__name__ if xs else ""
-        if xs and self.base_ring() is _sa().SR or T == "FiniteFieldElement" or T in ("AlgebraicReal", "NumberFieldElement") and _parents._numpy_kind(type(x)) != "int":
+        T, whole = type(xs[0]).__name__ if xs else "", _parents._numpy_kind(type(x)) in ("int", "bool")
+        if type(x).__name__ == "ndarray" and type(x).__module__ == "numpy" and T == "NumberFieldElement":
+            whole = x.dtype.kind in "iub"
+        if xs and self.base_ring() is _sa().SR or T == "FiniteFieldElement" or T in ("AlgebraicReal", "NumberFieldElement") and not whole:
             self._no_operation("//", x)
 
     def __floordiv__(self, x):

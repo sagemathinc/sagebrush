@@ -81,3 +81,7 @@ for R in (RR, RealField(100), RealField(20), RDF):
         v = vector(R, [5/2, -15/4, 4]) % x
         print(v.base_ring() == R, [float(e) for e in v])
 print([float(e) for e in vector(RR, [2.5, -3.7, 4]) % np.float64(2)], vector(RR, []) % np.float64(2))
+print([float(e) for e in vector(RR, [0.3, 0.6]) % np.float32(0.3)], [float(e) for e in vector(R, [0.1, -2]) % np.float32(-0.7)])
+print(ask(operator.mod, vector(RealField(100), [1]), np.array(0.0)))
+for A in (vector(NumberField(polygen(QQ)^3 - 2, "d"), [3, 5]), matrix(QuadraticField(2, "a"), [[1/2, 3]])):
+    print(A // np.bool_(True), np.bool_(True) // A, A // np.array(2), A // np.array([2, 3]))
