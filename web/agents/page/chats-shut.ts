@@ -11,6 +11,7 @@ import { fromBefore, recsOf } from "../../workspace/agent-chat/thread-store";
 import { SIGNED_IN_EVENT, SIGNED_IN_KEY, signedInHere } from "../../workspace/signed-in";
 import { asks } from "./afresh";
 import { loadAgain } from "./chats-at";
+import { watchFirst } from "./chats-first";
 import { $, toast } from "./dom";
 import { flushDrafts, goAlong } from "./drafts";
 import { hooks } from "./hooks";
@@ -112,6 +113,7 @@ function line() {
 
 export function watchChats(): void {
   if (!uiNext() || !chatStore) return;
+  watchFirst();
   const now = () => void follow();
   addEventListener(SIGNED_IN_EVENT, now);
   addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY || e.key === OF_KEY || e.key === null) now(); });

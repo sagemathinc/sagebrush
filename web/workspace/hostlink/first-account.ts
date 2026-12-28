@@ -31,5 +31,16 @@ export async function surelyTheirs(begun: unknown): Promise<boolean> {
     return first();
   } catch { return false; }
 }
+/** Whether the chats made here while nobody was signed in are the account's that is in now, in the same way; asked as a page
+ *  begins, before the copy is, so that press isn't used up by it. */
+export async function surelyFirst(): Promise<boolean> {
+  try {
+    const at = Number(localStorage.getItem(PRESSED)), who = signedInHere(), late = Date.now() - at, seen = accountsSeen(), first = () => !!who && signedInHere() === who && seen.n === 1 && seen.who === who;
+    if (!at || late < 0 || late > HOUR || !first() || localStorage.getItem(UNDONE) !== null || leavingHere()) return false;
+    // (whatever is said here to be an account's is this one's)
+    for (const id of [ownerNow(), copyOf(), ...(await awayFor())]) if (id !== null && (await accountHash(id)) !== who) return false;
+    return first();
+  } catch { return false; }
+}
 /** They took it back: false where that can't be kept, for then it would be theirs again by itself. */
 export function undone(): boolean { try { localStorage.setItem(UNDONE, "1"); return true; } catch { return false; } }

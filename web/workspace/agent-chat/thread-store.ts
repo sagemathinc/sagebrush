@@ -540,6 +540,15 @@ export class ChatStore {
     this.env.channel?.post({ chats: ids, from: this.tab });
     await this.takeRemote();
   }
+  /** Chats that have been put in another store go from this one, unless they changed since they were looked at (`at`). */
+  async went(at: Map<string, number>): Promise<string[]> {
+    const gone: string[] = [], now = this.stamp();
+    await this.env.backend.update([...at.keys()], (cur) => { gone.length = 0; const put: Rec[] = []; for (const r of cur.values()) if (r.at === at.get(r.id) && r.deleted === undefined) { gone.push(r.id); put.push({ id: r.id, rev: r.rev + 1, at: now, deleted: now, own: true }); } return { put }; });
+    for (const id of gone) this.remote.add(id);
+    this.env.channel?.post({ chats: gone, from: this.tab });
+    await this.takeRemote();
+    return gone;
+  }
   /** Chats of the same account from another store of it (`recs`, as they are there): those not here, and what's newer in
    *  one that is. One deleted here stays deleted. */
   async join(recs: Rec[]): Promise<void> {
@@ -1421,6 +1430,13 @@ export async function recsOf(at: string): Promise<Rec[]> {
     }
   }
   return [...recs.values(), ...left];
+}
+/** Puts records in another store, as they are; true once they're there. One that is there already stays. */
+export async function putIn(at: string, recs: Rec[]): Promise<boolean> {
+  const b = await openIdb(FIRST_DB + at), ids = recs.map((r) => r.id);
+  await b.update(ids, (cur) => ({ put: recs.filter((r) => !cur.has(r.id) || cur.get(r.id)!.deleted !== undefined).map((r) => ({ ...r, rev: (cur.get(r.id)?.rev ?? 0) + r.rev + 1, own: true as const })) }));
+  const now = await b.get(ids);
+  return recs.every((r) => now.get(r.id)?.json === r.json);
 }
 /** The chats with words in their box that aren't sent (page/drafts.ts), by their ids. */
 function typedIn(): Set<string> {

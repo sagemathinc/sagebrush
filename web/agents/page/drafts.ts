@@ -23,8 +23,13 @@ import { inserting } from "../../workspace/agent-chat/insert";
 // none makes way for another.
 const DRAFTS = DRAFTS_KEY;
 // (of every account's chats (chat-space.ts), each by its chat, which only its own store's page shows; and of the hosts')
-/** Whether a chat that isn't here is another store's, as far as can be told: its draft is left alone. */
-const others = (id: string): boolean => { if (!chatStore || chatStore.gone(id)) return false; try { return !!space || Object.keys(localStorage).some((k) => k.startsWith("sagebrush-agents-index-v1@")); } catch { return true; } };
+/** Whether a chat that isn't here is another store's, as far as can be told: its draft is left alone. (One put in another is
+ *  gone from here, and listed there: chats-first.ts.) */
+const others = (id: string): boolean => {
+  if (!chatStore) return false;
+  try { const l = Object.keys(localStorage).filter((k) => k.startsWith(`${INDEX_FIRST}@`)); return chatStore.gone(id) ? l.some((k) => localStorage.getItem(k)!.includes(JSON.stringify(id))) : !!space || !!l.length; } catch { return true; }
+};
+const INDEX_FIRST = "sagebrush-agents-index-v1";
 // (the next UI keeps its chats in a store of their own, so the drafts have more room here; the classic page's are beside them)
 // Two tabs that write in the same moment: page/kept-together.ts.
 // (a text said not to be kept may be since; and this page's words put back are an open page's)

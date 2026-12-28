@@ -3,6 +3,7 @@ import type { Thread } from "../../workspace/agent-chat/events";
 import { ChatSession } from "../../workspace/agent-chat/session";
 import { startFakeTurn } from "../fake-agent";
 import { goneHere, mayDemo } from "./connection";
+import { wentBack } from "../../workspace/agent-chat/chat-space";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
@@ -49,7 +50,7 @@ function liveTurns(threads: Thread[]): string[] {
 /** A chat another tab changed or deleted, merged into this tab's memory: the page draws what changed. */
 function chatsChanged(ids: string[], removed: string[]) {
   // (a chat deleted in another tab: gone here too, and said, never silently, even if this tab had just written in it)
-  if (removed.length) toast(removed.length === 1 ? "A chat was deleted in another tab." : `${removed.length} chats were deleted in another tab.`, 6000);
+  if (removed.length && !wentBack()) toast(removed.length === 1 ? "A chat was deleted in another tab." : `${removed.length} chats were deleted in another tab.`, 6000);
   // (Home shown keeps its own file open: only a chat's pane closes with its chat)
   if (!state.threads.length) {
     const was = state.current;

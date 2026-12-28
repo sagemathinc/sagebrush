@@ -61,3 +61,21 @@ export function hadBefore(space: string): string | null {
   const f = first(), who = signedInHere();
   return !space && who && f.of === who && Date.now() - f.at < 30 * 86_400_000 ? `@${who}` : null;
 }
+/** What was made here while nobody was signed in, and is the first account's from now on: which chats, and since when. */
+export const FIRST_KEY = "sagebrush-agents-chats-first";
+export const nobodys = (): boolean => first().of === "" && some(INDEX);
+/** …it is: said first, so that where this is cut short they're nobody's still. */
+export function giveFirst(): void {
+  const who = signedInHere(), at = Date.now();
+  if (!who || !nobodys()) return;
+  try {
+    localStorage.setItem(FIRST_KEY, JSON.stringify({ at, ids: (JSON.parse(get(INDEX)!) as { threads: { id: string }[] }).threads.map((t) => t.id) }));
+    localStorage.setItem(OF_KEY, `${who} ${at}`);
+  } catch {}
+}
+/** Whether a sign-out shuts the chats here (not where it can't be told whose they are: "*"). */
+export const shutsHere = (): boolean => first().of !== "*";
+const BACK = "sagebrush-agents-chats-back";
+/** Some were just taken back out of an account, in this tab or another: they weren't deleted. */
+export const goBack = (): void => { try { localStorage.setItem(BACK, String(Date.now())); } catch {} };
+export const wentBack = (): boolean => { try { return Date.now() - Number(localStorage.getItem(BACK)) < 60_000; } catch { return false; } };

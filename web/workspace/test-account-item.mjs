@@ -209,7 +209,7 @@ try {
   };
   const plain = await askOut();
   await shot("notebook-sign-out");
-  check(J(plain) === J({ title: "Sign out?", says: ["Your files and chats stay."], buttons: ["Cancel", "Sign out"], on: "Cancel" }), "Sign out asks first, Cancel focused", plain);
+  check(J(plain) === J({ title: "Sign out?", says: ["Your files stay. Your chats stay on this computer too, shut until you sign in here again."], buttons: ["Cancel", "Sign out"], on: "Cancel" }), "Sign out asks first, Cancel focused", plain);
   await press("Escape", "Escape", 27);
   await sleep(500);
   check(await ev(`!${ASK} && window.__before === 1 && document.activeElement === document.querySelector("${SLOT} .sbacct-btn")`) && !logouts.length, "…Escape: still signed in, the focus back on the account's button", logouts);

@@ -4,7 +4,8 @@
 // any page, a running turn is stopped and what came of it kept, a draft waits with its chat; another account finds none of
 // them, and the same one has all of it back, once. What an older page writes meanwhile isn't given to anybody by itself. With
 // a full storage nothing typed is lost, and no answer from the site shuts nothing. Chats from before each account had its own
-// are given to nobody by themselves: the person is asked.
+// are given to nobody by themselves: the person is asked. Those made signed out are the first account's with its first sign-in
+// here, and it's said, with Undo.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-chats-shut.mjs
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
@@ -16,7 +17,7 @@ import { browser } from "./a14-cases.mjs";
 const { ok, done } = check("agents-chats-shut"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let dist, who = null, held = null, out = null;
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
-const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
+const serve = () => Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
   if (u.pathname === "/api/share/me") await held;
   if (u.pathname === "/auth/logout") { out.asked = true; const ok = await out.answer; out.answered = !r.signal.aborted; if (ok) who = null; return Response.json({}, { status: ok ? 200 : 503 }); }
@@ -24,7 +25,7 @@ const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch:
   const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
   for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
   return new Response(a.body, { status: a.status, headers });
-} });
+} }), site = serve(), site2 = serve();
 let origin = `http://127.0.0.1:${site.port}`; const B = await browser({ plain: true });
 // (all a person, or a screen reader, could find in the page)
 const ALL = `(document.title + document.body.innerText + [...document.querySelectorAll("[title], [aria-label], textarea, input")].map((e) => e.title + e.getAttribute("aria-label") + (e.value ?? "")).join(" "))`;
@@ -150,7 +151,22 @@ try {
     const after = works ? await seen(P, `performance.timeOrigin !== ${t0} && !${ALL}.includes("india mine") && !!document.querySelector("#editor .mb")`) : await seen(P, `!document.body.classList.contains("chats-shut") && ${LIST}.includes("india mine")`);
     ok(shut && out.asked && same && out.answered && after, works ? "Sign out, the site slow to answer: the chats are shut at once, and the page is loaded again only once it has" : "…one that fails: the chats are there again", { shut, ...out, answer: undefined, same, after });
   }
+  // ---- a third browser: chats made signed out, then the first sign-up, by the person's own press
+  origin = `http://127.0.0.1:${site2.port}`; const TOAST = `(document.querySelector("#toast")?.innerText ?? "")`;
+  await P.is(null); await P.say("mike first"); await sleep(1500); await P.anew(); await P.say("november first"); await sleep(1500); await P.anew(); await P.type("oscar not sent"); await sleep(600);
+  const signIn = async (id) => { await P.send("Page.bringToFront"); const [x, y] = await P.ev(`(() => { addEventListener("click", (e) => e.preventDefault(), { once: true }); const r = document.querySelector("a[href^='/auth/login']").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); await P.is(id); };
+  await signIn("acct-1");
+  ok(await seen(P, `["mike first", "november first"].every((w) => ${LIST}.includes(w)) && ${ALL}.includes("oscar not sent")`), "the first sign-up, by the person's own press: the chats made before are the account's, and what was typed", [await P.ev(LIST), await P.ev(MORE)]);
+  ok(await seen(P, `/now kept for acct-1@example.org in this browser: 2 chats\\. They're only here, not in Cloud/.test(${TOAST})`), "…and one line says so", await P.ev(TOAST));
+  await P.open1("mike first"); await sleep(300); await P.say("papa since"); await sleep(2000); await P.anew(); await P.say("quebec signed in"); await sleep(1500);
+  await P.ev(`([...document.querySelectorAll("#toast button")].find((b) => b.textContent === "Undo").click(), true)`);
+  ok(await seen(P, `!${LIST}.includes("november first") && ["mike first", "quebec signed in"].every((w) => ${LIST}.includes(w))`) && !/deleted/.test(await P.ev(TOAST)), "…Undo: out of the account again, but for one that was gone on with since", [await P.ev(LIST), await P.ev(TOAST)]);
+  await P.is(null);
+  ok(await seen(P, `${LIST}.includes("november first")`) && !(await P.ev(has("mike first"))) && !(await P.ev(has("quebec signed in"))), "…there when nobody is signed in, and nothing of the account's", await P.ev(LIST));
+  ok(await P.ev(`(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "").includes("oscar not sent")`), "…with what was typed and not sent", await P.ev(`localStorage.getItem("sagebrush-agents-drafts-v1")`));
+  await signIn("acct-1"); await sleep(800);
+  ok(!(await P.ev(has("november first"))) && await P.ev(`["mike first", "quebec signed in"].every((w) => ${LIST}.split(w).length === 2)`), "…and not the account's by itself any more", await P.ev(LIST));
   ok(!P.errors.length && !Q.errors.length, "no page exceptions", [...P.errors, ...Q.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }
-finally { await B.close(); site.stop(true); dist.kill(); }
+finally { await B.close(); site.stop(true); site2.stop(true); dist.kill(); }
 await done();

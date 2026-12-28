@@ -186,21 +186,26 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
   }
 }
 // ---- what was written signed out and became the account's by itself (hostlink/first-account.ts): said, and taken back if they want
+/** …and the chats made then (chats-first.ts, which says so itself): how many, whether that was never said, that it's read, taken back. */
+export const madeBefore = { chats: async (): Promise<number> => 0, now: (): boolean => false, read: (): void => {}, back: async (): Promise<{ went: number; since: number } | null> => ({ went: 0, since: 0 }) };
 let joinedNow = false, joined: { what: string; who: string; only: string } | null = null;
 export const joinedHere = () => (here() ? joined : null);
 async function sayJoined(): Promise<void> {
-  const p = here(), j = await p?.joined().catch(() => null), first = joinedNow;
+  const p = here(), j = await p?.joined().catch(() => null);
+  let first = joinedNow;
   joined = null; joinedNow = false;
-  if (!p || !j) return;
+  const chats = await madeBefore.chats(), its = chats ? `${chats} chat${chats === 1 ? "" : "s"}` : "";
+  if (!p || (!j && !its)) return;
   const a = await readAccount(AbortSignal.timeout(10_000));
   if (p !== here()) return;
-  joined = { what: j.what, who: a.state === "in" && a.id === ownerNow() ? a.email || a.name : "",
-    // (with a computer of theirs paired it goes there)
-    only: (ourHosts() ?? []).length ? "" : /^1 [^,]*$/.test(j.what) && !/ and /.test(j.what) ? "It's" : "They're" };
+  joined = { what: !j ? its : !its ? j.what : `${j.what.replace(/ and (?=[^,]*$)/, ", ")} and ${its}`, who: a.state === "in" && a.id === ownerNow() ? a.email || a.name : "",
+    // (what no computer of theirs gets, and Cloud doesn't: chats; and with no computer the rest too)
+    only: (ourHosts() ?? []).length ? (its ? (chats === 1 ? "The chat is" : "The chats are") : "") : (j ? !its && /^1 [^,]*$/.test(j.what) && !/ and /.test(j.what) : chats === 1) ? "It's" : "They're" };
   changed();
   // (a first sign-in shows the recovery sheet too, before or just after this, and under that it can't be pressed: said once
   //  that's closed, and again if it came over it)
   const covered = () => !!document.querySelector("dialog:modal"), over = async () => { await new Promise((r) => setTimeout(r, 500)); return p !== here() || !joined; };
+  if (its && madeBefore.now()) first = true;
   while (first) {
     while (covered()) if (await over()) return;
     toast(joinedLine(joined!), 15_000, { label: "Undo", run: undoJoined });
@@ -210,18 +215,20 @@ async function sayJoined(): Promise<void> {
 }
 export const joinedLine = (j: { what: string; who: string; only: string }) => `Made before you signed in, now kept for ${j.who || "your account"} in this browser: ${j.what}.${j.only && ` ${j.only} only here, not in Cloud.`}`;
 /** The line has been read. */
-export async function joinedRead(): Promise<void> { joined = null; changed(); await here()?.joined(null).catch(() => {}); }
+export async function joinedRead(): Promise<void> { joined = null; madeBefore.read(); changed(); await here()?.joined(null).catch(() => {}); }
 /** What was taken out is on no page that shows it: this tab's, and (told by the one it was done in) another's. */
 const anewAll = () => { joined = null; forget(); void globalPart().then(() => tell(onUndone)); };
 export async function undoJoined(): Promise<void> {
-  const p = here(), j = await p?.joined().catch(() => null), r = p && j && undone() ? await nobodysAgain(j.ids, () => here() === p) : null;
-  if (!r) return toast("That couldn't be undone now. Try again from the Memory window.", 6000);
-  await p!.joined(null).catch(() => {});
+  const p = here(), j = await p?.joined().catch(() => null), able = !!p && undone(), chats = able ? await madeBefore.back() : null, notes = !able ? null : j ? await nobodysAgain(j.ids, () => here() === p) : { went: 0, stay: 0, since: 0 };
+  if (notes) await p!.joined(null).catch(() => {});
+  // (what couldn't be is said again as the page loads)
+  if (!notes || !chats) return toast("That couldn't be undone now. Try again from the Memory window.", 6000);
+  const r = { went: notes.went + chats.went, stay: notes.stay, since: notes.since + chats.since };
   joined = null;
   // (this tab and the others read anew what there is)
   try { const c = new BroadcastChannel("sagebrush-global"); c.postMessage({ went: true, undone: true }); c.close(); } catch {}
   anewAll();
-  // (each a note or a thread)
+  // (each a note, a thread or a chat)
   const some = (n: number, why: string) => (n ? ` ${n === 1 ? "One stays" : `${n} stay`} in the account: ${why}.` : "");
   toast(`${r.went ? `Out of this account: you'll find ${r.went === 1 ? "it" : "them"} here when nobody is signed in.` : "Nothing was taken out."}${some(r.since, "changed or answered since you signed in")}${some(r.stay, "your computers have it already")}`, 12_000);
 }

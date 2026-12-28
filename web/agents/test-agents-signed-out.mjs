@@ -609,7 +609,9 @@ try {
   // (a page that stays, and another tab in which somebody else signs in, whose turn to delete what was the last one's comes
   //  seconds after it has said so: another page has the turn)
   // (what the first one had is there again, so the same words would be kept already)
-  who = "acct-1"; await N.go("&home"); await seen(N, `!document.querySelector("#side-memory").hidden`, 8000); await memory(N);
+  who = "acct-1"; await N.go("&home"); await seen(N, `!document.querySelector("#side-memory").hidden`, 8000);
+  // (…and has loaded again by that, with that account's chats)
+  await sleep(1500); await seen(N, `document.readyState === "complete" && !document.querySelector("#side-memory").hidden`, 8000); await memory(N);
   ok(await seen(N, WORDS, 10_000), "the first account signs in again after the other one: its note is there again", said);
   await shutMem(N); await note(true, "Feed the zebras at one");
   ok(await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await count(N) > 0, "(another note of the first one's)", said);

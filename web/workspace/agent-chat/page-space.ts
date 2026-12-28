@@ -4,7 +4,8 @@
 import { accountHash } from "../../sync-protocol/protocol";
 import { ownerNow, signOutWaits } from "../hostlink/sign-out";
 import { olderThanKnown, setSignedInHere, signedInHere } from "../signed-in";
-import { named as namedIn, settleSpace, spaceNow } from "./chat-space";
+import { giveFirst, named as namedIn, nobodys, settleSpace, spaceNow } from "./chat-space";
+import { surelyFirst } from "../hostlink/first-account";
 
 const BEGUN = "sb-sign-in-begun", HOUR = 3_600_000, WAIT_MS = 4000;
 const early = (globalThis as { __sbChatSpace?: string }).__sbChatSpace;
@@ -26,6 +27,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   if ((is === null || (came && !is)) && !signOutWaits()) await who(came ? WAIT_MS : 1500);
   document.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.("a[href^='/auth/login']")) try { sessionStorage.setItem(BEGUN, String(Date.now())); } catch {} }, true);
   settleSpace();
+  if (signedInHere() && nobodys() && (await surelyFirst())) giveFirst();
 }
 /** Not known, as the page began, whether anybody is signed in. */
 export const unsure = signedInHere() === null;

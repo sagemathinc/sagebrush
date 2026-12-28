@@ -3,6 +3,7 @@
 // in, Account… (the account's own settings: its email and Sagebrush account id), sync and storage where the page has
 // them, Sign out, Sign out everywhere… where the site offers it, and Delete account… where the page has it too); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
+import { shutsHere } from "./agent-chat/chat-space";
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 import { accountHash } from "../sync-protocol/protocol";
@@ -358,7 +359,7 @@ export function askSignOut(opts: { parent?: HTMLElement; returnFocus?: HTMLEleme
     const dlg = accountDialog("Sign out?", opts), hosts = hostsWords();
     dlg.classList.add("sbacct-ask");
     const say = (text: string) => dlg.append(Object.assign(document.createElement("p"), { textContent: text }));
-    say("Your files and chats stay.");
+    say(shutsHere() ? "Your files stay. Your chats stay on this computer too, shut until you sign in here again." : "Your files and chats stay.");
     if (hosts) say(hosts);
     dlg.append(...keptHere());
     // (answered at the press: the dialog's close event waits for a frame)
