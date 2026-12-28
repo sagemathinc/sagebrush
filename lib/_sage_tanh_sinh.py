@@ -155,7 +155,8 @@ def _at(f, x, point, w, most=None):
     from _sage_expr import Expression, _one
     value = _one("subs", f._s, x._s, point._s)
     try:
-        return _enclosed(value, w, most)
+        # (not for long: a tiny exponential beside other terms takes much time, and is 0 below)
+        return _enclosed(value, w, 4 * w)
     except (_NoValue, ArithmeticError):
         rules, todo = [], [f]
         while todo:
@@ -168,7 +169,7 @@ def _at(f, x, point, w, most=None):
                     continue
             todo.extend(Expression(u) for u in op[1:] if op[0] != "symbol")
         if not rules:
-            raise
+            return _enclosed(value, w, most)
         return _enclosed(_one("subs", _one("subs", f._s, *rules)._s, x._s, point._s), w, most)
 
 
@@ -223,8 +224,8 @@ def _more_beyond(sample, ends, k, enough, w):
 
 
 def _run(f, x, a, b, kind, shift, bits, w):
-    """((real part, imaginary part), lost): the integral to about bits bits under the size of its value, from nodes of w bits;
-    lost says how many bits the sum lost to cancellation."""
+    """((real part, imaginary part), lost, k): the integral to about bits bits under the size of its value, from nodes of w bits;
+    lost says how many bits the sum lost to cancellation, k that the last step was 2^-k."""
     sample = _Samples(f, x, a, b, kind, shift, w)
     k = 2
     terms, tops, ends = [], [], []
@@ -258,10 +259,10 @@ def _run(f, x, a, b, kind, shift, bits, w):
             now = w if d is None else max(top - d, 0) if top is not None else 0
             # (each halving doubles the digits: a longer jump may be an accident, and one more step tells)
             if now >= bits + 8 and change is not None and 3 * change >= bits:
-                return value, max(sizes) - top if top is not None else w
+                return value, max(sizes) - top if top is not None else w, k
             lost = max(sizes) - top if top is not None else w
             if lost > w - bits - 12 and (d is None or max(sizes) - d >= w - 20):
-                return value, lost  # (all that w bits can say)
+                return value, lost, k  # (all that w bits can say)
             # (halving the step doubles the digits of an analytic function; near a kink or a pole it doesn't)
             # (counted from the size of the terms: a value near 0 has none of its digits until late)
             good = w if d is None else max(sizes) - d
@@ -287,37 +288,54 @@ def _dies_fast(f, x, a, b, kind):
     return True
 
 
-def _narrow(f, x, point, scale, enough, bits):
-    """Whether f has a peak at the point that is too narrow for the nodes. scale: how far apart ordinary changes of f are.
+def _spread(kind, p, lo, hi):
+    """How far apart the nodes are at p, a number inside the interval, divided by the step."""
+    if kind == "finite":
+        r = min(p - lo, hi - p) / (hi - lo)
+        return math.pi * math.hypot(1, math.log((1 - r) / r) / math.pi) * r * (1 - r) * (hi - lo)
+    line = kind[:4] == "line"
+    r = p if line else p - lo if hi == _INF else hi - p
+    size = math.hypot(1, r) if line else r
+    if kind[-4:] == "fast":
+        return size if line else r * (1 + max(0.0, -math.log(r)))
+    return size * math.hypot(math.pi / 2, math.asinh(r) if line else math.log(r))
 
-    Where f is smooth, the second difference with half the distance is a quarter. A peak narrower than the distance leaves it
-    as it was. enough: the exponent of the changes of the integral that matter."""
+
+def _narrow(f, x, point, scale, first, room, enough, bits):
+    """Whether f has a peak at the point that is too narrow for the nodes, which are scale/2^first apart there.
+
+    The central difference of order 12, over its largest coefficient, is what f has at the point beyond the values around
+    it. Where f is smooth it dies out with the distance d between the values; for a peak narrower than d it is the peak.
+    room: how far the interval goes on. enough: the exponent of the changes of the integral that matter."""
     from _sage_expr import _expr, _Fraction
     w = bits + 64
     point, high = _Fraction(point), math.frexp(scale)[1]
-    try:
-        middle = _at(f, x, _expr(point), w)
-    except (ValueError, ArithmeticError):
-        middle = None  # (a pole; or not, as in sin(x)/x at 0)
 
-    def sides(k):
-        return [_at(f, x, _expr(point + t), w) for t in (_Fraction(scale) / (1 << k), -_Fraction(scale) / (1 << k))]
+    def at(k, j):
+        return _at(f, x, _expr(point + j * _Fraction(scale) / (1 << k)), w)
 
     def size(parts):
         return max((s for s in map(_size, parts) if s is not None), default=-_INF)
     try:
+        middle = at(0, 0)
+    except (ValueError, ArithmeticError):
+        middle = None  # (a pole; or not, as in sin(x)/x at 0)
+    try:
         # A pole there: f(p + d) d does not die out as it does beside a limit, however small it is.
-        near, far = (size(sum(map(tuple, sides(k)), ())) for k in (40, 20))
+        near, far = (size([v for j in (-1, 1) for v in at(k, j)]) for k in (first + 34, first + 14))
         if near > -_INF and near - 20 >= far - 2 and (middle is None or size(middle) > near):
             return True
-        before, k = None, 12
+        before, k = None, first
+        while 6 * scale / 2 ** k >= room:
+            k += 1
         while middle is not None:
-            second = [_total([u, v, (-2 * m, e)], w) for u, v, (m, e) in zip(*sides(k), middle)]
-            now = size([v for v, _ in second])
-            noise = max((s for _, s in second if s is not None), default=0) - w + 16
+            around = [(math.comb(12, 6 + j) * (-1) ** abs(j), middle if j == 0 else at(k, j)) for j in range(-6, 7)]
+            left = [_total([(c * v[i][0], v[i][1]) for c, v in around], w) for i in (0, 1)]
+            now = size([v for v, _ in left]) - 10
+            noise = max((s for _, s in left if s is not None), default=0) - w + 8
             if now < noise or now + high - k < enough:
                 break
-            if before is not None and now >= before - 1:
+            if before is not None and now >= before - 2:
                 return True
             before, k = now, k + 2
     except (ValueError, ArithmeticError):
@@ -346,7 +364,7 @@ def _definite(f, x, a, b, bits, near=None, points=(), unsure=None, more=False):
     # 1/32 agree on a wrong value.
     for shift in (3, 5, 7) if near is None else (3, 5):
         for _ in range(3):
-            value, lost = _run(f, x, a, b, kind, shift, bits, w)
+            value, lost, level = _run(f, x, a, b, kind, shift, bits, w)
             if lost <= w - bits - 12:
                 break
             w = bits + lost + 32
@@ -388,7 +406,7 @@ def _definite(f, x, a, b, bits, near=None, points=(), unsure=None, more=False):
         raise _NoValue("the value in double precision is another one")
     lo, hi = ends
     for p in points:
-        if lo < p < hi and _narrow(f, x, p, hi - lo if kind == "finite" else max(1.0, abs(p)), top - bits, bits):
+        if lo < p < hi and _narrow(f, x, p, _spread(kind, p, lo, hi), level, min(p - lo, hi - p), top - bits, bits):
             raise _NoValue("the integrand has a very narrow peak or a pole at about %s" % p)
     return value
 

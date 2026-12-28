@@ -12069,6 +12069,7 @@ def _integral_value(f, x, a, b, bits):
 def _many_digits(f, x, a, b, bits, unsure=None):
     """The held integral to more digits than a double has: an estimate that two runs and the double agree on, else an error."""
     from _sage_tanh_sinh import _NoValue, _definite
+    f, a, b = map(_exact_floats, (f, a, b))
     if float(a) > float(b):
         return -_many_digits(f, x, b, a, bits, unsure)
     first = _in_doubles(f, x, a, b)
