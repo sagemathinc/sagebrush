@@ -97,8 +97,16 @@ def element_key(x):
     return len(cs) - 1, tuple(element_key(c) for c in reversed(cs))
 
 
-# (`<` of the elements compares the values under the field's embedding)
-_VALUE_KEY = _ft.cmp_to_key(lambda x, y: 0 if x == y else -1 if x < y else 1)
+def _value_order(x, y):
+    # (`<` of the elements compares the values under the field's embedding; a cyclotomic field without one has no `<`)
+    K = getattr(x, "_K", None)
+    if K is not None and getattr(K, "_cyclotomic_order", None) and K._emb is None:
+        from _sage_nfpoly import _element_key
+        return _element_key(K)(x, y)
+    return 0 if x == y else -1 if x < y else 1
+
+
+_VALUE_KEY = _ft.cmp_to_key(_value_order)
 
 
 def _powers(K, cs, m):

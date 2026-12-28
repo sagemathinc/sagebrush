@@ -56,7 +56,7 @@ test("membership in a ring depends on the value alone", () => {
 print(1.23456789 in QQ, 1.23456789 in K, (1.23456789 + 0) in QQ)
 print(I*I in K['x'], SR(-1) in K['x'], u in K['t'])
 `);
-  assert.equal(out, "True True True\nTrue True False\n"); // Sage 10.10: False False True, False True NotImplementedError
+  assert.equal(out, "True True True\nFalse True False\n"); // Sage 10.10: False False True, False True NotImplementedError
 });
 
 test("equal terms of a polynomial over an inexact field are added", () => {

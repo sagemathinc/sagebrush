@@ -1,0 +1,941 @@
+AA(2)^float(1e5) | ERR OverflowError
+AA(2)^float(1e300) | ERR OverflowError
+AA(2)^float('nan') | nan | float
+AA(2)^complex(1e5,0) | ERR OverflowError
+AA(2)^complex(1e5,1) | ERR OverflowError
+AA(2)^CDF(1,1) | 1.5384778027279442 + 1.2779225526272695*I | Complex Double Field
+AA(2)^D(.3) | 1.2311444 | Real Field with 30 bits of precision and rounding RNDD
+AA(2)^U(.3) | 1.2311445 | Real Field with 30 bits of precision and rounding RNDU
+AA(2)^Z(-1.7) | 0.30778610 | Real Field with 30 bits of precision and rounding RNDZ
+AA(2)^D(2) | 4.0000000 | Real Field with 30 bits of precision and rounding RNDD
+AA(-2)^float(1e5) | ERR OverflowError
+AA(-2)^float(1e300) | ERR OverflowError
+AA(-2)^complex(1e5,0) | ERR OverflowError
+AA(-2)^complex(1e5,1) | ERR OverflowError
+AA(-2)^RDF(.5) | ERR ValueError
+AA(-2)^RDF(-1.5) | ERR ValueError
+AA(-2)^D(.3) | 0.72364853 + 0.99601675*I | Complex Field with 30 bits of precision
+AA(-2)^U(.3) | 0.72364853 + 0.99601675*I | Complex Field with 30 bits of precision
+AA(-2)^Z(-1.7) | 0.18091213 + 0.24900419*I | Complex Field with 30 bits of precision
+AA(-2)^C30(.3,.2) | 0.30892731 + 0.57961308*I | Complex Field with 30 bits of precision
+AA(-2)^D(2) | 4.0000000 | Real Field with 30 bits of precision and rounding RNDD
+AA(0)^float(-1.5) | ERR ZeroDivisionError
+AA(0)^float(-1e5) | ERR ZeroDivisionError
+AA(0)^complex(-1e5,0) | ERR ZeroDivisionError
+AA(0)^CDF(2) | 0.0 | Complex Double Field
+AA(0)^D(.3) | 0.00000000 | Real Field with 30 bits of precision and rounding RNDD
+AA(0)^U(.3) | 0.00000000 | Real Field with 30 bits of precision and rounding RNDU
+AA(0)^Z(-1.7) | +infinity | Real Field with 30 bits of precision and rounding RNDZ
+AA(0)^D(2) | 0.00000000 | Real Field with 30 bits of precision and rounding RNDD
+AA(1)^float(.5) | 1.0 | float
+AA(1)^complex(.5,0) | (1+0j) | complex
+AA(1)^RDF(-1.5) | 1.0 | Real Double Field
+AA(1)^CC(0,1) | 1.00000000000000 | Complex Field with 53 bits of precision
+AA(1)^D(.3) | 1.0000000 | Real Field with 30 bits of precision and rounding RNDD
+AA(1)^U(.3) | 1.0000000 | Real Field with 30 bits of precision and rounding RNDU
+AA(1)^Z(-1.7) | 1.0000000 | Real Field with 30 bits of precision and rounding RNDZ
+AA(1)^D(2) | 1.0000000 | Real Field with 30 bits of precision and rounding RNDD
+AA(2).sqrt()^float(1e5) | ERR OverflowError
+AA(2).sqrt()^float(1e300) | ERR OverflowError
+AA(2).sqrt()^complex(1e5,0) | ERR OverflowError
+AA(2).sqrt()^complex(1e5,1) | ERR OverflowError
+AA(2).sqrt()^CC(-1) | 0.707106781186548 | Complex Field with 53 bits of precision
+AA(2).sqrt()^D(.3) | 1.1095694 | Real Field with 30 bits of precision and rounding RNDD
+AA(2).sqrt()^U(.3) | 1.1095695 | Real Field with 30 bits of precision and rounding RNDU
+AA(2).sqrt()^Z(-1.7) | 0.55478473 | Real Field with 30 bits of precision and rounding RNDZ
+(-AA(3).sqrt())^float(1e5) | ERR OverflowError
+(-AA(3).sqrt())^float(-1e5) | 0.0 | float
+(-AA(3).sqrt())^float(1e300) | ERR OverflowError
+(-AA(3).sqrt())^complex(1e5,0) | ERR OverflowError
+(-AA(3).sqrt())^complex(1e5,1) | ERR OverflowError
+(-AA(3).sqrt())^RDF(.5) | ERR ValueError
+(-AA(3).sqrt())^RDF(-1.5) | ERR ValueError
+(-AA(3).sqrt())^D(.3) | 0.69308560 + 0.95395048*I | Complex Field with 30 bits of precision
+(-AA(3).sqrt())^U(.3) | 0.69308560 + 0.95395049*I | Complex Field with 30 bits of precision
+(-AA(3).sqrt())^Z(-1.7) | 0.23102853 + 0.31798350*I | Complex Field with 30 bits of precision
+(-AA(3).sqrt())^C30(.3,.2) | 0.31172548 + 0.54639295*I | Complex Field with 30 bits of precision
+(-AA(3).sqrt())^D(2) | 3.0000000 | Real Field with 30 bits of precision and rounding RNDD
+QQbar(2)^complex(.5,0) | (1.4142135623730951+0j) | complex
+QQbar(2)^complex(1e5,0) | ERR OverflowError
+QQbar(2)^complex(1e5,1) | ERR OverflowError
+QQbar(2)^CDF(-1e5) | 0.0 | Complex Double Field
+QQbar(2)^D(.3) | 1.2311444 | Complex Field with 30 bits of precision
+QQbar(2)^U(.3) | 1.2311444 | Complex Field with 30 bits of precision
+QQbar(2)^Z(-1.7) | 0.30778610 | Complex Field with 30 bits of precision
+QQbar(2)^C30(.3,.2) | 1.2193332 + 0.17012671*I | Complex Field with 30 bits of precision
+QQbar(2)^D(2) | 4.0000000 | Complex Field with 30 bits of precision
+QQbar(-2)^complex(1,1) | (-0.06648365401771332-0.05522404073666603j) | complex
+QQbar(-2)^complex(1e5,0) | ERR OverflowError
+QQbar(-2)^complex(1e5,1) | ERR OverflowError
+QQbar(-2)^D(.3) | 0.72364853 + 0.99601675*I | Complex Field with 30 bits of precision
+QQbar(-2)^U(.3) | 0.72364853 + 0.99601675*I | Complex Field with 30 bits of precision
+QQbar(-2)^Z(-1.7) | 0.18091213 + 0.24900419*I | Complex Field with 30 bits of precision
+QQbar(0)^float('inf') | 0.0 | Complex Double Field
+QQbar(0)^RDF(.5) | 0.0 | Complex Double Field
+QQbar(0)^CC(0,1) | NaN + NaN*I | Complex Field with 53 bits of precision
+QQbar(1+I)^float('nan') | NaN + NaN*I | Complex Double Field
+QQbar(1+I)^complex(1e5,0) | ERR OverflowError
+QQbar(1+I)^complex(1e5,1) | ERR OverflowError
+QQbar(1+I)^RR(-1) | 0.500000000000000 - 0.500000000000000*I | Complex Field with 53 bits of precision
+QQbar(1+I)^D(.3) | 1.0789120 + 0.25902385*I | Complex Field with 30 bits of precision
+QQbar(1+I)^U(.3) | 1.0789120 + 0.25902385*I | Complex Field with 30 bits of precision
+QQbar(1+I)^Z(-1.7) | 0.12951192 - 0.53945599*I | Complex Field with 30 bits of precision
+QQbar(1+I)^R100(1/3) | 1.0842150814913511818796660083 + 0.29051455550725144450381318863*I | Complex Field with 100 bits of precision
+QQbar(2).sqrt()^complex(1e5,0) | ERR OverflowError
+QQbar(2).sqrt()^complex(1e5,1) | ERR OverflowError
+QQbar(2).sqrt()^complex(-1,0) | (0.7071067811865476+0j) | complex
+QQbar(2).sqrt()^D(.3) | 1.1095695 | Complex Field with 30 bits of precision
+QQbar(2).sqrt()^U(.3) | 1.1095695 | Complex Field with 30 bits of precision
+QQbar(2).sqrt()^Z(-1.7) | 0.55478474 | Complex Field with 30 bits of precision
+QQbar(2).sqrt()^D(2) | 2.0000000 | Complex Field with 30 bits of precision
+(s)^float(1e5) | ERR NotImplementedError
+(s)^complex(1e5,0) | ERR OverflowError
+(s)^complex(1e5,1) | ERR OverflowError
+(s)^RDF(.5) | 1.189207115002721 | Real Double Field
+(s)^CDF(-1e5) | 0.0 | Complex Double Field
+(s)^D(.3) | 1.1095694 | Real Field with 30 bits of precision and rounding RNDD
+(s)^U(.3) | 1.1095695 | Real Field with 30 bits of precision and rounding RNDU
+(s)^Z(-1.7) | 0.55478473 | Real Field with 30 bits of precision and rounding RNDZ
+(s)^D(2) | ERR NotImplementedError
+(-s)^float(-1e5) | ERR NotImplementedError
+(-s)^complex(1e5,0) | ERR OverflowError
+(-s)^complex(1e5,1) | ERR OverflowError
+(-s)^RDF(.5) | ERR ValueError
+(-s)^RDF(-1.5) | ERR ValueError
+(-s)^D(.3) | 0.65218857 + 0.89766056*I | Complex Field with 30 bits of precision
+(-s)^U(.3) | 0.65218857 + 0.89766056*I | Complex Field with 30 bits of precision
+(-s)^Z(-1.7) | 0.32609429 + 0.44883028*I | Complex Field with 30 bits of precision
+(-s)^R100(1/3) | 0.56123102415468649071676652484 + 0.97208064861983281514272838231*I | Complex Field with 100 bits of precision
+(-s)^D(2) | ERR NotImplementedError
+K(0)^float(1e300) | ERR NotImplementedError
+K(0)^complex(1e5,1) | ERR ZeroDivisionError
+K(0)^RR(-1) | ERR NotImplementedError
+K(0)^D(.3) | 0.00000000 | Real Field with 30 bits of precision and rounding RNDD
+K(0)^U(.3) | 0.00000000 | Real Field with 30 bits of precision and rounding RNDU
+K(0)^Z(-1.7) | +infinity | Real Field with 30 bits of precision and rounding RNDZ
+K(0)^D(2) | ERR NotImplementedError
+K(2)^float(2) | ERR NotImplementedError
+K(2)^complex(2,0) | (4+0j) | complex
+K(2)^complex(1e5,0) | ERR OverflowError
+K(2)^complex(1e5,1) | ERR OverflowError
+K(2)^CDF(-1e5) | 0.0 | Complex Double Field
+K(2)^D(.3) | 1.2311444 | Real Field with 30 bits of precision and rounding RNDD
+K(2)^U(.3) | 1.2311445 | Real Field with 30 bits of precision and rounding RNDU
+K(2)^Z(-1.7) | 0.30778610 | Real Field with 30 bits of precision and rounding RNDZ
+K(2)^C30(.3,.2) | 1.2193332 + 0.17012671*I | Complex Field with 30 bits of precision
+K(2)^D(2) | ERR NotImplementedError
+(i)^float('inf') | NaN + NaN*I | Complex Double Field
+(i)^RR(0) | 1 | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+(i)^D(.3) | 0.89100652 + 0.45399050*I | Complex Field with 30 bits of precision
+(i)^U(.3) | 0.89100652 + 0.45399050*I | Complex Field with 30 bits of precision
+(i)^Z(-1.7) | -0.89100652 - 0.45399050*I | Complex Field with 30 bits of precision
+(i)^R100(1/3) | 0.86602540378443864676372317075 + 0.50000000000000000000000000000*I | Complex Field with 100 bits of precision
+(i)^D(2) | ERR NotImplementedError
+(1+i)^float(2) | ERR NotImplementedError
+(1+i)^complex(1e5,0) | ERR OverflowError
+(1+i)^complex(1e5,1) | ERR OverflowError
+(1+i)^CC(0,1) | 0.428829006294368 + 0.154871752464247*I | Complex Field with 53 bits of precision
+(1+i)^D(.3) | 1.0789120 + 0.25902385*I | Complex Field with 30 bits of precision
+(1+i)^U(.3) | 1.0789120 + 0.25902385*I | Complex Field with 30 bits of precision
+(1+i)^Z(-1.7) | 0.12951192 - 0.53945599*I | Complex Field with 30 bits of precision
+(1+i)^D(2) | ERR NotImplementedError
+L(0)^float(.5) | 0.0 | Complex Double Field
+L(0)^complex(0,1) | ERR ZeroDivisionError
+L(0)^CDF(1,1) | 0.0 | Complex Double Field
+L(0)^D(2) | ERR NotImplementedError
+(z)^float(0) | 1 | Cyclotomic Field of order 8 and degree 4
+(z)^float(1e300) | ERR NotImplementedError
+(z)^RDF(.5) | 0.9238795325112867 + 0.3826834323650898*I | Complex Double Field
+(z)^D(.3) | 0.97236992 + 0.23344536*I | Complex Field with 30 bits of precision
+(z)^U(.3) | 0.97236992 + 0.23344536*I | Complex Field with 30 bits of precision
+(z)^Z(-1.7) | 0.23344536 - 0.97236992*I | Complex Field with 30 bits of precision
+(z)^C30(.3,.2) | 0.83102234 + 0.19951081*I | Complex Field with 30 bits of precision
+(z)^D(2) | ERR NotImplementedError
+(c)^float('inf') | inf | float
+(c)^complex(1e5,0) | ERR OverflowError
+(c)^complex(1e5,1) | ERR OverflowError
+(c)^CC(0,1) | 0.973426697132688 + 0.228998832550183*I | Complex Field with 53 bits of precision
+(c)^D(.3) | 1.0717734 | Real Field with 30 bits of precision and rounding RNDD
+(c)^U(.3) | 1.0717735 | Real Field with 30 bits of precision and rounding RNDU
+(c)^Z(-1.7) | 0.67517497 | Real Field with 30 bits of precision and rounding RNDZ
+(c)^D(2) | ERR NotImplementedError
+RDF(2)^(QQbar(I)) | 0.7692389013639721 + 0.6389612763136348*I | Complex Double Field
+(QQbar(I))+RDF(0) | 1.0*I | Complex Double Field
+CC(0)+(QQbar(I)) | 1.00000000000000*I | Complex Field with 53 bits of precision
+float(2)^(QQbar(I)) | 0.7692389013639721 + 0.6389612763136348*I | Complex Double Field
+complex(2,0)^(QQbar(I)) | (0.7692389013639721+0.6389612763136348j) | complex
+complex(1,1)^(QQbar(I)) | (0.4288290062943678+0.15487175246424678j) | complex
+D(2)^(QQbar(I)) | 0.76923890 + 0.63896128*I | Complex Field with 30 bits of precision
+D(2)+(QQbar(I)) | 2.0000000 + 1.0000000*I | Complex Field with 30 bits of precision
+U(3)^(QQbar(I)) | 0.45483242 + 0.89057704*I | Complex Field with 30 bits of precision
+RDF(2)^(QQbar(1+I)) | 1.5384778027279442 + 1.2779225526272695*I | Complex Double Field
+RDF(0)^(QQbar(1+I)) | 0.0 | Complex Double Field
+CDF(2)^(QQbar(1+I)) | 1.5384778027279442 + 1.2779225526272695*I | Complex Double Field
+(QQbar(1+I))+2.0 | 3.00000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+float(2)^(QQbar(1+I)) | 1.5384778027279442 + 1.2779225526272695*I | Complex Double Field
+float(0)^(QQbar(1+I)) | 0.0 | Complex Double Field
+complex(2,0)^(QQbar(1+I)) | (1.5384778027279442+1.2779225526272695j) | complex
+complex(1,1)^(QQbar(1+I)) | (0.2739572538301211+0.5837007587586147j) | complex
+D(2)^(QQbar(1+I)) | 1.5384778 + 1.2779226*I | Complex Field with 30 bits of precision
+U(3)^(QQbar(1+I)) | 1.3644973 + 2.6717311*I | Complex Field with 30 bits of precision
+R100(3)^(QQbar(1+I)) | 1.3644972684798292650826954308 + 2.6717311250032411772247819197*I | Complex Field with 100 bits of precision
+(QQbar(-1/2+I/3))*CC(2) | -1.00000000000000 + 0.666666666666667*I | Complex Field with 53 bits of precision
+D(2)^(QQbar(-1/2+I/3)) | 0.68831662 + 0.16192663*I | Complex Field with 30 bits of precision
+U(3)^(QQbar(-1/2+I/3)) | 0.53906807 + 0.20673401*I | Complex Field with 30 bits of precision
+R100(3)^(QQbar(-1/2+I/3)) | 0.53906806816676317742977732187 + 0.20673401078750274554278773147*I | Complex Field with 100 bits of precision
+RDF(2)^(QQbar(2)) | 4.0 | Complex Double Field
+RDF(0)^(QQbar(2)) | 0.0 | Complex Double Field
+RR(0)+(QQbar(2)) | 2.00000000000000 | Complex Field with 53 bits of precision
+float(2)^(QQbar(2)) | 4.0 | Complex Double Field
+float(0)^(QQbar(2)) | 0.0 | Complex Double Field
+complex(2,0)^(QQbar(2)) | (4+0j) | complex
+(QQbar(2))+complex(2,0) | (4+0j) | complex
+complex(1,1)^(QQbar(2)) | 2j | complex
+D(2)^(QQbar(2)) | 4.0000000 | Complex Field with 30 bits of precision
+U(3)^(QQbar(2)) | 9.0000000 | Complex Field with 30 bits of precision
+R100(3)^(QQbar(2)) | 9.0000000000000000000000000000 | Complex Field with 100 bits of precision
+RDF(-2)^(AA(2).sqrt()) | ERR ValueError
+(AA(2).sqrt())*RDF(0) | 0.0 | Real Double Field
+CDF(2)^(AA(2).sqrt()) | 2.665144142690225 | Complex Double Field
+RR(0)^(AA(2).sqrt()) | 0.000000000000000 | Real Field with 53 bits of precision
+D(2)+(AA(2).sqrt()) | 3.4142135 | Real Field with 30 bits of precision and rounding RNDD
+RDF(2)^(QQbar(2).sqrt()) | 2.665144142690225 | Complex Double Field
+RDF(0)^(QQbar(2).sqrt()) | 0.0 | Complex Double Field
+RR(-2)-(QQbar(2).sqrt()) | -3.41421356237309 | Complex Field with 53 bits of precision
+float(2)^(QQbar(2).sqrt()) | 2.665144142690225 | Complex Double Field
+float(0)^(QQbar(2).sqrt()) | 0.0 | Complex Double Field
+complex(2,0)^(QQbar(2).sqrt()) | (2.665144142690225+0j) | complex
+D(2)^(QQbar(2).sqrt()) | 2.6651441 | Complex Field with 30 bits of precision
+U(3)^(QQbar(2).sqrt()) | 4.7288044 | Complex Field with 30 bits of precision
+(QQbar(2).sqrt())/C30(1,2) | 0.28284271 - 0.56568542*I | Complex Field with 30 bits of precision
+R100(3)^(QQbar(2).sqrt()) | 4.7288043878374149478942833404 | Complex Field with 100 bits of precision
+RDF(2)^(QQbar(0)) | 1.0 | Complex Double Field
+RDF(-2)^(QQbar(0)) | 1.0 | Complex Double Field
+RDF(0)^(QQbar(0)) | 1.0 | Complex Double Field
+CDF(2)^(QQbar(0)) | 1.0 | Complex Double Field
+CDF(1,1)^(QQbar(0)) | 1.0 | Complex Double Field
+RR(2)^(QQbar(0)) | 1.00000000000000 | Complex Field with 53 bits of precision
+RR(2)*(QQbar(0)) | 0.000000000000000 | Complex Field with 53 bits of precision
+float(2)^(QQbar(0)) | 1.0 | Complex Double Field
+float(-2)^(QQbar(0)) | 1.0 | Complex Double Field
+(QQbar(0))/float(-2) | 0.0 | Complex Double Field
+float(0)^(QQbar(0)) | 1.0 | Complex Double Field
+complex(2,0)^(QQbar(0)) | (1+0j) | complex
+complex(1,1)^(QQbar(0)) | (1+0j) | complex
+D(2)^(QQbar(0)) | 1.0000000 | Complex Field with 30 bits of precision
+U(3)^(QQbar(0)) | 1.0000000 | Complex Field with 30 bits of precision
+R100(3)^(QQbar(0)) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+R100(3)-(QQbar(0)) | 3.0000000000000000000000000000 | Complex Field with 100 bits of precision
+(AA(0))*RR(-2) | -0.000000000000000 | Real Field with 53 bits of precision
+float(0)*(AA(0)) | 0.0 | float
+RDF(2)^(i) | 0.7692389013639721 + 0.6389612763136348*I | Complex Double Field
+RDF(2)+(i) | 2.0 + 1.0*I | Complex Double Field
+RR(0)+(i) | 1.00000000000000*I | Complex Field with 53 bits of precision
+2.0^(i) | 0.769238901363972 + 0.638961276313635*I | Complex Field with 53 bits of precision
+float(2)^(i) | 0.7692389013639721 + 0.6389612763136348*I | Complex Double Field
+complex(2,0)^(i) | (0.7692389013639721+0.6389612763136348j) | complex
+(i)+complex(2,0) | (2+1j) | complex
+complex(1,1)^(i) | (0.4288290062943678+0.15487175246424678j) | complex
+D(2)^(i) | 0.76923890 + 0.63896128*I | Complex Field with 30 bits of precision
+U(3)^(i) | 0.45483242 + 0.89057704*I | Complex Field with 30 bits of precision
+RDF(2)^(1+i) | 1.5384778027279442 + 1.2779225526272695*I | Complex Double Field
+RDF(-2)+(1+i) | -1.0 + 1.0*I | Complex Double Field
+RDF(0)^(1+i) | 0.0 | Complex Double Field
+CC(2)+(1+i) | 3.00000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+2.0^(1+i) | 1.53847780272794 + 1.27792255262727*I | Complex Field with 53 bits of precision
+float(2)^(1+i) | 1.5384778027279442 + 1.2779225526272695*I | Complex Double Field
+float(0)^(1+i) | 0.0 | Complex Double Field
+complex(2,0)^(1+i) | (1.5384778027279442+1.2779225526272695j) | complex
+complex(1,1)^(1+i) | (0.2739572538301211+0.5837007587586147j) | complex
+complex(1,1)+(1+i) | (2+2j) | complex
+D(2)^(1+i) | 1.5384778 + 1.2779226*I | Complex Field with 30 bits of precision
+U(3)^(1+i) | 1.3644973 + 2.6717311*I | Complex Field with 30 bits of precision
+R100(3)^(1+i) | 1.3644972684798292650826954308 + 2.6717311250032411772247819197*I | Complex Field with 100 bits of precision
+RDF(2)^(s) | 2.665144142690225 | Real Double Field
+RDF(-2)^(s) | ERR ValueError
+RDF(0)^(s) | 0.0 | Real Double Field
+RR(2)^(s) | 2.66514414269023 | Real Field with 53 bits of precision
+float(2)^(s) | 2.665144142690225 | float
+float(-2)^(s) | (-0.7096088653016613-2.568939189549123j) | complex
+float(0)^(s) | 0.0 | float
+complex(2,0)^(s) | (2.665144142690225+0j) | complex
+D(2)^(s) | 2.6651441 | Real Field with 30 bits of precision and rounding RNDD
+U(3)^(s) | 4.7288044 | Real Field with 30 bits of precision and rounding RNDU
+R100(3)^(s) | 4.7288043878374149478942833404 | Real Field with 100 bits of precision
+RDF(0)^(z) | 0.0 | Complex Double Field
+RR(2)^(z) | 1.44033296455689 + 0.768495344098435*I | Complex Field with 53 bits of precision
+float(0)^(z) | 0.0 | Complex Double Field
+complex(1,1)^(z) | (0.5106227289869875+0.5262040275982909j) | complex
+D(2)^(z) | 1.4403330 + 0.76849534*I | Complex Field with 30 bits of precision
+(z)/D(2) | 0.35355339 + 0.35355339*I | Complex Field with 30 bits of precision
+U(3)^(z) | 1.5507702 + 1.5244397*I | Complex Field with 30 bits of precision
+R100(3)^(z) | 1.5507701535218896120109528721 + 1.5244396737106752010455527176*I | Complex Field with 100 bits of precision
+RDF(-2)^(c) | ERR ValueError
+RR(-2)^(c) | -1.63980439496050 - 1.74534661258388*I | Complex Field with 53 bits of precision
+RR(0)-(c) | -1.25992104989487 | Real Field with 53 bits of precision
+D(2)^(c) | 2.3948263 | Real Field with 30 bits of precision and rounding RNDD
+U(3)^(c) | 3.9914907 | Real Field with 30 bits of precision and rounding RNDU
+R100(3)-(c) | 1.7400789501051268352327893927 | Real Field with 100 bits of precision
+(t)*RR(-2) | ERR TypeError
+complex(2,0)^(t) | ERR TypeError
+float(QQbar(I)) | ERR ValueError
+RDF(QQbar(I)) | ERR ValueError
+float(QQbar(1+I)) | ERR ValueError
+CDF(QQbar(-8)^(1/3)) | 1.0 + 1.7320508075688772*I | Complex Double Field
+float(QQbar(2)^2000) | inf | float
+CDF(AA(2)^2000) | +infinity | Complex Double Field
+float(AA(10)^400+1) | inf | float
+complex(AA(10)^400+1) | (inf+0j) | complex
+RDF(AA(10)^400+1) | +infinity | Real Double Field
+CDF(AA(10)^400+1) | +infinity | Complex Double Field
+RR(AA(10)^400+1) | 1.00000000000000e400 | Real Field with 53 bits of precision
+CC(AA(10)^400+1) | 1.00000000000000e400 | Complex Field with 53 bits of precision
+float(AA(2)^-2000) | 0.0 | float
+float(QQbar(I)*10^400) | ERR ValueError
+complex(QQbar(I)*10^400) | infj | complex
+RDF(QQbar(I)*10^400) | ERR ValueError
+CDF(QQbar(I)*10^400) | +infinity*I | Complex Double Field
+RR(QQbar(I)*10^400) | ERR ValueError
+CC(QQbar(I)*10^400) | 1.00000000000000e400*I | Complex Field with 53 bits of precision
+float(QQbar(I)/10^400) | ERR ValueError
+complex(QQbar(I)/10^400) | 0j | complex
+RDF(QQbar(I)/10^400) | ERR ValueError
+CDF(QQbar(I)/10^400) | 0.0 | Complex Double Field
+RR(QQbar(I)/10^400) | ERR ValueError
+CC(QQbar(I)/10^400) | 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+float(QQbar(1+I/10^400)) | ERR ValueError
+complex(QQbar(1+I/10^400)) | (1+0j) | complex
+RDF(QQbar(1+I/10^400)) | ERR ValueError
+CDF(QQbar(1+I/10^400)) | 1.0 | Complex Double Field
+RR(QQbar(1+I/10^400)) | ERR ValueError
+CC(QQbar(1+I/10^400)) | 1.00000000000000 + 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+CDF(-AA(2)^1024) | -infinity | Complex Double Field
+CDF(AA(2)^1024*(1-2^-54)) | +infinity | Complex Double Field
+float(AA(2)^1024*(1-2^-55)) | inf | float
+(AA(10)^400)^float(1) | inf | float
+(AA(10)^400)^float(-1) | 0.0 | float
+(AA(10)^400)^float(400.5) | inf | float
+(AA(10)^400)^float(-400.5) | 0.0 | float
+(AA(10)^400)^float(308.3) | inf | float
+(AA(10)^400)^float(-323.5) | 0.0 | float
+(AA(10)^400)^complex(1,0) | ERR OverflowError
+(AA(10)^400)^complex(400.5,0) | ERR OverflowError
+(AA(10)^400)^complex(0,0) | (1+0j) | complex
+(AA(10)^400)^complex('inf') | (nan+nanj) | complex
+(AA(10)^400)^complex('nan') | (nan+nanj) | complex
+(AA(10)^400)^float('-inf') | 0.0 | float
+(AA(10)^400)^float('inf') | inf | float
+(AA(10)^400)^RDF(1) | +infinity | Real Double Field
+(AA(10)^400)^RDF(400.5) | +infinity | Real Double Field
+(AA(10)^400)^RDF(-400.5) | 0.0 | Real Double Field
+(AA(10)^400)^RDF('-inf') | 0.0 | Real Double Field
+(AA(10)^400)^RDF('inf') | +infinity | Real Double Field
+(AA(10)^400)^RDF('nan') | NaN | Real Double Field
+(AA(10)^400)^RR('-inf') | 0.000000000000000 | Real Field with 53 bits of precision
+(AA(10)^400)^RR('nan') | NaN + NaN*I | Complex Field with 53 bits of precision
+(AA(10)^400)^CC(0) | 1.00000000000000 | Complex Field with 53 bits of precision
+(AA(10)^400)^D(-1/2) | 9.9999999e-201 | Real Field with 30 bits of precision and rounding RNDD
+(AA(10)^400)^U(1/2) | 1.0000001e200 | Real Field with 30 bits of precision and rounding RNDU
+(AA(10)^400)^R100(-1/3) | 4.6415888336127788924100763504e-134 | Real Field with 100 bits of precision
+(AA(10)^400)^RealField(100,rnd='RNDU')(1/3) | 2.1544346900318837217592935668e133 | Real Field with 100 bits of precision and rounding RNDU
+(AA(10)^400)^RealField(20)(1/2) | 1.0000e200 | Real Field with 20 bits of precision
+(AA(10)^-400)^float('-inf') | inf | float
+(AA(10)^-400)^RR('-inf') | +infinity | Real Field with 53 bits of precision
+(AA(10)^-400)^U(1/2) | 1.0000001e-200 | Real Field with 30 bits of precision and rounding RNDU
+(-AA(10)^400)^float(1) | -inf | float
+(-AA(10)^400)^float(-1) | -0.0 | float
+(-AA(10)^400)^complex(1,0) | ERR OverflowError
+(-AA(10)^400)^complex(400.5,0) | ERR OverflowError
+(-AA(10)^400)^complex(-400.5,0) | -0j | complex
+(-AA(10)^400)^complex(0,0) | (1+0j) | complex
+(-AA(10)^400)^complex('inf') | ERR ZeroDivisionError
+(-AA(10)^400)^complex('nan') | (nan+nanj) | complex
+(-AA(10)^400)^float('-inf') | 0.0 | float
+(-AA(10)^400)^float('inf') | inf | float
+(-AA(10)^400)^RDF(1) | -infinity | Real Double Field
+(-AA(10)^400)^RDF(1/2) | ERR ValueError
+(-AA(10)^400)^RDF(-1/2) | ERR ValueError
+(-AA(10)^400)^RDF(400.5) | ERR ValueError
+(-AA(10)^400)^RDF(-400.5) | ERR ValueError
+(-AA(10)^400)^RDF('-inf') | ERR ValueError
+(-AA(10)^400)^RDF('inf') | ERR ValueError
+(-AA(10)^400)^RDF('nan') | ERR ValueError
+(-AA(10)^400)^RR('-inf') | 0.000000000000000 | Real Field with 53 bits of precision
+(-AA(10)^400)^RR('nan') | NaN + NaN*I | Complex Field with 53 bits of precision
+(-AA(10)^400)^CC(0) | 1.00000000000000 | Complex Field with 53 bits of precision
+(QQbar(10)^400)^float(1) | +infinity | Complex Double Field
+(QQbar(10)^400)^complex(1,0) | ERR OverflowError
+(QQbar(10)^400)^complex(400.5,0) | ERR OverflowError
+(QQbar(10)^400)^complex(0,0) | (1+0j) | complex
+(QQbar(10)^400)^complex('inf') | (nan+nanj) | complex
+(QQbar(10)^400)^complex('nan') | (nan+nanj) | complex
+(QQbar(10)^400)^RDF(1) | +infinity | Complex Double Field
+(QQbar(10)^400)^RDF('nan') | NaN + NaN*I | Complex Double Field
+(QQbar(10)^400)^RR('nan') | NaN + NaN*I | Complex Field with 53 bits of precision
+(QQbar(10)^400)^CC(0) | 1.00000000000000 | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)^float(1) | +infinity*I | Complex Double Field
+(QQbar(I)*10^400)^complex(1,0) | ERR OverflowError
+(QQbar(I)*10^400)^complex(400.5,0) | ERR OverflowError
+(QQbar(I)*10^400)^complex(-400.5,0) | -0j | complex
+(QQbar(I)*10^400)^complex(0,0) | (1+0j) | complex
+(QQbar(I)*10^400)^complex('inf') | ERR ZeroDivisionError
+(QQbar(I)*10^400)^complex('nan') | (nan+nanj) | complex
+(QQbar(I)*10^400)^RDF(1) | +infinity*I | Complex Double Field
+(QQbar(I)*10^400)^RDF('nan') | NaN + NaN*I | Complex Double Field
+(QQbar(I)*10^400)^RR('nan') | NaN + NaN*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)^CC(0) | 1.00000000000000 | Complex Field with 53 bits of precision
+(AA(-10))^float(400.5) | ERR OverflowError
+(AA(-10))^complex(400.5,0) | ERR OverflowError
+(AA(-10))^complex(400,1) | ERR OverflowError
+(AA(-10))^RDF(1/2) | ERR ValueError
+(AA(-10))^RDF(-1/2) | ERR ValueError
+(AA(-10))^RDF(400.5) | ERR ValueError
+(AA(-10))^RDF(-400.5) | ERR ValueError
+(AA(-10))^RDF('-inf') | ERR ValueError
+(AA(-10))^RDF('inf') | ERR ValueError
+(AA(-10))^RDF('nan') | ERR ValueError
+(AA(-10))^CDF(400.5,1) | -infinity - +infinity*I | Complex Double Field
+(AA(-10))^CC(0) | 1.00000000000000 | Complex Field with 53 bits of precision
+(AA(10))^float(1) | 10.0 | float
+(AA(10))^float(400.5) | ERR OverflowError
+(AA(10))^float(308.3) | ERR OverflowError
+(AA(10))^complex(400.5,0) | ERR OverflowError
+(AA(10))^complex(0,2) | (-0.10701348355876977-0.9942575694137897j) | complex
+(AA(10))^complex(400,1) | ERR OverflowError
+(AA(10))^RDF('-inf') | 0.0 | Real Double Field
+(AA(10))^CC(0) | 1.00000000000000 | Complex Field with 53 bits of precision
+(AA(10))^D(-1/2) | 0.31622776 | Real Field with 30 bits of precision and rounding RNDD
+(AA(10))^U(1/2) | 3.1622777 | Real Field with 30 bits of precision and rounding RNDU
+(AA(10))^Z(400.5) | 3.1622776e400 | Real Field with 30 bits of precision and rounding RNDZ
+(QQbar(-10))^float(1) | -10.0 | Complex Double Field
+(QQbar(-10))^complex(400.5,0) | ERR OverflowError
+(QQbar(-10))^complex(400,1) | ERR OverflowError
+(QQbar(-10))^RR('nan') | NaN + NaN*I | Complex Field with 53 bits of precision
+(QQbar(3+4*I))^complex(0,0) | (1+0j) | complex
+(QQbar(3+4*I))^CDF(0) | 1.0 | Complex Double Field
+(QQbar(3+4*I))^D(-1/2) | 0.40000000 - 0.20000000*I | Complex Field with 30 bits of precision
+(QQbar(3+4*I))^U(1/2) | 2.0000000 + 1.0000000*I | Complex Field with 30 bits of precision
+(QQbar(3+4*I))^RealField(100,rnd='RNDU')(1/3) | 1.6289371459221758752146093717 + 0.52017450230454583954569417016*I | Complex Field with 100 bits of precision
+(K(-2))^complex('nan') | (nan+nanj) | complex
+(K(-2))^RDF(1/2) | ERR ValueError
+(K(-2))^RDF(-1/2) | ERR ValueError
+(K(-2))^RDF(400.5) | ERR ValueError
+(K(-2))^RDF(-400.5) | ERR ValueError
+(K(-2))^RDF('-inf') | ERR ValueError
+(K(-2))^RDF('inf') | ERR ValueError
+(K(-2))^RDF('nan') | ERR ValueError
+(K(-2))^RealField(100,rnd='RNDU')(1/3) | 0.62996052494743658238360530364 + 1.0911236359717214035600726142*I | Complex Field with 100 bits of precision
+(s*10^200)^float(400.5) | ERR OverflowError
+(s*10^200)^float(308.3) | ERR OverflowError
+(s*10^200)^complex(400.5,0) | ERR OverflowError
+(s*10^200)^complex(0,0) | (1+0j) | complex
+(s*10^200)^complex(400,1) | ERR OverflowError
+(s*10^200)^RDF(-400.5) | 0.0 | Real Double Field
+(s*10^200)^CC(0) | 1.00000000000000 | Complex Field with 53 bits of precision
+(s*10^200)^D(-1/2) | 8.4089641e-101 | Real Field with 30 bits of precision and rounding RNDD
+(s*10^200)^U(1/2) | 1.1892072e100 | Real Field with 30 bits of precision and rounding RNDU
+(C8(2))^complex(1,0) | (2+0j) | complex
+(C8(2))^RDF('nan') | NaN + NaN*I | Complex Double Field
+(C8(2))^D(-1/2) | 0.70710678 | Complex Field with 30 bits of precision
+(C8(2))^U(1/2) | 1.4142136 | Complex Field with 30 bits of precision
+(C8(2))^C30(1/2) | 1.4142136 | Complex Field with 30 bits of precision
+(z+z^-1)^RDF('nan') | NaN + NaN*I | Complex Double Field
+(z+z^-1)^CC(0) | 1.00000000000000 | Complex Field with 53 bits of precision
+(z+z^-1)^D(-1/2) | 0.84089642 | Complex Field with 30 bits of precision
+(z+z^-1)^U(1/2) | 1.1892071 | Complex Field with 30 bits of precision
+(z+z^-1)^Z(400.5) | 1.9109822e60 | Complex Field with 30 bits of precision
+(M(-3))^float(1) | ERR NotImplementedError
+(M(-3))^float('inf') | inf | float
+(M(-3))^RDF(1/2) | ERR ValueError
+(M(-3))^RDF(-1/2) | ERR ValueError
+(M(-3))^RDF(400.5) | ERR ValueError
+(M(-3))^RDF(-400.5) | ERR ValueError
+(M(-3))^RDF('-inf') | ERR ValueError
+(M(-3))^RDF('inf') | ERR ValueError
+(M(-3))^RDF('nan') | ERR ValueError
+(M(-3))^CDF(0) | 1.0 | Complex Double Field
+(c-2)^complex(0,0) | (1+0j) | complex
+(c-2)^RDF(1/2) | ERR ValueError
+(c-2)^RDF(-1/2) | ERR ValueError
+(c-2)^RDF(400.5) | ERR ValueError
+(c-2)^RDF(-400.5) | ERR ValueError
+(c-2)^RDF('-inf') | ERR ValueError
+(c-2)^RDF('inf') | ERR ValueError
+(c-2)^RDF('nan') | ERR ValueError
+(c-2)^R100(-1/3) | 0.55276939176778197088287444774 - 0.95742467141074387480140167528*I | Complex Field with 100 bits of precision
+(QQbar(-1))^complex('inf') | ERR ZeroDivisionError
+(QQbar(-1))^RR('-inf') | NaN + NaN*I | Complex Field with 53 bits of precision
+(AA(-1))^complex(0,2) | (0.0018674427317079893+0j) | complex
+(AA(-1))^RDF(1/2) | ERR ValueError
+(AA(-1))^RDF(-1/2) | ERR ValueError
+(AA(-1))^RDF(400.5) | ERR ValueError
+(AA(-1))^RDF(-400.5) | ERR ValueError
+(AA(-1))^RDF('-inf') | ERR ValueError
+(AA(-1))^RDF('inf') | ERR ValueError
+(AA(-1))^RDF('nan') | ERR ValueError
+(AA(-1))^R100(-1/3) | 0.50000000000000000000000000000 - 0.86602540378443864676372317075*I | Complex Field with 100 bits of precision
+(AA(1/3))^RDF('inf') | 0.0 | Real Double Field
+(AA(1/3))^D(-1/2) | 1.7320508 | Real Field with 30 bits of precision and rounding RNDD
+(AA(1/3))^U(1/2) | 0.57735028 | Real Field with 30 bits of precision and rounding RNDU
+(AA(1/3))^R100(-1/3) | 1.4422495703074083823216383108 | Real Field with 100 bits of precision
+AA(0)^RDF(-1/2) | ERR ZeroDivisionError
+AA(0)^RDF('nan') | 0.0 | Real Double Field
+AA(0)^D(-1/2) | +infinity | Real Field with 30 bits of precision and rounding RNDD
+QQbar(0)^CDF(0) | 1.0 | Complex Double Field
+K(0)^RDF('nan') | 0.0 | Real Double Field
+K(0)^D(-1/2) | +infinity | Real Field with 30 bits of precision and rounding RNDD
+L(0)^CDF(0) | 1.0 | Complex Double Field
+RDF(2)^(L(2)) | 4.0 | Complex Double Field
+RDF(1/2)^(L(2)) | 0.25 | Complex Double Field
+RDF('nan')^(L(2)) | NaN + NaN*I | Complex Double Field
+float(2)^(L(2)) | 4.0 | Complex Double Field
+float(1)^(L(2)) | 1.0 | Complex Double Field
+complex(-2,0)^(L(2)) | (4+0j) | complex
+complex(0,1)^(L(2)) | (-1+0j) | complex
+D(2)^(L(2)) | 4.0000000 | Complex Field with 30 bits of precision
+U(1/2)^(L(2)) | 0.25000000 | Complex Field with 30 bits of precision
+RDF(1/2)^(L(1/2)) | 0.7071067811865476 | Complex Double Field
+RDF('nan')^(L(1/2)) | NaN + NaN*I | Complex Double Field
+float(1)^(L(1/2)) | 1.0 | Complex Double Field
+complex(-2,0)^(L(1/2)) | (8.659560562354934e-17+1.4142135623730951j) | complex
+complex(0,1)^(L(1/2)) | (0.7071067811865476+0.7071067811865475j) | complex
+D(2)^(L(1/2)) | 1.4142136 | Complex Field with 30 bits of precision
+U(1/2)^(L(1/2)) | 0.70710678 | Complex Field with 30 bits of precision
+1.5^(L(1/2)) | 1.22474487139159 | Complex Field with 53 bits of precision
+RDF(2)^(L(0)) | 1.0 | Complex Double Field
+RDF(-2)^(L(0)) | 1.0 | Complex Double Field
+RDF(1/2)^(L(0)) | 1.0 | Complex Double Field
+float(2)^(L(0)) | 1.0 | Complex Double Field
+float(-2)^(L(0)) | 1.0 | Complex Double Field
+float(1)^(L(0)) | 1.0 | Complex Double Field
+complex(-2,0)^(L(0)) | (1+0j) | complex
+complex(0,1)^(L(0)) | (1+0j) | complex
+D(2)^(L(0)) | 1.0000000 | Complex Field with 30 bits of precision
+D(-2)^(L(0)) | 1.0000000 | Complex Field with 30 bits of precision
+U(1/2)^(L(0)) | 1.0000000 | Complex Field with 30 bits of precision
+R100(-3)^(L(0)) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+RDF(2)^(C8(2)) | 4.0 | Complex Double Field
+RDF(1/2)^(C8(2)) | 0.25 | Complex Double Field
+RDF('nan')^(C8(2)) | NaN + NaN*I | Complex Double Field
+float(2)^(C8(2)) | 4.0 | Complex Double Field
+float(1)^(C8(2)) | 1.0 | Complex Double Field
+complex(-2,0)^(C8(2)) | (4+0j) | complex
+complex(0,1)^(C8(2)) | (-1+0j) | complex
+D(2)^(C8(2)) | 4.0000000 | Complex Field with 30 bits of precision
+U(1/2)^(C8(2)) | 0.25000000 | Complex Field with 30 bits of precision
+RDF('nan')^(z+z^-1) | NaN + NaN*I | Complex Double Field
+float(1)^(z+z^-1) | 1.0 | Complex Double Field
+D(2)^(z+z^-1) | 2.6651441 | Complex Field with 30 bits of precision
+D(-2)^(z+z^-1) | -0.70960886 - 2.5689392*I | Complex Field with 30 bits of precision
+U(1/2)^(z+z^-1) | 0.37521423 | Complex Field with 30 bits of precision
+R100(-3)^(z+z^-1) | -1.2590694297305973016058555789 - 4.5581065267880979212009830566*I | Complex Field with 100 bits of precision
+RDF(-2)^(K(1/2)) | ERR ValueError
+RDF(1/2)^(K(1/2)) | 0.7071067811865476 | Real Double Field
+RDF('nan')^(K(1/2)) | ERR ValueError
+complex(-2,0)^(K(1/2)) | (8.659560562354934e-17+1.4142135623730951j) | complex
+RDF('inf')^(s) | +infinity | Real Double Field
+RDF('nan')^(s) | ERR ValueError
+float(1)^(s) | 1.0 | float
+float('inf')^(s) | inf | float
+complex(-2,0)^(s) | (-0.7096088653016613-2.568939189549123j) | complex
+complex(0,1)^(s) | (-0.6056998670788134+0.7956932015674809j) | complex
+D(-2)^(s) | -0.70960888 - 2.5689392*I | Complex Field with 30 bits of precision
+U(1/2)^(s) | 0.37521423 | Real Field with 30 bits of precision and rounding RNDU
+R100(-3)^(s) | -1.2590694297305973016058555789 - 4.5581065267880979212009830566*I | Complex Field with 100 bits of precision
+1.23456789012345678901^(s) | 1.3471678873514622726 | Real Field with 70 bits of precision
+RDF(-2)^(-s) | ERR ValueError
+RDF('nan')^(-s) | ERR ValueError
+complex(0,1)^(-s) | (-0.6056998670788134-0.7956932015674809j) | complex
+RDF(-2)^(i/3) | 0.3415947088601202 + 0.08036022616259157*I | Complex Double Field
+RDF('inf')^(i/3) | NaN + NaN*I | Complex Double Field
+RDF('nan')^(i/3) | NaN + NaN*I | Complex Double Field
+float(-2)^(i/3) | 0.3415947088601202 + 0.08036022616259157*I | Complex Double Field
+float(1)^(i/3) | 1.0 | Complex Double Field
+float('inf')^(i/3) | NaN + NaN*I | Complex Double Field
+complex(-2,0)^(i/3) | (0.3415947088601202+0.08036022616259157j) | complex
+complex(0,1)^(i/3) | (0.592384847188389+0j) | complex
+D(2)^(i/3) | 0.97342670 + 0.22899883*I | Complex Field with 30 bits of precision
+D(-2)^(i/3) | 0.34159471 + 0.080360226*I | Complex Field with 30 bits of precision
+U(1/2)^(i/3) | 0.97342670 - 0.22899883*I | Complex Field with 30 bits of precision
+R100(-3)^(i/3) | 0.32765146676494901535404244868 + 0.12565519247890492354275218955*I | Complex Field with 100 bits of precision
+RealField(20)(3)^(i/3) | 0.93369 + 0.35807*I | Complex Field with 20 bits of precision
+RDF('inf')^(N(2)) | ERR TypeError
+CDF(0,1)^(N(2)) | ERR TypeError
+complex(0,1)^(N(2)) | ERR TypeError
+1.23456789012345678901^(N(2)) | ERR TypeError
+RR(-2)^(N(1/2)) | ERR TypeError
+D(2)^(N(1/2)) | ERR TypeError
+RDF(-2)^(t) | ERR TypeError
+float(2)^(t) | ERR TypeError
+float('inf')^(t) | ERR TypeError
+U(1/2)^(t) | ERR TypeError
+RDF('nan')^(QQbar(-3)) | NaN + NaN*I | Complex Double Field
+float(1)^(QQbar(-3)) | 1.0 | Complex Double Field
+complex(-2,0)^(QQbar(-3)) | (-0.125-0j) | complex
+complex(0,1)^(QQbar(-3)) | (-0+1j) | complex
+D(2)^(QQbar(-3)) | 0.12500000 | Complex Field with 30 bits of precision
+U(1/2)^(QQbar(-3)) | 8.0000000 | Complex Field with 30 bits of precision
+RDF(1/2)^(QQbar(1/2)) | 0.7071067811865476 | Complex Double Field
+RDF('nan')^(QQbar(1/2)) | NaN + NaN*I | Complex Double Field
+float(1)^(QQbar(1/2)) | 1.0 | Complex Double Field
+complex(-2,0)^(QQbar(1/2)) | (8.659560562354934e-17+1.4142135623730951j) | complex
+complex(0,1)^(QQbar(1/2)) | (0.7071067811865476+0.7071067811865475j) | complex
+D(2)^(QQbar(1/2)) | 1.4142136 | Complex Field with 30 bits of precision
+U(1/2)^(QQbar(1/2)) | 0.70710678 | Complex Field with 30 bits of precision
+RDF(2)^(AA(-1/2)) | 0.7071067811865476 | Real Double Field
+RDF(-2)^(AA(-1/2)) | ERR ValueError
+RDF('nan')^(AA(-1/2)) | ERR ValueError
+float(1)^(AA(-1/2)) | 1.0 | float
+1.23456789012345678901^(AA(-1/2)) | 0.90000000405000002774 | Real Field with 70 bits of precision
+RDF(2)^(QQbar(-I)) | 0.7692389013639721 - 0.6389612763136348*I | Complex Double Field
+RDF(1/2)^(QQbar(-I)) | 0.7692389013639721 + 0.6389612763136348*I | Complex Double Field
+RDF('inf')^(QQbar(-I)) | NaN + NaN*I | Complex Double Field
+RDF('nan')^(QQbar(-I)) | NaN + NaN*I | Complex Double Field
+float(2)^(QQbar(-I)) | 0.7692389013639721 - 0.6389612763136348*I | Complex Double Field
+float(1)^(QQbar(-I)) | 1.0 | Complex Double Field
+float('inf')^(QQbar(-I)) | NaN + NaN*I | Complex Double Field
+complex(-2,0)^(QQbar(-I)) | (17.800720977640488-14.786006499422164j) | complex
+complex(0,1)^(QQbar(-I)) | (4.810477380965351+0j) | complex
+D(2)^(QQbar(-I)) | 0.76923890 - 0.63896128*I | Complex Field with 30 bits of precision
+U(1/2)^(QQbar(-I)) | 0.76923890 + 0.63896128*I | Complex Field with 30 bits of precision
+R100(-3)^(QQbar(-I)) | 10.525137296052873781615145266 - 20.608569587043190447760415431*I | Complex Field with 100 bits of precision
+C100(0,1)^(QQbar(-I)) | 4.8104773809653516554730356667 | Complex Field with 100 bits of precision
+RDF('nan')^(QQbar(10)^400) | NaN + NaN*I | Complex Double Field
+CDF(0,1)^(QQbar(10)^400) | NaN + NaN*I | Complex Double Field
+float(1)^(QQbar(10)^400) | NaN + NaN*I | Complex Double Field
+complex(-2,0)^(QQbar(10)^400) | ERR ZeroDivisionError
+complex(0,1)^(QQbar(10)^400) | ERR ZeroDivisionError
+U(1/2)^(QQbar(10)^400) | 0.00000000 | Complex Field with 30 bits of precision
+RDF(2)^(QQbar(I)*10^400) | NaN + NaN*I | Complex Double Field
+RDF(1/2)^(QQbar(I)*10^400) | NaN + NaN*I | Complex Double Field
+RDF('inf')^(QQbar(I)*10^400) | NaN + NaN*I | Complex Double Field
+RDF('nan')^(QQbar(I)*10^400) | NaN + NaN*I | Complex Double Field
+RR('inf')^(QQbar(I)*10^400) | NaN + NaN*I | Complex Field with 53 bits of precision
+float(2)^(QQbar(I)*10^400) | NaN + NaN*I | Complex Double Field
+float(1)^(QQbar(I)*10^400) | NaN + NaN*I | Complex Double Field
+float('inf')^(QQbar(I)*10^400) | NaN + NaN*I | Complex Double Field
+complex(-2,0)^(QQbar(I)*10^400) | ERR ZeroDivisionError
+complex(0,1)^(QQbar(I)*10^400) | (nan+nanj) | complex
+D(-2)^(QQbar(I)*10^400) | -0.00000000 | Complex Field with 30 bits of precision
+R100(-3)^(QQbar(I)*10^400) | 0.00000000000000000000000000000 | Complex Field with 100 bits of precision
+C100(0,1)^(QQbar(I)*10^400) | 0.00000000000000000000000000000 | Complex Field with 100 bits of precision
+RDF(1/2)^(QQbar(2).sqrt()*10^300) | 0.0 | Complex Double Field
+RDF('nan')^(QQbar(2).sqrt()*10^300) | NaN + NaN*I | Complex Double Field
+float(1)^(QQbar(2).sqrt()*10^300) | 1.0 | Complex Double Field
+complex(-2,0)^(QQbar(2).sqrt()*10^300) | ERR OverflowError
+U(1/2)^(QQbar(2).sqrt()*10^300) | 0.00000000 | Complex Field with 30 bits of precision
+(QQbar(I)*10^400)+CC(1,1) | 1.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(1,1)+(QQbar(I)*10^400) | 1.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)-CC(1,1) | -1.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(1,1)-(QQbar(I)*10^400) | 1.00000000000000 - 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)*CC(1,1) | -1.00000000000000e400 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(1,1)*(QQbar(I)*10^400) | -1.00000000000000e400 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)/CC(1,1) | 5.00000000000000e399 + 5.00000000000000e399*I | Complex Field with 53 bits of precision
+CC(1,1)/(QQbar(I)*10^400) | 1.00000000000000e-400 - 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)+CC(2) | 2.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(2)+(QQbar(I)*10^400) | 2.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)-CC(2) | -2.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(2)-(QQbar(I)*10^400) | 2.00000000000000 - 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)*CC(2) | 2.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(2)*(QQbar(I)*10^400) | 2.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)/CC(2) | 5.00000000000000e399*I | Complex Field with 53 bits of precision
+CC(2)/(QQbar(I)*10^400) | -2.00000000000000e-400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)+RR(3) | 3.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+RR(3)+(QQbar(I)*10^400) | 3.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)-RR(3) | -3.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+RR(3)-(QQbar(I)*10^400) | 3.00000000000000 - 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)*RR(3) | 3.00000000000000e400*I | Complex Field with 53 bits of precision
+RR(3)*(QQbar(I)*10^400) | 3.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)/RR(3) | 3.33333333333333e399*I | Complex Field with 53 bits of precision
+RR(3)/(QQbar(I)*10^400) | -3.00000000000000e-400*I | Complex Field with 53 bits of precision
+(QQbar(I)*10^400)+CDF(2) | 2.0 + +infinity*I | Complex Double Field
+CDF(2)+(QQbar(I)*10^400) | 2.0 + +infinity*I | Complex Double Field
+(QQbar(I)*10^400)-CDF(2) | -2.0 + +infinity*I | Complex Double Field
+CDF(2)-(QQbar(I)*10^400) | 2.0 - +infinity*I | Complex Double Field
+(QQbar(I)*10^400)*CDF(2) | NaN + +infinity*I | Complex Double Field
+CDF(2)*(QQbar(I)*10^400) | NaN + +infinity*I | Complex Double Field
+(QQbar(I)*10^400)/CDF(2) | NaN + +infinity*I | Complex Double Field
+CDF(2)/(QQbar(I)*10^400) | NaN + NaN*I | Complex Double Field
+(QQbar(I)*10^400)+RDF(2) | 2.0 + +infinity*I | Complex Double Field
+RDF(2)+(QQbar(I)*10^400) | 2.0 + +infinity*I | Complex Double Field
+(QQbar(I)*10^400)-RDF(2) | -2.0 + +infinity*I | Complex Double Field
+RDF(2)-(QQbar(I)*10^400) | 2.0 - +infinity*I | Complex Double Field
+(QQbar(I)*10^400)*RDF(2) | NaN + +infinity*I | Complex Double Field
+RDF(2)*(QQbar(I)*10^400) | NaN + +infinity*I | Complex Double Field
+(QQbar(I)*10^400)/RDF(2) | NaN + +infinity*I | Complex Double Field
+RDF(2)/(QQbar(I)*10^400) | NaN + NaN*I | Complex Double Field
+(QQbar(I)*10^400)+C30(1,1) | 1.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+C30(1,1)+(QQbar(I)*10^400) | 1.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+(QQbar(I)*10^400)-C30(1,1) | -1.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+C30(1,1)-(QQbar(I)*10^400) | 1.0000000 - 1.0000000e400*I | Complex Field with 30 bits of precision
+(QQbar(I)*10^400)*C30(1,1) | -1.0000000e400 + 1.0000000e400*I | Complex Field with 30 bits of precision
+C30(1,1)*(QQbar(I)*10^400) | -1.0000000e400 + 1.0000000e400*I | Complex Field with 30 bits of precision
+(QQbar(I)*10^400)/C30(1,1) | 5.0000000e399 + 5.0000000e399*I | Complex Field with 30 bits of precision
+C30(1,1)/(QQbar(I)*10^400) | 1.0000000e-400 - 1.0000000e-400*I | Complex Field with 30 bits of precision
+(QQbar(I)*10^400)+D(3) | 3.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+D(3)+(QQbar(I)*10^400) | 3.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+(QQbar(I)*10^400)-D(3) | -3.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+D(3)-(QQbar(I)*10^400) | 3.0000000 - 1.0000000e400*I | Complex Field with 30 bits of precision
+(QQbar(I)*10^400)*D(3) | 3.0000000e400*I | Complex Field with 30 bits of precision
+D(3)*(QQbar(I)*10^400) | 3.0000000e400*I | Complex Field with 30 bits of precision
+(QQbar(I)*10^400)/D(3) | 3.3333333e399*I | Complex Field with 30 bits of precision
+D(3)/(QQbar(I)*10^400) | -3.0000000e-400*I | Complex Field with 30 bits of precision
+(QQbar(I)*10^400)+float(2) | 2.0 + +infinity*I | Complex Double Field
+float(2)+(QQbar(I)*10^400) | 2.0 + +infinity*I | Complex Double Field
+(QQbar(I)*10^400)-float(2) | -2.0 + +infinity*I | Complex Double Field
+float(2)-(QQbar(I)*10^400) | 2.0 - +infinity*I | Complex Double Field
+(QQbar(I)*10^400)*float(2) | NaN + +infinity*I | Complex Double Field
+float(2)*(QQbar(I)*10^400) | NaN + +infinity*I | Complex Double Field
+(QQbar(I)*10^400)/float(2) | NaN + +infinity*I | Complex Double Field
+float(2)/(QQbar(I)*10^400) | NaN + NaN*I | Complex Double Field
+(QQbar(I)*10^400)+complex(1,1) | (1+infj) | complex
+complex(1,1)+(QQbar(I)*10^400) | (1+infj) | complex
+(QQbar(I)*10^400)-complex(1,1) | (-1+infj) | complex
+complex(1,1)-(QQbar(I)*10^400) | (1-infj) | complex
+(QQbar(I)*10^400)*complex(1,1) | (-inf+infj) | complex
+complex(1,1)*(QQbar(I)*10^400) | (-inf+infj) | complex
+(QQbar(I)*10^400)/complex(1,1) | (inf+infj) | complex
+complex(1,1)/(QQbar(I)*10^400) | -0j | complex
+C100(QQbar(I)*10^400) | 1.0000000000000000000000000000e400*I | Complex Field with 100 bits of precision
+ComplexField(53)(QQbar(I)*10^400) | 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)+CC(1,1) | 1.00000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+CC(1,1)+(QQbar(I)/10^400) | 1.00000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)-CC(1,1) | -1.00000000000000 - 1.00000000000000*I | Complex Field with 53 bits of precision
+CC(1,1)-(QQbar(I)/10^400) | 1.00000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)*CC(1,1) | -1.00000000000000e-400 + 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+CC(1,1)*(QQbar(I)/10^400) | -1.00000000000000e-400 + 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)/CC(1,1) | 5.00000000000000e-401 + 5.00000000000000e-401*I | Complex Field with 53 bits of precision
+CC(1,1)/(QQbar(I)/10^400) | 1.00000000000000e400 - 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)+CC(2) | 2.00000000000000 + 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+CC(2)+(QQbar(I)/10^400) | 2.00000000000000 + 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)-CC(2) | -2.00000000000000 + 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+CC(2)-(QQbar(I)/10^400) | 2.00000000000000 - 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)*CC(2) | 2.00000000000000e-400*I | Complex Field with 53 bits of precision
+CC(2)*(QQbar(I)/10^400) | 2.00000000000000e-400*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)/CC(2) | 5.00000000000000e-401*I | Complex Field with 53 bits of precision
+CC(2)/(QQbar(I)/10^400) | -2.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)+RR(3) | 3.00000000000000 + 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+RR(3)+(QQbar(I)/10^400) | 3.00000000000000 + 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)-RR(3) | -3.00000000000000 + 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+RR(3)-(QQbar(I)/10^400) | 3.00000000000000 - 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)*RR(3) | 3.00000000000000e-400*I | Complex Field with 53 bits of precision
+RR(3)*(QQbar(I)/10^400) | 3.00000000000000e-400*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)/RR(3) | 3.33333333333333e-401*I | Complex Field with 53 bits of precision
+RR(3)/(QQbar(I)/10^400) | -3.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(I)/10^400)+CDF(2) | 2.0 | Complex Double Field
+CDF(2)+(QQbar(I)/10^400) | 2.0 | Complex Double Field
+(QQbar(I)/10^400)-CDF(2) | -2.0 | Complex Double Field
+CDF(2)-(QQbar(I)/10^400) | 2.0 | Complex Double Field
+(QQbar(I)/10^400)*CDF(2) | 0.0 | Complex Double Field
+CDF(2)*(QQbar(I)/10^400) | 0.0 | Complex Double Field
+(QQbar(I)/10^400)/CDF(2) | 0.0 | Complex Double Field
+CDF(2)/(QQbar(I)/10^400) | NaN + NaN*I | Complex Double Field
+(QQbar(I)/10^400)+RDF(2) | 2.0 | Complex Double Field
+RDF(2)+(QQbar(I)/10^400) | 2.0 | Complex Double Field
+(QQbar(I)/10^400)-RDF(2) | -2.0 | Complex Double Field
+RDF(2)-(QQbar(I)/10^400) | 2.0 | Complex Double Field
+(QQbar(I)/10^400)*RDF(2) | 0.0 | Complex Double Field
+RDF(2)*(QQbar(I)/10^400) | 0.0 | Complex Double Field
+(QQbar(I)/10^400)/RDF(2) | 0.0 | Complex Double Field
+RDF(2)/(QQbar(I)/10^400) | NaN + NaN*I | Complex Double Field
+(QQbar(I)/10^400)+C30(1,1) | 1.0000000 + 1.0000000*I | Complex Field with 30 bits of precision
+C30(1,1)+(QQbar(I)/10^400) | 1.0000000 + 1.0000000*I | Complex Field with 30 bits of precision
+(QQbar(I)/10^400)-C30(1,1) | -1.0000000 - 1.0000000*I | Complex Field with 30 bits of precision
+C30(1,1)-(QQbar(I)/10^400) | 1.0000000 + 1.0000000*I | Complex Field with 30 bits of precision
+(QQbar(I)/10^400)*C30(1,1) | -1.0000000e-400 + 1.0000000e-400*I | Complex Field with 30 bits of precision
+C30(1,1)*(QQbar(I)/10^400) | -1.0000000e-400 + 1.0000000e-400*I | Complex Field with 30 bits of precision
+(QQbar(I)/10^400)/C30(1,1) | 5.0000000e-401 + 5.0000000e-401*I | Complex Field with 30 bits of precision
+C30(1,1)/(QQbar(I)/10^400) | 1.0000000e400 - 1.0000000e400*I | Complex Field with 30 bits of precision
+(QQbar(I)/10^400)+D(3) | 3.0000000 + 1.0000000e-400*I | Complex Field with 30 bits of precision
+D(3)+(QQbar(I)/10^400) | 3.0000000 + 1.0000000e-400*I | Complex Field with 30 bits of precision
+(QQbar(I)/10^400)-D(3) | -3.0000000 + 1.0000000e-400*I | Complex Field with 30 bits of precision
+D(3)-(QQbar(I)/10^400) | 3.0000000 - 1.0000000e-400*I | Complex Field with 30 bits of precision
+(QQbar(I)/10^400)*D(3) | 3.0000000e-400*I | Complex Field with 30 bits of precision
+D(3)*(QQbar(I)/10^400) | 3.0000000e-400*I | Complex Field with 30 bits of precision
+(QQbar(I)/10^400)/D(3) | 3.3333333e-401*I | Complex Field with 30 bits of precision
+D(3)/(QQbar(I)/10^400) | -3.0000000e400*I | Complex Field with 30 bits of precision
+(QQbar(I)/10^400)+float(2) | 2.0 | Complex Double Field
+float(2)+(QQbar(I)/10^400) | 2.0 | Complex Double Field
+(QQbar(I)/10^400)-float(2) | -2.0 | Complex Double Field
+float(2)-(QQbar(I)/10^400) | 2.0 | Complex Double Field
+(QQbar(I)/10^400)*float(2) | 0.0 | Complex Double Field
+float(2)*(QQbar(I)/10^400) | 0.0 | Complex Double Field
+(QQbar(I)/10^400)/float(2) | 0.0 | Complex Double Field
+float(2)/(QQbar(I)/10^400) | NaN + NaN*I | Complex Double Field
+(QQbar(I)/10^400)+complex(1,1) | (1+1j) | complex
+complex(1,1)+(QQbar(I)/10^400) | (1+1j) | complex
+(QQbar(I)/10^400)-complex(1,1) | (-1-1j) | complex
+complex(1,1)-(QQbar(I)/10^400) | (1+1j) | complex
+(QQbar(I)/10^400)*complex(1,1) | 0j | complex
+complex(1,1)*(QQbar(I)/10^400) | 0j | complex
+(QQbar(I)/10^400)/complex(1,1) | 0j | complex
+complex(1,1)/(QQbar(I)/10^400) | ERR ZeroDivisionError
+C100(QQbar(I)/10^400) | 1.0000000000000000000000000000e-400*I | Complex Field with 100 bits of precision
+ComplexField(53)(QQbar(I)/10^400) | 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+(i*10^400)+CC(1,1) | 1.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(1,1)+(i*10^400) | 1.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(i*10^400)-CC(1,1) | -1.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(1,1)-(i*10^400) | 1.00000000000000 - 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(i*10^400)*CC(1,1) | -1.00000000000000e400 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(1,1)*(i*10^400) | -1.00000000000000e400 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(i*10^400)/CC(1,1) | 5.00000000000000e399 + 5.00000000000000e399*I | Complex Field with 53 bits of precision
+CC(1,1)/(i*10^400) | 1.00000000000000e-400 - 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+(i*10^400)+CC(2) | 2.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(2)+(i*10^400) | 2.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(i*10^400)-CC(2) | -2.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(2)-(i*10^400) | 2.00000000000000 - 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(i*10^400)*CC(2) | 2.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(2)*(i*10^400) | 2.00000000000000e400*I | Complex Field with 53 bits of precision
+(i*10^400)/CC(2) | 5.00000000000000e399*I | Complex Field with 53 bits of precision
+CC(2)/(i*10^400) | -2.00000000000000e-400*I | Complex Field with 53 bits of precision
+(i*10^400)+RR(3) | 3.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+RR(3)+(i*10^400) | 3.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(i*10^400)-RR(3) | -3.00000000000000 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+RR(3)-(i*10^400) | 3.00000000000000 - 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(i*10^400)*RR(3) | 3.00000000000000e400*I | Complex Field with 53 bits of precision
+RR(3)*(i*10^400) | 3.00000000000000e400*I | Complex Field with 53 bits of precision
+(i*10^400)/RR(3) | 3.33333333333333e399*I | Complex Field with 53 bits of precision
+RR(3)/(i*10^400) | -3.00000000000000e-400*I | Complex Field with 53 bits of precision
+(i*10^400)+CDF(2) | 2.0 + +infinity*I | Complex Double Field
+CDF(2)+(i*10^400) | 2.0 + +infinity*I | Complex Double Field
+(i*10^400)-CDF(2) | -2.0 + +infinity*I | Complex Double Field
+CDF(2)-(i*10^400) | 2.0 - +infinity*I | Complex Double Field
+(i*10^400)*CDF(2) | NaN + +infinity*I | Complex Double Field
+CDF(2)*(i*10^400) | NaN + +infinity*I | Complex Double Field
+(i*10^400)/CDF(2) | NaN + +infinity*I | Complex Double Field
+CDF(2)/(i*10^400) | NaN + NaN*I | Complex Double Field
+(i*10^400)+RDF(2) | 2.0 + +infinity*I | Complex Double Field
+RDF(2)+(i*10^400) | 2.0 + +infinity*I | Complex Double Field
+(i*10^400)-RDF(2) | -2.0 + +infinity*I | Complex Double Field
+RDF(2)-(i*10^400) | 2.0 - +infinity*I | Complex Double Field
+(i*10^400)*RDF(2) | NaN + +infinity*I | Complex Double Field
+RDF(2)*(i*10^400) | NaN + +infinity*I | Complex Double Field
+(i*10^400)/RDF(2) | NaN + +infinity*I | Complex Double Field
+RDF(2)/(i*10^400) | NaN + NaN*I | Complex Double Field
+(i*10^400)+C30(1,1) | 1.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+C30(1,1)+(i*10^400) | 1.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+(i*10^400)-C30(1,1) | -1.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+C30(1,1)-(i*10^400) | 1.0000000 - 1.0000000e400*I | Complex Field with 30 bits of precision
+(i*10^400)*C30(1,1) | -1.0000000e400 + 1.0000000e400*I | Complex Field with 30 bits of precision
+C30(1,1)*(i*10^400) | -1.0000000e400 + 1.0000000e400*I | Complex Field with 30 bits of precision
+(i*10^400)/C30(1,1) | 5.0000000e399 + 5.0000000e399*I | Complex Field with 30 bits of precision
+C30(1,1)/(i*10^400) | 1.0000000e-400 - 1.0000000e-400*I | Complex Field with 30 bits of precision
+(i*10^400)+D(3) | 3.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+D(3)+(i*10^400) | 3.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+(i*10^400)-D(3) | -3.0000000 + 1.0000000e400*I | Complex Field with 30 bits of precision
+D(3)-(i*10^400) | 3.0000000 - 1.0000000e400*I | Complex Field with 30 bits of precision
+(i*10^400)*D(3) | 3.0000000e400*I | Complex Field with 30 bits of precision
+D(3)*(i*10^400) | 3.0000000e400*I | Complex Field with 30 bits of precision
+(i*10^400)/D(3) | 3.3333333e399*I | Complex Field with 30 bits of precision
+D(3)/(i*10^400) | -3.0000000e-400*I | Complex Field with 30 bits of precision
+(i*10^400)+float(2) | 2.0 + +infinity*I | Complex Double Field
+float(2)+(i*10^400) | 2.0 + +infinity*I | Complex Double Field
+(i*10^400)-float(2) | -2.0 + +infinity*I | Complex Double Field
+float(2)-(i*10^400) | 2.0 - +infinity*I | Complex Double Field
+(i*10^400)*float(2) | NaN + +infinity*I | Complex Double Field
+float(2)*(i*10^400) | NaN + +infinity*I | Complex Double Field
+(i*10^400)/float(2) | NaN + +infinity*I | Complex Double Field
+float(2)/(i*10^400) | NaN + NaN*I | Complex Double Field
+(i*10^400)+complex(1,1) | (1+infj) | complex
+complex(1,1)+(i*10^400) | (1+infj) | complex
+(i*10^400)-complex(1,1) | (-1+infj) | complex
+complex(1,1)-(i*10^400) | (1-infj) | complex
+(i*10^400)*complex(1,1) | (-inf+infj) | complex
+complex(1,1)*(i*10^400) | (-inf+infj) | complex
+(i*10^400)/complex(1,1) | (inf+infj) | complex
+complex(1,1)/(i*10^400) | -0j | complex
+CC(i*10^400) | 1.00000000000000e400*I | Complex Field with 53 bits of precision
+C100(i*10^400) | 1.0000000000000000000000000000e400*I | Complex Field with 100 bits of precision
+ComplexField(53)(i*10^400) | 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(1+i/10^320)+CC(2) | 3.00000000000000 + 1.00000000000000e-320*I | Complex Field with 53 bits of precision
+RR(3)+(1+i/10^320) | 4.00000000000000 + 1.00000000000000e-320*I | Complex Field with 53 bits of precision
+(1+i/10^320)-CDF(2) | -1.0 + 1e-320*I | Complex Double Field
+RDF(2)-(1+i/10^320) | 1.0 - 1e-320*I | Complex Double Field
+(1+i/10^320)/RDF(2) | 0.5 + 5e-321*I | Complex Double Field
+(1+i/10^320)*C30(1,1) | 1.0000000 + 1.0000000*I | Complex Field with 30 bits of precision
+D(3)*(1+i/10^320) | 3.0000000 + 3.0000000e-320*I | Complex Field with 30 bits of precision
+(1+i/10^320)/float(2) | 0.5 + 5e-321*I | Complex Double Field
+complex(1,1)/(1+i/10^320) | (1+1j) | complex
+CC(1,1)*(QQbar(1+I/10^310)) | 1.00000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+(QQbar(1+I/10^310))/CC(2) | 0.500000000000000 + 5.00000000000000e-311*I | Complex Field with 53 bits of precision
+RR(3)/(QQbar(1+I/10^310)) | 3.00000000000000 - 3.00000000000000e-310*I | Complex Field with 53 bits of precision
+(QQbar(1+I/10^310))+RDF(2) | 3.0 + 1e-310*I | Complex Double Field
+C30(1,1)+(QQbar(1+I/10^310)) | 2.0000000 + 1.0000000*I | Complex Field with 30 bits of precision
+(QQbar(1+I/10^310))-D(3) | -2.0000000 + 1.0000000e-310*I | Complex Field with 30 bits of precision
+float(2)-(QQbar(1+I/10^310)) | 1.0 - 1e-310*I | Complex Double Field
+(QQbar(1+I/10^310))*complex(1,1) | (1+1j) | complex
+(QQbar(10)^400)+CC(1,1) | 1.00000000000000e400 + 1.00000000000000*I | Complex Field with 53 bits of precision
+CC(1,1)+(QQbar(10)^400) | 1.00000000000000e400 + 1.00000000000000*I | Complex Field with 53 bits of precision
+(QQbar(10)^400)-CC(1,1) | 1.00000000000000e400 - 1.00000000000000*I | Complex Field with 53 bits of precision
+CC(1,1)-(QQbar(10)^400) | -1.00000000000000e400 + 1.00000000000000*I | Complex Field with 53 bits of precision
+(QQbar(10)^400)*CC(1,1) | 1.00000000000000e400 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+CC(1,1)*(QQbar(10)^400) | 1.00000000000000e400 + 1.00000000000000e400*I | Complex Field with 53 bits of precision
+(QQbar(10)^400)/CC(1,1) | 5.00000000000000e399 - 5.00000000000000e399*I | Complex Field with 53 bits of precision
+CC(1,1)/(QQbar(10)^400) | 1.00000000000000e-400 + 1.00000000000000e-400*I | Complex Field with 53 bits of precision
+(QQbar(10)^400)+CC(2) | 1.00000000000000e400 | Complex Field with 53 bits of precision
+CC(2)+(QQbar(10)^400) | 1.00000000000000e400 | Complex Field with 53 bits of precision
+(QQbar(10)^400)-CC(2) | 1.00000000000000e400 | Complex Field with 53 bits of precision
+CC(2)-(QQbar(10)^400) | -1.00000000000000e400 | Complex Field with 53 bits of precision
+(QQbar(10)^400)*CC(2) | 2.00000000000000e400 | Complex Field with 53 bits of precision
+CC(2)*(QQbar(10)^400) | 2.00000000000000e400 | Complex Field with 53 bits of precision
+(QQbar(10)^400)/CC(2) | 5.00000000000000e399 | Complex Field with 53 bits of precision
+CC(2)/(QQbar(10)^400) | 2.00000000000000e-400 | Complex Field with 53 bits of precision
+(QQbar(10)^400)+RR(3) | 1.00000000000000e400 | Complex Field with 53 bits of precision
+RR(3)+(QQbar(10)^400) | 1.00000000000000e400 | Complex Field with 53 bits of precision
+(QQbar(10)^400)-RR(3) | 1.00000000000000e400 | Complex Field with 53 bits of precision
+RR(3)-(QQbar(10)^400) | -1.00000000000000e400 | Complex Field with 53 bits of precision
+(QQbar(10)^400)*RR(3) | 3.00000000000000e400 | Complex Field with 53 bits of precision
+RR(3)*(QQbar(10)^400) | 3.00000000000000e400 | Complex Field with 53 bits of precision
+(QQbar(10)^400)/RR(3) | 3.33333333333333e399 | Complex Field with 53 bits of precision
+RR(3)/(QQbar(10)^400) | 3.00000000000000e-400 | Complex Field with 53 bits of precision
+(QQbar(10)^400)+CDF(2) | +infinity | Complex Double Field
+CDF(2)+(QQbar(10)^400) | +infinity | Complex Double Field
+(QQbar(10)^400)-CDF(2) | +infinity | Complex Double Field
+CDF(2)-(QQbar(10)^400) | -infinity | Complex Double Field
+(QQbar(10)^400)*CDF(2) | +infinity + NaN*I | Complex Double Field
+CDF(2)*(QQbar(10)^400) | +infinity + NaN*I | Complex Double Field
+(QQbar(10)^400)/CDF(2) | +infinity + NaN*I | Complex Double Field
+CDF(2)/(QQbar(10)^400) | NaN + NaN*I | Complex Double Field
+(QQbar(10)^400)+RDF(2) | +infinity | Complex Double Field
+RDF(2)+(QQbar(10)^400) | +infinity | Complex Double Field
+(QQbar(10)^400)-RDF(2) | +infinity | Complex Double Field
+RDF(2)-(QQbar(10)^400) | -infinity | Complex Double Field
+(QQbar(10)^400)*RDF(2) | +infinity + NaN*I | Complex Double Field
+RDF(2)*(QQbar(10)^400) | +infinity + NaN*I | Complex Double Field
+(QQbar(10)^400)/RDF(2) | +infinity + NaN*I | Complex Double Field
+RDF(2)/(QQbar(10)^400) | NaN + NaN*I | Complex Double Field
+(QQbar(10)^400)+C30(1,1) | 1.0000000e400 + 1.0000000*I | Complex Field with 30 bits of precision
+C30(1,1)+(QQbar(10)^400) | 1.0000000e400 + 1.0000000*I | Complex Field with 30 bits of precision
+(QQbar(10)^400)-C30(1,1) | 1.0000000e400 - 1.0000000*I | Complex Field with 30 bits of precision
+C30(1,1)-(QQbar(10)^400) | -1.0000000e400 + 1.0000000*I | Complex Field with 30 bits of precision
+(QQbar(10)^400)*C30(1,1) | 1.0000000e400 + 1.0000000e400*I | Complex Field with 30 bits of precision
+C30(1,1)*(QQbar(10)^400) | 1.0000000e400 + 1.0000000e400*I | Complex Field with 30 bits of precision
+(QQbar(10)^400)/C30(1,1) | 5.0000000e399 - 5.0000000e399*I | Complex Field with 30 bits of precision
+C30(1,1)/(QQbar(10)^400) | 1.0000000e-400 + 1.0000000e-400*I | Complex Field with 30 bits of precision
+(QQbar(10)^400)+D(3) | 1.0000000e400 | Complex Field with 30 bits of precision
+D(3)+(QQbar(10)^400) | 1.0000000e400 | Complex Field with 30 bits of precision
+(QQbar(10)^400)-D(3) | 1.0000000e400 | Complex Field with 30 bits of precision
+D(3)-(QQbar(10)^400) | -1.0000000e400 | Complex Field with 30 bits of precision
+(QQbar(10)^400)*D(3) | 3.0000000e400 | Complex Field with 30 bits of precision
+D(3)*(QQbar(10)^400) | 3.0000000e400 | Complex Field with 30 bits of precision
+(QQbar(10)^400)/D(3) | 3.3333333e399 | Complex Field with 30 bits of precision
+D(3)/(QQbar(10)^400) | 3.0000000e-400 | Complex Field with 30 bits of precision
+(QQbar(10)^400)+float(2) | +infinity | Complex Double Field
+float(2)+(QQbar(10)^400) | +infinity | Complex Double Field
+(QQbar(10)^400)-float(2) | +infinity | Complex Double Field
+float(2)-(QQbar(10)^400) | -infinity | Complex Double Field
+(QQbar(10)^400)*float(2) | +infinity + NaN*I | Complex Double Field
+float(2)*(QQbar(10)^400) | +infinity + NaN*I | Complex Double Field
+(QQbar(10)^400)/float(2) | +infinity + NaN*I | Complex Double Field
+float(2)/(QQbar(10)^400) | NaN + NaN*I | Complex Double Field
+(QQbar(10)^400)+complex(1,1) | (inf+1j) | complex
+complex(1,1)+(QQbar(10)^400) | (inf+1j) | complex
+(QQbar(10)^400)-complex(1,1) | (inf-1j) | complex
+complex(1,1)-(QQbar(10)^400) | (-inf+1j) | complex
+(QQbar(10)^400)*complex(1,1) | (inf+infj) | complex
+complex(1,1)*(QQbar(10)^400) | (inf+infj) | complex
+(QQbar(10)^400)/complex(1,1) | (inf-infj) | complex
+complex(1,1)/(QQbar(10)^400) | 0j | complex
+CC(QQbar(10)^400) | 1.00000000000000e400 | Complex Field with 53 bits of precision
+C100(QQbar(10)^400) | 1.0000000000000000000000000000e400 | Complex Field with 100 bits of precision
+ComplexField(53)(QQbar(10)^400) | 1.00000000000000e400 | Complex Field with 53 bits of precision

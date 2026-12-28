@@ -55,6 +55,8 @@ def _kind(B):
         return "algebraic"
     if _s._number_field(B):
         return "nf"
+    if _s._over_number_field(B):
+        return "tower"
     if _s._is_padic(B):
         return "padic"
     if _s._finite(B):
@@ -71,12 +73,12 @@ def _missing(A, B):
 def _embedded_real(K):
     """Whether the generator of the number field K is embedded as a real number; None when K has no
     embedding."""
-    n = getattr(K, "_cyclotomic_order", None)
-    if n is not None:
-        return n <= 2
     e = getattr(K, "_emb", None)
     if not e:
         return None
+    n = getattr(K, "_cyclotomic_order", None)
+    if n is not None:
+        return n <= 2
     # (the text of the image can be another field's generator, named I or i)
     return "I" not in str(e) if K._embedding_key is None else K._real_embedding()
 
@@ -97,6 +99,9 @@ def _embedding_ring(A, B):
     sa = _s._sa()
     if _kind(A) == "inexact" or _kind(B) == "nf":
         A, B = B, A
+    if _kind(A) == "nf" and _kind(B) == "inexact":
+        from _sage_nf_numeric import meeting_field
+        return meeting_field(A, B)
     real = _embedded_real(A) if _kind(A) == "nf" else A is sa.AA
     if real is None:
         return None
@@ -117,10 +122,7 @@ def _quadratic(K):
     d = lcm(*[int(t.denominator) for t in K._uf])
     c, b, a = (int(t * d) for t in K._uf)
     D = b * b - 4 * a * c
-    if _order(K):
-        e = 1  # (exp(2 pi i/n))
-    else:
-        e = 1 if (K._embedding_key is None or K._embedding_key[1] == 1) == (a > 0) else -1
+    e = 1 if (K._embedding_key is None or K._embedding_key[1] == 1) == (a > 0) else -1
     return a, b, D, e
 
 
@@ -137,15 +139,20 @@ def _generator_image(A, T):
         sage: M.<v> = NumberField(x^4 - 2, embedding=CC(0, 1)); M(a), M.coerce(a)
         (-v^2, -v^2)
     """
+    if A._into_field is not None:
+        from _sage_nf_more import _changed
+        return _changed(A.gen(), T)
     if _embedded_real(A) is None or _embedded_real(T) is None or T._n % A._n:
         return None
     m, n = _order(A), _order(T)
+    if m in (1, 2) and not n:
+        return T(A.gen()._rational_())
     if n:
         # (zeta_w, w = 2n for odd n, is -zeta_n^((n+1)/2))
         w = n if n % 2 == 0 else 2 * n
-        zeta = lambda k: (T.gen() if w == n else -T.gen() ** ((n + 1) // 2)) ** (w // k)
         if m:
-            return zeta(m) if w % m == 0 else None
+            from _sage_nf import _cyclo_maps
+            return T(A.gen()) if _cyclo_maps(A, T) else None
     if not m and not n and A._uf == T._uf and A._n > 2 and A._chosen_root() == T._chosen_root():
         return T.gen()
     p, q = _quadratic(A), _quadratic(T)
@@ -164,8 +171,12 @@ def _generator_image(A, T):
         d = int(A.discriminant())
         if w % d:
             return None
-        z = zeta(abs(d))
-        root = sum((T(int(_s._sa().kronecker(d, k))) * z ** k for k in range(abs(d))), T(0)) * isqrt(D // d)
+        from _sage_nf import _cyclo_power
+        from _sage_nf_more import _cyclo_fold
+        m = w // abs(d)
+        step, sign = (m, 1) if w == n else (m * (n + 1) // 2, (-1) ** m)
+        step = step * pow(_cyclo_power(T), -1, n) % n
+        root = T._from_model(_cyclo_fold([(k * step % n, int(_s._sa().kronecker(d, k)) * sign ** k) for k in range(abs(d))], n)) * isqrt(D // d)
     return (root * e - b) / (2 * a)
 
 
@@ -212,6 +223,39 @@ def _number_fields(A, B):
     return B if _generator_image(A, B) is not None else None
 
 
+def _tower_field(A, B):
+    """The one of the coefficient rings A and B that contains the other, where one is a relative number field: it
+    contains QQ, the fields below it, and what coerces into them.  Else None.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ, 'x'); K.<a> = QuadraticField(2); T.<b> = K.extension(x^2 - 3); L.<c> = T.extension(x^2 - 5)
+        sage: t = QQ[['t']].gen(); s = K[['t']].gen(); u = QuadraticField(8, 'u').gen()
+        sage: c + t, (b/s + a).parent(), c*(b + T[['t']].gen()), u + (b + s)
+        (c + t, Laurent Series Ring in t over Number Field in b with defining polynomial x^2 - 3 over its base field, b*c + c*t, b + 2*a + t)
+        sage: try: b + u.parent()[['t']].gen()  # (into K only, and no field over both is made)
+        ....: except TypeError: print("TypeError")
+        TypeError
+    """
+    for S, T in ((A, B), (B, A)):
+        if _kind(T) == "tower" and (_kind(S) == "rational" or _kind(S) in ("nf", "tower") and T.has_coerce_map_from(S)):
+            return T
+    return None
+
+
+def beside_tower(R, P):
+    """False where one of R and P is a relative field, or polynomials over one, that takes no series of the other: as
+    Sage, a number of T extends the coefficients of series only from QQ and the fields below T, not from another field
+    that is embedded there, and from none if a field above T's absolute base has a root chosen by embedding=."""
+    for R, P in ((R, P), (P, R)):
+        F, K = _bottom(R), _bottom(P)
+        if _kind(K) == "tower" and F is not K and _s._series_base(R) and not _s._series_base(P):
+            from _sage_nf_relative import _below, _placed
+            if not _below(F, K) and (_placed(K) or _kind(F) == "nf" and not _below(K, F)):
+                return False
+    return True
+
+
 def embeds(T):
     """Whether converter() has the rule for elements of number fields in T."""
     return _kind(T) in ("nf", "algebraic", "inexact")
@@ -219,14 +263,19 @@ def embeds(T):
 
 def converter(A, T):
     """The coercion of the coefficient ring A into T, a function.  For a number field A: rational
-    elements, and all of them into a number field containing A (_generator_image); a
+    elements, all of them into a number field containing A (_generator_image) and into a rounded field
+    that is the common one of A's and its numbers (meeting_field), and those of QQ(i) into QQbar; a
     NotImplementedError for the others (their values under the embedding)."""
     if T is A or not _s._number_field(A) or not embeds(T):
         return T
+    if _kind(T) == "inexact":
+        from _sage_nf_numeric import meeting_field
+        if meeting_field(A, T) is T:
+            return T  # (T takes A's elements by their embedding and rounds them)
     image, sign = None, None
     if not _s._number_field(T):
         q = _quadratic(A)
-        sign = q[3] if q is not None and q[:3] == (1, 0, -4) else None  # (the generator is i or -i: complex fields and QQbar have a + b*i)
+        sign = q[3] if q is not None and q[:3] == (1, 0, -4) else None  # (the generator is i or -i: QQbar, and complex fields not decided above, have a + b*i)
     else:
         try:
             image = _generator_image(A, T)
@@ -319,6 +368,8 @@ def common_ring(A, B):
     a, b = _kind(A), _kind(B)
     if a is None or b is None:
         raise Undecided
+    if "tower" in (a, b):
+        return _tower_field(A, B)
     if "padic" in (a, b):
         return _padic_ring(A, B) if a == "padic" else _padic_ring(B, A)
     if "finite" in (a, b):
@@ -528,6 +579,8 @@ def target(R, o):
     B, P = R._base, _r._parent(o)
     if P is None:
         raise Undecided
+    if not beside_tower(R, P):
+        return None
     symbols = _bottom(P) is _s._sa().SR
     if symbols and _bottom(B) is not _s._sa().SR and not _s._series_base(P):
         return None  # (a symbolic expression, 3 too, is no element beside other coefficients, as Sage)
@@ -1812,17 +1865,18 @@ def same_by_names(x, y):
 
 def rests_on_rounding(x, y):
     """Whether x == y, by the names of the variables, would compare the rounded image of an irrational element of
-    an embedded number field with a rounded number: that is left open here, a NotImplementedError.  (In AA and
-    QQbar the images are exact.)
+    an embedded number field with a rounded number: that is left open, a NotImplementedError, where the element
+    has no image among those numbers.  (In AA and QQbar the images are exact.)
 
     EXAMPLES::
 
         sage: K = QuadraticField(2, 's'); a = K.gen()*PowerSeriesRing(K, 'x').gen()
         sage: a == AA(sqrt(2))*PowerSeriesRing(AA, 'x').gen(), a == PowerSeriesRing(RR, 'x').gen()^2
         (True, False)
-        sage: try: a == RR(sqrt(2))*PowerSeriesRing(RR, 'x').gen()
-        ....: except NotImplementedError: print("open")
-        open
+        sage: a == RR(sqrt(2))*PowerSeriesRing(RR, 'x').gen()  # sagebrush only
+        True
+
+    (There the field's numbers have images in RR.  Sage says False: its image of s is a neighbor of the nearest double.)
     """
     P, Q = (_s._inexact_parent(o) or _s._parents.parent_of(o) for o in (x, y))
     A, B = (_under(R)[-1] for R in (P, Q))
