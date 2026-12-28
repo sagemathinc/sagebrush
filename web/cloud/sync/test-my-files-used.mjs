@@ -71,7 +71,8 @@ try {
     ok(/^My files × Now Saved/.test(w) && w.includes(`${stored} B in Cloud`) && (await a.ev(open)) === was, "a click on My files: how it is and what it takes, and its files stay open or closed as they were", w);
     const SAYS = `(document.querySelector("dialog.om-set-dlg[open]")?.innerText ?? "").replace(/\\s+/g, " ")`;
     await a.ev(`window.__pageFiles.w.putFile("/large.txt", new TextEncoder().encode(${JSON.stringify("y".repeat(200_000))} + crypto.randomUUID())).then(() => true)`);
-    const followed = await a.until(`/^[0-9]{3} KB used$/.test((${PLACE}).used) && (${PLACE}).line === "saved" && ${SAYS}.includes((${PLACE}).used.replace(" used", " in Cloud")) && /Now Saved/.test(${SAYS})`, 60_000).then(() => true, () => false);
+    // (My files asks Cloud for the figure at most once a minute, usedMs: a wait of a minute ended as the figure came)
+    const followed = await a.until(`/^[0-9]{3} KB used$/.test((${PLACE}).used) && (${PLACE}).line === "saved" && ${SAYS}.includes((${PLACE}).used.replace(" used", " in Cloud")) && /Now Saved/.test(${SAYS})`, 100_000).then(() => true, () => false);
     ok(followed, "…a file of 200 KB written while it's open: it says the new size, as the row does", await a.ev(`({ row: ${PLACE}, window: ${SAYS} })`));
     await a.ev(`(document.querySelector("dialog.om-set-dlg[open]").close(), ${row}.querySelector(".ft-caret").click(), true)`);
     ok((await a.ev(open)) !== was && !(await a.ev(`!!document.querySelector("dialog[open]")`)), "…on its triangle: opened or closed, no window");
