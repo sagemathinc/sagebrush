@@ -2726,6 +2726,61 @@ class _FieldTerm(_FieldExact):
         return _FieldExact.__truediv__(self, o)
 
 
+class _NestedTerm(_FieldTerm):
+    """The same over a ring A of polynomials over a finite field, each value in its own ring, A or A[x], as Sage's.
+
+    Where A has one variable, a polynomial in x divided by an integer is over the fractions of A, and these are a field
+    of characteristic p: a rational number beside one of its elements, or of a polynomial over it, is one too.  An
+    element of A divided by an integer stays in A, and so does every coefficient where A has several variables.
+
+    EXAMPLES::
+
+        sage: R = GF(5)['s']['x']; R('x/2 + 1/3'), R('1/2*(x/2)'), R('(x/2 + 1/3)^2*s'), R('x/2 - 4/2'), R('x*x^-1/2 + 1/3')
+        (3*x + 2, 4*x, 4*s*x^2 + 2*s*x + 4*s, 3*x + 3, 0)
+        sage: for T, t in ((R, 'x + 1/3'), (R, 's/2 + 1/3'), (GF(5)['s,t']['x'], 'x/2 + 1/3'), (R, 'x/2 + 1/5'), (R, 'x/5')):
+        ....:     try: T(t)
+        ....:     except (TypeError, ZeroDivisionError) as e: print(type(e).__name__)
+        TypeError
+        TypeError
+        TypeError
+        ZeroDivisionError
+        ZeroDivisionError
+    """
+
+    __slots__ = ()
+
+    def _pair(self, o):
+        if not isinstance(o, _ModnTerm):
+            raise TypeError("no operation of a polynomial with %r" % (o,))
+        a, b = self._v, o._v
+        number = [isinstance(v, (int, _F)) for v in (a, b)]
+        if number[0] == number[1]:
+            return a, b
+        q, v = (a, b) if number[0] else (b, a)
+        P = v.parent()
+        if isinstance(q, _F) and not (type(v).__name__ in ("FractionFieldElement", "MFraction") or getattr(P, "_field", False)):
+            raise TypeError("no common parent for a rational number and an element of %r" % (P,))
+        q = P(_residue(_F(q), self._R))
+        return (q, v) if number[0] else (v, q)
+
+    def __truediv__(self, o):
+        R, v = self._R, self._v
+        if isinstance(o, _ModnTerm) and type(o._v) is int and not isinstance(v, (int, _F)):
+            v = v * _residue(_F(1, o._v), R)
+            if v.parent() == R and hasattr(R._inner, "gen") and R._inner.ngens() == 1:
+                from _sage_tower import ring
+                v = ring(R._base.fraction_field(), R._name)(v)
+            return type(self)(R, v)
+        a, b = self._pair(o)
+        return type(self)(R, (_F(a) if isinstance(a, int) else a) / b)
+
+    def __pow__(self, e):
+        a, n = self._v, e._v if isinstance(e, _ModnTerm) else None
+        if isinstance(a, (int, _F)) or not isinstance(n, (int, _F)) or n != int(n) or n >= 0:
+            return _FieldTerm.__pow__(self, e)
+        return type(self)(self._R, a.parent()(1) / a ** -int(n))
+
+
 def _residue(q, R):
     """The integer that the rational number q is modulo R's characteristic, or q itself in characteristic 0."""
     p = int(R.characteristic())
@@ -2738,15 +2793,18 @@ def _residue(q, R):
 
 def _eval_str_field(x, R, names):
     """The string x in the polynomial ring R over a finite field, or over
-    polynomials with coefficients in one (examples: _FieldTerm)."""
+    polynomials with coefficients in one (examples: _FieldTerm, _NestedTerm)."""
+    nested = type(R).__name__ == "_TowerRing"
+    kind = _NestedTerm if nested else _FieldTerm
+
     def const(n, exponent=False):
         if not exponent and not isinstance(n, int):
             raise TypeError("unable to convert %r to an element of %r" % (x, R))
-        return _FieldTerm(R, int(n) if isinstance(n, int) else _F(n))
+        return kind(R, int(n) if isinstance(n, int) else _F(n))
     B = R.base_ring()
     while hasattr(B, "ngens") and not isinstance(B, (FiniteField_ext, IntegerModRing_)) and B.base_ring() is not B:
         B = B.base_ring()
-    r = _eval_str(x, R._name, _FieldTerm(R, R.gen()), const, {k: _FieldTerm(R, R(v)) for k, v in (names or {}).items()},
+    r = _eval_str(x, R._name, kind(R, R.gen()), const, {k: kind(R, v if nested else R(v)) for k, v in (names or {}).items()},
                   decimals=isinstance(B, FiniteField_ext), modn=True, implied=True)  # (x^2.0 is x^2 over GF(p^n))
     if isinstance(r, bool):
         return R(int(r))
