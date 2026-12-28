@@ -56,11 +56,32 @@ export interface Channel { post(m: unknown): void; listen(f: (m: unknown) => voi
 
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
+/** What says that a tab is open: a lock it holds, which the browser lets go of the moment the tab is gone, however it went. */
+export interface Locks {
+  /** takes the lock, and holds it till the function given back is called; `got`: it has it */
+  hold(name: string, got: () => void): () => void;
+  /** the names of those held now by any tab; null: the browser doesn't say */
+  held(): Promise<Set<string> | null>;
+}
+/** The browser's own, where it has them (not at a plain http address). */
+export function pageLocks(): Locks | null {
+  const l = typeof navigator === "undefined" ? undefined : navigator.locks;
+  return l ? {
+    hold(name, got) {
+      let free = () => {}, over = false;
+      l.request(name, () => over ? undefined : new Promise<void>((r) => { free = r; got(); })).catch(() => {});
+      return () => { over = true; free(); };
+    },
+    held: async () => { try { return new Set((await l.query()).held?.map((x) => x.name ?? "")); } catch { return null; } },
+  } : null;
+}
+
 export interface StoreEnv {
   backend: Backend;
   channel?: Channel | null;
   /** localStorage: the old key, the journals, the index, records kept there while IndexedDB wouldn't open */
   local?: KV | null;
+  locks?: Locks | null;
   /** sessionStorage: the chat this tab showed last (a reload of this tab shows it again) */
   session?: KV | null;
   now?: () => number;
@@ -1209,13 +1230,40 @@ export class ChatStore {
   }
   private liveSaid: string[] = [];
   private liveNow: string[] = [];
+  private lock: { free(): void; got: boolean } | null = null;
+  /** Turns whose tab ended without a word, as one does that the browser ended itself (a page that is closed or loaded again
+   *  takes its word back first). */
+  readonly cutOff = new Set<string>();
   private left = false;
   private sayLive(turns: string[]) {
     this.liveSaid = turns;
     const local = this.env.local;
     if (!local || this.over) return;
     const k = LIVE_PREFIX + this.tab;
-    try { if (turns.length) local.setItem(k, JSON.stringify({ at: Date.now(), turns })); else if (local.getItem(k) !== null) local.removeItem(k); } catch {}
+    // (said with a lock held, it ends with the tab)
+    if (turns.length && !this.lock && this.env.locks) {
+      const mine: { free(): void; got: boolean } = this.lock = { free() {}, got: false };
+      mine.free = this.env.locks.hold(k, () => { mine.got = true; if (this.lock === mine && this.liveSaid.length) this.sayLive(this.liveSaid); });
+    }
+    try { if (turns.length) local.setItem(k, JSON.stringify({ at: Date.now(), turns, ...(this.lock?.got ? { lock: true } : {}) })); else if (local.getItem(k) !== null) local.removeItem(k); } catch {}
+    if (!turns.length) { this.lock?.free(); this.lock = null; }
+  }
+  /** The words of tabs that are gone, by their locks, taken away: whether there were any (their turns are live no more). */
+  async liveGone(): Promise<boolean> {
+    const local = this.env.local, said = local ? localKeys(local, LIVE_PREFIX).map((k) => [k, local.getItem(k)] as const) : [];
+    const held = said.length ? await this.env.locks?.held() : null;
+    let some = false;
+    if (held) for (const [k, raw] of said) {
+      const v = parse(raw) as { lock?: unknown; turns?: unknown } | null;
+      if (k === LIVE_PREFIX + this.tab || v?.lock !== true || held.has(k) || local!.getItem(k) !== raw) continue;
+      this.gone(k, v.turns);
+      some = true;
+    }
+    return some;
+  }
+  private gone(k: string, turns: unknown) {
+    if (Array.isArray(turns)) for (const t of turns) if (typeof t === "string") this.cutOff.add(t);
+    try { this.env.local!.removeItem(k); } catch {}
   }
   /** The turns another tab of this browser runs now (said within LIVE_MS): never ended here as interrupted. */
   liveElsewhere(): Set<string> {
@@ -1226,7 +1274,7 @@ export class ChatStore {
       if (k === LIVE_PREFIX + this.tab) continue;
       const v = parse(local.getItem(k)) as { at?: unknown; turns?: unknown } | null;
       if (!v || typeof v.at !== "number" || !Array.isArray(v.turns)) continue;
-      if (now - v.at > LIVE_MS) { try { local.removeItem(k); } catch {} continue; }
+      if (now - v.at > LIVE_MS) { this.gone(k, v.turns); continue; }
       for (const t of v.turns) if (typeof t === "string") out.add(t);
     }
     return out;
@@ -1310,9 +1358,9 @@ const made1 = (s: ChatStore) => {
 
 /** What the page's early read (web/agents/chats-early.js) left for the store besides the records: when it began, and the
  *  channel it has listened on since. */
-function earlyEnv(): Pick<StoreEnv, "channel" | "readAt"> {
+function earlyEnv(): Pick<StoreEnv, "locks" | "channel" | "readAt"> {
   const g = globalThis as { __sbChatsEarlyAt?: number; __sbChatsEarlyChannel?: { channel: BroadcastChannel; heard: unknown[] } };
-  return { channel: broadcastChannel(CHANNEL_NAME, g.__sbChatsEarlyChannel), ...(typeof g.__sbChatsEarlyAt === "number" ? { readAt: g.__sbChatsEarlyAt } : {}) };
+  return { locks: pageLocks(), channel: broadcastChannel(CHANNEL_NAME, g.__sbChatsEarlyChannel), ...(typeof g.__sbChatsEarlyAt === "number" ? { readAt: g.__sbChatsEarlyAt } : {}) };
 }
 
 /** The page's store at once, when the chats were read already (window.__sbChatsEarlyValue: an early read the page made

@@ -43,6 +43,8 @@ type LinuxAgents = {
   setPreamble?(chat: string, log: string): void;
   close?(why?: string): void;
   release?(): void;
+  openTerminal(): void;
+  giveUp(chat: string): void;
 };
 export let linuxClaude: LinuxAgents | null = null;
 // (an agent that runs in this page for some chats (the next UI's open models, page/open-models.ts): a chat it has goes

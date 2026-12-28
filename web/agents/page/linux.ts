@@ -201,7 +201,12 @@ async function linuxRun(actor: string, method: string, params: unknown, chat: st
  *  its agent set, the header and the composer drawn for it, and the message that opened it sent. False when no chooser
  *  could be shown (the in-browser agents' code didn't load, and the chat has no open model). */
 export async function chooseLinuxAgent(sendAfter = false): Promise<boolean> {
-  if (!linuxClaude) await offerLinuxClaude();
+  if (!linuxClaude) {
+    const asks = current().id;
+    await offerLinuxClaude();
+    // (sent as the page starts, in a chat that has its agent: nothing to choose, only what answers wasn't here yet)
+    if (sendAfter && linuxOf(asks) && current().id === asks) { if (pendingFirst && editor.value.trim() === pendingFirst) submit("sent"); return true; }
+  }
   // (a chat whose agent is an open model, where Claude and Codex can't be offered in this browser: its picker)
   if (!linuxClaude) { if (hasOpenModel(current().id)) { await chooseOpenModelIn(current(), sendAfter); return true; } return false; }
   const thread = current(), chat = thread.id;

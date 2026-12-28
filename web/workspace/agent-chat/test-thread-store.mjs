@@ -542,6 +542,21 @@ const storedThread = async (env, id) => { const r = await stored(env, id); retur
   check(!B.store.liveElsewhere().has("T9") && env.local.getItem(LIVE_PREFIX + "old") === null, "a tab that stopped saying it (gone): its turns aren't live, its word removed");
 }
 {
+  // (a tab that is gone, by its lock: its turns are live no more at once, not after LIVE_MS; one that is open keeps its own)
+  const held = new Set(), locks = { hold: (n, got) => { let on = true; queueMicrotask(() => { if (on) { held.add(n); got(); } }); return () => { on = false; held.delete(n); }; }, held: async () => new Set(held) };
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() }, said = () => { const out = []; for (let i = 0; i < env.local.length; i++) if (env.local.key(i).startsWith(LIVE_PREFIX)) out.push(env.local.key(i)); return out; };
+  const A = await tab(env, { locks }), C = await tab(env, { locks }), B = await tab(env, { locks }); A.store.setLive(["T1"]); C.store.setLive(["T2"]); await null; await null;
+  const kA = said().find((k) => env.local.getItem(k).includes("T1"));
+  check(held.size === 2 && JSON.parse(env.local.getItem(kA)).lock === true, "a tab that runs a turn holds a lock, and its word says so", [...held]);
+  check(!(await B.store.liveGone()) && B.store.liveElsewhere().size === 2, "…while it's open, its turn is left to it");
+  held.delete(kA); // (the browser ended it: no word of its own)
+  check(await B.store.liveGone() && !B.store.liveElsewhere().has("T1") && B.store.liveElsewhere().has("T2") && B.store.cutOff.has("T1") && !B.store.cutOff.has("T2"), "…gone without a word: its turn is live no more, and known as cut off; another tab's goes on");
+  C.store.setLive([]); C.store.save(C.state); await C.store.flush();
+  check(held.size === 0 && !(await B.store.liveGone()) && !B.store.cutOff.has("T2"), "…a turn that ended lets go of the lock, and its word goes with it");
+  env.local.setItem(LIVE_PREFIX + "old", JSON.stringify({ at: Date.now(), turns: ["T3"] }));
+  check(!(await B.store.liveGone()) && B.store.liveElsewhere().has("T3"), "…a page from before the locks: by its time, as ever");
+}
+{
   // (a cleanup removes a journal only if it's still what was read: one written again since is merged next time)
   const env = { backend: memoryBackend(), bus: bus(), local: kv() };
   env.local.setItem(JOURNAL_PREFIX + "j", JSON.stringify({ at: 1, tab: "j", seq: 1, items: [{ born: 1, rev: 0, thread: thread("p", [user("1", "from journal")]) }], deleted: [] }));

@@ -45,13 +45,13 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => 
 /** The line icon of a terminal: a prompt. */
 const icon = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("width", "15"); s.setAttribute("height", "15"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.5"); s.setAttribute("aria-hidden", "true"); const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", "M3 4.5 6.5 8 3 11.5M8.5 11.5H13"); s.append(p); return s; };
 
-/** The terminal's own look, light or dark, whatever the page's: dark until the person says otherwise (each colour is
+/** The terminal's own look, light or dark: the page's until the person says otherwise (each colour is
  *  drawn at a readable contrast: xterm-view.ts). */
 const THEMES = {
   dark: { background: "#0e1116", foreground: "#e6edf3", cursor: "#e6edf3", selectionBackground: "#3b4a5f" },
   light: { background: "#fbfbf8", foreground: "#1f2328", cursor: "#1f2328", selectionBackground: "#c8d7ee", black: "#1f2328", brightBlack: "#57606a", white: "#6e7781", brightWhite: "#8c959f", yellow: "#9a6700", brightYellow: "#7d4e00" },
 };
-const look = (): keyof typeof THEMES => (get(LOOK) === "light" ? "light" : "dark");
+const look = (): keyof typeof THEMES => { const own = get(LOOK); return own === "light" || own === "dark" ? own : document.documentElement.dataset.theme === "dark" ? "dark" : "light"; };
 const theme = () => THEMES[look()];
 
 /** A terminal the page has itself, in an element of its own (Linux in this tab), as the panel shows it. */
@@ -562,7 +562,8 @@ const CSS = `
 #host-term .ht-body[hidden], #host-term .ht-body[hidden] + .ht-keys { display: none; }
 #host-term .ht-keys { background: var(--t-head); border-color: var(--t-line); }
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
-#host-term .ht-menu button { text-align: left; }`;
+#host-term .ht-menu button { text-align: left; }
+@media (max-width: 640px) { #host-term .ht-head { flex-wrap: wrap; } #host-term .ht-tabs { flex: 1; } #host-term .ht-say { order: 1; flex: 1 0 100%; white-space: normal; padding-bottom: 2px; } #host-term .ht-say:empty { display: none; } }`;
 /** The buttons that open it, there before it is. */
 const OPEN_CSS = `.ht-open:not([hidden]), body.ui-next #lp-term-btn { display: inline-flex; align-items: center; margin-left: 6px; }
 body.chat-on-host #lp-term-btn { display: none !important; }`;

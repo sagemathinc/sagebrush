@@ -18,6 +18,7 @@ import type { MessagePictures } from "../../workspace/message-pictures";
 import { pinPlaces, readsOthers, setOthers } from "./may-use";
 import { locations } from "../../workspace/locations";
 import { hostsOffered, openHostsDialog } from "./hosts";
+import { linuxProgress } from "./linux-progress";
 import { uiNext } from "./ui-flag";
 import type { OwnTab, OwnTerminal } from "./host-term";
 
@@ -40,6 +41,11 @@ export type LinuxAgents = {
   /** no longer offered: the frame, its button, its menus and an open chooser go; a turn of its ends (`why`: in words) */
   close(why?: string): void;
   release(): void;
+  /** Linux's terminal, shown */
+  openTerminal(): void;
+  /** the chat's turn, which waits for Linux, is being stopped to try its message again: Linux with it where nothing else is at
+   *  work there, so that the next one starts it anew */
+  giveUp(chat: string): void;
 };
 export type LinuxFrameDeps = {
   /** the Linux origin, exactly */
@@ -166,13 +172,16 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let host: FrameHost | null = null, tab: OwnTab | null = null, look: FrameLook | null = null;
   // (dressed: the frame draws its terminal as the page's; unasked: it's shown because the frame asked, for a sign-in)
   let dressed = false, unasked = false;
+  const progress = linuxProgress();
+  /** an agent has been signed in and running in this frame's Linux */
+  let ran = false;
   /** where the keyboard was as the person opened it: the terminal's once it's there, if it's there still */
   let from: Element | null = null;
   let shownChat: string | null = null, drawnFor = ""; // (and what its menus were drawn for)
   const saysOf = (c: Chat) => JSON.stringify([c.agent ?? "", c.model ?? "", c.effort ?? ""]);
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
   //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
-  const forget = (id: string, c: Chat) => { d.afresh?.(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
+  const forget = (id: string, c: Chat) => { d.afresh?.(id); progress.forget(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
   let codexModels: CodexModel[] = (() => { try { const v = JSON.parse(localStorage.getItem("lp-codex-models") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
   const termBtn = el("button", { id: "lp-term-btn", type: "button", title: "Linux in this tab: show the terminal" }, d.icon?.() ?? ">_");
   if (d.icon) termBtn.className = "ghost";
@@ -223,7 +232,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       look: () => look,
       dressed: () => { dressed = true; seen(); },
       ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
-      status: (s) => { signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
+      status: (s) => { progress.status(s); ran ||= / · signed in$/.test(s.short); signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
       show,
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
@@ -236,13 +245,17 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   }
   termBtn.onclick = () => {
     if (d.terminal?.() || d.may?.() === false) return;
-    const h = ensure();
+    ensure();
     if (tab!.shown) { tab!.hide(); return; }
+    openTerminal();
+  };
+  function openTerminal() {
+    const h = ensure();
     unasked = false;
     from = document.activeElement;
     tab!.show(true);
     h.terminal();
-  };
+  }
   // (the reload guard: reloading while an agent here is mid-turn stops it (its Linux is this tab's), so it asks first.
   //  The reload keys get this page's own dialog; the browser's button and closing the tab, the browser's)
   let reloadOk = false;
@@ -425,7 +438,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const at = comesTo(c), listed = c.agent === "codex" ? codexModels.find((m) => m.slug === at.model) ?? (at.model ? null : defaultCodex()) : null;
       const model = at.model || (okArg(listed?.slug) ? listed!.slug : "");
       const effort = at.effort || (okArg(listed?.defaultEffort) ? listed!.defaultEffort! : "");
+      const seen = progress.turn(id, c.agent, emit);
       const told = (e: Record<string, unknown> & { type: string }) => {
+        if (!seen(e)) return;
         // (no level chosen: the one it says it runs at is that model's own)
         if (e.type === "turn_info" && c.agent === "claude" && !effort && e.model === model && typeof e.effort === "string" && claudeLevel(model) !== e.effort) {
           try { localStorage.setItem(LEVELS, JSON.stringify({ ...claudeLevels(), [model]: e.effort })); } catch {}
@@ -465,10 +480,18 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     },
     running: busy,
     release: () => host?.release(),
+    openTerminal,
+    giveUp(id) {
+      if (ran || !busy().every((x) => x === id)) return;
+      host?.close("Linux in this tab is started again."); host = null;
+      tab?.gone(); tab = null; dressed = unasked = false;
+      progress.gone();
+    },
     regrant() { host?.regrant(); },
     close(why) {
       host?.close(why); host = null;
       tab?.gone(); tab = null;
+      progress.gone(); ran = false;
       unchoose?.();
       for (const e of TOLD) removeEventListener(e, changed);
       (document.getElementById("lp-reload") as HTMLDialogElement | null)?.close();
