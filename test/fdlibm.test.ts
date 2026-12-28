@@ -102,7 +102,8 @@ const hex = (v: number) => ((F64[0] = v), B64[0].toString(16).padStart(16, "0"))
 const unhex = (h: string) => ((B64[0] = BigInt("0x" + h)), F64[0]);
 
 // [function, argument, the bits of Sun's file built by GCC 15.2 -O2 -mfma (sinh, cosh and log10 over Arm's exp and
-// log), the right value to 25 digits (mpmath)]. In the first four of each a build without fused steps has other bits.
+// log), the right value to 25 digits (mpmath)]. In the first four of each a build without fused steps has other bits;
+// the last of sinh and of cosh is midway between two of exp's table entries.
 const SUN: [string, number, string, string][] = [
   ["log1p", 0.45143315997875333, "3fd7d7e20e47e61f", "0.3725514544927096853714134"],
   ["log1p", -0.33904061965064014, "bfda8001a5cdaffe", "-0.4140628928350906004595115"],
@@ -122,12 +123,14 @@ const SUN: [string, number, string, string][] = [
   ["sinh", -0.9590700185682683, "bff1cee36257e2d5", "-1.113009819177184097954695"],
   ["sinh", -1.4192835305775011, "bfff235e848628fa", "-1.94613506095134754358119"],
   ["sinh", 1.6259504789202568, "40038bccdb9f5b2d", "2.44326182918611902729575"],
+  ["sinh", 42.14389009927949, "43abdf69c3f3a210", "1004220124578777151.83573"],
   ["cosh", -13.95351274442611, "4121844a0f6eace8", "573989.0301412615030726998"],
   ["cosh", -6.413444664718412, "40730ff180958dd8", "304.9964605180698044259065"],
   ["cosh", 3.568507304098535, "4031bef3cc6b32a1", "17.74590757004864684121019"],
   ["cosh", -16.24219874889642, "415597fdbb5d9e10", "5660662.92758895542821702"],
   ["cosh", -4.669603698543847, "404aaa8cc6d17d3e", "53.33242116192785313417501"],
   ["cosh", -7.665412533418955, "4090aa8bd5ca7a83", "1066.636557735183231453908"],
+  ["cosh", 1.9900905379357805, "400dcfbf8eff4fb5", "3.726439587751850135319409"],
   ["tanh", 0.09507635124287206, "3fb8443770349042", "0.09479090203655095526940262"],
   ["tanh", 0.1866262672116501, "3fc79d58c5303bbd", "0.184489342006115042500521"],
   ["tanh", -0.11016124347495881, "bfbc1676d162d266", "-0.1097177754589409790348125"],
@@ -179,6 +182,18 @@ print(json.dumps({f: [float(getattr(mpmath, f)(mpmath.mpf(float(x)))).hex() if f
   }
 });
 
+// Arguments midway between two of exp's table entries: only the exact product InvLn2N x says which entry is nearer
+test("exp: the bits of Arm's file midway between two table entries", () => {
+  const L = require(join(runtime, "libm.js"));
+  for (const [x, want] of [["3fffd7692d08362b", "401d43c8eacaa1d7"], ["400b5078007da3d8", "403e653924676d76"]]) assert.equal(hex(L.glibcExp(unhex(x))), want);
+});
+
+test("powf: the bits of Arm's file where its fused steps decide the float", () => {
+  const L = require(join(runtime, "libm.js"));
+  for (const [x, y, want] of [[1.2442731857299805, -195.6938018798828, 2.664266034972047e-19], [0.976555347442627, -3579.42431640625, 7.573575341937056e+36],
+    [0.5952273607254028, -134.55026245117188, 2.0724152911527585e+30]]) assert.equal(L.glibcPowf(x, y), want);
+});
+
 test("pow: the bits of Arm's file where its fused logarithm polynomial decides them", () => {
   const L = require(join(runtime, "libm.js"));
   for (const [x, y, want] of [["3ff15649f003b498", "40b98fc853fd6c9e", "6f49d1f9d2437be9"], ["3fee706bc776de6d", "40cac2d35f684aac", "0226bc27fe1f5242"],
@@ -186,7 +201,9 @@ test("pow: the bits of Arm's file where its fused logarithm polynomial decides t
     assert.equal(hex(L.glibcPow(unhex(x), unhex(y))), want);
 });
 
-test("complexLength: correctly rounded, exact at the special values", () => {
+// (correctly rounded in all of 1.3*10^8 random pairs compared (normal results), not always next to a rounding boundary or
+// below 2^-1022; a NaN operand gives x + y, a step of our own)
+test("complexLength: the correctly rounded length of these pairs, the special values, x + y for a NaN", () => {
   const { complexLength } = require(join(runtime, "libm.js"));
   for (const [x, y, want] of [[3.1622776601683795, 2, 3.7416573867739413], [98, 43, 107.01868995647442], [0.3, 0.5, 0.5830951894845301], [3, -4, 5], [0, -0, 0], [-0, -0, 0],
     [Infinity, NaN, Infinity], [NaN, -Infinity, Infinity], [5e-324, 5e-324, 5e-324], [1e308, 1e308, 1.4142135623730951e308], [1.7976931348623157e308, 1.7976931348623157e308, Infinity], [1, 2 ** -54, 1]])

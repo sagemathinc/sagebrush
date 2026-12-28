@@ -67,15 +67,15 @@ export function glibcLog(x: number, fma = true): number {
   const kd = k;
   const w = kd * LN2HI + logc;
   const hi = w + r;
-  const lo = w - hi + r + kd * LN2LO;
+  const lo0 = w - hi + r, lo = lo0 + kd * LN2LO;
   const r2 = r * r;
   const t = lo + r2 * A[0] + r * r2 * (A[1] + r * A[2] + r2 * (A[3] + r * A[4])), y = t + hi;
   // With FMA these products are fused into their sums too (found by comparing each way to fuse them with the output
-  // of glibc 2.39's log on 2 10^8 inputs).  That moves t by less than 2^-64 and changes the rounded result for about
+  // of glibc 2.39's log on 2 10^8 inputs; and kd LN2LO, as the build's assembly has it).  That moves t by less than 2^-64 and changes the rounded result for about
   // one input in 10^7, so the fused form is computed only near a rounding boundary.
   if (!fma || (t - 2 ** -64 + hi === y && t + 2 ** -64 + hi === y)) return y;
   const p = fmaE(r2, fmaE(r, A[4], A[3]), fmaE(r, A[2], A[1]));
-  return fmaE(r * r2, p, fmaE(r2, A[0], lo)) + hi;
+  return fmaE(r * r2, p, fmaE(r2, A[0], fmaE(kd, LN2LO, lo0))) + hi;
 }
 
 // exp: Arm's Optimized Routines, math/exp.c (MIT OR Apache-2.0 WITH
@@ -83,8 +83,11 @@ export function glibcLog(x: number, fma = true): number {
 // GCC contracts a*b+c into fused multiply-adds with -mfma (the polynomial and
 // the final scale + scale*tmp, but not in specialcase for k < 0); fma() below
 // reproduces that (exactly in all but vanishingly rare double-rounding
-// cases).  The same bits as v26.07's file built by GCC 15.2 -O2 -mfma on 10^7
-// arguments.
+// cases).  glibcExp takes the plain steps, which decide the result for all but
+// about 4% of arguments: those where the fused steps could choose another
+// table entry (nearestK) or cross a rounding boundary go to glibcExpSlow.
+// The same bits as v26.07's file built by GCC 15.2 -O2 -mfma on 10^7
+// arguments, and on 10^7 midway between two table entries.
 function fma(a: number, b: number, c: number): number {
   const p = a * b;
   const ca = 134217729 * a, ah = ca - (ca - a), al = a - ah;
@@ -111,11 +114,13 @@ function bitsToDouble(hi: number, lo: number): number {
  * "Corrected (Fused)".  h = sqrt(a^2 + b^2) from a sum rounded once is off by
  * up to an ulp; e = h^2 - a^2 - b^2, computed with the rounding errors of
  * h^2 and a^2, corrects it to first order: sqrt(h^2 - e) ~ h - e/(2h).
+ * Correctly rounded in all of 1.3*10^8 random pairs compared (normal
+ * results), not always next to a rounding boundary or below 2^-1022.
  * As the paper: an infinite operand gives Infinity (also with a NaN), and
- * b <= a sqrt(eps/2) gives a.  Ours: the scaling, by 2^-600 above 2^500 and
- * by 2^600 when the smaller operand is below 2^-400 (so that no square
- * overflows and no error term is lost to underflow), and the fma without
- * hardware.
+ * b <= a sqrt(eps/2) gives a.  Ours: a NaN operand (without an infinite one)
+ * gives x + y; the scaling, by 2^-600 above 2^500 and by 2^600 when the
+ * smaller operand is below 2^-400 (so that no square overflows and no error
+ * term is lost to underflow); and the fma without hardware.
  */
 export function complexLength(x: number, y: number): number {
   let a = Math.abs(x), b = Math.abs(y);
@@ -142,25 +147,38 @@ for (let i = 0; i < 128; i++) {
 const POW2 = new Float64Array(2200); // 2^(j - 1100)
 for (let j = 0; j < 2200; j++) POW2[j] = 2 ** (j - 1100);
 
+/**
+ * fma(INVLN2N, x, SHIFT) - SHIFT, the whole number nearest the exact INVLN2N x, for z = INVLN2N * x and kd = z + SHIFT -
+ * SHIFT with |z - kd| = 0.5.  Everywhere else it is kd: a half is a double, so rounding the product cannot carry it past
+ * one, only onto one.  There the product's error says on which side it was (0: a tie, to even, as kd).
+ */
+function nearestK(x: number, z: number, kd: number): number {
+  const e = prodErr(INVLN2N, x, z);
+  return e === 0 ? kd : e > 0 ? z + 0.5 : z - 0.5;
+}
+
 export function glibcExp(x: number): number {
   const ax = Math.abs(x);
   if (!(ax >= 5.551115123125783e-17 && ax < 512)) return glibcExpSlow(x);
   const z = INVLN2N * x;
-  const kd = z + SHIFT - SHIFT; // round to integer, as glibc
+  const kd = z + SHIFT - SHIFT; // round to integer
+  if (Math.abs(z - kd) === 0.5) return glibcExpSlow(x);
   const r = x + kd * NEGLN2HIN + kd * NEGLN2LON;
   const i = kd & 127;
   const scale = BASE[i] * POW2[(kd - i) / 128 + 1100];
   const r2 = r * r;
-  const tmp = fma(r2 * r2, fma(r, C5, C4), fma(r2, fma(r, C3, C2), TAIL[i] + r));
-  // fma(scale, tmp, scale): the product exactly (Dekker), then one rounding
+  const tmp = TAIL[i] + r + r2 * (C2 + r * C3) + r2 * r2 * (C4 + r * C5);
+  // scale + scale tmp, the product exactly (Dekker).  |r| and |tmp| are below 2^-8, so the plain steps leave r within
+  // 2^-61 of the fused one and tmp within 2^-58 (a few roundings of 2^-62); near a rounding boundary, the fused steps
   const p = scale * tmp;
   const ca = 134217729 * scale, ah = ca - (ca - scale), al = scale - ah;
   const cb = 134217729 * tmp, bh = cb - (cb - tmp), bl = tmp - bh;
-  const e = ah * bh - p + ah * bl + al * bh + al * bl;
-  const sum = p + scale, bb = sum - p, t = p - (sum - bb) + (scale - bb);
-  return sum + (t + e);
+  const sum = scale + p, e = scale - sum + p + (ah * bh - p + ah * bl + al * bh + al * bl), d = scale * 2 ** -58;
+  const y = sum + (e - d);
+  return y === sum + (e + d) ? y : glibcExpSlow(x);
 }
 
+// every step fused that the build fuses, for every x
 function glibcExpSlow(x: number): number {
   ef[0] = x;
   const hiw = eu[1];
@@ -175,10 +193,9 @@ function glibcExpSlow(x: number): number {
     abstop = 0; // large |x|: handled by specialcase
   }
   const z = INVLN2N * x;
-  let kd = z + SHIFT;
-  const k = kd - SHIFT; // an integer
-  kd -= SHIFT;
-  const r = x + kd * NEGLN2HIN + kd * NEGLN2LON;
+  let k = z + SHIFT - SHIFT; // an integer
+  if (Math.abs(z - k) === 0.5) k = nearestK(x, z, k);
+  const r = fma(k, NEGLN2LON, x + k * NEGLN2HIN);
   const i = k & 127;
   const tail = bitsToDouble(EXP_TAB[4 * i], EXP_TAB[4 * i + 1]);
   // sbits = T[idx + 1] + (ki << 45): only the high word changes
@@ -324,7 +341,7 @@ export function log1p(x: number): number {
 }
 
 // pow: Arm's Optimized Routines v26.07, math/pow.c (MIT OR Apache-2.0 WITH
-// LLVM-exception, Copyright (c) 2018-2025 Arm Limited), step for step, with
+// LLVM-exception, Copyright (c) 2018-2026 Arm Limited), step for step, with
 // the fused multiply-adds of its build by GCC 15.2 -O2 -mfma.  powLog and
 // powExp fuse only the last step, with a bound on what the others could move.
 // Where that could cross a rounding boundary (about 3% of arguments), powFused
@@ -344,7 +361,8 @@ function prodErr(a: number, b: number, p: number): number {
   return ah * bh - p + ah * bl + al * bh + al * bl;
 }
 // log(x) = y + POW_TAIL, with about 15 bits more than y (x > 0 finite); it is within POW_ERR of the fused steps' sum: they
-// move q (0.66..0.68) by at most 2^-52, lo by two roundings of its size (below |ar3| + 2^-33) and lo1 by less than 2^-83
+// move q (0.66..0.68) by at most 2^-52, lo by three roundings of its size (below |ar3| + 2^-33): the product ar3 q and the
+// sum it enters, and the fused sum's one; and lo1 by less than 2^-83
 function powLog(x: number): number {
   let k0 = 0;
   if (x < 2.2250738585072014e-308) {
@@ -413,7 +431,7 @@ function powFused(x: number, y: number, neg: boolean): number {
   const abstop = (phi(ehi) >>> 20) & 0x7ff;
   if (abstop < 0x3c9) return neg ? -(1.0 + ehi) : 1.0 + ehi;
   if (abstop >= 0x409) return ehi < 0 ? (neg ? -0 : 0) : neg ? -Infinity : Infinity;
-  const kd = fma(INVLN2N, ehi, SHIFT) - SHIFT, i = kd & 127;
+  const z = INVLN2N * ehi, k1 = z + SHIFT - SHIFT, kd = Math.abs(z - k1) === 0.5 ? nearestK(ehi, z, k1) : k1, i = kd & 127;
   const r = fma(kd, NEGLN2LON, ehi + kd * NEGLN2HIN) + elo, r2 = r * r;
   const tmp = fma(r2 * r2, fma(r, C5, C4), fma(r2, fma(r, C3, C2), TAIL[i] + r));
   // sbits = T[2i+1] + ((k + sign_bias) << 45): the high word changes
@@ -447,7 +465,9 @@ function checkint(y: number): number {
 // x ** n for n = 2, 3, ..., 16, or 0 where Arm's own steps have to answer. The power is found to about twice the digits
 // of a float (each product with its error, split by hand), so the distance e of the nearest float r from the exact value
 // is known. Arm's result is off by at most 0.54 units in the last place (its source gives this bound), and every float but
-// r by at least one unit less e. So where e is at most 0.45 of a unit, r is its result too.
+// r by at least one unit less e. So where e is at most 0.45 of a unit, r is its result too. (Just below a power of two the
+// units above and below r differ in size; the whole exponents there were tried one by one against Arm's build, without a
+// counterexample.)
 function wholePow(x: number, n: number): number {
   const size = Math.abs(x);
   if (!(size > 1e-135 && size < 1e135)) return 0;
@@ -604,36 +624,40 @@ export function zetaTail(v: number, m: number, im: number, iv: number, t: number
 }
 
 // powf: Arm's Optimized Routines, math/powf.c (MIT OR Apache-2.0 WITH
-// LLVM-exception, Copyright (c) 2017-2025 Arm Limited), the path its
+// LLVM-exception, Copyright (c) 2017-2026 Arm Limited), the path its
 // x86-64 build takes (no TOINT_INTRINSICS: POWF_SCALE 1, exp2's k by the
 // 0x1.8p52 / N shift; WANT_ROUNDING and WANT_ERRNO_UFLOW), ported line by
 // line: log2 x in double from a 16-entry table and a degree-5 polynomial,
 // y log2 x, then 2^(y log2 x) from a 32-entry table and a cubic, rounded to
 // float once.  It is not correctly rounded (0.82 ulp), so it is ported, not
 // replaced: NumPy's float32 power calls it.  The same bits as v26.07's file
-// built by GCC 15.2 -O2 -mfma on 10^7 pairs (signaling NaNs apart).  The tables: math/powf_log2_data.c, math/exp2f_data.c.
-const POWF_TAB = [
-  [1.398907162146528, -0.48430022186289673],
-  [1.3403141896637998, -0.42257122959194704],
-  [1.286432210124115, -0.3633754347673556],
-  [1.2367150214269895, -0.30651309567405577],
-  [1.1906977166711752, -0.25180720160537634],
-  [1.1479821020556429, -0.19910014943794563],
-  [1.1082251448272158, -0.14825100623281615],
-  [1.0711297413057381, -0.09913323807318392],
-  [1.036437278977283, -0.051632812977629436],
-  [1.0, 0.0],
-  [0.9492859795739057, 0.07508531937943004],
-  [0.8951049428609004, 0.15987125980713107],
-  [0.8476821620351103, 0.2384046664317681],
-  [0.8050314851692001, 0.31288288605863257],
-  [0.7664671008843108, 0.38370422656453185],
-  [0.731428603316328, 0.451211048935815],
-];
-const POWF_A = [0.288457581109214, -0.36092606229713164, 0.480898481472577, -0.7213474675006291, 1.4426950408774342];
+// built by GCC 15.2 -O2 -mfma on 10^7 pairs (signaling NaNs apart).  That build
+// fuses r and every polynomial step; the plain steps move y log2 x by less
+// than 2^-39, so they decide the float except near a rounding boundary, near
+// the middle between two table entries, or near the ends of the range, where
+// the fused ones run (glibcPowf).  The tables: math/powf_log2_data.c, math/exp2f_data.c.
+const POWF_TAB = new Float64Array([ // invc, logc
+  1.398907162146528, -0.48430022186289673,
+  1.3403141896637998, -0.42257122959194704,
+  1.286432210124115, -0.3633754347673556,
+  1.2367150214269895, -0.30651309567405577,
+  1.1906977166711752, -0.25180720160537634,
+  1.1479821020556429, -0.19910014943794563,
+  1.1082251448272158, -0.14825100623281615,
+  1.0711297413057381, -0.09913323807318392,
+  1.036437278977283, -0.051632812977629436,
+  1.0, 0.0,
+  0.9492859795739057, 0.07508531937943004,
+  0.8951049428609004, 0.15987125980713107,
+  0.8476821620351103, 0.2384046664317681,
+  0.8050314851692001, 0.31288288605863257,
+  0.7664671008843108, 0.38370422656453185,
+  0.731428603316328, 0.451211048935815,
+]);
+const [PA0, PA1, PA2, PA3, PA4] = [0.288457581109214, -0.36092606229713164, 0.480898481472577, -0.7213474675006291, 1.4426950408774342];
 // 2^(i/32) as the words of tab[i] = bits(2^(i/32)) - (i << 47), high then low
 const EXP2F_TAB = new Uint32Array([0x3ff00000, 0x00000000, 0x3fefd9b0, 0xd3158574, 0x3fefb558, 0x6cf9890f, 0x3fef9301, 0xd0125b51, 0x3fef72b8, 0x3c7d517b, 0x3fef5487, 0x3168b9aa, 0x3fef387a, 0x6e756238, 0x3fef1e9d, 0xf51fdee1, 0x3fef06fe, 0x0a31b715, 0x3feef1a7, 0x373aa9cb, 0x3feedea6, 0x4c123422, 0x3feece08, 0x6061892d, 0x3feebfda, 0xd5362a27, 0x3feeb42b, 0x569d4f82, 0x3feeab07, 0xdd485429, 0x3feea47e, 0xb03a5585, 0x3feea09e, 0x667f3bcd, 0x3fee9f75, 0xe8ec5f74, 0x3feea114, 0x73eb0187, 0x3feea589, 0x994cce13, 0x3feeace5, 0x422aa0db, 0x3feeb737, 0xb0cdc5e5, 0x3feec491, 0x82a3f090, 0x3feed503, 0xb23e255d, 0x3feee89f, 0x995ad3ad, 0x3feeff76, 0xf2fb5e47, 0x3fef199b, 0xdd85529c, 0x3fef3720, 0xdcef9069, 0x3fef5818, 0xdcfba487, 0x3fef7c97, 0x337b9b5f, 0x3fefa4af, 0xa2a490da, 0x3fefd076, 0x5b6e4540]);
-const EXP2F_C = [0.05550361559341535, 0.2402284522445722, 0.6931471806916203];
+const [EC0, EC1, EC2] = [0.05550361559341535, 0.2402284522445722, 0.6931471806916203];
 const EXP2F_SHIFT = 211106232532992.0;
 const ff = new Float32Array(1), fu = new Uint32Array(ff.buffer);
 const f32bits = (x: number): number => ((ff[0] = x), fu[0]);
@@ -649,44 +673,32 @@ function checkintf(iy: number): number {
   if (iy & (1 << (0x7f + 23 - e))) return 1;
   return 2;
 }
-function powfLog2(ix: number): number {
-  const tmp = (ix - 0x3f330000) >>> 0;
-  const i = (tmp >>> 19) % 16;
-  const top = (tmp & 0xff800000) >>> 0;
-  const iz = (ix - top) >>> 0;
-  const k = (top | 0) >> 23; // (arithmetic shift)
-  const [invc, logc] = POWF_TAB[i];
-  const z = f32of(iz);
-  const r = z * invc - 1;
-  const y0 = logc + k;
-  const r2 = r * r;
-  let y = POWF_A[0] * r + POWF_A[1];
-  const p = POWF_A[2] * r + POWF_A[3];
-  const r4 = r2 * r2;
-  let q = POWF_A[4] * r + y0;
-  q = p * r2 + q;
-  y = y * r4 + q;
-  return y;
+function powfLog2(ix: number, fused: boolean): number {
+  const tmp = (ix - 0x3f330000) | 0;
+  const i = (tmp >>> 19) & 15;
+  const z = f32of(ix - (tmp & 0xff800000));
+  const invc = POWF_TAB[2 * i], y0 = POWF_TAB[2 * i + 1] + (tmp >> 23);
+  if (fused) {
+    const r = fma(z, invc, -1), r2 = r * r;
+    const q = fma(fma(PA2, r, PA3), r2, fma(PA4, r, y0));
+    return fma(fma(PA0, r, PA1), r2 * r2, q);
+  }
+  const r = z * invc - 1, r2 = r * r;
+  return (PA0 * r + PA1) * (r2 * r2) + ((PA2 * r + PA3) * r2 + (PA4 * r + y0));
 }
-function powfExp2(xd: number, signBias: number): number {
-  let kd = xd + EXP2F_SHIFT;
-  const kiLo = plo(kd); // (ki's low word: its low bits are k)
-  kd -= EXP2F_SHIFT;
-  const r = xd - kd;
+// 2^xd (its sign that of signBias) before the rounding to float
+function powfExp2(xd: number, signBias: number, fused: boolean): number {
+  const kd0 = xd + EXP2F_SHIFT, ki = plo(kd0); // (its low bits are k)
+  const r = xd - (kd0 - EXP2F_SHIFT), r2 = r * r;
   // t = tab[ki % 32] + ((ki + sign_bias) << 47): only the high word changes
-  const j = kiLo & 31;
-  const ski = (kiLo + signBias) >>> 0;
-  const s = bitsToDouble((EXP2F_TAB[2 * j] + ((ski << 15) >>> 0)) >>> 0, EXP2F_TAB[2 * j + 1]);
-  const z = EXP2F_C[0] * r + EXP2F_C[1];
-  const r2 = r * r;
-  let y = EXP2F_C[2] * r + 1;
-  y = z * r2 + y;
-  y = y * s;
-  return fround(y);
+  const j = ki & 31;
+  const s = bitsToDouble((EXP2F_TAB[2 * j] + ((ki + signBias) << 15)) >>> 0, EXP2F_TAB[2 * j + 1]);
+  if (fused) return fma(fma(EC0, r, EC1), r2, fma(EC2, r, 1)) * s;
+  return ((EC0 * r + EC1) * r2 + (EC2 * r + 1)) * s;
 }
 /** e^x in float (Arm's Optimized Routines, math/expf.c: the table and polynomial above), for finite x with |x| < 88; the
  * same bits as v26.07's file built by GCC 15.2 -O2 (without -mfma) at every such float32 */
-export const glibcExpf = (x: number): number => powfExp2(x * 1.4426950408889634, 0);
+export const glibcExpf = (x: number): number => fround(powfExp2(x * 1.4426950408889634, 0, false));
 
 // log1p in float: s_log1pf.c as NetBSD's, OpenBSD's and newlib's libm have it, fdlibm's log1p (its notice is above
 // log1p) converted to float by Ian Lance Taylor, Cygnus Support; every operation rounded to float.  For -1 < x <= 0 only, where numpy.random calls it.  The same bits as NetBSD's
@@ -761,7 +773,15 @@ export function glibcPowf(x: number, y: number): number {
       ix = (ix - (23 << 23)) >>> 0;
     }
   }
-  const ylogx = y * powfLog2(ix);
+  // The plain steps first.  They and the fused ones give log2 x within 2^-46 of itself (z invc rounds by up to 2^-53, and
+  // |log2 x| > 0.028 where invc is not 1), so y log2 x within 2^-39 and the double result within 2^-39 of itself; they
+  // choose another table entry only where y log2 x is within 2^-39 of the middle between two.
+  const t = y * powfLog2(ix, false);
+  if (Math.abs(t) < 125.9) {
+    const v = powfExp2(t, signBias, false), d = v * 2 ** -38, f = fround(v - d);
+    if (f === fround(v + d) && Math.abs(t - (t + EXP2F_SHIFT - EXP2F_SHIFT)) < 0.015624) return f; // (the middle: 1/64)
+  }
+  const ylogx = Math.abs(t) > 151 ? t : y * powfLog2(ix, true); // (beyond 151 only its sign matters)
   // |y log2 x| >= 126
   if (((phi(ylogx) >>> 15) & 0xffff) >= (phi(126) >>> 15)) {
     if (ylogx <= -150) return xflowf(signBias, 2.524354896707238e-29);
@@ -772,7 +792,7 @@ export function glibcPowf(x: number, y: number): number {
       return signBias ? -3.4028234663852886e38 : 3.4028234663852886e38;
     }
   }
-  return powfExp2(ylogx, signBias);
+  return fround(powfExp2(ylogx, signBias, true));
 }
 
 // NumPy's float32 log (simd_log_FLOAT in numpy/_core/src/umath/loops_exponent_log.dispatch.c.src, its AVX2/FMA3

@@ -1,7 +1,7 @@
 //! log and pow of Arm's Optimized Routines v26.07 (math/log.c and math/pow.c,
-//! MIT OR Apache-2.0 WITH LLVM-exception, Copyright (c) 2018-2025 Arm
-//! Limited), ported operation for operation as src/runtime/libm.ts's
-//! glibcLog/glibcPow (their F64 twin, design/mpmath-core.md §5.3), with the
+//! MIT OR Apache-2.0 WITH LLVM-exception, Copyright (c) 2018-2025 and
+//! 2018-2026 Arm Limited), ported operation for operation as
+//! src/runtime/libm.ts's glibcLog/glibcPow (their F64 twin, design/mpmath-core.md §5.3), with the
 //! fused multiply-adds of a GCC 15.2 -O2 -mfma build of those files: the same
 //! bits as that build on 3*10^7 arguments of log and 7*10^7 of pow (NaN
 //! results compared as NaN; signaling NaNs aren't told from quiet ones).
@@ -77,16 +77,16 @@ pub fn log(x: f64) -> f64 {
     let kd = k as f64;
     let w = kd * d(LOG_LN2[0]) + logc;
     let hi = w + r;
-    let lo = w - hi + r + kd * d(LOG_LN2[1]);
+    let lo0 = w - hi + r;
     let r2 = r * r;
     let a = |i: usize| d(LOG_POLY[i]);
     // (near a rounding boundary every product is fused into its sum, as in the build: glibcLog in the TS)
-    let s = lo + r2 * a(0) + r * r2 * (a(1) + r * a(2) + r2 * (a(3) + r * a(4)));
+    let s = lo0 + kd * d(LOG_LN2[1]) + r2 * a(0) + r * r2 * (a(1) + r * a(2) + r2 * (a(3) + r * a(4)));
     if s - LOG_SLACK + hi == s + LOG_SLACK + hi {
         return s + hi;
     }
     let p = fma(r2, fma(r, a(4), a(3)), fma(r, a(2), a(1)));
-    fma(r * r2, p, fma(r2, a(0), lo)) + hi
+    fma(r * r2, p, fma(r2, a(0), fma(kd, d(LOG_LN2[1]), lo0))) + hi
 }
 /// 2^-64, above the difference between log's fused and unfused sums
 const LOG_SLACK: f64 = 1.0 / 18446744073709551616.0;
@@ -123,8 +123,9 @@ const TWO_M83: f64 = TWO_M50 / (1u64 << 33) as f64;
 
 /// (log(x) hi, tail, err) for pow, x > 0 finite: the sum is within err of
 /// the one with every step fused (FUSED: that one, err 0).  Those steps move q
-/// (0.66..0.68) by at most 2^-52, lo by two roundings of its size (below |ar3| +
-/// 2^-33) and lo1 by less than 2^-83.
+/// (0.66..0.68) by at most 2^-52, lo by three roundings of its size (below |ar3| +
+/// 2^-33): the product ar3 q and the sum it enters, and the fused sum's one; and
+/// lo1 by less than 2^-83.
 #[inline(always)]
 fn pow_log<const FUSED: bool>(x: f64) -> (f64, f64, f64) {
     let mut ix = x.to_bits();

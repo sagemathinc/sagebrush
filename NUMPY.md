@@ -70,7 +70,9 @@ pass, and CI runs them.
     are correctly rounded (`src/runtime/crmath.ts`), so they agree with glibc
     wherever glibc is correctly rounded.
   - `hypot` of float64 (`complexLength` in `src/runtime/libm.ts`, from
-    Borges's paper arXiv:1904.09481).
+    Borges's paper arXiv:1904.09481): correctly rounded in all of
+    $1.3 \cdot 10^8$ random pairs compared (normal results), not always next to
+    a rounding boundary or below $2^{-1022}$.
   - linalg decompositions (LAPACK's blocked algorithms order operations
     differently).
   - fft (pocketfft).

@@ -1723,7 +1723,7 @@ was compared with the file of release v26.07 built by GCC 15.2.0 for x86-64
 
 | Function | Source | Options | Same bits on |
 |---|---|---|---|
-| exp | `math/exp.c`, `math/exp_data.c` | `-O2 -mfma` | $10^7$ arguments |
+| exp | `math/exp.c`, `math/exp_data.c` | `-O2 -mfma` | $10^7$ arguments, and $10^7$ midway between two table entries, in `libm.ts` and in `kernels` |
 | log | `math/log.c`, `math/log_data.c` | `-O2 -mfma` | $6 \cdot 10^7$ arguments (`kernels`: $10^7$; `engine/glibm`: $3 \cdot 10^7$) |
 | pow | `math/pow.c`, `math/pow_log_data.c` | `-O2 -mfma` | $7 \cdot 10^7$ arguments, in `libm.ts` and in `engine/glibm` |
 | powf | `math/powf.c`, `math/powf_log2_data.c`, `math/exp2f_data.c` | `-O2 -mfma` | $10^7$ arguments |

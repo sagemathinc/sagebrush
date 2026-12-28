@@ -92,6 +92,42 @@ const INVLN2N: f64 = 1.4426950408889634 * 128.0;
 const NEGLN2HIN: f64 = -0.005415212348111709;
 const NEGLN2LON: f64 = -1.2864023111638346e-14;
 const SHIFT: f64 = 6755399441055744.0;
+/// above the difference between exp's plain and fused tmp (glibcExp in the TS
+/// has the bound)
+const EXP_SLACK: f64 = 1.0 / (1u64 << 58) as f64;
+
+/// fma(INVLN2N, x, SHIFT) - SHIFT: the whole number nearest the exact
+/// INVLN2N x, a tie to even.  In the baseline module by the plain product z,
+/// which rounding can only have moved onto a half, never past one, and there
+/// by the product's error (nearestK in the TS).
+#[inline(always)]
+fn nearest_k(x: f64) -> f64 {
+    if cfg!(feature = "relaxed") {
+        return fma(INVLN2N, x, SHIFT) - SHIFT;
+    }
+    let z = INVLN2N * x;
+    let kd = z + SHIFT - SHIFT;
+    let e = prod_err(INVLN2N, x, z);
+    if (z - kd).abs() != 0.5 || e == 0.0 {
+        kd
+    } else if e > 0.0 {
+        z + 0.5
+    } else {
+        z - 0.5
+    }
+}
+
+/// a b - p for p = a b rounded, exactly (Dekker)
+#[inline(always)]
+fn prod_err(a: f64, b: f64, p: f64) -> f64 {
+    let ca = 134217729.0 * a;
+    let ah = ca - (ca - a);
+    let al = a - ah;
+    let cb = 134217729.0 * b;
+    let bh = cb - (cb - b);
+    let bl = b - bh;
+    ah * bh - p + ah * bl + al * bh + al * bl
+}
 
 /// Tables for exp: tail[128], base[128] (2^(i/128)), c2..c5, and glibc's
 /// T[2i+1] = bits(base[i]) - (i << 45) as doubles' bits (tbits[128]).
@@ -115,21 +151,49 @@ impl ExpTab {
     }
 }
 
+#[inline(always)]
+fn prod_err2(a: v128, b: v128, p: v128) -> v128 {
+    let k = spl(134217729.0);
+    let ca = f64x2_mul(k, a);
+    let ah = f64x2_sub(ca, f64x2_sub(ca, a));
+    let al = f64x2_sub(a, ah);
+    let cb = f64x2_mul(k, b);
+    let bh = f64x2_sub(cb, f64x2_sub(cb, b));
+    let bl = f64x2_sub(b, bh);
+    let mut e = f64x2_sub(f64x2_mul(ah, bh), p);
+    e = f64x2_add(e, f64x2_mul(ah, bl));
+    e = f64x2_add(e, f64x2_mul(al, bh));
+    f64x2_add(e, f64x2_mul(al, bl))
+}
+
 pub(crate) unsafe fn exp1(x: f64, t: &ExpTab) -> f64 {
     let ax = f64::from_bits(x.to_bits() & !(1u64 << 63));
     if !(ax >= 5.551115123125783e-17 && ax < 512.0) {
         return exp_slow(x, t);
     }
+    if cfg!(feature = "relaxed") {
+        return exp_slow(x, t);
+    }
+    // the plain steps, where they decide the result (glibcExp in the TS)
     let z = INVLN2N * x;
     let kd = z + SHIFT - SHIFT;
     let r = x + kd * NEGLN2HIN + kd * NEGLN2LON;
     let i = ((kd as i32) & 127) as usize;
     let scale = t.base(i) * pow2(((kd as i32) - i as i32) / 128);
     let r2 = r * r;
-    let tmp = fma(r2 * r2, fma(r, t.c(3), t.c(2)), fma(r2, fma(r, t.c(1), t.c(0)), t.tail(i) + r));
-    fma(scale, tmp, scale)
+    let tmp = t.tail(i) + r + r2 * (t.c(0) + r * t.c(1)) + r2 * r2 * (t.c(2) + r * t.c(3));
+    let m = scale * tmp;
+    let s = scale + m;
+    let e = scale - s + m + prod_err(scale, tmp, m);
+    let d = scale * EXP_SLACK;
+    let y = s + (e - d);
+    if (z - kd).abs() == 0.5 || y != s + (e + d) {
+        return exp_slow(x, t);
+    }
+    y
 }
 
+/// Every step fused that the build fuses, for every x.
 unsafe fn exp_slow(x: f64, t: &ExpTab) -> f64 {
     let hiw = (x.to_bits() >> 32) as u32;
     let mut abstop = (hiw >> 20) & 0x7ff;
@@ -148,12 +212,9 @@ unsafe fn exp_slow(x: f64, t: &ExpTab) -> f64 {
         }
         abstop = 0;
     }
-    let z = INVLN2N * x;
-    let kd = z + SHIFT;
-    let k = kd - SHIFT;
-    let kd = k;
-    let r = x + kd * NEGLN2HIN + kd * NEGLN2LON;
-    let ki = k as i32;
+    let kd = nearest_k(x);
+    let r = fma(kd, NEGLN2LON, x + kd * NEGLN2HIN);
+    let ki = kd as i32;
     let i = (ki & 127) as usize;
     let tail = t.tail(i);
     // sbits = T[2i+1] + (k << 45) = bits(base[i]) + ((k - i) / 128 << 52)
@@ -199,20 +260,43 @@ pub unsafe extern "C" fn vexp(x: *const f64, y: *mut f64, n: usize, tab: *const 
             i += 2;
             continue;
         }
-        let z = f64x2_mul(spl(INVLN2N), v);
         // as glibc: ki = bits(z + shift), whose low bits are round(z), and
         // scale = T[2i+1] + (ki << 45), the same double as base[i] 2^((k-i)/128)
-        let kds = f64x2_add(z, spl(SHIFT));
+        let z = f64x2_mul(spl(INVLN2N), v);
+        let kds = if cfg!(feature = "relaxed") { fma2(spl(INVLN2N), v, spl(SHIFT)) } else { f64x2_add(z, spl(SHIFT)) };
         let kd = f64x2_sub(kds, spl(SHIFT));
-        let r = f64x2_add(f64x2_add(v, f64x2_mul(kd, spl(NEGLN2HIN))), f64x2_mul(kd, spl(NEGLN2LON)));
+        let a = f64x2_add(v, f64x2_mul(kd, spl(NEGLN2HIN)));
         let idx = v128_and(kds, i64x2_splat(127));
         let (i0, i1) = (i64x2_extract_lane::<0>(idx) as usize, i64x2_extract_lane::<1>(idx) as usize);
         let scale = i64x2_add(f64x2(t.tbits(i0), t.tbits(i1)), i64x2_shl(kds, 45));
+        let tail = f64x2(t.tail(i0), t.tail(i1));
+        if cfg!(feature = "relaxed") {
+            let r = fma2(kd, spl(NEGLN2LON), a);
+            let r2 = f64x2_mul(r, r);
+            let tmp1 = fma2(r2, fma2(r, c3, c2), f64x2_add(tail, r));
+            let tmp = fma2(f64x2_mul(r2, r2), fma2(r, c5, c4), tmp1);
+            st(y.add(i), fma2(scale, tmp, scale));
+            i += 2;
+            continue;
+        }
+        let r = f64x2_add(a, f64x2_mul(kd, spl(NEGLN2LON)));
         let r2 = f64x2_mul(r, r);
-        let tmp0 = f64x2_add(f64x2(t.tail(i0), t.tail(i1)), r);
-        let tmp1 = fma2(r2, fma2(r, c3, c2), tmp0);
-        let tmp = fma2(f64x2_mul(r2, r2), fma2(r, c5, c4), tmp1);
-        st(y.add(i), fma2(scale, tmp, scale));
+        let tmp1 = f64x2_mul(r2, f64x2_add(c2, f64x2_mul(r, c3)));
+        let tmp2 = f64x2_mul(f64x2_mul(r2, r2), f64x2_add(c4, f64x2_mul(r, c5)));
+        let tmp = f64x2_add(f64x2_add(f64x2_add(tail, r), tmp1), tmp2);
+        // scale + scale tmp to within d each way, as exp1
+        let m = f64x2_mul(scale, tmp);
+        let s = f64x2_add(scale, m);
+        let e = f64x2_add(f64x2_add(f64x2_sub(scale, s), m), prod_err2(scale, tmp, m));
+        let d = f64x2_mul(scale, spl(EXP_SLACK));
+        let (down, up) = (f64x2_add(s, f64x2_sub(e, d)), f64x2_add(s, f64x2_add(e, d)));
+        let half = f64x2_eq(f64x2_abs(f64x2_sub(z, kd)), spl(0.5));
+        if v128_any_true(v128_or(half, f64x2_ne(down, up))) {
+            *y.add(i) = exp1(*x.add(i), &t);
+            *y.add(i + 1) = exp1(*x.add(i + 1), &t);
+        } else {
+            st(y.add(i), down);
+        }
         i += 2;
     }
     if i < n {
@@ -305,17 +389,17 @@ unsafe fn log_main(z: f64, k: i32, i: usize, t: &LogTab) -> f64 {
     let kd = k as f64;
     let w = kd * t.ln2hi() + logc;
     let hi = w + r;
-    let lo = w - hi + r + kd * t.ln2lo();
+    let lo0 = w - hi + r;
     let r2 = r * r;
     // (near a rounding boundary, the build's fused form: see glibcLog in the TS; everywhere, where fusing costs nothing)
     if !cfg!(feature = "relaxed") {
-        let s = lo + r2 * t.a(0) + r * r2 * (t.a(1) + r * t.a(2) + r2 * (t.a(3) + r * t.a(4)));
+        let s = lo0 + kd * t.ln2lo() + r2 * t.a(0) + r * r2 * (t.a(1) + r * t.a(2) + r2 * (t.a(3) + r * t.a(4)));
         if s - LOG_SLACK + hi == s + LOG_SLACK + hi {
             return s + hi;
         }
     }
     let p = fma(r2, fma(r, t.a(4), t.a(3)), fma(r, t.a(2), t.a(1)));
-    fma(r * r2, p, fma(r2, t.a(0), lo)) + hi
+    fma(r * r2, p, fma(r2, t.a(0), fma(kd, t.ln2lo(), lo0))) + hi
 }
 /// 2^-64, above the difference between log's fused and unfused sums
 const LOG_SLACK: f64 = 1.0 / 18446744073709551616.0;
@@ -356,16 +440,16 @@ pub unsafe extern "C" fn vlog(x: *const f64, y: *mut f64, n: usize, tab: *const 
         let r = fma2(z, invc, f64x2_neg(one));
         let w = f64x2_add(f64x2_mul(kd, l2h), logc);
         let hi = f64x2_add(w, r);
-        let lo = f64x2_add(f64x2_add(f64x2_sub(w, hi), r), f64x2_mul(kd, l2l));
+        let lo0 = f64x2_add(f64x2_sub(w, hi), r);
         let r2 = f64x2_mul(r, r);
         if cfg!(feature = "relaxed") {
             let p = fma2(r2, fma2(r, a4, a3), fma2(r, a2, a1));
-            st(y.add(i), f64x2_add(fma2(f64x2_mul(r, r2), p, fma2(r2, a0, lo)), hi));
+            st(y.add(i), f64x2_add(fma2(f64x2_mul(r, r2), p, fma2(r2, a0, fma2(kd, l2l, lo0))), hi));
             i += 2;
             continue;
         }
         let inner = f64x2_add(f64x2_add(a1, f64x2_mul(r, a2)), f64x2_mul(r2, f64x2_add(a3, f64x2_mul(r, a4))));
-        let mut res = f64x2_add(lo, f64x2_mul(r2, a0));
+        let mut res = f64x2_add(f64x2_add(lo0, f64x2_mul(kd, l2l)), f64x2_mul(r2, a0));
         res = f64x2_add(res, f64x2_mul(f64x2_mul(r, r2), inner));
         let (down, up) = (f64x2_add(f64x2_sub(res, slack), hi), f64x2_add(f64x2_add(res, slack), hi));
         if v128_any_true(f64x2_ne(down, up)) {

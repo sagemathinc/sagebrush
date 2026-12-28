@@ -912,7 +912,8 @@ def _amos_log(x):
 
 
 def _amos_norm(q):
-    # The length of the complex number q (np.hypot is complexLength in src/runtime/libm.ts).
+    # The length of the complex number q. np.hypot is complexLength in src/runtime/libm.ts: correctly rounded in all of
+    # 1.3*10^8 random pairs compared (normal results), not always next to a rounding boundary or below 2^-1022.
     return float(np.hypot(q.real, q.imag))
 
 
