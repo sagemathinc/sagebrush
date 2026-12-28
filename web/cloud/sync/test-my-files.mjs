@@ -345,6 +345,23 @@ try {
       "6: back online: both versions of each kept on both browsers (a conflict copy each, the notebook's a notebook)", { ta, tb });
     const lines = [await a.ev(`view().line`), await b.ev(`view().line`)];
     ok(lines.some((l) => /conflict: both versions kept \(2 copies\)/.test(l)), "6: …and the browser that made the copies says so", lines);
+    // (the files counted while the sync that made a copy still runs, which finds it by its name)
+    await a.ev(`put("/told.txt", "base")`);
+    await send(a);
+    await b.ev(`mf.flush()`);
+    await offline(b, true);
+    await b.ev(`put("/told.txt", "from b")`);
+    await a.ev(`put("/told.txt", "from a")`);
+    await send(a);
+    await b.ev(`(window.told = [], mf.onCopied = (p) => told.push(...p), gate(), true)`);
+    await offline(b, false);
+    await b.until(`window.atGate === true`, 30000);
+    await b.ev(`(mf.recount(), true)`);
+    const early = await b.until(`view().conflicts.includes("told (conflict, dev-b).txt")`, 10000).then(() => true, () => false), before = await b.ev(`told`);
+    await b.ev(`(release(), true)`);
+    await b.until(`settled()`, 30000);
+    await b.ev(`mf.flush()`);
+    ok(early && J(before) === "[]" && J(await b.ev(`told`)) === J(["told (conflict, dev-b).txt"]), "6: a copy that a count of the files finds before its sync is done: told once, as it is", { early, before, told: await b.ev(`told`) });
   }
 
   // ---- 7. a reload in the middle of a sync; a tab killed there
