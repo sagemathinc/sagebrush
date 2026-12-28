@@ -437,6 +437,10 @@ def _own_pow(a):
 
 def _inverse_mod_general(a, m):
     # inverse_mod beyond a pair of ints with a nonzero modulus.
+    if type(m).__name__ == "PolynomialInexact" and type(a) is Rational and a or (
+            type(a).__name__ in ("AlgebraicReal", "AlgebraicNumber") and a and (type(m).__name__ == "PolynomialInexact" or _is_poly(m))):
+        # (a unit of its own field, whatever the polynomial)
+        return a.parent()(1) if m == 1 else ~a
     if _own_pow(a):
         if _is_modulus_one(m):
             return a.parent()(1)

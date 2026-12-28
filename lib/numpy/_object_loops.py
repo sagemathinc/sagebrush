@@ -7,6 +7,7 @@ the elements are visited by the runtime's three loops (obj_loop, obj_reduce, obj
 each element's own operators and methods. The rules are those of NumPy's manual, "Universal functions (ufunc)", and of
 answers printed by NumPy 2.5.1 (numpy-tests/test_object_arithmetic.py)."""
 import builtins as _builtins
+import math
 
 import numpy as np
 from numpy import _np, asarray, generic, ndarray
@@ -92,6 +93,45 @@ def _resolved(uf, a, dtype, out):
     if uf._op in _NO_LOOP:
         unsupported(uf.__name__)
     return "objects"
+
+
+def gcd(a, b):
+    """np.gcd of two objects: math.gcd, else Euclid's algorithm with the objects' own %"""
+    try:
+        return math.gcd(a, b)
+    except TypeError:
+        pass
+    if not (math.isfinite(a) and math.isfinite(b)):
+        raise ValueError("Can only find greatest common divisor of finite arguments, found \"%s\" and \"%s\"" % (a, b))
+    while b:
+        a, b = b, a % b
+    return abs(a)
+
+
+def lcm(a, b):
+    g = gcd(a, b)
+    return abs(a // g * b) if g else g
+
+
+def wide_gcd(uf, a, b):
+    """gcd or lcm where a Python integer or a result is past 2**53, in Python's integers; None in no 64-bit loop"""
+    from numpy._ufunc_loops import _LOOP_NAMES, _default_loop
+    a, b = np._default_operands((a, b))
+    loop = _default_loop(uf._op, uf.__name__, (a, b), uniform=True)
+    dt = None if loop is None or loop[2] == "O" else np._dtype_of(_LOOP_NAMES[loop[2]])
+    if dt is None or dt.itemsize < 8:
+        return None
+    step = uf._wide_step(dt)
+    if not isinstance(a, ndarray) and not isinstance(b, ndarray):
+        for x in (a, b):
+            # (two Python integers: the loop's type is the first one's, and may not hold the second)
+            if not 0 <= int(x) + (2 ** 63 if dt.kind == "i" else 0) < 2 ** 64:
+                raise OverflowError("Python int too large to convert to C long")
+        v = step(int(a), int(b))
+        return dt.type(v % 2 ** 64 if dt.kind == "u" else (v + 2 ** 63) % 2 ** 64 - 2 ** 63)
+    shape = np.broadcast_shapes(*[x.shape if isinstance(x, ndarray) else () for x in (a, b)])
+    a, b = [np.broadcast_to(x, shape).ravel().tolist() if isinstance(x, ndarray) else [int(x)] * math.prod(shape) for x in (a, b)]
+    return np.array([np._scalar_cast(step(x, y), dt) for x, y in zip(a, b)], dt).reshape(shape)
 
 
 def reduce(uf, a, axis, dtype, out, keepdims, initial, where):
