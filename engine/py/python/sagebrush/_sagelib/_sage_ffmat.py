@@ -14,7 +14,8 @@ from math import gcd as _gcd
 
 import _sage_ff as _ff
 from fractions import Fraction as _F
-from _sage_matrix import _meet_symbolic, _symbolic_entry, _symbolic_equal, _integer_order, _integer_orders
+from _parents import _is_expression
+from _sage_matrix import _meet_symbolic, _symbolic_entry, _symbolic_equal, _integer_order, _integer_orders, _not_equal, _numpy_array, _ToNumPy, _of_numpy
 
 
 def _sa():
@@ -1211,14 +1212,13 @@ def _loose(M):
         return False
     if M._poly is not None:
         return True
-    from _sage_expr import Expression
     es = [x for r in M._rows for x in r if not isinstance(x, (int, _F))]
     # (algebraic numbers alone: a symbolic matrix or vector, whose entries SR
     # doesn't take stay as they are)
     q = _sys.modules.get("_sage_qqbar")
     if not es or q is not None and all(isinstance(x, q.AlgebraicNumber) for x in es):
         return False
-    return not any(isinstance(x, Expression) for x in es)
+    return not any(_is_expression(x) for x in es)
 
 
 def _entries_meet(entries):
@@ -1813,6 +1813,15 @@ def _coerced_eq(x, y):
     # to a linear tensor when a vector is the left side of its equation.
     if a is not None and a[0] == "vector" and getattr(type(y), "_milp_vector", False):
         return y._left_equality(x)
+    if type(y) is float and not y and a is not None and _characteristic(a[1]):
+        return not any(_entries(a[2]))
+    if a is not None and (b is None or b[0] == "scalar") and _of_numpy(y):
+        truth = type(y).__name__ in ("bool", "bool_")
+        if truth or a[0] == "vector" or len(a[2]) != a[3] or type(y).__name__[0] in "cf" and _characteristic(a[1]):
+            # (no element of a ring of Sage's: the array of NumPy's comparisons; a number 0 is the zero of x's space)
+            return not any(_entries(a[2])) if not truth and not y else _numpy_array(x) == y
+        y = _sage_matrix._own_number(y)
+        b = _shape(y)
     if a is None or b is None:
         return NotImplemented
     kind, R, rows, ncols = a
@@ -2148,7 +2157,7 @@ def _inexact_kind(F):
 
 
 @_meet_symbolic
-class FFVector:
+class FFVector(_ToNumPy):
     """A vector over a finite field.
 
     EXAMPLES::
@@ -2308,8 +2317,7 @@ class FFVector:
         return NotImplemented
 
     def __ne__(self, o):
-        r = self.__eq__(o)
-        return r if r is NotImplemented else not r
+        return _not_equal(self.__eq__(o))
 
     def __hash__(self):
         # (of an immutable vector only, as Sage: a mutable one changed after
@@ -2320,6 +2328,8 @@ class FFVector:
 
     def _order(self, o, op):
         """Compare with integral zero or a vector over a number field."""
+        if _of_numpy(o) and not o and type(o).__name__ not in ("bool", "bool_"):
+            o = 0
         if type(o) in (int, bool):
             from _sage_order import _relations
             return _integer_order(self, o, _relations[op])
@@ -2910,7 +2920,7 @@ def _binary_extension(base):
 
 
 @_meet_symbolic
-class FFMatrix:
+class FFMatrix(_ToNumPy):
     """A dense matrix over a finite field.
 
     EXAMPLES::
@@ -3287,8 +3297,7 @@ class FFMatrix:
         return _coerced_eq(self, o)
 
     def __ne__(self, o):
-        r = self.__eq__(o)
-        return r if r is NotImplemented else not r
+        return _not_equal(self.__eq__(o))
 
     def _scalar_identity(self, o, op, left):
         """o as o times the identity, for A + o, A - o and o - A (a square
@@ -3661,9 +3670,9 @@ class FFMatrix:
 
     def __pow__(self, e):
         nf = _sys.modules.get("_sage_nf")
-        if nf is not None and isinstance(e, nf.NumberFieldElement):
+        if nf is not None and isinstance(e, nf.NumberFieldElement) or type(e) is not int and _ff._parents._is_a(e, _ff._parents._OF_POLYNOMIALS):
             if _mod_ring(self._base):
-                e = e._integer_()
+                e = _sa().ZZ(e)
             elif self.is_square() and e:
                 raise NotImplementedError("non-integral exponents not supported")
             else:
@@ -4257,6 +4266,8 @@ class FFMatrix:
         return self * (1 / c)
 
     def __rtruediv__(self, o):
+        if _ff._parents._is_a(o, _ff._parents._OF_POLYNOMIALS):
+            return NotImplemented  # (a constant one converts, but the quotient is over its ring)
         return self._rdivide(o)
 
     def eigenmatrix_right(self, other=None):

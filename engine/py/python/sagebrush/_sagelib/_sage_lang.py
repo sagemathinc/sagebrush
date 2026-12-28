@@ -1713,7 +1713,7 @@ def _rr_literal_edge(lit, f):
     return b
 
 
-from _parents import ParentMethods as _ParentMethods, value_member as _member  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, value_member as _member, _constant_float, _constant_number  # Sage's generic parent methods (defaults)
 class _RealField(_ParentMethods):
     """RR, the real field with 53 bits of precision (Python floats).
 
@@ -1771,6 +1771,8 @@ class _RealField(_ParentMethods):
         if isinstance(x, _Fraction):
             import _sage_real
             _sage_real._rational_bits(x)
+        elif getattr(type(x), "__float__", None) is _constant_float:
+            return self(_constant_number(x))
         try:
             f = float(x)
         except OverflowError:
@@ -2118,14 +2120,14 @@ class SymbolicFunction:
 
     def _wrap(self, r, args=None):
         """r, computed from expressions, with the arguments."""
-        from _sage_expr import Expression
+        from _parents import _is_expression
         from _sage_matrix import Matrix, Vector
         args = args or self._args
         if isinstance(r, Matrix) and getattr(r.base_ring(), "_symbolic_ring", False):
             M = Matrix(r.base_ring(), [[SymbolicFunction(e, args) for e in row] for row in r._rows], r.ncols())
             M._subdiv = r._subdiv
             return M
-        if isinstance(r, Expression) or isinstance(r, Vector) and all(isinstance(e, Expression) for e in r):
+        if _is_expression(r) or isinstance(r, Vector) and all(_is_expression(e) for e in r):
             return SymbolicFunction(r, args)
         return r
 
@@ -2337,8 +2339,8 @@ class _Text:
 
 def _evaluate(e, subs):
     """e with the variables named in subs replaced (Sage evaluates)."""
-    from _sage_expr import Expression
-    if not isinstance(e, Expression):
+    from _parents import _is_expression
+    if not _is_expression(e):
         return e
     return e.subs(**subs)
 
@@ -2425,6 +2427,12 @@ def _integer_class(sa, methods):
     def wrap(r):
         return Integer(r) if type(r) is int else r
 
+    from _parents import _numpy_kind
+
+    def right(b):
+        # (a NumPy integer on the right of one of Sage's comes into ZZ, as in Sage: ZZ(1)/np.int64(3) is 1/3)
+        return b.__index__() if not isinstance(b, int) and _numpy_kind(type(b)) == "int" else b
+
     class Integer(int):
         __slots__ = ()
 
@@ -2439,6 +2447,7 @@ def _integer_class(sa, methods):
         denominator = property(lambda n: _CallableInt(1))
 
         def __truediv__(self, other):
+            other = right(other)
             if isinstance(other, int):
                 return sa._QQ(int(self), int(other))
             return NotImplemented
@@ -2453,6 +2462,7 @@ def _integer_class(sa, methods):
             return sa._intdiv(1, int(self))
 
         def __pow__(self, other, mod=None):
+            other = right(other)
             if mod is None and isinstance(other, int) and other < 0:
                 return sa._QQ(1, int(self) ** -int(other))
             r = int.__pow__(self, other, mod)
@@ -2460,8 +2470,16 @@ def _integer_class(sa, methods):
 
     for op in ("add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"):
         for name in ("__%s__" % op, "__r%s__" % op):
-            def f(a, b, _g=getattr(int, name)):
+            def f(a, b, _g=getattr(int, name), _left=not name.startswith("__r") or name == "__rshift__",
+                  _back={"__lshift__": int.__rshift__, "__rshift__": int.__lshift__}.get(name)):  # (3 << np.int64(-1) is 3 >> 1)
+                if _back is not None and isinstance(b, int) and -2 ** 63 <= b < 0:
+                    return wrap(_back(a, -int(b)))  # (8 << -2 is 8 >> 2; a raw int's is Python's ValueError)
                 r = _g(a, b)
+                if r is NotImplemented and _left:
+                    b = right(b)
+                    if _back is not None and type(b) is int and b < 0:
+                        return wrap(_back(a, -b))
+                    r = _g(a, b)
                 return wrap(r) if r is not NotImplemented else r
             f.__name__ = name
             setattr(Integer, name, f)

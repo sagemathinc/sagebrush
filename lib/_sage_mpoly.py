@@ -2424,6 +2424,8 @@ class MPolynomial:
         return len(self._dd) * len(o._dd) >= big if big else False
 
     # ---- data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 
@@ -4153,6 +4155,20 @@ class MPolynomial:
             sage: R.<x,y> = QQ[]; f = (x/2 + y/3).numerator(); f, f.parent()
             (3*x + 2*y, Multivariate Polynomial Ring in x, y over Integer Ring)
         """
+        if self._ring._base is _sa().SR:
+            from _sage_frac_more import symbolic_denominators
+            d, cofactors = symbolic_denominators(self._d.values())
+            if not cofactors:
+                return self
+            def clear(c):
+                den = c.denominator()
+                value = c.numerator() * cofactors.get(den._s, d)
+                # Keep a quotient of sums visible, but evaluate the exact
+                # cofactor even at a removable singularity.
+                if not value.is_numeric() and d._s.startswith("A") and den._s.startswith("A") and d._s != den._s:
+                    value._repr = str(c * d)
+                return value
+            return self._new({e: clear(c) for e, c in self._d.items()})
         d = self.denominator()
         if self._ring._base is _sa().QQ:
             R = self._ring.change_ring(_sa().ZZ)
@@ -4164,7 +4180,7 @@ class MPolynomial:
 
     def denominator(self):
         """The least common denominator of the coefficients: an integer over
-        QQ, ZZ and number fields, 1 over other rings.
+        QQ, ZZ and number fields, a common denominator over SR.
 
         EXAMPLES::
 
@@ -4183,6 +4199,9 @@ class MPolynomial:
                     k = int(v.denominator)
                     d = d * k // math.gcd(d, k)
             return _sa().Integer(d)
+        if R._base is _sa().SR:
+            from _sage_frac_more import symbolic_denominators
+            return symbolic_denominators(self._d.values())[0]
         if _is_poly_ring(R._base) and _root_ring(R._base) in (_sa().QQ, _sa().ZZ):
             return _flat_element(self, _flat_ring(R)).denominator()
         if type(R._base).__name__ == "_FractionField":
@@ -4540,7 +4559,7 @@ def _exponent(R, n):
             n = n._num
         if isinstance(n, MPolynomial) and n.is_constant():
             n = n._ring._dom._out(n.constant_coefficient())
-        if _ring_kind(_sa().parent(n)) == "complex" or type(n).__name__ == "FractionFieldElement":
+        if _ring_kind(_sa().parent(n)) == "complex" or type(n).__name__ == "FractionFieldElement" or _parents._is_a(_parents._layer(n)[1], _parents._OF_POLYNOMIALS):
             raise TypeError("%s is neither an integer nor a rational" % (n,))
         try:
             return int(n if _ring_kind(_sa().parent(n)) in ("mod", "ff") else _sa().ZZ(n)), 1
@@ -4863,11 +4882,11 @@ def _equals_double(f, z):
     R = (f._num if isinstance(f, MFraction) else f)._ring
     z = complex(z)
     exact = _ring_kind(R._base) in ("ZZ", "QQ", "real", "complex") or all(math.isfinite(v) and math.ldexp(v, 32).is_integer() for v in (z.real, z.imag))
-    if not exact:
-        return False
     if _is_poly_ring(R._base) or type(R._base).__name__ == "_FractionField":
         c = _number_of(f)
-        return c is not None and bool(c == _sa().CDF(z))
+        return c is not None and (exact or isinstance(c, (int, _F))) and bool(c == _sa().CDF(z))
+    if not exact:
+        return False
     # (asked of f alone: z == f would come back here)
     return type(f).__eq__(f, _sa().CDF(z)) is True
 
@@ -4898,6 +4917,9 @@ def _at_matrices(out, B, vals):
 def _evaluate_at(f, vals):
     """f(vals), in the common parent of f's coefficients and all the values."""
     B = f._ring._base
+    if any(_is_matrix(v) for v in vals):
+        from _sage_matrix import _own_number
+        vals = [_own_number(v) for v in vals]  # (a NumPy number would make the matrix an array)
     if all(type(v) is int for v in vals):
         out = _evaluate(f, vals)
         return B(out) if B is _sa().QQ else out
@@ -7094,7 +7116,7 @@ def _over_symbols(o):
 
 
 class MFraction:
-    """A quotient of multivariate polynomials, in lowest terms.
+    """A quotient of multivariate polynomials, unreduced over SR.
 
     EXAMPLES::
 
@@ -7144,6 +7166,8 @@ class MFraction:
             y
         """
         return self._den
+
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
 
     def parent(self):
         """The fraction field.
@@ -7226,8 +7250,8 @@ class MFraction:
         a, b = t
         if not isinstance(a, MFraction):
             return a + b
-        if _ring_kind(a._num._ring._base) in ("real", "complex") and not (a._num._d and b._num._d):
-            return a if a._num._d else b  # (nothing is cancelled there: 0/(2.0*x) + x is x)
+        if not (a._num._d and b._num._d):
+            return a if a._num._d else b
         return MFraction(a._num * b._den + b._num * a._den, a._den * b._den)
 
     def __radd__(self, o):
@@ -7252,8 +7276,8 @@ class MFraction:
         a, b = t
         if not isinstance(a, MFraction):
             return a * b
-        if not (a._num._d and b._num._d) and _ring_kind(a._num._ring._base) in ("real", "complex"):
-            return MFraction(a._num._ring(0), a._num._ring(1), False)  # (0*(x/y) has a value at y = 0)
+        if not a or not b:
+            return a.parent()(0)
         return MFraction(a._num * b._num, a._den * b._den)
 
     def __rmul__(self, o):
@@ -7267,8 +7291,8 @@ class MFraction:
         a, b = t
         if not isinstance(a, MFraction):
             return a / b
-        if not a._num._d and b._num._d and _ring_kind(a._num._ring._base) in ("real", "complex"):
-            return MFraction(a._num, a._num._ring(1), False)
+        if not a and b:
+            return a.parent()(0)
         return MFraction(a._num * b._den, a._den * b._num)
 
     def __rtruediv__(self, o):
@@ -7349,6 +7373,8 @@ class MFraction:
     def __eq__(self, o):
         if _over_symbols(o):
             return _frac_more()._symbolic_compared(self, o)
+        if type(o).__name__ == "ComplexDoubleElement" and _nested(self._num._ring._base):
+            return _equals_double(self, o)
         if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial":
             return o.__eq__(self)  # (not o == self: without a common ring that asks here again)
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():

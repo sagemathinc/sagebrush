@@ -480,6 +480,8 @@ class _TowerPolynomial:
             coeffs.pop()
         self._c = coeffs
 
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         return self._ring
 

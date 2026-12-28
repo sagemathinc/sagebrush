@@ -4,6 +4,7 @@ import { handleEngines, handleLibChunk, handlePkg, type EnginesEnv } from "../..
 import { syncScheduled, type Env as SyncSiteEnv } from "../../sync/server.ts";
 import { BUILD } from "./build-id.ts";
 import * as BUILD_ID from "./build-id.ts";
+import { handleMoved } from "../../../agents-moved.ts";
 import { handleVersion } from "../../../version.ts";
 import { handleChanges } from "../../../changes.ts";
 import { handleDeploys } from "../../../deploys-db.ts";
@@ -53,6 +54,9 @@ export default {
     // build-release.sh appends; first, before the admin page and every other route)
     const version = handleVersion(request, BUILD_ID);
     if (version) return version;
+    // (the Agents page's address before it was the first page: web/agents-moved.ts)
+    const moved = handleMoved(request);
+    if (moved) return moved;
     // (the site's deploys, from the share database: web/deploys-db.ts; and "What changed", the same as a page: web/changes.ts)
     const deploys = await handleDeploys(request, (env as any).SHARE_DB);
     if (deploys) return deploys;

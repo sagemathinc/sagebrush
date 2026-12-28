@@ -47,8 +47,14 @@ def show(label, v):
     if label.endswith("[1]"):
         if name == "roots_sh_jacobi":
             rtol = 6e-13
-        elif name in ("roots_legendre", "roots_sh_legendre", "roots_jacobi"):
+        elif name == "roots_jacobi":
             rtol = 3e-13
+        elif name in ("roots_legendre", "roots_sh_legendre"):
+            # (Sagebrush's are right to the last place or the one before; SciPy's first weight of 64 is off by 1.06e-12)
+            rtol = 2e-12
+    # (the first shifted node of 64 is (x + 1) / 2 of an x near -1: SciPy's x is off by one unit there)
+    if label.startswith("roots_sh_legendre") and label.endswith("[0]"):
+        rtol = 2e-13
     # For K_500(750), 500 upward steps differ from AMOS's large-order
     # expansion by 1.76e-13 relative, at a value of about 8e-258.
     if label == "kv scaled intermediate":

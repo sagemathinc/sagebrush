@@ -1,0 +1,24 @@
+1.6666666666666667*I
+-2*x > -6 -1/2*x >= (-3/2) -x + 2 <= -1
+[+Infinity, +Infinity]
+2*u -3*v
+4*u -6*v
+-3*u v
+6
+zeta(3) True
+erf(1) True
+Ei(1) True
+beta(1/2, 1/3) True
+sin(1) True
+sqrt(2) - 1 True
+pi - 3 True
+True
+ValueError The sign of e^I + e^(-I) is not determined.
+ValueError The sign of f(1) is not determined.
+-2.50000000000000*x > -7.50000000000000 -x + 2.50000000000000 > -0.500000000000000 -(pi - 2.50000000000000)*x <= -3*pi + 7.50000000000000
+ValueError The direction of the inequality is not determined.
+ValueError The direction of the inequality is not determined.
+ValueError The direction of the inequality is not determined.
+ValueError The direction of the inequality is not determined.
+ValueError A floating-point number in the relation leaves the range of doubles.
+NotImplementedError finite sign classes in the infinity ring are unavailable
