@@ -266,7 +266,7 @@ def _narrow(f, x, point, scale, enough, bits):
             if before is not None and size >= before - 1:
                 return True
             before, k = size, k + 2
-    except (_NoValue, ArithmeticError):
+    except (ValueError, ArithmeticError):
         return False  # (no value there, as sin(x)/x at 0)
 
 
