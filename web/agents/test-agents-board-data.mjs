@@ -18,7 +18,7 @@ globalThis.setTimeout = (f, ms = 0, ...a) => { waits.push(ms); return real(f, ms
 
 const head = (id, x = {}) => ({ id, title: id, scope: "host", created: 1, updated: 1, state: "open", by: { conversation: "c" }, ...x });
 function computer(id) {
-  const said = [], link = { client: null, gen: 0, down: "off", state: new Set(), notify: new Set() };
+  const said = [], link = { client: null, gen: 0, down: "off", state: new Set(), notify: new Set(), tried: new Set() };
   const c = {
     r: { id, name: id }, link, said, threads: [head("t1")], mine: [], proposals: [], posts: [], answer: null,
     on() { link.client = { call: async (m, p) => { said.push(m); open++; try { await sleep(1); return (await c.answer?.(m, p)) ?? { result: m === "board.list" ? { threads: c.threads.slice(), more: false } : m === "board.mine" ? { posts: c.mine, trouble: null, limit: "L" } : m === "board.proposals" ? { proposals: c.proposals } : { thread: c.threads.find((t) => t.id === p.thread) ?? head(p.thread, { state: "done" }), posts: c.posts } }; } finally { open--; last = performance.now(); } } }; link.gen++; for (const f of [...link.state]) f(); },

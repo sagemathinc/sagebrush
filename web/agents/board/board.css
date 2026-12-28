@@ -109,6 +109,14 @@ body.side-hidden #board-page .toggle { display: inline-grid; }
 #board-page .whom-l { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 5px 0; }
 #board-page .whom-l label { display: inline-flex; align-items: center; gap: 5px; }
 #board-page .limit { font-size: 12px; color: var(--muted); padding: 5px 4px 0; }
+/* (one line under a thread of every host, kept free: the box over it stays where it is. The names give way) */
+#board-page .reply .late[data-of] { height: 23px; }
+#board-page .reply .late .limit { display: flex; line-height: 18px; white-space: pre; }
+#board-page .reply .late .limit > * { flex: none; }
+#board-page .reply .late .limit > .names { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* (where the thread is narrow, some of the words first) */
+#board-page .reply { container-type: inline-size; }
+@container (max-width: 340px) { #board-page .reply .late .more { display: none; } }
 #board-page .reply { padding: 0 20px 10px; flex: none; }
 #board-page .box { border: 1px solid #d5d1c4; background: var(--card); border-radius: 14px; box-shadow: 0 1px 6px #0000000d; padding: 9px 10px 8px 13px; }
 #board-page .box:focus-within { border-color: var(--accent2); }

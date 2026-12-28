@@ -34,6 +34,14 @@ const BOARD = new Set(["post", "claim", "done", "decide"]);
 const here = (): GlobalPart | null => (part?.open() ? part : null);
 /** …it may not, though there is one: another account is in, say, and this tab hasn't been told yet. */
 const shut = () => copyHidden() || (!!part && !part.open());
+/** Told as a host turns out to need an update before it takes some of the copy, or has had it. */
+export const onBehind = new Set<() => void>();
+const tellBehind = () => { for (const f of [...onBehind]) f(); };
+/** The hosts whose version doesn't take records of this kind: what the person writes is there once they're updated. */
+export function behindFor(kind: "post"): HostRecord[] {
+  const ids = globalNow()?.carry.behind(kind);
+  return ids?.length ? (ourHosts() ?? []).filter((h) => ids.includes(h.id)) : [];
+}
 /** Something of the copy changed: the board's threads one by one, anything else all of it. */
 function news(ids: string[]) {
   const p = here(), l = ids.map((id) => p?.copy.get(id)?.rec);
@@ -117,7 +125,7 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
     if (p.over()) { p.stop(); throw new Error("another account came in as it was opened"); }
     part = p; failed = ""; again = 1500; link.down = undefined;
     link.client = { call: p.call } as unknown as HostLink["client"];
-    p.copy.onChange(news);
+    p.copy.onChange(news); p.behindChanged.add(tellBehind);
     changed(); meet();
     // (a change asked for before that was settled came just after)
     void settle();
