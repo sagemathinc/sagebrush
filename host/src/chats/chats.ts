@@ -888,6 +888,7 @@ export class Chats {
    *  the client's own, so a resend is harmless. No message closes a question but the answer to it (`answers`, from
    *  answer() below). `turn`: the turn a steer is for: into no other, nor one of its own (TurnOver). */
   send(chat: string, m: { id: string; text: string; steer?: boolean; turn?: string; from?: string; context?: unknown; answers?: Question }): SendResult {
+    if (this.stopping) throw new Error("the host is stopping");
     if (this.why && this.refuses) throw new Error(this.why);
     const l = this.logs.get(chat);
     if (!l) throw new Error("no such conversation");

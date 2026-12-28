@@ -202,13 +202,16 @@ export class OpenModelDriver {
   }
   /** Notes a turn's steps from its beginning on. One that can't be written: the file is broken from there on, never short of
    *  a line that nobody misses. */
-  private stepsOfTurn(chat: string, turn: string, model: string, follows: boolean, t: TurnState): (x: StepLine) => void {
+  private stepsOfTurn(chat: string, turn: string, model: string, follows: boolean, t: TurnState, prompt: string): (x: StepLine) => void {
     const f = this.stepsFile(chat), line = (x: StepLine) => `${this.scrub(JSON.stringify(x))}\n`;
     let torn = false;
     try {
       mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
       const tmp = `${f}.${process.pid}.part`;
-      writeFileSync(tmp, line({ model, turn, on: this.sessionSum(chat), follows }), { mode: 0o600 });
+      // The host can stop as soon as send returns, before Pi reports even
+      // the opening message. Keep it with the header in the same rename.
+      const first = line({ m: { role: "user", content: prompt, timestamp: Date.now() } });
+      writeFileSync(tmp, line({ model, turn, on: this.sessionSum(chat), follows }) + first, { mode: 0o600 });
       renameSync(tmp, f);
     } catch { return () => {}; }
     return (x) => {
@@ -409,7 +412,9 @@ export class OpenModelDriver {
     spec.webTurn();
     let text = handover + (handing?.(prompt) ?? prompt);
     const before = session?.length ?? 0;
-    write = this.stepsOfTurn(chat, turnId, model, !!session, t);
+    write = this.stepsOfTurn(chat, turnId, model, !!session, t, text);
+    let opening = true;
+    asked = true;
     try {
       for (;;) {
         runs++;
@@ -417,7 +422,10 @@ export class OpenModelDriver {
           maxSteps: this.o.maxSteps ?? 50, maxTokens: m.provider === "openrouter" ? ROOM : ROOM_OWN, temperature: 0, signal: t.ac.signal, system, specs,
           ...(session ? { session } : {}),
           steer: () => take(),
-          onMessage: kept,
+          onMessage: (m) => {
+            if (opening && m.role === "user") { opening = false; return; }
+            kept(m);
+          },
           onText: (turn, delta) => { heard(); heardOf.add(ownId(turn)); say(msgId(turn), delta); },
           onCut: (turn) => { const id = msgId(turn); joined.set(ownId(turn + 1), { id, from: (raw.get(id) ?? "").length }); },
           onRetract: (turn) => { write({ runs: true }); const id = msgId(turn); if (!streamed.has(id) || !heardOf.has(ownId(turn))) return;

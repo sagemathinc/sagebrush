@@ -1417,6 +1417,30 @@ await part("a turn that the host's end cuts off", async () => {
     ok(!existsSync(join(`${dir}-after`, "chats", id, "agent", "openmodel-steps.jsonl")), "…and its session, once that turn is over, is one file", readdirSync(join(`${dir}-after`, "chats", id, "agent")));
     T.stop();
   }
+  // No time for the provider or even the first asynchronous step before shutdown.
+  {
+    const dir = join(home, "immediate"), S = startHost({ ...opts, dir });
+    const model = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }).id;
+    const { id } = S.chats.create("open", "immediate");
+    S.chats.set(id, { model });
+    script = () => ({ text: "All right." });
+    const sent = S.chats.send(id, { id: "before", text: "Count September orders." });
+    S.stop();
+    const T = startHost({ ...opts, dir });
+    await until(() => !T.chats.busy(), 15_000);
+    const at = seen.length;
+    T.chats.send(id, { id: "next", text: "Continue." });
+    const done = await until(() => seen.length > at && !T.chats.busy(), 15_000);
+    const asked = seen.at(-1)?.body.messages.filter((m) => m.role === "user").map((m) => textOf(m.content)).join("\n") ?? "";
+    ok(sent === "started" && done && asked.split("Count September orders.").length === 2 && asked.endsWith("Continue."),
+      "a send accepted immediately before shutdown reaches the next request once", { sent, asked });
+    T.stop();
+    let refused;
+    try { T.chats.send(id, { id: "after", text: "Count October orders." }); }
+    catch (e) { refused = e.message; }
+    ok(refused === "the host is stopping" && !events(T.chats.get(id)).some((e) => e.id === "after"),
+      "a send after shutdown is refused before it reaches the log", refused);
+  }
   // (before the model said a word: what it was asked is there, once, after as many turns as there were before; also where the
   //  host gives it again itself, after an update)
   for (const n of [1, 2]) for (const how of ["stopped", "killed", "an update now", "an update now, killed", "an update now, given up", "killed as it asks again", "an update now as it asks again, killed"]) {
