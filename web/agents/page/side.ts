@@ -8,6 +8,8 @@ import { mountBrowser } from "../../workspace/browser";
 import type { FileLocation, LocationEntry } from "../../workspace/locations";
 import { oneTab, openLocationFile } from "./location-file";
 import { mountFilesTree } from "./files";
+import { lockedWords } from "./locked";
+import { SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { uiNext } from "./ui-flag";
 import { $, toast } from "./dom";
 import { draftsPending, readDrafts } from "./drafts";
@@ -85,6 +87,23 @@ export function mountSideSplit() {
 let sideFiles: ReturnType<typeof mountBrowser> | null = null;
 /** The sidebar's files drawn again (a file made elsewhere, Home's New), once they're mounted. */
 export const refreshSideFiles = () => sideFiles?.refresh() ?? Promise.resolve();
+let openAgain = () => {}, hears = false;
+/** The files here are an account's, and it isn't signed in (workspace/signed-in.ts): said in their place, with the way back
+ *  (`open`: lockedWords'). */
+export function showLocked(on: boolean, open: () => void) {
+  const box = $("#side-files-body");
+  box.classList.toggle("locked", on);
+  box.querySelector(".files-locked")?.remove();
+  if (!on) return;
+  openAgain = open;
+  box.append(lockedWords(open));
+  if (hears) return;
+  hears = true;
+  // (said anew once this page has read who is signed in here, or another tab has)
+  const anew = () => box.querySelector(".files-locked")?.replaceWith(lockedWords(openAgain));
+  addEventListener(SIGNED_IN_EVENT, anew);
+  addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY) anew(); });
+}
 export function mountSideFiles() {
   if (sideFiles || !workspace) return;
   // (the next UI: the Files tree, every place's files (page/files.ts mountFilesTree); the classic UI: the file browser)
@@ -113,7 +132,7 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
   const url = entryUrl(e);
   const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase();
   // (a .tex: in the pane too, where this site has the LaTeX editor: the pane's tab is that editor, as for a .tex the agent
-  //  wrote (mountTexFrame); elsewhere its own page, as before)
+  //  wrote (mountPlaceTexFrame); elsewhere its own page, as before)
   const texHere = __SB_LATEX__;
   const code = e.kind === "file" && !!url && !TEXT_KINDS[ext] && (texHere || !/\.tex$/i.test(e.path));
   const inPane = how === "here" && workspace && (e.kind === "notebook" || e.kind === "board" || (e.kind === "file" && (TEXT_KINDS[ext] || code)));

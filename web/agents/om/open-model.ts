@@ -25,7 +25,9 @@ import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
 import { FIND_MESSAGE, findMessage } from "../find-message";
 import { FIND_RULE } from "../../workspace/message-link";
-import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, runPython, search, type PyFolder } from "./py-tools";
+import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, canAsk, runPython, search, withCloud, type PyFolder } from "./py-tools";
+import { MY_FILES_AT } from "../../workspace/cloud-at";
+import { PyCloud } from "./py-cloud";
 import { PAGE_READ_MAX } from "./read-format";
 import { contextNote, type OpenItem } from "./context-note";
 import { locations as allLocations, type FileLocation } from "../../workspace/locations";
@@ -327,9 +329,10 @@ export function openModels(d: OMDeps) {
   }
 
   /** A turn answering `prompt`; `opened`: the files that were open beside the chat as the person sent it (else now's). */
-  function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened: OpenItem[] | undefined = d.context?.(chat)): LocalTurn {
+  function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened: OpenItem[] | undefined = d.context?.(chat)): LocalTurn & { steer(text: string, opened?: OpenItem[]): boolean } {
     const ac = new AbortController();
-    const steers: string[] = [];
+    // (what the person adds while it runs, each with the files open beside the chat as they sent it)
+    const steers: { text: string; opened?: OpenItem[] }[] = [];
     // (the turn's open questions (the repeat pause's, the paid version's), answered by the card's buttons)
     const pending = new Map<string, (go: boolean) => void>();
     let asks = 0, repeatStop = "";
@@ -396,7 +399,11 @@ export function openModels(d: OMDeps) {
       //  current request: never cut to fit a context))
       const withTools = !!d.files && m.tools !== false;
       // (never one in a folder from before the last clear, taken with a message queued before it)
-      const asked = withTools && opened ? `${prompt}\n\n${contextNote(opened.filter((o) => !leftOut(t, o.address)))}` : prompt;
+      const noteOf = (files: OpenItem[] | undefined) => (withTools && files ? contextNote(files.filter((o) => !leftOut(t, o.address))) : "");
+      let noted = noteOf(opened);
+      const asked = noted ? `${prompt}\n\n${noted}` : prompt;
+      // (…and what they add while it runs: a note again once another file is shown, or others are open)
+      const added = () => steers.splice(0).map((s) => { const n = noteOf(s.opened); if (!n || n === noted) return s.text; noted = n; return `${s.text}\n\n${n}`; });
       let text = asked;
       if (!own) {
         // (a model taking over: what the chat said so far, and the files its agents actually made (from their tools'
@@ -464,8 +471,9 @@ export function openModels(d: OMDeps) {
         if (!go) { repeatStop = tool; ac.abort(); }
         return go;
       };
+      const cloudOn = withTools && canAsk() && !!d.files?.cloud?.();
       const identity = withTools
-        ? `${identityOf(m)} Your working folder is ${folderAddr}${local ? "." : `: Python runs there (open("data.csv"), savefig("plot.png")); files it saves there are kept and the person can open them; give their address to open, read and ls (${folderAddr}plot.png).`}`
+        ? `${identityOf(m)} Your working folder is ${folderAddr}${local ? "." : `: Python runs there (open("data.csv"), plt.savefig("plot.png")); files it saves there are kept and the person can open them; give their address to open, read and ls (${folderAddr}plot.png).${cloudOn ? ` The person's files are there too: browser:/x.csv is ${MY_FILES_AT}/x.csv.` : ""}`}`
         : identityOf(m);
       // (the file tools, for a model that calls tools and a page that gives them; each call a row in the turn)
       // (each place only as the person has it for this chat, read at each call)
@@ -508,6 +516,13 @@ export function openModels(d: OMDeps) {
           return out;
         },
         save: (path, bytes, base, signal) => ft!.save(`${BROWSER_PLACE}:${path}`, bytes, base, signal),
+        // (My files at /cloud, as this chat may use it at each operation)
+        cloud: () => (!files || !d.files?.cloud?.() ? null : new PyCloud({
+          location: browserLoc, folder,
+          may: (loc, path) => files.may?.(loc, path) ?? "write",
+          closed: () => `My files is off for this chat.${files.closed ? ` ${files.closed().how}` : ""}`,
+          save: (path, bytes, base, signal) => ft!.save(`${BROWSER_PLACE}:${path}`, bytes, base, signal),
+        })),
       };
       // (every tool's answer without a key in it, before the model reads it)
       const call = async (name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolOut> => {
@@ -550,7 +565,7 @@ export function openModels(d: OMDeps) {
           // (this browser's model has the same file tools as any other; the lean prompt only when it has none, as every
           //  prompt token is prefill time on a laptop)
           // (the same tools whichever: on this browser's GPU said in a few words each, with the lean prompt that uses them)
-          specs: files ? (local ? OM_TOOLS_LEAN : OM_TOOLS) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
+          specs: files ? (cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : OM_TOOLS) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
           onCall: (s: Step) => {
             if (!s.tool || s.tool === "final") return;
             const id = `t${runs}-${++callNo}`; rowOf.set(s, id); startOf.set(s, Date.now());
@@ -559,7 +574,7 @@ export function openModels(d: OMDeps) {
             const code = s.tool === "run_python" && typeof s.args?.code === "string" ? s.args.code : "";
             emit({ type: "tool_call_started", call: id, tool: s.tool, name: w.name, summary: w.summary, ...(code ? { input: code } : {}) });
           },
-          steer: () => steers.splice(0), onText: stream,
+          steer: added, onText: stream,
           onUse: (u) => sum.add({ model: m.model, from: local ? "browser" : m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)),
           onPhase: setPhase, onDelta: (n: number) => { chars += n; },
           // (a streamed model's speeds from its timing; this browser's come from its own figures, above)
@@ -600,7 +615,7 @@ export function openModels(d: OMDeps) {
       try {
         let r = await run(text, own);
         // (the person's words that came after the model's last step: answered too, in this turn)
-        while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(steers.splice(0).join("\n\n"), r.session);
+        while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(added().join("\n\n"), r.session);
         keep(r);
         if (r.stop === "aborted" || ac.signal.aborted) { if (repeatStop) say(`_Stopped: the agent kept repeating ${repeatStop}._`); return finish("interrupted"); }
         // (a ":free" model rate-limited past a short wait: its paid version offered (William, Dec 20), one click: the chat
@@ -621,7 +636,7 @@ export function openModels(d: OMDeps) {
               spec.webTurn?.(); spec.onWeb = onWeb;
               const grown = r.session.length > (own?.length ?? 0);
               r = await run(grown ? "Go on where you stopped: the model was switched to its paid version." : text, grown ? r.session : own);
-              while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(steers.splice(0).join("\n\n"), r.session);
+              while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(added().join("\n\n"), r.session);
               keep(r);
               if (r.stop === "aborted" || ac.signal.aborted) return finish("interrupted");
             }
@@ -645,7 +660,7 @@ export function openModels(d: OMDeps) {
       answer(id: string, approve: boolean) { pending.get(id)?.(approve); },
       done,
       // (once stopped it reads no more: a message sent then runs next, queued)
-      steer(text: string) { if (ended || ac.signal.aborted) return false; steers.push(text); return true; },
+      steer(text: string, opened: OpenItem[] | undefined = d.context?.(chat)) { if (ended || ac.signal.aborted) return false; steers.push({ text, opened }); return true; },
     };
   }
 

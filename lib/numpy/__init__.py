@@ -353,6 +353,27 @@ def _complex_order(op, x, y, where=True):
     return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
 
 
+def _complex_scalar_order(op, x, y):
+    """<, <=, > or >= of two scalars, one of them a NumPy complex number: NumPy's scalar operators order by the real
+    part, and by the imaginary part only where the real parts are equal, so a NaN in a part not compared changes nothing
+    (np.complex128(0) < complex(1, nan) is True), where np.less and the arrays' operators give False; no warning. Only
+    where one of the two has the result's type: a complex64 with a float64 or an int64 is the ufunc's."""
+    dt = result_type(x, y)
+    if dt not in [v.dtype for v in (x, y) if isinstance(v, (generic, ndarray))]:
+        return _complex_order(op, x, y)
+    if dt == complex64:
+        # (a Python number in single precision, as each side is read)
+        for v in (x, y):
+            if type(v) in (_builtins.float, _builtins.complex):
+                _fp_report("cast", over=_narrow_flags(asarray([v.real, v.imag]))[0])
+    # (the numbers' own values, whatever a subclass's __complex__ says; a Python number too small for single precision is
+    # not reported, as NumPy's scalar math doesn't, where an array's cast would be under np.errstate "raise")
+    with errstate(all="ignore"):
+        a, b = (asarray(v).astype(dt).astype(complex128)[()] for v in (x, y))
+    f = _LOOP_CMP[op]
+    return bool_(f(a.imag, b.imag) if a.real == b.real else f(a.real, b.real))
+
+
 def _other_sequence(other):
     """Whether other is a sequence of a class NumPy knows nothing of (a deque, a UserList), which it reads as an array."""
     t = type(other)
@@ -6394,12 +6415,34 @@ def nanargmin(a, axis=None):
     return _argmin0(_nanfill(a, inf), axis)
 
 
+# (from this many floats on, in rows of a thousand or more, median and quantile ask a compiled selection for the few
+# places they read, engine/algo-records-quantiles, instead of sorting: sooner once it is loaded, which takes as long as
+# sorting a million)
+_SELECT_FROM, _SELECT_FIRST = 200_000, 1_000_000
+
+
+def _large_rows(a, places, *args):
+    # (the sorted rows of a, its last axis, as far as they are read; None: sort)
+    if a.size < _SELECT_FROM or a.shape[-1] < 1000 or a.dtype.kind != "f":
+        return None
+    import sys
+    if a.size < _SELECT_FIRST and "_packs.records_quantiles" not in sys.modules:
+        return None
+    try:
+        from _packs import records_quantiles as _rq
+        return _rq.rows(a, getattr(_rq, places)(a.shape[-1], *args))
+    except (ImportError, MemoryError, RuntimeError):
+        return None  # (no kernel here: a page without a connection, or no room for it)
+
+
 def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     # (as NumPy's _median: the mean of the middle element, or of the two middle ones, so an integer array gives
     # float64 and a float array keeps its type; a NaN in a slice makes its median NaN)
     # (a whole float64 or integer ndarray: one runtime call, the same value; None where the general path answers)
-    if axis is None and out is None and not keepdims and type(a) is ndarray and not _fp_watch:
-        r = _np.median_flat(a)
+    large = None
+    if axis is None and out is None and not keepdims and type(a) is ndarray:
+        large = _large_rows(a.ravel(), "middle")
+        r = _np.median_flat(a) if large is None and not _fp_watch else None
         if r is not None:
             return r
     a = asarray(a)
@@ -6409,12 +6452,13 @@ def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     if out is not None:
         return _median_out(a, axis, out, keepdims)
     if axis is None:
-        ax, s = 0, sort(a.ravel())
+        ax, s = 0, sort(a.ravel()) if large is None else large
     else:
         # (the axes as NumPy's _ureduce reads them, normalize_axis_tuple's: one or several, a list, an array or a
         # range, moved last and taken as one; keepdims keeps each of them)
         ax = _normalize_axis_tuple(axis, a.ndim)
-        s = sort(_axes_last(a, ax), axis=-1)
+        s = _axes_last(a, ax)
+        s = _large_rows(s, "middle") or sort(s, axis=-1)
     n = s.shape[-1]
     k = n // 2
     r = _mean0(s[..., k:k + 1] if n % 2 else s[..., _builtins.max(k - 1, 0):k + 1], axis=-1)
@@ -6573,7 +6617,9 @@ def _quantile(a, qa, weak_q, axis, method, keepdims, out_of_range, out=None):
         axes = _normalize_axis_tuple(axis, a.ndim)
         a = _axes_last(a, axes)
         axis = a.ndim - 1
-    s = moveaxis(sort(a, axis=axis), axis, -1)
+    s = _large_rows(a, "quantile", qa, method) if method in _QUANTILE_METHODS else None  # (axis is a's last)
+    if s is None:
+        s = moveaxis(sort(a, axis=axis), axis, -1)
     n = s.shape[-1]
     if method not in _QUANTILE_METHODS:
         raise ValueError("%r is not a valid method. Use one of: dict_keys(%r)" % (method, list(_QUANTILE_METHODS)))
@@ -6632,7 +6678,10 @@ def _quantile(a, qa, weak_q, axis, method, keepdims, out_of_range, out=None):
             prev = floor(index)
             g = index - prev
             take_prev = g == 0 if method == "inverted_cdf" else (g == 0 and prev % 2 == 1)
-            vals.append(s[..., _builtins.max(int(prev if take_prev else prev + 1), 0)])
+            k = _builtins.max(int(prev if take_prev else prev + 1), 0)
+            if k >= n > 0:  # (n q - 1 in an unsigned q's own type, at 0: NumPy's partition refuses it)
+                raise ValueError(f"kth(={k}) out of bounds ({n})")
+            vals.append(s[..., k])
             continue
         if method in ("lower", "higher", "nearest"):
             virtual = (n - 1) * qq
@@ -7933,13 +7982,31 @@ def tile(A, reps):
         if unknown:
             raise ValueError("cannot reshape array of size 0 into shape (%s)" % text[1:])
         return A.reshape(shape)
+    # (what can't be made is refused before any copy is, from the exact lengths and in NumPy's order: a count that is no
+    # C long while A has elements, then the result's shape and size)
+    if A.size and _builtins.any(r > (1 << 63) - 1 for r in reps):
+        raise OverflowError("Python int too large to convert to C long")
+    shape = tuple(s * r for s, r in zip(A.shape, reps))
+    if 0 in shape:
+        # (a reshape as NumPy's last step is, so the result has a base: A, or without any element of A new and writable)
+        return (empty(0, A.dtype) if A.size else A).reshape(shape)
+    size = _math.prod(shape) * A.dtype.itemsize
+    if size >= 1 << 63:
+        raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")
+    if size >= 1 << 28:
+        empty(shape, A.dtype)  # (whether there is room for it)
     for ax, r in enumerate(reps):
-        if r == 0:
-            # (no copies: the axis is empty, as NumPy's tile gives)
-            A = A[(slice(None),) * ax + (slice(0, 0),)]
-        elif r != 1:
-            A = _of_dtype(concatenate([A] * r, axis=ax), A.dtype)
+        if r != 1:
+            A = _of_dtype(_copies(A, r, ax), A.dtype)
     return A
+
+
+def _copies(a, n, axis):
+    """n copies of a after one another; many of them from copies of 64, not from a list as long as the result"""
+    if n <= 64:
+        return concatenate([a] * n, axis=axis)
+    q, m = divmod(n, 64)
+    return concatenate([_copies(a, q, axis)] * 64 + [a] * m, axis=axis)
 
 
 def flip(m, axis=None):
@@ -9305,74 +9372,115 @@ def _convolve(a, v, mode, correlation):
     raise ValueError("mode must be 'full', 'same' or 'valid'")
 
 
-def histogram(a, bins=10, range=None, density=None, weights=None):
-    import bisect
-    a = asarray(a).ravel()
+def _histogram_args(a, weights):
+    a = asarray(a)
     if a.dtype.kind == "O":
         a = _np.floats(a)
-    bins = _scalar_arg(bins)
-    if isinstance(bins, bool_) or (isinstance(bins, generic) and not isinstance(bins, integer)):
-        raise TypeError("`bins` must be an integer, a string, or an array")
-    if isinstance(bins, int):
-        if range is None:
-            lo, hi = (float(_amin0(a)), float(_amax0(a))) if a.size else (0.0, 1.0)
-        else:
-            lo, hi = float(range[0]), float(range[1])
-        if lo == hi:
-            lo, hi = lo - 0.5, hi + 0.5
-        edges = linspace(lo, hi, bins + 1)
-    else:
-        edges = _floats(bins)
-    nb = edges.size - 1
-    if isinstance(bins, int) and weights is None:
-        hist = _np.hist_uniform(a, edges[0], edges[-1], nb, edges)
-        if density:
-            hist = hist / diff(edges) / _sum0(hist)
-        return hist, edges
-    e = edges.tolist()
-    counts = [0] * nb
-    w = asarray(weights).ravel().tolist() if weights is not None else None
-    lo, hi = e[0], e[-1]
-    uniform = isinstance(bins, int)
+    if a.dtype.kind == "b":
+        import warnings
+        warnings.warn("Converting input from bool to <class 'numpy.uint8'> for compatibility.", RuntimeWarning, stacklevel=3)
+        a = a.astype(uint8)
     if weights is not None:
-        hist = _weighted_histogram(a, asarray(weights).ravel(), e, uniform)
-        if density:
-            hist = hist / diff(edges) / _sum0(hist)
-        return hist, edges
-    for i, v in enumerate(a.tolist()):
-        if v < lo or v > hi or v != v:
-            continue
-        if uniform:
-            k = int((v - lo) / (hi - lo) * nb)
-            if k >= nb:
-                k = nb - 1
-            if v < e[k]:
-                k -= 1
-            elif k < nb - 1 and v >= e[k + 1]:
-                k += 1
-        else:
-            k = bisect.bisect_right(e, v) - 1
-            if k == nb:
-                k = nb - 1
-        counts[k] += w[i] if w is not None else 1
-    hist = array(counts, dtype=float64 if (weights is not None and asarray(weights).dtype.kind == "f") else int64)
+        weights = asarray(weights)
+        if weights.shape != a.shape:
+            raise ValueError("weights should have the same shape as a.")
+        weights = weights.ravel()
+    return a.ravel(), weights
+
+
+def _histogram_range(a, range):
+    # (the outer edges: the given range or the data's; a number of another library is read as a float, an array of no
+    # dimensions keeps its type)
+    def finite(v):
+        if isinstance(v, (str, bytes)):
+            raise TypeError("ufunc 'isfinite' not supported for the input types, and the inputs could not be safely "
+                            "coerced to any supported types according to the casting rule ''safe''")
+        return isfinite(v) if isinstance(v, (generic, ndarray, complex)) else _math.isfinite(v)
+    if range is not None:
+        lo, hi = [v if isinstance(v, (int, float, complex, str, bytes, generic, ndarray)) else float(v) for v in range]
+        if lo > hi:
+            raise ValueError("max must be larger than min in range parameter.")
+        if not (finite(lo) and finite(hi)):
+            raise ValueError(f"supplied range of [{lo}, {hi}] is not finite")
+    elif a.size == 0:
+        lo, hi = 0, 1
+    else:
+        lo, hi = a.min(), a.max()
+        if not (finite(lo) and finite(hi)):
+            raise ValueError(f"autodetected range of [{lo}, {hi}] is not finite")
+    if lo == hi:
+        lo, hi = lo - 0.5, hi + 0.5
+    return lo, hi
+
+
+def _histogram_edges(a, bins, range, weights):
+    # (the edges, and whether they are a number of equal bins)
+    import operator
+    if isinstance(bins, str):
+        from numpy._on_demand import _histogram_estimate
+        lo, hi, n = _histogram_estimate(a, str(bins), range, weights)
+    elif ndim(bins) == 0:
+        try:
+            n = operator.index(bins)
+        except TypeError as e:
+            raise TypeError("`bins` must be an integer, a string, or an array") from e
+        if n < 1:
+            raise ValueError("`bins` must be positive, when an integer")
+        lo, hi = _histogram_range(a, range)
+    else:
+        edges = asarray(bins)
+        if edges.dtype.kind not in "biufc":
+            edges = _floats(bins)
+        if edges.ndim != 1:
+            raise ValueError("`bins` must be 1d, when an array")
+        if (edges[:-1] > edges[1:]).any():
+            raise ValueError("`bins` must increase monotonically, when an array")
+        return edges, False
+    dt = result_type(lo, hi, a)
+    edges = linspace(lo, hi, n + 1, dtype=float64 if dt.kind in "iu" else dt)
+    if (edges[:-1] >= edges[1:]).any():
+        raise ValueError(f"Too many bins for data range. Cannot create {n} finite-sized bins.")
+    return edges, True
+
+
+def histogram(a, bins=10, range=None, density=None, weights=None):
+    a, weights = _histogram_args(a, weights)
+    edges, uniform = _histogram_edges(a, bins, range, weights)
+    if uniform and edges.dtype.kind == "c" and (weights is None or weights.dtype.kind != "O"):
+        from numpy._on_demand import _histogram_complex
+        hist = _histogram_complex(a, weights, edges)
+    elif weights is not None:
+        hist = _weighted_histogram(a, weights, edges, uniform)
+    elif uniform:
+        hist = _np.hist_uniform(a, edges[0], edges[-1], edges.size - 1, edges)
+    else:
+        cum = _histogram_places(sort(a), edges)
+        hist = cum[1:] - cum[:-1]
     if density:
-        hist = hist / diff(edges) / _sum0(hist)
+        hist = hist / array(diff(edges), dtype=float64) / _sum0(hist)
     return hist, edges
 
 
-def _weighted_histogram(a, wa, e, uniform):
+def _histogram_places(a, edges):
+    # (how many of the sorted values are below each edge, the last edge's own included)
+    n = searchsorted(a, edges, "left")
+    if n.size:
+        n[-1] = searchsorted(a, edges[-1], "right")
+    return n
+
+
+def _weighted_histogram(a, wa, edges, uniform):
     """NumPy's weighted histogram, in the weights' dtype: for a number of bins, each bin's weights summed in
     float64 in order (its bincount) and cast back; for edges, blocks of 65536 values sorted by value, their weights'
     running sums in the weights' dtype read at each edge and added up, then differenced, so a sum rounds as NumPy's
     (a weight of 1.0 after 1e16 is lost) and an infinite weight makes NaN in later bins. Bool weights with edges
     raise NumPy's UFuncTypeError, its running sum being int64."""
-    import bisect
-    if wa.shape != a.shape:
-        raise ValueError("weights should have the same shape as a.")
-    nb, lo, hi, kind = len(e) - 1, e[0], e[-1], wa.dtype.kind
-    av, wv = a.tolist(), wa.tolist()
+    nb, kind = edges.size - 1, wa.dtype.kind
+    if nb < 0:
+        return empty(0, dtype=wa.dtype)
     if uniform and kind != "O":
+        e, av, wv = edges.tolist(), a.tolist(), wa.tolist()
+        lo, hi = e[0], e[-1]
         # (NumPy's bincount, a block of 65536 values at a time, each block's sums cast to the weights' dtype and
         # added up in it)
         total = zeros(nb, dtype=wa.dtype)
@@ -9395,20 +9503,16 @@ def _weighted_histogram(a, wa, e, uniform):
     # (object weights, for a number of bins too, take this path in NumPy, summed as Python sums them)
     exact = kind in "iuO"
     cum = [0] * (nb + 1) if exact else zeros(nb + 1, dtype=wa.dtype)
-    for s in _builtins.range(0, len(av), 65536):
-        pairs = sorted(((v, x) for v, x in zip(av[s:s + 65536], wv[s:s + 65536]) if v == v), key=lambda p: p[0])
-        sa = [p[0] for p in pairs]
+    for s in _builtins.range(0, a.size, 65536):
+        order = argsort(a[s:s + 65536], kind="stable")
+        idx, sw = _histogram_places(a[s:s + 65536][order], edges), wa[s:s + 65536][order]
         if exact:
             cw = [0]
-            for p in pairs:
-                cw.append(cw[-1] + p[1])
+            for x in sw.tolist():
+                cw.append(cw[-1] + x)
+            cum = [c + cw[i] for c, i in zip(cum, idx.tolist())]
         else:
-            cw = concatenate((zeros(1, dtype=wa.dtype), _cumsum0(array([p[1] for p in pairs], dtype=wa.dtype))))
-        idx = [bisect.bisect_left(sa, x) for x in e[:-1]] + [bisect.bisect_right(sa, hi)]
-        if exact:
-            cum = [c + cw[i] for c, i in zip(cum, idx)]
-        else:
-            cum = cum + cw[array(idx, dtype=int64)]
+            cum = cum + concatenate((zeros(1, dtype=wa.dtype), _cumsum0(sw)))[idx]
     if kind == "O":
         return array([cum[i + 1] - cum[i] for i in _builtins.range(nb)], dtype=object)
     if exact:
@@ -9417,7 +9521,8 @@ def _weighted_histogram(a, wa, e, uniform):
 
 
 def histogram_bin_edges(a, bins=10, range=None, weights=None):
-    return histogram(a, bins, range)[1]
+    a, weights = _histogram_args(a, weights)
+    return _histogram_edges(a, bins, range, weights)[0]
 
 
 def _bincount_arg(a, dt):
@@ -11673,7 +11778,75 @@ def poly(seq_of_zeros):
     return a
 
 
+def _poly_roots(p, eigenvalues):
+    """The roots of p (highest power first, its ends not 0) from a function that gives the eigenvalues of its companion matrix.
+
+    They are the eigenvalues themselves where these are good roots; else (multiple, clustered or badly scaled roots), and
+    above degree 75 or 16 for complex coefficients, those of the packs' kernel, in the eigenvalues' order."""
+    if len(p) == 2:
+        return eigenvalues()
+    r, c = None, [_math.hypot(c.real, c.imag) for c in p.tolist()]
+    # (a coefficient, or a ratio of two, that isn't finite has no companion matrix)
+    if len(p) <= (17 if p.dtype.kind == "c" else 76) and _builtins.sum(c) / c[0] < (1e38 if p.dtype in (float32, complex64) else 1e308):
+        r = eigenvalues()
+        if _good_roots(p, r):
+            return r
+    try:
+        from _packs.roots_poly_roots import roots
+        z = roots(p, r)
+    except (ImportError, RuntimeError):  # (without the packs: as NumPy)
+        z = None
+    if z is None:
+        return eigenvalues()
+    # (rounded here, as eigenvalues come: a caller that sorts them sorts the rounded ones)
+    return z.astype(complex64) if p.dtype in (float32, complex64) else z
+
+
+def _good_roots(p, r):
+    """Whether each r is within about 1e-13 of a root of p (single precision: 2e-6), and each of another one.
+
+    Newton's step from r, with what rounding may hide of p(r), bounds the distance to the nearest root: at most n such steps.
+    Roots further apart than that are different ones, so then all are found.  (In Python's numbers: arrays this short cost more.)"""
+    eps, tol = (2.0**-23, 2e-6) if r.dtype in (float32, complex64) else (2.0**-52, 1e-13)
+    size, real = _builtins.abs, p.dtype.kind != "c"
+    p = p.tolist()
+    while _builtins.max(map(size, p)) < 2.0**-500:  # (their products below would be lost beneath the smallest double)
+        p = [c * 2.0**500 for c in p]
+    p, r = [(c.real, c.imag, size(c)) for c in p], sorted([(z.real, z.imag) for z in r.tolist()])
+    for i, (x, y) in enumerate(r):
+        a = _math.hypot(x, y)
+        for u, w in r[i + 1:]:
+            if u - x > 1e4 * tol * a:
+                break
+            if size(w - y) <= 1e4 * tol * a:
+                return False
+        if real and y < 0:  # (its conjugate is there too)
+            continue
+        v = w = d = e = s = 0.0  # p(r) = v + iw, p'(r) = d + ie
+        for b, c, m in p:
+            t = d * x - e * y + v
+            e = d * y + e * x + w
+            d = t
+            t = v * x - w * y + b
+            w = v * y + w * x + c
+            v = t
+            s = s * a + m
+        # (a comparison with NaN is False: overflow, a root 0)
+        if not size(v) + size(w) + eps * s <= tol * a * _math.hypot(d, e):
+            return False
+    return True
+
+
 def roots(p):
+    return _roots(p, _poly_roots)
+
+
+def _companion_roots(p):
+    """What NumPy's roots gives: the companion matrix's eigenvalues, whatever error they have (for Sage mode)."""
+    return _roots(p, lambda p, eigenvalues: eigenvalues())
+
+
+def _roots(p, solve):
     p = atleast_1d(p)
     if p.ndim != 1:
         raise ValueError("Input must be a rank-1 array.")
@@ -11686,10 +11859,12 @@ def roots(p):
         p = p.astype(float)
     N = len(p)
     if N > 1:
-        # (the companion matrix's eigenvalues, complex for complex coefficients)
-        A = diag(ones((N - 2,), p.dtype), -1)
-        A[0, :] = -p[1:] / p[0]
-        r = _to_real_if_imag_zero(linalg.eigvals(A), A)
+        def eigenvalues():
+            # (the companion matrix's, complex for complex coefficients)
+            A = diag(ones((N - 2,), p.dtype), -1)
+            A[0, :] = -p[1:] / p[0]
+            return linalg.eigvals(A)
+        r = _to_real_if_imag_zero(solve(p, eigenvalues), p)
     else:
         r = array([])
     return hstack((r, zeros(trailing_zeros, r.dtype)))

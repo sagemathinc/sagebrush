@@ -1,4 +1,14 @@
 {
+ "lib/_matlab_everyday.py :: _group_extremes :: \"\"\"each group's max or min where func is that built-in and the kernels are there and take x; else None\"\"\" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_everyday.py :: _group_extremes :: if known not in (\"max\", \"min\") or class_(x) not in (\"double\", \"single\") and class_(x) not in _m._INTS: #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_everyday.py :: _tol_steps :: big = np.maximum(big, np.max(np.where(np.isnan(M), 0.0, np.abs(M)), axis=0)) #0": {
   "class": "none",
   "owner": "MATLAB front end",

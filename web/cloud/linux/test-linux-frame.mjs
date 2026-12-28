@@ -72,6 +72,8 @@ const CATALOG = { models: [
 ] };
 export async function checkSupport() { return { ok: true, problems: [] }; }
 export class MemoryFs { writeFile() {} }
+export class FsError extends Error { constructor(code, message) { super(message); this.code = code; } }
+F.mounts = [];
 function stream() { let c; const s = new ReadableStream({ start(x) { c = x; } }); return { s, c }; }
 /** A session with one of the frame's MCP commands, as the guest runs it: JSON-RPC lines both ways. */
 F.mcp = (name, args = [], env = {}) => {
@@ -163,8 +165,9 @@ function fakeCodex(chat) {
 // (an agent signed in unless the test lists it in globalThis.__signedOut)
 const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id) ? 1 : 0, stdout: "", stderr: "" });
 // (the kernel's worker, started as the SDK starts it: from a blob: URL of its text; dial: one connection to the address the
-//  kernel was given, or another one; its events come back to F.net)
-const WORKER = "let ws; onmessage = ({ data: m }) => { if (m.send) return ws.send(new TextEncoder().encode(m.send)); if (m.close) return ws.close(); const n = m.n; ws = new WebSocket(m.url); ws.binaryType = 'arraybuffer'; ws.onopen = () => postMessage({ n, open: ws.readyState }); ws.onmessage = (e) => postMessage({ n, got: new TextDecoder().decode(e.data) }); ws.onclose = (e) => postMessage({ n, closed: e.code, state: ws.readyState }); };";
+//  kernel was given, or another one; its events come back to F.net. at: what the guest does as soon as it is open (a
+//  text to send, or one of what guest() "does"), before that ("early..."), or at an error ("error: ..."))
+const WORKER = ${JSON.stringify(`(${guest})();`)};
 F.net = []; F.dials = 0;
 export async function createKernel(opts) {
   // (a start the test holds back until it says)
@@ -173,7 +176,7 @@ export async function createKernel(opts) {
   if (!globalThis.__noWorker) {
     const url = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" })), w = new Worker(url);
     w.onmessage = (e) => F.net.push(e.data);
-    F.dial = (to = opts.net.backend.servers[0]) => { w.postMessage({ n: ++F.dials, url: to }); return F.dials; };
+    F.dial = (to, at) => { w.postMessage({ n: ++F.dials, url: to ?? opts.net.backend.servers[0], at }); return F.dials; };
     F.tell = (m) => w.postMessage(m);
   }
   return {
@@ -197,7 +200,7 @@ export async function createKernel(opts) {
       return { output: new ReadableStream(), write() {}, resize() {}, kill() { rec.killed = true; } };
     },
     async addCommand(name, h) { commands.set(name, h); },
-    async mount() { return { unmount: async () => {} }; },
+    async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return { unmount: async () => {} }; },
     async sync() { return true; },
     close() { F.closed = true; },
   };
@@ -231,9 +234,10 @@ __h.frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups 
 document.body.append(__h.frame);
 __h.connect = () => {
   const ch = new MessageChannel();
-  ch.port1.onmessage = (e) => { __h.log.push(e.data); if (e.data.call && __h.answer) ch.port1.postMessage({ result: { id: e.data.call.id, ...__h.answer(e.data.call) } }); if (e.data.call) __h.calls.push(e.data.call); };
+  ch.port1.onmessage = (e) => { __h.log.push(e.data); if (e.data.call && __h.answer) ch.port1.postMessage({ result: { id: e.data.call.id, ...__h.answer(e.data.call) } }); if (e.data.call) __h.calls.push(e.data.call); if (e.data.file && __h.file) { const a = __h.file(e.data.file); if (a) ch.port1.postMessage({ filed: { id: e.data.file.id, ...a } }); } };
   __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]);
   __h.port = ch.port1;
+  if (__h.cloud) ch.port1.postMessage({ mount: { on: true } });
 };
 // (a window of the app origin that isn't the frame's parent)
 __h.sibling = Object.assign(document.createElement("iframe"), { src: "/sibling" });
@@ -242,16 +246,17 @@ document.body.append(__h.sibling);
 // (the site's token route: the tokens made so far, and what it answers)
 const site = { made: 0, answer: (a) => a };
 // (the relay: each connection's address and subprotocols, in order; what it does with the next ones, "take" (its first
-//  packet, then every message sent back) or a code to close with before that)
+//  packet, then every message sent back) a code to close with before that, "refuse" (HTTP 503, no WebSocket), or "wait" (its first packet 1.5 s later))
 const relay = { got: [], open: [], next: [], always: null };
 const relayServer = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req, server) {
   const u = new URL(req.url), offered = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   relay.got.push({ url: u.pathname + u.search, offered, origin: req.headers.get("origin") });
   const act = relay.next.shift() ?? relay.always ?? "take";
+  if (act === "refuse") return new Response("busy", { status: 503 });
   if (server.upgrade(req, { data: { act }, headers: offered.includes("sagebrush-wisp.v1") ? { "sec-websocket-protocol": "sagebrush-wisp.v1" } : {} })) return;
   return new Response("no", { status: 400 });
 }, websocket: {
-  open(ws) { if (ws.data.act === "take") { relay.open.push(ws); ws.send(new TextEncoder().encode("first")); } else ws.close(ws.data.act); },
+  open(ws) { if (ws.data.act === "wait") setTimeout(() => ws.send(new TextEncoder().encode("first")), 1500); else if (ws.data.act === "take") { relay.open.push(ws); ws.send(new TextEncoder().encode("first")); } else ws.close(ws.data.act); },
   message(ws, m) { ws.send(m); },
 } });
 const RELAY = `ws://localhost:${relayServer.port}`;
@@ -689,19 +694,19 @@ try {
 
   // ---- the guest's network: every connection its own token, as a subprotocol
   /** A fresh Agents page with Linux started by a turn that waits (`id`): the frame's context, and its network. */
-  const started = async (id, before = "") => {
+  const started = async (id, before = "", cloud = false) => {
     contexts.clear();
     await send("Page.navigate", { url: APP + "/agents/" });
     await until(() => ev("__h.hello.length > 0"));
     const X = await frameOf("/linux/frame");
-    await ev("__h.connect()");
+    await ev(`(__h.cloud = ${cloud}, __h.connect(), true)`);
     await until(() => ev("__h.log.some((m) => m.ready)"));
     if (before) await evalIn(X, `${before}; true`);
     relay.got.length = relay.open.length = 0;
     await turn(id, "n1", "", "wait");
     const line = () => evalIn(X, "document.getElementById('net').textContent");
     return { X, line,
-      dial: (to) => evalIn(X, `__fake.dial(${to ? JSON.stringify(to) : ""})`),
+      dial: (to, at) => evalIn(X, `__fake.dial(${to ? JSON.stringify(to) : "undefined"}, ${JSON.stringify(at) ?? "undefined"})`),
       net: async (k) => JSON.parse(await evalIn(X, `JSON.stringify(__fake.net.filter((m) => m.n === ${k}).map(({ n, ...m }) => m))`)),
       saw: (k, key) => until(() => evalIn(X, `__fake.net.some((m) => m.n === ${k} && ${JSON.stringify(key)} in m)`), 9000) };
   };
@@ -732,7 +737,72 @@ try {
   relay.got.length = 0; relay.always = 4503;
   k = await N.dial();
   ok(await N.saw(k, "closed") && relay.got.length === 5 && (await N.net(k)).at(-1).closed === 4503, "it goes on restarting: given up after five, and said to the guest", relay.got.length);
-  relay.always = null;
+  // (a guest that sends, or closes, as soon as it is open or before: as with the browser's own WebSocket)
+  const is = async (k, want) => JSON.stringify(await N.net(k)) === JSON.stringify(want);
+  relay.always = null; relay.got.length = 0; relay.next = [4503, 4503];
+  k = await N.dial(null, "sent at once");
+  ok(await until(() => is(k, [{ open: 1 }, { got: "first" }, { got: "sent at once" }]), 9000) && relay.got.length === 3, "sent as soon as it is open, the relay restarting: the relay the guest is let through to has it", [await N.net(k), relay.got.length]);
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  await N.saw(k, "closed");
+  relay.got.length = 0; relay.always = 4503;
+  k = await N.dial(null, "sent at once");
+  ok(await N.saw(k, "closed") && await is(k, [{ closed: 4503, state: 3 }]), "  ...and one that never lets it through: never open, nothing sent", await N.net(k));
+  relay.always = null; relay.got.length = 0; relay.next = [4503];
+  k = await N.dial(null, "close");
+  ok(await N.saw(k, "closed") && (await N.net(k)).length === 3 && JSON.stringify((await N.net(k)).slice(0, 2)) === '[{"open":1},{"closing":2}]' && (await N.net(k))[2].state === 3 && relay.got.length === 2, "closed as soon as it is open: closing (2), then closed; no packet after that, and no error", await N.net(k));
+  // (its handlers: each event is a task of its own, with the socket as its target)
+  for (const [what, at, want] of [["a send by the open event's target", "send by the event", [{ open: 1 }, { got: "first" }, { got: "by the event" }]], ["a handler set after a promise in onopen", "listen later", [{ open: 1 }, { got: "first" }]],
+    ["onopen throws", "throw", [{ open: 1 }, { reported: "thrown" }, { got: "first" }]]]) {
+    k = await N.dial(null, at);
+    ok(await until(() => is(k, want), 5000), `${what}: the first packet comes`, await N.net(k));
+    await evalIn(N.X, "__fake.tell({ close: true }); true");
+    await N.saw(k, "closed");
+  }
+  for (const [what, at, more] of [["onerror throws", "error: throw", [{ reported: "thrown" }]], ["a handler set after a promise in onerror", "error: listen later", []]]) {
+    relay.next = ["refuse"];
+    k = await N.dial(null, at);
+    ok(await N.saw(k, "closed") && await is(k, [{ error: 3 }, ...more, { closed: 1006, state: 3 }]), `${what}: the close comes`, await N.net(k));
+  }
+  // (the same done with the browser's own WebSocket, at the relay's address by hand: the same comes of it)
+  for (const [what, at, n, end] of [["listeners and onmessage, called in the order they were set", "early order", 2, "send"], ["close codes and reasons, refused or not", "early codes", 3, ""]]) {
+    const got = [];
+    for (const to of [null, `${RELAY}/other`]) {
+      k = await N.dial(to, at);
+      await until(async () => (await N.net(k)).length >= n, 5000);
+      if (end) { await evalIn(N.X, `__fake.tell({ send: "again" }); true`); await until(async () => (await N.net(k)).length > n, 5000); }
+      got.push(await N.net(k));
+      if (end) { await evalIn(N.X, "__fake.tell({ close: true }); true"); await N.saw(k, "closed"); }
+    }
+    ok(got[0].length === n + (end ? 1 : 0) && JSON.stringify(got[0]) === JSON.stringify(got[1]), `${what}: as the browser's own`, got);
+  }
+  relay.got.length = 0; relay.next = ["wait"];
+  k = await N.dial(null, "early close later");
+  await until(async () => relay.got.length === 1); await sleep(300);
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  ok(await N.saw(k, "closed") && await is(k, [{ error: 3 }, { closed: 1006, state: 3, clean: false }]), "closed while the relay hasn't spoken yet: an error, then closed (1006, not clean)", await N.net(k));
+  await sleep(1500);
+  ok(await is(k, [{ error: 3 }, { closed: 1006, state: 3, clean: false }]) && relay.got.length === 1, "  ...and nothing after that", await N.net(k));
+  k = await N.dial(null, "early close: wrong");
+  ok(await N.saw(k, "got") && await is(k, [{ threw: "InvalidAccessError" }, { threw: "SyntaxError" }, { open: 1 }, { got: "first" }]), "a close with a wrong code, or too long a reason: refused, and it goes on connecting", await N.net(k));
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  await N.saw(k, "closed");
+  for (const [what, always, wait] of [["before the first dial", null, 0], ["while it waits to dial again", 4503, 1]]) {
+    relay.got.length = 0; relay.always = always;
+    k = await N.dial(null, wait ? undefined : "early close");
+    if (wait) { await until(async () => relay.got.length === 2); await sleep(100); await evalIn(N.X, "__fake.tell({ close: true }); true"); }
+    ok(await N.saw(k, "closed") && await is(k, [...(wait ? [] : [{ closing: 2 }]), { error: 3 }, { closed: 1006, state: 3, ...(wait ? {} : { clean: false }) }]), `closed ${what}: an error, then closed (1006)`, await N.net(k));
+    const n = relay.got.length;
+    await sleep(1500);
+    ok(n === (wait ? 2 : 0) && relay.got.length === n && (await N.net(k)).at(-1).closed === 1006, "  ...and no connection is made after that", relay.got.length);
+  }
+  relay.always = null; relay.got.length = 0;
+  k = await N.dial(null, "early");
+  ok(await N.saw(k, "got") && await is(k, [{ threw: "InvalidStateError" }, { open: 1 }, { got: "first" }]), "sent before it is open: refused with InvalidStateError, as the browser's own does", await N.net(k));
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  await N.saw(k, "closed");
+  relay.got.length = 0; relay.next = ["refuse"];
+  k = await N.dial();
+  ok(await N.saw(k, "closed") && await is(k, [{ error: 3 }, { closed: 1006, state: 3 }]) && relay.got.length === 1, "the relay refuses the WebSocket (HTTP 503): an error, then closed (1006), not dialled again", await N.net(k));
   // (any other address in that worker is the browser's own business: here to the relay's address, by hand)
   relay.got.length = 0;
   k = await N.dial(`${RELAY}/other`);
@@ -962,6 +1032,38 @@ try {
   k = await N.dial();
   ok(await N.saw(k, "got") && relay.got.length === 1 && relay.got[0].url === `/?t=acct_1.${site.made}.sig` && relay.got[0].offered.length === 0, "RELAY_BY_QUERY: the token in the address, no subprotocol", relay.got);
   ok(await evalIn(N.X, "__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args.join(' ').includes('a few package servers (Debian, PyPI, npm, GitHub)')"), "RELAY_INSTALLS: the agents are told of the package servers");
+
+  // ---- My files at /cloud: mounted when the page offers it, each operation asked of the page
+  const mounts = () => evalIn(N.X, "__fake.mounts.filter((m) => m.at === '/cloud').length");
+  ok((await ev("__h.log.some((m) => m.mount?.can === true)")) && (await mounts()) === 0, "the frame says it can mount /cloud; not offered: not mounted");
+  await ev("__h.port.postMessage({ mount: { on: true } }); __h.port.postMessage({ mount: { on: true } })");
+  ok(await until(async () => (await mounts()) === 1) && (await evalIn(N.X, "__fake.mounts.find((m) => m.at === '/cloud').o.readOnly")) !== true, "offered while Linux runs: mounted, once");
+  // (what Linux asks of the file system, as the page gets it; the page's answers, as Linux gets them)
+  const fsop = (expr) => evalIn(N.X, `(async () => { const fs = __fake.mounts.findLast((m) => m.at === "/cloud").fs, enc = new TextEncoder(); try { return JSON.stringify(await (${expr})) ?? "done"; } catch (e) { return e.code + ": " + e.message; } })()`);
+  const asked = async (expr, answer) => { await ev(`(__h.log.length = 0, __h.file = ${answer}, true)`); const got = await fsop(expr); return { got, ops: JSON.parse(await ev(`JSON.stringify(__h.log.filter((m) => m.file).map((m) => [m.file.op, m.file.args, m.file.body ? [...m.file.body] : 0]))`)) }; };
+  let c = await asked(`fs.getattr("/My files/a.txt")`, `() => ({ value: { kind: "file", size: 3, mtime: 5000, ro: true } })`);
+  ok(c.got === JSON.stringify({ type: "file", mode: 0o444, size: 3, mtimeMs: 5000 }) && JSON.stringify(c.ops) === JSON.stringify([["stat", { path: "/cloud/My files/a.txt" }, 0]]), "a file's attributes: its path below /cloud asked; one that can't be changed is read only", c);
+  c = await asked(`fs.readdir("/")`, `() => ({ value: [{ name: "My files", folder: true }, { name: "x", folder: false }] })`);
+  ok(c.got === JSON.stringify([{ name: "My files", type: "dir" }, { name: "x", type: "file" }]) && c.ops[0][1].path === "/cloud", "a listing", c);
+  c = await asked(`(async () => { const f = await fs.open("/a", { read: true, write: false }); const b = await f.read(2, 1e9); await f.close(); return [[...b], "write" in f]; })()`, `(f) => (f.op === "open" ? { value: { h: 7 } } : f.op === "read" ? { bytes: new Uint8Array([1, 2]) } : { value: null })`);
+  ok(c.got === "[[1,2],false]" && JSON.stringify(c.ops) === JSON.stringify([["open", { path: "/cloud/a", write: false, trunc: false }, 0], ["read", { h: 7, pos: 2, max: 4 << 20 }, 0], ["close", { h: 7 }, 0]]), "opened to read: read a part at a time, closed, and it can't be written", c);
+  c = await asked(`(async () => { const f = await fs.create("/a", 0o644); const n = await f.write(4, new Uint8Array([9, 8, 7]).subarray(1)); await f.setattr({ size: 2 }); await f.setattr({ mode: 0o600, mtimeMs: 1 }); await f.fsync(); return n; })()`, `(f) => ({ value: f.op === "create" ? { h: 8 } : null })`);
+  ok(c.got === "2" && JSON.stringify(c.ops) === JSON.stringify([["create", { path: "/cloud/a" }, 0], ["write", { h: 8, pos: 4 }, [8, 7]], ["size", { h: 8, size: 2 }, 0], ["sync", { h: 8 }, 0]]), "made and written: only those bytes, its size, its fsync; a mode or a time asks nothing", c);
+  c = await asked(`(async () => { await fs.mkdir("/d", 0o755); await fs.rename("/a", "/d/b"); await fs.remove("/d/b", false); await fs.setattr("/c", { size: 0 }); })()`, `() => ({ value: null })`);
+  ok(JSON.stringify(c.ops.map((o) => [o[0], ...Object.values(o[1])])) === JSON.stringify([["mkdir", "/cloud/d"], ["rename", "/cloud/a", "/cloud/d/b"], ["remove", "/cloud/d/b"], ["truncate", "/cloud/c", 0]]), "folders and names", c);
+  c = await asked(`fs.getattr("/gone")`, `() => ({ code: "ENOENT", message: "no such file" })`);
+  ok(c.got === "ENOENT: no such file", "the page's error is Linux's, by its name", c);
+  // (answers the frame doesn't take: refused, and the operation still waits for a good one)
+  await ev(`(__h.log.length = 0, __h.file = (f) => { for (const bad of [{ id: f.id }, { id: f.id, value: 1, bytes: new Uint8Array(1) }, { id: f.id, code: "no such", message: "" }, { id: f.id, bytes: "text" }]) __h.port.postMessage({ filed: bad }); return { value: { kind: "folder", size: 0, mtime: 1 } }; }, true)`);
+  ok(/"dir"/.test(await fsop(`fs.getattr("/x")`)) && (await until(async () => (await ev("__h.log.filter((m) => m.refused?.why === 'malformed filed').length")) === 4)), "malformed answers: refused, one by one");
+  await ev("__h.port.postMessage({ mount: { on: false } })");
+  c = await asked(`fs.getattr("/x")`, "() => ({ value: 1 })");
+  ok(/^EACCES/.test(c.got) && !c.ops.length, "no longer offered: refused in the frame, the page not asked", c);
+  // (offered before Linux starts: there before the agent does; one that can't be mounted keeps no agent from starting)
+  N = await started(99, "", true);
+  ok(await until(() => steerOn(99)) && (await mounts()) === 1, "offered before Linux starts: mounted as it starts");
+  N = await started(100, "globalThis.__noMount = true", true);
+  ok(await until(() => steerOn(100)) && (await mounts()) === 0 && (await evalIn(N.X, "__fake.refused")) === 1, "a Linux that can't mount it: the agent works without");
   code = failures ? 1 : 0;
 } catch (e) {
   console.log("FAIL " + (e?.stack ?? e));
@@ -972,4 +1074,49 @@ try {
   try { rmSync(profile, { recursive: true, force: true }); } catch {}
 }
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
+/** The kernel's worker of the stand-in SDK above (it goes there as text). */
+function guest() {
+  let ws;
+  const text = new TextEncoder(), said = (e) => (typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data));
+  onmessage = ({ data: m }) => {
+    if (m.send) return ws.send(text.encode(m.send));
+    if (m.close) return ws.close();
+    const { n, at } = m, tell = (x) => postMessage({ n, ...x });
+    addEventListener("error", (e) => { e.preventDefault(); tell({ reported: e.message.replace(/^Uncaught (Error: )?/, "") }); }, { once: true });
+    ws = new WebSocket(m.url);
+    ws.binaryType = "arraybuffer";
+    const got = (e) => tell({ got: said(e), ...(e.target === ws ? {} : { target: "another" }) });
+    const closed = (e) => tell({ closed: e.code, state: ws.readyState, ...(at?.startsWith("early close") ? { clean: e.wasClean } : {}) });
+    const does = {
+      close: () => { ws.close(); tell({ closing: ws.readyState }); },
+      "send by the event": (e) => e.target.send(text.encode("by the event")),
+      "listen later": async () => { await Promise.resolve(); ws.onmessage = got; },
+      throw: () => { throw new Error("thrown"); },
+    };
+    ws.onopen = (e) => { tell({ open: ws.readyState }); if (does[at]) return does[at](e); if (at && !/^early|^error/.test(at)) ws.send(text.encode(at)); };
+    if (at !== "listen later") ws.onmessage = got;
+    ws.onerror = (e) => {
+      tell({ error: ws.readyState, ...(e.target === ws ? {} : { target: "another" }) });
+      if (at === "error: throw") throw new Error("thrown");
+      if (at === "error: listen later") Promise.resolve().then(() => { ws.onclose = closed; });
+    };
+    if (at !== "error: listen later") ws.onclose = closed;
+    // (listeners and a handler property, in the order they were set: the property set again keeps its place, set to null loses it)
+    if (at === "early order") {
+      const order = [], add = (name) => ws.addEventListener("message", () => order.push(name)), on = (name) => { ws.onmessage = name && (() => order.push(name)); };
+      on(null); add("1"); on("property"); add("2"); on("property again"); ws.addEventListener("message", () => setTimeout(() => tell({ order: order.splice(0) })));
+      ws.onopen = null; tell({ handlers: [ws.onopen, typeof ws.onmessage] });
+      ws.addEventListener("message", () => { on(null); on("property last"); }, { once: true });
+    }
+    if (at === "early codes") {
+      const tries = () => [[2000], ["x"], [undefined, "done"], [1000, "a".repeat(124)]].map((why) => { try { ws.close(...why); return "closed"; } catch (e) { return e.name; } });
+      const before = tries();
+      ws.onopen = () => { tell({ before, open: tries(), state: ws.readyState }); ws.close("3001", "done"); tell({ closing: ws.readyState }); };
+      ws.onclose = (e) => tell({ closed: e.code, why: e.reason, clean: e.wasClean });
+    }
+    if (at === "early") try { ws.send(new Uint8Array(1)); tell({ sent: 1 }); } catch (e) { tell({ threw: e.name }); }
+    if (at === "early close: wrong") for (const why of [[2000], [1000, "a".repeat(124)]]) try { ws.close(...why); tell({ closing: ws.readyState }); } catch (e) { tell({ threw: e.name }); }
+    if (at === "early close") does.close();
+  };
+}
 process.exit(failures ? 1 : code);

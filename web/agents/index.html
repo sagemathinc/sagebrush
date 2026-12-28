@@ -47,6 +47,8 @@
   nav.side #side-files.open { flex: 1 1 auto; }
   nav.side #side-files .sec-b { flex: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
   nav.side #side-files .sec-b > * { flex: 1; min-height: 0; }
+  nav.side #side-files .sec-b.locked { border-color: transparent; background: none; }
+  .files-locked { margin: 4px 8px; font-size: 13.5px; color: var(--muted); } .files-locked a { color: var(--accent2); }
   nav.side #side-files .fh > b { display: none; } /* (the section is headed Files already) */
   .thread { border: 0; background: none; text-align: left; padding: 7px 9px; border-radius: 7px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
   .thread .tname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -180,6 +182,8 @@
   dialog.sb-drive-dlg.sb-past { width: min(680px, 92vw); max-width: none; box-sizing: border-box; } dialog.sb-drive-dlg.sb-past .sb-hosts-msg { line-height: 1.6; min-height: 1.6em; }
   dialog.sb-drive-dlg .sb-versions { height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; box-sizing: border-box; }
   dialog.sb-drive-dlg .sb-versions .row { align-items: center; margin: 0 0 6px; } dialog.sb-drive-dlg .sb-versions .row span { flex: 1; } dialog.sb-drive-dlg .sb-versions pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  dialog.sb-all-dlg:focus { outline: none; } dialog.sb-all-dlg p { margin: 8px 0; overflow-wrap: anywhere; } dialog.sb-all-dlg .note { color: var(--muted); } dialog.sb-all-dlg ul { max-height: 30vh; overflow: auto; margin: 0 0 8px; padding-left: 20px; }
+  dialog.sb-all-dlg button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 5px 12px; font: inherit; cursor: pointer; }
   dialog.host-chat-dlg .hcs-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; margin: 8px 0; } dialog.host-chat-dlg select, dialog.host-chat-dlg .hcs-row input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; min-width: 0; }
   #threads .trename { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
   .tmenu { position: fixed; z-index: 60; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0000002a; padding: 4px; display: flex; flex-direction: column; min-width: 140px; }
@@ -564,7 +568,7 @@
   /* (under what's shown, so nothing in it moves as the bar comes or goes) */
   .pane-bar { padding: 6px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; order: 1; border-top: 1px solid var(--line); background: #fff7e6; }
   .pane-bar.refused, .pane-bar.gone { background: #fdecea; }
-  .pane-bar > span { flex: 1; min-width: 0; } .pane-bar button { font-size: 12px; } /* (at its end: they stay as its words change) */
+  .pane-bar > span { flex: 1; min-width: 0; } .pane-bar button { font-size: 12px; align-self: flex-end; } /* (at its end and its foot: they stay as its words change, also to a second line) */
   /* (Open, at the head's right: the artifact's file on its own page, in a new tab, #1614) */
   .pane-head .open-full { flex: none; margin: 0 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; font-size: 13px; color: var(--ink); text-decoration: none; white-space: nowrap; }
   .pane-head .open-full:hover { background: var(--side); }
@@ -963,7 +967,9 @@
   .ft-trash-item { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) 84px 110px 200px; gap: 10px; align-items: center; padding: 5px 4px; border-bottom: 1px solid var(--line, #eee); font-size: 13px; }
   .ft-trash-head { font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line, #ddd); }
   .ft-trash-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ft-trash-from, .ft-trash-when, .ft-trash-size { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ft-trash-acts { display: flex; gap: 6px; justify-content: flex-end; } .ft-trash-acts button { font-size: 12.5px; padding: 3px 9px; }
+  .ft-trash-acts { display: flex; gap: 6px; align-items: center; justify-content: flex-end; } .ft-trash-acts button { font-size: 12.5px; padding: 3px 9px; }
+  .ft-hist-item { grid-template-columns: minmax(0, 1.4fr) 76px minmax(0, 1fr) 190px; } .ft-hist-line { font-size: 12.5px; } .ft-hist-head { font-size: 14px; margin: 12px 0 0; } .ft-hist-now { color: var(--muted); font-size: 12.5px; min-width: 92px; text-align: center; }
+  .ft-hist-cell { margin: 0 0 2px; } .ft-hist-cell.markdown { background: none; } .ft-hist-out { margin: 0 0 8px; padding-left: 12px; border-left: 2px solid var(--line, #ddd); font-size: 12px; white-space: pre-wrap; }
   .ft-trash-view { border-top: 1px solid var(--line, #ddd); margin-top: 8px; padding-top: 8px; max-height: 36vh; overflow: auto; } .ft-trash-view-head { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .ft-row.droparea { background: rgba(26,115,232,.09); } /* the rows shown under the folder a drop goes into */
   .ft-row.dragging { opacity: .45; } .ft-row.pending .ft-name { color: var(--muted); } .ft-row.pending .ft-ic { opacity: .6; }
@@ -1001,6 +1007,7 @@
   .ft-head { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; } .ft-place .ft-name { flex: 0 1 auto; }
   .ft-place:is(:hover, :focus-within, .sel) .ft-dot.on + .ft-status { display: none; } /* (a connected one's name needs that room beside its buttons) */
   .ft-place .ft-acts { gap: 0; } .ft-place .ft-act { padding: 0 2px; } /* ("This browser" whole beside them, also in a wide font) */
+  .ft-place .ft-root { flex: 0 0 auto; color: var(--muted); font-size: 11.5px; white-space: nowrap; } .ft-place .ft-root:empty { display: none; }
   /* (the file shown beside the chat: its row marked, as VS Code marks the open editor's) */
   .ft-row.shown { background: rgba(74,107,73,.10); } .ft-row.shown .ft-name { font-weight: 600; } .ft-row.shown.sel { background: rgba(26,115,232,.14); }
   /* (the tree's messages, near the Files panel, with Undo) */
@@ -1010,7 +1017,8 @@
   .ft-notice button { font: inherit; font-size: 12.5px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg, #fff); cursor: pointer; }
   .ft-notice button.primary { background: var(--accent2, #1a73e8); border-color: var(--accent2, #1a73e8); color: #fff; } .ft-notice button:disabled { opacity: .5; cursor: default; }
   /* (a place's Trash, over the page) */
-  .ft-trash.host-dlg { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
+  /* (its top stays where it is as more is found: nothing in it moves under the pointer) */
+  .ft-trash.host-dlg { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.35); display: flex; align-items: flex-start; padding-top: 8vh; justify-content: center; }
   .ft-trash .host-box { background: var(--bg, #fff); border-radius: 14px; padding: 20px 22px; box-shadow: 0 12px 40px rgba(0,0,0,.25); max-height: 88vh; overflow: auto; }
   .ft-trash h2 { margin: 0 0 4px; font-size: 20px; } .ft-trash .muted { color: var(--muted); margin: 0 0 12px; }
   .ft-trash .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }

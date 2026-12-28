@@ -238,14 +238,14 @@ export async function runWaveTests(check) {
     check(JSON.stringify(waves) === JSON.stringify([["r"], ["w"], ["r"]]) && singles.length === 0, `the writer's wave, then its reader's: one round, each a wave (${JSON.stringify(waves)}; cell by cell ${JSON.stringify(singles)})`);
   });
   await control("a wave with a placeholder: its end in the stream, nothing fenced", async () => {
-    // (s's Run, its text changed again before the Run is checked (the preview's 10(f): B, then C, while A runs):
-    // s is a placeholder, stale (approval), and its old name still forgotten)
+    // (s's Run with a consent for a text it no longer has: s is a placeholder, stale (approval), and its old name still
+    // forgotten)
     const p = await william();
     p.edit("s", "s = a - b");
     const before = p.runPosts().length, execs = p.fake.executions.length;
-    const run = p.gesture(["s"]);
+    const consent = p.gate.capture(["s"]);
     p.edit("s", "s = a - 2 * b");
-    await run;
+    await p.kernel.reactive.run(["s"], { consent });
     const posts = p.runPosts().slice(before).map((f) => JSON.parse(f.body));
     const w = posts.find((x) => x.kind === "wave")?.payload;
     check(posts.length === 1 && posts[0].kind === "wave" && w.entries[0]?.place === "approval" && w.forget.join() === "s", `one wave: s a placeholder, its old name forgotten (${JSON.stringify(posts.map((x) => x.payload?.entries?.map((e) => e.place ?? e.cell)))}; forget ${w?.forget})`);
@@ -254,6 +254,21 @@ export async function runWaveTests(check) {
     check(!p.kernel.needsFence && p.kernel.lc.phase === "ready", "the placeholder's end accepted: nothing fenced");
     await p.gesture(["s"]);
     check(p.states.get("s")?.state === "done" && p.fake.executions.slice(execs).some((x) => x.code === "s = a - 2 * b"), "and the next Run runs s's current text");
+  });
+  await control("a Run whose cell is typed in before it starts: nothing sent", async () => {
+    // (the preview's 10(f): B, then C, while A runs)
+    const p = await william();
+    p.edit("s", "s = a - b");
+    const before = p.runPosts().length, execs = p.fake.executions.length;
+    const run = p.gesture(["s"]);
+    p.edit("s", "s = a - 2 * b");
+    await run;
+    const st = p.states.get("s");
+    check(p.runPosts().length === before && p.fake.executions.length === execs, "neither the text pressed nor the one typed since was sent");
+    check(st?.state === "stale" && st.why === "changed" && st.note === "not run: changed after you pressed Run", `s says why (${JSON.stringify(st)})`);
+    await p.gesture(["s"]);
+    const ran = p.fake.executions.slice(execs).map((x) => x.code);
+    check(p.states.get("s")?.state === "done" && ran.includes("s = a - 2 * b") && !ran.includes("s = a - b"), `the next Run runs s's current text (${ran.join("|")})`);
   });
   await control("a forget-only wave: a cell removed, nothing to run", async () => {
     const names = new Set();
@@ -273,6 +288,22 @@ export async function runWaveTests(check) {
     check(!names.has("z"), "forget-only wave: z removed from the preview interpreter");
     const posts = p.runPosts().slice(before).map((f) => JSON.parse(f.body));
     check(posts.length === 1 && posts[0].kind === "wave" && posts[0].payload.entries.length === 0 && posts[0].payload.forget.join() === "z", `one wave, no entries, z's name forgotten (${JSON.stringify(posts.map((x) => x.payload ?? x))})`);
+  });
+  for (const why of ["interrupted", "setup-failed", "busy"]) await control(`a forget-only wave not done (${why}): the next Run forgets the names first, once`, async () => {
+    const p = await page([["a", "a = 1"], ["z", "z = 5"]], { waves: true });
+    await p.gestureAll();
+    const b = [...p.fake.bindings.values()][0], prep = p.fake.prep, forgets = p.fake.forgets.length;
+    if (why === "busy") b.busy = "someone-else";
+    else p.fake.prep = () => why;
+    p.del("z");
+    await p.r().run([], { remove: ["z"] });
+    check(p.fake.forgets.length === forgets, "nothing forgotten");
+    if (why === "busy") b.busy = null;
+    else p.fake.prep = prep;
+    await p.gesture(["a"]);
+    await p.gesture(["a"]);
+    const posts = p.runPosts().map((f) => JSON.parse(f.body).payload.forget?.join());
+    check(p.fake.forgets.length === forgets + 1 && p.fake.forgets.at(-1).names.join() === "z" && posts.at(-2) === "z" && !posts.at(-1) && p.states.get("a")?.state === "done", `z forgotten with the next Run, and only then (${JSON.stringify(posts)})`);
   });
   // Preview 15d. The gateway has the checked entries, but has not run
   // the reader yet. Only the next gesture can send its edited text.

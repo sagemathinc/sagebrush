@@ -7,6 +7,7 @@ this file (in the chunk matlab-numeric, web/lib-chunks.mts).
 
 import array as _array
 import math as _math
+import sys as _sys
 
 import numpy as np
 
@@ -305,11 +306,15 @@ def roots_(p):
     if n < 1:
         r = np.zeros(0)
     else:
-        C = np.zeros((n, n), dtype=c.dtype)
-        C[0, :] = -c[1:] / c[0]
-        for k in range(1, n):
-            C[k, k - 1] = 1
-        r = np.linalg._eigvals(C)
+        def eigenvalues():
+            C = np.zeros((n, n), dtype=c.dtype)
+            C[0, :] = -c[1:] / c[0]
+            for k in range(1, n):
+                C[k, k - 1] = 1
+            return np.linalg._eigvals(C)
+        r = np._poly_roots(c, eigenvalues)
+        if not np.any(r.imag):
+            r = r.real
         # (the trailing zeros are removed, so the constant term is not 0 and 0 is not a root:
         # an eigenvalue of exactly 0 is one the eigensolver lost)
         if np.any(np.asarray(r) == 0):
@@ -461,52 +466,12 @@ def deconv_(nargout, y, h, *args):
 
 @_bs("magic")
 def magic_(n):
-    """magic squares by the classical constructions: de la Loubere's
-    (siamese) method for odd n, from the middle of the top row stepping up
-    and to the right, wrapping, and down one where a cell is taken; for n a
-    multiple of 4, 1..n^2 in rows with each cell on the diagonals of its 4-by-4
-    block replaced by n^2 + 1 - itself; for other even n, Strachey's method
-    (W. W. Rouse Ball, "Mathematical Recreations and Essays"): an odd square
-    A of order p = n/2 in quadrants [A, A + 2p^2; A + 3p^2, A + p^2], then
-    the leftmost k = (n-2)/4 columns exchanged between the top and bottom
-    halves (in the middle row, the k columns from the second), and the
-    rightmost k - 1 columns too"""
-    n = _m._int_arg(n)
-    if n < 1:
-        return np.zeros((0, 0))
-    if n == 2:
-        # (no magic square of order 2 exists; MATLAB returns [1 3; 4 2], observed R2026b)
-        return _unmat(np.array([[1.0, 3.0], [4.0, 2.0]]))
-    M = np.zeros((n, n))
-    if n % 2 == 1:
-        i, j = 0, n // 2
-        for v in range(1, n * n + 1):
-            M[i, j] = v
-            ni, nj = (i - 1) % n, (j + 1) % n
-            if M[ni, nj]:
-                ni, nj = (i + 1) % n, j
-            i, j = ni, nj
-        return _unmat(M)
-    if n % 4 == 0:
-        for i in range(n):
-            for j in range(n):
-                v = i * n + j + 1
-                on_diagonal = (i % 4 == j % 4) or (i % 4 + j % 4 == 3)
-                M[i, j] = n * n + 1 - v if on_diagonal else v
-        return _unmat(M)
-    p = n // 2
-    A = _mat(magic_(float(p)))
-    M[:p, :p] = A
-    M[p:, p:] = A + p * p
-    M[:p, p:] = A + 2 * p * p
-    M[p:, :p] = A + 3 * p * p
-    k = (n - 2) // 4
-    for i in range(p):
-        cols = list(range(1, k + 1)) if i == p // 2 else list(range(k))
-        cols += list(range(n - k + 1, n))
-        for j in cols:
-            M[i, j], M[i + p, j] = M[i + p, j], M[i, j]
-    return _unmat(M)
+    """magic(n) by the published constructions in lib/_matlab_matrices.py"""
+    import _matlab_matrices
+    try:
+        return _unmat(_matlab_matrices.magic(_farr(n)))
+    except _matlab_matrices.MatrixFunctionError as e:
+        raise _err(str(e))
 
 
 @_bi("histc")
@@ -717,6 +682,14 @@ def _accumarray(subs, vals, sz, func, fill, sparse):
             hit[at] = True
             out = np.where(hit, out, fillv)
         return made(_finish(_m._canon(out.reshape(_m._stored(dims))), cls))
+    # (from 500 values on by the kernels once they are loaded; before that from as many as take as long as a page's fetch)
+    if (known in ("max", "min") and n >= (500 if "_packs.frames_groupby" in _sys.modules else 5_000) and total < 2 ** 31 - 1
+            and (class_(vals) in ("double", "single") or class_(vals) in _m._INTS)):
+        got = _group_extremes(at, total, V if nv != 1 else np.full(n, V[0]), known)
+        if got is not None:
+            cls = class_(vals)
+            fillv = _accum_fill(fill, cls)
+            return made(_finish(_m._canon(np.where(got[1], got[0], fillv).reshape(_m._stored(dims))), cls))
     # the groups: the rows sorted by position, each group's in the order given; the groups in the order they first appear
     by = np.argsort(at, kind="stable")
     ps = at[by]
@@ -762,6 +735,22 @@ def _accumarray(subs, vals, sz, func, fill, sparse):
         out[p] = v
     shaped = _m._canon(out.reshape(_m._stored(dims)))
     return made(Char(shaped) if cls == "char" else _finish(shaped, cls))
+
+
+def _group_extremes(at, total, v, which):
+    """the largest or smallest number at each position (NaN if all are NaN), and whether the position has any value; None
+    where the kernels don't take them or aren't there (a page without a connection, a downloaded board).  at: -1 for a
+    value that is left out"""
+    if v.dtype.kind == "c":
+        return None
+    try:
+        from _packs import frames_groupby as _kernels
+        x, _ = _kernels.aggregate(at, total, np.array(v, dtype=np.float64), which)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
+    hit = np.zeros(total + 1, dtype=bool)
+    hit[at] = True
+    return x, hit[:-1]
 
 
 def _builtin_of(f):

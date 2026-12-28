@@ -183,3 +183,20 @@ test("InsertBlock changes its first argument by reference, and that one alone", 
     ["InsertBlock(~M,~B,1,1); M;", "Runtime error in 'InsertBlock': Bad argument types Argument types given: AlgMatElt[RngInt] ~, AlgMatElt[RngInt] ~, RngIntElt, RngIntElt [8 0] [0 0]"],
   ]);
 });
+
+test("references and functions given to the intrinsics that change several arguments, and to those of curves", () => {
+  rows([
+    ["f:=func<a,b|a-b>; S:=[3,1,2]; Sort(~S,~f); S; Type(f);", "[ 1, 2, 3 ] GrpPermElt"],
+    ["S:=[3,1,2]; T:=[\"c\",\"a\",\"b\"]; ParallelSort(~S,~T); S; T;", "[ 1, 2, 3 ] [ a, b, c ]"],
+    ["A:=Matrix(2,2,[1,2,3,4]); SwapRows(~A,1,2); A; AddRow(~A,1,1,2); A[2,1]; RemoveRow(~A,1); Nrows(A);", "[3 4] [1 2] 4 1"],
+    ["x:=1; SwapRows(~A,~x,1); x;", "Runtime error in 'SwapRows': Bad argument types Argument types given: ModMatRngElt[RngInt] ~, RngIntElt ~, RngIntElt 1"],
+    ["E:=EllipticCurve([GF(7)|1,3]); P:=E![4,1]; Order(~P); P;", "Runtime error in 'Order': Bad argument types Argument types given: PtEll[FldFin] ~ (4 : 1 : 1)"],
+    ["Order(P,func<x|x>);", "Runtime error in 'Order': Bad argument types Argument types given: PtEll[FldFin], UserProgram"],
+    ["Points(~E); jInvariant(~E); #E;", "Runtime error in 'Points': Bad argument types Argument types given: CrvEll[FldFin] ~ Runtime error in 'jInvariant': Bad argument types Argument types given: CrvEll[FldFin] ~ 6"],
+    ["aInvariants(E,func<x|x>);", "Runtime error in 'aInvariants': Bad argument types Argument types given: CrvEll[FldFin], UserProgram"],
+    ["aInvariants(P);", "Runtime error in 'aInvariants': Bad argument types Argument types given: PtEll[FldFin]"],
+    ["aInvariants(Sym(3));", "Runtime error in 'aInvariants': Bad argument types Argument types given: GrpPerm"],
+    ["jInvariant(Sym(3));", "Runtime error in 'jInvariant': Bad argument types Argument types given: GrpPerm"],
+    ["Index([*P,func<x|x>,3*],P); procedure h(~Q) print Order(Q); Q:=2*Q; end procedure; h(~P); P;", "1 6 (6 : 6 : 1)"],
+  ]);
+});

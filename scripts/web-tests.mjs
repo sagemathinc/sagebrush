@@ -24,7 +24,9 @@
 //   node scripts/web-tests.mjs plan [TARGET] [--shard K/N] [--json]   the commands, without running them
 //   node scripts/web-tests.mjs check          every suite has a header; every target is run by a workflow
 //                                             and every workflow target has a suite; inline suites are
-//                                             named in a workflow, and a workflow names no other suite
+//                                             named in a workflow, and a workflow names no other suite;
+//                                             a target run in shards has every shard once, and a step's
+//                                             if: names only matrix keys and values its job has
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { constants } from "node:os";
@@ -163,6 +165,76 @@ function workflowText() {
     .map((f) => ({ f, text: readFileSync(join(WORKFLOWS, f), "utf8") }));
 }
 
+// A workflow that runs a target by literal shards (--shard 2/3, each in a job or matrix part of its own) runs every
+// shard of one N exactly once, and never the whole target beside them: a shard left out would be suites that no job runs.
+// (--shard ${{ ... }} is a matrix over the shards: its job's own business)
+function shardProblems(f, code) {
+  const by = new Map();
+  // (the shard quoted or not)
+  for (const m of code.matchAll(/node scripts\/web-tests\.mjs run ([^\s"']+)(?:[ \t]+--shard[ \t]+["']?([^\s"']+))?/g)) by.set(m[1], [...(by.get(m[1]) ?? []), m[2] ?? "whole"]);
+  const problems = [];
+  for (const [target, specs] of by) {
+    const n = specs.map((s) => /^[0-9]+\/([0-9]+)$/.exec(s)?.[1]).find((x) => x !== undefined);
+    if (n === undefined) continue;
+    const want = Array.from({ length: Number(n) }, (_, i) => `${i + 1}/${n}`);
+    if ([...specs].sort().join() !== [...want].sort().join()) problems.push(`${f}: target ${target} is run as ${specs.join(", ")}: want each of ${want.join(", ")} once`);
+  }
+  return problems;
+}
+
+// A step whose if: names a matrix key its job doesn't declare, or wants a value that isn't in the key's literal list, never
+// runs, and nothing says so.  Read from the text, as this runs before any package is installed.  (A matrix, a value or an
+// include that is an expression is known only to the run: its keys or values aren't checked)
+function matrixProblems(f, code) {
+  const problems = [];
+  // (a line without its comment; a # inside quotes isn't one)
+  const bare = (line) => line.replace(/("[^"]*"|'[^']*')|[ \t]#.*$/g, (_, quoted) => quoted ?? "").trimEnd();
+  const column = (line) => /^[ ]*(?:- +)?/.exec(line)[0].length;
+  // (a key's value: the rest of its line and the lines deeper than the key; a list's items may be level with it)
+  const value = (lines, i) => {
+    const at = column(lines[i]), out = [bare(lines[i]).replace(/^[ ]*(?:- +)?[\w-]+:/, "")];
+    for (let j = i + 1; j < lines.length && (!lines[j].trim() || lines[j].search(/\S/) > at || (lines[j].search(/\S/) === at && /^ *- /.test(lines[j]))); j++) out.push(bare(lines[j]));
+    return out;
+  };
+  const scalars = (text) => [...text.matchAll(/"([^"]*)"|'([^']*)'|([^\s,"'][^,"']*)/g)].map((m) => (m[1] ?? m[2] ?? m[3]).trim());
+  for (const job of code.split(/\n(?= {2}[A-Za-z_][\w-]*:[ \t]*(?:#.*)?\n)/)) {
+    const lines = job.split("\n"), name = /^ {2}([\w-]+):/.exec(job)?.[1];
+    // (key -> its literal values, or null where they aren't known; open: the keys themselves aren't)
+    const keys = new Map();
+    let open = false;
+    const at = lines.findIndex((l) => /^ {6}matrix:/.test(l));
+    if (at >= 0) {
+      const [first, ...rest] = value(lines, at);
+      if (first.trim()) open = true;
+      const depth = Math.min(...rest.filter((l) => l.trim()).map((l) => l.search(/\S/)));
+      rest.forEach((l, i) => {
+        const key = l.search(/\S/) === depth && /^ *([\w-]+):/.exec(l)?.[1];
+        if (!key || key === "exclude") return;
+        const [inline, ...below] = value(rest, i), text = [inline, ...below].join(" ").trim();
+        if (key === "include") {
+          const own = below.flatMap((x) => /^ *(?:- +)?([\w-]+):/.exec(x)?.[1] ?? []);
+          if (inline.trim() || own.length === 0) open = true;
+          for (const k of own) keys.set(k, null);
+        } else if (!keys.has(key)) {
+          const items = /^\[(.*)\]$/.exec(text)?.[1];
+          keys.set(key, text.includes("${{") ? null : items !== undefined ? scalars(items) : text.startsWith("- ") ? below.filter((x) => x.trim()).flatMap((x) => scalars(x.replace(/^ *- +/, ""))) : null);
+        }
+      });
+    }
+    if (open) continue;
+    lines.forEach((l, i) => {
+      if (!/^ *(?:- +)?if:/.test(l)) return;
+      const cond = value(lines, i).join(" ").replace(/\bmatrix\[\s*'([\w-]+)'\s*\]/g, "matrix.$1");
+      // (names inside a string aren't uses)
+      for (const key of new Set([...cond.replace(/'[^']*'/g, "''").matchAll(/\bmatrix\.([\w-]+)/g)].map((m) => m[1])))
+        if (!keys.has(key)) problems.push(`${f}: a step of ${name} asks for matrix.${key}, which its matrix doesn't declare`);
+      for (const m of cond.matchAll(/\bmatrix\.([\w-]+)\s*==\s*'([^']*)'/g))
+        if (keys.get(m[1]) && !keys.get(m[1]).includes(m[2])) problems.push(`${f}: a step of ${name} runs for matrix.${m[1]} '${m[2]}', which its matrix doesn't have`);
+    });
+  }
+  return problems;
+}
+
 export function check(all, workflows) {
   const problems = [];
   const ran = new Map();
@@ -177,6 +249,7 @@ export function check(all, workflows) {
       /node scripts\/web-tests\.mjs run ([^\s"']+)/g,
     ))
       ran.set(m[1], f);
+    problems.push(...shardProblems(f, code), ...matrixProblems(f, code));
     for (const m of code.matchAll(
       /(?:web|scripts)\/[A-Za-z0-9_./-]*test-[A-Za-z0-9_.-]+\.mjs/g,
     ))
