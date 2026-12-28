@@ -8,6 +8,7 @@ Ported from Matplotlib 3.11.1 (matplotlib License, PSF-based; Copyright (c) 2012
 
 import math
 
+from matplotlib._zorder import OwnZorder
 from matplotlib.cm import ScalarMappable
 from matplotlib.pyplot import Line2D
 from mpl_toolkits.mplot3d import _proj
@@ -81,12 +82,33 @@ def _width(lws, k):
     return 1.0 if w is None else w
 
 
-class Poly3DCollection(ScalarMappable):
+class _Collection3D(OwnZorder):
+    """a surface or a wireframe: its zorder and whether it is drawn, given (zorder=, visible=) or set"""
+    _visible = True
+
+    def _given(self, kw):
+        # (None too, Matplotlib's 0; computed_zorder sets another once it is drawn)
+        if "zorder" in kw:
+            self.set_zorder(kw["zorder"])
+        if "visible" in kw:
+            self.set_visible(kw["visible"])
+
+    def get_visible(self):
+        return self._visible
+
+    def set_visible(self, b):
+        self._visible = b
+
+
+class Poly3DCollection(ScalarMappable, _Collection3D):
     """Polygons in 3-D (each a list of (x, y, z)), drawn far to near by their depth in the view (zsort: the
     average, the min or the max of their vertices'), as Matplotlib's.  Colors as Matplotlib keeps them: faces in one
     color or one per face (shaded by the light with shade=True), mapped through a colormap once an array is set; no
     edges unless given (edgecolors= are shaded with the faces, edgecolor= is not), a list of other length cycled."""
     __sagebrush_missing__ = _hint("mpl_toolkits.mplot3d.art3d.Poly3DCollection")
+    # (a collection's, 1, until drawn: then its place among the Axes' collections far to near, as Matplotlib's
+    # computed_zorder sets it)
+    _zorder = 1
 
     def __init__(self, verts, *, zsort="average", shade=False, lightsource=None, facecolors=None, facecolor=None,
                  edgecolors=None, edgecolor=None, linewidths=None, linewidth=None, lw=None, alpha=None, cmap=None,
@@ -117,6 +139,7 @@ class Poly3DCollection(ScalarMappable):
         self._clip = bool(axlim_clip)
         self._label = "" if label is None else str(label)
         self.axes = None
+        self._given(kw)
         self._2d = None  # (the projected colors, as last drawn or first read: _project)
 
     # (the colors)
@@ -271,14 +294,6 @@ class Poly3DCollection(ScalarMappable):
     def set_zsort(self, zsort):
         self._zsort = _ZSORT[zsort]
 
-    def get_zorder(self):
-        # (a collection's, 1, until drawn: then its place among the Axes' collections far to near, as Matplotlib's
-        # computed_zorder sets it)
-        return self.__dict__.get("_zorder", 1)
-
-    def set_zorder(self, z):
-        self._zorder = 0 if z is None else z
-
     def remove(self):
         if self.axes is not None and self in self.axes._art3d:
             self.axes._art3d.remove(self)
@@ -289,6 +304,8 @@ class Poly3DCollection(ScalarMappable):
 
     def _svg(self, ax, P):
         from _graphics import _fmt
+        if not self._visible:
+            return ""
         M = ax._projection()
         order, _ = self._order()
         shown = self._shown()
@@ -337,10 +354,11 @@ class Poly3DCollection(ScalarMappable):
         return what + (' "%s"' % self._label if self._label and not self._label.startswith("_") else "")
 
 
-class Line3DCollection:
+class Line3DCollection(_Collection3D):
     """Lines in 3-D (each a list of (x, y, z)), as Matplotlib's: colors, widths and styles each one or several,
     cycled over the lines; with axlim_clip, the points outside the limits left out."""
     __sagebrush_missing__ = _hint("mpl_toolkits.mplot3d.art3d.Line3DCollection")
+    _zorder = 2  # (a line collection's, until drawn, likewise)
 
     def __init__(self, lines, *, linewidths=None, linestyles=None, alpha=None, label=None, axlim_clip=False, **kw):
         self._lines = [[tuple(float(c) for c in p) for p in line] for line in lines]
@@ -373,6 +391,7 @@ class Line3DCollection:
         self._clip = bool(axlim_clip)
         self._label = "" if label is None else str(label)
         self.axes = None
+        self._given(kw)
 
     def set_alpha(self, alpha):
         self._alpha = None if alpha is None else float(alpha)
@@ -439,13 +458,6 @@ class Line3DCollection:
 
     set_colors = set_edgecolor = set_color
 
-    def get_zorder(self):
-        # (a line collection's, 2, until drawn: then its place among the Axes' collections far to near)
-        return self.__dict__.get("_zorder", 2)
-
-    def set_zorder(self, z):
-        self._zorder = 0 if z is None else z  # (None: any artist's, as Matplotlib's)
-
     def get_linewidth(self):
         import numpy as np
         return np.array(self._lws)
@@ -481,6 +493,8 @@ class Line3DCollection:
 
     def _svg(self, ax, P):
         from _graphics import _fmt, DASHES
+        if not self._visible:
+            return ""
         M = ax._projection()
         b = [sorted(ax._lim[a]) for a in "xyz"] if self._clip else None
         groups = []
@@ -636,14 +650,6 @@ class Line3D(Line2D):
         """clipped to the Axes' box when drawn (True by default), as Matplotlib's"""
         self._clip_on = bool(b)
 
-    def set_zorder(self, z):
-        self._zorder_given = z
-
-    def get_zorder(self):
-        # (a line's, 2, or as given; computed_zorder doesn't change it, as Matplotlib's)
-        z = self.__dict__.get("_zorder_given")
-        return 2 if z is None else z
-
     def remove(self):
         if self.axes is not None and self in self.axes._art3d:
             self.axes._art3d.remove(self)
@@ -710,7 +716,7 @@ def _rgba_css(row):
     return "rgba(%d, %d, %d, %s)" % (rgb + (("%.6f" % max(0.0, a)).rstrip("0").rstrip(".") or "0",))
 
 
-class Path3DCollection:
+class Path3DCollection(OwnZorder):
     """Points in 3-D, as Matplotlib's Path3DCollection (what Axes3D.scatter returns): the 2-D scatter's collection
     (its colors, sizes, values, colormap and colorbar) with the points' 3-D positions, _offsets3d (set it to move them);
     drawn far to near in the view, each point's alpha scaled by its depth (depthshade, down to depthshade_minalpha),
@@ -718,6 +724,7 @@ class Path3DCollection:
     drawing order, shaded, and projected."""
     __module__ = "mpl_toolkits.mplot3d.art3d"
     __sagebrush_missing__ = _hint("mpl_toolkits.mplot3d.art3d.Path3DCollection")
+    _zorder = 1  # (likewise)
 
     def __init__(self, art, zs, zdir, depthshade, depthshade_minalpha, axlim_clip, alpha, edge_face, label):
         import numpy as np
@@ -760,16 +767,6 @@ class Path3DCollection:
     def set_label(self, s):
         self._label = None if s is None else str(s)
         self._prim.options["label"] = self._label
-
-    def get_zorder(self):
-        z = self.__dict__.get("_zorder")
-        if z is None:
-            z = self.__dict__.get("_zorder_given")
-        return 1 if z is None else z
-
-    def set_zorder(self, z):
-        # (its own, until the Axes' computed_zorder sets another when drawn)
-        self._zorder = 0 if z is None else z
 
     def get_alpha(self):
         return self._alpha_given
@@ -846,9 +843,7 @@ class Path3DCollection:
         import numpy as np
         if self.axes is None:
             return
-        xs, ys, zs = self._offsets3d
-        tx, ty, tz, vis = _project_points(self.axes, xs, ys, zs, self._axlim_clip)
-        txl, tyl, tzl, visl = tx.tolist(), ty.tolist(), tz.tolist(), vis.tolist()
+        txl, tyl, tzl, visl = self._in_view()
         shown = [i for i, v in enumerate(visl) if v]
         if shown:
             ptp = [max(c[i] for i in shown) - min(c[i] for i in shown) for c in (txl, tyl, tzl)]
@@ -864,9 +859,17 @@ class Path3DCollection:
         self._xy = (txl, tyl)
         self._art._offsets = np.array([[x, y] for x, y in zip(txl, tyl)], dtype=float).reshape(-1, 2)
 
+    def _in_view(self):
+        """the points in the view as it is now: their xs, ys and depths, and whether each is drawn"""
+        return [v.tolist() for v in _project_points(self.axes, *self._offsets3d, self._axlim_clip)]
+
     def _key(self):
-        self._project()
-        return self._minz
+        # (the depth of the nearest, nothing kept: get_offsets and get_sizes are those given until it is drawn, a layout
+        # or not, as Matplotlib's)
+        if self.axes is None:
+            return self._minz
+        _, _, zs, vis = self._in_view()
+        return min((z for z, v in zip(zs, vis) if v), default=math.nan)
 
     def _svg(self, ax, P):
         import copy

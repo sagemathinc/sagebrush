@@ -133,6 +133,11 @@
   "owner": "series rings",
   "reason": "Sage's extension by a square root, or the list of roots of a Laurent series: not available yet (an unsupported feature, not a cap)"
  },
+ "lib/_sage_series.py :: SeriesRing_.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "no value of I in the coefficients: not a member; refuses nothing for size"
+ },
  "lib/_sage_series.py :: SeriesRing_._element :: except (ArithmeticError, ValueError, NotImplementedError) as e: #0": {
   "class": "none",
   "owner": "power series",
