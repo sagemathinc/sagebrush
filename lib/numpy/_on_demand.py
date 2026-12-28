@@ -1425,7 +1425,7 @@ class _TwoOutputs(np.ufunc):
         where, casting = kw.pop("where", True), kw.pop("casting", "same_kind")
         subok = np._check_subok(kw.pop("subok", True))
         order = kw.get("order")
-        loop = self._loop_code(name, kw)
+        loop, named = self._loop_code(name, kw)
         if casting not in np._CASTINGS:
             raise ValueError(f"casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got {casting!r})")
         inputs, args = args, np._default_operands(args)
@@ -1441,7 +1441,11 @@ class _TwoOutputs(np.ufunc):
                              else np.array(x).astype(loop) if type(x) is np._builtins.complex else x for x in args)
             for k, x in enumerate(args):
                 have = np.dtype("F") if type(x) is np._builtins.complex and loop.char == "f" else np.asarray(x).dtype
-                if have.kind in "Oc":
+                # (a Python float is cut to an integer only where signature= names that input's type)
+                cut = loop.kind in "iu" and casting != "unsafe" and named[k] is None and isinstance(x, np._builtins.float)
+                if cut and named != (None, None):
+                    raise TypeError(f"No loop matching the specified signature and casting was found for ufunc {name}")
+                if have.kind in "Oc" or cut:
                     raise np._UFuncTypeError(f"Cannot cast ufunc '{name}' input {k} from {have!r} to {loop!r} with casting rule '{casting}'")
         kw.update(casting=casting, subok=False, out=Ellipsis)
         if where is not True:
@@ -1532,7 +1536,8 @@ class _TwoOutputs(np.ufunc):
         return np._dispatch(self, method, args, dict(given, **kw), found)
 
     def _loop_code(self, name, kw):
-        """The one type dtype= or signature= names for the whole loop, or None (its loops have one type throughout)"""
+        """The one type dtype= or signature= names for the whole loop, or None (its loops have one type throughout),
+        and what signature= names for the two inputs"""
         if "signature" in kw:
             s = kw.pop("signature")
             if isinstance(s, str):
@@ -1558,13 +1563,14 @@ class _TwoOutputs(np.ufunc):
                 if new is not None and np.dtype(new) != s:
                     raise ValueError("mismatch in size of old and new data-descriptor")
             s = (s,)
+        inputs = s[:2] if len(s) == 4 else (None, None)
         named = {np.dtype(c) for c in s if c is not None}
         if not named:
-            return None
+            return None, inputs
         dt = named.pop()
         if named or dt.kind not in "iuf":
             raise TypeError(f"No loop matching the specified signature and casting was found for ufunc {name}")
-        return dt
+        return dt, inputs
 
     def outer(self, a, b, /, *, out=np._omitted, **kw):
         self._keywords(self.__name__, kw)
