@@ -108,7 +108,8 @@ export interface AccountHost {
 export interface DeleteHost {
   account: string;
   email: string;
-  /** the account's dialog, empty but for its title; `mayClose` is asked before the person closes it */
+  /** the account's dialog, empty but for its title; `mayClose` is asked before the person closes it. In the page's body: the
+   *  account's own place is drawn anew once nobody is signed in */
   dialog(title: string, mayClose: () => boolean): HTMLDialogElement;
   /** runs `go` once the page's pending edits are saved, or not at all; `go` says whether the account is gone (if not, what
    *  was put away to leave the page comes back) */
@@ -221,6 +222,16 @@ function accountDialog(title: string, opts: { parent?: HTMLElement; returnFocus?
   return dlg;
 }
 
+/** A dialog that only the person closes, whatever is hidden or drawn anew behind it (the one that deletes the account: what
+ *  it says comes just as this browser finds nobody signed in): its class, while that holds. */
+export const STAYS = "sbacct-stays";
+/** The page loaded again: at once, or as such a dialog closes. */
+export function loadAgain(): void {
+  const dlg = document.querySelector(`dialog.${STAYS}[open]`);
+  if (dlg) dlg.addEventListener("close", () => location.reload(), { once: true });
+  else location.reload();
+}
+
 /** Account…: a modal dialog with the signed-in account's own settings (its email and Sagebrush account id, with a copy
  * button); Escape, Done or the backdrop closes it. */
 export function openAccountDialog(a: { email: string; id: string }, opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null } = {}): HTMLDialogElement {
@@ -317,17 +328,17 @@ async function followLock(back: boolean) {
   leaving = true;
   if (locked || others || opened.size > 0) {
     if (!others) await Promise.all([flushPage(3000), Promise.race([Promise.all(files.map(async (f) => f.flush?.())).catch(() => {}), new Promise((r) => setTimeout(r, 3000))])]);
-    if (!locked && !others) return location.reload();
+    if (!locked && !others) return loadAgain();
     const k = others ? 0 : files.reduce((n, f) => n + (f.unsaved?.() ?? 0), 0);
     const stay = others || (k > 0 && !confirm(unsavedQuestion(k, "Leave it anyway?")));
     // (before the page is loaded again: the browser may ask too, and what comes of that isn't told)
     const why = others || signedInHere() ? OTHERS_WHY : NOBODY;
     for (const f of files) try { f.close?.(why); } catch (e) { console.warn("letting go of the files:", e); }
     // (seen only where the page stays: a question of the browser's holds this back)
-    setTimeout(() => showReloadNotice(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`), stay ? 0 : 2000);
+    setTimeout(() => document.querySelector(`dialog.${STAYS}[open]`) || showReloadNotice(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`), stay ? 0 : 2000);
     if (stay) return;
   }
-  location.reload();
+  loadAgain();
 }
 
 /** This page follows who is signed in here from now on: called by every page that opens the workspace, before it does,
@@ -449,7 +460,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     //  answer is yes)
     item("Sign out", () => void (pageHooks().asks?.() ? Promise.resolve(true) : askSignOut({ parent: slot, returnFocus: btn })).then((yes) => (yes ? navigate(signOut, false) : undefined)));
     if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
-    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget, forget: forgetHere, dialog: (title, mayClose) => accountDialog(title, { parent: slot, returnFocus: btn }, mayClose) }));
+    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget, forget: forgetHere, dialog: (title, mayClose) => accountDialog(title, { returnFocus: btn }, mayClose) }));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       if (browsers) browsers.hidden = !host.browsers!();
