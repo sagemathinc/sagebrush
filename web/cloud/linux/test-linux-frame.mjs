@@ -1515,6 +1515,9 @@ try {
     N = await started(142); await until(() => steerOn(142));
     ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a computer also before that", await kept(N.X));
     await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("lf-chat-")) localStorage.removeItem(k); return true; })()`);
+    N = await started(145, PHONE); await until(() => steerOn(145));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a phone, signed in there and its chats cleared since: still that one", await kept(N.X));
+    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (/^lf-(chat|used)-/.test(k)) localStorage.removeItem(k); return true; })()`);
     N = await started(143, PHONE); await until(() => steerOn(143));
     ok(await kept(N.X) === '["opfs","persistent",1,1]', "a phone's disk in IndexedDB on which no agent ever began: a new one in the file storage, and the old one is left as it is", await kept(N.X));
     const told = () => evalIn(N.X, `(globalThis.__wrote ?? "").includes("earlier Linux are kept; this one is new.")`);
@@ -1522,6 +1525,12 @@ try {
     N = await started(144, PHONE); await until(() => steerOn(144));
     ok(await kept(N.X) === '["opfs","persistent",1,1]', "  ...the next time, the new one", await kept(N.X));
     ok(!(await told()), "  ...and nothing more is said of it");
+    // (Codex's: Claude Code is at work)
+    const signOut = async (id) => { await ev(`(__h.port.postMessage({ forget: { id: ${id}, what: "codex" } }), true)`); await until(() => ev(`__h.log.some((m) => m.forgot?.id === ${id})`)); return ev(`JSON.stringify(__h.log.find((m) => m.forgot?.id === ${id})?.forgot)`); };
+    const both = [await signOut(1), await evalIn(N.X, "JSON.stringify(__fake.forgot ?? null)"), await kept(N.X)];
+    ok(both[0] === '{"id":1,"ok":false,"why":"earlier"}' && both[1] === '["codex while one runs"]' && both[2] === '["opfs","persistent",1,1]', "  ...signed out there: taken off the new disk, and never said to be done while the earlier one is kept", both);
+    await old(N.X, "deleteDatabase(name)");
+    ok(await signOut(2) === '{"id":2,"ok":true}', "  ...without an earlier one: done");
     await wipe(N.X);
     N = await started(137, "globalThis.__noWorkerFiles = true"); await until(() => steerOn(137));
     ok(await kept(N.X) === '["idb","persistent",1,0]', "no disk yet, and the file storage is refused to Linux's worker only: IndexedDB", await kept(N.X));

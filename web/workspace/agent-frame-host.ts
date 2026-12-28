@@ -277,6 +277,8 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   const atReady = new Set<() => void>();
   // (whether the frame on this port can mount /cloud, whether it was told to, and its operations not yet answered)
   let canCloud = false, cloudOn = false, asked = 0;
+  /** the file operations asked on this port and not answered yet */
+  const onWay = new Set<number>();
   /** those who asked it to leave, till it says */
   let leaving: ((ok: boolean) => void) | null = null;
   let portGen = 0;
@@ -345,7 +347,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     port = ch.port1;
     portGen++;
     takes = readied = tells = held = canCloud = false;
-    asked = 0;
+    asked = 0; onWay.clear();
     // (turns asked for before any port: sent now, on this one; one waiting for its pictures, when it is sent)
     for (const t of turns.values()) if (!t.gen && !t.held) t.gen = portGen;
     tellGrant(port);
@@ -380,12 +382,12 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     const who = atWork();
     if (!who.length) return answer(over);
     if (asked >= MAX_FILE_OPS) return answer(no("EBUSY", "too many operations at once"));
-    asked++;
+    asked++; onWay.add(f.id);
     let r: FileAnswer;
     try { r = await o.cloud.op({ op: f.op, args: f.args, ...(f.body ? { body: f.body } : {}) }, who); }
     catch (e) { r = no("EIO", String((e as Error)?.message ?? e)); }
     if (port !== from) return;
-    asked--;
+    asked--; onWay.delete(f.id);
     answer(atWork().length ? r : over);
   }
   function onPort(e: { data: unknown; ports?: readonly unknown[] }, from: PortLike) {
@@ -518,12 +520,16 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       return new Promise<boolean>((r) => {
         const done = (ok: boolean) => { clearTimeout(t); from.onmessage = null; try { from.close?.(); } catch {} r(ok); };
         const t = setTimeout(() => done(false), END_MS);
+        const shut = (id: number) => from.postMessage({ filed: { id, code: "EACCES", message: "Linux in this tab was closed." } });
         from.onmessage = ({ data }) => {
           const k = oneKey(data), v = k && (data as Record<string, any>)[k];
           if (k === "left" && IN.left(v)) done(v.ok);
           // (a program there that still asks for the person's files isn't left waiting: its disk's writing would wait too)
-          else if (k === "file" && IN.file(v)) from.postMessage({ filed: { id: v.id, code: "EACCES", message: "Linux in this tab was closed." } });
+          else if (k === "file" && IN.file(v)) shut(v.id);
         };
+        // (nor is it for those it asked before)
+        for (const id of onWay) shut(id);
+        onWay.clear();
         from.postMessage({ leave: {} });
       });
     },

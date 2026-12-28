@@ -62,7 +62,9 @@
 //                                        refuse: it does whenever no agent is at work on a turn)
 //     forgot     { id, ok: true } | { id, ok: false, why }   it's gone, looked at and found gone; or why not: "busy" (that
 //                                        agent is at work on a turn, here or in another tab), "elsewhere" (another tab
-//                                        has the disk, and didn't let go of it in time), "failed"
+//                                        has the disk, and didn't let go of it in time), "failed"; or "earlier": it's gone
+//                                        from the disk in use, and this browser keeps an earlier one that wasn't looked at,
+//                                        and may have it still: taking out all of Linux takes that too
 //     left       { ok }                  Linux isn't here any more, and all it had is on the disk (ok), or it is, and goes on:
 //                                        its disk couldn't be written
 //     dressed    { }                     the look was taken (only ever said in answer to one: an older page sends none)
@@ -688,12 +690,14 @@ async function diskPlace(uk, name) {
   // (a phone's page hasn't the memory to install an agent on a disk in IndexedDB, and was ended by the phone in the middle of it: one
   //  on which no agent has ever begun a conversation is passed over there. It stays as it is)
   if (!(await uk.dataDiskInfo({ name, backend: "idb" })).exists) return "opfs";
-  return (passedOver = uk.autoMemoryMiB().mib <= 512 && !everUsed()) ? "opfs" : "idb";
+  return (passedOver = uk.autoMemoryMiB().mib <= 512 && !everUsed(name)) ? "opfs" : "idb";
 }
 /** An earlier disk of this phone's was passed over as this Linux was made: said in the terminal. */
 let passedOver = false;
-/** Whether an agent has begun a conversation in this browser for this account. */
-const everUsed = () => Object.keys(localStorage).some((k) => { const c = k.startsWith("lf-chat-") && chatOf(k.slice(8)); return !!(c && (c.claudeStarted || c.codexThread)); });
+/** Whether an agent was signed in on this account's disk here (marked then, and a chat cleared later leaves the mark), or has begun
+ *  a conversation. */
+const USED_KEY = (name) => `lf-used-${name}`;
+const everUsed = (name) => !!localStorage.getItem(USED_KEY(name)) || Object.keys(localStorage).some((k) => { const c = k.startsWith("lf-chat-") && chatOf(k.slice(8)); return !!(c && (c.claudeStarted || c.codexThread)); });
 const FILES_KEY = (name) => `lf-disk-${name}`;
 const madeInFiles = (name) => { try { return localStorage.getItem(FILES_KEY(name)) === "opfs"; } catch { return false; } };
 const madeThere = (name) => { try { localStorage.setItem(FILES_KEY(name), "opfs"); } catch {} };
@@ -979,6 +983,11 @@ async function forgetDisks() {
 }
 async function forgetSignIn(id) {
   if (working(id)) return "busy";
+  // (a phone's earlier disk that was passed over isn't opened again: what was signed in on it still is, till all of Linux is removed)
+  const earlier = async () => { const n = `${await diskName()}-`; return (await databases()).some((d) => d.startsWith(`kwdisk:${n}`)) && (await folders()).some((d) => d.startsWith(n)); };
+  return (await fromDisk(id)) || ((await earlier()) ? "earlier" : "");
+}
+async function fromDisk(id) {
   return alone(async () => {
     await relayToken();
     const name = await diskName();
@@ -1110,6 +1119,7 @@ function ensureAgent(id, t) {
       if (!signing) { signing = { id, ask, run }; await terminal(vm, agent.terminal, agent.env); ask(); }
       await nap();
     }
+    try { localStorage.setItem(USED_KEY(await diskName()), "1"); } catch {}
     // (the terminal back to a shell before another agent's sign-in may take it)
     if (signing?.run === run) { await terminal(vm, "exec bash -l", {}); signing = null; wakeSignIns(); }
     if (!signing) {

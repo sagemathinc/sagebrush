@@ -477,6 +477,17 @@ function setup(over = {}) {
   const filed = (t) => t.seen.filter((m) => m.filed).map((m) => m.filed), J = JSON.stringify;
   const start = (t, chat = "c1", agent = "claude") => { t.host.turn({ chat, agent, model: "", effort: "", prompt: "hi" }, () => {}); };
   const turnId = (t, chat = "c1") => t.seen.findLast((m) => m.turn?.chat === chat).turn.id;
+  // (closed while one is on its way)
+  {
+    const t = make(); t.fromFrame({ mount: { can: true } }); start(t); await tick();
+    let answer; reply = () => new Promise((r) => (answer = r));
+    t.fromFrame({ file: { id: 71, op: "list", args: { path: AT } } }); await tick();
+    const before = filed(t).length, over = t.host.end("Closed."); await tick();
+    const now = filed(t); answer({ value: [] }); await tick();
+    t.fromFrame({ left: { ok: true } });
+    ok(before === 0 && now.length === 1 && now[0].id === 71 && now[0].code === "EACCES" && filed(t).length === 1 && (await over) === true, "one asked before the frame is closed: refused at once, and once, so that its Linux doesn't wait for it as it writes its disk", now);
+    reply = async () => ({ value: 1 }); ops.length = ends.length = 0; stops = 0;
+  }
   const end = (t, id, outcome = "completed") => t.fromFrame({ event: { turn: id, draft: { type: "turn_finished", outcome } } });
   const stat = (id, path = AT + "/My files/x") => ({ file: { id, op: "stat", args: { path } } });
 
