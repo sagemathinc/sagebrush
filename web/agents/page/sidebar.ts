@@ -63,8 +63,14 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
     menu.addEventListener("keydown", (e) => {
       const bs = [...menu.querySelectorAll<HTMLButtonElement>("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
-      else if (e.key === "Escape") { e.preventDefault(); menu.remove(); focusRow(t.id); }
     });
+    // (wherever the keyboard is by then: Tab may have left the menu)
+    const esc = (e: KeyboardEvent) => {
+      if (menu.isConnected && e.key !== "Escape") return;
+      removeEventListener("keydown", esc, true);
+      if (menu.isConnected) { e.preventDefault(); e.stopPropagation(); menu.remove(); focusRow(t.id); }
+    };
+    addEventListener("keydown", esc, true);
   }
   const off = (e: Event) => { if (!menu.contains(e.target as Node)) { menu.remove(); removeEventListener("pointerdown", off, true); } };
   addEventListener("pointerdown", off, true);
