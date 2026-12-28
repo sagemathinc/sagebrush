@@ -8,7 +8,7 @@ import { boardCodec } from "../workspace/tt-board";
 import { envLine, historyOf, linesFor, shownMs } from "../workspace/tt-history";
 import type { LogFiles } from "../workspace/tt-logs";
 import { Reader } from "../workspace/tt-reader";
-import type { Listed, Opened } from "../workspace/tt-snap";
+import { logsOf, type Listed, type Opened } from "../workspace/tt-snap";
 import { recordsOf, type Codec } from "../workspace/tt-records";
 import { Changed, openedOf, type Env, type Kind } from "../workspace/tt-store";
 import { signOf } from "./once";
@@ -26,7 +26,7 @@ export type ToWorker = { files: LogFiles; kind: Kind } | { open: ListedOnly; kin
   /** a snapshot of a history (`late`: only if some version needs more than the last one) */
   | { snap: ListedOnly; kind: Kind; late: boolean }
   | { value: string } | { signs: string[] } | { lines: { kind: Kind; all: Env[]; fresh: Env[]; since: number | null; left: string[]; other: string[] } };
-export type FromWorker = Awaited<ReturnType<typeof linesFor>> | { list: Theirs[]; whole: boolean; earlier: number; more: boolean; again?: boolean } | { get: string[]; n: number } | { snap: Awaited<ReturnType<Reader["snapshot"]>> } | { value: string; records: object[] | null } | { signs: [string, string][] } | { error: string; changed?: boolean };
+export type FromWorker = Awaited<ReturnType<typeof linesFor>> | { list: Theirs[]; whole: boolean; earlier: number; more: boolean; several: boolean; again?: boolean } | { get: string[]; n: number } | { snap: Awaited<ReturnType<Reader["snapshot"]>> } | { value: string; records: object[] | null } | { signs: [string, string][] } | { error: string; changed?: boolean };
 /** How long signs are worked out for before those there are said: a version asked for meanwhile comes between. */
 const SIGN_MS = 100;
 /** A version's document, as the pages have it (everywhere.ts `sign`). */
@@ -41,11 +41,11 @@ const backTo = async (r: Reader, n: number) => { while (r.more && r.earlier > n)
 export function serve(): void {
   // A bundle may also call serve() in its own entry. A page can run successive workers in-process in tests.
   if (typeof document === "undefined" && typeof onmessage === "function") return;
-  let r: Reader | null = null, codec = CODECS.text, kind: Kind = "text", turn: Promise<unknown> = Promise.resolve(), gets = 0;
+  let r: Reader | null = null, several = false, codec = CODECS.text, kind: Kind = "text", turn: Promise<unknown> = Promise.resolve(), gets = 0;
   const say = (m: FromWorker) => (postMessage as (m: unknown) => void)(m), waits = new Map<number, { ok(f: LogFiles): void; no(e: Error): void }>();
   const from = (l: ListedOnly): Opened => ({ ...l, get: (names) => (names.length ? new Promise((ok, no) => { waits.set(++gets, { ok, no }); say({ get: names, n: gets }); }) : Promise.resolve(new Map())) });
   // (what a notebook's runs left isn't among them: web/notebook/patch-history.js editTimes)
-  const list = (again = false) => say({ whole: r!.whole, earlier: r!.earlier, more: r!.more, ...(again ? { again } : {}), list: r!.list().map(({ env: e, log }) => ({ time: e.time, ms: shownMs(e), meta: (e.meta as object) ?? null, base: r!.base(e.time), name: r!.nameOf(log), log })) });
+  const list = (again = false) => say({ whole: r!.whole, earlier: r!.earlier, more: r!.more, several, ...(again ? { again } : {}), list: r!.list().map(({ env: e, log }) => ({ time: e.time, ms: shownMs(e), meta: (e.meta as object) ?? null, base: r!.base(e.time), name: r!.nameOf(log), log })) });
   /** `f`, and the list again if more was read for it. */
   const maybe = async <T>(f: () => Promise<T>): Promise<T> => {
     const was = r?.earlier, more = r?.more, x = await f();
@@ -68,7 +68,7 @@ export function serve(): void {
       for (const t = Date.now(), l = m.signs.values(); Date.now() - t < SIGN_MS; ) {
         const n = l.next();
         if (n.done) break;
-        // (one that can't be read is like no other; nor is one of a long stretch, all of which would be gone through)
+        // (one that can't be read is like no other; nor is one skipped while opening the end)
         let d: any = null; try { d = await r?.quick(n.value); } catch {}
         out.push([n.value, d ? signOf(DOC[kind](d)) : `? ${n.value}`]);
       }
@@ -82,7 +82,9 @@ export function serve(): void {
     r?.close();
     r = null;
     codec = CODECS[(kind = m.kind)];
-    r = await Reader.open("files" in m ? openedOf(m.files) : from(m.open), codec, MOST);
+    const opened = "files" in m ? openedOf(m.files) : from(m.open);
+    r = await Reader.open(opened, codec, MOST);
+    several = r.earlier > 0 && logsOf(opened.parts).size > 1;
     if ("open" in m) {
       // Back as far as before the refresh, and far enough that no local ID can be counted in the hidden prefix.
       if (m.to !== undefined) await backTo(r, m.to);

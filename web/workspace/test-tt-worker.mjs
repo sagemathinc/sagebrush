@@ -89,6 +89,55 @@ await check("an offline edit between 10 and 11 keeps 18 at position 19, before a
     assert.equal(slider.value, "18");
     assert.equal(await text(p, id(18)), "state 18");
   }, null, draw);
+  // A copy in a prefix shared by two snapshots changes the number of every later edit.
+  const many = Array.from({ length: 2600 }, (_, i) => line(i)), copies = (await addTo(new Map(), newId(), [copy])).write;
+  const snapshots = new Map();
+  let parts;
+  for (const count of [400, 800, 2600]) {
+    parts = new Map([...(await addTo(new Map(), log, many.slice(0, count))).write, ...copies]);
+    const reader = await Reader.open(opened(parts), codec), snapshot = await reader.snapshot();
+    reader.close();
+    assert(snapshot?.bytes);
+    snapshots.set(snapshot.name, snapshot.bytes);
+    if (count === 400) continue;
+    shown = null;
+    await check(`a copy before the preceding snapshot counts just once when seeking among ${count} edits`, {
+      open: async () => opened(parts, snapshots),
+    }, async (p) => {
+      await loaded(p);
+      assert(p.earlier > 600);
+      selected.length = 0;
+      slider.value = "600";
+      assert.equal(p.goTo(600), null);
+      await until(() => selected.length);
+      assert.deepEqual([slider.value, slider.max, ...new Set(selected)], ["600", String(count - 1), id(600)]);
+      assert.equal(await text(p, id(600)), "state 600");
+    }, null, draw);
+  }
+}
+{
+  // The read to position 10 is still in flight when opening shared history asks for all of it.
+  const listing = Promise.withResolvers(), page = Promise.withResolvers();
+  let first = 15, reading, calls = 0;
+  const own = { versions: () => versions.slice(first), docAt: (t) => "local " + t, earlier: () => first,
+    back(n) {
+      calls++;
+      return reading ??= page.promise.then(() => { first = n; reading = null; });
+    } };
+  await check("a local page already on its way and a shared listing count the same edits once", {
+    open: async () => { await listing.promise; return opened(files, snaps); },
+  }, async (p, place, refresh) => {
+    assert.equal(p.goTo(10), null);
+    listing.resolve();
+    await until(() => calls >= 2);
+    page.resolve();
+    await loaded(p);
+    for (const step of ["first", "refresh"]) {
+      const selected = p.arrived() ?? p.goTo(10);
+      assert.deepEqual([p.earlier + p.versions().length, selected?.time, p.goTo(19)?.time], [20, id(10), id(19)], step);
+      if (step === "first") await refresh();
+    }
+  }, own);
 }
 for (const [start, count] of [[0, 20], [0, 10], [15, 20]]) {
   let first = start;
