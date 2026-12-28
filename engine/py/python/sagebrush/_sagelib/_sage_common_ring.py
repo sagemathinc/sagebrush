@@ -263,7 +263,7 @@ def lies_in(Q, C):
     elif not _lies_in(q, c) or A is _s._sa().SR and (i := _closed(q[:len(q) - 1 - (q[-1:] == ((F, ()),))])) and q[:i] != c[:i]:
         return False  # (SR(x)[y] is no part of the fractions of SR['x,y'] in Sage)
     sa = _s._sa()
-    return A is B or _closed(c) and A is sa.QQ and B is sa.ZZ or _c.coerces(A, B)
+    return A is B or _closed(c) and A is sa.QQ and B is sa.ZZ or _s._numbers_lie_in(A, B)
 
 
 def _lies_in(q, c):
