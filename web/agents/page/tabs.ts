@@ -48,6 +48,7 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
   // (beside a chat, a tab closed keeps its artifact with the chat (#1792): its file opened again from Files is a tab as a
   //  new one is, a single click's the preview tab, never a kept tab with the next click's added beside it)
   const back = !!a && uiNext() && (how.preview || how.pin) && Array.isArray(thread.closed) && thread.closed.includes(a.id);
+  const added = !a || !!back;
   if (!a || back) {
     const was = a;
     a = was ?? ({ ...art } as TabArt);
@@ -75,7 +76,7 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
   if (paneOf() !== thread && !how.agent && Array.isArray(thread.closed)) thread.closed = thread.closed.filter((x) => x !== a!.id);
   keep(thread);
   // (once it's among the tabs, where what follows the person's opens looks it up)
-  if (!how.agent) fileOpened(thread, a.id);
+  if (!how.agent) fileOpened(thread, a.id, added);
   if (paneOf() !== thread) { if (!how.agent && thread !== FILES) pickTab(thread.id, a.id); return; }
   setOpenArtifact(a.id);
   setHeadKey("");

@@ -1736,6 +1736,13 @@ if (typeof window !== "undefined" && uiNext()) {
   // (a chat there has no notes: none offered)
   hooks.threadRender.push((t) => { const n = document.querySelector<HTMLElement>("#note"); if (n) n.hidden = drafts.has(t.id) || !!hostOf(t.id); });
   hooks.threadRender.push((t) => { if (!up) { up = true; queueMicrotask(() => { goWanted(); saySought(); }); } asks(t); });
+  // A reload can interrupt a write begun on pagehide. Start
+  // keeping the newly opened file now, after renderArtifacts reopens a closed tab.
+  hooks.fileOpened.push((t, _id, added) => {
+    if (!added) return;
+    const l = hostOf(t.id);
+    if (l && l.chats.thread(t.id) === t) inTurn(t.id, () => store(l, t.id));
+  });
   // (a file opened beside a host's chat is a tab of it, kept with it here)
   hooks.paneShown.push(() => { if (!fileMode && drafts.has(state.current)) keepDrafts(); const l = !fileMode && openArtifact !== undefined ? hostOf(state.current) : undefined; if (l) keep(l, state.current); });
   hooks.start.push(() => {

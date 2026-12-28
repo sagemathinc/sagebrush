@@ -60,8 +60,8 @@ export const hooks = {
   chats: (() => []) as () => string[],
   /** A chat's ⋯ menu's items. */
   sideMenuItems: [] as SideMenuItem[],
-  /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */
-  fileOpened: [] as ((thread: Thread, id: string) => void)[],
+  /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id and whether the tab was added or reopened. */
+  fileOpened: [] as ((thread: Thread, id: string, added: boolean) => void)[],
   /** a file or folder the person moved or renamed in the Files tree (a folder: everything in it) */
   fileMoved: [] as ((from: { place: string; path: string }, to: { place: string; path: string }) => void)[],
   /** Opens a terminal of a host's running the program's own sign-in for one of its sign-ins (host-accounts.ts), `done` once
@@ -75,4 +75,4 @@ export const hooks = {
   paneShown: [] as ((a: Artifact | null) => void)[],
 };
 /** The person opened a file beside a chat. */
-export const fileOpened = (thread: Thread, id: string) => { for (const f of hooks.fileOpened) f(thread, id); };
+export const fileOpened = (thread: Thread, id: string, added = false) => { for (const f of hooks.fileOpened) f(thread, id, added); };

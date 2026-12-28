@@ -93,4 +93,22 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
     const both = await seen('document.querySelectorAll("#artifacts .tab").length === 2', 5000);
     ok("PT-late-choice", both && await ev(`${tab}?.endsWith("/two.py")`), "the late copy leaves a newer choice in front");
   } finally { await K.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
+
+  // The page may go before the delayed save. Check what actually committed
+  // in this page, independently of whether pagehide gets to finish a write.
+  const fresh = H.chats.create("claude", "New chat").id;
+  await load(a);
+  await ev(`(() => {
+    const later = window.setTimeout, put = IDBObjectStore.prototype.put;
+    window.setTimeout = (f, ms, ...args) => later(f, ms === 1000 ? 30000 : ms, ...args);
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      if (this.name === "chats" && row?.chat === "${fresh}" && JSON.parse(row.json).artifacts.length)
+        this.transaction.addEventListener("complete", () => { window.fileKept = true; });
+      return put.call(this, row, ...args);
+    };
+  })()`);
+  await show(fresh); await open("one.py");
+  const kept = await seen("window.fileKept === true", 2500);
+  await load(fresh);
+  ok("PT-leave", kept && await seen(first), "a new tab is kept before the delayed save and is there after reload");
 });
