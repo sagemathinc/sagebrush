@@ -58,9 +58,9 @@ True True False False True True
 # where the difference is refused, == is, not False
 refused refused refused refused
 refused refused refused refused
-refused refused refused refused
-refused refused refused refused
-refused refused refused refused
+True True False True
+True True False True
+True True False True
 # rounded coefficients
 False False True False
 False False True False

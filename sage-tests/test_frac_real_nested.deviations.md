@@ -1,6 +1,11 @@
 # test_frac_real_nested: deviations from Sage 10.10
 
-Lines of `test_frac_real_nested.out` that are Sagebrush's; every other line is Sage's. The values are equal: Sage puts the variable of the fraction over the real field in the coefficients, in `RR(x)[y]`, and keeps a common factor `x` there. Here the numerator and the denominator are in `RR[x][y]`.
+Lines of `test_frac_real_nested.out` that are Sagebrush's; every other line is Sage's. The values are equal, except where it says `refused`:
+
+- Beside a fraction in `x` over the real field, Sage puts `x` in the coefficients, in `RR(x)[y]`, and keeps a common factor `x` there. Here the numerator and the denominator are in `RR[x][y]`.
+- With a polynomial of `RR['y,z']` Sage has fractions in `z` over fractions in `y`; here they are in `RR[x][y]`. `(1/y)*(0.1*y)` for `y` of `Frac(RR['x'])['y']` is `0.1` here and `0.1*y/y` in Sage.
+- With symbolic coefficients the fraction is written over one denominator here. Beside `SR['x,w']` it is refused, as before.
+- `I` over a complex field is printed `1.00000000000000*I`.
 
 | Line | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
@@ -77,3 +82,44 @@ Lines of `test_frac_real_nested.out` that are Sagebrush's; every other line is S
 | 206 | `1.0000000000000000000000000000/x/(x/x*y + x^2/x)` | `1.0000000000000000000000000000/(x*y + x^2)` |
 | 207 | `1.0000000000000000000000000000/x*y + x/x` | `(y + x)/x` |
 | 401 | `Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision True` | `Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision True` |
+| 520 | `(x^2/x^2*y^2 + x/x^2*y + x^2/x^2)/(x/x*y)` | `(x*y^2 + y + x)/(x*y)` |
+| 521 | `(x^2/x^2*y^2 + x/x^2*y + x^2/x^2)/(x/x*y)` | `(x*y^2 + y + x)/(x*y)` |
+| 522 | `(-x^2/x^2*y^2 + x/x^2*y + x^2/x^2)/(x/x*y)` | `(-x*y^2 + y + x)/(x*y)` |
+| 523 | `(x^2/x^2*y^2 - x^2/x^3*y - x^3/x^3)/(x/x*y)` | `(x*y^2 - y - x)/(x*y)` |
+| 524 | `(x/x^2*y^2 + x^2/x^2*y)/(x/x*y)` | `(y^2 + x*y)/(x*y)` |
+| 525 | `(x/x^2*y^2 + x^2/x^2*y)/(x/x*y)` | `(y^2 + x*y)/(x*y)` |
+| 526 | `(x/x^2*y + x^2/x^2)/(x/x*y^2)` | `(y + x)/(x*y^2)` |
+| 527 | `x^3/x^2*y^2/(x/x*y + x^2/x)` | `x*y^2/(y + x)` |
+| 528 | `(((x^4 + x^2)/x^3)*y + x^2/x^2)/(x/x*y)` | `((x^2 + 1.00000000000000)*y + x)/(x*y)` |
+| 529 | `(((x^4 + x^2)/x^3)*y + x^2/x^2)/(x/x*y)` | `((x^2 + 1.00000000000000)*y + x)/(x*y)` |
+| 530 | `(((-x^4 + x^2)/x^3)*y + x^2/x^2)/(x/x*y)` | `((-x^2 + 1.00000000000000)*y + x)/(x*y)` |
+| 531 | `(((x^5 - x^3)/x^4)*y - x^3/x^3)/(x/x*y)` | `((x^2 - 1.00000000000000)*y - x)/(x*y)` |
+| 532 | `(x^2/x^2*y + x^3/x^2)/(x/x*y)` | `(x*y + x^2)/(x*y)` |
+| 533 | `(x^2/x^2*y + x^3/x^2)/(x/x*y)` | `(x*y + x^2)/(x*y)` |
+| 534 | `(x^2/x^4*y + x^3/x^4)/(x^2/x^2*y)` | `(y + x)/(x^2*y)` |
+| 535 | `x^4/x^2*y/(x/x*y + x^2/x)` | `x^2*y/(y + x)` |
+| 539 | `(-w)/(y^2 + w*y)` | `-w/(y^2 + w*y)` |
+| 552 | `I*w/y` | `1.00000000000000*I*w/y` |
+| 553 | `I*w/y` | `1.00000000000000*I*w/y` |
+| 630 | `0.100000000000000*y/y` | `0.100000000000000` |
+| 631 | `0.100000000000000*y/y` | `0.100000000000000` |
+| 656 | `1.00000000000000/y/(0.100000000000000*y)` | `1.00000000000000/(0.100000000000000*y^2)` |
+| 664 | `1.00000000000000/y/(0.100000000000000*y + 0.700000000000000)` | `1.00000000000000/(0.100000000000000*y^2 + 0.700000000000000*y)` |
+| 688 | `1.00000000000000/y/(0.100000000000000*y)` | `1.00000000000000/(0.100000000000000*y^2)` |
+| 696 | `1.00000000000000/y/(0.100000000000000*y + 0.700000000000000)` | `1.00000000000000/(0.100000000000000*y^2 + 0.700000000000000*y)` |
+| 698 | `w + 1/y` | `(w*y + 1)/y` |
+| 699 | `w + 1/y` | `(w*y + 1)/y` |
+| 700 | `-w + 1/y` | `(-w*y + 1)/y` |
+| 701 | `w - 1/y` | `(w*y - 1)/y` |
+| 702 | `1/y*w` | `w/y` |
+| 703 | `1/y*w` | `w/y` |
+| 704 | `1/y/w` | `1/(w*y)` |
+| 705 | `y*w` | `w*y` |
+| 714 | `w + 1/y` | `refused` |
+| 715 | `w + 1/y` | `refused` |
+| 716 | `-w + 1/y` | `refused` |
+| 717 | `w - 1/y` | `refused` |
+| 718 | `1/y*w` | `refused` |
+| 719 | `1/y*w` | `refused` |
+| 720 | `1/y/w` | `refused` |
+| 721 | `y*w` | `refused` |

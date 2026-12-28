@@ -341,13 +341,13 @@ class _TowerRing(_poly.PolynomialRing_):
 
 
 def _exact(f):
-    """f over a real field, for a quotient by a polynomial: there are no fractions of nested polynomials over it, so
-    each coefficient is the simplest rational that rounds to it.
+    """f, a nested polynomial over a real field, over QQ: each coefficient is the simplest rational that rounds to it.
 
     EXAMPLES::
 
-        sage: t = QQ['t'].gen(); x = QQ['t']['x'].gen(); 1.0/x, 0.5/(2*x + t), x*0.5/x, (x + t)/RDF(2)
-        (1/x, 1/2/(2*x + t), 1/2, 0.5*x + 0.5*t)
+        sage: from _sage_tower import _exact
+        sage: x = QQ['t']['x'].gen(); _exact(0.5*x + 0.1), _exact(0.5*x).parent()
+        (1/2*x + 1/10, Univariate Polynomial Ring in x over Univariate Polynomial Ring in t over Rational Field)
     """
     Q = _poly.QQ
     if type(f).__name__ == "PolynomialInexact":
@@ -360,15 +360,31 @@ def _exact(f):
     return ring(A.fraction_field() if R._field else A, R._name)([exact(a) for a in f._c])
 
 
+def _over_real(a, b, mixed):
+    """a/b for a and b of one ring over a real or complex field, where one of the two was over an exact ring (mixed):
+    the fraction over that field, with nothing cancelled.  Two rounded ones have no quotient here.
+
+    EXAMPLES::
+
+        sage: x = QQ['t']['x'].gen(); (0.5*x)/x, 1.5/x, x/(0.5*x + 1), 3*((0.1*x)/x) == 3*0.1, CC(0, 1)/x
+        (0.500000000000000*x/x, 1.50000000000000/x, x/(0.500000000000000*x + 1.00000000000000), True, I/x)
+    """
+    if not mixed:
+        return a._ring.fraction_field()(a, b)
+    if not b:
+        raise ZeroDivisionError("fraction field element division by zero")
+    return _frac.FractionFieldElement(a, b, False)
+
+
 def _over_exact(x):
     """Whether x is a nested polynomial over an exact ring. A quotient of one and a nested polynomial over a real
-    field is exact; two over real fields have none: rounded, 3*(0.1*y/y) is 3*0.1, and exactly it is 3/10.
+    field is over that field; two over real fields have none.
 
     EXAMPLES::
 
         sage: from _sage_tower import _over_exact
         sage: x = QQ['t']['x'].gen(); y = RR['x']['y'].gen(); _over_exact(x), _over_exact(y), _over_exact(0.5*x), (0.5*x)/x
-        (True, False, False, 1/2)
+        (True, False, False, 0.500000000000000*x/x)
         sage: 1/y
         Traceback (most recent call last):
         ...
@@ -563,8 +579,14 @@ class _TowerPolynomial:
             sage: f = 1/QQ['z,x']['y'].gen(); w = AA['z,w']['y'].gen(); w - f
             (y^2 - 1)/y
             sage: y = ZZ['x']['y'].gen(); f = 1/RR['x'].gen() + 1/y; y*f, y*f == f*y, y/f
-            ((y + x)/x, True, x*y^2/(y + x))
+            ((y^2 + x*y)/(x*y), True, x*y^2/(y + x))
+            sage: Y = RR['y'].gen(); x = y.parent()('x'); x*y + 1/Y, x*y*(1/Y), 1/Y - x
+            ((x*y^2 + 1.00000000000000)/y, x*y/y, (-x*y + 1.00000000000000)/y)
         """
+        if op in ("+", "-", "*", "/") and _frac._is_fraction_(other):
+            t = _frac._real_meet(self, other)
+            if t:
+                return t
         if type(other) is _frac.FractionFieldElement and _frac._apart(self, other._num):
             t = _frac._pair(other, self, op, True)  # (by the names of the variables)
             if t[1] is None:
@@ -574,6 +596,10 @@ class _TowerPolynomial:
             t = self._paired(other, op)
         except (TypeError, ValueError):
             t = _frac._met(self, other, op)
+            if t is None and op != "==" and type(other) is _frac.FractionFieldElement and getattr(other._num.parent(), "_name", None) == self._ring._name:
+                t = _frac._pair(other, self, op, True)[::-1]  # (as with the fraction on the left)
+                if t[0] is None:
+                    raise
             if t is None:
                 raise
             return t
@@ -1084,15 +1110,7 @@ class _TowerPolynomial:
         R = a._ring
         if not R._symbolic and not R._field and _multi._ring_kind(R._inner.base_ring()) in ("real", "complex") and not _apart(other):
             if isinstance(other, _TowerPolynomial) or not b.is_constant():
-                try:
-                    return R.fraction_field()(a, b)
-                except (TypeError, NotImplementedError):
-                    if _over_exact(self) or _over_exact(other):
-                        try:
-                            return _exact(a) / _exact(b)
-                        except (TypeError, ValueError):
-                            pass  # (complex coefficients)
-                    raise
+                return _over_real(a, b, _over_exact(self) or _over_exact(other))
             c = b[0].constant_coefficient() if b else 0
             if b and b[0].degree() == 0:
                 if not c:
@@ -1120,11 +1138,8 @@ class _TowerPolynomial:
             return a._ring.fraction_field()(b, a)
         if isinstance(b, _multi.MPolynomial) and b._ring is getattr(a, "_ring", None):
             return b._ring.fraction_field()(b, a)  # (by a polynomial, also a constant one: y/x for y in QQ[y, z] and x in QQ[x][y])
-        if type(a) is type(b) is _TowerPolynomial and _over_exact(self) and not _over_exact(a) and _multi._ring_kind(a._ring._inner.base_ring()) == "real":
-            try:
-                return a._ring.fraction_field()(b, a)
-            except (TypeError, NotImplementedError):
-                return _exact(b) / _exact(a)  # (1.0/x for x of QQ[t][x])
+        if type(a) is type(b) is _TowerPolynomial and _over_exact(self) and not a._ring._field and _multi._ring_kind(a._ring._inner.base_ring()) in ("real", "complex"):
+            return _over_real(b, a, True)  # (1.0/x for x of QQ[t][x])
         return b / a
 
     def monic(self):
