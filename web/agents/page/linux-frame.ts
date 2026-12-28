@@ -40,6 +40,11 @@ export type LinuxAgents = {
   /** no longer offered: the frame, its button, its menus and an open chooser go; a turn of its ends (`why`: in words) */
   close(why?: string): void;
   release(): void;
+  /** another tab is to have Linux: its disk written, its Linux ended and the frame gone, till it's needed here again. False:
+   *  it stays, for that couldn't be done */
+  leave(): Promise<boolean>;
+  /** Linux's terminal, shown */
+  openTerminal(): void;
 };
 export type LinuxFrameDeps = {
   /** the Linux origin, exactly */
@@ -71,6 +76,12 @@ export type LinuxFrameDeps = {
   may?(): boolean;
   /** the frame is made: Linux is this account's from here on */
   begun?(): void;
+  /** one tab of this browser has Linux at a time (page/linux-tab.ts): this one is to; and its frame is gone. Nothing goes to the
+   *  frame before the first says yes */
+  claim?(): Promise<boolean>;
+  dropped?(): void;
+  /** another tab has it: true, and the person is asked whether this one is to have it (`open`: once it does) */
+  elsewhere?(open: () => void): boolean;
   /** the site says to the frame that it can't be used now (agent-frame-host.ts) */
   off?(why: "other" | "off" | "out", text: string): void;
 };
@@ -169,7 +180,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   if (!document.getElementById("lp-css")) document.head.append(el("style", { id: "lp-css", textContent: css }));
   let host: FrameHost | null = null, tab: OwnTab | null = null, look: FrameLook | null = null;
   // (dressed: the frame draws its terminal as the page's; unasked: it's shown because the frame asked, for a sign-in)
-  let dressed = false, unasked = false;
+  let dressed = false, unasked = false, late: ReturnType<typeof setTimeout> | undefined;
+  /** this tab has Linux: what is to go to the frame may */
+  let has = !d.claim;
   /** where the keyboard was as the person opened it: the terminal's once it's there, if it's there still */
   let from: Element | null = null;
   // (Linux's memory: a line under its terminal, there when the person opened that, not while a sign-in is in it; and
@@ -226,7 +239,6 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     // (until it's drawn as the panel is, only the panel's own colour shows)
     const trust: HTMLElement = el("p", { className: "lp-trust", hidden: true }), box: HTMLElement = el("div", { className: "lp-panel waits" }, trust, frame, memory);
     asking = "";
-    let late: ReturnType<typeof setTimeout> | undefined;
     const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose); trust.hidden = !whose; drawMemory(); own.placed(); };
     const seen = () => {
       clearTimeout(late);
@@ -259,22 +271,42 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       show,
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
-      ...(d.may ? { may: d.may } : {}),
+      may: () => has && (d.may?.() ?? true),
       unsaid: () => d.say?.("A picture in your message couldn't be shown to the agent, and the message is too long for a line telling it so: send the picture again on its own."),
       lost: () => d.say?.("Linux in this tab restarted: the agent's turn stopped."),
       dropped: (why) => console.warn(`linux frame: ${why}`),
     });
+    const h = host;
+    if (!has) void d.claim!().then((ok) => {
+      if (host !== h) { if (ok && !host) d.dropped?.(); return; }
+      if ((has = ok)) return h.release();
+      away("Linux is open in another tab of this browser, so nothing was sent. Press Use it here, then Retry.");
+    });
     return host;
   }
+  /** The frame gone, and its Linux with it: made anew when it's needed. */
+  function away(why?: string) {
+    host?.close(why); host = null;
+    clearTimeout(late);
+    tab?.gone(); tab = null;
+    dressed = unasked = false; sized = null; asking = "";
+    termBtn.title = "Linux in this tab: show the terminal";
+    termBtn.setAttribute("aria-pressed", "false");
+    if (d.claim && has) { has = false; d.dropped?.(); }
+  }
   termBtn.onclick = () => {
-    if (d.terminal?.() || d.may?.() === false) return;
-    const h = ensure();
+    if (d.terminal?.() || (!tab?.shown && d.elsewhere?.(openTerminal)) || d.may?.() === false) return;
+    ensure();
     if (tab!.shown) { tab!.hide(); return; }
+    openTerminal();
+  };
+  function openTerminal() {
+    const h = ensure();
     unasked = false;
     from = document.activeElement;
     tab!.show(true);
     h.terminal();
-  };
+  }
   // (the reload guard: reloading while an agent here is mid-turn stops it (its Linux is this tab's), so it asks first.
   //  The reload keys get this page's own dialog; the browser's button and closing the tab, the browser's)
   let reloadOk = false;
@@ -498,9 +530,14 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     running: busy,
     release: () => host?.release(),
     regrant() { host?.regrant(); },
+    openTerminal,
+    async leave() {
+      if (host && !(await host.leave())) return false;
+      away("Linux was opened in another tab of this browser, so this turn was stopped.");
+      return true;
+    },
     close(why) {
-      host?.close(why); host = null;
-      tab?.gone(); tab = null;
+      away(why);
       unchoose?.();
       for (const e of TOLD) removeEventListener(e, changed);
       (document.getElementById("lp-reload") as HTMLDialogElement | null)?.close();

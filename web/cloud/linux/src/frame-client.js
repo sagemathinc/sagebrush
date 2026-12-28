@@ -33,6 +33,8 @@
 //     forget     { id, what }            what: "claude" or "codex" (that program's sign-in is taken off this account's
 //                                        disk), or "disk" (every Linux disk of this browser, all accounts'; needs nobody
 //                                        signed in and starts no Linux). Answered once, by forgot
+//     leave      { }                     another tab of this browser is to have Linux: the disk is written, Linux ended here
+//                                        and the disk let go of. Answered once, by left; the page takes the frame away then
 //     memory     { mib }                 how much memory Linux gets when it starts next: one of the sizes offered, or 0:
 //                                        a size for this device (what it has without this message)
 //     look       { light, colors }       how the page's terminals look: this one is drawn so, with no head of its own
@@ -61,6 +63,8 @@
 //     forgot     { id, ok: true } | { id, ok: false, why }   it's gone, looked at and found gone; or why not: "busy" (that
 //                                        agent is at work on a turn, here or in another tab), "elsewhere" (another tab
 //                                        has the disk, and didn't let go of it in time), "failed"
+//     left       { ok }                  Linux isn't here any more, and all it had is on the disk (ok), or it is, and goes on:
+//                                        its disk couldn't be written
 //     dressed    { }                     the look was taken (only ever said in answer to one: an older page sends none)
 //     refused    { why }
 // The frame never offers the page a file read, an exec or a shell: the page reaches the guest only through turns.
@@ -343,6 +347,7 @@ const IN = {
       (keysAre(c, ["type", "text"]) && c.type === "text" && str(c.text, MAX_TEXT)) ||
       (keysAre(c, ["type", "data", "mimeType"]) && c.type === "image" && str(c.data, 2 << 20) && /^[A-Za-z0-9+/]+=*$/.test(c.data) && (c.mimeType === "image/png" || c.mimeType === "image/jpeg"))),
   terminal: (s) => keysAre(s, []),
+  leave: (s) => keysAre(s, []),
   forget: (f) => keysAre(f, ["id", "what"]) && int(f.id) && (f.what === "disk" || (typeof f.what === "string" && Object.hasOwn(AGENTS, f.what))),
   mount: (c) => keysAre(c, ["on"]) && typeof c.on === "boolean",
   filed: (r) => isObj(r) && int(r.id) && (keysAre(r, ["id", "value"]) || (keysAre(r, ["id", "bytes"]) && r.bytes instanceof Uint8Array && r.bytes.length <= FILE_PART) ||
@@ -367,6 +372,7 @@ const ON = {
   mount: (c) => { cloudOn = c.on; if (cloudOn && linux) void linux.then(mountCloud, () => {}); },
   filed: (r) => { const w = asked.get(r.id); if (w) { asked.delete(r.id); w(r); } },
   // (a page with a look for it shows it itself as it asks: the person may have hidden it again meanwhile)
+  leave: () => { void alone(leave).catch((e) => { console.warn("Linux didn't leave:", e); return false; }).then((ok) => post({ left: { ok } })); },
   terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); }, (e) => failed(e)); },
   memory: (m) => { mib = m.mib; },
   look: (l) => {
@@ -625,8 +631,9 @@ function terminalStyles() {
     document.head.append(css);
   });
 }
-// (the disk, one for each account: one tab at a time holds it, by a Web Lock kept for the page's life; another tab gets a
-//  copy in memory)
+// (the disk, one for each account: one tab at a time holds it, by a Web Lock kept while its Linux is there. No other tab starts
+//  one: on a copy of the disk, all that was done there would be gone with that tab)
+const ELSEWHERE = "Linux is open in another tab of this browser.";
 const diskName = async () => `sb-agents-${[...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(whose)))].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 const diskLock = (name) => `sagebrush-linux-disk:${name}`;
 /** Whether this tab got it, and how it's given back (a Linux that was ended here, so that its disk can go). */
@@ -667,6 +674,9 @@ function startLinux() {
     const born = quits;
     status("Getting a relay token…", 0.02, "starting");
     await relayToken();
+    const disk = await diskName();
+    if (!(await holdDisk(disk))) throw new Error(ELSEWHERE);
+    if (born !== quits) throw new Error(REMOVED);
     status("Checking this browser…", 0.04, "starting");
     const uk = await import(SDK);
     const support = await uk.checkSupport();
@@ -699,14 +709,13 @@ function startLinux() {
     xt.onData((d) => void pty?.write(d));
     xt.onResize(({ cols, rows }) => pty?.resize(cols, rows));
     status("Starting Linux…", 0.08, "starting Linux");
-    const disk = await diskName(), mine = await holdDisk(disk);
     navigator.storage?.persist?.().catch(() => {});
     let vm;
     const asked = mib;
     try {
       vm = await withRelaySocket(() => uk.createKernel({
         worker: true, distro: DEBIAN, memoryMiB: asked || Math.max(SIZES[0], uk.autoMemoryMiB().mib), gpu: false, gl: false,
-        disks: [{ kind: "data", template: "bundled", mode: mine ? "persistent" : "snapshot", name: disk }],
+        disks: [{ kind: "data", template: "bundled", mode: "persistent", name: disk }],
         net: { kind: "net", backend: { kind: "wisp", servers: [NOWHERE] } },
       }));
     } catch (err) {
@@ -730,10 +739,11 @@ function startLinux() {
     for (const a of Object.values(AGENTS)) await vm.addCommand(a.mcp, (ctx) => mcpServe(ctx, a.actor));
     await mountCloud(vm);
     await terminal(vm, "exec bash -l", {});
-    status(`Linux is running (in ${T.boot} s).${mine ? "" : " Another tab has your Linux disk open: what changes here isn't kept."}`, null, "Linux running", !mine);
+    status(`Linux is running (in ${T.boot} s).`, null, "Linux running");
     return vm;
-  })().catch((e) => { linux = null; throw e; }));
+  })().catch((e) => { linux = null; if (!machine && !over) letDiskGo(); throw e; }));
 }
+const letDiskGo = () => { letGo?.(); held = letGo = null; };
 
 // ---- a sign-in, or all of Linux, taken out of this browser (the page asks: "Sign out of Claude in this browser")
 const REMOVED = "Linux was removed from this browser. The next message starts it anew.";
@@ -784,9 +794,28 @@ async function quit() {
   $("term").replaceChildren();
   ready.clear(); procs.clear(); live.clear(); codexProcs.clear();
   signing = null;
-  if (vm) { linux = null; await Promise.resolve(vm.close?.()).catch(() => {}); }
-  letGo?.();
-  held = letGo = null;
+  // (one that is starting has the disk: it's let go of once that has ended itself, startLinux)
+  if (!vm && linux) return;
+  linux = null;
+  if (vm) await Promise.resolve(vm.close?.()).catch(() => {});
+  letDiskGo();
+}
+const stopAll = () => { for (const t of [...turns.values()]) handles.get(t.id)?.interrupt(); };
+/** Linux goes to another tab: what it has written first, and only once that is on the disk is anything ended here. */
+async function leave() {
+  const starting = machine ? null : linux;
+  if (machine) {
+    if (!(await machine.sync({ timeout: 15000 }))) return false;
+    // (an agent at work is stopped in the middle: the person was asked, in the tab that is to have it; what it did last is
+    //  written too)
+    stopAll();
+    for (const me of [...live]) killClaude(me);
+    if (!(await machine.sync({ timeout: 15000 }))) return false;
+  }
+  stopAll();
+  await quit();
+  // (one that was starting ends itself as it's there)
+  return !starting || within(starting.then(() => true, () => true), 15000, false);
 }
 // (this browser's tabs, about it: { ask, what, disk } from the one that was asked, { to, got } from each that has a Linux on
 //  that disk as it hears of it, { to, why } once it's done there. An older tab, or one that is stuck, says nothing: the disk's lock tells)
@@ -803,7 +832,7 @@ tabs.onmessage = async ({ data: m }) => {
   if (all) return alone(async () => { const had = !!linux; await quit(); if (had) gone(); say(""); });
   if (working(m.what)) return say("busy");
   await alone(async () => {
-    try { await signOutOf(await its, m.what); say("", await held); } catch (e) { console.warn("not removed:", e); say("failed"); }
+    try { await signOutOf(await its, m.what); say("", true); } catch (e) { console.warn("not removed:", e); say("failed"); }
   });
 };
 const gone = () => { status(REMOVED, null, "not started"); show(false); };
@@ -853,16 +882,13 @@ async function forgetSignIn(id) {
     await relayToken();
     const name = await diskName();
     if (!machine && linux) await linux.catch(() => {});
-    if (!machine && !(await databases()).some((n) => n.startsWith(`kwdisk:${name}-`))) return "";
-    const others = await askTabs(id, name), mine = machine && await held;
-    if (others.why) return others.why;
-    if (machine) await signOutOf(machine, id);
-    if (mine || others.held) return "";
-    // (the disk is nobody's, and this tab's Linux, if one runs, has a copy of it only: it's done on the disk itself)
-    if (!(await navigator.locks.request(diskLock(name), { ifAvailable: true }, (l) => !!l))) return "elsewhere";
-    if (machine) await quit();
-    await signOutOf(await startLinux(), id);
-    return (await held) ? "" : "elsewhere";
+    if (machine) { await signOutOf(machine, id); return ""; }
+    if (!(await databases()).some((n) => n.startsWith(`kwdisk:${name}-`))) return "";
+    const others = await askTabs(id, name);
+    if (others.why || others.held) return others.why;
+    // (no tab's Linux has the disk: this one's is started for it)
+    try { await signOutOf(await startLinux(), id); } catch (e) { if (e.message === ELSEWHERE) return "elsewhere"; throw e; }
+    return "";
   });
 }
 
@@ -1315,7 +1341,7 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
   })().catch((e) => {
     // (its stdin broken: the process isn't kept)
     if (mine?.owner === t) { if (procs.get(id) === mine) procs.delete(id); release(mine); }
-    t.end("error", ENDS.has(e?.message) ? e.message : `Couldn't reach Claude Code: ${e?.message ?? e}`);
+    t.end("error", ENDS.has(e?.message) || e?.message === ELSEWHERE ? e.message : `Couldn't reach Claude Code: ${e?.message ?? e}`);
   });
   return {
     interrupt(outcome = "interrupted", message) { const me = mine; if (me && me.owner === t) { if (procs.get(id) === me) procs.delete(id); me.owner = null; clearTimeout(me.idle); killClaude(me); } t.end(outcome, message); },
@@ -1516,7 +1542,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if (im || ie) { const e = { type: "turn_info", ...(im ? { model: im } : {}), ...(ie ? { effort: ie } : {}) }; told = JSON.stringify(e); t.emit(e); }
     mine.turn = hooks;
     await start(prompt + runsNote(id, ownSession(id, t), im, codexModels.find((x) => x.slug === im)?.name ?? im, ie), shown);
-  })().catch((e) => t.end("error", ENDS.has(e?.message) ? e.message : `Couldn't reach Codex: ${e?.message ?? e}`));
+  })().catch((e) => t.end("error", ENDS.has(e?.message) || e?.message === ELSEWHERE ? e.message : `Couldn't reach Codex: ${e?.message ?? e}`));
   return {
     interrupt(outcome = "interrupted", message) {
       const me = mine;

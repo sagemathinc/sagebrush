@@ -135,6 +135,9 @@ export interface FrameHost {
   relook(): void;
   /** send the memory chosen again (it changed): it's for the next start */
   resize(): void;
+  /** Linux there written to its disk and ended, for another tab to have it: true once the frame says so. False: it couldn't
+   *  be written, or the frame didn't say (an older one doesn't know this), and nothing was given up. */
+  leave(): Promise<boolean>;
   /** whether the frame took the port */
   connected(): boolean;
   /** the chats with a turn running in the frame now */
@@ -242,7 +245,10 @@ const IN: Record<string, (v: any) => boolean> = {
   refused: (r) => keysAre(r, ["why"]) && str(r.why, 200),
   memory: (m) => keysAre(m, ["sizes", "asked", "runs"]) && Array.isArray(m.sizes) && m.sizes.length >= 1 && m.sizes.length <= 8 && (m.sizes as unknown[]).every(okMiB) && (m.asked === 0 || okMiB(m.asked)) && (m.runs === null || okMiB(m.runs)),
   dressed: (d) => keysAre(d, []),
+  left: (l) => keysAre(l, ["ok"]) && typeof l.ok === "boolean",
 };
+/** How long the frame may take to write its disk, twice, and end Linux. */
+const LEAVE_MS = 40_000;
 
 /** Host the frame: wait for its hello, hand it a port, and serve it under the grant. */
 export function hostFrame(o: FrameHostOptions): FrameHost {
@@ -265,6 +271,8 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   const atReady = new Set<() => void>();
   // (whether the frame on this port can mount /cloud, whether it was told to, and its operations not yet answered)
   let canCloud = false, cloudOn = false, asked = 0;
+  /** those who asked it to leave, till it says */
+  let leaving: ((ok: boolean) => void) | null = null;
   let portGen = 0;
   const turns = new Map<number, Running>();
   /** a turn with the page's own text after its prompt: takes that away, if it may no longer go */
@@ -390,6 +398,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       case "catalog": return o.catalog?.(v.codex.map((x: CodexModel) => ({ slug: x.slug, name: x.name, efforts: [...x.efforts], isDefault: x.isDefault, defaultEffort: x.defaultEffort })));
       case "memory": return o.sized?.({ sizes: [...v.sizes], asked: v.asked, runs: v.runs });
       case "dressed": return o.dressed?.();
+      case "left": return leaving?.(v.ok);
       case "refused": return o.refused?.(v.why);
       case "steerable": { const t = turns.get(v.turn); if (t) { t.steerable = v.on; if (v.on) took(t); } return; }
       case "call": return void onCall(v, from);
@@ -479,9 +488,20 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     release,
     relook,
     resize,
+    leave() {
+      // (nothing of its has begun)
+      if (!port || leaving) return Promise.resolve(!leaving);
+      const from = port;
+      return new Promise<boolean>((r) => {
+        const end = (ok: boolean) => { clearTimeout(t); leaving = null; r(ok && port === from); };
+        const t = setTimeout(() => end(false), LEAVE_MS);
+        leaving = end;
+        from.postMessage({ leave: {} });
+      });
+    },
     regrant() { if (port) tellGrant(port); },
     connected: () => !!port,
     running: () => [...turns.values()].filter((t) => !t.stopping).map((t) => t.chat),
-    close(why = "Linux in this tab was closed.") { o.win.removeEventListener("message", onHello); endAll(why); try { port?.close?.(); } catch {} port = null; },
+    close(why = "Linux in this tab was closed.") { o.win.removeEventListener("message", onHello); leaving?.(false); endAll(why); try { port?.close?.(); } catch {} port = null; },
   };
 }
