@@ -211,7 +211,9 @@ try {
   ok("HP-live-still", stayed(x5, y5) && p5.to === p4.to && p5.last > p4.last && !asked(LONG, n5).length, "a message arriving meanwhile moves nothing, and nothing is loaded for it", { p4, p5, x5, y5 });
   ok("HP-live-runs", runs, "…that its agent works is shown, and that it can be stopped");
   await H.tools.call(LONG, "ask_person", { question: "Which colour?" });
-  ok("HP-question", await seen(`/Which colour\\?/.test(document.querySelector("main").innerText)`, 5000) && stayed(x5, (await places()).filter(([t]) => x5.some((q) => q[0] === t)).length ? await places() : []), "a question asked meanwhile is shown", { x5, now: await places() });
+  // (the card takes room from under the chat: an answer that began below where the chat ends now is out of view)
+  const askedFor = await seen(`/Which colour\\?/.test(document.querySelector("main").innerText)`, 5000), y6 = await places(), low = await ev(`document.querySelector("#log").getBoundingClientRect().bottom`);
+  ok("HP-question", askedFor && stayed(x5.filter(([, y]) => y < low), y6), "a question asked meanwhile is shown, and what is read stays where it is", { x5, y6, low });
 
   // ---- Jump to latest: the end at once, also while the rest is still read
   let free, holding = new Promise((r) => (free = r));
