@@ -54,6 +54,8 @@ export type NotebookHost = {
   /** Whether everything shown is in the store (or was kept as a copy), its pending save made first. The notebook stays
    * as it is either way. */
   leave(): Promise<boolean>;
+  /** The same, and not where the store refused the save: whether what's typed here is in its file */
+  saved(): Promise<boolean>;
   /** Closing (ART-C2 r3): what was edited is saved (CLOSE_SAVE_MS at most), then nothing more is written from here; if
    * the latest content isn't in the store (not saved, refused, let go), it is kept as a copy first. True: closed;
    * false: neither saved nor kept, so the notebook stays, with its bar saying so (the only copy is never dropped). */
@@ -299,6 +301,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       nb.flush(); // (its pending save goes out now, the notebook still attached)
       await nb.saved(); // (and is made, or said why not)
     },
+    async saved() { return (await host.leave()) && !(bound && unsaved); },
     async leave() {
       if (releasing) await releasing;
       const comp = nb;
