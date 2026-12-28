@@ -12000,9 +12000,12 @@ def _same(a, b):
             return v.exact_rational() if _m.isfinite(v) else None
         return None if v is None or isinstance(v, float) and not _m.isfinite(v) else _Fraction(v)
     try:
-        a = exact(a)
-        return a is not None and a == exact(b)
-    except (TypeError, ValueError, ArithmeticError):
+        p, q = exact(a), exact(b)
+        if p is not None and q is not None:
+            return p == q
+        # (log(4)/log(2) and 2: proved, not only near)
+        return not (a._names() or b._names()) and abs(float(a) - float(b)) <= 1e-9 * abs(float(a)) and bool(a == b)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
         return False
 
 
