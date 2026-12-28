@@ -93,9 +93,10 @@ const sorted = (x: unknown): unknown => Array.isArray(x) ? x.map(sorted) : x && 
  *  else that is ever signed can pass for it. */
 export const textOf = (r: Rec): string => { const { sig: _s, ...rest } = r; return JSON.stringify(["sagebrush global record, v2", sorted(rest)]); };
 
+const noKeys = { added: null, last: null };
 /** All that's in one but its keys and signature, to look for a credential in: chance letters of theirs look like one now
  *  and then. */
-export const wordsIn = (r: Rec): string => JSON.stringify([isSigned(r.by) ? null : r.by, r.kind === "browser" || r.kind === "host" || r.kind === "outside" || versioned(r.kind) ? null : r.of, r.kind === "host" ? r.data.name : r.kind === "outside" ? { ...r.data, id: null, replaces: null } : r.kind === "order" ? { ...r.data, ids: null, was: null } : r.data]);
+export const wordsIn = (r: Rec): string => JSON.stringify([isSigned(r.by) ? null : r.by, r.kind === "browser" || r.kind === "host" || r.kind === "outside" || versioned(r.kind) ? null : r.of, r.kind === "host" ? r.data.name : r.kind === "outside" ? { ...r.data, id: null, replaces: null } : r.kind === "order" ? { ...r.data, ids: null, was: null, ...noKeys } : r.kind === "mark" ? { ...r.data, ...noKeys } : r.kind === "seen" ? { ...r.data, device: { ...(r.data.device as object), key: null } } : r.data]);
 
 const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const text = (x: unknown, max: number, line = false): x is string => typeof x === "string" && x.length <= max && (!line || oneLine(x) === x);

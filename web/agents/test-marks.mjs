@@ -180,4 +180,14 @@ for (const kind of ["bookmarks", "orders", "projects", "history"]) {
   ok(was.every((x) => x === all1) && [one, ...two, ...three].every((x) => x === want), "a browser is taken out with all it added: that's gone here and where it's heard late, with what one added that only it had let in; what others added stays", [was, one, two, three]);
   for (const h of H) h.stop(); for (const x of l) x.copy.stop();
 }
+// ---- a browser's key that looks like a credential by chance (one in some thousands does) is no reason to refuse what it added
+{
+  const K = "BL2xRdLq-kanuA_uOmZtIYNFnlZTNZDHqYC3dXA8_sk-ZcpXevg1lqr_HAx6OLtS1jafOiw2UuF0DV0uh3z2YpY", [A, B] = [await browser(), await browser()], M = openMarks(B.copy), at = Date.now(); await B.copy.vouch(A.copy.key, true);
+  const words = "sk-ant-api03-" + "aB3dE6gH9k".repeat(9), it = (x) => ({ kind: "file", to: `lite:~/${x}.md`, title: x, at });
+  const l = [["mark", M.idOf("lite:~/a.md"), { ...it("a"), added: K, last: K }], ["order", `or-pj-${"a".repeat(16)}`, { ids: ["x"], added: K, last: K }], ["seen", `sn-${"a".repeat(16)}-2026w53-1`, { device: { id: "a".repeat(16), name: "A", key: K }, items: [it("s")] }], ["mark", M.idOf("lite:~/k.md"), { ...it("k"), title: words }]];
+  for (const [kind, of, data] of l) await A.copy.make(kind, of, data, "person");
+  const r = await B.copy.add([...A.copy.all()].map((k) => k.rec), "elsewhere");
+  ok(r.took.length === 3 && r.refused.length === 1 && /credential/.test(r.refused[0].why) && M.all().map((m) => m.title).join() === "a", "a browser's key that looks like a credential by chance: what it added is taken all the same, and one in the words isn't", r);
+  A.copy.stop(); B.copy.stop();
+}
 done();
