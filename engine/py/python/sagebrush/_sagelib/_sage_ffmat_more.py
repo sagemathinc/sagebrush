@@ -615,6 +615,11 @@ class FFMatrixMethods:
             raise ValueError("must be a square matrix")
         if n == 0:
             return FFMatrix(self._base, [], 0)
+        if getattr(self._base, "_numeric", False):
+            import _sage_realmat
+            rows = _sage_realmat.adjugate(self) if _sage_realmat._numeric_field(self._base) else None
+            if rows is not None:
+                return FFMatrix(self._base, rows, n)
         c = self.charpoly().list()
         one, zero = self._base.one(), self._base.zero()
         # Horner: P = A^(n-1) + c_{n-1} A^(n-2) + ... + c_1 I
@@ -1279,6 +1284,11 @@ class FFMatrixMethods:
         """
         n = self.nrows()
         R = _sa().PolynomialRing(self._base, var) if _nf_ring(self._base) else _ff.PolynomialRing_ff(self._base, var)
+        if n and self.is_square() and getattr(self._base, "_numeric", False):
+            import _sage_realmat
+            c = _sage_realmat.minpoly(self) if _sage_realmat._numeric_field(self._base) else None
+            if c is not None:
+                return _own_poly(R(c))
         powers = [identity_matrix(self._base, n)]
         for d in range(1, n + 1):
             powers.append(powers[-1] * self)

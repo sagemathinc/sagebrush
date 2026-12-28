@@ -1,6 +1,7 @@
 """Matrices over RealField(p) and ComplexField(p): determinant, inverse and
 solve_right, correctly rounded, and the enclosures of eigenvalues and
-eigenvectors that _sage_eigen prints.
+eigenvectors that _sage_eigen prints.  The characteristic and the minimal
+polynomial and the adjugate, over RDF and CDF too.
 
 rewritten from public sources: Golub and Van Loan, Matrix Computations, 4th
 ed. (elimination with partial pivoting, back substitution); Higham, Accuracy
@@ -86,6 +87,56 @@ class _Field:
             return self.base("NaN")
         R = _sa().RealField(self.p)
         return self.base(R("NaN"), R("NaN"))
+
+
+class _Double(_Field):
+    """RDF or CDF, the same for Python's doubles."""
+
+    def __init__(self, base):
+        self.base = base
+        self.complex = type(base).__name__ == "ComplexDoubleField_"
+        self.p, self.rnd = 53, "RNDN"
+
+    def parts(self, x):
+        z = complex(x)
+        if not (_math.isfinite(z.real) and _math.isfinite(z.imag)):
+            return None
+        out = []
+        for t in (z.real, z.imag):
+            n, d = t.as_integer_ratio()
+            out.append((n, 1 - d.bit_length()))
+        return tuple(out)
+
+    def round(self, n, d=1, shift=0):
+        """n 2^shift (d is 1), rounded to a double; the least ones have fewer bits."""
+        if n.bit_length() + shift > -1022:
+            return super().round(n, d, shift)
+        k = -1074 - shift
+        if k <= 0:
+            return n, shift
+        q, half = abs(n) >> k, 1 << (k - 1)
+        rest = abs(n) - (q << k)
+        q += rest > half or rest == half and q & 1
+        return (-q if n < 0 else q, -1074) if q else (0, 0)
+
+    def ball(self, m, r, e):
+        a = self.round(m - r, 1, e)
+        return a if r == 0 or a == self.round(m + r, 1, e) else None
+
+    def element(self, re, im=(0, 0)):
+        def double(m, e):
+            try:
+                return _math.ldexp(m, e)
+            except OverflowError:
+                return -_math.inf if m < 0 else _math.inf
+        return self.base(complex(double(*re), double(*im)) if self.complex else double(*re))
+
+
+def _numeric_field(base):
+    """base as a _Field or a _Double; None for another ring."""
+    if is_mpfr_field(base):
+        return _Field(base)
+    return _Double(base) if type(base).__name__ in ("RealDoubleField_", "ComplexDoubleField_") else None
 
 
 def _dyadic(x):
@@ -646,6 +697,12 @@ def _berkowitz(rows):
     # For [a R; C M], convolve the coefficients of det(t - M) with
     # 1, -a, -RC, -RMC, ... and keep terms through the constant term.
     # Neither list stores its leading 1.
+    coeff = _berkowitz_all(rows)
+    return -coeff[-1] if len(rows) % 2 else coeff[-1]
+
+
+def _berkowitz_all(rows):
+    """The coefficients of the characteristic polynomial after the leading 1."""
     n, coeff = len(rows), []
     zero = rows[0][0] - rows[0][0]
     for i in reversed(range(n)):
@@ -662,7 +719,7 @@ def _berkowitz(rows):
         for k in reversed(range(1, len(border))):
             border[k] = border[k] + sum((border[h] * coeff[k - 1 - h] for h in range(k)), zero)
         coeff = [x + y for x, y in zip(border, coeff)] + [border[-1]]
-    return -coeff[-1] if n % 2 else coeff[-1]
+    return coeff
 
 
 def _expansion(rows):
@@ -1157,6 +1214,12 @@ def _charpoly(a, b):
     """The coefficients, constant first, of the characteristic polynomial of
     the integer matrix a + b I: real parts, and imaginary parts or None.
     Over Z[I] from its images modulo primes that split there."""
+    if 0 < len(a) < 5:
+        if b is None:
+            return _berkowitz_all(a)[::-1] + [1], None
+        cs = _berkowitz_all([[_Pair(x, y) for x, y in zip(r, s)] for r, s in zip(a, b)])[::-1]
+        im = [c.y for c in cs] + [0]
+        return [c.x for c in cs] + [1], im if any(im) else None
     from _sagebrush_lib import linalg
     if b is None:
         return [int(c) for c in linalg.charpoly(a)], None
@@ -1179,6 +1242,196 @@ def _charpoly(a, b):
     centred = lambda x: x - modulus if 2 * x > modulus else x
     re, im = [centred(x) for x in re], [centred(x) for x in im]
     return re, im if any(im) else None
+
+
+def _spread(tables):
+    """(low, top): every entry m 2^e that isn't 0 is a multiple of 2^low, and below 2^top in size."""
+    ts = [t for a in tables if a is not None for r in a for t in r if t[0]]
+    return (min(e for _, e in ts), max(m.bit_length() + e for m, e in ts)) if ts else (0, 0)
+
+
+def _multiples(table, low):
+    """The entries over 2^low, their fractional parts cut off."""
+    def over(m, e):
+        k = e - low
+        return m << k if k >= 0 else -(-m >> -k) if m < 0 else m >> -k
+    return None if table is None else [[over(*t) for t in r] for r in table]
+
+
+def _elementary(xs):
+    """The elementary symmetric functions of xs, from order 0 on."""
+    out = [1]
+    for x in xs:
+        out = [1] + [a + x * b for a, b in zip(out[1:] + [0], out)]
+    return out
+
+
+def charpoly(M):
+    """The coefficients, constant first, of the characteristic polynomial of the
+    stored entries, each rounded once; None with NaN or infinite entries.
+
+    Entries of very different sizes are first cut off below a power of 2. The
+    coefficient of x^(n-k) is, up to its sign, the sum of the principal minors of
+    order k. If row i has the sum R_i of absolute values and each entry changes by
+    at most u, that sum changes by at most e_k(R_i + n u) - e_k(R_i), e_k the
+    elementary symmetric function. A coefficient that this could round otherwise
+    is computed with more bits, at last with all of them.
+
+    EXAMPLES::
+
+        sage: matrix(RR, [[1, 0, 0], [2^(-30), 2, 1], [1, 0, 3]]).charpoly()
+        x^3 - 6.00000000000000*x^2 + 11.0000000000000*x - 6.00000000000000
+        sage: A = matrix(RDF, 3, [1/3, 1e-30, 2, 5, 1e12, 1, 0, 1, 1/9]); f = matrix(QQ, 3, [QQ(x.as_integer_ratio()) for x in A.list()]).charpoly()  # sagebrush only
+        sage: A.charpoly().list() == [RDF(c) for c in f.list()]  # sagebrush only
+        True
+    """
+    F, n = _numeric_field(M._base), M.nrows()
+    parts = _entries(F, M._rows)
+    if parts is None:
+        return None
+    low, top = _spread(parts)
+    re, im = parts
+    bits = F.p + 2 * n + 128
+    if n <= _SMALL:
+        bits = max(bits, 1 << 11)
+    done = {n: ((1, 0), (0, 0))}
+    while bits < top - low and len(done) <= n:
+        if n <= _SMALL and bits > 1 << 13:
+            # (sums of powers of 2 far apart)
+            rows = _Far(F, re, im).rows
+            for k, c in enumerate(_berkowitz_all(rows), 1):
+                if n - k not in done:
+                    x, y = (c.x, c.y) if im is not None else (c, _Terms([]))
+                    one = _Terms([(1, 0)])
+                    done[n - k] = _quotient_rounded(F, x, one), _quotient_rounded(F, y, one)
+            break
+        cut = top - bits
+        a, b = _multiples(re, cut), _multiples(im, cut)
+        sums = [sum(map(abs, r)) for r in a]
+        if b is not None:
+            sums = [x + sum(map(abs, r)) for x, r in zip(sums, b)]
+        change = n if b is None else 2 * n
+        errors = [x - y for x, y in zip(_elementary([x + change for x in sums]), _elementary(sums))]
+        cs, ds = _charpoly(a, b)
+        for j in range(n):
+            if j not in done:
+                e = cut * (n - j)
+                u, v = F.ball(cs[j], errors[n - j], e), (0, 0) if b is None else F.ball(0 if ds is None else ds[j], errors[n - j], e)
+                if u is not None and v is not None:
+                    done[j] = u, v
+        bits *= 4
+    if len(done) <= n:
+        _admit("The characteristic polynomial of this matrix", n * n + n, n * (top - low + 1))
+        cs, ds = _charpoly(_multiples(re, low), _multiples(im, low))
+        for j in range(n):
+            done[j] = tuple(F.round(0 if c is None else c[j], 1, low * (n - j)) for c in (cs, ds))
+    return [F.element(*done[j]) for j in range(n + 1)]
+
+
+def _squarefree_residue(re, im):
+    """Whether the characteristic polynomial has no repeated root modulo a prime: then
+    it has none, and it is the minimal polynomial too."""
+    sa, p = _sa(), (1 << 61) + 1
+    while True:
+        p -= 4
+        if sa.is_prime(p):
+            break
+    s, K, n = _root_of_minus_one(p), sa.GF(p), len(re)
+    def residue(m, e):
+        return m * pow(2, e, p) % p
+    rows = [[residue(*t) for t in r] for r in re]
+    if im is not None:
+        rows = [[(x + s * residue(*t)) % p for x, t in zip(r, q)] for r, q in zip(rows, im)]
+    f = sa.matrix(K, n, n, [x for r in rows for x in r]).charpoly()
+    return f.gcd(f.derivative()).degree() == 0
+
+
+def minpoly(M):
+    """The coefficients, constant first, of the minimal polynomial of the stored
+    entries, each rounded once; None with NaN or infinite entries.
+
+    EXAMPLES::
+
+        sage: matrix(RR, [[1/3, 0, 0], [0, 1/3, 0], [0, 0, 5]]).minpoly()
+        x^2 - 5.33333333333333*x + 1.66666666666667
+        sage: matrix(CDF, [[I, 0], [0, I]]).minpoly(), matrix(CDF, [[I, 1], [0, I]]).minpoly()
+        (x - I, x^2 - 2.0*I*x - 1.0)
+    """
+    F, n = _numeric_field(M._base), M.nrows()
+    parts = _entries(F, M._rows)
+    if parts is None:
+        return None
+    if n < 2 or _squarefree_residue(*parts):
+        return charpoly(M)
+    low, top = _spread(parts)
+    _admit("The minimal polynomial of this matrix", n * n + n, n * (top - low + 1))
+    sa, (a, b) = _sa(), (_multiples(t, low) for t in parts)
+    if b is None:
+        cs = [(int(c), 0) for c in sa.matrix(sa.ZZ, n, n, [x for r in a for x in r]).minpoly().list()]
+    else:
+        K = sa.QuadraticField(-1, "I")
+        f = sa.matrix(K, n, n, [K([x, y]) for r, s in zip(a, b) for x, y in zip(r, s)]).minpoly()
+        cs = [tuple(int(t) for t in c.list()) for c in f.list()]
+    d = len(cs) - 1
+    return [F.element(*(F.round(x, 1, low * (d - j)) for x in c)) for j, c in enumerate(cs)]
+
+
+def _product(a, b, c, d):
+    """(a + b I)(c + d I) for integer matrices, b and d None for 0."""
+    if b is None:
+        return a * c, None
+    return a * c - b * d, a * d + b * c
+
+
+def adjugate(M):
+    """The rows of the adjugate of the stored entries, each entry rounded once; None with
+    NaN or infinite entries.  By Cayley and Hamilton: with the characteristic polynomial
+    x^n + c_(n-1) x^(n-1) + ..., (-1)^(n-1) (A^(n-1) + c_(n-1) A^(n-2) + ... + c_1).
+
+    EXAMPLES::
+
+        sage: matrix(RR, [[1, 0, 0], [2^(-30), 2, 1], [1, 0, 3]]).adjugate()
+        [ 6.00000000000000 0.000000000000000 0.000000000000000]
+        [0.999999997206032  3.00000000000000 -1.00000000000000]
+        [-2.00000000000000 0.000000000000000  2.00000000000000]
+    """
+    F, n = _numeric_field(M._base), M.nrows()
+    parts = _entries(F, M._rows)
+    if parts is None:
+        return None
+    if n < 2:
+        return [[M._base.one()] for _ in range(n)]
+    if n <= _SMALL and _is_far(F, *parts):
+        rows, one = _Far(F, *parts).rows, _Terms([(1, 0)])
+        out = []
+        for i in range(n):
+            out.append([])
+            for j in range(n):
+                t = _expansion([r[:i] + r[i + 1:] for k, r in enumerate(rows) if k != j])
+                t = _Terms([]) if t is None else -t if (i + j) % 2 else t
+                x, y = (t.x, t.y) if isinstance(t, _Pair) else (t, _Terms([]))
+                out[i].append(F.element(_quotient_rounded(F, x, one), _quotient_rounded(F, y, one)))
+        return out
+    # (each row over its own power of 2: a minor lacks one row)
+    es, a, b = _integer_rows(*parts)
+    _admit("The adjugate of this matrix", 2 * n * n, n * (_bits(a, b) + 1))
+    sa = _sa()
+    def whole(t):
+        return None if t is None else sa.matrix(sa.ZZ, n, n, [x for r in t for x in r])
+    A, B = whole(a), whole(b)
+    cs, ds = _charpoly(a, b)
+    I = sa.identity_matrix(sa.ZZ, n)
+    P, Q = I, None if B is None else 0 * I
+    for k in range(n - 1, 0, -1):
+        P, Q = _product(P, Q, A, B)
+        P = P + sa.ZZ(cs[k]) * I
+        if ds is not None:
+            Q = Q + sa.ZZ(ds[k]) * I
+    sign, total = 1 if n % 2 else -1, sum(es)
+    re, im = P.rows(), None if Q is None else Q.rows()
+    return [[F.element(F.round(sign * int(re[i][j]), 1, total - es[j]),
+                       (0, 0) if im is None else F.round(sign * int(im[i][j]), 1, total - es[j]))
+             for j in range(n)] for i in range(n)]
 
 
 def _polynomial(re, im):

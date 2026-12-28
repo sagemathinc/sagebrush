@@ -4347,12 +4347,11 @@ class FFMatrix(_ToNumPy):
             R = PolynomialRing_nf(self._base, var)
         else:
             R = _ff.PolynomialRing_ff(self._base, var)
-        if n == 2 and self._base is _sa().RDF:
-            # Evaluate the constant via Cayley-Hamilton in the last
-            # diagonal entry, preserving the rounding of the trace.
-            (a, b), (c, d) = self._rows
-            trace = a + d
-            return _own_poly(R([d * trace - (b * c + d * d), -trace, self._base.one()]))
+        if getattr(K, "_numeric", False):
+            import _sage_realmat
+            c = _sage_realmat.charpoly(self) if n and _sage_realmat._numeric_field(K) else None
+            if c is not None:
+                return _own_poly(R(c))
         p = _engine_prime(self._base)
         if p and 0 < n <= _ENGINE_CHARPOLY_MAX_N:
             # in Rust (engine/arith nmod_mat: Krylov or Hessenberg)
