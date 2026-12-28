@@ -1,0 +1,42 @@
+{
+ "engine/algo-chebyshev-barycentric/src/closed.rs ::  :: use crate::{Cancel, Error, MAX_FAMILY}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/closed.rs :: family :: if count > MAX_FAMILY { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/closed.rs :: family :: let meter = &mut Meter::new(max_bytes, cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/closed.rs :: family :: pub fn family(family: Family, count: usize, a: f64, b: f64, max_bytes: u64, cancel: Cancel) -> Result<Self, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/closed.rs :: low_parts :: let nodes = Nodes::family(Family::Equispaced, count, f64::from_bits(a), f64::from_bits(b), u64::MAX, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/closed.rs :: low_parts :: let nodes = Nodes::family(family, count, a, b, u64::MAX, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/closed.rs :: low_parts :: let one = Nodes::family(family, 1, 1.0, 1.0f64.next_up(), u64::MAX, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric/src/closed.rs :: sines_ask :: assert_eq!(shape.sines(1 << 16, &mut Meter::new(u64::MAX, &mut cancel).unwrap()).unwrap().len(), (1 << 16) + 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

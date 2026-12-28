@@ -13,6 +13,8 @@ import { check, tempHome, until } from "../../../host/test/kit.mjs";
 import { lastExchanges } from "../../agents/chat-clone.ts";
 import { HostChats, inShort, keptList, LIST_KEPT, wokenBy } from "./host-chats.ts";
 import { fieldsOf } from "../agent-chat/search.ts";
+import { threadMarkdown } from "../agent-chat/transcript.ts";
+import { readerItems, originLabel } from "../agent-chat/reader-model.ts";
 import { steerTag } from "../agent-chat/view.ts";
 import { modelsFrom } from "../../agents/page/runs-on.ts";
 
@@ -353,6 +355,18 @@ try {
   // ---- a "dropped" receipt (the host's word for a message Stop dropped): shown as not sent
   const cid = "bcdefghijklmnopq";
   const dev = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: cid, ...params } });
+  // An imported conversation continued here. The host marks the previous person's words.
+  {
+    const log = [dev(1, "chat.message", { id: "old", author: "person", text: "Tuesday", theirs: true }), dev(2, "chat.message", { id: "new", author: "person", text: "Friday" })];
+    const F = new HostChats({ call: async () => ({ result: { events: log, last: log.length } }) });
+    const chat = await F.open(cid), [old, here] = users(chat);
+    ok(old.theirs === true && here.theirs === undefined, "an imported message keeps its author's distinction from the person here", users(chat));
+    const copy = threadMarkdown(chat, { agent: "Claude" }), brief = lastExchanges(chat, 2);
+    ok(copy.includes("**Someone else:**\n\nTuesday") && copy.includes("**You:**\n\nFriday"), "Copy chat names each author", copy);
+    ok(brief.includes("**Someone else:** Tuesday") && brief.includes("**Person:** Friday"), "the clone gets both authors", brief);
+    const names = readerItems(chat).map(originLabel);
+    ok(names.join() === "Someone else,You", "Turns names each author", names);
+  }
   const log5 = [dev(1, "chat.message", { id: "q1", author: "person", text: "waits" }), dev(2, "chat.receipt", { id: "q1", state: "queued" }), dev(3, "chat.receipt", { id: "q1", state: "dropped" })];
   const D = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log5.filter((x) => x.seq > p.after), last: 3 } } : { result: { chats: [] } }) });
   const td = await D.open(cid);
