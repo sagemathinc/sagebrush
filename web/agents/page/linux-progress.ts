@@ -8,7 +8,7 @@ import { tickPrep } from "../../workspace/agent-chat/view";
 export type LinuxStatus = { text: string; frac: number | null; short: string };
 type AgentId = "claude" | "codex";
 const PRODUCT: Record<AgentId, string> = { claude: "Claude Code", codex: "Codex" };
-type Words = { text: string; frac?: number; first?: true; waits?: true; slow?: true };
+type Words = { text: string; frac?: number; first?: true; waits?: true; slow?: true; turns?: true };
 
 /** What a status of the frame's says to somebody who waits for `agent`; null: nothing (it's about the other one, or it's how
  *  the turn ends, which that says itself). */
@@ -34,6 +34,8 @@ export function progressWords(s: LinuxStatus, agent: AgentId): Words | null {
 }
 const starting = (agent: AgentId): Words => ({ text: `Starting ${PRODUCT[agent]}`, slow: true });
 
+const took = (ms: number) => { const s = Math.round(ms / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
+
 /** A turn that is answered at once shows no card. */
 const SOON_MS = 600;
 /** A card says the next thing this much later at the soonest: a download says how far it is with every piece. */
@@ -41,7 +43,7 @@ const EVERY_MS = 500;
 /** What the frame says before the agent does: nothing of the agent's own. */
 const ABOUT = new Set(["turn_started", "turn_state", "turn_info", "turn_meta"]);
 
-type Waiting = { agent: AgentId; emit(d: Draft): void; since: number; said: string; at: number; next: Words; timer?: ReturnType<typeof setTimeout> };
+type Waiting = { agent: AgentId; emit(d: Draft): void; since: number; said: string; at: number; next: Words; own: Words; slot?: true; timer?: ReturnType<typeof setTimeout> };
 export type LinuxProgress = {
   /** what the frame says now */
   status(s: LinuxStatus): void;
@@ -64,8 +66,10 @@ export function linuxProgress(): LinuxProgress {
     if (w.timer) return;
     const now = Date.now(), wait = (w.said ? w.at + EVERY_MS : w.since + SOON_MS) - now;
     if (wait > 0) { w.timer = setTimeout(() => { w.timer = undefined; say(w); }, wait); return; }
-    if (w.said === w.next.text) return;
-    w.said = w.next.text; w.at = now;
+    // (all of it, not the words alone: a download moves on within one MB)
+    const what = JSON.stringify(w.next);
+    if (w.said === what) return;
+    w.said = what; w.at = now;
     w.emit({ type: "model_prep", state: "load", step: "linux", ...w.next });
     time();
   };
@@ -73,14 +77,25 @@ export function linuxProgress(): LinuxProgress {
   return {
     status(s) {
       last = s;
-      for (const w of waiting.values()) { const next = progressWords(s, w.agent); if (next) { w.next = next; say(w); } }
+      const signs = /^(Claude Code|Codex): sign in$/.exec(s.short)?.[1];
+      for (const w of waiting.values()) {
+        if (w.slot) continue;
+        const next = progressWords(s, w.agent), other = PRODUCT[w.agent === "claude" ? "codex" : "claude"];
+        if (next && signs !== other) w.own = next;
+        if (next) w.next = next;
+        // (the other one's sign-in is over, one way or the other: what this one was at)
+        else if (s.short.startsWith(other) && w.next !== w.own) w.next = w.own;
+        else continue;
+        say(w);
+      }
     },
     turn(chat, agent, emit) {
       const key = `${agent}|${chat}`;
       if (warm.has(key)) return () => true;
       const was = waiting.get(chat);
       if (was) over(chat, was);
-      const w: Waiting = { agent, emit, since: Date.now(), said: "", at: 0, next: (last && progressWords(last, agent)) ?? (last ? { text: `Getting ${PRODUCT[agent]} ready` } : { text: "Loading Linux" }) };
+      const own: Words = last ? { text: `Getting ${PRODUCT[agent]} ready` } : { text: "Loading Linux" }, next = (last && progressWords(last, agent)) ?? own;
+      const w: Waiting = { agent, emit, since: Date.now(), said: "", at: 0, next, own: next.waits ? own : next };
       waiting.set(chat, w);
       say(w);
       return (e) => {
@@ -88,11 +103,17 @@ export function linuxProgress(): LinuxProgress {
         // (the frame's own line for the same, in Thinking)
         if (e.type === "thinking_delta" && /^Starting (Claude Code|Codex) in this tab…$/.test(String(e.text))) return false;
         if (waiting.get(chat) !== w) return true;
+        // (so many of them run at once in a tab, and no more: it isn't ready yet)
+        if (e.type === "thinking_delta" && /^Waiting for another chat's turn to end \(/.test(String(e.text))) {
+          w.slot = true; w.next = { text: "Waiting for another chat's turn to end", turns: true };
+          say(w);
+          return false;
+        }
         over(chat, w);
         if (e.type === "turn_error" || (e.type === "turn_finished" && e.outcome !== "completed")) return true;
         warm.add(key);
         const ms = Date.now() - w.since;
-        if (w.said) emit({ type: "model_prep", state: "ready", step: "linux", text: `${PRODUCT[agent]} was ready after ${ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round(ms / 1000) % 60} s`}.`, ms });
+        if (w.said) emit({ type: "model_prep", state: "ready", step: "linux", text: w.slot ? `${PRODUCT[agent]} began after ${took(ms)}, once another chat's turn had ended.` : `${PRODUCT[agent]} was ready after ${took(ms)}.`, ms });
         return true;
       };
     },

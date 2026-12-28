@@ -555,6 +555,13 @@ const storedThread = async (env, id) => { const r = await stored(env, id); retur
   check(held.size === 0 && !(await B.store.liveGone()) && !B.store.cutOff.has("T2"), "…a turn that ended lets go of the lock, and its word goes with it");
   env.local.setItem(LIVE_PREFIX + "old", JSON.stringify({ at: Date.now(), turns: ["T3"] }));
   check(!(await B.store.liveGone()) && B.store.liveElsewhere().has("T3"), "…a page from before the locks: by its time, as ever");
+  // (one the browser holds still says nothing, and has its lock)
+  const old = (more) => env.local.setItem(LIVE_PREFIX + "frozen", JSON.stringify({ at: Date.now() - 95_000, turns: ["T9"], ...more }));
+  held.add(LIVE_PREFIX + "frozen"); old({ lock: true });
+  check(B.store.liveElsewhere().has("T9") && !(await B.store.liveGone()) && B.store.liveElsewhere().has("T9"), "…a tab that has said nothing for longer, its lock held: its turn is left to it");
+  held.delete(LIVE_PREFIX + "frozen"); B.store.liveElsewhere(); await sleep(5);
+  check(!B.store.liveElsewhere().has("T9") && B.store.cutOff.has("T9"), "…its lock let go: gone at the next look");
+  { const D = await tab(env, { locks: { ...locks, held: async () => null } }); old({ lock: true }); D.store.liveElsewhere(); await sleep(5); check(!D.store.liveElsewhere().has("T9"), "…a browser that doesn't say what is held: by its time"); }
 }
 {
   // (a cleanup removes a journal only if it's still what was read: one written again since is merged next time)

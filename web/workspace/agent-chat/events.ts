@@ -42,9 +42,9 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
   //  its line and bar replaced by each event, never appended; nothing of it in Thinking)
   //  (`program`: not a model but the agent's own program, being installed on its host; step: "unpack", once it's downloaded; "back", its message was taken back)
-  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; step?: string; first?: boolean; waits?: boolean; slow?: boolean }
+  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; step?: string; first?: boolean; waits?: boolean; slow?: boolean; turns?: boolean }
   //  (step "linux": Linux and the agent's program getting ready in this tab (page/linux-progress.ts); `first`: only the first
-  //  time is as long; `waits`: for the person, at its terminal; `slow`: a step that says nothing for a while, and is well)
+  //  time is as long; `waits`: for the person, at its terminal; `slow`: a step that says nothing for a while, and is well; `turns`: for another chat's turn to end)
   // (how the turn's model is doing right now, for the Working line: waiting for its first token (or, a model that
   //  answers all at once, generating), streaming at a speed, or running a tool; ms: since that phase began)
   | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number }
@@ -193,7 +193,7 @@ export type Part =
   // (the model getting ready on this browser's GPU: one per turn, updated in place)
   | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; unpack?: true; back?: true;
       /** Linux in this tab: when it last said something new, and what the event said of it */
-      linux?: { at: number; first?: true; waits?: true; slow?: true } };
+      linux?: { at: number; first?: true; waits?: true; slow?: true; turns?: true } };
 
 export interface Turn {
   kind: "turn";
@@ -574,7 +574,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       if (!oneOf(e.state, PREP_STATES) || typeof e.text !== "string") break;
       const frac = typeof e.frac === "number" && e.frac >= 0 && e.frac <= 1 ? e.frac : undefined;
       const done = count(e.done), total = count(e.total), ms = count(e.ms);
-      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}), ...(typeof e.program === "string" && e.program ? { program: e.program.slice(0, 40) } : {}), ...(e.step === "unpack" ? { unpack: true as const } : {}), ...(e.step === "back" ? { back: true as const } : {}), ...(e.step === "linux" ? { linux: { at: Number.isFinite(time) ? time : Date.now(), ...(e.first === true ? { first: true as const } : {}), ...(e.waits === true ? { waits: true as const } : {}), ...(e.slow === true ? { slow: true as const } : {}) } } : {}) };
+      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}), ...(typeof e.program === "string" && e.program ? { program: e.program.slice(0, 40) } : {}), ...(e.step === "unpack" ? { unpack: true as const } : {}), ...(e.step === "back" ? { back: true as const } : {}), ...(e.step === "linux" ? { linux: { at: Number.isFinite(time) ? time : Date.now(), ...(e.first === true ? { first: true as const } : {}), ...(e.waits === true ? { waits: true as const } : {}), ...(e.slow === true ? { slow: true as const } : {}), ...(e.turns === true ? { turns: true as const } : {}) } } : {}) };
       // (one card per turn, replaced in place; a second preparation (a reload after the GPU dropped the model) too)
       const i = turn.parts.findIndex((p) => p.kind === "prep");
       if (i >= 0) turn.parts[i] = value;

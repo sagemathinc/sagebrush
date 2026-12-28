@@ -40,7 +40,8 @@ export interface TurnHooks {
   dontGoOn?(turn: Turn): (() => Promise<void>) | null;
   /** a turn's node is to be drawn anew (the person pressed what runs in it now, to see it) */
   redraw?(turn: Turn): void;
-  /** Linux in this tab, while a turn waits for it: its terminal shown; and its message tried again, with a new start */
+  /** Linux in this tab, while a turn of this tab's waits for it: its terminal shown; and its message tried again, with a new
+   *  start. Absent: another tab's turn, which only that one can do something about */
   linux?: { terminal(): void; again(turn: Turn): void };
   /** its agent's sign-in on its host: opened there (offered beside Retry) */
   signIn?(turn: Turn): void;
@@ -170,7 +171,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "prep") {
       // (a model getting ready on this browser's GPU: the next UI's card; the classic view draws nothing new)
       // (a program that couldn't be installed, tried again since: no longer what's wrong)
-      if (h.next) parts.push(p.program && p.state === "failed" && !h.retryable?.(turn) ? `<div class="model-prep stopped" data-prep="retried">${esc(p.text)}</div>` : prepHtml(p.linux && !turn.here ? { ...p, linux: undefined } : p, !!turn.outcome || !!turn.away, turn.started)); // (Linux is this tab's: a computer's turn has none)
+      if (h.next) parts.push(p.program && p.state === "failed" && !h.retryable?.(turn) ? `<div class="model-prep stopped" data-prep="retried">${esc(p.text)}</div>` : prepHtml(p.linux && !turn.here ? { ...p, linux: undefined } : p, !!turn.outcome || !!turn.away, turn.started, !!h.linux)); // (Linux is this tab's: a computer's turn has none)
     } else if (p.kind === "message") {
       parts.push(`<div class="msg board-text" data-part="${pi}">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
@@ -602,7 +603,7 @@ function reloaded(thread: Thread, turn: Turn): string {
   const who = /^(Claude|Codex)\b.* in browser$/.exec(turn.agent ?? "")?.[1];
   if (!who || !turn.here || !turn.left) return "";
   const p = turn.parts.find((x) => x.kind === "prep"), prep = p?.kind === "prep" && p.linux && p.state === "load" ? p : null, t = prep?.text ?? "";
-  const on = !prep ? `${who} was at work` : prep.linux!.waits ? "it waited for your sign-in" : prep.linux!.first ? `${who} was being installed` : /^(Starting|Getting) (Claude|Codex)/.test(t) ? `${who} was starting` : "Linux was starting";
+  const on = !prep ? `${who} was at work` : prep.linux!.waits ? "it waited for your sign-in" : prep.linux!.turns ? "it waited for another chat's turn to end" : prep.linux!.first ? `${who} was being installed` : /^(Starting|Getting) (Claude|Codex)/.test(t) ? `${who} was starting` : "Linux was starting";
   const before = thread.entries.slice(0, thread.entries.indexOf(turn)).findLast((e): e is Turn => e.kind === "turn");
   const phone = typeof navigator !== "undefined" && /iPhone|iPad|Android/.test(navigator.userAgent);
   return `This page was loaded again while ${on}.${turn.cutOff && before?.cutOff ? ` That is twice in a row. ${phone ? `This phone may not have enough memory for Linux and ${who}. It works on a computer.` : `This browser may not have enough memory for Linux and ${who}. Closing other tabs may help.`}` : ""}`;
@@ -612,15 +613,16 @@ const QUIET_MS = 20_000, QUIET_SLOW_MS = 60_000;
 const clock = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const quietWords = (ms: number, slow = false) => (slow ? `This step has taken ${Math.floor(ms / 1000)} seconds so far. On a slow connection or device it can take some minutes.` : `Nothing has moved for ${Math.floor(ms / 1000)} seconds.`);
 /** Linux and an agent's program getting ready in this tab: what happens now, how far where that's known, how long it has taken,
- *  and what the person can do if nothing moves. Its time goes on by tickPrep. */
-function linuxHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped: boolean, started: number): string {
+ *  and what the person can do if nothing moves. Its time goes on by tickPrep. `mine`: this tab runs it: of another's, what it said
+ *  as the chat was last kept, so never that nothing moves, and nothing to press. */
+function linuxHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped: boolean, started: number, mine: boolean): string {
   if (stopped) return `<div class="model-prep stopped" data-prep="stopped">${esc(p.text)} · stopped</div>`;
-  const l = p.linux!, now = Date.now(), at = Number(l.at) || now, still = l.waits ? 0 : now - at, quiet = still >= (l.slow ? QUIET_SLOW_MS : QUIET_MS);
+  const l = p.linux!, now = Date.now(), at = Number(l.at) || now, asks = !!l.waits || !!l.turns || !mine, still = asks ? 0 : now - at, quiet = still >= (l.slow ? QUIET_SLOW_MS : QUIET_MS);
   const terminal = `<button type="button" class="retry" data-linux="terminal">Show the terminal</button>`;
   const bar = l.waits ? "" : `<progress aria-label="${esc(p.text)}"${p.frac === undefined ? "" : ` max="1" value="${p.frac.toFixed(4)}"`}></progress>`;
-  return `<div class="model-prep linux" data-prep="linux" data-started="${Number(started) || now}" data-at="${l.waits ? 0 : at}"${l.slow ? " data-slow" : ""}><div class="prep-line">${l.waits ? "" : `<span class="spinner"></span>`}<span class="prep-text" role="status">${esc(p.text)}</span><span class="prep-far">${clock(now - started)}</span></div>${bar}` +
+  return `<div class="model-prep linux" data-prep="linux" data-started="${Number(started) || now}" data-at="${asks ? 0 : at}"${l.slow ? " data-slow" : ""}><div class="prep-line">${l.waits ? "" : `<span class="spinner"></span>`}<span class="prep-text" role="status">${esc(p.text)}</span><span class="prep-far">${clock(now - started)}</span></div>${bar}` +
     (l.first ? `<small class="prep-note">Only the first time: after that it starts in seconds.</small>` : "") +
-    (l.waits ? `<div class="retry-row">${terminal}</div>` : `<div class="prep-quiet"${quiet ? "" : " hidden"}><span role="status">${quiet ? quietWords(still - still % 10_000, l.slow) : ""}</span><div class="retry-row">${terminal} <button type="button" class="retry" data-linux="again">Try again</button></div></div>`) + `</div>`;
+    (!mine ? `<small class="prep-note">In another tab of this browser.</small>` : l.turns ? "" : l.waits ? `<div class="retry-row">${terminal}</div>` : `<div class="prep-quiet"${quiet ? "" : " hidden"}><span role="status">${quiet ? quietWords(still - still % 10_000, l.slow) : ""}</span><div class="retry-row">${terminal} <button type="button" class="retry" data-linux="again">Try again</button></div></div>`) + `</div>`;
 }
 /** The time on the cards of Linux getting ready in `root`, and that nothing has moved: in place, so a button stays under the
  *  finger that is on it. */
@@ -638,10 +640,10 @@ const GB = (n: number) => `${(n / 1e9).toFixed(2)}\u00a0GB`;
 /** A model getting ready on this browser's GPU: its one line and a bar while it downloads and loads; then one quiet line
  *  (ready, how long, downloaded or loaded from this browser); or what went wrong. `stopped`: its turn ended (or its agent
  *  is gone) before it was ready: how far it got, and nothing that moves. */
-export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped = false, started = 0): string {
+export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped = false, started = 0, mine = true): string {
   if (p.state === "ready") return `<div class="model-prep ready" data-prep="ready">${esc(p.text)}</div>`;
   if (p.state === "failed") return `<div class="model-prep failed" data-prep="failed" role="alert">${esc(p.text)}</div>`;
-  if (p.linux) return linuxHtml(p, stopped, started);
+  if (p.linux) return linuxHtml(p, stopped, started, mine);
   if (p.program) return installHtml(p, stopped);
   // (how far: the bytes where they're said, else the fraction)
   const total = p.state === "download" && p.total ? p.total : 0;

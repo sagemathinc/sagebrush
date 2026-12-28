@@ -13,11 +13,34 @@ import { fileURLToPath } from "node:url";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { plainBox } from "./plain-box.mjs";
+import { linuxProgress } from "./page/linux-progress.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
+
+// ---- what the turns are told, by itself: no page
+{
+  const said = [], P = linuxProgress(), turn = (chat, agent, to = said) => P.turn(chat, agent, (d) => to.push(d)), last = () => said.at(-1);
+  P.status({ text: "Starting Linux…", frac: 0.08, short: "starting Linux" });
+  const a = turn("a", "claude"), claudeIs = (f) => P.status({ text: "Installing Claude Code 2.1.354… 4 of 100 MB", frac: f, short: "installing Claude Code" });
+  await sleep(700); claudeIs(0.124); await sleep(600); const n = said.length; claudeIs(0.1265); await sleep(600);
+  ok("LP-small-steps", said.length === n + 1 && last().frac === 0.1265, "a download that moves on within one MB is said to move", said.slice(-2));
+  P.status({ text: "x", frac: 0.7, short: "installing Claude Code" }); P.status({ text: "x", frac: null, short: "Claude Code 2.1.354 · signed in" }); await sleep(600);
+  P.status({ text: "x", frac: null, short: "Codex: sign in" }); await sleep(600); const there = last().text;
+  P.status({ text: "x", frac: null, short: "Codex 0.177.4 · signed in" }); await sleep(600);
+  ok("LP-other-signed-in", there === "Waiting for you to sign in to Codex, in the terminal" && last().text === "Starting Claude Code" && !last().waits, "the other program's sign-in, for another chat, is done: this one says again what it was at", [there, last()]);
+  ok("LP-ready-after", a({ type: "text_delta", text: "x" }) && /^Claude Code was ready after \d+ s\.$/.test(last().text), "it answers: ready, after so many seconds", last());
+  const now = Date.now, T = now(); Date.now = () => T; const b = turn("b", "claude"); Date.now = now; await sleep(700);
+  Date.now = () => T + 119_800; b({ type: "text_delta", text: "x" }); Date.now = now;
+  ok("LP-took", last().text === "Claude Code was ready after 2 min 0 s.", "how long it took: minutes and seconds of the same whole number of seconds", last());
+  const c = turn("c", "claude"); await sleep(100);
+  const shown = c({ type: "thinking_delta", text: "Waiting for another chat's turn to end (at most 2 Claude Code processes run in this tab)…" }); await sleep(700);
+  const waits = last(); P.status({ text: "x", frac: null, short: "Claude Code 2.1.354 · signed in" }); await sleep(600);
+  ok("LP-place", !shown && waits.state === "load" && waits.turns === true && last() === waits, "no place for one more program in this tab: it waits for another chat's turn, and isn't said to be ready", [shown, waits, last()]);
+  c({ type: "text_delta", text: "x" }); ok("LP-place-had", /^Claude Code began after \d s, once another chat's turn had ended\.$/.test(last().text) && last().state === "ready", "…and then says so", last());
+}
 
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
@@ -150,11 +173,13 @@ try {
   await shows(/44 of 166 MB$/);
   await ev(`(window.__late = 120000, true)`); await sleep(1300);
   await ev(`(window.__old = document.querySelector('.lp-panel iframe'), true)`);
+  // (a message written behind it meanwhile goes on waiting)
+  await say("do the next step"); await until(`document.querySelectorAll('#log .user').length === 2`);
   await press("Try again");
   await until(`!!document.querySelector('.lp-panel iframe') && document.querySelector('.lp-panel iframe') !== window.__old && !window.__old.isConnected`);
-  for (let i = 0; i < 100; i++) { await sleep(100); const s = await frameSession().catch(() => null); if (s && s !== F && await evalIn(s, `!!window.__f?.seen.some((m) => m.turn)`).catch(notYet)) { F = s; break; } }
+  for (let i = 0; i < 100; i++) { await sleep(100); const s = await frameSession().catch(notYet); if (s && s !== F && await evalIn(s, `!!window.__f?.seen.some((m) => m.turn)`).catch(notYet)) { F = s; break; } }
   const T2 = await turnIn(); c = await card();
-  ok("LP-again", T2.prompt === T1.prompt && T2.chat === T1.chat && await ev(`[...document.querySelectorAll('#log .user')].length`) === 1, "Try again: Linux starts anew, and the same message goes to it, once in the chat", { T1, T2, c });
+  ok("LP-again", T2.prompt === T1.prompt && T2.chat === T1.chat && await ev(`[...document.querySelectorAll('#log .user')].length`) === 2, "Try again: Linux starts anew, and the same message goes to it, once in the chat, not the one that waits behind it", { T1, T2, c });
   await says("Starting Claude Code 2.1.354…", 0.2, "starting claude code 2.1.354"); await shows(/^Starting Claude Code$/);
   await says("Sign in to Claude: choose a theme, then your account, open the link, and paste the code here.", null, "Claude Code: sign in");
   c = await shows(/^Waiting for you to sign in to Claude Code, in the terminal$/);
@@ -169,9 +194,12 @@ try {
   await draft(T2.id, { type: "message_revised", message: "m", revision: 1 }); await draft(T2.id, { type: "text_delta", message: "m", revision: 1, text: "Infinitely many." });
   c = await shows(/^Claude Code was ready after \d+ min \d+ s\.$/);
   ok("LP-ready", c.kind === "ready" && c.working, "the agent answers: one quiet line instead of the card", c);
-  await draft(T2.id, { type: "turn_finished", outcome: "completed" }); await until(`document.querySelector('#stop').hidden`);
+  await draft(T2.id, { type: "turn_finished", outcome: "completed" }); 
+  await fUntil(`__f.seen.filter((m) => m.turn).length > 1`); const T3 = await turnIn(); await sleep(1500);
+  ok("LP-behind", T3.prompt === "do the next step", "the message that waited behind it goes next, by itself", T3);
+  await draft(T3.id, { type: "turn_finished", outcome: "completed" }); await until(`document.querySelector('#stop').hidden`);
   const cards = await ev(`document.querySelectorAll('#log .model-prep').length`);
-  await say("and twins?"); await fUntil(`__f.seen.filter((m) => m.turn).length > 1`); await sleep(1500);
+  await say("and twins?"); await fUntil(`__f.seen.filter((m) => m.turn).length > 2`); await sleep(1500);
   ok("LP-next", await ev(`document.querySelectorAll('#log .model-prep').length`) === cards && await ev(`!!document.querySelector('#log .status.working')`), "the chat's next turn: the Working line, no card");
   await shot("after");
   // ---- the page ends while a turn runs in it
@@ -191,22 +219,32 @@ try {
     await send("Page.navigate", { url }); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000);
   };
   let since = Date.now(); await cut();
-  await until(`/loaded again/.test([...document.querySelectorAll('#log .status')].at(-1)?.textContent ?? '')`, 10000).catch(() => {});
+  await until(`/loaded again/.test([...document.querySelectorAll('#log .status')].at(-1)?.textContent ?? '') && !!document.querySelector('#log [data-retry="same"]')`, 10000).catch(notYet);
   ok("LP-reload", (await status()) === "This page was loaded again while Claude was at work." && await retry() && Date.now() - since < 20000, "the browser ended the page: once it's back, the turn says so at once, with Retry", await status());
   const anew = async () => {
     await ev(`[...document.querySelectorAll('#log [data-retry="same"]')].at(-1).scrollIntoView({ block: 'center' })`); await sleep(200);
     const [x, y] = await ev(`(() => { const r = [...document.querySelectorAll('#log [data-retry="same"]')].at(-1).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
     await until(`!!document.querySelector('.lp-panel iframe')`);
-    for (let i = 0; i < 100; i++) { await sleep(100); const s = await frameSession().catch(() => null); if (s && s !== F && await evalIn(s, `!!window.__f?.seen.some((m) => m.turn)`).catch(notYet)) { F = s; break; } }
+    for (let i = 0; i < 100; i++) { await sleep(100); const s = await frameSession().catch(notYet); if (s && s !== F && await evalIn(s, `!!window.__f?.seen.some((m) => m.turn)`).catch(notYet)) { F = s; break; } }
     await says("Installing Claude Code 2.1.354… 10 of 166 MB", 0.13, "installing Claude Code"); await shows(/10 of 166 MB$/);
   };
-  await anew(); await cut();
-  await until(`/twice/.test([...document.querySelectorAll('#log .status')].at(-1)?.textContent ?? '')`, 10000).catch(() => {});
+  await anew();
+  // (the same chat in another tab, the installation standing still there or not: nothing to press, and no word that it's stuck)
+  await ev(`(window.__sbChatStore.flush(), true)`); await sleep(500);
+  {
+    const { targetId } = await send("Target.createTarget", { url }), S = (await send("Target.attachToTarget", { targetId, flatten: true })).sessionId, look = () => evalIn(S, `(() => { const c = [...document.querySelectorAll('#log .model-prep')].at(-1); return c ? [c.dataset.prep, c.querySelector('.prep-note:last-child')?.textContent, c.querySelectorAll('button').length, !!c.querySelector('.prep-quiet')] : null; })()`).catch(notYet);
+    let c; for (let i = 0; i < 300 && (c = await look())?.[0] !== "linux"; i++) await sleep(100);
+    await sleep(1000); c = await look();
+    ok("LP-other-tab-card", JSON.stringify(c) === '["linux","In another tab of this browser.",0,false]', "a turn another tab runs: its card says so, without Try again", c);
+    await send("Target.closeTarget", { targetId });
+  }
+  await cut();
+  await until(`/twice/.test([...document.querySelectorAll('#log .status')].at(-1)?.textContent ?? '') && !!document.querySelector('#log [data-retry="same"]')`, 10000).catch(notYet);
   ok("LP-twice", (await status()) === "This page was loaded again while Claude was being installed. That is twice in a row. This browser may not have enough memory for Linux and Claude. Closing other tabs may help." && await retry(), "a second time in a row: what may be the matter too", await status());
   await shot("twice");
   await anew(); await sleep(400); await send("Page.reload"); await sleep(500);
-  await until(`document.readyState === 'complete' && /loaded again/.test([...document.querySelectorAll('#log .status')].at(-1)?.textContent ?? '')`, 20000).catch(() => {});
+  await until(`document.readyState === 'complete' && /loaded again/.test([...document.querySelectorAll('#log .status')].at(-1)?.textContent ?? '')`, 20000).catch(notYet);
   ok("LP-by-hand", (await status()) === "This page was loaded again while Claude was being installed.", "loaded again by the person: that, and nothing about memory", await status());
   exceptions = exceptions.filter((x) => !/crash/i.test(x));
   ok("LP-no-exceptions", exceptions.length === 0, "no page exceptions", exceptions);

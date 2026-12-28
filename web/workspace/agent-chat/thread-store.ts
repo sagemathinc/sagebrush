@@ -1234,6 +1234,8 @@ export class ChatStore {
   /** Turns whose tab ended without a word, as one does that the browser ended itself (a page that is closed or loaded again
    *  takes its word back first). */
   readonly cutOff = new Set<string>();
+  /** the browser doesn't say which locks are held: a tab's word ends by its time alone */
+  private unsaid = false;
   private left = false;
   private sayLive(turns: string[]) {
     this.liveSaid = turns;
@@ -1252,6 +1254,7 @@ export class ChatStore {
   async liveGone(): Promise<boolean> {
     const local = this.env.local, said = local ? localKeys(local, LIVE_PREFIX).map((k) => [k, local.getItem(k)] as const) : [];
     const held = said.length ? await this.env.locks?.held() : null;
+    if (held === null && said.length) this.unsaid = true;
     let some = false;
     if (held) for (const [k, raw] of said) {
       const v = parse(raw) as { lock?: unknown; turns?: unknown } | null;
@@ -1265,16 +1268,21 @@ export class ChatStore {
     if (Array.isArray(turns)) for (const t of turns) if (typeof t === "string") this.cutOff.add(t);
     try { this.env.local!.removeItem(k); } catch {}
   }
-  /** The turns another tab of this browser runs now (said within LIVE_MS): never ended here as interrupted. */
+  /** The turns another tab of this browser runs now (said within LIVE_MS; or with a lock, which a tab the browser holds still
+   *  has, though it says nothing then): never ended here as interrupted. */
   liveElsewhere(): Set<string> {
     const out = new Set<string>(), local = this.env.local;
     if (!local) return out;
     const now = Date.now();
     for (const k of localKeys(local, LIVE_PREFIX)) {
       if (k === LIVE_PREFIX + this.tab) continue;
-      const v = parse(local.getItem(k)) as { at?: unknown; turns?: unknown } | null;
+      const v = parse(local.getItem(k)) as { at?: unknown; turns?: unknown; lock?: unknown } | null;
       if (!v || typeof v.at !== "number" || !Array.isArray(v.turns)) continue;
-      if (now - v.at > LIVE_MS) { this.gone(k, v.turns); continue; }
+      if (now - v.at > LIVE_MS) {
+        // (whether it's there still, the browser says a moment later: known at the next look)
+        if (v.lock === true && this.env.locks && !this.unsaid) void this.liveGone();
+        else { this.gone(k, v.turns); continue; }
+      }
       for (const t of v.turns) if (typeof t === "string") out.add(t);
     }
     return out;
