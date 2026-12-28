@@ -8,7 +8,7 @@
 //
 // Pure code, but for the history's files, which it asks for by name.
 import type { Session, Document as Doc } from "patchflow";
-import { endOf, newId, parseName, readLogs, type Budget, type Line } from "./tt-logs";
+import { endOf, newId, parseName, readLogs, TooLong, type Budget, type Line } from "./tt-logs";
 import { SNAP, between, logsOf, newestFirst, readSnap, sizeOf, snapName, within, writeSnap, type Opened, type Snap } from "./tt-snap";
 import { bare, historyOf, isEnv, openHistory, rootOf, valueAt } from "./tt-history";
 import { docOf, recordsOf, type Codec } from "./tt-records";
@@ -53,13 +53,22 @@ export class Reader {
     for (const b of got.values()) this.read.bytes += b.length;
     return got;
   }
+  private async readSnapshot(f: Opened["snaps"][number]) {
+    try { return await readSnap(f, this.o.parts, (n) => this.get(n), this.budget); }
+    catch (e) {
+      // A damaged snapshot can be skipped. A changed listing or an exhausted
+      // budget applies to the whole history, including the separate texts.
+      if (e instanceof TooLong || (e as Error)?.name === "Changed") throw e;
+      return null;
+    }
+  }
   /** The last snapshot that can be used before this one (null: of all), of `most` versions at most; null: none, all is to be
    *  read. */
   private async before(to: Snap | null, most = Infinity, earlierThan?: string): Promise<Snap | null> {
     for (const f of newestFirst(this.o.snaps)) {
       if (f.is.versions > most || (earlierThan && f.is.time >= earlierThan.slice(0, 11)) || this.tried.has(f.name)) continue;
       this.tried.add(f.name);
-      const s = await readSnap(f, this.o.parts, (n) => this.get(n)).catch((e) => { if ((e as Error)?.name === "Changed") throw e; return null; });
+      const s = await this.readSnapshot(f);
       if (s && (!to || within(s, to)) && this.right(s)) return s;
     }
     return null;
@@ -130,7 +139,7 @@ export class Reader {
   }
   /** One of a long piece, between the snapshots next to it: all of that piece needn't be gone through for one document. */
   private async near(time: string): Promise<Doc | null> {
-    const l = newestFirst(this.o.snaps), i = l.findIndex((f) => f.is.time < time.slice(0, 11)), read = async (k: number) => (l[k] ? readSnap(l[k], this.o.parts, (n) => this.get(n)).catch((e) => { if ((e as Error)?.name === "Changed") throw e; return null; }) : null);
+    const l = newestFirst(this.o.snaps), i = l.findIndex((f) => f.is.time < time.slice(0, 11)), read = async (k: number) => (l[k] ? this.readSnapshot(l[k]) : null);
     if (i < 1) return null;
     const [from, to] = [await read(i), await read(i - 1)];
     if (!from || !to || !within(from, to) || !this.right(from)) return null;
@@ -142,10 +151,12 @@ export class Reader {
   private readonly fine: Piece[] = [];
   static LONG = 2000;
   private long(p: Piece): boolean { return !p.aside && p.lines.size > Reader.LONG; }
-  /** The document at a version, if it needs nothing read and no long piece gone through; undefined: it does. */
-  async quick(time: string): Promise<Doc | null | undefined> {
+  /** A document for matching copies, without fetching more logs. While opening
+   *  the end, skip long stretches unless matching unsent copies. Once the
+   *  list reaches the beginning, all copies must be matched. */
+  async quick(time: string, unsent = false): Promise<Doc | null | undefined> {
     const p = this.pieces.find((x) => x.lines.has(`e ${time}`) || x.roots.has(time));
-    return !p || this.long(p) ? undefined : (await this.here(time)) ?? undefined;
+    return !p || (!unsent && this.earlier > 0 && this.long(p)) ? undefined : (await this.here(time)) ?? undefined;
   }
 
   // ---- documents

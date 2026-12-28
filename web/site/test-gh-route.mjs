@@ -64,6 +64,17 @@ for (const path of ["/s/", "/s/abcdefghijkl"]) {
   ok((await r.text()) === "asset /ghost/page" && r.headers.get("X-Robots-Tag") === null, "the Worker: another path is its own asset, unchanged", fetched);
 }
 
+// ---- the Agents page's address before it was the first page: sent on to /, its query kept, and nothing after a # said, or the
+//      browser wouldn't carry a pairing link's over (web/agents-moved.ts); the rest of /agents/ is as it was
+for (const [path, to] of [["/agents/", "/"], ["/agents", "/"], ["/agents/index.html", "/"], ["/agents/?chat=one&msg=t1", "/?chat=one&msg=t1"], ["/agents/?pair=123456&port=4711", "/?pair=123456&port=4711"]]) {
+  const r = await worker.fetch(new Request("https://sagebrush.space" + path), globalThis.__siteEnv, ctx);
+  ok(r.status === 302 && r.headers.get("Location") === to && r.headers.get("Cache-Control") === "no-store", `the Worker: ${path} is sent on to ${to}`, [r.status, r.headers.get("Location")]);
+}
+for (const path of ["/agents/connect/", "/agents/fleet/", "/agents/agents.js", "/agentsx", "/", "/notebook"]) {
+  const r = await worker.fetch(new Request("https://sagebrush.space" + path), globalThis.__siteEnv, ctx);
+  ok(r.status === 200 && (await r.text()) === `asset ${path}`, `the Worker: ${path} is its own asset`);
+}
+
 // ---- a file that isn't here, at an address _headers keeps for good (/agents/agents-<build>.js, asked for while a deploy
 //      goes round): Cloudflare puts the rule on the 404 too, and the Worker takes it off; one that is here keeps it
 {

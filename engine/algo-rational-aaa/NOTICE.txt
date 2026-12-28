@@ -1,0 +1,2 @@
+LAPACK 3.2's `zgghrd` and `zhgeqz` (`src/qz.rs`) and LAPACK 3.12.1's `dgesvj` (`src/smallest.rs`), rewritten in Rust
+(modified BSD; `engine/algo-rational-aaa/LICENSE-LAPACK.txt` has the text of both versions).

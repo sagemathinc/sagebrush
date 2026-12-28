@@ -31,7 +31,7 @@
 //   own transaction) is still the one it began
 //   with, checked holding the lock (CORR-CAP-46A-1).
 import type { Entry, Workspace, StaleStuck, StaleWhy } from "./api";
-import { COPIES, LEGACY_MAX, WorkspaceError, identOf, needsHash } from "./api";
+import { COPIES, isLimit, LEGACY_MAX, identOf, needsHash } from "./api";
 import { inTx, req } from "./db";
 import { reserve } from "./reserve";
 import { scheduleClean } from "./sync-pins";
@@ -153,7 +153,7 @@ async function resume(w: Workspace, opening = false): Promise<void> {
 const CURSOR = "staleCursor";
 /** Why a cleanup left an old copy: from what dropStale threw (none: its rounds ran out), and the full folder. */
 function whyOf(e: unknown): { why: StaleWhy; folder?: string } {
-  if (e instanceof WorkspaceError && e.code === "limit") {
+  if (isLimit(e)) {
     const folder = (e.current as { folderFull?: unknown } | undefined)?.folderFull;
     return typeof folder === "string" ? { why: "folder-full", folder } : { why: "limit" };
   }
