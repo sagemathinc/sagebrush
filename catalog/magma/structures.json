@@ -702,5 +702,59 @@
     "tags": [
       "structures"
     ]
+  },
+  {
+    "name": "AbelianInvariants",
+    "kind": "function",
+    "signature": "(<GrpAb> G) -> SeqEnum",
+    "summary": "The invariants of an abelian group, as Invariants.",
+    "examples": [
+      {
+        "code": "AbelianInvariants(AbelianGroup([6, 4]));",
+        "expected": "[ 2, 12 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Id",
+    "kind": "function",
+    "signature": "(<Str> G) -> Elt",
+    "summary": "The identity of a group, an elliptic curve's group of points among them.",
+    "examples": [
+      {
+        "code": "Id(AbelianGroup([2, 3])); Id(EllipticCurve([GF(7) | 1, 3]));",
+        "expected": "0\n(0 : 1 : 0)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Invariants",
+    "kind": "function",
+    "signature": "(<GrpAb> G) -> SeqEnum",
+    "summary": "The orders, each a divisor of the next, of cyclic groups whose product is the abelian group G.",
+    "examples": [
+      {
+        "code": "Invariants(AbelianGroup([6, 4]));",
+        "expected": "[ 2, 12 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
   }
 ]

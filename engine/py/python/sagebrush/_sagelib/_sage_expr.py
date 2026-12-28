@@ -1615,6 +1615,8 @@ class Expression:
 
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
+        if type(other).__name__ == "Series" and op in ("==", "!=") and getattr(self, "_gaussian", False):
+            return (other == self) == (op == "==")  # (as an element of Q(I): I^2 == R(-1) is True)
         if self is I and op in ("==", "!=") and type(other).__name__ in ("NumberFieldElement", "_RelativeElement"):
             return (other == self) == (op == "==")  # (two number field elements: True or False)
         if type(other).__name__ == "Expression" and _is_symbolic_function(other):
