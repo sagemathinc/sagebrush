@@ -1764,7 +1764,8 @@ Python's does. With `u = np.array([0, 255], dtype='uint8')`:
 | `f(2)` for `def f(k): return u*k`; a name from an earlier cell or line of a session, or a `global` one | `[0, 510]` | `[0, 254]` |
 | `u*L[0]`, `[u*i for i in L]` for `L = [2, 3]`; `u*max(1, 2)`, `u + sum([1, 2])` | `int64` | `uint8`; `[u*i for i in [2, 3]]` as in Sage |
 | `np.add(u, 1)`, `np.maximum(u, 300)` | `[1, 256]`, `[300, 300]` | `[1, 0]`, an `OverflowError`: the number is handed to a function |
-| `u + +3` | `int64` | `uint8`, as for `3r` |
+| `f = np.array([1.5], dtype='float32')`: `f * 2^100` | an array of objects | the same number as a `float64` array |
+| `f == 0.1`, `np.float32(16777216) < 16777217` | compared as `float64` | the number is rounded to `float32` first, as Python's |
 | `u += 1` | an error: an `int64` doesn't go into `uint8` | `[1, 0]`, NumPy's for Python's int |
 | `u + 2^54`, `5^np.array([30], dtype='int8')` | `[18014398509481984, 18014398509482239]`, `[8985370930000934825]` | an error: an `int64` array holds integers up to 2^53 |
 | `5 & u`, `5 << u` | `TypeError` | the array, as for `u & 5` |
@@ -1773,8 +1774,8 @@ Python's does. With `u = np.array([0, 255], dtype='uint8')`:
 
 The CPython package tells an Integer from an int, so the first four rows and `u += 1` are there as in Sage. But an Integer
 before a `float32`, `float16` or `complex64` number, `2 + np.float32(1)`, gives a `float64` or `complex128` there, where Sage
-and the command line keep the smaller type. Pinned by `sage-tests/test_integers_numpy.sage`, `test_integer_names_numpy.sage`
-and `test/sage-integer-deviations.test.ts` where they agree with Sage.
+and the command line keep the smaller type. Pinned by `sage-tests/test_integers_numpy.sage`, `test_integer_names_numpy.sage`,
+`test_integers_numpy_raw.sage` and `test/sage-integer-deviations.test.ts` where they agree with Sage.
 
 ## Bounds of variables in linear programs
 
