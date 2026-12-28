@@ -226,6 +226,8 @@ try {
   ok("PB-page", await until('sagebrush.board.snapshot().doc.pages?.[sagebrush.board.snapshot().page]?.id === "west"', 5000, inBoard),
     "the same page after reload, even with another page inserted before it", await inBoard(`${picker}.value`));
 
+  // Give Chrome the touch device before it creates the board frame.
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
   await load(true);
   await dbl("plan.board.json");
   await editable();
@@ -259,7 +261,8 @@ try {
   const chatAt = await ev(`(() => { const r = document.querySelector("#editor .mb").getBoundingClientRect(); return { x: r.left + 12, y: r.top + 8 }; })()`);
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...chatAt, button: "left", clickCount: 1 });
   await need('document.querySelector("#editor").contains(document.activeElement)');
-  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  // Let the mouse gesture expire before testing what touch alone can do.
+  await need("!navigator.userActivation.isActive", 10000, inBoard);
   for (const [type, dx] of [["touchStart", 0], ["touchMove", 20], ["touchMove", 62], ["touchEnd", 62]]) {
     await send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: Math.round(fx + ax + dx), y: Math.round(fy + ay), id: 1 }] });
   }
