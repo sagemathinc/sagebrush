@@ -7,10 +7,10 @@
 // - Gone is only what the disk says isn't there; what can't be looked at stops this.
 // - Nothing goes while the store has files that its index doesn't name: the index may be older than they are (a copy
 //   without its log, an older one put back), and the "gone" ones among them.  Without their rows the site would delete them.
-import { Database } from "bun:sqlite";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { bucketFiles, fileSize, fsyncPath, isThere, onlyItsLog, openDatabase } from "./disk-gate.ts";
+import type { Database } from "bun:sqlite";
+import { bucketFiles, fileSize, fsyncPath, isThere, onlyItsLog, openDatabase, openToRead } from "./disk-gate.ts";
 import { ONLY_ITS_LOG, openIndex } from "./store-check.ts";
 
 export interface Lost {
@@ -56,7 +56,7 @@ export function lostFiles(shareDb: string, bucket: string): Lost | string {
   if (unnamed.length && !table) return `${bucket} has ${unnamed.length} files, and no index that says what they are. Move that folder out of the site's directory and keep it, then run this again`;
   const lost: Lost = { files: [], versions: [], kept: [], indexed: gone, cut, count: 0 };
   const keys = new Set(gone.map((k) => new TextDecoder().decode(k)));
-  const db = new Database(shareDb, { readonly: true });
+  const db = openToRead(shareDb);
   try {
     if (has(db, "holdings") && has(db, "versions") && has(db, "version_blobs")) {
       for (const r of db.query("SELECT key FROM holdings").all() as { key: string }[]) if (!there.has(r.key)) lost.files.push(r.key);
@@ -97,7 +97,7 @@ export function forgetFiles(shareDb: string, bucket: string, lost: Lost, stamp: 
     const to = `${f}.before-${stamp}`;
     if (isThere(to)) throw new Error(`${to} exists`);
     copies.push(to);
-    const db = new Database(f, { readonly: true });
+    const db = openToRead(f);
     // (never readable by others, not while it is written either)
     const mask = process.umask(0o077);
     try {
