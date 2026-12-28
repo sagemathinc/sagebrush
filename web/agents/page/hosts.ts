@@ -10,6 +10,7 @@
 import { browserName } from "../../workspace/browser-name";
 import { signInUrl } from "../../share-client/upload";
 import { knowOwner } from "../../workspace/account";
+import { SIGNED_IN_EVENT, SIGNED_IN_KEY, signedInHere } from "../../workspace/signed-in";
 import { askNote } from "../../workspace/hostlink/loopback";
 import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
@@ -228,7 +229,17 @@ export function openHostsDialog() {
   // (closed already: in a tab in the background the close event may come late, and nothing is asked for it)
   const forgotten = (e: Event) => { if (d.open) how((e as CustomEvent).detail === "signed out"); else stop.abort(); };
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
-  d.addEventListener("close", () => { window.removeEventListener(HOSTS_FORGOTTEN, forgotten); stop.abort(); }, { once: true });
+  // (somebody signed in since, here or in another tab: said anew where it asks for that, or is still finding out. A token on
+  //  the screen stays: whoever's it was is told by the above)
+  const came = (e: Event) => {
+    if (e instanceof StorageEvent && e.key !== SIGNED_IN_KEY || !d.open || !signedInHere() || !d.querySelector(".sb-hosts-signin, .sb-hosts-add > .sb-hosts-wait")) return;
+    out = false; hostsList(d); how();
+  };
+  window.addEventListener(SIGNED_IN_EVENT, came); window.addEventListener("storage", came);
+  d.addEventListener("close", () => {
+    window.removeEventListener(HOSTS_FORGOTTEN, forgotten); window.removeEventListener(SIGNED_IN_EVENT, came); window.removeEventListener("storage", came);
+    stop.abort();
+  }, { once: true });
   hostsList(d);
   d.showModal();
   (d.querySelector(".sb-close") as HTMLButtonElement).focus({ preventScroll: true });

@@ -265,6 +265,30 @@ try {
   await P.ev(`h.seen("acct-2", true).then(() => { window.whys = []; new BroadcastChannel("sagebrush-hosts-forget").postMessage("other 3 acct-1"); return true; })`);
   ok(await seen(`window.whys[0] === "taken over"`) && await seen(theirs), "…or said by another tab: the same", [await P.ev(`window.whys`), await text(".sb-hosts-add")]);
 
+  // (signed out in the end, and then somebody signs in, in another tab or as this one learns it: the open dialog says what it
+  //  would say opened now)
+  const Q = await B.tab(), KEY = "sagebrush-signed-in", asks = `${D}.querySelector(".sb-hosts-add").textContent === "Sign in to add a host. Sign in"`;
+  await Q.send("Page.navigate", { url: `${site}/agents/?ui=classic&other` });
+  await Q.until(`window.ready === true`, 10_000);
+  for (const [as, name, T, say] of [["acct-2", "in another tab", Q, `localStorage.setItem("${KEY}", "h2")`], ["acct-1", "as this tab learns it", P, `(localStorage.setItem("${KEY}", "h1"), dispatchEvent(new Event("sagebrush:signed-in")))`]]) {
+    await Q.ev(`(localStorage.setItem("${KEY}", ""), true)`);
+    who = as; await open(); await P.ev(`h.forget()`); who = null;
+    const before = await seen(asks);
+    await Q.ev(`(localStorage.removeItem("${KEY}"), true)`);
+    await new Promise((r) => setTimeout(r, 200));
+    const still = await P.ev(asks);
+    who = as;
+    await T.ev(`(${say}, true)`);
+    ok(before && still && await seen(`!!${D}.querySelector(".sb-relay-row button") && !!${D}.querySelector(".sb-hosts-reach") && ${as === "acct-2" ? "" : "!"}[...${D}.querySelectorAll(".sb-relay-one b")].some((x) => x.textContent === "theirs")`), `signed out, then somebody signs in ${name}: the open dialog has the line and their own tokens`, [before, still, await text(".sb-hosts-add")]);
+  }
+  // (…while a token of theirs is on the screen: it stays)
+  await press("Make a token");
+  await seen(`!!${D}.querySelector(".sb-relay-row code")`);
+  const shown = await text(".sb-relay-row code");
+  await P.ev(`(dispatchEvent(new Event("sagebrush:signed-in")), true)`);
+  await new Promise((r) => setTimeout(r, 300));
+  ok(!!shown && (await text(".sb-relay-row code")) === shown, "…and a token of theirs on the screen stays there when the page reads the same account again", [shown, await text(".sb-relay-row code")]);
+
   // (a phone: one row, no wider than the dialog)
   await open();
   await P.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
