@@ -1029,12 +1029,19 @@ class MPolynomialRing_(_ParentMethods):
                 raise TypeError("unable to convert %r to an element of %r" % (x, self))
             if not any(x._c):
                 return self.zero()
-            if x._v == 0 and len(x._c) == 1:
-                return self(x._c[0])
-            if self.characteristic() and not x.parent().characteristic() and x.parent().base_ring() is not _sa().ZZ:
+            B = x.parent().base_ring()
+            if _ring_kind(B) in ("real", "complex", "float") or type(B).__name__.startswith("pAdic"):
                 raise TypeError("unable to convert %r to an element of %r" % (x, self))
+            cs = list(x._c)
+            if self.characteristic() and not B.characteristic():
+                # (an integer is taken modulo p, and a fraction refused)
+                if any(c not in _sa().ZZ for c in cs):
+                    raise TypeError("unable to convert %r to an element of %r" % (x, self))
+                B, cs = _sa().ZZ, [_sa().ZZ(c) for c in cs]
+            if x._v == 0 and len(cs) == 1:
+                return self(cs[0])
             _admit_conversion(x._v + len(x._c), self)
-            return self(_sage_poly.PolynomialRing(x.parent().base_ring(), x._R._name)([0] * x._v + list(x._c)))
+            return self(_sage_poly.PolynomialRing(B, x._R._name)([0] * x._v + cs))
         if hasattr(x, "_s") and hasattr(x, "_op"):
             if self._base is _sa().SR:
                 # (the symbol t is a constant of SR['t, u'], not its variable)

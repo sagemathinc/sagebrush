@@ -188,12 +188,29 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
             sage: t = QQ[['x']].gen(); y = QQ['x']['y'].gen(); F = (y + t).parent().fraction_field()
             sage: F(1 + 1/LaurentSeriesRing(QQ, 'y').gen())
             (y + 1)/y
+            sage: L = LaurentSeriesRing(RR, 'x'); F(L.gen()^2 + 2), F(LaurentSeriesRing(ZZ, 'x').gen()^2 + 2)
+            (y^2 + 2, 2 + x^2)
             sage: F(1/LaurentSeriesRing(QQ, 'x').gen()), F(1/y), F(QQ['x,y'].gen()), F(t + O(t^3)), 1/t in F, y + t in F
             (1/x, 1/y, x, x + O(x^3), True, True)
         """
         make = _frac.FractionFieldElement
         if hasattr(x, "_den"):
             return self.fraction(x._num) / self.fraction(x._den)
+        S = self._base
+        if isinstance(x, _series.Series) and x._R._laurent and not S._laurent and S._name != self._name and x._R._base is not S._base:
+            v, cs = x._v, list(x._c)
+            while cs and not cs[-1]:
+                cs.pop()
+            coerces = S._base.has_coerce_map_from(x._R._base)
+            if not cs or v >= 0 and (x._prec is None or not v and len(cs) == 1) and not (
+                    coerces and x._R._name == S._name and (v or len(cs) > 1)):
+                # (as Sage: a series over other coefficients is no coefficient here, and gives a polynomial's list)
+                _admit(v + len(cs), "Converting coefficients to a polynomial")
+                return make(self([0] * v + cs if cs else []), self(1), False)
+            if not coerces:
+                raise TypeError("unable to convert %r to an element of the fraction field of %r" % (x, self))
+            if x._R._name == S._name:
+                x = _series.LaurentSeriesRing(S._base, S._name)(x)
         if isinstance(x, _series.Series) and x._R._laurent and x._prec is None and (
                 self._name != self._base._name and x.parent().characteristic() == self.characteristic()) and (
                 x._R._name == self._name or not x._v and len(x._c) <= 1):
