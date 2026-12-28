@@ -143,7 +143,7 @@
   "owner": "power series",
   "reason": "a fraction whose numerator or denominator can't be divided as series over rounded polynomials: refused as Sage's TypeError, no answer is cut"
  },
- "lib/_sage_series.py :: SeriesRing_._element :: if type(n).__name__ not in (\"MPolynomial\", \"_SeriesPolynomial\") and not (isinstance(e, NotImplementedError) and _rounded_polynomials(self._base)): #0": {
+ "lib/_sage_series.py :: SeriesRing_._element :: if type(n).__name__ not in (\"MPolynomial\", \"_SeriesPolynomial\") and type(e) is not ArithmeticError and not (isinstance(e, NotImplementedError) and _rounded_polynomials(self._base)): #0": {
   "class": "none",
   "owner": "power series",
   "reason": "passes every other refusal on as it is; a choice of the error's type, no limit"

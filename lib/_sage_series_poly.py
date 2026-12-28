@@ -2,6 +2,7 @@
 their fractions: where an element of QQ['x']['y'] and a series in x meet.
 """
 import operator
+import re as _re
 
 import _parents
 import _sage_frac as _frac
@@ -123,6 +124,13 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
             if x._den != 1:
                 raise TypeError("%s is not an element of %r" % (x, self))
             x = x._num
+        if isinstance(x, _frac.FractionFieldElement) and (_series._polynomial(x._num) or type(x._num) is _TowerPolynomial) and self._is_numerator(x):
+            # (x - 1 of Frac(RR['x']) is the polynomial x - 1, and 1/x is none)
+            if x._den != 1 or x.parent().characteristic() and not S.characteristic():
+                if x.parent().characteristic():
+                    self._constant(x)  # (residues may have an error of their own)
+                raise TypeError("%s is not an element of %r" % (x, self))
+            x = x._num
         if type(x).__name__ == "MPolynomial":
             x = _nested(x, S._name, self._name)
         if isinstance(x, _TowerPolynomial):
@@ -138,6 +146,30 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
             _admit(len(x), "Converting coefficients to a polynomial")
             return _SeriesPolynomial(self, [self._coefficient(c) for c in x])
         return self._constant(x)
+
+    def _is_numerator(self, x):
+        """Whether the fraction x of polynomials converts as its numerator, by the coefficients: it does
+        not lie in the coefficients of the series, nor its variable with its numbers.
+
+        rewritten from public sources: printed answers of Sage 10.10.
+
+        EXAMPLES::
+
+            sage: x = Frac(RR['x']).gen(); RR[['t']]['u'](x - 1), RR['x'][['t']]['u'](x - 1), QQ['x']['y'][['t']]['u'](Frac(QQ['y']).gen())
+            (u - 1.00000000000000, x - 1.00000000000000, y)
+            sage: try: LaurentSeriesRing(RR, 't')['u'](1/x)
+            ....: except TypeError: print("TypeError")
+            TypeError
+        """
+        B, P = self._base._base, x.parent()
+        if type(x._num) is _TowerPolynomial:
+            return not (P._R._symbolic or x._den == 1 and x._num.degree() <= 0 or _series._lies(P.ring(), B) or _series._polynomials_lie_in(P.ring(), B))
+        if type(B).__name__ == "_FractionField" or x._den == 1 and x._num.degree() <= 0 or _series._ring_coerces(P, B):
+            return False
+        if self._base._name == x._num.parent().variable_name() and _series._ring_coerces(P.ring(), self._base):
+            return False
+        return not (type(B).__name__ == "_TowerRing" and x._num.parent().variable_name() in _series._levels(B)
+                    and _series._numbers_lie_in(P.ring().base_ring(), _series._numbers_under(B)))
 
     def _constant(self, x):
         """The constant x, by itself 0 when it is O(x^n) (as Sage; R([O(x^n)]) keeps it)."""
@@ -639,6 +671,18 @@ class _SeriesPolynomial(_TowerPolynomial):
         while n and not coeffs[n - 1]:
             n -= 1
         self._n = n  # (one more than the degree)
+
+    def __repr__(self):
+        """The printed form; a rounded 1 before a power of the series variable is left out, as in Sage.
+
+        rewritten from public sources: printed answers of Sage 10.10.
+
+        EXAMPLES::
+
+            sage: V = RR['x'][['t']]; t = V.gen(); u = V['u'].gen(); t, u + t, t*u - t, u + 11*t
+            (1.00000000000000*t, u + t, t*u - t, u + 11.0000000000000*t)
+        """
+        return _re.sub(r"(^-?| )1\.0+\*", r"\1", super().__repr__())
 
     def _known(self):
         """The polynomial without the coefficients O(x^n) above its degree."""

@@ -568,13 +568,16 @@ class SeriesRing_(_ParentMethods):
                     if prec is not None and not _infinite(prec) and num._c and len(den._c) > 1:
                         # (the quotient to the precision asked, more than the default one too)
                         den = den.add_bigoh(den._v + max(1, _whole(prec) + den._v - num._v))
-                    r = self._own(num / den, x)
+                    r = self._own(num if x.denominator() == 1 else num / den, x)
                 r = r if n else Series(self, 0, [], None)
             except (ArithmeticError, ValueError, NotImplementedError) as e:
                 # (1/x over RR['x'], whose field of fractions isn't there, is no series over it in any case)
-                if type(n).__name__ not in ("MPolynomial", "_SeriesPolynomial") and not (isinstance(e, NotImplementedError) and _rounded_polynomials(self._base)):
+                if type(n).__name__ not in ("MPolynomial", "_SeriesPolynomial") and type(e) is not ArithmeticError and not (isinstance(e, NotImplementedError) and _rounded_polynomials(self._base)):
                     raise
                 raise TypeError("unable to convert %s to an element of %r" % (x, self)) from None
+            if _residue_fraction(x) and not self.characteristic() and (r._v < 0 or r._v + len(r._c) > 1):
+                # (a polynomial over GF(7) has its coefficients lifted, a fraction not)
+                raise TypeError("unable to convert %s to an element of %r" % (x, self))
             return r.add_bigoh(prec) if prec is not None else r
         c = self._symbol(x)
         r = Series(self, 0, [c], None)
@@ -611,10 +614,10 @@ class SeriesRing_(_ParentMethods):
             ....: except TypeError as e: print(e)
             unable to convert 1/t to an element of Power Series Ring in t over Rational Field
         """
-        # (polynomials in two levels: Sage has 1/x as t^-1 only where their coefficients are this ring's own,
-        # as Q[y][x] for Laurent series over Q[y]; so it is with polynomials in several variables)
+        # (Sage has 1/x as t^-1 only where the coefficients of the polynomials are this ring's own, as QQ['x'] for
+        # Laurent series over QQ, Q[y][x] for those over Q[y])
         n = x.numerator()
-        poles = self._laurent and (type(n).__name__ not in ("_TowerPolynomial", "MPolynomial") or _same_ring(n.parent().base_ring(), self._base))
+        poles = self._laurent and _same_ring(n.parent().base_ring(), self._base)
         if poles or (r._v >= 0 if any(not _is_zero(c) for c in r._c) else r._prec is None or r._prec >= 0):
             if r._R is self and not any(type(c).__name__ == "FractionFieldElement" for c in (() if type(self._base).__name__ == "_FractionField" else r._c)):
                 return r
@@ -632,6 +635,12 @@ class SeriesRing_(_ParentMethods):
             return from_symbolic(c, self._base)
         if not isinstance(c, int) and _symbolic_base(self._base):
             return self._symbol(c)
+        if type(c).__name__ in ("FractionFieldElement", "MFraction") and hasattr(c.numerator(), "degree") and c.numerator().degree() > 0 and (
+                type(self._base).__name__ == "MPolynomialRing_" and _rounded(self._base) and not _same_ring(c.numerator().parent(), self._base)
+                or _residue_fraction(c) and c.denominator() == 1 and not self.characteristic()
+                and type(self._base).__name__ not in ("_FractionField", "MPolynomialRing_")):
+            # (x of Frac(QQ['x']) is no coefficient over RR['x,y'], nor that of Frac(GF(7)['x']) one over QQ['x'])
+            raise TypeError("unable to convert %s to an element of %r" % (c, self._base))
         if type(c).__name__ == "FractionFieldElement" and type(self._base).__name__ != "_FractionField" and c.denominator() == 1:
             c = c.numerator()  # (y of Frac(QQ['y']) is the polynomial y for QQ['x']['y'])
         try:
@@ -771,11 +780,57 @@ class SeriesRing_(_ParentMethods):
             T = _residue_ring(B, S) if _residues(S) else False
             if T is not False and T != B:
                 return False  # (nor is a series over GF(2), which converts by its lift, one over ZZ or Z/4)
-        if _polynomial(x) or type(x).__name__ == "_TowerPolynomial":
+        if (type(x).__name__ in ("FractionFieldElement", "MFraction", "_TowerPolynomial") or _polynomial(x)) and _over_fractions(x.parent()):
+            r = self._has_fraction(x)
+            if r is not None:
+                return r
+        elif _polynomial(x) or type(x).__name__ == "_TowerPolynomial":
             r = _polynomials_lie_in(x.parent(), self._base)
             if r or r is False and _names(x.parent()) != (self._name,) and x.degree() > 0:
                 return r  # (beside rounded numbers the ring of x alone decides, but for a constant)
         return _series_member(self, x)
+
+    def _has_fraction(self, x):
+        """Whether the fraction x of polynomials, or the polynomial x over such fractions, is an element of this ring,
+        None where its value decides.  Power series have those whose ring lies in the coefficients, Laurent series the
+        polynomials among the fractions too, and by their value those in the series variable over numbers.
+
+        rewritten from public sources: printed answers of Sage 10.10.
+
+        EXAMPLES::
+
+            sage: L = LaurentSeriesRing(RR['x,y'], 't'); F = Frac(QQ['x']); x = F.gen(); y = F['y'].gen()
+            sage: [p in L for p in (x, 1/x, y, F['y'](x), F['y'](2))]
+            [True, False, False, False, True]
+            sage: [p in RR['x,y'][['t']] for p in (x, y, F['y'](x), QQ['x'].gen())]
+            [False, False, False, True]
+            sage: t = Frac(QQ['t']).gen(); [p in LaurentSeriesRing(QQ, 't') for p in (t, 1/t, 1/(1 + t))], t in QQ[['t']]
+            ([True, True, True], False)
+        """
+        from _sage_series_coerce import _bottom, _is_fraction_field
+        P, B, one = x.parent(), self._base, hasattr(x, "denominator") and _is_fraction_field(x.parent())
+        name = self._name in map(str, _names(P.ring() if one else P))
+        if name and (not one or self._laurent and not (_poly_base(B) or _rounded_polynomials(B) or type(B).__name__ == "_TowerRing")):
+            return None
+        if _lies(P, B):
+            return True
+        if not self._laurent:
+            return False
+        if one:
+            n, d = x.numerator(), x.denominator()
+            if d.degree() > 0 or n.degree() > 0 and not _lies(P.ring(), B):
+                return False
+            return True if d == 1 and n.degree() > 0 else None  # (x/2 of Frac(ZZ['x']) by its value)
+        if x.degree() > 0:
+            return False
+        c, several = x.constant_coefficient(), type(B).__name__ == "MPolynomialRing_"
+        levels = _levels(P) if type(P).__name__ == "_TowerRing" else [*map(str, _names(P))]
+        over = _levels(B) if type(B).__name__ == "_TowerRing" else [*map(str, _names(B))] if _poly_base(B) else []
+        ordered = [n for n in over if n in levels] == [n for n in levels if n in over]
+        if not hasattr(c, "denominator") or not hasattr(c.numerator(), "degree") or c.denominator() == 1 and c.numerator().degree() <= 0:
+            return several and ordered and set(map(str, _names(P))) <= set(over) and _numbers_lie_in(_bottom(P), _numbers_under(B)) or None
+        # (x over QQ['x,y'] by its value, over QQ['x'] and RR['x,y'] not)
+        return False if _rounded(B) and (several or not ordered or _is_fraction_field(B)) or _poly_base(B) and not several or _rounded_polynomials(B) else None
 
 
 def _same_ring(A, B):
@@ -1003,6 +1058,80 @@ def _rounded_polynomials(B):
     return type(B).__name__ in ("PolynomialRingInexact", "PolynomialRing_padic_")
 
 
+def _over_fractions(P):
+    """Whether P is a field of fractions of polynomials or a ring of polynomials over one, over numbers that are no symbols.
+
+    EXAMPLES::
+
+        sage: from _sage_series import _over_fractions  # sagebrush only
+        sage: F = Frac(QQ['x']); [_over_fractions(P) for P in (F, F['y'], F['y,z'], QQ['x'], QQ['x']['y'])]  # sagebrush only
+        [True, True, True, False, False]
+    """
+    from _sage_series_coerce import _is_fraction_field, _polynomials
+    if _symbolic_base(P):
+        return False
+    while not _is_fraction_field(P):
+        if not (_polynomials(P) or type(P).__name__ == "_TowerRing"):
+            return False
+        P = P.base_ring()
+    return True
+
+
+def _rounded(B):
+    """Whether the numbers under B are rounded ones.
+
+    EXAMPLES::
+
+        sage: from _sage_series import _rounded  # sagebrush only
+        sage: [_rounded(B) for B in (RR['x,y'], Frac(CC['x']), Qp(5)['x'], QQ['x'], AA['x'])]  # sagebrush only
+        [True, True, True, False, False]
+    """
+    from _sage_series_coerce import _kind
+    return _kind(_numbers_under(B)) in ("inexact", "padic")
+
+
+def _residue_fraction(x):
+    """Whether x is a fraction of polynomials in one variable over GF(p): it has no lift, though its numerator has one.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: x = GF(7)['x'].gen(); RR[['t']](x + 6)
+        6.00000000000000 + 1.00000000000000*t
+        sage: try: RR[['t']](Frac(GF(7)['x'])(x))
+        ....: except TypeError: print("TypeError")
+        TypeError
+    """
+    if type(x).__name__ != "FractionFieldElement" or not _polynomial(x.numerator()):
+        return False
+    K = x.numerator().parent().base_ring()
+    return _finite(K) and int(K.order()) == int(K.characteristic())
+
+
+def _lies(P, B):
+    """Whether the ring P of polynomials or their fractions lies in B, with its variables in B's order.
+
+    EXAMPLES::
+
+        sage: from _sage_series import _lies  # sagebrush only
+        sage: F = Frac(QQ['x']); [_lies(P, RR['x,y']) for P in (QQ['x'], QQ['x,y'], QQ['y,x'], F, F['y'])]  # sagebrush only
+        [True, True, False, False, False]
+        sage: [_lies(P, Frac(QQ['x,y'])) for P in (QQ['x'], F, F['y'])]  # sagebrush only
+        [True, True, False]
+    """
+    from _sage_common_ring import lies_in
+    from _sage_series_coerce import _is_fraction_field
+    Q = P.ring() if _is_fraction_field(P) else P
+    tower = type(Q).__name__ == "_TowerRing"
+    if tower and type(B).__name__ == "_FractionField" and _over_fractions(Q):
+        return False
+    names = _levels(Q) if tower else [str(n) for n in _names(Q)]
+    if len(names) > 1 and type(B).__name__ == "MPolynomialRing_" and [str(n) for n in _names(B) if str(n) in names] != names:
+        return False
+    return _ring_coerces(P, B) or (Q is not P or _polynomials_lie_in(P, B) is None) and lies_in(P, B)
+
+
 def _numbers_lie_in(k, K):
     """Whether the numbers k lie in the numbers K: rounded real or complex numbers in those with as many bits or fewer,
     RDF and CDF having 53, real ones in complex ones; Zp in Zp and Qp in Qp with as many digits or more, Zp in every Qp
@@ -1046,7 +1175,7 @@ def _polynomials_lie_in(P, B):
     known = _facts(B, P)
     if "polynomials" not in known:
         from _sage_common_ring import lies_in
-        from _sage_series_coerce import _bottom, _kind, _polynomials
+        from _sage_series_coerce import _bottom, _is_fraction_field, _kind, _polynomials
         r, T, thin, level = None, B, False, len(_names(P)) == 1
         while _polynomials(T) or _series_base(T) or type(T).__name__ == "_TowerRing":
             if type(T).__name__ == "_FractionField":
@@ -1056,7 +1185,7 @@ def _polynomials_lie_in(P, B):
             T = T.base_ring()
         if thin and not P._sparse:
             r = False
-        elif type(P).__name__ == "_TowerRing" and type(B).__name__ == "MPolynomialRing_" and _kind(T) == "inexact" and set(_levels(P)) == set(map(str, _names(B))):
+        elif type(P).__name__ == "_TowerRing" and not _is_fraction_field(P.base_ring()) and type(B).__name__ == "MPolynomialRing_" and _kind(T) == "inexact" and set(_levels(P)) == set(map(str, _names(B))):
             r = _numbers_lie_in(_bottom(P), T)  # (RR['y']['x'] in RR['x,y'], where QQ['y']['x'] is no part of QQ['x,y'])
         elif level and {_kind(T), _kind(_bottom(P))} & {"inexact", "padic"} and not _symbolic_base(B) and not _symbolic_base(P):
             r = lies_in(P, B)
@@ -5475,7 +5604,15 @@ def _beside_vector(name, f):
         if t is not Series and (_polynomial(o) or kind == "_TowerPolynomial"):
             D = _dense_beside(R, o.parent())
             if D is not R:
-                return getattr(self._over(D._base)._lift_base(o, op), name)(o)
+                if name == "__truediv__" and not _integral_domain(_numbers_under(o.parent())):
+                    raise TypeError("self must be an integral domain")
+                if asked == "r/" and _numbers_under(R) is _sa().QQ and _finite(_numbers_under(o.parent())):
+                    raise self._refusal(o, op, reflected)
+                try:
+                    return getattr(self._over(D._base)._lift_base(o, asked), name)(o)
+                except TypeError:
+                    if op != "/":
+                        raise  # (for a quotient the rings that were written tell the error)
             if op != "/" and _is_coefficient(o.parent(), R._base):
                 # (x of QQ['x'] beside a series over RR['x'])
                 try:
