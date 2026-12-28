@@ -432,6 +432,38 @@ try {
   const beginNote = async () => { if (!await write("b")) throw new Error("note did not open"); await press("End", 2); await type(" MINE"); };
   const finishNote = async () => { await press("Escape"); await A.until("!document.querySelector('.board-editing')"); await sleep(250); await saved(); };
   await start();
+  await beginNote();
+  await agent('d => { d.nodes.splice(1, 1); d.edges = []; }');
+  await A.until(`${S}.doc.edges?.length === 0`);
+  await saved();
+  await agent('d => { d.nodes = d.nodes.filter(n => n.id !== "b"); d.nodes.push({ id: "b", text: "THEIRS", x: 340, y: 0 }); d.edges = [{ from: "a", to: "b", label: "new link" }]; }');
+  await A.until(has("b", 'n.text === "THEIRS"'));
+  await finishNote();
+  const joint = await file();
+  await undo();
+  const restored = await file();
+  check(node(joint, "b")?.text.includes("MINE") && node(restored, "b")?.text === "THEIRS" && restored.edges?.[0]?.label === "new link", "Undo after a note comes back", restored);
+
+  await start();
+  await local("d.nodes[2].x = 777"); await saved();
+  await local("d.edges = []"); await saved();
+  await agent('d => { d.edges = [{ from: "a", to: "b", label: "next", line: "thick" }]; }');
+  await A.until(`${S}.doc.edges[0]?.label === "next"`);
+  await undo();
+  const links = await file();
+  check(node(links, "c").x === 777 && links.edges.map(e => e.label).sort().join() === "next,then" && links.edges.find(e => e.label === "next").line === "thick", "Undo after a new arrow", links);
+
+  for (const name of ['id: "old",', '']) {
+    await start();
+    await editArrow();
+    await agent(`d => { d.pages = [{ ${name} title: "Original", nodes: d.nodes, edges: d.edges }, { id: "last", nodes: [] }]; delete d.nodes; delete d.edges; }`);
+    await A.until(`${S}.doc.pages?.length === 2`);
+    await doneArrow();
+    const edges = (await file()).pages[0].edges;
+    check(edges?.length === 1 && edges[0].label === "mine", "Done after adding a page " + name, edges);
+  }
+
+  await start();
   await agent(`d => { d.pages = [{ id: "first", nodes: d.nodes, edges: d.edges }, { id: "last", nodes: [{ id: "b", text: "unrelated" }] }]; delete d.nodes; delete d.edges; }`);
   await A.until(`${S}.doc.pages?.length === 2`);
   await beginNote();

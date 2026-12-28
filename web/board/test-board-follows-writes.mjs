@@ -327,6 +327,7 @@ try {
     check(await ran(23), label + " (4)");
     await step(true, `${nodes}.some(n => n.code === "print(24)")`);
     check(await ran(24), label + " (5)");
+    await A.ev(`${api}.editing(false), 1`);
     await A.ev("window.sagebrush.wsFlush()");
   }
 

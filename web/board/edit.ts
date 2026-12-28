@@ -367,8 +367,7 @@ export class Editor {
     const cur = this.doc();
     while (cur && steps.length) {
       const d = this.withOutside(steps.pop()!);
-      // (one that can't have in it what came from elsewhere: nor can those before it; never written over that)
-      if (!d) { steps.length = 0; return; }
+      if (!d) return;
       const next = this.keep(cur, d);
       // (what it would take back was changed elsewhere since: the one before it)
       if (canon(next) === canon(cur)) continue;
@@ -390,6 +389,13 @@ export class Editor {
   took(was: BoardDoc, now: BoardDoc, before = this.pg(was), base = was, incoming = now, retained = false) {
     // Carry only the outside change through Undo, without the local half of a conflict.
     if (retained && this.inplace) this.inplace.deleted = true;
+    else if (this.inplace?.deleted) {
+      const id = this.inplace.id, page = this.pg(incoming);
+      // An unrelated write can echo the note kept for typing. Only a writer
+      // who has taken it up again gives it a place of its own in the step.
+      if (canon(find(page, id)?.node) !== canon(find(before, id)?.node) ||
+          page.edges?.some(e => e.from === id || e.to === id)) this.inplace.deleted = false;
+    }
     const from = JSON.stringify(base), to = JSON.stringify(incoming);
     if (from === to) return;
     const steps = [...this.undos, ...this.redos], last = this.outside.at(-1);
@@ -403,7 +409,7 @@ export class Editor {
       this.undos = this.undos.filter((s) => s.at >= this.outsideGone);
       this.redos = this.redos.filter((s) => s.at >= this.outsideGone);
     }
-    if (this.edgeSel !== null) this.followEdge(this.edgePage(was, before), this.edgePage(now), this.edgeSel);
+    if (this.edgeSel !== null) this.followEdge(this.edgePage(was, before), this.edgePage(now), this.edgeSel, !!was.pages?.length !== !!now.pages?.length);
     if (this.selected.some((id) => !this.board.item(id))) this.select(this.selected.filter((id) => this.board.item(id)));
   }
   // The original canvas has the identity mount.pageAfter uses for the
@@ -411,11 +417,20 @@ export class Editor {
   private edgePage(d: BoardDoc, page = this.pg(d)) {
     return d.pages?.length ? page : paged({ ...d })[0];
   }
+  // The writer adding the first extra page may have named the old canvas differently.
+  pageWithEdge(before: BoardDoc, pages: BoardPage[]) {
+    const edge = this.edgeSel === null ? null : before.edges?.[this.edgeSel];
+    if (!edge) return -1;
+    const candidates = pages.filter(p => p.edges?.some(e => e.from === edge.from && e.to === edge.to));
+    if (candidates.length === 1) return pages.indexOf(candidates[0]);
+    const exact = candidates.filter(p => p.edges?.some(e => canon(e) === canon(edge)));
+    return exact.length === 1 ? pages.indexOf(exact[0]) : -1;
+  }
   // A lone arrow can be renamed. For parallel arrows the match must be unique on both
   // sides: when one disappears, Delete mustn't take its neighbour too.
-  private followEdge(before: BoardPage, after: BoardPage, selected: number) {
+  private followEdge(before: BoardPage, after: BoardPage, selected: number, canvasChanged: boolean) {
     const old = before.edges ?? [], edges = after.edges ?? [], edge = old[selected];
-    if (edge && before.id === after.id) {
+    if (edge && (before.id === after.id || canvasChanged)) {
       const ends = (e: DocEdge) => e.from === edge.from && e.to === edge.to;
       const same = (e: DocEdge) => ends(e) && e.label === edge.label && e.arrow === edge.arrow && e.line === edge.line && e.hidden === edge.hidden;
       for (const matches of [ends, same]) {
@@ -1099,14 +1114,14 @@ export class Editor {
     document.body.append(p);
     this.panel = p;
     // (the arrow it is of, wherever it is in the list by now: took; gone meanwhile, made again)
-    const page = this.edgePage(d).id;
+    const page = this.edgePage(d).id, wasPaged = !!d.pages?.length;
     const at = () => this.edgeSel ?? -1;
     const done = () => {
       const i = at(), label = $<HTMLInputElement>(".be-label").value.trim(), arrow = $<HTMLSelectElement>(".be-arrow").value, line = $<HTMLSelectElement>(".be-line").value;
       this.close();
       this.commit((d) => {
         const pg = this.pg(d);
-        if (this.edgePage(d).id !== page) return;
+        if (i < 0 && this.edgePage(d).id !== page && !!d.pages?.length === wasPaged) return;
         let x = pg.edges?.[i] as DocEdge | undefined;
         if (!x) { if (!find(pg, e.from) || !find(pg, e.to)) return; (pg.edges ??= []).push((x = { ...e })); }
         const set = (k: "label" | "arrow" | "line", v: string) => { if (v) (x as any)[k] = v; else delete x[k]; };

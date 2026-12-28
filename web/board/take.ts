@@ -125,9 +125,10 @@ function matchEdges(base: Recs, left: Recs, right: Recs, undo = false): boolean 
       };
       if (!match(left, a) || !match(right, b)) return false;
     }
-    // Restoring a deletion into a slot now occupied by a different arrow
+    // With no arrows left between the two ends, a new one is independent.
+    // Restoring a deletion into a parallel slot now occupied by another arrow
     // would duplicate the arrow that the other writer changed.
-    if (undo) for (const r of a) {
+    if (undo && old.length) for (const r of a) {
       const k = keyOf(r);
       if (!base.has(k) && right.has(k)) left.delete(k);
     }

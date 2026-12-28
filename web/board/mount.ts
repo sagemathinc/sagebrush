@@ -617,7 +617,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // A page can move while a note is open. Look for the note on the same page that show will follow.
   function pageAfter(d: BoardDoc) {
     const id = doc && (doc.pages?.length ? doc.pages : paged({ ...doc }))[pageIx]?.id;
-    const i = id && d.pages ? d.pages.findIndex((p) => p.id === id) : -1;
+    let i = id && d.pages ? d.pages.findIndex((p) => p.id === id) : -1;
+    if (i < 0 && doc && !doc.pages?.length && d.pages) i = editor.pageWithEdge(doc, d.pages);
     return { id, index: i >= 0 ? i : Math.min(pageIx, pageCount(d) - 1) };
   }
   async function show(d: BoardDoc, view = false, ifStill?: () => boolean, by: EditSource | "load" = "load"): Promise<boolean> {
