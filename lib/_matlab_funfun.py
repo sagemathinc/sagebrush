@@ -354,8 +354,8 @@ def fzero_(nargout, *args):
     FunValCheck's; a NaN or complex value inside the bracket is an error
     rather than a guess, and so is an infinite one at an interval end; a
     point of x0 where fun is 0 is a zero, and what a 0 on a stretch met by the
-    search means; how exitflag -5 is told, and that from one start a jump
-    over 0 is given it too (lib/_matlab_minimize.py);
+    search means; how exitflag -5 is told, and that a jump over 0 is
+    given it too (lib/_matlab_minimize.py);
     output functions see the search's steps as iterations too; the messages
     other than 'Zero found in the interval [a, b]'; and PlotFcns is refused"""
     if len(args) == 1 and type(args[0]) is _m.Struct:
@@ -468,8 +468,8 @@ def _fzero(nargout, f, single, check, xs, options, disp, outs):
     if flag == 1:
         msg = "Zero found in the interval [%g, %g]" % (a0, b0)
     elif flag == -5:
-        why = ("the function jumps over 0 there, so x is no zero." if "jumps" in r.reason
-               else "the numbers there are too far apart to show the function." if "apart" in r.reason
+        why = ("the function jumps over 0 there." if "jumps" in r.reason
+               else "the function may jump over 0 there: its values don't tell." if "jump" in r.reason
                else "abs(f(x)) grows toward that point, so x may be a singular point.")
         msg = "fzero found no zero: the sign changes near x = %g, in the interval [%g, %g], but %s" % (x, a0, b0, why)
     elif flag == -1:

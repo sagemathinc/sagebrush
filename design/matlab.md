@@ -60,8 +60,9 @@ and runs on a runtime library with MATLAB's semantics:
     NaN from an event function;
   - **lib/_matlab_funfun.py** (lazy, its own chunk matlab-funfun: stubs in lib/_matlab.py
     import it on the first call; the methods of quadrature, lib/_matlab_quadrature.py,
-    and of lsqnonneg, lib/_matlab_nnls.py, are the chunks matlab-quadrature and
-    matlab-nnls, which only the functions that need them fetch): function functions: the optimization options
+    of lsqnonneg, lib/_matlab_nnls.py, and of fzero, fminbnd and fminsearch,
+    lib/_matlab_minimize.py, are the chunks matlab-quadrature, matlab-nnls and
+    matlab-minimize, which only the functions that need them fetch): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
     documented options, each solver's documented defaults, a default that
     depends on the problem left empty for the solver to apply; and
@@ -1301,16 +1302,23 @@ The rest:
   - exitflag -5 is given when abs(f(x)) keeps growing toward the change of
     sign, as at a pole; telling this can take up to 4 more evaluations, which
     funcCount counts and iterations doesn't;
-  - from one start, where f changes its sign by a jump, x is no zero.  The
-    search goes on for one; if it finds none, the place of the jump (or of the
-    first pole) is returned with its function value and exitflag -5.  The page
-    says nothing of functions that aren't continuous: it calls x the "location
-    of root or sign change", and -5 ("might have converged to a singular point")
-    is its one flag for a doubtful x.  Telling a zero from a jump can take some
-    twenty more evaluations, up to some fifty more where TolX is coarse.  A
-    continuous function that rises within a few neighboring numbers looks like
-    a jump, and a jump far below the function's size like a zero.  In an
-    interval given, a jump is still answered with exitflag 1;
+  - where f clearly jumps over 0, x is no zero and exitflag is -5: the step
+    there is at least a quarter of f's whole change in the neighborhood, and
+    stays so down to neighboring numbers.  From one start the search goes on
+    past such a jump for a zero; without one the first pole or jump is
+    returned with its function value.  A step below 1/64 of that change counts
+    as f's own rounding, as in a balance rounded to cents, and its place is a
+    zero, exitflag 1.  In doubt an interval given answers 1; one start answers
+    -5 at the x found, and the message says only that f may jump there.  The
+    page says nothing of functions that aren't continuous: it calls x the
+    "location of root or sign change", and -5 ("might have converged to a
+    singular point") is its one flag for a doubtful x.  What can't be told:
+    round(x*10)/10 - 0.25 in [0 0.5] looks like floor(x) + 0.5 in [-3 2] and
+    gets -5 too; floor(x) + 0.5 in [-100 100], with many steps, gets 1; and a
+    continuous f that rises within a few neighboring numbers gets -5.  Telling
+    them takes a few evaluations more, up to about a hundred at a jump where
+    TolX is coarse, and may go beyond MaxFunEvals so that a small limit
+    doesn't cost a zero;
   - where x0 or the function's value there is single, the points are rounded to
     single precision and stay finite in it; x has the class of x0;
   - a NaN or complex value inside the interval is an error, and so is a NaN,

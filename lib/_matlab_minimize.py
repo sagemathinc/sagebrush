@@ -568,130 +568,148 @@ def _looks_singular(look, seen, low, high, limits, fmt):
 
 
 def _grew(seen, x):
-    """Own rule for one start: the points the method tried show a pole at x.
+    """Own rule: the points the method tried show a pole at x.
 
     seen are these points, (x, f(x)); the ends the method was given say nothing here.  On both
     sides |f| is largest at the point nearest to x, and on one it grew 2^10 times from the
     furthest.  This finds the poles at which the last few numbers all give the same value,
     as in 1/(x - 1000) or tan(x/w - z), so that _looks_singular meets no growth there.
+    A point where f is 0 shows a zero.
     """
     growth = 0.0
     order = sorted(seen, key=lambda q: abs(q[0] - x))
     for positive in (True, False):                  # the sign tells the side of the bracket
         values = [abs(v) for p, v in order if (v > 0) == positive]
-        if not values or not values[0] == max(values) > 0:
+        if not values or not values[0] == max(values) or 0 in values:
             return False
         growth = max(growth, values[0] / values[-1] if values[-1] else math.inf)
     return growth >= 2.0 ** 10
 
 
-def _vanishes(look, seen, found, low, high, limits, room, fmt):
-    """Own rule for one start: is f zero at the change of sign, or does it jump over 0?
+JUMPS = 'the function jumps over 0 at the sign change'
+DOUBT = 'the function may jump over 0 at the sign change: that cannot be told from its values'
+
+
+def _neighbourhood(history, x, a, b):
+    """Own rule: where a change of sign at x, met in the bracket (a, b) of a search, is judged.
+
+    A short bracket holds too little of f to tell a step of rounding from a jump: on each side it
+    is taken as |x|/64 long at least (a quarter of the bracket if x is about 0), up to the next
+    point the search has tried, and where it has tried none, as beyond x0 itself, twice as long.
+    A long bracket holds more than belongs to x: it ends |x|/2 from x, unless x is about 0.
+    """
+    low, high = min(a, b), max(a, b)
+    width = 0.5 * high - 0.5 * low
+    points = [p for p, v in history if not isinstance(v, complex) and math.isfinite(v)]
+    if abs(x) >= width / 512:
+        room, most = abs(x) / 64, abs(x) / 2
+    else:
+        room, most = width / 2, math.inf
+    left = max((p for p in points if p <= min(low, x - room)), default=min(low, x - 2 * room))
+    right = min((p for p in points if p >= max(high, x + room)), default=max(high, x + 2 * room))
+    return max(left, x - most), min(right, x + most)
+
+
+def _jump(look, seen, low, high, limits, short, room, fmt):
+    """Own rule: does f jump over 0 at the change of sign?  (True, False, or None for doubt; None).
 
     low, high = (x, f(x)) are the ends of the final bracket, seen the points the method tried
-    itself, found the better end, the method's answer.  Returns the point where f is zero up to
-    rounding, or None for a jump: found, unless f is zero on the other side only.
+    itself, limits the neighbourhood: f is asked strictly inside it only.
 
-    Toward a zero |f| falls to nothing: at an end of the bracket it is no more than what f
-    changes by over a few lengths of the bracket, by its slope beside that end.  Beside a jump
-    f hardly changes and keeps its size.  One side is enough, as f may be continuous there only.
-    (a) The slope comes from the nearest point tried on the same side, 1024 lengths away or
-    more: nearer ones may be a lone value at the jump, as sign(0), or show only rounding.  Most
-    zeros end here without an evaluation.  A bracket that is long, as tolx is coarse, has no
-    such points; there any distance will do, if the two nearest agree
-    or |f| fell to 1/1024.  An |f| within 16 eps of the largest one tried in
-    the neighbourhood, up to |x|/2 away, is zero up to rounding too.
-    (b) Else a long bracket is halved, which gives nearer points, until (a) holds or it is
-    short.  (c) At last f is asked beside it.  At 2, 4 and 8 lengths a simple zero shows a
-    straight line: |f| about doubles twice.  That must do where the numbers lie wide apart, as
-    for sin(x) at 1e6 in single.  Else f is asked further out, up to 2^21 lengths (2^12 in
-    single).  At a zero, even one like the tenth root, |f| grows all the way and by half its
-    size at the end or more.  The far points are for f((x - 1000)/w) near x = 0, a staircase
-    whose steps are the rounding of x - 1000.  At a multiple zero f may be nothing but rounding
-    errors: then its values go up and down, and are below 2^-30 (2^-12 in single) of that
-    largest one, or of |f| at |x|/256 to either side.  Larger values without order on both
-    sides mean that the numbers are too far apart to show f; the search ends, as after _resolved.
-    room() tells whether f may still be asked for (b); (c) is some twenty evaluations more at most.
+    Computed values never show that f is continuous.  A function that is rounded (its result, a
+    step in it, the numbers it is made of) goes up in steps too, and has a zero all the same.  What
+    can be told is whether the step over 0 is small beside the change of f around it.  Let the
+    step be |f(low)| + |f(high)|, and the change be the largest less the smallest value at the
+    points tried and halfway from the sign change to either limit.  A jump is clear if
+    (a) the step is at least 1/4 of the change, and |f| on either side at least 1/64 of it.
+        A staircase of equal steps passes only with fewer than about eight of them between the
+        limits: there nothing tells round(x) from a coarse rounding.
+    (b) that stays so while the bracket is halved, until it is a few numbers long, or as long as
+        short.  Beside a zero the step falls with the bracket, so this ends early; most zeros
+        end here without a new evaluation, as |f| is tiny there already.
+    (c) f keeps its sign and its size on both sides, at one number and then at five distances
+        from 2^-22 |x| on, or from 2^-26 |x| on if f changes within that.  If it doesn't, the
+        step may come from numbers rounded to single inside f.  Where |f| still falls toward the
+        sign change by 1/8 or more, as for a high root, f goes to 0.  Where the signs change, f
+        has no order that the numbers show.
+    A step under 1/64 of the change is taken for rounding: False.  In between, and where (c) shows
+    no order or there is no room for it, the answer is None.
+
+    An x where f is exactly 0 ends (b).  If the step beside it is still 1/8 of the change,
+    as for sign(x-1)*(x+3) at 1, where sign(0) = 0, it is a zero that stands alone, and the second
+    value returned is (x, 0).  The halving never comes to x = 0, where the numbers lie ever closer,
+    so f is asked there at the end of (b): sign(x) has its zero at 0.
+    room() tells whether f may still be asked.  (c) is fourteen evaluations at most, and one at 0.
     """
-    def sloped(end, points):
-        width = high[0] - low[0]
-        coarse = width >= max(2 ** (8 if fmt.single else 20) * fmt.spacing(end[0]), 2.0 ** -30 * whole)
-        beside = sorted({(abs(p - end[0]) / width, abs(v)) for p, v in points
-                         if p != end[0] and (v > 0) == (end[1] > 0) and math.isfinite(v)})
-        beside = [q for q in beside if q[0] >= (1 if coarse else 1024)]
-        enough = 2 if coarse and beside and beside[0][1] < 1024 * abs(end[1]) else 1
-        beside = beside[:enough]
-        if len(beside) < enough:
-            return False
-        before = (0.0, abs(end[1]))
-        for q in beside:
-            if not abs(end[1]) * (q[0] - before[0]) <= 4 * (q[1] - before[1]):
-                return False
-            before = q
-        return True
+    values = [v for p, v in seen if limits[0] <= p <= limits[1] and math.isfinite(v)]
+    halfway = False
 
-    def grows(end):
-        """True, False, or None if f has no order there and isn't small either."""
-        sizes = [abs(end[1])]
-        for lengths in (2, 4, 8, 61, 509, 4099) + (() if fmt.single else (32771, 262147, 2097143)):
-            v = look(fmt.point(end[0] + (lengths if end is high else -lengths) * unit))
-            if not math.isfinite(v):
-                return False
-            sizes.append(abs(v))
-            if (v > 0) != (end[1] > 0) or sizes != sorted(sizes) and sizes != sorted(sizes)[::-1]:
-                least = max(sizes) * 2.0 ** (12 if fmt.single else 30)
-                return near >= least or any(abs(look(fmt.point(end[0] * u))) >= least
-                                            for u in (1 - 2.0 ** -8, 1 + 2.0 ** -8)) or None
-            if len(sizes) == 4 and all(1.5 * u <= v <= 3 * u for u, v in zip(sizes[1:], sizes[2:])):
-                return True                         # a straight line
-        return sizes[-1] - sizes[1] >= 0.5 * sizes[0]
+    def share():
+        """The step as a part of the change; 0 if f is as good as 0 on one side."""
+        ends = abs(low[1]), abs(high[1])
+        change = max(values + [low[1], high[1]]) - min(values + [low[1], high[1]])
+        if not math.isfinite(change):
+            return 0.0
+        return 0.0 if min(ends) <= change / 64 else (ends[0] + ends[1]) / change
 
-    def answer(end):
-        """The method's answer, unless f is only zero on the other side of the jump."""
-        if (end[1] > 0) == (best[1] > 0) or abs(best[1]) <= abs(end[1]):
-            return best
-        return best if sloped(other if end is better else better, points) else end
-
-    best = found
-    whole = 0.5 * limits[1] - 0.5 * limits[0]
-    near = max((abs(v) for p, v in seen if abs(p - best[0]) <= 0.5 * abs(best[0]) and math.isfinite(v)),
-               default=0.0)                         # the size of f around the zero
-    if abs(best[1]) <= 16 * fmt.eps * near:
-        return best
-    points = list(seen)
-    short = 2.0 ** (-24 if fmt.single else -55) * whole
     while True:
-        better, other = sorted((low, high), key=lambda q: abs(q[1]))
-        for end in (better, other):
-            if sloped(end, points):
-                return answer(end)
+        if share() < 1 / 64:
+            return False, None
+        if not halfway:
+            halfway = True
+            for end, limit in ((low, limits[0]), (high, limits[1])):
+                p = fmt.point(0.5 * end[0] + 0.5 * limit)
+                if limits[0] < p < limits[1] and p != end[0]:
+                    v = look(p)
+                    if math.isfinite(v):
+                        values.append(v)
+            continue
         width = high[0] - low[0]
-        if width < max(short, 4 * fmt.spacing(low[0]), 4 * fmt.spacing(high[0])):
+        if width < max(short, 2 * min(fmt.spacing(low[0]), fmt.spacing(high[0]))):
             break
         if not room():
-            if width <= max(2 ** 8 * fmt.spacing(best[0]), 2.0 ** (-20 if fmt.single else -48) * whole):
-                break
-            raise _End(0, 'evaluation limit reached before a zero could be told from a jump')
+            return None, None
         p = fmt.point(0.5 * low[0] + 0.5 * high[0])
+        if not low[0] < p < high[0]:
+            break
         v = look(p)
         if v == 0:
-            return p, v
+            values += [low[1], high[1]]
+            gap = 2 * fmt.spacing(p)
+            low, high = [(q, look(q)) for q in (fmt.point(max(p - gap, limits[0])),
+                                                fmt.point(min(p + gap, limits[1])))]
+            return False, (p, v) if share() >= 1 / 8 else None
         if v != v:
-            return None
-        points += [low, high]
+            return None, None
         if (v > 0) == (low[1] > 0):
             low = (p, v)
         else:
             high = (p, v)
-    unit = max(width, fmt.eps * whole)              # near 0 the bracket may be shorter
-    verdict = []
-    for end in (better, other):
-        verdict.append(grows(end))
-        if verdict[-1]:
-            return answer(end)
-    if verdict == [None, None]:
-        raise _End(-5, 'the numbers are too far apart to show f at the sign change')
-    return None
+
+    if low[0] < 0 < high[0] and look(0.0) == 0:
+        return False, (0.0, 0.0)
+
+    for end, limit, way in ((low, limits[0], -1), (high, limits[1], 1)):
+        side = abs(limit - end[0])
+
+        def off(distance):
+            return look(fmt.point(end[0] + way * distance))
+
+        nearest = max(2.0 ** -26 * abs(end[0]), 2.0 ** -40 * side, 2 * width)
+        if not 8 * nearest < side:
+            return None, None
+        values_beside = [off(max(width, fmt.spacing(end[0])))]
+        if off(nearest) == values_beside[0]:
+            nearest = max(2.0 ** -22 * abs(end[0]), nearest)
+            if not 8 * nearest < side:
+                return None, None
+        values_beside += [off(k * nearest) for k in (1, 2, 3, 5, 8)]
+        if not all(math.isfinite(v) and v != 0 and (v > 0) == (end[1] > 0) for v in values_beside):
+            return None, None
+        sizes = [abs(v) for v in values_beside]
+        if sizes[0] <= 0.875 * max(sizes):
+            return (False if sizes == sorted(sizes) else None), None
+    return share() >= 1 / 4 or None, None
 
 
 def _resolved(look, x, fx, fmt):
@@ -727,21 +745,23 @@ def zero(f, x0, tolx=EPS, maxiter=None, maxfev=None, out=None, single=False):
     is no longer than tolx + 2 eps|x| (2 delta, [B4] (2.9), with t = tolx/2), or than two
     or three neighbouring numbers if that is longer.  tolx = 0: only rounding (own rule).
     Flags [fzero]: 1, -1, -3, -4, -5, -6; 0 for maxiter/maxfev is our own.
-    One iteration is one evaluation after the two of the bracket; where the change of sign
-    may be a pole, up to four more are made (_looks_singular), and from one start, where it may
-    be a jump, up to some twenty, or some fifty more if tolx is coarse (_vanishes).
+    One iteration is one evaluation after the two of the bracket.  More evaluations are made only
+    where the change of sign may be a pole (four, _looks_singular) or a jump (_jump: some sixteen,
+    and the halvings down to neighbouring numbers if tolx is coarse).  In an interval those for a
+    jump may go beyond maxfev, so that a small limit never costs a zero.
     x0 or an interval end where f returns 0 is a zero of f, whatever f does elsewhere: the
     caller gave the point (own rule).  Otherwise an interval end where f is NaN, infinite
     or complex is refused.
-    From one start, a change of sign that looks like a pole doesn't end the search: it goes on
-    for a zero, and only without one is the first pole the answer, flag -5 (own rule).
-    A change of sign where f jumps over 0 is no zero either and is treated like a pole
-    (_vanishes): [fzero] says nothing of functions that aren't continuous, only that x is the
-    "location of root or sign change", and -5 is its one flag for a doubtful x (own rule).  out
-    then sees phase 'search' again after 'zero'.  A zero found after a pole is looked at with
-    up to eight evaluations more (_resolved); if the numbers there are too far apart to show f,
-    the search ends, since both sides are equally far out.  If f raises an error after a pole was found,
-    the pole is the answer too.
+    A change of sign that looks like a pole, or where f jumps over 0 (_jump), is no zero: flag -5
+    (own rule).  [fzero] says nothing of functions that aren't continuous, only that x is the
+    "location of root or sign change", and -5 is its one flag for a doubtful x.
+    In an interval only a clear jump is answered so; in doubt the flag is 1.  From one start a
+    pole or a clear jump sends the search on for a zero, and only without one is the first such x
+    the answer; out sees phase 'search' again after 'zero'.  In doubt x stays, with flag -5 and a
+    reason that says no more than that f may jump there.  A zero found after a pole or a jump, or
+    2^50 times as far out as x0 (2^21 in single), is looked at with eight evaluations more
+    (_resolved), as the numbers there may be too far apart to show f.  If f raises an error after
+    a pole or a jump was found, that is the answer.
     single: to be set if x0 or the values of f are single; the points are rounded to single
     precision and eps is 2^-23.
     """
@@ -836,6 +856,30 @@ def zero(f, x0, tolx=EPS, maxiter=None, maxfev=None, out=None, single=False):
                     intervaliteration=intervaliterations):
                 return (x, fx, -1, 'stopped by the output function', procedure)
 
+    def judged(*bracket):
+        """solve, with -5 also for a pole with a flat top and for a jump."""
+        known, tried = len(history), list(history)
+        x, fx, flag, reason, procedure = solve(*bracket)
+        if flag != 1 or fx == 0:
+            return x, fx, flag, reason, procedure
+        seen = history[known:]
+        if _grew(seen, x):
+            return x, fx, -5, 'the values grow toward the sign change', procedure
+        limits = sorted(bracket[:2])
+        given = start.size == 2
+        short = 2.0 ** (-90 if given else -24 if fmt.single else -55) * (0.5 * limits[1] - 0.5 * limits[0])
+        if not given:
+            limits = _neighbourhood(tried, x, *limits)
+        jump, alone = _jump(look, seen, *final, limits, short,
+                            lambda: given or len(history) < maxfev + 4, fmt)
+        if alone:
+            (x, fx), reason = alone, 'exact zero'
+        elif jump:
+            flag, reason = -5, JUMPS
+        elif jump is None and not given:
+            flag, reason = -5, DOUBT
+        return x, fx, flag, reason, procedure
+
     def from_one_start():
         nonlocal history, intervaliterations, pole
         def told(state, info):                      # the search knows nothing of iterations
@@ -852,23 +896,12 @@ def zero(f, x0, tolx=EPS, maxiter=None, maxfev=None, out=None, single=False):
                 return pole or (math.nan, math.nan, br.exitflag, br.reason, 'search')
             if br.a == br.b:
                 return br.a, br.fa, 1, br.reason, 'search'
-            known = len(history)
-            x, fx, flag, reason, procedure = solve(br.a, br.b, br.fa, br.fb, pole is not None)
-            if flag == 1 and fx != 0 and _grew(history[known:], x):
-                flag, reason = -5, 'the values grow toward the sign change'
-            if flag == 1 and fx != 0:
-                try:
-                    end = _vanishes(look, history[known:], (x, fx), *final, sorted((br.a, br.b)),
-                                    lambda: len(history) < maxfev + 4, fmt)
-                except _End as stop:
-                    flag, reason = stop.args[:2]
-                    if flag == -5:
-                        return pole or (x, fx, flag, reason, procedure)
-                else:
-                    if end:
-                        x, fx = end
-                    else:
-                        flag, reason = -5, 'the function jumps over 0 at the sign change'
+            x, fx, flag, reason, procedure = judged(br.a, br.b, br.fa, br.fb, pole is not None)
+            if reason == DOUBT:                 # x stays
+                return pole or (x, fx, flag, reason, procedure)
+            far = 2.0 ** (21 if fmt.single else 50) * max(1.0, abs(start[0]))
+            if flag == 1 and not pole and abs(x) > far and not _resolved(look, x, fx, fmt):
+                return x, fx, -5, DOUBT, procedure  # a change of sign between numbers far apart
             if flag == -1 or not pole and flag != -5:
                 return x, fx, flag, reason, procedure
             if pole and flag == 1:                  # unresolved: further out it only gets worse
@@ -921,7 +954,7 @@ def zero(f, x0, tolx=EPS, maxiter=None, maxfev=None, out=None, single=False):
         return finish(x, fx, -1, 'stopped by the output function', 'initial')
     if given:
         return finish(x, fx, 1, 'an interval end is a zero', 'initial')
-    return finish(*solve(a, b, fa, fb))
+    return finish(*judged(a, b, fa, fb))
 
 
 # ---------------------------------------------------------------- 2. minimum in an interval

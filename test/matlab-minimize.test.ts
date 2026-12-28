@@ -72,7 +72,41 @@ test("fzero from one start: a jump is not a zero, and the zero beside it is foun
     "for s = [-1 0 .5 1.5 3], [x, v, g] = fzero(f{1}, s, o); k = k + (g ~= 1 || abs(v) < 1e-9); end, fprintf('%d ', k); end, fprintf('\\n');"]), ["5 5 5 5 "]);
   // (without a zero the message says why x is none)
   assert.deepEqual(run(["[x, v, g] = fzero(@(x) sign(x-1)+.5, 3); fprintf('%d %d\\n', abs(x - 1) < 1e-14, g);"]).map((l) => l.replace(/^.*(, but .*)$/, "$1")),
-    [", but the function jumps over 0 there, so x is no zero.", "1 -5"]);
+    [", but the function jumps over 0 there.", "1 -5"]);
+});
+
+test("fzero from an interval: a jump is not a zero", () => {
+  // (each interval holds one change of sign, a jump at p; the last ones hold a zero, round's on a stretch and at the end)
+  const jumps = [["mod(t,24)-12", "13 30", "24"], ["mod(t,24)-12", "23.9 24.05", "24"], ["mod(t,1)-.5", ".7 1.4", "1"], ["mod(t,2*pi)-pi", "4 9", "2*pi"], ["sign(t-1)+.5", "0 3", "1"],
+    ["floor(t)+.5", "-.7 .8", "0"], ["(t>2)-.5", "3 0", "2"]];
+  assert.deepEqual(run(["for tol = [eps 1e-3 0], o = optimset('Display', 'off', 'TolX', tol);",
+    ...jumps.map(([f, ab, p]) => `[x, v, g] = fzero(@(t) ${f}, [${ab}], o); fprintf('%d', g == -5 && abs(x - ${p}) < 2e-3 && abs(v) > .4);`), "fprintf('\\n'); end"]), ["1111111", "1111111", "1111111"]);
+  holds(["[a, va, fa] = fzero(@(t) mod(t,24)-12, [2 20]); [b, vb, fb] = fzero(@(x) round(x)-2, [0 2]); [c, ~, fc] = fzero(@(x) x^3-2*x-5, [2 3], optimset('TolX', 1e-3)); [d, vd, fd] = fzero(@(x) nthroot(x-1, 3), [0 5]);"],
+    ["fa == 1 && a == 12 && va == 0", "fb == 1 && b == 2 && vb == 0", "fc == 1 && abs(c - 2.0945514815423265) < 1e-3", "fd == 1 && abs(d - 1) < 1e-14"]);
+  // (sign(0) is 0: a zero that stands alone at the jump)
+  assert.deepEqual(run(["o = optimset('Display', 'off');", ...["sign(x), [-1 2]", "sign(x), 3", "sign(x)*(x^2+1), [-1 3]", "sign(x), [-3 .7]"].map((c) =>
+    `[x, v, g] = fzero(@(x) ${c}, o); fprintf('%g %g %d\\n', x, v, g);`)]), ["0 0 1", "0 0 1", "0 0 1", "0 0 1"]);
+});
+
+test("fzero: a function rounded to cents, or computed in single, has its zero", () => {
+  // (the rate of a loan and its payment, the balance or only the interest rounded; from one start and from an interval)
+  assert.deepEqual(run(["o = optimset('Display', 'off');", "for c = {{@bal, 200000, 360, 1200, 0.0600699}, {@bali, 200000, 360, 1200, 0.0600699}, {@bali, 20000, 60, 400, 0.0742004920}, {@bali, 300000, 300, 1800, 0.0526274601}}",
+    "[h, b, n, p, r] = c{1}{:}; k = 0; for x0 = {.01, .03, .05, .1, [.01 .2], [0 1]}, [x, ~, g] = fzero(@(i) h(i, b, n, p), x0{1}, o); k = k + (g == 1 && abs(x - r) < 5e-7); end, fprintf('%d ', k); end",
+    "k = 0; for x0 = [500 1000 2000], [x, ~, g] = fzero(@(p) bal(.05, 200000, 360, p), x0, o); k = k + (g == 1 && abs(x - 1073.643208) < 1e-4); end",
+    "[x, ~, g] = fzero(@(x) double(single(x)^2-2), 1, o); fprintf('%d %d\\n', k, g == 1 && abs(x - sqrt(2)) < 1e-6);",
+    "function r = bal(i, b, n, p), for j = 1:n, b = round((b*(1+i/12)-p)*100)/100; end, r = b; end",
+    "function r = bali(i, b, n, p), for j = 1:n, t = round(b*i/12*100)/100; b = b+t-p; end, r = b; end"]), ["6 6 6 6 3 1 "].map((l) => l.trim()));
+});
+
+test("fzero: a function computed only roughly keeps its zero", () => {
+  // (rounded results and steps, an integral, an ODE's end, another fzero and a table inside; the zeros are known)
+  const rough = [["round(x^2-2,4)", "1", "sqrt(2)", "1e-4"], ["round(1000*exp(-x),1)-250", "3", "log(4)", "1e-3"], ["double(single(exp(x))-3)", "0", "log(3)", "1e-6"],
+    ["quad(@(t) exp(-t.^2),0,x,1e-4)-.5", "1", "0.5510394", "1e-3"], ["integral(@(t) cos(t),0,x)-.5", ".2", "pi/6", "1e-9"], ["shoot(x)", "1", "exp(1)", "1e-2"],
+    ["fzero(@(y) y^3-x,[0 9])-1.5", "2", "3.375", "1e-8"], ["interp1(0:.5:10,(0:.5:10).^2,x)-7", "3", "2.5+.75/5.5", "1e-9"], ["fminbnd(@(y) (y-x)^2,0,5)-2", "1", "2", "1e-3"],
+    ...["1", "[0 5]"].map((x0) => ["sqrt(x^2+1e10)-1e5-1e-5", x0, "sqrt(2)", "1e-5"]), ...["1", "[0 1]"].map((x0) => ["(x+1e8)-1e8-.3", x0, ".3", "3e-8"]),
+    ...["1", "[1 2]"].map((x0) => ["double(single(x)^2)-2", x0, "sqrt(2)", "2e-7"])];
+  assert.deepEqual(run(["o = optimset('Display', 'off');", ...rough.map(([f, x0, z, tol]) => `[x, ~, g] = fzero(@(x) ${f}, ${x0}, o); fprintf('%d %d\\n', g, abs(x - (${z})) < ${tol});`),
+    "function r = shoot(x), [~, y] = ode45(@(t, y) -y, [0 1], x); r = y(end) - 1; end"]), rough.map(() => "1 1"));
 });
 
 test("fzero from one start: poles, close zeros and undefined sides", () => {

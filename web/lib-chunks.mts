@@ -152,7 +152,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // one lazy group per MATLAB family, design/matlab.md)
   if (/^_matlab_(data|rescale)$/.test(top)) return "matlab-data";
   // (MATLAB's function functions, the same way: matlab-funfun; the methods some of them import have their own)
-  if (/^_matlab_(funfun|minimize)$/.test(top)) return "matlab-funfun";
+  if (top === "_matlab_funfun") return "matlab-funfun";
+  if (top === "_matlab_minimize") return "matlab-minimize"; // (fzero, fminbnd and fminsearch only)
   if (top === "_matlab_quadrature") return "matlab-quadrature"; // (integral, quadgk, quad, integral2 and integral3 only)
   if (top === "_matlab_nnls") return "matlab-nnls"; // (lsqnonneg only)
   // (and the figures and plots, the same way: matlab-plot)

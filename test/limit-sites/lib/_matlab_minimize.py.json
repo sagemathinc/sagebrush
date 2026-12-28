@@ -34,6 +34,66 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
+ "lib/_matlab_minimize.py :: _jump :: def _jump(look, seen, low, high, limits, short, room, fmt): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _jump :: fmt.point(min(p + gap, limits[1])))] #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _jump :: for end, limit in ((low, limits[0]), (high, limits[1])): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _jump :: for end, limit, way in ((low, limits[0], -1), (high, limits[1], 1)): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _jump :: if limits[0] < p < limits[1] and p != end[0]: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _jump :: itself, limits the neighbourhood: f is asked strictly inside it only. #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _jump :: limits: there nothing tells round(x) from a coarse rounding. #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _jump :: low, high = [(q, look(q)) for q in (fmt.point(max(p - gap, limits[0])), #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _jump :: p = fmt.point(0.5 * end[0] + 0.5 * limit) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _jump :: points tried and halfway from the sign change to either limit. A jump is clear if #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _jump :: side = abs(limit - end[0]) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: _jump :: values = [v for p, v in seen if limits[0] <= p <= limits[1] and math.isfinite(v)] #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
  "lib/_matlab_minimize.py :: _limit :: def _limit(value, name): #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
@@ -53,21 +113,6 @@
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the interval the function may be asked in, given by the caller, and the floating-point format; no size limit"
- },
- "lib/_matlab_minimize.py :: _vanishes :: def _vanishes(look, seen, found, low, high, limits, room, fmt): #0": {
-  "class": "none",
-  "owner": "MATLAB numerical methods",
-  "reason": "fzero's documented MaxFunEvals (exitflag 0), and the ends of the bracket its zero lies in; no size limit of ours"
- },
- "lib/_matlab_minimize.py :: _vanishes :: raise _End(0, 'evaluation limit reached before a zero could be told from a jump') #0": {
-  "class": "none",
-  "owner": "MATLAB numerical methods",
-  "reason": "fzero's documented MaxFunEvals (exitflag 0), and the ends of the bracket its zero lies in; no size limit of ours"
- },
- "lib/_matlab_minimize.py :: _vanishes :: whole = 0.5 * limits[1] - 0.5 * limits[0] #0": {
-  "class": "none",
-  "owner": "MATLAB numerical methods",
-  "reason": "fzero's documented MaxFunEvals (exitflag 0), and the ends of the bracket its zero lies in; no size limit of ours"
  },
  "lib/_matlab_minimize.py :: find_bracket :: change up to the largest number. -1 stopped by out. 0 for maxfev is our own (the page has no #0": {
   "class": "none",
@@ -184,6 +229,11 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
+ "lib/_matlab_minimize.py :: zero :: jump may go beyond maxfev, so that a small limit never costs a zero. #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
  "lib/_matlab_minimize.py :: zero :: maxfev = _limit(maxfev, 'maxfev') #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
@@ -204,10 +254,30 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented MaxIter and MaxFunEvals of fzero, fminbnd and fminsearch (exitflag 0), and the largest double; no size limit of ours"
  },
- "lib/_matlab_minimize.py :: zero.from_one_start :: lambda: len(history) < maxfev + 4, fmt) #0": {
+ "lib/_matlab_minimize.py :: zero.judged :: jump, alone = _jump(look, seen, *final, limits, short, #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
-  "reason": "fzero's documented MaxFunEvals (exitflag 0), and the ends of the bracket its zero lies in; no size limit of ours"
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: zero.judged :: lambda: given or len(history) < maxfev + 4, fmt) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: zero.judged :: limits = _neighbourhood(tried, x, *limits) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: zero.judged :: limits = sorted(bracket[:2]) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
+ },
+ "lib/_matlab_minimize.py :: zero.judged :: short = 2.0 ** (-90 if given else -24 if fmt.single else -55) * (0.5 * limits[1] - 0.5 * limits[0]) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "fzero's documented MaxFunEvals, and the ends of the neighbourhood its change of sign is judged in; no size limit of ours"
  },
  "lib/_matlab_minimize.py :: zero.solve :: if _looks_singular(look, history[known:], low, high, limits, fmt): #0": {
   "class": "none",
