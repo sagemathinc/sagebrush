@@ -654,7 +654,10 @@ class _ToNumPy:
             x = 0  # (a zero of any type is the ring's)
         else:
             x = x.item() if op in _COMPARISONS or not x else _own_number(x)
-        r = [op(x, e) if reflected else op(e, x) for e in a.reshape(-1).tolist()]
+        xs = a.reshape(-1).tolist()
+        if kind == "float" and x and op in (_operator.floordiv, _operator.mod) and (R in (_sa().ZZ, _sa().AA) or type(R).__name__ in _FLOATING and _FLOATING[type(R).__name__] == "f"):
+            x, xs = float(x), [float(e) for e in xs]  # (rounded down as floats are)
+        r = [op(x, e) if reflected else op(e, x) for e in xs]
         b = numpy.empty(len(r), dtype="bool" if op in _COMPARISONS else object)
         for i, e in enumerate(r):
             b[i] = e
@@ -725,9 +728,10 @@ class _ToNumPy:
         return self.parent()([R(e) for e in r])
 
     def _check_floors(self, x):
-        # (no floors of quotients in SR or in a field GF(q) that isn't prime)
+        # (no floors of quotients in SR or in a field GF(q) that isn't prime; by a float in a number field they go by its embedding)
         xs = self.list()
-        if xs and (self.base_ring() is _sa().SR or type(xs[0]).__name__ == "FiniteFieldElement"):
+        T = type(xs[0]).__name__ if xs else ""
+        if xs and self.base_ring() is _sa().SR or T == "FiniteFieldElement" or T == "NumberFieldElement" and _parents._numpy_kind(type(x)) != "int":
             self._no_operation("//", x)
 
     def __floordiv__(self, x):

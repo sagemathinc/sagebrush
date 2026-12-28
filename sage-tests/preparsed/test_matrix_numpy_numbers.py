@@ -1,5 +1,5 @@
 # Generated from ../test_matrix_numpy_numbers.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_2j = ComplexNumber(0, '2'); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_70 = Integer(70); _sage_const_11 = Integer(11); _sage_const_4 = Integer(4); _sage_const_3p5 = RealNumber('3.5'); _sage_const_6 = Integer(6); _sage_const_200 = Integer(200); _sage_const_5p5 = RealNumber('5.5')# Matrices and vectors beside NumPy's numbers: remainders, comparisons, zeros, strings and arrays without entries.
+_sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_2j = ComplexNumber(0, '2'); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_70 = Integer(70); _sage_const_11 = Integer(11); _sage_const_4 = Integer(4); _sage_const_3p5 = RealNumber('3.5'); _sage_const_6 = Integer(6); _sage_const_200 = Integer(200); _sage_const_5p5 = RealNumber('5.5'); _sage_const_100 = Integer(100); _sage_const_1p25 = RealNumber('1.25'); _sage_const_9 = Integer(9); _sage_const_0p5 = RealNumber('0.5')# Matrices and vectors beside NumPy's numbers: remainders, comparisons, zeros, strings and arrays without entries.
 import operator, warnings
 import numpy as np
 warnings.filterwarnings("ignore")
@@ -67,3 +67,11 @@ for A in (vector([_sage_const_1 , _sage_const_2 ]), matrix([[_sage_const_1 , -_s
 print(ask(lambda: vector(CDF, [_sage_const_1 , _sage_const_2 ]).numpy(dtype=str)), ask(lambda: matrix(QQ, [[_sage_const_1 /_sage_const_2 , _sage_const_2 ]]).numpy(dtype=str)))
 for R in (ZZ, QQ, RDF, CDF, GF(_sage_const_7 )):
     print(vector(R, []).numpy().dtype, matrix(R, _sage_const_0 , _sage_const_2 ).numpy().dtype, vector(R, []).numpy(None).dtype, np.array(vector(R, [])).dtype, vector(R, [_sage_const_1 , _sage_const_2 ]).numpy(None).dtype)
+
+print("floors by a float")
+R = RealField(_sage_const_100 )
+for A in (vector(R, [_sage_const_3 , _sage_const_5 ]), vector(R, [-_sage_const_1p25 , _sage_const_7 ]), matrix(R, [[_sage_const_3 , _sage_const_5 ], [_sage_const_7 , _sage_const_9 ]]), matrix(ZZ, _sage_const_1 , _sage_const_2 , [_sage_const_2 **_sage_const_70  + _sage_const_1 , -_sage_const_5 ]), vector([_sage_const_2 **_sage_const_70 , _sage_const_3 ])):
+    for k in (np.float64(_sage_const_2 ), np.float32(-_sage_const_0p5 )):
+        print(ask(operator.floordiv, A, k), ask(operator.floordiv, k, A), ask(operator.mod, k, A))
+A = vector(NumberField(polygen(QQ)**_sage_const_3  - _sage_const_2 , "d"), [_sage_const_3 , _sage_const_5 ])
+print(ask(operator.floordiv, A, np.float64(_sage_const_2 )), ask(operator.floordiv, np.float64(_sage_const_2 ), A))

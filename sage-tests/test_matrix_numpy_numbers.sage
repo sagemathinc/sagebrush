@@ -66,3 +66,11 @@ for A in (vector([1, 2]), matrix([[1, -200]]), vector(RDF, [3, 5.5]), matrix(RR,
 print(ask(lambda: vector(CDF, [1, 2]).numpy(dtype=str)), ask(lambda: matrix(QQ, [[1/2, 2]]).numpy(dtype=str)))
 for R in (ZZ, QQ, RDF, CDF, GF(7)):
     print(vector(R, []).numpy().dtype, matrix(R, 0, 2).numpy().dtype, vector(R, []).numpy(None).dtype, np.array(vector(R, [])).dtype, vector(R, [1, 2]).numpy(None).dtype)
+
+print("floors by a float")
+R = RealField(100)
+for A in (vector(R, [3, 5]), vector(R, [-1.25, 7]), matrix(R, [[3, 5], [7, 9]]), matrix(ZZ, 1, 2, [2^70 + 1, -5]), vector([2^70, 3])):
+    for k in (np.float64(2), np.float32(-0.5)):
+        print(ask(operator.floordiv, A, k), ask(operator.floordiv, k, A), ask(operator.mod, k, A))
+A = vector(NumberField(polygen(QQ)^3 - 2, "d"), [3, 5])
+print(ask(operator.floordiv, A, np.float64(2)), ask(operator.floordiv, np.float64(2), A))
