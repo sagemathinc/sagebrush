@@ -144,26 +144,27 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
     for (const x of await rows.keys()) await rows.change(x.host, x.chat, one, () => (linkEpoch() === epoch ? writer(rows, epoch) : null));
   };
   let slow = false; // (the database hasn't answered in time, or since)
-  const soon = async <T>(ask: () => Promise<T>, none: T): Promise<T> => {
+  const soon = async <T>(ask: () => Promise<T>, none: T, later?: (value: T) => void): Promise<T> => {
     if (slow) return none;
     const asked = ask(), r = await within<T | "late">(asked, READ_WAIT_MS, "late");
     if (r !== "late") return r as T;
     slow = true;
-    quiet(asked.finally(() => { slow = false; }));
+    quiet(asked.finally(() => { slow = false; }).then(later));
     return none;
   };
   return {
-    /** (once the changes asked for before are made) */
-    async get(host: string, chat: string): Promise<KeptChat | null> {
+    /** Once earlier changes are made. A page can still take its tabs if the host went ahead without waiting. */
+    async get(host: string, chat: string, later?: (kept: KeptChat) => void): Promise<KeptChat | null> {
       await changing;
-      try {
-        const r = await soon(() => rows.get(host, chat), undefined);
+      const read = async () => {
+        const r = await rows.get(host, chat);
         if (!r) return null;
         const thread = JSON.parse(r.json) as Thread;
         if (!thread || thread.id !== chat || !Array.isArray(thread.entries) || !Array.isArray(thread.artifacts) || !Number.isSafeInteger(r.last) || !Number.isSafeInteger(r.turnSeq)) return null;
         if (r.reader) thread.reader = r.reader; else if (r.reader === null) delete thread.reader;
         return { thread, last: r.last, turnSeq: r.turnSeq, named: r.named === true };
-      } catch { return null; }
+      };
+      try { return await soon(read, null, k => { if (k) later?.(k); }); } catch { return null; }
     },
     /** `base`: its marks as this tab last had them from here: what it changed since goes with what the other tabs did. Its
      *  marks as they're kept now; null: it wasn't. */
