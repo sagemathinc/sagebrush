@@ -1,0 +1,26 @@
+G=Graph([(0,1,1/100),(1,2,1/100),(2,3,1),(0,3,1/10)]) ;; G.eccentricity(by_weight=True,algorithm='DHV') -> [0.1, 0.11, 0.12000000000000001, 0.12]
+G=Graph([(0,1,1/10),(1,2,1/5),(2,3,3/10),(0,3,1)]) ;; G.periphery(by_weight=True,algorithm='DHV'), G.center(by_weight=True,algorithm='DHV') -> ([0, 3], [2])
+Graph([(0,1,float('nan')),(0,1,3)],weighted=True,multiedges=True).min_spanning_tree() -> [(1, 0, 3)]
+Graph([(0,1,1),(1,2,-1),(3,4,1)]).shortest_path_lengths(0,by_weight=True) -> ValueError
+Graph(2).eccentricity([0,0,1],with_labels=True) -> {0: +Infinity, 1: +Infinity}
+Graph([(0,1),(0,1)],multiedges=True).has_perfect_matching(algorithm='LP'), Graph([(0,0),(1,1)],loops=True).has_perfect_matching(algorithm='LP') -> (True, False)
+g=Graph(graphs.WheelGraph(5),loops=True); g.add_edge(0,0) ;; (g.vertex_connectivity(),g.vertex_connectivity(k=3)) -> (3, True)
+D=Graph([(0,1,-1),(2,3,1)]) ;; D.wiener_index(by_weight=True) -> +Infinity
+Graph([(0,1,-1),(2,3,1)]).average_distance(by_weight=True) -> +Infinity
+Graph([(0,0,-1),(2,3,1)],loops=True).wiener_index(by_weight=True) -> +Infinity
+g=Graph([(0,1,'b'),(1,2,'a')]).plot(color_by_label=True) ;; sorted(t.options()['rgbcolor'] for t in g if type(t).__name__=='Line') -> ['#00ffff', '#ff0000']
+g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'c')]).plot(color_by_label=True) ;; sorted(t.options()['rgbcolor'] for t in g if type(t).__name__=='Line') -> ['#0000ff', '#00ff00', '#ff0000']
+g=Graph([(0,1,'b'),(1,2,'a')]).plot(color_by_label=True,edge_color='green') ;; sorted(t.options()['rgbcolor'] for t in g if type(t).__name__=='Line') -> ['#00ffff', '#ff0000']
+g=Graph([(0,1,'b'),(1,2,'a')]).plot(color_by_label=True,edge_colors={'green':[(0,1)]}) ;; sorted(t.options()['rgbcolor'] for t in g if type(t).__name__=='Line') -> ['#00ffff', '#ff0000']
+g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'c')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True) ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line') -> [([0.0, 1.0], '#00ff00'), ([1.0, 2.0], '#ff0000'), ([2.0, 3.0], '#0000ff')]
+g=Graph([(2,3,'z'),(1,2,'a'),(0,1,'m')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True) ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line') -> [([0.0, 1.0], '#00ff00'), ([1.0, 2.0], '#ff0000'), ([2.0, 3.0], '#0000ff')]
+g=Graph([(0,1,3),(1,2,1),(2,3,2)],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True) ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line') -> [([0.0, 1.0], '#0000ff'), ([1.0, 2.0], '#ff0000'), ([2.0, 3.0], '#00ff00')]
+g=Graph([(0,1),(1,2,1),(2,3)],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True) ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line') -> [([0.0, 1.0], '#00ffff'), ([1.0, 2.0], '#ff0000'), ([2.0, 3.0], '#00ffff')]
+g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=True,edge_colors={'red':[(2,3)],'green':[(0,1)]},edge_color='blue') ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line') -> [([0.0, 1.0], '#00ffff'), ([1.0, 2.0], '#ff0000'), ([2.0, 3.0], '#00ffff')]
+P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}; g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(edge_labels=True,color_by_label=True) ;; sorted(t.string for t in g if hasattr(t,'string')) -> ['0', '1', '2', '3', 'a', 'b', 'b']
+P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}; g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(vertex_labels={0:'q',1:None}) ;; [t.string for t in g if hasattr(t,'string')] -> ['q', '', '', '']
+P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}; g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(vertex_labels=lambda v:None) ;; [t.string for t in g if hasattr(t,'string')], len(g) -> (['', '', '', ''], 8)
+Graph([(0,1,1/10),(1,2,1/5),(2,3,3/10),(0,3,1),(1,3,float('nan'))]).periphery(by_weight=True,algorithm='DHV') -> [0, 3]
+G=Graph([(0,1,1),(1,2,1),(0,2,float('nan'))]) ;; G.eccentricity(by_weight=True,algorithm='Floyd-Warshall-Python'), G.wiener_index(by_weight=True,algorithm='Floyd-Warshall-Python') -> ([2, 1, 2], 4)
+g=Graph([(0,1)],pos={0:(0,0),1:(1,0)}).plot(vertex_labels=lambda v:v+5) ;; [t.string for t in g if hasattr(t,'string')] -> ['5', '6']
+g=Graph([(0,1,'a'),(1,2,'b'),(2,3,'c')]).plot(vertex_labels=False,edge_labels=True,color_by_label={'a':'red','b':'blue','c':'red'}) ;; [t.string for t in g if hasattr(t,'string')] -> ['a', 'b', 'c']

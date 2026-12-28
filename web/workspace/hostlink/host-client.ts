@@ -44,6 +44,8 @@ export type ConnectOptions = {
   handshakeMs?: number;
   /** how long a socket to this device may take to open: the browser may hold it while it asks the person (loopback.ts) */
   askMs?: number;
+  /** called just before the socket is made (hosts.ts dial: from then on the browser may ask the person) */
+  onDial?: () => void;
   /** stops it while the way in isn't open yet: its socket is closed, and none is made after */
   signal?: AbortSignal;
 };
@@ -134,6 +136,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   if (linkEpoch() !== epoch) return { failed: { code: 1000, reason: "signed out" } };
   if (o.signal?.aborted) return { failed: { code: 4499, reason: "stopped", unopened: true } };
   const WS = o.WebSocketImpl ?? WebSocket;
+  try { o.onDial?.(); } catch {}
   // (a direct connection's is open already: direct.ts)
   const ws = "direct" in a.way ? (a.way.direct as unknown as WebSocket) : new WS(socketUrl(a));
   ws.binaryType = "arraybuffer";
