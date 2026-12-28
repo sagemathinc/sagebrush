@@ -12016,20 +12016,24 @@ def _many_digits(f, x, a, b, bits):
     from _sage_tanh_sinh import NoValue, integral as many
     if float(a) > float(b):
         return -_many_digits(f, x, b, a, bits)
+    near = _in_doubles(f, x, float(a), float(b))
+    first = next(near, None)
     try:
-        near = complex(_integral_value(f, x, a, b, 53))
-    except (ValueError, ArithmeticError, NotImplementedError):
-        near = None
-    try:
-        v = many(f, x, a, b, bits, 2 if near is not None else 3)
-        if near is not None and not abs(complex(v) - near) <= 1e-5 * abs(near):
-            raise NoValue("the value in double precision is another one")
-        return v
+        return many(f, x, a, b, bits, first, near)
     except NoValue as err:
         why = str(err)
-    if near is not None:
+    if first is not None:
         why += ". Its .n() gives the value in double precision, and numerical_integral an estimate of the error too"
     raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) at %s bits: %s" % (f, x, a, b, bits, why))
+
+
+def _in_doubles(f, x, a, b):
+    # (the closed form of a kernel can lose digits that the quadrature has)
+    for value in (lambda: _integral_value(f, x, a, b, 53), lambda: _held_quadrature(f, x, a, b)):
+        try:
+            yield complex(value())
+        except (ValueError, ArithmeticError, NotImplementedError):
+            pass
 
 
 def _integrals_inside(expr, bits):

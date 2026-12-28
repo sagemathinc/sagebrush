@@ -285,7 +285,8 @@ test("an unevaluated integral has the digits asked for, or refuses, by every way
     "print(J.n(), J.n(53), J.n(digits=15), N(J, digits=15), RealField(30)(J), integrate(sin(sin(x)), x, 2, 2, hold=True).n(100))",
     "print(J.n(100), N(J, digits=30), RealField(100)(J), ComplexField(100)(J + i), (J - 5/4).n(100), (t + J).n(100), integrate(sin(sin(x)), x, 2, 0).n(100))",
     "print(integrate(x^(-9/10), x, 0, 1, hold=True).n(100), integrate(exp(-x^2), x, -oo, oo, hold=True).n(100), integrate(1/(x + i), x, 0, 1, hold=True).n(100))",
-    "for h in (x^3, 1/x, 1/x^2): print(T(lambda: integrate(h, x, -1, 1, hold=True).n(100)))",
+    // (the last: no node of the 100-bit rule meets the peak at 3/10, but double precision's rule does)
+    "for h in (x^3, 1/x, 1/x^2, 1 + exp(-(10^6*(x - 3/10))^2)): print(T(lambda: integrate(h, x, -1, 1, hold=True).n(100)))",
     "print((t + pi).n(100)); print((pi == 3).n(70)); print((t*sqrt(2)).n(digits=20))",
     "for f in (lambda: S.n(), lambda: S.n(100), lambda: (1 + S).n(100), lambda: (t + S).n()): print(T(f))",
   ].join("\n");

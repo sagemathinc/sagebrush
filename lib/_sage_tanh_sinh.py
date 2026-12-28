@@ -243,9 +243,10 @@ def _dies_fast(f, x, a, b, kind):
     return True
 
 
-def integral(f, x, a, b, bits, runs=2):
+def integral(f, x, a, b, bits, near=None, others=()):
     """The integral of f over x from a to b, an element of RealField(bits), or of ComplexField(bits) if it isn't real; NoValue
-    if the digits can't be had.
+    if the digits can't be had. Its value in double precision, near or one of others, has to be
+    the same to 10 digits; without any, a third run has to agree.
 
     EXAMPLES::
 
@@ -273,7 +274,7 @@ def integral(f, x, a, b, bits, runs=2):
     # The error of a step h is a sum of terms F(2 pi j/h) cos(2 pi j t0/h) if f is even. Nodes from t0 = 1/3 or 1/5 on
     # keep each cosine away from 0 at every h = 2^-k. With t0 = 3/64 the first one is 0 at h = 1/16, and the sums for 1/16 and
     # 1/32 agree on a wrong value.
-    for shift in (3, 5, 7)[:runs]:
+    for shift in (3, 5, 7) if near is None else (3, 5):
         for _ in range(3):
             value, lost = _run(f, x, a, b, kind, shift, bits, w)
             if lost <= w - bits - 12:
@@ -297,7 +298,13 @@ def integral(f, x, a, b, bits, runs=2):
     R = RealField(bits)
     # (a part that is only the rounding of the other is 0)
     re, im = (RealNumberMP(R, *_round_int(m, e, bits, "RNDN")) if m and _size((m, e)) > top - bits - 4 else R(0) for m, e in last)
-    return ComplexField(bits)(re, im) if im else re
+    value = ComplexField(bits)(re, im) if im else re
+    # A peak that no node meets shows in none of the runs, but double precision's rule may have met it. Doubles are right to
+    # 12 digits as a rule, of the size of the terms.
+    allowed = (1e-10 + 1e-14 * 2.0 ** min(lost, 900)) * abs(complex(value))
+    if near is not None and abs(complex(value) - near) > allowed and not any(abs(complex(value) - d) <= allowed for d in others):
+        raise NoValue("the value in double precision is another one")
+    return value
 
 
 def _minus(u, v):
