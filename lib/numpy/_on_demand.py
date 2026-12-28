@@ -548,9 +548,10 @@ def _read_lines(fname, encoding=None, ahead=True):
 
 
 def _lines_before(e, encoding):
-    """The lines that NumPy has from a file it reads 16384 characters at a time, before the piece that isn't text"""
-    t = bytes(e.object[:e.start // 16384 * 16384]).decode(encoding, "ignore").replace("\r\n", "\n").replace("\r", "\n")
-    yield from _split_lines(t[:t.rfind("\n") + 1])
+    """The lines that NumPy has from a file it reads 16384 characters at a time (Python decoding 8192 bytes at a time),
+    before the piece that isn't text"""
+    t = bytes(e.object[:e.start // 8192 * 8192]).decode(encoding, "ignore").replace("\r\n", "\n").replace("\r", "\n")
+    yield from _split_lines(t[:t.rfind("\n", 0, len(t) // 16384 * 16384) + 1])
     raise e
 
 

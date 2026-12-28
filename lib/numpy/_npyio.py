@@ -49,7 +49,8 @@ def _element(dtype, signed_text):
         return _FLOAT, lambda s: _real(s) != 0
     if kind == "c":
         # (a sign after the first number begins the second, which a j must end)
-        return "%s(?:j|(?=[+-])%sj|(?![+-]))" % (_FLOAT, _FLOAT), _complex
+        # (the whole of the first number, never a part of it)
+        return "(?=(?P<first>%s))(?P=first)(?:j|(?=[+-])%sj|(?![+-]))" % (_FLOAT, _FLOAT), _complex
     return _FLOAT, _real
 
 
@@ -90,10 +91,10 @@ def _from_text(t, dtype, count, sep, file=False):
             if blanks.match(t, at).end() == end:
                 at = end
                 break
-            # (a file is left after what began a number)
+            # (a file is left after what began a number, NumPy's complex reader one before the text's end)
             m = re.compile(_SPACE + (r"[+-]?" if dtype.kind in "iu" else r"%s[+-]?(?:[nN][aA]?|[iI][nN]?|\.)?" % (
-                "(?:%s(?=[+-]))?(?:%s|)" % (_FLOAT, _FLOAT) if dtype.kind == "c" else ""))).match(t, at)
-            return np.array(values, dtype=dtype), m.end(), True
+                "(%s(?=[+-]))?(?:%s|)" % (_FLOAT, _FLOAT) if dtype.kind == "c" else ""))).match(t, at)
+            return np.array(values, dtype=dtype), m.end() - (dtype.kind == "c" and m[1] is not None and m.end() == end), True
         values.append(value(m[1]))
         at = m.end()
         if len(values) == count and count >= 0:
@@ -160,7 +161,16 @@ def _open_file(file, mode, what):
         raise NotImplementedError("%s with a %s is not supported yet: use a file from open()" % (what, type(file).__name__))
     if file.closed:
         raise ValueError("I/O operation on closed file")
+    # (NumPy goes past Python's buffer: what is in it is written before, and nothing stays in it after, _close_file)
+    file.flush()
     return file, False
+
+
+def _close_file(f, own):
+    if own:
+        f.close()
+    elif not f.closed:
+        f.flush()
 
 
 def fromfile(file, dtype=None, count=-1, sep="", offset=0, *, like=None):
@@ -201,8 +211,7 @@ def fromfile(file, dtype=None, count=-1, sep="", offset=0, *, like=None):
             raise ValueError(_UNMATCHED)
         return a
     finally:
-        if own:
-            f.close()
+        _close_file(f, own)
 
 
 def _tofile(a, file, sep="", format="%s"):
@@ -213,14 +222,18 @@ def _tofile(a, file, sep="", format="%s"):
     f, own = _open_file(file, "wb", "ndarray.tofile")
     try:
         if not sep:
-            f.write(a.tobytes())
+            data = a.tobytes()
         else:
             items = a.ravel().tolist()
             # (NumPy writes each element's text as ASCII, and refuses any other)
-            f.write(sep.encode().join([(format % (x,) if format else str(x)).encode("ascii") for x in items]))
+            data = sep.encode().join([(format % (x,) if format else str(x)).encode("ascii") for x in items])
+        at = None if own or "a" not in f.mode else f.tell()
+        f.write(data)
+        if at is not None:
+            # (what is appended goes to the end; NumPy counts the place on from where the file was)
+            f.seek(at + len(data))
     finally:
-        if own:
-            f.close()
+        _close_file(f, own)
 
 
 # ---- savetxt: NumPy 2.5.1's own (numpy/lib/_npyio_impl.py, BSD-3-Clause, see NOTICE.md)

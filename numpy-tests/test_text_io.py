@@ -58,7 +58,7 @@ DIFFERENT = set("""
     68a 68b 68c 68d 68e 68f 690 691 692 72a 72b 74d 75a 75b 75c 75d 75e 75f 76a 76b 76c 76d 76e 76f 76g 780 781
     791 802 81a 81b 81c 81d 81e 81f 81g 82a 82b 82d 82f 82g 82h 82i 82k 82l 82m 82n 830 831 832 833 834 835 836
     837 85a 85b 860 861 862 863 864 870 871 872 873 874 880 881 882 883 890 891 892 90a 90b 91 920 921 922 923
-    9a 67c 9942 9952 10131 10191 10280-1 102801 102802 10282-1 102821 102822 1031-11 103111 103121 103151""".split())
+    9a 9942 1164 9952 10131 10191 10280-1 102801 102802 10282-1 102821 102822 1031-11 103111 103121 103151""".split())
 
 
 def show(label, f):
@@ -827,3 +827,40 @@ for n in (0, 10, 8000, 20000, 100000):
     show("112%d" % n, lambda: [err_type(lambda: np.loadtxt(path("late.txt", b"1\n" * n + b"\xff"), max_rows=m, encoding=e).sum()) for m in (1, 5000, None) for e in (None, "ascii")])
 for k, (a, v) in enumerate([(np.matrix([[1, 2], [3, 4]]), lambda a: a[0]), (np.array([[1, 2], [3, 4]]), lambda a: np.asmatrix(a)[0]), (np.matrix([[1, 2], [3, 4]]), lambda a: np.asarray(a)[0])]):
     show("113%d" % k, lambda: (error_of(lambda: np.put(a, [1, 4], v(a))), np.asarray(a), error_of(lambda: np.put(a, [1, 2], v(a))), np.asarray(a)))
+
+
+# 114: the third round: arrays written between reads and writes through one file's buffer
+def interleaved(mode, steps, buffering=-1):
+    with open(path("k6.bin", b"12345678"), mode, buffering) as f:
+        out = []
+        for s in steps:
+            if s == "r":
+                out.append(error_of(lambda: np.fromfile(f, "u1", count=1)))
+            elif s == "t":
+                out.append(error_of(lambda: np.fromfile(f, "u1", count=1, sep=",")))
+            elif s == "a":
+                out.append(error_of(lambda: np.array([65 + len(out), 97 + len(out)], "u1").tofile(f)))
+            elif s == "A":
+                out.append(error_of(lambda: np.arange(3).tofile(f, sep=",")))
+            elif s == "p":
+                out.append(error_of(lambda: f.read(2)))
+            elif s == "w":
+                out.append(error_of(lambda: f.write(b"<%d>" % len(out))))
+            else:
+                out.append(error_of(lambda: f.seek(int(s))))
+            out.append(f.tell())
+            out.append(raw("k6.bin") if s in "aA" else None)
+    return tuple(out), raw("k6.bin")
+
+
+import random as _random  # noqa: E402
+_rng = _random.Random(6)
+for mode in ("a+b", "r+b", "w+b", "ab", "wb", "rb"):
+    show("114" + mode, lambda: [interleaved(mode, "0ra0ra", b) for b in (-1, 0, 4)])
+    for k in range(40):
+        # (Python's own reads and writes are kept apart by a seek to the end, NumPy's need not be)
+        steps = "".join(_rng.choice(("r", "a", "A", "0", "2", "5", "0r", "2p", "9w9", "t")) for _ in range(8))
+        show("115%s%d" % (mode, k), lambda: (steps, interleaved(mode, steps, _rng.choice((-1, 0, 4, 64)))))
+for k, (data, count) in enumerate([(b"12+34j,5", 1), (b"12.5e1-3j", -1), (b"infinity-1j,7", -1), (b"12", 1), (b"1+q", 1), (b"123,45", -1), (b"1e2j,3", -1)]):
+    show("116%d" % k, lambda: (at_file(data, complex, count=count, sep=","), error_of(lambda: np.fromstring(data, complex, count=count, sep=","))))
+show("117", lambda: [err_type(lambda: np.loadtxt(path("late16.txt", ("1\n" * n).encode(e) + b"\xff"), max_rows=1, encoding=e)) for e in ("utf-16", "utf-16-le", "utf-8", "utf-32") for n in (4096, 8192, 12000, 16384, 20000, 40000)])
