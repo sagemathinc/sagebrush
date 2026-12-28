@@ -26,6 +26,8 @@ from operator import mul as _mul
 
 # Up to this size the exact elimination is tried first, not the intervals.
 _SMALL = 8
+# The terms that exact sums of powers of 2 may have in all, where another way is left.
+_LONG = 1 << 20
 # A tie or an exact 0 in an eigenvector is proved up to this precision, in bits.
 _PROOF_BITS = 1 << 13
 # From this size on the eigenvalues are first enclosed around numpy's.
@@ -108,8 +110,9 @@ class _Double(_Field):
         return tuple(out)
 
     def round(self, n, d=1, shift=0):
-        """n 2^shift (d is 1), rounded to a double; the least ones have fewer bits."""
-        if n.bit_length() + shift > -1022:
+        """n 2^shift (d is 1), rounded to a double; the least ones have fewer bits,
+        and a negative number that rounds to 0 gives -0, as _round_q does."""
+        if not n or n.bit_length() + shift > -1022:
             return super().round(n, d, shift)
         k = -1074 - shift
         if k <= 0:
@@ -117,14 +120,21 @@ class _Double(_Field):
         q, half = abs(n) >> k, 1 << (k - 1)
         rest = abs(n) - (q << k)
         q += rest > half or rest == half and q & 1
-        return (-q if n < 0 else q, -1074) if q else (0, 0)
+        if not q:
+            from _sage_real import _NEGZ_E
+            return 0, _NEGZ_E if n < 0 else 0
+        return -q if n < 0 else q, -1074
 
     def ball(self, m, r, e):
         a = self.round(m - r, 1, e)
         return a if r == 0 or a == self.round(m + r, 1, e) else None
 
     def element(self, re, im=(0, 0)):
+        from _sage_real import _NEGZ_E
+
         def double(m, e):
+            if not m:
+                return -0.0 if e is _NEGZ_E else 0.0
             try:
                 return _math.ldexp(m, e)
             except OverflowError:
@@ -603,16 +613,16 @@ class _Terms:
         return bool(self.terms)
 
     def __add__(self, o):
-        return _Terms(self.terms + o.terms)
+        return type(self)(self.terms + o.terms)
 
     def __sub__(self, o):
-        return _Terms(self.terms + [(-m, e) for m, e in o.terms])
+        return type(self)(self.terms + [(-m, e) for m, e in o.terms])
 
     def __neg__(self):
-        return _Terms([(-m, e) for m, e in self.terms])
+        return type(self)([(-m, e) for m, e in self.terms])
 
     def __mul__(self, o):
-        return _Terms([(m * n, e + f) for m, e in self.terms for n, f in o.terms])
+        return type(self)([(m * n, e + f) for m, e in self.terms for n, f in o.terms])
 
     def __abs__(self):
         return -self if self.sign() < 0 else self
@@ -625,6 +635,25 @@ class _Terms:
         for m, e in self.terms:
             s = s + _Float(m, e, 0, w)
         return s
+
+
+class _TooLong(ArithmeticError):
+    """Sums of separated terms have grown so long that they are no way."""
+
+
+def _counted(limit):
+    """_Terms that raise _TooLong when the sums formed have had limit terms in all."""
+    class Counted(_Terms):
+        left = limit
+
+        def __init__(self, terms):
+            terms = list(terms)
+            Counted.left -= len(terms) + 1
+            if Counted.left < 0:
+                raise _TooLong
+            super().__init__(terms)
+
+    return Counted
 
 
 class _Pair:
@@ -705,19 +734,22 @@ def _berkowitz_all(rows):
     """The coefficients of the characteristic polynomial after the leading 1."""
     n, coeff = len(rows), []
     zero = rows[0][0] - rows[0][0]
+    entries = [[(j, x) for j, x in enumerate(r) if x] for r in rows]
     for i in reversed(range(n)):
         border = [-rows[i][i]]
-        col = [r[i] for r in rows[i + 1:]]
+        col = {k: rows[k][i] for k in range(i + 1, n) if rows[k][i]}
 
-        def dot(r):
-            return sum((x * y for x, y in zip(r[i + 1:], col) if x and y), zero)
+        def dot(k):
+            return sum((x * col[j] for j, x in entries[k] if j in col), zero)
 
         for j in range(i + 1, n):
-            border.append(-dot(rows[i]))
-            if j + 1 < n:
-                col = [dot(r) for r in rows[i + 1:]]
-        for k in reversed(range(1, len(border))):
-            border[k] = border[k] + sum((border[h] * coeff[k - 1 - h] for h in range(k)), zero)
+            border.append(-dot(i) if col else zero)
+            if col and j + 1 < n:
+                new = ((k, dot(k)) for k in range(i + 1, n))
+                col = {k: x for k, x in new if x}
+        old = [(h, x) for h, x in enumerate(border) if x]
+        for k in range(1, len(border)):
+            border[k] = border[k] + sum((x * coeff[k - 1 - h] for h, x in old if h < k), zero)
         coeff = [x + y for x, y in zip(border, coeff)] + [border[-1]]
     return coeff
 
@@ -746,10 +778,10 @@ class _Far:
     """A matrix with columns to its right, given by the parts of the
     entries, some rows of which have very different powers of 2."""
 
-    def __init__(self, F, re, im):
-        self.F, self.n, self.complex = F, len(re), im is not None
-        real = [[_Terms([t]) for t in r] for r in re]
-        self.rows = real if im is None else [[_Pair(x, _Terms([t])) for x, t in zip(r, s)] for r, s in zip(real, im)]
+    def __init__(self, F, re, im, terms=_Terms):
+        self.F, self.n, self.complex, self.terms = F, len(re), im is not None, terms
+        real = [[terms([t]) for t in r] for r in re]
+        self.rows = real if im is None else [[_Pair(x, terms([t])) for x, t in zip(r, s)] for r, s in zip(real, im)]
 
     def _eliminate(self, w):
         """(rows, product of the pivots with sign) by partial pivoting."""
@@ -792,8 +824,11 @@ class _Far:
         return _quotient_rounded(F, x, d), (0, 0)
 
     def _one(self):
-        one = _Terms([(1, 0)])
-        return _Pair(one, _Terms([])) if self.complex else one
+        return self._whole(1)
+
+    def _whole(self, k):
+        k = self.terms([(k, 0)])
+        return _Pair(k, self.terms([])) if self.complex else k
 
     def determinant(self):
         """The rounded parts of the determinant."""
@@ -1275,7 +1310,9 @@ def charpoly(M):
     order k. If row i has the sum R_i of absolute values and each entry changes by
     at most u, that sum changes by at most e_k(R_i + n u) - e_k(R_i), e_k the
     elementary symmetric function. A coefficient that this could round otherwise
-    is computed with more bits, at last with all of them.
+    is computed with more bits, at last with all of them.  Where the powers of 2
+    are too far apart for that, _far_charpoly; a coefficient that this doesn't
+    give either is None.
 
     EXAMPLES::
 
@@ -1294,16 +1331,13 @@ def charpoly(M):
     bits = F.p + 2 * n + 128
     if n <= _SMALL:
         bits = max(bits, 1 << 11)
+    far = top - low
+    if n <= _SMALL or far > 1 << 16:
+        far = max(1 << 13 if n <= _SMALL and im is None else 1 << 12, 2 * bits)
     done = {n: ((1, 0), (0, 0))}
     while bits < top - low and len(done) <= n:
-        if n <= _SMALL and bits > 1 << 13:
-            # (sums of powers of 2 far apart)
-            rows = _Far(F, re, im).rows
-            for k, c in enumerate(_berkowitz_all(rows), 1):
-                if n - k not in done:
-                    x, y = (c.x, c.y) if im is not None else (c, _Terms([]))
-                    one = _Terms([(1, 0)])
-                    done[n - k] = _quotient_rounded(F, x, one), _quotient_rounded(F, y, one)
+        if bits > far:
+            _far_charpoly(F, re, im, done)
             break
         cut = top - bits
         a, b = _multiples(re, cut), _multiples(im, cut)
@@ -1320,30 +1354,191 @@ def charpoly(M):
                 if u is not None and v is not None:
                     done[j] = u, v
         bits *= 4
-    if len(done) <= n:
-        _admit("The characteristic polynomial of this matrix", n * n + n, n * (top - low + 1))
+    if len(done) <= n and _fits(F, n, n * n + n, top - low):
         cs, ds = _charpoly(_multiples(re, low), _multiples(im, low))
         for j in range(n):
             done[j] = tuple(F.round(0 if c is None else c[j], 1, low * (n - j)) for c in (cs, ds))
-    return [F.element(*done[j]) for j in range(n + 1)]
+    return [F.element(*done[j]) if j in done else None for j in range(n + 1)]
 
 
-def _squarefree_residue(re, im):
-    """Whether the characteristic polynomial has no repeated root modulo a prime: then
-    it has none, and it is the minimal polynomial too."""
+def _far_charpoly(F, re, im, done):
+    """Adds the coefficients of an n x n matrix with exponents far apart to done, those
+    that it finds: from intervals, whose exponents are integers of any size, then
+    from exact sums of powers of 2 (beyond _SMALL while these don't grow long)."""
+    n = len(re)
+
+    def take(cs, parts):
+        for k, c in enumerate(cs, 1):
+            if n - k not in done:
+                t = parts(c)
+                if None not in t:
+                    done[n - k] = t
+    if _SMALL < n <= 24:
+        w, far = F.p + 64 + 8 * n, _Far(F, re, im)
+        take(_berkowitz_all([[x.float(w) for x in r] for r in far.rows]), far._parts)
+        if 0 not in done:
+            try:
+                d = far._eliminate(w)[1]
+                take([None] * (n - 1) + [-d if n % 2 else d], lambda c: (None,) if c is None else far._parts(c))
+            except _Undecided:
+                pass
+    if len(done) <= n:
+        far = _Far(F, re, im, _Terms if n <= _SMALL else _counted(_LONG))
+        try:
+            take(_berkowitz_all(far.rows), lambda c: far._exact_parts(c, far._one()))
+        except _TooLong:
+            pass
+
+
+def _fits(F, n, count, bits):
+    """Whether the work with count integers of n times so many bits is within reach: they
+    fit in memory, and when the exponents are far apart so is the time."""
+    if bits > max(1 << 13, 8 * F.p) and n ** 3 * bits ** 2 > 1 << 50:
+        return False
+    from _memguard import SagebrushMemoryError
+    try:
+        _admit("The exact numbers of this matrix", count, n * (bits + 1))
+    except SagebrushMemoryError:
+        return False
+    return True
+
+
+def _residue(re, im, skip=0):
+    """The matrix modulo a prime below 2^61 (skip: another one), with a root of -1 for I."""
     sa, p = _sa(), (1 << 61) + 1
     while True:
         p -= 4
         if sa.is_prime(p):
-            break
-    s, K, n = _root_of_minus_one(p), sa.GF(p), len(re)
+            if not skip:
+                break
+            skip -= 1
+    s, n = _root_of_minus_one(p), len(re)
     def residue(m, e):
         return m * pow(2, e, p) % p
     rows = [[residue(*t) for t in r] for r in re]
     if im is not None:
         rows = [[(x + s * residue(*t)) % p for x, t in zip(r, q)] for r, q in zip(rows, im)]
-    f = sa.matrix(K, n, n, [x for r in rows for x in r]).charpoly()
-    return f.gcd(f.derivative()).degree() == 0
+    return sa.matrix(sa.GF(p), n, n, [x for r in rows for x in r])
+
+
+def _times(P, A):
+    """The product of matrices given by the nonzero entries of each row."""
+    out = []
+    for r in P:
+        s = {}
+        for k, x in r.items():
+            for j, y in A[k].items():
+                t = x * y
+                s[j] = s[j] + t if j in s else t
+        out.append({j: t for j, t in s.items() if t})
+    return out
+
+
+def _sparse(rows):
+    return [{j: x for j, x in enumerate(r) if x} for r in rows]
+
+
+def _horner(A, cs):
+    """c_0 A^d + c_1 A^(d-1) + ... + c_d for the list cs."""
+    P = [{} for _ in A]
+    for k, c in enumerate(cs):
+        if k:
+            P = _times(P, A)
+        if c:
+            for i, r in enumerate(P):
+                t = r.pop(i) + c if i in r else c
+                if t:
+                    r[i] = t
+    return P
+
+
+def is_nilpotent(M):
+    """Whether a power of the matrix of the stored entries is 0: decided on the exact
+    numbers, for the coefficients of charpoly(M) may all round to 0. None with NaN or
+    infinite entries.
+
+    EXAMPLES::
+
+        sage: t = RDF('1e-200'); A = matrix(RDF, [[0, t], [t, 0]]); A.charpoly(), A.is_nilpotent()  # sagebrush only
+        (x^2, False)
+        sage: matrix(RDF, [[t, t], [-t, -t]]).is_nilpotent()
+        True
+    """
+    F, n = _numeric_field(M._base), M.nrows()
+    parts = _entries(F, M._rows)
+    if parts is None:
+        return None
+    # (a coefficient that isn't 0 modulo a prime isn't 0)
+    if any(_residue(*parts).charpoly().list()[:-1]):
+        return False
+    # (no cycle among the entries that aren't 0: nilpotent, whatever they are)
+    left = [{j for j in range(n) if any(t[i][j][0] for t in parts if t is not None)} for i in range(n)]
+    last = set()
+    while True:
+        done = {i for i in range(n) if left[i] <= last}
+        if len(done) == n:
+            return True
+        if done == last:
+            break
+        last = done
+    low, top = _spread(parts)
+    if top - low <= max(4096, 8 * F.p) and _fits(F, n, n * n + n, top - low):
+        cs, ds = _charpoly(*(_multiples(t, low) for t in parts))
+        return not any(cs[:-1]) and not any(ds or ())
+    try:
+        P, k = _sparse(_Far(F, *parts, _counted(_LONG)).rows), 1
+        while k < n:
+            P, k = _times(P, P), 2 * k
+        return not any(P)
+    except _TooLong:
+        # (too long to multiply out: by a second prime)
+        return not any(_residue(*parts, 1).charpoly().list()[:-1])
+
+
+def factored_charpoly(M, f):
+    """The factors of the characteristic polynomial f of a matrix over RDF or CDF when
+    f has lost a coefficient, one below or above all doubles. They are those of the
+    eigenvalues, found with the exponents of RealField(53) and rounded to doubles.
+    Over RealField(p) the factors when the exponents in f are beyond what the roots
+    of a polynomial take. Else None: the factors of f.
+
+    EXAMPLES::
+
+        sage: t = RDF('1e-200'); A = diagonal_matrix(RDF, [t, 1, 1, -t]); A.charpoly()  # sagebrush only
+        x^4 - 2.0*x^3 + x^2
+        sage: A.fcp()  # sagebrush only
+        (x - 1e-200) * (x + 1e-200) * (x - 1.0)^2
+    """
+    B = M._base
+    F, cs = _numeric_field(B), f.list()
+    if type(F) is not _Double:
+        from _sage_real import _EXACT_BITS
+        parts = [t for c in cs for t in F.parts(c) or ()]
+        if all(abs(e) <= _EXACT_BITS for m, e in parts if m):
+            return None
+        # (too far apart for the roots: without the coefficients that the
+        # field's arithmetic loses)
+        return M._field_charpoly(f.parent()).factor()
+    if all(c and F.parts(c) for c in cs) or _entries(F, M._rows) is None:
+        return None
+    A = M.change_ring((_sa().ComplexField if F.complex else _sa().RealField)(53))
+    if all(F.parts(c) and (c or not d) for c, d in zip(cs, A.charpoly().list())):
+        return None
+    R, found = f.parent(), {}
+    for z in A.eigenvalues():
+        # (0 - x: a zero without a sign)
+        if F.complex:
+            key = 1, B(0) - B(z)
+        elif not z.imag():
+            key = 1, B(0) - B(z.real())
+        elif z.imag() > 0:
+            key = 1, B(0) - B(2 * z.real()), B(z.real() ** 2 + z.imag() ** 2)
+        else:
+            continue
+        found[key] = found.get(key, 0) + 1
+    from _sage_poly import PolyFactorization
+    order = lambda t: (t[0].degree(), t[1], [(complex(c).real, complex(c).imag) for c in reversed(t[0].list())])
+    return PolyFactorization([(R(list(reversed(k))), e) for k, e in found.items()], B.one(), field=True, sort_key=order)
 
 
 def minpoly(M):
@@ -1361,10 +1556,20 @@ def minpoly(M):
     parts = _entries(F, M._rows)
     if parts is None:
         return None
-    if n < 2 or _squarefree_residue(*parts):
+    if n < 2:
         return charpoly(M)
+    R = _residue(*parts)
+    f = R.charpoly()
+    # (no repeated root modulo a prime: then none, and it is the minimal polynomial too)
+    if f.gcd(f.derivative()).degree() == 0:
+        return M.charpoly().list()
     low, top = _spread(parts)
-    _admit("The minimal polynomial of this matrix", n * n + n, n * (top - low + 1))
+    if top - low > max(4096, 8 * F.p):
+        cs = _far_minpoly(F, *parts, R)
+        if cs is not None:
+            return M.charpoly().list() if len(cs) == n else [F.element(*c) for c in cs] + [M._base.one()]
+    if not _fits(F, n, n * n + n, top - low):
+        return None
     sa, (a, b) = _sa(), (_multiples(t, low) for t in parts)
     if b is None:
         cs = [(int(c), 0) for c in sa.matrix(sa.ZZ, n, n, [x for r in a for x in r]).minpoly().list()]
@@ -1374,6 +1579,53 @@ def minpoly(M):
         cs = [tuple(int(t) for t in c.list()) for c in f.list()]
     d = len(cs) - 1
     return [F.element(*(F.round(x, 1, low * (d - j)) for x in c)) for j, c in enumerate(cs)]
+
+
+def _far_minpoly(F, re, im, R):
+    """The rounded coefficients below the leading 1 of the minimal polynomial of a
+    matrix with exponents far apart; None when the sums get too long. R is the matrix
+    modulo a prime, whose minimal polynomial has at most the same degree; d is the
+    dimension of the space of v, R v, R^2 v, ... for a vector v, at most that degree. If it
+    is n, there is nothing to find (n times None). Else solve
+    A^d v = -(c_0 v + ... + c_(d-1) A^(d-1) v) by Cramer's rule on d rows. That this
+    polynomial maps A to 0 is then checked exactly, so it is the minimal polynomial."""
+    n, K = len(re), R.base_ring()
+    q, rows = int(K.order()), [[int(x) for x in r] for r in R.rows()]
+
+    def reached(v):
+        out = [v]
+        for _ in range(n - 1):
+            out.append([sum(map(_mul, r, out[-1])) % q for r in rows])
+        k = _sa().matrix(K, n, n, [x for r in out for x in r])
+        return k, k.rank()
+    # (vectors of the moment curve: any n of them are a basis)
+    curve = lambda t: [t ** i for i in range(n)]
+    d = reached([pow(3 << 40, i, q) for i in range(n)])[1]
+    if d == n:
+        return [None] * n
+    small = [[int(i == j) for i in range(n)] for j in range(n)] if n <= 24 else []
+    for v in small + [curve(t) for t in range(1, 2 * n)]:
+        k, r = reached(v)
+        if r >= d:
+            break
+    else:
+        return None
+    d, rows = r, [int(i) for i in k[:r, :].pivots()]
+    try:
+        far = _Far(F, re, im, _counted(_LONG))
+        A, V = _sparse(far.rows), [[far._whole(x) for x in v]]
+        zero = far._whole(0)
+        for _ in range(d):
+            V.append([sum((x * V[-1][j] for j, x in r.items() if V[-1][j]), zero) for r in A])
+        B = [[V[k][i] for k in range(d + 1)] for i in rows]
+        minors = [_expansion([r[:k] + r[k + 1:] for r in B]) or zero for k in range(d + 1)]
+        den = minors[d]
+        cs = [-c if (d - k) % 2 else c for k, c in enumerate(minors)]
+        if any(_horner(A, cs[::-1])):
+            return None
+        return [far._exact_parts(c, den) for c in cs[:d]]
+    except _TooLong:
+        return None
 
 
 def _product(a, b, c, d):
@@ -1412,9 +1664,19 @@ def adjugate(M):
                 x, y = (t.x, t.y) if isinstance(t, _Pair) else (t, _Terms([]))
                 out[i].append(F.element(_quotient_rounded(F, x, one), _quotient_rounded(F, y, one)))
         return out
+    if _is_far(F, *parts):
+        try:
+            far = _Far(F, *parts, _counted(_LONG))
+            P = _horner(_sparse(far.rows), [far._one()] + _berkowitz_all(far.rows)[:-1])
+            return [[F.element(*far._exact_parts(-r[j] if n % 2 == 0 else r[j], far._one())) if j in r else F.element((0, 0))
+                     for j in range(n)] for r in P]
+        except _TooLong:
+            pass
     # (each row over its own power of 2: a minor lacks one row)
+    spans = [_spread([[r]] if parts[1] is None else [[r], [parts[1][i]]]) for i, r in enumerate(parts[0])]
+    if not _fits(F, n, 2 * n * n, max(top - low for low, top in spans)):
+        return None
     es, a, b = _integer_rows(*parts)
-    _admit("The adjugate of this matrix", 2 * n * n, n * (_bits(a, b) + 1))
     sa = _sa()
     def whole(t):
         return None if t is None else sa.matrix(sa.ZZ, n, n, [x for r in t for x in r])
@@ -2457,7 +2719,7 @@ class Eigen:
         rows = self.a if self.b is None else _real_form(self.a, self.b)
         try:
             zs = [complex(z) for z in sa.matrix(sa.RDF, [[x / k for x in r] for r in rows]).eigenvalues()]
-        except (ArithmeticError, NotImplementedError, TypeError, ValueError):
+        except (ImportError, ArithmeticError, NotImplementedError, TypeError, ValueError):
             return []
         return [z for z in zs if abs(z) < 1]
 

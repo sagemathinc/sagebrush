@@ -1534,8 +1534,21 @@ and `adjugate()` are given in this way too, and over `RDF` and `CDF` as well.
 | `matrix(RR,[[1,2,3],[1e-17,5,6],[7,8,1e10]]).charpoly()[0]` | `0`, though the determinant is 4.99999999310000e10 | `-4.99999999310000e10` |
 | `matrix(RDF,[[1e200,1],[1,1e200]]).charpoly()[0]` | `NaN` | `+infinity` |
 | `matrix(RR,[[2,0,0],[0,2,0],[0,0,5]]).minpoly()` | `x^3 - 9.00000000000000*x^2 + ...` | `x^2 - 7.00000000000000*x + 10.0000000000000` |
+| `matrix(RDF,[[0,t],[t,0]]).is_nilpotent()`, `t = RDF('1e-200')` | `True`: the constant $-10^{-400}$ rounds to 0 | `False` |
+| `matrix(RDF,[[0,t],[t,0]]).fcp()` | `x^2` | `(x - 1e-200) * (x + 1e-200)` |
+| `diagonal_matrix(RDF,[1,1,h,-h]).adjugate()[0,0]`, `h = 2^(-540)` | `0.0` | `-0.0`: the cofactor $-2^{-1080}$ rounds to 0 |
 | `matrix(RR,2,0).solve_right(vector(RR,[1,0]))` | `()`, though the system says 1 = 0 | `ValueError`, as Sage over `QQ` |
 | `matrix(RR,2,2,[1,2,2,4]).solve_right(vector(RR,[1,3]))` | `(1.00000000000000, 0.000000000000000)`, no solution | `ValueError`; with `check=False` as Sage |
+
+`is_nilpotent()` is decided on the stored numbers, before any rounding. So is `fcp()` over `RDF` and `CDF` when a
+coefficient of the characteristic polynomial falls below or above all doubles. With NaN or infinite entries `charpoly()`,
+`minpoly()` and `adjugate()` are computed in the field's arithmetic.
+
+These three are not exact when the powers of 2 in a matrix lie so far apart that neither exact sums of a moderate number
+of separated terms nor integers over one power of 2 are within reach: a dense 9 x 9 matrix over `RealField(64)` with 81
+unrelated exponents up to $2^{50}$, for example. Such an adjugate or minimal polynomial, and those coefficients of a
+characteristic polynomial that error bounds don't settle, are computed in the field's arithmetic, so digits may be wrong
+there. `fcp()` does the same when the exact coefficients are too far apart for its roots.
 
 An eigenvector has 2-norm 1 and a positive first nonzero entry; the vectors come in the order of `eigenvalues()`. A
 repeated eigenvalue is a `ValueError` for the eigenvectors. With `extend=False` real eigenvalues are kept, where Sage

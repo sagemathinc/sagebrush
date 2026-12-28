@@ -114,3 +114,40 @@ x^3 - 6.0*x^2 + 11.0*x - 6.0 [6.0, 0.0, 0.0, 1.0, 3.0, -1.0, -2.0, 0.0, 2.0] 3
 x^3 + (-3.00000000000000 - 3.00000000000000*I)*x^2 + (-2.00000000000091 + 9.00000000000000*I)*x + 6.00000000000273 | x^2 - 1.0 | x - I | [4.00000000000000 - 1.00000000000000*I                     -2.00000000000000]
 [                    -3.00000000000000 1.00000000000000 + 1.00000000000000*I]
 1.00000000000000 True
+7 [False, True, True, False, True, False]
+7 x^2 x^5 x^2
+7 [False, True, True, False, True, False]
+7 x^2 x^5 x^2
+8 Real Double Field 0 [-infinity, +infinity, 1.0] False
+8 Real Double Field 1 [+infinity, -infinity, 1.0] False
+8 Real Double Field 2 [NaN, -3.0, 1.0] False
+8 Real Double Field 3 [NaN, NaN, 1.0] False
+8 Real Double Field 4 [-infinity, 1.0] False
+8 Real Double Field 5 [NaN, NaN, -infinity, 1.0] False
+8 Real Double Field 6 [NaN, NaN, NaN, -7.0, 1.0] False
+8 Real Double Field 7 [NaN, -infinity, 1.0] False
+8 Real Double Field 8 [NaN, NaN, 1.0] False
+8 Real Double Field 9 [NaN, -infinity, 1.0] False
+8 Real Field with 53 bits of precision 0 [-infinity, +infinity, 1.00000000000000] False
+8 Real Field with 53 bits of precision 1 [+infinity, -infinity, 1.00000000000000] False
+8 Real Field with 53 bits of precision 2 [NaN, -3.00000000000000, 1.00000000000000] False
+8 Real Field with 53 bits of precision 3 [NaN, NaN, 1.00000000000000] False
+8 Real Field with 53 bits of precision 4 [-infinity, 1.00000000000000] False
+8 Real Field with 53 bits of precision 5 [NaN, NaN, -infinity, 1.00000000000000] False
+8 Real Field with 53 bits of precision 6 [NaN, NaN, NaN, -7.00000000000000, 1.00000000000000] False
+8 Real Field with 64 bits of precision 0 [-infinity, +infinity, 1.00000000000000000] False
+8 Real Field with 64 bits of precision 1 [+infinity, -infinity, 1.00000000000000000] False
+8 Real Field with 64 bits of precision 2 [NaN, -3.00000000000000000, 1.00000000000000000] False
+8 Real Field with 64 bits of precision 3 [NaN, NaN, 1.00000000000000000] False
+8 Real Field with 64 bits of precision 4 [-infinity, 1.00000000000000000] False
+8 Real Field with 64 bits of precision 5 [NaN, NaN, -infinity, 1.00000000000000000] False
+8 Real Field with 64 bits of precision 6 [NaN, NaN, NaN, -7.00000000000000000, 1.00000000000000000] False
+9 x^2 - 2.00000000000000000*x + 1.00000000000000000 x^3 - 3.00000000000000000*x^2 + 3.00000000000000000*x - 1.00000000000000000
+9 True x^2 - 2.00000000000000000*x + 1.00000000000000000
+9 True True False (x - 1.00000000000000000)^9
+9 True False True True
+9 [-8.00000000000000000, -63.0000000000000000, -216.000000000000000, -420.000000000000000, -504.000000000000000, -378.000000000000000, -168.000000000000000, -36.0000000000000000, -3.01645080846094939e-2711437152599295, 1.00000000000000000] -7.00000000000000000 1.00000000000000000 (x - 8.00000000000000000) * (x + 1.00000000000000000)^8 False
+9 [480.000000000000000, -2839.00000000000000, 6932.00000000000000, -8852.00000000000000, 6044.00000000000000, -1810.00000000000000, -116.000000000000000, 188.000000000000000, -28.0000000000000000, 1.00000000000000000] -480.000000000000000 0.000000000000000000 False
+9 [9.0498173063608003013964e3010299, -9.1406237089441830016093e2709270, 4.1545535707559913878537e2408241] 9.1406237089441830016093e2709269 True
+9 True True
+9 True x^20

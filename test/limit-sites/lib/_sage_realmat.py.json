@@ -1,5 +1,5 @@
 {
- "lib/_sage_realmat.py :: Eigen._doubles :: except (ArithmeticError, NotImplementedError, TypeError, ValueError): #0": {
+ "lib/_sage_realmat.py :: Eigen._doubles :: except (ImportError, ArithmeticError, NotImplementedError, TypeError, ValueError): #0": {
   "class": "none",
   "owner": "Sage-mode matrices (numerical linear algebra)",
   "reason": "catches an error to try another method; refuses nothing"
@@ -8,5 +8,20 @@
   "class": "none",
   "owner": "Sage-mode matrices (numerical linear algebra)",
   "reason": "catches an error to try another method; refuses nothing"
+ },
+ "lib/_sage_realmat.py :: _counted :: \"\"\"_Terms that raise _TooLong when the sums formed have had limit terms in all.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "counts the terms of exact sums, after which another method is taken; refuses nothing"
+ },
+ "lib/_sage_realmat.py :: _counted :: def _counted(limit): #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "counts the terms of exact sums, after which another method is taken; refuses nothing"
+ },
+ "lib/_sage_realmat.py :: _counted.Counted :: left = limit #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (numerical linear algebra)",
+  "reason": "counts the terms of exact sums, after which another method is taken; refuses nothing"
  }
 }

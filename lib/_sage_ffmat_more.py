@@ -341,6 +341,11 @@ class FFMatrixMethods:
         """
         if not self.is_square():
             raise ValueError("self must be a square matrix")
+        if self._rows and getattr(self._base, "_numeric", False):
+            import _sage_realmat
+            t = _sage_realmat.is_nilpotent(self) if _sage_realmat._numeric_field(self._base) else None
+            if t is not None:
+                return t
         return all(not c for c in self.charpoly().list()[:-1])
 
     def is_idempotent(self):
@@ -620,7 +625,10 @@ class FFMatrixMethods:
             rows = _sage_realmat.adjugate(self) if _sage_realmat._numeric_field(self._base) else None
             if rows is not None:
                 return FFMatrix(self._base, rows, n)
-        c = self.charpoly().list()
+        f = self.charpoly()
+        if getattr(self._base, "_numeric", False):
+            f = self._field_charpoly(f.parent())
+        c = f.list()
         one, zero = self._base.one(), self._base.zero()
         # Horner: P = A^(n-1) + c_{n-1} A^(n-2) + ... + c_1 I
         I = FFMatrix(self._base, [[one if i == j else zero for j in range(n)] for i in range(n)], n)
@@ -761,7 +769,7 @@ class FFMatrixMethods:
         out = []
         if hasattr(self._base, "_split_eigenvalues"):
             return self._base._split_eigenvalues(self.charpoly())
-        for g, e in self.charpoly().factor():
+        for g, e in self.fcp():
             d = int(g.degree())
             if d == 1:
                 out.append((-g[0] / g[1], int(e)))
@@ -986,7 +994,13 @@ class FFMatrixMethods:
         """
         if not self.is_square():
             raise TypeError("self must be square")
-        return self.charpoly(var).factor()
+        f = self.charpoly(var)
+        if self._rows and getattr(self._base, "_numeric", False):
+            import _sage_realmat
+            t = _sage_realmat.factored_charpoly(self, f) if _sage_realmat._numeric_field(self._base) else None
+            if t is not None:
+                return t
+        return f.factor()
 
     def _jordan_chains(self, lam):
         # Sage's Jordan chains for the eigenvalue lam: tops v taken from the

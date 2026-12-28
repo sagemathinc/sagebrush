@@ -1,0 +1,49 @@
+# Generated from ../test_real_charpoly.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_30 = Integer(30); _sage_const_3 = Integer(3); _sage_const_60 = Integer(60); _sage_const_1en17 = RealNumber('1e-17'); _sage_const_1en25 = RealNumber('1e-25'); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_7 = Integer(7); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_24 = Integer(24); _sage_const_50 = Integer(50); _sage_const_35 = Integer(35); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_40 = Integer(40); _sage_const_64 = Integer(64); _sage_const_53 = Integer(53); _sage_const_80 = Integer(80); _sage_const_12 = Integer(12); _sage_const_20 = Integer(20); _sage_const_49 = Integer(49)# charpoly, minpoly and adjugate of real and complex matrices: entries of very different sizes below the diagonal,
+# triangular, nilpotent, singular and repeated ones, integers written as reals
+def r(f):
+    try: return f()
+    except Exception as e: return type(e).__name__
+M = [[[_sage_const_1 , _sage_const_0 , _sage_const_0 ], [_sage_const_2 **(-_sage_const_30 ), _sage_const_2 , _sage_const_1 ], [_sage_const_1 , _sage_const_0 , _sage_const_3 ]], [[_sage_const_1 , _sage_const_0 , _sage_const_0 ], [_sage_const_2 **(-_sage_const_60 ), _sage_const_2 , _sage_const_1 ], [_sage_const_1 , _sage_const_0 , _sage_const_3 ]], [[_sage_const_1 , _sage_const_0 , _sage_const_0 ], [_sage_const_1en17 , _sage_const_2 , _sage_const_1 ], [_sage_const_1 , _sage_const_0 , _sage_const_3 ]], [[_sage_const_2 , _sage_const_0 , _sage_const_0 , _sage_const_0 ], [_sage_const_1en25 , _sage_const_1 , _sage_const_0 , _sage_const_1 ], [_sage_const_1 , _sage_const_0 , _sage_const_3 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 , _sage_const_1 , _sage_const_4 ]],
+     [[_sage_const_1 , _sage_const_2 , _sage_const_3 ], [_sage_const_0 , _sage_const_4 , _sage_const_5 ], [_sage_const_0 , _sage_const_0 , _sage_const_6 ]], [[_sage_const_2 , _sage_const_1 , _sage_const_0 ], [_sage_const_0 , _sage_const_2 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 , _sage_const_3 ]], [[_sage_const_0 , _sage_const_1 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 , _sage_const_1 ], [_sage_const_0 , _sage_const_0 , _sage_const_0 ]], [[_sage_const_1 , _sage_const_1 , _sage_const_1 ], [_sage_const_1 , _sage_const_1 , _sage_const_1 ], [-_sage_const_2 , -_sage_const_2 , -_sage_const_2 ]],
+     [[_sage_const_1 , _sage_const_2 , _sage_const_3 ], [_sage_const_4 , _sage_const_5 , _sage_const_6 ], [_sage_const_7 , _sage_const_8 , _sage_const_9 ]], [[_sage_const_0 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 ]], [[_sage_const_1 /_sage_const_3 ]], [[_sage_const_1 /_sage_const_2 , _sage_const_1 /_sage_const_4 ], [_sage_const_3 /_sage_const_4 , _sage_const_5 /_sage_const_8 ]], [[_sage_const_0 , _sage_const_1 , _sage_const_0 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 , _sage_const_1 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 , _sage_const_0 , _sage_const_1 ], [-_sage_const_24 , _sage_const_50 , -_sage_const_35 , _sage_const_10 ]],
+     [[_sage_const_2  if i == j else _sage_const_1  if abs(i - j) == _sage_const_1  else _sage_const_0  for j in range(_sage_const_8 )] for i in range(_sage_const_8 )], [[i*j + _sage_const_1  if i <= j + _sage_const_1  else _sage_const_0  for j in range(_sage_const_6 )] for i in range(_sage_const_6 )]]
+for F in (RR, RDF, RealField(_sage_const_100 ), RealField(_sage_const_24 ), CC, CDF):
+    print(F)
+    for a in M[:-_sage_const_1 ] if F is RealField(_sage_const_24 ) else M:
+        A = matrix(F, a); f = A.charpoly()
+        print(f, '|', A.characteristic_polynomial('t'), '|', A.charpoly(algorithm='hessenberg') == f, '|', A.minpoly().degree(), A.is_nilpotent(), f.parent() is F['x'])
+    for a in M[:_sage_const_3 ]:
+        A = matrix(F, a); print(A.minpoly(), A.adjugate().list(), len(list(A.fcp())))
+print(matrix(CC, [[I, _sage_const_1 , _sage_const_0 ], [_sage_const_2 **(-_sage_const_40 ), _sage_const_2 *I, _sage_const_0 ], [_sage_const_1 , _sage_const_1 , _sage_const_3 ]]).charpoly(), '|', matrix(CDF, [[_sage_const_0 , I], [-I, _sage_const_0 ]]).charpoly(), '|', matrix(CC, [[I, _sage_const_0 ], [_sage_const_0 , I]]).minpoly(), '|', matrix(CC, [[_sage_const_1  + I, _sage_const_2 ], [_sage_const_3 , _sage_const_4  - I]]).adjugate())
+print(matrix(RR, _sage_const_0 , _sage_const_0 , []).charpoly(), r(lambda: matrix(RR, _sage_const_2 , _sage_const_3 , range(_sage_const_6 )).charpoly()) in ('ArithmeticError', 'ValueError'))
+# questions that these polynomials decide are decided on the stored numbers, before rounding
+t = RDF('1e-200')
+for F in (RDF, CDF):
+    M = [matrix(F, [[t, _sage_const_0 , _sage_const_0 , _sage_const_0 ], [_sage_const_0 , _sage_const_1 , _sage_const_1 , _sage_const_0 ], [_sage_const_0 , -_sage_const_1 , -_sage_const_1 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 , _sage_const_0 , -t]]), matrix(F, [[t, t], [-t, -t]]), matrix(F, _sage_const_5 , _sage_const_5 , lambda i, j: int(j > i)), diagonal_matrix(F, [t, _sage_const_1 ]), matrix(F, [[_sage_const_0 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 ]]), matrix(F, [[_sage_const_1 , _sage_const_1 , _sage_const_0 ], [-_sage_const_1 , -_sage_const_1 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 , t]])]
+    print(_sage_const_7 , [A.is_nilpotent() for A in M])
+    print(_sage_const_7 , M[_sage_const_1 ].fcp(), M[_sage_const_2 ].fcp(), M[_sage_const_4 ].fcp())
+# NaN and infinite entries keep the field's arithmetic
+inf = float('inf'); nan = float('nan')
+for F in (RDF, RR, RealField(_sage_const_64 )):
+    for i, b in enumerate([[[-inf, _sage_const_0 ], [_sage_const_0 , _sage_const_2 ]], [[inf, _sage_const_1 ], [_sage_const_2 , _sage_const_3 ]], [[_sage_const_1 , nan], [_sage_const_0 , _sage_const_2 ]], [[_sage_const_1 , _sage_const_2 ], [_sage_const_3 , nan]], [[inf]], [[_sage_const_1 , _sage_const_2 , _sage_const_3 ], [_sage_const_4 , _sage_const_5 , _sage_const_6 ], [_sage_const_7 , _sage_const_8 , inf]], [[_sage_const_1 , inf, _sage_const_0 , _sage_const_0 ], [_sage_const_0 , _sage_const_1 , _sage_const_0 , _sage_const_0 ], [_sage_const_0 , _sage_const_0 , _sage_const_2 , _sage_const_1 ], [_sage_const_0 , _sage_const_0 , _sage_const_0 , _sage_const_3 ]]] + [[[_sage_const_1 , _sage_const_0 ], [_sage_const_0 , inf]], [[-inf, _sage_const_0 ], [_sage_const_0 , inf]], [[inf, nan], [nan, _sage_const_0 ]]]*(F is RDF)):
+        A = matrix(F, b)
+        print(_sage_const_8 , F, i, A.charpoly().list(), A.is_nilpotent())
+# powers of 2 very far apart
+F = RealField(_sage_const_64 ); z = F(_sage_const_2 )**(-(_sage_const_2 **_sage_const_53 )); C = ComplexField(_sage_const_64 )
+A = matrix(F, _sage_const_9 , _sage_const_9 , lambda i, j: z if (i, j) == (_sage_const_0 , _sage_const_1 ) else int(i == j))
+B = matrix(C, _sage_const_9 , _sage_const_9 , lambda i, j: C(_sage_const_0 , z) if (i, j) == (_sage_const_0 , _sage_const_1 ) else C(_sage_const_0 , _sage_const_1 )*int(i == j))
+print(_sage_const_9 , matrix(F, [[_sage_const_1 , z], [_sage_const_0 , _sage_const_1 ]]).minpoly(), matrix(F, [[_sage_const_1 , z, _sage_const_0 ], [_sage_const_0 , _sage_const_1 , z], [_sage_const_0 , _sage_const_0 , _sage_const_1 ]]).minpoly())
+print(_sage_const_9 , matrix(F, [[_sage_const_1 , z], [_sage_const_0 , _sage_const_1 ]]).adjugate() == matrix(F, [[_sage_const_1 , -z], [_sage_const_0 , _sage_const_1 ]]), matrix(C, [[_sage_const_1 , z], [_sage_const_0 , _sage_const_1 ]]).minpoly())
+print(_sage_const_9 , A.adjugate() == matrix(F, _sage_const_9 , _sage_const_9 , lambda i, j: -z if (i, j) == (_sage_const_0 , _sage_const_1 ) else int(i == j)), A.charpoly() == identity_matrix(F, _sage_const_9 ).charpoly(), A.is_nilpotent(), A.fcp())
+print(_sage_const_9 , B.adjugate()[_sage_const_0 , _sage_const_0 ] == _sage_const_1 , B.adjugate()[_sage_const_0 , _sage_const_1 ] == C(_sage_const_0 , -z), B.adjugate()[_sage_const_1 , _sage_const_0 ] == _sage_const_0 , B.charpoly() == diagonal_matrix(C, [I]*_sage_const_9 ).charpoly())
+M = matrix(F, _sage_const_9 , _sage_const_9 , lambda i, j: z if i == j else _sage_const_1 )
+print(_sage_const_9 , M.charpoly().list(), M.adjugate()[_sage_const_0 , _sage_const_0 ], M.adjugate()[_sage_const_3 , _sage_const_5 ], M.fcp(), M.is_nilpotent())
+M = matrix(F, _sage_const_9 , _sage_const_9 , lambda i, j: z if (i, j) == (_sage_const_0 , _sage_const_1 ) else (i*j) % _sage_const_5  + int(i == j))
+print(_sage_const_9 , M.charpoly().list(), M.adjugate()[_sage_const_0 , _sage_const_0 ], M.adjugate()[_sage_const_0 , _sage_const_5 ], M.is_nilpotent())
+M = matrix(RealField(_sage_const_80 ), _sage_const_10 , _sage_const_10 , lambda i, j: RealField(_sage_const_80 )(_sage_const_2 )**(_sage_const_10 **_sage_const_6 ) if i == j else _sage_const_0 )
+print(_sage_const_9 , M.charpoly().list()[:_sage_const_3 ], M.adjugate()[_sage_const_0 , _sage_const_0 ], M.adjugate()[_sage_const_0 , _sage_const_1 ] == _sage_const_0 )
+M = matrix(F, _sage_const_12 , _sage_const_12 , lambda i, j: {(_sage_const_0 , _sage_const_0 ): z, (_sage_const_0 , _sage_const_1 ): z**_sage_const_2 , (_sage_const_1 , _sage_const_0 ): -_sage_const_1 , (_sage_const_1 , _sage_const_1 ): -z}.get((i, j), _sage_const_0 ))
+print(_sage_const_9 , M.is_nilpotent(), (M + _sage_const_0 *M).charpoly() == zero_matrix(F, _sage_const_12 ).charpoly())
+M = matrix(F, _sage_const_20 , _sage_const_20 , lambda i, j: F(_sage_const_2 )**((_sage_const_7 **(i + _sage_const_2 *j)) % _sage_const_2 **_sage_const_50  - _sage_const_2 **_sage_const_49 ) if j > i else _sage_const_0 )
+print(_sage_const_9 , M.is_nilpotent(), M.fcp())
