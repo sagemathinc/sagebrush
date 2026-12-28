@@ -8337,7 +8337,7 @@ def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
     return tuple(res)
 
 
-def unique(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True):
+def unique(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True, sorted=True):
     if axis is not None:
         # (the axis checked first, a 1-D array's too, as NumPy's; a 1-D array then takes the plain path)
         ar = asarray(ar)
@@ -10909,6 +10909,11 @@ def _m_put(self, indices, values, mode="raise"):
     return _put(self, indices, values, mode)
 
 
+def _m_choose(self, *choices, out=None, mode="raise"):
+    from numpy._manip import choose
+    return choose(self, choices[0] if len(choices) == 1 else choices, out, mode)
+
+
 def _m_partition(self, kth, axis=-1, kind="introselect", order=None):
     from numpy._manip import _partition
     return _partition(self, kth, axis, kind, order)
@@ -11988,9 +11993,10 @@ class poly1d:
 
 # (functions few programs call, by the module of numpy they are in: it is imported at the first use of one)
 _ON_DEMAND = {
-    "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt", "load", "save"),
-    "_manip": ("argpartition", "array_split", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split", "vsplit"),
-    "_npyio": ("fromfile", "fromstring", "loadtxt", "savetxt"),
+    "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt"),
+    "_manip": ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split",
+               "unique_all", "unique_counts", "unique_inverse", "unique_values", "vsplit"),
+    "_npyio": ("fromfile", "fromstring", "load", "loadtxt", "save", "savetxt", "savez", "savez_compressed"),
     "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
                       "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),
 }
