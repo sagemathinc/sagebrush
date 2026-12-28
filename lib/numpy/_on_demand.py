@@ -37,7 +37,7 @@ def _block_path(path):
 def _block_join(arrays, depth, rank):
     if not depth:
         return np.array(np.asarray(arrays), ndmin=rank, copy=False)
-    return np._index_join([_block_join(a, depth - 1, rank) for a in arrays], -depth)
+    return np.concatenate([_block_join(a, depth - 1, rank) for a in arrays], -depth)
 
 
 def _block_layout(arrays, depth, rank):
