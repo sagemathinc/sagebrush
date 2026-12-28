@@ -527,9 +527,12 @@ export class Reactive {
    * wanting everything up to date: Infinity).
    */
   run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[]; seen?: Seen; stale?: boolean; goesOn?: GoesOn; first?: (ids: string[]) => void } = {}): Promise<RunReport> {
-    const seen = opts.seen ?? this.seenNow();
+    // Collect the output of a run already on the host against the notebook that opened.
+    // A file update queued behind it can even introduce a cycle in the new notebook.
+    const back = opts.goesOn ? { ids: new Set(ids), opened: this.host.cells().map((c) => ({ ...c })), ...opts.goesOn } : null;
+    const seen = back ? undefined : opts.seen ?? this.seenNow();
     return this.serial(async () => {
-      this.goesOn = opts.goesOn ? { ids: new Set(ids), ...opts.goesOn } : null;
+      this.goesOn = back;
       this.first = opts.first ? { asked: ids, tell: opts.first } : null;
       try {
         return await this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? [], { seen, refresh: !!opts.stale });
@@ -543,7 +546,7 @@ export class Reactive {
   private first: { asked: string[]; tell: (ids: string[]) => void } | null = null;
 
   // (the action in progress only shows runs that were begun by an earlier page: run's `goesOn`)
-  private goesOn: ({ ids: Set<string> } & GoesOn) | null = null;
+  private goesOn: ({ ids: Set<string>; opened: CellInfo[] } & GoesOn) | null = null;
 
   /** What the person sees as they press Run, which waits its turn: for `run`'s `seen` (taken at the call, without it). */
   seenNow(): Seen {
@@ -1233,12 +1236,30 @@ export class Reactive {
     return { ran, stale, failed, cancelled, errors: Object.fromEntries(this.errors) };
   }
 
+  // An automatic run must never use a registration replaced on disk.
+  private replaced(c: CellInfo): boolean {
+    return !!c.version && !!this.host.elsewhere?.(c.version) && this.registered.has(c.id) && this.submitted(c.id) !== c.code;
+  }
+
+  // Another cell can wait on the host while the notebook changes. Check again
+  // at dispatch. Only fetching the output of an existing run needs no check.
+  private stillPlanned(id: string): boolean {
+    const back = this.goesOn;
+    if (back?.ids.has(id) || (!back && !this.host.elsewhere)) return true;
+    const now = this.host.cells();
+    if (back && (now.length !== back.opened.length || back.opened.some((c, i) =>
+      c.id !== now[i].id || c.version !== now[i].version || c.code !== now[i].code))) return false;
+    const c = now.find((c) => c.id === id);
+    return !!c && !this.replaced(c);
+  }
+
   // The cells no automatic run may include: the manual ones, and ("changed") each whose manual mark went while the code
   // registered for it isn't the page's any more (an agent's write replaced it): that code waits for ever, the new for a run.
   private byHand(cells = this.host.cells()): Map<string, "manual" | "changed"> {
     const out = new Map<string, "manual" | "changed">();
     for (const c of cells) {
       if (c.manual) { this.waitsForRun.add(c.id); out.set(c.id, "manual"); }
+      else if (this.replaced(c)) out.set(c.id, "changed");
       else if (!this.waitsForRun.has(c.id)) continue;
       else if (this.registered.get(c.id)?.source === c.code) this.waitsForRun.delete(c.id);
       else out.set(c.id, "changed");
@@ -1277,7 +1298,7 @@ export class Reactive {
     // (a person's consent: checked first, before anything is registered; the host keeps its state)
     this.consent = consent;
     if (consent !== undefined) this.host.consent?.("beforeRegistration", consent);
-    const cells = this.host.cells();
+    const cells = this.goesOn?.opened ?? this.host.cells();
     const present = new Set(cells.map((c) => c.id));
     ids = ids.filter((id) => present.has(id));
     // (never-run cells the cells run need, by their text now: submitted with them, so that they run first; so is a
@@ -1497,6 +1518,9 @@ export class Reactive {
       for (const id of plan.run) required.add(id);
       this.refreshOnly = plan.run;
     }
+    // A file edit may leave the old registration in place. Its readers now need a
+    // fresh value, even with Auto off and the old output still on the page.
+    if (hold) for (const id of waiting) if (inGraph.has(id)) auto.add(id);
     const downstreamAll = this.graph.closure([...required, ...auto]);
     const optional = [...downstreamAll].filter((id) => !required.has(id) && !errors.has(id));
     if (hold) {
@@ -1610,7 +1634,7 @@ export class Reactive {
       }
     }
     this.leaveTheirs([...required, ...optional]);
-    const byHand = this.byHand();
+    const byHand = this.byHand(this.goesOn?.opened);
     for (const id of this.leave.keys()) byHand.set(id, "changed");
     // optional cells not run: manual ones, and everything downstream of them (a "changed" one not even where a cell
     // asked for reads it: runsWithout)
@@ -1772,6 +1796,11 @@ export class Reactive {
       if (notSent.has(id)) {
         stale.add(id);
         this.markStale(id, "approval", notSent.get(id));
+        continue;
+      }
+      if (!this.stillPlanned(id)) {
+        stale.add(id);
+        this.markStale(id, "changed");
         continue;
       }
       this.host.status(id, { state: "running" });
