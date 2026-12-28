@@ -292,12 +292,15 @@ export function notebookChrome(o: {
   // (its .ipynb, made at the click from the notebook as it is then: closed meanwhile, it's still that)
   const file = async () => { const mod = o.mod(), w = await o.whole(); return { text: mod.toIpynb(w.doc) as string, but: w.but }; };
   const why = (err: unknown) => String((err as Error)?.message ?? err).slice(0, 200);
+  /** What is printed now (print-alone.ts), once the notebook is there; null where it isn't shown. */
+  let paper: (() => { root: HTMLElement; name: string; line: string } | null) | null = null;
   T.fileMenu.addEventListener("click", (e) => {
     const k = (e.target as Element).closest("[data-f]")?.getAttribute("data-f");
     if (!k) return;
     toggleFile(false);
     const comp = o.comp(), mod = o.mod();
-    if (k === "print") return void Promise.resolve(comp?.imagesReady?.()).catch(() => {}).then(() => alive && window.print());
+    // (its pictures first; left for another notebook meanwhile: that one wasn't asked for)
+    if (k === "print") return paper ? void Promise.resolve(comp?.imagesReady?.()).catch(() => {}).then(() => alive && paper?.() && window.print()) : say("Not printed: the notebook isn't loaded yet", 5000);
     if (k === "share") return void o.share!().catch((err) => say(`Not shared: ${why(err)}`, 6000));
     if (k === "ipynb") void file().then((f) => { download(fileName(".ipynb"), f.text, "application/x-ipynb+json"); if (f.but) say(`Downloaded${f.but}`, 8000); }).catch((err) => say(`Not downloaded: ${why(err)}`, 5000));
     else if (k === "py" && !(mod && comp?.cells().length)) say("Not downloaded: the notebook isn't loaded", 5000);
@@ -645,10 +648,11 @@ export function notebookChrome(o: {
     wire() {
       showOther();
       // (printed: the notebook if it's shown, or the version of it that TimeTravel shows)
-      o.mod().printAlone?.(() => {
+      paper = () => {
         const old = top.querySelector<HTMLElement>(".hnb-tt:not([hidden]) .nb-artifact"), root = old ?? o.art, at = old ? ` · ${top.querySelector(".hnb-ttinfo")?.textContent ?? ""}` : "";
         return root.getClientRects().length ? { root, name: fileName(""), line: `${LANG_NAME[old?.dataset.mode ?? o.comp()?.mode ?? "python"] ?? "Python"} notebook · Sagebrush (sagebrush.space) · ${new Date().toLocaleString()}${at}` } : null;
-      }, signal);
+      };
+      o.mod().printAlone?.(paper, signal);
       if (filesItem) filesItem.hidden = runsIn() !== "this browser";
       const comp = o.comp();
       showMode(comp.mode);
