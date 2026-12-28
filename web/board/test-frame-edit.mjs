@@ -240,6 +240,14 @@ try {
   check(!!(await until(() => top(`st.board().nodes.find((n) => n.id === "a").text === "user edit" && st.board().nodes.find((n) => n.id === "b").text === "remote edit"`), 10000)), "(a) a remote change while the action's picture is read: the host keeps both edits");
   const sentA = (await edits()).slice(editsBefore);
   check(sentA.length >= 1 && !sentA.some((e) => e.changes.some((c) => c.key.id === "b")), "...and the edit holds only the user's changes: " + JSON.stringify(sentA.map((e) => e.changes.map((c) => c.key.id))));
+  // (Undo after it takes back the user's own edit and nothing of the other's, here and in the host's board; Redo too)
+  const zed = (shift) => frame(`(sagebrush.board.editing(true), dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, shiftKey: ${shift}, bubbles: true })), 1)`);
+  const hostHas = (x) => until(() => top(`st.board().nodes.find((n) => n.id === "a").text === ${JSON.stringify(x)} && st.board().nodes.find((n) => n.id === "b").text === "remote edit"`), 5000);
+  const wasA = sentA.flatMap((e) => e.changes).find((c) => c.key.id === "a")?.was?.text;
+  await zed(false);
+  check(!!wasA && !!(await hostHas(wasA)) && await frame(`${textOf("a")} === ${JSON.stringify(wasA)} && ${textOf("b")} === "remote edit"`), "Undo after a change made elsewhere: the user's own edit taken back, the other's kept: " + JSON.stringify(await top(`st.board().nodes`)));
+  await zed(true);
+  check(!!(await hostHas("user edit")), "...and Redo");
   frame = await freshPictureBoard();
   await frame(hold);
   await frame(`sagebrush.board.edit((d) => { d.nodes.find((x) => x.id === "a").text = "kept edit"; })`);

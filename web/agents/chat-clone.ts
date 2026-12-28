@@ -88,7 +88,7 @@ export function lastExchanges(t: Thread, n: number): string {
   type Ex = { said: string[]; order: number };
   const es = knownOf(t), ex: Ex[] = [], of = new Map<string, Ex>();
   const said = new Map(es.flatMap((e) => (e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && e.text.trim() ? [[messageKey(e.id), e as UserEntry & { from?: { handle: string } }] as const] : [])));
-  const words1 = (e: UserEntry & { from?: { handle: string } }) => `**${e.from ? `@${e.from.handle}` : "Person"}:** ${e.text}`;
+  const words1 = (e: UserEntry & { from?: { handle: string } }) => `**${e.from ? `@${e.from.handle}` : e.theirs ? "Someone else" : "Person"}:** ${e.text}`;
   const steered = new Set(es.flatMap((e) => (e.kind === "turn" ? e.parts.flatMap((p) => (p.kind === "steer" ? [messageKey(p.id)] : [])) : [])));
   const begin = (k: string, order: number): Ex | undefined => {
     const e = said.get(k);

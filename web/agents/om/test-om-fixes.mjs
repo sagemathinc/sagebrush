@@ -12,6 +12,9 @@ import { createServer } from "node:http";
 // (this browser's storage, as the page has it: the keys, and OpenRouter's base pointed at a stand-in)
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
+// (…with nothing in it, and the site's answer that nobody is signed in)
+const fresh = () => { mem.clear(); mem.set("sagebrush-signed-in", ""); mem.set("sagebrush-signed-in-asked", String(Date.now())); };
+fresh();
 globalThis.__sbRetryMs = 1;
 const { catalogue, earlierOf, endpointBase, filesMade, keyFor, localBudget, LOCAL_MAX_TOKENS, OM_SYSTEM_LEAN_TOOLS, openModels, ownTranscript, scrubKeys, setKey } = await import("./open-model.ts");
 const { contextNote } = await import("./context-note.ts");
@@ -142,7 +145,7 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
 {
   const OTHER = "sk-fake-other-" + "9z8y7x6w5v4u".repeat(3);
   const s = await stand((_n, req) => ({ status: 400, body: { error: { message: `bad request: ${req.headers.authorization} (other: ${OTHER})` } } }));
-  mem.clear(); setKey("https://other.example.net/v1", OTHER, true); setKey(s.base, FAKE, false);
+  fresh(); setKey("https://other.example.net/v1", OTHER, true); setKey(s.base, FAKE, false);
   const t = { id: "c1", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: s.base, model: "m", name: "m" } };
   const om = openModels({ thread: (id) => (id === "c1" ? t : undefined), save() {} });
   const evs = [];
@@ -156,7 +159,7 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
 {
   const sse = `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })}\n\ndata: [DONE]\n\n`;
   const s = await stand(() => ({ status: 200, sse }));
-  mem.clear(); localStorage.setItem("sb-open-model-openrouter", s.base); setKey("openrouter", FAKE, true);
+  fresh(); localStorage.setItem("sb-open-model-openrouter", s.base); setKey("openrouter", FAKE, true);
   const t = { id: "z", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "openrouter", model: "a/b", name: "B", zdr: true, web: false, temperature: 0.3 } };
   const om = openModels({ thread: (id) => (id === "z" ? t : undefined), save() {} });
   om.set(t, { provider: "openrouter", model: "a/b", name: "B" });
@@ -173,7 +176,7 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
     if (req.url.endsWith("/models")) { modelsAsked++; await new Promise((r) => setTimeout(r, 1500)); return { status: 200, body: { data: [{ id: "a/b", name: "A: B", pricing: { prompt: "0.000001", completion: "0.000001" }, supported_parameters: ["tools"] }] } }; }
     return { status: 429, headers: { "retry-after": "60" }, body: { error: { code: 429, message: "rate limited" } } };
   });
-  mem.clear(); localStorage.setItem("sb-open-model-openrouter", s.base); setKey("openrouter", FAKE, true);
+  fresh(); localStorage.setItem("sb-open-model-openrouter", s.base); setKey("openrouter", FAKE, true);
   const t = { id: "f", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "openrouter", model: "a/b:free", name: "B", web: false } };
   const om = openModels({ thread: (id) => (id === "f" ? t : undefined), save() {} });
   const evs = [];
@@ -192,7 +195,7 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   const s = await stand((_n, req) => (req.url.endsWith("/models")
     ? { status: 200, body: { data: [{ id: "a/b", name: "A: B", pricing: { prompt: "0.000001", completion: "0.000001" }, supported_parameters: ["tools"] }] } }
     : { status: 429, headers: { "retry-after": "60" }, body: { error: { code: 429, message: "rate limited" } } }));
-  mem.clear(); localStorage.setItem("sb-open-model-openrouter", s.base); setKey("openrouter", FAKE, true);
+  fresh(); localStorage.setItem("sb-open-model-openrouter", s.base); setKey("openrouter", FAKE, true);
   const t = { id: "p", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "openrouter", model: "a/b:free", name: "B", web: false } };
   const om = openModels({ thread: (id) => (id === "p" ? t : undefined), save() {} });
   const evs = [];
@@ -234,9 +237,9 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
 {
   const said = scrubSecrets("refused: key k3y9Z (Authorization k3y9Z) — ak3y9Zb stays", ["k3y9Z"]);
   ok(!/(^|[^A-Za-z0-9])k3y9Z([^A-Za-z0-9]|$)/.test(said) && /ak3y9Zb/.test(said), "a 5-character key: scrubbed as its exact text", said);
-  mem.clear();
+  fresh();
   setKey("http://10.0.0.9/v1", "k3y9Z", false); setKey("http://10.0.0.8/v1", "k3y9Z", true);
-  localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ ...JSON.parse(localStorage.getItem("sb-open-model-keys-v1") ?? "{}"), "http://10.0.0.7/v1": "abc12" }));
+  localStorage.setItem("sb-open-model-keys-v2", JSON.stringify({ "": { "http://10.0.0.7/v1": "abc12" } }));
   ok(keyFor("http://10.0.0.9/v1") === "" && keyFor("http://10.0.0.8/v1") === "" && keyFor("http://10.0.0.7/v1") === "", "a key under 8 characters: never kept (in the tab or the browser), and one planted in storage never used", [keyFor("http://10.0.0.9/v1"), keyFor("http://10.0.0.8/v1"), keyFor("http://10.0.0.7/v1")]);
 }
 
@@ -245,7 +248,7 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
 {
   const sse = `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })}\n\ndata: [DONE]\n\n`;
   const s = await stand(() => ({ status: 200, sse }));
-  mem.clear();
+  fresh();
   const t = { id: "e", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: s.base, model: "m", name: "m" } };
   const om = openModels({ thread: (id) => (id === "e" ? t : undefined), save() {} });
   await om.turn("hi", () => {}, "e").done;
@@ -253,10 +256,10 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   const n0 = s.n;
   const kept = setKey(s.base, "ollama", true);
   await om.turn("again", () => {}, "e").done;
-  ok(kept && keyFor(s.base) === "ollama" && !(localStorage.getItem("sb-open-model-keys-v1") ?? "").includes("ollama") && s.auths.slice(n0).every((a) => a === "Bearer ollama"), "a short key for an endpoint on this computer: used, for this tab only (never remembered)", { kept, auths: s.auths.slice(n0), stored: localStorage.getItem("sb-open-model-keys-v1") });
+  ok(kept && keyFor(s.base) === "ollama" && !(localStorage.getItem("sb-open-model-keys-v2") ?? "").includes("ollama") && s.auths.slice(n0).every((a) => a === "Bearer ollama"), "a short key for an endpoint on this computer: used, for this tab only (never remembered)", { kept, auths: s.auths.slice(n0), stored: localStorage.getItem("sb-open-model-keys-v2") });
   const far = ["https://api.example.com/v1", "http://10.0.0.6/v1", "openrouter"].map((slot) => [setKey(slot, "local", false), keyFor(slot)]);
   ok(far.every(([k, v]) => k === false && v === ""), "…and refused for any other endpoint, and for OpenRouter", far);
-  for (const h of ["http://localhost:8080/v1", "http://[::1]:8080/v1"]) ok(setKey(h, "local", true) && keyFor(h) === "local" && !(localStorage.getItem("sb-open-model-keys-v1") ?? "").includes('"local"'), `a short key for ${h}: kept for this tab only`);
+  for (const h of ["http://localhost:8080/v1", "http://[::1]:8080/v1"]) ok(setKey(h, "local", true) && keyFor(h) === "local" && !(localStorage.getItem("sb-open-model-keys-v2") ?? "").includes('"local"'), `a short key for ${h}: kept for this tab only`);
   s.close();
 }
 
@@ -277,7 +280,7 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   // (a model taking over the chat: its first request says them, before the new message)
   const sse = `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })}\n\ndata: [DONE]\n\n`;
   const s = await stand(() => ({ status: 200, sse }));
-  mem.clear();
+  fresh();
   const th = { id: "h2", title: "x", entries: t.entries, artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: s.base, model: "m", name: "m" } };
   const om = openModels({ thread: (id) => (id === "h2" ? th : undefined), save() {}, files: { locations: () => [] }, context: () => [] });
   await om.turn("go on", () => {}, "h2").done;
@@ -292,7 +295,7 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   let n = 0;
   const call = (i) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: null, tool_calls: [{ index: 0, id: `c${i}`, type: "function", function: { name: "read", arguments: JSON.stringify({ path: "browser:/missing.md" }) } }] }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })}\n\ndata: [DONE]\n\n`;
   const s = await stand(() => ({ status: 200, sse: call(++n) }));
-  mem.clear();
+  fresh();
   const L = { id: "browser", label: "This browser", kind: "browser", caps: { history: true }, place: { name: "browser" }, writable: () => true, status: () => "online", onChange: () => () => {}, async versions(ps) { return ps.map((p) => ({ path: p, missing: true })); }, async list() { return []; } };
   const th = { id: "s", title: "x", entries: [], artifacts: [], applied_seq: 0, openModel: { provider: "endpoint", base: s.base, model: "m", name: "m" } };
   const om = openModels({ thread: (id) => (id === "s" ? th : undefined), save() {}, files: { locations: () => [L] } });
