@@ -414,6 +414,33 @@ try {
     }
     ok((await shows(p)).line === "Python can't reach this project's files in this browser", "...the new interpreter is asked itself, and answers: " + J((await shows(p)).line));
   }));
+  // (Run pressed while the notebook still waits for the runner, whose page then can't be had: that run ends as not run, a
+  // cell with an output keeping it, and only the next press runs, in the page's own interpreter, which reaches the files)
+  for (const [why, fails, had] of [["can't be had", (route) => route.abort(), false], ["is an error page", (route) => route.fulfill({ status: 500, contentType: "text/html", headers: { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" }, body: "<!doctype html><p>error" }), true]]) {
+    const what = `a project's notebook, Run pressed before the runner's page ${why}${had ? ", the cell with an output" : ""}`;
+    rows.push(row(what, [], async (p, ctx) => {
+      await inProject(ctx);
+      await openOwn(p);
+      if (had) { await press(p); await until(p, (s) => s.out === "42" && !s.waits, 60000); }
+      let release;
+      const released = new Promise((r) => (release = r));
+      await ctx.route(RUNNER, async (route) => { await released; await fails(route); });
+      await p.evaluate(() => window.sagebrush.kernel.restart());
+      await write(p, "print('AT:' + open('/data.txt').read())");
+      await press(p);
+      await wait(1000);
+      const held = await shows(p);
+      release();
+      await until(p, (s) => !s.waits, 30000);
+      await until(p, (s) => s.ready, 30000);
+      await wait(3000);
+      const s = await shows(p);
+      ok(held.waits && !held.ready && !held.plain && !s.waits && s.plain && (had ? s.out === "42" && /^stale/.test(s.time) : /^This code wasn't run: the sandboxed runner didn't start/.test(s.out)), `${what}: the code isn't run, ${had ? "and the output kept" : "and says so"}: ${J([held.waits, s])}`);
+      await press(p);
+      const again = await until(p, (s) => /AT:/.test(s.out), 30000);
+      ok(again.out === "AT:theirs" && again.line === LINE, "...and pressed again it runs, with the line that says where: " + J([again.out, again.line]));
+    }));
+  }
   // (offline, with the service worker: a sandboxed frame isn't served by it, so the runner's page can't be had)
   rows.push(row("offline", [], async (p, ctx) => {
     await openOwn(p);

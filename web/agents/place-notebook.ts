@@ -461,6 +461,8 @@ export function mountPlaceNotebook(o: {
     }));
     k.hostOutputs = true;
     chrome.watch(k);
+    // (a run there clears its cell at once: web/notebook/notebook.js)
+    k.onHost = () => onHost;
     // (what ended it stays said while the one in its place waits for a run)
     k.on("status", (t: string) => { if (!asleep || /^error: /.test(String(t))) chrome.kernelStatus(String(t)); o.kernelChanged?.(); });
     // (which cell each run is of, for the kernel's own record of what it still runs)

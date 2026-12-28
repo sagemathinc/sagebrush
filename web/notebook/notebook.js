@@ -2329,8 +2329,9 @@ export function createNotebook(root, opts = {}) {
     // (a Run all's run (stopGroup) keeps the cell's outputs and count until it starts (start clears them): one the
     // interpreter skips, after an earlier cell of the Run all failed, ends as it was, as a cell Jupyter's Run all
     // doesn't reach keeps its saved outputs and execution count; so does a run asked before the interpreter is ready,
-    // which may never start)
-    const grouped = typeof extra?.stopGroup === "string" || (!viaWave && runK?.ready === false && !runK.remote && !isFallback());
+    // which may never start: not one on a host (onHost), whose wait is said, and may be cancelled, without a "Not run." of
+    // before in the cell)
+    const grouped = typeof extra?.stopGroup === "string" || (!viaWave && runK?.ready === false && !runK.remote && !runK.onHost?.() && !isFallback());
     // (the run prompt it had: a reactive cell shows its position instead, setPrompt)
     const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText, timedBefore = cell.timed;
     if (!viaWave && !grouped && !keep && !stillPlanned) clear();
