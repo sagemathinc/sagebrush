@@ -100,3 +100,8 @@ for F in (Frac(QQ['t']['x,y']), Frac(Frac(QQ['s'])['y,z'])):
         print([[bool(b) for b in (n == a, a == n, n != a, a != n)] for n, a in ((F(c), S(d)) for c, d in ((2, 2), (0, 0), (1, 1), (-1, -1), (1/2, 1/2), (2, 3)))])
 s = SR['x,z']; t = QQ['y'].quotient(QQ['y'].gen()^2 + 1)
 print(s(0) == t(0), s(0) != t(0), s(2) == t(3), Frac(RR['x,y'])(2) == Frac(QQ['t']['x,y'])(2), Frac(QQ['t']['x,y'])(2) == Frac(RR['x,y'])(2))
+# binomial() with a constant beside symbols, polynomials, number fields, residues and rounded numbers
+K3 = QuadraticField(2, 'a')(3)
+for n in (sqrt(2), SR.var('x'), QQ['x'].gen(), K3, 5, 2.5):
+    print([kind(lambda: (binomial(n, c), parent(binomial(n, c)))) for c in (QQ['x'](5/2), QQ['x']['y'](2), Frac(QQ['x,y'])(-1), RR['x'](0), RR['x,y'](0), GF(7)['x']['y'](2), AA['x'](5/2), QQ['x'].gen())])
+print(binomial(5, SR['x'](2)), binomial(2.5, SR['x'](2)), binomial(CC(2,1), SR['x'](2)))

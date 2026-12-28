@@ -512,7 +512,7 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, log2, e, I, oo, 
                         gen_legendre_P, bessel_I, chebyshev_T, chebyshev_U,
                         derivative, integrate, integral, integrate_steps, numerical_integral, integral_numerical, max_symbolic, desolve,
                         desolve_rk4, piecewise, taylor, limit,
-                        lim, solve, expand, simplify,
+                        lim, solve, expand, simplify, _any_number,
                         fast_callable, find_root, find_local_minimum, find_local_maximum, latex, _py_number)
 i = I
 
@@ -2537,16 +2537,9 @@ def _rr_remainder(x, q):
 def _intdiv(a, b):
     # The runtime's `/` on two ints in Sage mode: a Rational, also when it
     # is integral (parent(4/2) is the Rational Field, as in Sage).
-    if b == 0:
+    if not b:
         raise ZeroDivisionError("rational division by zero")
-    a, b = int(a), int(b)
-    if b < 0:
-        a, b = -a, -b
-    g = _math.gcd(a, b)
-    if g != 1:
-        a //= g
-        b //= g
-    return Rational._from_coprime_ints(a, b)
+    return _q(_Fraction(int(a), int(b)))
 
 
 def Integer(x=0, base=0):
@@ -6099,142 +6092,141 @@ class QuadraticForm(metaclass=_LazyQuadraticFormType):
 
 
 def binomial(n, k):
-    """The binomial coefficient n choose k (n need not be an integer).
-
-    EXAMPLES::
-
-        sage: binomial(10, 3), binomial(-3, 2), binomial(1/2, 2)
-        (120, 6, -1/8)
-        sage: binomial(5, pi), binomial(5, SR(2))
-        (binomial(5, pi), 10)
-    """
-    from _sage_ff import IntegerMod, FiniteFieldElement
-    if isinstance(n, (IntegerMod, FiniteFieldElement)):
+    if hasattr(n, "nrows") or type(n).__module__ in ("_sage_padic", "_sage_padic_ext"):
+        raise TypeError("binomial requires a scalar that admits symbolic arithmetic")
+    if n is None or k is None or isinstance(n, (bytes, list, tuple)) or isinstance(k, (list, tuple)) or (
+            isinstance(k, bytes) and not isinstance(n, int)):
+        raise TypeError("binomial requires numeric or symbolic arguments")
+    if hasattr(n, "parent") and getattr(n.parent(), "characteristic", lambda: 0)():
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if type(k) is not int:
-        c = _parents._constant_number(k)
-        if c is not k:
-            # (a constant counts as its number: not a residue, nor a symbolic or algebraic number that is no integer)
-            if _parents._characteristic(c) or type(c).__name__ == "Expression" and (c not in ZZ or isinstance(n, _Fraction) and n not in ZZ):
-                raise TypeError("binomial() of a polynomial needs a constant that is a rational or real number, or an integer")
-            if _parents._is_a(c, _parents._ALGEBRAIC) and c not in ZZ:
-                raise ValueError("binomial() of a constant that is an algebraic number and no integer")
-            k = c
-    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
-        n = _q(n._rational_())
-    if type(k).__name__ == "NumberFieldElement" and k._is_rational():
-        # (int(k) truncates: binomial(5, K(-3/2)) was 0)
-        k = _q(k._rational_())
+        k = _constant_order(n, k)
     if "Expression" in (type(n).__name__, type(k).__name__):
         from _sage_expr import _lifted
         r = _lifted(binomial, (n, k))
         if r is not None:
             return r
-    if _symbolic(n) or _symbolic(k):
-        return _symbolic_fun("binomial", n, k)
-    k0 = k
-    if type(k).__name__ in _CONSTANTS:
-        k = _binomial_order(n, k)
-        if k is None:
-            return _symbolic_fun("binomial", n, k0)
-    if isinstance(n, int) and type(n) not in (int, _Integer):
-        # (a Python int subclass, bool: an int with a Python k, an int, float
-        # or text, else an Integer, as Sage's binomial(True, -1),
-        # binomial(True, '2') and binomial(True, Integer(-1)), binomial(True,
-        # RR(2)); RR and RDF elements are float subclasses, told from a
-        # Python one, whatever its name or methods, by their classes)
-        from _sage_rdf import RealDoubleElement
-        from _sage_real import RealNumberMP
-        sage_real = isinstance(k, (RealNumber, RealDoubleElement, RealNumberMP))
-        python_k = (isinstance(k, int) and type(k) is not _Integer) or isinstance(k, str) or (isinstance(k, float) and not sage_real)
-        kind = type(n)
-        n = int(n) if python_k else Integer(n)
-        if sage_real:
-            # (a fractional real k whose complement n - k rounds to an
-            # integer: the result in n's own type, as Sage's binomial(True,
-            # RR(2^-54)) is True and binomial(True, RR(-1 - 2^-52)) False)
-            # (0 < |k| < 1 is fractional without its exact rational, which
-            # is refused past an exponent limit: binomial(True, RR(2)^-2097152)
-            # is True; a |k| >= 1 past that limit is an integer)
-            fractional = False
-            if k == k and abs(k) != float("inf"):
-                if abs(k) < 1:
-                    fractional = k != 0
-                else:
-                    try:
-                        kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
-                        fractional = kq.denominator != 1
-                    except (TypeError, ValueError, OverflowError, NotImplementedError):
-                        pass
-            if fractional:
-                return kind(_binom_general(n, k))
-    # (integer text for k reaches _binom_general's int(k), as Sage's
-    # binomial(3, '2') is 3; a real n refuses text there)
-    if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
-        return _int_kind(n, k)(_math.comb(n, k))
+    if _residue(n) or (_residue(k) and not isinstance(n, int)):
+        raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if isinstance(k, str) and isinstance(n, int):
+        try:
+            k = int(ZZ(k))  # (a text has no type of number, the result has n's)
+        except (ValueError, TypeError):
+            pass
+    if isinstance(n, str) or isinstance(k, str):
+        raise TypeError("cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring")
+    if isinstance(k, bytearray):
+        raise TypeError("cannot coerce arguments: no canonical coercion from <class 'bytearray'> to Symbolic Ring")
+    if type(k).__name__ == "FiniteFieldElement":
+        coeffs = k.list()
+        if any(coeffs[1:]):
+            raise TypeError("the binomial order must be in the prime subfield")
+        k = coeffs[0]
     return _binom_general(n, k)
+
+
+def _constant_order(n, k):
+    # the number of a constant polynomial or fraction k, whatever rings are between them, for binomial(n, k); k itself
+    # where binomial() has a rule for it as it is: a symbolic, algebraic or number field's number that is
+    # no integer beside a real number, a symbol or a polynomial n
+    if not _parents._is_a(k, _parents._OF_POLYNOMIALS):
+        return k
+    try:
+        c = _parents._constant_number(k)
+    except TypeError:
+        return k
+    if not k and _parents._is_a(k, _parents._SEVERAL) and (type(k).__name__ == "MPolynomial" or not _parents._characteristic(k)):
+        return 0  # (the zero in several variables has no coefficient, rounded or not)
+    if _parents._characteristic(k):
+        if isinstance(n, int):
+            return c
+        raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if isinstance(c, _Expr):
+        # (Sage has an answer only beside an integer and a real or complex number)
+        return c if c in ZZ and (isinstance(n, int) or _inexact_number(n)) else k
+    if c in ZZ:
+        return c
+    if _parents._is_a(c, _parents._ALGEBRAIC):
+        return k if _real_kind(n) or _poly_like(n) or isinstance(n, _Expr) else c
+    return k if _parents._is_a(n, _parents._ALGEBRAIC) or type(c).__name__ == "NumberFieldElement" and _poly_like(n) else c
 
 
 # (the types whose int() cuts a number that is not an integer)
 _CONSTANTS = ("Expression", "AlgebraicReal", "AlgebraicNumber", "NumberFieldElement")
 
 
-def _binomial_order(n, k):
-    """binomial's order k, a symbolic constant or an algebraic number, as the number it is; None: the binomial stays
-    symbolic.  Never truncated: binomial(5, pi) was 10.  A constant that is no number, as pi, is an order only when
-    n - k is a whole number d: binomial(n, d)."""
-    if type(k).__name__ == "Expression":
+def _order_scalar(value):
+    if _poly_like(value):
         try:
-            k = k.pyobject()
+            return _own_constant(value)
         except TypeError:
-            if isinstance(n, str):
-                raise TypeError("no binomial of %s and %s" % (n, k)) from None
-            z = CC(k)
-            if z.imag() != 0:
-                raise TypeError("either m or x-m must be an integer") from None
-            if type(n).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
-                raise ValueError("unable to represent %s as an algebraic number" % k) from None
-            if abs(z.real()) == _math.inf:
-                if not isinstance(n, (int, _Fraction)) and not _real_kind(n) and (
-                        type(n).__name__ != "Expression" or abs(CC(n)) == _math.inf):
-                    raise TypeError("no binomial of %s and %s" % (n, k)) from None
-                return None
-            if type(n).__name__ == "Expression":
-                try:
-                    return ZZ(n - k)
-                except (TypeError, ValueError):
-                    pass
-            return None
-    if type(k).__name__ == "AlgebraicNumber" and _real_kind(n):
-        return k  # (refused below, as Sage; an algebraic real is not)
-    given = k
-    if type(k).__name__ in _CONSTANTS:
-        k = _q(QQ(k))  # (an irrational one: QQ's error)
-        if isinstance(k, _Fraction) and k.denominator != 1 and isinstance(n, int):
-            ZZ(given)  # (an algebraic number's ValueError, as Sage's)
-    whole = k.denominator == 1 if isinstance(k, _Fraction) else not _real_kind(k) or abs(k) == _math.inf or k == int(k)
-    if not whole and type(n).__name__ in _CONSTANTS:
-        if type(n).__name__ == "Expression":
-            try:
-                n = n.pyobject()  # (SR(12) as 12)
-            except TypeError:
-                pass
-        d = n - k
-        try:
-            return ZZ(d)
-        except (TypeError, ValueError):
             pass
-        if type(n).__name__ == "Expression":
+    return value
+
+
+def _binomial_order(n, k):
+    from _sage_expr import _algebraic
+    value = _any_number(k._s) if isinstance(k, _Expr) and k.is_numeric() else k
+    try:
+        order = _int_value(_order_scalar(value))
+    except (TypeError, ValueError, OverflowError, NotImplementedError):  # (the last: a real too close to 0 or too large)
+        if _real_kind(value) in ("rr", "float") and value != value and _real_kind(n) != "rdf":
             return None
-        raise TypeError("either m or x-m must be an integer")
-    return k
+        # A real field admits a complement with AA, but not with QQbar.
+        if (_algebraic(n) and _real_kind(value)) or (_algebraic(value) and _real_kind(n)):
+            from _sage_qqbar import QQbar
+            if (n if _algebraic(n) else value).parent() is QQbar:
+                raise TypeError("either m or x-m must be an integer") from None
+        # Exact algebraic orders must themselves be integral.
+        if _algebraic(n) and isinstance(value, _Expr):
+            raise ValueError("unable to represent as an algebraic number") from None
+        if (_algebraic(value) and not _real_kind(n)) or (_algebraic(n) and
+                (isinstance(value, _Fraction) or hasattr(value, "_is_rational"))):
+            if _algebraic(value) and not value._is_real():
+                raise ValueError("Cannot coerce algebraic number with nonzero imaginary part to algebraic real") from None
+            if not _algebraic(value) and hasattr(value, "_is_rational") and not value._is_rational():
+                raise ValueError("An algebraic binomial order must be an integer.") from None
+            raise ValueError("Cannot coerce non-integral Algebraic Real %s to Integer" % value) from None
+        a = _any_number(n._s) if isinstance(n, _Expr) and n.is_numeric() else n
+        real_pair = ((_real_kind(a) and (isinstance(value, _Fraction) or _real_kind(value)))
+                     or (_real_kind(value) and isinstance(a, (int, _Fraction))))
+        try:
+            if real_pair:
+                return _int_value(a - value)
+            a = _real_qq(a) if _real_kind(a) else a
+            b = _real_qq(value) if _real_kind(value) else value
+            return _int_value(_order_scalar(a - b))
+        except (TypeError, ValueError, OverflowError) as err:
+            if real_pair and isinstance(err, (ValueError, OverflowError)):
+                raise
+            if (_poly_like(n) or (_poly_like(k) and _order_scalar(k) is k)
+                    or (isinstance(k, _Expr) and not k.is_numeric())
+                    or (_real_kind(n) and n != n)
+                    or (isinstance(n, _Expr) and not n.is_numeric())):
+                return None
+            raise TypeError("either m or x-m must be an integer") from None
+    if (order > 1 and _real_kind(k) and isinstance(n, _Expr)
+            and not n.is_numeric() and n._s not in ("c+", "c-")):
+        name = "RealLiteral" if "Literal" in type(k).__name__ else "RealNumber"
+        raise TypeError("'sage.rings.real_mpfr.%s' object cannot be interpreted as an integer" % name)
+    return order
 
 
 def _int_kind(n, k=None):
-    """The type of an integer result from an integer n and k: Python ints
-    give an int, an Integer n or k an Integer, as Sage's binomial(int(5),
-    Integer(2)) is Integer(10) (#4673)."""
-    return int if type(n) is int and type(k) is not _Integer else Integer
+    """The type of an integer result from an integer n and k: Python's own
+    numbers give an int, anything of Sage's an Integer, as Sage's
+    binomial(int(5), Integer(2)) is Integer(10) and binomial(int(5), 2.0r) is 10."""
+    from _sage_lang import RealNumber
+    from _sage_rdf import RealDoubleElement
+    def python_int(x):
+        return isinstance(x, int) and (_Integer is None or not isinstance(x, _Integer))
+    own = python_int(k) or isinstance(k, float) and not isinstance(k, (RealNumber, RealDoubleElement))
+    if not own and _real_kind(k):
+        try:
+            _int_value(k)
+        except (TypeError, ValueError, OverflowError, NotImplementedError):
+            return type(n)  # (the order was n - k, rounded: Sage gives n's own type)
+    return int if own and python_int(n) else Integer
 
 
 def _symbolic(a):
@@ -6267,188 +6259,133 @@ def _real_of(one, v):
 
 def _binom_general(n, k):
     # (k as given, for the result's type: k is made an int below)
-    k0 = k
-    # (a residue or a finite-field element is refused, as Sage refuses it
-    # in its symbolic binomial; a real n keeps a real result, even at k = 0:
-    # binomial(0.5, 0) is 1.00000000000000, B71-F25/F26)
-    par = getattr(n, "parent", None)
-    if callable(par) and not _real_kind(n):
-        ch = getattr(par(), "characteristic", None)
-        if callable(ch) and ch() > 0:
-            raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
-    if isinstance(k, bytearray):
-        # (a bytearray is no integer, as Sage's binomial(5, bytearray(b'2')))
-        raise TypeError("unable to convert %r to an integer" % (k,))
-    if isinstance(k, bytes):
-        # (bytes as their text, as Sage's Integer reads them: binomial(5,
-        # b'0x2') is 10)
-        k = k.decode("ascii", "replace")
-    if isinstance(k, str):
-        # (integer text is its integer, read as Integer reads it, with an
-        # integer n: Sage's binomial(3, '0x2') is 3; with a real or rational
-        # n, and other text, Sage's TypeError)
-        try:
-            if not isinstance(n, int):
-                raise TypeError
-            k = _int_value(k)
-        except (TypeError, ValueError):
-            raise TypeError("cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring") from None
-    if _real_kind(n):
-        # (a real n: either k or n - k must be an integer, as Sage's
-        # binomial(0.5, 1.5) is binomial(0.5, -1) = 0; an infinite n is
-        # refused, B71-F25)
-        par = getattr(n, "parent", None)
-        one = par()(1) if callable(par) else 1.0
-        if n in (float("inf"), float("-inf")):
-            raise ValueError("cannot convert NaN or infinity to Pari float")
-        if _real_kind(k) and (k != k or k in (float("inf"), float("-inf"))):
-            # (an infinite or NaN real k: Sage's TypeError when both are RR's,
-            # else int()'s error, an RDF's or float's infinity OverflowError
-            # and NaN ValueError, as Sage's binomial(RealField(80)(5), RDF('inf')))
-            if _real_kind(n) == "rr" and _real_kind(k) == "rr":
-                raise TypeError("either m or x-m must be an integer")
-            int(float(k))
-        # (k's exact value: a RealField(80) k too, as Sage's binomial(RR(5),
-        # RealField(80)(2)) is 10.0000000000000)
-        kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
-        if kq.denominator != 1:
-            # (the complement d = n - k, in n's field: binomial(n, d); with
-            # e = n - d integral too, the shorter product of the two, as
-            # Sage: binomial(RealField(8)(2048), 1/2) is binomial(n, n) = 1)
-            d = n - k
-            if d != d or d != int(d):
-                raise TypeError("either m or x-m must be an integer")
-            e = n - d
-            k = int(e) if e == e and e == int(e) and 0 <= int(e) < int(d) else int(d)
-        k = int(k)
-        if k < 0:
-            return one - one
-        # (k = 0: one of n's field, a NaN n too, as Sage's binomial(NaN, 0))
-        if n == n and n == int(n):
-            # (an integral n, as Sage: a factor n - i is 0 when 0 <= n < k;
-            # then k past an unsigned long is Sage's OverflowError; the
-            # shorter product n - k when that is shorter; for n < 0 the sign
-            # times binomial(k - n - 1, -n - 1), exactly: binomial(RDF(2^24
-            # + 1), 2^24 + 1) is 1.0, binomial(RR(2), 2^24 + 1) is 0 and
-            # binomial(RR(-2), 2^25) is 2^25 + 1)
-            ni = int(n)
-            if 0 <= ni < k:
-                return one - one
-            exact, reflection = None, False
-            if 0 <= ni - k < k:
-                k = ni - k
-            if k >= 1 << 64:
-                # (after the shorter product: binomial(RR(2)^64, 2^64) is 1)
-                raise OverflowError("m must fit in an unsigned long")
-            if ni < 0 and -ni - 1 < k:
-                exact, reflection = (k - ni - 1, -ni - 1, (-1) ** (k & 1)), True
-            if exact is None and 0 <= k <= ni:
-                # (from the exact integer, rounded once into n's field: the
-                # product's intermediates overflow or round, binomial(RDF(400),
-                # 235) is 2.2160491725671934e+116 and binomial(RealField(4)(11),
-                # 7) is 320, as Sage's)
-                exact = (ni, k, 1)
-            if exact is not None:
-                N, m, sign = exact
-                bits = _comb_bits(N, m)
-                # (the exact integer admitted against a quarter of the
-                # memory figure before it is made, and bounded by work: one
-                # comb() past about 2^20 bits takes seconds to minutes in a
-                # single call, deaf to Stop)
-                import _capacity
-                limit = _capacity.heap_figure() // 4
-                if bits // 8 > limit:
-                    import _memguard
-                    raise _memguard.memory_guard("binomial(%d, %d)" % (N, m), bits // 8, limit, "one number")
-                if bits <= 1 << 20:
-                    return _real_of(one, sign * _math.comb(N, m))
-                if reflection:
-                    raise NotImplementedError("binomial(n, k) with n = %s and k = %d is not available in Sagebrush yet (its exact value has about %d bits)" % (n, k, bits))
-        if k > 1 << 24:
-            # (a product of more than 2^24 factors: through RR's Gamma
-            # instead; not available for RDF's or a float n)
-            if _real_kind(n) != "rr":
-                raise NotImplementedError("binomial(n, k) with %s n and k > 2^24 is not available in Sagebrush yet (n in RR is)" % ("an RDF" if _real_kind(n) == "rdf" else "a float"))
-            return (n + 1).gamma() / ((one * (k + 1)).gamma() * (n - k + 1).gamma())
-        r = one
-        for i in range(k):
-            r = r * (n - i)
-        return r / _math.factorial(k)
-    # (an exact k; a non-integral one, of any field, through the complement
-    # n - k, as Sage's binomial(3/2, 1/2) is binomial(3/2, 1), and otherwise
-    # Sage's TypeError: binomial(3, 3/2), binomial(3, 1.5) and binomial(3,
-    # RealField(80)(1.5)) were truncated to 3)
-    if not isinstance(k, int) and isinstance(n, (int, _Fraction)) and (_real_kind(k) or type(k).__name__ in ("RealNumberMP", "_RealLiteralMP")):
-        # (a real k with an exact n: the complement as Sage takes it, d in
-        # k's field, then the shorter of d and n - d, n - d exact, and the
-        # product exact: binomial(7/2, RR(0.5)) is binomial(7/2, 3),
-        # binomial(1/3, RealField(80)(1)/3) is 1, binomial(2^53 + 1, RR(0.5))
-        # is binomial(n, 1) and binomial(39/5, RealField(4)(-1/5)) is
-        # binomial(39/5, 8))
-        import _sage_lang
-        par = getattr(k, "parent", None)
-        F = par() if callable(par) else float
-        kr = F(k)
-        finite = kr == kr and kr not in (float("inf"), float("-inf"))
-        if not finite and isinstance(kr, float) and not isinstance(kr, _sage_lang.RealNumber):
-            # (an RDF's or a float's infinity or NaN: int()'s error, as Sage's)
-            int(kr)
-        if not finite or kr != int(kr):
-            d = F(_Fraction(n)) - kr
-            if d != d or d in (float("inf"), float("-inf")) or d != int(d):
-                raise TypeError("either m or x-m must be an integer")
-            d = int(d)
-            e = _Fraction(n) - d
-            k = int(e) if e.denominator == 1 and 0 <= e < d else d
-    if not isinstance(k, int):
-        try:
-            kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
-        except (TypeError, ValueError):
-            kq = None
-        if kq is not None and kq.denominator != 1:
-            d = _Fraction(n) - kq if isinstance(n, (int, _Fraction)) else None
-            if d is None or d.denominator != 1:
-                raise TypeError("either m or x-m must be an integer")
-            kq = d
-        k = int(k) if kq is None else int(kq)
-    k = int(k)
-    # (0 and the result in n's ring: binomial(QQ(3)/2, 0) is a rational 1,
-    # binomial(3, '2') an Integer)
-    rational = isinstance(n, _Fraction) and not isinstance(n, int)
-    if k <= 0 and not rational and not isinstance(n, int):
-        # (0 and 1 in n's own ring: binomial(CC(2), 0) is a complex 1 and
-        # binomial(SR(5), 0) a symbolic one, as Sage's)
-        par = getattr(n, "parent", None)
-        value = int(k == 0)
-        if callable(par):
-            return par()(value)
-        return type(n)(value) if isinstance(n, (float, complex)) else value
-    if k < 0:
-        return _q(_Fraction(0)) if rational else _int_kind(n, k0)(0)
-    if isinstance(n, int) and 0 <= n < k:
-        # (a factor n - i is 0, before any product or bound: a complement
-        # rounded to n + 1 or past it, as binomial(999999, RealField(16)(-1.5))
-        # and binomial(2^55 - 1, RR(-1.5)), is 0, as Sage's)
-        return _int_kind(n, k0)(0)
-    if isinstance(n, int) and n >= 0 and n - k < k:
-        # (the shorter product n - k: binomial(2^25, RR(2^25)) is 1 and
-        # binomial(2^25, RDF(2^25 - 1)) is 2^25, as Sage's, not past the
-        # 2^24-factor refusal below)
-        k = n - k
-    if k > 1 << 24 and isinstance(n, (int, _Fraction)):
-        # (a product of more than 2^24 factors, from a complement: refused,
-        # never a loop that long)
-        raise NotImplementedError("binomial(n, k) with k = %d (through n - k) is not available in Sagebrush yet" % k)
-    r = 1
-    for i in range(k):
-        r = r * (n - i)
+    order = _binomial_order(n, k)
+    if order is None:
+        if isinstance(n, _Expr) and n._s in ("c+", "c-"):
+            if _symbolic(k):
+                raise RuntimeError("indeterminate expression: infinity * f(x) encountered.")
+            raise NotImplementedError("nonintegral binomial order at infinity is unavailable")
+        val = _any_number(k._s) if isinstance(k, _Expr) else k
+        if _real_kind(val) and val != val:
+            return _symbolic_fun("@binomial", RDF(n) if type(n) is float else n, k)
+        return _symbolic_fun("binomial", SR(n) if _poly_like(n) else n, SR(k) if _poly_like(k) else k)
     if isinstance(n, int):
-        # (an integer n: an Integer, as Sage's binomial(3, '2') and
-        # binomial(-3, 2) are; Python ints an int, as _int_kind)
-        return _int_kind(n, k0)(r // _math.factorial(k))
-    if rational:
-        return _q(_Fraction(r) / _math.factorial(k))
-    return r / _math.factorial(k)
+        return _int_kind(n, k)(_choose_integer(int(n), order))
+    if isinstance(n, _Fraction):
+        return _q(_choose_rational(_Fraction(n), order))
+    kind = _real_kind(n)
+    if kind:
+        field = float if kind == "float" else n.parent()
+        try:
+            a = _real_qq(n)
+        except ValueError:
+            if n != n:
+                return n if order > 0 else field(int(order == 0))
+            raise ValueError("cannot convert NaN or infinity to Pari float") from None
+        # rewritten from public sources: Sage 10.10 printed answers (width)
+        if a.denominator == 1 and a >= 0:
+            order = min(order, int(a) - order)
+        if order > 0 and order.bit_length() > 64:
+            raise OverflowError("m must fit in an unsigned long")
+        result = _choose_rational(_Fraction(a), order)
+        try:
+            return field(_q(result))
+        except OverflowError:
+            if kind not in ("float", "rdf"):
+                raise
+            return field(float("inf") if result > 0 else float("-inf"))
+    if isinstance(n, complex) or type(n).__name__ in ("ComplexNumberMP", "ComplexDoubleElement"):
+        a, b = n.real, n.imag
+        x, y = (_Fraction(_real_qq(t() if callable(t) else t)) for t in (a, b))
+        cost = sum(z.numerator.bit_length() + z.denominator.bit_length() for z in (x, y))
+        _choose_room(max(order, 0) * (cost + 2 * order.bit_length()))
+        u, v = _Fraction(int(order >= 0)), _Fraction(0)
+        for i in range(order):
+            u, v = (u * (x - i) - v * y) / (i + 1), (v * (x - i) + u * y) / (i + 1)
+        if type(n) is complex:
+            return complex(float(u), float(v))
+        return n.parent()(_q(u), _q(v))
+    if isinstance(k, _Expr) and order <= 0 and k.is_numeric():
+        value = _any_number(k._s)
+        if _real_kind(value):
+            if order < 0 and type(n).__name__ == "AlgebraicReal":
+                return _expr(value.parent()(0))
+            k = value
+    if isinstance(n, _Expr):
+        if n._s in ("c+", "c-"):
+            if order <= 0:
+                raise NotImplementedError("finite sign classes in the infinity ring are unavailable")
+            return n if order % 2 else infinity
+        if _real_kind(k) and (order < 0 or order == 0 and not n.is_numeric()):
+            field = float if _real_kind(k) == "float" else k.parent()
+            return _expr(field(int(order == 0)))
+        value = _any_number(n._s)
+        if n._s.startswith("z"):
+            result = _binom_general(value, order)
+            return result if n._gaussian else SR(result)
+        if value is not None:
+            return _expr(_binom_general(value, order))
+    if order <= 1:
+        return n if order == 1 else n.parent()(int(order == 0))
+    sums = None
+    if _poly_like(n) and n.parent().base_ring() is ZZ:
+        # In a falling product of sums, print translates in descending
+        # order, including the factor whose constant coefficient is zero.
+        if type(n).__name__ == "MPolynomial" and sum(any(e) for e in n._d) > 1:
+            sums = []
+        n = SR(n)
+    if order > 10**4 and isinstance(n, _Expr):
+        # (so long a product stays unexpanded: the same value, and a number put in for n is quick)
+        return _symbolic_fun("binomial", n, order)
+    _choose_room(order * (512 + order.bit_length()))
+    def product(low, high):
+        # (in halves: factor by factor the time would grow with the square of their number)
+        if high - low == 1:
+            term = n - low if low else n
+            if sums is not None:
+                sums.append("(%s)" % term)
+            return term
+        middle = (low + high) // 2
+        return product(low, middle) * product(middle, high)
+    numerator = product(0, order)
+    denominator = _math.factorial(order)
+    result = numerator / denominator
+    if sums is not None:
+        result._repr = "1/%s*" % denominator + "*".join(sums)
+    return result
+
+
+def _choose_room(bits):
+    from _capacity import heap_figure
+    need = (bits + 7) // 8
+    limit = heap_figure() // 4
+    if need > limit:
+        from _memguard import memory_guard
+        raise memory_guard("Binomial coefficient", need, limit, "one computation")
+
+
+def _choose_integer(n, k):
+    if k < 0 or 0 <= n < k:
+        return 0
+    sign = -1 if n < 0 and k % 2 else 1
+    top = k - n - 1 if n < 0 else n
+    m = min(k, top - k)
+    if not m:
+        return sign
+    _choose_room(m * (top.bit_length() - m.bit_length() + 3))
+    return sign * _math.comb(top, m)
+
+
+def _choose_rational(x, k):
+    if x.denominator == 1:
+        return _Fraction(_choose_integer(int(x), k))
+    if k < 0:
+        return _Fraction(0)
+    _choose_room(k * (x.numerator.bit_length() + x.denominator.bit_length() + 2 * k.bit_length()))
+    value = _Fraction(1)
+    for i in range(k):
+        value *= (x - i) / (i + 1)
+    return value
 
 
 def random_vector(ring, degree=None, *args, **kwds):
@@ -7328,7 +7265,7 @@ def sqrt(x, *args, **kwds):
         return x.sqrt()
     # (Expression.sqrt: of a relation it stays sqrt(x == 4), as Sage)
     r = x.sqrt() if isinstance(x, _Expr) else _expr(x) ** _Fraction(1, 2)
-    if not isinstance(x, _Expr):
+    if not isinstance(x, _Expr) and not r._s.startswith("z"):
         v = _py_number(r._s)
         if v is not None:
             return v
