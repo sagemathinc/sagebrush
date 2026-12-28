@@ -766,12 +766,14 @@ class Ref1:
 
 class _Kept:
     """A variable's own value v, written into in place by Append(~S, x) or S cat:= T: nothing else holds it (_mine), so
-    that putting it back in the variable copies nothing (_own)."""
+    that putting it back in the variable copies nothing (_own).  n: how long v, a part, was before, for a write that is
+    refused (_assign_path)."""
 
-    __slots__ = ("v",)
+    __slots__ = ("v", "n")
 
-    def __init__(self, v):
+    def __init__(self, v, n=None):
         self.v = v
+        self.n = n
 
 
 class RefK:
@@ -4236,6 +4238,15 @@ _DELETE = object()  # assigned along a path by `delete r`a`
 
 def _assign_path(obj, path, val):
     """x[i][j] := v (sequences: also one past the end, filling undefined)."""
+    if type(val) is _Kept and val.n is not None:
+        # (Append(~S[1], x), S[1] cat:= T: the part has grown already; where S takes no assignment, an indexed set, it is as
+        # it was again)
+        n, val.n = val.n, None
+        try:
+            return _assign_path(obj, path, val)
+        except BaseException:
+            del val.v[n:]
+            raise
     if not path:
         return val if val is _DELETE else _own(val)
     kind, i = path[0][:2]
@@ -4333,6 +4344,8 @@ def _assign_path(obj, path, val):
         return _matrix_assign(obj, path, val, pos)
     if isinstance(obj, _MFFMat):
         return _ffmat_assign(obj, path, val, pos)
+    if isinstance(obj, MSet) and obj.kind == "indexed":
+        raise MagmaError("Bad attribute type", ":=", False, pos)
     raise MagmaError("cannot assign into %s" % _str(obj))
 
 
@@ -8665,8 +8678,9 @@ def _cat_own(a, b, pos=None, own=None):
         # (as Append(~H, x) does: a list has no universe, and what it holds isn't copied again for each cat:=)
         b = _own(b)  # (all of it at once, so that _own asks for room for all of it; and H cat:= H)
         a = (own or _mine)(a)
+        n = len(a) if own else None
         a.extend(b)
-        return _Kept(a)
+        return _Kept(a, n)
     if type(a) is MSeq and (type(b) is MSeq or type(b) is MRange and _fixed_universe(a) is _ZZ) and len(a) and len(b):
         U = _fixed_universe(a)
         if type(b) is MRange or b.universe is None or _same_plain(a.universe, b.universe):
@@ -8686,8 +8700,9 @@ def _cat_own(a, b, pos=None, own=None):
                 b = list(b)  # (S cat:= S)
                 a = (own or _mine)(a)
                 a._kinds = kinds
+                n = len(a) if own else None
                 a.extend(b)
-                return _Kept(a)
+                return _Kept(a, n)
     return _cat(a, b, pos, replacing=True)
 
 
@@ -16103,13 +16118,16 @@ def _append_part(s, x):
     if type(s) is MSeq and len(s) and not isinstance(x, (MSeq, MRange, MSet, MTuple, MList, MRec)):
         U = _fixed_universe(s)
         if U is not None or type(x) is str and type(s[0]) is str:
-            s = _append(s, x, _cow)
-            return _Kept(s) if _fixed_universe(s) is U else s
+            n = len(s)
+            t = _append(s, x, _cow)
+            if _fixed_universe(t) is U:
+                return _Kept(t, n)
+            del t[n:]
     elif type(s) is MList:
         x = _put(x)
         s = _cow(s)
         s.append(x)
-        return _Kept(s)
+        return _Kept(s, len(s) - 1)
     return Append(s, x)
 
 

@@ -39,6 +39,24 @@ test("a value that doesn't go into a part's universe leaves it as it was, and em
   ]);
 });
 
+test("a part of an indexed set, which takes no assignment, is as it was after the error, as Magma", () => {
+  const no = "Runtime error in :=: Bad attribute type";
+  rows([
+    ["S := {@ [1], [2] @}; Append(~S[1], 5);", no],
+    ["S; [1] in S; [1,5] in S;", "{@ [ 1 ], [ 2 ] @} true false"],
+    ["S[1] cat:= [2];", no],
+    ["S[2] cat:= [3..5];", no],
+    ["S; try Append(~S[1], 5); catch e \"caught\"; end try; S;", "{@ [ 1 ], [ 2 ] @} caught {@ [ 1 ], [ 2 ] @}"],
+    ["T := [* {@ [1] @}, [* {@ [2], [3] @}, 4 *] *]; Append(~T[1][1], 5);", no],
+    ["T[2][1][1] cat:= [8,9];", no],
+    ["Append(~T[2], 5); T;", "[* {@ [ 1 ] @}, [* {@ [ 2 ], [ 3 ] @}, 4, 5 *] *]"],
+    ["q := procedure(A) B := A; try Append(~A[1], 3); catch e A; end try; A; B; end procedure; q(S);", "{@ [ 1 ], [ 2 ] @} {@ [ 1 ], [ 2 ] @} {@ [ 1 ], [ 2 ] @}"],
+    ["r := rec<recformat<a> | a := S>; Append(~r`a[1], 4);", no],
+    ["r`a; t := <{@ [1] @}, [1]>; t[1][1] cat:= [2];", "{@ [ 1 ], [ 2 ] @} " + no],
+    ["t;", "<{@ [ 1 ] @}, [ 1 ]>"],
+  ]);
+});
+
 test("parts of nested sequences, lists, tuples, records and fields grow in place, as Magma", () => {
   rows([
     ["T := [[\"a\"],[\"b\"]]; Append(~T[1], \"c\"); T[2] cat:= [\"d\"]; T;", "[ [ a, c ], [ b, d ] ]"],
