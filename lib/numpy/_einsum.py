@@ -653,17 +653,7 @@ def _contract(eq, a, b, mats, out=None, order="K", dtype=None, casting="same_kin
     reshaped = _builtins.any(len(g) != 1 for g in ogroups) or singletons
     produced = "".join(singletons + bat + a_keep + b_keep)
     direct = not reshaped and produced == res
-    if dtype is None and casting == "same_kind" and "c" in (a.dtype.kind, b.dtype.kind) and not objects and \
-            (a.shape[-2] == 1) != (b.shape[-1] == 1) and a.shape[-1] == b.shape[-2] and \
-            (out is None or not direct or out.shape == (*a.shape[:-1], b.shape[-1])):
-        # (complex numbers, a matrix times a vector: OpenBLAS's zgemv and cgemv, which matmul doesn't follow yet, add
-        # whole products, not the real products apart; so do these sums)
-        with np.errstate(all="ignore"):
-            ab = np._sum0(a * np.swapaxes(b, -1, -2), axis=(-1,), dtype=np.result_type(a, b))
-        ab = ab[..., None, :] if a.shape[-2] == 1 else ab[..., None]
-        if np._fp_watch:
-            np._np._fp_products("matmul", a, b)
-    elif objects or dtype is None and casting == "same_kind":
+    if objects or dtype is None and casting == "same_kind":
         if direct and out is not None and not objects:
             return np.matmul(a, b, out=out), mat
         ab = np.matmul(a, b)

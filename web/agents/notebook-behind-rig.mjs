@@ -39,12 +39,12 @@ process.env.STUB_LOG = join(home, "stub.log");
 export const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 export let H = startHost({ ...hostOpts, port: 0 });
 /** The host stopped, `meanwhile`, and started again where it was. */
-export async function hostAgain(meanwhile = () => {}) { const port = H.transport.loopbackPort; H.stop(); await meanwhile(); H = startHost({ ...hostOpts, port }); }
+export async function hostAgain(meanwhile = () => {}) { const port = H.transport.loopbackPort; H.stop(); await sleep(200); await meanwhile(); H = startHost({ ...hostOpts, port }); }
 const LOC = `machine:${H.transport.keys.id}`;
 
 /** The page, paired with the host, and what a suite does with it. `other`: in another browser, with nothing of the first one's;
  *  "tab": in another tab of the first one. */
-export async function openPage(other = false) {
+export async function openPage(other = false, init) {
   const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
@@ -86,6 +86,7 @@ export async function openPage(other = false) {
   await send("Page.enable");
   // (web/workspace/tt-on.ts)
   if (globalThis.sbHistories) await send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.sbHistories = true" });
+  if (init) await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${init.toString()})()` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   // (the notebooks' interpreters that are there now: made, and not ended)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
@@ -177,10 +178,10 @@ export async function openPage(other = false) {
   return made;
 }
 /** Runs a suite: its checks counted, everything ended after. */
-export async function suite(run) {
+export async function suite(run, init) {
   let code = 1;
   try {
-    await run(await openPage());
+    await run(await openPage(false, init));
     console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
     code = fails ? 1 : 0;
   } catch (e) {

@@ -8,23 +8,30 @@
 //   SEED=<n> ROUNDS=1 LOG=1 node web/cloud/sync/test-cloud-marks.mjs
 import { createHash } from "node:crypto";
 import { buildEntry } from "./test-harness.mjs";
-import { cases, KINDS, round } from "./marks-model.mjs";
+import { cases, KINDS, moments, round } from "./marks-model.mjs";
 
 const source = buildEntry("test-cloud-volume-entry.ts");
 const shaOf = (b) => createHash("sha256").update(b).digest("hex");
 const load = async (code) => ({ ...(await import("data:text/javascript," + encodeURIComponent(code))), shaOf });
 const names = "VolumeSync CloudError CoreError mockCore myFilesFiles volumeFetch tokenOf mergeBoth".split(" ");
 const ROUNDS = Number(process.env.ROUNDS ?? 400), first = Number(process.env.SEED ?? Date.now() % 1e9);
-const run = async (M, seed, rounds, count) => {
+/** rounds in which a file is moved to a name it had, just as another comes there */
+const MOVED = [438540085, 1612003390];
+/** …and one in which a file is moved away as it is listed, and its old name is let go of, then asked for */
+const AWAY = 314102156;
+/** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
+const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509];
+const run = async (M, seed, rounds, count, back) => {
   for (const n of names) if (!M[n]) throw new Error("no " + n);
   for (let i = 0; i < rounds; i++) {
-    const r = await Promise.race([round(M, seed + i, count).catch((e) => ({ what: e.stack, seed: seed + i, log: [] })), new Promise((ok) => setTimeout(() => ok({ what: "it never ends", seed: seed + i, log: [] }), 20000).unref())]);
+    const r = await Promise.race([round(M, seed + i, count, undefined, back).catch((e) => ({ what: e.stack, seed: seed + i, log: [] })), new Promise((ok) => setTimeout(() => ok({ what: "it never ends", seed: seed + i, log: [] }), 20000).unref())]);
     if (r) return { ...r, rounds: i + 1 };
   }
   return null;
 };
+const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -37,7 +44,8 @@ if (!process.argv.includes("--plant")) {
   console.log(`ok ${ROUNDS} rounds`);
   if (process.env.SEED) process.exit(0);
 }
-// (each fault, and a seed near which it is found: the cases, then rounds from there on until it is. Two versions stay apart in
+// (each fault, and a seed near which it is found: the cases, then rounds from there on until it is (true: those with many moves;
+//  "together": of those, as they are, with two versions put together), or the stories so called first. Two versions stay apart in
 //  these rounds: the seeds are from before the sync put any together)
 const PLANTS = [
   ["a page lets go of contents before a sync of its own", "|| !this.rested", "", 1],
@@ -47,7 +55,7 @@ const PLANTS = [
   ["a cleared list's record keeps the sum of all its marks", "marks.filter((m) => m.trashed || m.path !== m.mark.at)", "marks", 1],
   ["a path whose entry this sync moved counts as a loss", "await this.journal.moving(left.filter((m) => agreed[m.at] === tokenOf(m)).map((m) => [m.at, tokenOf(m), null, true]));", "", 1],
   ["…or its name here for the volume's own", "tokenOf(m), null, true]", "tokenOf(m), null]", 1],
-  ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 180007869],
+  ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 501006038],
   ["what a file's contents fetched since are isn't known for the volume's", "states.includes(t) && !states.includes(sha) ? [...states, sha] : states", "states", 1],
   ["the marks aren't compared with the record's sum", 'sumOf(tokens.values()) === (base?.cloud ?? "")', "true", 1],
   ["a sync that begins again knows nothing of what it listed", "await journal.moving([[p, now, sha]]);", "", 1],
@@ -64,12 +72,11 @@ const PLANTS = [
   ["…or for one it took away, moved here since the sync looked", "marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks, agreed, undefined, new Set(drop)", "marks, agreed", 1],
   ["…or for what was deleted here as the volume let go of it", "if (back.size)", "if (false)", 1],
   ["…or for one whose contents came in just then", "m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)", "false", 1],
-  ["one deleted from Trash too goes on standing for a file listed again since", "by.get(m.mark.at)?.trashed === false)", "false)", 400000900],
+  ["one deleted from Trash too goes on standing for a file listed again since", "by.get(m.mark.at)?.trashed === false)", "false)", 32100557],
   ["a commit found landed takes marks later than it for outdated", "marked.agree ? undefined : landed.since", "undefined", 1],
-  ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 639],
+  ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 1499],
   // (a move sent without its old path is no fault any more: the journal says that it was sent, and the next push takes that)
   ["a move takes what is at the old path by now", "...there ? {} : { of: v }", "...{}", 1],
-  ["a file that isn't here is to be put together with the volume's, line by line", "if (isToken(now))", "if (false)", 1],
   ["one held back for its name is taken off its old path", "pushed[c.path] === agreed[c.from] ?", "false ?", 1],
   ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    await this.record.kept();\n    const gone", "const gone", 1],
   ["…or is kept", "await this.record.kept();\n    const gone", "const gone", 1],
@@ -95,21 +102,36 @@ const PLANTS = [
   ["a file put back from Trash, its removal not answered, goes on standing for its old path", "!since?.has(was.mark.v)", "!since", 1],
   ["one put back, its removal not found among the last commits, is taken off the list", "c.files[p] === null)", "false)", 1],
   ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
+  ["a file moved to a name it had before is taken for an earlier version of the one there", "isToken(now) || await movedHere(p, now, true)", "isToken(now)", 1],
+  ["…or for just what the volume had there", "known(p).includes(now) && await movedHere(p, now)", "false", 1],
+  // (for one the volume let go of, `wasMoved` is asked twice by now: `replaced`, as it is about to go, finds it too)
+  ["…or for what makes way for a file with its folder's name", "&& !await wasMoved(q)", "", 1, /file d$/],
+  ["…or isn't known by the record", "if (q in baseFiles)\n          add(", "if (false)\n          add(", 1],
+  ["…or by what this sync made", "ident === undefined ? ids : [ident]", "ident === undefined ? ids : []", 1, /of its own$/],
+  ["…or by what it wrote into a file that was there", "isHome(p, is, ids, undefined, now);", "", 1, /of its own$/],
+  ["…or by what it found there", "whose.set(p, [sha, id]);\n            isHome(p, sha, ids);", "whose.set(p, [sha, id]);", 1, /^b moved x to w$/],
+  ["…or, where files have no identity, by what it put there", "for (const key of this.files.which ? ids : [sha])", "for (const key of ids)", 1, /^b moved x to w and made another x, a's first sync, with w of its own, without identities$/],
+  ["…or by what a sync that was cut short had put there", "if (journal.did.size)", "if (false)", 1, /^b moved x to w and made another x, a's first sync, with w of its own, closed$/],
+  ["one that the volume has and no file here stands for is taken for deleted here", "if (agree && headSnap && this.moves.get(p)?.sent && !by.has(p))", "if (false)", 328405103, "together"],
+  ["…or by its mark", "if (m.id && !m.trashed && !m.mark.out)", "if (false)", 1],
+  // (that a file gone from there again as it is asked which it is counts by what was listed: planted, no round of 700,000 showed it any more)
+  ["…or though it is that name's own by now", "if (base?.idents?.[p]?.[1] === id && p in baseFiles)", "if (false)", 1],
+  ["…or for good by where a sync before had it", "this.homes.clear();", "", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
 const own = await load(source);
-for (const [what, find, put, seed] of PLANTS) {
+for (const [what, find, put, seed, back] of PLANTS) {
   if (process.env.ONLY && !what.includes(process.env.ONLY)) continue;
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
-  const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed);
-  let bad = await cases(M);
+  const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed), many = back === true || back === "together", apart = back !== "together";
+  let bad = (await cases(M)) ?? (back instanceof RegExp ? await moments(M, /closed/.test(back) ? 1 : 7, { only: back, near: /closed/.test(back) ? 8 : Infinity }) : null);
   // (a round that goes wrong without the fault too says nothing about it)
   for (let at = from; !bad && at < from + span; at++) {
-    const r = await run({ ...M, apart: true }, at, from + span - at, {});
+    const r = await run({ ...M, apart }, at, from + span - at, {}, many);
     if (!r) break;
     at = r.seed;
-    if (await run({ ...own, apart: true }, at, 1, {})) console.log(`   (seed ${at} goes wrong without it too: ${what})`);
+    if (await run({ ...own, apart }, at, 1, {}, many)) console.log(`   (seed ${at} goes wrong without it too: ${what})`);
     else bad = r;
   }
   console.log(bad ? `ok ${what}: found at seed ${bad.seed}: ${bad.what.split("\n")[0].slice(0, 160)}` : `FAIL not found: ${what}`);

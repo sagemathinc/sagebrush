@@ -27,21 +27,27 @@ const utf8 = new TextEncoder();
 // (3r, 1_0r, 0x1fr: no part of a real number, 1.5r or 1e-3r, but the end of a range too, [1r..3r])
 const RAW = /(?<!\w|(?<!\.)\.|[\d.][eE][+-])(?:0[xX][\da-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|\d[\d_]*)[rR](?!\w)/g;
 
-/** Where the raw integers of Sage source stand (3r, a Python int) in the Python text it is rewritten to: the line and
- *  column each one ends at.  That text shows 3 for 3 and for 3r, so it is compared with the one of the same source with
- *  30 for 3r: the two differ by a 0 after each raw integer, wherever one may stand (a pattern, an f-string's field). */
-export function rawIntegers(source: string, python: string, rewrite: (s: string) => string): Set<string> {
-  const ends = new Set<string>(), marked = source.replace(RAW, (m) => m.slice(0, -1) + "0");
-  if (marked === source) return ends;
-  const other = rewrite(marked);
-  for (let i = 0, j = 0, line = 1, start = 0; j < other.length; j++) {
-    const c = python[i];
-    if (c === other[j]) {
-      i++;
-      if (c === "\n") [line, start] = [line + 1, i];
-    } else if (other[j] !== "0") break;
-    else if (c === "r" || c === "R") i++; // (a string or a comment keeps its letters)
-    else ends.add(`${line}:${utf8.encode(python.slice(start, i)).length}`); // (columns count bytes, as in Python's ast)
+/** Where the raw integers of Sage source (3r, a Python int) end: line and column, as the tree has them.  The tree shows 3 for
+ *  3 and for 3r.  One that stands in a string or a comment is no node of the tree, so it may be among them.  The integers
+ *  of a t-string's fields are Python's too. */
+export function rawIntegers(source: string, tree?: any): Set<string> {
+  const ends = new Set<string>();
+  let line = 1, start = source.charCodeAt(0) === 0xfeff ? 1 : 0;
+  for (const m of source.matchAll(RAW)) {
+    const end = m.index + m[0].length;
+    for (let i; (i = source.indexOf("\n", start)) !== -1 && i < end; start = i + 1) line++;
+    ends.add(`${line}:${utf8.encode(source.slice(start, end)).length}`); // (columns count bytes, as in Python's ast)
+  }
+  if (tree && /t[rR]?["']/i.test(source)) {
+    const todo: [any, boolean][] = [[tree, false]];
+    for (let next; (next = todo.pop()); ) {
+      const [n, field] = next;
+      if (Array.isArray(n)) for (const x of n) todo.push([x, field]);
+      else if (n && typeof n === "object") {
+        if (field && n._type === "Constant" && typeof n.value === "bigint") ends.add(`${n.end_lineno}:${n.end_col_offset}`);
+        for (const k of Object.keys(n)) if (typeof n[k] === "object") todo.push([n[k], field || n._type === "TemplateStr"]);
+      }
+    }
   }
   return ends;
 }
