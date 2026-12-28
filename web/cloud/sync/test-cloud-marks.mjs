@@ -64,7 +64,7 @@ const PLANTS = [
   ["…or for one it took away, moved here since the sync looked", "marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks, agreed, undefined, new Set(drop)", "marks, agreed", 1],
   ["…or for what was deleted here as the volume let go of it", "if (back.size)", "if (false)", 1],
   ["…or for one whose contents came in just then", "m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)", "false", 1],
-  ["one deleted from Trash too goes on standing for a file listed again since", "by.get(m.mark.at)?.trashed === false)", "false)", 350000254],
+  ["one deleted from Trash too goes on standing for a file listed again since", "by.get(m.mark.at)?.trashed === false)", "false)", 400000900],
   ["a commit found landed takes marks later than it for outdated", "marked.agree ? undefined : landed.since", "undefined", 1],
   ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 639],
   // (a move sent without its old path is no fault any more: the journal says that it was sent, and the next push takes that)
