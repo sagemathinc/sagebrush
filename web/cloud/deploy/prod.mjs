@@ -7,7 +7,8 @@
 //     PROD's served C (raising PROD's floor is its own reviewed transition, never a side effect of a promotion)
 //   node web/cloud/deploy/prod.mjs order <artifact-dir>          (env GITHUB_TOKEN, REPO; reads prod-site's records and
 //     PROD's floors)
-//   node web/cloud/deploy/prod.mjs verify <artifact-dir>         (PROD serves the artifact's n and exactly its stamp)
+//   node web/cloud/deploy/prod.mjs verify <artifact-dir>         (PROD serves the artifact's n and exactly its stamp,
+//     asked again for up to 2 minutes: a new version takes a while to answer everywhere)
 //   node web/cloud/deploy/prod.mjs payload <artifact-dir> <dev-run-id> <run-id>   (the prod-site success record)
 //   node web/cloud/deploy/prod.mjs failure <commit> <step> <reason>             (its failure record: PROD runs the new
 //     version when only the record failed after verify passed (true), unknown after a deploy step began, else not)
@@ -19,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { makeGitHub } from "../auto-dev/github.mjs";
 import { artifactRelease, readFloors } from "./gates.mjs";
 import { readRecords } from "./records.mjs";
-import { artifactStamp, parseStamp, sameStamp } from "./dev-state.mjs";
+import { artifactStamp, parseStamp, sameStamp, settle, within } from "./dev-state.mjs";
 
 export const PROD = "https://sagebrush.space";
 const SHA = /^[0-9a-f]{40}$/;
@@ -50,22 +51,29 @@ export function artifactFloor(dir) {
   try { const f = JSON.parse(bytes.toString("utf8")); return JSON.stringify(Object.keys(f)) === '["compat"]' ? f.compat : null; } catch { return null; }
 }
 
-export async function verifyServed(dir, fetchImpl = fetch) {
-  const rel = artifactRelease(dir);
+// (read again until two reads in a row are right, as DEV's checks: run 52263239444, Dec 28 2026, looked once, 10 s after
+//  its deploy, and recorded a good deploy as failed, since one of Cloudflare's servers still answered with the old one)
+export const PROD_WAIT_MS = 120000;
+export async function verifyServed(dir, fetchImpl = fetch, options = {}) {
+  // (the artifact's own faults: no waiting mends them)
+  const rel = artifactRelease(dir), st = artifactStamp(dir);
   if (!rel.ok) return { ok: false, reason: rel.reason };
-  const f = await readFloors(PROD, fetchImpl);
-  if (!f.ok) return { ok: false, reason: f.reason };
-  if (f.floors.served !== rel.release.n) return { ok: false, reason: `PROD serves n${f.floors.served}, not the artifact's n${rel.release.n}` };
-  const st = artifactStamp(dir);
   if (!st.ok) return { ok: false, reason: st.reason };
-  const want = st.stamp;
-  let got = null;
-  try {
-    const r = await fetchImpl(`${PROD}/api/version`, { headers: { accept: "application/json" }, redirect: "error", cache: "no-store" });
-    got = r.status === 200 ? parseStamp(JSON.parse(await r.text())) : null;
-  } catch {}
-  if (!sameStamp(got, want)) return { ok: false, reason: `PROD's /api/version is ${JSON.stringify(got)}, not the artifact's ${JSON.stringify(want)}` };
-  return { ok: true, reason: `PROD serves n${rel.release.n}, stamp ${want.built}` };
+  const { n } = rel.release, want = st.stamp;
+  const wrong = await settle(async (signal) => {
+    const get = within(fetchImpl, signal);
+    const f = await readFloors(PROD, get);
+    if (!f.ok) return [f.reason];
+    if (f.floors.served !== n) return [`PROD serves n${f.floors.served}, not the artifact's n${n}`];
+    let got = null;
+    try {
+      const r = await get(`${PROD}/api/version`, { headers: { accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000) });
+      got = r.status === 200 ? parseStamp(JSON.parse(await r.text())) : null;
+    } catch {}
+    return sameStamp(got, want) ? [] : [`PROD's /api/version is ${JSON.stringify(got)}, not the artifact's ${JSON.stringify(want)}`];
+  }, { waitMs: PROD_WAIT_MS, ...options });
+  if (wrong.length) return { ok: false, reason: wrong.join("; ") };
+  return { ok: true, reason: `PROD serves n${n}, stamp ${want.built}` };
 }
 
 export function prodPayload(dir, devRunId, runId) {
