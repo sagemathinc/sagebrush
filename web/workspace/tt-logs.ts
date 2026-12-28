@@ -211,22 +211,28 @@ const cutTo = (rows: string[], whole: boolean, k: number, { after, upTo }: Cut):
 };
 /** Parts straddling a snapshot, and long texts named more than once, count just once in an opened history. */
 export type Budget = { left: number; counted: Set<string> };
+export class TooLong extends Error { constructor() { super("this history is too long to be read here"); } }
+const room = (budget: Budget, name: string) => budget.counted.has(name) ? TT.unpacked : Math.min(TT.unpacked, budget.left);
+function took(budget: Budget, name: string, size: number) {
+  if (budget.counted.has(name)) return;
+  if (size > budget.left) throw new TooLong();
+  budget.left -= size;
+  budget.counted.add(name);
+}
+async function longText(name: string, sha: string, bytes: Uint8Array, budget: Budget): Promise<string | null> {
+  const { text, size } = await unpack(bytes, room(budget, name));
+  took(budget, name, size);
+  return text !== null && (await sha256(text)) === sha ? text : null;
+}
 /** All the logs of one folder together. The same files give the same lines, in any order. `unpacked`: the most bytes the
  *  folder's files may be together, unpacked; one longer is an error. `cut`: the logs only a piece of which is meant; `bigs`:
  *  asked for the long texts that are named in these files and aren't among them. */
 export async function readLogs(files: LogFiles, o: { unpacked?: number; budget?: Budget; cut?: ReadonlyMap<string, Cut>; bigs?(names: string[]): Promise<LogFiles> } = {}): Promise<Read> {
   const lines = new Map<string, Line>(), from = new Map<string, string>(), damaged = new Map<string, string | null>(), unread: string[] = [], bigs = new Map<string, string>();
   const budget = o.budget ?? { left: o.unpacked ?? Infinity, counted: new Set<string>() };
-  const room = (name: string) => budget.counted.has(name) ? TT.unpacked : Math.min(TT.unpacked, budget.left);
-  const took = (name: string, size: number) => {
-    if (budget.counted.has(name)) return;
-    if ((budget.left -= size) < 0) throw new Error("this history is too long to be read here");
-    budget.counted.add(name);
-  };
   const text = async (name: string, sha: string, bytes: Uint8Array) => {
-    const { text, size } = await unpack(bytes, room(name));
-    took(name, size);
-    if (text !== null && (await sha256(text)) === sha) bigs.set(sha, text); else damaged.set(name, null);
+    const text = await longText(name, sha, bytes, budget);
+    if (text !== null) bigs.set(sha, text); else damaged.set(name, null);
   };
   for (const [name, bytes] of files) {
     const n = parseName(name);
@@ -236,8 +242,8 @@ export async function readLogs(files: LogFiles, o: { unpacked?: number; budget?:
   for (const [name, bytes] of files) {
     const n = parseName(name);
     if (!n || "big" in n) continue;
-    const { rows, whole, size } = await rowsOf(bytes, room(name)), [from, to] = cutTo(rows, whole, n.k, o.cut?.get(n.log) ?? {});
-    took(name, size);
+    const { rows, whole, size } = await rowsOf(bytes, room(budget, name)), [from, to] = cutTo(rows, whole, n.k, o.cut?.get(n.log) ?? {});
+    took(budget, name, size);
     if (!whole) damaged.set(name, null);
     const its = rows.map((row, i): [number, string] => [i, row]).slice(from, to);
     parts.push({ name, log: n.log, rows: its });
@@ -286,9 +292,14 @@ export async function endOf(bytes: Uint8Array): Promise<{ n: number; id: string 
 export const lifted = (x: unknown, only: (sha: string) => boolean): Promise<unknown> => lift(x, new Map(), 0, only);
 export const lowered = (x: unknown, bigs: Map<string, string>): unknown => { try { return lower(x, bigs); } catch { return null; } };
 /** The long texts in these files, by what they're called: only those that are what their name says. */
-export async function textsOf(files: LogFiles): Promise<Map<string, string>> {
+export async function textsOf(files: LogFiles, budget: Budget = { left: Infinity, counted: new Set() }): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  for (const [name, bytes] of files) { const n = parseName(name), t = n && "big" in n ? (await unpack(bytes)).text : null; if (t !== null && (await sha256(t)) === (n as { big: string }).big) out.set((n as { big: string }).big, t); }
+  for (const [name, bytes] of files) {
+    const n = parseName(name);
+    if (!n || !("big" in n)) continue;
+    const text = await longText(name, n.big, bytes, budget);
+    if (text !== null) out.set(n.big, text);
+  }
   return out;
 }
 
