@@ -866,14 +866,24 @@ def into_ring(s, x):
 
 
 def from_entries(s, x, pos):
-    """s![c1, c2, ...] for the space s of matrices of residues or of real numbers: the entries, row by row."""
-    out, n = [], s.ncols()
-    for k, c in enumerate(x):
-        c = _entry(c, s._magma_ring)
-        if c is None:
-            raise MagmaError("Cannot coerce sequence element %d into the coefficient ring" % (k + 1), "'!'", True, pos)
-        out.append(c)
-    return (_MModMat if isinstance(s, _MModSpace) else _MMatrix)(_sa.SR, [out[i * n:(i + 1) * n] for i in range(s.nrows())], n)
+    """s![c1, c2, ...] or s![row1, row2, ...] for the space s of matrices of residues or of real numbers, with Magma's
+    errors."""
+    m, n = s.nrows(), s.ncols()
+    rows = len(x) != m * n or m * n == 1
+    rows = rows and len(x) > 0 and all(isinstance(r, (MSeq, MRange)) for r in x)
+    if len(x) != (m if rows else m * n):
+        raise MagmaError("Sequence argument length (%d) should be %d to be coerced into a matrix or vector" % (len(x), m if rows else m * n), "'!'", True, pos)
+    if rows and any(len(r) != n for r in x):
+        raise MagmaError("All sequences in sequence must have %d elements for coercion into this matrix" % n, "'!'", True, pos)
+    out = []
+    for i, r in enumerate(x if rows else [x]):
+        for k, c in enumerate(r):
+            c = _entry(c, s._magma_ring)
+            if c is None:
+                where = "element %d of sequence %d" % (k + 1, i + 1) if rows else "sequence element %d" % (k + 1)
+                raise MagmaError("Cannot coerce %s into the coefficient ring" % where, "'!'", True, pos)
+            out.append(c)
+    return (_MModMat if isinstance(s, _MModSpace) else _MMatrix)(_sa.SR, [out[i * n:(i + 1) * n] for i in range(m)], n)
 
 
 def into_space(s, x):

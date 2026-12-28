@@ -105,6 +105,13 @@ test("Parent(A)!c and Parent(A)![...] over Integers(m) and the reals make matric
     ["V!(1/2);", "Runtime error in '!': Illegal coercion"],
     ["V!true;", "Runtime error in '!': Illegal coercion"],
     ["V![1/2,1,1,1];", "Runtime error in '!': Cannot coerce sequence element 1 into the coefficient ring"],
+    ["C := V![[1,2],[3,4]]; C eq A, IsOne(C), IsZero(V![[0,6],[0,0]]), Parent(C) eq V, #{C,A}; [A,C]; S := [V|]; Append(~S,C); S;",
+      "true false true true 1 [ [1 2] [3 4], [1 2] [3 4] ] [ [1 2] [3 4] ]"],
+    ["V![[7,8],[9,-1]]; Parent(Matrix(1,1,[R|1]))![[7]]; Parent(Matrix(2,3,[R|1,2,3,4,5,6]))![[7,8,9],[1,2,3]];", "[1 2] [3 5] [1] [1 2 3] [1 2 3]"],
+    ["V![[1,1],[1,1/2]];", "Runtime error in '!': Cannot coerce element 2 of sequence 2 into the coefficient ring"],
+    ["V![[1,2],[3]];", "Runtime error in '!': All sequences in sequence must have 2 elements for coercion into this matrix"],
+    ["V![[1,2]];", "Runtime error in '!': Sequence argument length (1) should be 2 to be coerced into a matrix or vector"],
+    ["V![1,2,3];", "Runtime error in '!': Sequence argument length (3) should be 4 to be coerced into a matrix or vector"],
     ["Q := Parent(Matrix(1,1,[1.5])); Q!2 eq 2, #{Q!2,Matrix(1,1,[2.0])}; Q!(1/2);", "true 1 [0.500000000000000000000000000000]"],
   ]);
 });

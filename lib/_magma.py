@@ -8820,7 +8820,7 @@ def _coerce(R, x, pos=None):
             if y is _NOCOERCE:
                 raise MagmaError("Illegal coercion", "'!'", True, pos)
             return y
-        if isinstance(x, (MSeq, MRange)) and _over_residues(R) and len(x) == R.nrows() * R.ncols() and not any(isinstance(c, (MSeq, MRange, MSet, MTuple)) for c in x):
+        if isinstance(x, (MSeq, MRange)) and _over_residues(R):
             return _matalg().from_entries(R, x, pos)
         if _MADE and isinstance(x, _MADE):
             x = _made().representative(R, x, pos)
