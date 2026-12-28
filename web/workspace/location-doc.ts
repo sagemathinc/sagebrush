@@ -65,6 +65,12 @@ export type DocEvents = {
   /** the person's text now, where the view tells it late (a notebook's cells): asked before anything is decided on it;
    *  null: as told last */
   typed?(): string | null;
+  /** The file is being read: what's to be told of the answer, its text and version, also of one that isn't shown (it changed
+   *  again, or the person is asked). `since`: the version shown as it's asked; `current()`: its version now. */
+  reading?(since: string | null, current: () => Promise<string | null>): (text: string, version: string) => void;
+  /** `text` is about to be written over the file's version `on` ("": a new file), which waits for this: what's to be told of
+   *  the answer, the file's version then, or null if it wasn't written. */
+  writing?(text: string, on: string): Promise<(version: string | null) => void>;
   /** what's shown is the file as the place itself has it: while that only gives its saved copy, an older one, it stays */
   live?: true;
   /** the state changed: the page draws its words and buttons from state() */
@@ -323,10 +329,12 @@ export class LocationDoc {
     //  that, maybe an older one; it waits for the place itself. Nor when it was typed, or put back, as the copy was read)
     const waits = () => { if (this.unsaved() && this.loc.copied?.()) throw Object.assign(new Error(`${this.loc.label} isn't connected`), { code: "offline" }); };
     waits();
-    const t = Date.now();
+    const t = Date.now(), { path } = this;
+    const heard = this.ev.reading?.(this.base?.version ?? null, async () => { const [v] = await within(this.loc.versions([path]), 5000, path); return v && !("missing" in v) ? v.version : null; });
     const r = await within(this.loc.read(this.path), this.base ? Math.max(READ_MS, 4 * this.readMs) : OPEN_MS, this.path);
     waits();
     this.readMs = Math.max(this.readMs, Date.now() - t);
+    if (heard && !r.copied) { const f = dec(r.bytes); if (f) heard(f.text, r.version); }
     this.ofCopy = !!r.copied;
     this.form ??= dec(r.bytes); // (text put back over a file not read till now: written with its line endings)
     return r;
@@ -473,16 +481,23 @@ export class LocationDoc {
     return r;
   }
   /** Write `out` (the person's text `value` as the file has it) over the version `sha`. */
-  private put(value: string, out: string, sha: string): ReturnType<FileLocation["writeIfUnchanged"]> {
+  private put(value: string, out: string, { sha, version }: { sha: string; version: string }): ReturnType<FileLocation["writeIfUnchanged"]> {
     const before = this.sent; // (those that may still land, or have since the file was read: one from before a reload of the page too)
-    return this.send(value, sha, async (current) => {
+    const write = async (sha: string, on: string, current: () => boolean) => {
+      const told = this.ev.writing && (await this.ev.writing(value, on));
+      if (told && !current()) { told(null); throw new Error("not written: it was closed, or took too long"); }
       const r = await this.loc.writeIfUnchanged(this.path, enc.encode(out), sha);
+      told?.("ok" in r ? r.version : null);
+      return r;
+    };
+    return this.send(value, sha, async (current) => {
+      const r = await write(sha, version, current);
       if (!("conflict" in r) || !before.length) return r;
       // (what's there may be an earlier write of ours that never answered)
       const now = await this.fetch(), f = dec(now.bytes);
       if (!f || !before.some((x) => x.text === f.text)) return r;
       if (f.text === value) return { ok: true, version: now.version, sha256: now.sha256 };
-      return current() ? this.loc.writeIfUnchanged(this.path, enc.encode(out), now.sha256) : r;
+      return current() ? write(now.sha256, now.version, current) : r;
     });
   }
   /** A change told while it couldn't be looked at: looked at now, if it can be. */
@@ -505,9 +520,9 @@ export class LocationDoc {
     // (the text the file had, but a write of ours never answered: read it first, whichever landed)
     if (value === this.saved && this.unknown) { await this.read(); return; }
     if (value === this.saved) { if (this.st.kind !== "clean") this.set({ kind: "clean" }); return; }
-    const sha = this.base.sha, out = this.fileText(), known = !this.sent.length;
+    const on = this.base, out = this.fileText(), known = !this.sent.length;
     let r;
-    try { r = await this.put(value, out, sha); }
+    try { r = await this.put(value, out, on); }
     catch (e) { if (this.alive) this.set({ kind: "failed", why: msg(e) }); this.lookAgain(); return; }
     if (!this.alive) return;
     // (changed there meanwhile: read, to merge the two, or ask; a write before this one never answered: asked)
@@ -663,7 +678,7 @@ export class LocationDoc {
       }
       const value = this.latest, out = this.fileText();
       let r;
-      try { r = await this.put(value, out, sha); }
+      try { r = await this.put(value, out, { sha, version: this.theirs!.version }); }
       catch (e) {
         // (not written: still the person's choice to make, their text unsaved; said why)
         again(msg(e));
@@ -690,7 +705,11 @@ export class LocationDoc {
     const value = this.latest, out = this.fileText();
     const there = () => this.fetch();
     try {
-      await this.send(value, null, () => this.loc.create(this.path, enc.encode(out)));
+      await this.send(value, null, async () => {
+        const told = this.ev.writing && (await this.ev.writing(value, ""));
+        // (written, its version is had by the read below)
+        try { await this.loc.create(this.path, enc.encode(out)); } catch (e) { told?.(null); throw e; }
+      });
       const r = await there();
       const now = dec(r.bytes);
       this.failedChoice = null;

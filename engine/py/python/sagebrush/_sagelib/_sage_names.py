@@ -851,6 +851,7 @@ ALL = (
     'polylog',
     'polymake',
     'polytopes',
+    'pow',
     'power_mod',
     'previous_prime',
     'prime_divisors',

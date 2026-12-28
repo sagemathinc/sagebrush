@@ -270,11 +270,19 @@ def _limit(value):
     return None if value is None or not value < 2 ** 31 else int(value)
 
 
-def lsqnonneg(C, d, limit):
-    """x (a column), the variables set free, exitflag, and the message where it isn't the usual one"""
-    r = solve(C, d.reshape(-1), limit=_limit(limit))
-    unsure = r.status == UNSURE or (r.status == LIMIT and limit is None)
-    return (r.x + 0.0).reshape(-1, 1), r.changes, int(r.status <= NEARLY), _HIDDEN % "lsqnonneg" if unsure else None
+def lsqnonneg(C, d):
+    """an answer as lib/_matlab_nnls.py's, whose iterations are the variables set free, or None where rounding hides whether it
+    is optimal"""
+    import _matlab_nnls
+    r = solve(C, d)
+    if r.status > NEARLY:
+        return None
+    x = r.x + 0.0
+    # (lambda in doubles, as the page defines it: the kernel's is more exact than x is, and not 0 where C*x is d in doubles)
+    with np.errstate(over="ignore", invalid="ignore"):
+        lam = C.T @ (d - C @ x)
+    return _matlab_nnls._answer(C, d, x, lam, 1, r.changes,
+                                "the optimality conditions hold" + " up to rounding" * (r.status == NEARLY))
 
 
 _FOUND = ("\nMinimum found that satisfies the constraints.\n\nOptimization completed because the objective function is "

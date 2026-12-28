@@ -250,6 +250,11 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
     "print(float(s.roots_gegenbauer(3, 175)[1][0]))",
     "print(float(s.roots_gegenbauer(20, -.5 + 2e-14)[1][1]))",
     "print(float(s.roots_legendre(1000)[1][0]))",
+    "from math import exp, inf",
+    "from scipy.integrate import quad",
+    "print(quad(lambda x: exp(-x), 1, inf, weight='cos', wvar=0)[0])",
+    "print(quad(exp, -inf, -1, weight='cos', wvar=0)[0])",
+    "print(quad(lambda x: 1j, 1, 0, complex_func=True)[0], quad(lambda x: 1, 1, 0)[0])",
     "print(d.pdist([[0]*6, [1]*6], d.hamming).tolist())",
     "print(d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1]).tolist())",
     "print(KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]]).tolist())",
@@ -261,14 +266,17 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
     [0.022441663715153954, 0.022441663715148524, 0.02244166371515393306],
     [0.8451917739472992, 0.4225958869737275, 0.8451917739472993],
     [7.413338416432072e-06, 7.413338282814252e-06, 7.413338416432072e-06],
+    [0.3678794411714423, 1.0000000000000002, 0.36787944117144232160],
+    [0.3678794411714423, 1.0000000000000002, 0.36787944117144232160],
   ];
   near.forEach(([ours, scipy, exact], i) => {
     assert.equal(Number(out[i]), ours);
     assert.ok(Math.abs(ours - exact) < Math.abs(scipy - exact));
   });
-  assert.equal(out[5], "[1.0]"); // SciPy: [0.9999999999999999]
-  assert.equal(out[6], "[[0.5]]"); // SciPy: AttributeError
-  assert.equal(out[7], "[[0], [0, 1]]"); // SciPy: ValueError
+  assert.equal(out[7], "(-0-1j) -1.0"); // SciPy: 1j -1.0
+  assert.equal(out[8], "[1.0]"); // SciPy: [0.9999999999999999]
+  assert.equal(out[9], "[[0.5]]"); // SciPy: AttributeError
+  assert.equal(out[10], "[[0], [0, 1]]"); // SciPy: ValueError
 });
 
 test("ast.unparse of a sum of 500 names (CPython 3.14 raises RecursionError at its default limit)", () => {

@@ -45,6 +45,18 @@ await hostPage("still", { ms: 5 }, async (K) => {
   // (the chat's own content, and the section headings' empty ends as their buttons come)
   const LOG = /^(div\.(user|turn|msg|board-text)|p |button\.copy-msg|summary|details|div#log-tools|button#copychat)/, HEADS = /^button\.sec-h/;
 
+  // ---- the recorder itself: a part a frame's callback puts in, whose ResizeObserver changes it before it's drawn, hasn't
+  //      moved; one changed in the frame after has
+  await go(`${origin}/agents/?speed=20&home`); await sleep(500);
+  const put = (later) => moved(() => ev(`new Promise((r) => requestAnimationFrame(() => {
+    const e = Object.assign(document.body.appendChild(document.createElement("div")), { textContent: "a part" });
+    e.dataset.still = ""; e.style.cssText = "position:fixed;top:0;left:0;width:80px;height:20px";
+    new ResizeObserver((_, o) => { o.disconnect(); const f = () => { e.style.height = "50px"; }; ${later ? "requestAnimationFrame(f)" : "f()"}; }).observe(e);
+    setTimeout(() => { e.remove(); r(true); }, 300);
+  }))`), [/^(?!div "a part")/]);
+  const drawn = await put(false), seen = await put(true);
+  ok("ST-kit", !drawn.length && seen.length === 1, "what is changed before it's drawn hasn't moved, what is changed after has", { drawn, seen });
+
   // ---- the page loading, before there is a host
   await still("ST-home", "Home: its buttons and words are in their place from the first frame", async () => { await go(`${origin}/agents/?speed=20&home`); }, [HEADS, /^div#threads|^(div|button)\.t/, /^button#who/]);
 
@@ -83,8 +95,22 @@ await hostPage("still", { ms: 5 }, async (K) => {
 
   // ---- a notebook
   const cell = (i) => `document.querySelectorAll("#artifacts .nb-root .cell")[${i}]`, idle = `!document.querySelector("#artifacts .cell.running, #artifacts .cell.queued")`;
-  await click(row("run.ipynb")); await until(`!!document.querySelector("#artifacts .hnb-line")`);
-  await still("ST-nb-open", "a notebook opens: its cells are as high, and its bar as it is, from the first", async () => { await until(`!!${cell(3)}?.querySelector(".runb")`); await sleep(1200); }, [LOG, /^span\.hnb-saved/, /^(main|div\.composer|div#editor|div#log|div\.top)/]);
+  // (recorded from the press on. The chat makes room for the pane, and what's in the pane may move in the frame in
+  //  which the chat's own width changes; in every other frame nothing of the notebook does)
+  await ev("window.__still?.take(), true");
+  await click(row("run.ipynb"));
+  await until(`!!${cell(3)}?.querySelector(".runb")`); await sleep(1600);
+  // (a frame in which the chat only goes down or gets lower, as when a line comes over the page, isn't one)
+  const alone = async () => {
+    const all = (await ev("window.__still.take()")).moves, wide = new Set(all.filter((m) => /^main/.test(m.what)).flatMap((m) => m.at.filter((_, i) => m.steps[i][0][2] !== m.steps[i][1][2])));
+    return all.filter((m) => ![LOG, /^span\.hnb-saved/, /^(main|div\.composer|div#editor|div#log|div\.top)/].some((x) => x.test(m.what)) && m.at.some((t) => !wide.has(t))).map((m) => `${m.what} ${JSON.stringify(m.steps)}`);
+  };
+  const opened = await alone();
+  ok("ST-nb-open", !opened.length, "a notebook opens: its cells are as high, and its bar as it is, from the first", opened.slice(0, 8));
+  // (the row above sees it: a line over the page, coming late, pushes the notebook down and leaves the chat as wide)
+  await ev(`(() => { const l = document.createElement("div"); l.id = "test-line"; l.textContent = "Connecting…"; l.style.cssText = "flex:none;height:37px"; document.querySelector("#ws-error").before(l); return true; })()`); await sleep(400);
+  const pushed = await alone(); await ev(`(document.querySelector("#test-line").remove(), true)`); await sleep(300); await ev("window.__still.take(), true");
+  ok("ST-nb-push", pushed.length > 0, "…and what a line that comes over it later pushes down is seen", pushed.slice(0, 4));
   await click(`${cell(0)}.querySelector(".runb")`); await until(`/^1/.test(${cell(0)}.querySelector(".out").innerText) && ${idle}`, 60000); await sleep(500);
   const run = async (id, msg, f) => { const m = await moved(f, [[/^(?!input|.*(hnb-|"Run all|"Stop|stale"$|"Auto))/], /^span\.hnb-(saved|link)/]); ok(id, !m.length, msg, m.slice(0, 8)); };
   await run("ST-nb-run", "a cell runs, says more and more, and ends: the bar and the kernel's state stay, and what's below only goes down", async () => { await click(`${cell(1)}.querySelector(".runb")`); await sleep(400); await until(idle, 30000); });
@@ -92,6 +118,9 @@ await hostPage("still", { ms: 5 }, async (K) => {
 
   const port = H.transport.loopbackPort;
   await still("ST-away", "the host goes away: every row and every cell stays where it is", async () => { H.stop(); await until(`!(${ON})`, 20000); await sleep(1500); }, [LOG, /^button#who|^small|^button\.ghost\.ht-open|^span\.hnb-(saved|link)|^div\.pane-body/]);
+  // (a host away is said in the bar under the notebook, in one line or two)
+  { const r = await ev(`(() => { const bar = [...document.querySelectorAll("#artifacts .pane-bar")].find((b) => b.getClientRects().length && b.querySelector("button")), b = bar?.querySelector("button"), t = bar?.querySelector("span"); if (!t) return null; const was = [...t.childNodes], at = () => b.getBoundingClientRect().top, h = () => bar.getBoundingClientRect().height, out = []; for (const w of ["One line.", "Words that take more than one line of this bar, however wide it is here. ".repeat(4)]) { t.textContent = w; out.push([at(), h()]); } t.replaceChildren(...was); return out; })()`);
+    ok("ST-bar", !!r && r[1][1] > r[0][1] + 8 && Math.abs(r[1][0] - r[0][0]) < 0.1, "the bar's button stays where it is as its words take a second line", r); }
   await still("ST-back", "…and comes back: the same", async () => { H = K.host("lab box", { port }); await until(ON, 40000); await sleep(1500); }, [LOG, /^button#who|^small|^button\.ghost\.ht-open|^span\.hnb-(saved|link)|^div\.pane-body/]);
   // (three files in this browser too, under the host's)
   const BROWSER = `[...document.querySelectorAll("#side-files-body .ft-place")].find((r) => r.dataset.place === "browser")`, HERS = `[...document.querySelectorAll("#side-files-body .ft-row")].some((r) => r.dataset.place === "browser" && r.dataset.path === "/a3.txt")`;

@@ -438,3 +438,15 @@ test("bounds: short ones are filled up with a warning, long ones refused, and co
   assert.equal(r.out, [...rows, "     3     4     0     0    -2", "     3     4     0     0    -2", "     3     4     0    -2", "     3     4     0    -2", ""].join("\n"));
   assert.equal(r.err.split("\n").filter(Boolean).length, 8, r.err);
 });
+
+test("lsqnonneg: a large problem, by the kernel: its conditions and outputs; with MaxIter, the method in Python", () => {
+  const r = run([
+    "[j, i] = meshgrid(1:120, 1:200); C = cos(i.*j.^1.5); d = sin(3*(1:200)') + 1;",
+    "[x, rn, r, f, o, l] = lsqnonneg(C, d);",
+    "disp([all(x >= 0), any(x == 0), any(x > 0), norm(r - (d - C*x)) < 1e-12, abs(rn - r'*r) < 1e-12, max(l) < 1e-11, max(abs(l(x > 0))) < 1e-11, f])",
+    "fprintf('%s %s %d\\n', o.algorithm, o.message, o.iterations >= sum(x > 0))",
+    "[x, rn, r, f, o] = lsqnonneg(C, d, optimset('MaxIter', 3, 'Display', 'off')); disp([f, o.iterations, sum(x > 0) <= 3])",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "     1     1     1     1     1     1     1     1\nactive-set lsqnonneg: the optimality conditions hold. 1\n     0     3     1\n");
+});
