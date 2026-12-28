@@ -3,6 +3,7 @@ import { handleShare, scheduled, type ShareEnv } from "../../share/server.ts";
 import { handleEngines, handleLibChunk, handlePkg, type EnginesEnv } from "../../engines.ts";
 import { syncScheduled, type Env as SyncSiteEnv } from "../../sync/server.ts";
 import * as BUILD_ID from "./build-id.ts";
+import { handleMoved } from "../../agents-moved.ts";
 import { handleVersion } from "../../version.ts";
 import { handleChanges } from "../../changes.ts";
 import { handleDeploys } from "../../deploys-db.ts";
@@ -27,6 +28,9 @@ export default {
     // (which build this is, for the stamp the site's pages show: web/version.ts; a build with no release answers nothing)
     const version = handleVersion(request, BUILD_ID);
     if (version) return version;
+    // (the Agents page's address before it was the first page: web/agents-moved.ts)
+    const moved = handleMoved(request);
+    if (moved) return moved;
     // (the site's deploys, from the share database: web/deploys-db.ts; and "What changed", the same as a page: web/changes.ts)
     const deploys = await handleDeploys(request, (env as ShareEnv).SHARE_DB);
     if (deploys) return deploys;
