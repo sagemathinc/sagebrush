@@ -869,8 +869,9 @@ def from_entries(s, x, pos):
     """s![c1, c2, ...] or s![row1, row2, ...] for the space s of matrices of residues or of real numbers, with Magma's
     errors."""
     m, n = s.nrows(), s.ncols()
-    rows = len(x) != m * n or m * n == 1
-    rows = rows and len(x) > 0 and all(isinstance(r, (MSeq, MRange)) for r in x)
+    rows = len(x) > 0 and all(isinstance(r, (MSeq, MRange)) for r in x)
+    # (as many members as entries: rows only if the matrix has one column, and each of them one entry)
+    rows = rows and (len(x) != m * n or n == 1 and all(len(r) == 1 for r in x))
     if len(x) != (m if rows else m * n):
         raise MagmaError("Sequence argument length (%d) should be %d to be coerced into a matrix or vector" % (len(x), m if rows else m * n), "'!'", True, pos)
     if rows and any(len(r) != n for r in x):
