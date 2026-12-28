@@ -101,6 +101,10 @@ ok(!two.get("c") && c.said.length === 0 && c.link.notify.size === 0 && c.link.st
   ok(!b3.get("global").threads.size && !b3.get("global").loaded && b3.get("e").threads.has("t1"), "signed out: nothing of the page's own is left at once");
 }
 
+// (what the view asks of a computer besides its board: whether something waits for its answer, and whether it let this browser go)
+{ const k = computer("k"), b5 = openBoards({ hosts: () => [k.r], link: () => k.link, open: async () => false, changed: () => {} }); b5.sync(); const off = b5.waiting("k"); k.on(); k.link.client.waiting = 3; const n = b5.waiting("k"), was = b5.get("k").removed; k.link.quiet = true; const quiet = b5.waiting("k"); k.link.quiet = false; k.link.removed = true; k.off();
+  ok(off === Infinity && n === 3 && quiet === Infinity && b5.waiting("nobody") === Infinity && !was && b5.get("k").removed === true, "how many calls wait for a computer's answer, and that it let this browser go", [off, n, quiet, was]); await sleep(20); }
+
 // (what's typed for the boards, in the tab: one computer forgotten takes its own, and a form for it)
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 globalThis.localStorage = mem(); globalThis.sessionStorage = mem();
