@@ -106,6 +106,16 @@ export function notebookText(name: string, ipynb: string): string | null {
   return renderNotebook(name, doc);
 }
 
+/** The pictures in a notebook's saved outputs (PNG as base64, SVG as text), by the line that begins their cell in its plain text. */
+export function notebookPlots(name: string, ipynb: string): { line: string; plots: { png?: string; svg?: string }[] }[] {
+  let doc: Doc;
+  try { doc = readDoc(name, ipynb); } catch { return []; }
+  return doc.cells.flatMap((c: Cell) => {
+    const plots = c.type ? [] : (c.outputs ?? []).flatMap((o): { png?: string; svg?: string }[] => { const d = o?.data; return d?.["image/png"] ? [{ png: textOf(d["image/png"]) }] : d?.["image/svg+xml"] ? [{ svg: textOf(d["image/svg+xml"]) }] : []; });
+    return plots.length ? [{ line: `+++ id=${c.id}`, plots }] : [];
+  });
+}
+
 function renderNotebook(name: string, doc: Doc): string {
   const lang = LANG[doc.mode] ?? "python";
   const out: string[] = [headLine(name, lang), ""];
