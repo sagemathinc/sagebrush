@@ -8,8 +8,8 @@ import { CAT, isCs, catOf, codeOf, mkChar, SPACE_TOK, meaning } from "./demo-mac
 
 const PMARK = 16;   // (a parameter in a macro's body: core/machine.mjs)
 const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125), other = (ch) => mkChar(CAT.OTHER, ch.charCodeAt(0));
-// (a counter's number: engine/lists.mjs's, which follows the ones the renderer steps; null for the page and any other not known here; without that chunk, it is asked for)
-const counterNow = (m, c) => { if (m.ctrNow) return m.ctrNow(c); if (c !== "page") m.mark({ k: "lists" }); const r = m.counterReg(c); return r < 0 || c === "page" ? null : m.regGet(r); };
+// (a counter's number: engine/lists.mjs's, which follows the ones the renderer steps; null for one not known here; without that chunk, it is asked for)
+const counterNow = (m, c) => { if (m.ctrRead) return m.ctrRead(c); m.mark({ k: "lists" }); const r = m.counterReg(c); return r < 0 ? null : m.regGet(r); };
 // (the counters' texts, in what a test compares or reads: \value's digits, and \arabic, \alph and their kind also of a counter the
 //  renderer writes; one not known here stands as it is, and the test says it)
 const roman = (n) => [["m", 1000], ["cm", 900], ["d", 500], ["cd", 400], ["c", 100], ["xc", 90], ["l", 50], ["xl", 40], ["x", 10], ["ix", 9], ["v", 5], ["iv", 4], ["i", 1]].reduce((o, [r, v]) => { while (n >= v) { o += r; n -= v; } return o; }, "");
@@ -18,13 +18,14 @@ const chars = (x, name) => [...x].map((ch) => mkChar(/^(Roman|alph|Alph)$/.test(
 const TEXTS = Object.entries(FORMS).map(([name, f]) => ["m:" + name, meaning("xprim", { name, fn(t) {
   const c = this.readCounterName(), v = counterNow(this, c), x = v === null ? null : f(v);
   // (letters, but \roman's, as LaTeX makes them)
-  if (x !== null) this.pushList(chars(x, name));
+  // (the page's: said too, as a page may have ended since; lists.mjs)
+  if (x !== null) { if (this.ofPage?.(c) ?? c === "page") this.said(name); this.pushList(chars(x, name)); }
   else if (name === "value") this.back(this.csTok("c@" + c)); else { this.pushList([B, ...this.str2toks(c), E]); this.pushList([t], "back", { noexpand: true }); }
 } })]);
 // (the number an \edef kept, engine/lists.mjs's snapshot)
 TEXTS.push(["m:sb@snap", meaning("xprim", { name: "sb@snap", fn(t) {
   const id = this.toks2str(this.readArgRaw()).trim(), k = this.getS("snf:" + id) ?? "arabic", v = this.getS("snv:" + id), x = v === undefined ? null : FORMS[k]?.(v) ?? null;
-  if (x !== null) this.pushList(chars(x, k)); else { this.pushList([B, ...this.str2toks(id), E]); this.pushList([t], "back", { noexpand: true }); }
+  if (x !== null) { if (this.ofPage?.(id)) this.said("value"); this.pushList(chars(x, k)); } else { this.pushList([B, ...this.str2toks(id), E]); this.pushList([t], "back", { noexpand: true }); }
 } })]);
 const macro = (body) => meaning("macro", { pre: [], delims: [], body, long: true, prot: false });
 const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
