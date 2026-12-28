@@ -397,6 +397,8 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     host: string; id: string; posts: HTMLElement; head: HTMLElement; all: Post[]; more: boolean; t?: Head; editing: Set<string>; wake: ReturnType<typeof waker> | null; ending?: boolean;
     /** when its host said what is shown; `kept`: that was for an earlier opening, and it hasn't answered this one yet */
     at: number; kept: boolean;
+    /** how high its posts were when they were last looked at */
+    high: number;
     /** in a thread for every host: how many have each post of the person's, of the version it has; and how often that was asked */
     given: Record<string, { n: number; of: number; version: number }>; counts: number;
   };
@@ -420,6 +422,14 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const x = places.get(`${p.host}/${p.id}`), e = x && cards.get(x.id)?.el;
     p.posts.scrollTop = p.posts.scrollHeight;
     if (e) p.posts.scrollTop += e.getBoundingClientRect().top - p.posts.getBoundingClientRect().top - x.top;
+    p.high = p.posts.clientHeight;
+  }
+  /** The box under it grew (its words came in, or a line more is typed): who was at the end is at the end. */
+  function sized(p: Pane) {
+    const h = p.posts.clientHeight, was = p.high;
+    if (!h) return;
+    p.high = h;
+    if (h < was && p.posts.scrollHeight - p.posts.scrollTop - was < 60) p.posts.scrollTop = p.posts.scrollHeight;
   }
   /** What's being read stays where it is on the screen as `run` changes the rest: the end, if that's what is shown, else the
    *  first of the posts in sight that is still there. */
@@ -448,9 +458,10 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const mine = ++drawing, title = () => heading(boards.get(host)?.threads.get(id)?.title ?? "…");
     if (!pane || pane.host !== host || pane.id !== id) {
       cards = new Map();
-      const p: Pane = (pane = { host, id, head: el("div", "head", {}, back(), title()), posts: el("div", "posts", { tabIndex: -1 }), all: [], more: false, editing: new Set(), wake: null, at: 0, kept: false, given: {}, counts: 0 }), was = read.get(host, id);
+      const p: Pane = (pane = { host, id, head: el("div", "head", {}, back(), title()), posts: el("div", "posts", { tabIndex: -1 }), all: [], more: false, editing: new Set(), wake: null, at: 0, kept: false, high: 0, given: {}, counts: 0 }), was = read.get(host, id);
       main.replaceChildren(p.head, p.posts);
       p.posts.onscroll = () => mark(p);
+      new ResizeObserver(() => sized(p)).observe(p.posts);
       // (what its host said last time is there at once, and what it says now comes in behind that)
       if (was) { p.kept = true; put(p, was); }
     }

@@ -531,7 +531,11 @@ try {
     await has(LIST, /Another in between/, 8000); await click(row(seenOnce)); await has(MAIN, /Hold off till noon/, 8000); await has(MAIN, /line 0\./, 5000);
     await click(row(other)); await has(MAIN, /Something else/, 5000); await sleep(600);
     { const go1 = hold(), t = await open1(seenOnce); await sleep(500);
-      ok("B-kept", /line 0\.[^]*line 39\.[^]*Hold off till noon/.test(t) && await vis(P + ".reply textarea") && (await end()) < 10, "a thread looked at before is there in the next frame, all of it, at its end, while its computer hasn't answered", t.slice(0, 300));
+      ok("B-kept", /line 0\.[^]*line 39\.[^]*Hold off till noon/.test(t) && await vis(P + ".reply textarea") && (await end()) <= 1, "a thread looked at before is there in the next frame, all of it, at its end, while its computer hasn't answered", [await end(), t.length, t.slice(0, 300)]);
+      // (how many lines the box takes depends on the font too: here it's three more, whatever that is)
+      const high = () => ev(`document.querySelector(${JSON.stringify(P + ".reply")}).offsetHeight`), fill = (v) => ev(`(() => { const e = document.querySelector(${JSON.stringify(box)}); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event("input")); })()`), low = await high();
+      await fill("a\nb\nc\nd"); await sleep(100); const grew = (await high()) - low, at = await end(); await fill(""); await sleep(100);
+      ok("B-kept-box", grew > 30 && at <= 1 && (await end()) <= 1, "…and stays at its end as the box under it grows", [grew, at, await end()]);
       ok("B-kept-once", asked.filter((x) => x === seenOnce).length <= 1, "…and it's asked for once at most", asked); go1(); await sleep(300); }
     // (scrolled up in it; while the person is elsewhere one more comes, and theirs is withdrawn by another device)
     await ev(`(() => { const b = document.querySelector(${JSON.stringify(POSTS)}), e = b.querySelector('[data-post="${its[17]}"]'); b.scrollTop += e.getBoundingClientRect().top - b.getBoundingClientRect().top - 7; })()`); await sleep(200);
