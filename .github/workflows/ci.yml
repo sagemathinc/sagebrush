@@ -3037,7 +3037,7 @@ jobs:
         # (2 parts, Dec 24 2026: the whole took 34 min on the slower machines and was cut off at 35 in five runs that day
         #  with no test failing; there the .sage files take 23 to 25 min, the .m files and the Octave ones about 11)
         # (3 parts, Dec 26 2026: the .sage files alone took 28 to 40 min on master that day; each half has its own runner)
-        # (4 parts, Dec 28 2026: the .sage files went from 682 to 1,052 in three days, a half took up to 31 min and one was cut
+        # (4 parts, Dec 28 2026: the .sage files went from 682 to 1,002 in three days, a half took up to 31 min and one was cut
         #  off at 35 with no file failing; a third takes 12 to 20, by the machine.  Every file is in exactly one part,
         #  run.py's --shard K/3; the calculus rows are in the second, the lightest: scripts/test-engine-parts.mjs)
         part: [sage-1, sage-2, sage-3, "magma, matlab"]

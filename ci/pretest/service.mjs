@@ -92,10 +92,15 @@ const worse = (had, e) => (had == null || (RIGHTS.test(String(e?.message ?? e)) 
 //  worst: more lanes never overrun DAY_USD by more than one lane does: Codex #7.  The worst, in whole cents rounded up: every
 //  shard's worker for the whole run budget and DELETE_MIN more to be deleted, at the dearest spot price.  It is computed
 //  since Dec 28 2026: written as 1.25 for 8 shards, it was under what 11 can cost, 1.32.  The workers' ledger, which DAY_USD
-//  and a replay's usd_cap are read from, counts the machines alone, so the reserve does too)
+//  and a replay's usd_cap are read from, counts the machines alone, so the reserve does too.  It is an estimate, not a
+//  bound: machines whose deletion is confirmed later than DELETE_MIN after the budget's end cost a few cents more, and a
+//  replay can go a few cents over its cap when a machine fails and its deletion fails too, its replacement running beside
+//  it; the next read of the spend counts both)
 const DELETE_MIN = 3;
 export const runReserveUsd = (shards = C.SHARDS) => Math.ceil(shards * ((C.RUN_BUDGET_MIN + DELETE_MIN) / 60) * Math.max(...Object.values(SPOT_USD_PER_HOUR)) * 100 - 1e-6) / 100;
 export const RUN_RESERVE_USD = runReserveUsd();
+// (dollars left that hold a reserve to the cent do hold it: a cap less a spend is 1.3599999999999999 where 1.36 is meant)
+export const holdsUsd = (left, need) => left >= need - 1e-6;
 const shardsOf = (a) => (Number.isInteger(a.shards) && a.shards > 0 ? a.shards : C.SHARDS);
 export const SKIP_SLACK = 8;
 export const SKIP_COOLDOWN_MS = 30 * 60_000;
@@ -127,7 +132,7 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
     if (active.size === 0 || !budget) return true;
     let left = 0;
     try { left = await budget(); } catch { left = 0; }
-    return left >= (active.size + 1) * runReserveUsd(shardsOf(a));
+    return holdsUsd(left, (active.size + 1) * runReserveUsd(shardsOf(a)));
   };
   // (a free lane, or none in flight: the budget is read while runs may end, so the set is looked at again after the read,
   //  and an empty one never waits (Promise.race of nothing never settles: Codex's final round on #6430))
@@ -682,11 +687,11 @@ export async function runReplay(a, d, file, { log = console.log, reapClean = fal
       //  head's admission below, so two lanes can't both pass on the same count; and no head ended since the reads, so
       //  every head not in flight is in the spend read)
       const need = runReserveUsd(perHead) * (active + 1);
-      if (!(header.usd_cap - spentNow >= need)) {
+      if (!holdsUsd(header.usd_cap - spentNow, need)) {
         if (active > 0) { await new Promise((r) => waiters.push(r)); continue; }
         stopped ??= `the cap ($${header.usd_cap}) would be passed`; return;
       }
-      if (!(dayLeft >= need)) {
+      if (!holdsUsd(dayLeft, need)) {
         // (heads in flight: wait for one to end (its reservation is freed), then read again; none: the day's budget is
         //  spent, so the list stops, not marked done, and resumes at the next start)
         if (active > 0) { await new Promise((r) => waiters.push(r)); continue; }
