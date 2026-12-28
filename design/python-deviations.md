@@ -568,6 +568,10 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 
 | Input | Reference | Sagebrush | Why |
 |---|---|---|---|
+| `np.floor_divide(np.float32(3e7), np.float32(1.3))`, and so `np.divmod` | `23076922.0` | `23076924.0` | The floor of the exact quotient is 23076923; the nearest float32, even in a tie, is 23076924 |
+| `np.nanquantile([[1., nan, 3.], [4., 5., nan]], .5, axis=1, method="inverted_cdf", weights=[1, 2, 3])` | `IndexError` | `array([3., 5.])` | One weight for each column, as `np.quantile` takes them |
+| `np.nanquantile(np.arange(12.).reshape(2, 2, 3), [[.25, .75]], axis=(0, 2)).shape` | `(2, 2, 1)` | `(1, 2, 2)` | The dimensions of `q` come first, as the documentation of NumPy says and `np.quantile` gives |
+| `np.nanquantile(np.array([[nan, nan], [1, 4]], "f"), [.1], axis=1)[0, 1]` | `np.float32(1.3)` | `np.float64(1.3)` | The type is that of `np.quantile` for the same `q`. NumPy takes it from the first slice alone, here one of NaNs only |
 | `np.fft.irfft(np.array([7+0j])[:0], n=4)` | four times `1.75`, but four times `2.25` with 9 in place of 7 | four zeros | The input is empty in both cases; padded with zeros, as documented, its transform is zero |
 | `np.power(-0.0, 0.5)` | `-0.0` | `0.0` | IEEE 754's `pow(-0, y)` is `+0` for $y > 0$ that isn't an odd integer. (`np.power([-0., -0.], 0.5)` is `-0.0` in both, which that rule makes wrong in both.) |
 | `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
@@ -577,11 +581,6 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 | `plt.hist([0, 0], bins=1, weights=[True, True])[0]` | `[1.]` | `[2.]` | A bin's height is the sum of its weights; the reference adds them as Booleans |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
 | `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
-| `np.nanquantile([[1., nan, 3.], [4., 5., nan]], .5, axis=1, method="inverted_cdf", weights=[1, 2, 3])` | `IndexError` | `array([3., 5.])` | One weight for each column, as `np.quantile` takes them |
-| `np.nanquantile(np.arange(12.).reshape(2, 2, 3), [[.25, .75]], axis=(0, 2)).shape` | `(2, 2, 1)` | `(1, 2, 2)` | The dimensions of `q` come first, as the documentation of NumPy says and `np.quantile` gives |
-| `np.nanquantile(np.array([[nan, nan], [1, 4]], "f"), [.1], axis=1)[0, 1]` | `np.float32(1.3)` | `np.float64(1.3)` | The type is that of `np.quantile` for the same `q`. NumPy takes it from the first slice alone, here one of NaNs only |
-||||||| e6004cf3ab7
-| `np.floor_divide(np.float32(3e7), np.float32(1.3))`, and so `np.divmod` | `23076922.0` | `23076924.0` | The floor of the exact quotient is 23076923; the nearest float32, even in a tie, is 23076924 |
 
 The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
 than the other; Sagebrush's doesn't depend on the CPU.
