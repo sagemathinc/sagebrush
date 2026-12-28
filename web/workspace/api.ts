@@ -1088,6 +1088,8 @@ export class Workspace {
   /** Both witnesses written: `force` for a reset's own phases and its resolution; otherwise each only if it is
    * newer than the one there (never over a prepared reset).  A write that fails is noted, not thrown. */
   private async writeWitnesses(w: Witness, force = false, which: { local?: boolean; opfs?: boolean } = { local: true, opfs: true }) {
+    // (a workspace nobody has made anything in: none, so that one that goes before that isn't said to be lost)
+    if (!force && w.generation === 1 && !w.seq && !w.entries) return;
     if (which.local) {
       try {
         const cur = readLocal(this.place);
@@ -1790,6 +1792,14 @@ export class Workspace {
       if (e === gone) return false;
       throw e;
     }
+  }
+  /** The notebook `content`, typed in a page that couldn't save it, at `p`: made once, by the identity its page gave it (null:
+   *  it was already). Where it came from isn't known. */
+  async createTyped(p: string, content: unknown, mode: string, ident: string): Promise<Entry | null> {
+    const q = path(p);
+    if (within(q, TRASH) || kindOf(q) !== "notebook") throw new WorkspaceError("invalid", `can't make ${q}`);
+    return this.locked(async () => (await this.pathOf("notebook", ident)) ? null
+      : this.make(q, "notebook", content, mode, undefined, undefined, async (tx) => { this.noteMaker(tx, { kind: "notebook", ref: ident } as Entry); return () => {}; }, ident));
   }
   private async createAs(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal; ident?: string } & Collect & Admitted, made: Entry["made"], guard?: SaveGuard): Promise<Entry> {
     const q = path(p), kind = kindOf(q), content = owned(opts.content, this.limits.maxFileBytes), collect = sinkOf(opts.collect), admit = admitOf(opts.admit);

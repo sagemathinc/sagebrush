@@ -91,7 +91,10 @@ try {
       const n = await P.ev(`document.querySelectorAll('#threads .thread').length`);
       await P.ev(`(document.querySelector('#new').click(), true)`);
       await P.until(`document.querySelectorAll('#threads .thread').length === ${n + 1}`);
-      await P.draft(big + "#" + i);
+      // (there with its last letter typed: what's pasted is stored at once)
+      const text = big + "#" + i;
+      await P.draft("x");
+      await P.ev(`(() => { const t = document.querySelector("#editor textarea"), v = ${JSON.stringify(text)}; t.value = v.slice(0, -1); t.setSelectionRange(v.length, v.length); return document.execCommand("insertText", false, v.slice(-1)); })()`);
     }
     const pendingBefore = await P.ev(`Object.values(JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}')).filter((t) => t.startsWith('xxx')).length`);
     // (some have no room: the page asks before it goes)
