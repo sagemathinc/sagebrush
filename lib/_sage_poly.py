@@ -2833,7 +2833,7 @@ class Polynomial:
                     return r
             if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
                 return self[0] == other
-            return NotImplemented
+            return _parents.left_of_several(self, other)
         return self._c == o._c
 
     def __ne__(self, other):

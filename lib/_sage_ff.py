@@ -7014,10 +7014,10 @@ class Polynomial_ff:
             return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
         if _is_ff_base(self._ring._base) and (type(b).__name__ == "Expression" or _foreign_series(b, self._ring._name)):
             return False
-        self, b = self._pair(b, "==")
-        if b is None:
-            return NotImplemented
-        return self._c == b._c
+        f, g = self._pair(b, "==")
+        if g is None:
+            return _parents.left_of_several(self, b)
+        return f._c == g._c
 
     def __ne__(self, b):
         r = self.__eq__(b)

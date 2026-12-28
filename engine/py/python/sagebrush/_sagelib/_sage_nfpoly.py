@@ -1135,7 +1135,8 @@ class Polynomial_nf:
             return b.__eq__(self)  # (a constant beside one of the fractions in y and z: as from the other side)
         if (_parents._is_a(b, _parents._POLYNOMIALS) and b.parent() is not self._ring
                 or _inexact_number(b) or _parents._is_a(b, _parents._ALGEBRAIC)):
-            return self._order(b, _parents._op.eq)
+            r = self._order(b, _parents._op.eq)
+            return _parents.left_of_several(self, b) if r is NotImplemented else r
         if isinstance(b, (str, bytes)):
             return False  # (no number, though the field reads '2')
         if not isinstance(b, Polynomial_nf):

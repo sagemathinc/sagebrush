@@ -808,7 +808,9 @@ class _TowerPolynomial:
             return _multi._frac_more()._symbolic_compared(other, self, True)
         try:
             if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
-                return self._flat_value() == other or _frac._cancels(self, other)
+                v = self._flat_value()
+                # (a zero is the other's zero where the two have a ring: _parents.left_of_several)
+                return (other == v if not v else v == other) or _frac._cancels(self, other)
             if isinstance(other, _frac.FractionFieldElement) and isinstance(other.numerator(), _TowerPolynomial):
                 return other == self
             # (the rules for == are those of two polynomials; a number is compared where it is added: 2 of QQ['s']['x'] and CC(2))

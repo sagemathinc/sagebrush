@@ -1264,7 +1264,7 @@ class PolynomialInexact:
         except TypeError:
             return False
         if p is None:
-            return NotImplemented
+            return _parents.left_of_several(self, other)
         a, b = p
         return len(a._c) == len(b._c) and all(x == y for x, y in zip(a._c, b._c))
 

@@ -1242,6 +1242,22 @@ def _admit_conversion(nterms, R, n0=1):
         raise NotImplementedError("converting %d terms into a ring of %d generators exceeds sagebrush's limit of %d exponent entries" % (nterms, R._n, _MAX_CONVERT_ENTRIES))
 
 
+def _zero_meets_all(B):
+    """Whether the zero of the polynomials in several variables over B is equal, on the left of ==, to the zero of any
+    ring of polynomials or fractions, without a ring that has both, as Sage prints it: over the real and complex
+    fields, AA, QQbar and over polynomials.  Over ZZ, QQ, a finite or a number field or a field of fractions, and with
+    that zero on the right, two such zeros are unequal.
+
+    EXAMPLES::
+
+        sage: L = QQ['s']['y,z'](0); F = Frac(QQ['s']['x'])(0); L == F, L != F, F == L
+        (True, False, False)
+        sage: [B['y,z'](0) == F for B in (RR, CC, AA, QQ['s','t'], QQ, GF(5), Frac(QQ['s']))]
+        [True, True, True, True, False, False, False]
+    """
+    return _ring_kind(B) in ("real", "complex") or type(B).__name__ in _ALGEBRAIC or _is_poly_ring(B)
+
+
 def _is_poly_ring(B):
     """Whether B is a ring of polynomials: no field, and Sage divides in it
     with remainders (its fraction field and the number fields are fields)."""
@@ -3385,6 +3401,13 @@ class MPolynomial:
         return _exact_div(g, f) is not None
 
     def __eq__(self, o):
+        if not self._d and _parents._is_a(o, _parents._OF_POLYNOMIALS) and _zero_meets_all(self._ring._base) and not o:
+            return True
+        return self._equals(o)
+
+    def _equals(self, o):
+        """self == o in a ring that has both, or by the rules for elements without one; not the rule for a zero on the
+        left, which _parents.left_of_several leaves out."""
         if isinstance(o, MPolynomial) and o._ring is self._ring:
             o2 = o
         elif type(o) in (float, complex) and (_ring_kind(self._ring._base) in ("mod", "ff") or type(self._ring._base).__name__ == "RingExtension_ff"):

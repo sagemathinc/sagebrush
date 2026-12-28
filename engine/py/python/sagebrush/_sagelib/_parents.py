@@ -221,6 +221,23 @@ _BIG_FLOAT = (("_sage_real", "RealNumberMP"),)
 _POLYNOMIALS_SERIES = _POLYNOMIALS + _SERIES
 _OF_POLYNOMIALS = _POLYNOMIALS + _FRACTIONS
 
+
+def left_of_several(f, g):
+    """f == g for a polynomial or a fraction f that has no answer of its own beside g: NotImplemented, so that g is
+    asked, but where both are zero and g has several variables.  The zero of several variables is equal to every zero
+    from the left only (_sage_mpoly._zero_meets_all).
+
+    EXAMPLES::
+
+        sage: z = RR['y,z'](0); [(z == f, f == z) for f in (QQ['x'](0), GF(7)['x'](0), Frac(QQ['x'])(0), QQ['y'](0))]
+        [(True, False), (True, False), (True, False), (True, True)]
+    """
+    if type(g).__name__ != "MPolynomial" or g._d or f:
+        return NotImplemented
+    r = g._equals(f)
+    return r is not NotImplemented and r
+
+
 _KINDS = {}  # (a type, id of one of the tuples above): whether it is one of the classes
 
 

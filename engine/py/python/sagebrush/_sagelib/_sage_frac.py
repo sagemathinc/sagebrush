@@ -1808,6 +1808,8 @@ class FractionFieldElement:
             return (_tower(self) or _tower(o)) and _cancels(self, o)  # (no common parent)
         if b is None and _tower(self) and type(o).__name__ in _MEET:
             return _cancels(self, o)
+        if b is None:
+            return _parents.left_of_several(self, o)
         self, o = a, b
         if type(o) is not FractionFieldElement:
             return self == o
