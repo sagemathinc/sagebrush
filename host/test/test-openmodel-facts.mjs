@@ -95,11 +95,11 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
 {
   // (a conversation longer than a small context's share, also when the host's end cut its last turn off)
   const c = chat(add("a/levels")), dir = join(home, "state", "chats", c, "agent"), f = join(dir, "openmodel-session.json");
-  await turn(c, "the first words " + "x".repeat(150_000)); await turn(c, "y".repeat(150_000));
+  await turn(c, "the first words " + "x".repeat(60_000)); for (let i = 0; i < 5; i++) await turn(c, "y".repeat(60_000));
   const kept = readFileSync(f), session = JSON.parse(kept);
   writeFileSync(join(dir, "openmodel-steps.jsonl"), [{ model: session.model, on: createHash("sha256").update(kept).digest("hex").slice(0, 16), follows: true }, { m: { role: "user", content: "cut off here", timestamp: 1 } }, { heard: true }].map((x) => JSON.stringify(x) + "\n").join(""));
   const [b] = await turn(c, "and now?"), all = JSON.stringify(b.messages);
-  ok(all.includes("the first words") && all.includes("cut off here"), "a bigger context keeps a longer conversation, also over a turn that the host's end cut off", all.length);
+  ok(all.length > 300_000 && all.includes("the first words") && all.includes("cut off here"), "a bigger context keeps a longer conversation, also over a turn that the host's end cut off", all.length);
 }
 {
   const c = chat(add("a/must"));
