@@ -1,0 +1,138 @@
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+Set of points of E with coordinates in Rational Field
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+(2 : 5 : 1)
+true
+(-64/25 : 59/125 : 1)
+3
+3
+(2 : -5 : 1)
+(2 : -5 : 1)
+(-64/25 : -59/125 : 1)
+
+>> S diff {R};
+     ^
+Runtime error in 'diff': No valid universe containing all elements
+
+
+>> {R} meet S;
+       ^
+Runtime error in 'meet': No valid universe containing all elements
+
+
+>> S join {R};
+     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> S sdiff {R};
+     ^
+Runtime error in 'sdiff': No valid universe containing all elements
+
+
+>> S eq {R};
+     ^
+Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets
+
+
+>> S subset {R};
+     ^
+Runtime error in 'subset': Arguments 1 and 2 have incompatible universal sets
+
+
+>> [E | P] cat [R];
+           ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> [E | P] eq [R];
+           ^
+Runtime error in 'eq': Incompatible sequences
+
+true
+{ (2 : 5 : 1) }
+{ (2 : -5 : 1) }
+true
+
+>> S diff {1};
+     ^
+Runtime error in 'diff': No valid universe containing all elements
+
+
+>> {P} join {Integers() | };
+       ^
+Runtime error in 'join': No valid universe containing all elements
+
+{ (2 : 5 : 1) }
+{ (2 : 5 : 1) }
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+Set of points of E with coordinates in Rational Field
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+true
+1
+0
+Set of points of E with coordinates in Rational Field
+(-64/25 : 59/125 : 1)
+(0 : 1 : 0)
+(-64/25 : 59/125 : 1)
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+(-64/25 : 59/125 : 1)
+(-64/25 : 59/125 : 1)
+[ (2 : 5 : 1), (-2 : 3 : 1) ]
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+Set of points of E with coordinates in Rational Field
+Elliptic Curve defined by y^2 = x^3 + 17 over Rational Field
+true
+(2 : 5 : 1)
+(-64/25 : 59/125 : 1)
+(0 : 1 : 0)
+(1/4 : -33/8 : 1)
+{ (2 : 5 : 1) }
+[ (-2 : 3 : 1), (2 : 5 : 1) ]
+{ (2 : 5 : 1), (-2 : 3 : 1) }
+
+>> Include({P}, R); Append([M], R); Include(S, [-2, 3]); Include(S, [1, 1]);
+                                                                ^
+Runtime error in 'Include': Illegal coercion
+
+>> K := EllipticCurve([GF(7) | 0, 3]); Z := K!P; {P} eq {Z}; 
+                                                     ^
+Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets
+
+
+>> {P} join {Z};
+       ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> S meet {Z};
+     ^
+Runtime error in 'meet': No valid universe containing all elements
+
+
+>> Include({P}, [1, 1]);
+          ^
+Runtime error in 'Include': Illegal coercion
+
+>> Exclude({E | P}, [1, 1]);
+          ^
+Runtime error in 'Exclude': Illegal coercion
+
+>> Append([P], [1, 1]);
+         ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+true
+true
+1
+2
+false
+{* (2 : 5 : 1)^^2 *}
+true
+(0 : 1 : 0)
+true
