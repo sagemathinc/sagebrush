@@ -55,7 +55,7 @@ export type Rec = {
 };
 /** A record as a copy has it. person: by a browser this copy knows for the person's. since: when it was made, by this
  *  copy's own clock: as it came, less the time that the others say they had had it. */
-export type Kept = { id: string; rec: Rec; person: boolean; since: number; /** where it came from (a host's id), or nothing: made here */ from?: string };
+export type Kept = { id: string; rec: Rec; person: boolean; since: number; /** the person's word still, though the browser that signed it isn't theirs any more */ left?: true; /** where it came from (a host's id), or nothing: made here */ from?: string };
 
 export const REC_MAX = 48 * 1024, COPY_MAX = 50_000, COPY_BYTES = 96 * 1024 * 1024, CALL_MAX = 200, CALL_BYTES = 2 * 1024 * 1024, HAVE_MAX = 5000;
 /** …and what the person says of their browsers, hosts and agents outside may be so many more (hostword.ts wordRoom) */
@@ -73,6 +73,9 @@ export const AFTER_MAX = 16;
 export const MARK_ID = /^mk-[0-9a-f]{32}$/, SEEN_ID = /^sn-[0-9a-f]{16}-\d{4}w\d{2}-\d{1,2}$/, MARK_MAX = 16 * 1024, SEEN_ITEMS = 400, SEEN_PARTS = 99, TO_MAX = 4200;
 /** Kinds of which only the last version says anything (oldVersions). */
 export const versioned = (kind: Rec["kind"]) => kind === "mark" || kind === "seen" || kind === "order";
+/** What a browser of the person's said of these stays their word when that browser is taken out; what it says after doesn't
+ *  count. (A host has it so for all it keeps: store.ts.) */
+export const stays = (kind: Rec["kind"]) => versioned(kind) || kind === "project";
 /** a project's id: a tag like any other (messages.ts TAG_RE) */
 export const PROJECT_ID = /^pj-[a-z2-7]{16}$/, PROJECT_MAX = 4096;
 const OUTSIDE_BYTES = 4096;
@@ -90,9 +93,10 @@ const sorted = (x: unknown): unknown => Array.isArray(x) ? x.map(sorted) : x && 
  *  else that is ever signed can pass for it. */
 export const textOf = (r: Rec): string => { const { sig: _s, ...rest } = r; return JSON.stringify(["sagebrush global record, v2", sorted(rest)]); };
 
+const noKeys = { added: null, last: null, again: null };
 /** All that's in one but its keys and signature, to look for a credential in: chance letters of theirs look like one now
  *  and then. */
-export const wordsIn = (r: Rec): string => JSON.stringify([isSigned(r.by) ? null : r.by, r.kind === "browser" || r.kind === "host" || r.kind === "outside" || versioned(r.kind) ? null : r.of, r.kind === "host" ? r.data.name : r.kind === "outside" ? { ...r.data, id: null, replaces: null } : r.kind === "order" ? { ...r.data, ids: null, was: null } : r.data]);
+export const wordsIn = (r: Rec): string => JSON.stringify([isSigned(r.by) ? null : r.by, r.kind === "browser" || r.kind === "host" || r.kind === "outside" || versioned(r.kind) ? null : r.of, r.kind === "host" ? r.data.name : r.kind === "outside" ? { ...r.data, id: null, replaces: null } : r.kind === "order" ? { ...r.data, ids: null, was: null, ...noKeys } : r.kind === "mark" || r.kind === "project" ? { ...r.data, ...noKeys } : r.kind === "seen" ? { ...r.data, device: { ...(r.data.device as object), key: null } } : r.data]);
 
 const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const text = (x: unknown, max: number, line = false): x is string => typeof x === "string" && x.length <= max && (!line || oneLine(x) === x);
@@ -106,6 +110,10 @@ export const addressOk = (x: unknown): x is string => typeof x === "string" && !
 /** What a bookmark or a line of history is of: its kind and address, and what is shown of it. (A field or a kind of thing
  *  that another version knows is kept and passed on, as it was signed.) */
 const thingOk = (d: any) => obj(d) && typeof d.kind === "string" && /^[a-z]{1,20}$/.test(d.kind) && addressOk(d.to) && opt(d.title, (t) => text(t, 200, true)) && opt(d.lines, (t) => text(t, 600)) && opt(d.where, (t) => text(t, 300, true)) && opt(d.nth, count) && opt(d.project, (p) => typeof p === "string" && PROJECT_ID.test(p));
+/** A browser's key, where there is one. */
+const keyOk = (x: unknown) => x === undefined || (typeof x === "string" && KEY.test(x));
+/** Which browser added a thing, and which changed it last (marks.ts, Made). */
+const madeOk = (d: any) => obj(d) && keyOk(d.added) && keyOk(d.last) && opt(d.again, (x) => typeof x === "string" && REC_ID.test(x)) && opt(d.times, count);
 /** The agents in an order, each once. */
 const idList = (l: unknown) => Array.isArray(l) && l.every((x) => typeof x === "string" && /^[\w-]{1,64}$/.test(x)) && new Set(l).size === l.length;
 const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any) => boolean }> = {
@@ -116,15 +124,16 @@ const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any) => boolean }> = {
   claim: { of: THREAD_ID, ok: (d) => only(d, ["release", "on"]) && opt(d.release, flag) && opt(d.on, flag) },
   done: { of: THREAD_ID, ok: (d) => only(d, ["open"]) && opt(d.open, flag) },
   decide: { of: THREAD_ID, ok: (d) => only(d, ["post", "how", "note"]) && typeof d.post === "string" && POST_ID.test(d.post) && ["kept", "dropped"].includes(d.how) && opt(d.note, (n) => typeof n === "string" && ID_RE.test(n)) },
-  browser: { of: KEY, ok: (d) => only(d, ["mine"]) && flag(d.mine) },
+  // (all: what that browser added goes too)
+  browser: { of: KEY, ok: (d) => only(d, ["mine", "all"]) && flag(d.mine) && opt(d.all, (a) => a === true && d.mine === false) },
   // (taken off: `gone`, with none of its words)
-  mark: { of: MARK_ID, ok: (d) => thingOk(d) && opt(d.gone, flag) && !(d.gone && (d.title ?? d.lines ?? d.where ?? d.pic) !== undefined) && opt(d.pic, (p) => typeof p === "string" && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p)) && bytesOf(JSON.stringify(d)) <= MARK_MAX },
-  seen: { of: SEEN_ID, ok: (d) => obj(d.device) && typeof d.device.id === "string" && PLACE.test(d.device.id) && text(d.device.name, 80, true) && Array.isArray(d.items) && d.items.length <= SEEN_ITEMS && d.items.every((i: any) => thingOk(i) && count(i.at) && opt(i.r, count) && opt(i.n, count)) },
+  mark: { of: MARK_ID, ok: (d) => madeOk(d) && thingOk(d) && opt(d.gone, flag) && !(d.gone && (d.title ?? d.lines ?? d.where ?? d.pic) !== undefined) && opt(d.pic, (p) => typeof p === "string" && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p)) && bytesOf(JSON.stringify(d)) <= MARK_MAX },
+  seen: { of: SEEN_ID, ok: (d) => obj(d.device) && typeof d.device.id === "string" && PLACE.test(d.device.id) && text(d.device.name, 80, true) && keyOk(d.device.key) && Array.isArray(d.items) && d.items.length <= SEEN_ITEMS && d.items.every((i: any) => thingOk(i) && count(i.at) && opt(i.r, count) && opt(i.n, count)) },
   // (a field that another version knows is kept, up to PROJECT_MAX in all)
-  project: { of: PROJECT_ID, ok: (d) => text(d.name, 60, true) && !!d.name && !/[\p{C}]/u.test(d.name) && opt(d.gone, flag) && bytesOf(JSON.stringify(d)) <= PROJECT_MAX },
+  project: { of: PROJECT_ID, ok: (d) => madeOk(d) && text(d.name, 60, true) && !!d.name && !/[\p{C}]/u.test(d.name) && opt(d.gone, flag) && bytesOf(JSON.stringify(d)) <= PROJECT_MAX },
   outside: { of: HOST_KEY, ok: (d) => typeof d.name === "string" && HANDLE_RE.test(d.name) && d.name.length <= 34 && text(d.computer, 80, true) && !!d.computer && !/[\p{C}]/u.test(d.computer) && typeof d.id === "string" && /^[a-z2-7]{26}$/.test(d.id) && flag(d.on)
     && Array.isArray(d.projects) && d.projects.length <= 10 && new Set(d.projects).size === d.projects.length && d.projects.every((p: unknown) => typeof p === "string" && PROJECT_ID.test(p)) && opt(d.until, (u) => Number.isSafeInteger(u) && u > 0) && opt(d.replaces, (k) => typeof k === "string" && HOST_KEY.test(k)) && bytesOf(JSON.stringify(d)) <= OUTSIDE_BYTES },
-  order: { of: ORDER_ID, ok: (d) => idList(d.ids) && opt(d.was, idList) && bytesOf(JSON.stringify(d)) <= ORDER_BYTES },
+  order: { of: ORDER_ID, ok: (d) => madeOk(d) && idList(d.ids) && opt(d.was, idList) && bytesOf(JSON.stringify(d)) <= ORDER_BYTES },
   host: { of: HOST_KEY, ok: (d) => only(d, ["id", "name", "linked"]) && typeof d.id === "string" && /^[a-z2-7]{26}$/.test(d.id) && text(d.name, 80, true) && !!d.name && flag(d.linked) },
 };
 /** What came as a record, checked in every part, or why it isn't one. Its signature is still to be checked. */
@@ -249,7 +258,22 @@ export const wordIsWhole = (kind: Rec["kind"], data: object, l: Kept[], ever: Re
 // ---- a bookmark, an order, or a week of history: only what its last version says counts
 /** Of a bookmark's or an order's versions the one that counts: the highest number, then the highest id. One made after others is above
  *  them all, so it's the same in every copy, whichever of the versions between it has seen. */
-const above = (a: Kept, b: Kept) => a !== b && (a.rec.n > b.rec.n || (a.rec.n === b.rec.n && a.id > b.id));
+const above = (a: Kept, b: Kept) => {
+  if (a === b || a.rec.n !== b.rec.n) return a.rec.n > b.rec.n;
+  const x = a.rec.data as Again, y = b.rec.data as Again, i = x.again ?? a.id, j = y.again ?? b.id;
+  return i !== j ? i > j : (x.times ?? 0) !== (y.times ?? 0) ? (x.times ?? 0) > (y.times ?? 0) : a.id > b.id;
+};
+/** A version that only says again what one said before (web/agents/global/copy.ts, takeOver): that one's id, and how many times it's been. It has
+ *  that one's number and stands in its place, so it's above that one, and above no other that wasn't below it. */
+export type Again = { again?: string; times?: number };
+/** Of a project, whose versions go by what comes after what: those said again are the ones they say, each once. */
+export function asFirst(l: Kept[]): Kept[] {
+  const first = new Map(l.flatMap((k): [string, string][] => { const a = (k.rec.data as Again).again; return a ? [[k.id, a]] : []; }));
+  if (!first.size) return l;
+  const out = new Map<string, Kept>();
+  for (const k of l) { const id = first.get(k.id) ?? k.id, after = [...new Set(k.rec.after.map((a) => first.get(a) ?? a))].filter((a) => a !== id); if (!out.has(id) || id === k.id) out.set(id, { ...k, id, rec: { ...k.rec, after } }); }
+  return [...out.values()];
+}
 export const latestOf = (l: Kept[]): Kept | undefined => l.reduce<Kept | undefined>((t, k) => (!t || above(k, t) ? k : t), undefined);
 /** Those of a bookmark's, an order's or a week's versions (l: all there are here) that say nothing any more, and go. Told by the
  *  versions alone: one that went and comes again, from a copy that was away, is among them again, and isn't kept.
@@ -257,11 +281,11 @@ export const latestOf = (l: Kept[]): Kept | undefined => l.reduce<Kept | undefin
  *    one leaves the words another one wrote, also where that one missed the versions between.
  *  - Of history: what a later one names as before it. Two tabs may each have written without the other's: both hold, and the
  *    next names both.
- *  - What a browser signed that isn't known for the person's leaves out only its own. */
+ *  - What a browser signed that isn't known for the person's leaves out only its own, and none that counts. */
 export function oldVersions(l: Kept[]): Kept[] {
   if (l.length < 2 || !versioned(l[0].rec.kind)) return [];
   const keyOf = (k: Kept) => (k.rec.by as Signed).key, after = (x: Kept, k: Kept) => (k.rec.kind !== "seen" ? above(x, k) : x.rec.after.includes(k.id));
-  return l.filter((k) => l.some((x) => after(x, k) && (x.person || keyOf(x) === keyOf(k))));
+  return l.filter((k) => l.some((x) => after(x, k) && (x.person || (!k.person && keyOf(x) === keyOf(k)))));
 }
 
 /** Whether an end made now would name all the latest there are in its thread: with more than it can name, it's said in
@@ -295,6 +319,19 @@ export function trustedKeys(roots: Iterable<string>, all: Iterable<Kept>): Set<s
   };
   const ever = grow((l, now) => says(l, (k) => (yes(k) ? now : own).has(signer(k))));
   return grow((l, now) => says(l, (k) => (yes(k) ? now : ever).has(signer(k))));
+}
+
+/** The browsers that were taken out with all they added: those that a browser of the person's now (`keys`) said so of, with
+ *  no yes after it; and those that only such ones let in. */
+export function outWithAll(keys: ReadonlySet<string>, all: Iterable<Kept>): Set<string> {
+  const about = new Map<string, Kept[]>(), out = new Set<string>(), by = (k: Kept) => (k.rec.by as Signed).key, theirs = (k: Kept) => keys.has(by(k)), yes = (k: Kept) => k.rec.data.mine === true;
+  for (const k of all) if (k.rec.kind === "browser" && isSigned(k.rec.by) && !keys.has(k.rec.of)) about.set(k.rec.of, [...(about.get(k.rec.of) ?? []), k]);
+  for (const [key, l] of about) if (l.some((k) => theirs(k) && k.rec.data.all === true && !l.some((y) => theirs(y) && yes(y) && beforeThem([y], l).has(k.id)))) out.add(key);
+  // (all that were let in by way of those; then none that somebody else let in as well, nor whom such a one let in)
+  const said = new Set(out);
+  for (let more = out.size > 0; more; ) { more = false; for (const [key, l] of about) if (!out.has(key) && !l.some((k) => theirs(k) && !yes(k)) && l.some((k) => yes(k) && out.has(by(k)))) { out.add(key); more = true; } }
+  for (let more = true; more; ) { more = false; for (const key of out) if (!said.has(key) && about.get(key)!.some((k) => yes(k) && !out.has(by(k)))) { out.delete(key); more = true; } }
+  return out;
 }
 
 /** The agent a version is by, or whose words it has; none: the person's own. */
