@@ -5041,7 +5041,7 @@ def xgcd(a, b=None):
         return _field_xgcd(_in_real_field(a), _in_real_field(b))
     if type(a).__name__ == "PolynomialInexact":
         return a.xgcd(b)
-    if type(b).__name__ == "PolynomialInexact":
+    if type(b).__name__ == "PolynomialInexact" and not hasattr(a, "_is_rational"):
         # (what b takes as an operand, and no string or symbol)
         b, a = b._meeting(a, "xgcd")
         return a.xgcd(b)

@@ -30,3 +30,5 @@ print((1/(x - 1)*f).partial_fraction_decomposition())
 print((x^6 + 1).subresultants(x^3 + 1), (x^7 + 1).subresultants(x^4 + x^2))
 print((x/2 + 1/4).pseudo_quo_rem(3*x^3 + 1/2), (3/2*x^3 + 1/4).pseudo_quo_rem(3/4*x + 1/2))
 print((x + 1).inverse_mod(x^2), (x^2).is_gen(), x.is_gen(), x.monomial_coefficient(x), (x^2).monomial_coefficient(x))
+# a number of a number field first
+print(xgcd(QuadraticField(2, 'a').gen(), x - 1), xgcd(QuadraticField(2, 'a').gen(), 0*x))
