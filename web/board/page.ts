@@ -73,7 +73,8 @@ import { filesLocked, LOCKED_WHY, othersHere, OTHERS_WHY } from "../workspace/si
 import { filesToggle } from "../workspace/files-toggle";
 import { backToAgentsTab } from "../workspace/mode-switch";
 import { filesResize } from "../workspace/resize";
-import { freePath, nameOf, parentOf, splitExt, safeName } from "../workspace/paths";
+import { freePath, nameOf, parentOf, splitExt, safeName, TRASH, within } from "../workspace/paths";
+import { followDeleted } from "../page/deleted-here";
 import { startMigrator } from "../workspace/migrator";
 import { showReloadNotice, showLossNotice, showBusyNotice, hideBusyNotice, showStaleNotice, showHistoryNotice } from "../workspace/notice";
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG;
@@ -957,6 +958,8 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
         return;
       }
       let path = await w.pathOf("board", id);
+      // (deleted elsewhere while it was written in here: taken out of Trash)
+      if (path && within(path, TRASH)) { path = await w.takeOut("board", id); void deleted?.check(); showBusyNotice("This board was deleted while you worked on it, so it's back in your files."); setTimeout(hideBusyNotice, 8000); }
       // (a board of this browser's kept before, not brought in: in the workspace now, under its own id)
       if (!path) {
         path = await adoptBoard(w, id, d);
@@ -1089,10 +1092,23 @@ async function wsConflict(w: Workspace, id: string, d: BoardDoc, header: string,
  * say who made it). Read after this page's own save in flight (the same queue), so this page's own write is known by its
  * revision and passed over. What can't be merged: nothing is shown, and the page's next save meets the write as a
  * conflict, and both are kept (wsConflict); with nothing of the page's own, it is shown as it is. */
-let wsFollowing = false;
+let wsFollowing = false, deleted: ReturnType<typeof followDeleted> | null = null;
 function followWrites(w: Workspace, id: string) {
   if (wsFollowing) return;
   wsFollowing = true;
+  // (what is written in it takes it out of Trash as it is saved: wsSave)
+  deleted = followDeleted(w, () => ({ kind: "board", ref: id, name: safeTitle(wsAt?.title), written: () => (noteTyped ? "a note" : ""), stored: async () => ((await w.pathOf("board", id)) ? "" : null), keep: async () => { if (wsAt) wsSave(id, wsAt); await wsWriting; if (wsRefused) throw wsRefused; } }), (text) => { showBusyNotice(text); setTimeout(hideBusyNotice, 8000); });
+  // (a note still being typed in is saved once it is left: the file is out of Trash by then)
+  let noteTyped = false;
+  // (the note's editor may be one that takes its keys itself: no "input" then)
+  const typing = (e: Event) => {
+    if (!document.getElementById("sb-deleted") || !document.querySelector(".board-editing")) return;
+    if (e instanceof KeyboardEvent && (e.ctrlKey || e.metaKey || !(e.key.length === 1 || /^(Enter|Backspace|Delete)$/.test(e.key)))) return;
+    noteTyped = true;
+    void Promise.resolve(deleted?.wrote()).finally(() => { noteTyped = false; });
+  };
+  for (const t of ["input", "keydown", "paste", "cut"]) document.addEventListener(t, typing, true);
+  void deleted.check();
   let timer: ReturnType<typeof setTimeout> | null = null;
   w.watch((c) => {
     if (!c.ops?.some((op) => op.kind === "board" && op.ref === id && op.op === "write")) return;

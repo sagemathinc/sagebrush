@@ -942,6 +942,7 @@ import { openPreview, startGitpushAuto } from "./workspace/preview.ts";
 import { pageSession } from "./page/session.ts";
 import { writerHandover, inputNotApplied } from "./page/handover.ts";
 import { keepTyped, typedKept, written } from "./page/typed-kept.ts";
+import { followDeleted } from "./page/deleted-here.ts";
 import { noteOffline, tellWaiting } from "./keep-offline.ts";
 import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgIntent, pkgIndex, preloadBytes, PKG_LIMITS } from "./preload.ts";
 // The page's session functions (TimeTravel's history start, the takeover, DEV's switch: web/page/session.ts), given the
@@ -6897,6 +6898,26 @@ wsFilesBtn.onclick = toggleFiles;
 // (the File menu drawn once the workspace is open, or isn't: what needs it, enabled or not)
 drawFileMenu();
 wsReady.then(() => drawFileMenu());
+// (its file deleted while it is shown: said, and what is written in it then takes it out of Trash (web/page/deleted-here.ts))
+if (!LOCAL) void wsReady.then((w) => {
+  if (!w) return;
+  const id = () => (current.kind === "browser" && nb.store?.id === current.id ? current.id : null);
+  const deleted = followDeleted(w, () => id() && {
+    kind: "notebook", ref: id(), name: docName(), written: () => written({ cells: nb.snapshot().cells }),
+    stored: async () => { const rec = await nb.store.loadRecord(); return rec ? written({ cells: rec.cells }) : null; },
+    keep: async () => {
+      const s = nb.store, doc = nb.snapshot();
+      if (!(await s.loadRecord())) { const out = await s.save(doc); if (typeof out === "string") throw new Error(out.replace(/^not saved:?\s*/, "")); }
+      await wsAdoptNotebook(s.id, doc.name, doc.mode);
+    },
+  }, (text) => { statusEl.textContent = text; }, () => { savedEl.textContent = "not saved"; });
+  nb.on("attached", () => void deleted.check());
+  nb.on("change", () => void deleted.wrote());
+  nb.on("saved", () => { if (deletedShown()) void deleted.check(); });
+  $("#cells").addEventListener("input", () => { if (deletedShown()) setTimeout(deleted.wrote); });
+  void deleted.check();
+});
+const deletedShown = () => !!document.getElementById("sb-deleted");
 $("#installbtn").onclick = () => installPrompt?.prompt();
 wsReady.then(async (w) => {
   // (no workspace: no files to show, so the space kept for them before the page drew goes)
