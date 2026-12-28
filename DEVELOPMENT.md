@@ -151,7 +151,7 @@ their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.y
 | `changes` | the tier a change needs; core imports no server code | 0.0 min |
 | `census` | the limits census and the limits sweep's manifest | 0.3 min |
 | `node-tests` (2 shards) | the Node tests (`dist/test`, `target`) | 24.0 min |
-| `language-node` (3 shards since Dec 5 2026) | the Magma and MATLAB case tests under Node | 23.2 min |
+| `language-node` (4 shards since Dec 28 2026, each in two processes) | the Magma and MATLAB case tests under Node | 23.2 min |
 | `checks` (5 parts since Dec 26 2026) | security, bundles, generated files and web assets; Mermaid | 3.9 min |
 | `size-totals` | the size record, the offline catalog's totals and the npm package metrics, on a build of its own | |
 | `web-sync` | sharing, sync, the engines and the PWA, in Chrome | 22.2 min |
