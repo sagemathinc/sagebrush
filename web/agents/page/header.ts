@@ -13,13 +13,41 @@ import { sayPlace } from "./say";
 import { agentName, current, live } from "./session";
 import { LINUX_PROTO, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, workspace } from "./state";
 
-/** The header's agent line from text only (an agent's and a computer's names are text, never markup). */
-function whoText(who: HTMLElement, dot: string, name: string, small: string) {
+/** The header's agent line from text only (an agent's and a computer's names are text, never markup). `rest`: words still
+ *  to come after the name, whose room is kept, so nothing moves as they do (`late`: hardly to come now, so no gap for
+ *  them: holdWidth keeps their room behind it all). */
+function whoText(who: HTMLElement, dot: string, name: string, small: string, rest = "", late = false) {
   const d = document.createElement("span");
   d.className = `conn ${dot}`;
   const s = document.createElement("small");
   s.textContent = small;
-  who.replaceChildren(d, ...(name ? [document.createTextNode(name + " ")] : []), s);
+  if (!rest || late) { who.replaceChildren(d, ...(name ? [name + " "] : []), s); return; }
+  const all = document.createElement("span"), room = document.createElement("span");
+  room.className = "who-rest";
+  room.textContent = rest;
+  all.append(name, room, " ");
+  who.replaceChildren(d, all, s);
+}
+/** The header's line is as wide once its host has said the thinking level as while it hadn't, whichever it is, so the
+ *  buttons beside it stay: as wide as with the longest. `whose`: the host and agent; `rest`: as above. */
+const LONGEST = "medium";
+let held: { whose: string; model: string; width: number } | null = null, heldFor = "";
+function holdWidth(who: HTMLElement, whose: string, model: string, rest: string) {
+  const now = JSON.stringify([whose, rest, who.textContent, innerWidth]);
+  if (now === heldFor) return;
+  if (held && (held.whose !== whose || (held.model && model && held.model !== model))) held = null;
+  who.style.width = "";
+  if (!held && !rest) { heldFor = now; return; }
+  if (rest) {
+    const room = who.querySelector(".who-rest") ?? who.appendChild(Object.assign(document.createElement("span"), { className: "who-rest" })), was = room.textContent;
+    room.textContent = rest.replace(/[^ ]*$/, LONGEST);
+    const width = Math.max(who.getBoundingClientRect().width, held?.width ?? 0);
+    if (was) room.textContent = was; else room.remove();
+    if (!width) return; // (not shown yet)
+    held = { whose, model: model || held?.model || "", width };
+  }
+  if (held && who.scrollWidth < held.width) who.style.width = `${held.width}px`;
+  heldFor = now;
 }
 
 /** Where the chats are kept, for the status's popover. */
@@ -47,12 +75,13 @@ export function renderHeader() {
   if (on) who.title = `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || otherTabLive || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
-  if (!waits && !on) who.title = "";
+  if (!waits && !on) { who.title = ""; who.style.width = ""; held = null; heldFor = ""; }
   if (waits) {
     // (as it is)
   } else if (on) {
     // (connecting: its dot says so, and its tooltip; the words that would go again in a moment push nothing aside)
-    whoText(who, on.state, [on.agent, on.model, on.effort].filter(Boolean).join(" · "), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`);
+    whoText(who, on.state, [on.agent, on.model, on.effort].filter(Boolean).join(" · "), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`, on.rest, on.late);
+    holdWidth(who, `${on.host}\n${on.agent}`, on.model, on.rest);
   } else if (live()) {
     who.innerHTML = `<span class="conn on"></span>${esc(agentName())} <small>on your computer</small>`;
   } else if (pairing && pairing.state === "paired") {

@@ -292,6 +292,10 @@ try {
   const fencedText = await fieldText();
   await key("Enter", 8, "Enter", 13);
   if (!(await maybe(`!!document.querySelector('#log .user pre') && document.querySelector('#stop').hidden`, 30000))) console.log("DEBUG", JSON.stringify({ fencedText, now: await fieldText(), log: await ev(`document.querySelector('#log').innerHTML.slice(0, 1500)`) }));
+  {
+    const at = await ev(`["#log", "body"].map((q) => getComputedStyle(document.querySelector(q)).backgroundColor)`);
+    ok("CP-log-paper", at[0] === "rgb(255, 255, 255)" && at[1] !== at[0], "what is read is on white, the page around it isn't", at);
+  }
   const box = await ev(`(() => { const pre = document.querySelector('#log .user pre'), b = pre.closest('.bubble'), cs = getComputedStyle(pre); return { overflow: cs.overflowX, border: cs.borderTopStyle, inside: pre.getBoundingClientRect().right <= b.getBoundingClientRect().right + 0.5, scrolls: pre.scrollWidth > pre.clientWidth }; })()`);
   ok("UP-box", box.overflow === "auto" && box.border === "solid" && box.inside && box.scrolls, "a code block in the person's message: boxed, scrolling sideways inside the bubble", box);
   await ev(`(navigator.clipboard.writeText = (t) => { window.__copied = t; return Promise.resolve(); }, true)`);
@@ -648,7 +652,7 @@ try {
   await sleep(400);
   const markers = () => ev(`[...document.querySelectorAll('#log .marker')].map((m) => m.textContent)`);
   const m1 = await markers();
-  ok("CLR-menu", cd.h === "Start this agent fresh?" && cd.go === "Clear" && /Agent 1B · OpenRouter forgets this conversation/.test(cd.p) && m1.length === 1 && /^Context cleared · /.test(m1[0]), "Clear context…: asked first, then a \"Context cleared\" line in the log", { cd, m1 });
+  ok("CLR-menu", /^Clear context .+ in this browser$/.test(cd.h) && /^Start this agent fresh\?/.test(cd.p) && cd.go === "Clear" && /Agent 1B · OpenRouter forgets this conversation/.test(cd.p) && m1.length === 1 && /^Context cleared · /.test(m1[0]), "Clear context…: asked first, then a \"Context cleared\" line in the log", { cd, m1 });
   // ("/clear": the same confirm; Cancel clears nothing; the command is never sent)
   await say("/clear");
   await until(`!!document.querySelector('.cl-dlg')`, 3000);
@@ -829,16 +833,17 @@ try {
   // ==== tool calls (view.ts, page/render.ts): over, a quiet line; several, one line of steps
   {
     await fresh({ speed: 0.6 });
-    await say("fix the failing tests", `!!document.querySelector('#log details.tool.running')`);
-    const run = await ev(`({ row: !!document.querySelector('#log details.tool.running[open]'), marks: document.querySelector('#log details.tool summary').querySelectorAll('.spinner, .ti, .ok, .bad').length, folds: document.querySelectorAll('#log details.steps').length })`);
-    ok("TS-running", run.row && run.marks === 1 && !run.folds, "a call that runs: its row, open, with one mark", run);
-    await until(`!!document.querySelector('#log details.steps')`, 30000);
+    await say("fix the failing tests", `/^Running /.test(document.querySelector('#log .status.working .now')?.textContent ?? "")`);
+    const run = await ev(`({ row: !!document.querySelector('#log details.tool.running')?.getClientRects().length, marks: [...document.querySelectorAll('#log .turn .spinner')].filter((e) => e.getClientRects().length).length })`);
+    ok("TS-running", !run.row && run.marks === 1, "a call that runs: said in the turn's last line, with one mark, in no row of its own", run);
+    await until(`/^2 steps/.test(document.querySelector('#log details.steps > summary')?.textContent ?? "")`, 30000);
     const S = `document.querySelector('#log details.steps')`;
     const line = await ev(`(() => { const s = ${S}, c = (x) => getComputedStyle(x), m = document.createElement('i'); m.style.color = 'var(--muted)'; const b = document.createElement('i'); b.style.color = 'var(--bad)'; document.body.append(m, b); const r = { text: s.firstElementChild.textContent, open: s.open, muted: c(s.firstElementChild).color === c(m).color, bad: c(s.querySelector('summary .bad')).color === c(b).color, rows: s.querySelectorAll('details.tool').length }; m.remove(); b.remove(); return r; })()`);
     ok("TS-line", /^2 steps, 1 failed · \d+\.\d s$/.test(line.text) && !line.open && line.muted && line.bad && line.rows === 2, "two calls over: one muted line that says how many, how many failed (in the error colour) and how long", line);
     // (the answer streams on, its turn drawn again at each piece: a slow press still opens the line)
     const grows = async () => { const n = () => ev(`document.querySelector('#log .turn').textContent.length`), a = await n(); await sleep(250); return (await n()) > a; };
     const slowPress = async (sel) => { const [x, y] = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; })()`); await mouse(x, y, "mousePressed"); await sleep(250); await mouse(x, y, "mouseReleased"); await sleep(120); };
+    await until(`!!document.querySelector('#log .turn > details.steps ~ .msg')`, 30000);
     const streaming = await grows();
     await slowPress("#log details.steps > summary");
     const opened = await ev(`${S}.open`);
@@ -857,7 +862,8 @@ try {
     // (allowed: the edit is a row of its own, never in the steps)
     await until(`!!document.querySelector('#log [data-approve="1"]')`, 60000);
     await click('#log [data-approve="1"]');
-    await until(`!!document.querySelector('#log details.tool.ok[data-k="tool:t2"]')`, 30000);
+    // (in the steps at the turn's end, as all of them are there; its own row once more is said, or the turn is over)
+    await until(`!!document.querySelector('#log .turn > details.tool.ok[data-k="tool:t2"]')`, 30000);
     const edit = await ev(`(() => { const d = document.querySelector('#log details.tool[data-k="tool:t2"]'), s = getComputedStyle(d.firstElementChild); return { out: !d.closest('details.steps'), seen: d.getClientRects().length, green: s.color === 'rgb(47, 125, 58)', bold: +s.fontWeight > 500, ticks: d.querySelectorAll('.ok').length, kept: ${S}.open }; })()`);
     ok("TS-edit", edit.out && edit.seen && !edit.green && !edit.bold && !edit.ticks && edit.kept, "a file changed: its row stays in view, neither green nor bold nor ticked", edit);
     await click("#stop");

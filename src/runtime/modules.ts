@@ -18,6 +18,7 @@ import * as CR from "./crmath";
 import * as PG from "./pygamma";
 import { floatRepr, intDigits } from "./format";
 import { admitHeap, heapLimit } from "./heap";
+import { pause } from "./heap";
 import { documentBuiltin } from "./builtin-docs";
 
 export const sysModules = new PyDict();
@@ -636,19 +637,37 @@ newBuiltinModule("sys", (m) => {
   // leaves the heap three quarters full, the second is skipped, and later calls collect nothing while the heap, read
   // as it is, is still that full: that figure counts garbage too, more than is live, so a guard taking what is free
   // from it refuses in words, at worst something that a collection would have made fit.
+  //
+  // _sagebrush_heap_live() makes one collection there too, for a loop that drops what it makes. The program's share of
+  // the time is what V8 looks at, so this one first pauses for twice the last collection's time, also right after one
+  // of V8's own, whose times aren't known here.
+  //
+  // _sagebrush_heap_rest() is for the steps of such a loop between those readings and before the first: once four
+  // collections' time has passed, it pauses likewise where the last reading found the heap that full, or where it was
+  // that full at each step since, as V8's own collections didn't empty it. Up to eight of those were seen between two
+  // readings, 30 ms apart; one that follows a pause makes V8 count from 0 again.
+  let live = false, rested = 0, took = 0;
+  let low = Infinity, steps = 0;
+  const host = (globalThis as any).process;
+  const nodeV8 = host?.versions?.v8 && !host.versions.bun && !host.versions.deno ? (host.getBuiltinModule?.("node:v8") ?? null) : null;
   let nearLimit = false;
   m._sagebrush_heap_used = builtin(() => {
     try {
       const v8 = (globalThis as any).process?.getBuiltinModule?.("node:v8");
       if (!v8) return null;
       const band = 0.75 * heapLimit();
-      if (nearLimit) {
+      if (nearLimit || (live && nodeV8 !== null)) {
         const now = v8.getHeapStatistics().used_heap_size;
-        if (typeof now === "number" && now >= band) return Math.floor(now);
+        if (typeof now === "number" && now >= band) {
+          if (!live) return Math.floor(now);
+          rested = pause(2 * (took || 25));
+        }
         nearLimit = false;
       }
       // (Node only, and only where the collections ran: gc.ts)
+      const start = performance.now();
       if (!fullGc()) return null;
+      took = performance.now() - start;
       let n = v8.getHeapStatistics().used_heap_size;
       if (!(typeof n === "number" && n >= band)) {
         if (!fullGc()) return null;
@@ -661,6 +680,27 @@ newBuiltinModule("sys", (m) => {
       return null;
     }
   }, "_sagebrush_heap_used");
+  m._sagebrush_heap_live = builtin(() => {
+    live = true;
+    try {
+      return m._sagebrush_heap_used();
+    } finally {
+      live = false;
+    }
+  }, "_sagebrush_heap_live");
+  m._sagebrush_heap_rest = builtin(() => {
+    // (0.4 microseconds a call in Node; where it isn't Node there is nothing to do, and Bun takes up to 73 ms)
+    if (nodeV8 === null) return null;
+    low = Math.min(low, nodeV8.getHeapStatistics().used_heap_size);
+    steps++;
+    if (performance.now() - rested < 4 * (took || 25)) return null;
+    // (at one or two steps the heap may be full of what a collection would free)
+    if (nearLimit || (steps > 2 && low >= 0.75 * heapLimit())) rested = pause(2 * (took || 25));
+    else rested = performance.now();
+    low = Infinity;
+    steps = 0;
+    return null;
+  }, "_sagebrush_heap_rest");
   // the external memory now (ArrayBuffer backing stores: bytes, typed arrays), in bytes, read
   // without a collection of its own: right after _sagebrush_heap_used() (its full collections),
   // the two are the live total (the interrupt matrix's leak measure, web/test-interrupt-matrix.mjs).

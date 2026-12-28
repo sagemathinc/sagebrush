@@ -8,6 +8,7 @@ import { clearDialog } from "../chat-clear";
 import { mountCopyCode } from "../copy-code";
 import { leftWords, tabsOfClone } from "../om/folder";
 import type { OMThread } from "../om/label";
+import { aboutChat } from "./chat-about";
 import { ranHere } from "./connection";
 import { toast } from "./dom";
 import { mountFoldCode } from "./fold-code";
@@ -99,7 +100,7 @@ export async function clearContext(t: Thread) {
   // (a turn in another tab goes on, and only that tab can stop it: a line put in now would stand above its answer)
   const elsewhere = () => session.busyElsewhere(t) && (toast("This chat's agent is working in another tab. Stop it there, or clear once it's done.", 6000), true);
   if (elsewhere()) return;
-  const got = await clearDialog({ agent: who, host: null, sensors: null, running: isRunning(t) });
+  const got = await clearDialog({ about: aboutChat(t.id), agent: who, host: null, sensors: null, running: isRunning(t) });
   if (!got || elsewhere()) return;
   const clear = () => {
     // (an open model's context is cut at the line itself (om/open-model.ts historyOf), and a clone's summary not yet
@@ -129,6 +130,7 @@ const agentWords = (t: Thread): string =>
 /** A chat's ⋯ ▸ Clone…: the dialog, then the clone shown. */
 export async function cloneChat(t: Thread) {
   const id = await cloneDialog(t, {
+    about: aboutChat(t.id),
     hostOf: () => null,
     agentWords,
     settingsWords,

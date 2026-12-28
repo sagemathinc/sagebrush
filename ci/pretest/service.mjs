@@ -34,7 +34,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as C from "./controller.mjs";
 import * as G from "./github.mjs";
 import * as T from "./train.mjs";
-import { NAME, RUN_ID, SHARD } from "./vm.mjs";
+import { NAME, RUN_ID, SHARD, SPOT_USD_PER_HOUR } from "./vm.mjs";
 
 export const SAME_REPO = "sagemathinc/sagebrush";
 export const API = `https://api.github.com/repos/${SAME_REPO}`;
@@ -89,9 +89,14 @@ const readDone = (a) => measured(existsSync(a.out) ? readFileSync(a.out, "utf8")
 const RIGHTS = /refused a right/;
 const worse = (had, e) => (had == null || (RIGHTS.test(String(e?.message ?? e)) && !RIGHTS.test(String(had?.message ?? had))) ? e : had);
 // (a lane beyond the first starts only while the day's budget left covers every run in flight and the new one at their
-//  worst (8 workers for the 120-minute budget, at the dearest spot price, with disk): more lanes never overrun DAY_USD by
-//  more than one lane does: Codex #7)
-export const RUN_RESERVE_USD = 1.25;
+//  worst: more lanes never overrun DAY_USD by more than one lane does: Codex #7.  The worst, in whole cents rounded up: every
+//  shard's worker for the whole run budget and DELETE_MIN more to be deleted, at the dearest spot price.  It is computed
+//  since Dec 28 2026: written as 1.25 for 8 shards, it was under what 11 can cost, 1.32.  The workers' ledger, which DAY_USD
+//  and a replay's usd_cap are read from, counts the machines alone, so the reserve does too)
+const DELETE_MIN = 3;
+export const runReserveUsd = (shards = C.SHARDS) => Math.ceil(shards * ((C.RUN_BUDGET_MIN + DELETE_MIN) / 60) * Math.max(...Object.values(SPOT_USD_PER_HOUR)) * 100 - 1e-6) / 100;
+export const RUN_RESERVE_USD = runReserveUsd();
+const shardsOf = (a) => (Number.isInteger(a.shards) && a.shards > 0 ? a.shards : C.SHARDS);
 export const SKIP_SLACK = 8;
 export const SKIP_COOLDOWN_MS = 30 * 60_000;
 // (heads skipped at a launch re-check, by PR number: put after the others for SKIP_COOLDOWN_MS)
@@ -122,7 +127,7 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
     if (active.size === 0 || !budget) return true;
     let left = 0;
     try { left = await budget(); } catch { left = 0; }
-    return left >= (active.size + 1) * RUN_RESERVE_USD;
+    return left >= (active.size + 1) * runReserveUsd(shardsOf(a));
   };
   // (a free lane, or none in flight: the budget is read while runs may end, so the set is looked at again after the read,
   //  and an empty one never waits (Promise.race of nothing never settles: Codex's final round on #6430))
@@ -329,7 +334,7 @@ export const STATE = "/var/lib/pretest-ctl";
 export const PASS_GAP_MS = 10 * 60_000;
 export const RIGHTS_GAP_MS = 60 * 60_000;
 export const APP_FILE = new URL("./app.json", import.meta.url);
-// (the most PRs app.json may run at once: with path-aware CI (#11957) a typical PR needs 1 or 2 shards, not 8, so
+// (the most PRs app.json may run at once: with path-aware CI (#11957) a typical PR needs 1 or 2 shards, not all of them, so
 //  MAX_WORKERS' 128 VMs hold 64 two-shard PRs; a lane only waits for free workers, never adds VMs, so the ceiling
 //  is no spend: app.json's lanes and workers, and the day's budget, still decide)
 export const MAX_LANES = 64;
@@ -357,7 +362,7 @@ export function readApp(path = APP_FILE) {
   if (j.installation_id !== undefined && !num("installation_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
   if (j.kms_key_version !== undefined && !num("kms_key_version", 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
   if (j.shadow !== undefined && typeof j.shadow !== "boolean") throw new Error("ci/pretest/app.json: shadow isn't true or false");
-  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 8 of the workers, its shards waiting for free ones)
+  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 11 of the workers, its shards waiting for free ones)
   if (j.lanes !== undefined && !(num("lanes", MAX_LANES))) throw new Error(`ci/pretest/app.json: lanes isn't 1 to ${MAX_LANES}`);
   // (workers: the VMs at once, 1 to MAX_WORKERS (the project's spot-vCPU quota / 4 must hold them); absent: vm.mjs's 32)
   if (j.workers !== undefined && !(num("workers", MAX_WORKERS))) throw new Error(`ci/pretest/app.json: workers isn't 1 to ${MAX_WORKERS}`);
@@ -596,7 +601,7 @@ export async function runReplay(a, d, file, { log = console.log, reapClean = fal
   //  inside the head's own run budget, so a head waiting on another head's VMs would end as infra (run_budget), be
   //  counted as started and never run again. The cap: floor(workers / shards per head); without a whole worker count
   //  the list isn't run (nor marked done))
-  const perHead = Number.isInteger(a.shards) && a.shards > 0 ? a.shards : C.SHARDS;
+  const perHead = shardsOf(a);
   const fit = Number.isInteger(d.workers) && d.workers > 0 ? Math.floor(d.workers / perHead) : 0;
   if (fit < 1) {
     log(`replay ${sha256.slice(0, 12)}: ${d.workers ?? "no"} workers can't hold one head's ${perHead} shards: not run`);
@@ -667,7 +672,7 @@ export async function runReplay(a, d, file, { log = console.log, reapClean = fal
       // (a spend that isn't a finite number is a read that failed, never "nothing spent" (the security review on #10395))
       if (!Number.isFinite(spentNow)) { stopped ??= "a spend or deploy read failed: the spend isn't a number"; return; }
       if (spentNow >= header.usd_cap) { stopped ??= `the cap ($${header.usd_cap}) is reached`; return; }
-      // (the heads in flight and the new one, each at its worst (RUN_RESERVE_USD, as a live lane reserves), must fit both
+      // (the heads in flight and the new one, each at its worst (runReserveUsd, as a live lane reserves), must fit both
       //  in what's left of usd_cap and in the day's budget left: the workers' own check only refuses once a day is spent,
       //  so without this a wave of 16 heads could pass either cap by up to 16 heads' cost (Codex on #10395))
       let dayLeft;
@@ -676,7 +681,7 @@ export async function runReplay(a, d, file, { log = console.log, reapClean = fal
       // (the reserve counted after the last await, with the heads in flight as they are now: no await between it and the
       //  head's admission below, so two lanes can't both pass on the same count; and no head ended since the reads, so
       //  every head not in flight is in the spend read)
-      const need = RUN_RESERVE_USD * (active + 1);
+      const need = runReserveUsd(perHead) * (active + 1);
       if (!(header.usd_cap - spentNow >= need)) {
         if (active > 0) { await new Promise((r) => waiters.push(r)); continue; }
         stopped ??= `the cap ($${header.usd_cap}) would be passed`; return;

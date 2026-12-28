@@ -10,6 +10,7 @@
 import { browserName } from "../../workspace/browser-name";
 import { signInUrl } from "../../share-client/upload";
 import { knowOwner } from "../../workspace/account";
+import { SIGNED_IN_EVENT, SIGNED_IN_KEY, signedInHere } from "../../workspace/signed-in";
 import { askNote } from "../../workspace/hostlink/loopback";
 import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
@@ -221,13 +222,25 @@ export function openHostsDialog() {
   (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
   // (a sign-out, or somebody else signed in, in this tab or another: what's here was for the last person)
   let stop = new AbortController();
-  let out = false;
-  const how = (left = out) => { out = left; stop.abort(); stop = new AbortController(); void howToAdd(d.querySelector(".sb-hosts-add") as HTMLElement, !hostRecords().length, stop.signal, left); };
+  // (`as`: who was signed in when that was said)
+  let out = false, as: string | null = null;
+  const how = (left = out) => { out = left; as = signedInHere(); stop.abort(); stop = new AbortController(); void howToAdd(d.querySelector(".sb-hosts-add") as HTMLElement, !hostRecords().length, stop.signal, left); };
   addingTo.set(d, how);
   // (closed already: in a tab in the background the close event may come late, and nothing is asked for it)
-  const forgotten = (e: Event) => { if (d.open) how((e as CustomEvent).detail !== "other"); else stop.abort(); };
+  const forgotten = (e: Event) => { if (d.open) how((e as CustomEvent).detail === "signed out"); else stop.abort(); };
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
-  d.addEventListener("close", () => { window.removeEventListener(HOSTS_FORGOTTEN, forgotten); stop.abort(); }, { once: true });
+  // (somebody signed in since, here or in another tab: said anew, for what the site offers, and whether it has a relay at all, is
+  //  its answer to an account. A token on the screen stays: whoever's it was is told by the above)
+  const came = (e: Event) => {
+    if (e instanceof StorageEvent && e.key !== SIGNED_IN_KEY || !d.open || !signedInHere()) return;
+    if (!out && !d.querySelector(".sb-hosts-signin, .sb-hosts-add > .sb-hosts-wait") && (signedInHere() === as || d.querySelector(".sb-relay-row code"))) return;
+    out = false; hostsList(d); how();
+  };
+  window.addEventListener(SIGNED_IN_EVENT, came); window.addEventListener("storage", came);
+  d.addEventListener("close", () => {
+    window.removeEventListener(HOSTS_FORGOTTEN, forgotten); window.removeEventListener(SIGNED_IN_EVENT, came); window.removeEventListener("storage", came);
+    stop.abort();
+  }, { once: true });
   hostsList(d);
   d.showModal();
   (d.querySelector(".sb-close") as HTMLButtonElement).focus({ preventScroll: true });

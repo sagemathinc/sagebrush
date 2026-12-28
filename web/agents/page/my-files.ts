@@ -7,6 +7,7 @@
 import type { Leaving, MyFiles, MyFilesView } from "../../workspace/my-files";
 import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
 import type { TrashItem } from "../../workspace/files-tree";
+import type { CloudPast } from "../notebook-past";
 import { confirmedIndex } from "../../workspace/sync-confirmed";
 import type { HistoryUI } from "../../workspace/files-history";
 import { SyncOwner } from "../../workspace/sync-owner";
@@ -60,6 +61,11 @@ export const browsersLook = (): boolean => !!view && !!ui?.has && ui.needsLook()
 export const earlierVersions = (path: string, ui: HistoryUI): (() => void) | null => {
   const m = mf, c = chunk;
   return m && c && view ? () => void flushOpen().then(() => c.showVersions(m, path, ui)) : null;
+};
+/** …and what they are, for a notebook's TimeTravel (../notebook-past.ts); null while My files isn't on here. */
+export const cloudVersions = (path: string): CloudPast | null => {
+  const m = mf;
+  return m && view ? { versions: async () => (await m.history()).versions(path.slice(1).normalize("NFC")), read: async (v) => (await m.history()).read(v) } : null;
 };
 /** Shows My files' deleted files that only Cloud has, in the Trash's dialog; null while My files isn't on here. */
 export const deletedFiles = (): ((box: HTMLElement, draw: (t: TrashItem, into: HTMLElement) => void) => void) | null => {

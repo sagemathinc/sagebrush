@@ -19,7 +19,7 @@ import array as _array
 import math as _m
 import collections as _collections
 from fractions import Fraction as _F
-from _parents import FactorizationOrder as _FactorizationOrder
+from _parents import FactorizationOrder as _FactorizationOrder, _is_expression
 import sys as _sys
 import struct as _struct
 
@@ -28,6 +28,11 @@ def _inexact_polynomial(x):
     """Whether x is a polynomial over RR, CC, ... (_sage_rpoly, loaded on demand)."""
     m = _sys.modules.get("_sage_rpoly")
     return m is not None and m.is_inexact_polynomial(x)
+
+
+def _meets_inexact(f, x):
+    """Whether x is a polynomial over RR, CC, ... and f one over AA or QQbar."""
+    return _inexact_polynomial(x) and _sys.modules["_sage_rpoly"]._algebraic_base(f) is not None
 
 
 def _sa():
@@ -67,7 +72,7 @@ def _whole(n):
     try:
         return _Integer(n)
     except TypeError:
-        if isinstance(n, _sa()._Expr) and not n.variables():
+        if _is_expression(n) and not n.variables():
             try:
                 v = n.pyobject()
             except TypeError:
@@ -837,7 +842,7 @@ def _proved_order(order):
         if not _is_number(order):
             raise TypeError
         q = int(_whole(order))
-        if isinstance(order, _sa()._Expr) and q != order:
+        if _is_expression(order) and q != order:
             # (the floor of a double, say)
             raise TypeError
         return q
@@ -1871,7 +1876,7 @@ def Mod(a, n, parent=None):
     """
     if type(n) is int and n > 0 and type(a) is int and parent is None:
         return (_RINGS.get(("Z", n)) or IntegerModRing(n))(a)
-    if isinstance(n, _sa()._Expr):
+    if _is_expression(n):
         given, n = n, _whole(n)
         if n < 0 and not _is_proved(given):
             raise NotImplementedError("a negative modulus that only a double shows is not available here")
@@ -6292,7 +6297,17 @@ class Polynomial_ff:
             Traceback (most recent call last):
             ...
             TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+
+        A polynomial over AA or QQbar meets one over a real or complex field there::
+
+            sage: x = AA['x'].gen(); y = RR['x'].gen(); (x^2 - 1).gcd(2*y - 2), (x^2 - 4).lcm(y + 2)
+            (x - 1.00000000000000, x^2 - 4.00000000000000)
+            sage: x.inverse_mod(y^2 + 1), pow(x, 3, y^2 + 1), (x^2).quo_rem(y - 1)
+            (-x, -x, (x + 1.00000000000000, 1.00000000000000))
         """
+        if _meets_inexact(self, b):
+            c, a = b._meeting(self, "+")
+            return a, c
         try:
             a, c = self._pair(b, "+")
         except TypeError:
@@ -6571,11 +6586,20 @@ class Polynomial_ff:
         if isinstance(B, IntegerModRing_) and B._n == 1:
             return self._ring(0)
         b = self
+        if _meets_inexact(self, mod):
+            a, m = self._common(mod)
+            if m and self.degree() < 1:
+                # (the power of a constant is one, in its own ring)
+                return _sys.modules["_sage_rpoly"]._constant_power(self, e)
+            return pow(a, e, m)
         if mod is not None:
             # Extension polynomials reject a zero even in an unrelated parent.
             if isinstance(B, FiniteField_ext) and not mod:
                 raise ZeroDivisionError("modulus must be nonzero")
             a, mod = self._power_modulus(mod, binary)
+            if mod and (self or e >= 0) and self.degree() < 1 and type(B).__name__ in ("_AlgebraicRealField", "_AlgebraicField"):
+                # (the power of a constant is one, in its own ring)
+                return self._ring([self[0] ** e])
             if a._ring is not self._ring:
                 # Both operands now have the same parent. Apply its zero
                 # ring and GF2X rules, including a base that became zero.
@@ -6693,6 +6717,9 @@ class Polynomial_ff:
             sage: (x^2 + 1).quo_rem(1/x), (x % (1/x)) + 7
             ((x^3 + x, 0), 7)
         """
+        if _meets_inexact(self, b):
+            a, b = self._common(b)
+            return a.quo_rem(b)
         if not (isinstance(b, Polynomial_ff) and b._ring is self._ring):
             P = self._outer_parent(b)
             if P is not None:
@@ -7002,6 +7029,9 @@ class Polynomial_ff:
             sage: (2 + 4*x + 6*x^2).pseudo_quo_rem(2*x + 1), x.pseudo_quo_rem(2*x^3 + 1)
             ((2*x + 2, 1), (0, 3*x))
         """
+        if _meets_inexact(self, other):
+            a, b = self._common(other)
+            return a.pseudo_quo_rem(b)
         from _sage_polyops import _pseudo_quo_rem
         return _pseudo_quo_rem(self, other)
 
@@ -7218,6 +7248,8 @@ class Polynomial_ff:
             v + 1
         """
         a, b = self._common(b)
+        if type(a) is not Polynomial_ff:
+            return a.gcd(b)
         if b._ring is not a._ring:
             R = a._common_ring(b)
             return R(a).gcd(R(b))
@@ -7323,6 +7355,8 @@ class Polynomial_ff:
             x^2 + 6
         """
         a, b = self._common(b)
+        if type(a) is not Polynomial_ff:
+            return a.lcm(b)
         if not a or not b:
             return a._common_ring(b)(0)
         return (a * b // a.gcd(b)).monic()
@@ -7380,6 +7414,8 @@ class Polynomial_ff:
         else:
             # (over AA and QQbar in the common ring, as Sage's)
             f, m = self._common(m)
+            if type(f) is not Polynomial_ff:
+                return f.inverse_mod(m)
         R, B = f._ring, f._ring._base
         if len(f._c) == 1 and (not m or not B.is_field()):
             # (a unit is one modulo anything)
@@ -7821,7 +7857,12 @@ class Polynomial_ff:
             [1 0 1]
             [1 2 0]
             [0 1 2]
+            sage: x = RR['x'].gen(); AA['x']([1, 1]).sylvester_matrix(x^2 - 5*x + 6, x).det()
+            12.0000000000000
         """
+        if _meets_inexact(self, other):
+            a, b = self._common(other)
+            return a.sylvester_matrix(b)
         g = self._coerce(other)
         m, n = self.degree(), g.degree()
         N = m + n

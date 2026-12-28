@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): the chat list.
+import { movePane } from "./pane-tab";
 import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
 import { dropDraft } from "./drafts";
@@ -14,6 +15,8 @@ import { clearContext, clearable, cloneChat } from "./chat-polish";
 import { hasDraft } from "./drafts";
 import { filesOnWay } from "./md-composer";
 import { UNTITLED } from "../../workspace/agent-chat/title";
+import { whoWords } from "../dialog-head";
+import { aboutChat } from "./chat-about";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
@@ -107,12 +110,13 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
 }
 async function deleteThread(t: Thread) {
   if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
-  if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
+  if (!confirm(`Delete the chat ${whoWords(aboutChat(t.id))}? Its messages are removed from this browser; files it made stay.`)) return;
   // (from Home the chat isn't shown, so there is nothing of it to leave, and Home stays as it is)
   // (asked before anything of it is put away: Cancel leaves it as it was)
   if (!(await mayEndThread(t.id))) return;
   if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
   session.remove(t);
+  movePane(t.id);
   dropDraft(t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
   forgetPlacesOf(t.id);
@@ -365,7 +369,11 @@ export function watchSidebarPress() {
     if (!sidebarPressed) return;
     sidebarPressed = false;
     if (sidebarPending) { sidebarPending = false; setTimeout(renderSidebar, 0); }
-    if (artifactsPending) { setArtifactsPending(false); setTimeout(renderArtifacts, 0); }
+    if (artifactsPending) {
+      const received = artifactsPending === "received";
+      setArtifactsPending(false);
+      setTimeout(() => renderArtifacts(received), 0);
+    }
   };
   addEventListener("pointerdown", (e) => {
     up();

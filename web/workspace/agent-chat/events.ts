@@ -93,6 +93,8 @@ export interface UserEntry {
   steers?: true;
   /** (a chat on a host) it went, and no answer came: whether the host has it isn't known. The person may take it back */
   doubt?: true;
+  /** (a chat on a host) the turn that has it, as its host said */
+  in_turn?: string;
   /** one that hasn't gone: whom it was written for. The paired agent, by its name, and its run (undefined: one without a
    *  log); or `here`: whoever answers this chat in the page. It goes to no other by itself; absent (a message kept from
    *  before), it isn't known, and it goes to none */

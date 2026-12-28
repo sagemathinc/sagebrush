@@ -999,7 +999,7 @@ try {
   progress("case 12h");
   // 12h. A pulled page about to be written as My files takes this sync's place in the browser (my-files-other.ts bindHere):
   // a notebook's contents are in another database than what ends the sync, so that page is written whole after it; the
-  // notebook is held, can be read, and has no less than it had
+  // notebook goes into My files, can be read, and has no less than it had
   {
     const N = "cccccccc-8888-4222-8333-000000000001";
     await A.call("open", N, [["a", "a0"], ["b", "b0"]]);
@@ -1023,7 +1023,7 @@ try {
     await Sd.call("idle");
     const last = await Sd.call("record", N);
     const was = J([["a", "a0"], ["b", "b0"]]), now = J([["a", "a1"], ["b", "b0"]]);
-    check(had?.codes === was && under && bound.held && bound.off && bound.why === "myfiles" && during?.codes === was && last.codes === now && last.hashOk, "12h: a page pulled for a notebook, held as My files takes this sync's place, written after: the notebook is held, and whole: " + J({ had: had?.codes, under, bound, during: during?.codes, last: last.codes, hashOk: last.hashOk }));
+    check(had?.codes === was && under && bound.bound && !bound.held && bound.off && bound.why === "myfiles" && during?.codes === was && last.codes === now && last.hashOk, "12h: a page pulled for a notebook, held as My files takes this sync's place, written after: the notebook is the account's, not held, and whole: " + J({ had: had?.codes, under, bound, during: during?.codes, last: last.codes, hashOk: last.hashOk }));
   }
 
   } // (part 1 ends)

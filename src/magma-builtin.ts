@@ -18,7 +18,7 @@
 import { magmaToPython, MagmaSyntaxError } from "./magma";
 import { builtin, raise, raiseExc, T, tuple } from "./runtime/object";
 
-function compileMagma(R: any, src: any, filename: any, mode: any): any {
+export function compileMagma(R: any, src: any, filename: any, mode: any): any {
   if (typeof src !== "string") raise(T.TypeError, "__pyjs_compile_magma__() arg 1 must be a string");
   if (mode !== "exec") raise(T.ValueError, "__pyjs_compile_magma__() mode must be 'exec'");
   const name = String(filename);
