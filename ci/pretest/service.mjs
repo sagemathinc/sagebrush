@@ -93,8 +93,9 @@ const worse = (had, e) => (had == null || (RIGHTS.test(String(e?.message ?? e)) 
 //  shard's worker for the whole run budget and DELETE_MIN more to be deleted, at the dearest spot price.  It is computed
 //  since Dec 28 2026: written as 1.25 for 8 shards, it was under what 11 can cost, 1.32.  The workers' ledger, which DAY_USD
 //  and a replay's usd_cap are read from, counts the machines alone, so the reserve does too.  It is an estimate, not a
-//  bound: machines whose deletion is confirmed later than DELETE_MIN after the budget's end cost a few cents more, which
-//  the next read of the spend counts)
+//  bound: machines whose deletion is confirmed later than DELETE_MIN after the budget's end cost a few cents more, and a
+//  replay can go a few cents over its cap when a machine fails and its deletion fails too, its replacement running beside
+//  it; the next read of the spend counts both)
 const DELETE_MIN = 3;
 export const runReserveUsd = (shards = C.SHARDS) => Math.ceil(shards * ((C.RUN_BUDGET_MIN + DELETE_MIN) / 60) * Math.max(...Object.values(SPOT_USD_PER_HOUR)) * 100 - 1e-6) / 100;
 export const RUN_RESERVE_USD = runReserveUsd();
