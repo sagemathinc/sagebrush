@@ -78,11 +78,12 @@ test("a func< > recursing through $$ goes as deep as before frames: 600 calls pr
 test("printing a sequence over GF(4) looks for the field's name once, and a frame writes out only what it shows: counts, not times (#26449)", () => {
   // (each element's name search went through all names again, 8 ms each: a refusal in a function with a sequence of
   // 10000 entries was printed after minutes)
-  const { mkdtempSync, writeFileSync } = require("node:fs");
+  const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
   const { join } = require("node:path");
   const { tmpdir } = require("node:os");
   const { spawnSync } = require("node:child_process");
-  const f = join(mkdtempSync(join(tmpdir(), "magma-frame-part-")), "frames.py");
+  const dir = mkdtempSync(join(tmpdir(), "magma-frame-part-"));
+  const f = join(dir, "frames.py");
   writeFileSync(f, [
     "import _magma as m",
     "a = m._sa.GF(4, 'a').gen()",
@@ -105,5 +106,21 @@ test("printing a sequence over GF(4) looks for the field's name once, and a fram
     "",
   ].join("\n"));
   const r = spawnSync(process.execPath, [CLI, f], { encoding: "utf8", timeout: WALL(60000) });
+  rmSync(dir, { recursive: true });
   assert.equal(r.stdout, "{'find': 1, 'text': 500} 499\nTrue 63 [ $.1, $.1, $.1, $.1\nTrue 63 [ [ $.1, $.1, $.1, $\nTrue 63 <1, [ $.1, $.1, $.1,\nTrue 63 [* [ $.1, $.1, $.1, \n[ 1, 2 ] True\n", r.stderr);
+});
+
+test("a frame's argument is laid out as all of it is, though a matrix or a sequence comes only after what the frame shows", () => {
+  // (Codex on #26466: cut to 60 members first, the tuple lost its space and the list wrapped as text)
+  const { spawnSync } = require("node:child_process");
+  const src = `f := function(s) return 1 div 0; end function;
+f(<i eq 61 select Matrix(1,1,[2]) else i : i in [1..61]>);
+f([*i eq 61 select [1] else i eq 15 select 10^40 else 1 : i in [1..61]*]);
+`;
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.match(/^ {4}s: .*$/gm), [
+    "    s: < 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,...",
+    "    s: [* 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 100000000000000...",
+  ]);
 });

@@ -434,11 +434,17 @@ def _frames(e):
 
 
 def _frame_part(v):
-    """v, or for a long sequence, list or tuple its first members, which print as the beginning of v's text and fill
-    what a frame shows (at least two characters each)."""
+    """v with each long sequence, list or tuple of scalars and finite field elements only cut to its first members, which
+    print as the beginning of its text and fill what a frame shows (at least two characters each).  One with any other
+    member is kept whole: a matrix or a sequence in it, wherever it is, changes how all of it is laid out."""
     if type(v) not in (MSeq, MTuple, MList) or not len(v):
         return v
-    xs = [x if type(x) in _SCALARS else _frame_part(x) for x in _itertools.islice(v, _FRAME_VALUE)]
+    if all(t in _SCALARS or _is_ff(x) for t, x in {type(x): x for x in v}.items()):
+        if len(v) <= _FRAME_VALUE:
+            return v
+        xs = v[:_FRAME_VALUE]
+    else:
+        xs = [x if type(x) in _SCALARS else _frame_part(x) for x in v]
     return MSeq(xs, v.universe, getattr(v, "sample", None)) if type(v) is MSeq else type(v)(xs)
 
 
