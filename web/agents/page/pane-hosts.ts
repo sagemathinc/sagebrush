@@ -122,6 +122,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       h.settle = nb.settle;
       h.stay = nb.stay;
       h.along = nb.along;
+      h.goesAlong = nb.goesAlong;
       h.moved = (path) => {
         if (!nb.moved(path)) return false;
         const address = placeAddress(locations().find((l) => l.id === "browser")!, path);
@@ -266,6 +267,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;
+    h.goesAlong = () => !!bh && !h.el.inert && f.goesAlong();
     // (moved by the person, in Files: it's opened anew there, once what was typed is written)
     h.moved = (to) => {
       if (!bh || h.el.inert || !f.moved(to)) return false;

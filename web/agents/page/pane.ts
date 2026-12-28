@@ -62,6 +62,8 @@ export type Host = {
   stay?: () => void;
   /** Its file is about to be moved, not by the person, who may be typing in it: it goes on there (`moved`), as it is. */
   along?: () => void;
+  /** Its file was moved in another tab: whether it can go on there as it is, what is typed in it too (`moved` is next). */
+  goesAlong?: () => boolean;
   /** Its file is at `path` of the same place now: it stays, as it is, and says so (a notebook with a kernel started: its
    *  variables and the cells that run); false: it doesn't, and is opened anew there. */
   moved?: (path: string) => boolean;

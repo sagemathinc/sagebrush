@@ -76,7 +76,7 @@ async function keepFileCopy(path: string, text: string, signal?: AbortSignal): P
   }
 }
 export type Released = { ok: true } | { ok: false; why: string };
-type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; saved?: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; moved: (to: string) => boolean; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; saved?: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; goesAlong: () => boolean; moved: (to: string) => boolean; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
 /** `elsewhere`: called where the file shown was found at another path, and another file has its name: its tab is to go along
@@ -119,9 +119,12 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
   let why = ""; // (…and why there)
   // (a name; where the folder is another and the name isn't, the folder too)
   const called = () => (at.split("/").pop() === path.split("/").pop() ? at.slice(1) : at.split("/").pop());
-  const said = () => (at === path ? "Saved" : `Saved in ${called()}: ${why}`);
+  let along = ""; // (said on, once its tab went there too: the person didn't choose that name)
+  const said = () => (at === path ? along || "Saved" : `Saved in ${called()}: ${why}`);
   /** Where this very file is by now; undefined: it is gone. */
   const whereNow = async () => (await workspace!.list("/", { recursive: true })).find((e) => e.kind === "file" && !e.trashed && e.fid === fid)?.path;
+  let going: string | null = null; // (where it was found by then, under another name: its tab goes along once what was typed is written)
+  const goesAlong = () => alive && open && !stopped && guard === "open" && rev >= 0;
   let named = () => {}; // (what goes by the file's path, told that it's another)
   /** The file was changed elsewhere, or is gone, since the text shown here: `now` (what the editor gave as `raw`) and what
    *  the file has are put together, and shown; or `now` is a copy beside it, where the typing goes on. */
@@ -136,6 +139,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
     if (own && own !== at) {
       why = (await workspace!.stat(path)) ? `${name} was changed elsewhere too` : `${name} was moved`;
       at = own;
+      going = own;
       const w = await workspace!.write(at, now, { base: rev, ...(fid ? { fid } : {}), admit }).catch((e) => { if ((e as { code?: string }).code === "conflict") return null; throw e; });
       if (w) { rev = w.rev; savedText = now; drawn = raw; return; }
     }
@@ -200,7 +204,11 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         stopped = true;
         say((e as { code?: string }).code === "conflict" ? "Not saved: changed or replaced elsewhere since (your text stays here; reopen to see that version)" : `Not saved: ${(e as Error).message}`);
       }
-    }).finally(() => { writes--; asksFirst(unsaved()); });
+    }).finally(() => {
+      writes--;
+      asksFirst(unsaved());
+      if (going && going === at && going !== path && alive && open && !stopped && !writes && !unsaved()) elsewhere?.(path, going);
+    });
     return inflight;
   };
   const changed = (value: string) => {
@@ -292,9 +300,10 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         const key = fid ? modeKey("file", fid) : null, format = mdButtons(toggle, () => ed);
         let mode: DocMode = key ? modeOf(key) : "view", ed: MdFile | null = null;
         const view = document.createElement("div"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); typeset(view); };
-        const pictures = picturesOf(locations().find((l) => l.id === "browser"), path, () => { if (ed) ed.refresh(); else read(); });
+        const pictures = picturesOf(locations().find((l) => l.id === "browser"), () => path, () => { if (ed) ed.refresh(); else read(); });
         view.className = "doc board-text place-view";
-        fileLinks(box, () => locations().find((l) => l.id === "browser"), path);
+        fileLinks(box, () => locations().find((l) => l.id === "browser"), () => path);
+        named = () => pictures.again();
         // (`tried`: its editor was waited for: as it is now, whichever is here)
         const show = (focus = false, tried = false) => {
           const wait = mode === "edit" && !tried ? mdComing() : null;
@@ -510,8 +519,10 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
     dispose,
     // (its writes go by the file's identity too, so one on its way is no other file's. A view that isn't drawn yet, or
     //  doesn't save any more, is let go of, as before)
+    goesAlong,
     moved(to) {
-      if (!alive || !open || stopped || guard !== "open" || rev < 0) return false;
+      if (!goesAlong()) return false;
+      along = at === to && going === to ? said() : "";
       if (at === path) at = to;
       path = to;
       named();
@@ -616,8 +627,9 @@ export function following(from: TreeAddr, to: TreeAddr, only?: Host, elsewhere =
       const its = from.place === to.place && (art.location ? !art.id.startsWith("loc:") : art.id !== art.path);
       const id = its ? art.id : there ? there.id : art.location ? `loc:${art.location}:${now}` : now;
       const k = hostKey(t.id, was), h = shut ? undefined : hosts.get(k);
-      // A view with work in progress handles an outside move itself.
-      if (elsewhere && h && (h.unsaved?.() || goesOn(h))) continue;
+      // (a view goes along as it is, where it can: somebody may be about to type in it. Else one with work in progress handles
+      //  the move itself)
+      if (elsewhere && h && (there || !h.goesAlong?.()) && (h.unsaved?.() || goesOn(h))) continue;
       // (a tab of an earlier file of that name)
       const old = t.artifacts.find((x) => x.id === id && x !== art), shutTab = (x: string) => closedOf(t).has(x);
       if (old) {

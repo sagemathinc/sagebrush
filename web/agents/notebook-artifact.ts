@@ -77,6 +77,8 @@ export type NotebookHost = {
   /** …as it's typed in, maybe, and not by the person: it goes on there with a kernel or without, nothing of it closed or
    *  drawn anew (`moved`, or `stay`). */
   along(): void;
+  /** …and it was, in another tab: whether it can (then `moved` is next). */
+  goesAlong(): boolean;
   /** It's at `path` now: the notebook goes on as it is there, with its kernel; false: it has none, or can't. */
   moved(path: string): boolean;
   /** Its kernel ended, its variables gone; the notebook stays as it is. */
@@ -371,6 +373,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     },
     stay() { moving = along = false; void check(); },
     along() { moving = along = true; },
+    goesAlong() { if (!alive || !attached || !bound || frozen) return false; host.along(); return true; },
     moved(to) {
       if (!moving || !(along || host.kernel()) || !attached || !bound || frozen) { moving = along = false; return false; }
       path = to;

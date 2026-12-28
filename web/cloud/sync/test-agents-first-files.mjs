@@ -6,20 +6,24 @@
 // file, there on the account's other device too, and shown again after a reload. And the account having another file of that very
 // name: what is typed after a pause, or in a file that was only open to read, goes on in the one that was open, in a second
 // tab too, and the account's own stays as it was.
+// The account's own opened from Files in a tab that typed all through the move, and a link to a file beside a moved Markdown
+// file: each opens the file it names.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome node web/cloud/sync/test-agents-first-files.mjs
 import { checks, PASS, PLACE, rig } from "./my-files-rig.mjs";
 
 const { ok, done } = checks(), J = JSON.stringify, W = "window.__pageFiles.w", sleep = (ms) => new Promise((f) => setTimeout(f, ms));
 const TEXTS = `(async () => { const out = {}; for (const e of await ${W}.list("/", { recursive: true })) if (/mine/.test(e.path)) { const c = (await ${W}.read(e.path)).content; out[e.path] = c instanceof Uint8Array ? new TextDecoder().decode(c) : JSON.stringify(c); } return out; })()`;
 
-async function typing(latency, code = false) {
+/** `second`: typed in another tab than the one that makes the move. */
+async function typing(latency, code = false, second = false) {
   const CELL = code ? `document.querySelector("#artifacts textarea.code-edit")` : `[...document.querySelectorAll("#artifacts .cell textarea")].find((t) => t.value.startsWith("two"))`, NAME = code ? "mine.py" : "mine.ipynb";
-  const at = `${code ? "a code file, " : ""}${latency} ms`, account = `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1${code ? "c" : "b"}${String(latency).padStart(3, "0")}`, r = await rig({ account, built: true });
+  const at = `${code ? "a code file, " : ""}${second ? "in a second tab, " : ""}${latency} ms`, account = `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1${second ? (code ? "7" : "6") : code ? "c" : "b"}${String(latency).padStart(3, "0")}`, r = await rig({ account, built: true });
   try {
     const b = await r.tab(1); // (the account's other device, with a file of its own)
     await b.ev(`${W}.putFile("/other.txt", new TextEncoder().encode("of the account")).then(() => true)`);
     await b.until(`(${PLACE}).line === "saved"`, 30000);
-    const cookie = await r.h.signIn(account), a = await r.devices[0].tab();
+    const cookie = await r.h.signIn(account), one = await r.devices[0].tab();
+    let a = one;
     r.origins[0].session("");
     const go = async () => { await a.send("Page.navigate", { url: r.origins[0].origin + "/agents/?ui=next&chat&speed=20" }); await a.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000); };
     await a.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
@@ -30,8 +34,9 @@ async function typing(latency, code = false) {
     await a.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
     // the account comes in
     r.origins[0].session(cookie);
-    await a.send("Network.enable", {});
-    await a.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 });
+    if (second) { await go(); a = await r.devices[0].tab(); await a.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); }
+    for (const t of new Set([one, a])) { await t.send("Network.enable", {}); await t.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 }); }
+    if (second) await one.send("Page.reload");
     await go();
     const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === "${NAME}")`;
     await a.until(`!!${row}`, 20000);
@@ -123,6 +128,60 @@ async function sameName(latency, read) {
     ok((await a.ev(now)).includes(want.split("\n")[1]), `${at}: …and it is what's open after a reload`, await a.ev(now));
   } catch (e) { ok(false, `${at}: the run threw: ${String(e?.stack ?? e).slice(0, 500)}`); } finally { await r.close(); }
 }
+/** The account has a file of its own of the same name. A second tab types while its file is moved, and then the account's is opened
+ *  from Files there; and a link in a moved Markdown file, whose `notes.txt` the account has one of as well. */
+async function sameNameOpened(name, latency) {
+  const md = name.endsWith(".md"), at = `the account has one of that name, ${md ? "a link in a Markdown file" : `${name} in a second tab`}, ${latency} ms`, account = `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1${md ? "8" : "9"}${String(latency).padStart(3, "0")}`, r = await rig({ account, built: true });
+  const CELL = `[...document.querySelectorAll("#artifacts textarea.code-edit")].find((x) => x.checkVisibility())`, EDIT = `[...document.querySelectorAll("#artifacts .mode-toggle")].find((x) => x.checkVisibility() && x.textContent.endsWith("Edit"))`, pane = `document.querySelector("#artifacts").innerText`;
+  // (one moved between the list and its read: listed again)
+  const texts = (t) => t.ev(`(async () => { for (let i = 0; ; i++) try { const out = {}; for (const e of await ${W}.list("/", { recursive: true })) if (/mine|notes/.test(e.path)) out[e.path] = new TextDecoder().decode((await ${W}.read(e.path)).content); return out; } catch (e) { if (i > 20) throw e; } })()`);
+  const put = (t, path, text) => t.ev(`${W}.putFile(${J(path)}, new TextEncoder().encode(${J(text)})).then(() => true)`);
+  const mine = md ? { "/mine.md": "Look at [Notes](notes.txt)", "/notes.txt": "Local notes" } : { ["/" + name]: "a draft" }, theirs = md ? { "/notes.txt": "Account notes" } : { ["/" + name]: "Account original" };
+  try {
+    const b = await r.tab(1);
+    for (const p in theirs) await put(b, p, theirs[p]);
+    await b.until(`(${PLACE}).line === "saved"`, 30000);
+    const cookie = await r.h.signIn(account), a = await r.devices[0].tab();
+    r.origins[0].session("");
+    const go = async (t) => { await t.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); await t.send("Page.navigate", { url: r.origins[0].origin + "/agents/?ui=next&chat&speed=20" }); await t.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000); };
+    const open = async (t, path) => { const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.dataset.path === ${J(path)})`; await t.until(`!!${row}`, 20000); await t.ev(`(${row}.click(), true)`); };
+    const edit = async (t, text) => { const it = `(${CELL}?.value ?? "").includes(${J(text)})`; await t.until(`${it} || !!${EDIT} && ${pane}.includes(${J(text)})`, 20000); await t.ev(`(${it} || ${EDIT}.click(), true)`); await t.until(it, 20000); await t.ev(`(() => { const c = ${CELL}; c.focus(); c.setSelectionRange(c.value.length, c.value.length); return true; })()`); };
+    const type = async (t, words) => { for (const k of words) { await t.send("Input.dispatchKeyEvent", { type: "keyDown", text: k, key: k, unmodifiedText: k }); await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: k }); } };
+    await go(a);
+    for (const p in mine) await put(a, p, mine[p]);
+    for (let i = 0; i < 12; i++) await put(a, `/f${i}.txt`, `f${i}`);
+    await a.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
+    r.origins[0].session(cookie);
+    const t = md ? a : (await go(a), await r.devices[0].tab()), first = Object.keys(mine)[0];
+    for (const x of new Set([a, t])) { await x.send("Network.enable", {}); await x.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 }); }
+    for (const x of new Set([a, t])) await go(x), await open(x, first);
+    let all = await texts(a), words = "", dir = "", kept = true;
+    const early = all[first] === mine[first], here = (l) => Object.keys(l).find((p) => /^\/Files from before you signed in, [^/]*\/mine\./.test(p)) ?? "", there = Object.keys(theirs)[0];
+    if (!md) await edit(t, "a draft");
+    for (let t0 = Date.now(), n = 0, after = 0; Date.now() - t0 < 40000 && after < 10; n++) {
+      if (!md) { await type(t, ` w${n}`); words += ` w${n}`; } else await sleep(60);
+      all = await texts(a);
+      if (here(all) && all[there] === theirs[there]) after++;
+      if (!md) kept &&= await t.ev(`!!document.activeElement?.matches("#artifacts textarea.code-edit")`);
+    }
+    const to = here(all);
+    dir = to.slice(0, to.lastIndexOf("/"));
+    ok(early && !!to && all[there] === theirs[there], `${at}: open from before it was moved till the account's own is there too`, all);
+    if (!md) ok(kept, `${at}: it stays open, and the keyboard's place in it`);
+    await sleep(2500);
+    if (md) { await t.until(`!!document.querySelector("#artifacts a[href='notes.txt']")`, 10000); await t.ev(`(document.querySelector("#artifacts a[href='notes.txt']").click(), true)`); }
+    else await open(t, there);
+    const was = md ? "Local notes" : "Account original";
+    await edit(t, was).catch(() => {});
+    await type(t, " NEXT");
+    const want = md ? { [to]: mine[first], [dir + "/notes.txt"]: "Local notes NEXT", [there]: theirs[there] } : { [to]: mine[first] + words, [there]: "Account original NEXT" };
+    const same = () => Object.keys(all).length === Object.keys(want).length && Object.keys(want).every((p) => all[p] === want[p]);
+    for (const t0 = Date.now(); Date.now() - t0 < 10000 && (all = await texts(a), !same()); ) await sleep(200);
+    ok(same(), md ? `${at}: opens the file beside it, not the account's, and what is typed goes there` : `${at}: the account's own opened from Files is the one shown, and what is typed goes there; the draft has its own words`, Object.fromEntries([...new Set([...Object.keys(want), ...Object.keys(all)])].map((p) => [p, [want[p]?.slice(-24), all[p]?.slice(-24)]])));
+  } catch (e) { ok(false, `${at}: the run threw: ${String(e?.stack ?? e).slice(0, 500)}`); } finally { await r.close(); }
+}
 await Promise.all([typing(0), typing(400), typing(20, true)]);
+await Promise.all([typing(400, false, true), typing(400, true, true)]);
 await Promise.all([sameName(20, false), sameName(400, false), sameName(20, true), sameName(400, true)]);
+await Promise.all([sameNameOpened("mine.py", 20), sameNameOpened("mine.txt", 400), sameNameOpened("mine.md", 20), sameNameOpened("mine.md", 400)]);
 done();
