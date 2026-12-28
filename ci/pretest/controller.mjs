@@ -64,7 +64,11 @@ export const DURATIONS = (() => {
 //  raised, each part weighs as any other job's combination does.  runs: how many parts the job had before, when it
 //  was split already: its median is then one part's, and whole is all of them together)
 // (web-hosts: the suites' medians in 23 runs of Dec 28 2026, two at a time, and 86 s of setup in each part)
+// (web-artifacts: the same, in 18 runs, with 130 s of setup and builds in each.  language-node: three shards' medians of
+//  that day, 60 s of setup in each, in four)
 export const SPLITS = {
+  "language-node": { since: "2026-12-28T06:30", timeout_minutes: 30, runs: 3, whole: 3924, parts: { 1: 996, 2: 996, 3: 996, 4: 996 } },
+  "web-artifacts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1060, parts: { 1: 633, 2: 594 } },
   "web-hosts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1163, parts: { 1: 643, 2: 621 } },
 };
 // (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
