@@ -15,7 +15,7 @@ export const zero = (): Sums => ({ ...none0(), spent: 0, guess: 0, apart: 0 });
 export const apiOf = (s: Sums) => Math.max(0, Math.round((s.usd - s.spent - s.apart) * 1e9) / 1e9);
 export type Range = "today" | "7" | "30" | "month" | "all";
 export type DayUse = { day: string } & Kind & Partial<Sums>;
-export type ChatUse = { chat: string; gone?: true } & Partial<Sums>;
+export type ChatUse = { chat: string; gone?: true; maybeGuess?: true } & Partial<Sums>;
 export type Answer = { days: DayUse[]; chats: ChatUse[]; more: number; first: number | null; reading?: { done: number; total: number }; /** chats whose log couldn't be read there */ unread?: string[]; /** its chats' `spent` is said */ split?: true };
 /** One place's: what it said, or why there's nothing of it. `old`: its host program is too old to say. */
 export type Place = { id: string; name: string; asking: boolean; answer?: Answer; no?: string; old?: true };
@@ -44,7 +44,13 @@ export function partedAnswer(a: Answer): Answer {
   const days = a.days.map(parted);
   if (a.split) return { ...a, days };
   const usd = days.filter((d) => d.usd), charged = usd.filter((d) => isCharged(d.src, d.paid)).length, all = charged > 0 && charged === usd.length;
-  return { ...a, days, chats: !charged ? a.chats : a.chats.map((c) => (!c.usd ? c : all ? { ...c, spent: c.usd } : { ...c, apart: c.usd })) };
+  // With no per-chat split, only an all-estimate list gives an exact estimate amount for each chat.
+  const estimated = usd.some((d) => d.guess), entirely = usd.every((d) => d.guess === d.usd);
+  return { ...a, days, chats: !charged ? a.chats : a.chats.map((c): ChatUse => {
+    if (!c.usd) return c;
+    if (!all) return { ...c, apart: c.usd };
+    return { ...c, spent: c.usd, ...(entirely ? { guess: c.usd } : estimated ? { maybeGuess: true } : {}) };
+  }) };
 }
 export const tokens = (x: Partial<Sums>) => (x.input ?? 0) + (x.read ?? 0) + (x.write ?? 0) + (x.output ?? 0);
 export const summed = (all: Iterable<Partial<Sums>>) => { const x = zero(); for (const y of all) add(x, y); return x; };

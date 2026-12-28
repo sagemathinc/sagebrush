@@ -56,6 +56,9 @@ const turns = [
   const said = partedAnswer({ days: [day("", "plan", 1), day("", "key", 2)], chats: [{ chat: "c", usd: 3, spent: 2, guess: 2 }], more: 0, first: 1, split: true });
   ok(summed(said.days).spent === 2 && summed(said.days).guess === 2 && summed(said.chats).spent === 2, "a host's: the same", said);
   const old = (...days) => partedAnswer({ days, chats, more: 0, first: 1 }).chats;
+  const keyed = old(day("", "key", 3))[0], mixed = old(day("", "key", 2), day("openrouter", "", 1))[0];
+  ok(keyed.guess === 3 && mixed.spent === 3 && mixed.guess === undefined && mixed.maybeGuess === true,
+    "an older host's API key cost stays an estimate, without inventing a breakdown for mixed charges", [keyed, mixed]);
   ok(apiOf(summed(old(day("", "plan", 3)))) === 3 && summed(old(day("openrouter", "", 3))).spent === 3 && summed(old(day("", "plan", 1), day("", "key", 2))).apart === 3, "an older host doesn't say it of a chat: known where all it has is of one sort, else said to be not known", old(day("", "plan", 1), day("", "key", 2)));
 }
 

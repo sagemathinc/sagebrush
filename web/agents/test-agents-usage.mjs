@@ -122,7 +122,7 @@ try {
   ok("US-none", await ev(`document.querySelector("#usage-btn").hidden`), "nothing used and no host: no button");
   await go("about:blank").catch(() => {});
   await go(`${origin}/agents/connect/`).catch(() => {});
-  await ev(`(localStorage.setItem("sagebrush-agents-preview-v1", ${J(J({ threads, current: "t-odd" }))}), localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${router.address().port}/api/v1"), true)`);
+  await ev(`(localStorage.setItem("sagebrush-agents-preview-v1", ${J(J({ threads, current: "t-before" }))}), localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${router.address().port}/api/v1"), true)`);
   await go(`${origin}/agents/?speed=20&next=2`);
   exceptions = [];
   ok("US-button", await seen(`!document.querySelector("#usage-btn").hidden`), "with chats that used something: the button beside Agents");
@@ -137,6 +137,14 @@ try {
   const ownChats = await table("chats");
   ok("US-own-estimates", ownChats.some((r) => r[0] === "From before" && r[2] === "≈$0.61") && ownChats.some((r) => r[0] === "On OpenRouter" && r[2] === "$0.31"),
     "the price list gives an estimate, only the amount reported by OpenRouter is exact", ownChats);
+  // The box was drawn before the window asked for the list. It must now show the same estimate, without a reload.
+  await press("close");
+  await until(`!document.querySelector("${D}")`);
+  await ev(`(document.querySelector("#log details[data-k='meta:tokens'] > summary").click(), true)`);
+  ok("US-window-first", await seen(`/Paid\\s+about \\$0\\.61/.test(document.querySelector("#log details[open] .use-box")?.innerText ?? "")`, 3000) && lists === 1,
+    "opening Usage first updates the already drawn message box with one price lookup", await text("#log .use-box"));
+  await ev(`(document.querySelector("#usage-btn").click(), true)`);
+  await until(`!!document.querySelector("${D}[open] .use-big")`);
   await press("chat /t-free");
   ok("US-own-open", await seen(`!document.querySelector("${D}") && /Here and free/.test(document.querySelector("header")?.innerText + document.querySelector("#threads .on, #threads [aria-current]")?.innerText)`), "a chat's title opens it", await text("header"));
   // (from a message's box)

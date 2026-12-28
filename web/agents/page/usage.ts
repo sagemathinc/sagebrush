@@ -34,10 +34,13 @@ function* mine(): Generator<Turn> {
 /** Whether a turn here ran on a model of OpenRouter's whose cost it didn't say, with no price of it kept yet. */
 const unpriced = (t: Pick<Thread, "entries">) => t.entries.some((e) => e.kind === "turn" && modelsOf(e.models).some((m) => m.from === "openrouter" && costOf(m) === undefined));
 let asking: Promise<void> | null = null;
-/** OpenRouter's public list read once for those (their estimate is by it), then `then`. */
-function priceOld(threads: Pick<Thread, "entries">[], then: () => void) {
+/** Refresh both the visible window and already drawn turns, whichever asked for prices first. */
+function priceOld(threads: Pick<Thread, "entries">[]) {
   if (asking || !threads.some(unpriced)) return;
-  asking = openPricesSoon().then(then, () => {});
+  asking = openPricesSoon().then(() => {
+    view?.pricesChanged();
+    drawAnew();
+  }, () => { asking = null; });
 }
 async function load(): Promise<View | null> {
   if (view) return view;
@@ -52,7 +55,7 @@ async function load(): Promise<View | null> {
 async function show() {
   const at = forgotten, v = await load();
   if (at !== forgotten) return;
-  if (v) { v.open(); priceOld(state.threads.filter((t) => !hostAgents?.has(t.id)), () => usage?.refresh()); } else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
+  if (v) { v.open(); priceOld(state.threads.filter((t) => !hostAgents?.has(t.id))); } else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 
 if (typeof window !== "undefined" && uiNext()) {
@@ -74,6 +77,6 @@ if (typeof window !== "undefined" && uiNext()) {
   // (signed out, here or in another tab: nothing of it stays on the page)
   window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; view?.gone(); side.hidden = true; row(); });
   // (the box a click on a turn's tokens opens: a turn of before with no cost gets its estimate)
-  document.addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement; if (d.open && d.dataset?.k === "meta:tokens") priceOld([current()], drawAnew); }, true);
+  document.addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement; if (d.open && d.dataset?.k === "meta:tokens") priceOld([current()]); }, true);
   document.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.("[data-use-all]")) void show(); });
 }

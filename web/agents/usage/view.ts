@@ -14,7 +14,7 @@ export type ViewOptions = {
   title: (place: string, chat: string) => string | null;
   openChat: (id: string) => void;
 };
-export type View = { open(): void; changed(): void; gone(): void };
+export type View = { open(): void; pricesChanged(): void; changed(): void; gone(): void };
 
 const RANGES: [Range, string][] = [["today", "Today"], ["7", "7 days"], ["30", "30 days"], ["month", "This month"], ["all", "All"]];
 const FEW = 8, EVERY_MS = 60_000;
@@ -28,7 +28,7 @@ const money = (x: number) => (x > 0 && x < 0.01 ? "under $0.01" : usdWords(x));
 /** A sum of money in a table: `none`, tokens of it no price is known of. */
 const cell = (usd: number, none = 0) => (none ? (usd ? `${usdWords(usd)}+` : "not known") : usd ? money(usd) : "–");
 // Keep the indication beside each estimated amount, including in narrow table columns.
-const paidCell = (usd: number, none: number, guess: number) => (guess > 0 && usd ? "≈" : "") + cell(usd, none);
+const paidCell = (usd: number, none: number, estimated: boolean) => (estimated && usd ? "≈" : "") + cell(usd, none);
 const paidWords = (usd: number, guess: number) => (guess > 0 ? (usd < 0.01 ? "≈" : "about ") : "") + money(usd);
 /** One of the two totals: at the least so much, where some of it has no price known. */
 const total2 = (usd: number, none: number, sure: boolean) => (none ? (usd ? `At least ${usdWords(usd)}` : "Not known") : usd > 0 && usd < 0.01 ? "Under $0.01" : `${sure ? "" : "About "}${usdWords(usd)}`);
@@ -144,8 +144,8 @@ export function mountUsage(o: ViewOptions): View {
       return b;
     };
     // (an older host doesn't say which part of a chat's cost was paid, nor any which part has no price known)
-    const costsOf = ({ usd, spent, apart, none, ...s }: Sums): Kid[] => (apart ? [el("span", "use-gone", { title: "Its computer's Sagebrush is too old to say which part of this was paid" }, "?"), `${usdWords(usd)}${none ? "+" : ""}`]
-      : [paidCell(spent, spent && spent >= usd ? none : 0, s.guess), cell(apiOf({ usd, spent, apart, none, ...s }), spent && spent >= usd ? 0 : none)]);
+    const costsOf = ({ usd, spent, apart, none, ...s }: Sums, maybeGuess = false): Kid[] => (apart ? [el("span", "use-gone", { title: "Its computer's Sagebrush is too old to say which part of this was paid" }, "?"), `${usdWords(usd)}${none ? "+" : ""}`]
+      : [paidCell(spent, spent && spent >= usd ? none : 0, maybeGuess || s.guess > 0), cell(apiOf({ usd, spent, apart, none, ...s }), spent && spent >= usd ? 0 : none)]);
     const rest = el("button", "btn", { type: "button", "data-key": "all chats" }, all ? "Show fewer" : `Show all ${chats.length}`);
     rest.onclick = () => { all = !all; win.draw(); };
     const down = el("button", "btn", { type: "button", "data-key": "csv", disabled: busy || !total }, "Download CSV");
@@ -158,10 +158,10 @@ export function mountUsage(o: ViewOptions): View {
       total > 0 && chart(bars(days, from, to), sum.usd > 0 ? "usd" : "tokens"),
       total > 0 && el("section", "", {}, el("h4", "", {}, "Models"), table("models", ["Model", "New input", "From cache", "Output", "Paid", "API price"], byModel.map((m) => { const c = two(m.days); return [
         el("span", "", { title: m.model }, m.model ? modelWords(m.model) : "Not recorded", m.src && el("small", "", {}, ` ${SRC[m.src] ?? m.src}`)),
-        few(m.sums.input + m.sums.write), few(m.sums.read), few(m.sums.output), m.src === "browser" ? "free" : paidCell(c.paid.usd, c.paid.none, c.paid.guess), cell(c.api.usd, c.api.none)]; }))),
-      total > 0 && el("section", "", {}, el("h4", "", {}, "Chats"), table("chats", ["Chat", ...(many ? ["Where"] : []), "Tokens", "Paid", "API price"], (all ? chats : chats.slice(0, FEW)).map((c) => [name(c), ...(many ? [c.place.name] : []), few(tokens(c.sums)), ...costsOf(c.sums)])),
+        few(m.sums.input + m.sums.write), few(m.sums.read), few(m.sums.output), m.src === "browser" ? "free" : paidCell(c.paid.usd, c.paid.none, c.paid.guess > 0), cell(c.api.usd, c.api.none)]; }))),
+      total > 0 && el("section", "", {}, el("h4", "", {}, "Chats"), table("chats", ["Chat", ...(many ? ["Where"] : []), "Tokens", "Paid", "API price"], (all ? chats : chats.slice(0, FEW)).map((c) => [name(c), ...(many ? [c.place.name] : []), few(tokens(c.sums)), ...costsOf(c.sums, c.maybeGuess)])),
         chats.length > FEW && rest, more > 0 && all && el("p", "use-note", {}, `And ${plural(more, "chat")} that used less: they're in the file.`)),
-      el("div", "use-foot", {}, el("p", "use-note", {}, ...(sum.none ? [`${few(sum.none)} tokens aren't in the cost: no price is known of their model, or they're from before it was recorded. `] : []), "≈ marks a total that includes an estimate. Paid uses OpenRouter's reported charges when available. We estimate missing charges, API key costs and extra usage. Subscription fees are excluded. API price is what your subscriptions' part would have cost by the token. By the prices of ", link("anthropic", "Anthropic"), " and ", link("openai", "OpenAI"), `, read ${words(PRICE_PAGES.anthropic.read, true)}.`), down),
+      el("div", "use-foot", {}, el("p", "use-note", {}, ...(sum.none ? [`${few(sum.none)} tokens aren't in the cost: no price is known of their model, or they're from before it was recorded. `] : []), "≈ marks a total that may include an estimate. Paid uses OpenRouter's reported charges when available. We estimate missing charges, API key costs and extra usage. Subscription fees are excluded. API price is what your subscriptions' part would have cost by the token. By the prices of ", link("anthropic", "Anthropic"), " and ", link("openai", "OpenAI"), `, read ${words(PRICE_PAGES.anthropic.read, true)}.`), down),
     ];
   }
   const win = makeWindow({
@@ -173,6 +173,7 @@ export function mountUsage(o: ViewOptions): View {
   });
   return {
     open() { if (!win.shown) refresh(true); win.open(); },
+    pricesChanged: () => { if (win.shown) usage.refresh(); },
     changed: () => { if (win.shown) win.draw(); },
     gone() { usage.forget(); only = "*"; win.close(); },
   };
