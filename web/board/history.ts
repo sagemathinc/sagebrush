@@ -27,6 +27,7 @@
 // first time it is needed: the module is passed in.
 
 import { cycleCuts } from "./parent-cycles";
+import { versionLine } from "../workspace/author";
 import { FORMAT, VERSION, type BoardDoc, type BoardPage, type DocNode } from "./doc";
 
 /** Records as patchflow's immer-db codec keeps them. */
@@ -43,7 +44,9 @@ interface PatchHistoryLike {
   init(): Promise<unknown>;
   on(f: () => void): () => void;
   committed(): Records | null;
-  commit(next: Records): unknown;
+  commit(next: Records, meta?: unknown): unknown;
+  metaOf(time: string): unknown;
+  pauseState(): { paused: boolean };
   versions(): Version[];
   valueAt(time: string): Records;
   patches(): unknown[];
@@ -223,6 +226,10 @@ export function mergedInto(cur: Records, d: BoardDoc, base: BoardBase, merge?: R
   // Made one record at a time, each remade the document's indexes: a
   // large board's first version, or an item removed (every later one's
   // place changed), took seconds)
+  return holding(cur, recs);
+}
+/** `cur` made to hold exactly these records. */
+function holding(cur: Records, recs: any[]): Records {
   if (cur.withRecords) return cur.withRecords(recs.map(keptRecord));
   let next = cur;
   // (a record's key: its type, page and id, whatever they hold, CORR-3D2-3)
@@ -239,20 +246,46 @@ export function mergedInto(cur: Records, d: BoardDoc, base: BoardBase, merge?: R
   return next;
 }
 
+/** What a version of `d` holds, as text: equal for two boards whose versions would be the same. */
+export const versionText = (d: BoardDoc): string => JSON.stringify(toRecords(d).map((r) => canon(keptRecord(r))).sort());
+
 export class BoardHistory {
   private h: PatchHistoryLike;
   private merge?: RecordMerge;
+  private store: any;
   /** `merge`: the version's three-way merge (merge.ts boardMerge3, the page's); none: a version only over a head that
    * is its base */
   constructor(mod: HistoryModule, store: unknown, merge?: RecordMerge) {
     this.h = new mod.PatchHistory(store, mod.createImmerDbCodec(SCHEMA));
     this.merge = merge;
+    this.store = store;
   }
   async init() { await this.h.init(); return this; }
   on(f: () => void) { return this.h.on(f); }
   /** Keep the board as it is now as a version (nothing if it has not changed): only what changed; null while the
    *  history is (re)opened, none made then (the next one has the change: the correctness review's CORR-529-1). */
   record(d: BoardDoc, base: BoardBase) { return recordInto(this.h, d, base, this.merge); }
+  /** An agent's change's version (web/board/agent-versions.ts): `d` exactly, over the head, marked with `meta` ({author,
+   * step}). Resolves once it is stored, or at once when the head already is `d`; rejects, saying why, when it isn't kept. */
+  async keep(d: BoardDoc, meta: unknown): Promise<void> {
+    await this.store.allowed?.();
+    const cur = this.h.committed();
+    if (!cur || this.h.pauseState().paused) throw new Error("TimeTravel is paused for this board");
+    const env = this.h.commit(holding(cur, toRecords(d)), meta) as { time: string } | null;
+    if (!env) return;
+    const out = await this.store.appended(env.time);
+    if (!out?.kept && !out?.duplicate) throw new Error(`TimeTravel didn't keep it (${String(out?.refused ?? "the version may be too large to keep, or your files are busy").slice(0, 200)})`);
+  }
+  /** Whether the newest version is `d`. */
+  isAt(d: BoardDoc): boolean { const head = this.docOfHead(); return !("noVersions" in head) && versionText(head) === versionText(d); }
+  /** Settles once this history has the latest version stored in this browser (another page's comes by a message), or
+   * after `ms`. */
+  async caughtUp(ms = 3000): Promise<void> {
+    const t = await this.store.latestVersionTime?.(), end = Date.now() + ms;
+    while (t && !this.h.versions().some((v) => v.time === t) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+  }
+  /** Who made the version `i` and where in their change it is, in words; null for the person's own. */
+  by(i: number): string | null { return versionLine(this.h.versions().map((v) => this.h.metaOf(v.time)), i); }
   /** The head as a board (no versions: `{noVersions: true}`). */
   docOfHead(): BoardBase { return docOfHeadIn(this.h); }
   /** The versions, oldest first. */
