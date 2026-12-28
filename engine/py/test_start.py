@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from importlib.util import find_spec
 
 from sagebrush import _start
 
@@ -116,6 +117,28 @@ def test_the_notebook_kernel():
     finally:
         p.stdin.close()
         p.wait(30)
+
+
+def test_what_we_import_late():
+    """The package's own late imports (numpy, mpmath, and what those look for) are the installed ones or none, and it says
+    so; the person's own import of the same name is their folder's, where nothing is installed."""
+    d = folder()
+    s = Mcp(d)
+    try:
+        for name, code in (("numpy", "matrix(RDF, [[3, 4]]).norm()"), ("mpmath", "RR(53).zeta() - 1"), ("numpy", "Ei(1.0)")):
+            out = s.text("sage", code)
+            assert loaded(d) == [], (code, loaded(d))
+            assert find_spec(name) or "isn't installed" in out or "Error" not in out, (code, out)
+        if not _start.FOLDER_LAST:
+            return
+        for i, code in enumerate(("import IPython", "import importlib; importlib.import_module('gmpy2')",
+                                  "from _sage_lazy import lazy_import; lazy_import('mymodule', ['f'], globals()); print(f())")):
+            out = s.text("python", code)
+            assert "Error" not in out, (code, out)
+        assert out.strip() == "42", out
+        assert loaded(d) == ["loaded-" + n for n in ("IPython", "gmpy2") if not find_spec(n)], loaded(d)
+    finally:
+        s.end()
 
 
 def test_the_path():
