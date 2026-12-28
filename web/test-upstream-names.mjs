@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AREA_MODES, areaCorpora, corpusProblems, coverageRows, judge, searchAreas } from "./coverage-areas.mts";
+import { AREA_MODES, areaCorpora, catalogEntries, corpusProblems, coverageRows, judge, searchAreas } from "./coverage-areas.mts";
 import { UPSTREAM_CAPS, UPSTREAM_LISTS, UPSTREAM_MODES, checkUpstreamTotal, parseUpstream, upstreamAsset, upstreamBytes, withAreas } from "./upstream-names.mts";
 
 let failures = 0;
@@ -54,6 +54,22 @@ for (const m of UPSTREAM_MODES) {
   const a = JSON.parse(readFileSync(dist(`docs-upstream-${m}.json`), "utf8")).areas ?? [];
   const mapped = JSON.parse(readFileSync(join(root, "web", "docs", "coverage", m + ".json"), "utf8")).areas.map((x) => x.id);
   ok(a.length > 0 && JSON.stringify(a.map((x) => x.id)) === JSON.stringify(mapped) && a.every((x) => Object.keys(x).join() === "id,title,badge,line"), `${m}: its file holds its mapping's ${a.length} areas, in order, each its id, title, badge and line only`);
+}
+
+// the entries an area counts: every one of the file, so both of Magma's PrimesUpTo, one of them absent (Codex on #25369);
+// in MATLAB mode, where a name has one entry, a function's own file takes the place of its absent entry
+{
+  const d = mkdtempSync(join(tmpdir(), "entries-"));
+  for (const mode of ["magma", "matlab"]) {
+    mkdirSync(join(d, "catalog", mode), { recursive: true });
+    writeFileSync(join(d, "catalog", mode, "absent.json"), JSON.stringify([{ name: "f", signature: "f(x, K)", status: "absent" }, { name: "g", status: "absent" }]));
+    writeFileSync(join(d, "catalog", mode, "f.json"), JSON.stringify([{ name: "f", signature: "f(x)", status: "partial" }]));
+  }
+  const n = (r, m, name) => catalogEntries(r, m).filter((e) => e.name === name).map((e) => e.status).join();
+  ok(n(d, "magma", "f") === "absent,partial" && n(d, "magma", "g") === "absent", "magma: an entry for each signature counts, the absent one too: " + n(d, "magma", "f"));
+  ok(n(d, "matlab", "f") === "partial" && n(d, "matlab", "g") === "absent", "matlab: a function's own file takes the place of its absent entry: " + n(d, "matlab", "f"));
+  ok(n(root, "magma", "PrimesUpTo") === "partial,absent", "magma: PrimesUpTo's two entries count: " + n(root, "magma", "PrimesUpTo"));
+  rmSync(d, { recursive: true, force: true });
 }
 
 // the area lines' rules (web/coverage-areas.mts): a corpus's numbers are checked before they count, a section counts
