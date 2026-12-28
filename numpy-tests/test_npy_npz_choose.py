@@ -222,3 +222,38 @@ def matrix_to_file(**kw):
 
 
 show("a matrix to a file", lambda: (matrix_to_file(), matrix_to_file(sep=",")))
+
+
+# more arrays than a .zip archive's end record counts: the 64-bit form
+buf = io.BytesIO()
+np.savez(buf, **dict.fromkeys(map("a{}".format, range(65537)), np.array(7, "i1")))
+z = np.load(io.BytesIO(buf.getvalue()))
+last = buf.getvalue()[-98:]  # (without the places: NumPy's local headers are 20 bytes longer)
+print("65,537 arrays ->", last[:48].hex(), last[56:64].hex(), last[72:92].hex(), len(z), z.files[-1], z["a65536"], z["a0"])
+# data before the archive, a file the person opened, names with .npy inside, 64-bit sizes in the directory
+buf = io.BytesIO()
+np.savez(buf, **{"x": [1, 2], "a.npy.b": [3], "c.npy": [4]})
+z = np.load(io.BytesIO(buf.getvalue()))
+show("names", lambda: (z.files, z["a.npy.b"], z["c.npy"], z["x"]))
+path = os.path.join(tempfile.mkdtemp(), "b.npz")
+with open(path, "wb") as g:
+    g.write(b"before" + buf.getvalue())
+with open(path, "rb") as g:
+    g.seek(6)
+    z = np.load(g)
+    show("data before the archive", lambda: (z["x"], z["c.npy"]))
+    z.close()
+    print("still open ->", g.closed)
+buf = io.BytesIO()
+np.savez(buf, x=[1, 2])
+data = buf.getvalue()
+at = data.index(b"PK\1\2")
+end = data.index(b"PK\5\6")
+row, wide = bytearray(data[at:end]), b"\1\0\x10\0" + 2 * int.from_bytes(data[at + 20:at + 24], "little").to_bytes(8, "little")
+row[20:28], row[30:32] = b"\xff" * 8, b"\x14\0"
+last = bytearray(data[end:])
+last[12:16] = (len(row) + 20).to_bytes(4, "little")
+show("64-bit sizes", lambda: np.load(io.BytesIO(data[:at] + bytes(row) + wide + bytes(last)))["x"])
+h = b"{'descr': '<i8', 'fortran_order': False, 'shape': (1L,), }\n"
+show("1L in version 3", lambda: np.load(io.BytesIO(b"\x93NUMPY\3\0" + len(h).to_bytes(4, "little") + h + bytes(8)))[:0])
+show("choose U2", lambda: typed(lambda: np.choose([[0], [0]], np.array([""], "U2"))))

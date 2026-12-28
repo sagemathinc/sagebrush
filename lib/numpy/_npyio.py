@@ -935,8 +935,14 @@ def _zip_write(f, members, deflate):
         f.write(body)
         directory.append(b"PK\x01\x02" + struct.pack("<H", 20) + fields + struct.pack("<HHHII", 0, 0, 0, 0o600 << 16, at) + name)
         at += 30 + len(name) + len(body)
-    size = sum(map(len, directory))
-    f.write(b"".join(directory) + b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, len(directory), len(directory), size, at, 0))
+    size, many = sum(map(len, directory)), len(directory)
+    f.write(b"".join(directory))
+    if many > 0xFFFF:
+        # (the number in the 64-bit form's end record, and where that is)
+        f.write(b"PK\x06\x06" + struct.pack("<QHHIIQQQQ", 44, 45, 45, 0, 0, many, many, size, at))
+        f.write(b"PK\x06\x07" + struct.pack("<IQI", 0, at + size, 1))
+        many = 0xFFFF
+    f.write(b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, many, many, size, at, 0))
 
 
 def _savez(file, args, named, allow_pickle, deflate):
@@ -947,9 +953,13 @@ def _savez(file, args, named, allow_pickle, deflate):
         named[key] = a
     # (every array made and checked before the file is opened)
     named = {key: np.asanyarray(a) for key, a in named.items()}
-    for a in named.values():
+    for key, a in named.items():
         if a.dtype.kind == "O":
             _npy_bytes(np.asarray(a), allow_pickle, "np.savez")
+        if len(key) > 16000 and len(key.encode("utf-8")) > 0xFFFF - 4:
+            raise ValueError("np.savez: a name of more than 65,531 bytes")
+    if not deflate and sum(a.nbytes for a in named.values()) > 0xFFFFFF00:
+        raise NotImplementedError("np.savez: an archive of 4 GiB or more isn't supported yet")
     members = ((key + ".npy", _npy_bytes(np.asarray(a), allow_pickle, "np.savez")) for key, a in named.items())
     if hasattr(file, "write"):
         _zip_write(file, members, deflate)
