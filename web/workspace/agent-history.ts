@@ -5,7 +5,7 @@
 // stale head. So it is the page's own when the page shows that notebook (`shown`), else one this tab opens for agents'
 // writes, shared by them while any is under way (api.ts runs them one at a time per notebook), and closed after the
 // last. Another tab's history of the notebook hears its versions on the channel, as it hears any tab's.
-import { NB_HISTORY_HOOK, NB_JOURNAL_HOOK, type AuthoredHistory } from "./api";
+import { BOARD_HISTORY_HOOK, NB_HISTORY_HOOK, NB_JOURNAL_HOOK, type AuthoredHistory } from "./api";
 import { authorOf, type Author } from "./author";
 
 // (an agent's change whose result's version was missed (written, TimeTravel refusing it then): noted per notebook in
@@ -120,3 +120,16 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
     idle: (ref) => open.get(ref)?.done ?? keeping.get(ref) ?? Promise.resolve(),
   };
 }
+
+/** The hook for boards (api.ts BOARD_HISTORY_HOOK), installed: `open(ref)` gives the board's TimeTravel for one write
+ *  (web/board/agent-versions.ts). While the write is under way agentWriting(boardWriting(ref)) says so, in every tab. */
+export function installBoardAgentHistory(open: (ref: string) => Promise<AuthoredHistory>): void {
+  BOARD_HISTORY_HOOK.open = async (ref) => {
+    const ended = await begun(boardWriting(ref));
+    try {
+      const h = await open(ref);
+      return { ...h, close() { try { h.close(); } finally { ended(); } } };
+    } catch (e) { ended(); throw e; }
+  };
+}
+export const boardWriting = (ref: string) => "board:" + ref;

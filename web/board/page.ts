@@ -95,6 +95,7 @@ import { pairLink } from "../workspace/pair-link";
 import { handOver } from "../workspace/pair-handoff";
 import * as gitBranches from "../workspace/git-branch";
 import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dialog";
+import { agentWriting, boardWriting } from "../workspace/agent-history";
 import { SyncOwner } from "../workspace/sync-owner";
 import { DocSync } from "../workspace/doc-sync";
 import { pageDocKeys } from "../workspace/doc-keys";
@@ -1738,6 +1739,7 @@ const host: BoardHost = {
   // (the board journal: the journal store's versions, the ones from before it first, through a facade)
   // (an example's, too, on a page that keeps none of what is changed in it)
   noVersions: () => keepsNothing() || (source.startsWith("local:") && noVersions()),
+  versionsSettled: local && ws ? async () => { await (await agentWriting(boardWriting(source.slice(6))))?.ended; } : undefined,
   history: file ? undefined : journalOn ? journalHistory : async (id) => {
     const [mod, db] = await Promise.all([import(new URL("../sagebrush-history.js", import.meta.url).href) as Promise<HistoryModule>, openBoardHistoryDb()]);
     return db ? new BoardHistory(mod, new IdbPatchStore(db, historyKey(id), { followPhase: true }), pageMerge).init() : null;
