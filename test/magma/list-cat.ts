@@ -76,3 +76,15 @@ test("a loop of H cat:= [* S *] copies each S once, not all of H at every step: 
   ].join("\n"));
   assert.equal(run([f]), "200 200\n");
 });
+
+test("H cat:= L with a thousand uses of one large sequence at 128 MiB is refused in words, and H stays as it was", () => {
+  const { spawnSync } = require("node:child_process");
+  const input = `S := [ [i] : i in [1..1000] ]; H := [* 1 *];
+H cat:= [* S : j in [1..1000] *];
+#H; H cat:= [* S : j in [1..10] *]; #H;
+`;
+  const r = spawnSync(process.execPath, ["--max-old-space-size=128", CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.match(r.stdout, /Runtime error: Not enough memory for this computation\./);
+  assert.match(r.stdout, /\n1\n11\n$/);
+});

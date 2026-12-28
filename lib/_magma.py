@@ -8491,7 +8491,7 @@ def _cat_own(a, b, pos=None):
     stand are put into it in place, and so is what a list b holds into a list a; every other pair goes through _cat."""
     if type(a) is MList and type(b) is MList:
         # (as Append(~H, x) does: a list has no universe, and what it holds isn't copied again for each cat:=)
-        b = [_put(x) for x in b]  # (H cat:= H)
+        b = _own(b)  # (all of it at once, so that _own asks for room for all of it; and H cat:= H)
         a = _mine(a)
         a.extend(b)
         return _Kept(a)
