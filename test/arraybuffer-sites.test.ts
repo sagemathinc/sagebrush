@@ -51,9 +51,9 @@ const one = (c: any, text: string) => {
 // (train-16, r9, r10) the tracked tree only: each kind of reference into build/, built and not
 const GEN = "scripts/build-cli.mjs";
 const LM = "build/cli/lib-meta.gen.js";
-const GEN_INPUTS: { path: string; text: string }[] = ["scripts/agents-notices.mjs", "scripts/algos-archive.mjs", "scripts/ascii-source.mjs", "scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/packs-notices.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
+const GEN_INPUTS: { path: string; text: string }[] = ["scripts/algos-archive.mjs", "scripts/ascii-source.mjs", "scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/lazy-lib.mjs", "scripts/licence-files.mjs", "scripts/packages.mjs", "scripts/sandbox-env.mjs"].map((path) => ({ path, text: readFileSync(join(ROOT, path), "utf8") }));
 const GEN_FILES = Object.fromEntries(GEN_INPUTS.map((i) => [i.path, i.text]));
-const LIB_META = 'globalThis.__SAGEBRUSH_BUILD_ID__ = "b";\nglobalThis.__SAGEBRUSH_VERSION__ = "v";\nglobalThis.__SAGEBRUSH_NOTICES__ = [];\n';
+const LIB_META = 'globalThis.__SAGEBRUSH_BUILD_ID__ = "b";\nglobalThis.__SAGEBRUSH_VERSION__ = "v";\n';
 const FX_OPTS = JSON.parse(readFileSync(join(ROOT, "tsconfig.json"), "utf8")).compilerOptions;
 const fxConfig = (extra: object, more: object = {}) => JSON.stringify({ compilerOptions: { ...FX_OPTS, ...extra }, include: ["src/**/*.ts", "pyparse/src/**/*.ts", "web/**/*.ts"], ...more });
 const STORE = "export const a = new Uint8Array(3);\n";
@@ -241,7 +241,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
   // a contract-preserving change anywhere in the closure moves the pin: review and renewal, never silent
   const holds: [string, any[]][] = [
     ["an aliased copy onto the output (no string names it)", after('copyFileSync(join(root, "x.js"), join(out, "lib-meta" + ".gen.js"));')],
-    ["a renamed global", fragEdit("__SAGEBRUSH_NOTICES__", "__SAGEBRUSH_NOTICES2__")],
+    ["a renamed global", fragEdit("__SAGEBRUSH_VERSION__", "__SAGEBRUSH_VERSION2__")],
     ["out's declaration respaced", edit('const out = join(root, "build", "cli");', 'const out = join(root, "build", "cli" );')],
     ["a comment elsewhere in the generator", edit("// 1. The Python library, as a JS object.", "// 1. The Python library, as a JS object (edited).")],
     ["an edit in an imported module", edit('import { createHash } from "node:crypto";', 'import { createHash } from "node:crypto";\n// edited', "scripts/build-id.mjs")],
@@ -261,7 +261,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
     writeFileSync(join(dir, GEN), `import "./extra.mjs";\n${main}`);
     writeFileSync(join(dir, "scripts/extra.mjs"), 'import "./deeper.mjs";\n');
     const c = S.generatorClosure(dir, GEN);
-    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/agents-notices.mjs", "scripts/algos-archive.mjs", "scripts/ascii-source.mjs", "scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/packages.mjs", "scripts/packs-notices.mjs", "scripts/plotly-notices.mjs", "scripts/sandbox-env.mjs"]);
+    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/algos-archive.mjs", "scripts/ascii-source.mjs", "scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/licence-files.mjs", "scripts/packages.mjs", "scripts/sandbox-env.mjs"]);
     assert.deepEqual(c.missing, ["scripts/deeper.mjs"]);
     // an input that's a link into build/ is missing, never read
     mkdirSync(join(dir, "build"));
@@ -283,7 +283,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
     ["one text", { ...want, "scripts/build-id.mjs": zero }, /its generator changed \(scripts\/build-id\.mjs: sha256 0{64}, reviewed [0-9a-f]{64}\)/],
     ["a new file", { ...want, "scripts/extra.mjs": zero }, /its generator changed \(scripts\/extra\.mjs: sha256 0{64}, reviewed none\)/],
     ["a file gone", without, /its generator changed \(scripts\/build-id\.mjs: sha256 none, not in the closure, reviewed [0-9a-f]{64}\)/],
-    ["no hashes", null, /its generator changed \(scripts\/agents-notices\.mjs: sha256 none/],
+    ["no hashes", null, /its generator changed \(scripts\/algos-archive\.mjs: sha256 none/],
     ["a file named as an object's own method", { ...want, constructor: zero }, /its generator changed \(constructor: sha256 0{64}, reviewed none\)/],
   ];
   for (const [name, input_sha256, re] of changed) assert.match(G.generatedProblems(cur({ input_sha256 }))[0].detail, re, name);

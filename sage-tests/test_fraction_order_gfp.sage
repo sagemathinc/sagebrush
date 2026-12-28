@@ -1,0 +1,18 @@
+# The order of GF(p)(x). Sage 10.10.
+from itertools import product
+F5=GF(5)['x']; a=F5.gen(); F101=GF(101)['x']; c=F101.gen(); B=GF(65537)['x'].gen(); B3=GF(46337)['x'].gen(); B4=GF(46349)['x'].gen(); B5=GF(251)['x'].gen(); B6=GF(257)['x'].gen()
+try: print(sorted([p/q for p in [F5(1),a,2*a,a+1,3*a+1,a^2,a^2+4,2*a^2+1,a^2+a] for q in [F5(1),a+2,a^2+a+3]]))
+except Exception as err: print(type(err).__name__)
+try: print(sorted([p/q for p in [F101(1),c,100*c,50*c,51*c,c+100,c+1,99*c^2+1,c^2] for q in [F101(1),c+2]]))
+except Exception as err: print(type(err).__name__)
+try: print((1/B3<1, 1/B4<1, 1/B5<1, 1/B6<1, 1/B<1))
+except Exception as err: print(type(err).__name__)
+try: print(sorted([60*c/c, 40*c/c, F101(3)/c, F101(98)/c]))
+except Exception as err: print(type(err).__name__)
+try: print((Frac(F5)(a)<Frac(F5)(2*a), a/F5(1)<(2*a)/F5(1), 2*a/(a+1)<(a+1)/(a+1)*a))
+except Exception as err: print(type(err).__name__)
+try: print([Frac(F5)(3*a+1)<Frac(F5)(2*a+2), 3*a+1<2*a+2])
+except Exception as err: print(type(err).__name__)
+F5=GF(5)['x']; a=F5.gen(); K=Frac(F5)
+try: print(sorted([K(3),K(0),a/a,1/a,K(a)]))
+except Exception as err: print(type(err).__name__)
