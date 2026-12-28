@@ -215,7 +215,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // the shipped build of the merge with master, + 64 each
 // Dec 27 2026 (#26099): the LaTeX editor in a pane says whether its file has all that is typed in it ("Download everything" asks):
 // 188,799 / 69,106 on the shipped build of the merge with master, + 64 each
-const AGG_RAW = 188863, AGG_GZIP = 69170;
+// Dec 27 2026, a paired agent's .tex opens in the LaTeX page: the page module takes the kept drafts, and whether another
+// account's page is open, from the frame's host instead of from its own store alone: 188,877 / 69,137 on the shipped build of the merge with master, + 64 each
+const AGG_RAW = 188941, AGG_GZIP = 69201;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
