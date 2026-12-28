@@ -58,6 +58,7 @@ const list = (data, more = false) => ({ object: "list", data, has_more: more });
 // (a subscription's paid invoices, the newest first: the trial's first day may have one of nothing; a charge belongs to
 // the subscription that is asked about, unless it says another in `of`)
 const invoices = (w, q) => {
+  if (q.has("customer")) return (w.unpaid ?? []).filter((x) => x.status === q.get("status"));
   if (q.get("status") !== "paid" || q.get("expand[]") !== "data.charge") return [];
   const one = (c, i) => ({ object: "invoice", id: "in_" + i, livemode: false, status: "paid", subscription: q.get("subscription"), charge: c });
   return [...(w.charges ?? []).filter((c) => (c.of ?? w.sub?.id ?? "sub_A") === q.get("subscription")), null].map(one).reverse();
@@ -66,7 +67,7 @@ const fake = (w) => { const f = async (url, init) => {
   f.asked.push(url.slice("https://api.stripe.com/v1/".length)); f.init = init;
   if (w.before) await w.before(f.asked.length);
   const u = new URL(url), p = u.pathname.slice(4), answer = w.answer?.(p, u.searchParams)
-    ?? (p.startsWith("subscriptions/") ? w.sub && expanded(w.sub) : p === "invoices" ? list(invoices(w, u.searchParams)) : p === "radar/early_fraud_warnings" ? list((w.warned ?? []).filter((c) => c === u.searchParams.get("charge")).map((c) => ({ object: "radar.early_fraud_warning", id: "issfr_1", livemode: false, charge: c }))) : null);
+    ?? (p.startsWith("subscriptions/") ? w.sub && expanded(w.sub) : p === "subscriptions" ? list(w.subs ?? []) : p.startsWith("customers/") ? { object: "customer", id: p.slice(10), livemode: false, currency: "usd", balance: w.balance ?? 0 } : p.startsWith("charges/") ? (w.charges ?? []).find((c) => c.id === p.slice(8)) : p === "invoices" ? list(invoices(w, u.searchParams)) : p === "radar/early_fraud_warnings" ? list((w.warned ?? []).filter((c) => c === u.searchParams.get("charge")).map((c) => ({ object: "radar.early_fraud_warning", id: "issfr_1", livemode: false, charge: c }))) : null);
   if (answer instanceof Error) throw answer;
   if (answer instanceof Response) return answer;
   return answer ? Response.json(answer) : new Response("{}", { status: 404 });
@@ -268,7 +269,8 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
     ok((await look(w, B)) === state && (await ends()) === "sub_B" && !(await G.hasPlan(db, B, T)), `10a ${state}: no plan, and the subscription is to end at Stripe`, await ends());
     await look(w, B); await db.prepare("DELETE FROM billing_ends").run(); await db.prepare("UPDATE billing_accounts SET over_id = NULL").run();
     await look({ ...w, sub: { ...w.sub, status: "canceled" } }, B);
-    ok((await ends()) === "", `10b ${state}, and it has ended already: nothing to do`, await ends());
+    // (a second trial by the same card is only refused while it's a trial: one that the person ended is just over)
+    ok((await ends()) === (state === "card" ? "" : "sub_B"), `10b ${state}, and it has ended already: on the list too, for what it's owed`, await ends());
   }
   for (const [what, w] of Object.entries({ trial: of("B"), unpaid: { ...of("B"), charges: [] }, late: { ...of("B"), sub: { ...of("B").sub, status: "past_due" } } })) {
     await fresh("B", B);
@@ -365,6 +367,7 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   for (const c of ["cus_X", "cus_Y", "cus_Z", "cus_W", "sub_X", "sub_Y", "sub_Z", "sub_W"]) await put(c);
   const done = new Set(["cus_Y", "sub_Y"]), calls = [], said = [], log = console.log;
   const s = new S.Stripe({ key: KEY, live: false }, async (u, { method }) => {
+    if (u.includes("/subscriptions?customer=")) return Response.json(list([]));
     const [kind, c] = u.split("/").slice(-2), is = c.slice(0, 3) === "cus"; calls.push(method + " " + c);
     if (kind !== (is ? "customers" : "subscriptions")) return new Response("{}", { status: 404 });
     if (c.endsWith("_Z")) return new Response("", { status: 500 });
@@ -496,6 +499,126 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   ok(await card(), "14h ...and until its time");
   await daily(world(), T, { CARDS_KEPT_DAYS: "365" });
   ok(!(await card()), "14h ...and then it is forgotten");
+}
+{
+  // ---- 15: what we owe back.  First what Stripe says is unused
+  const unpaid = (o = {}) => ({ object: "invoice", id: "in_1", livemode: false, customer: "cus_A", status: "open", currency: "usd", starting_balance: -500, ending_balance: 0, ...o });
+  const un = (w, c = "ch_1") => stripe({ charges: [charge()], ...w }).unused("cus_A", c);
+  const sums = {
+    "a credit of $5": [{ balance: -500 }, 500], "none": [{}, 0], "a debt": [{ balance: 300 }, 0],
+    "in an invoice that nobody paid": [{ unpaid: [unpaid()] }, 500], "...or was given up": [{ unpaid: [unpaid({ status: "uncollectible" })] }, 500],
+    "...a part of it": [{ balance: -200, unpaid: [unpaid({ ending_balance: -200 })] }, 500], "an invoice that isn't final": [{ balance: -500, unpaid: [unpaid({ ending_balance: null })] }, 500],
+    "an invoice with no credit in it": [{ unpaid: [unpaid({ starting_balance: 0 })] }, 0], "...with a debt in it": [{ unpaid: [unpaid({ starting_balance: 200 })] }, 0],
+    "the payment given back": [{ balance: -500, charges: [charge({ amount_refunded: 500 })] }, 0], "a part of it": [{ balance: -500, charges: [charge({ amount_refunded: 100 })] }, 400],
+    "the payment disputed: the bank has it": [{ balance: -500, charges: [charge({ disputed: true })] }, 0], "more credit than was paid": [{ balance: -900 }, 500],
+  };
+  for (const [what, [w, want]] of Object.entries(sums)) { const n = await un(w); ok(n === want, "15a unused: " + what, n); }
+  ok((await un({ balance: -500, charges: [] }, null)) === 500 && (await un({ answer: () => ({ object: "customer", id: "cus_A", deleted: true }) })) === null, "15a no payment known: the credit; a deleted customer: nobody can say");
+  for (const [what, w] of Object.entries({ "no balance": { answer: (p) => p === "customers/cus_A" ? { object: "customer", id: "cus_A", livemode: false } : null }, "a fraction": { balance: -0.5 }, "euros": { answer: (p) => p === "customers/cus_A" ? { object: "customer", id: "cus_A", livemode: false, currency: "eur", balance: -500 } : null }, "another customer": { answer: (p) => p === "customers/cus_A" ? { object: "customer", id: "cus_B", livemode: false, currency: "usd", balance: -500 } : null }, "another's invoice": { unpaid: [unpaid({ customer: "cus_B" })] }, "an invoice in euros": { unpaid: [unpaid({ currency: "eur" })] }, "no word on an invoice's balance": { unpaid: [unpaid({ starting_balance: undefined })] }, "another's payment": { balance: -500, charges: [charge({ customer: "cus_B" })] } }))
+    ok(await throws(() => un(w), "invalid"), `15b ${what}: no answer`);
+  ok(await throws(() => un({ answer: (p) => (p === "invoices" ? new Response("", { status: 500 }) : null) }), "unavailable"), "15b an unpaid invoice that can't be read: ask again");
+  ok((await stripe({ subs: [sub(), sub({ id: "sub_2" })] }).subscriptionsOf("cus_A")).join() === "sub_A,sub_2" && (await throws(() => stripe({ subs: [sub({ customer: "cus_B" })] }).subscriptionsOf("cus_A"), "invalid")), "15b a customer's subscriptions, and nobody else's");
+
+  // then the list.  A stand-in that ends things, and remembers what it was asked
+  const EU = { payment_method_details: { card: { fingerprint: "cardB", country: "FR" } } };
+  const clear = async () => { for (const t of ["grants", "billing_accounts", "billing_ends", "billing_owed", "billing_trial_cards"]) await db.prepare("DELETE FROM " + t).run(); await db.prepare("UPDATE accounts SET disabled = NULL, deleting = NULL").run();
+    await db.prepare("INSERT INTO billing_accounts (account_id, customer_id, subscription_id, created_at, fence) VALUES (?1, 'cus_B', 'sub_B', ?2, ?3)").bind(B, T, F0).run(); };
+  const paid = (o = {}, more = {}) => { const w = of("B"); return { ...w, balance: -500, ...more, charges: [{ ...w.charges[0], ...o }] }; };
+  const does = (w) => { w.did = []; return stripe(w, Object.assign(async (u, init) => {
+    const id = new URL(u).pathname.split("/").at(-1);
+    if (init.method === "GET") { if (/customers\//.test(u)) w.did.push("ask"); return w.gone && id === "cus_B" ? Response.json({ object: "customer", id, deleted: true }) : fake(w)(u, init); }
+    w.did.push(`${init.method} ${id}`);
+    if (id === "cus_B") { w.gone = true; return Response.json({ object: "customer", id, deleted: true }); }
+    if (init.method === "POST") { w.sub = { ...w.sub, cancel_at_period_end: true, cancel_at: w.sub.current_period_end }; return Response.json(expanded(w.sub)); }
+    w.subs = (w.subs ?? []).filter((x) => x.id !== id); if (id === w.sub.id) w.sub = { ...w.sub, status: "canceled" };
+    return Response.json(sub({ id, status: "canceled" }));
+  }, { asked: [] })); };
+  const owed = async () => (await db.prepare("SELECT * FROM billing_owed ORDER BY at, ref").all()).results, ends = async () => (await db.prepare("SELECT * FROM billing_ends ORDER BY id").all()).results;
+  const short = async () => (await owed()).map((r) => [r.ref, r.customer_id, r.charge_id, r.account_id === B ? "B" : r.account_id, r.cents, r.why].join()).join(";");
+  const settle = () => db.prepare("UPDATE billing_owed SET settled_at = ?1").bind(T).run();
+  // each kind of "no plan" that leaves the $5 unused; and those that don't
+  for (const [why, w, cents] of [["country", paid(EU), 500], ["card", paid({ payment_method_details: {} }), 500], ["fraud", paid({}, { warned: ["ch_B"] }), 500], ["short", paid({ amount_captured: 300 }), 300], ["blocked", paid(), 500], ["disputed", paid({ disputed: true }), 0], ["refunded", paid({ amount_refunded: 500 }), 0]]) {
+    await clear();
+    if (why === "blocked") await db.prepare("UPDATE accounts SET disabled = 1 WHERE account_id = ?1").bind(B).run();
+    const s = does(w), state = await P.look(db, s, B, () => T), left = await P.endAtStripe(db, s, T);
+    ok(state === why && left === 0 && w.did.join() === "ask,DELETE sub_B" && (await ends()).length === 0 && (await short()) === (cents ? `ch_B,cus_B,ch_B,B,${cents},${why}` : ""), `15c ${why}: asked, ended, and ${cents} cents written down`, { state, left, did: w.did, owed: await short() });
+  }
+  // one whose subscription had ended before we refused it
+  await clear();
+  let w = paid(EU); w.sub = { ...w.sub, status: "canceled" };
+  let s = does(w);
+  await P.look(db, s, B, () => T); await P.endAtStripe(db, s, T);
+  ok((await short()) === "ch_B,cus_B,ch_B,B,500,country", "15c one that had ended already: written down too", await short());
+  // a card from the EU saved in the trial: the trial is kept, nothing is owed yet; when it has ended, the $5 is
+  await clear();
+  s = does(w = paid()); await P.look(db, s, B, () => T);
+  w.sub = { ...w.sub, card: "FR" };
+  const both = async (now) => [await P.look(db, s, B, () => now), await P.endAtStripe(db, s, now)].join();
+  const first = await both(T + DAY), none = (await owed()).length;
+  w.sub = { ...w.sub, card: "US", status: "canceled" };
+  const then = await both(T + 14 * DAY), after = await short(), asked = w.did.length, again = await both(T + 30 * DAY);
+  ok(first === "trial,0" && none === 0 && then === "ended,0" && after === "ch_B,cus_B,ch_B,B,500,country" && again === "ended,0" && w.did.length === asked && (await owed()).length === 1, "15d stopped for its card in the trial: owed once the trial is over, once", { first, none, then, after, again, did: w.did });
+  // ...and in a month whose charge failed: the credit is in that invoice
+  await clear();
+  s = does(w = paid({}, { balance: 0, unpaid: [unpaid({ customer: "cus_B" })] })); w.sub = { ...w.sub, status: "past_due", trial_end: T, current_period_start: T + 14 * DAY, current_period_end: T + 45 * DAY, card: "FR" };
+  ok((await both(T + 15 * DAY)) === "country,0" && (await short()) === "ch_B,cus_B,ch_B,B,500,country", "15d ...a month that wasn't paid: ended now, and the credit in its invoice is owed", await short());
+  // one that a person cancelled, with a card from elsewhere: nothing is decided here
+  await clear();
+  s = does(w = paid()); await P.look(db, s, B, () => T); w.sub = { ...w.sub, status: "canceled" };
+  ok((await both(T + DAY)) === "ended,0" && (await owed()).length === 0 && !w.did.includes("ask"), "15d cancelled by the person: not on this list");
+
+  // Stripe doesn't say what is unused: the subscription ends all the same, and stays on the list until it's written down
+  await clear();
+  const said = [], log = console.log;
+  let mute = true;
+  s = does(w = paid(EU, { answer: (p) => (mute && p.startsWith("customers/") ? new Response("", { status: 500 }) : undefined) }));
+  await P.look(db, s, B, () => T);
+  console.log = (x) => said.push(x);
+  const l1 = await P.endAtStripe(db, s, T), quiet = said.length, status = w.sub.status, l2 = await P.endAtStripe(db, s, T + 2 * DAY);
+  console.log = log;
+  ok(l1 === 1 && status === "canceled" && l2 === 1 && quiet === 0 && said.length === 1 && /billing_owed_unknown/.test(said[0]) && (await owed()).length === 0, "15e no answer: ended, still on the list, and said in the log after a day", { l1, status, l2, said });
+  mute = false;
+  ok((await P.endAtStripe(db, s, T + 3 * DAY)) === 0 && (await short()) === "ch_B,cus_B,ch_B,B,500,country", "15e ...and written down once Stripe says it", await short());
+
+  // a closed account (share/server.ts closing writes these two): its customer stays until the $5 is settled
+  const close = async (id = "cus_B", why = "closed in the trial") => db.prepare("INSERT INTO billing_ends (id, created_at, customer_id, charge_id, account_id, why) VALUES (?1, ?2, 'cus_B', 'ch_B', 'hash', ?3)").bind(id, T, why).run();
+  await clear(); await close(); await close("sub_B");
+  s = does(w = paid({}, { subs: [sub({ id: "sub_B", customer: "cus_B" }), sub({ id: "sub_unknown", customer: "cus_B" })] }));
+  const c1 = await P.endAtStripe(db, s, T), did = w.did.join();
+  ok(c1 === 0 && did === "ask,DELETE sub_B,DELETE sub_unknown,ask,DELETE sub_B" && !w.gone && (await short()) === "ch_B,cus_B,ch_B,hash,500,closed in the trial" && (await ends()).map((r) => r.id).join() === "cus_B", "15f closed in the trial: everything it had ends, the $5 is written down, and the customer stays", { c1, did, owed: await short() });
+  await P.endAtStripe(db, s, T + 5 * DAY);
+  ok(w.did.join() === did, "15f ...nothing more is asked while it's owed", w.did);
+  await settle();
+  ok((await P.endAtStripe(db, s, T + 6 * DAY)) === 0 && w.gone === true && (await ends()).length === 0 && (await owed()).length === 1, "15f ...and once that is settled the customer is deleted, and nothing is owed again", w.did);
+  // nothing unused: deleted at once.  Stripe silent: not deleted, and its subscriptions end
+  await clear(); await close("cus_B", "closed");
+  s = does(w = paid({}, { balance: 0 }));
+  ok((await P.endAtStripe(db, s, T)) === 0 && w.gone === true && (await owed()).length === 0, "15g closed with nothing unused: the customer is deleted at once");
+  await clear(); await close(); mute = true;
+  s = does(w = paid({}, { subs: [sub({ id: "sub_B", customer: "cus_B" })], answer: (p) => (mute && p.startsWith("customers/") ? new Response("", { status: 500 }) : undefined) }));
+  ok((await P.endAtStripe(db, s, T)) === 1 && !w.gone && w.did.join() === "ask,DELETE sub_B", "15g Stripe doesn't say: its subscription ends, and the customer isn't deleted", w.did);
+  mute = false;
+  ok((await P.endAtStripe(db, s, T + DAY)) === 0 && !w.gone && (await owed()).length === 1, "15g ...nor before it's written down and settled");
+  // Stripe doesn't list the customer's subscriptions: the one we know ends by its own entry
+  await clear(); await close(); await close("sub_B");
+  s = does(w = paid({}, { answer: (p) => (p === "subscriptions" ? new Response("", { status: 500 }) : undefined) }));
+  ok((await P.endAtStripe(db, s, T)) === 1 && !w.gone && w.sub.status === "canceled" && (await ends()).map((r) => r.id).join() === "cus_B", "15g its subscriptions can't be listed: the one we know ends all the same", w.did);
+  // closed while it was owed already, for its card: one sum, listed once, and its hash is what the list says from then on
+  await clear();
+  s = does(w = paid(EU)); await P.look(db, s, B, () => T);
+  await db.prepare("UPDATE billing_ends SET account_id = 'hash'").run(); await close();
+  await P.endAtStripe(db, s, T);
+  ok((await short()) === "ch_B,cus_B,ch_B,hash,500,country" || (await short()) === "ch_B,cus_B,ch_B,hash,500,closed in the trial", "15h closed while its $5 was being listed: once, by hash", await short());
+  // the database can't write it down: the customer isn't deleted
+  await clear(); await close();
+  s = does(w = paid());
+  const broken = { prepare: (q) => { if (/INSERT INTO billing_owed/.test(q)) throw new Error("D1"); return db.prepare(q); }, batch: (l) => db.batch(l) };
+  ok((await P.endAtStripe(broken, s, T)) === 1 && !w.gone && (await owed()).length === 0, "15i our database fails: the customer isn't deleted");
+  // deleted at Stripe by a person: off the list, and said
+  await clear(); await close();
+  s = does(w = paid({}, { gone: true })); said.length = 0; console.log = (x) => said.push(x);
+  const g = await P.endAtStripe(db, s, T); console.log = log;
+  ok(g === 0 && said.length === 1 && /billing_customer_gone/.test(said[0]) && (await ends()).length === 0, "15j deleted at Stripe by somebody else: off the list, and said", said);
 }
 await mf.dispose();
 console.log(failures ? `${failures} of ${count} FAILED` : `${count}/${count} billing checks passed`);

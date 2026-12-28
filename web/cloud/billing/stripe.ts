@@ -1,5 +1,5 @@
 // What a customer has at Stripe, read from Stripe: the subscription, what was paid for it, and warnings of fraud about
-// that; and what is ended there, a subscription or a closed account's customer.
+// that; what is ended there, a subscription or a closed account's customer; and what a customer hasn't used of what it paid.
 //
 // - The key is a restricted one (rk_...), never the Stripe account's secret key, and of this site's mode; every answer's
 //   mode must be the same.
@@ -63,6 +63,11 @@ const obj = (v: unknown, what: string): Obj => {
 /** A whole number from 0, as JSON gives it (one past 2^53 isn't safe, and refused). */
 const whole = (v: unknown, what: string): number => {
   if (!Number.isSafeInteger(v) || (v as number) < 0) throw invalid(`${what} is no whole number`);
+  return v as number;
+};
+/** A whole number of either sign: a customer's balance is below 0 where we owe. */
+const signed = (v: unknown, what: string): number => {
+  if (!Number.isSafeInteger(v)) throw invalid(`${what} is no whole number`);
   return v as number;
 };
 const yesNo = (v: unknown, what: string): boolean => {
@@ -173,17 +178,52 @@ export class Stripe {
       const c = this.#mode(obj(i.charge, "an invoice's charge"));
       if (!["succeeded", "pending", "failed"].includes(c.status as string)) throw invalid("a charge's status we don't know");
       return yesNo(c.captured, "captured") && c.status === "succeeded" ? [c] : [];
-    }).map((c) => {
-      if (id(c.customer, CUSTOMER, "a charge's customer") !== customer) throw invalid("another customer's charge");
-      if (c.currency !== "usd") throw invalid("a charge that isn't in US dollars");
-      const by = c.payment_method_details === null ? {} : obj(c.payment_method_details, "how it was paid"), card = by.card ? obj(by.card, "its card") : null;
-      if (card && card.fingerprint !== null && !(typeof card.fingerprint === "string" && /^[A-Za-z0-9]{1,100}$/.test(card.fingerprint))) throw invalid("no fingerprint");
-      return {
-        id: id(c.id, CHARGE, "a charge"), at: whole(c.created, "a charge's time"), captured: whole(c.amount_captured, "a charge's amount"), refunded: whole(c.amount_refunded, "a refund's amount"),
-        disputed: yesNo(c.disputed, "disputed"),
-        card: card && { fingerprint: card.fingerprint as string | null, country: country(card.country) },
-      };
-    }).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+    }).map((c) => this.#charge(c, customer)).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  }
+  #charge(c: Obj, customer: string): Charge {
+    if (id(c.customer, CUSTOMER, "a charge's customer") !== customer) throw invalid("another customer's charge");
+    if (c.currency !== "usd") throw invalid("a charge that isn't in US dollars");
+    const by = c.payment_method_details === null ? {} : obj(c.payment_method_details, "how it was paid"), card = by.card ? obj(by.card, "its card") : null;
+    if (card && card.fingerprint !== null && !(typeof card.fingerprint === "string" && /^[A-Za-z0-9]{1,100}$/.test(card.fingerprint))) throw invalid("no fingerprint");
+    return {
+      id: id(c.id, CHARGE, "a charge"), at: whole(c.created, "a charge's time"), captured: whole(c.amount_captured, "a charge's amount"), refunded: whole(c.amount_refunded, "a refund's amount"),
+      disputed: yesNo(c.disputed, "disputed"),
+      card: card && { fingerprint: card.fingerprint as string | null, country: country(card.country) },
+    };
+  }
+
+  /** What a customer has paid and had nothing for (cents); null: the customer is deleted, and Stripe says it no more.
+   * That is the credit Stripe holds for its next invoice, and the credit that went into an invoice nobody paid; but never
+   * more than what is left of `charge`, the payment it came from: a refund, or a dispute, which takes the money back,
+   * leaves the credit as it was. */
+  async unused(customer: string, charge: string | null): Promise<number | null> {
+    const c = await this.#get("customers/" + id(customer, CUSTOMER, "the customer"), "customer");
+    if (id(c.id, CUSTOMER, "the answer") !== customer) throw invalid("another customer");
+    if (c.deleted === true) return null;
+    let n = Math.max(0, -signed(c.balance, "the balance"));
+    if (n > 0 && c.currency !== "usd") throw invalid("a credit that isn't in US dollars");
+    for (const status of ["open", "uncollectible"]) for (const i of await this.#list(`invoices?customer=${customer}&status=${status}`, "invoice")) {
+      if (id(i.customer, CUSTOMER, "an invoice's customer") !== customer) throw invalid("another customer's invoice");
+      if (i.status !== status) throw invalid("an invoice of another status");
+      const before = signed(i.starting_balance, "the balance before"), after = i.ending_balance === null ? before : signed(i.ending_balance, "the balance after");
+      if (after > before && before < 0) {
+        if (i.currency !== "usd") throw invalid("an invoice that isn't in US dollars");
+        n += Math.min(after, 0) - before;
+      }
+    }
+    if (n === 0 || charge === null) return n;
+    const o = await this.#get("charges/" + id(charge, CHARGE, "the charge"), "charge");
+    if (id(o.id, CHARGE, "the answer") !== charge) throw invalid("another charge");
+    const paid = this.#charge(o, customer);
+    return paid.disputed ? 0 : Math.min(n, Math.max(0, paid.captured - paid.refunded));
+  }
+
+  /** A customer's subscriptions that haven't ended. */
+  async subscriptionsOf(customer: string): Promise<string[]> {
+    return (await this.#list(`subscriptions?customer=${id(customer, CUSTOMER, "the customer")}`, "subscription")).map((s) => {
+      if (id(s.customer, CUSTOMER, "its customer") !== customer) throw invalid("another customer's subscription");
+      return id(s.id, SUBSCRIPTION, "a subscription");
+    });
   }
 
   /** Whose charge it is; null: no customer's. */

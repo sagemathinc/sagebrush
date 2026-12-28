@@ -116,7 +116,9 @@ function rows(p, other) {
     ["relay_token_hosts", { token_id: `rt${p.tag}`, host: p.relay, account_id: p.id }],
     ["relay_usage", { account_id: p.id, day: "2026-12-01", pipes: 1, bytes_up: 1, bytes_down: 1 }],
     ["host_drives", { volume: `${p.tag}-volume`, account_id: p.id, host: p.relay, grant_hash: hash("drive"), ...common }],
-    ["billing_accounts", { account_id: p.id, customer_id: `cus_${p.tag}`, subscription_id: `sub_${p.tag}`, created_at: s0, trial_at: s0, fence: g26(p, "fence") }],
+    ["billing_accounts", { account_id: p.id, customer_id: `cus_${p.tag}`, subscription_id: `sub_${p.tag}`, created_at: s0, trial_at: s0, state: "trial", charge_id: `ch_${p.tag}`, fence: g26(p, "fence") }],
+    ...[1, 2].map((i) => ["billing_ends", { id: `sub_${p.tag}${i}`, created_at: s0, customer_id: `cus_${p.tag}`, account_id: p.id, why: "country", how: i === 1 ? "now" : "end" }]),
+    ["billing_owed", { ref: `ch_${p.tag}1`, customer_id: `cus_${p.tag}`, charge_id: `ch_${p.tag}1`, account_id: p.id, cents: 500, why: "country", at: s0 }],
     ["billing_checkouts", { session_id: `cs_test_${p.tag}`, account_id: p.id, created_at: s0, expires_at: s0 + 1800 }],
     ["billing_trial_cards", { fingerprint: `card${p.tag}`, account_id: p.id, subscription_id: `sub_${p.tag}`, at: s0 }],
     // (a plan of theirs; a class they hold and teach; their address and their hand in a class of the other's)
@@ -242,7 +244,7 @@ function complete(what, days) {
   // (a row of the other's that names the deleted one too, as a class list with their address, changes; nothing else does)
   for (const [t, l] of Object.entries(was)) for (const row of l) if (ofB(row) && !ofA(row) && !now[t].includes(row)) lost.push([t, row]);
   // (a host's saved folder, cut off from the account: its row goes once the store, which isn't here, has emptied it)
-  const purgedOnly = ["admin_view_targets", "admin_views", "billing_ends", "billing_trial_cards", "grant_audit", "grant_class_events", "grant_classes", "grant_emails", "grant_instructors", "grants", "host_drives", "purges", "sync_accounts", "tombstones"];
+  const purgedOnly = ["admin_view_targets", "admin_views", "billing_ends", "billing_owed", "billing_trial_cards", "grant_audit", "grant_class_events", "grant_classes", "grant_emails", "grant_instructors", "grants", "host_drives", "purges", "sync_accounts", "tombstones"];
   ok(left.length === 0, `${what}: something still names the deleted person`, left);
   ok(lost.length === 0, `${what}: the other person's rows changed`, lost);
   ok([...kept].every((t) => purgedOnly.includes(t)), `${what}: rows of the deleted account are left in a table that keeps none`, [...kept]);
@@ -250,7 +252,10 @@ function complete(what, days) {
   ok(![world.env.SHARE_DB, world.env.FLEET_DB].some((d) => d.db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all().some(({ name }) => J(d.db.query(`SELECT * FROM "${name}"`).values()).includes(A.id))), `${what}: the account's id is in no table`);
   // (its customer is to be deleted at Stripe, and nobody else's; its card stays known, by hash)
   const pays = (t) => world.env.SHARE_DB.db.query(`SELECT * FROM ${t}`).all();
-  ok(same(pays("billing_ends").map((r) => r.id), [`cus_${A.tag}`]) && same(pays("billing_accounts").map((r) => r.customer_id), [`cus_${B.tag}`]), `${what}: its customer at Stripe is on the list to be deleted, the other's isn't`, pays("billing_ends"));
+  const ends = pays("billing_ends"), end = (id) => ends.find((r) => r.id === id);
+  ok(ends.filter((r) => r.account_id === A.hash).length === 4 && ends.filter((r) => r.account_id === B.id).length === 2 && [`cus_${A.tag}`, `sub_${A.tag}`].every((id) => end(id)?.how === "now" && end(id).why === "closed in the trial" && end(id).charge_id === `ch_${A.tag}` && end(id).customer_id === `cus_${A.tag}`) && end(`sub_${A.tag}1`).why === "country", `${what}: its subscription is on the list by itself, with why and the payment, under its hash`, ends);
+  ok(same(pays("billing_owed").map((r) => `${r.account_id} ${r.cents}`).sort(), [`${A.hash} 500`, `${B.id} 500`].sort()), `${what}: what it is owed is still known, under its hash`, pays("billing_owed"));
+  ok(same(ends.map((r) => r.id).filter((x) => x.startsWith("cus_")), [`cus_${A.tag}`]) && same(pays("billing_accounts").map((r) => r.customer_id), [`cus_${B.tag}`]), `${what}: its customer at Stripe is on the list to be deleted, the other's isn't`, pays("billing_ends"));
   ok(pays("billing_trial_cards").some((r) => r.fingerprint === `card${A.tag}` && r.account_id === A.hash && r.subscription_id === null && r.closed_at > 0) && pays("billing_trial_cards").some((r) => r.fingerprint === `card${B.tag}` && r.account_id === B.id && r.closed_at === null), `${what}: its card had its trial, and since when it's closed`, pays("billing_trial_cards"));
   // (its visit to the admin page stays in that log, under its hash)
   const visit = world.env.SHARE_DB.db.query("SELECT at, admin_id, view, detail FROM admin_views WHERE id = 12").all();
