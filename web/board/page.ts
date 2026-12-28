@@ -69,6 +69,7 @@ import { setSaveGate, IdbPatchStore, openBoardHistoryDb, openHistoryDb, openBlob
 // (each from its own module, never the workspace barrel: the barrel re-exports the sync client by value, which
 // would keep it in the frame's and exports' build without sync)
 import { Workspace, LIMITS, registerJournalWriter, stripBoard, type Entry } from "../workspace/api";
+import { agentWriting, boardWriting } from "../workspace/agent-history";
 import { migrate } from "../workspace/migrate";
 import { filesLocked, LOCKED_WHY, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { filesToggle } from "../workspace/files-toggle";
@@ -1738,6 +1739,7 @@ const host: BoardHost = {
   // (the board journal: the journal store's versions, the ones from before it first, through a facade)
   // (an example's, too, on a page that keeps none of what is changed in it)
   noVersions: () => keepsNothing() || (source.startsWith("local:") && noVersions()),
+  versionsSettled: local && ws ? async () => { await (await agentWriting(boardWriting(source.slice(6))))?.ended; } : undefined,
   history: file ? undefined : journalOn ? journalHistory : async (id) => {
     const [mod, db] = await Promise.all([import(new URL("../sagebrush-history.js", import.meta.url).href) as Promise<HistoryModule>, openBoardHistoryDb()]);
     return db ? new BoardHistory(mod, new IdbPatchStore(db, historyKey(id), { followPhase: true }), pageMerge).init() : null;

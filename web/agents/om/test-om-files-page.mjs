@@ -33,6 +33,7 @@ const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers
 const CATALOGUE = { data: [{ id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 }] };
 const NB_TEXT = "# Spiral\n\nThe curve $r = \\theta$.\n\n```{code-cell} python\nx = 1\n```\n";
 const SPIRAL = 'import numpy as np\nimport matplotlib.pyplot as plt\nt = np.linspace(0, 6 * np.pi, 300)\nplt.plot(t * np.cos(t), t * np.sin(t))\nplt.axis("equal")\nplt.savefig("spiral.png")\nprint("points", len(t))';
+const vBoard = (text) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "V", nodes: [{ id: "n", text, x: 0, y: 0 }] });
 const SCRIPTS = {
   READIT: [{ read: { path: "browser:/notes.md" } }],
   EDITSTALE: [{ edit: { path: "browser:/notes.md", old_string: "alpha", new_string: "OMEGA", expected_revision: "sha256:0000000000000000" } }],
@@ -43,6 +44,11 @@ const SCRIPTS = {
   OPENIT: [{ open: { path: "browser:/notes.md" } }],
   READUP: [{ read: { path: "@UPLOAD@" } }],
   READNB: [{ read: { path: "@UPLOADNB@" } }],
+  VBSTALE: [{ write: { path: "browser:/v.board.json", content: vBoard("stale"), expected_revision: "sha256:0000000000000000" } }],
+  VBNOTT: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("lost"), expected_revision: "@REV@" } }],
+  VBCLOSED: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("second"), expected_revision: "@REV@" } }],
+  VBOPEN: [{ open: { path: "browser:/v.board.json" } }],
+  VBSHOWN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("third"), expected_revision: "@REV@" } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
@@ -255,6 +261,40 @@ try {
   await until(`![...document.querySelectorAll('#artifacts [data-tab]')].some((b) => /notes\\.md$/.test(b.dataset.tab))`);
   await say("again READIT", `/done READIT/.test([...document.querySelectorAll('#log .turn')].at(-1)?.innerText ?? '') && document.querySelector('#stop').hidden`);
   ok("F-note-closed", /again READIT\n\n\[Sagebrush: [\s\S]*- shown [^\n]*: browser:\/spiral\.ipynb \(notebook\)\]$/.test(asked.at(-1)?.text ?? "") && !/notes\.md/.test(asked.at(-1)?.text ?? ""), "a file whose tab was closed: not in the note", asked.at(-1)?.text);
+
+  // ---- an agent changes a board: its TimeTravel keeps the board before and the result, each with who made it, whether
+  // the board is open or not; refused with nothing written where that can't be
+  {
+    const did = (k, n) => `/done ${k} after ${n} tool calls?/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`;
+    const text = async () => JSON.parse(await fileText("/v.board.json")).nodes[0].text;
+    const kept = () => ev(`new Promise((ok, no) => { const r = indexedDB.open("sagebrush-board-history"); r.onerror = () => no(r.error); r.onsuccess = () => { const db = r.result; if (!db.objectStoreNames.contains("history")) { db.close(); return ok([]); } const q = db.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { db.close(); ok(q.result.filter((x) => x.env?.patch !== undefined).map((x) => ({ nb: x.nb, step: x.env.meta?.step ?? null, label: x.env.meta?.author?.label ?? null, place: x.env.meta?.author?.place ?? null }))); }; }; })`);
+    await ev(`${REG}.create('/v.board.json', new TextEncoder().encode(${JSON.stringify(vBoard("first"))})).then(() => true)`);
+    await ev(`(() => { const open = IDBFactory.prototype.open; globalThis.__idbOpen = open; IDBFactory.prototype.open = function (name, ...a) { if (name === "sagebrush-board-history") throw new Error("no storage"); return open.call(this, name, ...a); }; return true; })()`);
+    await say("VBNOTT", did("VBNOTT", 2));
+    ok("F-boardtt-refused", /TimeTravel isn't available/.test(results.at(-1) ?? "") && /nothing was written/.test(results.at(-1)) && (await text()) === "first", "TimeTravel can't be opened: the change is refused, the board as it was", results.at(-1));
+    await ev(`(IDBFactory.prototype.open = globalThis.__idbOpen, true)`);
+    await say("VBSTALE", did("VBSTALE", 1));
+    ok("F-boardtt-stale", (await text()) === "first" && (await kept()).length === 0, "a stale revision: refused, and no version kept", { r: results.at(-1), kept: await kept() });
+    await say("VBCLOSED", did("VBCLOSED", 2));
+    const one = await kept();
+    ok("F-boardtt-closed", (await text()) === "second" && one.length === 2 && one[0].step === "before" && one[1].step === "after" && one.every((v) => /Agent 1B/.test(v.label ?? "") && v.place === "this browser" && /^board:local:[0-9a-f]{12}:[0-9a-f]{32}$/.test(v.nb)), "a board that isn't open: the board before and the result, each with the chat's model", { r: results.at(-1), one });
+    await say("VBOPEN", did("VBOPEN", 1));
+    const frame = `[...document.querySelectorAll('iframe.board-frame')].at(-1).contentDocument`, bb = (n) => `${frame}.querySelector('[data-sbb="${n}"]')`;
+    await until(`/second/.test(${frame}?.body?.innerText ?? '')`);
+    await say("VBSHOWN", did("VBSHOWN", 2));
+    await until(`/third/.test(${frame}.body.innerText)`);
+    // (the open board's own version of it, if it made one, would be here by now)
+    await sleep(2500);
+    const two = await kept();
+    ok("F-boardtt-open", two.length === 3 && two[2].step === "after" && /Agent 1B/.test(two[2].label ?? "") && new Set(two.map((v) => v.nb)).size === 1, "an open board: the result kept once, as the agent's, in the same history", { r: results.at(-1), two });
+    await ev(`(${bb("timetravel")}.click(), true)`);
+    await until(`!${bb("tt")}.hidden && /^Version 3 of 3/.test(${bb("ttwhen")}.textContent)`);
+    const at = async (i, shown) => { await ev(`(() => { const s = ${bb("ttslider")}; s.value = "${i}"; s.dispatchEvent(new (${frame}.defaultView.Event)("input")); return true; })()`); await until(`/^Version ${i + 1} of 3/.test(${bb("ttwhen")}.textContent) && new RegExp("${shown}").test(${frame}.body.innerText)`); return ev(`${bb("ttwhen")}.textContent`); };
+    const lines = [await at(0, "first"), await at(1, "second"), await at(2, "third")];
+    ok("F-boardtt-said", lines.every((l) => /Agent 1B/.test(l)) && /before/.test(lines[0]), "TimeTravel shows each version, and says whose change it was", lines);
+    await ev(`(${bb("ttclose")}.click(), true)`);
+    await ev(`([...document.querySelectorAll('#artifacts [data-close]')].find((b) => /v\\.board\\.json$/.test(b.dataset.close)).click(), true)`);
+  }
 
   // ---- open answered after the person switched to another chat: the file goes to the chat whose agent asked (#21554 r1-25)
   await ev(`${REG}.create('/other.md', new TextEncoder().encode('other\\n')).then(() => true)`);

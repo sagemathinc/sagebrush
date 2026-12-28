@@ -124,12 +124,18 @@ export interface BoardTimeTravel {
   docOfHead?(): BoardDoc | { noVersions: true };
   versions(): Version[];
   docAt(time: string): BoardDoc;
+  /** who made the version `i`, in words, if an agent did */
+  by?(i: number): string | null;
+  /** settles once it has the latest version stored in this browser */
+  caughtUp?(): Promise<void>;
   on(f: () => void): () => void;
   close?(): void;
 }
 export interface BoardHost {
   /** Whether what is typed now is no version of this board either (its files are another account's). */
   noVersions?(): boolean;
+  /** An agent writing this board now, which keeps its own versions of the change: settles once it has; null: none is. */
+  versionsSettled?(): Promise<void>;
   store?: BoardStore;
   /** View or Edit as the board opens, and the person's own toggles, to keep (web/doc-mode.ts: documents open in View,
    * except one made here or last left in Edit); none: View, nothing kept */
@@ -1659,6 +1665,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       from?.shown?.();
       if (from?.instead) editor.forget(); else editor.took(prev, doc!, before, m.base, m.theirs ?? (stays ? m.doc : doc!), !!stays);
       if (own) { try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); } }
+      if (from?.held) settling = host.versionsSettled?.().catch(() => {}) ?? null;
       remember(prev, m.theirs);
       if (note) say(note);
       return true;
@@ -2805,9 +2812,19 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }
   // The versions waiting, recorded: taken with their history (the
   // document's as it is now) before anything is waited for (CORR-CA3-1)
+  // (one an agent wrote, which keeps its own versions of it: they are stored first, and this history has them, so the
+  // change is theirs there, and never a second version of this page's.  All recorded meanwhile waits too, in order)
+  let settling: Promise<void> | null = null;
   function recordNow(): Promise<BoardTimeTravel | null> {
-    const list = toRecord.splice(0), ready = timeTravel();
-    return ready.then((h) => { if (h) for (const d of list) recordOne(h, d); return h; });
+    const list = toRecord.splice(0), ready = timeTravel(), wait = settling, g = historyGen;
+    if (!wait) return ready.then((h) => { if (h) for (const d of list) recordOne(h, d); return h; });
+    return Promise.all([ready, wait]).then(async ([h]) => {
+      await h?.caughtUp?.();
+      if (settling === wait) settling = null;
+      // (another document shown meanwhile: this one's versions went with it)
+      if (h && g === historyGen) for (const d of list) recordOne(h, d);
+      return h;
+    });
   }
   // (and when the page goes away or out of sight: recorded, CORR-CA3-3)
   const recordPending = () => { if (toRecord.length) recordNow().catch((e) => console.warn("board: TimeTravel:", e)); };
@@ -2853,7 +2870,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (atEnd) slider.value = slider.max;
     const i = Number(slider.value), v = vs[i];
     if (!v) return;
-    $("ttwhen").textContent = `Version ${i + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` + (ttSince && i < vs.length - 1 ? " · the board has changed meanwhile" : "");
+    const by = boardHistory!.by?.(i);
+    $("ttwhen").textContent = `Version ${i + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` + (by ? ` · ${by}` : "") + (ttSince && i < vs.length - 1 ? " · the board has changed meanwhile" : "");
     ($("ttrevert") as HTMLButtonElement).disabled = i === vs.length - 1;
     viewing = boardHistory!.docAt(v.time);
     // (a version being looked at: its questions shown, not answered, CORR-448-3)
