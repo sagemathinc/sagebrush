@@ -142,7 +142,7 @@ def o(d,sh=(2,)):
 for d in "f8 i8 f4 c16 ? O i1".split(): show(("out",d),lambda:o(d))
 for s in ((3,),(1,2),(),(2,1)): show(("outs",s),lambda:o("f8",s))
 def e(m):
-    r=np.zeros(2,int); 
+    r=np.zeros(2,int);
     try: np.choose([0,9],[1,2],out=r,mode=m)
     except Exception as x: return type(x).__name__,r
     return r
