@@ -891,7 +891,7 @@ import "./notebook/kernel-live.js"; // (live data's page default: seaborn's exam
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
 import { RUNNER_BROWSER } from "./notebook/runner-browser.js";
-import { createRunnerPill } from "./notebook/runner-pill.js";
+import { createRunnerPill, givenUp } from "./notebook/runner-pill.js";
 import { stopWords } from "./notebook/stop-guard.js";
 const runnerPill = createRunnerPill({ mount: document.getElementById("nbline"), before: document.getElementById("status") });
 // Python runs in the runner, an opaque-origin sandboxed frame (design/runner.md),
@@ -903,9 +903,11 @@ const runnerPill = createRunnerPill({ mount: document.getElementById("nbline"), 
 // and iOS browsers built on it) from a data: (runner/index.html; design/runner.md, How 2)
 const RUNNER = !(new URLSearchParams(location.search).get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && globalThis.crossOriginIsolated === true && RUNNER_BROWSER && !tauri();
 // (set once a runner in this page gives up, its page not to be had: the interpreters made after it don't wait for one
-// again, until the browser is online again)
+// again while the browser says it is offline; online, each tries it anew)
 let runnerGaveUp = false;
-addEventListener("online", () => { runnerGaveUp = false; });
+const runnerAway = () => runnerGaveUp && navigator.onLine === false;
+// (whether a run goes to an interpreter outside the runner where one is the rule: only the person's own Run may)
+const runsPlain = (k) => { const w = k?.worker?.raw ?? k?.worker; return RUNNER && (w ? givenUp(w) : runnerAway()); };
 import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSentDb, idb, getBlob, putBlob, bytesHash, setSaveGate, FENCE, onHistoryRefused, LOCK_WAIT, deleteNotebookRecord } from "./notebook/stores.js";
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
@@ -1301,9 +1303,9 @@ function makeKernel(owner) {
       // (web/notebook/native-worker.js); its ceiling (onStart's fsWrite) and admit() hold its writes as the runner's)
       const own = () => new Worker("sagebrush-worker.js", { type: "module", name });
       const plain = () => (TAURI ? new NativeWorker(TAURI.core, { name, fallback: own }) : own());
-      // (a sandbox this page has given up on isn't waited for again: the next interpreter, after a grant or a restart,
+      // (offline, a sandbox this page has given up on isn't waited for again: the next interpreter, after a grant or a restart,
       // is what its fallback would have been, without first holding a run for it)
-      return LOCAL ? new RemoteWorker() : RUNNER && !runnerGaveUp ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), plain()) }) : plain();
+      return LOCAL ? new RemoteWorker() : RUNNER && !runnerAway() ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), plain()) }) : RUNNER ? Object.assign(plain(), { gaveUp: true }) : plain();
     },
     // the browser's files (and, in the app, the notebook's folder) for Python's open()
     // (a resumed session: the files it had, from the journal)
@@ -6639,7 +6641,7 @@ let agentAnnounced = 0, agentMadeLast = null;
 const agentMade = createdRunner({
   read: async (path) => { const w = await wsNow(); return w && (await w.read(path)); },
   open: (c, intent) => agentOpen(c.ref, intent),
-  runIfShown: (ref, ok) => { if (current.id !== ref || !ok(nb.snapshot())) return false; nb.runAll(); return true; },
+  runIfShown: (ref, ok) => { if (current.id !== ref || runsPlain(kernel) || !ok(nb.snapshot())) return false; nb.runAll(); return true; },
   ...(testHost ? {
     // (the tests' holds, on a local host only: between the announcement and the read back, and between the open and the admission)
     holdRead: (path) => (typeof window.__agentReadHold === "function" ? window.__agentReadHold(path) : undefined),
@@ -6681,14 +6683,14 @@ function agentPageRun(ref, path, gone) {
       if (!here()) return null;
       const s = nb.snapshot();
       // (a language this page doesn't run: "fallback", whose run refuses it as the agent's error, no cell touched)
-      if (octaveRefusal(s.mode)) return "fallback";
+      if (octaveRefusal(s.mode) || runsPlain(kernel)) return "fallback";
       return { mode: typeof s.mode === "string" ? s.mode : "python", cells: s.cells.map((c) => ({ id: String(c.id), type: c.type ?? "code", code: String(c.code ?? "") })) };
     },
     current: here,
     cell: async (id, out) => {
       const images = { count: 0, bytes: 0 };
       const c = here() ? nb.cells().find((x) => x.id === id && x.type === "code") : null;
-      if (!c) return { status: "stopped", images };
+      if (!c || runsPlain(kernel)) return { status: "stopped", images };
       // (this cell alone: in a reactive notebook its descendants aren't rerun, as each runs here in its turn)
       const ran = await nb.runCells([id], { budget: 0 });
       const r = Array.isArray(ran) ? ran[0] : ran;

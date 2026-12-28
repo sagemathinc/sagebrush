@@ -349,8 +349,8 @@ const webkitPaths = [
   // (the terminal panel's long-line pages, copied as one line in WebKit: board's B-LL-4)
   /^web\/shell\/panel\.(?:ts|css)$/, /^web\/shell\/test-panel-pages-copy\.mjs$/,
   // (which browsers run code in the sandboxed runner, and the headers that let Firefox load it: its Firefox leg,
-  // web/share/test-runner-engines.mjs)
-  /^web\/notebook\/runner-(?:browser|worker)\.js$/, /^web\/csp(?:-policy)?\.m?ts$/, /^web\/share\/test-runner-engines\.mjs$/,
+  // web/share/test-runner-engines.mjs, and the Agents page's)
+  /^web\/notebook\/(?:runner-(?:browser|worker)|page-worker)\.js$/, /^web\/agents\/test-agents-notebook-frame\.mjs$/, /^web\/csp(?:-policy)?\.m?ts$/, /^web\/share\/test-runner-engines\.mjs$/,
   // (the LaTeX source pane's textarea and the lines behind it, wrapping alike in WebKit)
   /^web\/latex\/(?:editor|style|highlight|component)\.ts$/, /^web\/latex\/test-latex-webkit-wrap\.mjs$/,
 ];

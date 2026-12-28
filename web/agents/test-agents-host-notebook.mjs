@@ -105,6 +105,9 @@ try {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
     const WS = WebSocket, open = new Set(); let off = false;
     window.WebSocket = class extends WS { constructor(u, p) { super(off ? "ws://127.0.0.1:9/" : u, p); open.add(this); this.addEventListener("close", () => open.delete(this)); } };
+    // (the page's own workers of the interpreter's script: outside the runner's frame)
+    const W = Worker; window.__plain = [];
+    window.Worker = class extends W { constructor(u, o) { super(u, o); if (/sagebrush-worker/.test(String(u))) window.__plain.push(String(u)); } };
     window.__cut = (on) => { off = on; if (on) for (const s of open) s.close(); return true; };
   })()` });
   const shot = async (name) => { if (!process.env.SHOTS) return; await sleep(300); writeFileSync(join(process.env.SHOTS, `hn-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
@@ -333,6 +336,8 @@ try {
   ok("HN-here", await seen(`/Runs in this browser/.test(${word("hnb-where")})`) && await onHost(() => H.kernels.count() === 0), "Run in this browser: the kernel on the host ends", [await ev(word("hnb-where")), H.kernels.count()]);
   await run("where");
   ok("HN-here-run", await seen(`${out("where")}.trim() === "sees it: False"`, 60000), "…a cell runs here, without the host's files", await ev(out("where")));
+  const inFrame = await ev(`[document.querySelectorAll('iframe[sandbox="allow-scripts"][src$="/runner/"]').length, window.__plain.length]`);
+  ok("HN-here-frame", inFrame[0] === 1 && inFrame[1] === 0, "…in the runner's frame, no worker of the page's own", inFrame);
   ok("HN-here-only", H.kernels.count() === 0, "…and nothing runs there");
   await more("runon");
   await until(`/Runs on lab box/.test(${word("hnb-where")})`);

@@ -73,7 +73,10 @@ try {
 
     // ---- without a network
     S.stop();
-    ok(await go("") && await notebook() && await run("6 * 7", "42"), "no server: / is there, and runs a notebook", await cells());
+    // (what waited for Python's frame isn't run outside it by itself: said, and Run again runs it, with the line that says so)
+    ok(await go("") && await notebook() && await run("6 * 7", "This code wasn't run"), "no server: / is there, and a notebook's first Run says that it wasn't run, and why", await cells());
+    await P.ev(`([...document.querySelectorAll(".cell")].find((c) => /This code wasn't run/.test(c.innerText)).querySelector(".runb").click(), true)`);
+    ok(await seen(`[...document.querySelectorAll(".cell .out")].some((o) => o.textContent.trim() === "42") && [...document.querySelectorAll(".runner-plain")].some((l) => l.getClientRects().length && /offline/.test(l.textContent))`), "…Run again runs it, and the line says that it is outside the sandbox", await cells());
     const off = await lands(P, `/agents/#${LINK}`, ASKS);
     ok(off.path === "/" && (await P.ev(ASKS)), "…a pairing link too, at /", off.path);
     // (once the address says where the page is: a link that differs from it only after the # loads nothing)

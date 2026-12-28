@@ -426,7 +426,7 @@ export function mountPlaceNotebook(o: {
     let asleep = false;
     const k: any = (kernel = new mod.WorkerKernel({
       createWorker: () => {
-        if (!onHost) return new Worker(new URL("sagebrush-worker.js", SITE), { type: "module", name: "sagebrush-place-notebook" });
+        if (!onHost) return mod.pageWorker(SITE, "sagebrush-place-notebook");
         if (kernelSays) { kernelSays = ""; chrome.unwarn(); }
         const here = { label: "Run in this browser", run: () => runOn(false) };
         const w: HostKernelWorker = new HostKernelWorker({ place: host!, path: o.path, ...(took ? { took } : {}), status: (t) => { if (alive && onHost) chrome.status(t); },
@@ -460,6 +460,7 @@ export function mountPlaceNotebook(o: {
       onMessage: (m: any) => chrome.pyFileMessage(m),
     }));
     k.hostOutputs = true;
+    chrome.watch(k);
     // (a run there clears its cell at once: web/notebook/notebook.js)
     k.onHost = () => onHost;
     // (what ended it stays said while the one in its place waits for a run)

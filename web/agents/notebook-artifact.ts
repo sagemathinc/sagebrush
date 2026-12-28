@@ -1,5 +1,5 @@
 // A notebook artifact: a workspace .ipynb file shown and run in the artifact pane with the notebook component
-// (/sagebrush-notebook.js, loaded on first use; its kernel worker, /sagebrush-worker.js, only on the first Run).
+// (/sagebrush-notebook.js, loaded on first use; its interpreter, in its frame as on the notebook page, only on the first Run).
 // The artifacts plan (r2 + r2.1): only the person's Run runs code (the component is created non-reactive, the host
 // never calls applyEdits); the store is the notebook page's own IdbStore, bound to the document's ref, so a save
 // can never reach another document at the same path; under sync's journal, the page's own journal store, with its
@@ -141,7 +141,7 @@ function lazyKernel(mod: any, closing: () => boolean, cells: () => any[]) {
   // writes includes removals (also the old name of a renamed file). Only name the files left.
   const removed = new Set<string>();
   const k: any = new mod.WorkerKernel({
-    createWorker: () => new Worker(new URL("sagebrush-worker.js", SITE), { type: "module" }),
+    createWorker: () => mod.pageWorker(SITE),
     onMessage(m: any, worker: Worker) {
       if (worker !== k.worker) return;
       if (m.start) removed.clear();
@@ -443,7 +443,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     runCreated(ref, ok) {
       const comp = nb;
       if (!alive || !comp || !attached || !bound || frozen || guard !== "open" || docRef !== ref || !owns(comp)) return false;
-      if (!ok(comp.snapshot())) return false;
+      if (!modRef.sandboxed(kernel) || !ok(comp.snapshot())) return false;
       comp.runAll();
       return true;
     },
@@ -658,6 +658,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         const s = comp.snapshot();
         // (a language this pane doesn't run: "fallback", whose run refuses it as the agent's error, no cell touched)
         if (cantRun(s.mode)) return "fallback";
+        // (nor in an interpreter outside the frame, which only the person's own Run may use)
+        if (!modRef.sandboxed(kernel)) return "fallback";
         return { mode: typeof s.mode === "string" ? s.mode : "python", cells: s.cells.map((c: any) => ({ id: String(c.id), type: c.type ?? "code", code: String(c.code ?? "") })) };
       };
       return {
@@ -675,7 +677,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           const busy = (x: any) => x.el.classList.contains("queued") || x.el.classList.contains("running");
           for (let x = find(); x && !told && !halted && busy(x); x = find()) await new Promise((go) => setTimeout(go, 50));
           const c = told || halted ? null : find();
-          if (!c || told || halted) return { status: "stopped" as const, images };
+          if (!c || told || halted || !modRef.sandboxed(kernel)) return { status: "stopped" as const, images };
           inKernel = true;
           const ran = await comp.runCells([id], { budget: 0 }).finally(() => { inKernel = false; });
           const r = Array.isArray(ran) ? ran[0] : ran;
@@ -928,6 +930,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
     const k = (kernel = lazyKernel(mod, () => frozen || !alive, () => nb?.cells() ?? []));
     k.on?.("status", (t: string) => { chrome?.kernelStatus(String(t)); ui.kernel?.(); });
+    if (chrome) chrome.watch(k); else mod.pageWorkerLine(k, notice);
     // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
     //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)
     const images = {

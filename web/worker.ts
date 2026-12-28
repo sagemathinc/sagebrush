@@ -287,6 +287,7 @@ let projectMode = false;
 // (…asked for where this worker shares no memory, so it can't wait for an answer: every path of the project's is refused
 // in these words, nothing read as missing and nothing written as if it were kept)
 const AWAY = "Python can't reach this project's files in this browser";
+const away = (why: string) => ({ request(): never { throw Object.assign(new Error(why), { code: "EACCES" }); } });
 // (these folders are the page's ({liveRoots}: an agent's Python, My files), at most once)
 let liveRootsMode = false;
 let gate: "awaiting-init" | "validating" | "ready" | "failed" = "awaiting-init";
@@ -627,8 +628,7 @@ self.onmessage = async (ev: MessageEvent) => {
     // of the project is kept here.  Once, before any run; with no shared memory, every operation is refused (AWAY).
     // Answered {projectFilesOn}: the page says it before anything runs, and runs nothing without shared memory until then)
     if (projectMode) return;
-    const away = { request() { throw Object.assign(new Error(AWAY), { code: "EACCES" }); } };
-    mediate(canWait ? relayChannel((x) => postMessage(x), R.INTR) : away, () => {
+    mediate(canWait ? relayChannel((x) => postMessage(x), R.INTR) : away(AWAY), () => {
       consumeCtrlC(R.INTR);
       return raise(T.KeyboardInterrupt);
     });
@@ -640,17 +640,18 @@ self.onmessage = async (ev: MessageEvent) => {
   if (m.liveRoots !== undefined) {
     // (an agent's Python in the Agents page: these folders are the page's (/cloud, My files), each operation on them asked
     // of the page on the channel a project's use; every other path stays this worker's own. Once, never with a project's,
-    // and only with shared memory. Answered {liveRootsOn}, so the page knows)
+    // and only with shared memory: without, every operation there is refused in words. Answered {liveRootsOn}, so the
+    // page knows)
     const roots = Array.isArray(m.liveRoots) ? m.liveRoots.filter((x: unknown) => typeof x === "string" && startDirOf(x) !== null && x !== "/") : [];
-    if (!projectMode && !liveRootsMode && roots.length > 0 && typeof SharedArrayBuffer === "function" && R.INTR.buffer instanceof SharedArrayBuffer) {
-      mediate(relayChannel((x) => postMessage(x), R.INTR), () => {
+    if (!projectMode && !liveRootsMode && roots.length > 0) {
+      mediate(canWait ? relayChannel((x) => postMessage(x), R.INTR) : away("Python can't reach the person's files in this browser"), () => {
         consumeCtrlC(R.INTR);
         return raise(T.KeyboardInterrupt);
       }, roots, m.livePlaces ?? {});
       liveRootsMode = true;
       listingEpoch.n++;
     }
-    postMessage({ liveRootsOn: liveRootsMode });
+    postMessage({ liveRootsOn: liveRootsMode && canWait });
     return;
   }
   if (m.fsDir !== undefined) {
