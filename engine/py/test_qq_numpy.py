@@ -50,4 +50,33 @@ for c, want in (([6, -5, 1], [2, 3]), ([1, 0, 1], [-1j, 1j]), ([-1, 3, -3, 1], [
     got = sorted((complex(z) for z, m in R(c).roots() for _ in range(m)), key=lambda z: (round(z.real, 4), z.imag))
     assert len(got) == len(want) and all(abs(z - w) < 1e-4 for z, w in zip(got, want)), (c, got)
 
+# The entries of an array made from a vector or matrix, by its dtype, as Sage 10.10: elements of the ring for object, so that ~a
+# and a/a.sum() are the ring's (not int's: [-2, -5, -2], and floats), and strings that NumPy itself can't make of an Integer.
+for R, inverted in ((S.ZZ, "[1, 1/4, 1]"), (QQ, "[1, 1/4, 1]"), (S.GF(7), "[1, 2, 1]")):
+    for v, shape in ((S.vector(R, [1, 4, 1]), (3,)), (S.matrix(R, [[1, 4, 1]]), (1, 3))):
+        a = np.array(v, dtype=object)
+        assert a.dtype == object and a.shape == shape and str((~a).ravel().tolist()) == inverted, (R, a)
+        assert type(a.flat[0]) is type(v[0] if len(shape) == 1 else v[0, 0]) is not int, (R, type(a.flat[0]))
+        assert (a / a.sum()).sum() == 1 and a.flat[1] / 3 == R(4) / R(3), (R, a / a.sum())
+        for dtype, kind, want in ((None, "int64" if R is not S.GF(7) else "object", [1, 4, 1]), (int, "int64", [1, 4, 1]), (float, "float64", [1.0, 4.0, 1.0])):
+            for b in (np.array(v, dtype=dtype), v.numpy(dtype=dtype)):
+                assert (str(b.dtype), b.shape, b.ravel().tolist()) == (kind, shape, want), (R, dtype, b)
+        if R is QQ:
+            for dtype in (str, "<U5", "S5", np.str_):
+                try:
+                    v.numpy(dtype=dtype)
+                except ValueError:
+                    continue
+                raise AssertionError("a string of a rational number: %r" % (dtype,))
+            continue
+        U, B = ("<U21", "|S21") if R is S.ZZ else ("<U1", "|S1")
+        for dtype, kind in ((str, U), ("U", U), (np.str_, U), ("<U5", "<U5"), ("S5", "|S5"), ("S", B), (bytes, B)):
+            want = ["1", "4", "1"] if kind[1] == "U" else [b"1", b"4", b"1"]
+            for b in (np.array(v, dtype=dtype), v.numpy(dtype=dtype)):
+                assert (b.dtype.str, b.shape, b.ravel().tolist()) == (kind, shape, want), (R, dtype, b.dtype, b)
+# (past int64 too; np.array(v, dtype=str) doesn't tell which dtype it wants)
+v = S.vector(S.ZZ, [2 ** 70, 1])
+assert v.numpy(dtype=str).tolist() == [str(2 ** 70), "1"] and np.array(v, dtype="<U5").tolist() == ["11805", "1"]
+assert type(np.array(v).flat[1]) is S.Integer and str(np.array(v)[0] / 3) == "1180591620717411303424/3"
+
 print("test_qq_numpy: ok")

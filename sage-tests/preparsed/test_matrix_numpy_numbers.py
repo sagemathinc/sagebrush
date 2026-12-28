@@ -88,4 +88,4 @@ for A in (vector(NumberField(polygen(QQ)**_sage_const_3  - _sage_const_2 , "d"),
     print(A // np.bool_(True), np.bool_(True) // A, A // np.array(_sage_const_2 ), A // np.array([_sage_const_2 , _sage_const_3 ]))
 
 print("integers past int64 as strings")
-print([[np.array(v, dtype=d).tolist(), np.array(v).astype(d).dtype.str] for v in (matrix([[_sage_const_2 **_sage_const_70 , _sage_const_1 ]]), vector([_sage_const_2 **_sage_const_70 , _sage_const_1 ])) for d in (str, "U5")])
+print([[v.numpy(dtype=d).tolist(), v.numpy(dtype=d).dtype.str] for v in (matrix([[_sage_const_2 **_sage_const_70 , _sage_const_1 ]]), vector([_sage_const_2 **_sage_const_70 , _sage_const_1 ])) for d in (str, "U5")])

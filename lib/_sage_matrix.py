@@ -660,8 +660,6 @@ def _numpy_array(v, dtype=None):
     import numpy
     grid = hasattr(v, "nrows")
     xs, shape = (v.list(), (v.nrows(), v.ncols())) if grid else (list(v), (len(v),))
-    if _sys.implementation.name == "cpython":
-        xs = [int(x) if isinstance(x, int) else x for x in xs]  # (NumPy makes no strings of a subclass of int)
     R = v.base_ring()
     if dtype is None:
         if all(isinstance(x, (int, _F)) for x in xs):
@@ -695,7 +693,8 @@ def _numpy_array(v, dtype=None):
         real = _FLOATING.get(type(R).__name__) if getattr(R, "precision", int)() <= 53 else None
         if xs and (real == "c" or R is _sa().QQ):
             raise ValueError("setting an array element with a sequence: an entry of %s as a %s" % (R, dtype))
-        a = numpy.array(xs, dtype=dtype)
+        # (NumPy makes no string of an element of ZZ of the CPython package)
+        a = numpy.array([int(x) if isinstance(x, int) else x for x in xs], dtype=dtype)
         if xs and not dtype.itemsize and kind in "US":
             # (at least as wide as the strings of int64 or float64)
             n = 21 if all(isinstance(x, int) for x in xs) else 32 if real else 0

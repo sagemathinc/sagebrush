@@ -87,4 +87,4 @@ for A in (vector(NumberField(polygen(QQ)^3 - 2, "d"), [3, 5]), matrix(QuadraticF
     print(A // np.bool_(True), np.bool_(True) // A, A // np.array(2), A // np.array([2, 3]))
 
 print("integers past int64 as strings")
-print([[np.array(v, dtype=d).tolist(), np.array(v).astype(d).dtype.str] for v in (matrix([[2^70, 1]]), vector([2^70, 1])) for d in (str, "U5")])
+print([[v.numpy(dtype=d).tolist(), v.numpy(dtype=d).dtype.str] for v in (matrix([[2^70, 1]]), vector([2^70, 1])) for d in (str, "U5")])
