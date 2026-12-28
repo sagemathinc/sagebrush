@@ -2301,6 +2301,29 @@ try {
     ok(held.length === 3 && !Object.values(got[0]).some((t) => /^older/.test(t)), "72: …held: it goes up only by the person's word", { held, x: got[0] });
     await y.ev(`mf.moveHeld()`); await trySend(y); await trySend(x);
     ok(Object.values(await show(x)).filter((t) => /^older/.test(t)).length === 2, "72: …and then it does", await show(x));
+    // (one that nobody opened here is its history alone: while the histories can't be read, nothing takes it for a mere name)
+    const un = await y.ev(`(async () => { ${START} await nb("/t72/unread.ipynb", ["of y, unread"]); const e = await ws.stat("/t72/unread.ipynb"), made = await ws.fromHistory(e.ref);
+      const open = indexedDB.open; window.readAgain = () => { delete indexedDB.open; }; indexedDB.open = function (n, ...a) { if (n === "sagebrush-history") throw new Error("a test's"); return open.call(indexedDB, n, ...a); };
+      await change("notebooks", (s) => s.delete(e.ref), ws.main); await change("entries", (s) => s.put({ ...e, remote: true }));
+      const C = await ws.cloudFiles(), gone = await C.unname(ws, e.path, e.ident ?? e.ref); return { made: !!made, unread: !!(await ws.contentIds()).unread, gone, still: !!(await ws.stat(e.path)), ref: e.ref }; })()`);
+    ok(un.made && un.unread && !un.gone && un.still, "72: a notebook here only as its history, while that can't be read: it doesn't give its name up", un);
+    await x.ev(`nb("/t72/unread.ipynb", ["of x"])`); await trySend(x); await trySend(y); await trySend(y);
+    const af = await y.ev(`(async () => { readAgain(); const l = (await ws.list("/t72")).filter((e) => e.kind === "notebook" && /unread/.test(e.path)), mine = l.find((e) => e.ref === ${J(un.ref)}); if (mine) await ws.fromHistory(mine.ref);
+      return { paths: l.map((e) => e.path).sort(), mine: mine?.path ?? null, text: mine ? (await ws.read(mine.path)).content.cells.map((c) => c.code).join() : null }; })()`);
+    ok(af.paths.includes("/t72/unread.ipynb") && af.paths.length === 2 && af.mine !== "/t72/unread.ipynb" && af.text === "of y, unread", "72: …where Cloud has a file of that name: that one comes, and this one is still listed beside it, with its text", af);
+    // (one with nothing in it here at all is only a name: it makes way too while that can't be known, and goes once it can)
+    const bareNb = await y.ev(`(async () => { ${START} await nb("/t72/bare.ipynb", ["of nobody"]); const { ref, ...e } = await ws.stat("/t72/bare.ipynb");
+      await change("notebooks", (s) => s.delete(ref), ws.main); await change("entries", (s) => s.put({ ...e, ref: crypto.randomUUID(), remote: true }));
+      const open = indexedDB.open; window.readAgain = () => { delete indexedDB.open; }; indexedDB.open = function (n, ...a) { if (n === "sagebrush-history") throw new Error("a test's"); return open.call(indexedDB, n, ...a); };
+      return { unread: !!(await ws.contentIds()).unread }; })()`);
+    const bares = `(async () => (await ws.list("/t72")).filter((e) => /bare/.test(e.path)).map((e) => e.path + (e.remote ? "*" : "")).sort())()`;
+    await x.ev(`nb("/t72/bare.ipynb", ["of x"])`); await trySend(x); await trySend(y); await trySend(y);
+    const b0 = await y.ev(bares); await y.ev(`readAgain()`);
+    // (the next sync that has anything to do looks)
+    await x.ev(`nb("/t72/next.ipynb", ["next"])`); await trySend(x); await trySend(y); await quiet(y.until(`ws.stat("/t72/next.ipynb").then(Boolean)`, 15000)); await trySend(y);
+    await quiet(y.until(`!mf.view.conflicts.some((c) => /bare/.test(c))`, 15000)); // (the line is counted anew a moment after)
+    const b1 = await y.ev(bares), says = await y.ev(`mf.view.conflicts`);
+    ok(bareNb.unread && b0.length === 2 && b1.join() === "/t72/bare.ipynb" && !says.some((c) => /bare/.test(c)), "72: …one with nothing in it here makes way too, and goes once the histories can be read: no conflict stays", { bareNb, b0, b1, says });
     await closeTab(x); await closeTab(y);
     // (what goes is what the question said: one that sync brought and nobody opened here goes, where its history is here. One
     //  started with no version yet isn't said and stays; nor does one go whose history came between the question and the yes)
