@@ -119,8 +119,9 @@ try {
   await P.ev(`(document.querySelector(".hc-agent").value = "codex", true)`);
   await click(P, ".hc-create");
   ok(await seen(P, `document.querySelectorAll(".hc-item").length === 2 && /Codex/.test(document.querySelector(".hc-item.on").textContent)`), "L-1: a Codex chat beside it, in this host's list");
-  const codexModels = await P.ev(`[...document.querySelectorAll(".hc-model option")].map((o) => o.value).join()`);
-  ok(codexModels === ",gpt-stub-mini" && await P.ev(`document.querySelector(".hc-model").selectedOptions[0].textContent + "/" + document.querySelector(".hc-effort").selectedOptions[0].textContent`) === "Stub (default)/medium (default)", "L-2: a Codex chat's model menu: the host's Codex catalog, its default by name", codexModels);
+  // (its models come with the chat's own answer, a moment after the list has it)
+  const menu = `[...document.querySelectorAll(".hc-model option")].map((o) => o.value).join()`, came = await seen(P, `${menu} === ",gpt-stub-mini"`, 5000), codexModels = await P.ev(menu);
+  ok(came && await P.ev(`document.querySelector(".hc-model").selectedOptions[0].textContent + "/" + document.querySelector(".hc-effort").selectedOptions[0].textContent`) === "Stub (default)/medium (default)", "L-2: a Codex chat's model menu: the host's Codex catalog, its default by name", codexModels);
   ok(await P.ev(`document.querySelector(".hc-text").value === ""`), "D-1: the new chat's composer doesn't carry the other chat's unsent text");
   // (a model whose thinking levels don't include the one set: it goes back to the default, in the same change)
   const pick = (sel, v) => P.ev(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change")); return true; })()`);

@@ -1827,7 +1827,7 @@ def _hilbert_symbol(self, a, b, P):
 def _primes_above(self, p, degree):
     from _sage_nf import NumberFieldElement, _sa
     if not isinstance(p, (NumberFieldElement, NumberFieldIdeal)):
-        q = abs(_F(p))
+        q = abs(_F(p._rational_() if type(p).__name__ == "Expression" else p))
         if q.denominator == 1:
             p = int(q)
     if not isinstance(p, int) or not _sa().is_prime(p):
