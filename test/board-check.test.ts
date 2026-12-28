@@ -247,7 +247,7 @@ test("a board nested too deep: an ordinary error, not a crash (HARD-5DF-1)", () 
   const r = run(["board", "check", f]);
   assert.equal(r.status, 1, r.stderr);
   assert.equal(r.stderr, "");
-  assert.match(r.stdout, /error    \(the board\): not a board this command checks: objects and lists nest more than 200 deep/);
+  assert.match(r.stdout, /error    \(the board\): not a board that can be checked: objects and lists nest more than 200 deep/);
 });
 
 test("the file is read in pieces and never past its limit, standard input too (HARD-5DF-2)", () => {

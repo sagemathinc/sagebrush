@@ -40,7 +40,8 @@ import { kindOf } from "../../workspace/paths";
 import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
 import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
-import { formatRead, PAGE_READ_MAX } from "./read-format";
+import { compact, formatRead, laidOut, PAGE_READ_MAX } from "./read-format";
+import type { BoardLook } from "../../board/agent-check";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { modelPicture, pictureSize, pictureType } from "../../workspace/model-picture";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
@@ -61,6 +62,9 @@ export type FileToolsDeps = {
   missed?(shown: string, why: string): void;
   /** KaTeX, for notebook_check's math (null: math not checked) */
   katex?(): Promise<Katex | null>;
+  /** what looks at a board an agent writes (board/agent-check.ts, a file of its own, fetched when first needed); none, or
+   *  not loaded: only that it's a board's JSON is looked at, and the answer says so */
+  boardCheck?(): Promise<{ lookAtBoard(text: string, was: string | null, katex: Katex | null): BoardLook }>;
   /** what the person lets this chat do with a place's file now (unset: read and change this browser's, read others') */
   may?(loc: FileLocation, path: string): "off" | "read" | "write";
   /** this browser's files are the person's My files, in Cloud: Python has them at /cloud */
@@ -141,6 +145,7 @@ async function isPicture(u: Uint8Array): Promise<boolean> {
 /** The type of a picture ("PNG"), by its bytes; null for anything else, and for text that starts as one ("GIF89a is…"). */
 const pictureOf = (u: Uint8Array) => { const t = pictureType(u); return t && !isText(u) ? t : null; };
 const isNotebook = (p: string) => /\.ipynb$/i.test(p);
+const isBoardFile = (p: string) => kindOf(p) === "board";
 const nameOf = (p: string) => p.split("/").filter(Boolean).pop() ?? p;
 const shaRev = (sha256: string) => revisionOf(sha256);
 const MAX_LIST = 500;
@@ -287,6 +292,38 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       throw new EditError(`${r.shown}: that isn't a notebook (${said(e)}): write it as Markdown with {code-cell} fences`);
     }
   };
+  /** A board looked at before it's written over `old`: refused if the page couldn't open it (unless what's there can't be
+   *  opened either: then it may be put right step by step, and the answer says what's still wrong); else what to tell the
+   *  agent after the write ("" for a file that isn't a board, or a board with nothing wrong). */
+  const lookAt = async (r: Resolved, bytes: Uint8Array, old: Uint8Array | null): Promise<string> => {
+    if (!isBoardFile(r.path)) return "";
+    const text = asUtf8(bytes), was = old ? asUtf8(old) : null;
+    // (an empty file on a machine is an empty board)
+    if (!text.trim() && r.loc.kind !== "browser") return "";
+    const mod = await d.boardCheck?.().catch(() => null);
+    const plain = (t: string): string | null => { try { const j = JSON.parse(t); return Array.isArray(j?.nodes) || Array.isArray(j?.pages) ? null : "a board needs nodes (or pages of them)"; } catch (e) { return `its JSON doesn't parse (${said(e)})`; } };
+    if (!mod) {
+      const why = plain(text);
+      if (why && !(was !== null && plain(was))) throw new EditError(`${r.shown}: ${why}. Nothing was written.`);
+      return why ? ` It still can't be opened as a board: ${why}.` : " (Its items weren't checked: the check couldn't be loaded.)";
+    }
+    const katex = /\$|\\u0024|\\\\[([]/.test(text) ? ((await d.katex?.().catch(() => null)) ?? null) : null;
+    const look = mod.lookAtBoard(text, was, katex);
+    if (!look.refused) return look.told;
+    if (was !== null && was.trim() && mod.lookAtBoard(was, null, null).refused) return ` It still can't be opened as a board: ${look.refused}.`;
+    throw new EditError(`${r.shown} couldn't be opened as a board with that: ${look.refused}. Nothing was written.`);
+  };
+  /** An edit made to the text as the file has it, or, where read shows a compact JSON file laid out, to what read showed,
+   *  the file kept compact. */
+  const editText = (r: Resolved, text: string, a: Record<string, unknown>) => {
+    try { return applyEdit(r.shown, text, a); } catch (e) {
+      const view = typeof a.old_string === "string" && a.old_string && !text.includes(a.old_string) ? laidOut(r.path, text) : null;
+      if (view === null || !view.includes(a.old_string as string)) throw e;
+      const got = applyEdit(r.shown, view, a);
+      try { JSON.parse(got.next); } catch (e2) { throw new EditError(`${r.shown}: that edit leaves it not JSON (${said(e2)}). Nothing was written.`); }
+      return { ...got, next: compact(got.next) + (text.endsWith("\n") ? "\n" : "") };
+    }
+  };
   /** A file's text as the agent reads and edits it (a notebook's Markdown form). */
   const asText = (r: Resolved, bytes: Uint8Array): string => {
     if (!isNotebook(r.path)) return asUtf8(bytes);
@@ -358,7 +395,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         else if (pictureOf(now.bytes)) throw new EditError(`${r.shown} is a picture, and write makes a text file: it isn't replaced with one. Nothing was written: give another name.`);
         mustHaveRead(r, now.rev);
       }
-      const bytes = toBytes(r, a.content, now?.bytes ?? null);
+      const bytes = toBytes(r, a.content, now?.bytes ?? null), look = await lookAt(r, bytes, now?.bytes ?? null);
       live(signal, r);
       if (!now) {
         try { await r.loc.create(r.path, bytes, by); } catch (e) { throw new EditError(`${r.shown} wasn't made: ${said(e)} (if it's there now, read it and give its revision)`); }
@@ -367,7 +404,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         const back = await current(r).catch(() => null);
         const mine = !!back && back.bytes.length === bytes.length && back.bytes.every((x, i) => x === bytes[i]);
         if (back && mine) seen.add(seenKey(r, back.rev));
-        return `Made ${r.shown} (${MB(bytes.length)}${back && mine ? `; revision ${back.rev}` : ""}).${verifyHint(r.shown)}`;
+        return `Made ${r.shown} (${MB(bytes.length)}${back && mine ? `; revision ${back.rev}` : ""}).${verifyHint(r.shown)}${look}`;
       }
       const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256, by);
       if ("conflict" in w) throw new EditError(`${r.shown} changed while you wrote it. Nothing was written: read it again, then redo your change.`);
@@ -375,7 +412,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       seen.add(seenKey(r, shaRev(w.sha256)));
       d.wrote?.(r.shown, "wrote");
       if (w.late) d.missed?.(r.shown, w.late);
-      return `Wrote ${r.shown} (${MB(bytes.length)}; revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
+      return `Wrote ${r.shown} (${MB(bytes.length)}; revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}${look}`;
     },
     async edit(a, signal) {
       const r = await where(arg(a, "path"));
@@ -386,7 +423,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (!now) throw new EditError(`${r.shown} isn't there`);
       if (!isNotebook(r.path) && !isText(now.bytes)) throw new EditError(`${r.shown} is a binary file: it can't be edited as text`);
       const text = asText(r, now.bytes);
-      const { next, n, line } = applyEdit(r.shown, text, a);
+      const { next, n, line } = editText(r, text, a);
       if (isNotebook(r.path)) {
         // (the output comments are read only: an edit may remove one whole (with its cell), never change one or leave one
         //  open; and an edit that changes no cell (only read-only text) is said so, never reported done)
@@ -398,7 +435,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         if (same) throw new EditError(`${r.shown}: that edit changes no cell (only read-only text: the head line or an output comment). Nothing was written.`);
       }
       mustHaveRead(r, now.rev);
-      const bytes = toBytes(r, next, now.bytes);
+      const bytes = toBytes(r, next, now.bytes), look = await lookAt(r, bytes, now.bytes);
       live(signal, r);
       const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256, by);
       if ("conflict" in w) throw new EditError(`${r.shown} changed while you edited it. Nothing was written: read it again, then redo your change.`);
@@ -406,7 +443,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       seen.add(seenKey(r, shaRev(w.sha256)));
       d.wrote?.(r.shown, "edited");
       if (w.late) d.missed?.(r.shown, w.late);
-      return `Edited ${r.shown}: ${n} change${n === 1 ? "" : "s"}, from line ${line} (revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
+      return `Edited ${r.shown}: ${n} change${n === 1 ? "" : "s"}, from line ${line} (revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}${look}`;
     },
     async open(a, signal) {
       const r = await where(arg(a, "path"));
