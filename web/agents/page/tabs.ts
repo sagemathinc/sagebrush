@@ -2,7 +2,7 @@
 // openAddress, dropPreview, pinTab and moveTab): a single click in the Files tree opens its file in the preview tab, its
 // title in italics, which the next single click replaces; a double click, an edit, a Run, or a double click on its tab
 // keeps it, a normal tab. Tabs are dragged into another order, kept with the place.
-import { pickTab } from "./pane-tab";
+import { pickTab, tabKey } from "./pane-tab";
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { Released } from "./files";
 import { fileOpened } from "./hooks";
@@ -77,7 +77,7 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
   keep(thread);
   // (once it's among the tabs, where what follows the person's opens looks it up)
   if (!how.agent) fileOpened(thread, a.id, added);
-  if (paneOf() !== thread) { if (!how.agent && thread !== FILES) pickTab(thread.id, a.id); return; }
+  if (paneOf() !== thread) { if (!how.agent && thread !== FILES) pickTab(thread.id, tabKey(a)); return; }
   setOpenArtifact(a.id);
   setHeadKey("");
   renderArtifacts();

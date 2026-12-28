@@ -1,3 +1,5 @@
+import type { Artifact } from "../../workspace/agent-chat/events";
+import type { TreeAddr } from "../../workspace/files-tree";
 import { HOSTS_FORGOTTEN, PANE_TAB } from "../../workspace/hostlink/sign-out";
 
 const MOST = 500;
@@ -9,6 +11,19 @@ function tabs(): Record<string, string> {
   try { const v = JSON.parse(sessionStorage.getItem(PANE_TAB) ?? "{}"); if (v && typeof v === "object" && !Array.isArray(v)) return v; } catch {}
   return {};
 }
+// A file opened from Files may later get an agent's artifact id. Whichever
+// way it opened, remember the same place and path. Other cards keep their id.
+const address = (place: string, path: string) => place === "browser" ? path : `loc:${place}:${path}`;
+export const tabKey = (a: Artifact) => a.path ? address(a.location ?? "browser", a.path) : a.id;
+
+export function followChoice(from: TreeAddr, to?: TreeAddr) {
+  const was = address(from.place, from.path);
+  for (const [chat, key] of new Map([...Object.entries(tabs()), ...shown])) {
+    if (typeof key !== "string" || (key !== was && !key.startsWith(was + "/"))) continue;
+    pickTab(chat, to && address(to.place, to.path + key.slice(was.length)));
+  }
+}
+
 export function paneTab(chat: string): string | undefined {
   const id = shown.get(chat) ?? tabs()[chat];
   return typeof id === "string" ? id : undefined;

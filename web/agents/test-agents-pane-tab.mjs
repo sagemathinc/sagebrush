@@ -4,12 +4,13 @@ import "../own-home.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VerbTable } from "../../host/src/verbs.ts";
+import { connectCDP } from "../board/find-test-cdp.mjs";
 import { hostPage } from "./host-page-kit.mjs";
 
 await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   const { ev, ok, until, press, seen } = K;
-  for (const name of ["one.py", "two.py"]) writeFileSync(join(K.home, name), "print(42)");
-  const H = K.host("lab"), b = H.chats.create("claude", "Other chat").id;
+  for (const name of ["one.py", "two.py", "three.py", "rename.py", "trash.py"]) writeFileSync(join(K.home, name), "print(42)");
+  const H = K.host("lab", { work: K.home }), b = H.chats.create("claude", "Other chat").id;
   const c = H.chats.create("claude", "Before the list").id;
   await K.pair(H);
   const a = await K.chat(H);
@@ -119,4 +120,93 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   ok("PT-reopen", await seen(first) && await seen("window.fileKept === true", 2500), "All artifacts keeps the reopened tab before the delayed save");
   await load(fresh);
   ok("PT-leave", kept && await seen(first), "a new tab is kept before the delayed save and is there after reload");
+
+  // A cached chat's messages are there, but its host hasn't named its folder yet.
+  const prior = VerbTable.prototype.call;
+  let unblock, held = false;
+  const blocked = new Promise(r => { unblock = r; });
+  VerbTable.prototype.call = async function (name, ...args) {
+    if (name === "chat.list") { held = true; await blocked; }
+    return prior.call(this, name, ...args);
+  };
+  try {
+    await load(a);
+    await until('document.querySelector("#log").innerText.includes("stub reply")');
+    await open("three.py");
+    await K.send("Page.navigate", { url: "about:blank" });
+    await until('location.href === "about:blank"');
+  } finally {
+    VerbTable.prototype.call = prior;
+    unblock();
+  }
+  await load(a);
+  ok("PT-early-message", held && await seen(`${tab}?.endsWith("/three.py")`, 4000), "a file opened before the list arrives stays with a chat that has messages");
+
+  const files = await K.chat(H);
+  await K.say("Files to rename");
+  await until('document.querySelector("#log").innerText.includes("stub reply")');
+  await open("rename.py"); await open("two.py");
+  const action = async (label, name) => {
+    const row = `document.querySelector('#side-files-body .ft-row[data-path="/${name}"]')`;
+    await until(`!!${row}`);
+    await ev(`${row}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+    await press(`[...document.querySelectorAll('.ft-menu button')].find(x => x.firstElementChild.textContent === "${label}")`);
+  };
+  // Each tab has a different file in front. The second tab learns the new path on reload.
+  const url = `${K.origin}/agents/?chat=${files}&speed=22`;
+  const target = await (await fetch(`http://127.0.0.1:${K.cdpPort}/json/new?about:blank`, { method: "PUT" })).json();
+  const other = await connectCDP(target.webSocketDebuggerUrl);
+  const there = async (expression) => (await other.send("Runtime.evaluate", { expression, returnByValue: true })).result?.value;
+  const visible = async (expr) => {
+    for (let i = 0; i < 100; i++) { if (await there(expr)) return true; await K.sleep(100); }
+    return false;
+  };
+  try {
+    await other.send("Page.navigate", { url });
+    const file = `document.querySelector('#side-files-body .ft-row[data-path="/rename.py"]')`;
+    if (!await visible(`!!${file} && document.querySelector("#threads .thread.on")?.dataset.thread === "${files}"`)) throw Error("second chat");
+    await there(`${file}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
+    if (!await visible(`${tab}?.endsWith("/rename.py") && document.querySelectorAll("#artifacts .tab").length === 2`)) throw Error("choose one");
+    await K.send("Page.bringToFront");
+    await action("Rename", "rename.py");
+    await until('!!document.querySelector(".ft-input")');
+    await ev('document.querySelector(".ft-input").select()');
+    await K.send("Input.insertText", { text: "newone.py" });
+    for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await until('!!document.querySelector(\'#artifacts .tab[data-tab$="/newone.py"]\')');
+    const follows = await visible(`${tab}?.endsWith("/newone.py")`);
+    await there("window.beforeReload = true");
+    await other.send("Page.reload");
+    if (!await visible("!window.beforeReload && document.readyState === 'complete'")) throw Error("second reload");
+    const moved = await visible(`${tab}?.endsWith("/newone.py")`);
+    ok("PT-renamed", follows && moved && await ev(`${tab}?.endsWith("/two.py")`), "the second browser tab follows the rename through reload, the first keeps its own selection");
+  } finally {
+    await other.send("Page.close").catch(() => {});
+    other.close();
+  }
+  const written = await K.chat(H);
+  await K.say("Start here");
+  await until('document.querySelector("#log").innerText.includes("stub reply")');
+  await open("one.py"); await open("two.py"); await pick(); await show(b);
+  H.chats.send(written, { id: "write-one", text: "tool one.py" });
+  await K.sleep(200);
+  for (let i = 0; i < 100 && H.chats.isRunning(written); i++) await K.sleep(100);
+  await show(written);
+  const byAgent = 'document.querySelector("#artifacts .tab.on")?.innerText.includes("one.py")';
+  await until('!!document.querySelector(\'#artifacts .tab[data-tab^="host:"]\')');
+  const chosen = await ev(byAgent);
+  await load(written);
+  ok("PT-agent", await seen(byAgent, 4000) && chosen, "a file the agent wrote is still the selected file on return and reload");
+  const deleted = await K.chat(H);
+  await open("trash.py"); await open("two.py");
+  await press('document.querySelector("#artifacts .tab")');
+  await until(`${tab}?.endsWith("/trash.py")`);
+  await show(b);
+  await action("Delete", "trash.py");
+  await until(`!document.querySelector('#side-files-body .ft-row[data-path="/trash.py"]')`);
+  await show(deleted);
+  const second = `${tab}?.endsWith("/two.py")`;
+  const keptOther = await ev(second);
+  await load(deleted);
+  ok("PT-deleted", await seen(second, 4000) && keptOther, "the surviving file is in front after deleting the selected file from another chat");
 });

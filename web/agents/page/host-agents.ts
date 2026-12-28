@@ -653,8 +653,9 @@ const toKeep = (l: Live, id: string) => {
   // A chat known to be empty can already have files open. Don't save a placeholder awaiting its messages.
   if (!k) return null;
   // Before chat.list, paths from the host still need its working folder.
-  // A file opened by the person in an empty chat already has its location.
-  if (k.last) return l.chats.work === undefined ? null : k;
+  // Already placed files and the person's own opens needn't wait.
+  if (k.last) return l.chats.work === undefined && k.thread.artifacts.some((a) =>
+    a.turn_id && !a.location && (a.file || a.path || unplaced.has(a))) ? null : k;
   return k.thread.artifacts.length && summaryOf(id)?.last === 0 && !k.thread.artifacts.some(a => a.turn_id) ? k : null;
 };
 /** The page goes: what came a moment ago, not kept yet, or being kept. */
@@ -1347,13 +1348,13 @@ async function forget(l: Live, d: HTMLDialogElement) {
 }
 
 const hostAgents: import("./state").HostAgents = {
-  follow(path, f) {
+  follow(path, f, liveOnly) {
     for (const l of live.values()) for (const id of l.chats.opened()) { const t = l.chats.thread(id); if (t && f(t)) keep(l, id); }
     let begun = false;
     for (const d of drafts.values()) if (f(d.thread)) begun = true;
     if (begun) keepDrafts();
     // (an open chat's copy too, at once: the page may be loaded again before it's kept, and it isn't while its host is away)
-    return cache.change(path, (t) => f(t, true));
+    return liveOnly ? Promise.resolve() : cache.change(path, (t) => f(t, true));
   },
   thread(id) {
     if (opening?.id === id) return opening;

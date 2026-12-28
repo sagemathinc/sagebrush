@@ -1,5 +1,5 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
-import { paneTab, pickTab } from "./pane-tab";
+import { paneTab, pickTab, tabKey } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { artifactIcon, artifactIconName, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
@@ -418,7 +418,8 @@ const previewed = new Map<string, TabArt>();
 /** Return to the file last shown in this chat. If it is gone or closed, take the last open tab. */
 export function lastOpen(t: Thread): string | null {
   const closed = closedOf(t), id = paneTab(t.id);
-  if (id !== undefined && !closed.has(id) && t.artifacts.some((a) => a.id === id)) return id;
+  const selected = id === undefined ? undefined : t.artifacts.find((a) => !closed.has(a.id) && tabKey(a) === id);
+  if (selected) return selected.id;
   return t.artifacts.findLast((a) => !closed.has(a.id))?.id ?? null;
 }
 export const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
@@ -563,7 +564,7 @@ export function renderArtifacts() {
     return;
   }
   if ((a as TabArt).preview || previewed.has(`${thread.id}\n${a.id}`)) previewed.set(`${thread.id}\n${a.id}`, a);
-  if (thread !== FILES) pickTab(thread.id, a.id);
+  if (thread !== FILES) pickTab(thread.id, tabKey(a));
   // (shown again: its tab is back, #1792)
   reopenTab(thread, a.id);
   const closed = closedOf(thread);
