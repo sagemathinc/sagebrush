@@ -8,6 +8,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { aboutOf, AGENT_FOLDER, dropEmpty, isAgentFile, isAgentFolder, isOf, isRealFolder, isRunFile, takeAway } from "./whose.ts";
+import { bootNow } from "./boot.ts";
 import { exeOf } from "../release/upgrade.ts";
 import { VERSION } from "../release/version.ts";
 
@@ -53,6 +54,12 @@ export function kept(dir: string): (Kept | null)[] {
     if (!a) return a === null && readdirSync(at).every((f) => isAgentFile(f, join(at, f))) ? [null] : [];
     return isOf(a.of, dir) ? [{ name, host: a.host, mark: a.mark, cgroup: a.cgroup }] : [];
   });
+}
+/** Whether an agent of this folder's from before may still run: all but those whose keeper wrote that they ended, and those
+ *  of an earlier start of the computer (by their journal: run.ts). */
+export function mayRun(dir: string): boolean {
+  const old = (name: string) => { try { const h = JSON.parse(readFileSync(join(runDir(dir), `${AGENT_FOLDER.exec(name)![1]}.log`), "utf8").split("\n", 1)[0]); return h.t === "head" && typeof h.head?.boot === "string" && h.head.boot !== bootNow(); } catch { return false; } };
+  return kept(dir).some((k) => !k || !existsSync(join(runDir(dir), k.name, "ended")) && !old(k.name));
 }
 /** The host's versions that agents under keepers were started by; null: it isn't known of all. */
 export function versionsInUse(dir: string): Set<string> | null { const l = kept(dir); return l.includes(null) ? null : new Set(l.map((k) => k!.host)); }

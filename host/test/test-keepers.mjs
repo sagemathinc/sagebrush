@@ -115,6 +115,20 @@ const agent = (dir, name, about) => { const d = join(dir, "run", name); mkdirSyn
     rmSync(join(d, "run"), { recursive: true }); mkdirSync(join(d, "run", "empty"), { recursive: true }); writeFileSync(join(d, "state", "tool-keys.json"), "my list of tools"); r = await run(bare, d, [], more);
     ok(r.up && existsSync(join(d, "run", "empty")) && readFileSync(join(d, "state", "tool-keys.json"), "utf8") === "my list of tools", "…nor does a start with nothing of the host's there touch what is", r.out);
   }
+  // ---- what they need can't be written (here this start's number, as where the disk is full)
+  {
+    const shut = (d) => mkdirSync(join(d, "run", "epoch.tmp"), { recursive: true }), on = ["--keepers=on"], said = /\[keepers\] the agents of this start end with it, as without --keepers: /;
+    const d = join(home, "full"); shut(d); let r = await run(exe, d, on, more);
+    ok(r.up && said.test(r.out) && !existsSync(join(d, "state", "tool-keys.json")), "with --keepers, and what they need can't be written: the host starts without them, and says so", r.out);
+    rmSync(join(d, "run", "epoch.tmp"), { recursive: true }); r = await run(exe, d, on, more);
+    ok(r.up && !said.test(r.out) && existsSync(join(d, "state", "tool-keys.json")), "…and with them once it can", r.out);
+    leave(d); shut(d); r = await run(exe, d, on, more);
+    ok(!r.up && had() === "" && /some from before may still run/.test(r.out) && existsSync(join(d, "run", "a_1-1.2", "about")), "…but not while agents from before may still run: it doesn't start, and leaves them alone", [had(), r.out]);
+    // (one has ended; the other is of an earlier start of the computer)
+    writeFileSync(join(d, "run", "b_1-7.1", "ended"), "ended 0 0 0 0 0\n"); r = await run(exe, d, on, more); const one = r.up;
+    writeFileSync(join(d, "run", "a_1-1.log"), `${JSON.stringify({ t: "head", head: { boot: "0".repeat(16) } })}\n`); r = await run(exe, d, on, more);
+    ok(!one && r.up && said.test(r.out) && had() === "", "…once none can run any more, it starts", [one, r.out]);
+  }
   // ---- a copy of the folder, and one that was moved
   {
     const a = join(home, "first"), b = join(home, "copy"), c = join(home, "moved"); leave(a); cpSync(a, b, { recursive: true });

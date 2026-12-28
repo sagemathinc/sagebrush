@@ -54,7 +54,7 @@ import { beforeMigration } from "./state-file.ts";
 import { agentPaths } from "./files/agent-path.ts";
 import { agentsShare, protectHost, type AgentsShare } from "./share.ts";
 import { FLOORS } from "./keeper/floors.ts";
-import { dropCopied, keeperProgram, stopKept } from "./keeper/program.ts";
+import { dropCopied, keeperProgram, mayRun, runDir, stopKept } from "./keeper/program.ts";
 import { PROGRAMS, systemText } from "./system-text.ts";
 import { lockFolder } from "./lock.ts";
 import { noStaying, startToolEndpoint, stayingEndpoint } from "./tools/endpoint.ts";
@@ -76,10 +76,19 @@ import { VERSION } from "./release/version.ts";
 import { openKeepers } from "./keeper/run.ts";
 
 type KeeperOptions = Parameters<typeof openKeepers>[0];
-/** A host's keepers. None where their folder isn't there and can't be made: no agent runs under one then, and those it starts end with it. */
-function keepersOf(k: NonNullable<HostOptions["keepers"]>, root: string, log: (line: string) => void) {
-  try { return openKeepers({ root, hostVersion: VERSION, log, keeper: k.program, unit: k.unit, share: k.share, floors: k.floors ?? FLOORS, keeperVersion: k.version, at: k.at }); }
-  catch (e) { if (existsSync(root)) throw e; log(`[keepers] the agents don't run on while this host is away, till its next start: ${(e as Error).message}`); }
+/** A host's keepers, and the place its agents have its tools from while it's away too. Neither where what they need can't be
+ *  written (the disk is full, a folder can't be made): this start is one without them, and its log says so. But not where an
+ *  agent from before may still run: nobody would hear it, and its conversation would get a second one. */
+function withKeepers(k: NonNullable<HostOptions["keepers"]>, dir: string, tools: Omit<Parameters<typeof stayingEndpoint>[0], "stays">, log: (line: string) => void) {
+  dropCopied(dir, log);
+  try {
+    const keepers = openKeepers({ root: runDir(dir), hostVersion: VERSION, log, keeper: k.program, unit: k.unit, share: k.share, floors: k.floors ?? FLOORS, keeperVersion: k.version, at: k.at });
+    return { keepers, endpoint: stayingEndpoint({ ...tools, stays: { dir } }) };
+  } catch (e) {
+    if (mayRun(dir)) throw new Error(`what the agents that run on need can't be written, and some from before may still run: ${(e as Error).message}`);
+    log(`[keepers] the agents of this start end with it, as without --keepers: ${(e as Error).message}`);
+    return null;
+  }
 }
 import { registerAccountVerbs } from "./verbs/accounts.ts";
 import { devicesFor } from "./verbs/device.ts";
@@ -329,8 +338,9 @@ export function startHost(o: HostOptions) {
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
   const forTools = { tools, known: (c: string) => !!chats?.get(c), log };
-  if (o.keepers) dropCopied(o.dir, log); else noStaying(o.dir, log);
-  const endpoint = o.keepers ? stayingEndpoint({ ...forTools, stays: { dir: o.dir } }) : startToolEndpoint(forTools);
+  const staying = o.keepers ? withKeepers(o.keepers, o.dir, forTools, log) : null;
+  if (!o.keepers) noStaying(o.dir, log);
+  const endpoint = staying?.endpoint ?? startToolEndpoint(forTools);
   // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status and host.check for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
   /** A new pairing link, and whether its relay brings anyone here, as far as that's known now (link.known). */
@@ -353,7 +363,7 @@ export function startHost(o: HostOptions) {
         configDirs: () => [undefined, ...accounts.accounts().flatMap((a) => (a.agent === "claude" ? [a.configDir] : []))],
         onRateLimit: (account, info) => accounts.report("claude", account, info),
         onCompact: compacted, onProcess: running.onProcess,
-        ...(o.keepers ? { log, version: () => versions.claude ?? null, keepers: keepersOf(o.keepers, join(o.dir, "run"), log) } : {}),
+        ...(staying ? { log, version: () => versions.claude ?? null, keepers: staying.keepers } : {}),
       },
       codex: {
         cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"), quiet: codexQuiet,
