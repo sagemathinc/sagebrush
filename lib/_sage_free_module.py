@@ -79,12 +79,38 @@ def _is_zero_scalar(v):
 
 def _polynomials_over(R):
     """(B, names of the variables) when R is a ring of polynomials over B, ZZ,
-    QQ or a number field, or of their fractions; None for any other ring."""
+    QQ, a number field, a finite field or integers mod n, or of their
+    fractions; None for any other ring."""
     P = _ffmat()._numerators(R)
-    if type(P).__name__ not in ("PolynomialRing_", "PolynomialRing_nf_", "MPolynomialRing_"):
+    if type(P).__name__ not in ("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "MPolynomialRing_"):
         return None
     B = P.base_ring()
-    return (B, tuple(P.variable_names())) if B in (_sa().ZZ, _sa().QQ) or _ffmat()._nf_ring(B) else None
+    return (B, tuple(P.variable_names())) if B in (_sa().ZZ, _sa().QQ) or _ffmat()._nf_ring(B) or _ffmat()._characteristic(B) else None
+
+
+def _goes_into(S, R):
+    """Whether vectors over S come into a space over R, a ring of polynomials
+    or of their fractions, entry by entry, as Sage has it: ZZ, GF(p) and
+    polynomials over them go into every such ring of characteristic p, QQ
+    only into the fractions, polynomials over QQ into none; polynomials in
+    quite other variables into no ring.  None where that isn't known."""
+    ff, sa = _ffmat(), _sa()
+    (B, names), q = _polynomials_over(R), _polynomials_over(S)
+    C = q[0] if q else S
+    p, n = ff._characteristic(R), ff._characteristic(C)
+    if q and not set(q[1]) & set(names) or p and q and C is sa.QQ:
+        return False
+    if not p and n:
+        return None if B is sa.ZZ else False
+    if p and (n % p or not n and not q and (S in (sa.SR, sa.AA, sa.QQbar) or ff._num_kind(S) is not None)):
+        return False
+    if q and q[1] != names:
+        return None
+    if not p:
+        return C in (sa.ZZ, sa.QQ, B) or None
+    if C is sa.QQ:
+        return R.is_field()
+    return C is sa.ZZ or C == B or type(C).__name__ == "IntegerModRing_" or None
 
 
 def _member(space, v):
@@ -372,8 +398,9 @@ class FreeModule_:
             raise TypeError("entries must be a list of length %d" % self._degree)
         _admit_plain_vector(self._degree)
         symbolic = self._base is _sa().SR
+        own = None if self._ring is None else self._own(x)
         into = self._ring or _sa().SR
-        x = [into(t) if symbolic else _norm(_sa().QQ(t)) for t in _bounded_list(x, self._degree)]
+        x = own if own is not None else [into(t) if symbolic else _norm(_sa().QQ(t)) for t in _bounded_list(x, self._degree)]
         if len(x) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
         if not (self._contains_symbolic(x) if symbolic else self._contains_entries(x)):
@@ -484,12 +511,22 @@ class FreeModule_:
             pivots.append(p)
         return all(bool(v[j] - sum((v[p] * SR(b[j]) for p, b in zip(pivots, B)), SR(0)) == 0) for j in range(self._degree))
 
+    def _own(self, v):
+        """The basis vector that v is, one of basis() or a copy of it: these
+        are over SR when the space is one of polynomials, and may have
+        fractions; else None."""
+        SR = _sa().SR
+        if self.base_ring() is not SR or not isinstance(v, Vector) or v.base_ring() is not SR or len(v) != self._degree:
+            return None
+        return next((list(b) for b in self._basis if all(bool(SR(x) == SR(y)) for x, y in zip(v, b))), None)
+
     def _over_ring(self, v):
         """Whether the vector v is in this space, for the ring R of its
         vectors (_ring): fractions of polynomials, or polynomials, where a
         kernel has the vectors with entries in R.  Known for the vectors over
-        ZZ, QQ, R and the polynomials of the same names; refused for others,
-        and for a combination of the basis with fractions in a kernel over R.
+        the rings of _goes_into; refused for others, and for a combination of
+        the basis with fractions in a kernel over R, but for the basis
+        vectors themselves.
 
         TESTS::
 
@@ -499,6 +536,11 @@ class FreeModule_:
             (True, True, False, True, (1, -x))
             sage: vector([-1, x]) in W, vector([1, 2]) in W, vector([1/x, 1]) in W, vector(ZZ, [0, 0]) in W, vector(GF(5), [0, 0]) in W
             (True, False, False, True, False)
+            sage: U = matrix([[1, x, 0]]).right_kernel(); b = U.basis()[0]; b in U, vector(b) in U, b[:] in U, U(b) in U, b in W
+            (True, True, True, True, False)
+            sage: F = GF(5)['x'].fraction_field(); x = F.gen(); V = matrix([[x, 2*x], [1, 2]]).row_space(); z = ZZ['x'].gen()
+            sage: vector([1, 2]) in V, vector([1, 1]) in V, vector([0, 5]) in V, vector(QQ, [1/2, 1]) in V, vector([z, 7*z]) in V, vector(GF(3), [0, 0]) in V
+            (True, False, True, True, True, False)
             sage: vector(RR, [0, 0]) in W  # sagebrush only
             Traceback (most recent call last):
             ...
@@ -509,13 +551,23 @@ class FreeModule_:
             return v == 0
         if not (isinstance(v, Vector) or _is_ffvector(v)) or len(v) != self._degree:
             return False
+        if self._own(v) is not None:
+            return True
         of = getattr(v, "_space", None)
         S = getattr(of, "_ring", None) or v.base_ring()
-        if _ffmat()._characteristic(S) != _ffmat()._characteristic(R):
-            return False
-        numbers, p, q = (_sa().ZZ, _sa().QQ), _polynomials_over(R), _polynomials_over(S)
-        if p is None or S not in (*numbers, R) and (q is None or q[1] != p[1] or q[0] not in (*numbers, p[0])):
+        goes = None if _polynomials_over(R) is None else _goes_into(S, R)
+        if goes and _ffmat()._characteristic(R):
+            F = R if R.is_field() else R.fraction_field()
+            try:
+                v = [F(x) for x in v]
+            except ZeroDivisionError:
+                return False  # (1/p)
+            except (TypeError, ValueError, ArithmeticError):
+                goes = None
+        if goes is None:
             raise NotImplementedError("whether a vector over %r is in a space over %r isn't known in sagebrush yet" % (S, R))
+        if not goes:
+            return False
         if not self._contains_symbolic(v):
             return False
         try:
