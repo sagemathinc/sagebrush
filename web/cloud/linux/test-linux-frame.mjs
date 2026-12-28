@@ -43,7 +43,7 @@
 //     lets go of it, in that order; a disk that can't be written ends nothing; two tabs at the same moment: one gets it;
 //   - all of Linux taken out: every account's disk, also with nobody signed in or while Linux starts, every tab's Linux ended
 //     first; a tab that doesn't let go: said, and nothing removed; the next message starts Linux anew;
-//   - Linux's memory: a size for the device, 512 MB at least, or the one the person chose, one of those offered and no other;
+//   - Linux's memory: a size for the device, 384 MB on a phone and 512 at least elsewhere, or the one the person chose, one of those offered and no other;
 //     the page told what it was asked for and what it has;
 //   - a program's file is asked for in pieces as Linux reads it, each checked for its length and none kept; a lost connection,
 //     silence, an error or a lapsed session goes on at the byte it stopped at; a refusal ends it, in words;
@@ -795,10 +795,12 @@ try {
       saw: (k, key) => until(() => evalIn(X, `__fake.net.some((m) => m.n === ${k} && ${JSON.stringify(key)} in m)`), 9000) };
   };
   // ---- Linux's memory: by the device, and as the person chose
+  const IPHONE = `Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Mobile/15E148 Safari/604.1" })`;
   for (const [id, before, first, want, says, what] of [
-    [80, "globalThis.__deviceMiB = 512", "", 512, { asked: 0, runs: 512 }, "a phone: 512 MB"],
+    [80, `globalThis.__deviceMiB = 512; ${IPHONE}`, "", 384, { asked: 0, runs: 384 }, "a phone: 384 MB"],
+    [84, "globalThis.__deviceMiB = 512", "", 512, { asked: 0, runs: 512 }, "a small computer: 512 MB"],
     [81, "globalThis.__deviceMiB = 96", "", 512, { asked: 0, runs: 512 }, "a device that says it has very little: 512 still, the least an agent works in"],
-    [82, "globalThis.__deviceMiB = 512", "{ memory: { mib: 1024 } }", 1024, { asked: 1024, runs: 1024 }, "a size the person chose, asked for on this phone: that one"],
+    [82, `globalThis.__deviceMiB = 512; ${IPHONE}`, "{ memory: { mib: 1024 } }", 1024, { asked: 1024, runs: 1024 }, "a size the person chose, asked for on this phone: that one"],
     [83, "globalThis.__gives = 512", "{ memory: { mib: 2048 } }", 2048, { asked: 2048, runs: 512 }, "a browser that gives less than was asked for: the page is told both"],
   ]) {
     const M = await started(id, before, false, first);

@@ -84,8 +84,11 @@ const APP = document.documentElement.dataset.app ?? "";
 const RELAY = document.documentElement.dataset.relay ?? "", BY_QUERY = document.documentElement.dataset.relayBy === "query";
 const V = 1;
 // (Linux's memory. What it has once touched stays the page's until the page goes, its file cache too: so on a phone, whose
-//  browser ends a page that takes much, 512, enough for either agent at work; not less, whatever a device says of itself)
-const SIZES = [512, 1024, 2048];
+//  browser ends a page that takes much, 384: either agent works in it, with some 270 to spare. Elsewhere 512 at least, whatever a
+//  device says of itself. The person can choose one of these sizes instead)
+const SIZES = [512, 1024, 2048], ON_PHONE = 384;
+const onPhone = () => matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
+const deviceSize = (uk) => (onPhone() ? ON_PHONE : Math.max(SIZES[0], uk.autoMemoryMiB().mib));
 /** The size asked for (0: a size for this device). */
 let mib = 0;
 const $ = (id) => document.getElementById(id);
@@ -791,7 +794,7 @@ function startLinux() {
     const asked = mib;
     try {
       const start = (backend) => intoTime(withRelaySocket(() => uk.createKernel({
-        worker: true, distro: DEBIAN, memoryMiB: asked || Math.max(SIZES[0], uk.autoMemoryMiB().mib), gpu: false, gl: false,
+        worker: true, distro: DEBIAN, memoryMiB: asked || deviceSize(uk), gpu: false, gl: false,
         disks: [{ kind: "data", template: "bundled", mode: "persistent", name: disk, backend }],
         net: { kind: "net", backend: { kind: "wisp", servers: [NOWHERE] } },
       })));
