@@ -221,6 +221,9 @@ class _MOrderElt(_MNFElt):
         return int(self.norm())
 
     def __repr__(self):
+        if self._K._quadratic:
+            # (2*$.2 - 1, on [1, w]: a quadratic order's, as Magma 2.18-5)
+            return _snf._repr_poly(self.coords, "$.2")
         return "[" + ", ".join(str(x) for x in self.coords) + "]"
 
 
