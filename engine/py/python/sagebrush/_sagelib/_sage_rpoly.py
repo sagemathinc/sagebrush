@@ -599,6 +599,8 @@ class PolynomialRingInexact:
         p = _symbolic_poly(x, self)
         if p is not None:
             return p
+        if type(x).__name__ == "FractionFieldElement" and x._num.parent() == self and x._den.degree() == 0:
+            return x._num * (B(1) / x._den[0])
         return PolynomialInexact(self, [B(x)])
 
 
@@ -747,9 +749,29 @@ class PolynomialInexact:
         """
         return self._c[0] if self._c else self._ring._base(0)
 
+    def valuation(self, p=None):
+        """The exponent of the lowest term; with a polynomial p of this ring, the largest k with p^k dividing self.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); (x^3 + x^2).valuation(x), (x^3 + x^2).valuation(), (x + 1).valuation(x)
+            (2, 2, 0)
+        """
+        from _sage_polyops import _valuation
+
+        def quotient(g, h):
+            try:
+                q, r = g.quo_rem(h)
+            except ArithmeticError:
+                return None
+            return None if r else q
+        return _valuation(self, p, "division by zero polynomial", quotient)
+
     def map_coefficients(self, f, new_base_ring=None):
         """Apply f to the nonzero coefficients."""
         from _sage_poly import PolynomialRing
+        if new_base_ring is None and callable(getattr(f, "codomain", None)):
+            new_base_ring = f.codomain()
         R = self._ring if new_base_ring is None else PolynomialRing(new_base_ring, self._ring._name)
         B = R.base_ring()
         return R([B(f(c)) if _nonzero(c) else B(0) for c in self._c])
