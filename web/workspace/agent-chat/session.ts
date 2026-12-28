@@ -260,6 +260,12 @@ export class ChatSession {
     if (busy) this.look(t);
     return busy;
   }
+  /** Whether this turn is one another tab runs, by its own connection: nothing this tab's says, or its end, ends it. */
+  private runsThere(t: Thread, r: Turn, elsewhere = this.host.elsewhere?.()): boolean {
+    if (!elsewhere?.has(r.turn_id) || this.turnsHere(t).includes(r.turn_id)) return false;
+    this.look(t);
+    return true;
+  }
   /** Look at a thread another tab runs a turn in again in a while, as if that tab had written: it may be gone. */
   private look(t: Thread) {
     this.theirs.add(t.id);
@@ -1602,9 +1608,10 @@ export class ChatSession {
       const none = "running" in p && !this.liveRunning.has(thread.id);
       const back = running[0] === undefined ? undefined : this.runs(thread, running[0]);
       const lastTurn = this.lastOwn(thread);
-      for (const e of thread.entries) if (e.kind === "turn" && !e.outcome && e !== back && !e.here && !this.foreign(e) && (e.away || (e.agent && (none || e !== lastTurn)))) this.emit(thread, e.turn_id, { type: "turn_finished", outcome: "interrupted" });
+      for (const e of thread.entries) if (e.kind === "turn" && !e.outcome && e !== back && !e.here && !this.foreign(e) && (e.away || (e.agent && (none || e !== lastTurn))) && !this.runsThere(thread, e)) this.emit(thread, e.turn_id, { type: "turn_finished", outcome: "interrupted" });
       // (an agent that doesn't say what it runs: the turn its log leaves open)
-      if (!("running" in p) && this.running(thread)) this.liveRunning.add(thread.id);
+      const open = "running" in p ? undefined : this.running(thread);
+      if (open && !this.runsThere(thread, open)) this.liveRunning.add(thread.id);
       this.endHold(thread.id);
       this.goOn(thread);
     } else if (h.ask === "asked") {
@@ -1652,9 +1659,10 @@ export class ChatSession {
   }
 
   /** The pairing ended. With an agent that keeps a log (`resumable`), its running turns are away until the page is
-   *  paired again; otherwise they end here, as interrupted. */
+   *  paired again; otherwise they end here, as interrupted. One of another tab's isn't this pairing's: it goes on there
+   *  (also as an attempt to connect here fails). */
   endLive(resumable = false) {
-    const ran = this.liveRunning.size > 0;
+    const ran = this.liveRunning.size > 0, elsewhere = this.host.elsewhere?.();
     this.dropHeld();
     // (nor will an agent without a log say what became of a message on its way: the note it went with is told again)
     if (!resumable) for (const thread of this.state.threads) for (const e of thread.entries) if (e.kind === "user" && this.pending.has(e)) this.noted(e, false);
@@ -1662,6 +1670,7 @@ export class ChatSession {
       // (also one a part of its log began, the rest still to come, and one beside a turn of the page's own)
       const r = this.running(thread);
       if (!r || !(r.agent || this.liveRunning.has(thread.id))) continue;
+      if (this.runsThere(thread, r, elsewhere)) continue;
       if (resumable && thread.agent_instance) this.setAway(thread, r);
       else this.emit(thread, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
     }

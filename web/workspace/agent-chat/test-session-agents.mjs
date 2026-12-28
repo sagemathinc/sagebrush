@@ -61,25 +61,25 @@ const browser = () => {
   };
   return E;
 };
-/** An agent that keeps a log, connected to one tab at a time. */
+/** An agent that keeps a log (`instance` null: it keeps none), connected to one tab at a time. */
 const agent = (name, instance) => {
   const A = { name, instance, log: [], turn: null, inbox: [], n: 0, got: [], delay: 0, mute: false };
   let seq = 0;
   const write = (method, params) => { const e = { seq: ++seq, method, params }; A.log.push(e); return e; };
   const down = (method, params) => { const p = A.pair; setTimeout(() => p && p.tab.pairing === p && !p.tab.gone && p.tab.s.onAgent(method, structuredClone(params), p), 5); };
   A.say = (event) => { const e = write("turn.event", { conversation: A.turn.C, turn_id: A.turn.id, ...(A.turn.of ? { in_reply_to: A.turn.of } : {}), event }); down("turn.event", { ...e.params, seq: e.seq }); };
-  const start = (m) => { A.turn = { id: `${name}-T${++A.n}`, C: m.conversation, of: m.id }; A.say({ type: "turn_started" }); A.say({ type: "message_revised", message: "m", revision: 1 }); A.say({ type: "text_delta", message: "m", revision: 1, text: "answer to " + m.text }); };
+  const start = (m) => { A.turn = { id: `${A.ids ?? name}-T${++A.n}`, C: m.conversation, of: m.id }; A.say({ type: "turn_started" }); A.say({ type: "message_revised", message: "m", revision: 1 }); A.say({ type: "text_delta", message: "m", revision: 1, text: "answer to " + m.text }); };
   A.finish = () => { A.say({ type: "turn_finished", outcome: "completed" }); A.turn = null; if (A.inbox.length) start(A.inbox.shift()); };
   const hears = (m, p) => {
     if (m === "chat.message") { A.got.push(p.text); write("chat.message", p); if (A.turn) A.inbox.push(p); else setTimeout(() => start(p), A.delay); }
     if (m === "chat.interrupt" && A.turn) A.finish();
     if (m === "chat.resume" && !A.mute) {
       const same = !p.instance || p.instance === A.instance, events = A.log.filter((e) => e.params.conversation === p.conversation && (!same || e.seq > p.after));
-      down("chat.replay", { conversation: p.conversation, instance: A.instance, last: events.at(-1)?.seq ?? 0, ...(same ? {} : { reset: true }), running: A.turn?.C === p.conversation ? [A.turn.id] : [], events, done: true });
+      down("chat.replay", { conversation: p.conversation, instance: A.instance, last: events.at(-1)?.seq ?? 0, ...(same ? {} : { reset: true }), ...(A.older ? {} : { running: A.turn?.C === p.conversation ? [A.turn.id] : [] }), events, done: true });
     }
   };
   A.connect = (tab) => {
-    const p = (A.pair = { tab, state: "granted", link: null, hello: { agent: { name }, features: ["chat.resume", "chat.steer"], log: { instance: A.instance } }, notify: (m, q) => p.notifyWhy(m, q) === "ok",
+    const p = (A.pair = { tab, state: "granted", link: null, hello: { agent: { name }, features: [...(A.instance ? ["chat.resume"] : []), "chat.steer"], ...(A.instance ? { log: { instance: A.instance } } : {}) }, notify: (m, q) => p.notifyWhy(m, q) === "ok",
       notifyWhy: (m, q) => { if (p.state !== "granted") return "closed"; setTimeout(() => hears(m, structuredClone(q)), 5); return "ok"; } });
     tab.pairing = p;
     tab.agent = A;
@@ -95,7 +95,8 @@ const R1 = "1".repeat(16), R2 = "2".repeat(16), R3 = "3".repeat(16);
 /** Tab A with one agent, m1 running there; tab B, on a chat of its own, with the other. */
 const two = async (o = {}) => {
   now = 0; timers = new Map();
-  const E = browser(), c1 = agent("Claude", R1), c2 = agent("Other agent", R2), a = await E.open("A", o);
+  const E = browser(), c1 = agent("Claude", R1), c2 = agent(o.same ? "Claude" : "Other agent", o.nolog ? null : R2), a = await E.open("A", o);
+  if (o.same) c2.ids = "Its";
   c1.connect(a);
   a.s.submit("m1", "sent");
   await pass(600);
@@ -124,6 +125,58 @@ for (const gap of [0, 100, 1000, 2000, 2500, 3000, 3500, 5000, 40_000]) for (con
   const n = E.writes;
   await pass(10_000);
   check(E.writes === n && JSON.stringify(a.t()) === JSON.stringify(b.t()), `…and both tabs have one copy, written no more (${gap} ms)`, { n: E.writes - n, a: a.t(), b: b.t() });
+}
+
+// ---- one tab's connection lost, and its attempts to connect again that fail, while an agent works in the other tab: that
+// one's turn goes on, and the message that waits for its end waits (both agents of one name). The other tab gone without a word, it ends
+for (const nolog of [true, false]) for (const gone of [false, true]) {
+  const { c1, c2, a, b } = await two({ nolog, same: true }), how = `${nolog ? "an agent without a log" : "one with a log"}${gone ? ", its tab gone since" : ""}`;
+  b.s.submit("m9", "sent");
+  await pass(600);
+  b.s.submit("m10", "queued");
+  await pass(600);
+  c1.drop();
+  for (let i = 0; i < 3; i++) { await pass(1000); a.s.endLive(false); }
+  await pass(3000);
+  const there = [a, b].map((x) => x.t("m9").entries.filter((e) => e.kind === "turn").map((e) => e.outcome ?? (e.away ? "away" : "running")).join());
+  check(c2.got.join() === "m9" && b.s.isRunning(b.t("m9")) && there.join(" ") === "running running" && b.msg("m10").mode === "queued", `another tab's connection lost: the turn goes on, and what waits for its end waits (${how})`, { got: c2.got, there, e: b.msg("m10") });
+  if (gone) {
+    b.dead = b.gone = true;
+    await pass(300_000);
+    const t = a.t("m9").entries.find((e) => e.kind === "turn");
+    check(nolog ? t.outcome === "interrupted" : t.outcome || t.away, `…it is no longer said to run (${how})`, t);
+  } else {
+    c2.finish();
+    await pass(3000);
+    check(c2.got.join() === "m9,m10", `…and goes once that turn has ended, once (${how})`, c2.got);
+  }
+}
+
+// …and as it connects again: its agent's log says nothing of the other tab's turn, which goes on
+for (const nolog of [true, false]) for (const wait of [100, 1000, 5000]) for (const failed of [0, 2]) for (const older of [false, true]) for (const gone of [false, true]) {
+  const { c1, c2, a, b } = await two({ nolog, same: true }), how = `${nolog ? "an agent without a log" : "one with a log"}, after ${wait} ms, ${failed} attempts failed${older ? ", the first an older agent, which doesn't say what it runs" : ""}${gone ? ", the other tab gone since" : ""}`;
+  c1.older = older;
+  b.s.submit("m9", "sent");
+  await pass(600);
+  b.s.submit("m10", "queued");
+  await pass(600);
+  c1.drop();
+  for (let i = 0; i < failed; i++) { await pass(wait); a.s.endLive(false); }
+  await pass(wait);
+  c1.connect(a);
+  await pass(3000);
+  const there = [a, b].map((x) => x.t("m9").entries.filter((e) => e.kind === "turn").map((e) => e.outcome ?? (e.away ? "away" : "running")).join());
+  check(c2.got.join() === "m9" && c1.got.join() === "m1" && b.s.isRunning(b.t("m9")) && there.join(" ") === "running running" && b.msg("m10").mode === "queued", `another tab connected again: the turn goes on, and what waits for its end waits (${how})`, { got: c2.got, there, e: b.msg("m10") });
+  if (gone) {
+    b.dead = b.gone = true;
+    await pass(300_000);
+    const t = a.t("m9").entries.find((e) => e.kind === "turn");
+    check((t.outcome || t.away) && !a.s.turnsHere(a.t("m9")).length, `…it is no longer said to run (${how})`, { t, here: a.s.turnsHere(a.t("m9")) });
+    continue;
+  }
+  c2.finish();
+  await pass(3000);
+  check(c2.got.join() === "m9,m10" && c1.got.join() === "m1", `…and goes once that turn has ended, once, to its own agent (${how})`, { c1: c1.got, c2: c2.got });
 }
 
 // ---- lost for good, or its tab closed: the message waits in the other tab, which says for whom, and is the person's
