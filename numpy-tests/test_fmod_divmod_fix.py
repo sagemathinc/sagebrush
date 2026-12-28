@@ -281,3 +281,9 @@ for f in (lambda: np.nextafter(2., 3., ouput=None), lambda: np.spacing(2., ouput
 m = np.matrix([[7., 8.]])
 print("matrix outputs", [type(x).__name__ for x in np.divmod(np.array([[7., 8.]]), 3, np.matrix([[0., 0.]]))],
       [type(x).__name__ for x in np.divmod(m, 3, np.zeros((1, 2)))], [type(x).__name__ for x in np.divmod(m, 3)])
+
+# a Python float in an integer loop: refused under dtype=, cut only where signature= names that input's type
+for kw in (dict(dtype=int), dict(dtype=int, casting="unsafe"), dict(dtype="u1"), dict(dtype=float), dict(signature="ll->ll"),
+           dict(signature=(None, None, int, int)), dict(signature=(int, None, None, None)), dict(signature=(None, int, None, None))):
+    for k, (x, y) in enumerate(((np.array([0, 100, 7]), 2.5), (7.5, 2.5), (7.5, np.array([2, 3])), (7.5, 2), (7, 2), (True, 2.5))):
+        show("float into %s %d" % (kw, k), lambda: np.divmod(x, y, **kw))
