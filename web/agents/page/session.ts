@@ -13,6 +13,8 @@ import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { fileMode } from "./home";
 import { closedElsewhere } from "./pane";
+import { whoseNow } from "../../workspace/signed-in";
+import { recordWriter } from "../om/kept-for";
 import { chatStoreNow, keepsNothing, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
 // ---------------------------------------------------------------------------
@@ -109,7 +111,13 @@ export const session = new ChatSession({
   inPage: (t) => !!pageAgent?.has(t.id),
   elsewhere: () => chatStore?.liveElsewhere() ?? new Set(),
   opened: (chat) => (pageAgent?.has(chat) ? pageAgent.opened(chat) : undefined),
-  sender: (chat) => (pageAgent?.has(chat) ? pageAgent.sender() : undefined),
+  sender: (chat) => {
+    // A later open model gets the earlier messages too. Count each writer at send time,
+    // including queued messages, steers and messages answered by a different agent.
+    const t = session.chat(chat), by = pageAgent?.has(chat) ? pageAgent.sender() : undefined;
+    if (t) recordWriter(t, (by ? by() : whoseNow()) ?? "?");
+    return by;
+  },
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
   mayDemo: (t) => !!pageAgent?.has(t.id) || (linuxFor(t.id) ? !!linuxOf(t.id) && linuxOpen() : mayDemo(t)),
   localAgent: (threadId) => pageAgent?.name(threadId) ?? linuxOf(threadId)?.name ?? null,
