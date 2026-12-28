@@ -1566,11 +1566,12 @@ export class MyFiles {
         // (a file too large for Cloud is kept here and named, never counted as waiting: it never goes, as it is)
         const tooLarge = p.paths.filter((x) => this.isTooLarge(x, p.shas[x]));
         const pending = p.count - tooLarge.length + undecided.length;
-        const state = this.view.state === "saved" && pending > 0 ? "waiting" : this.view.state === "waiting" && pending === 0 ? "saved" : this.view.state;
         const b = await readMyFiles(ws), ids = b && b !== "unreadable" && b.account === this.me && b.brought ? new Set(b.brought.ids) : null;
         const big = new Set(tooLarge), said = ids ? entries.filter((e) => ids.has(identOf(e)) && !others.has(e) && !big.has(e.path.slice(1).normalize("NFC"))) : [], n = said.length, into = b && b !== "unreadable" ? b.brought?.into : undefined;
         // (those of a chat's folder stay there)
         const chats = into ? said.filter((e) => within(e.path, "/Agents")).length : 0;
+        // (last, with nothing awaited after it: what the tab that syncs says meanwhile stands)
+        const state = this.view.state === "saved" && pending > 0 ? "waiting" : this.view.state === "waiting" && pending === 0 ? "saved" : this.view.state;
         this.set({ pending, conflicts, held: held.length, state, tooLarge, brought: n ? { n, ...(into && chats < n ? { into, ...(chats ? { chats } : {}) } : {}) } : undefined });
       } catch (e) {
         console.warn("my files: count", e);
