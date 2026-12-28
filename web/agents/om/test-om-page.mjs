@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 import { browserCall, clearDatabases, notYet, socketOpen } from "../../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../../test-port.mjs";
 import { plainBox } from "../plain-box.mjs";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STORE = "sagebrush-agents-preview-v1";

@@ -24,6 +24,8 @@ import { fileURLToPath } from "node:url";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { plainBox } from "./plain-box.mjs";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -275,9 +277,11 @@ try {
   ok("LF-missed", refused > 0 && !r.isError && /Edited/.test(r.content[0].text) && told === 1, "a change whose result TimeTravel didn't keep: made, and the person is told in that turn, once", { refused, told, r });
 
   // ---- a message while the turn can't take a steer: queued, sent as the next turn; once it can, a steer
+  await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Tokyo" });
   await say("queued one");
   await sleep(500);
   ok("LF-queued", !(await fe(`__f.seen.some((m) => m.steer)`)), "before the frame says it takes steers: not steered (queued)");
+  await send("Emulation.setTimezoneOverride", { timezoneId: "America/New_York" }); // (it goes out from there)
   await fe(`(__f.send({ steerable: { turn: ${tid}, on: true } }), true)`);
   await sleep(200);
   await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Tokyo" });
@@ -294,6 +298,18 @@ try {
   await fUntil(`__f.seen.some((m) => m.steer?.text === "steer that")`);
   await steered("steer that", false); await sleep(300);
   ok("LF-steer-not", /^Not sent: the turn ended before the agent had it/.test(await tagOf("steer that")), "...one its agent wasn't given: said not to be sent", await tagOf("steer that"));
+  await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Tokyo" });
+  await say("/agenda.md lists tomorrow");
+  await fUntil(`__f.seen.some((m) => m.steer?.text.startsWith("/agenda.md"))`);
+  const path = await fe(`__f.seen.findLast((m) => m.steer).steer.text`);
+  ok("LF-path-time", /^\/agenda\.md lists tomorrow\n\n\[Sagebrush: The person's local time: /.test(path), "a message that begins with a file's path is no command: it has the time", path);
+  await steered("/agenda.md", true);
+  await say("/compact");
+  await fUntil(`__f.seen.some((m) => m.steer?.text.startsWith("/compact"))`);
+  const slash = await fe(`__f.seen.findLast((m) => m.steer).steer.text`);
+  ok("LF-command-no-time", slash === "/compact", "a /command goes as it is: the time would be part of its words", slash);
+  await steered("/compact", true);
+  await send("Emulation.setTimezoneOverride", { timezoneId: "" });
   // (a steer with a picture; the stand-in is an older frame till it says it takes them)
   await ev(`(async () => { for (const n of ["one", "two", "three"]) await ${REG}.create("/Attachments/c1/" + n + ".png", await __draw("image/png", 60, 30)); return true; })()`);
   await say('older <img src="/Attachments/c1/one.png">');
@@ -316,6 +332,7 @@ try {
   await fe(`(__f.send({ event: { turn: ${tid}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await fUntil(`__f.seen.filter((m) => m.turn).length >= 2`, 20000);
   const t2 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[1].turn)`));
+  ok("LF-queued-time", /queued one\n\n\[Sagebrush: The person's local time: [^\]]*\(Asia\/Tokyo\)\.\]$/.test(t2.prompt), "…with the person's local time by the zone they wrote it in, wherever they are as it goes", t2.prompt);
   ok("LF-queued-sent", /queued one/.test(t2.prompt) && t2.chat === chat, "the queued message: sent as the chat's next turn when the first ended", t2);
   await fe(`(__f.send({ event: { turn: ${t2.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(300);

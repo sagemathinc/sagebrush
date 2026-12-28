@@ -336,10 +336,10 @@ export function openModels(d: OMDeps) {
 
   /** A turn answering `prompt`; `opened`: the files that were open beside the chat as the person sent it (else now's); `by`:
    *  who sent it. */
-  function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened: OpenItem[] | undefined = d.context?.(chat), by: Sender = sender()): LocalTurn & { steer(text: string, opened?: OpenItem[]): boolean } {
+  function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened: OpenItem[] | undefined = d.context?.(chat), by: Sender = sender(), zone: string | null = zoneHere()): LocalTurn & { steer(text: string, opened?: OpenItem[], zone?: string | null): boolean } {
     const ac = new AbortController();
-    // (what the person adds while it runs, each with the files open beside the chat as they sent it)
-    const steers: { text: string; opened?: OpenItem[] }[] = [];
+    // (what the person adds while it runs, each with the files open beside the chat, and their time zone, as they sent it)
+    const steers: { text: string; opened?: OpenItem[]; zone: string | null }[] = [];
     // (the turn's open questions (the repeat pause's, the paid version's), answered by the card's buttons)
     const pending = new Map<string, (go: boolean) => void>();
     let asks = 0, repeatStop = "";
@@ -421,9 +421,9 @@ export function openModels(d: OMDeps) {
       // (never one in a folder from before the last clear, taken with a message queued before it)
       const noteOf = (files: OpenItem[] | undefined) => (withTools && files ? contextNote(files.filter((o) => !leftOut(t, o.address))) : "");
       let noted = noteOf(opened);
-      const asked = [prompt + timeNote(zoneHere()), noted].filter(Boolean).join("\n\n");
+      const asked = [prompt + timeNote(zone), noted].filter(Boolean).join("\n\n");
       // (…and what they add while it runs: a note again once another file is shown, or others are open)
-      const added = () => steers.splice(0).map((s) => { const n = noteOf(s.opened), other = n && n !== noted; if (other) noted = n; return [s.text + timeNote(zoneHere()), other && n].filter(Boolean).join("\n\n"); });
+      const added = () => steers.splice(0).map((s) => { const n = noteOf(s.opened), other = n && n !== noted; if (other) noted = n; return [s.text + timeNote(s.zone), other && n].filter(Boolean).join("\n\n"); });
       let text = asked;
       if (!own) {
         // (a model taking over: what the chat said so far, and the files its agents actually made (from their tools'
@@ -687,7 +687,7 @@ export function openModels(d: OMDeps) {
       answer(id: string, approve: boolean) { pending.get(id)?.(approve); },
       done,
       // (once stopped it reads no more: a message sent then runs next, queued)
-      steer(text: string, opened: OpenItem[] | undefined = d.context?.(chat)) { if (ended || ac.signal.aborted) return false; steers.push({ text, opened }); return true; },
+      steer(text: string, opened: OpenItem[] | undefined = d.context?.(chat), zone = zoneHere()) { if (ended || ac.signal.aborted) return false; steers.push({ text, opened, zone }); return true; },
     };
   }
 

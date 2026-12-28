@@ -19,6 +19,7 @@
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn, type ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools, type AssistantMessage, type Model, type ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { withoutTime } from "../../workspace/person-time";
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
 import { CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 
@@ -430,9 +431,10 @@ export const SUMMARY_END = "\n\n---\n(That was the other chat. This chat starts 
  *  over `budget` characters, older turns shortened, then left out, oldest first. `current`: the index of the person's
  *  latest message (default: the last user message that isn't a tool result). The system prompt and the current request
  *  (that message, or its part from NEW_MESSAGE on) are never cut: a request is over its budget only if those two alone
- *  are. */
+ *  are. The person's local time is kept in the newest message that has it: an older one's is room for the chat. */
 export function fitMsgs(msgs: Msg[], keep = Infinity, budget = Infinity, current?: number): Msg[] {
-  const out = msgs.map((m) => ({ ...m }));
+  const mine = msgs.map((m) => m.role === "user" && !/^Result of /.test(m.content) && withoutTime(m.content) !== m.content), last = mine.lastIndexOf(true);
+  const out = msgs.map((m, i) => ({ ...m, ...(mine[i] && i !== last ? { content: withoutTime(m.content) } : {}) }));
   const results = out.map((m, i) => (m.role === "user" && /^Result of /m.test(m.content) ? i : -1)).filter((i) => i >= 0);
   for (const i of results.slice(0, Math.max(0, results.length - keep))) {
     if (i === current) continue;

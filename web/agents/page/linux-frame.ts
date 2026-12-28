@@ -10,7 +10,7 @@
 // Each chat's choice (agent, model, thinking level, a carried conversation, a clear the frame hasn't had yet) is kept in
 // this origin's localStorage, as before (lp-chat-<id>); its agent's own session or thread is the frame's, on the Linux
 // origin. A new chat starts with the agent last chosen, and keeps it as its own from its first turn.
-import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type FrameLook, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
+import { hostFrame, MAX_PROMPT, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type FrameLook, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
 import { rowOf, rows } from "./runs-on";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
@@ -19,12 +19,12 @@ import { pinPlaces, readsOthers, setOthers } from "./may-use";
 import { locations } from "../../workspace/locations";
 import { hostsOffered, openHostsDialog } from "./hosts";
 import { uiNext } from "./ui-flag";
-import { timeNote, zoneHere } from "../../workspace/person-time";
+import { withTime, zoneHere } from "../../workspace/person-time";
 import type { OwnTab, OwnTerminal } from "./host-term";
 
 export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
-  turn(prompt: string, emit: (d: ChatDraft) => void, chat: string): LocalTurn;
+  turn(prompt: string, emit: (d: ChatDraft) => void, chat: string, zone?: string | null): LocalTurn;
   /** the page's own words to the person, in the chat's turn that runs now (false: none does) */
   tell(chat: string, text: string): boolean;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
@@ -385,15 +385,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   const TOLD = ["storage", "focus", "visibilitychange"];
   for (const e of TOLD) addEventListener(e, changed);
 
-  // (a message with the person's local time after it, one into a running turn too, which may have run for hours; never a
-  //  /command, whose words it would be)
-  const timed = (text: string) => (text.startsWith("/") ? text : text + timeNote(zoneHere()));
+  // (a message with the person's local time after it, one into a running turn too, which may have run for hours, by the zone
+  //  they sent it in; never a /command of Claude's, whose words it would be, nor where it would make the message too long to go)
+  const timed = (text: string, agent: AgentId, zone: string | null, room = MAX_PROMPT) => withTime(text, zone, { command: agent === "claude", room });
   // (the turns that run, each by its chat, for tell)
   const telling = new Map<string, { emit: (d: ChatDraft) => void }>();
   let told = 0;
   return {
     agentOf: (id) => { const a = chatOf(id).agent; return a ? { name: AGENTS[a].name, short: AGENTS[a].short } : null; },
-    turn(prompt, emit, id) {
+    turn(prompt, emit, id, zone = zoneHere()) {
       const c = chatOf(id);
       if (!c.agent || !okChat(id)) {
         let finish!: () => void; const done = new Promise<void>((r) => (finish = r));
@@ -404,7 +404,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  another chat's later choice never changes it)
       putChat(id, c);
       pinPlaces(id);
-      const h = ensure();
+      const h = ensure(), agent = c.agent;
       // (begun here, not once the frame says so: with the page closed before that, the message has a turn that says it was
       //  interrupted, and Retry)
       emit({ type: "turn_started" });
@@ -416,8 +416,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       // (the conversation so far, given to an agent switched to, before the person's message: kept until the frame has
       //  taken a turn's prompt, so a turn that failed before that (its agent didn't start) and its Retry give it again)
       const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
-      prompt = timed(prompt);
-      if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
+      const before = preamble ? `${preamble}\n\n---\n\nThe person's new message:\n\n` : "";
+      prompt = before + timed(prompt, c.agent, zone, MAX_PROMPT - before.length);
       const accepted = forgot === undefined && !preamble && !more ? undefined : (sent: boolean) => {
         if (more) d.given?.(id, sent);
         const k = chatOf(id);
@@ -442,7 +442,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
       telling.set(id, mine);
       void t.done.then(over, over);
-      return { ...t, steer: (text) => t.steer(timed(text), d.pictures?.(text) ?? null) } as LocalTurn;
+      return { ...t, steer: (text) => t.steer(timed(text, agent, zoneHere()), d.pictures?.(text) ?? null) } as LocalTurn;
     },
     tell(id, text) {
       const t = telling.get(id), message = `page-${++told}`;
