@@ -17,3 +17,10 @@ for A in (RR['s,t'], RR['s'], RDF['s'], CC['s']):
         except NotImplementedError: print('refused', end=' | ')
     print('.')
 i = CC(0, 1); r = radical((x + i*y)^2*(3*x + 7*i*y)*x); print(r.degree(), r(-i, 1), r(1, 1) != 0)
+# the coefficients are polynomials over polynomials: numbers through both layers
+for K in (RR, CC, QQ):
+    A = K['s,t']['u,v']; F = Frac(A); s = F(A(A.base_ring().gen(0))); u = F(A.gen(0)); x, y = F['x,y'].gens()
+    for f in (lambda: x + s*y, lambda: (x + s*y)^2, lambda: x + u*y, lambda: s*x^2, lambda: x + y/s, lambda: (2*x + y)^2, lambda: x^2*y, lambda: s*x^0):
+        try: print(radical(f()), end=' | ')
+        except NotImplementedError: print('refused', end=' | ')
+    print('.')
