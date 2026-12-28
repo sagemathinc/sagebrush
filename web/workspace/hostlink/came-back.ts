@@ -29,7 +29,9 @@ function find(have: string, len: number, is: (t: string) => boolean): number {
 export function cameBack(chat: string, have: string, l: Came[], m: Came & { at: number }): { l: Came[]; at: number; words: string } | null {
   if (l.some((x) => x.at === m.at)) return null;
   const mine = l.flatMap((x) => { const text = [x.text, x.text.trim()].find((t) => t && find(have, t.length, (y) => y === t) >= 0); return text === undefined ? [] : [{ x, len: text.length, from: find(have, text.length, (y) => y === text) }]; });
-  const others = sentBack(chat).filter((y) => !mine.some(({ x }) => x.sent === y.sent)).map((y) => ({ x: { sent: y.sent, text: "" } as Came, len: y.len, from: find(have, y.len, y.is) })).filter((y) => y.from >= 0);
+  const known = sentBack(chat).filter((y) => !mine.some(({ x }) => x.sent === y.sent)).map((y) => ({ x: { sent: y.sent, text: "" } as Came, len: y.len, from: find(have, y.len, y.is) })).filter((y) => y.from >= 0);
+  // (the same words sent twice, and there once: where the later one of them was)
+  const others = known.filter((o) => !known.some((x) => x.from === o.from && x.x.sent! > o.x.sent!));
   // (sent again on another page since, and back from there: that's when it was sent)
   for (const y of mine) for (const o of others) if (o.from === y.from && o.x.sent! > (y.x.sent ?? 0)) y.x = { ...y.x, sent: o.x.sent };
   const now = [...mine.map((y) => y.x), m].sort(before), there = [...mine, ...others.filter((o) => !mine.some((y) => y.from === o.from))];

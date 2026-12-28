@@ -776,6 +776,9 @@ try {
       ok(put("words a\n\nwords b\n\ntyped since", "between", 15) === "words a\n\nbetween\n\nwords b\n\ntyped since" && put("words b", "later", 30) === "words b\n\nlater" && put("words b", "sooner", 5) === "sooner\n\nwords b", "…one more that comes back stands where it was sent, before what was typed since");
       ok(put("other words", "later", 30) === "later\n\nother words" && put("words bc", "later", 30) === "later\n\nwords bc" && put("words b", "words b", 20) === "words b" && put("", "x", 1) === "x", "…and at the start of a box that doesn't begin with one of them; one that's in it already isn't put there twice");
       store2.clear();
+      writeSent(["a", "a2"].map((id) => ({ host: "h", chat: "c", id, text: "words a", at: Date.now(), doubt: 1 }))); say("a", "words a", 10); say("a2", "words a", 20);
+      ok(put("words a", "between", 15) === "between\n\nwords a" && put("words a", "later", 30) === "words a\n\nlater", "words sent twice that are there once: one sent between the two stands before them", [put("words a", "between", 15), readSent()]);
+      store2.clear();
     }
     if (was) Object.defineProperty(globalThis, "navigator", was); else delete globalThis.navigator;
   }

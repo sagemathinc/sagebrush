@@ -50,7 +50,7 @@ async function run(seed) {
   const slept = (t) => { const g = gave.get(t) ?? []; return g.length > 1 && g.at(-1) - g[0] > 7 * DAY; };
   let kept = null, n = 0, box = "", nth = 0;
   const inBox = () => (box ? box.split("\n\n") : []), out = (t) => { const l = inBox(), i = l.indexOf(t); if (i >= 0) { l.splice(i, 1); box = l.join("\n\n"); } };
-  const putIn = (P, text, at, sent) => { const c = cameBack(CHAT, box, P.came, { at, text, sent }); if (c) { P.came = c.l; box = box.slice(0, c.at) + c.words + box.slice(c.at); put.set(text, Date.now()); } };
+  const putIn = (P, text, at, sent) => { const c = cameBack(CHAT, box, P.came, { at, text, sent }); if (c) { P.came = c.l; box = box.slice(0, c.at) + c.words + box.slice(c.at); if (c.words) put.set(text, Date.now()); } };
   const send = (P, t, id) => { const at = ++P.marks, sent = Date.now(); order.set(t, ++nth); void P.chats.send(CHAT, t, { mark: at, ...(id ? { id } : {}) }).then((o) => { if ("failed" in o) putIn(P, t, at, sent); }); };
   const pages = new Set(), num = (t) => Number(t.split(" ")[1]);
   const load = async (cachedFirst) => {
@@ -137,7 +137,7 @@ async function run(seed) {
     for (const P of pages) { const c = P.chats.thread(CHAT)?.entries.filter((e) => e.kind === "user" && e.text === t) ?? []; if (c.length !== (ran ? 1 : 0) || c.some((e) => e.doubt)) wrong.push(`in the chat ${c.length} times, ran ${ran}: ${t}`); }
   }
   // (what is kept of one in the box, but its words, is kept for a week: not where one stood there longer as another came)
-  { const l = inBox().filter((t) => !slept(t)), when = l.map((t) => put.get(t)); if (Math.max(...when) - Math.min(...when) < 7 * DAY && l.some((t, i) => i && order.get(t) < order.get(l[i - 1]))) wrong.push(`the box isn't in the order they were sent: words: ${l.join()}`); }
+  { const l = inBox().filter((t) => !slept(t)), when = inBox().map((t) => put.get(t)); if (Math.max(...when) - Math.min(...when) < 7 * DAY && l.some((t, i) => i && order.get(t) < order.get(l[i - 1]))) wrong.push(`the box isn't in the order they were sent: words: ${l.join()}`); }
   for (const P of [...pages]) { P.on = false; H.ears.delete(P.ear); }
   return wrong.length ? { seed, wrong: [...new Set(wrong)], steps } : null;
 }
