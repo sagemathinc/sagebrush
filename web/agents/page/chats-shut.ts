@@ -51,7 +51,7 @@ async function follow(): Promise<void> {
   // (the question whether to pair with a link just opened is for whoever is here, and that link is in no address any more;
   //  and whatever was open as it became known at all who is in: answered first)
   while (signedInHere() && document.querySelector(unsure ? "dialog[open]" : "dialog[open] #sb-pair-t")) { await new Promise((r) => setTimeout(r, 300)); if (!shut || over) return; }
-  if (!asks()) return loadAgain();
+  if (!asks()) return void loadAgain();
   const a = signIn();
   // (in a tab of its own: what isn't saved is in this one alone)
   a.target = "_blank";

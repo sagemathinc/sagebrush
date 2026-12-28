@@ -568,7 +568,7 @@ export class ChatStore {
     await this.flush();
   }
   /** Whether it was deleted, as far as is known here. */
-  gone(id: string): boolean { return this.dead.has(id); }
+  wasDeleted(id: string): boolean { return this.dead.has(id); }
   private died(r: Rec) { this.dead.set(r.id, r.deleted!); this.deadRev.set(r.id, r.rev); }
   /** copies from elsewhere merged at load (the old key, journals, records left in localStorage): removed once written */
   private extras: { legacy: string | null; keys: string[]; raws: Map<string, string | null> } = { legacy: null, keys: [], raws: new Map() };

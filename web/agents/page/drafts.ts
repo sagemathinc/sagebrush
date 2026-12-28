@@ -27,7 +27,7 @@ const DRAFTS = DRAFTS_KEY;
  *  gone from here, and listed there: chats-first.ts.) */
 const others = (id: string): boolean => {
   if (!chatStore) return false;
-  try { const l = Object.keys(localStorage).filter((k) => k.startsWith(`${INDEX_FIRST}@`)); return chatStore.gone(id) ? l.some((k) => localStorage.getItem(k)!.includes(JSON.stringify(id))) : !!space || !!l.length; } catch { return true; }
+  try { const l = Object.keys(localStorage).filter((k) => k.startsWith(`${INDEX_FIRST}@`)); return chatStore.wasDeleted(id) ? l.some((k) => localStorage.getItem(k)!.includes(JSON.stringify(id))) : !!space || !!l.length; } catch { return true; }
 };
 const INDEX_FIRST = "sagebrush-agents-index-v1";
 // (the next UI keeps its chats in a store of their own, so the drafts have more room here; the classic page's are beside them)
