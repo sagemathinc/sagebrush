@@ -8199,6 +8199,8 @@ def _cat(a, b, pos=None, replacing=False):
         if u is None and all(r is None or r is _ZZ or r is _QQ for r in (P, R)):
             t._inf = _QQ if P is _QQ or R is _QQ else P or R
         return _carry(t, a, b)
+    if isinstance(a, MList) and isinstance(b, MList):
+        return MList(list(a) + list(b))
     raise _bad_types("cat", (a, b), pos)
 
 
@@ -8480,7 +8482,7 @@ def _logic(op, a, b, pos):
 def _reduce(op, s, pos=None):
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError("All of the sequence elements must be defined" if op in ("+", "*") else "Undefined sequence element", "'&%s'" % op, True, pos)
-    if not _is_collection(s) or type(s) is MTuple and op != "*":  # (&* alone takes a tuple, as Magma's)
+    if not _is_collection(s) or type(s) is MTuple and op != "*" or op == "cat" and isinstance(s, MList):  # (&* alone takes a tuple, as Magma's)
         raise _bad_types("&" + op, (s,), pos)  # (Integers(5): a structure, no collection)
     items = _matalg().unordered(s, op) if op in ("+", "*") and isinstance(s, MSet) and _ff_lin_in(s) else list(_kept_elements(s))
     if op in ("and", "or") and not all(isinstance(x, bool) for x in items):
@@ -13756,7 +13758,7 @@ _CALL_POS_NAMES = frozenset((
     "AbelianInvariants BaseChange BaseExtend aInvariants bInvariants cInvariants jInvariant Curve EllipticCurve Id Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing "
     "Random "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
-    "NthPrime PrimesInInterval PrimesUpTo "
+    "NthPrime PrimesInInterval PrimesUpTo Remove "
     "Coefficient Exp Pi Precision "
     "Abs DivisorSigma Floor Gamma0 IsPrime Seqint "
     "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
@@ -16134,8 +16136,14 @@ def Exclude(*args):
 
 
 def Remove(s, i):
-    if not isinstance(s, (MSeq, MRange)) or not _int(i):
+    if not isinstance(s, (MSeq, MRange, MList)) or not _int(i):
         raise _bad_types("Remove", (s, i), _located("Remove"))
+    if isinstance(s, MList):
+        if not 1 <= i <= len(s):
+            raise MagmaError("Value for index (%d) should be in the range [1..%d]" % (i, len(s)), "'Remove'", True, _located("Remove"))
+        s = _target(Remove, s)
+        del s[i - 1]
+        return _done(s)
     if not 1 <= i <= (s.size() if isinstance(s, MRange) else len(s)):
         raise MagmaError("Illegal sequence position", "'Remove'", True, _located("Remove"))
     s = _target(Remove, s)
@@ -16398,8 +16406,8 @@ def _declared(s):
 
 
 def Explode(s):
-    """The entries of a dense sequence as separate return values."""
-    if not isinstance(s, (MSeq, MRange)):
+    """The entries of a dense sequence or a list as separate return values."""
+    if not isinstance(s, (MSeq, MRange, MList)):
         raise MagmaError("Explode of this object is not supported yet", "'Explode'")
     n = s.size() if isinstance(s, MRange) else len(s)
     if n > _COLLECT_MAX:
