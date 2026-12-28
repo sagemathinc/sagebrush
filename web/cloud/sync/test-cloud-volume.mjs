@@ -43,9 +43,14 @@ const refused = async (p) => {
 };
 
 /** A folder in memory, as the workspace's would be: Trash keeps what's removed. `before` holds one edit per operation,
- *  made as that operation starts: after everything the sync read, before the change it decided on. */
-function memFiles() {
-  const files = new Map(), trash = [];
+ *  made as that operation starts: after everything the sync read, before the change it decided on. `known`: each file by an
+ *  identity, its own wherever it goes. */
+function memFiles(known = false) {
+  const files = new Map(), trash = [], ids = new Map();
+  let made = 0;
+  const idOf = (p) => { if (!ids.has(p)) ids.set(p, `m${++made}`); return ids.get(p); };
+  files.delete = (p) => { ids.delete(p); return Map.prototype.delete.call(files, p); };
+  files.clear = () => { ids.clear(); Map.prototype.clear.call(files); };
   let watcher = null;
   const edit = (op, p) => {
     const g = f.before[op];
@@ -63,9 +68,9 @@ function memFiles() {
     files, trash, before: {},
     /** folders here with nothing in them, and one whose path would be too long in Trash: neither goes whole */
     empty: new Set(), long: new Set(),
-    async list() {
+    async list(_skipped, _others, _apart, idents) {
       const out = new Map();
-      for (const [p, b] of files) out.set(p, await sha256(b));
+      for (const [p, b] of files) { const id = idOf(p); out.set(p, await sha256(b)); if (known) idents?.set(p, id); }
       // (a test's edit landing just after the listing, as a person typing during a sync would)
       if (f.afterList) {
         const g = f.afterList;
@@ -74,6 +79,7 @@ function memFiles() {
       }
       return out;
     },
+    ...(known ? { ident: () => `made ${++made}`, which: async (p, idents) => (files.has(p) && (!idents || idents.includes(idOf(p))) ? idOf(p) : null) } : {}),
     async sha(p) {
       return files.has(p) ? sha256(files.get(p)) : null;
     },
@@ -81,13 +87,14 @@ function memFiles() {
       if (!files.has(p)) throw new Error("no " + p);
       return files.get(p);
     },
-    async write(p, b, expect) {
+    async write(p, b, expect, ident) {
       edit("write", p);
       if (!(await still(p, expect))) return false;
       if (blocked(p)) {
         if (expect === undefined) throw new Error(p + " is in the way of a file or folder");
         return false;
       }
+      if (ident !== undefined && !files.has(p)) ids.set(p, ident);
       files.set(p, new Uint8Array(b));
       return true;
     },
@@ -113,6 +120,7 @@ function memFiles() {
       edit("rename", a);
       if (!(await still(a, expect))) return "changed";
       if (files.has(b) || blocked(b)) return "taken";
+      ids.set(b, idOf(a));
       files.set(b, files.get(a));
       files.delete(a);
       return "done";
@@ -247,7 +255,7 @@ function memWorkspace() {
 /** A device's folder for the race rows, by name: in memory, or through the workspace adapter; `put` and `del` are a
  *  person's, done at once. */
 const FOLDERS = {
-  memory: () => { const f = memFiles(); return { ...f, sync: f, before: f.before, set onList(g) { f.afterList = g; } }; },
+  memory: (known = false) => { const f = memFiles(known); return { ...f, sync: f, before: f.before, set onList(g) { f.afterList = g; } }; },
   workspace: () => {
     const ws = memWorkspace(), root = ws.folder("/drive"), files = workspaceFiles(ws, root), at = (p) => "/drive/" + p;
     const list = files.list;
@@ -674,7 +682,7 @@ async function races(seed, count, mine = false) {
     return s;
   };
   for (const name of ["a", "b"]) {
-    const d = { name, f: mine ? FOLDERS.mine(`later ${name}`) : FOLDERS[chance(0.5) ? "memory" : "workspace"](), base: "", store: memStore(), journal: "", tabs: [], closed: { made: new Set() }, said: new Set(), opened: 0, recent: new Map(), came: new Map(), unsure: false }, set = d.store.set;
+    const d = { name, f: mine ? FOLDERS.mine(`later ${name}`) : chance(0.5) ? FOLDERS.memory(true) : FOLDERS.workspace(), base: "", store: memStore(), journal: "", tabs: [], closed: { made: new Set() }, said: new Set(), opened: 0, recent: new Map(), came: new Map(), unsure: false }, set = d.store.set;
     if (mine && chance(0.3)) d.f.sync.most = 1 + Math.floor(random() * 5);
     // (its record a row a file)
     if (mine && seed % 3) {
@@ -2801,12 +2809,12 @@ try {
     for (let i = 0; i < N; i++) e.b.put(name("mine", i), "text " + i);
     for (let i = 0; i < 5; i++) s = await e.sb.sync();
     const kept = Math.max(...[...e.store.m.values()].map((t) => t.length));
-    // (…nor one whose commits are never answered more than so much)
+    // (…and those of commits never answered, as many as have room: a megabyte, the last ones)
     const mem3 = memClient(), deaf = { ...mem3, commit: async () => { throw new CloudError(503, "unavailable", "no answer"); } }, f = await pair("memory", { clients: [mem3, deaf], store: small(1e9) });
     for (let i = 0; i < N; i++) f.b.put(name("mine", i), "text " + i);
-    for (let i = 0; i < 20; i++) await f.sb.sync();
-    const lines = [...f.store.m].find(([k]) => k.endsWith(":pull"))[1].split("\n").filter((t) => t.startsWith("{")).length;
-    ok(s.state === "error" && kept < 1000 && lines === 8, "pushes that fail: nothing kept of one never sent, and of the unanswered only the last few: " + JSON.stringify({ s, kept, lines }));
+    for (let i = 0; i < 60; i++) await f.sb.sync();
+    const text = [...f.store.m].find(([k]) => k.endsWith(":pull"))[1], lines = text.split("\n").filter((t) => t.startsWith("{")).length;
+    ok(s.state === "error" && kept < 1000 && lines > 8 && lines < 60 && text.length < 2 ** 20 + 1000, "pushes that fail: nothing kept of one never sent, and of the unanswered as much as has room: " + JSON.stringify({ s, kept, lines, length: text.length }));
   }
 
   // ---- two tabs on one folder and one store: the slower never puts an older base over a newer one, and what either did to
@@ -3697,7 +3705,7 @@ try {
     await new Promise((cut) => { d.sync.write = async (...a) => { await write(...a); cut(); await new Promise(() => {}); }; void open().sync(); });
     d.sync.write = (p, ...a) => (p === "y" ? Promise.reject(new Error("the disk failed")) : write(p, ...a));
     const lastSaid = () => line.trim().split("\n").findLast((l) => l.startsWith('["x"')) ?? ""; // (a later line of x stands for those before it)
-    const before = lastSaid().includes(d.id("x")), s = await open().sync(), after = lastSaid().includes(d.id("x"));
+    const before = lastSaid().includes(d.id("x")), s = await open().sync(), after = !!JSON.parse(lastSaid())[3]?.includes(d.id("x")); // (the fifth part says only what it was made as)
     d.sync.write = write;
     const last = await open().sync();
     ok(before && s.state === "error" && !after && last.state === "idle" && d.names() === "x,y" && d.held.size === 0, "My files: a file the sync made and said was the account's: its identity isn't kept past the next sync: " + JSON.stringify({ before, s, after, last, line }));
@@ -3827,8 +3835,8 @@ try {
   // renamed since, and never another put in its place with the same bytes
   for (const [how, then, want] of [
     ["as it was", () => {}, { here: "x=one", held: "", there: "x=one" }],
-    ["edited", (d) => d.edit("x", "one, edited"), { here: "x=one|x (conflict, dev-a)=one, edited", held: "", there: "x=one|x (conflict, dev-a)=one, edited" }],
-    ["renamed", (d) => { const id = d.id("x"); d.del("x"); d.keep("y", "one", id); }, { here: "x=one|y=one", held: "", there: "x=one|y=one" }],
+    ["edited", (d) => d.edit("x", "one, edited"), { here: "x=one, edited", held: "", there: "x=one, edited" }],
+    ["renamed", (d) => { const id = d.id("x"); d.del("x"); d.keep("y", "one", id); }, { here: "y=one", held: "", there: "y=one" }],
     ["replaced by another with its bytes", (d) => { d.del("x"); d.keep("x", "one"); }, { here: "x=one", held: "x", there: "x=one" }],
   ]) {
     const { d, other, open, sb } = await twoOf({ x: "one" }), write = d.sync.write;
@@ -4643,7 +4651,8 @@ try {
       const w = await races(first + i, count);
       if (w) wrong.push(w);
     }
-    // (one that went wrong once: a file was back that had been deleted while a sync's own writes weren't answered)
+    // (one that went wrong once: a file was back that had been deleted while a sync's own writes weren't answered. Its folders
+    //  tell which file is which: where none does, such a file stays)
     if (!process.env.SEED) for (const seed of [1700000179]) { const w = await races(seed, count); if (w) wrong.push(w); }
     console.log(`races: seeds ${first} to ${first + rounds - 1}, ${((Date.now() - started) / 1000).toFixed(1)} s: ${JSON.stringify(count)}`);
     for (const w of wrong.slice(0, 5)) console.log(`races: SEED=${w.seed} ROUNDS=1 ${JSON.stringify(w.settings)}: ${w.what}`);

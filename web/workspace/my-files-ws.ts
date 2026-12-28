@@ -202,13 +202,13 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     for (const x of [p, ...made]) held.set(up(x), (held.get(up(x)) ?? 0) + 1);
     return true;
   };
-  /** when each file in Trash was put there, by its identity; as read since the last listing */
-  let binned: Promise<Map<string, number>> | null = null;
+  /** each file in Trash, and when it was put there, by its identity; as read since the last listing */
+  let binned: Promise<Map<string, { e: Entry; at: number }>> | null = null;
   const inTrash = async () => {
-    const all = await ws.list(TRASH, { recursive: true }), tops = new Map(all.flatMap((e) => (e.trashed ? [[e.path, e.trashed.at] as const] : []))), out = new Map<string, number>();
+    const all = await ws.list(TRASH, { recursive: true }), tops = new Map(all.flatMap((e) => (e.trashed ? [[e.path, e.trashed.at] as const] : []))), out = new Map<string, { e: Entry; at: number }>();
     for (const e of all) {
       const next = e.path.indexOf("/", TRASH.length + 1), at = tops.get(next < 0 ? e.path : e.path.slice(0, next));
-      if (e.kind !== "folder" && at !== undefined) out.set(identOf(e), at);
+      if (e.kind !== "folder" && at !== undefined) out.set(identOf(e), { e, at });
     }
     return out;
   };
@@ -340,8 +340,14 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       if (e) return o.away(e.updated);
       // (removed: when that file, by itself or in a folder, was put in Trash. Not there, as when it was renamed, or Trash
       //  emptied since: when isn't known. What else had its name says nothing)
-      const bin = await (binned ??= inTrash()), at = idents.map((id) => bin.get(id)).find((x) => x !== undefined);
+      const bin = await (binned ??= inTrash()), at = idents.map((id) => bin.get(id)?.at).find((x) => x !== undefined);
       return o.away(at ?? null);
+    },
+    async trashed(idents, rel) {
+      const bin = await (binned ??= inTrash()), ident = idents.find((id) => bin.has(id));
+      if (ident === undefined) return null;
+      const { e } = bin.get(ident)!;
+      return { ident, sha: rel === undefined || e.missing || e.remote ? null : await shaOf({ ...e, path: at(rel) }) };
     },
     // (by the identity of the entry whose contents these are: one put there meanwhile is left as it was)
     async disown(rel, sha) {
