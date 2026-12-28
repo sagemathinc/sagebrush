@@ -119,7 +119,9 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   if (doubt || kept || (e.mode === "queued" && (un.send || un.remove))) {
     const row = document.createElement("div");
     row.className = "att-actions";
-    for (const [words, f] of doubt ? ([["Take back", doubt.back], ["Send again", doubt.again]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+    // (Take back last: the row is aligned to the right, and it's where it was as Send again comes beside it, under a finger
+    //  that's down on it too)
+    for (const [words, f] of doubt ? ([["Send again", doubt.again], ["Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
       if (!f) continue;
       const b = document.createElement("button");
       b.type = "button";

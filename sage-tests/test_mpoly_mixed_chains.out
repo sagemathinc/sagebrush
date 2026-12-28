@@ -1,0 +1,65 @@
+FN | 1/X + s + s | True | (2*s*x + 1)/x | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Rational Field
+FN | s + 1/X + x | True | (s*x + x^2 + 1)/x | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Rational Field
+FN | (1/X + z)*z | True | z^2 + 1/x*z | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Rational Field
+FN | 1/X + z - s*X | True | z + (-s*x^2 + 1)/x | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Rational Field
+FN | 1/X + z + 1/z | True | (z^2 + 1/x*z + 1)/z | Fraction Field of Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Rational Field
+FN | s - Y/Y | True | s - 1 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Rational Field
+FN | (X + z)/(Y + s) - X/(y + S) | True | z/(s + y) | Fraction Field of Multivariate Polynomial Ring in s, x, y, z over Rational Field
+HN | 1/x + Y - 1/X | True | y | Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in s, x over Rational Field
+HN | (1/x + Y)*Y*x | True | x*y^2 + y | Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in s, x over Rational Field
+HF | (1/s + 1/X)*x*S | True | s + x | Fraction Field of Multivariate Polynomial Ring in s, x, y, z over Rational Field
+MP | X + y - x - Y | True | 0 | Multivariate Polynomial Ring in x, y, z over Fraction Field of Univariate Polynomial Ring in s over Rational Field
+MP | (X + z)*x - (X + z)*X | True | 0 | Multivariate Polynomial Ring in x, y, z over Fraction Field of Univariate Polynomial Ring in s over Rational Field
+TF | 1/x + Y | True | y + 1/x | Multivariate Polynomial Ring in y, z over Fraction Field of Multivariate Polynomial Ring in s, x over Rational Field
+TF | (1/x)/(1/Y) + x | True | (x^2 + y)/x | Fraction Field of Multivariate Polynomial Ring in s, x, y, z over Rational Field
+TF | 1/S - 1/x + s | True | (s^2*x - s + x)/(s*x) | Fraction Field of Multivariate Polynomial Ring in s, x, y, z over Rational Field
+TP | 1/x + 1/Y + S | True | (s*x*y + x + y)/(x*y) | Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in s over Rational Field
+NM | (1/y + X)*Z - s | True | ((x*y + 1)/y)*z - s | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Rational Field
+MF | (y/z + 1/X)*Z | True | (x*y + z)/x | Fraction Field of Multivariate Polynomial Ring in y, z over Multivariate Polynomial Ring in s, x over Rational Field
+FN | (1/X + z)/(1/x - z) | True
+FN | (z - 1/Y)^2 - z^2 | True
+HF | 1/x*Y + Z | True
+MP | 1/X + z - 1/x | True
+MP | x/(X + 1) + X/(x + 1) | True
+TF | Y/(1/x) - S | True
+TM | x - 1/(Z + 1) | True
+TM | (Z + Y)/x*s | True
+TM | (1/x - X - Z)*x^2 | True
+TN | 1/x + X*Y - s | True
+NM | Y/Z - 1/x | True
+HP | x/Y - 1/(s + X) | True
+HM | (1/s - Y)/x + Z | True
+TH | 1/x + X - 1/X | True
+FN | 1/X + s + s | True | (2*s*x + 1)/x | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Finite Field of size 5
+FN | s + 1/X + x | True | (s*x + x^2 + 1)/x | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Finite Field of size 5
+FN | (1/X + z)*z | True | z^2 + 1/x*z | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Finite Field of size 5
+FN | 1/X + z - s*X | True | z + (-s*x^2 + 1)/x | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Finite Field of size 5
+FN | 1/X + z + 1/z | True | (z^2 + 1/x*z + 1)/z | Fraction Field of Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Finite Field of size 5
+FN | s - Y/Y | True | s - 1 | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Finite Field of size 5
+FN | (X + z)/(Y + s) - X/(y + S) | True | z/(s + y) | Fraction Field of Multivariate Polynomial Ring in s, x, y, z over Finite Field of size 5
+HN | 1/x + Y - 1/X | True | y | Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in s, x over Finite Field of size 5
+HN | (1/x + Y)*Y*x | True | x*y^2 + y | Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in s, x over Finite Field of size 5
+HF | (1/s + 1/X)*x*S | True | s + x | Fraction Field of Multivariate Polynomial Ring in s, x, y, z over Finite Field of size 5
+MP | X + y - x - Y | True | 0 | Multivariate Polynomial Ring in x, y, z over Fraction Field of Univariate Polynomial Ring in s over Finite Field of size 5
+MP | (X + z)*x - (X + z)*X | True | 0 | Multivariate Polynomial Ring in x, y, z over Fraction Field of Univariate Polynomial Ring in s over Finite Field of size 5
+TF | 1/x + Y | True | y + 1/x | Multivariate Polynomial Ring in y, z over Fraction Field of Multivariate Polynomial Ring in s, x over Finite Field of size 5
+TF | (1/x)/(1/Y) + x | True | (x^2 + y)/x | Fraction Field of Multivariate Polynomial Ring in s, x, y, z over Finite Field of size 5
+TF | 1/S - 1/x + s | True | (s^2*x - s + x)/(s*x) | Fraction Field of Multivariate Polynomial Ring in s, x, y, z over Finite Field of size 5
+TP | 1/x + 1/Y + S | True | (s*x*y + x + y)/(x*y) | Fraction Field of Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in s over Finite Field of size 5
+NM | (1/y + X)*Z - s | True | ((x*y + 1)/y)*z - s | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Finite Field of size 5
+MF | (y/z + 1/X)*Z | True | (x*y + z)/x | Fraction Field of Multivariate Polynomial Ring in y, z over Multivariate Polynomial Ring in s, x over Finite Field of size 5
+FN | (1/X + z)/(1/x - z) | True
+FN | (z - 1/Y)^2 - z^2 | True
+HF | 1/x*Y + Z | True
+MP | 1/X + z - 1/x | True
+MP | x/(X + 1) + X/(x + 1) | True
+TF | Y/(1/x) - S | True
+TM | x - 1/(Z + 1) | True
+TM | (Z + Y)/x*s | True
+TM | (1/x - X - Z)*x^2 | True
+TN | 1/x + X*Y - s | True
+NM | Y/Z - 1/x | True
+HP | x/Y - 1/(s + X) | True
+HM | (1/s - Y)/x + Z | True
+TH | 1/x + X - 1/X | True
+z + (s*x + 1)/x z True False
