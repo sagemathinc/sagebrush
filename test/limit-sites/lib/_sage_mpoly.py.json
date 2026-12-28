@@ -639,7 +639,7 @@
   "owner": "multivariate polynomials",
   "reason": "an inexact gcd: rounded coefficients don't tell whether polynomials have a common factor, so gcd() says so in words; short coefficients are answered exactly; refuses nothing for size"
  },
- "lib/_sage_mpoly.py :: _gcd_of_short :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+ "lib/_sage_mpoly.py :: _rational :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "an inexact gcd: rounded coefficients don't tell whether polynomials have a common factor, so gcd() says so in words; short coefficients are answered exactly; refuses nothing for size"

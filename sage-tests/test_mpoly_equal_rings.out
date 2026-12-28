@@ -111,3 +111,17 @@ False False True False
 True True True True True
 True True True True True
 True True True True True
+11.0000000000000*x + 15.0000000000000 | 11.0000000000000*x + 15.0000000000000
+True True True True True
+True
+11.0*x + 15.0 | 11.0*x + 15.0
+True True True True True
+True
+11.0000000000000*x + 15.0000000000000 | 11.0000000000000*x + 15.0000000000000
+True True True True True
+True
+# 200 products with a common factor c: how often the gcd divides both and c divides it; how often the cofactors give both back
+200
+200 200
+200 200
+200 200

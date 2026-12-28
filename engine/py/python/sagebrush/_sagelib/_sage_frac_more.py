@@ -289,7 +289,9 @@ def mfraction_reduce(num, den):
     except _NoQuotient:
         g = R.one()  # (RR[t][x, y])
     if (g != 1) if zz else not g.is_constant():
-        num, den = _exact_div(num, g), _exact_div(den, g)
+        a, b = _exact_div(num, g), _exact_div(den, g)
+        if a is not None and b is not None:  # (a rounded quotient over RR[t]: nothing cancelled)
+            num, den = a, b
     if own and not own[1]:
         # (over QQ[t], no field: the coefficients' common divisor too, and only a unit moves up)
         g = R._base(0)
