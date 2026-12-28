@@ -104,7 +104,7 @@ export type Core = {
   sends: Map<string, Send>; settleSends(t: number): void; sentAt: Map<string, number[]>; keepRates(): boolean;
   guard(from: Who, to: Who, text: string, conversation: string): { no: string; again?: true } | { count: () => void };
   alertOnce(key: string, windowMs: number, conversation: string, text: string): boolean; alert(conversation: string, text: string, about: string, again: boolean): boolean;
-  deliver(m: Held): { ok: true } | { ok: false; why: string }; chats: ChatsLike; log(s: string): void; now(): number; listMs?: number;
+  deliver(m: Held, away?: { host: string; until?: number }): { ok: true } | { ok: false; why: string }; chats: ChatsLike; log(s: string): void; now(): number; listMs?: number;
 };
 type Who = { /** what it's counted under */ key: string; shown: string };
 
@@ -226,10 +226,10 @@ export function openMessages(o: MessagesOptions) {
     return true;
   };
   /** Give a message to its recipient's conversation, and remember it, so the same one sent again is known. */
-  function deliver(held: Held): { ok: true; /** the host is about to update, and it isn't read before that; or only if the turn that runs takes it yet ("turn") */ later?: "update" | "turn" } | { ok: false; why: string } {
+  function deliver(held: Held, away?: { host: string; until?: number }): { ok: true; /** the host is about to update, and it isn't read before that; or only if the turn that runs takes it yet ("turn") */ later?: "update" | "turn" } | { ok: false; why: string } {
     try {
       const m = mask(held);
-      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from });
+      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, ...(away ? { away } : {}) });
       // (a duplicate: a held one given before, whose delivery couldn't be recorded then: it's where it was)
       // (and one that went into the running turn waits there until it's read, however long its tool takes)
       const was = r === "duplicate" || r === "delivered" ? o.chats.messageState(m.toConversation, m.id) : null;
@@ -348,7 +348,7 @@ export function openMessages(o: MessagesOptions) {
   (retry as any).unref?.();
 
   return {
-    setAgent, reachable, reachableAway: away.reachable, send, setPaused, sharing: away.sharing, receive: away.receive, became: away.became, met: away.met, hostsChanged: away.hostsChanged,
+    setAgent, reachable, reachableAway: away.reachable, send, setPaused, sharing: away.sharing, receive: away.receive, became: away.became, works: away.works, met: away.met, hostsChanged: away.hostsChanged,
     isPaused: () => st.paused,
     held: () => { const kn = o.known?.() ?? []; return st.held.filter((x) => !x.there && !x.over).map((x) => { const { fromConversation: _f, toConversation: _t, sent: _s, went: _w, there: _th, place, host, ...m } = mask(x, kn); return { ...m, ...(host ? { to: `${m.to}@${away.placeNow(host) ?? place}` } : {}), text: m.text.slice(0, 200) }; }); },
     directory: () => Object.entries(st.agents).map(([conversation, e]) => ({ conversation, ...e })),

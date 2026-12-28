@@ -1,0 +1,17 @@
+{
+ "engine/algo-interpolate-gridded-nd/src/eval.rs :: passes :: let c: Vec<(f64, bool)> = q.iter().zip(&mut f).map(|(&q, f)| mark(f, place(q, lo, hi, o[a], limits), a, lo)).collect(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-gridded-nd/src/eval.rs :: passes :: let limits = x.rule.is_none() || matches!(x.rule, Some(Rule::Step)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-gridded-nd/src/eval.rs :: passes :: let room = (4 * total.max(self.coefs().len())).clamp(CHUNK, crate::MAX_LEN); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
