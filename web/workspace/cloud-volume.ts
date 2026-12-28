@@ -1677,6 +1677,8 @@ export class VolumeSync {
     for (const [p, sha] of local) if (!known(p).includes(sha)) ours.set(p, sha);
     // (a file missing here because something that isn't synced has its name wasn't deleted: it stays on the volume)
     const agreed: Record<string, string> = Object.assign(Object.create(null), baseFiles);
+    /** the names of the record that the volume has no file at by now */
+    const offThere = new Set<string>();
     /** Whether the file `id`, at `p` here, is one the volume has under another name, moved here by the person (perhaps there and
      *  back, as this sync ran): no version of the volume's p, whatever is in it. Its removal there is sent, so it never gives
      *  way to that, nor goes with it: it may be the only one left. */
@@ -1686,9 +1688,10 @@ export class VolumeSync {
       if (this.files.which) { if (other(this.homes.get(id))) return true; }
       else for (const q of this.homes.get(id) ?? []) if (q !== p && (await this.files.sha(q)) !== id) return true;
       const at = [...((stood ??= standsAt(marks)).get(id) ?? []), ...((of && standsAt(of).get(id)) ?? [])];
-      // (by the record it is p's own by now. But where it is another's too, whose removal is sent, it was moved to and fro
-      //  while syncs ran: with the one name taken off here and the other there, it would be at neither)
-      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return at.some((q) => q !== p && ours.get(q) === null && q in baseFiles);
+      // (by the record it is p's own by now. But where it is another's too, which this sync removes, or puts another file at,
+      //  it was moved to and fro while syncs ran: with the one name taken off here and the other there, it would be at
+      //  neither. Not once the volume has it at neither: then each was deleted there)
+      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return at.some((q) => q !== p && ours.has(q) && q in baseFiles && !offThere.has(q));
       return other(at);
     };
     // (by the record, and by what each listed without its contents says: identity -> paths. Made once it is asked for)
@@ -2052,6 +2055,8 @@ export class VolumeSync {
         return false;
       });
       const gone = new Set(diff.filter((d) => d.kind === "removed").map((d) => d.path));
+      offThere.clear();
+      for (const p of gone) offThere.add(p);
       for (const d of diff) if (d.kind !== "removed") used.add(d.path);
       index();
       // (a file made here where the volume has a folder, or a folder where it has a file: beside it)
@@ -2998,8 +3003,8 @@ export class VolumeSync {
    *  which. Read anew when another tab wrote it. */
   private sought = new Map<string, Sought>();
   private soughtIs = "";
-  /** something was put in `VolumeOptions.past` */
-  private past = false;
+  /** something was put in `VolumeOptions.past`, or may have been by a page that was closed before it was looked after */
+  private past = true;
   private looks(): Map<string, Sought> {
     const text = this.record.text(":sought");
     if (text !== this.soughtIs) {
