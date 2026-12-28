@@ -14,7 +14,7 @@ export type PastVersion = { time: string; ms: number; index: number; cloud?: Ver
 export type Past = {
   /** the oldest first; `at`: the one that is looked at now, which is never left out */
   versions(at?: string): PastVersion[];
-  /** the notebook as it was then; Cloud's is read as it's asked for */
+  /** the notebook as it was then; Cloud's is read as it's asked for (`made`: the cells' ids its file hasn't) */
   docAt(time: string): any;
   metaOf(time: string): any;
   /** whether `doc` is the newest version made here, cell for cell; `says`: what it says is, whatever the cells' ids */
@@ -35,13 +35,14 @@ export type CloudPast = { versions(): Promise<AsyncGenerator<Version | null>>; r
 export const PAST = { look: 300, lookMs: 20_000, read: 2 << 20, readAll: 32 << 20, sentMs: 3_000 };
 
 /** The cells of an earlier version as the notebook gets them again: one whose code is as it is now keeps its output, until it's
- *  computed again. `byText`: a version from Cloud, whose file may be from before cells had ids; a cell with no other of its id
- *  is then the one there is now with the same text. */
-export function cellsBack(old: any[], now: any[], byText: boolean): any[] {
-  const by = new Map<string, any>(now.map((c) => [c.id, c])), ids = new Set(old.map((c) => c.id)), left = byText ? now.filter((c) => !ids.has(c.id)) : [];
+ *  computed again. `made`: the ids that aren't the version's own (Cloud's, of a file from before cells had ids): such a cell is
+ *  the one there is now with the same text, if that isn't another's. One with an id of its own is that one and no other. */
+export function cellsBack(old: any[], now: any[], made?: ReadonlySet<string>): any[] {
+  const by = new Map<string, any>(now.map((c) => [c.id, c])), ids = new Set(old.map((c) => c.id)), left = made?.size ? now.filter((c) => !ids.has(c.id)) : [];
   return old.map((c) => {
-    const i = by.has(c.id) ? -1 : left.findIndex((k) => k.code === c.code && (k.type ?? "code") === (c.type ?? "code"));
-    if (i >= 0) c = { ...c, id: left.splice(i, 1)[0].id };
+    const i = by.has(c.id) || !made?.has(c.id) ? -1 : left.findIndex((k) => k.code === c.code && (k.type ?? "code") === (c.type ?? "code"));
+    // (an output its file has is its own: of several with the same text, the one there is now may be another)
+    if (i >= 0) { c = { ...c, id: left.splice(i, 1)[0].id }; if (c.outputs?.length) return c; }
     const k = by.get(c.id);
     return k && !c.type && !k.type && k.code === c.code ? { ...c, outputs: k.outputs, n: k.n } : c;
   });
@@ -70,7 +71,13 @@ export async function openPast(o: { ref: string; name: string; main: IDBDatabase
   // ---- Cloud's
   const CLOUD = "cloud:", found = new Map<string, Version>(), keys = new Map<string, string>();
   let said = "", more: (() => void) | null = null;
-  const parse = (bytes: Uint8Array) => { const d = o.mod.fromFile(o.name, new TextDecoder().decode(bytes)); return { mode: d.mode, cells: withCellIds(o.ref, d.cells) }; };
+  const parse = (bytes: Uint8Array) => {
+    const text = new TextDecoder().decode(bytes), d = o.mod.fromFile(o.name, text), cells = withCellIds(o.ref, d.cells);
+    // (the ids the file has; any other was made as it was read)
+    let own = new Set<unknown>();
+    try { own = new Set(JSON.parse(text).cells.map((c: any) => c?.id)); } catch {}
+    return { mode: d.mode, cells, made: new Set<string>(cells.map((c: any) => c.id).filter((id: string) => !own.has(id))) };
+  };
   const read = async (v: Version) => { const d = parse(await o.cloud!.read(v)); keys.set(CLOUD + v.snapshot, says(d)); return d; };
   async function look() {
     let looked = 0, n = 0, bytes = 0, since = Date.now();

@@ -110,7 +110,7 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
     if (p !== its || sec.hidden) return;
     if (no === null && comp.readOnly) no = " (it can't be changed here now)";
     if (no !== null) { draw(); return o.say(`Not reverted: the notebook as it is now couldn't be kept as a version first${no}.`, 8000); }
-    const cells = cellsBack(old.cells, comp.snapshot().cells, !!v.cloud);
+    const cells = cellsBack(old.cells, comp.snapshot().cells, old.made);
     show(false);
     comp.replace({ mode: old.mode, cells });
     o.language(comp.mode);
