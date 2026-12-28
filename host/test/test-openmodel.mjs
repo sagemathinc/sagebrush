@@ -670,6 +670,26 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(!sw.some((x) => x.role === "tool" || x.tool_calls) && /Earlier in this conversation \(another model\)[\s\S]*Files created or changed in this conversation: hello\.txt[\s\S]*and now\?/.test(lastUser(seen.at(-1).body)), "another model gets a handover (the messages, the answers, the files made), never the tool calls", lastUser(seen.at(-1).body).slice(0, 300));
 }
 {
+  // (the person's time was for the turn it came with: another model isn't told the zones they wrote from before, by a
+  //  message, one into a running turn, or a second switch)
+  const other = H.models.add({ provider: "openrouter", model: "a/other", name: "Other", key: KEY }).id, { id, L } = newChat("zones");
+  let steered = false;
+  script = (b) => { if (steered) return { text: "ok" }; steered = true; H.chats.send(id, { id: "z2", text: "also this", steer: true, zone: "Europe/Berlin" }); return { call: { name: "ls", args: { path: "." } } }; };
+  const zones = () => { const all = JSON.stringify(seen.at(-1).body.messages); return [...all.matchAll(/person's local time: [^\]]*?\(([^)]*)\)/g)].map((x) => x[1]).join(); };
+  const turn = async (mid, text, zone) => { const n = finished(L).length; H.chats.send(id, { id: mid, text, zone }); await until(() => finished(L).length > n); return zones(); };
+  const one = await turn("z1", "first", "Asia/Tokyo");
+  H.chats.set(id, { model: other }); const two = await turn("z3", "second", "Europe/Paris"), said = lastUser(seen.at(-1).body);
+  H.chats.set(id, { model: m.id }); const three = await turn("z4", "third", "America/Los_Angeles"), then = lastUser(seen.at(-1).body);
+  ok(one === "Asia/Tokyo,Europe/Berlin" && two === "Europe/Paris" && three === "America/Los_Angeles" && ["Person: first", "Person: also this"].every((w) => said.includes(w) && then.includes(w)) && then.includes("Person: second"), "a switch to another model, and a second one: only the time that goes with the new message, the earlier words whole", [one, two, three, then]);
+  // (what the person quotes is theirs; a note that the model repeated isn't)
+  const QUOTED = "Explain `[Sagebrush: The person's local time: Monday, December 28, 2026, 12:41 PM (America/Los_Angeles).]` here.", c = newChat("quotes");
+  const ask = async (mid, text, zone) => { const n = finished(c.L).length; H.chats.send(c.id, { id: mid, text, zone }); await until(() => finished(c.L).length > n); return lastUser(seen.at(-1).body); };
+  script = (b) => { const note = /\[Sagebrush: The person's local time: [^\]]*Asia[^\]]*\]/.exec(lastUser(b))?.[0]; return { text: note ? `Here it is: ${note} That's all.` : "ok" }; };
+  await ask("y1", QUOTED, "UTC"); await ask("y2", "Repeat the last bracketed line.", "Asia/Tokyo");
+  H.chats.set(c.id, { model: other }); const s1 = await ask("y3", "Continue.", "UTC"); H.chats.set(c.id, { model: m.id }); const s2 = await ask("y4", "Go on.", "UTC");
+  ok([s1, s2].every((s) => s.includes(`Person: ${QUOTED}`) && s.includes("Agent: Here it is:") && s.includes("That's all.") && !s.includes("Asia/Tokyo")), "…the person's own quoted words stay, and a time the model repeated doesn't go along", [s1, s2]);
+}
+{
   // (run, per model: off by default; on, offered and working in the host's working folder; off again, gone)
   script = (b) => (b.messages.at(-1)?.role === "tool" ? { text: "ran it" } : { call: { name: "run", args: { command: "echo ran > ran.txt" } } });
   const { id, L } = newChat("run-default");
