@@ -20,16 +20,26 @@ const NAMED_MAX = COPY_MAX + 2 * WORDS_MAX;
 const UNREAD = "not a record this version reads";
 /** `told`: which hosts are behind has changed. */
 export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) => void = (s) => console.info(s), told: () => void = () => {}) {
-  type With = { peer: Peer; run: Promise<boolean>; again: boolean; old?: boolean; /** the kinds of records its version doesn't know */ unread: Set<string>; refused: Set<string>; /** what it was given and had, though it doesn't say so: a thread that went there */ had: Set<string>; /** what a limit here, or there, keeps out for a while: after all else, and the one that was tried longest ago first */ waits: Set<string>; held: Set<string>; /** what it said is new, where that's all there is to ask about */ news: Set<string> | null; /** when a fault of it was last logged: one a minute is */ logged: number; /** the next try */ later?: ReturnType<typeof setTimeout> };
+  type With = { peer: Peer; run: Promise<boolean>; again: boolean; old?: boolean; refused: Set<string>; /** what it was given and had, though it doesn't say so: a thread that went there */ had: Set<string>; /** what a limit here, or there, keeps out for a while: after all else, and the one that was tried longest ago first */ waits: Set<string>; held: Set<string>; /** what it said is new, where that's all there is to ask about */ news: Set<string> | null; /** when a fault of it was last logged: one a minute is */ logged: number; /** the next try */ later?: ReturnType<typeof setTimeout> };
   const peers = new Map<string, With>();
   /** The hosts whose version takes no records at all ("all"), or not of these kinds: till a later one has taken what is here. */
   const behind = new Map<string, "all" | Set<string>>();
-  function settled(w: With) {
-    const id = w.peer.id, was = behind.get(id), now = w.old ? "all" as const : w.unread.size ? w.unread : undefined;
-    if (peers.get(id) !== w || (was === now && !(now instanceof Set))) return;
-    if (now) behind.set(id, now instanceof Set ? new Set(now) : now); else behind.delete(id);
-    const said = (x?: "all" | Set<string>) => (x instanceof Set ? [...x].sort().join() : x);
-    if (said(was) !== said(now)) told();
+  // A refusal counts at once, even if the very next call times out. Only this connection can speak for the host.
+  function warn(w: With, kind?: string) {
+    const id = w.peer.id, was = behind.get(id);
+    if (peers.get(id) !== w || was === "all" || (kind && was?.has(kind))) return;
+    behind.set(id, kind ? (was ?? new Set<string>()).add(kind) : "all");
+    told();
+  }
+  // A later version may still have no room. Keep the warning for each kind until the host has all of it.
+  function settled(w: With, has: (id: string) => boolean) {
+    const id = w.peer.id, was = behind.get(id);
+    if (peers.get(id) !== w || !was) return;
+    const left = new Set<string>();
+    if (copy.rows) for (const r of copy.rows()) if ((was === "all" || was.has(r.rec.kind)) && !has(r.id)) left.add(r.rec.kind);
+    if (was !== "all" && left.size === was.size) return;
+    if (left.size) behind.set(id, left); else behind.delete(id);
+    told();
   }
 
   const asker = (w: With) => async (method: string, params: unknown) => { const a = await w.peer.call(method, params); if (a.error?.code === -32601) w.old = true; if (!a.result) throw new Error(theirLine(a.error?.message) || "no answer"); return a.result; };
@@ -84,7 +94,7 @@ export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) =>
       if (l.length) try { await mark(l, "whole"); } catch (e) { later(w); throw e; }
     };
     const hello = await ask("global.hello", { key: copy.key });
-    if (hello.digest === copy.digest()) { await has(() => true); await whole(() => true); return true; }
+    if (hello.digest === copy.digest()) { await has(() => true); await whole(() => true); settled(w, () => true); return true; }
     // (first what the person says of their browsers and hosts: a limit may stop what comes after)
     const words = Array.isArray(hello.words) ? await take(w, hello.words.filter((x: unknown) => typeof x === "string" && REC_ID.test(x))) : null;
     const theirs = new Set<string>();
@@ -98,7 +108,7 @@ export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) =>
     }
     await has((id) => theirs.has(id));
     const all = await take(w, theirs);
-    if (!rows) return words ?? all;
+    if (!rows) { settled(w, () => true); return words ?? all; }
     // ---- and here that aren't there: what the person says of their browsers, hosts and agents outside, what they signed, then the rest, the
     // latest first: so an end comes before what it ends, and nothing that no longer holds stands as an instruction in between
     const rank = ({ rec }: Row) => (!isSigned(rec.by) ? 0 : isWord(rec) ? 2 : 1), give = inTurn([...rows()].filter((r) => !theirs.has(r.id) && !w.refused.has(r.id) && !w.had.has(r.id)).sort((a, b) => rank(b) - rank(a) || b.rec.n - a.rec.n), (r) => r.id, w.held);
@@ -106,7 +116,7 @@ export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) =>
       const batch: typeof give = [];
       for (let size = 0; i < give.length && batch.length < CALL_MAX; i++) { const n = bytesOf(JSON.stringify(give[i].rec)); if (batch.length && size + n > CALL_BYTES / 2) break; size += n; batch.push(give[i]); }
       const r = await ask("global.give", { records: batch.map((x) => x.rec), ages: batch.map((x) => copy.age?.(x) ?? 0) }), said: any[] = Array.isArray(r.refused) ? r.refused : [], no = new Set<number>(said.map((x) => x?.at)), wait = new Set<number>(said.filter((x) => x?.later === true).map((x) => x.at));
-      for (const [at, x] of batch.entries()) { if (no.has(at) && !wait.has(at)) { w.refused.add(x.id); if (said.some((r) => r?.at === at && r.why === UNREAD)) w.unread.add(x.rec.kind); } tried(w.held, x.id, wait.has(at)); }
+      for (const [at, x] of batch.entries()) { if (no.has(at) && !wait.has(at)) { w.refused.add(x.id); if (said.some((r) => r?.at === at && r.why === UNREAD)) warn(w, x.rec.kind); } tried(w.held, x.id, wait.has(at)); }
       if (wait.size) later(w);
       none = no.size < batch.length ? 0 : none + Number(wait.size > 0);
       const given = batch.filter((_, at) => !no.has(at)), took = new Set(given.map((x) => x.id));
@@ -115,7 +125,9 @@ export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) =>
       const news = new Set<unknown>(Array.isArray(r.took) ? r.took : []);
       if (anew(w, given.map((x) => x.rec), given.filter((x) => news.has(x.id)).map((x) => x.rec))) void go(w);
     }
-    await whole((id) => theirs.has(id) || w.had.has(id));
+    const there = (id: string) => theirs.has(id) || w.had.has(id);
+    await whole(there);
+    settled(w, there);
     return words ?? all;
   }
   // (not put off by what's new meanwhile: a busy host always has something)
@@ -125,14 +137,14 @@ export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) =>
     if (w.old) return w.run;
     if (w.again) { if (!ids) w.news = null; else for (const id of ids) w.news?.add(id); return w.run; }
     w.again = true; w.news = ids ? new Set(ids) : null;
-    return (w.run = w.run.then(async () => { const news = w.news; w.again = false; if (peers.get(w.peer.id) !== w) return false; try { const all = await (news ? take(w, news) : exchange(w)); if (!news) settled(w); return all; } catch (e) { if (w.old) settled(w); if (!w.old && performance.now() - w.logged >= 60_000) { w.logged = performance.now(); log(`global: ${w.peer.id}: ${theirLine((e as Error).message)}`); } if (!w.old) later(w); return false; } }));
+    return (w.run = w.run.then(async () => { const news = w.news; w.again = false; if (peers.get(w.peer.id) !== w) return false; try { return await (news ? take(w, news) : exchange(w)); } catch (e) { if (w.old) warn(w); if (!w.old && performance.now() - w.logged >= 60_000) { w.logged = performance.now(); log(`global: ${w.peer.id}: ${theirLine((e as Error).message)}`); } if (!w.old) later(w); return false; } }));
   }
   let soon: ReturnType<typeof setTimeout> | undefined;
   // (none by name: something went, which is nothing for a host)
   const off = copy.onChange((ids) => { if (!ids.length) return; clearTimeout(soon); soon = setTimeout(() => { for (const w of peers.values()) void go(w); }, 300); });
   return {
     /** a host connected (or again: what it refused may be taken now) */
-    met(peer: Peer) { clearTimeout(peers.get(peer.id)?.later); const w: With = { peer, run: Promise.resolve(true), again: false, unread: new Set(), refused: new Set(), had: new Set(), waits: new Set(), held: new Set(), news: null, logged: -Infinity }; peers.set(peer.id, w); return go(w); },
+    met(peer: Peer) { clearTimeout(peers.get(peer.id)?.later); const w: With = { peer, run: Promise.resolve(true), again: false, refused: new Set(), had: new Set(), waits: new Set(), held: new Set(), news: null, logged: -Infinity }; peers.set(peer.id, w); return go(w); },
     left(id: string) { clearTimeout(peers.get(id)?.later); peers.delete(id); },
     /** it has something new; ids: these */
     news(id: string, ids?: unknown) { const w = peers.get(id); if (w) void go(w, Array.isArray(ids) && ids.length && ids.length <= CALL_MAX && ids.every((x) => typeof x === "string" && REC_ID.test(x)) ? ids : undefined); },

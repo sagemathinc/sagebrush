@@ -785,7 +785,11 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const at = lates.get(e)!, host = at.host(), l = ((host === EVERY && o.behind?.()) || []), key = JSON.stringify(l.map((h) => [h.id, h.name]));
     if ((e.dataset.of ?? "[]") === key && (host === EVERY) === ("of" in e.dataset)) return;
     if (host === EVERY || l.length) e.dataset.of = key; else delete e.dataset.of;
-    if (!at.one) return e.replaceChildren(...l.map((h) => el("p", "limit", {}, `${h.name} needs an update before its agents get this.`)));
+    if (!at.one) {
+      // At the foot of the scrolled form, losing even one line would move Post under the person's finger.
+      e.style.minHeight = host === EVERY ? `${e.offsetHeight}px` : "";
+      return e.replaceChildren(...l.map((h) => el("p", "limit", {}, `${h.name} needs an update before its agents get this.`)));
+    }
     const names = l.map((h) => h.name).join(", ");
     e.replaceChildren(...(l.length ? [el("p", "limit", {}, el("span", "names", { title: names }, names), el("span", "", {}, ` ${l.length > 1 ? "need" : "needs"} an update`, el("span", "more", {}, " to get this"), "."))] : []));
   }

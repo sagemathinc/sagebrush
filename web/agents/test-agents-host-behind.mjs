@@ -55,6 +55,20 @@ await hostPage("agents-host-behind", { ms: 5 }, async (K) => {
   await pick("global"); await says(P + ".form", LATE);
   const type = (q, t) => ev(`(() => { const i = document.querySelector(${js(q)}); i.value = ${js(t)}; i.dispatchEvent(new Event("input")); return true; })()`);
   await type(P + ".form input[type=text]", "Survey plan"); await type(P + ".form textarea", "Pack a torch and water.");
+  // (on a phone the controls are at the foot of the scrolled form when the host gets the update)
+  await K.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+  await sleep(300);
+  await ev(`(() => { const f = document.querySelector("${P}.form"); f.scrollTop = f.scrollHeight; return true; })()`);
+  const controls = () => ev(`(() => { const f = document.querySelector("${P}.form"); return [f.scrollTop, ...[f.querySelector("textarea"), f.querySelector("select"), ${button(P + ".form", "Post")}].map((x) => Math.round(x.getBoundingClientRect().top))]; })()`);
+  const before = await controls(), warned = await says(P + ".form", LATE);
+  await as(0);
+  const updated = await not(P + ".form", LATE);
+  await sleep(300);
+  const after = await controls();
+  ok("HB-form-phone", warned && updated && before[0] > 0 && before[3] > 0 && before[3] < 568 && js(before) === js(after), "a phone, at the foot of the form: the host is updated and the controls stay put", { before, after });
+  await K.send("Emulation.clearDeviceMetricsOverride");
+  await as(21);
+  await until(`document.querySelector("${P}.form").innerText.includes(${js(LATE)})`, 15000);
   await press(button(P + ".form", "Post")); await until(`/Pack a torch/.test(document.querySelector("#board-page .b-main .instr")?.innerText)`, 10000);
   ok("HB-thread", await says(P + ".reply", LINE), "…and its thread says so, under the reply", await text(P));
   // (done, and opened from the list: a reply opens it again, so it says so there too)
