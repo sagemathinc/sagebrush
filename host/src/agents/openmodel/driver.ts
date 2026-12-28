@@ -52,7 +52,7 @@ export type OpenModelOptions = {
   log?: (s: string) => void;
 };
 
-/** How long a model's first turn waits for the catalogue. */
+/** How long the turns of a model the catalogue hasn't told of wait for it, from when it's asked. */
 const FACTS_WAIT = 5000;
 const waitFor = (p: Promise<unknown>, ms: number, signal: AbortSignal) => new Promise<void>((done) => {
   if (signal.aborted) return done();
@@ -312,9 +312,10 @@ export class OpenModelDriver {
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
     // (what the catalogue says of it: waited for a little the first time, else asked beside the turn, for the next one)
-    const said = this.o.models.refreshFacts();
-    if (!m.facts) {
-      await waitFor(said, FACTS_WAIT, t.ac.signal);
+    //  An endpoint of the person's own isn't in it
+    const said = m.provider === "openrouter" ? this.o.models.refreshFacts() : null, wait = said && !m.facts ? this.o.models.factsWait(FACTS_WAIT) : 0;
+    if (said && wait) {
+      await waitFor(said, wait, t.ac.signal);
       if (t.ended) return;
       m = this.o.models.get(m.id) ?? m;
     }
@@ -328,6 +329,8 @@ export class OpenModelDriver {
     } };
     const spec = this.o.spec?.(m, web) ?? piOpenAI({
       history,
+      // (its provider doesn't take the level: the model's own default runs, and the turn doesn't say another)
+      ...(thinking ? { plain: () => emit({ type: "turn_info", model: m!.model.slice(0, 128), effort: "default" }) } : {}),
       base: m.base, key: () => this.o.models.get(m.id)?.key ?? "", model: m.model, name: m.name, openrouter: m.provider === "openrouter", caps: { reasoning: m.reasoning ?? thinking?.reasoning, maxTokens: m.maxTokens }, context: m.facts?.context,
       // (its own name for the conversation, that says nothing of it)
       session: createHash("sha256").update(`${this.o.hostName}\n${chat}`).digest("hex").slice(0, 32),

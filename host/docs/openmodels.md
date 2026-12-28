@@ -26,9 +26,11 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
   zero-data-retention endpoints if asked), the usage with its cost, and web search (`openrouter:web_search`, on by
   default per model, at most 5 searches a turn). Each search shows as a "Searched the web" step with its pages and cost.
 - An OpenRouter model thinks at the level chosen for the conversation (`chat.set {effort}`), or at `high` if none is, or
-  at the nearest level it has. Which levels a model has, its context and its longest reply (asked for up to 65,536 tokens, as nearly every provider allows that) come from OpenRouter's public
-  catalogue, asked once a day without a key (`models.list` gives `levels`, `level` and `context`). If the catalogue can't
-  be had, the model's own defaults hold, and a reply may have 32,000 tokens.
+  at the nearest level it has. A provider that refuses the setting is asked without it, and the turn then says `default`.
+  Which levels a model has, its context and its longest reply (asked for up to 65,536 tokens, as nearly every provider
+  allows that; 32,000 if the key's limit or the credits don't pay for so many) come from OpenRouter's public catalogue,
+  asked once a day without a key (`models.list` gives `levels`, `level` and `context`). If the catalogue can't be had, or
+  doesn't know the model, it thinks as it does by itself or as chosen, and a reply may have 32,000 tokens.
 - Each request has a name for its conversation (`x-session-id`, a hash), so that OpenRouter keeps to one provider for it:
   that one has the conversation in its cache, which costs a tenth or less of reading it anew.
 - A passing failure (5xx, 429, an overloaded provider) is tried again 4 times (after 2, 4, 8 and 16 s, or the

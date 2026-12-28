@@ -182,11 +182,12 @@ function recent(messages: Message[], chars: number): Message[] {
 export const CUT_MAX = 3;
 
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK). */
-function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, history: History, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
-  let took = 0;
+function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, history: History, plain: (() => void) | undefined, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
+  // (noReasoning: a provider refused the reasoning setting: this turn's other requests go without it too)
+  let took = 0, noReasoning = false;
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
-    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, droppedReasoning = false;
+    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0;
     const freeModel = (() => { try { return /:free$/.test(String(JSON.parse(body ?? "{}")?.model ?? "")); } catch { return false; } })();
     // (the OpenAI SDK's own x-stainless-* headers dropped: nothing needs them, and an endpoint of the person's own
     //  (a proxy) may refuse them)
@@ -211,6 +212,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       body = JSON.stringify({ ...JSON.parse(body!), messages: sent });
       return true;
     };
+    if (noReasoning && body) { const { reasoning: _, ...b } = JSON.parse(body); body = JSON.stringify(b); }
     if (limit !== undefined) shorter(limit);
     if (took && askedRoom() > took) setRoom(took);
     for (;;) {
@@ -229,26 +231,30 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       try { j = JSON.parse(raw); } catch { j = null; }
       const msg = String(j?.error?.message ?? j?.message ?? `HTTP ${r.status}`).slice(0, 400);
       // (…and what it says elsewhere, in plain words too)
-      const plain = (x: unknown): string => (typeof x === "string" ? x : Array.isArray(x) ? x.map((y) => plain(y?.msg ?? y)).filter(Boolean).join("; ") : "");
-      const says = [j?.error, j?.detail, j === null ? raw : j].map(plain).find((x) => x.trim());
+      const words = (x: unknown): string => (typeof x === "string" ? x : Array.isArray(x) ? x.map((y) => words(y?.msg ?? y)).filter(Boolean).join("; ") : "");
+      const says = [j?.error, j?.detail, j === null ? raw : j].map(words).find((x) => x.trim());
       const src = String(j?.error?.metadata?.limit_source ?? "");
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new WordsError("no_provider", NO_PROVIDER));
       // (what's left of the credits, or of the key's limit, pays for less than the whole room: asked for what it does pay)
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(msg)?.[1])) : 0;
       if (attempts < MAX_ATTEMPTS && afford > 0 && afford < askedRoom()) { original = afford; setRoom(afford); continue; }
+      // (credits or a key's limit that don't pay for the longest reply can pay for the usual one: that's known by asking)
+      if (attempts < MAX_ATTEMPTS && askedRoom() > ROOM && (r.status === 402 || r.status === 403) && (src === "openrouter_credits" || src === "openrouter_key_limit" || (r.status === 402 && !src))) { original ||= askedRoom(); setRoom(ROOM); continue; }
       if ((r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new WordsError("credit_limit", CREDIT_LIMIT));
       if (r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new WordsError("credit_limit", NO_CREDITS));
       if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // An endpoint may name the field in a validation error or pass on its provider's refusal.
       const why = refusalOf(r.status, [j?.error?.message, j?.message, typeof j?.error === "string" ? j.error : "", j?.detail, j?.error?.metadata?.raw, !j || typeof j === "string" ? raw.slice(0, 1000) : "", j?.error?.code, j?.error?.type, j?.code, j?.type], askedRoom());
-      // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words)
+      // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words;
+      //  OpenRouter can have the provider's own words apart, in `raw`)
       const dropReasoning = () => {
-        if (attempts >= MAX_ATTEMPTS || !refused || !body || droppedReasoning || !/reason/i.test(msg)) return false;
+        if (attempts >= MAX_ATTEMPTS || !refused || !body || noReasoning || !(/reason/i.test(msg) || /reasoning|thinking/i.test(JSON.stringify(j?.error?.metadata?.raw ?? "")))) return false;
         let b: any = null;
         try { b = JSON.parse(body); } catch {}
         if (!b || typeof b !== "object" || !Object.hasOwn(b, "reasoning")) return false;
-        delete b.reasoning; body = JSON.stringify(b); droppedReasoning = true;
+        delete b.reasoning; body = JSON.stringify(b); noReasoning = true;
+        plain?.();
         return true;
       };
       if (why?.kind === "other" || why?.kind === "unknown") {
@@ -292,8 +298,9 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         if (attempts < MAX_ATTEMPTS && freeTries < FREE_TRIES && freeWaited + wait <= FREE_WAIT_MAX) { freeWaited += wait; freeTries++; await sleep(wait, init?.signal); continue; }
         fail(new WordsError("free_rate_limited", FREE_LIMITED(who)));
       }
-      // (the longest reply is set aside from the key's limit while a request runs: several at once ask for less each)
-      if (src === "openrouter_in_flight_budget" && attempts < MAX_ATTEMPTS && askedRoom() > ROOM) { original ||= askedRoom(); setRoom(ROOM); continue; }
+      // (the longest reply is set aside from the budget while a request runs: several at once ask for less each, after the
+      //  wait below)
+      if (src === "openrouter_in_flight_budget" && askedRoom() > ROOM) { original ||= askedRoom(); setRoom(ROOM); }
       // (tried again only for a passing failure by its status (5xx, 429, 408) or OpenRouter's in-flight budget, never by
       //  a message's words; a wait asked for that's longer than RETRY_AFTER_MAX isn't waited)
       if ((r.status >= 500 || r.status === 429 || r.status === 408 || src === "openrouter_in_flight_budget") && attempts < MAX_ATTEMPTS && tries < MAX_RETRIES && (after === null || after <= RETRY_AFTER_MAX)) {
@@ -310,7 +317,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
 export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; onWeb?: (w: WebUse) => void; webTurn(): void };
 
 /** An OpenAI-compatible model (OpenRouter, an endpoint of the person's) as a PiSpec. */
-export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; /** the conversation's name for OpenRouter, which then keeps to one provider for it: another has none of it in its cache, and reads it all again at the full price */ session?: string; history?: History; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
+export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; /** the conversation's name for OpenRouter, which then keeps to one provider for it: another has none of it in its cache, and reads it all again at the full price */ session?: string; history?: History; /** its reasoning setting was refused, and left out */ plain?: () => void; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
   const base = o.base.replace(/\/+$/, ""), isOR = o.openrouter ?? base === OPENROUTER;
   const model = {
     id: o.model, name: o.name ?? o.model, api: "openai-completions", provider: isOR ? "openrouter" : "endpoint", baseUrl: base,
@@ -320,7 +327,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
   const api = openAICompletionsApi();
   let last: string | null = null, turnSearches = 0;
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
-  const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m) => (last = m), o.history ?? {},
+  const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m) => (last = m), o.history ?? {}, o.plain,
     (body) => (body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null));
   const spec: PiSpec = {
     model, failure: () => last, webTurn: () => { turnSearches = 0; },

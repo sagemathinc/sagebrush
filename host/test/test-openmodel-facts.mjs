@@ -15,11 +15,13 @@ process.env.SB_OPENMODEL_RETRY_MS = "20";
 
 const model = (id, reasoning, o = {}) => ({ id, context_length: o.context ?? 1_048_576, top_provider: { context_length: o.context ?? 1_048_576, max_completion_tokens: o.reply ?? 131_072 }, supported_parameters: ["tools", ...(reasoning ? ["reasoning"] : [])], ...(reasoning ? { reasoning } : {}) });
 const LIST = [
-  model("a/levels", { mandatory: false, supported_efforts: ["max", "high", "low", "none"] }),
+  { ...model("a/levels", { mandatory: false, supported_efforts: ["max", "high", "low", "none"] }), canonical_slug: "a/levels-20260101" },
   model("a/must", { mandatory: true, supported_efforts: ["max", "high", "low"] }),
   model("a/nohigh", { mandatory: false, supported_efforts: ["xhigh", "medium", "low"] }, { context: 262_144 }),
   model("a/onoff", { mandatory: false }),
   model("a/plain", null),
+  { ...model("a/tight", { mandatory: false }, { context: 262_144 }), context_length: 1_048_576 },
+  model("a/tiny", null, { context: 16_384, reply: 8192 }),
   model("a/small", { mandatory: false }, { context: 32_768, reply: 32_768 }),
 ];
 
@@ -33,17 +35,19 @@ const LIST = [
   ok(thinkingOf(undefined, undefined) === null && same(thinkingOf(undefined, "low").reasoning, { effort: "low" }) && thinkingOf(undefined, "bogus") === null, "a model nothing is known of: only what was chosen");
   ok(replyRoom(F.levels, 32_000) === 65_536 && replyRoom({ ...F.levels, reply: 40_000 }, 32_000) === 40_000 && replyRoom(F.small, 32_000) === 32_000 && replyRoom(undefined, 32_000) === 32_000, "the longest reply: the model's own, up to what nearly every provider of it allows; no more than usual in a small context");
   ok(factsFrom({ at: "x" }) === null && same(factsFrom({ at: 1, context: -5, reply: "9", efforts: ["high", 3, "odd"], must: "yes" }), { at: 1, efforts: ["high"] }), "facts of another shape are left out");
+  ok(F.tight.context === 262_144, "of two contexts the catalogue gives, the smaller", F.tight);
 }
 
-let up = true, lists = 0, script = () => ({}), hold = null;
+let up = true, lists = 0, script = () => ({}), hold = null, ones = [], after = null;
 const seen = [], auths = [], names = [];
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const path = new URL(req.url).pathname;
   if (path.endsWith("/models")) { lists++; auths.push(req.headers.get("authorization")); if (hold) await hold; return up ? Response.json({ data: LIST }) : new Response("no", { status: 503 }); }
+  if (path.includes("/api/v1/model/")) { ones.push(path.split("/model/")[1]); auths.push(req.headers.get("authorization")); return path.endsWith("/a/on-off") ? Response.json({ data: { ...model("a/onoff", { mandatory: false }, { context: 1_000_000, reply: 64_000 }) } }) : path.endsWith("/a/ill") ? new Response("no", { status: 503 }) : Response.json({ error: { message: "Not Found", code: 404 } }, { status: 404 }); }
   if (req.method === "GET") return Response.json({ data: {} });
   const body = await req.json(); seen.push(body); names.push(req.headers.get("x-session-id"));
   const no = script(body);
-  if (no?.status) return Response.json({ error: no.error }, { status: no.status });
+  if (no?.status) return Response.json({ error: no.error }, { status: no.status, headers: no.headers });
   const ch = (delta, finish = null) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
   return new Response(ch({ role: "assistant", content: "done" }) + ch({}, "stop") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
 } });
@@ -68,6 +72,15 @@ const OR = `http://127.0.0.1:${server.port}/api/v1`, KEY = "sk-or-v1-0123456789a
   await S2.refreshFacts(); await S2.refreshFacts();
   ok(lists === 2 && !S2.get(v.id).facts, "a catalogue that can't be had isn't asked again at once", lists);
   up = true;
+  // (another name of a model isn't in the list: asked for by itself; one OpenRouter doesn't know: said so)
+  mkdirSync(join(home, "store3"));
+  const S3 = new ModelStore(join(home, "store3"), { openRouterBase: OR }), put = (m) => S3.add({ provider: "openrouter", model: m, key: KEY }).id;
+  const [al, no, ill, slug] = ["a/on-off:nitro", "a/nowhere", "a/ill", "a/levels-20260101"].map(put); auths.length = 0;
+  await S3.refreshFacts();
+  const f3 = (id) => S3.get(id).facts;
+  ok(S3.view(S3.get(al)).levels.join() === "none,on" && f3(al).context === 1_000_000 && f3(al).reply === 64_000 && f3(slug).efforts?.length === 4 && ones.sort().join() === "a/ill,a/nowhere,a/on-off" && auths.every((a) => a === null), "another name of a model has its model's levels, context and reply, asked for without a key", [ones, f3(al), f3(slug)]);
+  ok(f3(no).unlisted === true && S3.view(S3.get(no)).levels === undefined && f3(ill) === undefined && thinkingOf(f3(no), "low").reasoning.effort === "low" && thinkingOf(f3(no), "none").reasoning.effort === "none" && thinkingOf(f3(no), undefined) === null, "one OpenRouter doesn't know: only what was chosen is asked; one it couldn't say anything of is left for later", [f3(no), f3(ill)]);
+  const n0 = ones.length; await S3.refreshFacts(); ok(ones.length === n0, "…and not at every turn");
 }
 
 const H = startHost({ dir: join(home, "state"), name: "lab", home, work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: OR }, log: () => {} });
@@ -92,18 +105,37 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   ok(b.reasoning.effort === "high", "back to the usual level");
   [b] = await turn(chat(add("a/plain")));
   ok(!("reasoning" in b) && b.temperature === 0, "a model that can't think isn't asked to");
+  const whole = JSON.stringify(b.messages[0]).length; [b] = await turn(chat(add("a/tiny")));
+  ok(JSON.stringify(b.messages[0]).length < whole - 300 && b.max_tokens === 8192, "a model whose context the catalogue says is small: the short instructions, and its own reply", [whole, JSON.stringify(b.messages[0]).length, b.max_tokens]);
 }
 {
   const c = chat(add("a/must"));
   script = (b) => (b.max_tokens > 32_000 ? { status: 402, error: { code: 402, message: "Too many requests are running for this key's limit", metadata: { limit_source: "openrouter_in_flight_budget" } } } : null);
   let bs = await turn(c);
-  ok(bs.map((b) => b.max_tokens).join() === "65536,32000" && events(c).at(-1)?.outcome === "completed", "the key's limit has no room for so long a reply beside what runs already: a shorter one is asked for at once", bs.map((b) => b.max_tokens));
+  ok(bs.map((b) => b.max_tokens).join() === "65536,32000" && events(c).at(-1)?.outcome === "completed", "the key's limit has no room for so long a reply beside what runs already: a shorter one is asked for", bs.map((b) => b.max_tokens));
+  // (…after the wait OpenRouter asks for)
+  const when = []; script = (b) => { when.push(Date.now()); return b.max_tokens > 32_000 ? { status: 402, headers: { "retry-after": "1" }, error: { code: 402, message: "in flight", metadata: { reason: "in_flight_budget_exhausted", limit_source: "openrouter_in_flight_budget" } } } : null; };
+  bs = await turn(chat(add("a/must")));
+  ok(bs.length === 2 && when[1] - when[0] >= 990, "…once the time it says is over", when[1] - when[0]);
+  // (a reply so long costs more than the credits, or the key's limit, have left: the usual one may not)
+  for (const [status, src] of [[402, "openrouter_credits"], [402, "openrouter_key_limit"], [403, "openrouter_key_limit"]]) {
+    script = (b) => (b.max_tokens > 32_000 ? { status, error: { code: status, message: "This request would exceed your available credits", metadata: { reason: "weight_exceeds_budget", limit_source: src } } } : null);
+    const c = chat(add("a/must")); bs = await turn(c);
+    ok(bs.map((b) => b.max_tokens).join() === "65536,32000" && events(c).at(-1)?.outcome === "completed", `${status}, ${src}: what doesn't pay for the longest reply can pay for the usual one`, bs.map((b) => b.max_tokens));
+  }
+  script = () => ({ status: 402, error: { code: 402, message: "no", metadata: { limit_source: "openrouter_credits" } } });
+  { const c = chat(add("a/must")); bs = await turn(c); ok(bs.length === 2 && /credit/i.test(events(c).find((e) => e.type === "turn_error")?.message), "…and with none left: said, after that one more try", [bs.length, events(c).find((e) => e.type === "turn_error")]); }
   script = (b) => (b.max_tokens > 40_000 ? { status: 400, error: { message: "max_tokens is too large for this model" } } : null);
   bs = await turn(chat(add("a/must")));
   ok(bs.map((b) => b.max_tokens).join() === "65536,32000", "a provider that gives less than the catalogue says: then 32,000", bs.map((b) => b.max_tokens));
   script = (b) => (b.reasoning ? { status: 400, error: { message: "Reasoning not supported" } } : null);
   bs = await turn(chat(add("a/onoff")));
   ok(bs.length === 2 && bs[0].reasoning.enabled === true && !bs[1].reasoning, "a provider that refuses the setting: asked without it", bs.map((b) => b.reasoning));
+  // (in the provider's own words, that OpenRouter has apart; and the turn doesn't say a level that didn't run)
+  script = (b) => (b.reasoning ? { status: 400, error: { code: 400, message: "Provider returned error", metadata: { raw: JSON.stringify({ error: { message: "Reasoning not supported" } }), provider_name: "P" } } } : null);
+  const w = chat(add("a/levels")); bs = await turn(w);
+  ok(bs.length === 2 && !bs[1].reasoning && bs[1].max_tokens === 65_536 && events(w).at(-1)?.outcome === "completed", "…also when only the provider's words, passed on, say so", bs.map((b) => [b.reasoning, b.max_tokens]));
+  ok(events(w).filter((e) => e.type === "turn_info").map((e) => e.effort).join() === "high,default", "…and the turn then says that the model's default ran", events(w).filter((e) => e.type === "turn_info"));
   script = () => null;
 }
 {
@@ -118,7 +150,17 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   ok(await until(() => evs(c).some((e) => e.type === "turn_finished" && e.outcome === "interrupted"), 2000) && seen.length === at, "Stop while it waits for the catalogue: nothing is sent");
   const t0 = Date.now(), c2 = start();
   ok(await until(() => evs(c2).some((e) => e.type === "turn_finished"), 12_000) && Date.now() - t0 >= 4500 && !seen.at(-1).reasoning, "a catalogue that doesn't answer: the turn goes on without it after 5 s", { ms: Date.now() - t0, r: seen.at(-1).reasoning });
+  // (the same question still open: a later turn doesn't wait for it again; and an endpoint of one's own never does)
+  const t1 = Date.now(), c3 = start(); await until(() => evs(c3).some((e) => e.type === "turn_finished"), 12_000); const again = Date.now() - t1;
+  ok(again < 2500, "the next turn doesn't wait for it again", again);
   go(); hold = null;
+  const E = startHost({ dir: join(home, "state4"), name: "own", home, work: join(home, "work4"), port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: OR }, log: () => {} });
+  E.models.add({ provider: "openrouter", model: "a/levels", key: KEY });
+  const own = E.models.add({ provider: "endpoint", model: "a/levels", base: OR }).id, ec = E.chats.create("open", "t").id, lists0 = lists, ev = () => E.chats.get(ec).after(0, 1e9).map((e) => e.params.event ?? e.params).filter(Boolean);
+  let go2; hold = new Promise((r) => (go2 = r)); E.chats.set(ec, { model: own });
+  const t2 = Date.now(); E.chats.send(ec, { id: "e1", text: "hi" }); await until(() => ev().some((e) => e.type === "turn_finished"), 12_000);
+  ok(Date.now() - t2 < 2500 && lists === lists0 && names.at(-1) === null && !seen.at(-1).reasoning, "an endpoint of one's own: the catalogue isn't asked for it, and it's given no name of the conversation", { ms: Date.now() - t2, asked: lists - lists0, name: names.at(-1) });
+  go2(); hold = null; await E.stop?.();
   await D.stop?.();
 }
 await H.stop?.(); server.stop(true);

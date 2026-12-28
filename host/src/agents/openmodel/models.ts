@@ -160,16 +160,23 @@ export class ModelStore {
   }
   private asking: Promise<void> | null = null;
   private failedAt = 0;
+  private askedAt = 0;
+  /** For how much longer a turn waits for a catalogue that's being asked: `ms` from when it was, not for each turn. */
+  factsWait(ms: number): number { return this.asking ? Math.max(0, this.askedAt + ms - Date.now()) : 0; }
   /** What the catalogue says of the OpenRouter models here, asked if one of them hasn't been told of within a day; asked
    *  once for whoever waits. After a failure it isn't asked again for ten minutes, so an unreachable catalogue doesn't
    *  hold up every turn. Never throws. */
   refreshFacts(): Promise<void> {
     const old = (m: ModelEntry) => m.provider === "openrouter" && !(m.facts && Math.abs(Date.now() - m.facts.at) < DAY);
     if (this.asking || !this.all.some(old) || Date.now() - this.failedAt < 600_000) return this.asking ?? Promise.resolve();
+    this.askedAt = Date.now();
     return (this.asking = (async () => {
       const said = await (this.o.catalogue ?? catalogue)(this.o.openRouterBase ?? OPENROUTER).catch(() => null);
       if (!said) { this.failedAt = Date.now(); return; }
-      try { this.save(this.all.map((m) => (m.provider === "openrouter" ? { ...m, facts: said(m.model) } : m))); } catch {}
+      const told = new Map(await Promise.all([...new Set(this.all.filter((m) => m.provider === "openrouter").map((m) => m.model))].map(async (model) => [model, await said(model)] as const)));
+      // (one that couldn't be told of keeps what it had, and is asked for again like the rest after a failure)
+      if ([...told.values()].includes(null)) this.failedAt = Date.now();
+      try { this.save(this.all.map((m) => { const facts = m.provider === "openrouter" ? told.get(m.model) : null; return facts ? { ...m, facts } : m; })); } catch {}
     })().finally(() => { this.asking = null; }));
   }
   /** Its key's limit and usage, asked of OpenRouter now (kept with the model; not a secret). Never throws. */
