@@ -12,6 +12,10 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+quad_adaptive_gk = { path = "../algo-quadrature-adaptive-gk", package = "sagebrush-algos-quadrature-adaptive-gk" }
+quad_fixed_rules = { path = "../algo-quadrature-fixed-rules", package = "sagebrush-algos-quadrature-fixed-rules" }
+quad_quadgk = { path = "../algo-quadrature-quadgk", package = "sagebrush-algos-quadrature-quadgk" }
+quad_tanhsinh = { path = "../algo-quadrature-tanhsinh", package = "sagebrush-algos-quadrature-tanhsinh" }
 
 [lints]
 workspace = true

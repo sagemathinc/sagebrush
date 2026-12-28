@@ -1,0 +1,7 @@
+{
+ "engine/algo-polyfit-lsq-polyfit/src/cut.rs :: same :: let top = all.sigma.iter().fold(0.0f64, |a, b| a.max(b.f())); let solve = |s: &Svd<W>, q: usize| { let n = s.sigma.len(); let mut x = vec![W::ZERO; p]; let mut last = f64::MAX; for i in 0..n { if s.sigma[i].f() > thr * top { last = last.min(s.sigma[i].f()); let f = s.rhs[q * n + i].scale(Dd::ONE.div(s.sigma[i].abs2())); for (x, &v) in x.iter_mut().zip(&s.z[i * p..(i + 1) * p]) { *x = x.add(v.mul(f)); } } } (x, last) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

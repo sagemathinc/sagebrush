@@ -1,0 +1,7 @@
+{
+ "engine/algo-rational-aaa/src/roots.rs :: level :: let (low, top) = c.iter().fold((i32::MAX, i32::MIN), |(l, t), c| (l.min(c.e), t.max(c.e))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
