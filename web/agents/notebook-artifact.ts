@@ -64,8 +64,9 @@ export type NotebookHost = {
    * the latest content isn't in the store (not saved, refused, let go), it is kept as a copy first. True: closed;
    * false: neither saved nor kept, so the notebook stays, with its bar saying so (the only copy is never dropped). */
   release(): Promise<{ ok: true } | { ok: false; why: string }>;
-  /** Closed without keeping anything: detached, stopped, its kernel ended; nothing it started writes afterwards. */
-  dispose(): Promise<void>;
+  /** Closed: detached, stopped, its kernel ended; nothing it started writes afterwards. What was typed and isn't saved is
+   *  saved first, or kept in a copy, or offered as a download. `unkept`: without keeping anything, as the person said. */
+  dispose(unkept?: boolean): Promise<void>;
   /** After a failed close: the content it kept frozen, as a file to download (.ipynb), or null. */
   download(): DownloadFile | null;
   isRunning(): boolean;
@@ -340,16 +341,16 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       releasing ??= doRelease().finally(() => (releasing = null));
       return releasing;
     },
-    async dispose() {
-      // (whoever lets it go: what was typed and isn't saved is saved first, or kept in a copy and that said, as closing does.
-      //  Not once a close that could do neither has said so, and the person closes it all the same)
-      if (alive && attached && guard !== "kept" && (releasing || touched || unsaved)) {
+    async dispose(unkept = false) {
+      // (whoever lets it go: what was typed and isn't saved is saved first, or kept in a copy and that said, as closing does,
+      //  one a close couldn't keep before included. Only the person's own Close without keeping drops it)
+      if (!unkept && alive && attached && (releasing || kept || touched || unsaved)) {
         const r = await host.release().catch((e) => ({ ok: false as const, why: (e as Error)?.message ?? String(e) }));
-        if (r.ok) return;
+        if (!("why" in r)) return;
         // (made now: its figures are drawn by the notebook that is about to go)
-        const file = host.download(), text = file?.text();
+        const file = host.download(), t = file?.text, text = typeof t === "function" ? t() : null;
         await text?.catch(() => {});
-        ui.notice(r.why, file && text ? { ...file, text: () => text } : undefined);
+        ui.notice(r.why, file && text ? { ...file, text: () => text } : file ?? undefined);
       }
       end();
     },

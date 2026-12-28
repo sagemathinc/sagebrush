@@ -205,7 +205,13 @@ async function letGoOf(how) {
     if (how !== "saved here") {
       await a.ev(`${W}.remove("/mine.ipynb").then(() => true)`);
       await a.until(`document.querySelector("#artifacts").innerText.includes("isn't saved anymore")`, 10000);
-      if (how === "nowhere to keep it") await a.ev(`(${W}.create = () => Promise.reject(new Error("no room")), true)`);
+      if (how === "nowhere to keep it" || how === "a close that couldn't keep it before") await a.ev(`(window.make = ${W}.create, ${W}.create = () => Promise.reject(new Error("no room")), true)`);
+    }
+    // (closed, and it couldn't be kept: it stays, its bar says so; then there is room again)
+    if (how === "a close that couldn't keep it before") {
+      await a.ev(`(document.querySelector("#artifacts .tab-x").click(), true)`);
+      await a.until(`document.querySelector("#artifacts").innerText.includes("Close without keeping")`, 15000);
+      await a.ev(`(${W}.create = window.make, true)`);
     }
     const before = await a.ev(TEXTS);
     ok(!JSON.stringify(before).includes("KEEP THESE"), `${at}: not in any file before`, before);
@@ -221,10 +227,35 @@ async function letGoOf(how) {
     }
   } catch (e) { ok(false, `${at}: the run threw: ${String(e?.stack ?? e).slice(0, 500)}`); } finally { await r.close(); }
 }
-await Promise.all([typing(0), typing(400), typing(20, true)]);
-await Promise.all([typing(100, false, true, 700), typing(100, true, true, 700), letGoOf("saved here")]);
-await Promise.all([letGoOf("its file gone"), letGoOf("nowhere to keep it")]);
-await Promise.all([typing(400, false, true), typing(400, true, true)]);
-await Promise.all([sameName(20, false), sameName(400, false), sameName(20, true), sameName(400, true)]);
-await Promise.all([sameNameOpened("mine.py", 20), sameNameOpened("mine.txt", 400), sameNameOpened("mine.md", 20), sameNameOpened("mine.md", 400)]);
+/** A .tex typed in, and another tab says it has another kind of name now: its editor isn't let go of before it has written. */
+async function texLetGo() {
+  const at = "a LaTeX file typed in, let go of by another tab's word", r = await rig({ account: "a9f1a9f1-0001-4a9f-8a9f-a9f1a9f14001", built: true });
+  try {
+    r.origins[0].session("");
+    const a = await r.devices[0].tab();
+    await a.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+    await a.send("Page.navigate", { url: r.origins[0].origin + "/agents/?ui=next&chat&speed=20" }); await a.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
+    await a.ev(`${W}.putFile("/mine.tex", new TextEncoder().encode("\\\\documentclass{article}\\n\\\\begin{document}\\nx\\n\\\\end{document}\\n")).then(() => true)`);
+    const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === "mine.tex")`, SRC = `document.querySelector("#artifacts iframe")?.contentDocument?.querySelector(".tex-src")`;
+    await a.until(`!!${row}`, 20000); await a.ev(`(${row}.click(), true)`);
+    await a.until(`${SRC}?.value.includes("documentclass")`, 60000);
+    await sleep(1500);
+    await a.ev(`(() => { const c = ${SRC}; c.focus(); c.setRangeText("KEEP THESE ", 0, 0, "end"); c.dispatchEvent(new InputEvent("input", { bubbles: true, data: "x", inputType: "insertText" }));
+      const m = new BroadcastChannel("sb-pane-files"); window.told = m; for (const owner of [null, "", undefined]) m.postMessage({ from: { place: "browser", path: "/mine.tex" }, to: { place: "browser", path: "/mine.txt" }, owner }); return true; })()`);
+    let all = {};
+    for (const t0 = Date.now(); Date.now() - t0 < 15000 && !(all = await a.ev(TEXTS))["/mine.tex"]?.includes("KEEP THESE"); ) await sleep(100);
+    ok(all["/mine.tex"]?.includes("KEEP THESE"), `${at}: the words are in its file`, all);
+  } catch (e) { ok(false, `${at}: the run threw: ${String(e?.stack ?? e).slice(0, 500)}`); } finally { await r.close(); }
+}
+// (by hand, some of them alone: ROWS=1,2)
+const groups = [
+  () => [typing(0), typing(400), typing(20, true)],
+  () => [typing(100, false, true, 700), typing(100, true, true, 700), letGoOf("saved here")],
+  () => [letGoOf("its file gone"), letGoOf("nowhere to keep it"), letGoOf("a close that couldn't keep it before"), texLetGo()],
+  () => [typing(400, false, true), typing(400, true, true)],
+  () => [sameName(20, false), sameName(400, false), sameName(20, true), sameName(400, true)],
+  () => [sameNameOpened("mine.py", 20), sameNameOpened("mine.txt", 400), sameNameOpened("mine.md", 20), sameNameOpened("mine.md", 400)],
+];
+const only = process.env.ROWS?.split(",").map(Number);
+for (const [i, g] of groups.entries()) if (!only || only.includes(i)) await Promise.all(g());
 done();

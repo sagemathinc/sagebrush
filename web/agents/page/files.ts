@@ -16,7 +16,7 @@ import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
 import { FILES, homeRenamed, paneOf, saveHome } from "./home";
-import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, type Host } from "./pane";
+import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, saveDownload, type Host } from "./pane";
 import { movedKernels } from "./host-kernel";
 import { noted } from "../moves";
 import { movedHistories } from "../notebook-chrome";
@@ -63,7 +63,7 @@ export const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 // edit; writes are tracked, so flush waits for them. A change made elsewhere meanwhile (another tab, another of the
 // person's browsers, an agent) is put together with what was typed here, by lines, and the typing goes on; the same
 // lines changed on both sides, or lines next to each other (merge-lines.ts), the text here is a copy beside the file from then on, and what is typed goes there. (The
-// classic page: after a conflict nothing more is written, and the text stays here.) dispose saves the editor's latest text (the LaTeX editor's own debounce included), then destroys it.
+// classic page: after a conflict nothing more is written, and the text stays here.) dispose saves the editor's latest text, or keeps it in a copy, or offers it as a file, then destroys it.
 /** A text file's copy beside it, never over another: "name (copy).ext", "name (copy 2).ext", ...: the file, as it was made. */
 async function keepFileCopy(path: string, text: string, signal?: AbortSignal): Promise<Entry> {
   for (let i = 1; ; i++) {
@@ -76,7 +76,7 @@ async function keepFileCopy(path: string, text: string, signal?: AbortSignal): P
   }
 }
 export type Released = { ok: true } | { ok: false; why: string };
-type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; saved?: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; goesAlong: () => boolean; moved: (to: string) => boolean; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; saved?: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: (unkept?: boolean) => Promise<void>; goesAlong: () => boolean; moved: (to: string) => boolean; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
 /** `elsewhere`: called where the file shown was found at another path, and another file has its name: its tab is to go along
@@ -437,7 +437,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
       box.append(pre);
     },
   );
-  const dispose = async () => {
+  const end = () => {
     if (!alive) return;
     open = false;
     alive = false;
@@ -495,10 +495,23 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
           clearTimeout(t);
         }
       }
-      await dispose();
+      end();
       return { ok: true };
     }
   };
+  /** Whoever lets it go: text the file doesn't have is saved, kept in a copy, or offered as a file, and that said. `unkept`:
+   *  without keeping anything, as the person said. */
+  const dispose = async (unkept = false) => {
+    if (!unkept && unsaved()) {
+      const r = await release().catch((e) => ({ ok: false as const, why: String((e as Error)?.message ?? e) }));
+      if (!("why" in r)) return;
+      const file = download();
+      if (file) toastKept(r.why, () => saveDownload(file), "Download a copy"); else toastKept(r.why);
+    }
+    end();
+  };
+  const release = () => (releasing ??= doRelease().finally(() => (releasing = null)));
+  const download = () => (keptText === null ? null : { name: copyPath(path.split("/").pop()!), text: keptText, type: "text/plain;charset=utf-8" });
   return {
     text: () => value(),
     flush: () => (open && unsaved() ? write() : inflight),
@@ -515,7 +528,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
       return !unsaved();
     },
     // (one at a time: a Close, a thread switch and a Try again share the one under way)
-    release: () => (releasing ??= doRelease().finally(() => (releasing = null))),
+    release,
     dispose,
     // (its writes go by the file's identity too, so one on its way is no other file's. A view that isn't drawn yet, or
     //  doesn't save any more, is let go of, as before)
@@ -529,7 +542,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
       if (!unsaved()) say(said());
       return true;
     },
-    download: () => (keptText === null ? null : { name: copyPath(path.split("/").pop()!), text: keptText, type: "text/plain;charset=utf-8" }),
+    download,
   };
 }
 
@@ -602,13 +615,9 @@ export async function open3d(path: string, kind: "folder" | "notebook") {
   } catch (e) { toast(`Couldn't open the 3D view: ${String((e as Error)?.message ?? e)}`, 6000); }
 }
 
-/** A moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code view
- *  keeps what a refused save left as a copy, as its close does. */
-const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
-  if (h.handOver) return h.handOver(place, path);
-  if (!a.location && (a.kind === "markdown" || a.kind === "code") && h.release) { const r = await h.release(); if (!r.ok) treeToast(r.why, { ms: 8000 }); }
-  await h.dispose?.();
-};
+/** A moved file's view: what it hasn't written goes to the one opened for it now; this browser's own views keep what a refused
+ *  save left as a copy (their dispose). */
+const letGo = async (h: Host, place: string, path: string) => { await (h.handOver ? h.handOver(place, path) : h.dispose?.()); };
 /** What has a file or folder open that was moved, in a chat (or Home): its tabs go with it. True: one did. `shut`: a copy
  *  of the chat that nothing is open of. `only`: the tab of this view alone. `stays`: whether a view goes on as it is, finding
  *  its file by itself, and only its tab goes along. */
@@ -628,8 +637,8 @@ export function following(from: TreeAddr, to: TreeAddr, only?: Host, elsewhere =
       const id = its ? art.id : there ? there.id : art.location ? `loc:${art.location}:${now}` : now;
       const k = hostKey(t.id, was), h = shut ? undefined : hosts.get(k);
       // (a view goes along as it is, where it can: somebody may be about to type in it. Else one with work in progress handles
-      //  the move itself)
-      if (elsewhere && h && (there || !h.goesAlong?.()) && (h.unsaved?.() || goesOn(h))) continue;
+      //  the move itself, and so does the LaTeX editor, which any other name closes: it writes first (renamedElsewhere))
+      if (elsewhere && h && (there || !h.goesAlong?.()) && (h.unsaved?.() || goesOn(h) || (h.follow && !/\.tex$/i.test(now)))) continue;
       // (a tab of an earlier file of that name)
       const old = t.artifacts.find((x) => x.id === id && x !== art), shutTab = (x: string) => closedOf(t).has(x);
       if (old) {
@@ -646,7 +655,7 @@ export function following(from: TreeAddr, to: TreeAddr, only?: Host, elsewhere =
       }
       // (a notebook with a kernel goes on as it is, under its new name)
       if (h && from.place === to.place && !there && (h.moved?.(now) || stays?.(h, art))) { hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
-      else if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
+      else if (h) { hosts.delete(k); h.el.remove(); void letGo(h, to.place, now); }
       if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
       else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
       art.id = id; art.path = now; art.title = now.split("/").pop() || now;
