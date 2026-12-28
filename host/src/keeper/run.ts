@@ -20,18 +20,17 @@
 // many since]. What it says goes into the conversation's log with its place. After a start the driver is given all of it
 // again from the last "rest" on, and what has a place that's written down already isn't said, or written, a second time.
 // So there is no "it was said, but not noted": however a host ends, between any two writes, the next one goes on there.
-import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { bootNow } from "./boot.ts";
-import { statOf } from "../kernels/started.ts";
 import { another, keep, NEVER_BEGAN, nextEpoch, readEpoch, readLines, writeEpoch, type Options } from "./client.ts";
 import { CantBegin, noFolder, noStartLog, TRIES, type NoStart } from "./nostart.ts";
 import type { AgentsShare } from "../share.ts";
 import { KEEPER_VERSION } from "./floors.ts";
 import { standing, type Entry, type Floors } from "./side.ts";
 import { aboutOf, isRunFile, markRun, nameFor } from "./whose.ts";
+import { ask, living, who } from "./who.ts";
 
 /** Where in what a program's driver does: which run of the conversation's, the end of the last line it was given, how many since. */
 export type Place = [run: number, end: number, n: number];
@@ -502,24 +501,6 @@ export class Run {
   /** The host stops, and it goes on. */
   leave() { this.left = this.go = true; this.side?.leave(); if (this.fd !== null) closeSync(this.fd); this.fd = null; }
 }
-
-type Who = { pid: number; /** when it began, as its system counts that, in the keeper's words (keeper/src/sys.rs began) */ at: string; /** it's still that one; null: that can't be told */ is: boolean | null };
-const ask = (keeper: string, what: "is" | "kill", pid: number, at: string) => { const { status } = spawnSync(keeper, [what, String(pid), at], { stdio: "ignore", timeout: 5000 }); return status === 0 ? true : status === 1 ? false : null; };
-/** The process a file of a keeper's names ("[keeper <version>] <pid> <start>"), and whether that's still who has the number.
- *  (Linux says it in /proc. What a Mac's ps says is whole seconds, and other words: there the keeper's own program looks) */
-function who(keeper: string, path: string): Who | null {
-  let w: string[];
-  try { w = readFileSync(path, "utf8").trim().split(" "); } catch { return null; }
-  if (w[0] === "keeper") w = w.slice(2);
-  const pid = /^[1-9]\d{0,9}$/.test(w[0]) ? Number(w[0]) : 0, at = w[1] ?? "";
-  if (pid < 2) return null;
-  // (a start of 0: the keeper couldn't tell it)
-  if (!/^[1-9]\d{0,19}$/.test(at)) return { pid, at, is: null };
-  if (process.platform !== "linux") return { pid, at, is: ask(keeper, "is", pid, at) };
-  try { const now = statOf(pid, true); return { pid, at, is: now === "kept" ? null : now?.started.split(" ")[1] === at }; } catch { return { pid, at, is: null }; }
-}
-/** …its number, if it's still that one; else 0. */
-const living = (keeper: string, path: string): number => { const x = who(keeper, path); return x?.is ? x.pid : 0; };
 
 /** This host's keepers: their folder, and this start's number. `at a time`: so many are ended and started again at once. */
 export function openKeepers(o: { root: string; keeper: string; hostVersion: string; keeperVersion?: number; floors?: Floors; unit?: Options["unit"]; share?: AgentsShare; stop?(): void; log?(line: string): void; at?: Options["at"]; keeperOptions?: string[] }, most = 4): Keepers {

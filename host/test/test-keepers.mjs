@@ -6,7 +6,7 @@
 // ci: checks.1 order=78 runner=bun
 import "../../web/own-home.mjs";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildHost, keeperProblem } from "../build.ts";
 import { FLOORS, KEEPER_VERSION } from "../src/keeper/floors.ts";
@@ -55,7 +55,7 @@ const env = { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(S
 const run = async (x, dir, args = [], more = {}) => {
   const p = spawnTracked(x, ["run", "--dir", dir, "--work", join(home, "work"), "--port", "0", ...args], { env: { ...env, ...more }, stdio: ["ignore", "pipe", "pipe"] }); let out = "";
   p.stdout.on("data", (b) => { out += b; }); p.stderr.on("data", (b) => { out += b; });
-  const up = await until(() => /is running/.test(out), 20_000); p.kill("SIGTERM"); await until(() => p.exitCode !== null || p.signalCode, 5000);
+  let over = false; p.on("close", () => { over = true; }); await until(() => over || /is running/.test(out), 20_000); const up = /is running/.test(out); p.kill("SIGTERM"); await until(() => p.exitCode !== null || p.signalCode, 5000);
   return { up, out };
 };
 {
@@ -90,7 +90,8 @@ const agent = (dir, name, about) => { const d = join(dir, "run", name); mkdirSyn
 
 // ================= agents that a host with keepers left
 {
-  const calls = join(home, "ended.log"), stand = join(home, "stand-in"), fails = join(home, "fails"); writeFileSync(stand, `#!/bin/sh\necho "$@" >> '${calls}'\n[ ! -e '${fails}' ]\n`, { mode: 0o755 });
+  const calls = join(home, "ended.log"), stand = join(home, "stand-in"), fails = join(home, "fails"); writeFileSync(stand, `#!/bin/sh\nif [ "$1" = is ]; then [ "$3" = "$(cat '${home}/lives')" ]; exit; fi\necho "$@" >> '${calls}'\n[ ! -e '${fails}' ]\n`, { mode: 0o755 });
+  const lives = join(home, "lives"); // (when the one that lives began, for a Mac's host: that asks the program)
   const dir = join(home, "l"), had = () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").sort().join("|") : ""), more = { SB_KEEPER_PROGRAM: stand };
   const one = "1".repeat(24), two = "2".repeat(24), group = "/sys/fs/cgroup/user.slice/sagebrush-agents.slice/sagebrush-agent-a_1-1-2-111111.scope", both = `end SB_KEEPER=${one} ${group}|end SB_KEEPER=${two}`, head = '{"t":"head","head":{"key":"a.1","n":1}}\n';
   const answer = JSON.stringify({ n: 1, asks: "0".repeat(64) });
@@ -148,6 +149,20 @@ const agent = (dir, name, about) => { const d = join(dir, "run", name); mkdirSyn
     writeFileSync(join(d, "run", "b_1-7.1", "ended"), "ended 0 0 0 0 0\n"); r = await run(exe, d, on, more); const one = r.up;
     writeFileSync(join(d, "run", "a_1-1.log"), `${JSON.stringify({ t: "head", head: { boot: "0".repeat(16) } })}\n`); r = await run(exe, d, on, more);
     ok(!one && r.up && said.test(r.out) && had() === "", "…once none can run any more, it starts", [one, r.out]);
+  }
+  // ---- one that doesn't say what it is any more (its `about` was spoilt), so that it can't be ended by its mark
+  {
+    const d = join(home, "spoilt"), at = join(d, "run", "a_1-1.2"), p = spawnTracked("sleep", ["300"], { stdio: "ignore" }), began = os === "linux" ? Number(readFileSync(`/proc/${p.pid}/stat`, "utf8").split(") ")[1].split(" ")[19]) : 1234567; writeFileSync(lives, `${began}\n`);
+    // (without --keepers; and with it where what it needs can't be written)
+    for (const [on, how] of [[[], "without --keepers"], [["--keepers=on"], "with it and no room"]]) {
+      const start = async (files, shut = false) => { rmSync(join(d, "run"), { recursive: true, force: true }); leave(d); rmSync(join(d, "run", "b_1-7.1"), { recursive: true }); mkdirSync(join(d, "run", "epoch.tmp"), { recursive: true }); writeFileSync(join(at, "about"), "{"); for (const [f, t] of Object.entries(files)) writeFileSync(join(at, f), t); if (shut) chmodSync(at, 0); const r = await run(exe, d, on, more); if (shut) chmodSync(at, 0o700); return { up: r.up, stays: readFileSync(join(at, "about"), "utf8") === "{", said: /some from before may still run|couldn't be ended\. End them yourself/.test(r.out), out: r.out }; };
+      const no = (r) => !r.up && r.said && r.stays, yes = (r) => r.up && !r.said && r.stays, k = (n) => `keeper 1 ${p.pid} ${n} x\n`, a = (n) => `${p.pid} ${n}\n`;
+      const its = [await start({ began: k(began), agent: a(began + 1) }), await start({ began: k(began + 1), agent: a(began) }), await start({ agent: a(0) })], unlisted = process.getuid() ? await start({}, true) : null;
+      ok(its.every(no) && (!unlisted || no(unlisted)), `an agent that doesn't say what it is, ${how}: while its keeper or its program lives, or that can't be told, the host says so and doesn't start`, [its, unlisted]);
+      const none = [await start({ began: k(began + 1), agent: a(began + 1) }), await start({}), await start({ began: "", agent: "" }), await start({ began: k(began), ended: "ended 0 0 0 0 0\n" })];
+      ok(none.every(yes) && p.exitCode === null && !p.signalCode, `…${how}, and the numbers are another's by now, or were never written, or it has ended: it starts, and ends nobody`, none);
+    }
+    p.kill("SIGKILL");
   }
   // ---- a copy of the folder, and one that was moved
   {

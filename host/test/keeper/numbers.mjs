@@ -1,7 +1,7 @@
-// A process is ended by its number only if it began when the keeper's files say: never another that has that number since.
-// On both branches of the host: a Mac's asks the keeper's program, which counts there in microseconds. On Linux the program counts
-// as Linux does in both; so this is run on a real Mac too, before a release (host/release/check-keepers.sh), where it's that branch
-// alone. The numbers and the starts are those a real keeper wrote of its agent.
+// A process is ended by its number only if it began when the keeper's files say: never another that has that number
+// since. On both branches of the host: a Mac's asks the keeper's program, which counts there in microseconds. On Linux
+// the program counts as Linux does in both; so .github/workflows/host-keeper.yml runs this on a real Mac too, where it's
+// that branch alone. The numbers and the starts are those a real keeper wrote of its agent.
 //   KEEPER=<sb-keeper> bun host/test/keeper/numbers.mjs
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -49,7 +49,7 @@ async function one(what, { boot, keeperOff, agentOff, ends, unread }) {
   if (ends) { await until(() => its[1].end !== null, 10_000).catch(() => {}); writeFileSync(join(d, "ended"), "ended 0 9 0 0 0\n"); }
   await until(() => gone, 15_000).catch(() => {}); r.kill(); await nap(300);
   ok(its[1].end === (ends ? 9 : null) && its[0].end === null, `${plat}: ${what}: ${ends ? "it's ended, and no other" : "neither of the two that have the numbers is ended"}`, its.map((x) => x.end));
-  ok(gone && !readdirSync(root).some((f) => f !== "epoch"), `${plat}: ${what}: nothing of the run is left`, readdirSync(root));
+  ok(gone && !readdirSync(root).some((f) => f !== "epoch" && f !== ".sagebrush-keepers"), `${plat}: ${what}: nothing of the run is left`, readdirSync(root));
   const said = log.filter((l) => /can't be told/.test(l));
   ok(unread ? said.length === 1 && said[0] === `[keepers] chat1: when process ${its[1].pid} began can't be told, so it isn't ended by its number` : !said.length, `${plat}: ${what}: ${unread ? "the host's log says so once, with the chat and the number" : "nothing of that in the host's log"}`, log);
   for (const x of its) await x.over();

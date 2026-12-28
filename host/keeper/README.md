@@ -64,11 +64,13 @@ an agent's leftovers are to be ended, a Linux host does that itself (`end.ts`); 
 started and never began is ended too, before its folder goes.
 
 ## Switched off again
-A host that starts without `--keepers=on` ends the agents that run on, and takes away what was written down for them. If one
-may still run and can't be ended it says so and doesn't start: that conversation would get a second agent. It takes away only
-what is a host's by what it says itself: an agent's folder whose `about` names this host's folder; and in `run/` and `calls/`,
-only where the mark `.sagebrush-keepers` is, which a host with keepers writes there first, a file whose contents are those of
-its name (`host/src/keeper/whose.ts`). Without that mark it touches nothing else there. An uninstall does the same.
+A host that starts without `--keepers=on` ends the agents that run on, and takes away what was written down for them. If
+one may still run and can't be ended it says so and doesn't start: that conversation would get a second agent. (One whose
+`about` can't be read can't be ended by its mark. It may still run while its keeper or its program has the number in
+`began` or `agent`.) It takes away only what is a host's by what it says itself: an agent's folder whose `about` names
+this host's folder; and in `run/` and `calls/`, only where the mark `.sagebrush-keepers` is, which a host with keepers
+writes there first, a file whose contents are those of its name (`host/src/keeper/whose.ts`). Without that mark it touches
+nothing else there. An uninstall does the same.
 
 ## At a release
 `host/src/keeper/floors.ts` says which keepers and which Claude Code this release lets go on. An update alone ends nothing: an
@@ -83,6 +85,10 @@ older one runs on until its program ends. **Who repairs a fault raises the floor
 A security reviewer reads the change of a floor as they read the repair. A release without such a repair leaves the file as it is.
 
 ## How it's tested (`host/test/keeper`)
+CI (`.github/workflows/host-keeper.yml`, on Linux and on a Mac, with the program it just built) runs `numbers.mjs` and
+`../test-keepers.mjs`, for a pull request that touches the keeper or the host's part of it. It runs none of the others: they're
+run by hand, before a change of either goes in.
+
 | | What | Needs |
 |---|---|---|
 | `check.ts <case> <wasm>` | every order of events, with deaths, breaks, full and still disks, floors, power cuts at any place, for one or two agents and up to three messages; without a case: the names | `cargo build --release --lib --target wasm32-unknown-unknown`; the largest cases 25 GB and 12 min |
@@ -99,5 +105,5 @@ A security reviewer reads the change of a floor as they read the repair. A relea
 | `early.mjs`, `copied.mjs`, `off-same.mjs` | a turn just begun (`LATE=1`: one that waited for its program first); a copied host folder; the switch off: the same as before there was one | `KEEPER` |
 | `real.mjs` | the real Claude Code, with one sign-in and a few short turns | a signed-in Claude Code |
 | `with-keepers.mjs` | **any host suite with the switch on**: `BUN_OPTIONS="--preload=$PWD/host/test/keeper/with-keepers.mjs" KEEPER=... bun host/test/test-x.mjs`. With `POWER=1` every start of a host counts as another start of the computer, as after a power cut: no agent and no keeper lives through it | `KEEPER` |
-| `numbers.mjs` | numbers that are another's by now, on the Linux and the Mac branch of the host; on a real Mac too before a release (`host/release/check-keepers.sh`) | `KEEPER` |
+| `numbers.mjs` | numbers that are another's by now, on the Linux and the Mac branch of the host; CI runs it on Linux and on a real Mac | `KEEPER` |
 | `service.ts` | stopped and started as the systemd service it is | a systemd of this user |

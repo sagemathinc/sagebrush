@@ -86,7 +86,7 @@ function withKeepers(k: NonNullable<HostOptions["keepers"]>, dir: string, tools:
     const keepers = openKeepers({ root: runDir(dir), hostVersion: VERSION, log, keeper: k.program, unit: k.unit, share: k.share, floors: k.floors ?? FLOORS, keeperVersion: k.version, at: k.at });
     return { keepers, endpoint: stayingEndpoint({ ...tools, stays: { dir } }) };
   } catch (e) {
-    if (mayRun(dir)) throw new Error(`what the agents that run on need can't be written, and some from before may still run: ${(e as Error).message}`);
+    if (mayRun(dir, k.program)) throw new Error(`what the agents that run on need can't be written, and some from before may still run: ${(e as Error).message}`);
     log(`[keepers] the agents of this start end with it, as without --keepers: ${(e as Error).message}`);
     return null;
   }

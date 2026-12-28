@@ -2,7 +2,8 @@
 # job keepers builds it, so that it isn't built for the first time in a release: Linux's two on Linux, macOS's two on a Mac
 # (host/release/keepers.sh, which also checks which macOS they need). Each goes into a host built with it, the one for the
 # runner is run, alone and by its host (host/release/check-keepers.sh), and then what a build and a host do with one
-# (host/test/test-keepers.mjs).
+# (host/test/test-keepers.mjs). Last, with the one for the runner: a process is ended by its number only if it's still that
+# one (host/test/keeper/numbers.mjs), which on a Mac this program says. The rest of host/test/keeper is run by hand.
 # On pull requests that touch it, and by hand. No secret; it may only read the repository. The runners are thrown away.
 # host/test/test-release-tools.mjs holds it to host-release.yml's own platforms, computers and Rust.
 name: host-keeper
@@ -11,6 +12,9 @@ on:
   pull_request:
     paths:
       - host/keeper/**
+      - host/src/keeper/**
+      - host/test/keeper/numbers.mjs
+      - host/test/test-keepers.mjs
       - host/release/keepers.sh
       - host/release/check-keepers.sh
       - host/build.ts
@@ -61,3 +65,8 @@ jobs:
         # (also where the step before it failed, but not where it hasn't what it runs with)
         if: ${{ !cancelled() && steps.bun.outcome == 'success' && steps.packages.outcome == 'success' }}
         run: bun host/test/test-keepers.mjs
+      - name: a number that's another process's by now
+        if: ${{ !cancelled() && steps.bun.outcome == 'success' && steps.packages.outcome == 'success' }}
+        env: { PLATFORMS: "${{ matrix.platforms }}" }
+        # (the first of them is this computer's)
+        run: KEEPER="$PWD/keepers/sb-keeper-${PLATFORMS%% *}" bun host/test/keeper/numbers.mjs
