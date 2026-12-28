@@ -1,7 +1,8 @@
 // ci: web-sync.8 order=246
 // What an account may keep in Cloud and send to it (web/cloud/sync/cloud-limits.ts), against the real route in Miniflare: refused
 // when a push begins, before anything is uploaded; two browsers never given the last of it both; each object counted once;
-// a push that only deletes files let through beyond it, so far and no further; and reading never refused.
+// a push that only deletes files let through beyond it, so far and no further, also where the account has far more than its
+// room by now; and reading never refused.
 //
 //   node web/cloud/sync/test-cloud-limits.mjs
 import { createHash } from "node:crypto";
@@ -292,6 +293,19 @@ try {
     const two = use(6), next = use(day + 1); u.told("v1", told(3, 30, 2, 20, 1));
     const then = use(day + 1); u.forget("v1"); u.told("v1", told(4, 30, 2, 20, 1));
     ok(J([late, two, next, then, use(day + 2)]) === J([{ stored: 10, commits: 1, sent: 10 }, { stored: 11, commits: 2, sent: 11 }, { stored: 11, commits: 0, sent: 0 }, { stored: 31, commits: 2, sent: 20 }, { stored: 1, commits: 2, sent: 20 }]), "told twice, told late, another volume, the next day, one deleted: " + J([late, two, next, then, use(day + 2)]));
+    // ---- more stored than there is room for, once the room was made smaller, or none is left: nothing more goes up but
+    // what deletes files, a tenth beyond the least there was since, or a GB
+    const GB = 1e9, days = { commits: 1e6, day: 1e15 };
+    const asks = () => { // (what is stored in turn, asked with `max`: whether adding a byte, and deleting with `more`, has room)
+      const w = new AccountUse(sql()); let n = 0;
+      return (max, now, more, deletes) => { n++; w.told("v", told(n, now, 0, 0)); return w.ask("v", told(++n, now, 0, 0, 0, [{ push: "p" + n, stored: more, sent: more, pushes: 1, until: 9 }]), "p" + n, { stored: more, sent: more, for: "begins" }, deletes, { stored: max, ...days }, 1).full?.what ?? "goes"; };
+    };
+    const s = asks();
+    ok(J([s(100 * GB, 60 * GB, 5, false), s(20 * GB, 60 * GB, 1, false), s(20 * GB, 60 * GB, 5 * GB, true), s(20 * GB, 60 * GB, 7 * GB, true)]) === J(["goes", "stored", "goes", "stored"]), "60 GB there, and room for 20 by now: no byte is added, files are still deleted, up to a tenth of what is there");
+    ok(J([s(20 * GB, 65 * GB, GB / 2, true), s(20 * GB, 65 * GB, 2 * GB, true)]) === J(["goes", "stored"]), "…counted from the 60, not from what those pushes added");
+    ok(J([s(20 * GB, 30 * GB, 2 * GB, true), s(20 * GB, 33 * GB, GB, true), s(20 * GB, 19 * GB, GB / 2, false), s(20 * GB, 21 * GB, 2 * GB, true), s(20 * GB, 40 * GB, 3 * GB, true)]) === J(["goes", "stored", "goes", "stored", "goes"]), "…less there: from that; and with room again, as ever");
+    const z = asks();
+    ok(J([z(0, 5000, 0, false), z(0, 5000, 1, false), z(0, 5000, GB / 2, true), z(0, 5000, GB, true), z(0, 5000, GB + 1, true), z(0, 0, 1, false)]) === J(["stored", "stored", "goes", "goes", "stored", "stored"]), "no room at all: nothing is added, and files are still deleted, up to a GB: " + J([z(0, 5000, GB, true), z(0, 5000, GB + 1, true)]));
     // (a commit just before midnight is that day's)
     const q = sql(); q.exec("CREATE TABLE pushes (push_id TEXT PRIMARY KEY, device TEXT, started INTEGER, expires INTEGER)");
     const v = new VolumeUse(q), push = (id, at, said) => { q.exec("INSERT INTO pushes VALUES (?, 'dev', ?, ?)", id, at, at + 1000); v.begin(id, "dev", said, false); };

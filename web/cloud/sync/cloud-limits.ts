@@ -34,13 +34,16 @@ export type More = { stored: number; sent: number; for: "begins" | "wakes" | "se
 export type Told = Use & { n: number; day: number; held: Held[] };
 export const dayOf = (ms: number) => Math.floor(ms / DAY);
 
+/** What one that only deletes files may add at least, in an account that has far more than its room (`low`). */
+export const TO_DELETE = 1e9;
 /** Why there is no room for `more`, or null.  One that only deletes files may go a tenth beyond each limit: it sends new
  *  lists of files, and nobody is to be kept from deleting.  (That it does is its client's word, so it is no more than a tenth.)
- *  `others`: pushes under way, each a commit to come. */
-export function fullFor(use: Use, max: Limits, more: More, deletes: boolean, now: number, others = 0): Full | null {
+ *  `others`: pushes under way, each a commit to come.  `low`: the account's room became less than it has (none at all, too):
+ *  the least it has had stored since, and a tenth beyond that. */
+export function fullFor(use: Use, max: Limits, more: More, deletes: boolean, now: number, others = 0, low: number | null = null): Full | null {
   const most = (n: number) => (deletes ? n + Math.floor(n / 10) : n), again_ms = DAY - (now % DAY);
-  const begins = more.for === "begins";
-  if ((begins || more.stored > 0) && (use.stored >= most(max.stored) || use.stored + more.stored > most(max.stored))) return { what: "stored", used: use.stored, max: max.stored };
+  const begins = more.for === "begins", room = deletes && low !== null ? low + Math.max(Math.floor(low / 10), TO_DELETE) : most(max.stored);
+  if ((begins || more.stored > 0) && (use.stored >= room || use.stored + more.stored > room)) return { what: "stored", used: use.stored, max: max.stored };
   if (use.commits + others >= most(max.commits)) return { what: "commits", used: use.commits, max: max.commits, again_ms };
   if ((begins || more.sent > 0) && (use.sent >= most(max.day) || use.sent + more.sent > most(max.day))) return { what: "day", used: use.sent, max: max.day, again_ms };
   return null;
@@ -51,6 +54,7 @@ export class AccountUse {
   constructor(private readonly sql: SqlStorage) {
     // (gone: a volume deleted; what was sent to it today was sent)
     sql.exec("CREATE TABLE IF NOT EXISTS volume_use (vid TEXT PRIMARY KEY, n INTEGER NOT NULL, stored INTEGER NOT NULL, day INTEGER NOT NULL, commits INTEGER NOT NULL, sent INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0)");
+    sql.exec("CREATE TABLE IF NOT EXISTS use_low (k TEXT PRIMARY KEY, n INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS push_held (vid TEXT NOT NULL, push TEXT NOT NULL, stored INTEGER NOT NULL, sent INTEGER NOT NULL, pushes INTEGER NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (vid, push))");
   }
   told(vid: string, t: Told): void {
@@ -74,10 +78,19 @@ export class AccountUse {
     const more = held ? row("SELECT SUM(stored) AS stored, SUM(sent) AS sent, SUM(pushes) AS pushes FROM push_held WHERE until > ?", now) : {};
     return { stored: Number(all.stored ?? 0) + Number(more.stored ?? 0), commits: Number(today.commits ?? 0), sent: Number(today.sent ?? 0) + Number(more.sent ?? 0), pushes: Number(more.pushes ?? 0) };
   }
+  /** The least that was stored since there was more than a tenth beyond the room; null while there isn't. (Pushes that delete
+   *  files store more, a little each: counted from what is stored now, they would make their own room.) */
+  private low(max: number, now: number): number | null {
+    const { stored } = this.use(now), had = this.sql.exec("SELECT n FROM use_low WHERE k = 'stored'").toArray()[0] as { n: number } | undefined;
+    if (stored <= max + Math.floor(max / 10)) { if (had) this.sql.exec("DELETE FROM use_low"); return null; }
+    const n = Math.min(stored, had ? Number(had.n) : stored);
+    if (n !== Number(had?.n)) this.sql.exec("INSERT INTO use_low (k, n) VALUES ('stored', ?) ON CONFLICT(k) DO UPDATE SET n = excluded.n", n);
+    return n;
+  }
   /** Whether `more` of `push`, which `t` holds already, has room: if not, it isn't held.  What was sent stays sent. */
   ask(vid: string, t: Told, push: string, more: More, deletes: boolean, max: Limits, now: number): { stored: number; full: Full | null } {
     this.told(vid, t);
-    const all = this.use(now, true), full = fullFor({ stored: all.stored - more.stored, commits: all.commits, sent: all.sent - more.sent }, max, more, deletes, now, all.pushes - 1);
+    const all = this.use(now, true), full = fullFor({ stored: all.stored - more.stored, commits: all.commits, sent: all.sent - more.sent }, max, more, deletes, now, all.pushes - 1, this.low(max.stored, now));
     if (full) this.sql.exec("UPDATE push_held SET stored = MAX(0, stored - ?), sent = MAX(0, sent - ?), pushes = MAX(0, pushes - ?) WHERE vid = ? AND push = ?", more.stored, more.sent, more.for === "sends" ? 0 : 1, vid, push);
     return { stored: this.use(now).stored, full };
   }

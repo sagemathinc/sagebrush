@@ -1439,7 +1439,7 @@ try {
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-64" }))`); await trySend(p);
     await p.ev(`(() => { const f = window.fetch; window.room = null; window.fetch = async (u, o) => {
       if (!/\\/pushes$/.test(String(u?.url ?? u)) || !window.room) return f(u, o);
-      if (window.room === "none") return new Response(JSON.stringify({ error: { code: "full", message: "no", full: { what: "stored", used: 50e9, max: 50e9 } } }), { status: 507 });
+      if (window.room === "none" || window.room === "never") return new Response(JSON.stringify({ error: { code: "full", message: "no", full: { what: "stored", used: 50e9, max: window.room === "none" ? 50e9 : 0 } } }), { status: 507 });
       const r = await f(u, o);
       return new Response(JSON.stringify({ ...(await r.json()), stored: 43e9, stored_max: 50e9 }), { status: r.status });
     }; })()`);
@@ -1447,6 +1447,9 @@ try {
     await quiet(p.until(`view().state === "error"`, 20000));
     const v = await p.ev(`view()`);
     ok(v.state === "error" && v.pending === 1 && /the 50 GB this account has in Cloud are used up: what changes here stays here\. Nothing was lost/.test(v.line) && /1 change waiting to sync/.test(v.line) && !/couldn't sync/.test(v.line), "64: no room in Cloud: said, with what waits", v);
+    await p.ev(`(window.room = "never", put("/full-64.txt", "waits"))`); await trySend(p);
+    const x = await p.ev(`view()`);
+    ok(x.state === "error" && x.pending === 1 && /this account has no room in Cloud now: what is there stays, to open, download or delete, and what changes here stays here\. Nothing was lost/.test(x.line), "64: …and an account with none at all is told so", x);
     await p.ev(`(window.room = "some", true)`); await trySend(p); await trySend(a);
     const w = await p.ev(`view()`);
     ok(w.state === "saved" && w.pending === 0 && /saved · Cloud is 86 % full/.test(w.line) && (await a.ev(`get("/full-64.txt")`)) === "waits", "64: …with room again it goes up; and nearly full is said", w);
