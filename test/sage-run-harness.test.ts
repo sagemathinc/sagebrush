@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, openSync, closeSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,8 +10,8 @@ import { join } from "node:path";
 // beside a stand-in for dist/src/cli.js that runs each .sage file as JavaScript.
 const RUN = join(__dirname, "..", "..", "sage-tests", "run.py");
 
-function harness(programs: Record<string, [string, string]>, env: Record<string, string> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "sage-run-"));
+function harness(programs: Record<string, [string, string | null]>, env: Record<string, string> = {}, args = ["test_"], log?: string) {
+  const dir = mkdtempSync(join(tmpdir(), "sage-run-")), out = log === undefined ? "pipe" : openSync(log, "w");
   try {
     mkdirSync(join(dir, "sage-tests"));
     mkdirSync(join(dir, "dist", "src"), { recursive: true });
@@ -19,11 +19,12 @@ function harness(programs: Record<string, [string, string]>, env: Record<string,
     writeFileSync(join(dir, "dist", "src", "cli.js"), "eval(require('fs').readFileSync(process.argv[3], 'utf8'));\n");
     for (const [name, [code, expected]] of Object.entries(programs)) {
       writeFileSync(join(dir, "sage-tests", `${name}.sage`), code);
-      writeFileSync(join(dir, "sage-tests", `${name}.out`), expected);
+      if (expected !== null) writeFileSync(join(dir, "sage-tests", `${name}.out`), expected);
     }
     // no -v: what ended a run is printed without it
-    return spawnSync("python3", [join(dir, "sage-tests", "run.py"), "test_"], { encoding: "utf8", env: { ...process.env, ...env } });
+    return spawnSync("python3", [join(dir, "sage-tests", "run.py"), ...args], { encoding: "utf8", env: { ...process.env, ...env }, stdio: ["ignore", out, "pipe"] });
   } finally {
+    if (out !== "pipe") closeSync(out);
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -51,4 +52,81 @@ test("sage-tests/run.py: the time limit is reported for the file, not raised out
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /stopped at the 3 s time limit; run time [\d.]+ s; 1 lines of stdout/);
   assert.match(r.stdout, /0\/1 identical/);
+});
+
+test("sage-tests/run.py: each file's seconds, and at the end the slowest first, at most 20", { skip: process.platform === "win32" }, () => {
+  const programs: Record<string, [string, string]> = { test_slow: ["setTimeout(() => console.log(1), 1500)", "1\n"], test_wrong: ["console.log(2)", "1\n"] };
+  for (let i = 10; i < 31; i++) programs[`test_${i}`] = ["console.log(1)", "1\n"];
+  const r = harness(programs);
+  assert.match(r.stdout, /^test_10\.sage +ok  \(1 lines\)  \d+\.\d s$/m, r.stdout + r.stderr);
+  const lines = r.stdout.trimEnd().split("\n"), at = lines.findIndex((l) => l.startsWith("  the 20 slowest, "));
+  assert.match(lines[at], /^  the 20 slowest, \d+ of \d+ s in all:$/);
+  const rows = lines.slice(at + 1, -1).map((l) => l.match(/^ +(\d+\.\d) s  (test_\w+\.sage)$/)!);
+  assert.equal(rows.length, 20);
+  assert.equal(rows[0][2], "test_slow.sage");
+  const seconds = rows.map((m) => Number(m[1]));
+  assert.deepEqual(seconds, [...seconds].sort((a, b) => b - a));
+  assert.equal(lines.at(-1), "22/23 identical");
+  assert.equal(r.status, 1);
+});
+
+test("sage-tests/run.py --shard K/N: each file in exactly one shard, a filter first, anything else refused", () => {
+  const programs: Record<string, [string, string]> = {};
+  for (let i = 10; i < 17; i++) programs[`test_${i}`] = ["console.log(1)", "1\n"];
+  programs.other_1 = programs.test_other = ["console.log(1)", "1\n"];
+  const ran = (args: string[]) => {
+    const r = harness(programs, {}, args);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stdout.split("\n").filter((l) => / ok /.test(l)).map((l) => l.split(".sage")[0]).sort(); // (they come as they end)
+  };
+  assert.deepEqual(ran(["--shard", "1/2"]), ["test_10", "test_12", "test_14", "test_16"]);
+  assert.deepEqual(ran(["-v", "--shard", "2/2"]), ["test_11", "test_13", "test_15", "test_other"]);
+  assert.deepEqual([1, 2, 3].flatMap((k) => ran(["--shard", `${k}/3`])).sort(), ran([]));
+  assert.deepEqual(ran(["--shard", "2/2", "test_1"]), ["test_11", "test_13", "test_15"]);
+  // (test_10 left out by the filter, before its first match: split first, the halves would be the other way round)
+  assert.deepEqual(ran(["--shard", "1/2", "test_11", "test_12", "test_13"]), ["test_11", "test_13"]);
+  for (const bad of [["--shard"], ["--shard", "0/2"], ["--shard", "3/2"], ["--shard", "1"], ["--shard", "-v"], ["--shard=1/2"], ["--shard", "1/2", "--shard", "2/2"], ["--shard", "1/2", "--shard=2/2"], ["--shard=2/2", "--shard", "1/2"], ["--shard", "1/2", "--regen"]]) {
+    const r = harness(programs, {}, bad);
+    assert.equal(r.status, 1, bad.join(" "));
+    assert.match(r.stderr, /--shard takes K\/N/, bad.join(" "));
+    assert.equal(r.stdout, "", bad.join(" "));
+  }
+});
+
+test("sage-tests/run.py: a file's line comes when it ends, not behind a slow one before it", { skip: process.platform === "win32" }, () => {
+  // (test_a ends only once test_b's line is out: the runner's output goes to a file that test_a reads)
+  const dir = mkdtempSync(join(tmpdir(), "sage-run-order-")), log = join(dir, "log");
+  try {
+    const wait = `const fs = require("fs"), end = Date.now() + 20000; (function look() { if (fs.readFileSync(${JSON.stringify(log)}, "utf8").includes("test_b.sage")) console.log(1); else if (Date.now() < end) setTimeout(look, 50); else console.log("test_b's line never came"); })()`;
+    const r = harness({ test_a: [wait, "1\n"], test_b: ["console.log(1)", "1\n"] }, { SAGEBRUSH_CPUS: "2" }, ["test_"], log);
+    assert.equal(r.status, 0, readFileSync(log, "utf8"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sage-tests/run.py: Ctrl+C or a missing .out ends the run without starting the files still waiting", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "sage-run-stop-")), log = join(dir, "started");
+  const run = (first: string, expected: string | null) => {
+    writeFileSync(log, "");
+    const starts = (name: string) => `require("fs").appendFileSync(${JSON.stringify(log)}, "${name} "); `;
+    const programs: Record<string, [string, string | null]> = { test_1: [starts("test_1") + first, expected] };
+    for (let i = 2; i < 9; i++) programs[`test_${i}`] = [starts(`test_${i}`) + "setTimeout(() => console.log(1), 1000)", "1\n"];
+    const r = harness(programs, { SAGEBRUSH_CPUS: "1" });
+    return { r, started: readFileSync(log, "utf8") };
+  };
+  try {
+    // (the one worker may take a file or two before the runner has stopped the rest; the last one is seconds away)
+    const stopped = run("process.kill(process.ppid, 'SIGINT'); setTimeout(() => console.log(1), 2000)", "1\n");
+    assert.match(stopped.started, /^test_1 /);
+    assert.doesNotMatch(stopped.started, /test_8/);
+    assert.match(stopped.r.stderr, /KeyboardInterrupt/);
+    assert.notEqual(stopped.r.status, 0);
+    const missing = run("", null);
+    assert.doesNotMatch(missing.started, /test_8/);
+    assert.match(missing.r.stderr, /FileNotFoundError/);
+    assert.notEqual(missing.r.status, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

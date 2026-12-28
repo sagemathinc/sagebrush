@@ -10,9 +10,9 @@ export const newDevice = () => x25519GenerateNoble();
 export const keyOf = (dev) => b64u(dev.raw);
 
 /** Connect `device` to the host (`hostId`, its Noise key `hostKey`) at `url` (with `token`, the relay's connect): resolves once the channel is up, or with
- *  {failed: close} when the socket closes first. */
-export function connectClient({ url, hostId, hostKey, device, token }) {
-  const ws = new WebSocket(url);
+ *  {failed: close} when the socket closes first. (`socket`: one that opens by itself, in place of `url`.) */
+export function connectClient({ url, socket, hostId, hostKey, device, token }) {
+  const ws = socket ?? new WebSocket(url);
   ws.binaryType = "arraybuffer";
   let ch = null, n = 0, closeInfo = null;
   const hs = initiate(noise, { s: device, rs: hostKey, hostId });
@@ -51,7 +51,7 @@ export function connectClient({ url, hostId, hostKey, device, token }) {
       });
     },
     sendText(text) { for (const m of ch.seal(text)) ws.send(m); },
-    hello(o = {}) { return this.call("hello", { protocol: { min: 1, max: 1 }, client: { kind: o.kind ?? "browser", ...(o.name ? { name: o.name } : {}) }, ...(o.code !== undefined ? { code: o.code } : {}) }); },
+    hello(o = {}) { return this.call("hello", { protocol: { min: 1, max: 1 }, client: { kind: o.kind ?? "browser", ...(o.name ? { name: o.name } : {}) }, ...(o.code !== undefined ? { code: o.code } : {}), ...(o.identity !== undefined ? { identity: o.identity } : {}) }); },
     close: (code = 1000) => { try { ws.close(code); } catch {} },
   };
   return up;

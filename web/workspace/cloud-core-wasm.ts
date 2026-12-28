@@ -85,11 +85,16 @@ async function instance() {
         }
         api.clear();
         try {
-          send(await fetch!(text));
+          // ("<key>#<a>-<b>": of that object, the bytes from a to b)
+          const [, key, a, b] = /^(.*?)(?:#(\d+)-(\d+))?$/.exec(text)!;
+          send(a === undefined ? await fetch!(key) : await fetch!(key, { start: Number(a), end: Number(b) }));
         } catch (e) {
           api.clear();
           api.step(); // unwind the waiting operation, preserving the loaded index
-          if ((e as { status?: number })?.status === 404) throw new CoreError("MissingBlob", text);
+          const status = (e as { status?: number })?.status;
+          if (status === 404) throw new CoreError("MissingBlob", text);
+          // (the object ends before the part its index names)
+          if (status === 416) throw new CoreError("CorruptBlob", text);
           throw e;
         }
       }
@@ -103,6 +108,7 @@ async function instance() {
 function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
   return {
     async loadIndex(ids, fetch) { await call({ op: "loadIndex", ids }, fetch); },
+    async mergeIndex(ids, fetch) { return (await call({ op: "mergeIndex", ids }, fetch)).bytes[0]; },
     async snapshot(id, fetch) { return (await call<Snapshot>({ op: "snapshot", id }, fetch)).meta; },
     async list({ id }, dir, fetch) {
       const { meta } = await call<Node[]>({ op: "list", id, dir }, fetch);
@@ -121,8 +127,13 @@ function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
       //  delete only undoes the batch's own file, and over a directory leaves the directory, as the stand-in does, #13581.
       //  That write is superseded there, never applied, so it can't refuse the batch either)
       const last = new Map(changes.map((c, i) => [c.path, i]));
-      const wroteBefore = new Set(changes.filter((c, i) => c.bytes !== null && last.get(c.path) !== i).map((c) => c.path));
-      const rows = changes.filter((c, i) => last.get(c.path) === i).flatMap(({ bytes, ...c }) => {
+      const wroteBefore = new Set(changes.filter((c, i) => (c.bytes !== null || c.from !== undefined) && last.get(c.path) !== i).map((c) => c.path));
+      const rows = changes.filter((c, i) => last.get(c.path) === i).flatMap(({ path, bytes, from, of, mtime_ms, mode }): Record<string, unknown>[] => {
+        const c = { path, mtime_ms, mode };
+        if (from !== undefined) {
+          if (bytes !== null) throw new CoreError("Unsupported", `${path}: both bytes and another file's`);
+          return [{ ...c, from, of }]; // (no `write`: a core that doesn't know `from` refuses the row, where false would delete the path)
+        }
         if (bytes !== null) {
           if (bytes.length > MAX_FILE_BYTES) throw new CoreError("TooLarge", c.path);
           args.push(bytes);

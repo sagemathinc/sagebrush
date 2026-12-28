@@ -76,7 +76,7 @@
 
   // ---- a node of the record: ["p", "classes", {sizes}?, ...children], or its text
   const TAGS = new Set("div span p b strong i em code pre ul ol li blockquote h1 h2 h3 h4 h5 h6 table thead tbody tr th td br hr del s sup sub kbd small button details summary".split(" "));
-  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin thread-more dot conn user sent queued note steer inline-steer bubble copy-msg remember-msg board-text tag answers turn who who-info avatar demo live msg math display code " +
+  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin thread-more dot conn user sent queued note steer inline-steer bubble copy-msg remember-msg link-msg board-text tag answers turn who who-info avatar demo live msg math display code " +
     "tool ok error running unknown other steps thinking meta ti bad told in out diff status done retried retry-row retry turn-error attention approved denied open closed expired att-title att-state artifact-card ai marker speed cost model-prep prep-line prep-text ready stopped failed " +
     "hk hb hs hn hc hp hd hf sb-chip chip-name chip-place chip-dir chip-lines first-link first-bar first-gap").split(" "));
   let left = 8000;
@@ -94,6 +94,7 @@
       if (a.o === true && e.tagName === "DETAILS") e.open = true;
       if (e.tagName === "OL" && Number.isInteger(num(a.s, 0, 1e6))) e.start = a.s;
       if (/^T[HD]$/.test(e.tagName)) for (const [k, p] of [["cs", "colSpan"], ["rs", "rowSpan"]]) if (Number.isInteger(num(a[k], 1, 100))) e[p] = a[k];
+      if (/^T[HD]$/.test(e.tagName) && ["left", "center", "right"].includes(a.al)) e.align = a.al;
       if (typeof a.i === "string" && a.i.length <= 200) e.dataset.was = a.i;
     }
     for (const k of x.slice(a ? 3 : 2)) { const n = node(k, deep + 1); if (n) e.append(n); }
@@ -119,9 +120,8 @@
     for (const id of ["side-agents", "side-files"]) if (get(`sb-side-${id}`) === "0") { $(`#${id}`).classList.remove("open"); $(`#${id} .sec-h`).setAttribute("aria-expanded", "false"); }
     const high = pos("sb-side-agents-h");
     if (high) nav.style.setProperty("--agents-h", `${Math.round(clamp(high, 90, Math.max(120, innerHeight - 200)))}px`);
-    // (Board, if a host of theirs had one: page/board.ts)
-    if (S.board === true) { F.board = true; $("#side-board").hidden = false; }
-    if (S.memory === true && known.size) { F.memory = true; $("#side-memory").hidden = false; }
+    // (there for everybody, every host's: page/board.ts, page/memory.ts)
+    $("#side-board").hidden = $("#side-memory").hidden = false;
     // (Home as the page will have it: the 3D view's two buttons where the build says this site has it (web/build.ts), but
     //  where the page said it has none, and Add a host where the site has a host's installer, or this browser a host:
     //  page/hosts.ts)
@@ -130,6 +130,10 @@
     const add = $("#sb-hosts-home"), at = (add.dataset.at || "").split(" ");
     add.hidden = !(at.includes("*") || at.includes(location.hostname) || known.size || get("sb-hosts-preview") === "1");
     try { chats(list); } catch { list.replaceChildren(); }
+    // (none of them is known: as many bars as there are chats, one at a first visit)
+    if (!F.list) list.style.setProperty("--first-n", Math.max(1, titles.size));
+    // (its files' button in the header: page/home.ts)
+    if (here && num(S.arts, 1, 1e5)) { $("#arts-top").textContent = `☰ Artifacts (${Math.round(S.arts)})`; $("#arts-top").hidden = false; }
     if (here && S.w === innerWidth) { const t = num(S.topH, 0, 400); if (t) $("main > .top").style.minHeight = `${t}px`; }
     if (same) { try { head(); talk(log); } catch { clear(log); } }
     box();

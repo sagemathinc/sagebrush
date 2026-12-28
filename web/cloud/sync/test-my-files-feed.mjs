@@ -1,15 +1,17 @@
-// ci: web-sync.10 order=50 chrome
+// ci: web-sync.12 order=142 chrome
 // My files told of changes made elsewhere (web/workspace/my-files-feed.ts, my-files.ts; the server's end, feed.ts), in
 // headless Chromiums, each its own profile and session, against the real /api/cloud/v1 in Miniflare:
-//   1. with the timed look off, a file made in one browser is in the other's list within a second of its push; the one that
+//   1. with the timed look off, a file made in one browser is in the other's list, and how soon is printed; the one that
 //      pushed doesn't look again for its own; the other looks once;
-//      a kind of news this page doesn't know is passed over;
+//      a kind of news this page doesn't know is passed over; told out of turn (6, then 5) while a look goes on, it still
+//      looks again for the newest;
 //   2. two tabs of a browser: one socket;
 //   3. nothing changing: looks at Cloud go on, the view is never given out again and the files are never listed as changed;
 //   4. the socket cut, and WebSockets refused: the timed look finds the change, and the line says nothing of it;
 //   5. WebSockets again: connected by itself; what was missed meanwhile is found by the hello, with the timed look off;
 //   6. the browser asleep, its socket dead without a word: awake, one look, and a new socket;
 //   7. the feed up, the timed look is rare; what failed is still tried again soon, and what was wrong stays said till then;
+//      a notebook's own save, which the workspace's list doesn't tell of, goes up at once all the same, the timed look off;
 //   8. signed out: the feed ends, and isn't asked for again.
 //
 //   CHROME=chromium node web/cloud/sync/test-my-files-feed.mjs
@@ -42,6 +44,7 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { CloudClient } from ${J(join(here, "cloud-client.ts"))};`,
   `export { VolumeSync } from ${J(join(here, "cloud-volume.ts"))};`,
   `export { accountHash } from ${J(join(here, "..", "sync-protocol", "protocol.ts"))};`,
+  `export { IdbStore } from ${J(join(here, "..", "notebook", "stores.js"))};`,
   `export { FEED } from ${J(join(here, "my-files-feed.ts"))};`,
   `export * as signedIn from ${J(join(here, "signed-in.ts"))};`,
   `export * as coreModule from ${J(join(here, WASM ? "cloud-core-wasm.ts" : "cloud-core-mock.ts"))};`,
@@ -54,14 +57,15 @@ const PAGE = `<!doctype html><title>my files feed</title><script type="module">
 import * as m from "/m.js";
 const q = new URLSearchParams(location.search), OFF = 2 ** 30;
 const core = m.coreModule.wasmCore ?? m.coreModule.mockCore ?? m.coreModule.core ?? m.coreModule.default;
-Object.assign(m.MY_FILES, { pullMs: Number(q.get("pull") ?? OFF), pullUpMs: Number(q.get("up") ?? OFF), settleMs: 150, countMs: 50, retryMs: 300 });
+Object.assign(m.MY_FILES, { pullMs: Number(q.get("pull") ?? OFF), pullUpMs: Number(q.get("up") ?? OFF), settleMs: 150, docMs: 150, countMs: 50, retryMs: 300 });
 Object.assign(m.FEED, { firstMs: 400, maxMs: 1500, blockedMs: 1500, checkMs: 1000 });
 window.clock = Date.now.bind(Date); // (the real one, whatever a case does to the page's)
-window.heads = 0; window.tokens = 0; window.fails = false;
+window.heads = 0; window.tokens = 0; window.fails = false; window.hold = false;
 const fetch0 = window.fetch;
-window.fetch = (u, i) => { const head = /\\/head$/.test(String(u)); if (head) heads++; if (/\\/token$/.test(String(u))) tokens++; return head && fails ? Promise.resolve(new Response('{"error":{"code":"busy","message":"Cloud is busy"}}', { status: 503 })) : fetch0(u, i); };
+window.fetch = (u, i) => { const head = /\\/head$/.test(String(u)); if (head) heads++; if (/\\/token$/.test(String(u))) tokens++; if (head && hold) { hold = false; return fetch0(u, i).then((r) => new Promise((done) => { window.release = () => (window.release = null, done(r), true); })); } return head && fails ? Promise.resolve(new Response('{"error":{"code":"busy","message":"Cloud is busy"}}', { status: 503 })) : fetch0(u, i); };
 window.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 ${TEST_KEYS}
+if (q.has("deaf")) { const B = window.BroadcastChannel; window.BroadcastChannel = class extends B { set onmessage(f) { if (this.name !== "sagebrush-notebooks") super.onmessage = f; } }; }
 window.boot = async (pass) => {
   giveKey(pass);
   window.ws = await m.Workspace.open({ name: "mf-ws", mainName: "mf-main" });
@@ -75,6 +79,9 @@ window.boot = async (pass) => {
   return true;
 };
 window.put = async (p, t) => { await ws.putFile(p, new TextEncoder().encode(t)); return true; };
+// (a notebook's page's own save: its record alone, its entry as it was, told only on the notebooks' channel)
+window.nbSave = async (p, code) => { const e = await ws.stat(p), s = new m.IdbStore(ws.main, e.ref), r = await s.loadRecord(), n = changes; const no = await s.save({ ...r, cells: [{ id: "c0", code }], baseRev: r.rev ?? 0 }); return { no: typeof no === "string" ? no : null, told: changes - n, same: (await ws.stat(p)).updated === e.updated }; };
+window.nbCode = async (p) => (await ws.read(p).catch(() => null))?.content.cells.map((c) => c.code).join() ?? null;
 window.has = async (p) => !!(await ws.stat(p));
 window.saved = () => mf.view.holder && mf.view.state === "saved" && mf.view.pending === 0 && !mf.sync.busy;
 window.up = () => !!mf.feed?.up;
@@ -118,10 +125,10 @@ try {
     // (the other's second: the file it just wrote here is a change here too, and is checked as any other)
     ok(na === 1 && nb <= 2, "1: …the browser that made it asked Cloud once, to push it, and not again for its own; the other once or twice", { na, nb });
     await soon(b, a, "/two.txt", "1: …and the other way");
-    // (the best of three: a busy machine is late at times)
+    // (how soon: a figure, not a check, as it is the machine's too)
     const late = [];
-    for (let i = 0; i < 3; i++) late.push((await reaches(a, b, `/second-${i}.txt`)) ?? Infinity);
-    ok(Math.min(...late) < 1000, "1: …within a second of its push", late);
+    for (let i = 0; i < 3; i++) late.push(await reaches(a, b, `/second-${i}.txt`));
+    ok(late.every((x) => x !== null), "1: …and each of three more", late);
     console.log(`     (${late.join(", ")} ms after the push ended)`);
     // (a server newer than this page may tell of more than volumes)
     await b.until(`saved()`);
@@ -129,6 +136,19 @@ try {
     const heard = await b.ev(`(async () => { const n = heads; for (const x of [{ t: "something-new", vid: mf.sync.vid, generation: 1e6 }, { t: "volume", of: "a shape not known" }, ["x"]]) mf.feed.ws.onmessage({ data: JSON.stringify(x) }); await sleep(800); return { looks: heads - n, up: up(), state: mf.view.state }; })()`);
     ok(J(heard) === J({ looks: 0, up: true, state: "saved" }), "1: news of a kind this page doesn't know: passed over, the connection kept", heard);
     await soon(a, b, "/after-news.txt", "1: …and the next change is told as before");
+    // (a look answered slowly, with the first of two changes; told of the second meanwhile, and then of the first again)
+    await b.until(`saved()`);
+    await sleep(500);
+    const push = async (p) => { await put(a, p); await a.until(`saved()`); };
+    const at = await b.ev(`(hold = true, mf.at)`);
+    await push("/turn-1.txt");
+    await b.until(`!!window.release && mf.sync.busy`);
+    await push("/turn-2.txt");
+    await b.until(`mf.told?.generation === ${at + 2}`);
+    const told = await b.ev(`(mf.feed.ws.onmessage({ data: JSON.stringify({ t: "volume", vid: mf.sync.vid, generation: ${at + 1} }) }), mf.told?.generation)`);
+    ok(told === at + 2, "1: told of the second of two changes and then, late, of the first, while a look goes on: the second is still to be looked for", { at, told });
+    await b.ev(`release()`);
+    ok((await b.ev(`when("/turn-2.txt", 8000)`)) !== null, "1: …and is there");
   }
 
   // ---- 2. two tabs, one socket
@@ -250,6 +270,35 @@ try {
     ok(said.length === 0, "7: a change waiting, and Cloud failing: said once, not again at each try", said);
     await b.ev(`(fails = false)`);
     await b.until(`saved()`);
+  }
+
+  // ---- 7, too: a notebook saved by its page
+  {
+    await load(a, 0); await load(b, 1);
+    for (const P of [a, b]) await P.until(`saved() && up()`);
+    await a.ev(`ws.create("/page.ipynb", { content: { name: "page", mode: "python", cells: [{ id: "c0", code: "1" }] } }).then(() => true)`);
+    const until = async (code, ms = 10000) => b.until(`nbCode("/page.ipynb").then((c) => c === ${J(code)})`, ms).then(() => true, () => false);
+    ok(await until("1"), "7: a notebook made in one browser is in the other");
+    await a.until(`saved()`);
+    for (const code of ["2", "3"]) {
+      const how = await a.ev(`nbSave("/page.ipynb", ${J(code)})`);
+      ok(how.no === null && how.told === 0 && how.same && (await until(code)), "7: …saved by its page, its entry as it was: in the other browser a moment later, the timed looks off", { how, b: await b.ev(`nbCode("/page.ipynb")`), a: await a.ev(`mf.view`) });
+    }
+    // (one of its reads slow, the count's say: the sync's own, meanwhile, doesn't take what was known before the save)
+    const reads = await a.ev(`(async () => {
+      const f = mf.sync.files, c = ws.contents, sha = () => f.sha("page.ipynb"), before = await sha();
+      let held = false; ws.contents = async function (e, ...x) { const r = await c.call(this, e, ...x); if (e.path === "/page.ipynb" && !held) { held = true; await new Promise((g) => (window.goOn = g)); } return r; };
+      await nbSave("/page.ipynb", "33"); await new Promise((r) => setTimeout(r, 50));
+      const one = sha(), two = await Promise.race([sha(), new Promise((r) => setTimeout(r, 1000, "waits"))]);
+      goOn(); delete ws.contents;
+      return { new: (await one) !== before, same: two === (await one) };
+    })()`);
+    ok(J(reads) === J({ new: true, same: true }) && (await until("33")), "7: …saved while it's being read for the count: the sync sends what was saved", reads);
+    // (that channel not there: found by the timed look, the feed up)
+    await load(a, 0, "&pull=500&deaf");
+    await a.until(`saved() && up()`);
+    await a.ev(`nbSave("/page.ipynb", "4")`);
+    ok(await until("4", 30000), "7: …and by the timed look alone", { b: await b.ev(`nbCode("/page.ipynb")`), a: await a.ev(`mf.view`) });
   }
 
   // ---- 8. signed out

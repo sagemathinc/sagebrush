@@ -25,7 +25,7 @@
 // written by something that can't read those keys. It does NOT stop a program running as the person's own user, which
 // can read them: nothing here relies on it for that (the host's boundary is the user).
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { mayDoMore, type May } from "../agents/modes.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
@@ -36,7 +36,7 @@ import { quote } from "../checks/checks.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { MAX_TAGS, TAG_RE, type Messages } from "../messages/messages.ts";
 import { shaOf, type Sensors } from "../sensors/sensors.ts";
-import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
+import { filesIn, openFolder, readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { cleanText, type Xchat } from "../xchat/xchat.ts";
 
 /** waiting: per conversation; perHour: asked on the whole host; ttlMs: how long a request is good */
@@ -99,11 +99,11 @@ const text = (x: unknown) => JSON.stringify(canon(x));
 export const shaOfRequest = (r: Pick<CloneRequest, "id" | "at" | "reason" | "facts">) => createHash("sha256").update(text({ v: 1, id: r.id, at: r.at, reason: r.reason, facts: r.facts })).digest("hex");
 
 /** Whether the agent did anything in a turn it was given the summary with: any but a command's own ("/context" goes
- *  alone, with nothing added to it, and what it prints shows nothing of the summary). */
-function hadIt(events: readonly LogEvent[]): boolean {
+ *  alone, with nothing added to it, and what it prints shows nothing of the summary) or a sensor's new session's. */
+export function hadIt(events: readonly LogEvent[]): boolean {
   const commands = new Set<unknown>(), alone = new Set<unknown>();
   for (const { method, params: p } of events) {
-    if (method === "chat.message" && p.command === true) { commands.add(p.id); if (p.turn_id) alone.add(p.turn_id); }
+    if (method === "chat.message" && (p.command === true || p.fresh)) { commands.add(p.id); if (p.turn_id) alone.add(p.turn_id); }
     else if (method === "chat.receipt" && p.state === "started" && commands.has(p.id)) alone.add(p.turn_id);
     else if (method === "turn.event" && !alone.has(p.turn_id) && WORK.has(String((p.event as { type?: unknown } | undefined)?.type))) return true;
   }
@@ -130,7 +130,7 @@ export type Clones = ReturnType<typeof openClones>;
 
 export function openClones(o: ClonesOptions) {
   const log = o.log ?? (() => {}), now = o.now ?? Date.now, changed = () => { try { o.changed?.(); } catch {} };
-  mkdirSync(o.dir, { recursive: true, mode: 0o700 });
+  openFolder(o.dir, log);
   const path = join(o.dir, "clones.json");
   const macOf = ({ mac: _m, ...r }: CloneRequest & { mac?: string }) => createHmac("sha256", Buffer.from(o.macKey)).update(`sagebrush clone request v1\0${text(r)}`).digest("hex");
   const macOk = (r: Kept) => /^[0-9a-f]{64}$/.test(r.mac) && timingSafeEqual(Buffer.from(macOf(r), "hex"), Buffer.from(r.mac, "hex"));
@@ -257,7 +257,7 @@ export function openClones(o: ClonesOptions) {
     const left = st.making.filter((k) => o.chats.list().some((m) => m.key === k && !o.chats.get(m.id)?.after(0, 1000).some((e) => e.method === "chat.message")));
     if (left.length !== st.making.length) commit({ ...st, making: left });
     for (const r of st.requests.filter((x) => x.state === "approving")) decide(r.id, "void", "the host stopped, or its disk failed, while it was being made");
-    for (const f of readdirSync(o.dir)) if (BRIEF_PART_RE.test(f) || (BRIEF_RE.test(f) && !o.chats.exists(BRIEF_RE.exec(f)![1]))) rmSync(join(o.dir, f), { force: true });
+    for (const f of filesIn(o.dir)) if (BRIEF_PART_RE.test(f) || (BRIEF_RE.test(f) && !o.chats.exists(BRIEF_RE.exec(f)![1]))) rmSync(join(o.dir, f), { force: true });
     tellOwed();
   }
 
@@ -398,6 +398,8 @@ export function openClones(o: ClonesOptions) {
       given.add(chat);
       return s;
     },
+    /** The conversation's agent starts afresh: with no summary either, if it still waits. */
+    cleared(chat: string) { given.delete(chat); rmSync(briefPath(chat), { force: true }); },
     started(chat: string, ok: boolean) { if (given.delete(chat) && ok) rmSync(briefPath(chat), { force: true }); },
     /** A conversation removed: its requests, and those to clone it, are void. Never a throw: the rest of the removal goes
      *  on (one not voided here is as soon as it's looked at). */

@@ -2,7 +2,7 @@
 // The signer probe's verdict (app/selftest/signer-judge.mjs, N1): for each run (no control, and each control), a log
 // that shows what it must passes, and each way it can fail is caught.
 //   bun app/selftest/test-signer-judge.mjs
-import { signerVerdict, signerLog } from "./signer-judge.mjs";
+import { signerControl, signerVerdict, signerLog } from "./signer-judge.mjs";
 import { controlsMode, controlNamesIn, releaseSignerVerdict, expectation, CONTROL_NAMES } from "./release-judge.mjs";
 
 let fails = 0, checks = 0;
@@ -184,6 +184,92 @@ ok(CONTROL_NAMES.every((n) => controlNamesIn(Buffer.from(`\0${n}\0`)).join() ===
   ok(!rv([], { seen: ["frame: REACHED signer x"] }).ok, "release: the other server's page reaching a command fails");
   ok(!rv([], { out: RL.replace("signing call refused", "signing call REACHED") }).ok && !rv([], { out: "" }).ok, "release: the main page's call answered, or no report, fails");
   ok(!rv([], { code: 1 }).ok && !rv([], { signal: "SIGKILL" }).ok, "release: an unclean end fails");
+}
+
+// guard-off's second launch (signerControl): only when its page never loaded and nothing else was amiss
+{
+  const log = [d(1, "signer"), s(1, 1, "signer")], ASKED = ["stop: requested"], STOP = ["stop: requested", "stop: loaded", "stop: signer refused: not allowed"];
+  const never = v(log, { control: "guard-off", seen: ASKED }), good = v(log, { control: "guard-off", seen: STOP });
+  const run = async (control, ...vs) => {
+    let n = 0;
+    const said = [], r = await signerControl(control, async (c) => (c === control ? vs[n++] : null), (m) => said.push(m));
+    return { r, n, said };
+  };
+  const twice = await run("guard-off", never, good);
+  ok(!never.ok && twice.r === good && twice.n === 2 && /didn't load in the signer window/.test(twice.said.join()), "guard-off: its page never loaded: launched once more, said why, and the second launch counts");
+  // (as the red run's log had it: the signer page finished a second time when the load broke off, its state read again)
+  const broke = v([...log, "[signer] page finished null/signer/index.html", "[signer] state check sent", GOOD_STATE], { control: "guard-off", seen: ASKED });
+  ok(!broke.ok && broke.notRun, "guard-off: the load broke off, the signer page still there: launched once more");
+  const windows = v([...log, "[signer] page finished http://tauri.localhost/signer/index.html"], { control: "guard-off", seen: ASKED });
+  ok(windows.notRun, "guard-off: the same on Windows, where the signer page is at http://tauri.localhost");
+  const still = await run("guard-off", never, never, good);
+  ok(!still.r.ok && still.n === 2, "guard-off: its page not loaded the second time either: fails, and no third launch");
+  // (each of these showed something, or isn't this control: the first launch is final)
+  const final = {
+    "it passed": good,
+    "the page loaded and never reported its signing call": v(log, { control: "guard-off", seen: STOP.slice(0, 2) }),
+    "the page reached a command": v(log, { control: "guard-off", seen: [...ASKED, "stop: REACHED signer x"] }),
+    "the page's result came without its first word": v(log, { control: "guard-off", seen: [...ASKED, "stop: signer refused: not allowed"] }),
+    "another call reached the command": v([...log, d(2, "main")], { control: "guard-off", seen: ASKED }),
+    "a second signature": v([...log, d(2, "signer"), s(2, 2, "signer")], { control: "guard-off", seen: ASKED }),
+    "the app didn't end cleanly": v(log, { control: "guard-off", seen: ASKED, code: 1 }),
+    "the window's data folder was left": v(log, { control: "guard-off", seen: ASKED, left: ["x"] }),
+    "the signer page's reply came after its deadline": v([...log, "[signer] probe report: hung"], { control: "guard-off", seen: ASKED }),
+    "that, and the page was never asked for": v([...log, "[signer] probe report: hung"], { control: "guard-off", seen: [] }),
+    "the page loaded, by the app's log, and its reports were lost": v([...log, "[signer] page started http://127.0.0.1:9/stop", "[signer] page finished http://127.0.0.1:9/stop", "[signer] state: not-signer-page"], { control: "guard-off", seen: ASKED }),
+    "the page began to load": v([...log, "[signer] page started http://127.0.0.1:9/stop"], { control: "guard-off", seen: ASKED }),
+    "another page's state was read": v([...log, "[signer] state: not-signer-page"], { control: "guard-off", seen: ASKED }),
+    "the signer page's state wasn't read the second time": v([...log, "[signer] state: no-answer"], { control: "guard-off", seen: ASKED }),
+    "the page was never asked for": v(log, { control: "guard-off", seen: [] }),
+    "the page finished loading, by the app's log alone": v([...log, "[signer] page finished http://127.0.0.1:9/stop"], { control: "guard-off", seen: ASKED }),
+    "it passed, with no control": v(log, { seen: ASKED }),
+    "csp-off's frame never loaded": v(log, { control: "csp-off" }),
+  };
+  for (const [what, first] of Object.entries(final)) {
+    const x = await run("guard-off", first, good);
+    ok(x.n === 1 && x.r === first, `no second launch: ${what}`);
+  }
+}
+
+// a second window that never loaded (as Windows' log had it): any run launched once more, only when nothing else was amiss
+{
+  const req = (n, url, status = "200(served)") => `[localhost] #${n} url="${url}" diag=no dest=unavailable mode=unavailable status=${status} set: COOP=same-origin COEP=require-corp t=9ms`;
+  const START = "[page] start http://127.0.0.1:5/ isolated=true secure=true", APP = "/sagebrush-app.js?h=5";
+  const first = [req(1, "/"), req(2, APP), START, req(3, "/"), "[page] log disk: imported 0 files (0 bytes) in 44 ms", ...LOADED.slice(1), d(1, "signer"), s(1, 1, "signer"), req(4, "/pkgset/a.json")];
+  const main = [d(2, "main"), "[signer] refused 2: only the approvals window signs"], stalled = [...first, req(5, "/")];
+  const w = (err, o = {}) => v(err, { bare: true, ...o });
+  const again = async (a, b, control) => { let n = 0; const r = await signerControl(control, async () => [a, b][n++], () => {}); return { r, n }; };
+  const none = w(stalled), cap = w([...stalled, ...main], { control: "cap" });
+  ok(!none.ok && none.notRun && !cap.ok && cap.notRun, "the second window's page served, then nothing of it: not run, with no control and with cap");
+  const both = (after) => w([req(1, "/"), req(2, APP), START, ...LOADED.slice(1), d(1, "main"), s(1, 1, "main"), d(2, "signer"), s(2, 2, "signer"), ...after], { control: "cap+check" });
+  ok(!both([]).notRun && both([req(3, "/")]).notRun, "with cap+check, the same after both windows signed");
+  const good = w([...stalled, SECOND]), x = await again(none, good), y = await again(none, none);
+  ok(good.ok && x.n === 2 && x.r === good, "a second window that never loaded: launched once more, and the second launch counts");
+  ok(y.n === 2 && !y.r.ok, "a second window that never loaded twice fails, and no third launch");
+  const final = {
+    "the second window fetched the page's program": w([...stalled, req(6, APP)]),
+    "its page started": w([...stalled, req(6, APP), START]),
+    "its page wrote to the log": w([...stalled, "[page] log disk: imported 1 files (9 bytes) in 24 ms"]),
+    "its page wasn't served": w([...first, req(5, "/", "404(missing)")]),
+    "its page was never asked for": w(first),
+    "the last page asked for was before the signature": w([req(1, "/"), req(2, APP), START, req(3, "/"), ...LOADED.slice(1), d(1, "signer"), s(1, 1, "signer")]),
+    "only the main window had signed before it, with cap+check": w([req(1, "/"), req(2, APP), START, ...LOADED.slice(1), d(1, "main"), s(1, 1, "main"), req(3, "/"), d(2, "signer"), s(2, 2, "signer")], { control: "cap+check" }),
+    "its page wasn't sent in full": w([...stalled, "[app] a page file wasn't sent in full: / (Connection reset by peer (os error 10054))"]),
+    "a connection to the page server failed": w([...stalled, "[app] a connection to the page server failed (os error 10054)"]),
+    "the approvals page's signing reply came too late": w([...stalled, "[signer] probe report: hung"]),
+    "later requests weren't logged": w([...stalled, "[localhost] cap reached; later requests not logged"]),
+    "the window didn't open": w(stalled, { out: refusedLine.replace("; second window opened", "; second window open failed: no window") }),
+    "another call reached the command": w([...stalled, ...main]),
+    "a second signature": w([...stalled, d(2, "signer"), s(2, 2, "signer")]),
+    "another window's call signed, with cap": w([...stalled, d(2, "main"), s(2, 2, "main")], { control: "cap" }),
+    "the weakened capability didn't take, with cap": w(stalled, { control: "cap" }),
+    "the other server's page reached a command": w(stalled, { seen: ["frame: REACHED signer probe"] }),
+    "the app didn't end cleanly": w(stalled, { code: 1 }),
+    "the approvals window's data folder was left": w(stalled, { left: ["x"] }),
+    "the framed page never loaded, with csp-off": w(stalled, { control: "csp-off" }),
+    "the page in the approvals window never loaded either, with guard-off": w(stalled, { control: "guard-off", seen: ["stop: requested"] }),
+  };
+  for (const [what, a] of Object.entries(final)) ok(!a.ok && !a.notRun && (await again(a, good)).n === 1, `no second launch, the second window silent: ${what}`);
 }
 
 // K3: a run told to expect the release build fails unless the app says its controls are compiled out

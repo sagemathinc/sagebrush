@@ -13,6 +13,22 @@ def unsupported(a, b, op):
         return symbolic(a, b, op)
     if b is None:
         return op(1, 0)
+    if model._is_a(b, model._INTERVAL):
+        if model._is_a(a, model._NUMBER_FIELD):
+            from _sage_nf_more import _algebraic, _nf_real
+            if not model._has_embedding(a._K):
+                return incompatible(a, b, op)
+            if _nf_real(a._K):
+                return op(b._comparison_interval(a), b)
+            a = _algebraic(a)
+        elif type(a).__name__ != "AlgebraicNumber":
+            return NotImplemented
+        re = b.parent()(a.real())
+        if re._lo == re._hi == b._lo == b._hi:
+            return op(a.imag(), 0)
+        return op(re, b) if re != b else False
+    if model._is_a(a, model._ALGEBRAIC) and (model._is_a(b, model._SERIES) or model._is_a(b, model._FRACTIONS)):
+        return NotImplemented
     if model._is_a(b, model._POLYNOMIALS):
         from _sage_ff import Polynomial_ff
         if isinstance(b, Polynomial_ff) and model._characteristic(b):
@@ -47,35 +63,33 @@ def expression_order(x, y, symbol, left):
     def compare(a, b):
         return op(b, a) if left else op(a, b)
 
-    def floating(v):
-        return type(v).__name__ == "Expression" and v._s.startswith(("g", "h", "w"))
+    if type(y).__name__ == "Expression":
+        if getattr(x, "_gaussian", False) and getattr(y, "_gaussian", False):
+            return compare(x._gaussian_value()._c, y._gaussian_value()._c)
+        if x._s.startswith("z") and x._s == y._s:
+            from _sage_expr import I
+            if x is I or y is I:
+                return compare(0, 0)
+        return None
 
-    if floating(x) or floating(y):
-        if (floating(y) and floating(x) or isinstance(y, (int, model._Fraction))
-                or model._is_real(y)):
+    if x._s.startswith(("g", "h", "w")):
+        if isinstance(y, (int, model._Fraction)) or model._is_real(y):
             return None
         if model._is_a(y, model._ALGEBRAIC):
-            from _sage_expr import _AlgebraicRelation
+            from _sage_expr_atoms import _AlgebraicRelation
             return _AlgebraicRelation(x, y, symbol, left)
 
-        def numeric(v):
-            if floating(v):
-                return v.pyobject()
-            if type(v).__name__ == "Expression":
-                if v._s.startswith("z") or getattr(v, "_gaussian", False):
-                    return v._gaussian_value()
-                return None
-            return v
-        a, b = numeric(x), numeric(y)
-        if a is not None and b is not None:
-            return compare(a, b)
-        return None
+        return None if y is None else compare(x.pyobject(), y)
 
     field = model._is_a(y, model._NUMBER_FIELD)
     if x._s[:1] == "R" or x._s in ("c+", "c-"):
         if (x._s in ("c+", "c-") and not getattr(x, "_sr_infinity", False)
                 and (isinstance(y, (int, model._Fraction)) or model._is_real(y) and model._finite(y))):
             return compare(1 if x._s == "c+" else -1, 0)
+        if x._s in ("c+", "c-") and not getattr(x, "_sr_infinity", False) and model._is_a(y, model._INTERVAL):
+            # (an interval with an infinite end is that infinity, the upper end first)
+            inf = float("inf")
+            return compare(inf if x._s == "c+" else -inf, inf if y._hi == inf else -inf if y._lo == -inf else 0)
         if field or model._is_a(y, model._ALGEBRAIC):
             if field and not model._has_embedding(y._K):
                 return incompatible(x, y, op)
@@ -87,16 +101,17 @@ def expression_order(x, y, symbol, left):
                 return compare(1 if x._s == "c+" else -1, 0)
         return None
 
-    def gaussian(v):
-        return v._s.startswith("z") or getattr(v, "_gaussian", False)
-
-    if type(y).__name__ == "Expression":
-        if (x._s[:1] in ("n", "z") and y._s[:1] in ("n", "z")
-                and (gaussian(x) or gaussian(y))):
-            return compare(x._gaussian_value()._c, y._gaussian_value()._c)
+    fraction = type(y).__name__ == "FractionFieldElement"
+    if not getattr(x, "_gaussian", False) and (not x._s.startswith("z") or field or fraction
+            or isinstance(y, (int, model._Fraction)) or model._is_real(y)):
         return None
-    if not gaussian(x):
-        return None
+    if fraction and y._num.base_ring() in (model._ZZ[0], model._parent_QQ()):
+        if x._s.startswith("z"):
+            return incompatible(x, y, op)
+        return compare(x.pyobject(), y)
+    if op in (operator.eq, operator.ne) and model._is_a(
+            y, (("_sage_matrix", "Matrix"), ("_sage_ffmat", "FFMatrix"))):
+        return NotImplemented
     z = x._gaussian_value()
     if type(y) is complex and op in model.SIGNS:
         raise TypeError("Python complex numbers have no order")
@@ -171,9 +186,17 @@ def field_pair(a, b):
 
 def field_order(a, b, op):
     """Order at a common place, preserving quadratic reflected dispatch."""
-    from _sage_nf import NumberFieldElement, _inexact_number, _is_algebraic, _is_expression
+    from _sage_nf import NumberField_absolute, NumberFieldElement, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression
     from _sage_nf_more import _algebraic
     if isinstance(b, NumberFieldElement):
+        if op in (operator.eq, operator.ne) and not (type(a._K) is type(b._K) is NumberField_absolute):
+            # Magma mode's fields have no embedding: the same root of unity in
+            # two cyclotomic fields is one number, else only rationals meet.
+            if hasattr(a._K, "_cyclotomic_order") and hasattr(b._K, "_cyclotomic_order"):
+                return op(_cyclotomic_coordinates(a), _cyclotomic_coordinates(b))
+            if a._is_rational() and b._is_rational():
+                return op(a._c[0], b._c[0])
+            return op is operator.ne
         if (a._K is not b._K and a._is_rational() and b._is_rational()
                 and model._has_embedding(a._K) and model._has_embedding(b._K)):
             return op(a._c[0], b._c[0])
@@ -256,6 +279,8 @@ def polynomial_pair(a, b, op):
     from _sage_nf import NumberField_absolute
     from _sage_ff import Polynomial_ff
     from _sage_poly import Polynomial
+    if type(b) is bool:
+        b = int(b)
     P, Q = model.parent_of(a), model.parent_of(b)
     if type(b).__name__ == "Polynomial_padic":
         pair = b._common(a)
@@ -281,7 +306,8 @@ def polynomial_pair(a, b, op):
             return b._pair(a)[::-1]
         if poly and P.variable_name() != Q.variable_name():
             raise TypeError
-        if isinstance(a, PolynomialInexact) and isinstance(b, (Polynomial, PolynomialInexact, int, model._Fraction, float, complex)):
+        if isinstance(a, PolynomialInexact) and (isinstance(b, (Polynomial, PolynomialInexact, int, model._Fraction, float, complex))
+                                                 or type(b).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP", "ComplexDoubleElement")):
             pair = a._operands(b, False)
             if pair is not None:
                 return pair
@@ -408,4 +434,8 @@ def split_polynomial(f, real):
         items.append((R([K(c) for c in cs]), m))
     if sum(h.degree() * m for h, m in items) != f.degree():
         raise ArithmeticError("could not certify a complete set of roots")
-    return PolyFactorization(items, unit, field=True)
+    if model._is_a(unit, model._ALGEBRAIC):
+        return PolyFactorization(items, unit, field=True)
+    # (over real and complex numbers by degree, then the coefficients from the highest down, whatever the exponents)
+    items.sort(key=lambda t: (t[0].degree(), [(exact(c),) if real else (exact(c.real()), exact(c.imag())) for c in reversed(t[0].list())]))
+    return PolyFactorization(items, unit, field=True, by_exponent=True)

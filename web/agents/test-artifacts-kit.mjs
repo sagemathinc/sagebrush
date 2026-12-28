@@ -21,7 +21,7 @@ export const here = new URL(".", import.meta.url).pathname;
 // hasn't)
 export const LATEX = existsSync(join(here, "..", "dist", "sagebrush-latex.js"));
 if (process.env.AGENTS_LATEX === "1" && !LATEX) throw new Error("AGENTS_LATEX=1 but this web/dist has no sagebrush-latex.js");
-// (the pane frames the editor's own page wherever the build has it (web/agents/page.ts mountTexFrame; no host list
+// (the pane frames the editor's own page wherever the build has it (web/agents/page/place-views.ts mountPlaceTexFrame; no host list
 // since #18147), so its layout is the frame's in every build with LaTeX. The frame's sections below drive the editor
 // through a "test" build's hooks (__sbTexWs, SAGEBRUSH_LATEX_PREVIEW=test): they run where its page module has them; a
 // default build checks the frame itself, in "latex")
@@ -264,6 +264,9 @@ export const key = (k, extra = {}) => send("Input.dispatchKeyEvent", { type: "ke
 export const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
 await send("Network.enable");
 await send("Network.setCacheDisabled", { cacheDisabled: true }); // (every module fetched again by a fresh page: hold() sees it)
+// (nor through the site's service worker, which a notebook page opened here starts: what it fetches for the page isn't the
+//  page's own request, and hold() wouldn't see it)
+await send("Network.setBypassServiceWorker", { bypass: true });
 await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
 await send("Page.enable");
 await send("Runtime.enable");

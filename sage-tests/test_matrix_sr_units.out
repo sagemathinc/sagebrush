@@ -1,0 +1,244 @@
+-- the ring in which the entries meet
+q, 1/q | (True, True)
+2 over ZZ, q over QQ | (True, True)
+2 over ZZ | (False, False)
+q | (False, False)
+2, 1/w over ZZ | (False, False)
+-- nilpotent coefficients
+2*a + 1 | True
+a + 1 | False
+2*a^5 + 2*a + 3 | True
+a + 2 | False
+2*a | False
+2 | False
+3 | True
+6*b + 1 | True
+6*b*c + 5 | True
+4*b + 1 | False
+6*b | False
+1 + 2*s | True
+2 + s | False
+1 + s | True
+2 x 2 | True
+-- polynomials over power series
+y | False
+q | False
+1 + q | True
+q*y + 1 | False
+0 | False
+2 | True
+-- series over real numbers
+0 | False
+1.00000000000000*u | False
+1.00000000000000*u + O(u^2) | False
+1.00000000000000 + 1.00000000000000*u | True
+1.00000000000000 + O(u) | True
+1.00000000000000*v | True
+0 | False
+1.00000000000000*v^-1 + O(v) | True
+-- not known: sagebrush refuses
+[0, 1] | NotImplementedError
+[0, 1] | NotImplementedError
+[0, 1] | NotImplementedError
+[1, 2] | True
+[1, 2] | False
+[1, 2] | 1
+0 | False
+0 | True
+0 | 0
+O(5^3) | NotImplementedError
+O(5^3) | NotImplementedError
+O(5^3) | NotImplementedError
+5 | True
+5 | False
+5 | 1
+O(5^3) + u | True
+O(5^3) + u | False
+O(5^3) + u | 1
+1 + O(q^2)*y | NotImplementedError
+1 + O(q^2)*y | False
+1 + O(q^2)*y | 1
+-- rational numbers beside series over ZZ
+(2 + q, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in q over Rational Field
+scalars | [True, True, False]
+(2 + q, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in q over Rational Field
+scalars | [True, False, True]
+(2 + q, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in q over Rational Field
+scalars | [True, True, True]
+(2 + q, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Power Series Ring in q over Integer Ring
+scalars | [False, False, False]
+(2 + q, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Power Series Ring in q over Integer Ring
+scalars | [False, False, False]
+(2 + w, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Laurent Series Ring in w over Rational Field
+scalars | [True, True, False]
+(2 + w, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Laurent Series Ring in w over Rational Field
+scalars | [True, False, True]
+(2 + w, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Laurent Series Ring in w over Rational Field
+scalars | [True, True, True]
+(2 + w, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Laurent Series Ring in w over Integer Ring
+scalars | [False, False, False]
+(2 + w, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Laurent Series Ring in w over Integer Ring
+scalars | [False, False, False]
+(2 + q + t, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in t over Power Series Ring in q over Rational Field
+scalars | [True, True, False]
+(2 + q + t, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in t over Power Series Ring in q over Rational Field
+scalars | [True, False, True]
+(2 + q + t, Rational Field) | [(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)]
+det | Power Series Ring in t over Power Series Ring in q over Rational Field
+scalars | [True, True, True]
+(2 + q + t, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Power Series Ring in t over Power Series Ring in q over Integer Ring
+scalars | [False, False, False]
+(2 + q + t, Integer Ring) | [(False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False), (False, False)]
+det | Power Series Ring in t over Power Series Ring in q over Integer Ring
+scalars | [False, False, False]
+-- interval and p-adic coefficients, long exponents
+ | (True, False)
+ | (False, False)
+ | (False, False)
+ | (False, False)
+ | (False, False)
+ | (True, False)
+ | (False, False)
+ | (False, False)
+ | (False, False)
+ | (False, False)
+ | (True, False)
+ | (False, False)
+ | (False, False)
+ | (False, False)
+ | (True, False)
+ | [False, True, False, False]
+ | [False, True, False, False]
+ | True
+-- vectors over QQ beside series over ZZ
+(2 + q, Rational Field) | [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+rings | [Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field]
+(2 + q, Rational Field) | [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+rings | [Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field]
+(2 + q, Rational Field) | [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+rings | [Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field]
+(2 + q, Integer Ring) | [False, False, False, False, False, True, True, False, False, True, False, False, False, False, False]
+rings | [Power Series Ring in q over Integer Ring, Power Series Ring in q over Integer Ring, Power Series Ring in q over Integer Ring]
+(2 + w, Rational Field) | [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+rings | [Laurent Series Ring in w over Rational Field, Laurent Series Ring in w over Rational Field, Laurent Series Ring in w over Rational Field]
+(2 + w, Rational Field) | [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+rings | [Laurent Series Ring in w over Rational Field, Laurent Series Ring in w over Rational Field, Laurent Series Ring in w over Rational Field]
+(2 + w, Rational Field) | [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+rings | [Laurent Series Ring in w over Rational Field, Laurent Series Ring in w over Rational Field, Laurent Series Ring in w over Rational Field]
+(2 + w, Integer Ring) | [False, False, False, False, False, True, True, False, False, True, False, False, False, False, False]
+rings | [Laurent Series Ring in w over Integer Ring, Laurent Series Ring in w over Integer Ring, Laurent Series Ring in w over Integer Ring]
+(2 + t, Rational Field) | [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+rings | [Power Series Ring in t over Power Series Ring in q over Rational Field, Power Series Ring in t over Power Series Ring in q over Rational Field, Power Series Ring in t over Power Series Ring in q over Rational Field]
+(2 + t, Rational Field) | [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+rings | [Power Series Ring in t over Power Series Ring in q over Rational Field, Power Series Ring in t over Power Series Ring in q over Rational Field, Power Series Ring in t over Power Series Ring in q over Rational Field]
+(2 + t, Rational Field) | [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+rings | [Power Series Ring in t over Power Series Ring in q over Rational Field, Power Series Ring in t over Power Series Ring in q over Rational Field, Power Series Ring in t over Power Series Ring in q over Rational Field]
+(2 + t, Integer Ring) | [False, False, False, False, False, True, True, False, False, True, False, False, False, False, False]
+rings | [Power Series Ring in t over Power Series Ring in q over Integer Ring, Power Series Ring in t over Power Series Ring in q over Integer Ring, Power Series Ring in t over Power Series Ring in q over Integer Ring]
+in the free module | [False, True, True, True, True, True, True, True, True, True]
+-- intervals beside series, inverses and solutions over the fractions
+2 + q | [True, True, True, True]
+2 + w | [True, True, True, True]
+2 + q + t | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+t | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+t | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+t | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+1.00000000000000*q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+1.00000000000000*q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+1.00000000000000*q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+(1 + O(5^20))*q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+(1 + O(5^20))*q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+(1 + O(5^20))*q | [False, True, True, True, True, True, True, True, True, True]
+vectors | [True, True, True, True]
+powers | [True, True, True, True, True, True]
+-- the inverse over SR
+True Laurent Series Ring in q over Symbolic Ring
+ | 1 - a*q + a^2*q^2 + O(q^3)
+ | 2
+ | [1 + a*q + O(q^3)       1 + O(q^3)]
+[               0       1 + O(q^3)]
+ | True
+ | (1 + q + a*q^2 + O(q^3), 1 + O(q^3))
+ | (-1 + (a + 1)*q + (-a^2 - a)*q^2 + O(q^3), 1 + O(q^3))
+ | [                1 + O(q^3) 1 - a*q + a^2*q^2 + O(q^3)]
+[                         0 1 - a*q + a^2*q^2 + O(q^3)]
+ | 2 - a*q + a^2*q^2 + O(q^3)
+ | [ 1 - 2*a*q + 3*a^2*q^2 + O(q^3) -2 + 3*a*q - 4*a^2*q^2 + O(q^3)]
+[                              0                      1 + O(q^3)]
+ | True
+ | False
+ | [q^-1    0]
+[   0    1]
+Laurent | [True, True, True]
+-- entries and operands of two series rings: where they meet, 2 + q is a unit
+vector(Z, ...) and A*v over QQ | [True, True, True, True, True, True, True]
+Power Series Ring in q over Rational Field | [True, True, True, True, True, True, True, True, True]
+matrices | [True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+Laurent Series Ring in q over Rational Field | [True, True, True, True, True, True, True, True, True]
+matrices | [True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+Power Series Ring in q over Real Field with 53 bits of precision | [True, True, True, True, True, True, True, True, True]
+matrices | [True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+Power Series Ring in q over Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095? | [True, True, True, True, True, True, True, True, True]
+matrices | [True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+Power Series Ring in q over Algebraic Real Field | [True, True, True, True, True, True, True, True, True]
+matrices | [True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+Power Series Ring in q over Finite Field of size 5 | [True, True, True, True, True, True, True, True, True]
+matrices | [True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+Laurent Series Ring in q over Integer Ring | [False, False, False, False, False, False, False, False, False]
+matrices | [False, False, False, False, False, False, False, False, False, False, False, False, False, False]
+Power Series Ring in t over Power Series Ring in q over Integer Ring | [False, False, False, False, False, False, False, False, False]
+matrices | [False, False, False, False, False, False, False, False, False, False, False, False, False, False]
+Power Series Ring in q over Symbolic Ring | [True, True, True, True, True, True, True, True]
+matrices | [True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+Rational Field | [True, True, True]
+Real Field with 53 bits of precision | NotImplementedError
+Algebraic Real Field | [True, True, True]
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095? | [True, True, True]
+Real Interval Field with 53 bits of precision | [True, True, True]
+base rings | [Power Series Ring in q over Rational Field, Power Series Ring in q over Integer Ring, Power Series Ring in q over Rational Field, Power Series Ring in q over Rational Field]
+a matrix over QQ times a series over ZZ | [True, True, True, True, True, False]

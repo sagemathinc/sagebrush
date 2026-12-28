@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=55 runner=bun chrome
+// ci: web-artifacts-files.1 order=55 runner=bun chrome
 // More of notebooks that go on when nobody looks at them (test-agents-notebook-behind.mjs): what must not end one, or make
 // a second of the same file. A click on another file, a deletion called off, many opened after it, Shut down and a Run
 // elsewhere; and what's said of one: its tab where another is shown, its interpreter's state, Activity over the board; and
@@ -15,10 +15,10 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   const open = async (name) => { await show(name); await until(`${tab(name)}?.classList.contains("on")`, 10000); await opened(); };
   const first = async () => { await run("first"); await until(`/made x/.test(${out("first")}) && ${idle("first")}`, 60000); };
   const long = async () => { await run("long"); await until(`${cell("long")}.classList.contains("running")`, 60000); };
-  const book = (name) => `[...document.querySelectorAll(".act-books .act-run")].find((b) => b.innerText.includes(${JSON.stringify(name)}))`;
+  const book = (name) => `[...document.querySelectorAll(".act-notebooks .act-run")].find((b) => b.innerText.includes(${JSON.stringify(name)}))`;
   const inBook = (name, what) => `[...(${book(name)}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(what)})`;
-  const books = `document.querySelectorAll(".act-books .act-run").length`;
-  const shutDown = async (name) => { await until(`!!${book(name)}`, 5000); if (await ev(`!!${inBook(name, "Stop")}`)) await press(inBook(name, "Stop")); await until(`!!${inBook(name, "Shut down")}`, 10000); await press(inBook(name, "Shut down")); };
+  const books = `document.querySelectorAll(".act-notebooks .act-run").length`;
+  const shutDown = async (name) => { await until(`!!${book(name)}`, 5000); if (await ev(`!!${inBook(name, "Stop")}`)) await press(inBook(name, "Stop")); await until(`!!${inBook(name, "Shut down")}`, 10000); await sleep(600); await press(inBook(name, "Shut down")); };
   const state = `document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-kstate")`;
   const start = async () => { await press(state); await until(`[...document.querySelectorAll(".hnb-kacts button")].some((b) => b.offsetParent && b.textContent === "Start")`, 5000); await press(`[...document.querySelectorAll(".hnb-kacts button")].find((b) => b.offsetParent && b.textContent === "Start")`); await until(`${state}.textContent === "idle"`, 60000); };
   const running = `document.querySelector("#close-running")`;
@@ -41,7 +41,7 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   // (one whose interpreter was started by hand, no cell run)
   await start();
   await act();
-  ok("NM-started", await seen(`/Idle in this browser/.test(${book("n1.ipynb")}?.innerText)`, 5000), "an interpreter started by hand is listed in Activity", await ev(`document.querySelector(".act-books")?.innerText`));
+  ok("NM-started", await seen(`/Idle in this browser/.test(${book("n1.ipynb")}?.innerText)`, 5000), "an interpreter started by hand is listed in Activity", await ev(`document.querySelector(".act-notebooks")?.innerText`));
   await shut();
   await open("n2.ipynb");
   ok("NM-started-kept", (await kernels()) === 2 && await ev(`!!${tab("n1.ipynb")}`), "…and a click on another file doesn't end it", [await kernels(), await ev(`document.querySelector("#artifacts .tabs")?.innerText`)]);
@@ -49,6 +49,23 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   await act();
   await shutDown("n1.ipynb");
   ok("NM-state", await left(1, 5000) && await seen(`${state}.textContent === "not started"`, 3000), "shut down in Activity: its own line says so", await ev(`${state}?.textContent`));
+  await shut();
+  // ---- the kernel's own dialog (its state clicked) has Stop beside Restart: the same as Activity's Shut down
+  const inPop = (what) => `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .hnb-kacts button")].find((b) => b.offsetParent && b.textContent === ${JSON.stringify(what)})`;
+  const pop = `document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-kpop")?.innerText`;
+  await start();
+  await until(`${state}.textContent === "idle"`, 60000);
+  await press(state);
+  ok("NM-stop-there", await ev(`!!${inPop("Restart")} && ${inPop("Restart")}.nextElementSibling === ${inPop("Stop")} && /variables are gone; the next run/.test(${inPop("Stop")}.title)`), "a kernel's dialog: Stop beside Restart, and what it loses", await ev(pop));
+  const key = async (key, vk) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk, text: type === "keyDown" && vk === 13 ? "\r" : "" }); };
+  await ev(`(${inPop("Stop")}.focus(), true)`);
+  await key("Enter", 13);
+  ok("NM-stop", await left(1, 5000) && await seen(`${state}.textContent === "not started" && /next run starts it/.test(${pop}) && !${inPop("Stop")} && !!${inPop("Start")}`, 3000), "…it ends the kernel, and the dialog says so and how it starts again", [await kernels(), await ev(pop)]);
+  const focused = await ev(`document.activeElement === ${inPop("Start")}`);
+  await key("Escape", 27);
+  ok("NM-stop-focus", focused && await ev(`document.activeElement === ${state} && !${inPop("Start")}`), "Stop takes the keyboard to Start and Escape closes details", [focused, await ev("document.activeElement.className")]);
+  await act();
+  ok("NM-stop-activity", await seen(`!!${book("run.ipynb")}`, 5000) && !(await ev(`!!${book("n1.ipynb")}`)), "…and Activity no longer lists it", await ev(`document.querySelector(".act-notebooks")?.innerText`));
   await shut();
 
   // ---- the first chat again, another notebook shown there: the tab of the one that runs says it

@@ -19,58 +19,75 @@
 //   (a relay's sign-in token comes from the environment, SB_RELAY_TOKEN, or the file install keeps it in, never the
 //    command line; SB_CLAUDE and
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { claudeModel } from "./agents/claude-models.ts";
 import { agentFolders } from "./agents/folder.ts";
 import { runningPrograms } from "./agents/left.ts";
 import { modelChoices } from "./agents/models.ts";
 import { agentEnv, copyRecord } from "./agents/turn.ts";
 import { installs } from "./agents/prepare.ts";
+import { type AgentFiles, openAgentFiles } from "./agentfile/files.ts";
+import { openImport, type Import } from "./agentfile/take.ts";
 import { AGENT_KINDS, agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, claudeQuiet, codexMcpEnv, codexMcpOverrides, codexQuiet, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
+import { UsageBook } from "./chats/usage-book.ts";
+import { registerUsageVerbs } from "./verbs/usage.ts";
 import { ChatIndex } from "./chats/search-index.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
+import { registerCheckTools, type CheckTools } from "./tools/check-tools.ts";
 import { registerFileTools } from "./tools/file-tools.ts";
 import { Place } from "./files/place.ts";
 import { registerFsVerbs } from "./verbs/fs.ts";
 import { Terms } from "./term/terms.ts";
 import { registerTermVerbs } from "./verbs/term.ts";
-import { openKernels, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
+import { openKernels, sagebrushCommand, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
 import { registerKernelVerbs } from "./verbs/kernel.ts";
 import { Drive, type DriveOptions } from "./drive/drive.ts";
 import { registerDriveVerbs } from "./verbs/drive.ts";
 import { placeOf } from "./address.ts";
+import { beforeMigration } from "./state-file.ts";
 import { agentPaths } from "./files/agent-path.ts";
 import { protectHost } from "./share.ts";
 import { PROGRAMS, systemText } from "./system-text.ts";
 import { startToolEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
+import type { DirectMode } from "./link/direct-offer.ts";
 import { startTransport } from "./transport.ts";
 import { loadKeys } from "./link/keys.ts";
 import { pairingUrl } from "./link/pair-link.ts";
 import { startAdmin, type Admin } from "./release/admin.ts";
 import { DEFAULT_CHANNEL, builtInKeys, type Channel } from "./release/key.ts";
-import { awayFrom, command, linkText, userName } from "./release/advice.ts";
+import { awayFrom, command, linkText, siteText, userName } from "./release/advice.ts";
 import { plain } from "./release/ask.ts";
 import { choosePort, keepPort, keptPort, portHelp, portTaken, portWhy } from "./link/port.ts";
 import { DEFAULT_ORIGINS, dirOf, runOptions, siteNotAllowed } from "./options.ts";
-import { readConfig, relayTokenFile } from "./release/service.ts";
-import { RESTART_CODE, Updater, markHealthy, readFailed, readNote, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
+import { relayOrigin } from "./relay/wire.ts";
+import { readConfig, relayTokenFile, useStarter } from "./release/service.ts";
+import { RESTART_CODE, Updater, endTrial, keepOlder, markHealthy, onTrial, readFailed, recount, settleMs, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
 import { registerAccountVerbs } from "./verbs/accounts.ts";
+import { devicesFor } from "./verbs/device.ts";
 import { registerChatVerbs } from "./verbs/chat.ts";
 import { registerMemoryVerbs } from "./verbs/memory.ts";
 import { registerMemoryTools } from "./tools/memory-tools.ts";
-import { openMemory } from "./memory/store.ts";
+import { oneLine, openMemory } from "./memory/store.ts";
 import { gardener as makeGardener } from "./memory/gardener.ts";
+import { openGlobal } from "./global/store.ts";
+import { bridgeMemory } from "./global/memory.ts";
+import { openFolder } from "./state-file.ts";
+import { bridgeBoard, SIGNED, withSigned } from "./global/board.ts";
+import { registerGlobalVerbs } from "./verbs/global.ts";
+import { openPeers } from "./peers/peers.ts";
 import { openMessages, type Messages } from "./messages/messages.ts";
 import { registerMessageTools } from "./tools/message-tools.ts";
 import { registerMessageVerbs } from "./verbs/messages.ts";
+import { registerPeerVerbs } from "./verbs/peer.ts";
 import { keptNote } from "./board/kept.ts";
-import { openBoard } from "./board/store.ts";
+import { type Board, openBoard } from "./board/store.ts";
 import { openPerson } from "./board/person.ts";
 import { registerBoardTools } from "./tools/board-tools.ts";
 import { registerBoardVerbs } from "./verbs/board.ts";
@@ -80,7 +97,7 @@ import { registerXchatVerbs } from "./verbs/xchat.ts";
 import { contextNote, validateContext } from "./xchat/context-note.ts";
 import { Checker } from "./checks/checks.ts";
 import { WakeBudget } from "./watches/budget.ts";
-import { openWatches, type Watches } from "./watches/watches.ts";
+import { openWatches, type Watches, type WatchesOptions } from "./watches/watches.ts";
 import { watchReach } from "./watches/reach.ts";
 import { registerWatchTools, WATCH_USES } from "./tools/watch-tools.ts";
 import { registerSensorApprovalVerbs, registerSensorVerbs } from "./verbs/sensor.ts";
@@ -95,6 +112,7 @@ import type { PiSpec } from "./agents/openmodel/pi.ts";
 import type { ModelEntry } from "./agents/openmodel/models.ts";
 import { openClones, type Clones } from "./clones/clones.ts";
 import { registerCloneTools } from "./tools/clone-tools.ts";
+import { registerAgentFileVerbs } from "./verbs/agentfile.ts";
 import { registerCloneVerbs } from "./verbs/clone.ts";
 import { registerModelVerbs } from "./verbs/models.ts";
 
@@ -109,13 +127,17 @@ export type HostOptions = {
   port?: number;
   origins: string[];
   relay?: { url: string; token?: string };
+  /** direct connections with the paired browsers (link/direct.ts); none: not taken */
+  direct?: DirectMode;
+  /** (tests) a program in the place of the process that holds them */
+  directProgram?: string[];
   site: string;
   given?: Partial<Record<AgentKind, string>>;
   /** the MCP server's program (default: this runtime running tools/server.ts) */
   server?: ServerCommand;
   /** upgrades (release/): the admin endpoint, and the updater when there's an update URL (a function: asked at each
    *  check, so a new address is used without a restart) */
-  release?: { version: string; updateUrl?: string | (() => string | undefined); keys: { active: string; recovery: string }; channel: Channel | (() => Channel | null); service?: boolean; exit?: (code: number) => void; checkAfterMs?: number };
+  release?: { version: string; updateUrl?: string | (() => string | undefined); keys: { active: string; recovery: string }; channel: Channel | (() => Channel | null); service?: boolean; exit?: (code: number) => void; checkAfterMs?: number; /** a new version's trial ends now */ trialOver?: () => void };
   /** open models (agents/openmodel/): strict mode (the person's per-host opt-in), the step cap, and for tests a
    *  stand-in OpenRouter or model */
   openModels?: { strict?: boolean; maxSteps?: number; openRouterBase?: string; spec?: (m: ModelEntry, web: () => boolean) => PiSpec };
@@ -126,6 +148,10 @@ export type HostOptions = {
   kernels?: Pick<KernelsOptions, "command" | "limits" | "program">;
   /** the folder saved to the person's cloud (drive/): for tests, shorter times and a stand-in saving process */
   drive?: Pick<DriveOptions, "times" | "saver">;
+  /** the person's other hosts (peers/): for tests, shorter times */
+  peers?: Parameters<typeof openPeers>[0]["times"];
+  /** watches (watches/): for tests, shorter times */
+  watches?: Pick<WatchesOptions, "every">;
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;
@@ -162,16 +188,21 @@ export function startHost(o: HostOptions) {
   const log = o.log ?? ((s: string) => console.log(s));
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   mkdirSync(o.work, { recursive: true });
-  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => transport?.notify("accounts.changed", {}) });
+  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => { choices.stale(); transport?.notify("accounts.changed", {}); } });
   // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
   //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
   const bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); return f.bin; };
+  /** …once it's known, however long the program takes to say its version */
+  const binSoon = (k: AgentKind) => async () => { await programs.findAsync(k); return bin(k)(); };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log, {
     programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
-    changed: () => transport?.notify("accounts.changed", {}),
+    changed: () => { choices.stale(); transport?.notify("accounts.changed", {}); },
     endSignIns: async (agent, ids) => (await terms?.endSignIns(agent, ids)) ?? true,
   });
+  // (what may be chosen for a chat, and what it runs on when nothing is: the programs say it, asked behind what's known)
+  const signIn = (k: AgentKind) => { const at = accounts.accounts().find((a) => a.agent === k)?.configDir; return { ...agentEnv(), DISABLE_AUTOUPDATER: "1", ...(at ? { [k === "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"]: at } : {}) }; };
+  const choices = modelChoices({ codexBin: binSoon("codex"), claudeBin: binSoon("claude"), env: signIn, cwd: o.work, file: join(o.dir, "models.json"), changed: (m) => transport?.notify("chat.models", m), log });
   const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });
   // (open models are strict unless the person turned run on for that model; this host may refuse run to all of them)
   const hostStrict = () => !!o.openModels?.strict;
@@ -184,7 +215,7 @@ export function startHost(o: HostOptions) {
   // (strict mode's working folder: never the whole home folder (its dotfiles are what other programs run and trust),
   //  so a host working in the home folder gives open models a folder of their own in it)
   const omStrictWork = resolve(o.work) === resolve(o.home ?? homedir()) ? join(o.home ?? homedir(), "sagebrush-open-models") : o.work;
-  mkdirSync(omStrictWork, { recursive: true });
+  openFolder(omStrictWork, log);
   // (an open model's folder, and the host's tools it may get: those that reach nothing beyond the conversation, and
   //  those whose every reach the person turned on for this model; none of them on a host that refuses all reaches. Its
   //  tools and its conversation's watches (watches/reach.ts) both go by this)
@@ -207,7 +238,7 @@ export function startHost(o: HostOptions) {
   // (what a host killed outright left running of its agents': ended, before anything runs)
   const running = runningPrograms(join(o.dir, "programs"), log);
   running.endLeft();
-  let chats: Chats | null = null, chatIndex: ChatIndex | null = null, transport: ReturnType<typeof startTransport> | null = null;
+  let chats: Chats | null = null, chatIndex: ChatIndex | null = null, usage: UsageBook | null = null, transport: ReturnType<typeof startTransport> | null = null;
   // (memory (P6): notes as files under the host's folder; checks of a note's PR, run or file through the one checker, a
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
@@ -220,20 +251,29 @@ export function startHost(o: HostOptions) {
   const openText = (tools: ReadonlySet<string>) => systemText(null, (t) => tools.has(t));
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
-  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null;
+  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, imports: Import | null = null, agentFiles: AgentFiles | null = null;
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
-  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], known: knownSecrets, log });
+  let placed: ReturnType<typeof openGlobal>["place"] | undefined, shared: ((id: string) => boolean) | undefined;
+  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], place: (id) => placed?.(id), shared: (id) => shared?.(id) ?? true, known: knownSecrets, log });
+  // (what's for every agent on every host, and in the page: the records of it, which the person's open page carries)
+  const globalKeys = loadKeys(o.dir, log), globalMe = () => ({ host: globalKeys.id, name: oneLine(o.name).slice(0, 80) || "a host" });
+  const global = openGlobal({ dir: join(o.dir, "global"), macKey: globalKeys.derive("global records"), signers: () => transport?.sessions.signers() ?? [], ever: () => transport?.sessions.signersEver() ?? [], known: knownSecrets, log });
+  placed = global.place;
+  // (the person's other hosts that work with this one: dialed once the transport is up)
+  const peers = openPeers({ keys: globalKeys, relay: o.relay, global, signers: () => transport?.sessions.signers() ?? [], left: () => transport?.sessions.signersLeft() ?? [], ever: () => transport?.sessions.signersEver() ?? [], device: (key) => !!transport?.sessions.knows(key), changed: () => { if (!transport) return; transport.hostsChanged(); transport.notify("peer.changed", {}); messages?.hostsChanged(); }, connected: (id) => void messages?.met(id), times: o.peers, log });
   // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
   const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
   // (the message board: what the person's agents tell all the others now; a conversation sees this host's threads and its
   //  groups'. An open model is given the person's posts, as it is their messages, and none of the agents' unasked)
-  mkdirSync(join(o.dir, "board"), { recursive: true, mode: 0o700 });
-  mkdirSync(join(o.dir, "state"), { recursive: true, mode: 0o700 });
+  openFolder(join(o.dir, "board"), log);
+  openFolder(join(o.dir, "state"), log);
   const hostKeys = loadKeys(o.dir, log);
-  const person = openPerson({ dir: join(o.dir, "board"), seqFile: join(o.dir, "state", "board-seq.json"), macKey: hostKeys.derive("board posts by the person"), host: hostKeys.id, log });
-  const board = openBoard({ dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), reaches: (h, scope) => !!messages?.handleExists(h) && (scope === "host" || messages.tagsOfHandle(h).includes(scope.slice("group:".length))), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
+  const person = withSigned(openPerson({ dir: join(o.dir, "board"), seqFile: join(o.dir, "state", "board-seq.json"), macKey: hostKeys.derive("board posts by the person"), host: hostKeys.id, log }), global);
+  const globalBoard = bridgeBoard({ global, board: () => board, me: globalMe, log });
+  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, over: globalBoard.over, place: global.place, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), reaches: (h, scope) => !!messages?.handleExists(h) && (scope === "host" || messages.tagsOfHandle(h).includes(scope.slice("group:".length))), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
+  globalBoard.start();
   const boardScopes = (chat: string) => board.scopesFor(messages?.tagsOf(chat) ?? []);
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
@@ -242,8 +282,20 @@ export function startHost(o: HostOptions) {
   const standingGiven = new Map<string, string>();
   /** each conversation's agent when it was last given anything */
   const givenTo = new Map<string, ChatAgent>();
+  // (which model and thinking level an agent runs as: said with its first message, and again when it's another, or its
+  //  context was compacted. An open model is told in its instructions)
+  const runsSaid = new Map<string, string>(), runsGiven = new Map<string, string>();
+  const runsNote = (meta: { id: string; agent: ChatAgent; model?: string; effort?: string }): string => {
+    if (meta.agent === "open") return "";
+    const r = choices.runs(meta.agent, meta.agent === "claude" ? claudeModel(meta.model) : meta.model, meta.effort), had = runsSaid.get(meta.id);
+    const as = [r.model && (r.name && r.name !== r.model ? `${r.name} (${r.model})` : r.model), r.effort && `thinking level ${r.effort}`].filter(Boolean).join(", ");
+    if (!as || had === as) return "";
+    runsGiven.set(meta.id, as);
+    return `\n\n---\n[You ${had === undefined ? "" : "now "}run as ${as}.]`;
+  };
+  const codexStanding = (st: string) => (st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "");
   // (text: the messages as sent, for memory to match; given: with each one's context note, what the agent gets)
-  const augment = (meta: { id: string; agent: ChatAgent; model?: string }, text: string, given: string) => {
+  const augment = (meta: { id: string; agent: ChatAgent; model?: string; effort?: string }, text: string, given: string) => {
     // (another agent now: it starts from a new context)
     if ((givenTo.get(meta.id) ?? meta.agent) !== meta.agent) compacted(meta.id);
     givenTo.set(meta.id, meta.agent);
@@ -252,21 +304,26 @@ export function startHost(o: HostOptions) {
       const st = memory.standing(scopesOf(meta.id)), h = String(Bun.hash(st));
       if ((standingSent.get(meta.id) ?? String(Bun.hash(""))) !== h) {
         standingGiven.set(meta.id, h);
-        pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
+        pre = codexStanding(st) || "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
-    return pre + (clones?.brief(meta.id) ?? "") + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent);
+    return pre + (clones?.brief(meta.id) ?? "") + (imports?.brief(meta.id) ?? "") + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent) + runsNote(meta);
   };
   // (what was given with a message may be gone from an agent's context once it's compacted: given again)
-  const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); };
+  const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
   // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status and host.check for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
+  /** A new pairing link, and whether its relay brings anyone here, as far as that's known now (link.known). */
+  const pairAnswer = (t: ReturnType<typeof startTransport>) => {
+    const { link, expires } = pairingLink(t), off = t.link?.off;
+    return { link, expires, relay: !!o.relay, port: t.loopbackPort, ...(off ? { off: { at: relayOrigin(o.relay!.url), why: off.why, token: !!off.token, down: !!off.down } } : {}) };
+  };
   // (a pairing link: the pairing goes in the fragment, never the query)
   const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: pairingUrl(o.site, p.query), code: p.code, expires: p.expires }; };
-  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, drive: Drive | null = null;
+  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, checks: CheckTools | null = null, drive: Drive | null = null;
   try {
     const verbs = new VerbTable(log);
     chats = new Chats({
@@ -304,42 +361,57 @@ export function startHost(o: HostOptions) {
       },
       account: (meta) => accounts.account(meta),
       onLimited: (meta) => accounts.limited(meta),
-      onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); },
+      onSignedOut: (meta) => accounts.signedOut(meta),
+      onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
-      augment,
+      augment, standing: (meta) => (meta.agent === "codex" ? codexStanding(memory.standing(scopesOf(meta.id))) : ""),
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
-      onStarted: (meta, ok) => { clones?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); },
-      onRemove: (chat) => { chatIndex?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); givenTo.delete(chat); clones?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
+      onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); },
+      onClear: (chat) => { for (const f of ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel", "openmodel-session.json", "openmodel-steps.jsonl"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
+      onRemoving: (chat, had) => messages?.keepHad(chat, had),
+      onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
-    registerChatVerbs(verbs, chats, modelChoices({ codexBin: bin("codex"), env: () => agentEnv(), log }), workIn(o.home ?? homedir(), work), () => chatIndex);
-    registerAccountVerbs(verbs, accounts, log);
+    registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex);
+    registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : { devices: [] }));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home, dir: o.dir });
     const placeName = () => placeOf(o.name);
-    files = registerFsVerbs(verbs, { place, placeName, log });
-    registerFileTools(tools, { place, placeName });
+    files = registerFsVerbs(verbs, { place, placeName, log, moved: (from, to) => kernels?.moved(from, to) });
+    const fileTools = registerFileTools(tools, { place, placeName });
+    const heldBack = (chat: string) => { try { return chats!.heldIn(chat) !== null; } catch { return true; } };
+    // (what an agent builds, runs and shows of them: outside what holds its own commands back, so not in every mode)
+    checks = registerCheckTools(tools, {
+      place, files: fileTools, placeName, work, command: o.kernels?.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, home)),
+      held: heldBack,
+      show: (chat, e) => chats!.inTurn(chat, e), onProcess: running.onProcess,
+    });
     // (the person's terminals, for their paired browsers only: no agent's tool opens one)
-    terms = new Terms({ place, log, signIn: (a, id) => (AGENT_KINDS.includes(a as AgentKind) ? accounts.signIn(a as AgentKind, id) : null), signInEnded: (a, id) => void accounts.refresh(a as AgentKind, id) });
+    terms = new Terms({ place, log, signIn: (a, id) => (AGENT_KINDS.includes(a as AgentKind) ? accounts.signIn(a as AgentKind, id) : null), signInEnded: (a, id) => void accounts.refresh(a as AgentKind, id).then((ok) => { if (ok) chats?.signedIn(a); }) });
     registerTermVerbs(verbs, terms);
     // (this host's folder in the person's cloud, off until they turn it on: for their clients only, no agent's tool)
     drive = new Drive({ dir: o.dir, host: hostKeys.id, home, log, changed: (s) => transport?.notify("drive.changed", s), ...o.drive });
     registerDriveVerbs(verbs, drive);
     const ch = chats;
     chatIndex = new ChatIndex({ dir: join(o.dir, "search"), ids: () => ch.ids(), get: (id) => ch.get(id), log });
+    registerUsageVerbs(verbs, (usage = new UsageBook({ dir: join(o.dir, "usage"), chatsDir: join(o.dir, "chats"), ids: () => ch.ids(), get: (id) => ch.get(id), log })));
     // (notebooks run here (P5), for the person's browsers: none starts while an upgrade is about to restart the host)
     const ks = (kernels = openKernels({ dir: o.dir, home, place, log, paused: () => ch.paused, ...o.kernels }));
     registerKernelVerbs(verbs, ks);
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, log, known: knownSecrets, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
     const msgs = messages;
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
-    registerMemoryVerbs(verbs, memory);
+    const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
+    shared = globalNotes.shared;
+    registerMemoryVerbs(verbs, memory, globalNotes.has, globalNotes.trouble);
+    registerGlobalVerbs(verbs, { global, sessions: () => transport!.sessions, host: () => ({ id: globalKeys.id, name: o.name }), signer: peers.look });
+    registerPeerVerbs(verbs, { peers, messages });
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);
     registerBoardTools(tools, board, (chat) => messages!.handleOf(chat), boardScopes);
     registerBoardVerbs(verbs, board, {
-      paired: (device) => !!transport?.sessions.list().devices.some((d) => d.key === device),
+      paired: (device) => device === SIGNED || !!transport?.sessions.ours(device),
       memory,
       // (woken: each agent the person named; else those it's for that did anything in the last week. Never a conversation
       //  nobody has written in yet)
@@ -352,13 +424,17 @@ export function startHost(o: HostOptions) {
     });
     board.onChange((thread) => transport?.notify("board.changed", { thread }));
     xchat = openXchat({ dir: join(o.dir, "xchat"), chats, index: () => (chatIndex?.ready ? chatIndex : null), handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log });
-    registerXchatTools(tools, xchat);
+    // (an open model's agent reads other chats only by the person's choice for that model)
+    registerXchatTools(tools, xchat, (chat) => { const ms = ch.openModelsOf(chat); return ms === null || ms.every((id) => { const m = models.get(id); return !!m && openReach(m).allow.has("chats"); }); });
     registerXchatVerbs(verbs, xchat);
-    memory.onChange((note) => transport?.notify("memory.note", { note }));
+    memory.onChange((note) => transport?.notify("memory.note", { note: memory.shown(note) }));
+    // (at once, then what comes within a moment together: a page's thousands aren't as many messages)
+    const news = gathered((ids) => transport?.notify("global.new", { ids: ids.length > 200 ? [] : ids }), 100);
+    global.onChange((came) => news(came.map((k) => k.id)));
     // (watches (P7): what can wake an agent, read through the one checker; a file watch's path only under the agents'
     //  folder, never the host's own; wakes are the host's messages, held by the person's pause and the wake budget)
     const wdir = join(o.dir, "watches");
-    mkdirSync(wdir, { recursive: true, mode: 0o700 });
+    openFolder(wdir, log);
     const budget = new WakeBudget({ file: join(wdir, "budget.json"), active: () => [...new Set([...(watches?.liveChats() ?? []), ...(sensors?.liveChats() ?? [])])], log });
     const hostPath = (p: string) => {
       const abs = underWork(work, p, hidden);
@@ -367,11 +443,15 @@ export function startHost(o: HostOptions) {
     };
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath, uses: WATCH_USES });
-    watches = openWatches({ dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text) => ch.wake(chat, { id, text }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
+    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
     registerWatchTools(tools, watches);
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
     const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: () => transport?.notify("sensor.changed", {}) }));
-    registerSensorTools(tools, ss);
+    registerSensorTools(tools, ss, heldBack, {
+      run: (chat) => ch.freshRun(chat),
+      wake: (chat, text) => { if (!watches!.wakeSaved(chat, text)) watches!.wake(chat, text); },
+      note: (chat, text) => ch.leaveNote(chat, text),
+    });
     registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)]);
     registerSensorApprovalVerbs(verbs, ss);
     // (cloning an agent: the person's own clones, and what an agent may ask them for; a file of requests that can't be
@@ -397,21 +477,26 @@ export function startHost(o: HostOptions) {
       } catch (e) { cloneOff = "cloning agents is off on this host: its requests couldn't be read (the host's log says why)"; log(`[clones] off: ${(e as Error).message}`); }
     }
     registerCloneVerbs(verbs, clones, cloneOff);
+    // (an agent as a file, for the command line on this computer and the person's pages: agentfile/)
+    imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, attachments: join(workIn(home, work).home, "Attachments"), log });
+    agentFiles = openAgentFiles({ dir: o.dir, chats, messages, imports, host: o.name, hostId: hostKeys.id, version: o.release?.version ?? "", attachments: join(workIn(home, work).home, "Attachments"), known: knownSecrets, log });
+    registerAgentFileVerbs(verbs, agentFiles);
     registerModelVerbs(verbs, { models, strict: hostStrict, log });
     if (o.release) {
       const r = o.release, ch = chats, from = r.updateUrl;
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), installed: () => { try { return readConfig(o.dir).service?.version; } catch { return undefined; } }, onStatus: () => transport?.notify("host.status", admin?.status()) });
       admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, terminals: () => terms?.running() ?? 0, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
-        pair: () => { if (!transport) return null; const { link, expires } = pairingLink(transport); return { link, expires, relay: !!o.relay, port: transport.loopbackPort }; },
-        browsers: () => transport?.sessions.list().devices ?? null,
+        pair: async () => { const t = transport; await t?.link?.known(RELAY_SAYS_MS); return t && t === transport ? pairAnswer(t) : null; },
+        agentFiles: () => agentFiles,
+        browsers: () => { const l = transport?.sessions.list(); return l ? [...l.devices, ...l.left] : null; },
         remove: (code) => {
           if (!transport) return { ok: false, error: "the host isn't up yet" };
-          const it = transport.sessions.list().devices.find((x) => x.fingerprint === code);
+          const l = transport.sessions.list(), it = [...l.devices, ...l.left].find((x) => x.fingerprint === code);
           if (!it) return { ok: false, error: `no browser paired with this host has the code ${code}` };
           transport.sessions.removeHere(it.key);
           return { ok: true };
         },
-        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
+        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { global.stop(); drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); checks?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
       verbs.register({
@@ -426,40 +511,57 @@ export function startHost(o: HostOptions) {
         handler: (p) => admin!.upgrade(p),
       });
     }
-    // (each on its own: one that fails doesn't keep the other running)
-    const removed = (key: string) => { for (const its of [terms, kernels]) try { its?.deviceRemoved(key); } catch (e) { log(`what a removed device ran here didn't all end: ${(e as Error)?.message ?? e}`); } };
-    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log, onDeviceRemoved: removed });
+    // (each on its own: one that fails doesn't keep the other running. One that signed out: its terminals only, which nobody
+    //  can come back to; what a notebook runs may still write its files)
+    const removed = (key: string, left: boolean) => { peers.look(); for (const its of left ? [terms] : [terms, kernels]) try { its?.deviceRemoved(key); } catch (e) { log(`what a removed device ran here didn't all end: ${(e as Error)?.message ?? e}`); } };
+    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, direct: o.direct && { mode: o.direct, program: o.directProgram }, log, sessions: { beforeRemove: o.release?.trialOver }, onDeviceRemoved: removed, hosts: { linked: peers.linked, came: peers.came, relayUp: peers.up } });
   } catch (e) {
     try { terms?.stop(); } catch {}
+    try { checks?.stop(); } catch {}
     try { drive?.close(); } catch {}
     try { messages?.stop(); } catch {}
     try { watches?.stop(); } catch {}
     try { sensors?.stop(); } catch {}
     try { admin?.stop(); } catch {}
+    try { peers.stop(); } catch {}
     try { transport?.stop(); } catch {}
     try { files?.stop(); } catch {}
     try { kernels?.stopAll(); } catch {}
     try { chats?.stopAll(); } catch {}
     try { chatIndex?.stop(); } catch {}
+    try { usage?.stop(); } catch {}
     endpoint.stop();
     throw e;
   }
   const t = transport!, c = chats!;
+  peers.look();
   // (before anything can reach them: the turns that waited for their program when the host last stopped)
   c.resume();
-  const garden = makeGardener({ mem: memory, checker, log });
+  // (which programs are here: asked now, so the first message needn't wait for it)
+  for (const k of AGENT_KINDS) void programs.findAsync(k).catch(() => {});
+  const garden = makeGardener({ mem: memory, checker, log, place: global.place });
   garden.start();
+  global.begin();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, clones, garden, models, place: place!, files: files!, terms: terms!, kernels: kernels!, drive: drive!,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, global, peers, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, clones, garden, models, place: place!, files: files!, terms: terms!, kernels: kernels!, drive: drive!,
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
-    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); endpoint.stop(); },
+    pairAnswer: () => pairAnswer(t),
+    stop() { garden.stop(); global.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
   };
 }
 
 /** How often a host that waits for its port tries again, and says again that it waits. */
+/** Say some ids at once, and those that come within `ms` after that together (of more than 200, not all). */
+function gathered(say: (ids: string[]) => void, ms: number) {
+  let next: string[] | null = null;
+  const go = (ids: string[]) => { next = []; say(ids); setTimeout(() => { const l = next!; next = null; if (l.length) go(l); }, ms).unref?.(); };
+  return (ids: string[]) => { if (!next) go(ids); else if (next.length <= 200) next.push(...ids); };
+}
 const RETRY_MS = 3000, SAY_MS = 3_600_000;
+/** How long a pairing link waits for the relay to take this host, or refuse it, so that what's said with it is so. */
+const RELAY_SAYS_MS = 5000;
 
 /** `sagebrush-host [run]`: the host in this terminal, or under its service (service.ts). Before anything else, a pending
  *  upgrade is counted (release/upgrade.ts startupCheck), and one that never came up healthy is rolled back. */
@@ -467,12 +569,15 @@ export async function runHost(argv: string[]) {
   protectHost((s) => console.log(s));
   // (a pending upgrade counted first, before the options are even read: every failed start counts)
   const service = !!process.env.SB_HOST_SERVICE, dir = dirOf(argv);
-  const start = startupCheck(dir, VERSION);
+  const start = startupCheck(dir, VERSION, (s) => console.log(s));
   if (start.action === "rolled-back") {
-    console.log(`[upgrade] ${readNote(dir)?.text ?? `${start.to} didn't come up healthy: back to ${start.from}`}${service ? " (restarting)" : " (start the host again)"}`);
+    console.log(`[upgrade] ${start.text}${service ? " (restarting)" : " (start the host again)"}`);
     process.exit(service ? RESTART_CODE : 1);
   }
+  if (start.action === "again") { console.log(`[upgrade] ${VERSION} didn't come up healthy, and can't yet put back what the version before it needs: trying again`); process.exit(service ? RESTART_CODE : 1); }
+  if (start.action === "back") console.log(`[upgrade] ${start.text}`);
   if (start.action === "trial") console.log(`[upgrade] ${VERSION}: start ${start.attempts} after the upgrade`);
+  beforeMigration((path, from) => keepOlder(dir, VERSION, path, from));
   const v = (() => {
     try { return runOptions(argv); }
     catch (e: any) { startFailed(dir, VERSION, String(e?.message ?? e)); console.error(`sagebrush-host: ${e?.message ?? e}`); process.exit(2); }
@@ -490,22 +595,25 @@ export async function runHost(argv: string[]) {
   // (the relay's sign-in token: the environment, else the file install keeps it in; never the command line)
   let token = process.env.SB_RELAY_TOKEN?.trim() || undefined;
   if (!token && existsSync(relayTokenFile(dir))) token = readFileSync(relayTokenFile(dir), "utf8").trim() || undefined;
+  // (stopped or restarted as asked, once it was up: not a start of a new version that failed)
+  const asked = () => { if (host) recount(dir, VERSION, -1); };
   const options: HostOptions = {
     dir,
     name: (v.name ?? hostname()).slice(0, 80),
     work: v.work,
     origins: v.origins,
     relay: v.relay ? { url: v.relay, ...(token ? { token } : {}) } : undefined,
+    direct: v.direct,
     openModels: { strict: v.strict || process.env.SB_OPEN_MODELS_STRICT === "1" },
     site: v.site,
     given: { ...(process.env.SB_CLAUDE ? { claude: process.env.SB_CLAUDE } : {}), ...(process.env.SB_CODEX ? { codex: process.env.SB_CODEX } : {}) },
-    release: { version: VERSION, updateUrl, keys: builtInKeys(), channel, service },
+    release: { version: VERSION, updateUrl, keys: builtInKeys(), channel, service, exit: (code) => { asked(); process.exit(code); }, trialOver: () => { if (onTrial(dir, VERSION)) endTrial(dir); } },
   };
   const other = siteNotAllowed(v);
-  if (other) console.error(`[loopback] ${other} (--site) isn't one of the pages that may connect over loopback (${v.origins.join(" ")}): over loopback its page is refused. To allow it, give --origin=${other} too`);
+  if (other) console.error(`[loopback] ${siteText(other, v.origins)}`);
 
   // (the port given, else the one kept, else, at the first start, one chosen now: link/port.ts. It's kept before any link
-  //  names it: a host that couldn't would be on another port at its next start)
+  //  names it: a host that couldn't would be on another port at its next start, unless --port says which)
   type Blocked = { why: string; help?: string; port?: number };
   const ready = (): Blocked | { port: number } => {
     let kept: number | null = null;
@@ -514,12 +622,13 @@ export async function runHost(argv: string[]) {
     try {
       const port = v.port ?? kept ?? choosePort(), code = port ? portTaken(port) : null;
       if (code) return { why: portWhy(dir, port, code), help: portHelp(dir, port, code), port };
-      if (port && port !== kept) try { keepPort(dir, port); } catch (e: any) { return { why: `couldn't keep the loopback port: ${e?.message ?? e}` }; }
+      // (one given is given at the next start too)
+      if (port && port !== kept) try { keepPort(dir, port); } catch (e: any) { if (v.port === null) return { why: `couldn't keep the loopback port: ${e?.message ?? e}` }; console.error(`[loopback] couldn't write down port ${port} (${e?.message ?? e}): it's used because --port says so`); }
       return { port };
     } catch (e: any) { return { why: String(e?.message ?? e) }; }
   };
   let host: ReturnType<typeof startHost> | null = null, waits: { why: string; said: number; admin: Admin } | null = null;
-  const stop = () => { waits?.admin.stop(); host?.stop(); process.exit(0); };
+  const stop = () => { asked(); waits?.admin.stop(); host?.stop(); process.exit(0); };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   while (!host) {
@@ -554,10 +663,15 @@ export async function runHost(argv: string[]) {
   console.log(`Sagebrush agent host ${VERSION} "${host.transport.keys.id}" is running${port ? ` (loopback port ${port})` : ""}.`);
   if (service) console.log(`For a link that pairs a browser with it:\n  ${command(dir, "pair")}`);
   else {
-    console.log(linkText({ link: host.pairingLink().link, relay: !!options.relay, port }, { dir, away: awayFrom(), user: userName() }));
+    await host.transport.link?.known(RELAY_SAYS_MS);
+    console.log(linkText(host.pairAnswer(), { dir, away: awayFrom(), user: userName() }));
     console.log(`For another link (each new one ends the one before):\n  ${command(dir, "pair")}`);
   }
-  if (markHealthy(dir, VERSION)) console.log(`[upgrade] ${readNote(dir)?.text}`);
+  // (only once this version's own trial is over: it counted its starts itself, and it's the one that can put back what the
+  //  version before it needs)
+  const starter = () => { if (service) try { if (useStarter(dir)) console.log("[upgrade] the service now runs bin/start, which goes back from a new version that doesn't start"); } catch (e: any) { console.error(`[upgrade] the service still runs bin/current itself: ${e?.message ?? e}`); } };
+  const upgraded = markHealthy(dir, VERSION, settleMs(), starter);
+  if (upgraded) console.log(`[upgrade] ${upgraded}`);
   return host;
 }
 

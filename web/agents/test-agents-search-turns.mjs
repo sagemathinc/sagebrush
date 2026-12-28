@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -35,11 +36,17 @@ const CHATS = [
     user("u2", "fruit?"), turn("t2", [said("m2", "one kiwi")]),
     user("u3", "and then?"), turn("t3", [], { state: "error", outcome: "error", error: { code: "claude_login_expired", message: "RAW ERROR SAMPLE" } }),
   ], { reader: READ }),
+  chat("far", Array.from({ length: 100 }, (_, i) => [user(`f${i}`, `number ${i}`), turn(`tf${i}`, [said(`mf${i}`, "ok")], i === 50 ? { meta: { priority: "high" } } : {})]).flat(), { reader: { ...READ, u: ["u:f33"] } }),
+  chat("diff", [user("c1", "change it"), turn("tc", [{ kind: "tool", call: "k1" }, { kind: "tool", call: "k2" }], { tools: {
+    k1: { call: "k1", tool: "edit", name: "Edit", summary: "a.py", status: "ok", output: "", diff: { path: "a.py", before: "x = 0\ngauge = 1\ny = 0", after: "x = 0\ngauge = 2\ny = 0" } },
+    k2: { call: "k2", tool: "edit", name: "Edit", summary: "b.py", status: "ok", output: "", diff: { path: "gauge.py", before: "a = 1", after: "a = 1\nold gauge = 3" } } } })]),
   chat("more", [user("w1", "where?"), turn("tw", [said("mw", "at the goalpost")], { started: 6000, finished: 6005 }), user("w2", "thanks"), turn("tx", [said("mx", "ok")])], { reader: { ...READ, w: 5500 } }),
   chat("split", [user("s1", "go"), turn("ts", [said("ms", "first kiwi"), { kind: "steer", id: "s2" }, said("ms", "second kiwi")]), user("s2", "keep going", { mode: "steer", receipt: "delivered" })]),
   chat("beeps", [user("b1", "beep ".repeat(10_005)), turn("tb", [said("mb", "last beep")])]),
   chat("macros", [user("d1", "name it"), turn("td", [said("md", "$\\newcommand{\\Later}{\\mathbf{L}}$ named")]), user("d2", "and $x\\Later$ again")]),
+  chat("rows", [...Array.from({ length: 17 }, (_, i) => user("r" + i, i === 2 ? "```text\n" + "row\n".repeat(50) + "medlar\n" + "last\n".repeat(10) + "```" : `row note ${i}\n\nand more\n\nof it`, { mode: "note" })), turn("tr", [said("mr", "that's all")])]),
   chat("orchard", [...Array.from({ length: 17 }, (_, i) => user("o" + i, `note ${i}${i === 2 ? " with a quince" : ""}\n\nand more\n\nof it`, { mode: "note" })), turn("to", [said("mo", "that's all")])]),
+  chat("retried", [user("r1", "assemble it"), turn("tr1", [], { state: "error", outcome: "error", error: { code: "install", message: "First failed" }, retried: true, meta: { subject: "Assembling it" } }), turn("tr2", [], { state: "error", outcome: "error", error: { code: "install", message: "Retry failed" }, answers: "r1", started: 3000, finished: 3005 }), user("r2", "one", { mode: "note" }), user("r3", "two", { mode: "note" })], { reader: READ }),
   chat("notes", Array.from({ length: 51 }, (_, i) => user("n" + i, "a mango", { mode: "note" }))),
 ];
 
@@ -54,7 +61,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map(), exceptions = [];
   cdp.onmessage = (e) => {
@@ -62,9 +69,9 @@ try {
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } return false; };
   const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await send("Runtime.enable");
   await send("Page.enable");
@@ -75,10 +82,10 @@ try {
     // (a page of the site that opens no database of its own, to write the chats from)
     await send("Page.navigate", { url: `${origin}/agents/connect/` });
     await until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
+    await clearDatabases(send, origin);
     await ev(`(async () => {
       localStorage.clear(); sessionStorage.clear();
       sessionStorage.setItem("sagebrush-agents-current-v1", ${JSON.stringify(current)});
-      await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-agents-chats", 1); q.onupgradeneeded = () => { q.result.createObjectStore("threads", { keyPath: "id" }); q.result.createObjectStore("meta", { keyPath: "key" }); }; q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
       await new Promise((r, no) => { const tx = db.transaction("threads", "readwrite"); for (const t of ${JSON.stringify(CHATS)}) tx.objectStore("threads").put({ id: t.id, rev: 1, at: 1, json: JSON.stringify(t) }); tx.oncomplete = r; tx.onerror = () => no(tx.error); });
       db.close();
@@ -86,7 +93,7 @@ try {
     await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&chat` });
     if (!(await until(`location.pathname === '/agents/' && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!window.__sbFind`))) throw new Error("the page didn't load");
     // (…and the chat drawn: its Turns list, or its log)
-    if (!early && !(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length === 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
+    if (!early && !(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length >= 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
     await sleep(300);
   };
   const key = async (key, code, vk, modifiers = 0, text) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers, ...(text && type === "keyDown" ? { text } : {}) }); };
@@ -154,6 +161,55 @@ try {
     ok("ST-search-home-read", read > 600 && found.entry === "o2" && found.inView && later.inView, "a result in a chat left further down, opened after a reload on Home: at the result, and it stays", { read, found, later });
   }
 
+  // ---- a chat read further down, the page loaded again, a result of Search chats further up in it, and loaded again with
+  // the results still shown: at the result, not where it was read before; and the chat list is there at once, as it was
+  await open("orchard");
+  {
+    await size(1400, 500);
+    // (another chat and back: the page has then kept its list of chats, without which it draws none before it has started)
+    for (const id of ["more", "orchard"]) { await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(id)}`); await sleep(300); }
+    const again = async () => {
+      await send("Page.reload");
+      await sleep(300);
+      await until(`document.readyState === 'complete' && !!window.__sbFind && !document.body.classList.contains('first') && !!document.querySelector('#log .turn')`);
+      await sleep(500);
+    };
+    const top = () => ev(`document.getElementById('log').scrollTop`);
+    const rec = () => ev(`(() => { const r = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.includes('first-paint'))) ?? 'null'); return r && { chat: r.chat, list: JSON.stringify(r.list), rows: r.list.length, at: r.log?.at?.i }; })()`);
+    await ev(`(() => { const l = document.getElementById('log'); l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 900; return true; })()`);
+    await sleep(1500); // (the record is kept a moment after a change)
+    const read = await top();
+    await again();
+    const kept = await top(), before = await rec();
+    await key("F", "KeyF", 70, 2 | 8);
+    await type(SEARCH, "quince");
+    await until(`window.__sbFind.search().query === "quince" && !!document.querySelector('.sb-cs-group[data-chat="orchard"] .sb-cs-hit')`);
+    await click('.sb-cs-group[data-chat="orchard"] .sb-cs-hit');
+    const found = await when((l) => l.inView);
+    await sleep(400);
+    const at = await top(), hidden = await ev(`document.getElementById('threads').hidden`);
+    await again();
+    const now = await top(), after = await rec(), first = before?.at;
+    const inView = await ev(`(() => { const n = [...document.querySelectorAll('#log .user')].find((e) => e.textContent.includes('quince'))?.getBoundingClientRect(), b = document.getElementById('log').getBoundingClientRect(); return !!n && n.bottom > b.top && n.top < b.bottom; })()`);
+    ok("ST-search-reload", read > 600 && Math.abs(kept - read) < 4 && found.inView && at < read - 300 && hidden && Math.abs(now - at) < 4 && inView && !!after?.at && after.at !== first, "loaded again with a result's chat and the results shown: at the result", { read, kept, at, hidden, now, inView, first, after: after?.at });
+    ok("ST-search-reload-list", before?.rows > 3 && after?.chat === "orchard" && after.rows === before.rows, "…and the chat list is kept as it was", { before: before?.rows, after: after?.rows });
+    // (…and a result in a long code block, which shows its first lines till it's opened: still open, the line in sight)
+    await open("rows");
+    await size(1400, 500);
+    await key("F", "KeyF", 70, 2 | 8);
+    await type(SEARCH, "medlar");
+    await until(`window.__sbFind.search().query === "medlar" && !!document.querySelector('.sb-cs-group[data-chat="rows"] .sb-cs-hit')`);
+    await click('.sb-cs-group[data-chat="rows"] .sb-cs-hit');
+    const line = () => ev(`(() => { const p = [...document.querySelectorAll('#log .user pre')].find((e) => e.textContent.includes('medlar')); if (!p) return null; const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !n.data.includes('medlar')); const r = document.createRange(), i = n.data.indexOf('medlar'); r.setStart(n, i); r.setEnd(n, i + 6); const b = r.getBoundingClientRect(), l = document.getElementById('log').getBoundingClientRect(), q = p.getBoundingClientRect(); return { folded: p.classList.contains('code-fold'), seen: b.top >= l.top && b.bottom <= l.bottom && b.bottom <= q.bottom + 1, y: Math.round(b.top - l.top) }; })()`);
+    await until(`document.querySelector('#log .user pre:not(.code-fold)')?.textContent.includes('medlar')`).catch(notYet);
+    await sleep(500);
+    const line0 = await line();
+    await again();
+    const line1 = await line(), kept1 = await ev(`sessionStorage.getItem('sb-read-places-v1')`);
+    ok("ST-search-reload-code", line0?.seen && !line0.folded && line1?.seen && !line1.folded && Math.abs(line1.y - line0.y) < 4, "loaded again at a result in a long code block: it's still open, and the line in sight", { line0, line1 });
+    ok("ST-search-reload-code-kept", /"open":\[/.test(kept1) && !/row|medlar/.test(kept1.replaceAll('"rows"', "")), "…and what the tab keeps of it has none of its text", { kept1 });
+  }
+
   // ---- find, from the Turns list
   await open("turns");
   {
@@ -188,6 +244,12 @@ try {
     await sleep(500);
     const c2 = await look();
     ok("ST-find-closed", !c1.open && c1.list && !c1.marks && before.open && !c2.open && c2.list && !c2.turn && !c2.marks, "the bar closed with a search still to come: nothing highlighted, no turn opened", { c1, c2 });
+  }
+  await open("retried");
+  {
+    await until(`!!document.querySelector("#reader-list .rl-row")`);
+    const row = await ev(`document.querySelector('#reader-list .rl-row[data-id="u:r1"]')?.innerText ?? ""`);
+    ok("ST-retry-error", /Assembling it/.test(row) && /Error: Retry failed/.test(row) && !/First failed/.test(row), "a turn with a subject, tried again and failed: its row says the last try's error", row);
   }
 
   // ---- find as the page starts, before the chat is drawn (as on a slow machine: the search at once when the bar is there)
@@ -373,6 +435,77 @@ try {
     await open("split");
     const same = await from("kiwi", "split"), other = await from("mango", "notes");
     ok("ST-search-home", !same.home && same.chat === "split" && same.inView && !other.home && other.chat === "notes" && other.inView, "Search chats from Home: the result's chat is shown, at its place, the chat of before Home too", { same, other });
+  }
+
+  // ---- Search chats: a result in a changed file is the line the change left, never the one it took away
+  {
+    await open("split");
+    const lit = () => ev(`(() => { const r = [...(CSS.highlights?.get('sb-find-cur') ?? [])][0], e = r?.startContainer.parentElement; return { words: r?.toString() ?? null, line: e?.className, text: e?.textContent }; })()`);
+    await search("gauge");
+    const n = await ev(`document.querySelectorAll('.sb-cs-group[data-chat="diff"] .sb-cs-hit').length`);
+    await hit("diff", 0);
+    const first = await lit(), marks = (await look()).marks;
+    await search("old gauge");
+    await hit("diff", 0);
+    const second = await lit();
+    ok("ST-search-diff", first.words === "gauge" && first.line === "dl add" && first.text === "+gauge = 2" && marks === 2 && second.words === "old gauge" && second.text === "+old gauge = 3", "a word in a changed file, found: the added line's, the removed one not marked", { n, first, marks, second });
+    // (the file's name has it too: that match isn't a line's)
+    await click(".sb-find button[aria-label='Close find']");
+    await find("gauge");
+    const all = [];
+    for (let k = 0; k < 3; k++) { all.push((await lit()).text ?? null); await key("Enter", "Enter", 13); await sleep(150); }
+    ok("ST-find-diff", JSON.stringify([...all].map(String).sort()) === JSON.stringify(["+gauge = 2", "+old gauge = 3", "null"]), "…each match its own line, one in the file's name none", all);
+  }
+
+  // ---- a long list: its unread turn gone to is below the list's head; with High only, there's none to go to
+  {
+    const at = () => ev(`(() => { const r = document.querySelector('#reader-list .rl-row.sel')?.getBoundingClientRect(), h = document.querySelector('#reader-list .rl-head').getBoundingClientRect(), l = document.getElementById('reader-list').getBoundingClientRect(); return r ? { id: document.querySelector('#reader-list .rl-row.sel').dataset.id, under: Math.max(0, h.bottom - r.top), past: Math.max(0, r.bottom - l.bottom) } : null; })()`);
+    const seen = [];
+    for (const width of [1400, 700]) {
+      await open("far", width);
+      await click("#reader-list .rl-unread");
+      seen.push(await steady(at, (x) => x?.id === "u:f33" && !x.under && !x.past));
+    }
+    ok("ST-unread-seen", seen.every((x) => x?.id === "u:f33" && x.under === 0 && x.past === 0), "an unread turn far up the list, gone to: all of its row is in view", seen);
+    await open("far");
+    await click("#reader-list .rl-hi");
+    const button = await ev(`(() => { const b = document.querySelector('#reader-list .rl-unread'); return { off: b.disabled, words: b.textContent }; })()`);
+    await click('#reader-list .rl-row[data-id="u:f50"]');
+    await when((l) => l.turn === "u:f50");
+    const bar = await ev(`document.querySelector('#reader-bar .rb-unreadn').hidden`);
+    ok("ST-high-unread", button.off && button.words === "No unread" && bar, "High only, the one unread turn not high: no unread to go to is offered", { button, bar });
+  }
+
+  // ---- Home, or the board, over an open turn: what comes, or is marked, meanwhile stays unread till it's seen
+  {
+    /** The chat "turns" as another tab changes it. */
+    const elsewhere = (change) => ev(`(async () => {
+      const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-agents-chats"); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
+      await new Promise((r, no) => { const tx = db.transaction("threads", "readwrite"), s = tx.objectStore("threads"), q = s.get("turns");
+        q.onsuccess = () => { const x = q.result, t = JSON.parse(x.json); ${change}; s.put({ ...x, rev: x.rev + 1, at: Date.now(), times: undefined, json: JSON.stringify(t) }); };
+        tx.oncomplete = r; tx.onerror = () => no(tx.error); });
+      db.close();
+      const c = new BroadcastChannel("sagebrush-agents-chats-v1"); c.postMessage({ chats: ["turns"], from: "another tab" }); c.close();
+    })()`);
+    const badge = `(document.querySelector('.rd-n').hidden ? "0" : document.querySelector('.rd-n').textContent)`;
+    const got = {};
+    for (const [over, press, there] of [["home", "#brand", "file-main"], ["board", "#side-board", "board-on"]]) for (const [how, change] of [["marked", `t.reader = { ...t.reader, u: ["u:u2"] }`], ["a reply", `const e = t.entries.find((e) => e.turn_id === "t2"); t.entries.splice(t.entries.indexOf(e) + 1, 0, { ...e, turn_id: "t2b", answers: "u2", started: 9000, finished: 9005 }); e.answers = "u2"`]]) {
+      await open("turns");
+      await click('#reader-list .rl-row[data-id="u:u2"]');
+      await when((l) => l.turn === "u:u2");
+      // (kept as read here, before the other tab goes on from it)
+      await ev(`window.__sbChatStore.flush()`);
+      await ev(`(document.querySelector("#side-board").hidden = false, true)`);
+      await click(press);
+      await until(`document.body.classList.contains('${there}')`);
+      await elsewhere(change);
+      const n = await steady(() => ev(badge), (x) => x === "1");
+      await ev(`window.__sbChatStore.flush()`);
+      const kept = await steady(() => ev(badge), (x) => x === "1");
+      await click('#threads .thread[data-thread="turns"]');
+      got[`${over}, ${how}`] = [n, kept, await steady(() => ev(badge), (x) => x === "0")];
+    }
+    ok("ST-home-unread", Object.values(got).every((x) => x.join() === "1,1,0"), "a turn open behind Home or the board, marked unread elsewhere or with a new reply: unread till the chat is shown again", got);
   }
 
   // ---- Search chats where its place is folded or away

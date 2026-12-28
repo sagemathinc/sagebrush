@@ -8,6 +8,7 @@ import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./sta
 import { fitComposer } from "./composer-size";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
 import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
+import { inserting } from "../../workspace/agent-chat/insert";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
@@ -55,10 +56,11 @@ const taken = new Map<string, Early[]>();
 const same = (a: Early, b: Early) => a.chat === b.chat && a.page === b.page && a.text === b.text;
 /** the chats that couldn't be stored (the classic UI's), to which no draft would come back */
 const homeless = new Set<string>();
-/** Whether a text is in what this chat's box would have after a reload. */
-function comesBack(id: string, t: string, d = readDrafts(), l = readEarly()): boolean {
-  return !off() && !homeless.has(id) && `\n\n${below(d[id] ?? "", l.filter((e) => e.chat === id && ours(e)).sort((a, b) => a.at - b.at).map((e) => e.text))}\n\n`.includes(`\n\n${t}\n\n`);
-}
+/** What this chat's box would have after a reload. */
+export const afterReload = (id: string, d = readDrafts(), l = readEarly()): string =>
+  off() || homeless.has(id) ? "" : below(d[id] ?? "", l.filter((e) => e.chat === id && ours(e)).sort((a, b) => a.at - b.at).map((e) => e.text));
+/** Whether a text is in it, as it is here. */
+const comesBack = (id: string, t: string, d = readDrafts(), l = readEarly()): boolean => `\n\n${afterReload(id, d, l)}\n\n`.includes(`\n\n${t}\n\n`);
 /** Whether a draft is in this document alone: not written, or longer than one kept, or no room for it, or (in the classic
  *  UI) of a chat that couldn't be stored, to which nothing would bring it back; or typed before it's known whose the hosts
  *  are, and refused by a full storage. */
@@ -190,6 +192,12 @@ function writeDrafts() {
   }
   const there = onHosts();
   if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) delete d[id];
+  // (a chat of this browser's that was deleted, here or in another tab: its words go with it, and don't keep the person
+  //  from leaving the page)
+  if (stored) for (const id of [...draftsPending.keys()]) if (!ofHost(id) && !stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) {
+    for (const m of [draftsPending, refused, taken, homeless]) m.delete(id);
+    l = letGo(l, id);
+  }
   if (stored) l = l.filter((e) => !e.chat || ofHost(e.chat) || stored!.has(e.chat) || state.threads.some((t) => t.id === e.chat) || there(e.chat));
   // (each if there's room for it beside all that's stored, the shown chat's first, then as they were typed, the last one
   //  first; no room, or too long: the last copy that had stays. Words the draft has now (typed for a new chat before there was one, too) go once
@@ -227,8 +235,19 @@ function writeDrafts() {
     doneApart();
   } catch { for (const [id] of puts) if (!refused.has(id)) refused.set(id, "full"); }
 }
+/** Whether the change being told of is typing: a key's, or a few letters of an input method's. Not a paste, a drop, a cut, a
+ *  menu's or a button's, however little of the text it changes, nor what comes later than its event (a file read, say). */
+function typing(): boolean {
+  const e = window.event;
+  if (inserting()) return false;
+  if (e instanceof KeyboardEvent) return !e.ctrlKey && !e.metaKey;
+  if (e instanceof CompositionEvent) return true;
+  return e instanceof InputEvent && /^(insert(Text|LineBreak|Paragraph|CompositionText)|delete(?!By))/.test(e.inputType) && (e.data?.length ?? 0) < 100;
+}
 export function draftChanged(value: string, byPage: boolean) {
-  if (!byPage && draftOf) putDraft(draftOf, value);
+  // (what's pasted is stored before the page lays it out: a long text takes a slow computer seconds, and a browser gives a tab
+  //  that is closed meanwhile half a second to store anything, then ends it)
+  if (!byPage && draftOf) putDraft(draftOf, value, !typing());
   for (const f of hooks.draftChange) f();
 }
 /** What's typed in a host's chat the page opened at, before it's known whose the hosts are: the draft kept for it is
@@ -292,7 +311,8 @@ const later = new Set<string>();
 export async function left(): Promise<(e: { page: string; at: number; on?: number }) => boolean> {
   let open: Set<string> | null = null;
   try { if (locks()) open = new Set((await navigator.locks.query()).held?.map((l) => l.name ?? "")); } catch {}
-  return (e) => e.page === page || (open ? !open.has(LOCK + e.page) : before.has(e.page) || (e.on ?? e.at) < Date.now() - OPEN_MS);
+  // (the page this tab showed before may still have its lock for a moment, as this one asks)
+  return (e) => e.page === page || before.has(e.page) || (open ? !open.has(LOCK + e.page) : (e.on ?? e.at) < Date.now() - OPEN_MS);
 }
 /** `all` with these below it, each once (another tab may have put them there already). */
 function below(all: string, texts: string[]): string {
@@ -423,6 +443,23 @@ export function dropDraft(id: string) {
 }
 /** What's typed in a chat and not sent: in the box, if it's the one shown there, else its draft. */
 export const unsentIn = (id: string): string => (draftOf === id ? editor.value : waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "");
+/** What's typed in the hosts' chats and not sent, by chat, as this browser has it: every tab's, and closed pages'. */
+export function unsentOnHosts(): Map<string, string> {
+  const all = new Map(Object.entries(readDrafts()));
+  for (const [id, t] of draftsPending) all.set(id, t);
+  for (const e of readEarly().sort((a, b) => a.at - b.at)) if (e.chat && ours(e)) { const t = all.get(e.chat) ?? ""; all.set(e.chat, t.trim() ? below(t, [e.text]) : e.text); }
+  return new Map([...all].filter(([id, t]) => ofHost(id) && !!t.trim()));
+}
+/** Whether there is any: asked as the list is drawn, on every piece of an answer, so the kept drafts are read again only
+ *  once they've changed. */
+export function hasDraft(id: string): boolean {
+  if (draftOf === id || waits(id) || draftsPending.has(id)) return !!unsentIn(id).trim();
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(DRAFTS); } catch {}
+  if (raw !== written.raw) written = { raw, ids: new Set(Object.entries(readDrafts()).flatMap(([k, t]) => (t.trim() ? [k] : []))) };
+  return written.ids.has(id);
+}
+let written: { raw: string | null; ids: Set<string> } = { raw: null, ids: new Set() };
 /** Another text there, kept at once. */
 export function setUnsent(id: string, text: string) { if (draftOf === id && editor.value !== text) editor.value = text; putDraft(id, text, true); }
 /** What's there with `gone` characters taken out at `at`, or `words` put there: in the box what the person is writing goes on. */

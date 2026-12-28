@@ -6,9 +6,9 @@
 //   bun host/test/test-kernels.mjs            (REAL="bun /path/to/pyjs.cjs": the real program's checks too)
 // ci: checks.1 order=88 runner=bun
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { badOverride, openKernels, sagebrushCommand } from "../src/kernels/kernels.ts";
 import { startedAt } from "../src/kernels/started.ts";
 import { Place } from "../src/files/place.ts";
@@ -70,7 +70,8 @@ ok((await B.call("kernel.stop", { id: "k1" })).result?.stopped === false && (awa
 ok(reason(await B.call("kernel.start", { id: "k1", path: nb })) === "exists", "nor start one under its id");
 const cli = await page(newDevice(), "cli");
 ok((await cli.call("kernel.start", { id: "c1", path: nb })).error?.code === ERR.NOT_ALLOWED && H.kernels.count() === 1, "a client that isn't a browser: refused");
-ok(H.tools.names().length > 5 && !H.tools.names().some((n) => /kernel|notebook/.test(n)), "agents have no tool for it");
+// (notebook_check runs a notebook in a program of its own, not in one of these: test-check-tools.mjs)
+ok(H.tools.names().length > 5 && H.tools.names().filter((n) => /kernel|notebook/.test(n)).join() === "notebook_check", "agents have no tool for it", H.tools.names());
 
 // what's refused
 symlinkSync(dir, join(home, "sneaky"));
@@ -189,6 +190,19 @@ command = null;
 ok(reason(await A2.call("kernel.start", { id: "k6", path: nb })) === "no_program", "no sagebrush on the host: no_program");
 command = stub;
 
+// its notebook renamed, or its folder: the kernel is the file's there, and goes on
+{
+  const at = (id) => H.kernels.list({ device: "" }).kernels.find((k) => k.id === id)?.path, base = join(dirname(nb), "r");
+  mkdirSync(join(base, "one"), { recursive: true });
+  for (const n of ["one/a.ipynb", "one-b.ipynb"]) writeFileSync(join(base, n), "{}");
+  await A2.call("kernel.start", { id: "r1", path: join(base, "one/a.ipynb") }); await A2.call("kernel.start", { id: "r2", path: join(base, "one-b.ipynb") });
+  const pid = JSON.parse(await run(A2, "r1", 1, "where")).pid;
+  await B.call("fs.rename", { from: join(base, "one/a.ipynb"), to: join(base, "one/b.ipynb") });
+  const first = at("r1"), r = await B.call("fs.rename", { from: join(base, "one"), to: join(base, "two") });
+  ok(first === join(base, "one/b.ipynb") && at("r1") === join(base, "two/b.ipynb") && at("r2") === join(base, "one-b.ipynb") && JSON.parse(await run(A2, "r1", 2, "where")).pid === pid, "a notebook renamed, then its folder: listed where it is, its kernel the same; one beside it isn't touched", [first, at("r1"), at("r2"), r]);
+  for (const id of ["r1", "r2"]) await A2.call("kernel.stop", { id });
+}
+
 // limits; a page that doesn't come back
 for (let i = 0; i < 4; i++) await A2.call("kernel.start", { id: `m${i}`, path: nb });
 ok(reason(await A2.call("kernel.start", { id: "m4", path: nb })) === "limit", "at most 4 from one page");
@@ -258,6 +272,29 @@ mkdirSync(join(root, "h2", ".local", "bin"), { recursive: true }); writeFileSync
 ok(sagebrushCommand(dir, {}, none, join(root, "h2"))?.[0] === join(root, "h2", ".local", "bin", "sagebrush"), "or where its installer puts it, which a service's PATH may not have");
 mkdirSync(join(dir, "bin"), { recursive: true }); writeFileSync(join(dir, "bin", "sagebrush"), "");
 ok(sagebrushCommand(dir, {}, () => "/usr/bin/sagebrush")?.[0] === join(dir, "bin", "sagebrush"), "the host's own copy before the PATH's");
+{
+  // (a command the person set that can't run notebooks: what it is and what to change is said as it ends, and installing
+  //  another, which wouldn't be used, is refused before anything is downloaded; one that works: nothing said)
+  const was = process.env.SB_SAGEBRUSH, bad = join(root, "obsolete");
+  writeFileSync(bad, "#!/bin/sh\necho 'The sagebrush command.' >&2\nexit 2\n", { mode: 0o755 });
+  const tries = async (v) => {
+    if (v === undefined) delete process.env.SB_SAGEBRUSH; else process.env.SB_SAGEBRUSH = v;
+    const X = openKernels({ dir, place, log: () => {} }), notes = [];
+    X.start({ id: "s", device: "d", notify: (m, p) => (notes.push([m, p]), true) }, "s", nb);
+    const end = await until(() => notes.find(([m, p]) => m === "kernel.exit" || p.m?.ready), 10_000);
+    let no = null; try { X.install(true); } catch (e) { no = { m: e.message, r: e.reason }; }
+    let gone = null; try { X.attach({ id: "s", device: "d", notify: () => true }, "s", 0); } catch (e) { gone = e.more?.why; }
+    X.stopAll(); if (was === undefined) delete process.env.SB_SAGEBRUSH; else process.env.SB_SAGEBRUSH = was;
+    return { m: end?.[0], why: end?.[1].why ?? "", no, gone };
+  };
+  let r = await tries(bad);
+  ok(/^it didn't start: .+ ended with status 2: The sagebrush command\. .*SB_SAGEBRUSH=.*restart the host/.test(r.why) && r.no?.r === "no_program" && /SB_SAGEBRUSH=/.test(r.no.m) && r.gone === r.why, "SB_SAGEBRUSH names an obsolete program: said (also to a page that was away as it ended), and installing is refused", r);
+  r = await tries(JSON.stringify([process.execPath, new URL("./stubs/sagebrush", import.meta.url).pathname]));
+  ok(r.m === "kernel.msg" && !r.why, "…one that works: nothing said", r);
+  writeFileSync(join(dir, "bin", "sagebrush"), readFileSync(bad)); chmodSync(join(dir, "bin", "sagebrush"), 0o755);
+  r = await tries(undefined);
+  ok(/ended with status 2.*bin\/sagebrush.*move it away/.test(r.why) && /move it away/.test(r.no?.m) && readFileSync(join(dir, "bin", "sagebrush"), "utf8") === readFileSync(bad, "utf8") && !existsSync(join(dir, "agents")), "…and so the host's own bin/sagebrush, which stays as it is", r);
+}
 
 if (process.env.REAL) {
   writeFileSync(state, JSON.stringify({ v: 1, data: { servers: [] } }));

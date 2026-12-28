@@ -4,6 +4,7 @@
 // the page; a chat answered by it; what more it may do, a switch at a time, by the person's own click and with the
 // host's warning; one removed; a strict host; an older one; one that isn't connected yet; one forgotten while the picker is open.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-models.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -240,7 +241,7 @@ try {
 
   // ---- a free one is asked about; one removed
   // (this browser has a key of its own, and allows that model always: neither is the host's)
-  const OWN = { "sb-open-model-keys-v1": JSON.stringify({ openrouter: "sk-or-v1-" + "9f8e7d6c".repeat(8) }), "sb-open-model-allow-always": JSON.stringify(["tiny/agent-1b:free"]) };
+  const OWN = { "sb-open-model-keys-v2": JSON.stringify({ "": { openrouter: "sk-or-v1-" + "9f8e7d6c".repeat(8) } }), "sb-open-model-allow-always-v2": JSON.stringify({ "": ["tiny/agent-1b:free"] }) };
   await ev(`(Object.entries(${JSON.stringify(OWN)}).forEach(([k, v]) => localStorage.setItem(k, v)), true)`);
   await pick(box("add")); await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000);
   ok("O-own-key", await ev(`document.querySelector(".om-dlg .om-key").getClientRects().length > 0 && !document.querySelector(".om-dlg .om-key").value && !document.querySelector(".om-dlg .om-key-saved").getClientRects().length`), "this browser's own key isn't offered to the host", await text(".om-dlg"));

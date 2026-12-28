@@ -1,6 +1,6 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
 import type { Thread } from "../../workspace/agent-chat/events";
-import { artifactIcon, artifactLabel } from "../../workspace/agent-chat/view";
+import { artifactIcon, artifactIconName, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
 import type { DownloadFile } from "../notebook-whole";
 import { applyPaneClasses, relayout } from "../layout";
@@ -9,8 +9,9 @@ import { icon as panelIcon } from "../../workspace/files-toggle";
 import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
 import type { Leaving } from "../../workspace/my-files";
+import { paneHeld } from "./first-paint";
 import { hooks } from "./hooks";
-import { mountHost } from "./pane-hosts";
+import { closedHere, mountHost } from "./pane-hosts";
 import { textWaits } from "./location-file";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
@@ -21,6 +22,7 @@ import { current, save, session } from "./session";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
 import { noteStale } from "./page-version";
 import { sidebarPressed } from "./sidebar";
+import { icon } from "../../workspace/icons";
 import { fullscreen, headKey, hostAgents, hosts, openArtifact, setArtifactsPending, setFullscreen, setHeadKey, setOpenArtifact, workspace } from "./state";
 
 // The pane: a head (tabs and buttons, redrawn when what it shows changes) and one host per artifact, kept while
@@ -33,6 +35,9 @@ export type Host = {
   body: string; // (a static host's content key: redrawn only when the artifact's body changes)
   copy: () => string;
   nb?: NotebookHost;
+  /** A whiteboard's code: whether it runs, or has ("": it hasn't), and a Stop; `tab`: the frame's own answer to other
+   *  tabs is by this (web/shell/presence.ts). */
+  code?: () => { state: "" | "running" | "idle"; stop: () => void; tab?: string } | null;
   running: boolean;
   /** Changed by the agent while another tab was shown: its tab says so until it is shown. */
   changed?: boolean;
@@ -40,16 +45,26 @@ export type Host = {
   /** The page is about to load afresh: what is typed here saved first; whether nothing here would be lost. (Without
    *  it, flush says: rejected, something isn't saved.) */
   leave?: () => Promise<boolean>;
+  /** Its last edit written, nobody asked and nothing closed: whether its file has all that's typed here (without it, `leave`
+   *  says). */
+  saved?: () => Promise<boolean>;
   /** Whether text here isn't in its file, now. */
   unsaved?: () => boolean;
   /** Closing: saved, or kept as a copy, or (false) neither, and then it stays (ART-C2/C4 r3). */
   release?: () => Promise<Released>;
   /** Closing without keeping anything. */
   dispose?: () => Promise<void>;
-  /** Its file is about to be renamed or moved: everything typed written first, and no write of it left on its way. */
-  settle?: () => Promise<void>;
+  /** Its file is about to be renamed or moved (`to`: its path then, in the same place): everything typed written first,
+   *  and no write of it left on its way; rejects, saying why, where something of it would be lost. */
+  settle?: (to?: string) => Promise<void>;
   /** …and it wasn't, after all: written in again. */
   stay?: () => void;
+  /** Its file is at `path` of the same place now: it stays, as it is, and says so (a notebook with a kernel started: its
+   *  variables and the cells that run); false: it doesn't, and is opened anew there. */
+  moved?: (path: string) => boolean;
+  /** (an editor that has its file by its id) Its tab says where that file is now; false: it's gone, and another file has its
+   *  name. */
+  follow?: () => Promise<boolean>;
   /** Its file is at `path` of the place `place` now: let go, what isn't written yet handed to the view opened there. */
   handOver?: (place: string, path: string) => Promise<void>;
   /** After a failed close: what it kept frozen, as a file to download. */
@@ -116,15 +131,18 @@ let again = 0;
 const ownerOf = (k: string) => k.slice(0, k.indexOf("\u0000"));
 // (a chat made on its host since has another id there)
 const threadOf = (id: string): Thread | undefined => (id === FILES.id ? FILES : session.chat(id) ?? session.chat(hostAgents?.nowId(id) ?? id) ?? undefined);
+/** A chat was made on its host, and has another id there: the notebooks that go on beside it are that one's. */
+export function chatMade(was: string, now: string) { for (const [k, h] of [...hosts]) if (ownerOf(k) === was && goesOn(h)) moveHost(h, now, k.slice(was.length + 1)); }
 /** The file a host is of, as its chat has it now (a file renamed since has its new name). */
-function fileOf(k: string): string | null {
+export function fileOf(k: string): { place: string; path: string } | null {
   const a = threadOf(ownerOf(k))?.artifacts.find((x) => x.id === k.slice(k.indexOf("\u0000") + 1));
-  return a?.path ? `${a.location ?? "browser"}\u0000${a.path}` : null;
+  return a?.path ? { place: a.location ?? "browser", path: a.path } : null;
 }
+const sameFile = (a: ReturnType<typeof fileOf>, b: ReturnType<typeof fileOf>) => !!a && !!b && a.place === b.place && a.path === b.path;
 /** The notebook of the file `key` is of, that goes on in another place. */
 function elsewhere(key: string): Host | undefined {
   const f = uiNext() && !hosts.has(key) ? fileOf(key) : null;
-  if (f) for (const [k, h] of hosts) if (h.nb && ownerOf(k) !== ownerOf(key) && goesOn(h) && fileOf(k) === f) return h;
+  if (f) for (const [k, h] of hosts) if (h.nb && ownerOf(k) !== ownerOf(key) && goesOn(h) && sameFile(fileOf(k), f)) return h;
 }
 /** …taken here: one notebook, whichever chat shows it. (Its tab a kept one: the next file clicked doesn't close it.) */
 export function takeOver(key: string): Host | undefined {
@@ -232,11 +250,14 @@ export async function releaseHosts(threadId: string | null, left = false): Promi
   return false;
 }
 
+const openHere = () => [...hosts.values()].flatMap((h) => { const f = fileOf(h.key); return f?.place === "browser" ? [{ h, path: f.path }] : []; });
+/** The paths of this browser's files that this page has open, in any chat. */
+export const openFiles = (): string[] => openHere().map((x) => x.path);
 /** This browser's copies are about to be deleted (web/workspace/my-files.ts): every file of this browser's open here, in
  *  whichever chat, let go of: saved, or kept in a copy; its text stays to be read until `over`, and then the pane is drawn
  *  anew. `files`: their paths; `left`: those that couldn't be. */
 export function letFilesGo(over: Promise<void>): Leaving {
-  const here = "browser\u0000", open = [...hosts.values()].flatMap((h) => { const f = fileOf(h.key); return f?.startsWith(here) ? [{ h, path: f.slice(here.length) }] : []; });
+  const open = openHere();
   const gone: Host[] = [];
   const left = Promise.all(open.map(async ({ h, path }) => {
     going.add(h);
@@ -252,6 +273,15 @@ export function letFilesGo(over: Promise<void>): Leaving {
     for (const f of hooks.notebooks) f();
   });
   return { files: open.map((x) => x.path), left };
+}
+
+/** A file whose view had nothing to show, drawn anew. */
+export function mountAnew(h: Host) {
+  h.dispose?.();
+  hosts.delete(h.key);
+  h.el.remove();
+  setHeadKey("");
+  renderArtifacts();
 }
 
 /** A file downloaded from text (a Blob and an <a download>): works where the workspace can't store anything. */
@@ -478,8 +508,10 @@ export function artifactBrowser() {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "arts-item" + (x.id === openArtifact ? " on" : "") });
     b.dataset.art = x.id;
     b.toggleAttribute("data-at-host", atHost(x));
+    const ai = Object.assign(document.createElement("span"), { className: "ai" });
+    ai.append(icon(artifactIconName(x)));
     b.append(
-      Object.assign(document.createElement("span"), { className: "ai", textContent: artifactIcon(x) }),
+      ai,
       Object.assign(document.createElement("span"), { className: "t", textContent: x.title }),
       Object.assign(document.createElement("small"), { textContent: [artifactLabel(x).replace(/&[a-z]+;|&#\d+;/g, ""), closed.has(x.id) ? "closed" : x.id === openArtifact ? "shown" : ""].filter(Boolean).join(" · ") }),
     );
@@ -511,7 +543,7 @@ export function renderArtifacts() {
   // (the next UI: Home's classes, its tab kept, the address following the place: page/home.ts)
   placeRender(a);
   for (const f of hooks.paneShown) f(a ?? null);
-  applyPaneClasses(a, fullscreen);
+  if (!paneHeld(!!a)) applyPaneClasses(a, fullscreen);
   relayout(); // (the columns re-clamped for the pane now shown or gone: an agent's own open too)
   if (paneThread !== thread.id) {
     void releaseHosts(paneThread, true);
@@ -562,6 +594,8 @@ export function renderArtifacts() {
     const full = `<button class="icon" id="full" title="${fullscreen ? "Exit full screen" : "Full screen"}">${fullscreen ? "⤡" : "⤢"}</button>`;
     // (the next UI, as the prototype's pane head: the tabs, then ⇱ (this browser's file, to Home at full width) or ⤢,
     //  and ✕; each file's own head under it has Copy address, and its view its own File menu)
+    // (more tabs than fit: the bar stays as it was scrolled, and a tab newly shown is all in sight, its ✕ too)
+    const along = head.querySelector(".tabs")?.scrollLeft ?? 0, shownWas = head.querySelector<HTMLElement>(".tab.on")?.dataset.tab;
     head.innerHTML = uiNext()
       ? (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
         `<div class="tabs">${tabs}</div>` +
@@ -573,6 +607,11 @@ export function renderArtifacts() {
         `<button class="icon" id="copy" title="Copy">⧉</button>` +
         full +
         `<button class="icon" id="close" title="Close">✕</button>`;
+    const bar = head.querySelector<HTMLElement>(".tabs"), shown = bar?.querySelector<HTMLElement>(".tab-wrap.on");
+    if (bar && shown && bar.scrollWidth > bar.clientWidth) {
+      const from = shown.offsetLeft - bar.offsetLeft;
+      bar.scrollLeft = shownWas === a.id ? along : Math.max(Math.min(along, from), from + shown.offsetWidth - bar.clientWidth);
+    }
     for (const t of head.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
       t.onclick = () => (setOpenArtifact(t.dataset.tab!), fileOpened(thread, t.dataset.tab!), renderArtifacts());
       // (a double click on a preview's tab keeps it)
@@ -634,7 +673,7 @@ export function renderArtifacts() {
   // this artifact's host: mounted once; the others of this thread hidden (kept)
   const key = hostKey(thread.id, a.id);
   let h = hosts.get(key);
-  const staticBody = a.path && workspace ? "" : a.body;
+  const staticBody = closedHere(a) ? "closed here" : a.path && workspace ? "" : a.body;
   if (h && !h.nb && !h.dispose && h.body !== staticBody) {
     h.el.remove();
     hosts.delete(key);

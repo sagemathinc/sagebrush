@@ -13,7 +13,7 @@ import { PRODUCTION, PROTOTYPE_KEY, builtInKeys } from "../src/release/key.ts";
 import { startFailed, trialWaits } from "../src/release/upgrade.ts";
 import {
   Drain, FORMAT, KEYS_FORMAT, MAX_ATTEMPTS, acceptStatement, acceptedKeys, savedStatement, verifyKeyStatement, RESTART_CODE, Updater, compareVersions, downloadVerified, exeOf, installedVersions, isInstalled, layout,
-  linkVersion, markHealthy, platformKey, readFailed, readNote, readPending, signManifest, startupCheck, switchTo, verifyManifest, writePending,
+  linkVersion, markHealthy, platformKey, readFailed, readNote, readPending, signManifest, startupCheck, switchTo, verifyManifest, writeNote, writePending,
 } from "../src/release/upgrade.ts";
 import { upgradeCli } from "../src/release/service.ts";
 import { check, freePort, tempHome, until } from "./kit.mjs";
@@ -148,6 +148,66 @@ ok(startupCheck(D, "0.1.2").action === "none" && !readPending(D), "a pending upg
 writePending(D, { from: "0.0.9", to: "0.1.2", attempts: MAX_ATTEMPTS, at: Date.now() });
 s = startupCheck(D, "0.1.2");
 ok(s.action === "none" && readNote(D).kind === "failed" && linkVersion(layout(D).current) === "0.1.2", "nothing to roll back to: a note, and the version stays");
+
+// ---- a folder in which nothing can be written, as on a full disk: that is no reason not to start
+if (process.getuid?.() !== 0) {
+  const F = join(D, "full");
+  for (const v of ["0.1.1", "0.1.2"]) { mkdirSync(join(F, "versions", v), { recursive: true }); writeFileSync(exeOf(F, v), "", { mode: 0o755 }); }
+  mkdirSync(join(F, "bin")); switchTo(F, "0.1.1"); switchTo(F, "0.1.2");
+  writeNote(F, { kind: "rolled-back", from: "0.1.1", to: "0.1.2", at: Date.now(), text: "an earlier try failed: its reason" });
+  writePending(F, { from: "0.1.1", to: "0.1.2", attempts: 0, at: 1 });
+  chmodSync(F, 0o500);
+  const said = [];
+  for (let i = 0; i < MAX_ATTEMPTS; i++) { let r; try { r = startupCheck(F, "0.1.2"); } catch (e) { r = e.message; } said.push(r.action ?? r, r.attempts, readPending(F)?.attempts); }
+  ok(said.join() === Array.from({ length: MAX_ATTEMPTS }, (_, i) => `trial,${i + 1},${i + 1}`).join(), "the start goes on where its count can't be written anew, and is counted all the same", said);
+  let up; try { up = markHealthy(F, "0.1.2"); } catch (e) { up = e.message; }
+  ok(/^upgraded from 0\.1\.1 to 0\.1\.2$/.test(up) && readPending(F)?.attempts === 0 && !/earlier try/.test(readNote(F)?.text ?? ""), "…and so does the host that came up, which says so, not what an older note said; its starts are counted from none again", [up, readPending(F), readNote(F)]);
+  for (let i = 0; i < 4; i++) { startupCheck(F, "0.1.2"); trialWaits(F, "0.1.2", true); }
+  ok(readPending(F).attempts === 0, "…starts that wait for a port aren't counted there either", readPending(F));
+  chmodSync(F, 0o700); chmodSync(join(F, "bin"), 0o500);
+  writePending(F, { from: "0.1.1", to: "0.1.2", attempts: MAX_ATTEMPTS, at: 1 });
+  const stuck = [startupCheck(F, "0.1.2").action, startupCheck(F, "0.1.2").action, linkVersion(layout(F).current), !!readPending(F), readFailed(F).length];
+  chmodSync(join(F, "bin"), 0o700);
+  const back = startupCheck(F, "0.1.2");
+  ok(stuck.join() === "trial,trial,0.1.2,true,0" && back.action === "rolled-back" && /started 2 times/.test(back.text) && linkVersion(layout(F).current) === "0.1.1" && !readPending(F), "it can't be switched back: the record stays and the host goes on; the next start that can goes back", [stuck, back]);
+  switchTo(F, "0.1.2"); writePending(F, { from: "0.1.1", to: "0.1.2", attempts: 0, at: Date.now() });
+  const next = startupCheck(F, "0.1.2");
+  ok(next.attempts === 1 && markHealthy(F, "0.1.2") && !readPending(F) && readNote(F)?.kind === "upgraded", "…and once it can be written again, all of it is as ever", next);
+  ok(!readdirSync(F).some((n) => /\.tmp-/.test(n)), "…and nothing half written is left", readdirSync(F));
+}
+
+// ---- a disk that is really full (one of its own, in memory, where this system lets a test have one), of bytes and of
+// files, and filled again after each step: each start of a new version that never comes up is counted, and the one past the
+// last goes back to the old one; and the record of the host's own socket is written over the last one's, or waited for
+{
+  const F = join(D, "disk"); mkdirSync(F);
+  const src = (f) => JSON.stringify(new URL(`../src/release/${f}.ts`, import.meta.url).pathname);
+  const child = `import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { join } from "node:path";
+    import { exeOf, layout, linkVersion, readPending, startupCheck, switchTo, writePending } from ${src("upgrade")}; import { startAdmin } from ${src("admin")};
+    const F = ${JSON.stringify(F)}, socks = [${JSON.stringify(join(D, "socks"))}], sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (const v of ["0.1.1", "0.1.2"]) { mkdirSync(join(F, "versions", v), { recursive: true }); writeFileSync(exeOf(F, v), "x", { mode: 0o755 }); }
+    mkdirSync(join(F, "bin")); mkdirSync(join(F, "state")); mkdirSync(join(F, "f")); switchTo(F, "0.1.1"); switchTo(F, "0.1.2"); writePending(F, { from: "0.1.1", to: "0.1.2", attempts: 0, at: 1 });
+    const file = layout(F).admin, log = []; writeFileSync(file, JSON.stringify({ socket: "/nowhere/admin-00000000.sock", token: "old", pid: 1 }) + "\\n", { mode: 0o600 });
+    let n = 0; const fill = () => { const e = []; try { for (;;) appendFileSync(join(F, "f", "fill"), Buffer.alloc(4096)); } catch (x) { e.push(x.code); } try { for (;;) writeFileSync(join(F, "f", String(n++)), ""); } catch (x) { e.push(x.code); } return e.join(); };
+    const full = fill(), said = [];
+    const A = startAdmin({ dir: F, version: "0.1.2", chats: { busy: () => 0, interruptAll() {}, paused: null }, updater: null, folders: socks, service: false, retryMs: 200, alive: () => false, log: (l) => log.push(l) });
+    const over = A.reachable; A.stop(); fill();
+    const B = startAdmin({ dir: F, version: "0.1.2", chats: { busy: () => 0, interruptAll() {}, paused: null }, updater: null, folders: socks, service: false, retryMs: 200, alive: () => false, log: (l) => log.push(l) });
+    const without = B.reachable; rmSync(join(F, "f"), { recursive: true }); await sleep(700); const later = B.reachable; mkdirSync(join(F, "f")); B.stop(); fill();
+    for (let i = 0; i <= ${MAX_ATTEMPTS}; i++) { try { const r = startupCheck(F, "0.1.2"); said.push(r.action, readPending(F)?.attempts ?? null); } catch (e) { said.push(e.message); } fill(); }
+    console.log(JSON.stringify({ full, over, without, later, log, said, now: linkVersion(layout(F).current), parts: [F, join(F, "bin"), join(F, "state")].flatMap((d) => readdirSync(d)).filter((n) => /tmp-/.test(n)) }));`;
+  writeFileSync(join(D, "full.mjs"), child);
+  // (the disk is seen by this one process only, and goes with it; as root where a user may not have one)
+  const run = (...how) => { try { return Bun.spawnSync([...how, "sh", "-c", 'mount -t tmpfs -o size=256k,nr_inodes=60 tmpfs "$1" && echo mounted >&2 && exec "$2" "$3"', "sh", F, process.execPath, join(D, "full.mjs")]); } catch (e) { return { stdout: "", stderr: String(e?.message ?? e) }; } };
+  const had = (p) => /mounted/.test(p.stderr.toString());
+  let p = run("unshare", "-Urm"); if (!had(p)) p = run("sudo", "-n", "unshare", "-m");
+  if (!had(p)) console.log("  (not run: no disk of its own here)", p.stderr.toString().trim().slice(0, 120));
+  else {
+    let r; try { r = JSON.parse(p.stdout.toString()); } catch { r = { err: p.stderr.toString().slice(0, 600) }; }
+    ok(r.full === "ENOSPC,ENOSPC" && r.said?.join() === [...Array.from({ length: MAX_ATTEMPTS }, (_, i) => ["trial", i + 1]).flat(), "rolled-back", null].join() && r.now === "0.1.1" && !r.parts.length, "a full disk: a new version that never comes up is given its starts, then the old one is back", r);
+    ok(r.over === true && r.without === false && r.later === true && r.log?.length === 2 && /tries again every minute/.test(r.log[0]), "…the record of the host's socket is written over the last one's; with none there the host is up without it, says so once, and writes it when there's room", r);
+  }
+}
 
 // ---- draining
 let busy = 2, interrupted = 0;
@@ -351,10 +411,11 @@ adm.stop();
 ok(!existsSync(af) && !readdirSync(join(A, "state")).some((n) => n.endsWith(".sock")), "stopping removes the admin file and the socket");
 adm = startAdmin({ dir: A, version: "0.1.2", chats, updater: ready, service: true, exit: (c) => exits.push(c) });
 a = await call(adm, "upgrade", { when: "idle" });
-ok(a.json.ok && a.json.to === "0.1.3" && a.json.waiting === 1 && /restarting/.test(chats.paused), "under a service: the upgrade starts, waits for the running turn, and takes no new messages", a.json);
+ok(a.json.ok && a.json.to === "0.1.3" && a.json.waiting === 1 && /restarting/.test(chats.paused), "under a service: the upgrade starts, waits for the running turn, and begins no other", a.json);
+ok(chats.refuses === false && (await call(adm, "status")).json.keeps === true, "…what's sent is kept for after it, and its status says so");
 a = await call(adm, "upgrade", { cancel: true });
-ok(a.json.ok && a.json.cancelled && chats.paused === null && linkVersion(layout(A).current) === "0.1.2", "cancelled: messages are taken again, nothing switched");
-// (notebooks that hold variables: waited for first, while messages are still taken)
+ok(a.json.ok && a.json.cancelled && chats.paused === null && linkVersion(layout(A).current) === "0.1.2", "cancelled: turns begin again, nothing switched");
+// (notebooks that hold variables: waited for first, while turns still begin)
 {
   adm.stop();
   let nbs = 2;
@@ -364,16 +425,16 @@ ok(a.json.ok && a.json.cancelled && chats.paused === null && linkVersion(layout(
   a = await call(adm, "upgrade", { when: "idle" });
   await new Promise((r) => setTimeout(r, 700));
   let st = (await call(adm, "status")).json;
-  ok(a.json.notebooks === 2 && st.notebooks === 2 && st.draining?.paused === false && chats.paused === null, "idle, with notebooks that hold variables: it waits, says how many, and messages are still taken", st);
+  ok(a.json.notebooks === 2 && st.notebooks === 2 && st.draining?.paused === false && chats.paused === null, "idle, with notebooks that hold variables: it waits, says how many, and turns still begin", st);
   const { adminCall } = await import("../src/release/ask.ts");
   st = await adminCall(A, "status");
   a = { json: await adminCall(A, "upgrade", { when: "idle" }) };
   ok(st?.notebooks === 2 && st.draining?.paused === false && a.json?.notebooks === 2, "and the command line is told so too", [st, a.json]);
   nbs = 0; chats.n = 1;
-  ok(!!(await until(() => chats.paused, 3000)) && (await call(adm, "status")).json.draining?.waiting === 1, "once they're closed: no new messages, and it waits for the running turn");
+  ok(!!(await until(() => chats.paused, 3000)) && (await call(adm, "status")).json.draining?.waiting === 1, "once they're closed: no new turn, and it waits for the running one");
   // (one given something to run meanwhile)
   nbs = 1; chats.n = 0;
-  ok(!!(await until(() => chats.paused === null, 3000)) && (await call(adm, "status")).json.notebooks === 1, "a notebook given something to run while the last turns end: waited for too, and messages are taken again");
+  ok(!!(await until(() => chats.paused === null, 3000)) && (await call(adm, "status")).json.notebooks === 1, "a notebook given something to run while the last turns end: waited for too, and turns begin again");
   await new Promise((r) => setTimeout(r, 700));
   ok(!logsU.some((l) => /no longer checks out/.test(l)), "…and the restart doesn't go on without it", logsU);
   nbs = 0;
@@ -382,13 +443,13 @@ ok(a.json.ok && a.json.cancelled && chats.paused === null && linkVersion(layout(
   await call(adm, "upgrade", { when: "idle" });
   const free = chats.paused === null;
   await call(adm, "upgrade", { when: "now" });
-  ok(free && /restarting/.test(chats.paused ?? ""), "now: it no longer waits for notebooks, and takes no new messages at once");
+  ok(free && /restarting/.test(chats.paused ?? ""), "now: it no longer waits for notebooks, and no turn begins from there on");
   await until(() => chats.paused === null, 5000);
   adm.stop();
   chats.n = 0;
   adm = startAdmin({ dir: A, version: "0.1.2", chats, notebooks: () => 1, notebooksMs: 300, updater: { ...ready, releasable: () => false }, service: true, exit: (c) => exits.push(c), log: (l) => logsN.push(l) });
   await call(adm, "upgrade", { when: "idle" });
-  ok(!!(await until(() => logsN.some((l) => /no new messages/.test(l)), 3000)), "it doesn't wait for them forever");
+  ok(!!(await until(() => logsN.some((l) => /new messages wait for it/.test(l)), 3000)), "it doesn't wait for them forever");
   await until(() => chats.paused === null, 3000);
   adm.stop();
   ok(exits.length === 0, "(nothing was restarted)");
@@ -513,7 +574,7 @@ chats.paused = null;
   ok(ad.upgrading === null && ch.paused === null && linkVersion(layout(H).current) === "0.1.1", "(cancelled: nothing switched)");
   ad.stop();
 
-  // (8) the pending record can't be written: nothing is switched, messages are taken again, no exit
+  // (8) the pending record can't be written: nothing is switched, turns begin again, no exit
   if (process.getuid?.() !== 0) {
     H = host("pend"); u2 = upd(H); publishV("0.1.2"); await u2.check();
     ch = { n: 0, paused: null, busy() { return 0; }, interruptAll() {} }; ex = [];

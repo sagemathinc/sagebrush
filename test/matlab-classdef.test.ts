@@ -370,8 +370,8 @@ test("a chain on a top-level variable clear may remove: the variable's branch re
   const py = matlabToPython(lines("s.a.b = 1; q = 2; clear q", "t = s.a.b + 1;"), "main.m");
   const line = py.split("\n").find((l) => l.trim().startsWith("t = "))!;
   // (one branch runs: the variable's, a plain field read, or the name's, called when it names a function)
-  assert.match(line, /\(_m\.field\(_m\.field_b\(s, "a"\), "b"\) if /);
-  assert.match(line, / else _m\.val\(_m\.field\(_m\.field_b\(_m\.fn\("s", True\), "a"\), "b"\)\)\)/);
+  assert.match(line, /\(_m\.field_one\(_m\.field_b\(s, "a"\), "b"\) if /);
+  assert.match(line, / else _m\.val\(_m\.field_one\(_m\.field_b\(_m\.fn\("s", True\), "a"\), "b"\)\)\)/);
 });
 
 test("immutable properties, a method named at run time, overloaded concatenation, transpose and disp", () => {
@@ -397,7 +397,7 @@ test("immutable properties, a method named at run time, overloaded concatenation
   assert.equal(r.err, "");
   assert.equal(r.out, lines("3", "Unable to set the 'v' property of class 'Im' because it is read-only.", "3", "[60 120]", "[30 60]", "3",
     "x'", "|x|y|x", "/|x|y/|y|x", "x", "", "a = ", "", "<Op x>", "", "a = ", "<Op x>", "<Op x>",
-    "Sr: overloaded indexing (the method subsref) is not supported in Sagebrush yet."));
+    "     5"));
 });
 
 test("numbers inside cells, structures and sparse matrices keep their class's digits and the format in force", () => {
@@ -459,7 +459,7 @@ test("numbers in cells and structures: NaN beside integers, a single's stored bi
     "x =", "            1        +    1/100000i  10000000000        +    1i       "));
 });
 
-test("a class's own subsref and subsasgn: refused where MATLAB would call them, built-in indexing in the class's methods", () => {
+test("a class's own subsref and subsasgn: called outside the class (refused in built-ins and for), built-in indexing in the class's methods", () => {
   const dir = tree({
     "Rd.m": lines("classdef Rd", "  properties", "    v = 1", "    q = [1 2 3]", "  end", "  properties (Access = private)", "    h = 9", "  end", "  methods", "    function o = Rd(x)", "      if nargin, o.v = x; end", "    end", "    function r = subsref(o, s)", "      r = 55;", "    end", "    function r = twice(o), r = 2 * o(1).v; end", "    function r = priv(o), n = 'h'; r = o.(n); end", "    function r = other(o, p), r = p.v; end", "    function r = lastq(o), r = o(end).q(end); end", "    function o = two(o), o(2) = Rd(7); end", "    function r = sumv(o), r = 0; for k = 1:numel(o), r = r + o(k).v; end, end", "  end", "  methods (Static)", "    function r = st(), r = 3; end", "  end", "end"),
     "Wr.m": lines("classdef Wr", "  properties", "    v = 1", "    q = [1 2 3]", "  end", "  methods", "    function o = Wr(x)", "      if nargin, o.v = x; end", "    end", "    function o = subsasgn(o, s, x)", "      o = 77;", "    end", "    function o = in(o)", "      o(1).v = 5; o.q(end + 1) = 8; o(3) = Wr(6); o(2) = []; o(1, 1) = Wr(4);", "    end", "    function b = other(o, b), b = b.v; end", "  end", "end"),
@@ -473,17 +473,19 @@ test("a class's own subsref and subsasgn: refused where MATLAB would call them, 
     "x = in(w); disp(size(x)), disp(class(x)), disp(size([a a])), disp(size(a')), disp(isequal(o, o)), disp(w.v), disp(w.q(end))",
     "o.v = 12; o(2) = Rd(5); o(2).v = 6; disp(sumv(o)), o(1) = []; disp(sumv(o)), disp(size(repmat(w, 1, 2)))",
     "o = Rd(4);",
-    ...reads.map((e) => `try, x = ${e}; disp('no refusal'), catch e, disp(e.message), end`),
+    ...reads.map((e) => `try, x = ${e}; disp(x), catch e, disp(e.message), end`),
     "try, for x = a, disp('no refusal'), end, catch e, disp(e.message), end",
-    ...writes.map((e) => `try, ${e} disp('no refusal'), catch e, disp(e.message), end`)));
+    ...writes.map((e) => `w = Wr(2); t.w = w; try, ${e} disp(${/^(t\.w|n1|w|\[w)/.exec(e)?.[1].replace("[", "") ?? "0"}), catch e, disp(e.message), end`)));
   assert.equal(r.err, "");
   const no = (c: string, m: string) => `${c}: overloaded indexing (the method ${m}) is not supported in Sagebrush yet.`;
   assert.equal(r.out, lines("     8", "     9", "     3", "     3", "     3", "     1     2", "    11", "Rd",
     "     1     2", "Wr", "     1     4", "     2     1", "   1", "     2", "     3", "    18", "     6", "     1     2",
-    ...reads.map(() => no("Rd", "subsref")), no("Rd", "subsref"), ...writes.map(() => no("Wr", "subsasgn"))));
+    ...reads.map((e) => /arrayfun|repmat|h\(a\)|num2cell/.test(e) ? no("Rd", "subsref") : e === "[a.v]" ? "Too many output arguments." : "    55"), no("Rd", "subsref"),
+    // (into an x that is [] already: MathWorks' pages speak only of a new x)
+    ...writes.map((e) => e.startsWith("n2") ? "Wr: overloaded indexing (the method subsasgn) of [] or of a new field is not supported in Sagebrush yet." : "    77")));
 });
 
-test("overloaded indexing, the ways around the refusal: callbacks, empty arrays, helpers of a method's file, braces, compound indexing", () => {
+test("overloaded indexing, outside the class and inside it: callbacks, empty arrays, helpers of a method's file, braces, compound indexing", () => {
   const trap = (name: string, ...methods: string[]) => lines(`classdef ${name}`, "  properties", "    v = 7", "  end", "  methods",
     "    function r = subsref(o, s), error('read trap'); end", "    function o = subsasgn(o, s, x), error('write trap'); end", ...methods, "  end", "end");
   const dir = tree({
@@ -512,9 +514,11 @@ test("overloaded indexing, the ways around the refusal: callbacks, empty arrays,
   assert.equal(r.err, "");
   const no = (c: string, m: string) => `${c}: overloaded indexing (the method ${m}) is not supported in Sagebrush yet.`;
   const S = "Unable to set the 'h' property of class 'Sec' because it is read-only.";
-  const R = no("Trap", "subsref"), W = no("Trap", "subsasgn");
+  const R = "read trap", W = "write trap";
+  const none = "Trap: overloaded indexing (the method subsref) where the number of values isn't clear is not supported in Sagebrush yet.";
+  const several = "Trap: overloaded indexing (the method subsasgn) where several values are selected is not supported in Sagebrush yet.";
   assert.equal(r.out, lines("    14", "     7     7", "    12", "     9     9",
-    no("Grow", "subsasgn"), R, R, S, S, S, R, no("Fold", "subsref"), no("Fold", "subsasgn"), R, W, W, R, W, W, W, R, W));
+    W, none, none, S, S, S, no("Trap", "subsref"), "no refusal", "no refusal", R, W, W, R, several, W, W, R, several));
 });
 
 test("overloaded indexing: a built-in that is loaded late (repelem) refuses such objects too, and others work as before", () => {
@@ -535,4 +539,16 @@ test("overloaded indexing: a built-in that is loaded late (repelem) refuses such
     assert.equal(r.err, "");
     assert.equal(r.out, lines(no, no, no, "     1     1     2     2", "     1     1     2     2"), `${first} ${then}`);
   }
+});
+
+test("a private property read by a computed name, obj.(name), in the class's own code: && and ||, conditions, arithmetic", () => {
+  const dir = tree({
+    "Guard.m": lines("classdef Guard", "  properties (Access = private)", "    flag = true", "    n = 3", "  end", "  methods",
+      "    function r = check(obj, name)", "      r = [obj.(name) && true, false || obj.(name), obj.flag && obj.(name)];", "      if ~obj.(name), r = 0; end", "    end",
+      "    function r = sums(obj, name)", "      r = [obj.(name) + 1, 2 * obj.(name), -obj.(name), obj.n + obj.(name)];", "    end", "  end", "end"),
+  });
+  const r = run(dir, lines("g = Guard(); disp(g.check('flag')), disp(g.sums('n'))",
+    "try, x = g.('flag') && true; catch e, disp(e.message), end", "try, x = g.('n') + 1; catch e, disp(e.message), end"));
+  assert.equal(r.err, "");
+  assert.equal(r.out, lines("   1   1   1", "     4     6    -3     6", "No public property 'flag' for class 'Guard'.", "No public property 'n' for class 'Guard'."));
 });

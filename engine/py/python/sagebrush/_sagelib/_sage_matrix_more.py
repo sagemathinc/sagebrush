@@ -6,7 +6,7 @@ from operator import mul as _mul
 
 
 def refuse_generalized(m):
-    raise NotImplementedError("generalized eigenvector decomposition is unavailable over %r" % m.base_ring())
+    raise NotImplementedError("generalized eigenvector decomposition is implemented for RDF and CDF, but not for %s" % (m.base_ring(),))
 
 
 def refuse_generalized_numeric():
@@ -409,6 +409,89 @@ def solve_integral(M, columns):
     return out
 
 
+def solve_in_polynomials(M, B, R):
+    """X over the ring R of polynomials with M X = B, all three over R;
+    ValueError when there is none.
+
+    The solution over the fractions is taken if it lies in R, and is the only
+    one when M has full column rank.  Otherwise, for one variable over a
+    field, the echelon form of the transpose by division with remainder
+    gives a solution or shows that there is none.
+
+    EXAMPLES::
+
+        sage: t = polygen(QQ, 't'); x = matrix([[t, t^2 + 1]]).solve_right(vector([1]), extend=False)
+        sage: t*x[0] + (t^2 + 1)*x[1], x.base_ring()
+        (1, Univariate Polynomial Ring in t over Rational Field)
+        sage: matrix([[t]]).solve_right(vector([1]), extend=False)
+        Traceback (most recent call last):
+        ...
+        ValueError: matrix equation has no solutions
+    """
+    from _sage_matrix import Matrix, Vector, _in_ring, _loose_matrix, _shape
+    refused = ValueError("matrix equation has no solutions")
+    vec = not isinstance(B, Matrix)
+
+    def inside(x):
+        d = x.denominator() if hasattr(x, "_den") else 1
+        if d == 1:
+            return R(x._num if hasattr(x, "_den") else x)
+        q, r = x._num.quo_rem(x._den)
+        return None if r else R(q)
+
+    def answer(rows, k):
+        if vec:
+            return _in_ring(R, Vector([r[0] for r in rows]))
+        return _in_ring(R, _loose_matrix(rows, k))
+
+    X = type(M).solve_right.__wrapped__(M, B, True)
+    k = 1 if vec else B.ncols()
+    try:
+        rows = [[inside(x) for x in ([r] if vec else r)] for r in (list.__iter__(X) if vec else X._rows)]
+    except (ArithmeticError, NotImplementedError, TypeError, ValueError):
+        raise NotImplementedError("solve_right(extend=False) over %r is not available for this matrix in sagebrush yet" % (R,)) from None
+    if not any(x is None for r in rows for x in r):
+        return answer(rows, k)
+    m, n = M.nrows(), M.ncols()
+    if not R.base_ring().is_exact():
+        raise NotImplementedError("solve_right(extend=False) over %r is not available for this matrix in sagebrush yet" % (R,))
+    if int(M.rank()) == n:
+        raise refused
+    if type(R).__name__ == "MPolynomialRing_" or not (hasattr(R, "variable_name") and R.base_ring().is_field()):
+        raise NotImplementedError("solve_right(extend=False) over %r with several solutions over the fractions is not available in sagebrush yet" % (R,))
+    _shape(n, m + n)
+    h = [[R(M._rows[i][j]) for i in range(m)] + [R(int(j == t)) for t in range(n)] for j in range(n)]
+    r, piv = 0, []
+    for i in range(m):
+        while True:
+            left = sorted((k for k in range(r, n) if h[k][i]), key=lambda k: h[k][i].degree())
+            if not left:
+                break
+            h[r], h[left[0]] = h[left[0]], h[r]
+            if len(left) == 1:
+                piv.append(i)
+                r += 1
+                break
+            for k in range(r + 1, n):
+                if h[k][i]:
+                    q = h[k][i].quo_rem(h[r][i])[0]
+                    h[k] = [x - q * y for x, y in zip(h[k], h[r])]
+    cols = []
+    for j in range(1 if vec else B.ncols()):
+        b = [R(x) for x in (list.__iter__(B) if vec else [s[j] for s in B._rows])]
+        x = [R(0)] * n
+        for p, row in zip(piv, h):
+            q, left = b[p].quo_rem(row[p])
+            if left:
+                raise refused
+            b = [u - q * v for u, v in zip(b, row)]
+            x = [u + q * v for u, v in zip(x, row[m:])]
+        if any(b):
+            raise refused
+        cols.append(x)
+    return answer([[c[i] for c in cols] for i in range(n)], len(cols))
+
+
 def _clear_pair(a, b, k):
     # rewritten from public sources: Dummit and Foote, Abstract Algebra §12.1
     p, q = a[k], b[k]
@@ -445,6 +528,12 @@ def polynomial_divisors(M, R, n, budget=None):
 
     admit()
     for k in range(min(m, n)):
+        # The first column with an entry comes to k, with a sign, so that the
+        # pivots are nonzero as far as the rank goes.
+        j = next((j for j in range(k, n) if any(r[j] for r in A[k:])), k)
+        if j > k:
+            for r in A:
+                r[k], r[j] = -r[j], r[k]
         while True:
             for i in range(k + 1, m):
                 if A[i][k]:
@@ -456,18 +545,25 @@ def polynomial_divisors(M, R, n, budget=None):
                         A[i][k], A[i][j] = a[i], b[i]
             admit()
             # A column operation may have put entries below the pivot.
-            if any(A[i][k] for i in range(k + 1, m)):
-                continue
-            p = A[k][k]
-            if p and _constant(p):
+            if not any(A[i][k] for i in range(k + 1, m)):
                 break
-            # Adding an offending row exposes a proper remainder at the next pass.
-            bad = next((r for r in A[k+1:] if any(x and (not p or x.quo_rem(p)[1])
-                                                   for x in r[k+1:])), None)
-            if bad is None:
-                break
-            A[k] = [x + y for x, y in zip(A[k], bad)]
-    return [A[i][i] for i in range(min(m, n))]
+    # The diagonal (a, b) has the divisors (g, a*b/g), g = gcd(a, b): put the
+    # entries from the last to the first before the chain of those below.
+    # A unit says nothing about the matrix: it is 1, unless it is alone.
+    one, chain = R(1), []
+    for k in reversed(range(min(m, n))):
+        a, out = A[k][k], []
+        if a and _constant(a) and (m, n) != (k + 1, k + 1):
+            a = one
+        for b in chain:
+            if b and b.quo_rem(a)[1]:
+                g = a.gcd(b)
+                a, b = g, a * b.quo_rem(g)[0]
+            out.append(one if a and _constant(a) else a)
+            a = b
+        out.append(one if a and chain and _constant(a) else a)
+        chain = out
+    return chain
 
 
 def _wide_row_order(A):
@@ -574,8 +670,10 @@ def _sr_entry(x, keep=True):
     field with its standard embedding is c + d*sqrt(D); an element of AA or
     QQbar is _symbolic_entry's; an element of a number field that SR has no
     exact form for here is NotImplementedError."""
-    from _sage_matrix import _F, _sa, _symbolic_entry
+    from _sage_matrix import _F, _is_symbolic_function, _sa, _symbolic_entry
     sa = _sa()
+    if _is_symbolic_function(x):
+        return x._expr
     if type(x) in (float, complex):
         import _sage_expr
         if type(x) is complex and not keep:

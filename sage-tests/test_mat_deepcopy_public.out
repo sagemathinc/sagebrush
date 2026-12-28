@@ -3,7 +3,7 @@ hash ok
 Finite Field of size 2 False False True True
 hash ok
 Finite Field in a of size 2^2 False False False True
-TypeError
+hash ok
 Finite Field in b of size 3^2 False False True True
 hash ok
 Ring of integers modulo 6 False False True True

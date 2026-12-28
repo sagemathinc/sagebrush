@@ -50,6 +50,10 @@
   "owner": "coercion model",
   "reason": "Sage's own refusal texts (unsupported operand parent(s)), an abstract method, a catch, and documentation: no cap"
  },
+ "lib/_parents.py :: FactorizationOrder._combine :: raise NotImplementedError(\"Choose a commutative ring to compute a factorization gcd or lcm.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
  "lib/_parents.py :: FactorizationOrder._compare_factorization :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '<class 'sage.structure.%s'>'\" #0": {
   "class": "coverage",
   "owner": "Sage order and equality"

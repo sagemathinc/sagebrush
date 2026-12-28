@@ -67,173 +67,6 @@ def _common(vals):
     return convert
 
 
-def _steps(start, end, step, tolerance):
-    """(n, hit): how many of start, start + step, ... are before end, and whether step n is end.  Inexact and
-    symbolic counts are taken tolerance short of (end - start)/step, as in Sage; exact ones as they are."""
-    if type(step) is int and type(start) is type(end) is int:
-        q = _Fraction(end - start, step)
-    else:
-        q = (end - start) / step
-    kind = type(q).__name__
-    if type(tolerance).__name__ == "Expression":
-        tolerance = float(tolerance)
-    if isinstance(q, RealNumber) or kind == "RealNumberMP":
-        # (at q's own precision: neither 10^-20 nor 10^400 steps are a double's)
-        if q - q != 0:
-            raise ValueError("Calling ceil() on infinity or NaN")
-        r = q - (q.parent()(tolerance) if kind == "RealNumberMP" else tolerance)
-        n = int(r.ceil()) if r - r == 0 else _m.ceil(float(r))
-        return n, abs(q - n) <= tolerance
-    if kind in ("Polynomial", "FractionFieldElement"):
-        # (a universe of polynomials: the count is a constant one)
-        import sage_all
-        q = sage_all.QQ(q.numerator()) / sage_all.QQ(q.denominator())
-    elif kind.startswith("IntegerMod"):
-        q = int(q)
-    elif kind == "Expression":
-        import sage_all
-        try:
-            q = sage_all.QQ(q) - sage_all.QQ(tolerance)
-            n = _m.ceil(q)
-            return n, abs(q + sage_all.QQ(tolerance) - n) <= tolerance
-        except TypeError:
-            pass
-    if isinstance(q, (int, _Fraction)) and not isinstance(q, bool) or kind == "AlgebraicReal":
-        n = int(q.ceil()) if kind == "AlgebraicReal" else _m.ceil(q)
-        return n, q == n
-    if kind == "AlgebraicNumber" or kind.startswith("NumberField"):
-        if kind == "AlgebraicNumber":
-            from _sage_qqbar import AA
-            q = AA(q)  # (ceil is a method of the real ones only)
-        n = int(q.ceil())
-        return n, bool(q == n)
-    if kind.startswith("RealInterval"):
-        raise TypeError("a range of intervals has no number of steps")
-    q = float(q)
-    n = _m.ceil(q - tolerance)
-    return n, abs(q - n) <= tolerance
-
-
-_COUNTED = frozenset((
-    "ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement", "FiniteFieldElement", "Polynomial", "Polynomial_ff",
-    "Polynomial_nf", "Polynomial_padic", "PolynomialInexact", "_TowerPolynomial", "MPolynomial"))
-
-
-def _counted(vals):
-    """vals in their common parent if a complex number, an element of a finite field or of a number field without
-    a real order, a polynomial or a symbolic expression with a variable is among them, else None.  These have an
-    order that isn't the real line's: counting up until an end is passed may never stop, so the number of steps
-    is found first, as in Sage."""
-    nf = [v for v in vals if _unordered_nf(v)]
-    if not nf and not any(type(v).__name__ in _COUNTED or type(v).__name__ == "Expression" and v.variables() for v in vals):
-        return None
-    fields = [v.parent() for v in vals if type(v).__name__.startswith("Complex")]
-    if any(type(v).__name__ == "Expression" for v in vals):
-        # (a + b*I with rational a and b is symbolic here, but in Sage a number that a complex field beside it takes;
-        # anything else symbolic makes the range symbolic, so that pi stays pi)
-        from sage_all import SR
-        if not fields or not all(_is_gaussian(v) for v in vals if type(v).__name__ == "Expression"):
-            return [SR(v) for v in vals]
-        C = min(fields, key=lambda F: F.precision())
-        vals = [C(v) if type(v).__name__ == "Expression" else v for v in vals]
-    if fields:
-        low = min((v.parent() for v in vals if type(v).__name__ in ("RealNumber", "RealNumberMP")),
-                  key=lambda F: F.precision(), default=None)
-        if low is not None and low.precision() < min(F.precision() for F in fields):
-            from sage_all import ComplexField
-            C = ComplexField(low.precision())
-            vals = [C(v) for v in vals]
-    zero = sum((v * 0 for v in vals[1:]), vals[0] * 0)
-    if nf and type(zero).__name__ in ("RealNumber", "RealNumberMP", "RealDoubleElement"):
-        return None  # (rational elements beside real numbers: a range of real numbers)
-    return [v + zero for v in vals]
-
-
-def _unordered_nf(x):
-    """Whether x is an element of a number field without a real order (see _sage_nf._real_order)."""
-    nf = _sys.modules.get("_sage_nf")
-    return nf is not None and issubclass(type(x), nf.NumberFieldElement) and not nf._real_order(x._K)
-
-
-def _is_gaussian(x):
-    """Whether the symbolic x is a + b*I with rational a and b."""
-    from sage_all import QQ
-    try:
-        QQ(x.real()), QQ(x.imag())
-        return True
-    except (TypeError, ValueError, ArithmeticError, RuntimeError):
-        return False
-
-
-def _count(start, stop, step, tolerance=1e-5):
-    """(n, hit): (stop - start)/step rounded up, for elements of one parent as _counted gives them, and whether
-    start + n*step is stop (up to tolerance steps for complex and symbolic numbers, as in Sage)."""
-    if not step:
-        raise ValueError("step argument must not be zero")
-    name = type(start).__name__
-    if name == "Expression":
-        q = _symbolic_float((stop - start) / step)
-        n = _m.ceil(q - float(tolerance))
-        return n, abs(q - n) <= tolerance
-    if name.startswith("Complex"):
-        q = (stop - start) / step
-        re, im = q.real(), q.imag()
-        if re != re or im != im or abs(re) == _m.inf:
-            raise ValueError("cannot convert %r, the length of the range, to an integer" % (q,))
-        if im != 0:
-            raise TypeError("unable to convert %r to float; use abs() or real_part() as desired" % (q,))
-        tolerance = _Fraction(float(tolerance))
-        n = -int((tolerance - _exact(re)) // 1)
-        return n, abs(_exact(re) - n) <= tolerance
-    R = start.parent()
-    if _unordered_nf(start):
-        from sage_all import QQ
-        q = (stop - start) / step
-        if not q._is_rational():
-            if q._K._n == 2:
-                return int(q.ceil()), False
-            raise TypeError("The number of steps must be rational in this field. Choose a step dividing the distance between the endpoints.")
-        q = QQ(q)
-        n = _m.ceil(q)
-        return n, q == n
-    if name not in _COUNTED or name in ("FiniteFieldElement", "PolynomialInexact", "Polynomial_padic") or (
-            name == "Polynomial_ff" and not R.base_ring().is_field()):
-        raise TypeError("a range over %r has no length" % (R,))
-    n = -((start - stop) // step)
-    if n.degree() > 0:
-        raise TypeError("cannot convert nonconstant polynomial")
-    from sage_all import ZZ
-    n = n.constant_coefficient()
-    if type(n).__name__ == "FiniteFieldElement":
-        n = _prime_int(n)
-    n = int(ZZ(n))
-    return n, start + n * step == stop
-
-
-def _symbolic_float(q):
-    """The float of a symbolic number of steps: a TypeError if it isn't a real number, as for t in srange(0, t, pi)."""
-    try:
-        q = float(q)
-    except TypeError:
-        q = float(q.simplify_rational())
-    if abs(q) == _m.inf:
-        raise OverflowError("cannot convert float infinity to integer")
-    return q
-
-
-def _prime_int(x):
-    """The least integer n >= 0 that x is in its finite field."""
-    c = x.polynomial().list() if x.parent().degree() > 1 else [x]
-    if len(c) > 1:
-        raise TypeError("not in prime subfield")
-    return int(c[0]) if c else 0
-
-
-def _exact(x):
-    """The rational number that a real number is."""
-    return _Fraction(x.exact_rational()) if hasattr(x, "exact_rational") else _Fraction(float(x))
-
-
 class _Room:
     """What a list being made may still take: refused before its elements are made, each about 40 bytes (8 for a small
     int), by a quarter of the heap; 2^27 elements at most."""
@@ -254,44 +87,6 @@ class _Room:
             raise _memguard.memory_guard(what, self.need, self.need * 2**27 // self.count, "one list", fixed=True)
 
 
-def progression(start, end, step, endpoint, room, tolerance=1e-5):
-    """start, start + step, ... before end, to iterate over; with endpoint, end too if it is hit.  room: that of the
-    list the caller makes of it, or None.  The steps are counted first (_steps), so the sum always ends: a sum of real
-    numbers may pass or never reach end.  Values without a real order meet in one parent (_counted).
-
-    EXAMPLES::
-
-        sage: t = ZZ['t'].gen(); srange(0, 3*t, t), srange(CC(0), CC(0, 2), I)
-        ([0, t, 2*t], [0.000000000000000, 1.00000000000000*I])
-        sage: srange(0, pi*t, t), srange(CC(0), pi, pi/2), [x, 2*x..4*x]
-        ([0, t, 2*t, 3*t], [0.000000000000000, 1/2*pi], [x, 2*x, 3*x, 4*x])
-        sage: srange(t)
-        Traceback (most recent call last):
-        ...
-        TypeError: cannot convert nonconstant polynomial
-    """
-    if not step:
-        raise ValueError("step argument must not be zero")
-    if isinstance(start, int) and isinstance(end, int) and isinstance(step, int):
-        r = range(start, end + (1 if step > 0 else -1) if endpoint else end, step)
-        # (counted here: len() refuses a range of 2^63)
-        n, last = max(0, (r.stop - r.start + step + (-1 if step > 0 else 1)) // step), []
-        if type(start) is int:
-            if room is not None:
-                room.take(n, start)
-            return r
-        # (srange(False, True, True) is [False])
-    else:
-        counted = _counted((start, end, step))
-        if counted is not None:
-            start, end, step = counted
-        n, hit = _steps(start, end, step, tolerance) if counted is None else _count(start, end, step, tolerance)
-        last = [end] if endpoint and hit and n >= 0 else []
-    if room is not None and n > 0:
-        room.take(n + len(last), start)
-    return _sums(start, step, n, last)
-
-
 def _sums(x, step, n, last):
     for _ in range(n):
         yield x
@@ -299,104 +94,119 @@ def _sums(x, step, n, last):
     yield from last
 
 
-def _ellipsis(args, step, infinite):
-    """Sage's semantics (its doctests are in sage-tests/test_language.sage):
-    plain values are kept; at each Ellipsis the segment starts at the value
-    before it, which is (1) the previous segment's endpoint, then shared and
-    not repeated if it was hit, or (2) at the first Ellipsis only, without
-    an explicit step, b in `a, b, ..`, which sets the step to b - a, or (3)
-    a lone start; later segments inherit the step (so [1..3, 7, 10..13]
-    continues by 1 after 10, not by 10 - 7); an empty segment contributes
-    nothing.  The values, one at a time."""
-    cur = 1 if step is None else step
-    typed = args  # (as written: b - a is taken before the numbers get one type, 10^16 + 1 - 10^16 with a real end)
-    vals = [a for a in args if a is not Ellipsis] + [cur]
-    counted = _counted(vals)
-    if counted is None:
-        convert = _common(vals)
-        args = [a if a is Ellipsis else convert(a) for a in args]
-        cur = convert(cur)
-    else:
-        cur = counted.pop()
-        vals = iter(counted)
-        typed = args = [a if a is Ellipsis else next(vals) for a in args]
+# Ranges and the [1,2,..,n] notation.  Rewritten from public sources: Sage 10.10's Reference Manual ("Ranges and
+# the [1,2,..,n] notation"), Sage's printed answers, and elementary counting.
+# (Here what three ints need; the rest is _sage_ranges, loaded on first use.)
 
-        def convert(v):
-            return v
-    room = None if infinite else _Room()
-    n = len(args)
-    hit = False
-    first = True  # no Ellipsis processed yet
-    i = 0
-    while i < n:
-        if args[i] is not Ellipsis:
-            # (a value before an Ellipsis starts its segment; the one before that may set the step)
-            if i + 1 >= n or args[i + 1] is not Ellipsis:
-                if not (first and step is None and i + 2 < n and args[i + 2] is Ellipsis):
-                    yield args[i]
-            i += 1
-            continue
-        if i == 0:
-            raise SyntaxError("an ellipsis range needs a start")
-        start = args[i - 1]
-        shared = i >= 2 and args[i - 2] is Ellipsis
-        if first and step is None and i >= 2:
-            cur = typed[i - 1] - typed[i - 2]
-            cur = convert(cur) if cur else cur
-            start = args[i - 2]
-        first = False
-        if i + 1 >= n:
-            if not infinite:
-                raise IndexError("Ellipsis range must have an endpoint, use (n..) for infinite sequence.")
-            if shared and hit:
-                start = start + cur
-            while True:
-                yield start
-                start = start + cur
-        end = args[i + 1]
-        last = start if shared and hit else None
-        skip = last is not None
-        for last in progression(start, end, cur, True, room):
-            if not skip:
-                yield last
-            skip = False
-        hit = last is not None and last == end
-        i += 2
+_SMALL = 1000                                           # (so few numbers surely have room)
+
+
+def _ints(args, step):
+    """(n, range) for [a,..,c] or [a,b,..,c] with ints, None for other arguments."""
+    if len(args) == 3:
+        a, dots, c = args
+        s = 1 if step is None else step
+    elif len(args) == 4 and step is None:
+        a, b, dots, c = args
+        if type(a) is not int or type(b) is not int:
+            return None
+        s = b - a
+    else:
+        return None
+    if dots is not Ellipsis or not type(a) is type(c) is type(s) is int or not s:
+        return None
+    n = max(0, (c - a) // s + 1)
+    return n, range(a, a + n * s, s)
+
+
+def progression(start, end, step, endpoint, room, tolerance=1e-5):
+    """The numbers start, start + step, ... before end, and end itself if endpoint is true and it is hit, one by one
+    (three ints give a range object).  The end is hit if (end - start)/step is an integer, for floating-point and
+    symbolic numbers if it is within the tolerance of one.  A list being made gives its _Room, which hears the count
+    before the first number is made.
+
+    The n-th floating-point number comes from n additions, each rounded to nearest: it is at most n*u*M(1 + u) from
+    start + n*step, u = 2^-precision, M the largest absolute value met."""
+    if type(start) is type(end) is type(step) is int and step:
+        n = (end - start) // step + 1                   # (with the end, if it is hit)
+        if n <= 0:
+            n = 0
+        elif not endpoint and start + (n - 1) * step == end:
+            n -= 1
+        if room is not None:
+            room.take(n, start)
+        return range(start, start + n * step, step)
+    from _sage_ranges import _part, _run
+    n, hit = _part(start, end, step, tolerance)
+    return _run(start, end, step, n, bool(hit and endpoint), room)
 
 
 def ellipsis_range(*args, step=None):
-    """[a..b], [a,b..c], [a..b, step=s] as Sage computes them.  All the
-    values have one type, as in Sage: a Rational among them makes them all
-    Rationals, a real number real.
+    """The list that [a,b,..,c] stands for.
+
+    The step is the difference of the two numbers before the first ellipsis, taken before all are converted to one
+    parent, 1 if there is only one, or step; its sign alone gives the direction.  Every later ellipsis goes on with it.
+    An end that is hit is given once.  How it is counted, and how exact floating-point numbers are (n*u*M(1 + u) after
+    n steps): see progression.
 
     EXAMPLES::
 
-        sage: [1..5], [1, 3..11], [10, 8..0]
-        ([1, 2, 3, 4, 5], [1, 3, 5, 7, 9, 11], [10, 8, 6, 4, 2, 0])
-        sage: [k/2 for k in [1..6/2]], [0, 0.3..0.9]
-        ([1/2, 1, 3/2], [0.000000000000000, 0.300000000000000, 0.600000000000000, 0.900000000000000])
-        sage: [1, 1..3]
+        sage: ellipsis_range(1,Ellipsis,11,100)
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 100]
+        sage: ellipsis_range(0,2,Ellipsis,11,Ellipsis,20)
+        [0, 2, 4, 6, 8, 10, 11, 13, 15, 17, 19]
+        sage: ellipsis_range(0,2,Ellipsis,11,Ellipsis,20, step=3)
+        [0, 2, 5, 8, 11, 14, 17, 20]
+        sage: ellipsis_range(10,Ellipsis,0)
+        []
+        sage: ellipsis_range(10,8,Ellipsis,1)
+        [10, 8, 6, 4, 2]
+        sage: ellipsis_range(0,0.1,Ellipsis,0.3)
+        [0.000000000000000, 0.100000000000000, 0.200000000000000, 0.300000000000000]
+        sage: ellipsis_range(1,Ellipsis,5,step=0)
         Traceback (most recent call last):
         ...
         ValueError: step argument must not be zero
     """
-    return list(_ellipsis(args, step, False))
+    ints = _ints(args, step)
+    if ints:
+        if ints[0] >= _SMALL:
+            _Room().take(ints[0], args[0])
+        return list(ints[1])
+    from _sage_ranges import _pieces
+    room = _Room()
+    pieces = list(_pieces(args, step, room))    # (every count is known, and has room, before a number is made)
+    out = []
+    for piece in pieces:
+        out.extend(piece)
+    return out
 
 
 def ellipsis_iter(*args, step=None):
-    """(a..b), (a,b..), (a..): an iterator, possibly infinite.
+    """The iterator that (a,b,..,c) stands for: the numbers of ellipsis_range one by one, without end after an
+    ellipsis at the end.  Nothing is looked at before the first number is asked for.
 
     EXAMPLES::
 
-        sage: list((1..4))
-        [1, 2, 3, 4]
-        sage: next(k for k in (1..10^12) if k^2 > 50)
-        8
+        sage: A = ellipsis_iter(1,2,Ellipsis)
+        sage: [next(A) for _ in range(10)]
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        sage: A = ellipsis_iter(1,2,Ellipsis,5,10,Ellipsis)
+        sage: [next(A) for _ in range(10)]
+        [1, 2, 3, 4, 5, 10, 11, 12, 13, 14]
+        sage: list(ellipsis_iter(1,Ellipsis,5,Ellipsis,9))
+        [1, 2, 3, 4, 5, 6, 7, 8, 9]
     """
-    return _ellipsis(args, step, True)
+    ints = _ints(args, step)
+    if ints:
+        for x in ints[1]:                               # (not "yield from": in our program it takes four times as long)
+            yield x
+        return
+    from _sage_ranges import _pieces
+    for piece in _pieces(args, step, None):
+        for x in piece:
+            yield x
 
-
-# ------------------------------------------------------------------ RealNumber
 
 def _sage_float_layout(sign, digits, e):
     """Sage's layout of the significant digits d1 d2 ... with exponent e."""
@@ -446,6 +256,23 @@ _INF = float("inf")
 # math's names for the functions of RR, as RealNumberMP names them
 _MP_NAMES = {"atan": "arctan", "asin": "arcsin", "acos": "arccos", "asinh": "arcsinh",
              "acosh": "arccosh", "atanh": "arctanh"}
+
+
+def _rounded_order(name):
+    """float's comparison, the integer on the right first rounded into RR, as Sage meets it there."""
+    compare = getattr(float, name)
+
+    def f(self, o):
+        if isinstance(o, float):
+            return compare(self, o)
+        if isinstance(o, int) and not -9007199254740992 <= o <= 9007199254740992:
+            try:
+                o = float(o)
+            except OverflowError:
+                pass  # (past every double: float's own order is right)
+        return compare(self, o)
+    f.__name__ = name
+    return f
 
 
 class RealNumber(float):
@@ -514,14 +341,8 @@ class RealNumber(float):
         Traceback (most recent call last):
         ...
         NotImplementedError: the sine and cosine of a number of magnitude 2^3321929 (above 2^65536) are not available in sagebrush yet
-        sage: (-RR(2)^2200)^RR(0.5)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: -1.84497489401773e662^0.500000000000000: a negative real to a non-integer power is complex, and CC holds doubles; this one, past the double range, is not available in sagebrush yet
-        sage: CC(1, 1) * RR(2)^1100  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: CC arithmetic with 1.35829852904939e331, an element of RR past the double range, is not available in sagebrush yet (CC holds doubles)
+        sage: (-RR(2)^2200)^RR(0.5), CC(1, 1) * RR(2)^1100
+        (1.35829852904939e331*I, 1.35829852904939e331 + 1.35829852904939e331*I)
 
     In a symbolic expression an element of RR or CC is a double too: where
     the doubles' steps leave them, the value is Sage's (done again in the
@@ -701,15 +522,10 @@ class RealNumber(float):
                 if lo < r < inf or -inf < r < -lo:
                     return new(RealNumber, r)
                 return _rr_edge(name, self, a, r)
-            if type(r) is complex and r == r and not (-inf < r.real < inf and -inf < r.imag < inf) \
-                    and -inf < float(self) < inf and -inf < float(a[0]) < inf:
-                # (a negative base to a real power: CC holds doubles, so a
-                # complex value past them is refused, not an infinity)
-                raise NotImplementedError("%s ** %s: a complex number past the double range is not available in sagebrush yet" % (self, a[0]))
             if type(r) is complex:
                 # (a negative base to a real power: an element of CC)
-                import _sage_matrix
-                return _sage_matrix.ComplexNumber(r)
+                import _sage_cc
+                return _sage_cc.element((float(self), 0.0))._operate("power", a[0], name == "__rpow__")
             return r
         g.__name__ = name
         return g
@@ -739,6 +555,14 @@ class RealNumber(float):
     def __divmod__(self, o): return _rr_divlike(self, o, "divmod", False)
     def __rdivmod__(self, o): return _rr_divlike(self, o, "divmod", True)
 
+    # RR(2^53) == 2^53 + 1: Sagebrush's own runtime (richCompare in src/runtime/ops.ts) rounds an integer past 2^53 where
+    # this is set; under CPython the methods do
+    _rounds_integers = True
+    if _sys.implementation.name == "cpython":
+        for _name in ("__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"):
+            locals()[_name] = _rounded_order(_name)
+        del _name
+
     def __hash__(self):
         return float.__hash__(self)
 
@@ -757,7 +581,7 @@ class RealNumber(float):
             plain = getattr(self, "_lit", None) is None and getattr(self, "_lit_ambiguous", None) is None
             return self if plain else float.__new__(RealNumber, float(self))
         import _sage_real
-        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if digits is not None else prec, 53)
+        p = _sage_real._approx_prec(_sage_real._asked_prec(prec, digits), 53)
         mp = getattr(self, "_mp", None)
         return _sage_real.RealField(p)(mp if mp is not None else float(self))
 
@@ -871,7 +695,7 @@ class RealNumber(float):
         return _rr_fn(self, _m.exp, "exp")
 
     def log(self, base=None):
-        """The natural logarithm (or to a base).
+        """The natural logarithm (or to a base), rounded once.
 
         EXAMPLES::
 
@@ -883,26 +707,15 @@ class RealNumber(float):
             sage: RR(-2).log(), RR(-8).log(2)
             (0.693147180559945 + 3.14159265358979*I, 3.00000000000000 + 4.53236014182719*I)
         """
-        if float.__float__(self) < 0:
-            if isinstance(base, _RealBig) or type(base).__name__ == "RealNumberMP":
-                # (a base past the doubles or of RealField(p): in the 53-bit
-                # field, never its float's infinity or 0)
-                from _sage_real import _negative_real_log
-                return _negative_real_log(_rr_mp()(self), base)
-            import _sage_matrix
-            return _sage_matrix.ComplexNumber(float.__float__(self), 0.0).log(base)
-        if base is None and float.__float__(self) == 0:
-            # (log(+-0) is -infinity, as MPFR's)
-            return RealNumber(-_INF)
-        if float.__float__(self) < 0:
-            # (a negative number's is complex, as Sage's: RR(-1).log() is 3.14159265358979*I, log(-infinity)
-            # +infinity + 3.14159265358979*I; to a base, CC's: RR(-1).log(SR(2)) is 4.53236014182719*I, while
-            # RR(-1).log(e) is refused, as in Sage)
-            if base is not None:
-                from _sage_matrix import ComplexNumber
-                return ComplexNumber(complex(float.__float__(self))).log(base)
-            return self._as_mp().log(base)
-        return RealNumber(_m.log(self) if base is None else _m.log(self, base))
+        if type(self) is not _RealBig:
+            from _sage_log53 import clog, log, log_base
+            v = log(self) if base is None else log_base(self, int(base)) if type(base).__name__ in ("int", "Integer") else None
+            if v is not None:
+                return RealNumber(v)
+            if base is None:
+                from _sage_cc import element
+                return element(clog(self, 0.0))
+        return _rr_from_mp(_rr_operand(self).log(base))
 
     def floor(self):
         """The floor, an integer.
@@ -1085,7 +898,7 @@ class RealNumber(float):
             sage: RR(8).log2(), RR(1000).log10()
             (3.00000000000000, 3.00000000000000)
         """
-        return RealNumber(_m.log2(float(self)))
+        return self.log(2)
 
     def log10(self):
         """The logarithm to base 10.
@@ -1095,7 +908,7 @@ class RealNumber(float):
             sage: RR(100).log10()
             2.00000000000000
         """
-        return RealNumber(_m.log10(float(self)))
+        return self.log(10)
 
     def gamma(self):
         """The gamma function.
@@ -1114,25 +927,16 @@ class RealNumber(float):
 
     def log_gamma(self):
         """The logarithm of the gamma function; of a negative number, its
-        principal branch in CC, as Sage's (not log(gamma(x))).
+        principal branch in CC (not log(gamma(x))).
 
         EXAMPLES::
 
             sage: RR(10).log_gamma(), RR(1e308).log_gamma()
             (12.8018274800815, 7.08196208642166e310)
-            sage: RR(-2.1).log_gamma()
+            sage: RR(-2.1).log_gamma()  # sagebrush only
             1.53171380819509 - 9.42477796076938*I
         """
-        x = float.__float__(self)
-        if x < 0:
-            # (the principal branch, in CC, as Sage's: _sage_real._log_gamma_neg)
-            import _sage_real
-            return _sage_real.RealField_(53, "RNDN")(x).log_gamma()
-        if not x > 0:
-            raise NotImplementedError("log_gamma of a real number <= 0 (complex in Sage) is not available for RR elements in sagebrush yet; use log_gamma(x)")
-        # (rounded once from the MP value: the C library's loses every digit
-        # next to the zeros 1 and 2)
-        return _rr_from_mp(_rr_mp()(x).log_gamma())
+        return _rr_from_mp(_rr_operand(self).log_gamma())
 
 
     def sign(self):
@@ -1394,6 +1198,7 @@ class _RealBig(RealNumber):
     becomes a plain RealNumber.
     (Its examples are in RealNumber's docstring.)
     """
+    _rounds_integers = False  # (its own comparisons)
 
     def __new__(cls, x=0.0):
         # (type(B)(1): an element of RR made from x, never an _RealBig
@@ -1479,8 +1284,9 @@ class _RealBig(RealNumber):
 
     def _cmp(op):
         def g(self, o):
-            # (a RealField(p)'s number: in the coarser of the two fields)
-            m = o if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") else _rr_operand(o)
+            # (a RealField(p)'s number: in the coarser of the two fields; an integer or a rational: RealNumberMP
+            # rounds it, with no limit on its size)
+            m = o if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") or isinstance(o, (int, _Fraction)) else _rr_operand(o)
             if m is None:
                 if isinstance(o, complex) and op in ("__eq__", "__ne__"):
                     if type(o) is complex:
@@ -1513,7 +1319,9 @@ class _RealBig(RealNumber):
             m = _rr_operand(o)
             if m is None:
                 if isinstance(o, complex):
-                    raise NotImplementedError("%s with an RR element past the doubles and a complex number is not available in sagebrush yet (CC holds doubles)" % op)
+                    import _sage_cc
+                    name = {"+": "add", "-": "sub", "*": "mul", "/": "div"}[op]
+                    return _sage_cc.convert(o)._operate(name, self, not rev)
                 return NotImplemented
             return _rr_from_mp(_rr_arith(m, self._mp, op) if rev else _rr_arith(self._mp, m, op))
         return g
@@ -1549,7 +1357,8 @@ class _RealBig(RealNumber):
         m = _rr_operand(o)
         if m is None:
             if isinstance(o, complex):
-                raise NotImplementedError("** with an RR element past the doubles and a complex number is not available in sagebrush yet (CC holds doubles)")
+                import _sage_cc
+                return _sage_cc.convert(o)._operate("power", self, True)
             return NotImplemented
         return _rr_real_pow(self._mp, m)
 
@@ -1557,7 +1366,8 @@ class _RealBig(RealNumber):
         m = _rr_operand(o)
         if m is None:
             if isinstance(o, complex):
-                raise NotImplementedError("** with an RR element past the doubles and a complex number is not available in sagebrush yet (CC holds doubles)")
+                import _sage_cc
+                return _sage_cc.convert(o)._operate("power", self)
             return NotImplemented
         return _rr_real_pow(m, self._mp)
 
@@ -1594,22 +1404,9 @@ class _RealBig(RealNumber):
     sqrt = _mpf("sqrt")
     exp = _mpf("exp")
 
-    def log(self, base=None):
-        if base is not None and self._mp < 0:
-            from _sage_real import _negative_real_log
-            return _negative_real_log(self._mp, base)
-        if self._mp < 0:
-            # log|x| + pi I (over log(base)): log|x| is a double for every
-            # element of RR
-            import _sage_matrix
-            re = float(_rr_from_mp((-self._mp).log()))
-            return _sage_matrix.ComplexNumber(re, _m.pi)
-        return _rr_from_mp(self._mp.log() if base is None else self._mp.log(_rr_operand(base) or base))
-
     log2 = _mpf("log2")
     log10 = _mpf("log10")
     gamma = _mpf("gamma")
-    log_gamma = _mpf("log_gamma")
     sin = _mpf("sin")
     cos = _mpf("cos")
     tan = _mpf("tan")
@@ -1871,10 +1668,10 @@ def _rr_slow(name, x, a):
 
 def _rr_real_pow(mx, my):
     """mx ** my (53-bit MP values) in RR; a negative base to a non-integer
-    power is complex, and CC holds doubles: refused when the base is past
-    them."""
+    power is in CC."""
     if mx._m < 0 and not my._special and not my.is_integer():
-        raise NotImplementedError("%s^%s: a negative real to a non-integer power is complex, and CC holds doubles; this one, past the double range, is not available in sagebrush yet" % (_rr_from_mp(mx), _rr_from_mp(my)))
+        import _sage_cc
+        return _sage_cc.convert(mx)._operate("power", my)
     return _rr_from_mp(mx ** my)
 
 
@@ -2138,6 +1935,49 @@ class _RealField(_ParentMethods):
 _NO_VAR = object()  # (SymbolicFunction.gradient: no variable read)
 
 
+def _arguments(calls):
+    """The arguments of an expression made of these callable expressions, as in Sage: those of the one that has all, else
+    the ones they begin with alike and then the others by name; None without a callable expression.
+
+    EXAMPLES::
+
+        sage: var('a t y z'); f(x) = a*x; g(y) = y; h(t, x) = t*x; k(x, z) = z
+        (a, t, y, z)
+        sage: f + g, g*h, k - h, h/f
+        ((x, y) |--> a*x + y, (t, x, y) |--> t*x*y, (t, x, z) |--> -t*x + z, (t, x) |--> t/a)
+    """
+    own = None
+    for f in calls:
+        if type(f).__name__ == "Matrix":
+            f = _matrix_calls(f)[0]
+        if isinstance(f, SymbolicFunction):
+            a, b = own or f._args, f._args
+            if set(a) < set(b):
+                a = b
+            elif not set(b) <= set(a):
+                k = 0
+                while a[k:k + 1] == b[k:k + 1]:
+                    k += 1
+                a = a[:k] + tuple(sorted(set(a[k:] + b[k:]), key=str))
+            own = a
+    return own
+
+
+def _expression(v):
+    from _sage_expr import _expr
+    return _expr(v)
+
+
+def _matrix_calls(M):
+    from _sage_matrix import Matrix, _call_of, _uncalled
+    return (_call_of(M), _uncalled(M)) if isinstance(M, Matrix) else (None, M)
+
+
+def _plain(v):
+    """v, a callable expression, vector or matrix by its expressions."""
+    return v._expr if isinstance(v, SymbolicFunction) else _matrix_calls(v)[1] if type(v).__name__ == "Matrix" else v
+
+
 class SymbolicFunction:
     """f(x) = x^2: a callable expression, printed x |--> x^2.  Calling it
     substitutes; its methods (diff, taylor, ...) give callable results.
@@ -2153,17 +1993,26 @@ class SymbolicFunction:
         t
         sage: r(t) = (cos(t), sin(t)); r, r.diff(t)
         (t |--> (cos(t), sin(t)), t |--> (-sin(t), cos(t)))
+
+    So do functions of it and relations, and calling these substitutes the same arguments::
+
+        sage: a = var('a'); f(x) = a*x; g(x, y) = a*x*y; sin(f), sin(f)(3), sin(g)(2, 3), (f == 1)(3)
+        (x |--> sin(a*x), sin(3*a), sin(6*a), 3*a == 1)
+        sage: vector([1, f]), 2^f, abs(f), bool(f == g), ~f
+        (x |--> (1, a*x), x |--> 2^(a*x), x |--> abs(a*x), False, x |--> 1/(a*x))
+        sage: r(x) = (x, a); matrix([[1, 2], [3, 4]])*r, vector([1, 2])*r, vector([1, 2])*f, (f*matrix([[1, 2]]))(3)
+        (x |--> (2*a + x, 4*a + 3*x), x |--> 2*a + x, x |--> (a*x, 2*a*x), [3*a 6*a])
     """
 
+    _vec = False  # (a callable vector, _CallableVector: r(t) = (cos(t), sin(t)))
+
+    def __new__(cls, expr=0, args=()):
+        if cls is SymbolicFunction and isinstance(expr, (list, tuple)):
+            from _sage_matrix import _CallableVector as cls
+        return (list if issubclass(cls, list) else object).__new__(cls)
+
     def __init__(self, expr, args):
-        from _sage_expr import _expr
-        if isinstance(expr, (list, tuple)):
-            from _sage_matrix import Vector
-            self._expr = Vector(_expr(e) for e in expr)
-            self._vec = True
-        else:
-            self._expr, self._vec = _expr(expr), False
-        self._args = tuple(args)
+        self._expr, self._args = _expression(expr), tuple(args)
 
     def _argstr(self):
         return str(self._args[0]) if len(self._args) == 1 else "(" + ", ".join(map(str, self._args)) + ")"
@@ -2176,7 +2025,7 @@ class SymbolicFunction:
     def _latex_(self):
         a = self._args[0]._latex_() if len(self._args) == 1 else \
             "\\left(%s\\right)" % ", ".join(v._latex_() for v in self._args)
-        e = self._expr._latex_() if not self._vec else "\\left(%s\\right)" % ", ".join(x._latex_() for x in self._expr)
+        e = "\\left(%s\\right)" % ", ".join(x._latex_() for x in self._expr) if self._vec else self._expr._latex_()
         return "%s \\ {\\mapsto}\\ %s" % (a, e)
 
     def __call__(self, *vals, **kw):
@@ -2196,9 +2045,6 @@ class SymbolicFunction:
         # the last argument are not used, and a keyword substitutes the
         # variable of its name, over a value given for that argument)
         sub = {a: v for a, v in zip(self._args, vals) if str(a) not in kw}
-        if self._vec:
-            from _sage_matrix import Vector
-            return Vector(e.subs(sub, **kw) for e in self._expr)
         return self._expr.subs(sub, **kw)
 
     def variables(self):
@@ -2214,15 +2060,7 @@ class SymbolicFunction:
             sage: g.variables(), g.arguments()
             ((x,), (x, y))
         """
-        if not self._vec:
-            e = self._expr
-            return tuple(e.variables()) if hasattr(e, "variables") else ()
-        exprs = self._expr
-        seen = {}
-        for e in exprs:
-            for v in (e.variables() if hasattr(e, "variables") else ()):
-                seen[str(v)] = v
-        return tuple(seen[k] for k in sorted(seen))
+        return tuple(self._expr.variables())
 
     def arguments(self):
         """The arguments.
@@ -2234,6 +2072,18 @@ class SymbolicFunction:
             (x, y)
         """
         return self._args
+
+    args = arguments
+
+    def number_of_arguments(self):
+        """The number of arguments.
+
+        EXAMPLES::
+
+            sage: f(x, y) = x; f.number_of_arguments()
+            2
+        """
+        return len(self._args)
 
     def expression(self):
         """The expression, as an ordinary symbolic expression.
@@ -2256,29 +2106,28 @@ class SymbolicFunction:
             sage: x.function().parent()
             Callable function ring with no named arguments
         """
+        return self._ring_of_calls()
+
+    def _ring_of_calls(self):
         if not self._args:
-            ring = "Callable function ring with no named arguments"
-        else:
-            ring = "Callable function ring with argument%s %s" % ("" if len(self._args) == 1 else "s", self._argstr())
-        if self._vec:
-            return _Text("Vector space of dimension %d over %s" % (len(self._expr), ring))
-        return _Text(ring)
+            return _Text("Callable function ring with no named arguments")
+        return _Text("Callable function ring with argument%s %s" % ("" if len(self._args) == 1 else "s", self._argstr()))
 
     def _fast_callable(self, names=None):
         return self._expr._fast_callable(names if names is not None else [str(a) for a in self._args])
 
-    def _wrap(self, r):
+    def _wrap(self, r, args=None):
+        """r, computed from expressions, with the arguments."""
         from _sage_expr import Expression
-        from _sage_matrix import Vector
-        if isinstance(r, Expression) and not r.is_relational():
-            return SymbolicFunction(r, self._args)
-        if isinstance(r, Vector) and all(isinstance(e, Expression) for e in r):
-            return SymbolicFunction(r, self._args)
+        from _sage_matrix import Matrix, Vector
+        args = args or self._args
+        if isinstance(r, Matrix) and getattr(r.base_ring(), "_symbolic_ring", False):
+            M = Matrix(r.base_ring(), [[SymbolicFunction(e, args) for e in row] for row in r._rows], r.ncols())
+            M._subdiv = r._subdiv
+            return M
+        if isinstance(r, Expression) or isinstance(r, Vector) and all(isinstance(e, Expression) for e in r):
+            return SymbolicFunction(r, args)
         return r
-
-    def _each(self, f):
-        from _sage_matrix import Vector
-        return self._wrap(Vector(f(e) for e in self._expr) if self._vec else f(self._expr))
 
     def diff(self, *args):
         """The derivative, as a callable expression; without a variable, the
@@ -2306,12 +2155,6 @@ class SymbolicFunction:
             n, args = int(args[0]), ()
             if n == 0:
                 return self  # (differentiated zero times: the function itself, as in Sage)
-        if self._vec:
-            if args:
-                return self._each(lambda e: e.diff(*args))
-            from _sage_matrix import Matrix, _shape
-            _shape(len(self._expr), len(self._args))  # (the Jacobian's shape before its cells)
-            return Matrix(_sa.SR, [[SymbolicFunction(e.diff(v), self._args) for v in self._args] for e in self._expr])
         if args:
             return self._wrap(self._expr.diff(*args))
         if len(self._args) == 1:
@@ -2346,9 +2189,6 @@ class SymbolicFunction:
             variables = vars
         elif vars is not None:
             raise TypeError("gradient() got values for both 'vars' and 'variables'")
-        if self._vec:
-            # (a callable vector has no gradient in Sage)
-            raise AttributeError("'FreeModule_ambient_field_with_category.element_class' object has no attribute 'gradient'")
         # (only None means all the arguments: an empty list or iterator asks for no
         # derivatives, a plain vector of rank 0 over ZZ, as Expression.gradient gives;
         # else each variable differentiated as it is read, the vector's bounded read)
@@ -2408,8 +2248,8 @@ class SymbolicFunction:
     integrate = integral
 
     def _binop(self, other, op, rev=False):
-        o = other._expr if isinstance(other, SymbolicFunction) else other
-        return self._wrap(op(o, self._expr) if rev else op(self._expr, o))
+        o = _plain(other)
+        return self._wrap(op(o, self._expr) if rev else op(self._expr, o), _arguments((self, other)))
 
     def __add__(self, o): return self._binop(o, lambda a, b: a + b)
     def __radd__(self, o): return self._binop(o, lambda a, b: a + b, True)
@@ -2420,59 +2260,51 @@ class SymbolicFunction:
     def __truediv__(self, o): return self._binop(o, lambda a, b: a / b)
     def __rtruediv__(self, o): return self._binop(o, lambda a, b: a / b, True)
     def __pow__(self, o): return self._binop(o, lambda a, b: a ** b)
+    def __rpow__(self, o): return NotImplemented if isinstance(o, str) else self._binop(o, lambda a, b: _expression(a) ** b, True)
     def __neg__(self): return self._wrap(-self._expr)
+    def __pos__(self): return self
+    def __invert__(self): return 1 / self
+    def __abs__(self): return self._wrap(abs(self._expr))
+    def __bool__(self): return bool(self._expr)
 
-    def _rel(self, o, op):
-        o = o._expr if isinstance(o, SymbolicFunction) else o
-        return op(self._expr, o)
+    def _sage_rel_from_left_(self, other, op):
+        # (1 == f with its sides as typed: Expression's)
+        r = self._expr._sage_rel_from_left_(other, op)
+        return r if r is NotImplemented else self._wrap(r)
 
     def __eq__(self, o):
-        return self._rel(o, lambda a, b: a == b)
+        return self._binop(o, lambda a, b: a == b)
 
     def __ne__(self, o):
-        return self._rel(o, lambda a, b: a != b)
+        return self._binop(o, lambda a, b: a != b)
 
     def __lt__(self, o):
-        return self._rel(o, lambda a, b: a < b)
+        return self._binop(o, lambda a, b: a < b)
 
     def __le__(self, o):
-        return self._rel(o, lambda a, b: a <= b)
+        return self._binop(o, lambda a, b: a <= b)
 
     def __gt__(self, o):
-        return self._rel(o, lambda a, b: a > b)
+        return self._binop(o, lambda a, b: a > b)
 
     def __ge__(self, o):
-        return self._rel(o, lambda a, b: a >= b)
+        return self._binop(o, lambda a, b: a >= b)
 
     def __hash__(self):
-        return hash((repr(self),))
+        return hash(self._expr)  # (f == its expression)
 
-    def __iter__(self):
-        if self._vec:
-            return iter([SymbolicFunction(e, self._args) for e in self._expr])
-        raise TypeError("a callable symbolic expression is not iterable")
-
-    def __len__(self):
-        if self._vec:
-            return len(self._expr)
-        raise TypeError("a callable symbolic expression has no length")
-
-    def __getitem__(self, i):
-        if self._vec:
-            return SymbolicFunction(self._expr[i], self._args)
-        raise TypeError("a callable symbolic expression is not subscriptable")
+    # (the number that a constant function is, f(x) = 2)
+    def __float__(self): return float(self._expr)
+    def __int__(self): return int(self._expr)
+    def __complex__(self): return complex(self._expr)
+    def __round__(self, *n): return round(self._expr, *n)
+    def __trunc__(self): return self._expr.__trunc__()
+    def __floor__(self): return self._expr.__floor__()
+    def __ceil__(self): return self._expr.__ceil__()
 
     def __getattr__(self, name):
         if name.startswith("__"):
             raise AttributeError(name)
-        if self._vec:
-            m = getattr(self._expr, name)
-            if not callable(m):
-                return m
-
-            def fv(*args, **kw):
-                return self._wrap(m(*args, **kw))
-            return fv
         m = getattr(self._expr, name)
         if not callable(m):
             return m
@@ -2527,9 +2359,10 @@ def symbolic_expression(e):
     from _sage_expr import _expr
     if isinstance(e, (list, tuple)):
         from _sage_matrix import Vector
-        return Vector(_expr(x) for x in e)
+        args = _arguments(e)
+        return Vector(_expr(x) for x in e) if args is None else SymbolicFunction(e, args)
     if isinstance(e, SymbolicFunction):
-        return e._expr
+        return e
     return _expr(e)
 
 
@@ -2562,7 +2395,7 @@ def _int_n(n, prec=None, digits=None):
     if prec is None and digits is None:
         return RealNumber(n)
     import _sage_real
-    p = _sage_real.digits_to_prec(digits) if digits is not None else prec
+    p = _sage_real._asked_prec(prec, digits)
     return _sage_real.RealField(p)(int(n))
 
 
@@ -2614,6 +2447,10 @@ def _integer_class(sa, methods):
             if isinstance(other, int):
                 return sa._QQ(int(other), int(self))
             return NotImplemented
+
+        def __invert__(self):
+            # (Sage's ~n is the inverse 1/n, not Python's bitwise complement)
+            return sa._intdiv(1, int(self))
 
         def __pow__(self, other, mod=None):
             if mod is None and isinstance(other, int) and other < 0:
@@ -2668,7 +2505,6 @@ def _integer_class(sa, methods):
     Integer.__module__ = "sagebrush.sage"
     Integer.__qualname__ = Integer.__name__ = "Integer"
     return Integer
-
 
 
 # ---------------------------------------------------------------- proof flags

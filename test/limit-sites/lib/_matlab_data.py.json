@@ -4,6 +4,11 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in the name maxk; the line names or documents maxk and mink, which take the k largest or smallest elements, not a limit on a computation"
  },
+ "lib/_matlab_data.py :: _centred :: top = np.maximum(np.abs(hi), np.abs(lo)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
+ },
  "lib/_matlab_data.py :: _col_median :: hi = _m._take_along(S, np.maximum(n // 2, 0).reshape(1, -1), 0)[0] #0": {
   "class": "none",
   "owner": "matlab",
@@ -19,15 +24,10 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'maximum' in np.maximum, which keeps a sorted column's median or quantile index at least 0 or 1 (an empty column's); not a limit"
  },
- "lib/_matlab_data.py :: _col_std :: v = ss / np.maximum(n - 1, 1).astype(ss.dtype) #0": {
+ "lib/_matlab_data.py :: _col_std :: v = np.sqrt(ss / np.maximum(n - 1, 1).astype(ss.dtype)) #0": {
   "class": "none",
   "owner": "matlab",
-  "reason": "refuses nothing: np.maximum(n - 1, 1) is the standard deviation's divisor, n - 1 and at least 1 (one value gives 0); not a limit"
- },
- "lib/_matlab_data.py :: _del2_1.half :: back = np.maximum(np.abs(a), np.abs(b)) > 4 * np.abs(d) #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the longer step of three coordinates, which tells whether their sum loses digits; not a limit"
+  "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
  },
  "lib/_matlab_data.py :: _fill_vector :: def _fill_vector(x, miss, t, method, param, endv, maxgap): #0": {
   "class": "none",
@@ -124,6 +124,16 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches max in the names cummax and movmax and in the statistic called max"
  },
+ "lib/_matlab_data.py :: _mov_kernel :: \"\"\"the packs' moving minimum, maximum and median, for n elements in vectors of length L, or None where the window is #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_data.py :: _mov_kernel :: if stat not in (\"max\", \"min\", \"median\") or n * (min(kb, L) + min(kf, L) + 1) < _MOV_ORDER: #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_data.py :: _moving :: k = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1) #0": {
   "class": "none",
   "owner": "matlab",
@@ -143,6 +153,11 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in np.maximum; the line counts each window's positions outside the data, whose fill values a moving sum takes in at once, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _moving_std :: top = _moving(np.abs(A), kb, kf, \"max\", 0, True, ends if ends in (\"shrink\", \"discard\") else 0.0 if isinstance(ends, str) or np.isnan(ends) else abs(ends)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
  },
  "lib/_matlab_data.py :: _topk.f :: \"\"\"[B, I] = maxk(A, k, dim, 'ComparisonMethod', c): the k largest (mink: smallest) elements along dim, in order, #0": {
   "class": "none",
@@ -224,6 +239,11 @@
   "owner": "MATLAB front end",
   "reason": "MATLAB's MaxGap type rule; a calendarDuration MaxGap is refused with a clear error"
  },
+ "lib/_matlab_data.py :: fillmissing_ :: out, tf, left = fillmissing(F, Fm, None if sp is None else t, method, endv, maxgap) or (out, tf, left) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_data.py :: fillmissing_ :: out[:, c], tf[:, c] = _fill_vector(F[:, c], Fm[:, c], t, method, p, endv, maxgap) #0": {
   "class": "none",
   "owner": "matlab",
@@ -269,6 +289,16 @@
   "owner": "MATLAB front end",
   "reason": "The string and missing-value functions check their inputs and options as the pages give them; the memory needed for padding is admitted before it is made"
  },
+ "lib/_matlab_data.py :: normalize_ :: big = np.maximum(np.abs(F.real), np.abs(F.imag)) if np.iscomplexobj(F) else np.abs(F) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
+ },
+ "lib/_matlab_data.py :: normalize_ :: far &= ~((q < np.finfo(q.dtype).max) & (q > np.finfo(q.dtype).tiny * 2.0 ** 60)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'maximum' or '.max' in np.finfo(...).max, the largest number of a class: past it the norm is computed from scaled values; not a limit"
+ },
  "lib/_matlab_data.py :: normalize_ :: np.minimum(np.maximum((F / 2 - C / 2) / Sc * 2, a), b), N) #0": {
   "class": "none",
   "owner": "matlab",
@@ -279,25 +309,10 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
  },
- "lib/_matlab_data.py :: rescale_ :: \"MATLAB:rescale:OutMinGreaterThanOutMax\") #0": {
+ "lib/_matlab_data.py :: rescale_ :: given = [_real_data(_md(opts[k]), \"rescale\", \"in its bounds\") if k in opts else None for k in (\"inputmin\", \"inputmax\")] #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
- },
- "lib/_matlab_data.py :: rescale_ :: Mx = _real_data(_md(opts[\"inputmax\"]), \"rescale\", \"in its bounds\") #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
- },
- "lib/_matlab_data.py :: rescale_ :: R = np.where(np.isnan(R), R, np.minimum(np.maximum(R, lo), hi)) #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: rescale's results held to the interval [l, u], MATLAB's clipping of the data to [InputMin, InputMax]; not a limit"
- },
- "lib/_matlab_data.py :: rescale_ :: if \"inputmax\" in opts: #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+  "owner": "MATLAB front end",
+  "reason": "no cap: rescale's InputMin and InputMax arguments and an observed error identifier"
  },
  "lib/_matlab_data.py :: rescale_ :: if key not in (\"inputmin\", \"inputmax\") or not args: #0": {
   "class": "none",
@@ -309,10 +324,10 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
  },
- "lib/_matlab_data.py :: rescale_ :: sc = np.maximum(np.abs(m), np.abs(Mx)) #0": {
+ "lib/_matlab_data.py :: rescale_ :: raise _err(str(e), \"MATLAB:rescale:OutMinGreaterThanOutMax\") #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the extrema's largest magnitude, which scales a range that overflows; not a limit"
+  "owner": "MATLAB front end",
+  "reason": "no cap: rescale's InputMin and InputMax arguments and an observed error identifier"
  },
  "lib/_matlab_data.py :: writematrix_ :: \"\"\"writematrix(A, filename, 'Delimiter', d, 'WriteMode', m, 'FileType', 'text'): a delimited text file (.txt, .dat #0": {
   "class": "none",

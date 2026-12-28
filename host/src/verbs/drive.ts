@@ -5,10 +5,12 @@
 //   drive.reach {site} → {reached}   (whether this host reaches that site: asked before anything else)
 //   drive.on {folder, site, volume, grant, git?, skip?, rate?}, drive.set {paused?, git?, skip?, rate?},
 //   drive.save {emptied?}, drive.off {} → the status
-//   drive.access {} → {site, volume, password, folder, home, generation}   (what a browser needs to read the copy)
+//   drive.access {} → {site, volume, password, folder, home, generation, at?}   (what a browser needs to read the copy)
+//   drive.restore {folder, site, volume, grant, password, generation?, at?, rate?} → the status, whose `restore` says how it
+//     goes; drive.restoreStop {}   (a saved copy put back into a folder here, replacing nothing)
 //   drive.changed <status>: told to every client when it changes
 import { fsError } from "../files/place.ts";
-import { Drive, GRANT_RE, RATE_DEFAULT, RATE_MAX, RATE_MIN, siteOrigin, VOLUME_RE } from "../drive/drive.ts";
+import { Drive, GRANT_RE, RATE_DEFAULT, RATE_MAX, RATE_MIN, READ_GRANT_RE, RESTORE_RATE, siteOrigin, VOLUME_RE } from "../drive/drive.ts";
 import { ERR } from "../protocol.ts";
 import { obj, VerbError, type VerbTable } from "../verbs.ts";
 
@@ -18,6 +20,9 @@ const folder = (p: P) => { if (typeof p.folder !== "string" || !p.folder || p.fo
 const bool = (p: P, k: string) => { if (p[k] !== undefined && typeof p[k] !== "boolean") throw bad(`${k}: true or false`); return p[k] as boolean | undefined; };
 const skip = (p: P) => { if (p.skip === undefined) return undefined; const s = Drive.skipList(p.skip); if (!s) throw bad("skip: at most 100 names, patterns of names or paths"); return s; };
 const rate = (p: P) => { const r = p.rate; if (r === undefined) return undefined; if (!Number.isSafeInteger(r) || (r !== 0 && ((r as number) < RATE_MIN || (r as number) > RATE_MAX))) throw bad(`rate: bytes a second, from ${RATE_MIN}, or 0 for no limit`); return r as number; };
+
+// (a copy put back has a ceiling, and "no limit" isn't under it)
+const backRate = (p: P) => { const r = p.rate; if (r === undefined) return RESTORE_RATE; if (!Number.isSafeInteger(r) || (r as number) < RATE_MIN || (r as number) > RESTORE_RATE) throw bad(`rate: bytes a second, from ${RATE_MIN} to ${RESTORE_RATE}`); return r as number; };
 
 export function registerDriveVerbs(verbs: VerbTable, drive: Drive) {
   const reg = <T>(name: string, params: (p: P) => T, run: (p: T) => unknown) =>
@@ -35,5 +40,16 @@ export function registerDriveVerbs(verbs: VerbTable, drive: Drive) {
   reg("drive.set", (p) => ({ paused: bool(p, "paused"), git: bool(p, "git"), skip: skip(p), rate: rate(p) }), (p) => drive.set(p));
   reg("drive.save", (p) => ({ emptied: bool(p, "emptied") ?? false }), (p) => drive.saveNow(p.emptied));
   reg("drive.access", () => ({}), () => drive.access());
+  reg("drive.restore", (p) => {
+    const site = siteOrigin(p.site);
+    if (!site) throw bad("site: an https address (or this computer's own)");
+    if (typeof p.volume !== "string" || !VOLUME_RE.test(p.volume)) throw bad("volume: as the site named it");
+    if (typeof p.grant !== "string" || !READ_GRANT_RE.test(p.grant)) throw bad("grant: as the site gave it");
+    if (typeof p.password !== "string" || !/^[\w-]{40,100}$/.test(p.password)) throw bad("password: as the host that saved it gave it");
+    if (p.generation !== undefined && !Number.isSafeInteger(p.generation)) throw bad("generation: a number");
+    if (p.at !== undefined && !Number.isSafeInteger(p.at)) throw bad("at: a time");
+    return { folder: folder(p), site, volume: p.volume, grant: p.grant, password: p.password, generation: (p.generation as number | undefined) ?? 0, at: p.at as number | undefined, rate: backRate(p) };
+  }, (p) => drive.restore(p));
+  reg("drive.restoreStop", () => ({}), () => drive.restoreStop());
   reg("drive.off", () => ({}), () => drive.off());
 }

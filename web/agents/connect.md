@@ -4,43 +4,25 @@ The page for people is https://sagebrush.space/agents/connect/: two choices, eac
 
 | Way | Where it works today | What you install | With a sandboxed Claude Code |
 |---|---|---|---|
-| 1. `sagebrush remote` | dev.sagebrush.space (testing). On sagebrush.space, Connect a computer says whether your account can use it | PyPI `sagebrush` 0.10.8 | Not an agent connection: Claude isn't involved |
-| 2. `sagebrush-agent` | The Agents page, /agents/ on sagebrush.space. Claude here; Codex only on a connected computer | `sagebrush-agent` 0.9.0 (a download, not on npm) | Works: it never uses your Claude Code session |
+| 1. A host | The [Agents page](https://sagebrush.space/agents/), where it offers hosts | The host program, with the command the page shows | Not your Claude Code session: a host runs its own Claude Code and Codex |
+| 2. `sagebrush-agent` | The Agents page, /agents/ on sagebrush.space. Claude here; Codex on a host | `sagebrush-agent` 0.9.0 (a download, not on npm) | Works: it never uses your Claude Code session |
 | 3. `sagebrush-mcp` | Math tools anywhere; your Sagebrush files from the notebook page, the LaTeX editor and boards | PyPI `sagebrush-mcp` 0.10.8 | Only if your Claude Code can load MCP servers |
 | 4. A cocalc.ai agent | Not yet | — | — |
 
-## 1. `sagebrush remote`: your computer runs a notebook's code
+## 1. A host: Claude Code and Codex on your computer, with its files
 
-Needs PyPI `sagebrush` 0.10.8 and [uv](https://docs.astral.sh/uv/). The loopback pairing works on dev.sagebrush.space, the testing site, only. For the relayed version, [Connect a computer](https://sagebrush.space/remote/connect) says whether your account can use it.
+A host is a computer of yours where Claude Code or Codex works for you, with your own subscriptions, on that computer's files. You talk to it from the [Agents page](https://sagebrush.space/agents/), over an end-to-end encrypted channel. To add one, open the page's hosts dialog and run the command it shows, in a terminal on that computer; then open the pairing link the command prints.
 
-On the testing site, a notebook sends the cells you run to a Python on your computer instead of the one in your browser. An agent isn't part of it.
+- **Where the dialog is:** in the new Agents page, **Add a host** on Home, or **+ Host** beside Files. In the classic one, **Hosts** at the top.
+- **If there is no such button:** the page doesn't offer hosts in this browser yet.
+- **If the dialog says "Hosts can't be added from this site yet":** this site doesn't offer the installer.
+- **Notebooks:** one you open from a host's files runs in your browser, not on the host. Its file stays on the host.
 
-### Commands
-
-On the testing site, run this in a terminal, in the folder the notebook's code should start in:
-
-```
-SAGEBRUSH_KERNEL_DEV_ORIGIN=https://dev.sagebrush.space uvx sagebrush@latest remote --loopback
-```
-
-It prints a link and a one-time code. Open the link in Chrome and click Connect. The browser asks once whether this site may reach apps on this computer: click Allow. If you blocked it, allow it again in the site's settings.
-
-There is also a relayed version, with a terminal on your computer: open [Connect a computer](https://sagebrush.space/remote/connect) on this site. It says first whether your account can use it, and only then shows the commands for it.
-
-### What it touches
-
-- **With `--loopback`:** the cells you run execute in that Python, under your account, with your files and network, starting in the folder you ran the command in. It listens on 127.0.0.1 only, and accepts one page, after the code.
-- **Relayed:** the same, plus an outbound connection to Sagebrush's relay, and, when you open the terminal, a login shell under your account on this computer.
-- Ctrl+C in the terminal stops it.
-
-### Not yet
-
-- On sagebrush.space: the loopback pairing.
-- Without `SAGEBRUSH_KERNEL_DEV_ORIGIN`, the printed link points at sagebrush.space, which doesn't have this yet.
+The older `sagebrush remote` is gone. Run from a current version, it prints one sentence that names hosts.
 
 ## 2. `sagebrush-agent`: Claude on your computer, the chat in your browser
 
-Needs `sagebrush-agent` 0.9.0 (below), Node 20 or later, and Claude Code logged in once with your Claude account. Reading Sagebrush's source needs Node 22.13 or later. Works with the [Agents page](https://sagebrush.space/agents/) on this site. Codex: not here, only on a [connected computer](https://sagebrush.space/remote/connect).
+Needs `sagebrush-agent` 0.9.0 (below), Node 20 or later, and Claude Code logged in once with your Claude account. Reading Sagebrush's source needs Node 22.13 or later. Works with the [Agents page](https://sagebrush.space/agents/) on this site. Codex: not here, only on a host (1).
 
 A small program on your computer runs Claude with your own Claude login. You chat with it in the Agents page, and it works in the files of your Sagebrush workspace in this browser, in the folders you allow.
 
@@ -80,7 +62,7 @@ It works: it's a separate program and never uses your Claude Code session, sandb
 
 ### Not yet
 
-- Codex here: it runs only on a [connected computer](https://sagebrush.space/remote/connect).
+- Codex here: it runs on a host (1).
 - An npm or PyPI package: for now it's the download above.
 
 ## 3. `sagebrush-mcp`: Sagebrush's tools in the agent you already run
@@ -129,4 +111,4 @@ Not yet. Not built.
 
 The plan: an agent in a cocalc.ai project works in your Sagebrush workspace, with access you grant on sagebrush.space. It needs Sagebrush's sync, which isn't on yet.
 
-What works today: a cocalc.ai project can be the computer for option 1 (on the testing site), and `sagebrush-mcp`'s math tools work in a project. A page can't pair with a server in a project, because your browser's 127.0.0.1 isn't the project's.
+What works today: `sagebrush-mcp`'s math tools work in a project. A page can't pair with a server in a project, because your browser's 127.0.0.1 isn't the project's.

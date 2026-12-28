@@ -30,6 +30,14 @@ def supports(base):
     return False
 
 
+def _fits(S, R):
+    """Whether S is known to map into R."""
+    try:
+        return _multi._coerces_into(S, R)
+    except NotImplementedError:
+        return False
+
+
 def ring(base, name):
     key = (base, name)
     if key not in _RINGS:
@@ -87,14 +95,27 @@ class _TowerRing(_poly.PolynomialRing_):
         if isinstance(x, str):
             from _sage_ff import _eval_str
             names = {} if self._symbolic else dict(zip(self._inner.variable_names(), B.gens()))
+            k = None if self._symbolic else self._inner.base_ring()
+            if _multi._ring_kind(k) in ("nf", "ff"):
+                names = {k.variable_name(): B(k.gen()), **names}
             return self(_eval_str(x, self._name, self.gen(), B, names))
-        if isinstance(x, _frac.FractionFieldElement) and x.parent().ring() == self:
+        if isinstance(x, _frac.FractionFieldElement) and (type(x._num).__name__ == "_SeriesPolynomial" or x.parent().ring() == self):
             if x.denominator() != 1:
                 raise TypeError("fraction must have unit denominator")
-            return x.numerator()
+            x = x.numerator()
+        if isinstance(x, (_frac.FractionFieldElement, _multi.MFraction)) and x.parent() != B and not self._symbolic and x.denominator().degree() == 0:
+            # (as its numerator: the z of Frac(QQ['z']) is that of QQ['z'])
+            c = x.denominator().constant_coefficient()
+            x = x.numerator() if c == 1 else x.numerator() / c
+            if isinstance(x, _multi.MPolynomial) and x.parent() != self._inner:
+                return _TowerPolynomial(self, [B(x)])  # (a coefficient, as Sage)
+        if isinstance(x, _frac.FractionFieldElement) and _frac._tower(x) and self._field and x.parent() != B:
+            raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, _TowerPolynomial):
             if x.parent() is self:
                 return x
+            if not x._ring._symbolic and (self._symbolic or x._ring._name != self._name and _fits(x._ring, self._inner)):
+                return _TowerPolynomial(self, [B(x)])
             x = x.list()
         if isinstance(x, dict):
             return _TowerPolynomial(self, _poly._dict_coeffs(B, x))
@@ -116,7 +137,155 @@ class _TowerRing(_poly.PolynomialRing_):
                         # (an element of GF(49) in the prime field by its residue)
                         return self([_poly.ZZ(c._c[0] if type(c).__name__ == "FiniteFieldElement" and not any(c._c[1:]) else c) for c in x.list()])
                     return self([c if hasattr(c, "variable_name") else k(c) for c in x.list()])
+        if type(x).__name__ == "Series":
+            return self._series(x)
         return _TowerPolynomial(self, [B(x)])
+
+    def _series(self, s):
+        """The power series s in this ring: an element of the coefficient ring
+        if it is in one of that ring's variables over its base ring or ZZ,
+        else by its coefficients, in this ring's variable, as in Sage.
+
+        EXAMPLES::
+
+            sage: T = GF(7)['x']['y']; T(GF(7)[['x']].gen()), T(GF(7)[['t']].gen()), T(QQ[['x']].gen()/2), T(ZZ[['x']].gen())
+            (x, y, 4*y, x)
+            sage: T(LaurentSeriesRing(GF(7), 'x').gen())
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert x to an element of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7
+        """
+        r = None if s.parent()._laurent or self._symbolic else self._series_value(s)
+        if r is not None:
+            return r
+        refused = TypeError("unable to convert %r to an element of %r" % (s, self))
+        if s.parent()._laurent or self._symbolic:
+            raise refused
+        A, B = self._inner, s.parent().base_ring()
+        # (whether the coefficients have a way in is the inner ring's rule for a series over them)
+        cs = _poly._series_list(s, A)
+        if any(s._c) and (type(B).__name__ in ("ComplexField_", "ComplexDoubleField_")
+                          or self._field and A.characteristic() and type(B).__name__.startswith("NumberField")):
+            raise refused
+        if type(B).__name__ == "FiniteField_ext" and not A.characteristic():
+            # (an element of the prime field by its residue)
+            cs = [_poly.ZZ(c._c[0]) if len(c._c) and not any(c._c[1:]) else c for c in cs]
+        return _TowerPolynomial(self, [self._base(c if hasattr(c, "variable_name") else A([c]) if hasattr(A, "_name") else c) for c in cs])
+
+    def _series_value(self, s, op=None):
+        """The series s, in a variable of the coefficient ring, as an element
+        of this ring, its error term left out; None if it isn't in one. With
+        an operator op only where the two have a common parent, which takes
+        an extension of a finite prime field too."""
+        S, A = s.parent(), self._inner
+        k, B = A.base_ring(), S.base_ring()
+        names, p = [str(n) for n in A.variable_names()], k.characteristic()
+        if str(S.variable_name()) not in names or s._v < 0 and any(s._c) or op and len(names) > 1 and (
+                S._laurent or op != "*" and names[0] != str(S.variable_name())):
+            return None  # (as Sage: QQ['z,x']['y'] has no sum with a series in x, QQ['x,z']['y'] has, but with no Laurent series)
+        if not any(s._c):
+            q = B.characteristic()
+            if op is None or op == "*" and (type(B).__name__.startswith("pAdic") and p == B.prime()
+                                            or q and B.is_field() and not p and (k is _poly.ZZ or k is _poly.QQ or type(k).__name__.startswith("NumberField"))
+                                            and type(B).__name__ in ("FiniteField_ext", "IntegerModRing_")):
+                return self(0)
+        finite = p and B.characteristic() == p and type(B).__name__ in ("FiniteField_ext", "IntegerModRing_")
+        if not (B is k or B is _poly.ZZ or B is _poly.QQ and not p and k is not _poly.ZZ
+                or finite and (type(B).__name__ == "IntegerModRing_" or op and k.cardinality() == p)):
+            return None
+        try:
+            cs = [k(c) for c in s._c]
+        except (TypeError, ValueError):
+            return None
+        if len(names) == 1:
+            return _TowerPolynomial(self, [self._base(A([0] * s._v + cs))])
+        x, r = A.gens()[names.index(str(S.variable_name()))], A(0)
+        for i, c in enumerate(cs):
+            r = r + c * x ** (s._v + i)
+        return _TowerPolynomial(self, [self._base(r)])
+
+    def _beside(self, f, s, op=None):
+        """An element f of this ring and a series s as two series, where Sage
+        has them meet in one: s in this ring's variable over numbers, or over
+        polynomials that take f as a coefficient; else None."""
+        S, A = s.parent(), self._inner
+        k, B, names = A.base_ring(), S.base_ring(), [str(n) for n in A.variable_names()]
+        p, x = k.characteristic(), str(S.variable_name())
+        if x == self._name and B == self._base:
+            return s._R(f.list()), s
+        if p:
+            import _sage_series
+            zero = _sage_series._residue_beside_symbols(S, f, op or "+")
+            if zero is not None:
+                return (B(0), s) if zero else None
+        if type(B).__name__ == "_SymbolicRing":
+            # (f is one of its coefficients)
+            # (0 as a symbol: 0*O(z^3) is O(z^3), where the series 0 would make it exact)
+            return (B(0) if op == "*" and not f else s._R([s._R._symbol(f)]), s)
+        F = B.ring() if type(B).__name__ in ("_FractionField", "MFractionField") else B
+        tower = type(F).__name__ == "_TowerRing"
+        if tower and F._symbolic:
+            return None  # (SR[y] takes no polynomial over GF(p); others are its elements, _over_series)
+        over = {F._name, *map(str, F._inner.variable_names())} if tower else set(map(str, F.variable_names())) if hasattr(F, "_names") else ()
+        if self._name in over and set(names) <= over and self._name not in names and (not self._field or F is not B or tower and F._field):
+            # (f is one of its coefficients; an element of GF(p)['x']['y'] multiplies a series over QQ too)
+            b = F._inner.base_ring() if tower else F.base_ring()
+            Q = _poly.QQ
+            if b is k or k is _poly.ZZ or k is Q and type(b).__name__.startswith("NumberField") or p and type(b).__name__ == "FiniteField_ext" and k.cardinality() == p == b.characteristic():
+                return s._R([B(f)]), s
+            if (F is B or not tower) and (b is _poly.ZZ or b is Q and (type(k).__name__.startswith("NumberField") or op == "*" and p)):
+                R = self if tower and B._name == self._name and not B._field else None if tower else F.change_ring(k) if F is B else F.change_ring(k).fraction_field()
+                if R is not None:
+                    s = s._over(R)
+                    return s._R([R(f)]), s
+        if x == self._name and type(B).__name__ == "_FractionField" and B.ring() == A:
+            return s._R([B(a) for a in f.list()]), s
+        poly = type(B).__name__.startswith(("PolynomialRing_", "MPolynomialRing_"))
+        if x == self._name in names and hasattr(B, "_names") and _multi._coerces_into(A, B):
+            return s._R([B(a) for a in f.list()]), s
+        if self._name in names or x in names and not hasattr(B, "_names") and not (S._laurent and poly):
+            return None
+        if x == self._name and (not S._laurent or poly or type(B).__name__ == "SeriesRing_"):
+            # (as Sage: no Laurent series over numbers)
+            finite = p and type(B).__name__ in ("FiniteField_ext", "IntegerModRing_") and B.is_field() and B.characteristic() == p
+            if (B is k or B is _poly.ZZ or B is _poly.QQ and (self._field or not p and k is not _poly.ZZ)
+                    or finite and type(B).__name__ == "IntegerModRing_" or poly and _multi._coerces_into(B, A)):
+                s = s._over(self._base)
+                return s._R(f.list()), s
+            if poly and _multi._coerces_into(A, B) or type(B).__name__ == "SeriesRing_" and B._base is k and names == [B._name]:
+                return s._R([B(a) for a in f.list()]), s
+            # (numbers that k maps to)
+            extends = (type(B).__name__.startswith(("NumberField", "_Algebraic", "RealField", "_RealField", "RealDouble", "ComplexField", "ComplexDouble", "pAdicField"))
+                       and (k is _poly.ZZ or k is _poly.QQ)
+                       or k is _poly.ZZ and (B is _poly.QQ or type(B).__name__ in ("FiniteField_ext", "IntegerModRing_")))
+            if len(names) == 1 and (finite and k.cardinality() == p or extends and not S._laurent):
+                # (the coefficients of both in B)
+                A = A.change_ring(B)
+                lift = lambda a: A([B(c) for c in a.list()])
+                if self._field:
+                    s = s._over(A.fraction_field())
+                    return s._R([lift(a.numerator()) / lift(a.denominator()) for a in f.list()]), s
+                s = s._over(A)
+                return s._R([lift(a) for a in f.list()]), s
+        if not poly or self._name not in [str(n) for n in B.variable_names()]:
+            return None
+        b, R = B.base_ring(), self
+        if hasattr(B, "_names"):
+            if b is not k and not (b is _poly.QQ and k is _poly.ZZ):
+                return None
+            try:
+                return s._R([B(f)]), s
+            except (TypeError, ValueError):
+                return None
+        # (polynomials in this ring's variable alone: the series are over this ring)
+        if type(B).__name__ == "_TowerRing" or x in names and not S._laurent:
+            return None
+        if k is _poly.ZZ and b is _poly.QQ and not self._field:
+            R = ring(A.change_ring(b), self._name)
+        elif b is not k and b is not _poly.ZZ and not (b is _poly.QQ and (self._field or not p or op == "*")):
+            return None
+        s = s._over(R)
+        return s._R([R(f)]), s
 
     def _from_terms(self, terms, names):
         """The polynomial of _sr_poly_terms' dictionary {monomial: number}."""
@@ -171,9 +340,125 @@ class _TowerRing(_poly.PolynomialRing_):
         return f
 
 
+def _exact(f):
+    """f over a real field, for a quotient by a polynomial: there are no fractions of nested polynomials over it, so
+    each coefficient is the simplest rational that rounds to it.
+
+    EXAMPLES::
+
+        sage: t = QQ['t'].gen(); x = QQ['t']['x'].gen(); 1.0/x, 0.5/(2*x + t), x*0.5/x, (x + t)/RDF(2)
+        (1/x, 1/2/(2*x + t), 1/2, 0.5*x + 0.5*t)
+    """
+    Q = _poly.QQ
+    if type(f).__name__ == "PolynomialInexact":
+        return Q[f.parent().variable_name()]([Q(c) for c in f.list()])
+    R = f._ring
+    A = R._inner.change_ring(Q)
+
+    def exact(a):
+        return exact(a.numerator()) / exact(a.denominator()) if _multi._is_fraction(a) else A({e: Q(c) for e, c in a.dict().items()})
+    return ring(A.fraction_field() if R._field else A, R._name)([exact(a) for a in f._c])
+
+
+def _over_exact(x):
+    """Whether x is a nested polynomial over an exact ring. A quotient of one and a nested polynomial over a real
+    field is exact; two over real fields have none: rounded, 3*(0.1*y/y) is 3*0.1, and exactly it is 3/10.
+
+    EXAMPLES::
+
+        sage: from _sage_tower import _over_exact
+        sage: x = QQ['t']['x'].gen(); y = RR['x']['y'].gen(); _over_exact(x), _over_exact(y), _over_exact(0.5*x), (0.5*x)/x
+        (True, False, False, 1/2)
+        sage: 1/y
+        Traceback (most recent call last):
+        ...
+        TypeError: the fraction field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision is not defined: its coefficients are not in an integral domain
+    """
+    return isinstance(x, _TowerPolynomial) and not x._ring._symbolic and getattr(x._ring._inner.base_ring(), "is_exact", bool)()  # (SR has none)
+
+
+def _apart(x):
+    """Whether x is a string or a polynomial over an inexact ring, which has no quotient with a nested polynomial."""
+    return isinstance(x, str) or type(x).__name__ == "PolynomialInexact" or type(getattr(x, "_num", None)).__name__ == "PolynomialInexact"
+
+
 def _several(x):
     """Whether x is a list, a tuple, a vector or a matrix: no element of a ring."""
     return isinstance(x, (list, tuple)) or hasattr(x, "nrows") or getattr(x, "_is_ffvector", False) or type(x).__name__ == "FFVector"
+
+
+def _with_series(op, f, s):
+    """op(f, s) for an element f of a two-level ring and a series s that meet
+    in a ring of series; None if s is no such series.
+
+    EXAMPLES::
+
+        sage: y = GF(7)['x']['y'].gen(); a = GF(7)[['x']].gen()
+        sage: y + a, y*a, a - y, y*GF(7)['x,y'][['t']].gen(), y + GF(7)[['y']].gen()^2, y^2 + ZZ[['y']]([3], 2)
+        (y + x, x*y, 6*y + x, y*t, y + y^2, 3 + O(y^2))
+        sage: y + GF(5)[['x']].gen()
+        Traceback (most recent call last):
+        ...
+        TypeError: no arithmetic of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 with x
+    """
+    if not _is_series(s) or f._ring._symbolic:
+        return None
+    import _sage_series_poly
+    times = op is operator.mul
+    if _sage_series_poly.meets(f, s):
+        try:
+            return op(*_sage_series_poly.pair(f, s, "*" if times else "+"))
+        except TypeError:
+            # (0 over GF(p) or Qp times f over a number field: their common ring is not available, its 0 is)
+            zero = f._ring._series_value(s, "*") if times and type(s).__name__ == "Series" and not any(s._c) else None
+            if zero is None:
+                raise
+            return zero
+    t = f._ring._beside(f, s, "*" if times else "+")
+    if t is None and s._prec is None and len(s._c) <= 1 and not s._v:
+        # (their common ring is not available; with a number the answer is)
+        t = f._ring._series_value(s, "*" if times else "+")
+        t = t if t is None else (f, t)
+    return None if t is None else op(*t)
+
+
+def _over_series(f, s):
+    """Whether s is a series that takes the polynomial f as a coefficient, y*t over QQ['x']['y']: its own
+    operators decide then. (y and a series in x meet in QQ[['x']]['y'] instead.)"""
+    if type(s).__name__ != "Series":
+        return False
+    import _sage_series
+    import _sage_common_ring
+    from _sage_series_coerce import other_order
+    return _sage_common_ring.beside_symbols(s._R, f) or not _sage_series._defers(s, f) or other_order(f, s, f.parent(), s._R) is not None
+
+
+def _is_series(x):
+    """Whether x is a series, or a polynomial with series coefficients."""
+    return type(x).__name__ in ("Series", "_SeriesPolynomial")
+
+
+def _agree(f, b, s):
+    """Whether f, over a ring in several variables, equals the series s in
+    one of them to its precision; b is what is known of s. As in Sage a
+    series without a known coefficient equals 0 alone.
+
+    EXAMPLES::
+
+        sage: T = QQ['x,z']['y']; x, z = QQ['x,z'].gens(); a = QQ[['x']].gen()
+        sage: T(1) == 1 + O(a^2), T(1 + x) == 1 + O(a^2), T(1 + x^5) == 1 + O(a^2), T(1 + z*x^5) == 1 + O(a^2), T(x^2) == O(a^2), T(0) == O(a^2)
+        (True, False, True, False, False, True)
+    """
+    d = f - b
+    if not any(s._c) or d.degree() > 0 or not d:
+        return not (d if any(s._c) else f)
+    c = d[0]
+    if type(c).__name__ == "MFraction":
+        if c.denominator() != 1:
+            return False
+        c = c.numerator()
+    i = [str(n) for n in c.parent().variable_names()].index(str(s.parent().variable_name()))
+    return all(e[i] >= s._prec and not any(e[:i] + e[i + 1:]) for e in (tuple(e) if hasattr(e, "__len__") else (e,) for e in c.exponents()))
 
 
 class _TowerPolynomial:
@@ -232,7 +517,7 @@ class _TowerPolynomial:
         if isinstance(i, slice):
             if i.start is not None or i.step is not None:
                 raise IndexError("polynomial slicing with a start or step is not defined")
-            return _TowerPolynomial(self._ring, self._c[:max(0, i.stop)] if i.stop is not None else self.list())
+            return type(self)(self._ring, self._c[:max(0, i.stop)] if i.stop is not None else self.list())
         i = _parents.coefficient_index(i)
         return self._c[i] if 0 <= i < len(self._c) else self.base_ring()(0)
 
@@ -255,7 +540,9 @@ class _TowerPolynomial:
                 s = s if m is None else m[1] + s[m.end():]
             if i:
                 v = self.variable_name() + ("^%d" % i if i > 1 else "")
-                if c == 1 or (s.startswith("-") and c == -1):
+                if "O(" in s or "^-" in s:  # (a series, or a p-adic number)
+                    s = "(" + s + ")*" + v
+                elif c == 1 or (s.startswith("-") and c == -1):
                     s = ("-" if s.startswith("-") else "") + v
                 else:
                     if " + " in s or " - " in s:
@@ -266,13 +553,49 @@ class _TowerPolynomial:
             parts.append(s)
         return "".join(parts) or "0"
 
-    def _pair(self, other):
+    def _pair(self, other, op="+"):
+        """_paired, and for polynomials and fractions that no rule there has a ring for, _by_names.
+
+        EXAMPLES::
+
+            sage: t = QQ['s']['x'].gen(); z = QQ['s','x']['y','z'].gen(1); t - 1/(z + 1), (z + z)/t, t*z/t == z
+            ((x*z + (x - 1))/(z + 1), 2*z/x, True)
+            sage: f = 1/QQ['z,x']['y'].gen(); w = AA['z,w']['y'].gen(); w - f
+            (y^2 - 1)/y
+        """
+        if type(other) is _frac.FractionFieldElement and _frac._apart(self, other._num):
+            t = _frac._pair(other, self, op, True)  # (by the names of the variables)
+            if t[1] is None:
+                raise TypeError("no common parent of %r and %r" % (self._ring, other.parent()))
+            return t[1], t[0]
+        try:
+            t = self._paired(other, op)
+        except (TypeError, ValueError):
+            t = _frac._met(self, other, op)
+            if t is None:
+                raise
+            return t
+        if t[0] is not self and getattr(t[0], "_ring", None) is not self._ring and _multi._twice(t[0]):
+            t = _frac._met(self, other, op) or t
+        return t
+
+    def _paired(self, other, op="+"):
         """Choose the common parent before converting either operand.
 
         Explicit univariate conversion can rename generators. Arithmetic
         requires compatible variables and a common coefficient domain.
         """
         R = self._ring
+        if _parents.in_no_ring(other):
+            raise TypeError("no arithmetic of %r with %r" % (R, other))
+        if _is_series(other):
+            import _sage_series_poly
+            if not _sage_series_poly.meets(self, other):
+                raise TypeError("no arithmetic of %r with %r" % (R, other))
+            return _sage_series_poly.pair(self, other, op)
+        if type(getattr(other, "_num", None)).__name__ == "_SeriesPolynomial":
+            import _sage_series_poly
+            return _sage_series_poly.fractions(self, other, op)
         if type(other).__name__ == "Expression" and R.characteristic():
             raise TypeError("no common parent of %r and the symbolic %s" % (R, other))
         if isinstance(other, _frac.QuotientElement) and other.parent()._R == R:
@@ -285,11 +608,15 @@ class _TowerPolynomial:
                 return self, other
             if R._name != S._name or R._symbolic or S._symbolic:
                 raise TypeError("incompatible polynomial variables")
-            if R._inner.variable_names() != S._inner.variable_names():
-                raise TypeError("incompatible coefficient variables")
             a, b = R._inner.base_ring(), S._inner.base_ring()
             A = R._inner
-            if a != b:
+            if A.variable_names() != S._inner.variable_names():
+                # (y of QQ['x']['y'] and of QQ['x,z']['y']: one coefficient ring is in the other)
+                if _multi._coerces_into(A, S._inner):
+                    A = S._inner
+                elif not _multi._coerces_into(S._inner, A):
+                    raise TypeError("incompatible coefficient variables")
+            elif a != b:
                 try:
                     C = _multi._common_base(a, b)
                 except NotImplementedError:
@@ -300,6 +627,26 @@ class _TowerPolynomial:
             R = ring(A.fraction_field() if R._field or S._field else A, R._name)
         elif not R._symbolic:
             A = R._inner
+            if type(other) is int:
+                return self, R(other)
+            if getattr(other, "_ring", None) is A and not R._field and R._name not in A.variable_names():
+                return self, _TowerPolynomial(R, [other])
+            P = None if type(other) is int else _multi._number_parent(other)
+            if _multi._ring_kind(P) in ("real", "complex") and op == "//" and P is not None:
+                pass  # (the quotient is in this ring, as in Sage: x//0.1 is 10*x)
+            elif _multi._ring_kind(P) in ("real", "complex", "mod", "ff") and op != "==":
+                # (over the number's field: x/3 + 1.0 is 0.333333333333333*x + 1.00000000000000)
+                try:
+                    C = _multi._common_base(A.base_ring(), P)
+                except NotImplementedError:
+                    C = A.base_ring()
+                if C is None:
+                    raise TypeError("no common parent of %r and %r" % (R, P))
+                C = _multi._float_base(A.base_ring(), P, C, tuple(A.variable_names()))
+                if C != A.base_ring() and not (R._field and _multi._ring_kind(C) in ("real", "complex")):
+                    B = A.change_ring(C)
+                    R = ring(B.fraction_field() if R._field else B, R._name)
+                return R(self), R(other)
             if (isinstance(other, (_frac.FractionFieldElement, _multi.MFraction, _multi.MPolynomial)) or _multi._univariate_ring(other) is not None) and (
                     other.parent().ring() if _multi._is_fraction(other) else other.parent()) != A:
                 return _multi._frac_more()._tower_meet(self, other)
@@ -331,6 +678,15 @@ class _TowerPolynomial:
             raise TypeError("incompatible polynomial variable")
         return R(self), R(other)
 
+    def _series_pair(self, s, op="/"):
+        """self and the series s, to be divided (s by self for the operator \\), in their common parent."""
+        import _sage_series_poly
+        if not self._ring._symbolic:
+            t = _sage_series_poly.pair(self, s, op) if _sage_series_poly.meets(self, s) else self._ring._beside(self, s, "/")
+            if t is not None:
+                return t
+        raise TypeError("no arithmetic of %r with %r" % (self._ring, s))
+
     def _clear_denominators(self):
         """Return a polynomial with integral coefficients and its multiplier."""
         R = self._ring
@@ -339,8 +695,30 @@ class _TowerPolynomial:
             for c in self:
                 d = c.denominator()
                 if d != 1:
-                    den = den.lcm(d)
+                    den = den.lcm(d) if hasattr(den, "lcm") else den * (d // den.gcd(d))  # (nested ones have a gcd)
         return (self if den == 1 else self * den), den
+
+    def denominator(self):
+        """The least common multiple of the coefficients' denominators, 1 if they are polynomials.
+
+        EXAMPLES::
+
+            sage: X = QQ['s']['x,y'].gen(); z = QQ['s,x,y,z'].gen(3); f = (1/X + z)*z + 1/(X + 1); f.denominator(), f.numerator()
+            (x^2 + x, (x^2 + x)*z^2 + (x + 1)*z + x)
+            sage: y = Frac(ZZ['x'])['y'].gen(); h = y/(2*ZZ['x'].gen()) + 1/3; h.denominator(), h.numerator(), y.denominator()
+            (6*x, 3*y + 2*x, 1)
+        """
+        return self._clear_denominators()[1]
+
+    def numerator(self):
+        """The polynomial times its denominator, in the same ring.
+
+        EXAMPLES::
+
+            sage: y = QQ['x']['y'].gen(); (y/2 + 1).numerator(), (y/QQ['x'].gen() + 1).numerator()
+            (1/2*y + 1, y + x)
+        """
+        return self._clear_denominators()[0]
 
     def _flat_value(self):
         F = self._ring._flat_ring()
@@ -361,28 +739,63 @@ class _TowerPolynomial:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
+        if _parents.in_no_ring(other):
+            return NotImplemented
+        if other is None:
+            return False
+        if type(other).__name__ == "Expression" and not self._ring._symbolic and not self._ring.characteristic() or (
+                type(other) is _TowerPolynomial and self._ring._symbolic != other._ring._symbolic):
+            return self._order(other, _parents._op.eq)
         if self._ring._symbolic and _parents._is_a(other, _parents._POLYNOMIALS) and (
                 not isinstance(other, _TowerPolynomial) or other._ring is self._ring):
             return self._order(other, _parents._op.eq)
         if _several(other):
             return NotImplemented if hasattr(other, "nrows") else False
+        if _is_series(other):
+            import _sage_series_poly
+            R = self._ring
+            if R._symbolic:
+                return False
+            if type(other._R._base).__name__ == "_FractionField" and _over_series(self, other):
+                return other == self  # (the common ring decides, as on the other side: _sage_series._defers)
+            if _over_series(self, other):
+                # (a coefficient of the series, or in its variable: the series decides, as for + and *)
+                return NotImplemented
+            if _sage_series_poly.meets(self, other):
+                try:
+                    a, b = _sage_series_poly.pair(self, other, "==")
+                except (TypeError, ValueError, ArithmeticError):
+                    return False
+                return a == b
+            b = R._series_value(other, "==")
+            if b is None:
+                try:
+                    b = R._beside(self, other)
+                except (TypeError, ValueError):
+                    return False
+                return False if b is None else b[0] == b[1]
+            if other._R._laurent:
+                return False
+            return self._c == b._c if other._prec is None else _agree(self, b, other)
         if isinstance(other, (str, bytes)):
             return False  # (no number, though the ring reads '2')
         if self._ring._symbolic and isinstance(other, _multi.MFraction):
             return _multi._frac_more()._symbolic_compared(other, self, True)
         try:
             if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
-                return self._flat_value() == other
+                return self._flat_value() == other or _frac._cancels(self, other)
             if isinstance(other, _frac.FractionFieldElement) and isinstance(other.numerator(), _TowerPolynomial):
                 return other == self
             a, b = self._pair(other)
-            if not isinstance(a, _TowerPolynomial):
+            if type(a) is not _TowerPolynomial:
                 return a == b
             return a._c == b._c
         except (TypeError, ValueError):
             return False
 
     def __ne__(self, other):
+        if type(other).__name__ == "Expression" and not self._ring._symbolic and not self._ring.characteristic():
+            return self._order(other, _parents._op.ne)
         if self._ring._symbolic and _parents._is_a(other, _parents._POLYNOMIALS) and (
                 not isinstance(other, _TowerPolynomial) or other._ring is self._ring):
             return self._order(other, _parents._op.ne)
@@ -391,7 +804,7 @@ class _TowerPolynomial:
         return not self == other
 
     def __neg__(self):
-        return _TowerPolynomial(self._ring, [-c for c in self._c])
+        return type(self)(self._ring, [-c for c in self._c])
 
     def __pos__(self):
         return self
@@ -407,10 +820,13 @@ class _TowerPolynomial:
             sage: t*vector([1, 2]), vector([t, t + 1])*t == vector([t^2, t^2 + t])
             ((t, 2*t), True)
         """
-        if _several(other):
+        if _over_series(self, other) or _several(other):
             return NotImplemented
+        r = _with_series(operator.add, self, other)
+        if r is not None:
+            return r
         a, b = self._pair(other)
-        if not isinstance(a, _TowerPolynomial):
+        if type(a) is not _TowerPolynomial:
             return a + b
         return _TowerPolynomial(a._ring, [a[i] + b[i] for i in range(max(len(a._c), len(b._c)))])
 
@@ -423,10 +839,13 @@ class _TowerPolynomial:
         return NotImplemented if _several(other) else (-self) + other
 
     def __mul__(self, other):
-        if _several(other):
+        if _over_series(self, other) or _several(other):
             return NotImplemented
-        a, b = self._pair(other)
-        if not isinstance(a, _TowerPolynomial):
+        r = _with_series(operator.mul, self, other)
+        if r is not None:
+            return r
+        a, b = self._pair(other, "*")
+        if type(a) is not _TowerPolynomial:
             return a * b
         if not a or not b:
             return a._ring(0)
@@ -471,8 +890,10 @@ class _TowerPolynomial:
     def __call__(self, *args, **kwds):
         if len(args) > 1:
             return _poly._call_inner(self, args, kwds)
-        if args == (None,) or not self and not args and self.variable_name() not in kwds:
+        if args and args[0] is None or not self and not args and self.variable_name() not in kwds:
             return self
+        if args and type(args[0]) in (list, tuple) and len(args[0]) == 1:
+            args = tuple(args[0])
         symbolic = self._ring._symbolic or self._ring._field and getattr(self._ring._inner, "_symbolic", False)
         if args and self.variable_name() in kwds:
             raise TypeError("unsupported mix of keyword and positional arguments")
@@ -488,15 +909,30 @@ class _TowerPolynomial:
                 x = SR_parent.var(self.variable_name())
             else:
                 x = kwds.pop(self.variable_name(), self._ring.gen())
-        if not self:
-            return self.base_ring()(0)
-        value = 0
-        for c in reversed(self._c):
+        value = None
+        for c in reversed(self._c or [self.base_ring()(0)]):
             c = c(**kwds) if kwds else c
             if symbolic and isinstance(x, _TowerPolynomial) and type(c).__name__ == "Expression":
                 c = x.base_ring()(c)
-            value = value * x + c
-        return value
+            value = c if value is None else value * x + c
+        # (a constant is in the common parent too, its x^0 the identity at a matrix)
+        return value if len(self._c) > 1 or symbolic and not isinstance(x, _TowerPolynomial) and not hasattr(x, "nrows") else value * x ** 0
+
+    def change_ring(self, R):
+        """The polynomial with its coefficients converted to the ring R.
+
+        EXAMPLES::
+
+            sage: y = QQ['x']['y'].gen(); (2*y + 1).change_ring(GF(3)), y.change_ring(ZZ['t']).base_ring(), (y/2).change_ring(RR)
+            (2*y + 1, Univariate Polynomial Ring in t over Integer Ring, 0.500000000000000*y)
+        """
+        c = self._c
+        if _multi._ring_kind(R) in ("real", "complex"):
+            # (a constant coefficient as a number)
+            number = lambda a: (a if hasattr(a, "_den") and not a._den.is_constant() else number(a._num) / number(a._den) if hasattr(a, "_den")
+                                else a.constant_coefficient() if hasattr(a, "constant_coefficient") and a.is_constant() else a)
+            c = [number(a) for a in c]
+        return _poly._sa().PolynomialRing(R, self._ring._name, _internal=True)([R(a) for a in c])
 
     def derivative(self, *args):
         """Differentiate with respect to the outer generator by default.
@@ -534,7 +970,7 @@ class _TowerPolynomial:
                     cs = [f._c[i] * i for i in range(1, len(f._c))]
                 else:
                     cs = [c.derivative(v) for c in f._c]
-                f = _TowerPolynomial(self._ring, cs)
+                f = type(self)(self._ring, cs)
         return f
 
     diff = derivative
@@ -588,6 +1024,24 @@ class _TowerPolynomial:
         _poly._admit_terms(n, "Reversing a polynomial")
         return self._ring([self[i] for i in reversed(range(n))])
 
+    def valuation(self, p=None):
+        """The exponent of the lowest term; with a polynomial p of this ring, the largest k with p^k dividing self.
+
+        EXAMPLES::
+
+            sage: s = QQ['s'].gen(); x = QQ['s']['x'].gen(); (x^2*(x + s)^3).valuation(x + s), (x^2*(x + s)).valuation(x), x.valuation(x + s)
+            (3, 2, 0)
+        """
+        from _sage_polyops import _valuation
+
+        def quotient(g, h):
+            try:
+                q, r = g.quo_rem(h)
+            except ArithmeticError:
+                return None
+            return None if r else q
+        return _valuation(self, p, "division by zero polynomial", quotient)
+
     def is_unit(self):
         """Whether the polynomial is a unit: a constant that is one in the
         coefficients.
@@ -608,16 +1062,50 @@ class _TowerPolynomial:
         return self.quo_rem(other)[1]
 
     def __floordiv__(self, other):
-        return self.quo_rem(other)[0]
+        if isinstance(other, _frac.FractionFieldElement) and other.parent().ring() == self._ring:
+            other = self._ring(other)  # (a polynomial, as Sage)
+        a, b = self._pair(other, "//")
+        return a.quo_rem(b)[0]
 
     def __truediv__(self, other):
+        if _over_series(self, other):
+            return NotImplemented
+        if _is_series(other):
+            import _sage_series_poly
+            if not _sage_series_poly.meets(self, other):
+                a, b = self._series_pair(other)
+                return a / b
+            return _sage_series_poly.pair(self, other, "/")[0] / other
         a, b = self._pair(other)
-        if not isinstance(a, _TowerPolynomial):
+        if type(a) is not _TowerPolynomial:
             return a / b
         R = a._ring
+        if not R._symbolic and not R._field and _multi._ring_kind(R._inner.base_ring()) in ("real", "complex") and not _apart(other):
+            if isinstance(other, _TowerPolynomial) or not b.is_constant():
+                try:
+                    return R.fraction_field()(a, b)
+                except (TypeError, NotImplementedError):
+                    if _over_exact(self) or _over_exact(other):
+                        try:
+                            return _exact(a) / _exact(b)
+                        except (TypeError, ValueError):
+                            pass  # (complex coefficients)
+                    raise
+            c = b[0].constant_coefficient() if b else 0
+            if b and b[0].degree() == 0:
+                if not c:
+                    raise ZeroDivisionError("division by zero")
+                if _over_exact(self) or isinstance(R._inner, _multi.MPolynomialRing_):
+                    return a * (1 / c)
+                try:
+                    R = ring(R._base.fraction_field(), R._name)
+                except NotImplementedError:
+                    return a * (1 / c)  # (no fractions of RDF[x] here)
+                return R([v / c for v in R(a)])  # (y/3 of RR[x][y] is over the fraction field of RR[x], as Sage)
         if isinstance(other, _TowerPolynomial) or not b.is_constant():
             return R.fraction_field()(a, b)
-        if not (R._field or R._symbolic):
+        if not (R._field or R._symbolic) and not (
+                isinstance(R._inner, _multi.MPolynomialRing_) and R._inner.base_ring().is_field() and b[0].is_constant() and not hasattr(other, "variable_name")):
             R = ring(R._base.fraction_field(), R._name)
         d = R.base_ring()(b[0])
         if not d:
@@ -625,11 +1113,28 @@ class _TowerPolynomial:
         return R([c / d for c in R(a)])
 
     def __rtruediv__(self, other):
-        a, b = self._pair(other)
+        a, b = self._series_pair(other, "\\") if _is_series(other) else self._pair(other)
+        if type(a) is _TowerPolynomial and _apart(other) and not a._ring._symbolic and _multi._ring_kind(a._ring._inner.base_ring()) in ("real", "complex"):
+            return a._ring.fraction_field()(b, a)
+        if isinstance(b, _multi.MPolynomial) and b._ring is getattr(a, "_ring", None):
+            return b._ring.fraction_field()(b, a)  # (by a polynomial, also a constant one: y/x for y in QQ[y, z] and x in QQ[x][y])
+        if type(a) is type(b) is _TowerPolynomial and _over_exact(self) and not _over_exact(a) and _multi._ring_kind(a._ring._inner.base_ring()) == "real":
+            try:
+                return a._ring.fraction_field()(b, a)
+            except (TypeError, NotImplementedError):
+                return _exact(b) / _exact(a)  # (1.0/x for x of QQ[t][x])
         return b / a
 
     def monic(self):
-        return self / self.leading_coefficient()
+        """The polynomial divided by its leading coefficient.
+
+        EXAMPLES::
+
+            sage: y = QQ['x']['y'].gen(); y.monic().parent() is y.parent(), (2*y + 1).monic()
+            (True, y + 1/2)
+        """
+        c = self.leading_coefficient()
+        return self if c == 1 else self / c
 
     def gcd(self, other):
         """Monic Euclidean gcd over a fraction field or SR.
@@ -641,7 +1146,7 @@ class _TowerPolynomial:
             w + 1/r
         """
         a, b = self._pair(other)
-        if not isinstance(a, _TowerPolynomial):
+        if type(a) is not _TowerPolynomial:
             return a.gcd(b)
         if not (a._ring._field or a._ring._symbolic):
             F = a._ring._flat_ring()
@@ -655,7 +1160,7 @@ class _TowerPolynomial:
         if a is not self:
             return a.resultant(b)
         if not self or not b:
-            if not self and not b:
+            if not self and not b or self._ring._field or isinstance(self._ring._inner, _multi.MPolynomialRing_):
                 return self.base_ring()(0)
             raise ValueError("The Sylvester matrix is not defined for zero polynomials")
         return _multi._sylvester(self._c[::-1], b._c[::-1], self.base_ring(), self._divide)
@@ -674,6 +1179,8 @@ class _TowerPolynomial:
         # The derivative may drop degree in positive characteristic.
         if not self or (not n and self._ring._field):
             return self.base_ring()(0)
+        if not g and self._ring._field and not isinstance(self._ring._inner, _multi.MPolynomialRing_):
+            raise ValueError("the discriminant of a polynomial with derivative zero")
         d = self.resultant(g)
         if g.degree() == n - 1:
             d = self._divide(d, self.leading_coefficient())
@@ -717,7 +1224,7 @@ class _TowerPolynomial:
             True
         """
         if self.is_constant():
-            if self._ring._field:
+            if self._ring._field or not self:
                 return False
             return self[0].is_irreducible()
         factors = self.factor()

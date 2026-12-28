@@ -1,4 +1,4 @@
-// ci: web-artifacts.4 order=9 runner=bun
+// ci: web-artifacts-hosts.1 order=9 runner=bun
 // The page's side of a kernel on a host (page/host-kernel.ts) against a host made of answers, with the notebook's own
 // kernel (web/notebook/worker-kernel.js) where it matters: what a dropped connection, a closed page, a second tab, an
 // older host or a kernel that ended leaves behind.
@@ -12,7 +12,7 @@ const locks = new Set();
 Object.defineProperty(globalThis.navigator, "locks", { configurable: true, value: { async request(name, _o, f) { if (locks.has(name)) return f(null); locks.add(name); try { return await f({ name }); } finally { locks.delete(name); } } } });
 globalThis.document ??= { body: { classList: { toggle() {} } } };
 globalThis.location ??= new URL("http://127.0.0.1/agents/"); // (what the page's modules touch as they load)
-const { HostKernelWorker, ranMark, sameSent, sameText, STOPPED, stopsThere, stopThere, takeBack } = await import("./page/host-kernel.ts");
+const { HostKernelWorker, movedKernels, ranMark, sameSent, sameText, STOPPED, stopsThere, stopThere, takeBack } = await import("./page/host-kernel.ts");
 const { WorkerKernel } = await import("../notebook/worker-kernel.js");
 const { ok, done } = check("host-kernel");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -69,6 +69,58 @@ const refused = (message, data, code = -32004) => ({ error: { code, message, dat
   store.set("sb-host-kernels-v1", JSON.stringify({ [`${h.place.id}\0`]: { stop: ["nbleft"] } }));
   await stopThere(h.place);
   ok(h.called("kernel.stop")[1]?.id === "nbleft" && !JSON.parse(store.get("sb-host-kernels-v1"))[`${h.place.id}\0`], "one a closed page left: stopped by the next page that opens a notebook there");
+}
+
+// Two pages with their own connections to the same host, sharing only the browser's storage.
+{
+  const { stopThere: stopInOther } = await import("./page/host-kernel.ts?other");
+  for (const first of [true, false]) {
+    const a = fakeHost(), b = fakeHost();
+    b.place.id = a.place.id;
+    a.set(false); b.set(false);
+    await stopThere(a.place, "one");
+    await stopInOther(b.place, "two");
+    // Only one tab reconnects. The other either stays closed or comes back later.
+    (first ? a : b).set(true);
+    await sleep(20);
+    const sent = (h) => h.called("kernel.stop").map((x) => x.id).join();
+    const left = JSON.parse(store.get("sb-host-kernels-v1"))[`${a.place.id}\0`]?.stop;
+    if (first) ok(sent(a) === "one,two" && !left?.length, "offline Stops in two tabs, the second closed: the first sends both on reconnect", [sent(a), left]);
+    else {
+      a.set(true); await sleep(20);
+      ok(sent(b) === "one,two" && !sent(a), "…the second reconnected first: neither Stop is sent again by the first", [sent(b), sent(a)]);
+    }
+  }
+}
+
+// The host is still reachable when storage is full. An offline Stop waits in this page too.
+{
+  const h = fakeHost(), save = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error("full"); };
+  try {
+    await stopThere(h.place, "now");
+    ok(h.called("kernel.stop")[0]?.id === "now", "an online Stop gets through when storage is full");
+    h.set(false);
+    await stopThere(h.place, "later");
+    h.set(true);
+    await sleep(20);
+    ok(h.called("kernel.stop")[1]?.id === "later", "an offline Stop is remembered here when storage is full");
+  } finally { localStorage.setItem = save; }
+}
+
+// Removing an answered Stop can fail too. The next look at the stored list mustn't send it again.
+{
+  const h = fakeHost(), save = localStorage.setItem;
+  h.set(false);
+  await stopThere(h.place, "kept");
+  localStorage.setItem = () => { throw new Error("full"); };
+  try {
+    await stopThere(h.place, "memory");
+    h.set(true); await sleep(20);
+  } finally { localStorage.setItem = save; }
+  await stopThere(h.place);
+  const left = JSON.parse(store.get("sb-host-kernels-v1"))[`${h.place.id}\0`]?.stop;
+  ok(h.called("kernel.stop").map((x) => x.id).join() === "kept,memory" && !left?.length, "after a failed write the next page check removes the answered Stops without sending them twice", h.calls);
 }
 
 // two tabs: each its own kernel and its own record
@@ -260,6 +312,53 @@ ok(sameSent(ranMark("python", "print(x)", "print(x)"), "python", "print(x)") && 
   back.w.terminate();
 }
 
+// its file renamed as it runs, then the folder: its record goes with it, and is still written; no longer a notebook: gone
+{
+  const h = fakeHost(), a = worker(h);
+  await started(h);
+  const id = h.called("kernel.start")[0].id, moved = (from, to) => movedKernels(h.place.id, from, to);
+  await until(() => [...store.values()].some((v) => v.includes(id)));
+  moved("/proj/a.ipynb", "/proj/b.ipynb"); a.w.moved("/proj/b.ipynb");
+  moved("/proj", "/two"); moved("/tw", "/three"); a.w.moved("/two/b.ipynb");
+  a.w.setRan(new Map([["c1", "x y"]]));
+  const kept = [...store.values()].join(" ");
+  ok(kept.includes("/two/b.ipynb") && !kept.includes("/proj/a.ipynb") && !kept.includes("/three") && /"c1":"x y"/.test(kept), "a notebook renamed, then its folder: its kernel's record is under where it is, and goes on there", kept);
+  moved("/two/b.ipynb", "/two/b.txt"); a.w.terminate();
+  ok(!!(await until(() => h.called("kernel.stop").length === 1 && ![...store.values()].some((v) => v.includes(id)), 3000)), "renamed to what isn't a notebook: its kernel ends, and no record stays", [...store.values()]);
+}
+
+// one that no page shows, its record alone here: named as no notebook, or moved to another place, its kernel ends, and the
+// next notebook of that name has none
+for (const [what, to] of [["named .txt", "/proj/b.txt"], ["moved to another place", null]]) {
+  const h = fakeHost(), record = (path, id) => ({ [`${h.place.id}\0${path}`]: { kernels: [{ id, next: 1 }] } }), has = (id) => [...store.values()].some((v) => v.includes(id));
+  store.set("sb-host-kernels-v1", JSON.stringify({ ...record("/proj/a.ipynb", "nbunseen"), ...record("/proj/other.ipynb", "nbother") }));
+  movedKernels(h.place.id, "/proj/a.ipynb", "/proj/b.ipynb", h.place);
+  const same = (await sleep(20), !h.called("kernel.stop").length && has("nbunseen"));
+  movedKernels(h.place.id, "/proj/b.ipynb", to, h.place);
+  const none = (await takeBack(h.place, "/proj/b.ipynb")) === null;
+  ok(same && none && !!(await until(() => h.called("kernel.stop").length && !has("nbunseen"), 3000)) && h.called("kernel.stop").map((m) => m.id).join() === "nbunseen" && has("nbother"), `a notebook that no page shows, ${what}: its kernel ends, and the next one of that name has none`, [same, none, h.called("kernel.stop"), [...store.values()]]);
+  // (one that a page has is its own to end)
+  const h2 = fakeHost(), a = worker(h2);
+  await started(h2); await sleep(10);
+  movedKernels(h2.place.id, "/proj/a.ipynb", to, h2.place); await sleep(30);
+  const asked = h2.called("kernel.stop").length; a.w.terminate();
+  ok(!asked && !!(await until(() => h2.called("kernel.stop").length === 1, 2000)), `…${what} while a page has it: that page ends it, once`, h2.called("kernel.stop"));
+}
+
+// the notebook open in two tabs, each with a kernel, renamed in the first: the second's ends, and only its record goes
+{
+  const h = fakeHost(), first = worker(h); await started(h);
+  const second = worker(h); await until(() => h.called("kernel.start").length === 2);
+  const [one, two] = h.called("kernel.start").map((m) => m.id), all = () => [...store.values()].join(" ");
+  await until(() => all().includes(one) && all().includes(two));
+  movedKernels(h.place.id, "/proj/a.ipynb", "/proj/b.ipynb"); first.w.moved("/proj/b.ipynb");
+  second.w.setRan(new Map([["c2", "x y"]]));
+  const written = /"c2":"x y"/.test(all());
+  second.w.terminate();
+  ok(written && !!(await until(() => !all().includes(two), 2000)) && all().includes(one) && all().includes("/proj/b.ipynb"), "a notebook open in two tabs, renamed in one: the other's kernel ends, and the first's is the one kept", all());
+  first.w.terminate();
+}
+
 // with the notebook's kernel: questions never wait for ever, and never start a kernel
 {
   const h = fakeHost(); let made = 0;
@@ -427,4 +526,51 @@ ok(sameSent(ranMark("python", "print(x)", "print(x)"), "python", "print(x)") && 
   const { readFileSync } = await import("node:fs");
   ok(readFileSync(new URL("../notebook/worker-kernel.js", import.meta.url), "utf8").includes(`const STOPPED = ${JSON.stringify(STOPPED)};`), "what a run that didn't stop is told: the kernel's own words");
 }
+// the program there can't run notebooks, and another page has installed the right one meanwhile: started again with that,
+// once, and what waited is sent when the page has the notebook as its file has it now
+{
+  const NOT_IT = "it didn't start: /x/old ended with status 2: The sagebrush command.", failed = [];
+  const answers = [null, false], order = [];
+  const h = fakeHost({ "kernel.install": () => ({ result: { version: "1.0.0", size: 1, state: "installed" } }) });
+  const { w } = worker(h, { again: async () => { order.push(h.called("kernel.send").length); return answers.shift(); } });
+  w.onerror = (e) => failed.push(e.whole);
+  w.postMessage({ id: 1, code: "x" });
+  await until(() => h.called("kernel.send").length === 1, 3000);
+  h.tell("kernel.exit", { id: w.id, why: NOT_IT });
+  await started(h, 2);
+  await until(() => order.length === 1, 3000);
+  await sleep(100);
+  ok(h.called("kernel.send").length === 1 && !failed.length, "installed from another page meanwhile: started again; the notebook's file can't be read now, so nothing is sent", [order, failed]);
+  await until(() => h.called("kernel.send").length === 2, 6000);
+  const [a, b] = h.called("kernel.send");
+  ok(order.join() === "1,1" && a.id !== b.id && b.id === w.id && b.seq === 1 && b.m.code === "x", "…till it can: what waited goes then, once", h.called("kernel.send"));
+  h.tell("kernel.exit", { id: w.id, why: NOT_IT });
+  await until(() => failed.length, 3000);
+  ok(h.called("kernel.start").length === 2 && /ended with status 2/.test(failed[0]), "…and if that one can't either, it's said: no third is started", failed);
+  // (the page says why nothing is run)
+  const h2 = fakeHost({ "kernel.install": () => ({ result: { version: "1.0.0", size: 1, state: "installed" } }) }), two = worker(h2, { again: async () => "Not run: because." }), said2 = [];
+  two.w.onerror = (e) => said2.push(e.whole);
+  await started(h2); await sleep(10);
+  h2.tell("kernel.exit", { id: two.w.id, why: NOT_IT });
+  await until(() => said2.length, 3000); await sleep(50);
+  ok(said2[0] === "Not run: because." && h2.called("kernel.stop").length === 1 && !h2.called("kernel.send").length, "a page that says why it isn't run: said, and the kernel stopped", [said2, h2.calls]);
+}
+// (Stop while the page reads the file again: what waits isn't sent, whatever the file says after that)
+{
+  let answer; const h = fakeHost({ "kernel.install": () => ({ result: { version: "1.0.0", size: 1, state: "installed" } }) });
+  const { w } = worker(h, { again: () => new Promise((r) => { answer = r; }) }), said = [];
+  w.onerror = (e) => said.push(e.whole);
+  w.postMessage({ id: 1, code: "x" });
+  await until(() => h.called("kernel.send").length === 1, 3000);
+  h.tell("kernel.exit", { id: w.id, why: "it didn't start: /x/old ended with status 2: The sagebrush command." });
+  await until(() => !!answer, 3000);
+  const k = { interrupt() { said.push("asked the host"); }, restart() { said.push("restarted"); }, pending: new Map([[1, {}]]) };
+  stopsThere(k, () => w, () => false, "lab", (t) => said.push(t));
+  const waited = w.unsent;
+  k.interrupt();
+  answer(false);
+  await until(() => h.called("kernel.stop").length > 0, 3000); await sleep(50);
+  ok(waited && said.join("|") === "Not run." && h.called("kernel.send").length === 1 && h.called("kernel.stop").length === 1 && !w.unsent, "Stop while the notebook's file is read again: nothing is sent, that's said, and the kernel is stopped", [waited, said, h.calls]);
+}
+
 done();

@@ -457,7 +457,8 @@ def _scalar_key(value):
     # certified quotients can otherwise leave the linear fragment.
     if isinstance(value, qb.AlgebraicNumber) and value._is_rational():
         value = value._q()
-    return hash(value), value
+    from _sage_poly import hash_key
+    return hash(hash_key(value)), value
 
 
 def _complex_value(v):
@@ -500,7 +501,6 @@ def _simple_hash(e):
 
 
 def _log_ball(a, C, digits, eps):
-    from _sage_real import _clog_cr
     x, y, r = a._ball(digits)
     if x <= 0 and r and abs(y) <= r:
         # Do not cross the principal cut. A certified negative real
@@ -514,7 +514,7 @@ def _log_ball(a, C, digits, eps):
     lower = max(abs(u), abs(v)) - r
     if lower <= 0:
         raise ArithmeticError
-    w = _clog_cr(z)
+    w = z.log()
     x, y = w._re._q(), w._im._q()
     # Integrate 1/z along the segment, then allow for rounding each
     # component of the logarithm of the dyadic centre.
@@ -695,7 +695,7 @@ def _exp_argument(e):
         return e
     result = _expr(0)
     for part in e.operands() if e._op()[0] == "add" else [e]:
-        num, den = part.numerator_denominator()
+        num, den = part.numerator_denominator(normalize=False)
         if "F3:log" not in den._s and "cp" not in den._s:
             result += part
             continue
@@ -751,14 +751,14 @@ def _decide(e, hashing=False):
     if "P{" in e._s and "}{n-1/1;}" in e._s:
         parts = e.operands() if e._op()[0] == "add" else [e]
         for part in parts:
-            den = part.denominator()
+            den = part.denominator(normalize=False)
             if "F3:log" not in den._s and "cp" not in den._s:
                 continue
             if _normal(den):
                 raise ValueError("zero denominator")
             num = _expr(0)
             for p in parts:
-                d = p.denominator()
+                d = p.denominator(normalize=False)
                 if d._s != den._s and ("F3:log" in d._s or "cp" in d._s):
                     # Clear distinct denominators only when their ratio
                     # is proved algebraic. Cross multiplication alone
@@ -768,7 +768,7 @@ def _decide(e, hashing=False):
                     scale = _scalar(_normal(den, mode="ratio")[0], _normal(d, mode="ratio")[0])
                     if scale is None:
                         raise ValueError("unrelated denominators")
-                    num += p.numerator() * scale
+                    num += p.numerator(normalize=False) * scale
                 else:
                     num += p * den
             return _ratio_hash(e, num, den) if hashing else _normal(num)

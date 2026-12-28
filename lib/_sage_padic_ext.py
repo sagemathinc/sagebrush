@@ -1451,7 +1451,7 @@ def _coerces_to_padic(o, name):
 _PRINGS = {}
 
 
-def PolynomialRing_padic(base, name="x"):
+def PolynomialRing_padic(base, name="x", sparse=False):
     """The univariate polynomial ring over Qp or Zp (K[] and
     PolynomialRing(K, 'x')): arithmetic, printing, evaluation and
     coefficients, Newton polygons and Hensel lifting.
@@ -1463,9 +1463,9 @@ def PolynomialRing_padic(base, name="x"):
         sage: x^2 + 19, (x + 1)*(x - 1)
         ((1 + O(19^5))*x^2 + 19 + O(19^6), (1 + O(19^5))*x^2 + O(19^5)*x + 18 + 18*19 + 18*19^2 + 18*19^3 + 18*19^4 + O(19^5))
     """
-    key = (base, name)
+    key = (base, name, sparse)
     if key not in _PRINGS:
-        _PRINGS[key] = PolynomialRing_padic_(base, name)
+        _PRINGS[key] = PolynomialRing_padic_(base, name, sparse)
     return _PRINGS[key]
 
 
@@ -1481,18 +1481,30 @@ class PolynomialRing_padic_:
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
-    def __init__(self, base, name):
+    def __init__(self, base, name, sparse=False):
         self._base, self._name = base, name
+        self._sparse = sparse
+
+    def is_sparse(self):
+        """Whether this parent was requested as sparse.
+
+        EXAMPLES::
+
+            sage: PolynomialRing(Qp(5), 'v', sparse=True).is_sparse()
+            True
+        """
+        return self._sparse
 
     def __repr__(self):
-        return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+        prefix = "Sparse " if self._sparse else ""
+        return "%sUnivariate Polynomial Ring in %s over %r" % (prefix, self._name, self._base)
 
     def _latex_(self):
         from _sage_poly import _latex_variable_name
         return "%s[%s]" % (self._base._latex_(), _latex_variable_name(self._name))
 
     def __hash__(self):
-        return hash(("padicpoly", self._base, self._name))
+        return hash(("padicpoly", self._base, self._name, self._sparse))
 
     def __eq__(self, o):
         return self is o
@@ -1552,7 +1564,11 @@ class PolynomialRing_padic_:
         if p is not None:
             return p
         if hasattr(x, "list") and hasattr(x, "parent") and hasattr(x, "degree"):
-            return Polynomial_padic(self, [None if c == 0 else self._base(c) for c in x.list()])
+            try:
+                cs = x.list()
+            except ValueError:
+                raise TypeError("fraction must have unit denominator") from None
+            return Polynomial_padic(self, [None if c == 0 else self._base(c) for c in cs])
         if isinstance(x, int) and not isinstance(x, bool) and x == 0:
             return self.zero()
         return Polynomial_padic(self, [self._base(x)])
@@ -1826,6 +1842,10 @@ class Polynomial_padic:
 
     def __call__(self, x):
         """The value at x (Horner)."""
+        from _sage_poly import _common_value
+        v = _common_value(self, x)
+        if v is not None:
+            return v
         if not self._c:
             return self._R._base(0)
         r = self._c[-1]
@@ -1834,6 +1854,21 @@ class Polynomial_padic:
             if c is not None:
                 r = r + c
         return r
+
+    def subs(self, *args, **kwds):
+        """Substitute a value for the variable.
+
+        EXAMPLES::
+
+            sage: t = polygen(Qp(5, 6), 't'); (t + 1).subs(t=2)
+            3 + O(5^6)
+            sage: (t + 1).subs(t.parent()(0))
+            (1 + O(5^6))*t + 1 + O(5^6)
+        """
+        from _sage_poly import _univariate_subs
+        return _univariate_subs(self, args, kwds)
+
+    substitute = subs
 
     def _common(self, o):
         """(self, o) in the polynomial ring over the pushout of the bases
@@ -1846,19 +1881,23 @@ class Polynomial_padic:
             (1 + O(5^4) + (2 + O(5^4))*x + O(x^3), (1 + O(5^4))*x + O(x^4))
         """
         R = self._R
+        if type(o).__name__ == "Series":
+            # (a power series: its own reflected operation decides, as Sage's coercion; Zp[x] and
+            # Zp[[u]] have no common parent, not a series read as a scalar)
+            return None
         if isinstance(o, Polynomial_padic):
             S = o._R
             if S is R:
                 return self, o
             if S._name != R._name or S._base.prime() != R._base.prime():
                 raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, S))
-            T = PolynomialRing_padic(_pushout_base(R._base, S._base), R._name)
+            T = PolynomialRing_padic(_pushout_base(R._base, S._base), R._name, R._sparse and S._sparse)
             return T(self), T(o)
         _refuse_foreign_series(self, o)
         if not _coerces_to_padic(o, R._name):
             return None
         try:
-            T = PolynomialRing_padic(_scalar_base(R._base, o), R._name)
+            T = PolynomialRing_padic(_scalar_base(R._base, o), R._name, R._sparse)
             return T(self), T(o)
         except (TypeError, ValueError):
             return None
@@ -1925,13 +1964,15 @@ class Polynomial_padic:
         if isinstance(o, Polynomial_padic):
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
         if not _coerces_to_padic(o, self._R._name):
-            if type(o).__name__ == "_TowerPolynomial" or type(o).__name__ == "Series" and o.parent().variable_name() != self._R._name:
+            if type(o).__name__ in ("_TowerPolynomial", "FractionFieldElement") or type(o).__name__ == "Series" and o.parent().variable_name() != self._R._name:
                 # (their reflected division would read self in their own ring)
                 raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self._R, o.parent()))
             return NotImplemented
+        if type(o).__name__ == "Series":
+            return NotImplemented
         B = _scalar_base(self._R._base, o).fraction_field()
         c = B(o)
-        T = PolynomialRing_padic(B, self._R._name)
+        T = PolynomialRing_padic(B, self._R._name, self._R._sparse)
         return Polynomial_padic(T, [None if a is None else B(a) / c for a in self._c])
 
     def __pow__(self, n):
@@ -1973,6 +2014,8 @@ class Polynomial_padic:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (the series compares, as for +)
         try:
             t = self._common(o)
         except TypeError:
@@ -2001,6 +2044,7 @@ class Polynomial_padic:
         """The exponent of the lowest term not zero (+Infinity for none);
         with val_of_var, the variable's valuation, the least of v(c_i) +
         i val_of_var over the coefficients (an inexact zero O(p^n) counting n).
+        val_of_var is a real number: a polynomial there is a TypeError.
 
         EXAMPLES::
 
@@ -2008,6 +2052,10 @@ class Polynomial_padic:
             sage: f = 25 + 5*y + y^2
             sage: f.valuation(), f.valuation(5), f.valuation(1/2), (y^3 + 5*y).valuation(), P(0).valuation()
             (0, 2, 1, 1, +Infinity)
+            sage: f.valuation(y)
+            Traceback (most recent call last):
+            ...
+            TypeError: the valuation of the variable is a real number, not an element of Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 20
         """
         if val_of_var is None:
             for i, c in enumerate(self._c):
@@ -2015,8 +2063,30 @@ class Polynomial_padic:
                     return _sa().Integer(i)
             return _sa().infinity
         I = _sa().Integer
-        vs = [I(c.valuation()) + I(i) * val_of_var for i, c in enumerate(self._c) if c is not None and not c._x.is_exact_zero()]
-        return min(vs) if vs else _sa().infinity
+        terms = [(i, c.valuation()) for i, c in enumerate(self._c) if c is not None and not c._x.is_exact_zero()]
+        if not terms:
+            return _sa().infinity
+        # (an allow list: multiples of polynomials, fractions, series, residues and p-adic numbers can be formed and
+        # even compared, but they are no valuations)
+        T, number = type(val_of_var), True
+        if T.__module__ == "numpy":
+            if hasattr(T, "__index__"):
+                # (as an int: a product in np.int8 overflows)
+                val_of_var = val_of_var.__index__()
+            number = isinstance(val_of_var, int) or isinstance(val_of_var, float)
+        elif isinstance(val_of_var, complex) or T.__name__ in ("ComplexNumberMP", "_WideComplex", "ComplexDoubleElement"):
+            number = complex(val_of_var).imag == 0
+        elif T.__name__ == "Expression":
+            # (x and I can't be compared with a number)
+            try:
+                float(val_of_var)
+            except TypeError:
+                number = False
+        elif not isinstance(val_of_var, (int, float, _sa()._Fraction)):
+            number = T.__name__ in ("RealNumberMP", "_RealLiteralMP", "RealIntervalElement", "AlgebraicReal", "AlgebraicNumber", "NumberFieldElement")
+        if not number:
+            raise TypeError("the valuation of the variable is a real number, not an element of %s" % (_sa().parent(val_of_var),))
+        return min(I(v) + I(i) * val_of_var for i, v in terms)
 
     def pseudo_quo_rem(self, other):
         """(Q, R) with d^e self = Q other + R, d the leading coefficient of

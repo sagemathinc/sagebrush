@@ -2,11 +2,12 @@
 // installed only when the person says so, here or on that host (host/src/release/admin.ts: host.status, host.check,
 // host.upgrade). Shown quietly: a line on the host's own page and in "Your hosts", and a small word on its heading in the
 // chat list when one is ready. Never a popup.
-// - An update waits for the running turns ("when idle"), or stops them ("now"). While it waits the host takes no new
-//   messages. Notebooks that hold variables are waited for too, before that and for at most a day: messages still go
-//   meanwhile. What a restart would lose is always said before it's asked for. Then the host restarts, and the connection drops. That's no error, so nothing here says it is: the host is
-//   "restarting", the page connects again by itself, and a message meanwhile stays in its box and goes after
-//   (host-agents.ts once).
+// - An update waits for the running turns ("when idle"), or stops them ("now"), and they go on after it. While it waits no
+//   other turn begins there: the host keeps what it's sent, and begins on it after (one from before it did takes nothing,
+//   so a message stays in its box here). Notebooks that hold variables are waited for too, before that and for at most a
+//   day: turns still begin meanwhile. What a restart would lose is always said before it's asked for. Then the host
+//   restarts, and the connection drops. That's no error, so nothing here says it is: the host is "restarting", the page
+//   connects again by itself, and a message meanwhile stays in its box and goes after (host-agents.ts once).
 // - What came of it is what the host says when it's back: the new version, or the one before, with why.
 // - An update begun elsewhere (another tab, that computer's own command line) is shown the same: the host tells every page.
 import { compare, count, losses, plain, readStatus, turnsWords, versionOf, versionWords, type HostStatus } from "../../workspace/hostlink/host-update";
@@ -24,7 +25,7 @@ const POLL_MS = 5000;
 const SURE_MS = 8000;
 
 /** An update under way: asked for, waiting for the turns that run (`draining`), its connection gone (`away`), and gone for
- *  longer than a restart takes (`late`). `paused`: the host takes no messages. */
+ *  longer than a restart takes (`late`). `paused`: no turn begins there. */
 type Going = { from: string; to: string; now: boolean; waiting: number; paused: boolean; step: "asked" | "draining" | "away" | "late" };
 export type Updates = ReturnType<typeof follow>;
 const all = new WeakMap<HostLink, Updates>();
@@ -40,7 +41,7 @@ function follow(link: HostLink) {
   /** `old`: from before a host could say its version; `odd`: what it said can't be read */
   let kind: "" | "old" | "odd" = "", said = "", gen = 0, cancelled = false, trying = false, poll = 0;
   const told = new Set<() => void>(), over = new Set<() => void>();
-  const holds = () => !!going && going.step !== "late" && going.paused && !link.dropped;
+  const holds = () => !!going && going.step !== "late" && going.paused && !link.dropped && !(link.client && status?.keeps);
   const tell = () => {
     for (const f of [...told]) { try { f(); } catch {} }
     if (!holds()) { const l = [...over]; over.clear(); for (const f of l) f(); }
@@ -52,7 +53,8 @@ function follow(link: HostLink) {
     const c = link.client;
     if (!c) return false;
     const r = await c.call("host.status", {}, ms);
-    if (link.client !== c) return false;
+    // (the link went over to another way meanwhile: asked there)
+    if (link.client !== c) return link.client ? ask(tries, ms) : false;
     if (r.result !== undefined) { took(r.result); return !!status; }
     if (r.timeout && tries > 1) return ask(tries - 1, ms);
     // (one that doesn't know the question; an update that came back as such a host is over too, as is one whose host is
@@ -124,7 +126,10 @@ function follow(link: HostLink) {
     if (!c) return;
     // (its program is checked once more before it says yes)
     const r = await c.call("host.upgrade", params, 60_000), a = (r.result ?? {}) as Record<string, unknown>;
-    if (r.closed || link.client !== c) return;
+    // (closed: onState has seen to it. The link may be on another way by now: the answer counts all the same, and if it
+    //  went with the way it was asked on, the host is asked how it is)
+    if (!link.client) return;
+    if (r.closed) return unsure(params.version);
     if (a.ok === true) return a;
     if (going?.step === "asked") going = null;
     // (another turn began there since it was last asked how it is: nothing was stopped, and the person decides again, on
@@ -143,6 +148,14 @@ function follow(link: HostLink) {
     await ask(1);
     if (params.version && a.ok === false && status && !going && status.ready !== params.version) { said = `Not updated: ${params.version} is no longer the version ready there.`; tell(); }
   }
+  async function unsure(version?: string) {
+    const from = going?.step === "asked" ? going.from : null;
+    await ask();
+    if (from === null || !link.client || (going && going.step !== "asked")) return;
+    going = null;
+    said = status && status.version === version && version !== from ? `Updated from ${from}.` : `It isn't known whether the update to ${version} began.`;
+    tell();
+  }
   return {
     get status() { return status; },
     get kind() { return kind; },
@@ -159,10 +172,10 @@ function follow(link: HostLink) {
       const c = link.client;
       said = "";
       if (await ask(1, SURE_MS)) return true;
-      if (c && link.client === c && !kind) { said = "The host didn't answer just now, so nothing was started."; tell(); }
+      if (c && link.client && !kind) { said = "The host didn't answer just now, so nothing was started."; tell(); }
       return false;
     },
-    /** an update holds this host's messages back: it takes none till it's over */
+    /** an update holds this host's messages back here: it's away, or takes none till it's over */
     holds,
     /** …until then */
     over: (): Promise<void> => (holds() ? new Promise((r) => over.add(r)) : Promise.resolve()),
@@ -174,7 +187,7 @@ function follow(link: HostLink) {
       said = "";
       const r = await c.call("host.check", {});
       if (r.result !== undefined) return took(r.result);
-      said = r.error?.code === UNKNOWN_METHOD ? "This version looks for updates by itself, every hour." : r.closed ? "" : "The host didn't answer.";
+      said = r.error?.code === UNKNOWN_METHOD ? "This version looks for updates by itself, every hour." : r.closed && !link.client ? "" : "The host didn't answer.";
       tell();
     },
     /** `to`: the version the person was shown, and `turns` how many running ones "now" was said to stop: the host takes no
@@ -228,9 +241,9 @@ export function versionLine(link: HostLink, d: HTMLDialogElement, brief?: (text:
       if (g.step === "away") return { text: link.away === "connecting again" ? "Connecting again…" : "Restarting…", detail: "This page connects to it again by itself.", acts: [] };
       // (said of a button pressed meanwhile: it has changed there, or the host didn't answer)
       const tail = [u.said, changed ? CHANGED : ""].filter(Boolean).map((x) => ` ${x}`).join("");
-      const had = u.there, cost = losses(had), stop: Button[] = on ? [{ label: `Now (${cost?.now ?? "stops what runs"})`, act: () => begin(g.to, had, true) }, { label: "Cancel", act: () => u.cancel() }] : [];
-      if (g.step === "draining" && !g.now && !g.paused) return { text: `${what} once its notebooks are closed`, detail: `${losses({ notebooks: had.notebooks })?.there ?? "A notebook with variables"} there: restarting would lose them. It waits a day at most, and takes messages meanwhile.${tail}`, acts: stop };
-      if (g.step === "draining" && !g.now && g.waiting) return { text: `${what} once ${turnsWords(g.waiting)} ${g.waiting === 1 ? "ends" : "end"}`, detail: `It takes no new messages until then.${tail}`, acts: stop };
+      const had = u.there, cost = losses(had), stop: Button[] = on ? [{ label: `${c > 0 ? "Update now" : c < 0 ? "Go back now" : "Restart now"} (${cost?.now ?? "stops what runs"})`, act: () => begin(g.to, had, true) }, { label: "Cancel", act: () => u.cancel() }] : [];
+      if (g.step === "draining" && !g.now && !g.paused) return { text: `${what} once its notebooks are closed`, detail: `${losses({ notebooks: had.notebooks })?.there ?? "A notebook with variables"} there: restarting would lose them. It waits a day at most, and turns still begin meanwhile.${tail}`, acts: stop };
+      if (g.step === "draining" && !g.now && g.waiting) return { text: `${what} once ${turnsWords(g.waiting)} ${g.waiting === 1 ? "ends" : "end"}`, detail: `${s?.keeps ? `Messages sent meanwhile go once it has ${c > 0 ? "updated" : "restarted"}. ${goOn(g.waiting)}` : "It takes no new messages until then."}${tail}`, acts: stop };
       return { text: `${what}…`, acts: [] };
     }
     if (u.kind === "old") return { text: "Too old to be updated from here", acts: [], hand: { stop: "maybe" } };
@@ -252,10 +265,12 @@ export function versionLine(link: HostLink, d: HTMLDialogElement, brief?: (text:
       acts: !on ? [] : to ? [{ label: "Update", act: () => begin(to) }] : w.check ? [{ label: "Check now", act: () => u.check() }] : [],
     };
   }
+  /** What becomes of turns that are stopped for it. */
+  const goOn = (n: number) => `If you don't wait, ${n === 1 ? "the turn is stopped and goes" : "the turns are stopped and go"} on after.`;
   /** What "When idle" waits for there, and what it doesn't. */
   function whenWords(n: There): string {
     const waits = [...(n.turns === undefined ? ["what runs there ends"] : n.turns ? [n.turns === 1 ? "the turn ends" : "the turns end"] : []), ...(n.notebooks ? [`${n.notebooks === 1 ? "the notebook is" : "the notebooks are"} closed (a day at most)`] : [])];
-    return [waits.length ? `When idle: once ${waits.join(" and ")}.` : "", n.terminals ? `Restarting ends ${n.terminals === 1 ? "the terminal" : "the terminals"} either way.` : ""].filter(Boolean).join(" ");
+    return [waits.length ? `When idle: once ${waits.join(" and ")}.` : "", n.turns && u.status?.keeps ? goOn(n.turns) : "", n.terminals ? `Restarting ends ${n.terminals === 1 ? "the terminal" : "the terminals"} either way.` : ""].filter(Boolean).join(" ");
   }
   /** The version the button named, and nothing else than the person read beside it (`had`): the host is asked how things
    *  are there first. Where that's another version, or more would be cut short, or the host doesn't answer, nothing is

@@ -4,6 +4,7 @@
 // (link/loopback.ts): a text frame reaches the channel as text, which refuses it (the channel is binary).
 // And a relay under a base path (the hosted relay, under /relay on its site): host/src/relay/address.ts, the pairing
 // link naming the base whole, and every socket the link opens under it.
+// And pipes whose line has stopped: one given up is over here too, though the line never finishes its close.
 //   bun host/test/test-relaylink.mjs
 // ci: checks.1 order=62 runner=bun
 import net from "node:net";
@@ -81,6 +82,27 @@ for (const [what, m] of [
 }
 control.send(JSON.stringify({ t: "open", pipe: PIPE }));
 ok(await until(() => accepts.length === 1) && accepts[0] === PIPE, "a well-formed open after ok: one pipe, accepted at the relay with that id", accepts);
+
+// ---- why nobody comes by it, for the person: once it's known, and no longer once it's up again
+{
+  ok(link.off === null, "up: nothing is wrong with it");
+  const t0 = Date.now(), tries = [];
+  const quiet = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, server) => (server.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { open() {}, message() {} } });
+  const L0 = relayLink({ relay: `ws://127.0.0.1:${quiet.port}`, keys, log: () => {}, accept: () => ({ message() {}, closed() {} }) });
+  await L0.known(400);
+  ok(L0.off === null && Date.now() - t0 < 3000, "a relay that hasn't said yet: not known, and waited for no longer than asked");
+  L0.stop(); quiet.stop(true);
+  for (const [code, reason, token] of [[4403, "not admitted: sign in"], [4403, "not admitted: sign in", "t".repeat(32)], [4429, "too many hosts"], [4401, "bad signature"], [4409, "replaced"], [1011, ""]]) {
+    const no = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, server) => (server.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { open(ws) { ws.close(code, reason); }, message() {} } });
+    const L = relayLink({ relay: `ws://127.0.0.1:${no.port}`, keys, token, log: () => {}, accept: () => ({ message() {}, closed() {} }) });
+    await L.known(5000);
+    tries.push(`${code}${token ? " token" : ""}: ${L.off?.why} ${!!L.off?.token} ${!!L.off?.down}`);
+    L.stop(); no.stop(true);
+  }
+  ok(tries.join("|") === ["4403: refuses this host: it has no relay token true false", "4403 token: doesn't take this host's relay token true false", "4429: refuses this host: too many hosts false false", "4401: refuses this host's signature: it may have another address of its own false false", "4409: has this same host from another process, so it sends nobody to this one false false", "1011: can't be reached false true"].join("|"), "a relay that refuses this host, or doesn't answer: why, and whether a relay token is what's missing", tries);
+  control.close(1012); await until(() => !link.up);
+  ok(await until(() => registered && control.readyState === 1) && link.off === null, "a relay that was up and is being reached again: nothing is said to be wrong yet");
+}
 
 link.stop();
 
@@ -176,5 +198,49 @@ relay.stop(true);
   ok(await until(() => accepts.includes("prefixed:" + PIPE)) && seen.every((p) => p.startsWith("/relay/v1/")), "…and accepts a pipe at <base>/v1/accept: every socket under the base path", seen);
   l2.stop();
   prefixed.stop(true);
+}
+
+// ---- pipes whose line has stopped (a proxy that takes nothing more from the host): the host's side of each is over soon
+// after it's given up; any other close waits for the line
+{
+  let ctl = null, reg = null;
+  const at = new Map(), got = new Map(), S = Bun.serve({
+    port: 0, hostname: "127.0.0.1",
+    fetch: (req, s) => { const u = new URL(req.url); return s.upgrade(req, { data: { pipe: u.searchParams.get("pipe") } }) ? undefined : new Response("no", { status: 400 }); },
+    websocket: {
+      open(ws) { if (ws.data.pipe) at.set(ws.data.pipe[0], ws); else { ctl = ws; ws.send(JSON.stringify({ t: "challenge", nonce: "n3" })); } },
+      message(ws, m) { const k = ws.data.pipe?.[0]; if (!k) reg = m; else if (typeof m !== "string") got.set(k, (got.get(k) ?? 0) + m.length); },
+      close(ws, code) { if (ws.data.pipe) got.set(ws.data.pipe[0] + " closed", code); },
+    },
+  });
+  const held = new Map(), proxy = net.createServer((s) => {
+    const to = net.connect(S.port, "127.0.0.1");
+    s.on("error", () => to.destroy()); to.on("error", () => s.destroy()); s.on("close", () => to.destroy()); to.pipe(s);
+    s.once("data", (d) => { to.write(d); const k = /^GET \/v1\/accept\?pipe=(.)/.exec(String(d))?.[1]; if (k) { s.pause(); held.set(k, () => s.pipe(to)); } else s.pipe(to); });
+  });
+  await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+  const pipes = [], l4 = relayLink({ relay: `ws://127.0.0.1:${proxy.address().port}`, keys, log: () => {}, accept: (raw) => { const p = { raw, over: false }; pipes.push(p); return { message() {}, closed() { p.over = true; } }; } });
+  await until(() => reg); ctl.send(JSON.stringify({ t: "ok", id: keys.id })); await until(() => l4.up);
+  for (const k of ["B", "Q", "W"]) { ctl.send(JSON.stringify({ t: "open", pipe: k.repeat(22) })); await until(() => at.has(k)); }
+  await sleep(200);
+  const [B, Q, W] = pipes, piece = new Uint8Array(65_000);
+  // (the relay says how much may be on its way, so the rest waits in the host itself, not in the socket)
+  at.get("B").send(JSON.stringify({ t: "read", n: 0, max: 2 << 20 }));
+  await sleep(100);
+  for (let n = 0; n < 60 << 20; n += piece.length) B.raw.send(piece);
+  await sleep(300);
+  ok(!B.over, "a line that has stopped: a few of the largest messages may wait for it");
+  for (let n = 0; n < 10 << 20; n += piece.length) B.raw.send(piece);
+  Q.raw.close(4408, "idle");
+  const sent = 20 * piece.length; for (let n = 0; n < 20; n++) W.raw.send(piece);
+  W.raw.close(1000);
+  ok(await until(() => B.over, 6000), "more than may wait: the pipe is given up, and over here too");
+  ok(await until(() => Q.over, 6000), "one closed for being quiet: over here too");
+  await sleep(1000);
+  ok(!W.over && !got.get("W"), "any other close isn't cut short", [W.over, got.get("W")]);
+  held.get("W")();
+  ok(await until(() => W.over) && got.get("W") === sent && got.get("W closed") === 1000, "…once its line moves again, all that was sent before it comes, then the close", [got.get("W"), got.get("W closed")]);
+  ok(l4.up, "…and the link is up all the while");
+  l4.stop(); proxy.close(); S.stop(true);
 }
 done();

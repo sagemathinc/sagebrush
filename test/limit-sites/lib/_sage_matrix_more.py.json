@@ -47,28 +47,58 @@
   "owner": "Sage kernel"
  },
  "lib/_sage_matrix_more.py :: polynomial_divisors :: limit = _allocation_allowance() if budget is None else budget #0": {
-  "class": "none",
-  "owner": "Sage matrices",
-  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage kernel",
+  "reason": "polynomial elementary divisors admitted against the memory that is there, no fixed cap"
  },
  "lib/_sage_matrix_more.py :: polynomial_divisors :: raise NotImplementedError(\"polynomial Smith reduction requires a univariate polynomial ring over a field\") #0": {
   "class": "coverage",
   "owner": "Sage matrices",
-  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+  "reason": "elementary divisors over other polynomial rings: a kind of ring, no size"
  },
  "lib/_sage_matrix_more.py :: polynomial_divisors.admit :: _check_allocation(\"Polynomial Smith reduction\", 128 * terms, limit, \"one matrix\") #0": {
-  "class": "none",
-  "owner": "Sage matrices",
-  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage kernel",
+  "reason": "polynomial elementary divisors admitted against the memory that is there, no fixed cap"
  },
- "lib/_sage_matrix_more.py :: refuse_generalized :: raise NotImplementedError(\"generalized eigenvector decomposition is unavailable over %r\" % m.base_ring()) #0": {
+ "lib/_sage_matrix_more.py :: refuse_generalized :: raise NotImplementedError(\"generalized eigenvector decomposition is implemented for RDF and CDF, but not for %s\" % (m.base_ring(),)) #0": {
   "class": "coverage",
-  "owner": "Sage matrices",
-  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+  "owner": "Sage kernel",
+  "reason": "Sage's own refusal of the generalized eigenproblem over exact rings (same message): an unsupported feature in Sage too, not a cap"
  },
  "lib/_sage_matrix_more.py :: refuse_generalized_numeric :: raise NotImplementedError(\"a generalized eigenproblem needs a verified matrix pencil solver\") #0": {
   "class": "coverage",
-  "owner": "Sage matrices",
-  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+  "owner": "Sage kernel",
+  "reason": "eigen*(B) over RDF/CDF not implemented yet: an unsupported feature, not a cap"
+ },
+ "lib/_sage_matrix_more.py :: solve_in_polynomials :: except (ArithmeticError, NotImplementedError, TypeError, ValueError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "an entry the ring's division can't decide becomes the NotImplementedError raised below; nothing is capped"
+ },
+ "lib/_sage_matrix_more.py :: solve_in_polynomials :: raise NotImplementedError(\"solve_right(extend=False) over %r is not available for this matrix in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "polynomials over an inexact field don't tell whether a solution lies in the ring; not a cap"
+ },
+ "lib/_sage_matrix_more.py :: solve_in_polynomials :: raise NotImplementedError(\"solve_right(extend=False) over %r is not available for this matrix in sagebrush yet\" % (R,)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "polynomials over an inexact field don't tell whether a solution lies in the ring; not a cap"
+ },
+ "lib/_sage_matrix_more.py :: solve_in_polynomials :: raise NotImplementedError(\"solve_right(extend=False) over %r with several solutions over the fractions is not available in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a solution in polynomials among several over the fractions needs a division with remainder, which this ring lacks; not a cap"
  }
 }

@@ -1,7 +1,7 @@
 # rewritten from public sources: Sage 10.10 printed answers, Golub and Van Loan §§5.1–5.2, 7.7
 import sys
 sys.tracebacklimit=0
-# Reject the whole assignment before committing any changes.
+# The entries before the one that fails are assigned, as in Sage.
 for R in [ZZ,Zmod(6)]:
     A=matrix(R,[[2,3],[4,5]])
     try: A[0]=[1,1/2]

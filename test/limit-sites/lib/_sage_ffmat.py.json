@@ -1,9 +1,4 @@
 {
- "lib/_sage_ffmat.py ::  :: _DET_DF_MAX = 24 #0": {
-  "class": "none",
-  "owner": "Sage-mode matrices (numerical linear algebra)",
-  "reason": "an algorithm switch, not a refusal: a RealField(p) determinant the core finds numerically singular is Sage's own O(n^4) arithmetic to 24 x 24, the exact determinant of the entries rounded once past it (never the core's tolerance 0)"
- },
  "lib/_sage_ffmat.py ::  :: _ENGINE_CHARPOLY_MAX_N = 512 #0": {
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
@@ -28,11 +23,6 @@
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a matrix over a finite field (or Z/n) with one over QQ or another ring that does not coerce into it, or of incompatible shapes (Sage's parent wording); the other was taken as a scalar entry by entry, a wrong answer; refuses nothing Sage computes"
- },
- "lib/_sage_ffmat.py :: FFMatrix.det :: if self.nrows() <= _DET_DF_MAX: #0": {
-  "class": "none",
-  "owner": "Sage-mode matrices (numerical linear algebra)",
-  "reason": "an algorithm switch, not a refusal: a RealField(p) determinant the core finds numerically singular is Sage's own O(n^4) arithmetic to 24 x 24, the exact determinant of the entries rounded once past it (never the core's tolerance 0)"
  },
  "lib/_sage_ffmat.py :: FFMatrix.elementary_divisors :: raise NotImplementedError(\"Smith form over non-exact rings not implemented at present\") #0": {
   "class": "coverage",

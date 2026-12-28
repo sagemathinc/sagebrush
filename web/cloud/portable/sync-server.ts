@@ -13,6 +13,8 @@ import { ActorRefused, installFetchGate, PortableWebSocket, type PortableState, 
 import { PortableRuntime } from "./runtime";
 import { PortableD1, gatedD1 } from "./d1";
 import { gatedBucket, type PortableR2Bucket } from "./r2";
+import { aheadNoted, aheadSaid, atStart, kept, stamp } from "./store-age.ts";
+import { sweepHeld } from "./store-check.ts";
 import { PortableDiskBucket } from "./r2-disk";
 import type { PortableAssets } from "./assets";
 import type { HostRelay } from "../hostrelay/relay.ts";
@@ -29,6 +31,7 @@ import { liveSession, SESSION, sessionEnd, sha256Hex } from "./auth/store";
 import { DiskGate, gate, setGate, type GateTestHooks } from "./disk-gate";
 import { listenFiles } from "./files-listener";
 import { hadHostDrives, startHostDrives, STORE_PATH, type HostDrives } from "./host-drives";
+import { endReading, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
 
 export interface SyncServerOptions {
   dataDir: string;
@@ -177,6 +180,12 @@ export async function startSyncServer(opts: SyncServerOptions) {
     const r = reconcile(d1.db);
     if (r.drift.length) throw new Error(`accounts active here but disabled in core (repair offline before serving): ${r.drift.join(", ")}`);
   }
+  const disk = opts.bucket instanceof PortableDiskBucket ? opts.bucket : null;
+  // (before anything is served, or written: whether the database is older than the files, store-age.ts)
+  // (a site that `init` made, whoever does its sign-in; not a bare server of the tests)
+  const inventory = disk && kept(d1.db);
+  const ahead = inventory ? atStart(d1.db, disk.dir) : null;
+  if (ahead) console.error(`${aheadSaid(ahead)} sagebrush-server check says more.`);
   const { SyncAccount } = await import("../sync/account.ts");
   const { SyncDoc } = await import("../sync/doc.ts");
   const share = await import("../share/server.ts");
@@ -230,11 +239,13 @@ export async function startSyncServer(opts: SyncServerOptions) {
     ...limits,
     SHARE_DB: state ? gatedD1(d1, (w) => state.beforeOutbound(w), (w) => state.afterOutbound(w)) : d1,
     SHARE_BUCKET: state ? gatedBucket(opts.bucket, state) : opts.bucket,
+    ...(inventory ? { INVENTORY: { held: () => aheadNoted(d1.db)?.since ?? null } } : {}),
     SYNC_ACCOUNT: runtime.namespace("SyncAccount", state),
     SYNC_DOC: runtime.namespace("SyncDoc", state),
     ...(relay ? { ...relayLimits, HOST_RELAY: runtime.namespace("HostRelay", state), HOST_RELAY_ACCOUNTS: "", HOST_RELAY_SELF: relay } : {}),
     ...(drives ? {
       DRIVE_STORE: drives.binding, DRIVE_STORE_URL: opts.site!.origin + STORE_PATH, DRIVE_STORE_ADMIN: opts.drives!.admin_key,
+      DRIVE_LIMIT: new PortableRateLimit(...(opts.drives!.makes ?? ([5, 60] as [number, number]))),
       ...(opts.drives!.bytes ? { DRIVE_BYTES: String(opts.drives!.bytes) } : {}),
       // (asked each time: a disabled account's hosts are refused at once)
       ...(opts.drives!.off ? {} : { DRIVE_SELF: { allows: (account: string) => !!d1.db.query("SELECT 1 FROM accounts WHERE account_id = ? AND disabled IS NULL AND deleting IS NULL").get(account)
@@ -264,7 +275,12 @@ export async function startSyncServer(opts: SyncServerOptions) {
     const ns = workerEnv.SYNC_ACCOUNT as unknown as { idFromName(n: string): unknown; get(id: unknown): { revoke(a: { session: string; expires: number }): Promise<unknown> } };
     await ns.get(ns.idFromName("acct:" + hash)).revoke({ session, expires: expiresMs });
   };
-  revoke.account = async (account, all) => void (await relay?.end(all ? { account } : { sessionsOf: account }, all ? "this account was disabled" : "this account's sessions were ended"));
+  revoke.account = async (account, all) => {
+    await relay?.end(all ? { account } : { sessionsOf: account }, all ? "this account was disabled" : "this account's sessions were ended");
+    // (the grants to read its hosts' copies, as core's sign-out everywhere ends them; the account is locked meanwhile)
+    const drives = portableEnv as unknown as HostDriveEnv, reading = endReading(drives, account);
+    if (reading) await readingEnded(drives, (await reading.all<{ volume: string }>()).results);
+  };
   const background = new Set<Promise<unknown>>();
   const ctx = {
     waitUntil(p: Promise<unknown>) {
@@ -447,7 +463,7 @@ export async function startSyncServer(opts: SyncServerOptions) {
   }) : null;
   runtime.start();
   // (one account's deletion, as the host's command asks: auth/delete.ts.  One cut short goes on now, and with the daily jobs)
-  const disk = opts.bucket instanceof PortableDiskBucket ? opts.bucket : null;
+  let told = false;
   const del = deleter(d1.db, workerEnv as never, revoke, {
     usedBytes: async (hash, account) => {
       const ns = workerEnv.SYNC_ACCOUNT as unknown as { idFromName(n: string): unknown; get(id: unknown): { usage(a: { account: string }): Promise<{ files: number; documents: number } | null> } };
@@ -455,13 +471,21 @@ export async function startSyncServer(opts: SyncServerOptions) {
       return u && u.files + u.documents;
     },
     emptyLogs: () => runtime.emptyLogs() + (disk && !disk.emptyLog() ? 1 : 0),
-    sweepFiles: () => void disk?.sweep(),
+    sweepFiles: () => {
+      if (!disk) return true;
+      const why = sweepHeld(join(opts.dataDir, "share.sqlite"), disk.dir);
+      if (!why) disk.sweep();
+      // (once: check says it at any time)
+      else if (!told) told = !console.error(`Stored files that no list names are kept for now: ${why}. sagebrush-server check says more.`);
+      return !why;
+    },
   });
   ctx.waitUntil(del.resume());
   // (the site's daily jobs, under their durable claim: daily.ts)
   const jobs = scheduled;
   if (jobs) scheduled = async () => {
     await jobs();
+    if (inventory) stamp(d1.db);
     await del.resume();
   };
   const daily = scheduled && (opts.site?.dailyHourUtc ?? 9) < 24 ? startDaily(d1.db, "site", scheduled, { hourUtc: opts.site?.dailyHourUtc ?? 9 }) : null;

@@ -13,6 +13,7 @@ Axes.arrow's (a black edge by default, as matplotlib's).
 import math
 
 from matplotlib._dashes import _dash_pattern, _dash_px
+from matplotlib._zorder import OwnZorder
 
 
 def _f(v):
@@ -98,8 +99,10 @@ def _rc_face_default():
         return to_rgba(tuple(float(v) for v in fd.split(",")))
 
 
-class Patch:
+class Patch(OwnZorder):
     """A shape on an Axes (the common options of matplotlib's patches)."""
+
+    _class_zorder = 1
 
     def __init__(self, *, color=None, facecolor=None, fc=None, edgecolor=None, ec=None, fill=True, alpha=None,
                  linewidth=None, lw=None, label=None, linestyle=None, ls=None, zorder=None, hatch=None, visible=True, **kw):
@@ -124,8 +127,6 @@ class Patch:
         # (no width given: rcParams["patch.linewidth"] as it is set now, as matplotlib's)
         self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
         self._zorder, self._visible, self._clip_on = zorder, bool(visible), True
-        if "transform" in kw:
-            self._given_transform = {"transform": kw["transform"]}  # (one not the data's: not in the data limits)
         self._face_default = None
         self._rc_face()
         self.axes = None
@@ -180,9 +181,6 @@ class Patch:
             f = getattr(self, "set_" + n, None)
             if f is not None:
                 f(v)
-            elif n == "transform":
-                if getattr(v, "_axes_fraction", False):
-                    _not_drawn(what or "%s(...)" % name, k)
             elif n in _PATCH_LATER:
                 if v is not None:
                     _not_drawn(what or "%s(...)" % name, k)
@@ -254,11 +252,7 @@ class Patch:
         self._visible = bool(b)
         self._shown()
 
-    def get_zorder(self):
-        return 1 if self._zorder is None else self._zorder
-
-    def set_zorder(self, z):
-        self._zorder = 1 if z is None else z  # (None: matplotlib's patches', 1, given: drawn by it among the others)
+    def _zorder_set(self):
         self._shown()
 
     def get_clip_on(self):
@@ -270,7 +264,7 @@ class Patch:
 
     def _show_options(self):
         # (whether the shape drawn is shown, clipped to the Axes, and where it is stacked)
-        return {"hidden": not self._visible, "clip": self._clip_on, "zorder": None if self._zorder is None else float(self._zorder)}
+        return {"hidden": not self._visible, "clip": self._clip_on, "free": not self._clip_on, "zorder": self._zorder}
 
     def _shown(self):
         pr = self._drawn()
@@ -289,6 +283,16 @@ class Patch:
     def _drawn(self):
         # (the shape add_patch drew, whose options the setters change too: the patch as drawn, as matplotlib's)
         return getattr(self, "_prim", None)
+
+    def set_transform(self, t):
+        """What the patch's coordinates are: its Axes' transData, transAxes, get_xaxis_transform()..., as matplotlib's;
+        one not the data's keeps the patch out of the data limits when it is added, and one set later leaves them."""
+        if getattr(self, "_bar", None) is not None:
+            raise NotImplementedError("Rectangle.set_transform: not of a bar, in Sagebrush's matplotlib")
+        pr = getattr(self, "_prim", None)
+        if pr is not None and self.axes is not None:
+            self.axes._moved([pr], t)
+        self._given_transform = {"transform": t}
 
     def _restyle(self):
         # (the shape drawn restyled from the patch as it is now, as add_patch styles it: a face or edge reset to None
@@ -660,7 +664,8 @@ class FancyArrow(Polygon):
     length unless length_includes_head; shape 'full', 'left' or 'right';
     overhang the fraction its head's back is swept; head_starts_at_zero."""
 
-    _KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label"}
+    _KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label",
+           "linestyle", "ls", "zorder", "visible", "clip_on"}
     _edge_default = True  # (no edge given: rcParams' patch.edgecolor, black by default, filled or not)
 
     def __init__(self, x, y, dx, dy, *, width=0.001, length_includes_head=False, head_width=None,
@@ -766,6 +771,11 @@ class FancyArrow(Polygon):
 
     def get_path(self):
         return self._path
+
+    def set_transform(self, t):
+        super().set_transform(t)
+        from matplotlib.transforms import IdentityTransform
+        self._transform = IdentityTransform() if t is None else t
 
     def get_transform(self):
         # (matplotlib's: the patch's own transform (a Polygon's, the identity) then the artist's: the transData of the
@@ -966,7 +976,7 @@ for _n, _c, _d in (("-", "Curve", _CURVE), ("<-", "CurveA", _CURVE), ("->", "Cur
 # (Patch properties a FancyArrowPatch takes that change nothing drawn here)
 _FAP_INERT = {"agg_filter", "animated", "antialiased", "aa", "capstyle", "joinstyle", "gid", "in_layout", "mouseover",
               "path_effects", "picker", "rasterized", "sketch_params", "snap", "url"}
-_FAP_KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label", "hatch"}
+_FAP_KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label", "hatch", "transform"}
 
 
 class FancyArrowPatch(Patch):
@@ -1018,17 +1028,11 @@ class FancyArrowPatch(Patch):
         self._dpi_cor = 1.0
         self._ms = mutation_scale
         self._take_linestyle(ls)
-        self._zorder = 1 if zorder is None else zorder
+        self._zorder = zorder
         self._visible, self._clip_on = bool(visible), bool(clip_on)
         self._prim = None
 
-    def get_zorder(self):
-        return self._zorder
-
-    def set_zorder(self, z):
-        self._zorder = 1 if z is None else z  # (None: the patches' class default, 1)
-        if self._prim is not None:
-            self._prim.options["zorder"] = self._zorder
+    _zorder_set = OwnZorder._zorder_set  # (drawn as an annotation's arrow)
 
     def get_visible(self):
         return self._visible
@@ -1149,11 +1153,12 @@ class FancyArrowPatch(Patch):
             for _ in range(2):
                 warnings.warn("invalid value encountered in scalar divide", RuntimeWarning, stacklevel=2)
         t = self._text()
-        t.options["zorder"] = self._zorder
+        t.options["zorder"] = self._zorder_kept()
+        t.options["patch"] = True
         t.options["clip"] = self._clip_on  # (clipped to the Axes unless clip_on=False, as a patch is)
         t.options["hidden"] = not self._visible
         self._legend_options(t.options)
-        self._prim = ax._add(t)
+        self._prim = ax._add(t, kw=self.__dict__.get("_given_transform", {}))
         self._prim._patch = self  # (in Axes.patches, as matplotlib's)
         return self
 

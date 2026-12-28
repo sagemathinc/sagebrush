@@ -2,8 +2,8 @@
 // The desktop app's page (app/build-frontend.mjs) builds from web/dist with
 // every file its worker needs, the pinned zone data's included, and its check
 // fails on what does not match: a file in lib/tzdata the worker does not name,
-// a zone file whose bytes are not those its index names, a missing index, an
-// unknown directory in lib/. (ci.yml's app check, run by the VM CI too: a
+// a zone file whose bytes are not those its index names, a missing index, the
+// same for the packs' files in lib/algos, an unknown directory in lib/. (ci.yml's app check, run by the VM CI too: a
 // lib/tzdata the check did not know failed only GitHub's app workflow.)
 // Build web/dist first: bun web/build.ts
 import { execFileSync, spawnSync } from "node:child_process";
@@ -32,8 +32,10 @@ const policyOf = (mts) => {
   if (!m || !/^\s*"[^"\\]*"(?:\s*,\s*"[^"\\]*")*\s*,?\s*$/.test(m[1])) return null;
   return [...m[1].matchAll(/"([^"]*)"/g)].map((x) => x[1]).join("; ");
 };
+// (lib.rs is compared line by line without its indentation, which says nothing)
+const flat = (rs) => rs.replace(/\n[ \t]+/g, "\n");
 const appServes = (rs, policy) => !!policy && /const SHELL_WORKER_CSP: &str = "([^"]*)";/.exec(rs)?.[1] === policy &&
-  rs.includes(`if path == "/shell/worker-boot.js" {\n                headers.retain(|(h, _)| *h != "Content-Security-Policy");\n                headers.push(("Content-Security-Policy", SHELL_WORKER_CSP.into()));`);
+  flat(rs).includes(`if path == "/shell/worker-boot.js" {\nheaders.retain(|(h, _)| *h != "Content-Security-Policy");\nheaders.push(("Content-Security-Policy", SHELL_WORKER_CSP.into()));`);
 const libRs = readFileSync(join(here, "..", "app", "src-tauri", "src", "lib.rs"), "utf8");
 const policyMts = readFileSync(join(here, "csp-policy.mts"), "utf8");
 const policy = policyOf(policyMts);
@@ -80,9 +82,9 @@ ok(!Object.keys(policies).some((k) => k.startsWith("signer/")), "the approvals w
 // (by the response's type, PageCsp::for_response: an HTML page its own policy; an SVG or XML document the one that runs
 // nothing; anything else none, lib.rs's own test covers each.  The type is served_type's, Tauri's guess with an XML
 // document's corrected (#4117): the response's Content-Type and its policy are both read from it, never Tauri's guess)
-const sendsCsp = (rs) => rs.includes(`let mime = served_type(&path, &asset.mime_type, &asset.bytes);\n            let mut headers = vec![("Content-Type", mime.clone())];`) &&
-  rs.includes(`if let Some(policy) = csp.for_response(&path, &mime) {\n                headers.push(("Content-Security-Policy", policy.to_string()));`) &&
-  rs.includes(`if m == "text/html" {\n            Some(self.of(path))`) &&
+const sendsCsp = (rs) => flat(rs).includes(`let mime = served_type(&path, &asset.mime_type, &asset.bytes);\nlet mut headers = vec![("Content-Type", mime.clone())];`) &&
+  flat(rs).includes(`if let Some(policy) = csp.for_response(&path, &mime) {\nheaders.push(("Content-Security-Policy", policy.to_string()));`) &&
+  flat(rs).includes(`if m == "text/html" {\nSome(self.of(path))`) &&
   rs.includes(`let csp = PageCsp::from_json(&assets.get("/page-csp.json".into())`);
 ok(sendsCsp(libRs) && !sendsCsp(libRs.replace(`m == "text/html"`, `m == "text/plain"`)) && !sendsCsp(libRs.replace(`csp.for_response(&path, &mime)`, `csp.for_response("/", &mime)`)) &&
   !sendsCsp(libRs.replace(`csp.for_response(&path, &mime)`, `csp.for_response(&path, &asset.mime_type)`)) &&
@@ -152,6 +154,32 @@ try {
   ok(r.status === 1 && r.out.includes(`lib/tzdata/${index}: missing from app/dist`), "the zone data's index missing: refused");
   renameSync(join(dir, index), join(ctz, index));
 
+  // (the packs' files, lib/algos: their index, an area's module, a Python file)
+  const calgos = join(copy, "lib", "algos"), packIndex = readdirSync(calgos).find((f) => f.startsWith("index-"));
+  const packNames = JSON.parse(readFileSync(join(calgos, packIndex), "utf8"));
+  for (const [what, f] of [["an area's module", `${Object.values(packNames.areas)[0]}.wasm`], ["a pack's Python file", `${Object.values(packNames.python)[0]}.json`]]) {
+    const was = readFileSync(join(calgos, f));
+    writeFileSync(join(calgos, f), Buffer.concat([was, Buffer.from([32])]));
+    r = check();
+    ok(r.status === 1 && r.out.includes(`lib/algos/${f} (`) && r.out.includes("not the bytes the packs' index names"), `${what} with other bytes: refused`);
+    rmSync(join(calgos, f));
+    r = check();
+    ok(r.status === 1 && r.out.includes(`lib/algos/${f} (`) && r.out.includes("missing from app/dist"), `${what} missing: refused`);
+    writeFileSync(join(calgos, f), was);
+  }
+  const packBytes = readFileSync(join(calgos, packIndex));
+  writeFileSync(join(calgos, packIndex), Buffer.concat([packBytes, Buffer.from([32])]));
+  r = check();
+  ok(r.status === 1 && r.out.includes(`lib/algos/${packIndex}: not the bytes the worker was built with`), "the packs' index with other bytes: refused");
+  rmSync(join(calgos, packIndex));
+  r = check();
+  ok(r.status === 1 && r.out.includes(`lib/algos/${packIndex}: missing from app/dist`), "the packs' index missing: refused");
+  writeFileSync(join(calgos, packIndex), packBytes);
+  writeFileSync(join(calgos, "extra.wasm"), "");
+  r = check();
+  ok(r.status === 1 && r.out.includes("lib/algos/extra.wasm: in app/dist but not the worker's"), "a file in lib/algos the packs' index does not name: refused");
+  rmSync(join(calgos, "extra.wasm"));
+
   mkdirSync(join(copy, "lib", "other"));
   r = check();
   ok(r.status === 1 && r.out.includes("lib/other: in app/dist but not the worker's"), "a directory in lib/ the worker does not name: refused");
@@ -209,6 +237,11 @@ try {
   writeFileSync(page, html);
   // the math frame's KaTeX (#4884): the page names output-shell-math.js and .css (web/build.ts __SB_OUTPUT_MATH__); each
   // left out of the copy is refused, not found only by a remote kernel's math quietly shown as its text
+  // (and the licence texts the worker's first line names)
+  back = moveAway("sagebrush-licenses.txt");
+  r = check();
+  ok(r.status === 1 && r.out.includes("sagebrush-licenses.txt: the worker's first line names it"), "sagebrush-licenses.txt left out of the copy: refused");
+  back();
   for (const f of ["output-shell-math.js", "output-shell-math.css"]) {
     back = moveAway(f);
     r = check();

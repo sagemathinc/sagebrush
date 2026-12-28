@@ -56,12 +56,21 @@ def token(x):
         return ("FF", x.parent())
     if isinstance(x, (_MFFPoly, _MCoeffPoly)):
         return None
+    if isinstance(x, _m._FFLIN):
+        return ("Lin",)  # (a matrix or a vector over a finite field: lib/_magma_matalg.py knows what it meets)
     if isinstance(x, MReal):
         return ("R", x.prec)
     d = _desc(x)
     if d is not None and d[0] == "NF":
         return d + (_m._cyc_elt(x),)
     return d if d is not None and d[0] in ("Z", "Q", "ZX", "QX", "NF", "Str", "Bool") else None
+
+
+def modelled(ws):
+    """Whether unify knows what the parents of the elements ws have in common: each one's is modelled, or one is a
+    matrix or a vector over a finite field."""
+    toks = [w is not None and token(w) for w in ws]
+    return False not in toks and (None not in toks or ("Lin",) in toks)
 
 
 def _wider(t, u):
@@ -142,6 +151,79 @@ def _scalars(items, toks):
     return out
 
 
+def _vectors(items):
+    """The items, vectors over the integers or the rationals among them, in the one space they have in common: a
+    subspace when all are of it, else the full space, as Magma's."""
+    w = next(x for x in items if isinstance(x, _m._MVector))
+    S = _m._space_of(w)
+    for k, x in enumerate(items):
+        if x is _UNDEF:
+            continue
+        if not isinstance(x, _m._MVector) or x._base is not w._base or len(x) != len(w):
+            raise NoUniverse(max(k, next(i for i, y in enumerate(items) if y is w)))
+        if _m._space_of(x) is not S:
+            S = None
+    if S is not None:
+        return items
+    return [x if x is _UNDEF or _m._space_of(x) is None else _m._MVector(x, x._base) for x in items]
+
+
+def cat_vectors(a, b, ua, ub, pos):
+    """a cat b, one of them of vectors (ua and ub say of which spaces: _universe): over their one subspace when both are
+    of it, else over the full space, as Magma's."""
+    vectors = (_m._MVector, _m._MFFVec)
+    spaces = (_m._MVectorSpace, _m._MFFVecSpace, _m._MSubspace)
+    sides = [None if w is None else w[1] if w[0] == "struct" else Parent(w[1]) if isinstance(w[1], vectors) else _NOCOERCE for w in (ua, ub)]
+    known = [U for U in sides if U is not None]
+    full = [U.A if isinstance(U, _m._MSubspace) else U for U in known]
+    ring = lambda A: A.F if isinstance(A, _m._MFFVecSpace) else A.base
+    if not all(isinstance(A, spaces) for A in full) or type(full[0]) is not type(full[-1]) or full[0].n != full[-1].n:
+        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+    if ring(full[0]) is not ring(full[-1]):
+        if isinstance(full[0], _m._MFFVecSpace) and ring(full[0]).p == ring(full[-1]).p:
+            raise MagmaError("concatenating vectors over two finite fields is not supported yet", "'cat'", True, pos)
+        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+    items = list(a) + list(b)
+    U = known[0] if known[0] is known[-1] else full[0]
+    if not isinstance(U, _m._MSubspace):
+        items = [x if x is _UNDEF or _m._space_of(x) is None else
+                 _m._MVector(x, x._base) if isinstance(x, _m._MVector) else _m._MFFVec(x.F, x.v) for x in items]
+    declared = any(getattr(s, "universe", None) is not None for s in (a, b))
+    if declared and not isinstance(U, _m._MFFVecSpace):
+        _m._vspace_admit(U, len(items), "'cat'")
+        return MSeq(items, U)
+    t = MSeq(items)
+    if U is known[0]:
+        t = _m._carry(t, a, b)
+    if U.n and all(x is _UNDEF for x in items):
+        t._wit = U._magma_coerce(0)  # (none to say it: [H.1][[]] cat [K.1][[]] is over the full space)
+    return t
+
+
+def _part(items):
+    """unify for one place of tuples or of sequences: the numbers beside a square matrix are its algebra's too, as they
+    are in a literal of such elements themselves."""
+    if any(isinstance(x, _smat.Matrix) for x in items) and any(_is_ff(x) for x in items):
+        items = _m._matalg().ff_ready(items, NoUniverse)  # (an integer matrix is one over the field)
+    out = unify(items)
+    if out is not items or not any(isinstance(x, _smat.Matrix) for x in items) or one_parent(items):
+        return out
+    k = _m._matalg().apart(items)
+    if k is not None:
+        raise NoUniverse(k)
+    try:
+        inf = _m._matalg().literal_parent(items, "seq", None)
+    except MagmaError as e:
+        if "mixture" not in str(e):
+            raise
+        raise NoUniverse(next(k for k, x in enumerate(items) if x is not _UNDEF and _num(x) != _num(items[0])))
+    if inf is not _m._NOINF:
+        return _m._matalg().inferred(items, inf)
+    if not all(x is _UNDEF or isinstance(x, _smat.Matrix) for x in items):
+        raise MagmaError("a collection of matrices and these elements is not supported yet")
+    return items
+
+
 def _tuples(items):
     n = len(next(x for x in items if x is not _UNDEF))
     for k, x in enumerate(items):
@@ -150,7 +232,7 @@ def _tuples(items):
     cols, changed = [], False
     for j in range(n):
         c = [x if x is _UNDEF else x[j] for x in items]
-        d = unify(c)
+        d = _part(c)
         changed = changed or d is not c
         cols.append(d)
     if not changed:
@@ -194,7 +276,7 @@ def _nested(items):
     if one_parent(flat):
         return items
     try:
-        one = unify(flat)
+        one = _part(flat)
     except NoUniverse as e:
         raise NoUniverse(owner[e.k])
     if one is flat:
@@ -218,7 +300,7 @@ def _nested(items):
             if made > _m._COLLECT_MAX:
                 raise _m._collect_refusal()
             old = list(x) + [w]
-            ys = unify(old)
+            ys = _part(old)
             if ys is old:
                 t = x
             else:
@@ -279,6 +361,18 @@ def unify(items):
     known = [t for t in toks if t is not False]
     if not known:
         return items
+    if ("Lin",) in known:
+        return _m._matalg().ff_unify(items, NoUniverse)
+    if None in known and any(isinstance(x, _m._MVector) for x in items):
+        return _vectors(items)
+    if None in known and any(isinstance(x, _MCoeffPoly) for x in items):
+        return items if one_parent(items) else _coeff_polys(items)
+    if None in known and any(isinstance(x, _m.MMap) for x in items):
+        first = next(x for x in items if x is not _UNDEF)
+        for k, x in enumerate(items):
+            if x is not _UNDEF and isinstance(x, _m.MMap) != isinstance(first, _m.MMap):
+                raise NoUniverse(k)
+        return items
     if None in known:
         # (a record, a map or a matrix: with a string, a boolean, a tuple, a sequence or a structure it has no
         # universe; other mixtures are left as they were)
@@ -332,14 +426,15 @@ def into_universe(items, universe, fail):
             if y is _NOCOERCE:
                 raise fail(k)
         return out
-    if isinstance(universe, _smat.MatrixSpace_) and any(_num(x) for x in items):
-        # (a number in a square matrix space is the scalar matrix; a non-square one takes none, WA-014)
-        d, out = _udesc(universe), []
+    if isinstance(universe, _smat.MatrixSpace_):
+        # (a number in a square matrix space is the scalar matrix; a non-square one takes none, WA-014; a matrix is made
+        # one over the space's ring, whose units and quotients are other ones: 2 over the integers and the rationals)
+        spent, out = [0], []
         for k, x in enumerate(items):
-            y = _m._into(x, d, universe) if _num(x) else x
+            y = x if x is _UNDEF else part_into(universe, x, spent)
             if y is _NOCOERCE:
                 raise fail(k)
-            out.append(y)
+            out.append(x if y is None else y)
         return out
     if universe is _ZZ or universe is _QQ or isinstance(universe, (_sp.PolynomialRing_, RealField_, _NFField, _MFunRat)):
         # (each item coerced, as Magma's: {Integers() | 1/2} is its error, [P | [1, 2]] is [ 2*x + 1 ])
@@ -371,7 +466,7 @@ def ring_into(R, x):
         y = _coerce(R, x)
         return _qelt(y) if R is _QQ else y
     except MagmaError as e:
-        if "not supported yet" in str(e):
+        if _m._refuses(e):
             raise
         return _NOCOERCE
     except (TypeError, ValueError):
@@ -380,6 +475,10 @@ def ring_into(R, x):
 
 def member_of(S, x):
     """x as the element of the set or sequence S it is (in S's universe), or _NOCOERCE."""
+    points = _m._points_space(S)
+    if points is not None:  # (a point of S's curve, also when given by coordinates or as another curve's)
+        x = points._map_element(x)
+        return x if x is not None and _in(x, S) else _NOCOERCE
     w = _universe(S, True)
     u = None if w is None else w[1] if w[0] == "struct" else _ZZ if type(w[1]) is int else _QQ if isinstance(w[1], _Fraction) else None
     numbers = u is _ZZ or u is _QQ
@@ -392,7 +491,7 @@ def member_of(S, x):
         if not _in(x, S):
             return _NOCOERCE
     except MagmaError as e:
-        if "not supported yet" in str(e):
+        if _m._refuses(e):
             raise
         return _NOCOERCE
     if w is None or numbers:
@@ -423,6 +522,16 @@ def psig(x):
         return (t, u) if len(x) and x.universe is None and (u is _ZZ or u is _QQ) else None
     if isinstance(x, (_sp.Polynomial, _NFElt)) or _is_ff(x):
         return (t, id(x.parent()))
+    if t is _MCoeffPoly:
+        return (t, id(x.R))
+    if isinstance(x, _m._MFFMat):
+        return (t, id(x.F), x.nrows(), x.ncols(), x.mod)
+    if isinstance(x, _m._MFFVec):
+        return (t, id(x.F), len(x.v), id(_m._space_of(x)))
+    if t is _m._MVector:
+        return (t, id(x._base), len(x), id(_m._space_of(x)))
+    if isinstance(x, _smat.Matrix):
+        return (t, id(x.base_ring()), x.nrows(), x.ncols())
     if t is _MResElt:
         return (t, x.R.m)
     return (t, id(x.F)) if t is _MFunRatElt else t
@@ -510,6 +619,20 @@ def _blank(s):
     return not isinstance(s, MRange) and not len(s) and _universe(s) is None and _provenance(s) == "null"
 
 
+def _matrix_or_map(items):
+    """Whether a matrix over the integers or the rationals, or a map, is among the items, or in their tuples and sequences."""
+    todo = list(items)
+    while todo:
+        x = todo.pop()
+        if isinstance(x, (_smat.Matrix, _m.MMap)):
+            return True
+        if isinstance(x, MTuple):
+            todo.extend(x)
+        elif isinstance(x, (MSeq, MSet)):
+            todo.extend(_stands(x)[:1])
+    return False
+
+
 def cat(a, b, pos):
     """a cat b over the universe the sequences' own meet in, as Magma's: [1, 2] cat [1.5] is three reals, [Integers() |
     1] cat [Rationals() | 1/2] over the rationals, [Integers(6) | ] cat [8] is [ 2 ].  None where one of the universes
@@ -520,9 +643,17 @@ def cat(a, b, pos):
         # (one set as the universe of both; {0, 1} equals GF(2)'s elements, and is not their universe)
         return MSeq(list(a) + list(b), us[0])
     ws = [witness(s) for s in (a, b) if not _blank(s)]
-    if not ws or any(w is None or token(w) is None for w in ws) or len({_eq_kind(w) for w in ws}) == 2 and all(
+    if len(ws) == 2 and all(w is not None for w in ws) and _matrix_or_map(ws):
+        try:
+            _part(ws)
+        except NoUniverse:
+            raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+        except MagmaError:
+            pass  # (not decided there: _cat's own rules below)
+    if not ws or not modelled(ws) or len({_eq_kind(w) for w in ws}) == 2 and all(
             isinstance(w, MSet) for w in ws):
         return None  # (sets with multisets: _cat's own rule)
+    r = None
     if not one_parent(ws):
         # (the fields of each slot first: [[a]] cat [[b^5]] is over the larger)
         r = _ff_norm([a, b] + ws, "a concatenation", "'cat'", pos, "Incompatible sequences")
@@ -534,7 +665,7 @@ def cat(a, b, pos):
         new = unify(old)
     except NoUniverse:
         raise MagmaError("Incompatible sequences", "'cat'", True, pos)
-    if new is old and not one_parent(old):
+    if new is old and r is None and not one_parent(old):
         return None
     w = new.pop()
     if len(ws) == 2:
@@ -567,9 +698,10 @@ def equal(kind, a, b, op, pos):
     """a eq b, two sequences, sets or multisets, in the universe theirs meet in: {6} eq {GF(5)!1}, {F!1} eq {1}; Magma's
     error when there is none.  None when they are of one universe already, or one's is not modelled."""
     ws = [witness(s) for s in (a, b)]
-    if any(w is None or token(w) is None for w in ws) or one_parent(ws) or _is_ff(ws[0]) and _is_ff(ws[1]) and not any(
+    if not modelled(ws) or one_parent(ws) or _is_ff(ws[0]) and _is_ff(ws[1]) and not any(
             isinstance(getattr(s, "universe", None), _COLLECTIONS) for s in (a, b)):
         return None
+    apart = _APART["mset" if kind == "set" and a.kind == b.kind == "indexed" else kind]
     try:
         unify(ws)
         if size(a) != size(b):
@@ -580,9 +712,9 @@ def equal(kind, a, b, op, pos):
         if new is not old or kind == "mset" or _is_ff(ws[0]) and _is_ff(ws[1]):
             # (the fields of each slot too: {<a, 0>} eq {<b^5, E!0>}; with nothing else to convert _cmpeq does it, but for
             # multisets)
-            new = _ff_norm(new, "a comparison", "'%s'" % op, pos, _APART[kind]) or new
+            new = _ff_norm(new, "a comparison", "'%s'" % op, pos, apart) or new
     except NoUniverse:
-        raise MagmaError(_APART[kind], "'%s'" % op, True, pos)
+        raise MagmaError(apart, "'%s'" % op, True, pos)
     if new is old and not one_parent(old):
         return None
     xs, ys = new[:len(xs)], new[len(xs):len(xs) + len(ys)]
@@ -659,14 +791,15 @@ def set_sides(a, b, op, pos, message):
     universe where it is known (else None): (a, b, A, B, w), a and b after ff_set_sides."""
     a, b = ff_set_sides(a, b, op, pos, message)
     ws = [witness(s) for s in (a, b)]
-    known = all(w is not None and token(w) is not None or _blank(s) for s, w in zip((a, b), ws))
+    lin = any(isinstance(w, _m._FFLIN) for w in ws)
+    known = all(w is not None and (lin or token(w) is not None) or _blank(s) for s, w in zip((a, b), ws))
     if op == "meet" and (_blank(a) or _blank(b)) or op == "diff" and _blank(a):
         known = False  # (S meet {} and {} diff S have no universe, as Magma's)
     if ws[0] is not None and ws[1] is not None and _is_ff(ws[0]) and _is_ff(ws[1]):
         # (two fields: _pair_universe, or ff_set_sides above, has it)
         extra, w = [], ws[0] if ws[0].parent() is ws[1].parent() else None
     else:
-        extra = [w for s, w in zip((a, b), ws) if w is not None and token(w) is not None]
+        extra = [w for w in ws if w is not None and (lin or token(w) is not None)]
         w = extra[-1] if extra else None
     if all(type(x) is int for x in a.items + b.items + extra) or one_parent(a.items + b.items + extra):
         return a, b, a, b, w if known else None
@@ -746,8 +879,19 @@ def ring_element(x):
     return _num(x) or isinstance(x, (MReal, _MResElt, _MFunRatElt, _sp.Polynomial, _NFElt, _smat.Matrix)) or _is_ff(x)
 
 
+def _fun_constant_over(x):
+    """x, a rational function, has a constant numerator over a denominator that isn't: Magma's error then names no types."""
+    if len(x.v._num._c) == 1 and len(x.v._den._c) > 1:
+        raise MagmaError("Illegal coercion", "'!'", False)
+
+
 def integer_of(x):
     """The number that x is, for Integers()!x."""
+    if isinstance(x, _MFunRatElt):
+        _fun_constant_over(x)
+        c = _m._fun_constant(x)
+        if c is not None:
+            return int(c)
     if isinstance(x, MReal):
         v = real_int(x)
     elif isinstance(x, (MSeq, MRange)) and size(x) == 1 and x[0] is not _UNDEF:
@@ -829,6 +973,10 @@ def rational_of(x):
         if v[1] == 0:
             raise MagmaError("Division by zero\nLHS: FldRat\nRHS: %s" % rhs, "'!'", False)
         return _qelt(_Fraction(v[0], v[1]))
+    if isinstance(x, _MFunRatElt):
+        _fun_constant_over(x)
+        if _m._fun_constant(x) is not None:
+            raise MagmaError("Illegal coercion", "'!'", False)
     v = constant(x)
     if v is None or isinstance(v, (MReal, _MResElt, MSet, MTuple)) or _is_ff(v):
         raise lift_error("FldRat", x)
@@ -853,9 +1001,11 @@ def in_functions(x, F):
         if x.F._char != F._char:
             raise MagmaError("Arguments have no covering structure", "'in'", True)
         return True
-    if _int(x) or not F._char and (isinstance(x, (_Fraction, _sp.Polynomial))):
+    if _int(x) or not F._char and (isinstance(x, _Fraction) or isinstance(x, _sp.Polynomial) and F._accepts(x)):
         return True
     if F._char and _is_ff(x) and _ffwrap(x.parent()).n == 1 and _ffwrap(x.parent()).p == F._char:
+        return True
+    if isinstance(x, _MFFPoly) and x.R.F is F._ground:
         return True
     if F._char and (_is_ff(x) or isinstance(x, _MFFPoly)):
         raise MagmaError("membership of this element in a rational function field is not supported yet", "'in'", True)
@@ -918,6 +1068,10 @@ def tuple_component(old, val, pos):
         raise refuse()
     if fills_null(old, val):
         raise refuse()
+    if isinstance(old, _m.MMap) and isinstance(val, _m.MMap):
+        if val is not old and not (_m._cmpeq(val.dom, old.dom) and _m._cmpeq(val.cod, old.cod)):
+            raise refuse()
+        return val
     if isinstance(val, MRange) and (isinstance(old, MRange) or isinstance(old, MSeq) and _fixed_universe(old) is _ZZ):
         return val  # (a range stays one)
     try:
@@ -925,7 +1079,12 @@ def tuple_component(old, val, pos):
     except MagmaError as e:
         # (of a structure not modelled: a value of the same type as it is)
         if "not supported yet" in str(e) and type(old) is type(val) and not isinstance(val, (MSeq, MSet, MTuple, _m._MVector, _smat.Matrix)):
-            return val
+            R, S = (getattr(x, "R", None) for x in (old, val))
+            if R is S or R is None or S is None:
+                return val
+            # (of two rings: never one's element in the other's place)
+            if isinstance(old, _m._MMPoly) and (R.n != S.n or getattr(R.base, "p", 0) != getattr(S.base, "p", 0)):
+                raise refuse()
         raise
 
 
@@ -956,6 +1115,168 @@ def admit_product(P, val, spent):
             _m._admit_matrix_lifts(spent[0], 1, 1)
 
 
+def mapped_set(x, f):
+    """The set x with f(y) for each element y, in a multiset as often as y."""
+    out = MSet(kind=x.kind)
+    for y in x.items:
+        z = f(y)
+        out.add(z)
+        if x.kind == "multi":
+            out.keys[out._item_key(z)][1] += x.keys[x._item_key(y)][1] - 1
+    return out
+
+
+class Elsewhere(Exception):
+    """The value looked up is in no collection of this kind, though the two have a universe in common."""
+
+
+def number_places(x, w, seen=None):
+    """x, a tuple, sequence or set to be looked up among ones like w: each number in it that stands where w has an element
+    of a finite field or a residue ring, or a square matrix, is taken into that one's ring (3 beside GF(2)!1 is 1, and 1
+    beside a matrix the identity).  A residue or a finite field's element beside a number or another residue is taken as
+    it is alone (residue_like).  Elsewhere for 1/2 beside an integral matrix and for a matrix beside a number;
+    NoUniverse for 1/5 beside an element of GF(5), for a string or a truth value beside any of them, and for a residue
+    or a finite field's element beside a real number, a tuple or a collection.
+
+    rewritten from public sources: Magma 2.18's printed answers (test/magma/universe-parents.ts).
+    """
+    if _residue(x) and isinstance(w, _NOT_NUMBERS) or _residue(w) and isinstance(x, (MReal, MSet, MTuple)):
+        raise NoUniverse(0)
+    seen = {} if seen is None else seen  # (ring_witness's)
+    if isinstance(w, MTuple):
+        if not isinstance(x, MTuple) or len(x) != len(w):
+            return x  # (not of w's kind: for the comparison that follows)
+        placed = [number_places(*pair, seen) for pair in zip(x, w)]
+        return MTuple(placed) if any(p is not c for p, c in zip(placed, x)) else x
+    if isinstance(w, (MSeq, MRange, MSet)):
+        # An indexed set isn't taken into an enumerated one's ring: {@6@} in {{GF(5)|1}} is false, {6} in {{@GF(5)|1@}} true.
+        alike = isinstance(x, MSet) and (x.kind, w.kind) in _MEET if isinstance(w, MSet) else isinstance(x, (MSeq, MRange))
+        inner, own = (ring_witness(w, seen), ring_witness(x, seen)) if alike else (None, None)
+        if inner is None or not _m._takes_numbers(inner) and not isinstance(own, _smat.Matrix) and not has_residue(own, seen):
+            return x
+        if isinstance(x, MSet):
+            return mapped_set(x, lambda c: number_places(c, inner, seen))
+        placed = [c if c is _UNDEF else number_places(c, inner, seen) for c in x]
+        return MSeq(placed) if any(p is not c for p, c in zip(placed, x)) else x
+    if residue_beside(x, w):
+        return residue_like(x, w)
+    if _num(w):
+        if isinstance(x, _smat.Matrix):
+            raise Elsewhere
+        return x
+    if not isinstance(x, (bool, str)) and not _num(x) or not _m._takes_numbers(w):
+        return x
+    if isinstance(x, (bool, str)):
+        raise NoUniverse(0)
+    y = part_into(Parent(w), x) if isinstance(w, _smat.Matrix) else _elt_into(x, w)
+    if y is _NOCOERCE:
+        raise Elsewhere if isinstance(w, _smat.Matrix) else NoUniverse(0)
+    return y
+
+
+_MEET = {("set", "set"), ("indexed", "indexed"), ("multi", "multi"), ("set", "indexed")}  # (kinds of x and w)
+_NOT_NUMBERS = (MReal, bool, str, MTuple, MSeq, MRange, MSet)
+
+
+def ring_witness(s, seen=None):
+    """An element of the collection s, also when it was made over a finite field, a residue ring or the numbers. Where it
+    is or holds an empty collection, a later element's is taken for that one: {3} for {{}, {3}}. seen: the collections
+    looked at before, by id, so that each is walked once."""
+    return _looked(s, {} if seen is None else seen, _m._NEST_MAX)[1]
+
+
+def _looked(s, seen, depth):
+    """(s, its ring_witness, whether that is or holds an empty collection, or there is none)"""
+    if id(s) not in seen:
+        y = first = first_witness(s)
+        empty = not len(s) or _hollow(y, seen, depth)
+        if empty and len(s):
+            for z in s.items if isinstance(s, MSet) else s:
+                if z is not first:
+                    y, empty = _unhollowed(y, z, seen, depth)
+                    if not empty:
+                        break
+        seen[id(s)] = s, y, empty
+    return seen[id(s)]
+
+
+def _hollow(y, seen, depth):
+    """Whether y is or holds an empty collection, as far as its ring_witness tells, and no deeper than depth."""
+    if isinstance(y, MTuple):
+        return depth > 0 and any([_hollow(c, seen, depth - 1) for c in y])
+    return isinstance(y, (MSeq, MSet)) and depth > 0 and _looked(y, seen, depth - 1)[2]
+
+
+def _unhollowed(y, z, seen, depth):
+    """y with its empty collections replaced by those that z, an element of the same universe, has in their places, and
+    whether empty ones are left."""
+    if isinstance(y, MTuple) and isinstance(z, MTuple) and len(y) == len(z) and depth > 0:
+        pairs = [_unhollowed(*pair, seen, depth - 1) for pair in zip(y, z)]
+        return MTuple([c for c, _ in pairs]), any(empty for _, empty in pairs)
+    if not _hollow(y, seen, depth):
+        return y, False
+    if isinstance(z, (MSeq, MRange, MSet)) and len(z):
+        empty = _hollow(z, seen, depth)
+        if not empty or isinstance(y, (MSeq, MSet)) and not len(y):
+            return z, empty
+    return y, True
+
+
+def first_witness(s):
+    y = _m._witness_elt(s)
+    if y is None and len(s):
+        U = _m._fixed_universe(s)
+        if U in (_ZZ, _QQ) or isinstance(U, (_MFinField, _MResRing)):
+            y = next((x for x in (s.items if isinstance(s, MSet) else s) if x is not _UNDEF), None)
+    return y
+
+
+def has_residue(x, seen=None):
+    """Whether x is, or a tuple or collection x holds, a residue or an element of a finite field."""
+    seen = {} if seen is None else seen
+    if isinstance(x, MTuple):
+        return any([has_residue(c, seen) for c in x])
+    if isinstance(x, (MSeq, MRange, MSet)):
+        return has_residue(ring_witness(x, seen), seen)
+    return _residue(x)
+
+
+def _residue(x):
+    return isinstance(x, _MResElt) or _m._is_ff(x)
+
+
+def residue_beside(x, w):
+    """Whether x is a residue beside another residue, a finite field's element or a number w, or such an element beside a
+    residue or a number."""
+    number = type(w) is int or isinstance(w, _Fraction) or isinstance(w, _MResElt)
+    return isinstance(x, _MResElt) and (number or _m._is_ff(w)) or number and _m._is_ff(x)
+
+
+def residue_like(x, w):
+    """x, as residue_beside has it, looked up among those like w (checked against Magma 2.18): among integers the integer
+    it lifts to; a residue mod m in a field of characteristic p dividing m, or mod n where one of m and n divides the
+    other, by that integer; an element of GF(p) among the residues mod p.  Elsewhere for one that isn't there,
+    NoUniverse when the two have no common universe."""
+    if type(w) is int:
+        try:
+            return _ZZ(x)
+        except MagmaError:
+            raise Elsewhere
+    if isinstance(x, _MResElt):
+        if isinstance(w, _MResElt):
+            if x.R.m % w.R.m == 0 or w.R.m % x.R.m == 0:
+                return x if x.R == w.R else _MResElt(x.v, w.R)
+        elif _m._is_ff(w):
+            U = _m._ffwrap(w.parent())
+            if x.R.m % U.p == 0:
+                return _m._ff_into(U, x.v)
+    elif isinstance(w, _MResElt):
+        U = _m._ffwrap(x.parent())
+        if U.n == 1 and U.p == w.R.m:
+            return _MResElt(_ZZ(x), w.R)
+    raise NoUniverse(0)
+
+
 def part_into(R, x, spent=None):
     """x coerced into the structure R, by value: a constant polynomial is its number in a ring of numbers, a matrix
     goes into the space of its shape, a scalar into an algebra of matrices (whose entries spent counts) but into no
@@ -972,7 +1293,7 @@ def part_into(R, x, spent=None):
         try:
             return _m._matrix_coerce(R, x)
         except MagmaError as e:
-            if "not supported yet" in str(e):
+            if _m._refuses(e):
                 raise
             return _NOCOERCE
     if R is _ZZ and isinstance(x, _MResElt):
@@ -989,22 +1310,56 @@ def part_into(R, x, spent=None):
     return _coerce_struct(x, R)
 
 
+def coeff_poly_into(R, x):
+    """x in the ring R of polynomials over a number field or a polynomial ring: its own elements, its coefficients',
+    and the polynomials over a number field, the integers or the rationals by their coefficients."""
+    if isinstance(x, _MCoeffPoly):
+        if x.R is R:
+            return x
+        cs = x.cs if x.R.base is R.base else None
+    elif isinstance(x, _sp.Polynomial) and isinstance(R.base, _NFField):
+        cs = list(x)
+    elif isinstance(x, (bool, str)):
+        return _NOCOERCE
+    elif _num(x) or isinstance(x, (_NFElt, _sp.Polynomial, _MFFPoly)) and Parent(x) is R.base:
+        cs = [x]
+    else:
+        cs = None
+    if cs is None:
+        raise MagmaError("putting this among polynomials of another ring is not supported yet")
+    try:
+        return R._magma_coerce(MSeq(cs))
+    except MagmaError as e:
+        if _m._refuses(e):
+            raise
+        return _NOCOERCE
+
+
+def _coeff_polys(items):
+    """The items, polynomials over a number field or a polynomial ring among them, in the ring of the first of those."""
+    c = next(x for x in items if isinstance(x, _MCoeffPoly))
+    out = []
+    for k, x in enumerate(items):
+        y = x if x is _UNDEF else coeff_poly_into(c.R, x)
+        if y is _NOCOERCE:
+            raise NoUniverse(k)
+        out.append(y)
+    return out
+
+
 def element_like(c, x, spent):
     """x as an element of the parent of c, which is no collection: _NOCOERCE where it can't, None where not known."""
     if isinstance(c, _smat.Matrix) and (c.base_ring() is _sa.ZZ or c.base_ring() is _sa.QQ):
+        if type(x) is int and not x and (isinstance(c, _m._MModMat) or not c.is_square()):
+            return c * 0  # (0 alone of the numbers goes into a module of matrices)
         R = (_m._MModSpace(c.base_ring(), c.nrows()) if isinstance(c, _m._MModMat)
              else _smat.MatrixSpace(c.base_ring(), c.nrows(), c.ncols()))
         return part_into(R, x, spent)
-    if isinstance(c, _m._MFFMat) and c.is_square() and not isinstance(x, (_smat.Matrix, _m._MFFMat)):
+    if isinstance(c, _m._MFFMat) and c.is_algebra() and not isinstance(x, (_smat.Matrix, _m._MFFMat)):
         spent[0] += c.nrows() ** 2
         _m._admit_matrix_lifts(spent[0], 1, 1)
     elif isinstance(c, (_m._MVector, _m._MFFVec)):
-        try:
-            return Parent(c)._magma_coerce(x)  # (a subspace's vector: into the subspace)
-        except MagmaError as e:
-            if "not supported yet" in str(e):
-                raise
-            return _NOCOERCE
+        return _m._space_takes(Parent(c), x)  # (a subspace's vector: into the subspace)
     elif isinstance(c, _m._MPerm):
         return _coerce_struct(x, c.G)
     elif (_m._is_poly(x) or isinstance(x, _MResElt)) and (_num(c) or isinstance(c, (MReal, _MResElt)) or _is_ff(c)):
@@ -1023,3 +1378,40 @@ def modules_equal(a, b, op, pos):
         return True
     names = tuple("ModMatFld" if x[0] is _sa.QQ else "ModMatRng" for x in (p, q))
     raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % names, "'%s'" % op, True, pos)
+
+
+def _elements_of(s):
+    """What the sequence or set s says its elements are, as _desc of one of them; None where that isn't known."""
+    w = _m._universe(s)
+    if w is None:
+        return None
+    if w[0] == "elt":
+        return _m._desc(w[1])
+    return _m._udesc(w[1])
+
+
+def same_slots(x, y):
+    """Whether x and y are of one structure, as cmpeq asks of the parts of two tuples: False only where the two are
+    known to differ (a sequence or a set by one element's structure)."""
+    if isinstance(x, _m.MTuple) and isinstance(y, _m.MTuple):
+        return len(x) == len(y) and _m._nested(x, lambda: all(same_slots(a, b) for a, b in zip(x, y)))
+    if isinstance(x, _COLLECTIONS) and isinstance(y, _COLLECTIONS):
+        if isinstance(x, _m.MSet) != isinstance(y, _m.MSet) or getattr(x, "kind", None) != getattr(y, "kind", None):
+            return False
+        u, w = _elements_of(x), _elements_of(y)
+        if u is not None and w is not None and u != w:
+            return False  # (a declared universe is the structure, whatever the elements' values: [Rationals()|1])
+        a, b = _m._witness_elt(x), _m._witness_elt(y)
+        return a is None or b is None or _m._nested(x, same_slots, a, b)
+    if _m._is_ff(x) or _m._is_ff(y):
+        return _m._is_ff(x) and _m._is_ff(y) and _m._ffwrap(x.parent()) is _m._ffwrap(y.parent())
+    if isinstance(x, _m._MResElt) or isinstance(y, _m._MResElt):
+        return type(x) is type(y) and x.parent() == y.parent()
+    if isinstance(x, _m._MFFMat) or isinstance(y, _m._MFFMat):
+        return type(x) is type(y) and x.F is y.F and (not isinstance(x, _m._MFFMat) or x.is_algebra() == y.is_algebra())
+    if isinstance(x, _m._smat.Matrix) and isinstance(y, _m._smat.Matrix) and isinstance(x, _m._MModMat) != isinstance(y, _m._MModMat):
+        return False  # (of a module and of the algebra)
+    if isinstance(x, _m.MReal) and isinstance(y, _m.MReal):
+        return x.prec == y.prec
+    d, e = _m._desc(x), _m._desc(y)
+    return d is None or e is None or d == e

@@ -113,10 +113,11 @@ def _plot_graph(G, options):
                 colour_of[i] = cbl(l)
         else:
             try:
-                distinct = {l for _, _, l in edges}
+                distinct = dict.fromkeys(l for _, _, l in edges)
             except TypeError:
                 raise NotImplementedError("Graph.plot color_by_label=True with unhashable edge labels is not supported in Sagebrush "
                                           "(give a dict or a function of the label)")
+            # (the labels in order along the rainbow: no document says which gets which in Sage)
             pal = dict(zip(_sorted(distinct), _rainbow(len(distinct))))
             colour_of = {i: pal[l] for i, (_, _, l) in enumerate(edges)}
     # (the edges indexed once, the parallel ones together; every item read
@@ -133,7 +134,8 @@ def _plot_graph(G, options):
         except Exception:
             return False
     budget = [sp.MAX_EDGES, 100 * sp.MAX_EDGES]
-    for c, es in _bounded((options.get("edge_colors") or {}).items(), sp.MAX_EDGES, "edge_colors"):
+    # (color_by_label wins over edge_colors, as in Sage)
+    for c, es in _bounded(({} if cbl else options.get("edge_colors") or {}).items(), sp.MAX_EDGES, "edge_colors"):
         got = _bounded(es, budget[0], "edge_colors")
         budget[0] -= len(got)
         for e in got:
@@ -245,7 +247,8 @@ def _plot_graph(G, options):
             t = labels.get(v) if isinstance(labels, dict) else labels(v) if callable(labels) else str(v)
             if t is not None:
                 vlabel[v] = str(t)
-                g += sa.text(vlabel[v], pos[v], color="black", zorder=3)
+            # (no label is an empty text, as Sage's)
+            g += sa.text(vlabel.get(v, ""), pos[v], color="black", zorder=3)
     # (on Sage's white, so that the line under a label does not cross it)
     background = options.get("edge_labels_background", "white")
     if background == "transparent":

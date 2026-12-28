@@ -801,6 +801,27 @@ pub fn json_tree_bound(req: &str) -> u64 {
     json_charges(req).0
 }
 
+/// Asks for Stop each time a scan of the request passes another 64 KB (`next`: where it asks again).  The host is asked
+/// each time ([`sagebrush_interrupt::check_coarse`]): 1024 checks of a host without a clock would be 64 MB of text.
+#[inline]
+fn poll_scan(i: usize, next: &mut usize) {
+    if i >= *next {
+        #[cfg(test)]
+        tests::ASKED.with(|a| a.borrow_mut().push(i));
+        sagebrush_interrupt::check_coarse();
+        *next = i + SCAN_POLL;
+    }
+}
+
+const SCAN_POLL: usize = 0x10000;
+
+/// Where a scan of a request of n bytes asks first: at its start, as it can follow another scan.  The three scans of a
+/// short request, the most frequent one, are together no more than 64 KB, and ask for nothing themselves: such a call is
+/// one plain check, counted with the others (see `json_charges`).
+fn first_poll(n: usize) -> usize {
+    if n > SCAN_POLL / 3 { 0 } else { SCAN_POLL }
+}
+
 // The tree bound and the longest contiguous plain string in it.
 fn json_charges(req: &str) -> (u64, u64) {
     let mut plain = 0;
@@ -812,13 +833,15 @@ fn json_charges(req: &str) -> (u64, u64) {
     let b = req.as_bytes();
     // Stop is checked each time the scan passes another 64 KB, inside a
     // string or scalar token as well
-    let mut next_check = 0usize;
+    let mut next_check = first_poll(b.len());
+    if next_check > 0 {
+        // (a short request: a plain check, once a call.  A host without a clock would be asked by every call if it
+        // were a coarse one, and by none of any number of short calls if there were none)
+        sagebrush_interrupt::check();
+    }
     macro_rules! poll {
         () => {
-            if i >= next_check {
-                sagebrush_interrupt::check();
-                next_check = i + 0x10000;
-            }
+            poll_scan(i, &mut next_check);
         };
     }
     while i < b.len() {
@@ -976,46 +999,50 @@ fn fn_name_is(req: &str, name: &str) -> bool {
 /// serde keeps it), by a scan of the raw bytes that owns no text: strings
 /// are compared while their escapes are decoded, other values skipped.
 /// None for no match, a non-string fn, or malformed input (serde then
-/// reports it).
+/// reports it).  Stop is checked every 64 KB, inside long strings and
+/// between the tokens too.
 fn last_fn(req: &str, names: &[&str]) -> Option<usize> {
     let b = req.as_bytes();
     let mut i = 0;
-    let ws = |b: &[u8], i: &mut usize| {
+    let mut next = first_poll(b.len());
+    let ws = |b: &[u8], i: &mut usize, next: &mut usize| {
+        poll_scan(*i, next);
         while *i < b.len() && matches!(b[*i], b' ' | b'\t' | b'\n' | b'\r') {
             *i += 1;
+            poll_scan(*i, next);
         }
     };
-    ws(b, &mut i);
+    ws(b, &mut i, &mut next);
     if b.get(i) != Some(&b'{') {
         return None;
     }
     i += 1;
     let mut found = None;
     loop {
-        ws(b, &mut i);
+        ws(b, &mut i, &mut next);
         match b.get(i) {
             Some(b'}') => return found,
             Some(b'"') => {}
             _ => return None,
         }
-        let is_fn = json_str_match(b, &mut i, &["fn"])?.is_some();
-        ws(b, &mut i);
+        let is_fn = json_str_match(b, &mut i, &["fn"], &mut next)?.is_some();
+        ws(b, &mut i, &mut next);
         if b.get(i) != Some(&b':') {
             return None;
         }
         i += 1;
-        ws(b, &mut i);
+        ws(b, &mut i, &mut next);
         if is_fn && b.get(i) == Some(&b'"') {
-            found = json_str_match(b, &mut i, names)?;
+            found = json_str_match(b, &mut i, names, &mut next)?;
         } else {
             if is_fn {
                 found = None;
             }
-            if !json_skip(b, &mut i) {
+            if !json_skip(b, &mut i, &mut next) {
                 return None;
             }
         }
-        ws(b, &mut i);
+        ws(b, &mut i, &mut next);
         match b.get(i) {
             Some(b',') => i += 1,
             Some(b'}') => return found,
@@ -1027,8 +1054,10 @@ fn last_fn(req: &str, names: &[&str]) -> Option<usize> {
 /// Which of `names` (ASCII, at most 64) the JSON string at b[*i] (an
 /// opening quote) equals: decoded char by char (escapes included) and
 /// compared with all of them at once, never stored; *i ends past the
-/// closing quote.  None if malformed, Some(None) if it equals none.
-fn json_str_match(b: &[u8], i: &mut usize, names: &[&str]) -> Option<Option<usize>> {
+/// closing quote.  None if malformed, Some(None) if it equals none.  Once it
+/// can equal none, its text is passed over as bytes, up to the next escape or
+/// quote.  Stop is checked as the scan passes `next` ([`poll_scan`]).
+fn json_str_match(b: &[u8], i: &mut usize, names: &[&str], next: &mut usize) -> Option<Option<usize>> {
     *i += 1;
     debug_assert!(names.len() <= 64 && names.iter().all(|n| n.is_ascii()));
     let mut alive: u64 = if names.len() >= 64 { u64::MAX } else { (1u64 << names.len()) - 1 };
@@ -1039,6 +1068,19 @@ fn json_str_match(b: &[u8], i: &mut usize, names: &[&str]) -> Option<Option<usiz
         u32::from_str_radix(h, 16).ok()
     };
     loop {
+        poll_scan(*i, next);
+        if alive == 0 {
+            // (no byte of a longer UTF-8 character is a quote or a backslash; `next` is past *i here)
+            let part = &b[(*i).min(b.len())..b.len().min(*next)];
+            match part.iter().position(|&x| x == b'"' || x == b'\\') {
+                Some(n) => *i += n,
+                None if part.is_empty() => return None,
+                None => {
+                    *i += part.len();
+                    continue;
+                }
+            }
+        }
         let c: char = match *b.get(*i)? {
             b'"' => {
                 *i += 1;
@@ -1093,14 +1135,15 @@ fn json_str_match(b: &[u8], i: &mut usize, names: &[&str]) -> Option<Option<usiz
 
 /// Skip one JSON value at b[*i] (strings, objects and arrays by their
 /// brackets, outside strings; scalars to the next delimiter), owning
-/// nothing.  False if malformed.
-fn json_skip(b: &[u8], i: &mut usize) -> bool {
+/// nothing.  False if malformed.  Stop is checked as in [`json_str_match`].
+fn json_skip(b: &[u8], i: &mut usize, next: &mut usize) -> bool {
     let mut depth = 0usize;
     loop {
+        poll_scan(*i, next);
         match b.get(*i) {
             None => return false,
             Some(b'"') => {
-                if json_str_match(b, i, &[]).is_none() {
+                if json_str_match(b, i, &[], next).is_none() {
                     return false;
                 }
                 if depth == 0 {
@@ -1317,6 +1360,25 @@ fn zz_gcd_op(f: &str, v: &Value) -> Result<Value, String> {
     };
     // (held until call has written the reply, whose text the reservation counts)
     hold_for_reply(held);
+    or_stopped(|| zz_gcd_of(f, k2, ta, tb))
+}
+
+/// `f`, whose integer arithmetic may be refused memory: dashu then panics with
+/// "out of memory", and when the call was asked to stop (as the native
+/// engine's allocator asks it when the computer gives no more) it ends as any
+/// stopped call.  Any other panic, and this one with no such request, goes on.
+/// Only for an `f` that changes nothing outside itself.
+fn or_stopped<T>(f: impl FnOnce() -> T) -> T {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
+        if p.downcast_ref::<&str>() == Some(&"out of memory") {
+            sagebrush_interrupt::check();
+        }
+        std::panic::resume_unwind(p)
+    })
+}
+
+/// `zz_gcd_op`'s arithmetic, on the operands' texts: it reads and changes no state of the engine's.
+fn zz_gcd_of(f: &str, k2: &str, ta: &str, tb: &str) -> Result<Value, String> {
     let parse = |k: &str, t: &str| BigInt::parse_bytes(t.as_bytes(), 16).ok_or_else(|| format!("{}: '{}' is not a hexadecimal integer", f, k));
     let (a, b) = (parse("a", ta)?, parse(k2, tb)?);
     let hex = |x: &BigInt| x.to_str_radix(16);
@@ -1915,28 +1977,34 @@ fn perm_group(v: &Value) -> Result<Value, String> {
                 perm_json(&generators)
             }
             "classes" | "characters" | "class_index" | "class_members" => {
+                let exact_count = |x: &sagebrush_bigint::BigInt| {
+                    let text = x.to_string();
+                    text.parse::<u32>().map(Value::from).unwrap_or_else(|_| Value::String(text))
+                };
                 let c = sagebrush_group::characters::Classes::new(&g, v["natural"] == true)?;
                 match w.as_str() {
-                    // The enumeration and splitting guards expire before
-                    // serialization. Hold the JSON tree and growing reply
-                    // separately (96 bytes per array or numeric entry).
                     "classes" => {
                         let classes = c.summary();
                         hold_for_reply(op_reserve("class summary reply", classes.len() as u64 * (n as u64 + 3) * 96)?);
-                        json!(classes)
+                        Value::Array(classes.into_iter().map(|(images, size)| {
+                            json!([images, exact_count(size)])
+                        }).collect())
                     }
                     "characters" => {
-                        let rows = c.characters()?;
-                        let nodes: u64 = rows.iter().map(|row| 1 + row.iter().map(|s| 1 + s.len() as u64).sum::<u64>()).sum();
-                        hold_for_reply(op_reserve("character spectra reply", nodes * 96)?);
-                        json!(rows)
+                        // (each row: the eigenvalues' multiplicities for the first element of every entry of "cyclic")
+                        let t = c.characters()?;
+                        let powers: u64 = t.cyclic.iter().map(|(_, map)| 3 + map.len() as u64).sum();
+                        hold_for_reply(op_reserve("character spectra reply", (t.rows.len() as u64 + 1) * (powers + 1) * 96)?);
+                        let count = |x: &u64| u32::try_from(*x).map(Value::from).unwrap_or_else(|_| Value::String(x.to_string()));
+                        let rows = t.rows.iter().map(|row| row.iter().map(|s| s.iter().map(count).collect::<Value>()).collect::<Value>()).collect::<Value>();
+                        json!({"cyclic": t.cyclic, "rows": rows})
                     }
                     _ => {
                         let x = perms(n, Some(&json!([v.get("g").ok_or("missing g")?])))?;
                         if w == "class_members" {
                             let orbit = c.orbit(&x[0])?;
                             hold_for_reply(op_reserve("class members reply", orbit.len() as u64 * (n as u64 + 1) * 96)?);
-                            perm_json(orbit)
+                            perm_json(&orbit)
                         } else {
                             json!(c.locate(&x[0])?)
                         }
@@ -2320,7 +2388,7 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         // the x in [0, q) with g^x = h modulo the prime p, g of prime order q
         "dlog" => {
             let (h, g, p, q) = (big1(v.get("h"))?, big1(v.get("g"))?, big1(v.get("p"))?, big1(v.get("q"))?);
-            Ok(json!(sagebrush_classgroup::api::dlog(&h, &g, &p, &q)?.to_string()))
+            Ok(json!(typed(sagebrush_classgroup::api::dlog_typed(&h, &g, &p, &q))?.to_string()))
         }
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
         // ---- integer gcd, extended gcd and inverse (the Sage and Magma layers' route above their crossovers) ----
@@ -2863,6 +2931,46 @@ mod panic_record_tests {
 mod tests {
     use super::call;
 
+    thread_local! {
+        /// Where the scans of a request asked for Stop ([`super::poll_scan`]).
+        pub(super) static ASKED: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    #[test]
+    fn no_64_kb_of_a_request_are_scanned_without_a_check() {
+        let (a, sp) = (|n: usize| "a".repeat(n), |n: usize| " ".repeat(n));
+        let mut reqs = vec![
+            format!(r#"{{"n":1,"fn":"series_euler"{}}}"#, sp(1 << 20)),
+            format!(r#"{}{{{}"n"{}:{}1{},{}"fn":"qpoly_add"}}"#, sp(70000), sp(70000), sp(70000), sp(70000), sp(70000), sp(70000)),
+            format!(r#"{{"fn":"qpoly_add","a":[{}1]}}"#, "1, ".repeat(100000)),
+            format!(r#"{{"fn":"qpoly_add","a":{},"b":"{}"}}"#, "7".repeat(200000), "\\n".repeat(100000)),
+        ];
+        for n in [100, 10000, 16000, 21700, 21900, 32700, 32768, 40000, 60000, 65530, 65536, 100000, 131072, 200001] {
+            reqs.push(format!(r#"{{"fn":"qpoly_add","a":"{}","b":"b"}}"#, a(n)));
+            reqs.push(format!(r#"{{"fn":"qpoly_add","a":"{}","b":"{}"}}"#, a(n), a(n)));
+            reqs.push(format!(r#"{{"a":"{}\"{}","fn":"qpoly_add"}}"#, a(n), a(n + 7)));
+        }
+        for req in &reqs {
+            // (the three scans of a call, one after the other)
+            let (mut last, mut before) = (0, 0);
+            for scan in 0..3 {
+                ASKED.with(|p| p.borrow_mut().clear());
+                if scan < 2 {
+                    assert!(super::fn_name_is(req, if req.contains("qpoly_add") { "qpoly_add" } else { "series_euler" }));
+                } else {
+                    super::json_tree_bound(req);
+                }
+                for i in ASKED.with(|p| p.borrow().clone()) {
+                    // (an escape is read as one)
+                    assert!(before + i - last <= super::SCAN_POLL + 16, "{} bytes, scan {scan}: {last} to {}", req.len(), before + i);
+                    last = before + i;
+                }
+                before += req.len();
+            }
+            assert!(before - last <= super::SCAN_POLL + 16, "{} bytes: {last} to the end", req.len());
+        }
+    }
+
     #[test]
     fn permutation_replies_hold_space_until_serialization() {
         let release = super::ReleaseHeld;
@@ -2872,7 +2980,7 @@ mod tests {
         })).unwrap();
         assert_eq!(r["classes"], serde_json::json!([[[0,1,2],1], [[1,2,0],1], [[2,0,1],1]]));
         assert_eq!(r["class_members"], serde_json::json!([[1,2,0]]));
-        assert_eq!(r["characters"].as_array().unwrap().len(), 3);
+        assert_eq!(r["characters"]["rows"].as_array().unwrap().len(), 3);
         super::HELD_FOR_REPLY.with(|h| assert_eq!(h.borrow().len(), 5));
         drop(release);
         super::HELD_FOR_REPLY.with(|h| assert!(h.borrow().is_empty()));
@@ -2999,6 +3107,18 @@ mod tests {
         assert!(!super::fn_name_is(r#"{"fn": "nmod_charpoly", "fn": "mat_det"}"#, "nmod_charpoly"));
         assert!(super::fn_name_is(r#"{"a": [1, {"fn": "x", "s": "}]\""}], "fn": "nmod_charpoly", "b": 2.5e3}"#, "nmod_charpoly"));
         assert!(!super::fn_name_is(r#"{"fn": "nmod_charpoly""#, "nmod_charpoly"));
+        // (a value's text passed over as bytes, to and past the ends of its 64 KB parts)
+        for n in [0, 1, 0xfffe, 0xffff, 0x10000, 0x10001, 0x30000] {
+            let x = "x".repeat(n);
+            for end in ["", r"\\", r#"\""#, r"\u00e9", "\u{e9}", "\u{1f600}"] {
+                let req = format!(r#"{{"a": "{x}{end}", "fn": "nmod_charpoly"}}"#);
+                assert!(super::fn_name_is(&req, "nmod_charpoly"), "{n} {end}");
+            }
+            for end in ["", r"\", r"\u00", r#"\q", "fn": "nmod_charpoly"}"#] {
+                let req = format!(r#"{{"fn": "nmod_charpoly", "a": "{x}{end}"#);
+                assert!(!super::fn_name_is(&req, "nmod_charpoly"), "{n} {end}");
+            }
+        }
         // a whole request past NMOD_MAX_REQUEST is refused before serde
         let big = format!(r#"{{"fn":"nmod_charpoly","p":"7","m":"{}"}}"#, "0".repeat(super::NMOD_MAX_REQUEST));
         assert!(err(&big).contains("the request has"));

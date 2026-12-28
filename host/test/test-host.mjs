@@ -4,7 +4,7 @@
 //   bun host/test/test-host.mjs
 // ci: checks.1 order=57 runner=bun
 import "../../web/own-home.mjs";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
 import { CLAUDE_CHOICES, codexCatalog, modelChoices } from "../src/agents/models.ts";
@@ -15,7 +15,9 @@ import { VERSION } from "../src/release/version.ts";
 import { ERR } from "../src/protocol.ts";
 import { writeState } from "../src/state-file.ts";
 import { newDevice, pairedClient } from "./client.mjs";
-import { check, freePort, spawnTracked, tempHome, until } from "./kit.mjs";
+import { check, spawnTracked, tempHome, until } from "./kit.mjs";
+// (the host's own: not among those the OS hands to outgoing connections, one of which may have it while a host restarts)
+import { choosePort } from "../src/link/port.ts";
 
 const { ok, done } = check("host");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -98,8 +100,11 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(hu.result?.ok === false && /service/.test(hu.result?.error), "host.upgrade not under a service: refused, saying why", hu);
   ok((await client.call("host.upgrade", { when: "soon" })).error?.code === -32602, "host.upgrade: when is idle or now");
   H.chats.paused = "the host is restarting";
-  const sp = await client.call("chat.send", { conversation: id, id: "m2", text: "during an upgrade" });
-  ok(sp.error?.code === ERR.NOT_ALLOWED && /restarting/.test(sp.error.message), "while the host drains for an upgrade, chat.send is refused, saying why", sp);
+  let sp = await client.call("chat.send", { conversation: id, id: "m2", text: "during an upgrade" });
+  ok(sp.result?.state === "queued" && !H.chats.isRunning(id), "while the host drains for an upgrade, chat.send is taken, and waits (test-update-waits.mjs)", sp);
+  H.chats.refuses = true;
+  sp = await client.call("chat.send", { conversation: id, id: "m3", text: "during a rollback" });
+  ok(sp.error?.code === ERR.NOT_ALLOWED && /restarting/.test(sp.error.message), "…and while it drains to go back to an older version, refused, saying why", sp);
   H.chats.paused = null;
   H.stop();
   ok(await until(async () => { try { await fetch(`${H.endpoint.url}/tools/list`, { method: "POST" }); return false; } catch { return true; } }, 5000), "stop(): the tool endpoint is closed");
@@ -185,13 +190,13 @@ process.env.STUB_LOG = join(home, "stub.log");
 {
   const dir = join(home, "svc");
   const start = (args, env = {}) => {
-    const p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "cliwork"), ...args], { env: { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_HOST_SERVICE: "1", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "cliwork"), ...args], { env: { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_HOST_SERVICE: "1", SB_TRIAL_SECONDS: "8", ...env }, stdio: ["ignore", "pipe", "pipe"] });
     const r = { p, out: "" };
     p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.out += d; });
     return r;
   };
   const stop = async (r) => { r.p.kill("SIGTERM"); await until(() => r.p.exitCode !== null, 5000); return r.p.exitCode; };
-  const P = await freePort(), sq = Bun.listen({ hostname: "127.0.0.1", port: P, socket: { data() {} } });
+  const P = choosePort(), sq = Bun.listen({ hostname: "127.0.0.1", port: P, socket: { data() {} } });
   mkdirSync(dir, { recursive: true });
   writePending(dir, { from: "0.0.1", to: VERSION, attempts: 0, at: Date.now() });
   let r = start(["--port", String(P)]);
@@ -201,7 +206,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(readPending(dir)?.attempts === 0, "…and its start isn't counted against a new version", readPending(dir));
   sq.stop(true);
   const up = await until(async () => { const x = await adminCall(dir, "status"); return x && !x.waiting && x; }, 15_000);
-  ok(up?.port === P && up.pid === r.p.pid && !readPending(dir), "the port free again: the same process starts, on it, and is healthy", up);
+  ok(up?.port === P && up.pid === r.p.pid && await until(() => !readPending(dir), 10_000), "the port free again: the same process starts, on it, and is healthy once it has stayed up", up);
   ok(/is running/.test(r.out) && !/#pair=/.test(r.out) && / pair /.test(r.out), "under the service no pairing link is in the log: it names the command that makes one", r.out);
   ok(await stop(r) === 0 && !existsSync(join(dir, "state", "admin.json")), "SIGTERM: it stops cleanly");
   r = start(["--port", String(P)], { SB_HOST_SERVICE: "" });
@@ -216,12 +221,18 @@ process.env.STUB_LOG = join(home, "stub.log");
       ok(await until(async () => /EACCES/.test((await adminCall(dir, "status"))?.waiting?.why ?? ""), 15_000) && r.p.exitCode === null, "a port this user may not listen on: waits, saying so", r.out);
       await stop(r);
     } else console.log(`     (left out: a port this user may not listen on; port 1 is ${low || "allowed"} here)`);
-    const Q = await freePort(), pf = join(dir, "state", "loopback-port.json");
+    const Q = choosePort(), pf = join(dir, "state", "loopback-port.json");
     rmSync(pf); mkdirSync(pf); writeFileSync(join(pf, "x"), "");
+    // (a port given is given at the next start too: it's no reason not to start. One the host chose would be another one then)
     r = start(["--port", String(Q)]);
-    ok(await until(async () => /couldn't keep the loopback port/.test((await adminCall(dir, "status"))?.waiting?.why ?? ""), 15_000) && !/is running/.test(r.out), "a port that can't be kept (its file can't be written): it isn't up on it, and waits", r.out);
+    ok(await until(async () => (await adminCall(dir, "status"))?.port === Q, 15_000) && r.out.split("couldn't write down port").length === 2, "a port given that can't be written down (a full disk): the host is up on it, and says so once", r.out);
+    await stop(r);
     rmSync(pf, { recursive: true });
-    ok(await until(async () => (await adminCall(dir, "status"))?.port === Q, 15_000) && JSON.parse(readFileSync(pf, "utf8")).data.port === Q, "…until it can", r.out);
+    chmodSync(join(dir, "state"), 0o500);
+    r = start([]);
+    ok(await until(() => /couldn't keep the loopback port/.test(r.out), 15_000) && !/is running/.test(r.out), "one the host chose, which can't be kept: it isn't up on it, and waits", r.out);
+    chmodSync(join(dir, "state"), 0o700);
+    ok(await until(() => /is running/.test(r.out), 15_000) && JSON.parse(readFileSync(pf, "utf8")).data.port > 0, "…until it can", r.out);
     await stop(r);
   }
 }
@@ -245,14 +256,15 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(await until(() => second.p.exitCode !== null, 15_000) && second.p.exitCode === 1 && second.out.includes(`port ${P} on 127.0.0.1 is taken`) && second.out.includes(`process ${r.p.pid}`) && !/#pair=/.test(second.out), "a second host on the same folder: the port is taken, said with who has it; it doesn't start on another", second.out);
   await stop(r);
   r = start();
-  ok(await portOf(r) === P, "started again: the same port");
+  ok(await portOf(r) === P, "started again: the same port", r.out);
   await stop(r);
-  const Q = await freePort();
+  let Q = P;
+  while (Q === P) Q = choosePort();
   r = start("--port", String(Q));
-  ok(await portOf(r) === Q && kept() === Q, "--port wins, and is kept…");
+  ok(await portOf(r) === Q && kept() === Q, "--port wins, and is kept…", r.out);
   await stop(r);
   r = start();
-  ok(await portOf(r) === Q, "…by the next start without it");
+  ok(await portOf(r) === Q, "…by the next start without it", r.out);
   await stop(r);
   r = start("--port", "0");
   const any = await portOf(r);

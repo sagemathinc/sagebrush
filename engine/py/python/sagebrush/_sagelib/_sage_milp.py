@@ -17,7 +17,9 @@ EXAMPLES::
 """
 
 from fractions import Fraction as _F
-from math import gcd, lcm
+from functools import lru_cache as _lru_cache
+from heapq import heappop as _heappop, heappush as _heappush
+from math import gcd, isfinite as _isfinite, isqrt as _isqrt, lcm
 
 
 def _sa():
@@ -42,7 +44,15 @@ class MIPSolverException(RuntimeError):
 
 
 def _frac(c):
-    """Convert a completed coefficient or bound for the rational simplex."""
+    """The exact value of c as a Fraction: of a double the binary fraction it
+    is, not the number it may stand for (_read).
+
+    EXAMPLES::
+
+        sage: from _sage_milp import _frac; from fractions import Fraction  # sagebrush only
+        sage: _frac(float(0.1)) == Fraction(float(0.1)), _frac(float(0.1)) == Fraction(int(1), int(10))  # sagebrush only
+        (True, False)
+    """
     if isinstance(c, _F):
         return c
     if isinstance(c, float):
@@ -50,6 +60,48 @@ def _frac(c):
     if hasattr(c, "_rational_"):
         return _F(c._rational_())
     return _F(c)
+
+
+def _read(c):
+    """A number of a linear program (in a row, a bound or the objective, all
+    alike) for the rational simplex: exact numbers as they are, a double as
+    the simple number it stands for (0.1 is 1/10, as exact numbers may stand
+    beside it), or as itself if there is none.
+
+    EXAMPLES::
+
+        sage: from _sage_milp import _frac, _read  # sagebrush only
+        sage: [str(_read(float(c))) for c in (0.1, 3*0.3, 1/3, 2.5)]  # sagebrush only
+        ['1/10', '9/10', '1/3', '5/2']
+        sage: _read(float(pi)) == 2*_read(float(pi/2)) == _frac(float(pi))  # sagebrush only
+        True
+    """
+    return _simple(float(c)) if isinstance(c, float) else _frac(c)
+
+
+@_lru_cache(maxsize=1024)
+def _simple(f):
+    """The rational that the double f stands for: a decimal of at most 9
+    digits or a fraction with a small denominator, if one is within 2^-48 of
+    f (relatively; the noise of a few operations: 3*0.3 is 9/10), else f
+    itself, so that pi is twice pi/2. Two such numbers differ by 10^-14 at
+    least, so there is one at most, and the order of doubles is kept."""
+    q = _F(f)
+    if q.denominator == 1 or abs(q) >= 2**47:
+        return q
+    largest = min(10**5, _isqrt(int(10**13 / abs(q))))
+    for s in (_F("%.9g" % f), q.limit_denominator(max(1, largest))):
+        if abs(s - q) <= abs(q) / 2**48:
+            return s
+    return q
+
+
+def _read_bound(c):
+    """A bound of one variable, as _read but within 10^-9: 99999999999999.75
+    is not 10^14. (For a coefficient the difference doesn't matter: what it
+    stands for doesn't depend on its size.)"""
+    q, given = _read(c), _frac(c)
+    return q if abs(q - given) <= _F(1, 10**9) else given
 
 
 def _norm(c, exact=False):
@@ -62,6 +114,11 @@ def _norm(c, exact=False):
     # Combine floating coefficients in the same precision as scalar
     # expressions on the other side of the comparison.
     return float(c)
+
+
+def _infinite(c):
+    """Is c a double without an exact value (infinite or NaN)?"""
+    return isinstance(c, float) and not _isfinite(c)
 
 
 def _is_zero(c):
@@ -450,21 +507,33 @@ class MIPVariable:
         (x_0, x_1, x_0)
         sage: x
         MIPVariable with 2 real components, >= 0
+
+    A kind or bound given to the family holds for the variables made later
+    too::
+
+        sage: y = p.new_variable(); p.set_max(y, 7/2); p.set_integer(y); p.set_objective(y[0]); p.solve(), y
+        (3.0, MIPVariable with 1 integer component, <= 7/2)
     """
 
     def __init__(self, p, vtype, nonnegative, name):
-        self._p, self._type, self._nonneg, self._name = p, vtype, nonnegative, name
+        self._p, self._type, self._name = p, vtype, name
         self._dict = {}
         self._fixed = False
-        self._unit_bounds = vtype == "binary"
+        # The bounds of the variables to come, as given. (Binary ones have 0
+        # and 1, whatever these are, as in Sage.)
+        self._lo = 0 if nonnegative or vtype == "binary" else None
+        self._hi = 1 if vtype == "binary" else None
 
     def __getitem__(self, key):
         if key not in self._dict:
             if self._fixed:
                 raise IndexError("%s does not index a component of %s" % (key, self))
-            unit = self._unit_bounds or self._type == "binary"
-            i = self._p._new_var(self._type, 0 if self._nonneg or unit else None, 1 if unit else None,
-                                 ("%s[%s]" % (self._name, _keystr(key))) if self._name else None)
+            p, lo, hi = self._p, self._lo, self._hi
+            if self._type == "binary":
+                lo, hi = 0, 1
+            lo = None if lo is None else p._bound(lo, True)
+            hi = None if hi is None else p._bound(hi, False)
+            i = p._new_var(self._type, lo, hi, ("%s[%s]" % (self._name, _keystr(key))) if self._name else None)
             self._dict[key] = LinearFunction({i: 1}, _exact=self._p._ppl)
             self._p._columns.append(self._dict[key])
         return self._dict[key]
@@ -477,15 +546,18 @@ class MIPVariable:
         return self._copy_for(self._p)
 
     def _copy_for(self, p):
-        v = MIPVariable(p, self._type, self._nonneg, self._name)
-        v._dict, v._fixed, v._unit_bounds = dict(self._dict), self._fixed, self._unit_bounds
+        v = MIPVariable(p, self._type, False, self._name)
+        v._dict, v._fixed = dict(self._dict), self._fixed
+        v._lo, v._hi = self._lo, self._hi
         return v
 
     def __repr__(self):
         kind = {"binary": "binary", "integer": "integer", "real": "real"}[self._type]
         s = "MIPVariable%s with %d %s component%s" % (" " + self._name if self._name else "", len(self._dict), kind, "" if len(self._dict) == 1 else "s")
-        if self._nonneg and self._type != "binary":
-            s += ", >= 0"
+        if self._type != "binary":
+            for sign, b in ((">=", self._lo), ("<=", self._hi)):
+                if b is not None:
+                    s += ", %s %s" % (sign, b)
         return s
 
     def keys(self):
@@ -792,6 +864,15 @@ class MixedIntegerLinearProgram:
             sage: p.add_constraint(x[0] + x[1], max=4, min=1); p.add_constraint(x[0] - x[1] == 1)
             sage: p.set_objective(x[0]); p.solve()
             2.5
+
+        An infinite side is no bound, but only on the side where it holds::
+
+            sage: p.add_constraint(x[0] + 0.1*x[1] <= oo); p.solve()
+            2.5
+            sage: p.add_constraint(x[0] + 0.1*x[1] >= oo)
+            Traceback (most recent call last):
+            ...
+            _sage_milp.MIPSolverException: HiGHS: Failed to add constraint
         """
         _CHAIN[0] = None
         start = len(self._rows)
@@ -857,6 +938,8 @@ class MixedIntegerLinearProgram:
                             or (lo is not None and hi is not None and lo > hi)
                             or any(c and not 1e-9 < abs(c) < 1e15 for c in f._c.values())):
             raise MIPSolverException("HiGHS: Failed to add constraint")
+        if _infinite(f._k) and lo is None and hi is None:
+            f = LinearFunction(f._c)  # (f <= oo: no bound, and no use for the oo in f)
         row = (name, f, lo, hi)
         if self._row_keys is not None:
             key = self._row_key(*row)
@@ -928,20 +1011,92 @@ class MixedIntegerLinearProgram:
         return i
 
     def _set_bound(self, v, value, lower):
+        # rewritten from public sources: Sage's reference manual, Mixed Integer
+        # Linear Programming (set_min to is_real), and printed answers
         indices = self._indices_of(v)
-        b = None if value is None else _norm(value, self._ppl)
-        if b is not None:
-            directed = b if lower else -b
-            if self._highs and not directed < 1e20:
-                side = "lower" if lower else "upper"
-                raise MIPSolverException("HiGHS: Failed to set variable %s bound" % side)
-            if directed <= (-1e20 if self._highs else -float("inf")):
-                b = None
-        bounds = self._lo if lower else self._hi
+        bound = None if value is None else self._bound(value, lower)
         for i in indices:
-            bounds[i] = b
-        if self._highs:
+            (self._lo if lower else self._hi)[i] = bound
+        if isinstance(v, MIPVariable) and v._p is self:
+            # (for the variables made later, also with none made so far; a
+            # copy of the program doesn't change the family of this one)
+            if lower:
+                v._lo = value
+            else:
+                v._hi = value
+        self._changed(indices)
+
+    def _bound(self, value, lower):
+        """A number as a stored bound; None for the infinity that is no bound."""
+        # (a residue or a p-adic number has no place on the real line, though
+        # float or QQ may convert it, nor has a container: QQ((1, 2)) is 1/2.
+        # A polynomial has a length too, and numpy.array(3.0) none.)
+        P = _sa().parent(value)
+        if not isinstance(P, type) and hasattr(P, "characteristic"):
+            real = not P.characteristic() and not hasattr(P, "prime")
+        else:
+            real = not (hasattr(value, "__len__") or hasattr(value, "__iter__")) or getattr(value, "shape", None) == ()
+        no = (TypeError, ValueError, ArithmeticError, NotImplementedError)
+        if real and self._ppl:
+            try:
+                return _norm(value, True)
+            except no:
+                pass  # (infinite, not a number or irrational: told apart below)
+        if real:
+            try:
+                f = float(value)
+            except OverflowError:
+                f = float("inf") if value > 0 else -float("inf")
+            except no:
+                try:
+                    value = _sa().QQ(value)  # (a constant polynomial)
+                    f = float(value)
+                except no:
+                    f = None
+            # (HiGHS takes 1e20 for infinity)
+            if self._ppl and _infinite(f):
+                return _norm(value, True)  # (raises: PPL knows no infinity)
+            infinite = f is not None and abs(f) >= (1e20 if self._highs else float("inf"))
+            if f is not None and f != f or infinite and (f > 0) == lower:
+                raise MIPSolverException(
+                    "HiGHS: Failed to set variable %s bound" % ("lower" if lower else "upper") if self._highs
+                    else "%s cannot be %s bound" % (value, "a lower" if lower else "an upper"))
+            if infinite:
+                return None
+            if f is not None and not self._ppl:
+                # (1/3 stays exact, as in a row; shown is its double)
+                return _norm(value)
+        raise TypeError("a bound must be a %s number or None, not %r" % ("rational" if self._ppl else "real", value))
+
+    def _kind(self, i):
+        """Binary is no kind of its own: an integer variable with the bounds
+        0 and 1 as shown, however it got them."""
+        if self._types[i] == "real":
+            return "real"
+        lo, hi = (None if b is None else _number(b, self._ppl) for b in (self._lo[i], self._hi[i]))
+        return "binary" if lo == 0 and hi == 1 else "integer"
+
+    def _changed(self, indices):
+        if self._highs and indices:
             self._objval = 0.0
+
+    def _set_kind(self, v, kind):
+        """The indices of v, with the kind set; a family's later variables
+        get it too, also those of the program that a copy was made from. (For
+        a family the KeyError names the first variable that is not in this
+        program.)"""
+        family = isinstance(v, MIPVariable)
+        try:
+            indices = self._indices_of(v)
+        except KeyError:
+            if family:
+                raise
+            raise ValueError("expected a variable or a family of variables of this program, not %r" % (v,)) from None
+        if family:
+            v._type = kind
+        for i in indices:
+            self._types[i] = kind
+        return indices
 
     def set_min(self, v, min):
         """Set the lower bound of a variable (None: no bound).
@@ -960,6 +1115,23 @@ class MixedIntegerLinearProgram:
 
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_max(x[0], 3); p.get_max(x[0])
             3.0
+            sage: p.set_max(x[0], 1 + 1/10^20); p.get_max(x[0])
+            1.0
+            sage: b = p.new_variable(binary=True); p.set_max(x[0], 1/3); p.get_max(x[0])
+            0.3333333333333333
+            sage: p.add_constraint(b[0] <= 3*x[0]); p.set_objective(6*x[0] - b[0]); p.add_constraint(3*x[0] <= 2*b[0]); p.solve()
+            1.0
+            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(nonnegative=True); b = p.new_variable(binary=True); p.set_max(x[0], 1/10)
+            sage: p.add_constraint(0.1*b[0] <= x[0]); p.add_constraint(x[0] <= 0.2*b[0]); p.set_objective(20*x[0] - b[0]); p.solve()
+            1.0
+            sage: p.set_max(x[0], (1, 2))
+            Traceback (most recent call last):
+            ...
+            TypeError: a bound must be a real number or None, not (1, 2)
+            sage: p.set_max(x[0], -oo)
+            Traceback (most recent call last):
+            ...
+            _sage_milp.MIPSolverException: HiGHS: Failed to set variable upper bound
         """
         self._set_bound(v, max, False)
 
@@ -970,7 +1142,14 @@ class MixedIntegerLinearProgram:
 
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(nonnegative=True); p.get_min(x[0])
             0.0
+
+        Of a family, the bound given to it, for the variables made later::
+
+            sage: p.set_min(x, 1/2); p.get_min(x), p.get_min(x[1])
+            (1/2, 0.5)
         """
+        if isinstance(v, MIPVariable):
+            return v._lo
         b = self._lo[self._index(v)]
         return None if b is None else _number(b, self._ppl)
 
@@ -981,56 +1160,63 @@ class MixedIntegerLinearProgram:
 
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(binary=True); p.get_max(x[0])
             1.0
+            sage: p.get_max(x), p.get_max(p.new_variable())
+            (1, None)
         """
+        if isinstance(v, MIPVariable):
+            return v._hi
         b = self._hi[self._index(v)]
         return None if b is None else _number(b, self._ppl)
 
     def set_binary(self, v):
-        """Make variables binary.
+        """Make a variable, or all of a family, binary: an integer from 0 to 1.
 
         EXAMPLES::
 
-            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_binary(x[0]); p.is_binary(x[0])
-            True
+            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_max(x[0], 5)
+            sage: p.set_binary(x); p.is_binary(x[0]), p.get_max(x[0]), p.is_binary(x[1])
+            (True, 1.0, True)
+            sage: p.set_max(x[0], 5); p.is_binary(x[0]), p.is_integer(x[0])
+            (False, True)
+            sage: y = p.new_variable(); y[0]; q = copy(p); q.set_binary(y); p.is_real(y[0]), p.is_binary(y[1])
+            x_2
+            (True, True)
         """
-        indices = self._indices_of(v)
-        if isinstance(v, MIPVariable):
-            v._type = "binary"
+        indices = self._set_kind(v, "binary")
         for i in indices:
-            self._types[i], self._lo[i], self._hi[i] = "binary", 0, 1
-            if self._highs:
-                self._objval = 0.0
+            self._lo[i], self._hi[i] = 0, 1
+        self._changed(indices)
 
     def set_integer(self, v):
-        """Make variables integer.
+        """Make a variable, or all of a family, integer; the bounds stay.
 
         EXAMPLES::
 
-            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_integer(x[0]); p.is_integer(x[0])
-            True
+            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_max(x[0], 5/2)
+            sage: p.set_objective(x[0]); p.solve(); p.set_integer(x[0]); p.solve()
+            2.5
+            2.0
+            sage: q = copy(p); x[1]; q.set_integer(x)
+            Traceback (most recent call last):
+            ...
+            KeyError: x_1
         """
-        indices = self._indices_of(v)
-        if isinstance(v, MIPVariable):
-            v._type = "integer"
-        for i in indices:
-            self._types[i] = "integer"
+        self._set_kind(v, "integer")  # (HiGHS keeps the last value)
 
     def set_real(self, v):
-        """Make variables real.
+        """Make a variable, or all of a family, real. As in Sage the lower
+        bound becomes 0, whatever it was; the upper one stays.
 
         EXAMPLES::
 
-            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True); p.set_real(x[0]); p.is_real(x[0])
-            True
+            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True)
+            sage: p.set_min(x[0], -3); p.set_real(x[0]); p.is_real(x[0]), p.get_min(x[0])
+            (True, 0.0)
         """
-        indices = self._indices_of(v)
-        if isinstance(v, MIPVariable):
-            v._type = "real"
+        indices = self._set_kind(v, "real")
         for i in indices:
-            self._types[i] = "real"
             self._lo[i] = 0
-            if self._highs:
-                self._objval = 0.0
+        self._changed(indices)
 
     def _indices_of(self, v):
         if isinstance(v, MIPVariable):
@@ -1038,26 +1224,30 @@ class MixedIntegerLinearProgram:
         return [self._index(v)]
 
     def is_binary(self, v):
-        """Whether the variable is binary.
+        """Whether the variable is binary: integer, with the bounds 0 and 1.
 
         EXAMPLES::
 
-            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(binary=True); p.is_binary(x[0])
+            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True); p.is_binary(x[0])
+            False
+            sage: p.set_min(x[0], 0); p.set_max(x[0], 1); p.is_binary(x[0])
             True
         """
-        i = self._index(v)
-        return self._types[i] != "real" and self._lo[i] == 0 and self._hi[i] == 1
+        return self._kind(self._index(v)) == "binary"
 
     def is_integer(self, v):
-        """Whether the variable is integer.
+        """Whether the variable is integer. A binary one is with HiGHS, the
+        default, and is not with the other solvers.
 
         EXAMPLES::
 
-            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True); p.is_integer(x[0])
+            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(binary=True); p.is_integer(x[0])
             True
+            sage: p = MixedIntegerLinearProgram(solver='PPL'); x = p.new_variable(binary=True); p.is_integer(x[0])
+            False
         """
-        i = self._index(v)
-        return self._types[i] != "real" and (self._highs or not self.is_binary(v))
+        kind = self._kind(self._index(v))
+        return kind == "integer" or self._highs and kind == "binary"
 
     def is_real(self, v):
         """Whether the variable is real (continuous).
@@ -1085,6 +1275,15 @@ class MixedIntegerLinearProgram:
             Variables:
               x_0 is a continuous variable (min=0.0, max=+oo)
               x_1 is a continuous variable (min=0.0, max=+oo)
+
+        A binary variable is called an integer one with HiGHS, as in Sage::
+
+            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(binary=True); p.set_objective(x[0]); p.show()
+            Maximization:
+              x_0
+            Constraints:
+            Variables:
+              x_0 is an integer variable (min=0.0, max=1.0)
         """
         print(self._show())
 
@@ -1132,8 +1331,9 @@ class MixedIntegerLinearProgram:
             elif lo is not None:
                 lines.append("  %s%s >= %r" % (pre, body, _number(lo, self._ppl)))
         lines.append("Variables:")
-        for i, t in enumerate(self._types):
-            what = {"real": "a continuous", "integer": "an integer", "binary": "a boolean"}[t]
+        for i in range(len(self._types)):
+            what = {"real": "a continuous", "integer": "an integer",
+                    "binary": "an integer" if self._highs else "a boolean"}[self._kind(i)]
             lo = "-oo" if self._lo[i] is None else repr(_number(self._lo[i], self._ppl))
             hi = "+oo" if self._hi[i] is None else repr(_number(self._hi[i], self._ppl))
             nm = ("%s = x_%d" % (self._names[i], i)) if self._names[i] else "x_%d" % i
@@ -1151,6 +1351,38 @@ class MixedIntegerLinearProgram:
             sage: p.add_constraint(3*x[0] + 4*x[1] + 5*x[2] <= 8); p.set_objective(4*x[0] + 5*x[1] + 7*x[2])
             sage: p.solve(), p.get_values(x)
             (11.0, {0: 1.0, 1: 0.0, 2: 1.0})
+
+        Rows of doubles that meet at a point do so whatever the last bits of
+        the doubles, at every scale::
+
+            sage: def meet(v, w):
+            ....:     p = MixedIntegerLinearProgram(solver='GLPK')
+            ....:     x = p.new_variable(nonnegative=True)[0]; n = p.new_variable(integer=True)[0]
+            ....:     p.set_max(x, v); p.add_constraint(w*n <= x); p.set_objective(n); p.solve()
+            ....:     return p.get_values(n), p.get_values(x) == v
+            sage: v = float(3.14159265); meet(v, v/float(2)), meet(v*float(1e-12), v*float(1e-12)/float(7))
+            ((2.0, True), (7.0, True))
+
+        So do equations that repeat each other but for the last bits. (With
+        integer variables a branch may use this slack.) PPL has none: it
+        solves the rational rows that it shows::
+
+            sage: p = MixedIntegerLinearProgram(solver='GLPK'); x = p.new_variable(nonnegative=True)
+            sage: a, b = float(sqrt(2)), float(sqrt(3)); p.add_constraint(a*x[0] + b*x[1] == 6.0)
+            sage: p.add_constraint(3.0*a*x[0] + 3.0*b*x[1] == 18.0); p.set_objective(x[1])
+            sage: abs(p.solve() - 6/b) < 1e-14, p.get_values(x[0])
+            (True, 0.0)
+            sage: p = MixedIntegerLinearProgram(solver='PPL'); n = p.new_variable(integer=True)
+            sage: p.add_constraint(0.1*n[0] <= 0.7 - 0.4); p.set_objective(n[0]); p.solve()
+            2
+
+        HiGHS's own tolerance on rows of integer variables is absolute::
+
+            sage: def largest(a, b):
+            ....:     p = MixedIntegerLinearProgram(solver='HiGHS'); x = p.new_variable(integer=True)[0]
+            ....:     p.set_max(x, 5); p.set_objective(x); p.add_constraint(a*x <= b); return p.solve()
+            sage: largest(2e-9, 0), largest(2e-7, 0)
+            (5.0, 0.0)
         """
         n = len(self._types)
         if self._highs and not n:
@@ -1164,38 +1396,57 @@ class MixedIntegerLinearProgram:
             kind = ("sage.rings.real_double_element_gsl.RealDoubleElement_gsl"
                     if ring is _sa().RDF else "sage.rings.real_mpfr.RealNumber")
             raise AttributeError("'%s' object has no attribute 'denominator'" % kind)
+        # An infinite side that is left here (GLPK) can't be met; other
+        # numbers without an exact value are refused, before any is read.
+        name = "HiGHS" if self._highs else "GLPK"
+        for _, f, l, h in self._rows:
+            if any(map(_infinite, f._c.values())) or l != l or h != h:
+                raise MIPSolverException("%s: a constraint has an infinite coefficient or a NaN" % name)
+            if _infinite(l) or _infinite(h):
+                raise MIPSolverException("%s: Problem has no feasible solution" % name)
+        if any(map(_infinite, obj._c.values())):
+            raise MIPSolverException("%s: Solver run failed" % name)
         sign = _F(1) if self._max else _F(-1)
-        c = [sign * _frac(obj._c.get(i, 0)) for i in range(n)]
-        rows = [([_frac(f._c.get(i, 0)) for i in range(n)], None if lo is None else _frac(lo), None if hi is None else _frac(hi)) for _, f, lo, hi in self._rows]
-        lo = [None if b is None else _frac(b) for b in self._lo]
-        hi = [None if b is None else _frac(b) for b in self._hi]
+        c = [sign * _read(obj._c.get(i, 0)) for i in range(n)]
+        rows = [([_read(f._c.get(i, 0)) for i in range(n)], None if lo is None else _read(lo), None if hi is None else _read(hi)) for _, f, lo, hi in self._rows]
+        lo = [None if b is None else _read_bound(b) for b in self._lo]
+        hi = [None if b is None else _read_bound(b) for b in self._hi]
         ints = [i for i, t in enumerate(self._types) if t != "real"]
+        # The sizes of the bounds that are doubles, and for the rows with
+        # doubles that of their constant (None: all exact), for the slack of
+        # _lp_doubles. PPL has the rational rows it shows, no doubles.
+        def size(b):
+            return abs(_frac(b)) if isinstance(b, float) else None
+        sizes = _Sizes(
+            [abs(_frac(f._k)) if any(isinstance(b, float) for b in (f._k, l, h, *f._c.values())) else None
+             for _, f, l, h in self._rows], [size(b) for b in self._lo], [size(b) for b in self._hi])
+        if not self._ppl:
+            self._whole_bounds(lo, hi, ints, sizes)
+        # (a double as given, not as _read, divided as HiGHS does)
         if self._highs:
-            _presolve(rows, lo, hi, ints)
+            quotients = {}
+            for r, (_, f, l, h) in enumerate(self._rows):
+                a = [abs(float(v)) for v in f._c.values() if v]
+                if sizes.rows[r] is not None and len(a) == 1:
+                    quotients[r] = [None if b is None else _F(float(b) / a[0]) for b in (l, h)]
+            _presolve(rows, lo, hi, ints, sizes, quotients)
         try:
-            best = _branch_and_bound(c, rows, lo, hi, ints, solver=self._solver)
+            best = _branch_and_bound(c, rows, lo, hi, ints, solver=self._solver, sizes=sizes)
         except _Unbounded:
             if self._highs:
                 # An unbounded relaxation does not prove integer feasibility:
-                # look for any integer point (zero objective, a bounded search).
+                # look for any integer point (zero objective).
                 status = "unbounded"
                 if ints:
-                    try:
-                        point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000)
-                    except MIPSolverException:
-                        point = True
+                    point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, sizes=sizes)
                     status = "infeasible" if point is None else "unbounded or infeasible"
                 raise MIPSolverException("HiGHS: Problem is " + status) from None
             if self._ppl:
                 # Over the rationals an unbounded relaxation with an integer
                 # point is an unbounded program.
                 status = "Solution is unbounded"
-                if ints:
-                    try:
-                        if _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, solver="ppl") is None:
-                            status = "There is no feasible solution"
-                    except MIPSolverException:
-                        status = "Solution is unbounded or infeasible"
+                if ints and _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, solver="ppl", sizes=sizes) is None:
+                    status = "There is no feasible solution"
                 raise MIPSolverException("PPL : " + status) from None
             raise MIPSolverException("GLPK: The LP (relaxation) problem has no dual feasible solution") from None
         if best is None:
@@ -1206,8 +1457,22 @@ class MixedIntegerLinearProgram:
             raise MIPSolverException("GLPK: Problem has no feasible solution")
         val, x = best
         self._values = x
-        self._objval = _number(sign * val + _frac(obj._k), self._ppl)
+        self._objval = float(obj._k) if _infinite(obj._k) else _number(sign * val + _read(obj._k), self._ppl)
         return self._objval
+
+    def _whole_bounds(self, lo, hi, integral, sizes):
+        """Round the bounds of integer variables that are doubles inward: the
+        noise of doubles of this size (see _NOISE) would let n be 10^14 for
+        n <= 99999999999999.75. HiGHS adds its tolerance first; GLPK's bounds
+        hold as they are."""
+        for i in integral:
+            l, u = (None if b is None else _frac(b) for b in (self._lo[i], self._hi[i]))
+            if self._highs:
+                l, u = _integer_bounds(l, None, _F(1), _INT_TOL)[0], _integer_bounds(None, u, _F(1), _INT_TOL)[1]
+            if sizes.lo[i] is not None:
+                lo[i], sizes.lo[i] = -(-l // 1), None
+            if sizes.hi[i] is not None:
+                hi[i], sizes.hi[i] = u // 1, None
 
     def get_objective_value(self):
         """The optimal value found by the last solve().
@@ -1323,19 +1588,48 @@ _INT_TOL = _F(1e-8)
 _PRIMAL_TOL = _F(1e-7)
 
 
-def _integer_bounds(lower, upper, step, tol):
-    """Restrict a row to multiples of step, allowing for input roundoff."""
+# The slack of a row or bound with doubles, relative to the size of its
+# numbers: the noise of a few operations, as in _simple. The solvers document
+# such a tolerance on primal feasibility: GLPK 4.52 Reference Manual (draft,
+# July 2013), page 43, tol_bnd, 1e-7; for HiGHS, SciPy's manual, linprog with
+# method='highs', primal_feasibility_tolerance, 1e-07. This one is far
+# smaller: with 1e-9 bounds would meet that GLPK keeps apart (2/3 and the
+# same rounded to 30 bits).
+_NOISE = _F(1, 2**48)
+
+
+class _Sizes:
+    """The sizes of the numbers in the rows (their constants; a term and a
+    side of the row count for themselves) and in the bounds with doubles; None
+    where all are exact."""
+
+    def __init__(self, rows, lo, hi):
+        self.rows, self.lo, self.hi = rows, lo, hi
+
+
+def _noise(size, side=0):
+    return 0 if size is None else (size + abs(side or 0)) * _NOISE
+
+
+def _integer_bounds(lower, upper, step, tol, keep=(0, 0)):
+    """Restrict a row to multiples of step, allowing for input roundoff. A
+    side stays as it is if its own noise (keep) is above the tolerance: then
+    _lp_doubles decides, and the other side is not touched by it."""
     def floor_bound(b):
         # HiGHS adds the tolerance in double precision. In particular
         # (1 - 1e-8) + 1e-8 rounds back to 1 at the inclusive boundary.
-        shifted = _F(float(b) + float(tol))
+        # An exact b counts as it is, not as its double: float(10^9/3) is
+        # below 10^9/3, and beyond 2^53 a double can be above b by one.
+        # (as a plain fraction: a Rational's // doesn't round down)
+        b, f = _F(b), float(b)
+        shifted = b if abs(_F(f) - b) > tol else max(b, _F(f + float(tol)))
         return (shifted // step) * step
 
-    if lower is not None:
+    if lower is not None and keep[0] <= tol:
         lower = -floor_bound(-lower)
-    if upper is not None:
+    if upper is not None and keep[1] <= tol:
         upper = floor_bound(upper)
-    if lower is not None and upper is not None and lower > upper:
+    if lower is not None and upper is not None and lower > upper + sum(keep):
         raise MIPSolverException("HiGHS: Problem is infeasible")
     return lower, upper
 
@@ -1362,17 +1656,23 @@ def _implied(a, cols, bound, lo, hi, lower):
     return float(residual) <= float(_INT_TOL)
 
 
-def _presolve(rows, lo, hi, ints):
-    """Apply tolerances to the working copy, keeping simplex pivots exact."""
+def _presolve(rows, lo, hi, ints, sizes, quotients):
+    """Apply tolerances to the working copy, keeping simplex pivots exact.
+    They are absolute, as Sage's answers with HiGHS show (2e-9*x <= 0 holds
+    for x = 5); a side whose doubles are less exact than that is left to
+    _lp_doubles (sizes is kept up to date). quotients: r -> the sides of the row r divided by the absolute
+    value of its only coefficient, divided in doubles, as exact numbers."""
     integral = set(ints)
     for i in range(len(lo)):
         if i in integral:
-            lo[i], hi[i] = _integer_bounds(lo[i], hi[i], _F(1), _INT_TOL)
+            keep = _noise(sizes.lo[i]), _noise(sizes.hi[i])
+            lo[i], hi[i] = _integer_bounds(lo[i], hi[i], _F(1), _INT_TOL, keep)
+            sizes.lo[i], sizes.hi[i] = (None if k <= _INT_TOL else b for k, b in zip(keep, (sizes.lo[i], sizes.hi[i])))
         elif lo[i] is not None and hi[i] is not None and 0 < lo[i] - hi[i] <= _PRIMAL_TOL:
             hi[i] = lo[i]
     # Substitute fixed real columns before testing the integer lattice.
     # Keep the first equality if later ones differ only by roundoff.
-    for a, lower, upper in rows:
+    for r, (a, lower, upper) in enumerate(rows):
         if lower is None or lower != upper:
             continue
         cols = [i for i, c in enumerate(a) if c]
@@ -1380,15 +1680,21 @@ def _presolve(rows, lo, hi, ints):
             i = cols[0]
             if lo[i] is None or lo[i] != hi[i]:
                 value = lower / a[i]
+                size = None if sizes.rows[r] is None else (sizes.rows[r] + abs(lower)) / abs(a[i])
                 tol = _PRIMAL_TOL / max(1, abs(a[i]))
                 if (lo[i] is not None and value < lo[i] - tol) or (hi[i] is not None and value > hi[i] + tol):
+                    if _noise(size) + _noise(sizes.lo[i]) + _noise(sizes.hi[i]) > tol:
+                        continue  # (too large for this tolerance: _lp_doubles decides)
                     raise MIPSolverException("HiGHS: Problem is infeasible")
                 lo[i] = hi[i] = value
+                sizes.lo[i] = sizes.hi[i] = size
     fixed = [i for i in range(len(lo)) if lo[i] is not None and lo[i] == hi[i]]
     for r, (a, lower, upper) in enumerate(rows):
         for i in fixed:
             if a[i]:
                 offset = a[i] * lo[i]
+                if sizes.rows[r] is not None or sizes.lo[i] is not None:
+                    sizes.rows[r] = (sizes.rows[r] or 0) + abs(offset)
                 lower = None if lower is None else lower - offset
                 upper = None if upper is None else upper - offset
                 a[i] = _F(0)
@@ -1396,7 +1702,8 @@ def _presolve(rows, lo, hi, ints):
         cols = [i for i, c in enumerate(a) if c]
         if not cols:
             tol = _INT_TOL if ints else _PRIMAL_TOL
-            if (lower is not None and lower > tol) or (upper is not None and upper < -tol):
+            if (lower is not None and lower > max(tol, _noise(sizes.rows[r], lower))) or (
+                    upper is not None and upper < -max(tol, _noise(sizes.rows[r], upper))):
                 raise MIPSolverException("HiGHS: Problem is infeasible")
             rows[r] = a, None, None
         elif all(i in integral for i in cols):
@@ -1416,7 +1723,16 @@ def _presolve(rows, lo, hi, ints):
             # by its coefficient. Multiple columns use the row residual.
             step = _F(num, den)
             scale = min(1, step) if len(cols) == 1 else 1
-            lower, upper = _integer_bounds(lower, upper, step, scale * _INT_TOL)
+            tol = scale * _INT_TOL
+            keep = _noise(sizes.rows[r], lower), _noise(sizes.rows[r], upper)
+            if r in quotients:
+                # What is compared with the tolerance is the quotient of the
+                # doubles as given: Sage finds no x with 0.1*x == 3*0.1 + 1e-9,
+                # but x = 3 for the double 0.300000001, a last bit smaller.
+                lower, upper = _integer_bounds(*quotients[r], _F(1), tol / step, [k / step for k in keep])
+                lower, upper = (None if b is None else b * step for b in (lower, upper))
+            else:
+                lower, upper = _integer_bounds(lower, upper, step, tol, keep)
             rows[r] = a, lower, upper
 
         if len(cols) == 1:
@@ -1425,10 +1741,12 @@ def _presolve(rows, lo, hi, ints):
             i = cols[0]
             if a[i] < 0:
                 lower, upper = upper, lower
+            def size(b):
+                return None if sizes.rows[r] is None else (sizes.rows[r] + abs(b)) / abs(a[i])
             if lower is not None and (lo[i] is None or lower / a[i] > lo[i]):
-                lo[i] = lower / a[i]
+                lo[i], sizes.lo[i] = lower / a[i], size(lower)
             if upper is not None and (hi[i] is None or upper / a[i] < hi[i]):
-                hi[i] = upper / a[i]
+                hi[i], sizes.hi[i] = upper / a[i], size(upper)
             rows[r] = a, None, None
             if (i not in integral and lo[i] is not None and hi[i] is not None
                     and 0 < lo[i] - hi[i] <= _PRIMAL_TOL / max(1, abs(a[i]))):
@@ -1483,72 +1801,401 @@ def _round_relaxation(x, frac, rows, lo, hi, glpk_costs=None):
     return rounded
 
 
-def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver="highs"):
-    """Maximize c.x subject to the rows (a, lower, upper) and the bounds,
-    x_i integral for i in ints: (value, x) or None if infeasible."""
-    best = [None]
-    glpk_costs = {i: c[i] for i in ints} if solver == "glpk" else None
-    stack = [(list(lo), list(hi))]
-    nodes = 0
-    while stack:
-        nodes += 1
-        if nodes > limit:
-            # an unfinished search proves neither optimality nor infeasibility
-            raise MIPSolverException("branch and bound stopped after %d nodes without finishing the search" % limit)
-        l, h = stack.pop()
-        r = _lp(c, rows, l, h)
-        if r is None:
+def _step(a, ints):
+    """The largest number of which a.x is a multiple for all x with integers
+    at the places ints, 0 if there is none."""
+    cols = [i for i, v in enumerate(a) if v]
+    if not set(cols) <= set(ints):
+        return _F(0)
+    return _F(gcd(*(a[i].numerator for i in cols)), lcm(*(a[i].denominator for i in cols)))
+
+
+def _whole_sides(rows, ints, sizes, solver):
+    """The rows with their sides rounded inward to values that a.x has for
+    integers x: 2*v + 2*w >= 5 is 2*v + 2*w >= 6. If the solver's tolerance
+    or the noise of doubles lets the next value outward count, it is the side.
+    None if a row has no value between its sides: no integers x meet it.
+
+    EXAMPLES::
+
+        sage: from _sage_milp import _whole_sides; from fractions import Fraction as F  # sagebrush only
+        sage: two = [F(int(2)), F(int(2))]  # sagebrush only
+        sage: [tuple(map(str, r[1:])) for r in _whole_sides([(two, F(int(5)), F(int(9)))], [0, 1], [None], "ppl")]  # sagebrush only
+        [('6', '8')]
+        sage: _whole_sides([(two, F(int(5)), F(int(5)))], [0, 1], [None], "ppl")  # sagebrush only
+        sage: near = F(int(6)) + F(int(1), int(10)^12); [tuple(map(str, r[1:])) for r in _whole_sides([(two, near, near)], [0, 1], [None], "glpk")]  # sagebrush only
+        [('6', '6')]
+    """
+    out = []
+    for (a, lower, upper), size in zip(rows, sizes):
+        step = _step(a, ints)
+        if step:
+            tol = 0 if solver == "ppl" else _INT_TOL if solver == "highs" else _GLPK_PRIMAL_TOL * min(1, max(map(abs, a)))
+
+            def whole(b):
+                b = _F(b)       # (a Rational's // doesn't round down)
+                below, slack = b // step * step, max(tol, _noise(size, b))
+                return b if below == b or slack >= step else below + step if below + step - b <= slack else below
+            sides = None if lower is None else -whole(-lower), None if upper is None else whole(upper)
+            if None not in sides and sides[0] > sides[1]:
+                # (the sides as given can cross, too, by the noise of doubles)
+                first = -(_F(-lower + max(tol, _noise(size, lower))) // step)
+                if first > _F(upper + max(tol, _noise(size, upper))) // step:
+                    return None
+                sides = lower, upper
+            lower, upper = sides
+        out.append((a, lower, upper))
+    return out
+
+
+def _on_integers(heavy, real):
+    """What rows (weight, integer coefficients) say on the other variables
+    than real: these are eliminated, by the heaviest rows that have them. The
+    result is a help and not needed, so a row whose numbers grow long is left
+    out: k steps can make them k times as long as they were.
+
+    EXAMPLES::
+
+        sage: from _sage_milp import _on_integers  # sagebrush only
+        sage: _on_integers([(int(9), [int(2), int(4), int(1)]), (int(5), [int(0), int(2), int(1)])], [2])  # sagebrush only
+        [(5, [-1, -1, 0])]
+    """
+    def length(a):
+        return max(v.bit_length() for v in a)
+    most = 200 + 2 * max([0] + [length(a) for _, a in heavy])
+    heavy, real = list(heavy), set(real)
+    while real:
+        # the variable in the fewest rows first: each of them gets a multiple
+        # of the pivot's row, and so its other variables
+        count = {i: sum(1 for _, a in heavy if a[i]) for i in real}
+        i = min(real, key=lambda j: (count[j], j))
+        real.remove(i)
+        if not count[i]:
             continue
-        val, x = r
-        if best[0] is not None and val <= best[0][0]:
+        at = min((r for r, (_, a) in enumerate(heavy) if a[i]),
+                 key=lambda r: (-heavy[r][0], length(heavy[r][1]), sum(map(bool, heavy[r][1])), r))
+        f, a = heavy.pop(at)
+        rows = []
+        for f2, a2 in heavy:
+            if a2[i]:
+                g = gcd(a[i], a2[i])
+                p, q = a[i] // g, a2[i] // g
+                a2 = [v * p - w * q for v, w in zip(a2, a)]
+                g = gcd(*a2)
+                if not g:
+                    continue
+                f2, a2 = min(f, f2), [v // g for v in a2]
+                if length(a2) > most:
+                    continue
+            rows.append((f2, a2))
+        heavy = rows
+    return heavy
+
+
+def _integer_forms(c, rows, lo, hi, ints, x):
+    """Forms f_1, ..., f_k with integer coefficients, for the variables in
+    ints, that are integers together exactly where these variables are, and
+    for each the bounds of f.z that an optimal integer point z needs to be
+    looked for in, x being an optimal point of the relaxation.
+
+    The forms are those of an LLL-reduced basis of the lattice of the columns
+    (Krishnamoorthy and Pataki, Column basis reduction and decomposable
+    knapsack problems, Discrete Optimization 6 (2009)): the rows leave few
+    values to the last ones, as to v + w in 2*v + 2*w >= 5, where v and w
+    themselves have infinitely many. Equations weigh most, then the rows that
+    hold with equality at all optimal points of the relaxation, both without
+    the real variables, then rows with few values between their two sides, so
+    the last forms are those that these rows fix. (The bounds hold for any
+    basis.)
+
+    The bounds are those of Cook, Gerards, Schrijver and Tardos, Sensitivity
+    theorems in integer linear programming, Mathematical Programming 34
+    (1986): let D bound the subdeterminants of the rows, made integral, with N
+    variables. Take the cone of the u with a.u >= 0 for the rows a with a.x >=
+    a.z, and a.u <= 0 for the others. x - z is in it, so it is a sum of at most
+    N terms t*u, t >= 0, u integral with entries up to D. z plus floor(t)*u
+    keeps every row, is not worse than z, and is within N*D of x. So the
+    search ends, with an optimum or the proof that there is no integer point.
+
+    EXAMPLES::
+
+        sage: from _sage_milp import _integer_forms; from fractions import Fraction as F  # sagebrush only
+        sage: x = [F(int(5), int(2)), F(int(0))]; two = [F(int(2)), F(int(2))]  # sagebrush only
+        sage: f, b = _integer_forms(two, [(two, F(int(5)), None)], [None]*2, [None]*2, [0, 1], x)  # sagebrush only
+        sage: [abs(int(t)) for t in f[1]], [int(t) for t in b[0]]  # sagebrush only
+        ([1, 1], [0, 0])
+    """
+    n, k = len(x), len(ints)
+    real = sorted(set(range(n)) - set(ints))
+    whole, fixed = [], []
+    face = rows + [(c, sum(v * w for v, w in zip(c, x)), None)]
+
+    def slack(r, y):
+        a, b, s = r
+        return s * (b - sum(v * w for v, w in zip(a, y) if v))
+    held = []           # the sides s*a.y <= s*b that hold with equality at x
+    for a, l, h in rows + [([_F(j == i) for j in range(n)], lo[i], hi[i]) for i in range(n)]:
+        if l is None and h is None:
+            continue
+        den = lcm(*(v.denominator for v in a))
+        z = [int(v * den) for v in a]
+        g = gcd(*z)
+        if g:
+            # (h can be below l by the noise of doubles)
+            few = 0 if l is None or h is None else 2**10 // (1 + int(max(0, h - l) * den / g))
+            if few and h <= l:
+                few = 2**11
+            elif any(b is not None and not slack((a, b, 1), x) for b in (l, h)):
+                held.append((len(whole), (a, l, -1) if l is not None and not slack((a, l, -1), x) else (a, h, 1)))
+            whole.append([v // g for v in z])
+            fixed.append(few)
+    # those that do at all optimal points: no such point gives them any slack
+    # together (at most 1 is asked for, so there is always a largest)
+    while held:
+        a = [-sum(s * a[i] for _, (a, _, s) in held) for i in range(n)]
+        b = -sum(s * b for _, (_, b, s) in held)
+        val, y = _lp(a, face + [(a, None, b + 1)], lo, hi)
+        if val == b:
+            for r, _ in held:
+                fixed[r] = 2**10
+            break
+        held = [r for r in held if val is not None and not slack(r[1], y)]
+    ZZ, matrix = _sa().ZZ, _sa().matrix
+    # what the rows with few values say on the integer variables alone
+    light = [a for a, f in zip(whole, fixed) if not f or any(a[i] for i in real)]
+    heavy = sorted(((f, a) for a, f in zip(whole, fixed) if f), key=lambda r: -r[0])
+    heavy = _on_integers(heavy, real)
+    # (the weights put the columns that sum to 0 first)
+    weight = 2**(k + 10) * max([1] + [abs(v) for a in light + [a for _, a in heavy] for v in a])
+    weights = [weight] * len(light) + [weight * (weight if f == 2**11 else f) for f, _ in heavy]
+    basis = matrix(ZZ, [[ZZ(w * a[i]) for w, a in zip(weights, light + [a for _, a in heavy])] + [ZZ(int(j == i)) for j in ints] for i in ints]).LLL()
+    U = [[int(v) for v in r[len(weights):]] for r in basis.rows()]      # ints = y*U
+    inverse = matrix(ZZ, [[ZZ(v) for v in r] for r in U]).inverse()
+    forms = []
+    for j in range(k):
+        f = [_F(0)] * n
+        for i, row in zip(ints, inverse.rows()):
+            f[i] = _F(int(row[j]))
+        forms.append(f)
+    columns = [[sum(u * a[i] for u, i in zip(r, ints) if u) for a in whole] for r in U]
+    free = [not any(column) for column in columns]     # (y_j is in no row: 0 will do)
+    columns = [column for column in columns if any(column)] + [[a[i] for a in whole] for i in real]
+    size = 1
+    for q in sorted((sum(v * v for v in row) for row in zip(*columns)), reverse=True)[:len(columns)]:
+        size *= max(1, q)
+    far = len(columns) * (_isqrt(size) + 1)            # (N times Hadamard's bound)
+    box = []
+    for f, skip in zip(forms, free):
+        y = _F(sum(v * w for v, w in zip(f, x) if v))
+        box.append((_F(0), _F(0)) if skip else (_F(-((far - y) // 1)), _F((y + far) // 1)))
+    return forms, box
+
+
+def _branch_and_bound(c, rows, lo, hi, ints, solver="highs", sizes=None):
+    """Maximize c.x subject to the rows (a, lower, upper) and the bounds,
+    x_i integral for i in ints: (value, x) or None if infeasible. Rows and
+    bounds with doubles (sizes) hold up to the noise of doubles.
+
+    Branching on variables without bounds need not end (2*v + 2*w >= 5 holds
+    with v = 5/2 - w for every w). So if there are such variables, or some
+    with very many values, a second search, which ends, joins the first after
+    a while and has every third turn: it branches on the forms of
+    _integer_forms. Either is complete when it has no node left."""
+    best = None
+    glpk_costs = {i: c[i] for i in ints} if solver == "glpk" else None
+    if sizes is None:
+        sizes = _Sizes([None] * len(rows), [None] * len(lo), [None] * len(hi))
+    # the values of the objective are multiples of step, if that isn't 0; near:
+    # what rounding to integers within the solver's tolerance can add
+    step = _step(c, ints)
+    near = 0 if solver == "ppl" else sum(map(abs, c)) * (_GLPK_INT_TOL if solver == "glpk" else _INT_TOL)
+
+    def beaten(val):
+        """No integer point whose relaxation has this value is better than best."""
+        return best is not None and (val <= best[0] or bool(step) and _F(val + near) // step * step <= best[0])
+    # a search: its open nodes, its rows, its forms (None: the variables) and
+    # their box. A node: the bounds of the variables with their sizes, and
+    # those of the forms. The first search goes into the depth. The second is
+    # a heap: the node with the best bound comes first, of equal ones one near
+    # the optimum of the relaxation (by powers of 2), of these the deepest.
+    root = list(lo), list(hi), sizes.lo, sizes.hi, {}
+    searches = [([root], rows, None, None)]
+    start = 100 if any(lo[i] is None or hi[i] is None or hi[i] - lo[i] > 100 for i in ints) else None
+    nodes = 0
+    while all(search[0] for search in searches):
+        nodes += 1
+        if nodes == start:
+            whole = _whole_sides(rows, ints, sizes.rows, solver)
+            if whole is None:
+                break
+            val, x = _lp(c, whole, lo, hi)
+            if val is None:
+                val, x = _lp_doubles(c, whole, lo, hi, sizes)
+            if val is None:
+                break
+            searches.append(([(-val, 0, 0, 0, root)], whole, *_integer_forms(c, whole, lo, hi, ints, x)))
+        stack, held, forms, box = searches[-1 if nodes % 3 == 0 else 0]
+        if forms is None:
+            l, h, sl, sh, cut = stack.pop()
+        else:
+            bound, _, depth, _, (l, h, sl, sh, cut) = _heappop(stack)
+            if beaten(-bound):
+                continue
+        val, x = _lp_doubles(c, held + [(forms[j], *b) for j, b in cut.items()], l, h,
+                             _Sizes(sizes.rows + [None] * len(cut), sl, sh))
+        if val is None or beaten(val):
             continue
         frac = [i for i in ints if x[i].denominator != 1]
-        if frac:
-            rounded = None
-            if solver == "highs" and len(ints) < len(c):
-                rounded = _round_relaxation(x, frac, rows, l, h)
-            elif solver == "glpk":
-                rounded = _round_relaxation(x, frac, rows, l, h, glpk_costs)
-            if rounded is not None:
-                value = sum(ci * xi for ci, xi in zip(c, rounded))
-                if best[0] is None or value > best[0][0]:
-                    best[0] = (value, rounded)
-                if value >= val:
-                    continue
-                # Rounding lowered the objective, so this node may still hold
-                # a better integer point: search on.
         if not frac:
-            best[0] = (val, x)
+            best = (val, x)
+            continue
+        rounded = None
+        if solver == "highs" and len(ints) < len(c):
+            rounded = _round_relaxation(x, frac, held, l, h)
+        elif solver == "glpk":
+            rounded = _round_relaxation(x, frac, held, l, h, glpk_costs)
+        if rounded is not None:
+            value = sum(ci * xi for ci, xi in zip(c, rounded))
+            if best is None or value > best[0]:
+                best = (value, rounded)
+            if value >= val:
+                continue
+            # Rounding lowered the objective, so this node may still hold
+            # a better integer point: search on.
+        if forms is not None:
+            # the last form (the one with the fewest values) that isn't whole
+            y = [sum(v * w for v, w in zip(f, x) if v) for f in forms]
+            j = max(j for j, v in enumerate(y) if v.denominator != 1)
+            fl = y[j].numerator // y[j].denominator
+            (least, most), (low, high) = box[j], cut.get(j, (None, None))
+            sides = []
+            if fl >= least:
+                sides.append((y[j] - fl, {**cut, j: (low, min(_F(fl), most))}))
+            if fl + 1 <= most:
+                sides.append((fl + 1 - y[j], {**cut, j: (max(_F(fl + 1), least), high)}))
+            away = int(max(abs(v - sum(b) / 2) for v, b in zip(y, box))).bit_length()
+            for i, (_, b) in enumerate(sorted(sides, key=lambda side: side[0])):
+                _heappush(stack, (-val, away, depth - 1, 2 * nodes + i, (l, h, sl, sh, b)))
             continue
         # branch on the most fractional variable
         i = max(frac, key=lambda j: min(x[j] - (x[j].numerator // x[j].denominator), (x[j].numerator // x[j].denominator) + 1 - x[j]))
         fl = x[i].numerator // x[i].denominator
-        l1, h1 = list(l), list(h)
-        h1[i] = _F(fl)
-        l2, h2 = list(l), list(h)
-        l2[i] = _F(fl + 1)
+        # (the new bounds are exact)
+        l1, h1, sh1 = list(l), list(h), list(sh)
+        h1[i], sh1[i] = _F(fl), None
+        l2, h2, sl2 = list(l), list(h), list(sl)
+        l2[i], sl2[i] = _F(fl + 1), None
         # explore the side closer to the relaxation first (pushed last)
         if x[i] - fl >= _F(1, 2):
-            stack.append((l1, h1))
-            stack.append((l2, h2))
+            stack.append((l1, h1, sl, sh1, cut))
+            stack.append((l2, h2, sl2, sh, cut))
         else:
-            stack.append((l2, h2))
-            stack.append((l1, h1))
-    return best[0]
+            stack.append((l2, h2, sl2, sh, cut))
+            stack.append((l1, h1, sl, sh1, cut))
+    return best
 
 
 class _Unbounded(Exception):
     pass
 
 
+def _sides(rows, lo, hi, sizes, x, known):
+    """The sides s*a.x <= s*b of all rows and bounds as (a, b, s, a', b', is it
+    double), a' and b' with the slack: 2^-48 of each term and of b. (Where the
+    sign of x_j is not known the term's size is taken at the point x.)"""
+    n, out = len(x), []
+    for i in range(n):
+        a = [_F(j == i) for j in range(n)]
+        for b, s, size in ((lo[i], -1, sizes.lo[i]), (hi[i], 1, sizes.hi[i])):
+            if b is not None:
+                out.append((a, b, s, a, b + s * _noise(size), size is not None))
+    sign = [0 if not known else 1 if lo[j] is not None and lo[j] >= 0 else -1 if hi[j] is not None and hi[j] <= 0 else 0
+            for j in range(n)]
+    for (a, l, u), size in zip(rows, sizes.rows):
+        rest = 0 if size is None else size + sum(abs(v * w) for v, w, t in zip(a, x, sign) if not t)
+        for b, s in ((l, -1), (u, 1)):
+            if b is not None:
+                a2 = a if size is None else [v - s * t * _noise(abs(v)) if v else v for v, t in zip(a, sign)]
+                out.append((a, b, s, a2, b + s * _noise(None if size is None else rest, b), size is not None))
+    return sorted(out, key=lambda side: side[5])
+
+
+def _vertex(tight, x):
+    """The point where the sides (a, b, is it double) meet, x where they leave
+    it open, and whether one was left out: a multiple or sum of those before
+    it, but for the noise of doubles."""
+    n, pivots, repeated = len(x), [], False
+    for v, double in dict((tuple(a) + (b,), double) for a, b, double in tight).items():
+        size = [abs(t) for t in v]
+        for w, k, d in pivots:
+            f = v[k]
+            if f:
+                v = [t - f * u for t, u in zip(v, w)]
+                size = [t + abs(f * u) for t, u in zip(size, w)]
+                double = double or d
+        if double:
+            repeated = repeated or all(abs(t) <= z / 2**40 for t, z in zip(v[:n], size))
+            v = [t if abs(t) > z / 2**40 else _F(0) for t, z in zip(v[:n], size)] + [v[n]]
+        if any(v[:n]):
+            k = max(range(n), key=lambda j: abs(v[j]))
+            pivots.append(([t / v[k] for t in v], k, double))
+    x = list(x)
+    for w, k, _ in reversed(pivots):
+        x[k] = w[n] - sum(w[j] * x[j] for j in range(n) if j != k and w[j])
+    return x, repeated
+
+
+def _lp_doubles(c, rows, lo, hi, sizes):
+    """_lp where rows and bounds with doubles hold up to their noise: v and
+    v/2 are rounded each for itself, so x <= v and y*(v/2) <= x may miss each
+    other at y = 2 by a last bit, and a row and its double times 3.0 may cross
+    in one point. The exact answer stands unless there is none or such rows
+    make it; then the optimum with the slack of _sides counts, at the point
+    where the sides themselves meet that hold it, so x is v, not v and a bit.
+    (With integer variables a branch may use the slack.)"""
+    val, x = _lp(c, rows, lo, hi)
+    if all(s is None for s in sizes.rows + sizes.lo + sizes.hi):
+        return val, x
+
+    def dot(a, y):
+        return sum(v * w for v, w in zip(a, y) if v)
+    if val is not None and not _vertex([(a, b, d) for a, b, _, _, _, d in _sides(rows, lo, hi, sizes, x, True)
+                                        if dot(a, x) == b], x)[1]:
+        return val, x
+    for known in (True, False):
+        sides = _sides(rows, lo, hi, sizes, x, known)
+        try:
+            top, y = _lp(c, [(a, None, b) if s > 0 else (a, b, None) for _, _, s, a, b, _ in sides],
+                         [None if b is None else b - _noise(s) for b, s in zip(lo, sizes.lo)],
+                         [None if b is None else b + _noise(s) for b, s in zip(hi, sizes.hi)])
+        except _Unbounded:
+            if known:
+                continue
+            raise
+        break
+    if top is None:
+        return val, x
+    tight = [(a, b, d) for a, b, _, a2, b2, d in sides if dot(a2, y) == b2]
+    for _ in range(4):
+        z = _vertex(tight, y)[0]
+        broken = [(a, b, d) for a, b, s, a2, b2, d in sides if s * (dot(a2, z) - b2) > 0]
+        if not broken:
+            break
+        tight = broken + tight
+    else:
+        z = y
+    if val is not None and dot(c, z) - val <= sum(abs(v * w) for v, w in zip(c, z)) / 2**40:
+        return val, x
+    return dot(c, z), z
+
+
 def _lp(c, rows, lo, hi):
     """Maximize c.x subject to lower <= a.x <= upper for the rows and
-    lo <= x <= hi: (value, x) exactly, None if infeasible; raises
-    _Unbounded if unbounded."""
+    lo <= x <= hi: (value, x) exactly; if infeasible (None, a point near by);
+    raises _Unbounded if unbounded."""
     n = len(c)
-    for i in range(n):
-        if lo[i] is not None and hi[i] is not None and lo[i] > hi[i]:
-            return None
+    if any(l is not None and h is not None and l > h for l, h in zip(lo, hi)):
+        return None, [l if l is not None else h if h is not None else _F(0) for l, h in zip(lo, hi)]
     # substitute x_j = lo_j + y_j, x_j = hi_j - y_j, or y_j+ - y_j- (free)
     cols = []          # for each x_j: list of (y index, sign), and offset
     m = 0
@@ -1597,20 +2244,20 @@ def _lp(c, rows, lo, hi):
         const += c[j] * o
         for k, s in ys:
             cy[k] += s * c[j]
-    r = _simplex(cy, le, eq, m)
-    if r is None:
-        return None
-    val, y = r
+    val, y = _simplex(cy, le, eq, m)
     x = []
     for j in range(n):
         ys, o = cols[j]
         x.append(o + sum((s * y[k] for k, s in ys), _F(0)))
+    if val is None:
+        return None, x
     return val + const, x
 
 
 def _simplex(c, le, eq, m):
     """Maximize c.y, y >= 0, subject to le (a.y <= b) and eq (a.y == b):
-    two-phase simplex method with Bland's rule, exact."""
+    two-phase simplex method with Bland's rule, exact: (value, y), or None
+    and the y that breaks the rows least."""
     # rows: a.y + s = b (slack) for le with b >= 0; otherwise -a.y - s' + art = -b
     rows, basis = [], []
     nart = 0
@@ -1680,6 +2327,13 @@ def _simplex(c, le, eq, m):
                 raise _Unbounded()
             pivot(br, enter)
 
+    def point():
+        y = [_F(0)] * m
+        for i in range(nrows):
+            if basis[i] is not None and basis[i] < m:
+                y[basis[i]] = T[i][-1]
+        return y
+
     allowed = set(range(total))
     if art_cols:
         cost1 = [_F(0)] * total
@@ -1687,7 +2341,7 @@ def _simplex(c, le, eq, m):
             cost1[j] = _F(-1)
         run(cost1, allowed)
         if sum((T[i][-1] for i in range(nrows) if basis[i] in art_cols), _F(0)) != 0:
-            return None
+            return None, point()
         # drive the artificials out of the basis
         for i in range(nrows):
             if basis[i] in art_cols:
@@ -1698,8 +2352,5 @@ def _simplex(c, le, eq, m):
         allowed = set(range(width))
     cost2 = list(c) + [_F(0)] * (total - m)
     run(cost2, allowed)
-    y = [_F(0)] * m
-    for i in range(nrows):
-        if basis[i] is not None and basis[i] < m:
-            y[basis[i]] = T[i][-1]
+    y = point()
     return sum((ci * yi for ci, yi in zip(c, y)), _F(0)), y

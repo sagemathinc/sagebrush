@@ -1,5 +1,5 @@
-// How clients reach this host (P1): its keys (link/keys.ts), the relay link and the loopback way in, both carrying the
-// Noise channel (link/conn.ts), and on each connection JSON-RPC 2.0 to the verb table (verbs.ts):
+// How clients reach this host (P1): its keys (link/keys.ts), the relay link, the loopback way in and direct connections
+// (link/direct.ts), all carrying the Noise channel (link/conn.ts), and on each connection JSON-RPC 2.0 to the verb table (verbs.ts):
 //   - a connection's first call is hello (verbs/device.ts), and nothing else is read before it: at most helloBytes,
 //     within helloMs; a refused hello closes the connection;
 //   - after it, every call is checked against sessions.ts first: a device removed (or let go as idle) is refused at
@@ -7,6 +7,8 @@
 //   - a connection that sends nothing for connIdleMs is closed; calls in flight per connection are bounded;
 //   - a call may say until when it may be begun, in the host's time (`by`, beside its params; beat.ts): one that comes
 //     later, held up in a connection that froze, is refused (ERR.LATE) and nothing of it done;
+//   - another host of the person's (peers/peers.ts: the kind "host") is no device: it may call only the verbs that name it
+//     (verbs.ts AND_HOSTS), so many a minute, is told only TOLD, and is asked about at every call as a device is;
 //   - a new device is said on every other connected device (device.added) and in the host's log, by its fingerprint;
 //   - JSON-RPC 2.0's errors: text that isn't JSON is -32700, a request that isn't one (no jsonrpc "2.0", a method
 //     that isn't a string, params neither an object nor a list, an id that isn't a short string or an integer) is
@@ -19,16 +21,21 @@ import { Beats, type Clocks } from "./beat.ts";
 import { MAX_TEXT } from "./link/channel.mjs";
 import { noiseServer, type Conn, type ConnHandlers } from "./link/conn.ts";
 import { loadKeys } from "./link/keys.ts";
+import { startDirect, type DirectOptions } from "./link/direct.ts";
 import { startLoopback } from "./link/loopback.ts";
 import { pairingQuery } from "./link/pair-link.ts";
 import { relayLink } from "./link/relaylink.ts";
 import { DEFAULTS } from "./defaults.ts";
 import { ERR } from "./protocol.ts";
+import { budget, type Budget } from "./link/budget.ts";
 import { b64u } from "./relay/wire.ts";
 import { fingerprint, Sessions, type SessionEvent, type SessionsOptions } from "./sessions.ts";
 import { registerDeviceVerbs } from "./verbs/device.ts";
-import { CLIENT_KINDS, type CallContext, type ClientKind, type VerbTable } from "./verbs.ts";
+import { registerLinkVerbs } from "./verbs/link.ts";
+import { CLIENT_KINDS, type CallContext, type PeerKind, type VerbTable } from "./verbs.ts";
 
+/** The notifications that go to the person's other hosts too. */
+const TOLD = new Set(["global.new"]);
 
 export type TransportOptions = {
   stateDir: string;
@@ -36,18 +43,23 @@ export type TransportOptions = {
   host: { name: string };
   relay?: { url: string; token?: string };
   loopback?: { port: number; origins: string[] };
+  /** direct connections with the paired browsers; none: not taken */
+  direct?: Pick<DirectOptions, "mode" | "limits" | "nets" | "program">;
   log?: (s: string) => void;
   sessions?: Omit<SessionsOptions, "path" | "onChange">;
   connIdleMs?: number;
   helloMs?: number;
   maxInflight?: number;
-  /** a device was removed (its connections are being ended): what else is kept for it ends */
-  onDeviceRemoved?: (key: string) => void;
+  /** a device was removed, or signed out (`left`), and its connections are being ended: what else is kept for it ends */
+  onDeviceRemoved?: (key: string, left: boolean) => void;
+  /** the person's other hosts: whether a key is one's that works with this one now, one of them connected, and this host
+   *  is connected to its relay */
+  hosts?: { linked(key: string): boolean; came(key: string): void; relayUp?(): void };
   /** the clocks its time is told by (tests) */
   clocks?: Clocks;
 };
 
-type Live = { conn: Conn; paired: boolean; kind?: ClientKind; protocol: number; inflight: number; busy: boolean; aborts: Set<AbortController>; idle?: ReturnType<typeof setTimeout>; hello?: ReturnType<typeof setTimeout>; closed?: boolean; onClose?: (() => void)[]; id: string };
+type Live = { conn: Conn; paired: boolean; kind?: PeerKind; protocol: number; inflight: number; busy: boolean; aborts: Set<AbortController>; idle?: ReturnType<typeof setTimeout>; hello?: ReturnType<typeof setTimeout>; closed?: boolean; onClose?: (() => void)[]; id: string };
 
 export function startTransport(o: TransportOptions) {
   const out = o.log ?? ((s: string) => console.log(`[transport] ${s}`));
@@ -55,7 +67,7 @@ export function startTransport(o: TransportOptions) {
   const keys = loadKeys(o.stateDir, log);
   const states = new Map<Conn, Live>();
   let connSeq = 0;
-  const byKey = new Map<string, Set<Live>>();
+  const byKey = new Map<string, Set<Live>>(), budgets = new Map<string, Budget>();
   const connIdleMs = o.connIdleMs ?? DEFAULTS.connIdleMs, helloMs = o.helloMs ?? DEFAULTS.helloMs, maxInflight = o.maxInflight ?? DEFAULTS.maxInflight;
 
   /** One message to a connection: "sent", or why it couldn't go: "json" (it isn't JSON, e.g. a BigInt or a cycle), or
@@ -67,26 +79,46 @@ export function startTransport(o: TransportOptions) {
     try { l.conn.send(text); return "sent"; } catch { return "size"; }
   };
   const send = (l: Live, m: unknown): boolean => trySend(l, m) === "sent";
-  const notify = (method: string, params: unknown, except?: Live) => { for (const l of states.values()) if (l.paired && l !== except) send(l, { jsonrpc: "2.0", method, params }); };
+  /** Whose key it is, by what this host knows of it; one it doesn't know may become a device's. */
+  const whose = (key: string) => { const linked = !!o.hosts?.linked(key), known = sessions.knows(key); return linked && known ? "both" as const : linked ? "host" as const : "device" as const; };
+  const isHost = (l: Live) => whose(l.conn.key) === "host";
+  const notify = (method: string, params: unknown, except?: Live) => { for (const l of states.values()) if (l.paired && l !== except && (l.kind !== "host" || (TOLD.has(method) && isHost(l)))) send(l, { jsonrpc: "2.0", method, params }); };
   const kill = (l: Live, code: number, reason: string) => { l.conn.close(code, reason); };
+  /** One call of another host's, from its budget; false: it's used up. */
+  function afford(key: string): boolean {
+    const b = budgets.get(key) ?? budget(DEFAULTS.hostCallBurst, DEFAULTS.hostCallsPerMinute);
+    budgets.set(key, b);
+    return !b.spend(performance.now());
+  }
+  /** The others hear that a key is one of this host's no more. */
+  const gone = (key: string, how: "removed" | "left" = "removed") => { for (const l of states.values()) if (l.paired && l.kind !== "host" && l.conn.key !== key) send(l, { jsonrpc: "2.0", method: `device.${how}`, params: { fingerprint: fingerprint(key) } }); };
 
   function onChange(e: SessionEvent) {
     if (e.type === "added") {
       const fp = fingerprint(e.device.key);
-      log(`a new device (${e.device.kind}, ${fp}) ${e.device.via === "pair" ? "paired with the one-time code" : `added and confirmed by ${e.device.addedBy}`}`);
+      log(`a new device (${e.device.kind}, ${fp}) ${e.back ? "signed in again" : e.device.via === "pair" ? "paired with the one-time code" : e.device.identity ? `let in by a voucher from ${e.device.addedBy}` : `added and confirmed by ${e.device.addedBy}`}`);
       notify("device.added", { fingerprint: fp, kind: e.device.kind, name: e.device.name, via: e.device.via, added: e.device.added });
-    } else if (e.type === "removed") {
-      const set = byKey.get(e.key);
-      log(`a device (${fingerprint(e.key)}) removed; ${set?.size ?? 0} connection(s) ended`);
+    } else if (e.type === "rekeyed") {
+      log(`a device (${fingerprint(e.was)}) has a new key (${fingerprint(e.device.key)})`);
+      for (const l of [...(byKey.get(e.was) ?? [])]) setTimeout(() => kill(l, 4409, "this browser has a new key here"), 0);
+      // (the same browser, signed in again: what ends is what ends at a sign-out)
+      try { o.onDeviceRemoved?.(e.was, true); } catch (err) { log(`a changed device's things didn't all end: ${(err as Error)?.message ?? err}`); }
+      direct?.removed(e.was);
+      gone(e.was);
+    } else if (e.type !== "locked") {
+      const set = byKey.get(e.key), removed = e.type === "removed";
+      log(`a device (${fingerprint(e.key)}) ${removed ? "removed" : "signed out"}; ${set?.size ?? 0} connection(s) ended`);
       // (closed once what is already running has had its turn: a device removing itself still gets its reply)
-      for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, "this device was removed"), 0);
-      try { o.onDeviceRemoved?.(e.key); } catch (err) { log(`a removed device's things didn't all end: ${(err as Error)?.message ?? err}`); }
-      for (const l of states.values()) if (l.paired && l.conn.key !== e.key) send(l, { jsonrpc: "2.0", method: "device.removed", params: { fingerprint: fingerprint(e.key) } });
+      for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, removed ? "this device was removed" : "signed out"), 0);
+      // (what it began under an earlier key, before it signed out and in again, is its own as well)
+      for (const k of new Set([e.key, ...(e.type === "removed" ? e.was ?? [] : [])])) try { o.onDeviceRemoved?.(k, !removed); } catch (err) { log(`a removed device's things didn't all end: ${(err as Error)?.message ?? err}`); }
+      direct?.removed(e.key);
+      gone(e.key, e.type);
     } else log("pairing locked after too many wrong codes: make a new link on the host (its pair command) to unlock it");
   }
-  const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange });
+  const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange, host: { id: keys.id, key: b64u(keys.noise.raw) } });
   const beats = new Beats(o.clocks);
-  registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name }, beats });
+  registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name }, beats, whose, loopback: () => loop, direct: o.direct?.mode });
 
   const touch = (l: Live) => { clearTimeout(l.idle); l.idle = setTimeout(() => kill(l, 4408, "idle"), connIdleMs); };
 
@@ -104,20 +136,25 @@ export function startTransport(o: TransportOptions) {
         pair: (kind, protocol) => {
           l.paired = true; l.kind = kind; l.protocol = protocol;
           clearTimeout(l.hello);
-          conn.setLimit(MAX_TEXT);
+          conn.setLimit(kind === "host" ? DEFAULTS.hostCallBytes : MAX_TEXT);
           const set = byKey.get(conn.key) ?? new Set();
+          // (one connection for each other host: its newest)
+          if (kind === "host") { for (const x of set) if (x.kind === "host") kill(x, 4409, "replaced by a newer connection"); setTimeout(() => o.hosts?.came(conn.key), 0); }
           set.add(l); byKey.set(conn.key, set);
         },
         notify: (method, params) => l.paired && !l.closed && states.get(conn) === l && send(l, { jsonrpc: "2.0", method, params }),
         onClose: (f) => {
           if (l.closed) { try { f(); } catch (e) { log(`a close hook failed: ${(e as Error)?.message ?? e}`); } return; }
-          (l.onClose ??= []).push(f);
+          const all = (l.onClose ??= []);
+          all.push(f);
+          return () => { const i = all.indexOf(f); if (i >= 0) all.splice(i, 1); };
         },
       },
     };
     try {
       const r = await o.verbs.call(method, params, ctx);
-      if (states.get(conn) !== l) return;
+      // (nor an answer to a host that doesn't work with this one any more)
+      if (states.get(conn) !== l || (l.kind === "host" && !isHost(l))) return;
       if ("error" in r) send(l, { jsonrpc: "2.0", id, error: r.error });
       else {
         const how = trySend(l, { jsonrpc: "2.0", id, result: r.result ?? null });
@@ -157,8 +194,13 @@ export function startTransport(o: TransportOptions) {
         void call(l, id, "hello", m.params).then(() => { l.busy = false; if (!l.paired) kill(l, 4401, "not paired"); });
         return;
       }
+      // (another host: does it still work with this one? and not too much of it)
+      if (l.kind === "host") {
+        if (!isHost(l)) { kill(l, 4403, "that host doesn't work with this one any more"); return; }
+        if (!afford(conn.key)) { kill(l, 4430, "too many calls: try again later"); return; }
+      }
       // (every call: is this device still one of the host's? removed or idle: refused, and the connection closed)
-      if (!sessions.allowed(conn.key)) {
+      else if (!sessions.allowed(conn.key) || whose(conn.key) !== "device") {
         if (okId) send(l, { jsonrpc: "2.0", id, error: { code: ERR.NOT_ALLOWED, message: "this device isn't one of this host's any more", data: { reason: "removed" } } });
         kill(l, 4403, "this device was removed");
         return;
@@ -186,12 +228,15 @@ export function startTransport(o: TransportOptions) {
   // (loopback first: if its port is taken, the start fails before the host registers anywhere; and if the relay
   // link can't start, the listener is stopped again)
   const loop = o.loopback ? startLoopback({ keys, port: o.loopback.port, origins: o.loopback.origins, handlers, log }) : null;
+  // (it starts nothing until a paired browser offers one)
+  const direct = o.direct ? startDirect({ ...o.direct, keys, handlers, log }) : null;
+  if (direct) registerLinkVerbs(o.verbs, direct);
   let link: ReturnType<typeof relayLink> | null = null;
-  try { link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, keys, log, accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null; }
+  try { link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, keys, log, onUp: () => o.hosts?.relayUp?.(), accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null; }
   catch (e) { loop?.stop(); throw e; }
 
   return {
-    keys, sessions, link,
+    keys, sessions, link, direct,
     loopbackPort: loop?.port,
     /** A new pairing code, and the link's parameters, for the host's own terminal or panel only. */
     pairing() {
@@ -200,9 +245,12 @@ export function startTransport(o: TransportOptions) {
       return { code, expires, query };
     },
     notify,
+    /** who works with this host has changed: the connections of those that don't any more end */
+    hostsChanged() { for (const l of [...states.values()]) if (l.kind === "host" ? !isHost(l) : l.paired && whose(l.conn.key) !== "device") kill(l, 4403, l.kind === "host" ? "that host doesn't work with this one any more" : "its key is another host's too"); },
     /** connections open now, paired or not */
     connections: () => states.size,
-    stop() { link?.stop(); loop?.stop(); for (const l of [...states.values()]) kill(l, 4410, "the host is stopping"); },
+    // (each is told that it stops before its line goes, so its person reads that and not that the connection was lost)
+    stop() { for (const l of [...states.values()]) kill(l, 4410, "the host is stopping"); link?.stop(); loop?.stop(); direct?.stop(); },
   };
 }
 export type Transport = ReturnType<typeof startTransport>;

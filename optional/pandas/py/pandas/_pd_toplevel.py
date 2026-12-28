@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from ._pd_dtypes import is_missing, unzero
+from ._pd_dtypes import is_missing, unzero, tuple_key
 
 __all__ = ["isna", "notna", "isnull", "notnull", "concat", "melt"]
 
@@ -130,11 +130,12 @@ def _verify(index):
     from ._pd_index import Index
     seen, dups = {}, {}
     for lab in index.tolist():
-        if lab in seen:
-            dups[lab] = True
-        seen[lab] = True
+        k = tuple_key(lab)
+        if k in seen:
+            dups.setdefault(k, lab)
+        seen[k] = True
     if dups:
-        raise ValueError("Indexes have overlapping values: %r" % (Index(list(dups)),))
+        raise ValueError("Indexes have overlapping values: %r" % (Index(list(dups.values())),))
 
 
 def _join_blocks(parts):

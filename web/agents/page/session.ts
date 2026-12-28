@@ -2,7 +2,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { ChatSession } from "../../workspace/agent-chat/session";
 import { startFakeTurn } from "../fake-agent";
-import { NOT_SENT, goneHere, mayDemo } from "./connection";
+import { goneHere, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
@@ -105,10 +105,11 @@ export const session = new ChatSession({
   remote: (t) => hostAgents?.remote(t) ?? null,
   // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
   // (a chat whose agent runs in this page (an open model, the next UI): to it, whatever else is connected)
-  demo: (prompt, emit, chat, opened) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened) : linuxClaude && chat && linuxFor(chat) ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
+  demo: (prompt, emit, chat, opened, by) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened, by) : linuxClaude && chat && linuxFor(chat) ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
   inPage: (t) => !!pageAgent?.has(t.id),
   elsewhere: () => chatStore?.liveElsewhere() ?? new Set(),
   opened: (chat) => (pageAgent?.has(chat) ? pageAgent.opened(chat) : undefined),
+  sender: (chat) => (pageAgent?.has(chat) ? pageAgent.sender() : undefined),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
   mayDemo: (t) => !!pageAgent?.has(t.id) || (linuxFor(t.id) ? !!linuxOf(t.id) && linuxOpen() : mayDemo(t)),
   localAgent: (threadId) => pageAgent?.name(threadId) ?? linuxOf(threadId)?.name ?? null,
@@ -144,9 +145,8 @@ export const session = new ChatSession({
     if (all) renderAll(); else renderComposer();
   },
   notSent(why) {
-    // (each cause in its own words: over a runner, a queue that's full now; a message over the connection's limit)
-    if (why === "full") toast(NOT_SENT.full(agentName()), 6000);
-    else if (why === "over") toast(pairing?.link ? NOT_SENT.over : NOT_SENT.overDirect, 6000);
+    // (agent-pair.ts's bound on a frame)
+    if (why === "over") toast("This message is over this connection's limit of about 12 MB, so it wasn't sent.", 6000);
     else toast("The agent is disconnected");
   },
 });

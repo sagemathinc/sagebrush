@@ -598,6 +598,9 @@ class _AlgebraicField(_ParentMethods):
             sage: AA[['y']]
             Power Series Ring in y over Algebraic Real Field
         """
+        if isinstance(names, list):
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
@@ -620,7 +623,8 @@ class _AlgebraicField(_ParentMethods):
         if self._real:
             if not a._is_real():
                 raise ValueError("Cannot coerce algebraic number with non-zero imaginary part to algebraic real")
-            return AlgebraicReal(a._gen, a._c, a._civ)
+            # (a real number: (z + 1/z)/2 for a root of unity z has a tiny interval for its imaginary part)
+            return AlgebraicReal(a._gen, a._c, a._civ if a._civ.im._is_zero() else _CIv((a._display_civ() or a._civ).re))
         if type(a) is AlgebraicReal:
             return AlgebraicNumber(a._gen, a._c, a._civ, a._gauss)
         return a
@@ -648,7 +652,13 @@ class _AlgebraicField(_ParentMethods):
 
     def __contains__(self, x):
         if type(x).__name__ == "Expression" and not x.is_relational() and not x.variables():
-            value = _symbolic_value(x)
+            try:
+                value = _symbolic_value(x)
+            except NotImplementedError:
+                from _sage_expr import _quick_signs
+                if self._real and _quick_signs(x)[1]:
+                    return False
+                raise
             return value is not None and (not self._real or value._is_real())
         c = x if _is_a(x, _NUMBER_FIELD) else _layer(x)[1] if hasattr(x, "degree") else None
         if _is_a(c, _NUMBER_FIELD):
@@ -844,7 +854,7 @@ class AlgebraicNumber:
         (x^2 - 2, True)
     """
 
-    __slots__ = ("_gen", "_c", "_interval", "_gauss", "_explicit_unit")
+    __slots__ = ("_gen", "_c", "_interval", "_gauss", "_explicit_unit", "_sr_name")
 
     def __init__(self, gen, c, civ=None, gauss=False):
         if gen is not None and len(_trim(c)) <= 1:
@@ -1210,7 +1220,16 @@ class AlgebraicNumber:
                 return r
             e = self._symbolic_()
             if e is None:
-                return NotImplemented
+                # (AA(2).sqrt() - SR(2) is in SR, as SR(2) - AA(2).sqrt(): its cube root is the principal one, not AA's.
+                # A power with a rational exponent in SR is there too, as the exact number, the principal one)
+                x = None if type(self) is not AlgebraicReal or op == "**" and rev else self._coerce(o)
+                if x is None or not (x._is_rational() if op == "**" else x._is_real()):
+                    return NotImplemented
+                if op == "**":
+                    q = x._q()
+                    b = self if q.denominator == 1 or self > 0 else AlgebraicNumber(self._gen, list(self._c), self._civ)
+                    return _sa().SR(b ** q)
+                return _apply(op, _sa().SR(self), o, rev)
             import _sage_expr
             return _apply(op, _sage_expr._expr(e), o, rev)
         if type(o) is float and type(self) is AlgebraicReal:
@@ -1293,6 +1312,8 @@ class AlgebraicNumber:
             if gauss:
                 exact = True  # Gaussian rationals stay exact, as in Sage
             return T(gen, c, None if exact else civ(), gauss)
+        if op == "-" and a._equal_value(b) or op == "+" and a._equal_value(-b):
+            return T(None, [0], None)  # (no field of both generators)
         return _combine(a, b, op, T, civ())
 
     def _gauss_like(self):
@@ -1507,15 +1528,16 @@ class AlgebraicNumber:
         return r if r is NotImplemented else not r
 
     def __hash__(self):
-        if self._gen is None:
-            return hash(self._q())
-        ab = self._gaussian_coords()
-        if ab is not None:
-            from _sage_real import _complex_hash
-            return _complex_hash(hash(ab[0]), hash(ab[1]))  # (as the equal complex number's)
         # the minimal polynomial alone: equal numbers hash equal (rounded
-        # approximations need not, and overflow at 10^400); conjugates collide
-        return hash(tuple(self._minpoly_coeffs()))
+        # approximations need not, and overflow at 10^400); conjugates
+        # collide.  A rational number's too, not the rational's own hash: 1
+        # and AA(1) are equal, and two keys of a dictionary, as in Sage.
+        m = tuple(self._minpoly_coeffs())
+        if len(m) == 3 and (s := 4 * m[0] * m[2] - m[1] ** 2) > 0 and math.isqrt(s) ** 2 == s:
+            # (a + b*I: the sign of b tells it from its conjugate, in the number fields that hold it too)
+            ab = self._gaussian_coords()
+            return hash(("QQbar", m, (ab[1] if ab is not None else self.imag()) > 0))
+        return hash(("QQbar", m))
 
     def _cmp(self, o):
         """-1, 0, 1: by real part, then imaginary part (as Sage orders QQbar)."""
@@ -1681,7 +1703,29 @@ class AlgebraicNumber:
             raise TypeError("type AlgebraicNumber doesn't define __round__ method")
         if not self._is_real():
             raise ValueError("Cannot coerce algebraic number with nonzero imaginary part to algebraic real")
-        return _sa().RDF(round(float(self), n))
+        return self._round_digits(operator.index(n))
+
+    def _round_digits(self, n):
+        """This real number rounded to n decimal digits, in RDF: to the nearest decimal, decided by the number itself.
+        One exactly halfway between two (1/200 for 2 digits) goes where its nearest double goes, as in Sage."""
+        if n < -400 or n > 400:
+            # (past every double, or finer than any)
+            return _sa().RDF(round(float(self), n))
+        s, digits = _F(10) ** n, 20 + abs(n)
+        while True:
+            re, _, err = self._ball(digits)
+            a, b = math.floor((re - err) * s + _F(1, 2)), math.floor((re + err) * s + _F(1, 2))
+            if a == b:
+                break
+            digits *= 2
+        if self._gen is None and (2 * re * s).denominator == 1 and (2 * re * s).numerator % 2:
+            return _sa().RDF(round(float(self), n))
+        if a or not self:
+            return _sa().RDF(_double(a / s))
+        while abs(re) <= err:  # (0.0 or -0.0: the sign of the number itself, which is not 0)
+            digits *= 2
+            re, _, err = self._ball(digits)
+        return _sa().RDF(0.0 if re > 0 else -0.0)
 
     def __complex__(self):
         return self._complex()
@@ -1718,17 +1762,15 @@ class AlgebraicNumber:
         # not 4.88017e-17)
         if prec is not None or digits is not None:
             import _sage_real
-            p = _sage_real.digits_to_prec(digits) if digits is not None else int(prec)
+            p = int(_sage_real._asked_prec(prec, digits))
             R = sa.RealField(p)
             re, im = self._rounded(R, p)
             if self._is_real() or im == 0:
                 return R(re)
             return sa.ComplexField(p)(re, im)
-        re, im = self._rounded(float, 53)
-        if self._is_real():
-            return sa.RealNumber(float(re))
-        import _sage_matrix
-        return _sage_matrix.ComplexNumber(complex(float(re), float(im)))
+        re, im = self._rounded(sa.RR, 53)
+        # (RR and CC: a number past the doubles, 2^1024 or 2^-1075, keeps its exponent)
+        return sa.RR(re) if self._is_real() else sa.CC(re, im)
 
     numerical_approx = N = n
 
@@ -1796,6 +1838,11 @@ class AlgebraicNumber:
         g = self._gen.g
         if self._c == [_F(0), _F(1)]:
             return list(g)
+        ab = self._gaussian_coords()
+        if ab is not None and ab[1]:  # (a + b*I: x^2 - 2 a x + a^2 + b^2)
+            t, n = -2 * ab[0], ab[0] * ab[0] + ab[1] * ab[1]
+            d = math.lcm(t.denominator, n.denominator)
+            return [int(n * d), int(t * d), d]
         cp = _charpoly(_mult_matrix(self._c, g))
         fs = _factor(_primitive(cp))
         return fs[0][0] if len(fs) == 1 else _select(fs, self._ball)
@@ -1979,7 +2026,8 @@ class AlgebraicNumber:
             5
         """
         if self._is_real_gen():
-            return self * self
+            n = self * self
+            return AlgebraicReal(n._gen, n._c, n._civ, n._gauss)
         n = self * self.conjugate()
         return _as_real(n, None) if not n._is_real_gen() else AlgebraicReal(n._gen, n._c, n._civ)
 
@@ -2182,7 +2230,7 @@ class AlgebraicReal(AlgebraicNumber):
 
     def __round__(self, n=None):
         if n is not None and operator.index(n) != 0:
-            return _sa().RDF(round(float(self), n))
+            return self._round_digits(operator.index(n))
         # the nearest integer, halves to the even one (as Sage), exactly
         if self._gen is None:
             return _sa().Integer(round(self._q()))
@@ -2304,6 +2352,9 @@ def _root_of_unity(n):
         return AlgebraicNumber(gen, [0, 1], gen.civ)
     z = _root_near(_factor([-1] + [0] * (n - 1) + [1]), AlgebraicNumber)
     z._gen.phase = _F(1, n)
+    # Project the isolating disk onto both axes for the displayed root.
+    re, im, err = z._gen.z
+    z._civ = _CIv(_Iv._around(re, err), _Iv._around(im, err))
     return z
 
 
@@ -2574,7 +2625,9 @@ def _equals_dyadic(q, c):
         return False
     # (by size first: the exact value of RR(2)^(10^9) has 10^9 bits)
     k = q.numerator.bit_length() + q.denominator.bit_length() + 2
-    if abs(c) > 2 ** k or c != 0 and abs(c) < _F(1, 2 ** k):
+    if c == 0:
+        return q == 0
+    if abs(c) > 2 ** k or abs(c) * 2 ** k < 1:
         return False
     return _F(c.exact_rational()) == q
 
@@ -2601,6 +2654,12 @@ def equals_inexact(x, c):
     else:
         re, im = c, 0.0
     return _equals_dyadic(parts[0], re) and _equals_dyadic(parts[1], im)
+
+
+def _value_hash(o):
+    """hash(o), for a number of RealField(p) or ComplexField(p) the hash of
+    its exact value (its own hash is its double's)."""
+    return o._value_hash() if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP") else hash(o)
 
 
 def _exact_of_inexact(o):
@@ -2635,8 +2694,8 @@ def _exact_of_inexact(o):
         # (a real-valued complex is its real part only where it hashes as that part, so == agrees with hash)
         try:
             if im:
-                re = _gaussian(re._q(), im._q())
-            return re if hash(o) == hash(re) else None
+                return _gaussian(re._q(), im._q())
+            return re if _value_hash(o) == hash(_F(re._q())) else None
         except TypeError:
             return None
     return None
@@ -2673,14 +2732,39 @@ def _symbolic_value(expr):
     except (TypeError, ValueError):
         if expr._s in ("cp", "ce", "c+", "c-", "cu") or expr.is_numeric():
             return None
-        op = expr._op()
-        if op[0] in ("fun:log", "fun:sin", "fun:cos") and len(op) == 2 and op[1].startswith("n"):
-            q = _F(op[1][1:-1])
-            if q and (op[0] != "fun:log" or q > 0 and q != 1):
-                return None
-        if op[0] == "mul" and len(op) == 3 and op[1].startswith("n") and op[2] in ("cp", "ce"):
+        if _transcendental(expr):
             return None
         raise NotImplementedError("Cannot decide if this constant is algebraic. Give an exact radical or root of unity.") from None
+
+
+def _transcendental(expr):
+    """Certify one transcendental operand with algebraic companions."""
+    from _sage_expr import Expression
+    if expr._s in ("cp", "ce"):
+        return True
+    op = expr._op()
+    if op[0] in ("fun:log", "fun:sin", "fun:cos") and len(op) == 2 and op[1].startswith("n"):
+        q = _F(op[1][1:-1])
+        return bool(q and (op[0] != "fun:log" or q > 0 and q != 1))
+    if op[0] == "pow" and op[2].startswith("n"):
+        return bool(_F(op[2][1:-1])) and _transcendental(Expression(op[1]))
+    if op[0] not in ("mul", "add"):
+        return False
+    found = False
+    for part in op[1:]:
+        term = Expression(part)
+        if _transcendental(term):
+            if found:
+                return False
+            found = True
+        else:
+            try:
+                value = _from_expr(term)
+            except (TypeError, ValueError):
+                return False
+            if op[0] == "mul" and not value:
+                return False
+    return found
 
 
 def _turns(e):
@@ -2731,10 +2815,18 @@ def _from_expr(e, real_radicals=False):
             return b ** int(q)
         if real_radicals and q.denominator % 2 and b._is_real():
             b = AA(b)
+        elif not real_radicals and type(b) is AlgebraicReal and b < 0:
+            b = AlgebraicNumber(b._gen, list(b._c), b._civ)  # (a power in SR is the principal one)
         return b ** q
     if tag == "neg":
         return -convert(args[0])
     if tag == "fun:abs" and len(args) == 1:
+        power = args[0]._op()
+        if power[0] == "pow":
+            # (|b^q| is |b|^q: no field of b^q and its conjugate)
+            b, x = (convert(_sage_expr.Expression(t)) for t in power[1:])
+            if x._is_rational():
+                return abs(b) ** x._q()
         return abs(convert(args[0]))
     if tag in ("fun:cos", "fun:sin", "fun:tan") and len(args) == 1:
         q = _pi_multiple(args[0])

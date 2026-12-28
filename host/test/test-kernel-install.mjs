@@ -4,6 +4,7 @@
 //   bun host/test/test-kernel-install.mjs      (REAL=1: also the pinned release itself, about 37 MB downloaded)
 // ci: checks.1 order=89 runner=bun
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sagebrushCommand } from "../src/kernels/kernels.ts";
@@ -75,6 +76,18 @@ ok(r.state === "failed" && /doesn't run here/.test(r.error) && !r.left.length, "
   ok(ownCopy(d) === null && sagebrushCommand(d, {}, () => "/usr/bin/sagebrush")?.[0] === "/usr/bin/sagebrush" && notebookProgram({ dir: d, log: () => {}, ...v }).install(false).state === "none", "a copy that can't be run isn't the program: the PATH's is used");
   r = await tries(v, d);
   ok(r.state === "installed" && ownCopy(d) === join(at2(d), "sagebrush"), "…and installing puts a good one in its place", r);
+  // the folder came from another computer: a copy of the same version for another platform isn't the program here
+  {
+    const text = program("2.0.0") + "# for another platform\n", exe = { sha256: createHash("sha256").update(text).digest("hex"), size: Buffer.byteLength(text) };
+    const w = { ...v, pinned: { ...v.pinned, files: { ...v.pinned.files, "plan9-mips": { ...Object.values(v.pinned.files)[0], exe } } } };
+    d = fresh(); mkdirSync(at2(d)); writeFileSync(join(at2(d), "sagebrush"), text, { mode: 0o700 }); writeFileSync(ran, "");
+    const p = notebookProgram({ dir: d, log: () => {}, ...w });
+    ok(p.install(false).state === "none" && ownCopy(d) === null && sagebrushCommand(d, {}, () => "/usr/bin/sagebrush")?.[0] === "/usr/bin/sagebrush" && !readFileSync(ran, "utf8"), "a copy for another platform isn't installed here, nor run", p.install(false));
+    ok(ownEntries(d).own.includes(join(d, "agents")), "…it's the host's own still, for uninstall", ownEntries(d));
+    ok(notebookProgram({ dir: d, log: () => {}, ...w, platform: "plan9-mips" }).install(false).state === "installed", "…and is the program on its own platform");
+    r = await tries(w, d);
+    ok(r.state === "installed" && readFileSync(join(at2(d), "sagebrush"), "utf8") === program("2.0.0") && ownCopy(d) === join(at2(d), "sagebrush"), "…and installing puts this platform's in its place", r);
+  }
   // a file of the person's that has the program's name: told by what's in it, so never run, replaced or named for deleting
   const path = join(root, "path-sagebrush"), word = (c) => spawnSync(c[0], [...c.slice(1), "x"], { encoding: "utf8" }).stdout;
   writeFileSync(path, "#!/bin/sh\necho works\n", { mode: 0o755 });
@@ -97,6 +110,8 @@ ok(r.state === "failed" && /doesn't run here/.test(r.error) && !r.left.length, "
     ok(left && r.state === "failed" && readFileSync(join(at2(d), "notes.txt"), "utf8") === "mine", "a folder there that can't be read isn't uninstall's to remove, nor the installer's", r);
     d = fresh(); writeFileSync(join(d, "agents", "notes.txt"), "mine"); chmodSync(join(d, "agents"), 0o300); const o = ownEntries(d); chmodSync(join(d, "agents"), 0o700);
     ok(o.other.join() === join(d, "agents") && !o.own.length, "…nor is a folder of the host's own that can't be read", o);
+    d = fresh(); const recs = join(d, "global", "records"); mkdirSync(recs, { recursive: true }); chmodSync(recs, 0o300); const g = ownEntries(d); chmodSync(recs, 0o700);
+    ok(g.other.join() === recs && !g.own.some((p) => p.includes("global")), "…nor its records for every host", g);
   }
   // (the person's own program, put there while it's being downloaded)
   let go; const slow = () => { const wait = new Promise((ok) => { go = ok; }); R.hold(wait); };

@@ -117,10 +117,24 @@ for (const name of ["REMOTE_CHAL_DERIVE", "session-hkdf-v1", "5e5e5e5e-00d5-4e5e
   const at = [...cfg.matchAll(/\bGRANT_TAG_KEY\b/g)].map((m) => m.index);
   ok(at.length === 1 && at[0] > envDev && at[0] < envEnd, `the config names GRANT_TAG_KEY only inside a dev branch (${at.length} mention(s))`);
 }
-// ("Sign out everywhere…": offered on DEV only)
+// ("Sign out everywhere…", and encrypted sync with its command-line devices: on DEV only, until production's yes)
+for (const name of ["SIGN_OUT_EVERYWHERE", "SYNC_E2E", "CLOUD_CLI", "CLOUD_CLI_JOIN", "CLOUD_DEVICE_IP", "CLOUD_DEVICE_FAIL"]) {
+  const at = [...cfg.matchAll(new RegExp(`\\b${name}\\b`, "g"))].map((m) => m.index);
+  ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside a dev branch (${at.length} mention(s))`);
+}
+// (the files stored for a closed account deleted with it: approved for DEV only, so once, there, and nowhere in production's part)
 {
-  const at = [...cfg.matchAll(/\bSIGN_OUT_EVERYWHERE\b/g)].map((m) => m.index);
-  ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names SIGN_OUT_EVERYWHERE only inside a dev branch (${at.length} mention(s))`);
+  const at = [...cfg.matchAll(/CLOUD_DELETES/g)].map((m) => m.index);
+  ok(at.length === 1 && at[0] > envDev && at[0] < envEnd && /\n {14}CLOUD_DELETES: bindings\.text\("1"\),\n/.test(cfg), `the config names CLOUD_DELETES once, inside the dev env branch (${at.length} mention(s))`);
+}
+// (the sweep of cloud volumes nothing was ever saved to: on nowhere, until the owner's yes)
+// (its name nowhere at all, a comment included: however it would be written, quoted or not)
+ok(!cfg.includes("CLOUD_SWEEP"), "the config names CLOUD_SWEEP nowhere");
+// (and web/site/cloudflare.config.ts, the older copy of the site, names the same DEV Worker: its sync server hasn't the
+// refusal for accounts without keys, so encrypted sync is never switched on from there)
+{
+  const older = readFileSync(join(root, "web/site/cloudflare.config.ts"), "utf8");
+  ok(older.includes('"sagebrush-site-dev"') && !/\b(SYNC_E2E|CLOUD_CLI\w*)\b/.test(older), "the older site config never names encrypted sync's switch or the command-line devices'");
 }
 // the challenge key: DEV derives its own (above); production's is a secret of its own, bound once, in its branch only
 const keyAt = [...cfg.matchAll(/\bREMOTE_CHAL_KEY\b/g)].map((m) => m.index);

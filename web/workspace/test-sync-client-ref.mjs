@@ -1784,6 +1784,7 @@ try {
     if (diagnosticOnly) console.log(`  DIAGNOSTIC ONLY: ${fails.length} control(s) failed before the main run; its table below can never count toward G1`);
     await transition("/");
     for (const name of CLOUD_ONLY) if (selected(name)) console.log(`skipped (cloud-only, the reference server has no quotas): ${name}`);
+    if (process.env.SYNC_ROUNDS) await ev(`window.__rounds = ${Number(process.env.SYNC_ROUNDS)}`);
     let modeChecked = false;
     const main = await runInPage(`window.run(${J(ONLY)}, ${J(CLOUD_ONLY.join(","))})`, PILOT_MAIN_S, (rep) => {
       if (modeChecked || !rep.mode) return;

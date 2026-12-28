@@ -113,6 +113,36 @@
     ]
   },
   {
+    "name": "mat2str",
+    "kind": "function",
+    "signature": "chr = mat2str(X)\nchr = mat2str(X, n)\nchr = mat2str(___, 'class')",
+    "summary": "The text that writes a matrix in brackets, as one types it.",
+    "doc": "Numbers have up to 15 significant digits, or n. 'class' puts the class name around the text, for double and logical too, but not around text. An imaginary part that is Inf or NaN is written as in `NaN+1i*Inf`, and an element of a complex matrix without an imaginary part is its real part alone, `[1+2i 3]` (one run in MATLAB R2026b (26.2) Update 2, 2026-12-27).",
+    "examples": [
+      {
+        "code": "mat2str([1 2; 3 4.5])",
+        "expected": "\nans =\n\n    '[1 2;3 4.5]'\n\n"
+      },
+      {
+        "code": "mat2str(uint16([256 512]), 'class')",
+        "expected": "\nans =\n\n    'uint16([256 512])'\n\n"
+      }
+    ],
+    "differs": [
+      "Not yet checked against MATLAB: a complex value whose imaginary parts are all 0 is written as its real part, so mat2str(complex(1,0)) is '1'. This extends the rule for a single element of a complex matrix.",
+      "Not yet checked against MATLAB: integers keep all their digits when no precision is given; characters that can't stand in quotes are written with char([...]); string arrays are accepted."
+    ],
+    "status": "full",
+    "see_also": [
+      "num2str",
+      "sprintf"
+    ],
+    "tags": [
+      "text",
+      "conversion"
+    ]
+  },
+  {
     "name": "regexp",
     "kind": "function",
     "signature": "startIndex = regexp(str, expression)\n[tok, mat] = regexp(str, expression, 'tokens', 'match')\n[___] = regexp(___, outkey1, ..., outkeyN)\n___ = regexp(___, 'once')\n___ = regexp(___, option)",
@@ -531,7 +561,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush.",
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses.",
       "A missing string is refused."
     ],
     "status": "partial",
@@ -557,7 +587,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -582,7 +612,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -611,7 +641,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -636,7 +666,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -665,7 +695,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -690,7 +720,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -715,7 +745,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [
@@ -767,7 +797,7 @@
       }
     ],
     "differs": [
-      "Patterns are literal text: MATLAB's pattern objects are not in Sagebrush."
+      "Where the order of the alternatives of a pattern's | changes the match, it refuses."
     ],
     "status": "partial",
     "see_also": [

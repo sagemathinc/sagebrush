@@ -1611,12 +1611,55 @@ async function durabilityFirstSave() {
   const o = await named();
   const w = await openAs(o);
   check(w.durability.state === "first" && !("witness" in W.readLocal(W.placeOf(o.name))), "a first visit: no witness yet");
+  // (looked for older files, none there: a page of this site that then loses its storage before anything was made in it lost nothing)
+  const none = await W.migrate(w, { length: 0, key: () => null, getItem: () => null, setItem() {} });
+  await W.startMigrator(w);
+  await w.flushOpfs();
+  check(none.boards + none.notebooks + none.files === 0 && !("witness" in W.readLocal(W.placeOf(o.name))) && !("witness" in (await W.readOpfs(W.placeOf(o.name)))), "…nor once older files were looked for and none found: " + JSON.stringify([none, localW(o.name)]));
+  // (opened again, and a second time at once, still with nothing made in it)
+  const again = await openAs(o), twice = await openAs(o);
+  await again.flushOpfs();
+  check(again.durability.state !== "confirmed" && !("witness" in W.readLocal(W.placeOf(o.name))) && !("witness" in (await W.readOpfs(W.placeOf(o.name)))), "…nor as it's opened again: " + JSON.stringify([again.durability, localW(o.name)]));
+  again.close(); twice.close();
   await w.create("/a.txt", { content: "a" });
   const lw = localW(o.name);
   check(lw.workspace === w.identity.workspace && lw.generation === 1 && lw.seq >= 1 && lw.entries === 1, "the first save has its witness in localStorage before it is reported: " + JSON.stringify(lw));
   await w.flushOpfs();
   const ow = await opfsW(o.name);
   check(ow.seq === lw.seq && ow.workspace === lw.workspace, "…and in OPFS once flushed: " + JSON.stringify(ow));
+  w.close();
+}
+
+async function durabilityWitnessBack() {
+  const o = await named();
+  const w = await openAs(o), none = { length: 0, key: () => null, getItem: () => null, setItem() {} };
+  await W.migrate(w, none);
+  await w.create("/a.txt", { content: "a" });
+  const key = Object.keys(localStorage).find((k) => localStorage.getItem(k)?.includes(w.identity.workspace));
+  localStorage.removeItem(key);
+  await W.migrate(w, none);
+  check(localW(o.name).entries === 1, "a file here, its witness gone from localStorage: written again at the next look for older files: " + JSON.stringify([key, localW(o.name)]));
+  w.close();
+}
+
+async function durabilityImportCut() {
+  const o = await named();
+  const w = await openAs(o), kept = { "sagebrush-board:local:0123456789ab": JSON.stringify(board("Old")) }, keys = Object.keys(kept);
+  // (the board is in, then what comes after it fails)
+  const main = w.mainTx.bind(w);
+  w.mainTx = (...a) => { throw new DOMException("the notebooks' database was upgraded elsewhere", "InvalidStateError"); };
+  const cut = await W.migrate(w, { length: keys.length, key: (i) => keys[i] ?? null, getItem: (k) => kept[k] ?? null, setItem() {} }).then(() => "", (e) => String(e.name));
+  w.mainTx = main;
+  await W.startMigrator(w).catch(() => {});
+  check(!!cut && localW(o.name).entries === 1, "an import cut off after a board was in: that board has its witness: " + JSON.stringify([cut, localW(o.name)]));
+  w.close();
+}
+
+async function durabilityOlderFound() {
+  const o = await named();
+  const w = await openAs(o), kept = { "sagebrush-board:local:0123456789ab": JSON.stringify(board("Old")) }, keys = Object.keys(kept);
+  const r = await W.migrate(w, { length: keys.length, key: (i) => keys[i] ?? null, getItem: (k) => kept[k] ?? null, setItem() {} });
+  check(r.boards === 1 && localW(o.name).entries === 1, "an older board brought in: its witness is there at once: " + JSON.stringify([r, localW(o.name)]));
   w.close();
 }
 
@@ -3065,20 +3108,59 @@ async function notebookStays() {
       m.row("/there.ipynb").click();
       w.contentIds = ids;
       await m.show();
-      check(/arrives once that device syncs it/.test(title) && m.opened.join() === "/there.ipynb" && m.title("/there.ipynb") === "/there.ipynb " + away, "…but when what this browser holds can't be read, it is opened as before, until it can: " + J({ title, opened: m.opened }));
+      check(/couldn't be read just now/.test(title) && m.opened.join() === "/there.ipynb" && m.title("/there.ipynb") === "/there.ipynb " + away, "…but when what this browser holds can't be read, it is opened as before, until it can: " + J({ title, opened: m.opened }));
     } finally { globalThis.setTimeout = realTimeout; m.end(); w.close(); }
   }
   {
-    // (the page's own asker, a minute on from any earlier answer: one request, however many file browsers are mounted)
+    // (the synced histories can't be read once, though the rest can: a notebook whose history is here, its record not made
+    //  yet, is opened; read again, it is known to be here, and one that isn't, to be there)
+    const w = await files(), m = mount(w, async () => true), real = IDBDatabase.prototype.transaction, warn = console.warn;
+    const hdb = await W.openHistoryDb(), SYNC_NB = "\u0001s:", h = "stays-test";
+    try {
+      await w.create("/here.ipynb");
+      await rawPut(w.ws, "entries", { ...(await w.stat("/here.ipynb")), ref: "history-here", remote: true });
+      await rawPut(hdb, "history", { nb: SYNC_NB, time: "d:local:history-here", v: { h } });
+      await rawPut(hdb, "history", { nb: SYNC_NB + h, time: "m", v: {} });
+      let failed = 0;
+      console.warn = () => {};
+      IDBDatabase.prototype.transaction = function (...a) { const tx = real.apply(this, a); if (this.name === "sagebrush-history" && a[1] === "readonly") { failed++; queueMicrotask(() => tx.abort()); } return tx; };
+      await m.show();
+      IDBDatabase.prototype.transaction = real;
+      console.warn = warn;
+      const title = m.title("/here.ipynb");
+      m.row("/here.ipynb").click();
+      const said = m.said(), opened = m.opened.join();
+      await m.show();
+      const after = [m.title("/here.ipynb"), m.title("/there.ipynb")];
+      check(failed > 0 && !title.includes(away) && /couldn't be read just now/.test(title) && !/arrives once/.test(title) && said === "" && opened === "/here.ipynb" && J(after) === J(["/here.ipynb", "/there.ipynb " + away]), "…and when only the notebooks' histories can't be read, one that is here opens, never said to be only elsewhere: " + J({ failed, title, said, opened, after }));
+    } finally {
+      IDBDatabase.prototype.transaction = real; console.warn = warn;
+      await rawDel(hdb, "history", [SYNC_NB, "d:local:history-here"]); await rawDel(hdb, "history", [SYNC_NB + h, "m"]);
+      hdb.close(); m.end(); w.close();
+    }
+  }
+  {
+    // (the page's own asker, a minute on from any earlier answer: one request, however many file browsers are mounted; one
+    //  that couldn't be told hears it when another, File ▸ Open…'s say, asks again)
     const real = globalThis.fetch, now = Date.now, w = await files();
-    let asked = 0;
-    globalThis.fetch = async (u, init) => String(u).endsWith("/api/sync/v1/status") ? (asked++, { redirected: false, type: "basic", status: 200, url: location.origin + "/api/sync/v1/status", json: async () => ({ available: true }) }) : real(u, init);
-    Date.now = () => now() + 120_000;
+    let asked = 0, down = true, later = 120_000;
+    globalThis.fetch = async (u, init) => String(u).endsWith("/api/sync/v1/status") ? (asked++, down) ? new Response("", { status: 503 }) : ({ redirected: false, type: "basic", status: 200, url: location.origin + "/api/sync/v1/status", json: async () => ({ available: true }) }) : real(u, init);
+    Date.now = () => now() + later;
     const titles = [];
     try {
+      const side = mount(w), was = (await side.show(), side.title("/there.ipynb"));
+      down = false; later = 240_000;
+      const dialog = mount(w);
+      await dialog.show();
+      const both = [side.title("/there.ipynb"), dialog.title("/there.ipynb")];
+      dialog.end();
+      side.row("/there.ipynb").click();
+      check(asked === 2 && /arrives once/.test(was) && both.every((t) => t === "/there.ipynb " + away) && side.said() === "there.ipynb " + away && !side.opened.length, "…two file browsers on a page say the same once either is told: " + J({ asked, was, both, said: side.said(), opened: side.opened }));
+      side.end();
+      asked = 0;
       for (let i = 0; i < 2; i++) { const m = mount(w); await m.show(); titles.push(m.title("/there.ipynb")); m.end(); }
     } finally { globalThis.fetch = real; Date.now = now; w.close(); }
-    check(asked === 1 && titles.every((t) => t === "/there.ipynb " + away), "…the site's server is asked once a page, not once a file browser: " + J({ asked, titles }));
+    check(asked === 0 && titles.length === 2 && titles.every((t) => t === "/there.ipynb " + away), "…the site's server, once it has said so, isn't asked again by another file browser: " + J({ asked, titles }));
   }
 }
 
@@ -3110,7 +3192,7 @@ async function syncLineOff() {
 }
 
 export async function run() {
-  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder, notebookStays]) {
+  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityOlderFound, durabilityWitnessBack, durabilityImportCut, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder, notebookStays]) {
     console.log(`test: ${t.name || t}`);
     try { await t(); } catch (e) { results.push([false, `${t.name} threw: ${e?.stack ?? e}`]); }
   }

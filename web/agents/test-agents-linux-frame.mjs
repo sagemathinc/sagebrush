@@ -21,6 +21,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { plainBox } from "./plain-box.mjs";
 
@@ -64,7 +65,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map(), sessions = new Map();
   let exceptions = [], dialogs = 0;
@@ -75,10 +76,10 @@ try {
     else if (m.method === "Runtime.exceptionThrown" && !m.sessionId) exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === "Target.attachedToTarget") { const s = m.params.sessionId; sessions.set(m.params.targetInfo.targetId, s); void send("Runtime.runIfWaitingForDebugger", {}, s); }
   };
-  const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  const send = (method, params = {}, sessionId) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); return () => waiting.delete(id); });
   const evalIn = async (sessionId, expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
   const ev = (expression) => evalIn(undefined, expression);
-  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   /** The stand-in frame's own session (another site: its own process, an attached target). */
   const frameSession = async (part = "/linux/frame") => {
     for (let i = 0; i < 200; i++) {
@@ -90,7 +91,7 @@ try {
   };
   let F = null;
   const fe = (expr) => evalIn(F, expr);
-  const fUntil = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fe(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout (frame): " + expr); };
+  const fUntil = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fe(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout (frame): " + expr); };
   const say = async (text) => {
     if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
@@ -107,9 +108,10 @@ try {
   await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
   await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   const url = `${APP}/agents/?speed=20&ui=next&chat`;
-  await send("Page.navigate", { url });
+  // (the frame's address set from an address of this site that has no page: nothing is wiped under a page that runs)
+  await send("Page.navigate", { url: `${APP}/agents/manifest.none` });
   await until(`location.origin === ${JSON.stringify(APP)} && document.readyState === 'complete'`);
-  await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}); })()`);
+  await ev(`localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)})`);
   await send("Page.navigate", { url });
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000);
   const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
@@ -128,23 +130,23 @@ try {
   ok("LF-ways", JSON.stringify(ways) === JSON.stringify(["Claude in your browser", "Claude on your computer"]), "then where it runs: in your browser, or on your computer", ways);
   await ev(`([...document.querySelectorAll('.lp-dlg .lp-opt')].find((b) => b.textContent.startsWith('Claude in your browser')).click(), true)`);
   await until(`!document.querySelector('.lp-dlg') && !document.getElementById('agent-opts').hidden`);
-  const menus = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => [o.value, o.text]), model: m.value, efforts: [...e.options].map((o) => o.value) }; })()`);
-  ok("LF-menus", menus.ver === "Claude Code 2.1.354" && JSON.stringify(menus.models) === JSON.stringify([["claude-opus-5-6", "Opus 5.6"], ["claude-fable-5-2", "Fable 5.2"], ["claude-sonnet-5-6", "Sonnet 5.6"], ["claude-haiku-5-5", "Haiku 5.5"]]) && menus.model === "claude-opus-5-6" && JSON.stringify(menus.efforts) === JSON.stringify(["", "low", "medium", "high", "xhigh", "max"]), "the chat's menus: Claude Code 2.1.354, the four models by exact ID and version (Opus by default), the thinking levels", menus);
+  const menus = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => [o.value, o.text]), model: m.value, efforts: [...e.options].map((o) => [o.value, o.text]) }; })()`);
+  ok("LF-menus", menus.ver === "Claude Code 2.1.354" && JSON.stringify(menus.models) === JSON.stringify([["claude-opus-5-6", "Opus 5.6"], ["claude-fable-5-2", "Fable 5.2"], ["claude-sonnet-5-6", "Sonnet 5.6"], ["claude-haiku-5-5", "Haiku 5.5"]]) && menus.model === "claude-opus-5-6" && JSON.stringify(menus.efforts) === JSON.stringify([["low", "Low"], ["", "Medium (default)"], ["high", "High"], ["xhigh", "Xhigh"], ["max", "Max"]]), "the chat's menus: Claude Code 2.1.354, the four models by exact ID and version (Opus by default), the thinking levels, the default one by name", menus);
   ok("LF-lazy", await ev(`!document.querySelector('.lp-panel')`), "choosing makes no frame");
   await ev(`(() => { const [m, e] = document.querySelectorAll('#agent-opts select'); m.value = 'claude-sonnet-5-6'; m.dispatchEvent(new Event('change')); const e2 = document.querySelectorAll('#agent-opts select')[1]; e2.value = 'high'; e2.dispatchEvent(new Event('change')); return true; })()`);
 
   // ---- a turn: the frame made, the port handed over, the turn sent with the chat's model and thinking level
   await say("hello frame");
   await until(`!!document.querySelector('.lp-panel iframe')`);
-  const attrs = await ev(`(() => { const f = document.querySelector('.lp-panel iframe'); return { src: f.src, allow: f.getAttribute('allow'), sandbox: f.getAttribute('sandbox'), hidden: document.querySelector('.lp-panel').classList.contains('min') }; })()`);
+  const attrs = await ev(`(() => { const f = document.querySelector('.lp-panel iframe'); return { src: f.src, allow: f.getAttribute('allow'), sandbox: f.getAttribute('sandbox'), hidden: getComputedStyle(f).visibility === 'hidden' && !!f.closest('[inert]') }; })()`);
   ok("LF-frame", attrs.src === `${LINUX}/linux/frame` && attrs.allow === "cross-origin-isolated" && attrs.sandbox === "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" && attrs.hidden, "the frame: on the Linux origin's /linux/frame, cross-origin isolated, sandboxed (no top navigation), its panel hidden", attrs);
   F = await frameSession();
   await fUntil(`__f.seen.some((m) => m.turn)`);
   const first = JSON.parse(await fe(`JSON.stringify(__f.seen)`));
   const grantMsg = first[0], turnMsg = first.find((m) => m.turn);
-  ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && first.slice(1, first.indexOf(turnMsg)).every((m) => m.clear), "the grant first; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed)", first.map((m) => Object.keys(m)[0]));
+  ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && !!first[1].look && first.slice(2, first.indexOf(turnMsg)).every((m) => m.clear), "the grant first, then the look; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed)", first.map((m) => Object.keys(m)[0]));
   const names = grantMsg?.grant?.tools?.map((t) => t.name) ?? [];
-  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "run_notebook", "run_file", "latex_build"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools and the three run verbs, and their instructions", names);
+  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "find_message", "run_notebook", "run_file", "latex_build", "memory_index", "memory_search", "memory_read", "memory_brief", "memory_write", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools, find_message, the three run verbs and those of the memory and the board, and their instructions", names);
   const T = turnMsg?.turn;
   ok("LF-turn", T && T.agent === "claude" && T.model === "claude-sonnet-5-6" && T.effort === "high" && T.prompt === "hello frame" && /^[\w.-]+$/.test(T.chat), "then the turn: Claude, the chat's model and thinking level, the message", T);
   const chat = T.chat, tid = T.id;
@@ -267,7 +269,7 @@ try {
   r = await call({ chat, actor: "agent:claude-in-browser", name: "edit", args: { path: "browser:/late.ipynb", old_string: "m = 1", new_string: "m = 2", expected_revision: /revision (sha256:[0-9a-f]+)/.exec(r.content?.[0]?.text ?? "")?.[1] } });
   const refused = await ev(`(() => { const P = IDBObjectStore.prototype; [P.put, P.add] = window.__put; return window.__no; })()`);
   const TOLD = `document.querySelector("#log").innerText.split("TimeTravel didn't keep a version of its result").length - 1`;
-  await until(`${TOLD} > 0`, 5000).catch(() => {});
+  await until(`${TOLD} > 0`, 5000).catch(notYet);
   const told = await ev(TOLD);
   ok("LF-missed", refused > 0 && !r.isError && /Edited/.test(r.content[0].text) && told === 1, "a change whose result TimeTravel didn't keep: made, and the person is told in that turn, once", { refused, told, r });
 
@@ -329,10 +331,10 @@ try {
   // ---- >_ : the panel, and the terminal asked for
   await ev(`(document.getElementById('lp-term-btn').click(), true)`);
   await sleep(200);
-  ok("LF-terminal", await ev(`!document.querySelector('.lp-panel').classList.contains('min') && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'true'`) && await fe(`__f.seen.some((m) => m.terminal)`), ">_ shows the frame's panel and asks it for the terminal");
+  ok("LF-terminal", await ev(`!document.querySelector('#host-term').hidden && !document.querySelector('.lp-panel').closest('[inert]') && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'true'`) && await fe(`__f.seen.some((m) => m.terminal)`), ">_ shows the frame's panel and asks it for the terminal");
   await fe(`(__f.send({ show: { on: false } }), true)`);
   await sleep(200);
-  ok("LF-hide", await ev(`document.querySelector('.lp-panel').classList.contains('min')`), "the frame's Hide hides the panel");
+  ok("LF-hide", await ev(`document.querySelector('#host-term').hidden && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'false'`), "the frame's Hide hides the panel");
 
   // ---- handoff: the chat switched to Codex, given the conversation so far; Codex's menus from its catalog
   await fe(`(__f.send({ catalog: { codex: [{ slug: "gpt-5.6-codex", name: "GPT-5.6 Codex", efforts: ["low", "medium", "high"], isDefault: true, defaultEffort: "medium" }] } }), true)`);
@@ -346,7 +348,16 @@ try {
   await fUntil(`__f.seen.some((m) => m.clear?.chat === ${JSON.stringify(chat)})`);
   ok("LF-switch-clear", true, "the switch: the chat's session in the frame forgotten");
   const cx = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => o.text), efforts: [...e.options].map((o) => o.text) }; })()`);
-  ok("LF-codex-menus", cx.ver === "Codex 0.177.4" && JSON.stringify(cx.models) === JSON.stringify(["Default (GPT-5.6 Codex)", "GPT-5.6 Codex"]) && JSON.stringify(cx.efforts) === JSON.stringify(["Default (Medium)", "Low", "Medium", "High"]), "Codex's menus: Codex 0.177.4, its own catalog, its default named", cx);
+  ok("LF-codex-menus", cx.ver === "Codex 0.177.4" && JSON.stringify(cx.models) === JSON.stringify(["GPT-5.6 Codex (default)"]) && JSON.stringify(cx.efforts) === JSON.stringify(["Low", "Medium (default)", "High"]), "Codex's menus: Codex 0.177.4, its own catalog, its default named", cx);
+  // (Codex on the person's own computer: a host, and this page has the window that adds one)
+  await ev(`(localStorage.setItem('sb-hosts-preview', '1'), window.__same = 1, document.getElementById('who').click(), true)`);
+  await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
+  await ev(`([...document.querySelectorAll('.lp-dlg .lp-agent')].find((b) => b.querySelector('b')?.textContent === 'Codex').click(), true)`);
+  await until(`!!document.querySelector('.lp-dlg a.lp-link')`);
+  await ev(`(document.querySelector('.lp-dlg a.lp-link').click(), true)`);
+  await until(`[...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`).catch(notYet);
+  ok("LF-on-computer", await ev(`window.__same === 1 && !document.querySelector('.lp-dlg') && [...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`), "Codex on your computer: the window that adds a host, on this page", await ev(`[location.href, [...document.querySelectorAll('dialog[open] h3')].map((h) => h.textContent)]`));
+  await ev(`(localStorage.removeItem('sb-hosts-preview'), document.querySelector('dialog[open] .sb-close')?.click(), true)`);
   await say("carry on");
   await fUntil(`__f.seen.filter((m) => m.turn).length >= 5`);
   const t3 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[4].turn)`));
@@ -420,7 +431,7 @@ try {
   //  own agent is known once its menus are there)
   const reload = async () => { await ev(`(window.__old = true)`); await send("Page.reload"); await until(`!window.__old && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#agent-opts:not([hidden]) select')`, 30000); };
   await reload();
-  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch((e) => notYet(e) || showChat(chatB));
   await say("/clear");
   await until(`!!document.querySelector('.cl-dlg')`, 5000);
   await press(".cl-dlg .cl-clear-go");
@@ -433,32 +444,106 @@ try {
   await send("Page.reload");
   await until(`!window.__old && window.__held && !!document.querySelector('#editor .mb') && !!document.querySelector('#threads [data-thread="${chatB}"].on')`, 30000);
   await say("/clear");
-  const asked = await until(`!!document.querySelector('.cl-dlg')`, 5000).catch(() => false), shown = await ev(`({ menus: !!document.querySelector('#agent-opts:not([hidden]) select'), workspace: document.querySelector('#connect').hidden, said: document.querySelector('.cl-dlg p')?.textContent ?? document.body.innerText.match(/nothing to clear/)?.[0] })`);
+  const asked = await until(`!!document.querySelector('.cl-dlg')`, 5000).catch(notYet), shown = await ev(`({ menus: !!document.querySelector('#agent-opts:not([hidden]) select'), workspace: document.querySelector('#connect').hidden, said: document.querySelector('.cl-dlg p')?.textContent ?? document.body.innerText.match(/nothing to clear/)?.[0] })`);
   ok("LF-clear-early", asked && shown.workspace && /forgets this conversation/.test(shown.said), "/clear typed before the page's files are open: the same question, not that there's nothing to clear", shown);
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: early });
   await ev(`(window.__go = true)`);
   if (asked) await ev(`([...document.querySelectorAll('.cl-dlg button')].find((b) => b.textContent === 'Cancel').click(), true)`);
   await reload();
-  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch((e) => notYet(e) || showChat(chatB));
   await say("after the clear");
   await until(`!!document.querySelector('.lp-panel iframe')`);
   F = await frameSession();
   await fUntil(`__f.seen.some((m) => m.turn)`);
   const afterClear = JSON.parse(await fe(`JSON.stringify(__f.seen)`));
-  ok("LF-clear-reload", JSON.stringify(afterClear.map((m) => Object.keys(m)[0]).slice(0, 3)) === JSON.stringify(["grant", "clear", "turn"]) && afterClear[1].clear.chat === chatB && afterClear[2].turn.chat === chatB, "after two reloads: the grant, the chat's clear, then its turn", afterClear.map((m) => Object.keys(m)[0]));
+  ok("LF-clear-reload", JSON.stringify(afterClear.map((m) => Object.keys(m)[0]).slice(0, 4)) === JSON.stringify(["grant", "look", "clear", "turn"]) && afterClear[2].clear.chat === chatB && afterClear[3].turn.chat === chatB, "after two reloads: the grant and the look, the chat's clear, then its turn", afterClear.map((m) => Object.keys(m)[0]));
   const t8 = afterClear.find((m) => m.turn).turn;
   await fe(`(__f.send({ event: { turn: ${t8.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(300);
+  // ---- a message goes to the agent the header names, whatever another tab chooses meanwhile, and with the settings the menus show
+  const turnsNow = async () => JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn).map((m) => m.turn))`));
+  const goes = async (text) => { const k = (await turnsNow()).length; await say(text); await fUntil(`__f.seen.filter((m) => m.turn).length > ${k}`); const t = (await turnsNow()).at(-1); await fe(`(__f.send({ event: { turn: ${t.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`); await sleep(400); return t; };
+  const whoNow = () => ev(`document.getElementById('who').textContent`);
+  const inOtherTab = async (js) => {
+    const { targetId } = await send("Target.createTarget", { url: `${APP}/agents/manifest.none` }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    for (let i = 0; i < 100 && (await evalIn(sessionId, "location.origin").catch(notYet)) !== APP; i++) await sleep(50);
+    // (written there, not here: this page is told of it by its storage event alone)
+    await ev(`(window.__told = 0, window.__count ??= (addEventListener('storage', () => window.__told++), true))`);
+    if (await evalIn(sessionId, `typeof window.__told`) !== "undefined") throw new Error("not another tab");
+    await evalIn(sessionId, js);
+    await until(`window.__told > 0`, 5000);
+    await sleep(300);
+    await send("Target.closeTarget", { targetId });
+    await send("Page.bringToFront");
+    await sleep(200);
+  };
+  await ev(`localStorage.setItem('lp-agent', 'codex')`);
+  await press("#new");
+  await until(`!!document.querySelector('#threads [data-thread].on') && document.querySelector('#threads [data-thread].on').dataset.thread !== ${JSON.stringify(chatB)}`);
+  const chatC = await ev(`document.querySelector('#threads [data-thread].on').dataset.thread`), who0 = await whoNow();
+  await inOtherTab(`localStorage.setItem('lp-agent', 'claude')`);
+  const who1 = await whoNow(), c1 = await goes("blue");
+  ok("LF-inherit-shown", /Codex/.test(who0) && who1 === who0 && c1.chat === chatC && c1.agent === "codex", "another tab chose Claude for its own chat: this one's first message goes to Codex, as its header says", { who0, who1, agent: c1.agent });
+  await inOtherTab(`localStorage.setItem('lp-chat-${chatC}', JSON.stringify({ agent: "claude" }))`);
+  const who2 = await whoNow(), c2 = await goes("green");
+  await inOtherTab(`localStorage.setItem('lp-chat-${chatC}', JSON.stringify({ agent: "codex" }))`);
+  ok("LF-other-tab-shown", /Claude/.test(who2) && c2.agent === "claude", "this very chat given to Claude in another tab: the header says so here too, and the message goes there", { who2, agent: c2.agent });
+  await fe(`(__f.send({ catalog: { codex: [{ slug: "alpha", name: "Alpha", efforts: ["low", "medium", "high"], isDefault: true, defaultEffort: "medium" }, { slug: "beta", name: "Beta", efforts: ["low", "medium", "high"], isDefault: false, defaultEffort: "low" }] } }), true)`);
+  await until(`[...document.querySelectorAll('#agent-opts select')[0].options].some((o) => o.value === "beta")`);
+  const setMenu = (k, v) => ev(`(() => { const s = document.querySelectorAll('#agent-opts select')[${k}]; s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change')); return true; })()`);
+  await setMenu(0, "beta"); await setMenu(1, "high");
+  const c3 = await goes("beta high");
+  await setMenu(0, "");
+  const shown4 = await ev(`[...document.querySelectorAll('#agent-opts select')].map((s) => s.selectedOptions[0].text).join("/")`), c4 = await goes("default model");
+  await setMenu(1, "");
+  const shown5 = await ev(`[...document.querySelectorAll('#agent-opts select')].map((s) => s.selectedOptions[0].text).join("/")`), c5 = await goes("defaults");
+  ok("LF-defaults-sent", c3.model === "beta" && c3.effort === "high" && shown4 === "Alpha (default)/High" && c4.model === "alpha" && c4.effort === "high" && shown5 === "Alpha (default)/Medium (default)" && c5.model === "alpha" && c5.effort === "medium", "back to the defaults after another choice: sent by name, for Codex goes on with a thread's last ones", { c3: [c3.model, c3.effort], shown4, c4: [c4.model, c4.effort], shown5, c5: [c5.model, c5.effort] });
+  // (a tab with no list of Codex's models yet, showing this very chat: what's chosen here isn't undone by it, and it
+  //  shows and would send the same)
+  {
+    await setMenu(0, "beta"); await setMenu(1, "high");
+    const list = await ev(`localStorage.getItem('lp-codex-models')`), chose = await ev(`localStorage.getItem('lp-chat-${chatC}')`);
+    await ev(`(localStorage.removeItem('lp-codex-models'), true)`);
+    const { targetId } = await send("Target.createTarget", { url: await ev(`location.href`) }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    const menus = `[...document.querySelectorAll('#agent-opts select')].map((s) => s.value).join("/")`;
+    const there = async (expr) => { for (let i = 0; i < 300; i++) { if (await evalIn(sessionId, expr).catch(notYet)) return true; await sleep(50); } return false; };
+    await there(`!!document.querySelector('#threads [data-thread="${chatC}"]')`);
+    await evalIn(sessionId, `(document.querySelector('#threads [data-thread="${chatC}"]').click(), true)`);
+    const drawn = await there(`!!document.querySelector('#threads [data-thread="${chatC}"].on') && document.querySelectorAll('#agent-opts select').length === 2`), unlisted = await evalIn(sessionId, `document.querySelectorAll('#agent-opts select')[0].options.length`);
+    await sleep(300);
+    const s = { drawn, unlisted, there: await evalIn(sessionId, menus), kept: (await ev(`localStorage.getItem('lp-chat-${chatC}')`)) === chose };
+    await send("Target.closeTarget", { targetId });
+    await send("Page.bringToFront");
+    await ev(`(localStorage.setItem('lp-codex-models', ${JSON.stringify(list)}), true)`);
+    await sleep(200);
+    s.here = await ev(menus);
+    const c6 = await goes("still beta");
+    ok("LF-no-list-yet", s.drawn && s.unlisted === 2 && s.there === "beta/high" && s.kept && s.here === "beta/high" && c6.model === "beta" && c6.effort === "high", "the same chat in a tab that has no list of the models yet: the choice stays, there and here, and is sent", { ...s, sent: [c6.model, c6.effort] });
+  }
+  // (Back with the chooser open: it says "this chat", and another is shown now)
+  await showChat(chatB); await showChat(chatC);
+  const kept = await ev(`localStorage.getItem('lp-chat-${chatC}')`);
+  for (const step of [1, 2]) {
+    await ev(`(document.getElementById('who').click(), true)`);
+    await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
+    if (step === 2) { await ev(`(document.querySelector('.lp-dlg .lp-agent').click(), true)`); await until(`!document.querySelector('.lp-dlg .lp-two')`); }
+    await ev(`(history.back(), true)`);
+    await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`);
+    await sleep(200);
+    ok(`LF-back-chooser-${step}`, await ev(`!document.querySelector('.lp-dlg') && localStorage.getItem('lp-chat-${chatC}') === ${JSON.stringify(kept)}`), `Back to another chat with the chooser open (step ${step}): it goes, nothing changed`);
+    await showChat(chatC);
+  }
   // ---- into the back/forward cache with an agent at work, and back: it's stopped as the page goes, and the page loads
   //      afresh without the browser's "Leave site?", though the frame hasn't said the turn ended
+  const before = (await turnsNow()).length;
   await say("work on");
-  await fUntil(`__f.seen.filter((m) => m.turn).length >= 2`);
+  await fUntil(`__f.seen.filter((m) => m.turn).length > ${before}`);
   await ev(`(window.__same = true, dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), true)`);
   await fUntil(`__f.seen.some((m) => m.interrupt)`);
   dialogs = 0;
-  await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`).catch(() => {});
+  await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`).catch(notYet);
   let again = false;
-  for (let i = 0; i < 40 && !again; i++) { await sleep(100); again = await ev(`!window.__same`).catch(() => false); }
+  for (let i = 0; i < 40 && !again; i++) { await sleep(100); again = await ev(`!window.__same`).catch(notYet); }
   ok("LF-back-unasked", again && dialogs === 0, "left with an agent at work, then Back: loaded afresh, unasked", { again, dialogs });
   // ---- the classic page: no + menu there, so what else the chat may read is a checkbox by its menus
   ok("LF-next-no-box", await ev(`!document.querySelector('.lp-wide')`), "the next UI has the + for it, no checkbox");
@@ -479,6 +564,21 @@ try {
   await press(".lp-wide input");
   r = await vol();
   ok("LF-classic-off-again", r.isError && !/secret/.test(r.content[0].text), "  ...unticked: refused again", r);
+  // (Escape in the chooser while the turn runs: it closes, at either step and wherever the keyboard is; the turn goes on)
+  await fe(`(__f.send({ event: { turn: ${tc.id}, draft: { type: "turn_started" } } }), true)`);
+  await until(`!document.querySelector('#stop').hidden`);
+  const shut = [];
+  for (const [step, out] of [[1, false], [2, false], [2, true]]) {
+    await ev(`(document.getElementById('who').click(), true)`);
+    await until(`!!document.querySelector('.lp-dlg .lp-two .lp-agent')`);
+    if (step === 2) { await ev(`(document.querySelector('.lp-dlg .lp-agent').click(), true)`); await until(`!!document.querySelector('.lp-dlg a.lp-link')`); }
+    if (out) await ev(`(document.activeElement.blur(), true)`);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(300);
+    shut.push([await ev(`!document.querySelector('.lp-dlg')`), await fe(`__f.seen.filter((m) => m.interrupt).length`)]);
+    await ev(`(document.querySelector('.lp-dlg')?.remove(), true)`);
+  }
+  ok("LF-classic-escape", JSON.stringify(shut) === JSON.stringify([[true, 0], [true, 0], [true, 0]]), "Escape in the chooser while a turn runs: the chooser closes, the turn isn't stopped", shut);
   await fe(`(__f.send({ event: { turn: ${tc.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   ok("LF-no-exceptions", exceptions.length === 0, "no page exceptions", exceptions);
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

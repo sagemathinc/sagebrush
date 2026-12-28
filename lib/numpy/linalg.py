@@ -51,6 +51,7 @@ def _single_out(r, *inputs):
     return _to_single(r) if _single(*inputs) else r
 
 
+@_np._quiet
 def _ldexp(x, k):
     """x * 2^k for any integer k (2.0**k alone overflows past 1023)."""
     while k > 1000:
@@ -112,13 +113,29 @@ def det(a):
 def _det(a):
     a = _float(a)
     _square(a)
-    r = _stacked(lambda m: _L.det(m), a, empty=lambda m, n, dt: ((), dt))
+    r = _np._fp_folded("det", _stacked(lambda m: _L.det(m), a, empty=lambda m, n, dt: ((), dt)), a)
+    if _np._fp_watch and a.size:
+        _fp_nan("det", r, a)
+        # (NumPy's determinant is the exponential of its logarithm: too small, it underflows)
+        with _np.errstate(all="ignore"):
+            log = _slogdet(a)[1]
+        if _np.any(_np.isfinite(log) & (log < (-87.33654475055310 if _single(a) else -708.3964185322641))):
+            _fp_error("under", "det")
     # (a stack of 0 x 0 matrices: each determinant 1, a float as NumPy's)
     return _np.float64(r) if not isinstance(r, _np.ndarray) else r.astype(_np.float64)
 
 
+def _fp_nan(name, r, a):
+    # (NumPy's elimination compares a NaN: an invalid value)
+    if _np.isnan(r).any() and _np.isnan(a).any():
+        _fp_error("invalid", name)
+
+
 def slogdet(a):
-    return _single_out(_slogdet(a), a)
+    r = _slogdet(a)
+    if _np._fp_watch:
+        _fp_nan("slogdet", r[1], _float(a))
+    return _single_out(r, a)
 
 
 def _slogdet(a):
@@ -385,20 +402,22 @@ def eigvalsh(a, UPLO="L"):
     return eigh(a, UPLO)[0]
 
 
-def _svd1(m, full, uv, hermitian=False):
+def _svd1(m, full, uv, hermitian=False, nan_kept=False):
     # (bool: for the runtime a np.bool_ is an object, so true)
     m, k, full, hermitian = *_scaled(m), bool(full), bool(hermitian)
     if not uv:
         return _ldexp(_L.svd(m, False, False, hermitian), -k)
-    u, s, vh = _L.svd(m, full, True, hermitian)
+    u, s, vh = _L.svd(m, full, True, hermitian, nan_kept)
     return u, _ldexp(s, -k), vh
 
 
 def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+    """The singular value decomposition, as NumPy's. Of a matrix with at most 50 rows or 50 columns, small singular values
+    that NumPy's method loses are looked for too, and given where they are proved; above that size the result is LAPACK's."""
     return _single_out(_svd(a, full_matrices, compute_uv, hermitian), a)
 
 
-def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+def _svd(a, full_matrices=True, compute_uv=True, hermitian=False, nan_kept=False):
     if hermitian:
         # (the matrix of the lower triangle, as NumPy's: the entries above the diagonal are not read)
         a = _np.asarray(a)
@@ -410,7 +429,7 @@ def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
     def svd_empty(m, n, dt):
         k = min(m, n)
         return [((m, m) if full_matrices else (m, k), dt), ((k,), _np.float64), ((n, n) if full_matrices else (k, n), dt)]
-    u, s, vh = _stacked(lambda m: _svd1(m, full_matrices, True, hermitian), a, empty=svd_empty)
+    u, s, vh = _stacked(lambda m: _svd1(m, full_matrices, True, hermitian, nan_kept), a, empty=svd_empty)
     return SVDResult(u, s, vh)
 
 
@@ -466,7 +485,7 @@ def _real_t(*arrays):
 
 def _to(x, t):
     """x.astype(t), NumPy's overflow in cast (np.errstate)."""
-    y = x.astype(t)
+    y = _np._cast_quietly(x, t)
     if _np.any(_np.isinf(y) > _np.isinf(x)):
         _fp_error("over", "cast")
     return y
@@ -494,7 +513,7 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
         # an empty stack of nonempty matrices takes the ordinary path, as NumPy's)
         m, n = a.shape[-2:]
         return _np.zeros(a.shape[:-2] + (n, m), dtype=dtype)
-    u, s, vt = _svd(a, False, True, hermitian)
+    u, s, vt = _svd(a, False, True, hermitian, True)
     rt = _real_t(a)
     u, s, vt = _to(u, rt), _to(s, rt), _to(vt, rt)
     s0 = s
@@ -510,11 +529,16 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
     if _np.any(large & (s == 0)):
         _fp_error("divide", "divide")
     # (in a's precision: a float32 1/s past float32's range overflows, as NumPy's)
-    s = _np.where(large, 1 / _np.where(large, s, 1), 0).astype(rt)
+    with _np.errstate(all="ignore"):
+        s = _np.where(large, 1 / _np.where(large, s, 1), 0).astype(rt)
     if _np.any(_np.isinf(s) & (large & (s0 != 0))):
         _fp_error("over", "divide")
+    if _np._fp_watch:
+        with _np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+            _np._np._fp_check("true_divide", "divide", [_np.ones((), rt), s0], s, _np.broadcast_to(large, s.shape))
     ut = _np.swapaxes(u, -1, -2)
-    p = _np.multiply(s[..., _np.newaxis], ut)
+    with _np.errstate(all="ignore"):
+        p = _np.multiply(s[..., _np.newaxis], ut)
     # (Inf times 0: in the product s U^T, then in V (s U^T))
     if _np.any(_np.isinf(s)[..., _np.newaxis] & (ut == 0)):
         _fp_error("invalid", "multiply")
@@ -531,7 +555,7 @@ def _complex_svals(A, hermitian=False):
     embedding [[Re, -Im], [Im, Re]], whose singular values are A's, each twice; float32 for complex64, as NumPy's.
     hermitian: the Hermitian matrix of A's lower triangle (its diagonal's real part), as NumPy's eigvalsh reads it.
     Not finite (not hermitian), as LAPACK leaves it: a NaN entry with no infinite part is "SVD did not converge", else
-    every value NaN (rank 0); hermitian ones go to the real eigvalsh as they are"""
+    every value NaN (matrix_rank refuses those); hermitian ones go to the real eigvalsh as they are"""
     t = _np.float32 if A.dtype.name == "complex64" else _np.float64
     if hermitian:
         if A.shape[-1] != A.shape[-2]:
@@ -586,7 +610,9 @@ def _vector_rank(v, tol, rtol):
 
 def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     """As NumPy 2.5's: singular values above tol (or rtol, default max(M, N) eps of the singular values' dtype, times
-    the largest), tol and rtol broadcast against the stack ([..., newaxis])."""
+    the largest), tol and rtol broadcast against the stack ([..., newaxis]).  A matrix with a NaN singular value (an Inf
+    in it), or an infinite one to which the cutoff is relative, has no rank we know: LinAlgError, where NumPy counts
+    none and says 0, the rank of a zero matrix (numpy#4280)."""
     if rtol is not None and tol is not None:
         raise ValueError("`tol` and `rtol` can't be both set.")
     A = _np.asarray(A)
@@ -598,6 +624,8 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
         S = _complex_svals(A, hermitian)
     else:
         S = _to(_svd(A, False, False, hermitian), _real_t(A))
+    if _np.any(_np.isnan(S) if tol is not None else ~_np.isfinite(S)):
+        raise LinAlgError("the singular values are not finite, so the rank is not known")
     if tol is None:
         if rtol is None:
             rtol = max(A.shape[-2:]) * _np.finfo(S.dtype).eps
@@ -649,11 +677,14 @@ def lstsq(a, b, rcond=None):
 
 
 def _fp_error(kind, what):
-    """NumPy's floating-point error of the kind ("divide", "over" or "invalid") under the error state (np.seterr)."""
-    msg = {"divide": "divide by zero", "over": "overflow"}.get(kind, "invalid value") + " encountered in " + what
+    """NumPy's floating-point error of the kind ("divide", "over", "under" or "invalid") under the error state
+    (np.seterr)."""
+    if _np._fp_watch and _np._np._fp_note(kind, what):
+        return  # (kept until the operation that found it is done)
+    msg = {"divide": "divide by zero", "over": "overflow", "under": "underflow"}.get(kind, "invalid value") + " encountered in " + what
     mode = _np.geterr()[kind]
-    if mode == "raise":
-        raise FloatingPointError(msg)
+    if mode not in ("ignore", "warn"):
+        _np._np._fp_say([(kind, what)])
     if mode == "warn":
         import warnings
         warnings.warn(msg, RuntimeWarning, stacklevel=3)
@@ -716,7 +747,11 @@ def _length_again(x, r):
 def _euclidean(x, axis, keepdims=False):
     # The usual arithmetic, then again on scaled entries for just the reductions whose squares overflowed, or
     # underflowed enough to lose digits (numpy#19097): below sqrt(tiny / eps), 3.2e-16 for float32 and 1.1e-146 for
-    # float64.
+    # float64. (An error is reported where a length itself overflows, not its squares.)
+    if _np._fp_watch:
+        with _np.errstate(all="ignore"):
+            r = _euclidean(x, axis, keepdims)
+        return _np._fp_folded("multiply", r, x)
     r = _length((x.conj() * x).real if x.dtype.kind == "c" else x * x, axis, keepdims)
     if r.size <= 64:
         # (a few lengths: as floats, faster than by array operations)
@@ -751,6 +786,10 @@ def norm(x, ord=None, axis=None, keepdims=False):
         x = x.astype(_np.float64)
     if axis is None:
         if ord is None or (isinstance(ord, str) and ord in ("f", "fro") and x.ndim == 2) or (ord == 2 and x.ndim == 1):
+            if _np._fp_watch:
+                with _np.errstate(all="ignore"):
+                    r = norm(x, ord, axis, keepdims)
+                return _np._fp_folded("dot", r, x)
             r = _length((x * x.conj()).real if kind == "c" else x * x)
             if not 3.2e-16 <= float(r) < _math.inf:
                 r = _length_again(x, r)
@@ -879,7 +918,8 @@ def _cond(x, p=None):
     xr = x0 if _single(x0) else x
     if p is None or p in (2, -2):
         s = svd(xr, compute_uv=False)
-        r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
+        with _np.errstate(all="ignore"):
+            r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
     else:
         _square(x)
         inv = _stacked(_inv_or_nan, x, empty=lambda m, n, dt: ((n, n), dt))

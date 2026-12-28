@@ -44,14 +44,13 @@ import "../notebook/permissions.js";
 import "../workspace/git-branch";
 import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dialog";
 import { Workspace } from "../workspace/api";
+import { showLossNotice } from "../workspace/notice";
 import { installAgentHistory } from "../workspace/agent-history";
 import { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
 import "../workspace/db";
 import "./notebook-artifact";
 import { mountComposer } from "../workspace/agent-chat/composer";
 import { mountLayout } from "./layout";
-import { AgentLeg, legKey, listComputers, pageLegUrl, removeComputer, type LegEnd } from "../workspace/agent-relay";
-import { chatHere } from "./chat-here";
 import { filesIcon, modeSwitch, answerAgentsLive } from "../workspace/mode-switch";
 import "../workspace/files-toggle";
 import "../workspace/entry-url";
@@ -66,7 +65,7 @@ import { mountVersionStamp } from "../version";
 import { ATTACH_COPY, ATTACH_MAX, mountAttach } from "./attach";
 import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
-import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
+import { agentKnown, agentTried, agentUi, checkOtherTab, mountPairing, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
 import { mdWanted, mountMd } from "./page/md-composer";
 import { filesAdding } from "./page/adding";
@@ -80,22 +79,27 @@ import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { drawnAt, firstDone, firstDraw, takenAsNew, unsentShown } from "./page/first-paint";
+import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
-import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
+import { copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
-import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, shownUnused, toFiles } from "./page/side";
+import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, openFromSide, showLocked, shownUnused, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
-import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
+import { loadAfresh, loading, onCalledOff, reload, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
 import { mountPlus } from "./page/plus-menu";
-import { workspaceOpened } from "./page/my-files";
+import { startPageSync } from "../workspace/page-sync";
+import { notebooksLate, workspaceOpened } from "./page/my-files";
+import { bringOlder } from "./page/older-files";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { followFiles } from "../workspace/account";
+import { filesLocked, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
+import "./page/usage";
 import "./page/memory";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
@@ -103,11 +107,13 @@ import { hasOpenModel } from "./page/open-models";
 // (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
 import "./page/search-turns";
 import "./page/host-term";
+// (and its links to messages)
+import "./page/message-links";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
-import { setNewHere, watchSidebarPress } from "./page/sidebar";
+import { renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
-import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, linuxOf, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
+import { LINUX_PROTO, STORE, draftOf, filesKnown, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -124,7 +130,6 @@ declare const __SB_LATEX__: boolean | undefined;
 //  it had to save saved, nothing written after, its agent let go; and Back to it finishes what it was still saving, then
 //  loads the page afresh, everything from storage as on any reload. The pages this one shares its parts with (Files,
 //  boards) keep their documents: a kernel or unsaved work may be in them)
-let leg: AgentLeg | null = null; // (Chat here's connection, being made or a pairing's)
 let back = loading(), stopped = false;
 let chatsHere = false; // (chats of the classic page, or a draft, that storage refused as it went: in this document alone)
 started();
@@ -148,7 +153,6 @@ addEventListener("pagehide", (e) => {
   if (refused || draftsUnkept()) chatsHere = true;
   agentUi?.cached();
   stopSession();
-  leg?.close(); // (one not yet a pairing's: Chat here still connecting)
   watchUse();
 });
 function watchUse() {
@@ -209,6 +213,31 @@ async function comeBack() {
   // (and once more with everything held, right before it goes: what was changed while the others answered)
   loadAfresh(allKept);
 }
+/** The newer build's Reload (page/page-version.ts): once everything in the pane and the chats is saved, what was opened or
+ * changed meanwhile too. What can't be keeps the page, which goes on as before. */
+async function reloadKept() {
+  const goOn = () => {
+    if (back) return stay(true);
+    setHold("");
+    for (const h of hosts.values()) h.stay?.();
+    // (what isn't saved asks by itself when the page is left, as ever)
+    askFirst(false); unsure.clear(); chatsLate = false;
+  };
+  // (and once more with everything held, right before it goes)
+  for (const hold of ["", "all"] as const) {
+    if (hold) setHold(hold);
+    let asked: Host[];
+    do {
+      asked = [...hosts.values()];
+      if (await allKept()) continue;
+      const where = chatsHere || chatsLate || chatStore?.leaveAtRisk() ? "a chat" : "an open file";
+      goOn();
+      return toast(`Not reloaded: a change in ${where} isn't saved. To reload without it, use the browser's own Reload.`, 8000);
+    } while ([...hosts.values()].some((h) => !asked.includes(h)));
+  }
+  await new Promise((off) => reload(off));
+  goOn();
+}
 /** What a document that stays says of itself: `unsaved`, that a change is in it alone. */
 function older(unsaved: boolean) {
   const why = unsaved ? `kept because a change in ${chatsHere || chatsLate || chatStore?.leaveAtRisk() ? "a chat" : "the pane"} isn't saved. Copy what you need from it, then reload.` : "kept because loading the current version was stopped. Reload to get it.";
@@ -255,7 +284,7 @@ const dictation = mountDictation({
     if ((draftOf || current().id) === conv) {
       editor.add(join(editor.value));
       putDraft(conv, editor.value);
-    } else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
+    } else { putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true); renderSidebar(); }
   },
   toast: (t, ms) => toast(t, ms),
 });
@@ -270,7 +299,7 @@ const addLine = (chat: string, line: string) => {
   // (what is there kept as it is, every space of it; the line after a blank line)
   const join = (v: string) => (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + line;
   if (draftOf === conv) { editor.add(join(editor.value), true); putDraft(conv, editor.value, true); }
-  else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
+  else { putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true); renderSidebar(); } // (an empty chat with a draft is listed)
 };
 let mdBox: ReturnType<typeof mountMd> | null = null;
 mountToEnd();
@@ -324,13 +353,15 @@ if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
   } else $("#attach-add").onclick = attach;
 }
 for (const f of hooks.composerExtras) f($(".composer"));
+if (uiNext()) keepEnd();
 // (the page's slots for an addition's controls (page/hooks.ts start): the header's, in the place the next UI's header
 //  leaves free (no Use your own Claude or Connect Claude there): its actions on the right, before ☰ Artifacts (n) and
 //  the chat's ✕, as the prototype has 🔍 and Turns | Chat)
 if (hooks.start.length) {
   const headerTools = Object.assign(document.createElement("span"), { className: "top-tools" });
   headerTools.style.cssText = "display: inline-flex; align-items: center; gap: 8px";
-  $("#arts-top").before(headerTools);
+  // (the classic page's header has no room to spare for it, nor anything in it)
+  if (uiNext()) $("#arts-top").before(headerTools);
   for (const f of hooks.start) f({ headerTools });
 }
 // (the next UI: a copy button over code blocks; page/chat-polish.ts)
@@ -428,7 +459,7 @@ if (uiNext()) {
   }, () => void (stayedLinux(), home === undefined ? renderAll() : goHome(true, home)));
 }
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
-if (uiNext()) watchPageBuild();
+if (uiNext()) watchPageBuild({ reload: reloadKept });
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 mountBoardPlace();
@@ -489,15 +520,30 @@ installAgentHistory({
   IdbStore,
 });
 let retrying = false;
+/** What it does with the files it has open is said by its account hooks (page/my-files.ts). */
+const HOOKED = { close() {} };
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 async function openWorkspace(again = false): Promise<boolean> {
   let why = "", locked = false;
   try {
     followFiles(); // (also where the page shows no account: signed out in another tab, it lets the files go too)
-    setWorkspace(await Workspace.open());
+    const w = await Workspace.open();
+    // (what this page has may be another account's, in here since it was loaded)
+    if (again && othersHere()) { w.letGo(OTHERS_WHY); throw Object.assign(new Error(OTHERS_WHY), { code: "locked" }); }
+    setWorkspace(w);
+    followFiles(HOOKED);
+    // (this browser's files lost, or missing changes: said, with the person's choices; until then nothing here changes, and
+    //  My files doesn't sync)
+    const loss = () => { if (["confirmed", "suspected", "resetting", "purging"].includes(w.durability.state)) showLossNotice(w); };
+    loss();
+    w.onDurability(loss);
     mountSideFiles();
     // (the next UI, signed in: My files, this workspace its local copy, where the site has it)
     workspaceOpened();
+    // (what this browser kept before its files were listed, or while they couldn't be opened: listed with them)
+    (globalThis.requestIdleCallback ?? ((f: () => void, _?: object) => setTimeout(f, 0)))(() => void bringOlder(w, (e) => void openFromSide(e, "here")), { timeout: 2_000 });
+    // (the account's sync, where it's on in this browser: what is changed here goes up with no other page open)
+    if (workspace) void startPageSync(workspace, notebooksLate);
     // (the next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);
@@ -509,13 +555,19 @@ async function openWorkspace(again = false): Promise<boolean> {
     // (the files here are an account's My files, and it isn't signed in (signed-in.ts))
     locked = (e as { code?: string })?.code === "locked";
   }
+  filesKnown();
   $("#connect").hidden = !workspace;
   $("#review").hidden = true;
   if (workspace) { stopReviewButton?.(); stopReviewButton = showWhenBranches(workspace, $("#review")); }
-  $("#ws-error").hidden = !!workspace;
+  // (an account's files, and it isn't signed in here: said where the files would be; nothing went wrong)
+  // (the next UI. The classic one has no Files beside the chat: it says so here; so does each once another account has been in
+  //  since this page was loaded, and its own is in again)
+  const inFiles = locked && uiNext() && filesLocked();
+  $("#ws-error").hidden = !!workspace || inFiles;
+  showLocked(inFiles, () => $("#ws-retry").click());
   // (the sentence once, then the error's own words in the muted details; a failed [Retry] says so anew, and the same
   // text is cleared first, so role=alert announces it again)
-  const msg = workspace ? "" : locked ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
+  const msg = workspace || inFiles ? "" : locked ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
   const t = $("#ws-error-text");
   if (again && msg && t.textContent === msg) {
     t.textContent = "";
@@ -527,24 +579,6 @@ async function openWorkspace(again = false): Promise<boolean> {
 }
 await openWorkspace();
 
-// (Chat here's section of the Connect dialog: your computers; its attempts adopt their pairing into agentUi)
-const chatHereSection = chatHere({
-  list: () => listComputers(),
-  async open(r) {
-    const key = await legKey();
-    if (over) throw new Error("the page left");
-    const to = (leg = new AgentLeg({ remoteId: r.remote_id, url: pageLegUrl(r.remote_id, "agent"), key }).start());
-    const ended = await new Promise<LegEnd | null>((res) => { to.on("open", () => res(null)); to.on("end", (e) => res(e)); });
-    // (the runner's notices: its words, as they are)
-    to.on("notice", (t) => toast(t, 6000));
-    return { link: to, ended };
-  },
-  onConnecting(r) { setConnectingTo(r.name); setWaitingFor(false); setConn(null); renderHeader(); },
-  onWaiting(r) { setConnectingTo(r.name); setWaitingFor(true); renderHeader(); },
-  onFailed(r, e) { setConnectingTo(null); setWaitingFor(false); setConn(runnerBar(r.name, e)); renderHeader(); },
-  remove: (r) => removeComputer(r.remote_id),
-}, () => agentUi);
-setChatHereSection(chatHereSection);
 for (const t of ["focusin", "pointerdown", "keydown", "input"]) $("#artifacts").addEventListener(t, () => { setPersonIn(openArtifact); }, true);
 if (workspace && !over) mountPairing(workspace);
 // (a Files tab this page opened asks whether its agent is still connected here, to come back to this tab: #1620)
@@ -561,7 +595,7 @@ answerAgentsLive(() => pairing?.state === "granted", {
     if (id !== state.current && state.threads.some((t) => t.id === id)) { state.current = id; setOpenArtifact(lastOpen(current())); save(); renderAll(); }
   },
 });
-void checkOtherTab();
+const known = agentKnown(), tried = agentTried();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void checkOtherTab(); });
 // (the person's review of an agent's branches: in a dialog, its chunk fetched at the first click)
 $("#review").onclick = () => { if (workspace) void openReviewDialog(workspace.reviewHost(), new URL("../", import.meta.url)); };
@@ -628,9 +662,11 @@ mountLayout();
   if (at !== "kept") toPlace(current().id); else log.scrollTop = was;
 }
 // (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
-//  come in the message box, and Enter send them)
+//  come in the message box, and Enter send them; or a button or a link they have gone to with the keyboard meanwhile)
 if (!document.activeElement || document.activeElement === document.body) editor.focus();
-void firstDone(offered, () => { renderHeader(); renderComposer(); });
+// (on a slow line this browser's agents come late: half a minute at most, for what's sent meanwhile waits too)
+void firstDone(uiNext() ? Promise.allSettled([Promise.race([offered, new Promise((r) => setTimeout(r, 30_000))]), known]) : offered, () => { renderHeader(); renderComposer(); }, tried);
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
 //  was, so this changes the page only when the answer has changed)
 if (uiNext()) startLinuxMay();
+keepOffline("/agents/");

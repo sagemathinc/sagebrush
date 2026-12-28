@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -14,6 +14,9 @@ import { requestCtrlC } from "../src/runtime/interrupt";
 // Stop never swallowed.
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(__dirname, "..", "src", "cli.js");
+// A module's first import compiles it, up to 4.7 MB beside what a memory test measures: compiled before the tests, for a
+// fresh checkout.
+before(() => { spawnSync("python3", ["-I", "-m", "compileall", "-q", "lib/_rill"], { cwd: ROOT }); });
 // (the names R exports, catalog/rill/upstream.txt)
 const R_NAMES = new Set(readFileSync(join(ROOT, "catalog", "rill", "upstream.txt"), "utf8").split("\n").filter((l) => !l.startsWith("#") && l.includes("::")).map((l) => l.slice(l.indexOf("::") + 2).trim()));
 
@@ -47,6 +50,11 @@ test("closure and data-environment combinations refuse before using the wrong sc
     assert.match(result.stderr, /with\(\)|data environment|non-global environment|user closure/, source);
     assert.doesNotMatch(result.stderr, /Traceback/, source);
   }
+});
+
+test("exp() at the largest double: a number up to log(1.797693e308), Inf above it", () => {
+  const src = "exp(c(709.7, 709.782712893384, 709.79, 710)); exp(709.79); sapply(c(0, 709.79), exp)";
+  assert.deepEqual(rill(src, ROOT), { stdout: "[1] 1.654984e+308 1.797693e+308           Inf           Inf\n[1] Inf\n[1]   1 Inf\n", stderr: "", status: 0 });
 });
 
 test("a break or next forced in do.call's envir refuses instead of leaving the caller's loop", () => {
@@ -117,6 +125,65 @@ test("resolved callable data bindings and local functions named with are honored
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout, expected, source);
   }
+});
+
+test("a function of the program: an empty argument with a name leaves its place to the next value without one", () => {
+  // (R 4.5.3)
+  const r = rill(`f <- function(a, b = 7, c = 8) c(a, b, c, missing(b), missing(c))
+f(1, b = , 3); f(1, , 3); f(a = , 5); f(1, b = , c = , 3); f(1, b = , 3, 4); f(1, 2, 3, b = ); f(1, b = , , 3)
+g <- function(...) f(...); g(1, b = , 3); g <- function(...) f(b = , ...); g(1, 3); do.call(function(n) f(n, b = , 3), list(1))
+g <- function(first, ..., last = 9) c(first, ..., last); g(first = , 1, 2); g(1, last = , 2)
+h <- function(e) tryCatch(e, error = function(e) conditionMessage(e)); h(f(1, b = , b = 2)); h(f(1, 2, 3, b = , 4))
+f(a = , b = 2)
+`, ROOT);
+  assert.equal(r.stdout, `[1] 1 3 8 0 1
+[1] 1 7 3 1 0
+[1] 5 7 8 1 1
+[1] 1 3 8 0 1
+[1] 1 3 4 0 0
+[1] 1 2 3 0 0
+[1] 1 7 3 1 0
+[1] 1 3 8 0 1
+[1] 1 3 8 0 1
+[1] 1 3 8 0 1
+[1] 1 2 9
+[1] 1 2 9
+[1] "formal argument \\"b\\" matched by multiple actual arguments"
+[1] "unused argument (4)"
+`);
+  assert.equal(r.stderr, 'Error in f(a = , b = 2) : argument "a" is missing, with no default\n');
+});
+
+test("a package's function has the name R gives it alone: no lookup finds \"dplyr::mutate\"", () => {
+  // (R 4.5.3, with a mutate() of the program's own)
+  const r = rill(`suppressPackageStartupMessages(library(dplyr)); say <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+exists("dplyr::mutate"); exists("mutate"); exists("dplyr::mutate", mode = "function"); exists("dplyr::mutate", envir = globalenv()); exists("mutate", mode = "function")
+say(get("dplyr::mutate")); get0("dplyr::mutate"); say(mget("dplyr::mutate")); say(get("dplyr::mutate", mode = "function")); say(\`dplyr::mutate\`); say(\`dplyr::mutate\`(1))
+say(outer(1, 2, "dplyr::mutate")); is.function(get("mutate")); m <- mutate; m(data.frame(a = 1), b = 2); do.call("mutate", list(data.frame(a = 1), b = 3))
+f <- function() \`dplyr::mutate\` <<- 4; f(); \`dplyr::mutate\`; exists("dplyr::mutate"); m(data.frame(a = 1), b = 2)
+`, ROOT);
+  assert.equal(r.stdout, `[1] FALSE
+[1] TRUE
+[1] FALSE
+[1] FALSE
+[1] TRUE
+[1] "object 'dplyr::mutate' not found"
+NULL
+[1] "value for ‘dplyr::mutate’ not found"
+[1] "object 'dplyr::mutate' of mode 'function' was not found"
+[1] "object 'dplyr::mutate' not found"
+[1] "could not find function \\"dplyr::mutate\\""
+[1] "object 'dplyr::mutate' of mode 'function' was not found"
+[1] TRUE
+  a b
+1 1 2
+  a b
+1 1 3
+[1] 4
+[1] TRUE
+  a b
+1 1 2
+`, r.stderr);
 });
 
 test("a long Calls: line is shortened as R shortens it, inside with() too (#3531, #3561)", () => {
@@ -806,6 +873,105 @@ r["open"] = mem.open_bytes()
 print(json.dumps(r))
   `);
   assert.deepEqual(got, { small: 1 << 20, alone: 16, at: 256 * 1024 * 1024, past: "refused", open: 0 });
+});
+
+// A loop that holds more than SMALL_BYTES makes a small reservation for each element: one reading of the host's memory
+// serves many of them, 1 MiB together at most, and only a reading just taken refuses.
+test("§8.5: small reservations share a reading of the host's memory, and a refusal rests on a new one", () => {
+  const got = py(`
+import json
+import _capacity, _memguard
+from _rill import mem
+readings, free, now = [0], [1 << 40], [1000.0]
+_capacity.capacity = lambda: readings.__setitem__(0, readings[0] + 1)
+_capacity.effective_guard_bytes = lambda rec: free[0]
+class Clock:
+    monotonic = staticmethod(lambda: now[0])
+mem.time = Clock
+r, S = {}, mem.SMALL_BYTES
+def read(n, size=1024):
+    before = readings[0]
+    for _ in range(n):
+        with mem.Reservation(size, 0, "small"):
+            pass
+    return readings[0] - before
+def refused(need):
+    # [refused, readings taken]
+    before = readings[0]
+    try:
+        with mem.Reservation(need, 0, "one"):
+            return [False, readings[0] - before]
+    except _memguard.SagebrushMemoryError:
+        return [True, readings[0] - before]
+with mem.Reservation(2 * S, 0, "held"):
+    r["ten"] = read(10)
+    r["4 MiB of them"] = read(4096)
+    now[0] += 1
+    r["after a while"] = read(1)
+    # (0.047 seconds later, then 0.055 after the first; and by a clock that went back)
+    r["by its age"] = []
+    for after in (0.03125, 0.015625, 0.0078125, -500.0):
+        now[0] += after
+        r["by its age"].append(read(1))
+    # (what is large is always measured anew, and so is the next one after it)
+    free[0] = 5 * S
+    r["large"] = [refused(3 * S + 1), refused(3 * S), refused(1)]
+    # (1 MiB on one reading, to the byte: 1024 of 1 KiB, and the next takes a new one)
+    now[0] += 1
+    r["to the byte"] = [read(1024), read(1)]
+    now[0] += 1
+    read(1024)
+    free[0] = 0
+    r["1 MiB after 1 MiB"] = refused(S)
+    # (memory goes, unseen by the reading: what was given back since still counts against it)
+    free[0], now[0] = 2 * S + 64 * 1024, now[0] + 1
+    read(1)
+    free[0] = 0
+    r["on the old reading"] = next(i for i in range(1000) if refused(1024)[0])
+    # (it stays free: nothing is refused for what was given back)
+    free[0], now[0] = 2 * S + 64 * 1024, now[0] + 1
+    r["it stays free"] = read(1000)
+    # (no figure: read as rarely, and the cap for one operation still holds)
+    free[0], now[0] = None, now[0] + 1
+    r["no figure"] = [read(1000), refused(mem.UNMEASURED_OPERATION_BYTES)[0]]
+# (a part within an open one is taken off once: what is needed in all is enough, a byte less isn't)
+def nested(n):
+    now[0] += 1
+    free[0] = n
+    with mem.Reservation(1040000, 0, "outer"):
+        return [refused(104000)[0] for _ in range(3)]
+r["nested"] = [nested(1144000), nested(1143999)]
+# (alone, a small one isn't measured)
+r["alone"] = refused(S)
+# (many small values: hold() counts what is a quarter of what one operation takes unchecked, and no less)
+def held(*reservations):
+    before = mem.open_bytes()
+    with mem.Held() as many:
+        for one in reservations:
+            many.add(one)
+        inside = mem.open_bytes() - before
+    return inside, mem.open_bytes() - before
+now[0] += 1
+free[0] = 5 * S
+r["hold"] = [held(mem.hold(n)) for n in (S // 4 - 1, S // 4, S)] + [held(mem.hold(S // 2, 1000))]
+r["Held"] = held(mem.hold(S), mem.hold(S // 2), mem.reserve(10, "integer"), mem.hold(8))
+def past():
+    with mem.Held() as many:
+        many.add(mem.hold(3 * S))
+        many.add(mem.hold(2 * S + 1, 1000))
+try:
+    past()
+except _memguard.SagebrushMemoryError as e:
+    r["past"] = [e.r_bytes, mem.open_bytes()]
+r["text"] = [mem.text_bytes(t) for t in ("", "abc", "ab\u00e9", "\u{1f431}")]
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+`);
+  // (it stays free: a new reading whenever 64 KiB have been given back, 1000 / 64)
+  assert.deepEqual(got, { ten: 1, "4 MiB of them": 4, "after a while": 1, "by its age": [0, 0, 1, 1], large: [[true, 1], [false, 1], [false, 1]],
+    "to the byte": [1, 1], "1 MiB after 1 MiB": [true, 1], "on the old reading": 63, "it stays free": 16,
+    "no figure": [1, true], nested: [[false, false, false], [true, true, true]], alone: [false, 0],
+    hold: [[0, 0], [262144, 0], [1048576, 0], [524288, 0]], Held: [1048576 + 524288 + 320, 0], past: [8000, 0], text: [0, 3, 12, 4], open: 0 });
 });
 
 // print(max =) of a matrix, with or without element names, that max doesn't shorten prints as without it
@@ -2436,16 +2602,32 @@ import json, _rill
 from _rill import mem
 import _memguard
 mem.SMALL_BYTES = 0
-src = "1 + 1\\n" * 100
-need = len(src) * 256
-mem._allowance = lambda: (need - 1 - mem.open_bytes(), None)
-err = []
-st = _rill.run(src, lambda t: None, err.append)
-print(json.dumps({"status": st, "err": "".join(err).split("\\n")[0], "open": mem.open_bytes(), "need": need}))
+src = "# 1+1\\n" * 100
+need = len(src) * mem.PARSE_BYTES_PER_CHAR
+def tried(src, allowed):
+    mem._allowance = lambda: (allowed - mem.open_bytes(), None)
+    err = []
+    return [_rill.run(src, lambda t: None, err.append), "".join(err), mem.open_bytes()]
+r = {"admitted": tried(src, need), "refused": tried(src, need - 1)}
+# (6 MB of source, one of them in characters of three bytes: refused before anything is read)
+r["long"] = tried("a=1+1;\\n" * 860000, 34 * 10 ** 8)
+r["wide"] = tried("'" + "\u732b" * (2 * 10 ** 6) + "'", 10 ** 9)
+_rill.host_shows_errors()
+mem._allowance = lambda: (34 * 10 ** 8 - mem.open_bytes(), None)
+r["cell"] = [_rill.run_cell("a=1+1;\\n" * 860000), _rill.cell_error(), mem.open_bytes()]
+print(json.dumps(r))
 `);
-  assert.equal(got.status, 1);
-  assert.match(got.err, /^Error: cannot allocate vector of size \d+\.\d Kb$/);
-  assert.equal(got.open, 0);
+  assert.deepEqual(got.admitted, [0, "", 0]);
+  // (the words are the program's own, with its size, not an allocation's or a printout's)
+  const words = (size: string, need: string, allowed: string) =>
+    `Error: this program, ${size} of source, is too long to be read with the memory there is\n`
+    + `Not enough memory for this computation.\nReading ${size} of source needs about ${need}, but Sagebrush allows about ${allowed} for one operation here.\nTo run it with more memory:\n`;
+  const starts = (r: [number, string, number], want: string) => assert.deepEqual([r[0], r[1].slice(0, want.length), r[2]], [1, want, 0]);
+  starts(got.refused, words("0.1 MB", "420 kB", "419 kB"));
+  starts(got.long, words("6.0 MB", "4.3 GB", "3.4 GB"));
+  starts(got.wide, words("6.0 MB", "1.5 GB", "1.0 GB"));
+  starts([got.cell[0], got.cell[1][1], got.cell[2]], words("6.0 MB", "4.3 GB", "3.4 GB"));
+  assert.equal(got.cell[1][0], "this program, 6.0 MB of source, is too long to be read with the memory there is");
 });
 
 test("§8: Stop propagates out of the evaluator and the parser, giving back what it held", () => {
@@ -2558,6 +2740,8 @@ test("§9: the gate census catches every planted route spelling (mutants)", asyn
     ["base.py", 'PREFLIGHT = {"cat": print_}\n', /PREFLIGHT assigned more than once/],
     ["base.py", 'PREFLIGHT["probe"] = cat\n', /^preflight:probe$/],
     ["base.py", 'VALUES["probe"] = cat\n', /^value:probe$/],
+    ["parts/names/probe.py", 'add("probe", load, NAMES)\n', /probe\.py:1: a part's names in a form the census can't read/],
+    ["parts/names/probe.py", 'add("probe", load, "evil")\n', /^builtin:evil$/],
   ];
   for (const [file, code, want] of MUTANTS) {
     const dir = mkdtempSync(join(tmpdir(), "rill-census-"));
@@ -2579,20 +2763,30 @@ test("§9: the gate census catches every planted route spelling (mutants)", asyn
 // still running at the signal; the process ends by SIGINT; the work after the signal is bounded, since the program's
 // last step (a marker printed at its end, or the error its parse would lead to) never happens; nothing is printed
 // and there is no host traceback.  The kill after 120 s only keeps a hang from stalling the suite; a hang fails it.
-function interrupted(args: string[], cwd: string): Promise<{ alive: boolean; code: number | null; signal: string | null; stdout: string; stderr: string }> {
+// The signal is sent after 2 s, or half a second after the process has written `mark` to stderr.  Its end is listened for
+// from the start: one that ends before the signal gives alive: false, not a hang.
+function interrupted(args: string[], cwd: string, mark?: string): Promise<{ alive: boolean; code: number | null; signal: string | null; stdout: string; stderr: string }> {
   const { spawn } = require("node:child_process");
   return new Promise((resolve) => {
     const p = spawn(process.execPath, [CLI, ...args], { cwd });
-    let stdout = "", stderr = "", exited = false;
-    p.stdout.on("data", (d: Buffer) => (stdout += d));
-    p.stderr.on("data", (d: Buffer) => (stderr += d));
-    p.on("exit", () => (exited = true));
-    setTimeout(() => {
-      const alive = !exited;
+    let stdout = "", stderr = "", exited = false, alive = false;
+    let timer: NodeJS.Timeout | undefined, guard: NodeJS.Timeout | undefined;
+    const stop = () => {
+      alive = !exited;
       p.kill("SIGINT");
-      const guard = setTimeout(() => p.kill("SIGKILL"), 120000);
-      p.on("close", (code: number | null, signal: string | null) => (clearTimeout(guard), resolve({ alive, code, signal, stdout, stderr })));
-    }, 2000);
+      guard = setTimeout(() => p.kill("SIGKILL"), 120000);
+    };
+    if (mark === undefined) timer = setTimeout(stop, 2000);
+    p.stdout.on("data", (d: Buffer) => (stdout += d));
+    p.stderr.on("data", (d: Buffer) => {
+      stderr += d;
+      if (mark !== undefined && timer === undefined && stderr.includes(mark)) timer = setTimeout(stop, 500);
+    });
+    p.on("exit", () => {
+      exited = true;
+      clearTimeout(timer);
+    });
+    p.on("close", (code: number | null, signal: string | null) => (clearTimeout(guard), resolve({ alive, code, signal, stdout, stderr })));
   });
 }
 
@@ -2604,11 +2798,22 @@ test("§8: Stop (SIGINT) ends a long evaluation and a long parse, and nothing af
     assert.equal(ev.signal, "SIGINT", `ended by the interrupt (${ev.signal ?? ev.code})`);
     assert.equal(ev.stdout, "", "its last step never ran, and nothing was printed");
     assert.doesNotMatch(ev.stderr, /Traceback|File "/);
-    writeFileSync(join(dir, "big.R"), new Array(2000000).fill("1").join(" + "));
-    const pa = await interrupted(["-c", "import _rill\n_rill.run(open('big.R').read())\n"], dir);
-    assert.ok(pa.alive, "the parse was still running at the signal");
+    // (2 MB of source; it tells when its parse begins and when it is over, so the signal is known to have come between)
+    writeFileSync(join(dir, "big.R"), new Array(500000).fill("1").join(" + "));
+    const pa = await interrupted(["-c", `import sys
+import _rill
+class Told(_rill.Parser):
+    def statement(self):
+        sys.stderr.write("parsing\\n")
+        expr = _rill.parse.Parser.statement(self)
+        sys.stderr.write("parsed\\n")
+        return expr
+_rill.Parser = Told
+_rill.run(open('big.R').read())
+`], dir, "parsing\n");
+    assert.ok(pa.alive, `the parse was still running at the signal: ${pa.stdout + pa.stderr}`);
     assert.equal(pa.signal, "SIGINT", `ended by the interrupt (${pa.signal ?? pa.code})`);
-    assert.equal(pa.stdout + pa.stderr, "", "the parse never finished: no evaluation, no error, nothing printed");
+    assert.equal(pa.stdout + pa.stderr, "parsing\n", "the parse never finished: no evaluation, no error, nothing printed");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

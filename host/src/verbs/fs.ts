@@ -1,6 +1,6 @@
 // The fs.* verbs: this host's files, for the person's own clients (files/place.ts has the rule: the host's own folder
 // is never reachable). A refusal is a FILE error whose data.reason a client acts on (not_found, exists, conflict, …).
-//   fs.home {} → {home, place, sep}
+//   fs.home {} → {home, real?, place, sep}   (`real`: where home leads, when it is or goes through a link)
 //   fs.list {path} → {path, entries: [{name, kind, target?, size, mtime, etag?}], truncated?}   (folders first, then names;
 //     etag as fs.stat gives it: the file, or a link's target; none for a link that leads nowhere this host shows)
 //   fs.list {path, offset?, limit?, hidden?, find?} → {path, entries, offset, total, version, found?}   (a page)
@@ -40,7 +40,7 @@ const optBool = (p: Record<string, unknown>, k: string) => {
   return v === true;
 };
 
-export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: () => string; hub?: WatchHub; log?: (s: string) => void }) {
+export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: () => string; hub?: WatchHub; log?: (s: string) => void; moved?: (from: string, to: string) => void }) {
   const P = o.place;
   const hub = o.hub ?? new WatchHub();
   // (each connection's watches, ended when it closes)
@@ -61,7 +61,7 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
   const reg = <T>(name: string, params: (p: Record<string, unknown>) => T, run: (p: T, ctx: CallContext) => unknown) =>
     verbs.register({ name, params: (raw) => params(obj(raw)), handler: async (p, ctx) => { try { return await run(p, ctx); } catch (e) { throw e instanceof VerbError ? e : fileErr(e); } } });
 
-  reg("fs.home", () => ({}), () => ({ home: P.home, place: o.placeName(), sep: "/" }));
+  reg("fs.home", () => ({}), () => { const real = P.homeReal(); return { home: P.home, ...(real !== P.home ? { real } : {}), place: o.placeName(), sep: "/" }; });
   reg("fs.list", (p) => {
     if (p.find !== undefined && !Array.isArray(p.find)) throw new VerbError(ERR.BAD_PARAMS, "find: a list of names");
     return { path: path(p), offset: optInt(p, "offset", 1e9), limit: optInt(p, "limit", 1e9), hidden: p.hidden === undefined ? undefined : optBool(p, "hidden"), find: Array.isArray(p.find) ? p.find.slice(0, 50) : undefined };
@@ -89,7 +89,7 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
     return { etag: r.etag, created: r.created };
   });
   reg("fs.mkdir", (p) => ({ path: path(p) }), (p) => P.mkdir(p.path));
-  reg("fs.rename", (p) => ({ from: path(p, "from"), to: path(p, "to") }), (p) => { const r = P.rename(p.from, p.to); o.log?.(`[files] moved ${r.from} to ${r.to}`); return r; });
+  reg("fs.rename", (p) => ({ from: path(p, "from"), to: path(p, "to") }), (p) => { const r = P.rename(p.from, p.to); o.log?.(`[files] moved ${r.from} to ${r.to}`); o.moved?.(r.from, r.to); return r; });
   reg("fs.copy", (p) => ({ from: path(p, "from"), to: path(p, "to") }), async (p) => await P.copy(p.from, p.to));
   reg("fs.trash", (p) => ({ path: path(p) }), async (p) => { const r = await P.trash(p.path); o.log?.(`[files] trashed ${r.path} (${r.id})`); return { id: r.id, path: r.path }; });
   reg("fs.trashList", () => ({}), () => ({ items: P.trashList() }));

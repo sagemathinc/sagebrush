@@ -52,7 +52,9 @@ const fake = { keys: [jwk(k1, "k1")], jwksDown: false, jwksGate: null, jwksHuge:
   // session's { subject, sid } gives another, or undefined for an answer with no user at all)
   refreshUser: null,
   // (one session's refresh held after its answer is decided (the user as it is when asked), released by the test)
-  refreshHold: null };
+  refreshHold: null,
+  // (the users deleted at WorkOS, and its deletion failing)
+  deletedUsers: [], deleteDown: false };
 const nowS = () => Math.floor(Date.now() / 1000);
 function sign(claims, { kid = "k1", key = k1.privateKey, alg = "RS256" } = {}) {
   const h = b64url(JSON.stringify({ alg, kid, typ: "JWT" })), p = b64url(JSON.stringify(claims));
@@ -144,12 +146,22 @@ async function outbound(req) {
     fake.revoked.push((await req.json()).session_id);
     return Response.json({});
   }
+  // (a user deleted: 204; again, or never there, WorkOS's own 404)
+  const user = /^\/user_management\/users\/(user_\w+)$/.exec(u.pathname);
+  if (user && req.method === "GET") return fake.deletedUsers.includes(user[1]) ? Response.json({ message: `User not found: '${user[1]}'.`, code: "entity_not_found", entity_id: user[1] }, { status: 404 }) : Response.json({ id: user[1] });
+  if (user && req.method === "DELETE") {
+    if (fake.deleteDown) return new Response("down", { status: 503 });
+    if (req.headers.get("authorization") !== `Bearer ${API_KEY}`) return new Response("no", { status: 401 });
+    if (fake.deletedUsers.includes(user[1])) return Response.json({ message: "User not found", code: "entity_not_found", entity_id: user[1] }, { status: 404 });
+    fake.deletedUsers.push(user[1]);
+    return new Response(null, { status: 204 });
+  }
   return new Response("not found", { status: 404 });
 }
 
 const script = execFileSync("bun", ["build", join(here, "test-identity-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const REFRESH_KEYS = `v1:${randomBytes(32).toString("base64")}`;
-const bindings = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: CLIENT, WORKOS_ISSUER: ISSUER, WORKOS_API_KEY: API_KEY, WORKOS_API: WORKOS, REFRESH_KEYS, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test" };
+const bindings = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: CLIENT, WORKOS_ISSUER: ISSUER, WORKOS_API_KEY: API_KEY, WORKOS_API: WORKOS, REFRESH_KEYS, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", CLOUD_DELETES: "1" };
 const worker = (b) => new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "share", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: b, outboundService: outbound }] }));
 const without = (k) => Object.fromEntries(Object.entries(bindings).filter(([n]) => n !== k));
 const mf = worker(bindings);
@@ -950,7 +962,7 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
 }
 
 // ---- 12. the second test review's cases: refresh answers without a usable token or with an unverifiable one, a lost
-// exchange connection, a remote page during an outage, a short refresh-token key, a malformed session id
+// exchange connection, a short refresh-token key, a malformed session id
 {
   const sess = (sid) => db.prepare("SELECT * FROM sessions WHERE provider_sid = ?1").bind(sid).first();
   const counts = async () => (await fetchSite(mf, "/__outbox")).json();
@@ -985,17 +997,6 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
     const u0 = (await counts()).unknown;
     const s = await signIn("user_01DROP", "session_01DR", { drop: true });
     ok(s.cb.status === 503 && !s.session && (await counts()).unknown === u0 + 1, `Y3 the exchange answered nothing within its deadline: 503, its slot kept as sid-unknown (${s.cb.status})`);
-  }
-
-  // a remote page past the grace with WorkOS down: 503 "can't be checked", not a sign-in prompt
-  {
-    const s = await signIn("user_01REMOTE", "session_01RM");
-    await db.prepare("UPDATE sessions SET validated = ?2, expires = ?2 + 3600, refresh_failed = NULL WHERE provider_sid = ?1").bind("session_01RM", nowS() - 24 * 3600 - 10).run();
-    fake.refreshDown = true;
-    const r = await fetchSite(mf, "/remote/connect", { headers: { cookie: s.session } });
-    const text = await r.text();
-    fake.refreshDown = false;
-    ok(r.status === 503 && /be checked right now/.test(text) && !/Sign in to connect/.test(text), `Y4 a remote page past the grace with WorkOS down: 503, can't be checked, no sign-in prompt (${r.status})`);
   }
 
   // a refresh WorkOS answered, rotating the token, whose access token can't be verified (WorkOS's keys unreachable):
@@ -1699,6 +1700,38 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   await post("/auth/logout", c.session);
   await drain();
   ok(fake.revoked.includes("session_01SHAREDD"), `V3 a sign-out of the only local session holding a WorkOS session revokes it (${fake.revoked})`);
+}
+
+// ---- a person deletes their account (test-account-delete.mjs has every step breaking, over SQLite; here it is D1's own
+// batches and foreign keys, and a real sign-in on both sides of it)
+{
+  const reauth = async (subject, sid) => {
+    const r = await fetchSite(mf, "/auth/login?return=%2F&reauth=1");
+    return cookieOf(await finish({ to: new URL(r.headers.get("location")), oauth: cookieOf(r, "__Host-sb_oauth") }, subject, sid), "__Host-sb_session");
+  };
+  const post = (path, session, body) => fetchSite(mf, path, { method: "POST", headers: { cookie: session, origin: SITE, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const idOf = async (session) => (await (await me(session)).json()).account_id;
+  const phrase = "delete my account", del = (session, account) => post("/api/share/delete-account", session, { confirm: phrase, account });
+  const other = (await signIn("user_01STAYS", "session_01STAYS")).session, otherId = await idOf(other);
+  const plain = (await signIn("user_01LEAVES", "session_01LEAVES0")).session, id = await idOf(plain);
+  const old = await del(plain, id), said = await old.json();
+  ok(old.status === 401 && said.error === "fresh_auth_required", `DA1 a session that never confirmed its sign-in is asked to (${old.status} ${JSON.stringify(said)})`);
+  const fresh = await reauth("user_01LEAVES", "session_01LEAVES1");
+  ok((await del(fresh, otherId)).status === 409 && (await idOf(fresh)) === id, "DA2 another account than the one signed in: 409, and nothing is deleted");
+  fake.deleteDown = true;
+  const r = await del(fresh, id);
+  ok(r.status === 200 && (await me(fresh)).status === 401 && (await me(plain)).status === 401 && (await me(other)).status === 200, `DA3 confirmed: 200, and every session of it is over, no other's (${r.status})`);
+  const purge = () => db.prepare("SELECT status FROM purges WHERE kind = 'admin' AND account_hash = ?1").bind(createHash("sha256").update("sagebrush-account\n" + id).digest("hex")).first();
+  for (let i = 0; i < 100 && (await purge())?.status !== "files"; i++) await new Promise((r) => setTimeout(r, 50));
+  await fetchSite(mf, "/__scheduled", { method: "POST" });
+  const back = await signIn("user_01LEAVES", "session_01LEAVES2");
+  ok((await purge())?.status === "files" && back.cb.status === 403 && !back.session, `DA4 WorkOS can't delete its user: the deletion waits, and the account can't sign in (${back.cb.status}, ${JSON.stringify(await purge())})`);
+  fake.deleteDown = false;
+  await fetchSite(mf, "/__scheduled", { method: "POST" });
+  const rows = (await db.prepare("SELECT (SELECT COUNT(*) FROM accounts WHERE account_id = ?1) + (SELECT COUNT(*) FROM identities WHERE account_id = ?1) + (SELECT COUNT(*) FROM sessions WHERE account_id = ?1) + (SELECT COUNT(*) FROM revoke_outbox WHERE account_id = ?1) AS n").bind(id).first()).n;
+  ok((await purge())?.status === "done" && rows === 0 && fake.deletedUsers.join() === "user_01LEAVES", `DA5 WorkOS back: the next scheduled job ends it, the person's user there too (${JSON.stringify(await purge())}, ${rows} rows, ${fake.deletedUsers})`);
+  const anew = (await signIn("user_01LEAVESNEW", "session_01LEAVES3")).session;
+  ok(anew && (await idOf(anew)) !== id && (await me(other)).status === 200, "DA6 a sign-up after it makes a new account; the other person's is as it was");
 }
 
 await mf.dispose();

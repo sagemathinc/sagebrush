@@ -9,6 +9,7 @@ and set_text() read and change the legend's entry or title, as matplotlib's.
 """
 
 from matplotlib import _WEIGHTS
+from matplotlib._zorder import OwnZorder
 
 _HA, _VA = ("center", "right", "left"), ("top", "bottom", "center", "baseline", "center_baseline")
 
@@ -130,6 +131,14 @@ def _alpha(alpha):
     return alpha
 
 
+def _tick_css(c):
+    """a tick mark's or label's color c as drawn, checked as matplotlib checks it"""
+    from matplotlib.colors import to_rgba
+    from matplotlib.pyplot import _css_own_alpha
+    _check_color(c)
+    return _css_own_alpha(to_rgba(c))
+
+
 def _check_color(color):
     # (an invalid colour its ValueError, as matplotlib's set_color; one Sagebrush's converter cannot read yet (an
     # xkcd: name) kept as given, as before)
@@ -168,7 +177,8 @@ _PROPS = frozenset("""agg_filter animated antialiased clip_box clip_on clip_path
 # (the values of those that change the picture with which it is as drawn here, None beside them; for the others, their
 # caller reads them or nothing is drawn differently)
 _SANS = ("sans-serif", "sans serif", "sans", "DejaVu Sans")
-_USUAL = {"agg_filter": (), "antialiased": (True,), "clip_box": (), "clip_on": (False,), "clip_path": (), "family": _SANS,
+_DATA = object()  # (a Text given no transform: the data of the Axes it is added to; None is the figure's pixels)
+_USUAL = {"agg_filter": (), "antialiased": (True,), "clip_box": (), "clip_on": (False, True), "clip_path": (), "family": _SANS,
           "fontfamily": _SANS, "fontname": _SANS, "name": _SANS, "fontfeatures": (), "fontstretch": ("normal", 500),
           "stretch": ("normal", 500), "fontvariant": ("normal",), "variant": ("normal",), "in_layout": (True,), "language": (),
           "linespacing": (1.2, "normal"), "ma": ("left",), "multialignment": ("left",), "math_fontfamily": ("dejavusans",),
@@ -223,6 +233,8 @@ def _set_props(t, kw, error, title=False, new=False):
             t._alpha = _alpha(v)
         elif k == "visible":
             t._visible = bool(v)
+        elif k == "zorder":
+            t.set_zorder(v)
         elif k == "rotation":
             t._rotation = _rotation(v)
         elif k == "rotation_mode":
@@ -234,6 +246,8 @@ def _set_props(t, kw, error, title=False, new=False):
         elif k == "text" and not new:
             t.set_text(v)
         elif k in _USUAL:
+            if k == "clip_on":
+                t._clip_on = v
             _undrawn(t, k, v, title or not hasattr(t, "_prim"))
         elif k not in _PROPS:
             raise AttributeError(error % (k,))
@@ -348,9 +362,11 @@ class _BoxPatch:
         get_facecolor, set_facecolor, get_edgecolor, set_edgecolor, get_linewidth, set_linewidth)
 
 
-class Text(_Boxed):
+class Text(_Boxed, OwnZorder):
     """A string at (x, y): get_text() and set_text(s); its alignments,
     font size, color and visibility (a table cell's text draws with them)."""
+
+    _class_zorder = 3
 
     def __init__(self, x=0, y=0, text="", *, horizontalalignment="left", verticalalignment="baseline", fontsize=None,
                  color=None, visible=True, **kwargs):
@@ -387,10 +403,10 @@ class Text(_Boxed):
         # coordinates (transData, or transAxes))
         self._rotation = _rotation(kwargs.pop("rotation", 0))
         box = kwargs.pop("bbox", None)
-        self._zorder = kwargs.pop("zorder", 3)
-        self._clip_on = kwargs.pop("clip_on", False)
+        self._zorder = kwargs.pop("zorder", None)
+        self._clip_on = kwargs.pop("clip_on", True)
         self._alpha = _alpha(kwargs.pop("alpha", None))
-        self._transform = kwargs.pop("transform", None)
+        self._transform = kwargs.pop("transform", _DATA)
         # (its style, and rotation_mode as given)
         self._slant, self._mode = _font_style(kwargs.pop("style", kwargs.pop("fontstyle", None))), None
         self._va_given = False  # (an axis label's va given, not the one of its side)
@@ -530,18 +546,24 @@ class Text(_Boxed):
         self._own("rotation")
         self._rotation = _rotation(s)
 
-    def get_zorder(self):
-        return self._zorder
-
-    def set_zorder(self, z):
-        self._zorder = z = 3 if z is None else z  # (None: matplotlib's texts', 3)
-        if self._prim is not None:
-            self._prim.options["zorder"] = z
-
     def get_transform(self):
-        return self._transform if self._transform is not None or self.axes is None else self.axes.transData
+        if self._transform is _DATA:
+            return None if self.axes is None else self.axes.transData
+        from matplotlib.transforms import IdentityTransform
+        return IdentityTransform() if self._transform is None else self._transform
+
+    def get_clip_on(self):
+        return self._clip_on
+
+    def set_clip_on(self, b):
+        self._clip_on = bool(b)
+        if self._prim is not None and self.axes is not None:
+            self._prim.options["clip"], self._prim.options["free"] = self._clip_on, not self._clip_on
 
     def set_transform(self, t):
+        if self._prim is not None and self.axes is not None:
+            self.axes._moved([self._prim], t)
+            self._prim.options.pop("coords", None)  # (the place moved to says it)
         self._transform = t
 
     def draw(self, renderer):

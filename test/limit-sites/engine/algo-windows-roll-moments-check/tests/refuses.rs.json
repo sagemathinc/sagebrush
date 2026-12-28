@@ -1,0 +1,27 @@
+{
+ "engine/algo-windows-roll-moments-check/tests/refuses.rs :: known_values :: assert_eq!(near(Kind::Mean, &[f64::MAX, f64::MAX], &[]), f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments-check/tests/refuses.rs :: known_values :: assert_eq!(near(Kind::Sum, &[f64::MAX, f64::MAX], &[]), f64::INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments-check/tests/refuses.rs :: refuses_drift_noise_and_wrong_signs :: assert!(window(Kind::Sum, &[f64::MAX, f64::MAX], &[], f64::INFINITY).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments-check/tests/refuses.rs :: refuses_drift_noise_and_wrong_signs :: assert!(window(Kind::Sum, &[f64::MAX, f64::MAX], &[], f64::MAX).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments-check/tests/refuses.rs :: refuses_drift_noise_and_wrong_signs :: assert!(window(Kind::Sum, &[f64::MAX, f64::MAX], &[], f64::NEG_INFINITY).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

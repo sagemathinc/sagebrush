@@ -21,6 +21,8 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { algorithmPlugins } from "./algorithm-build.mjs";
 import { declaresBoxes, declaresExam, Engine } from "./engine/pipeline.mjs";
 import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
+import { installSageShow } from "./engine/render.mjs";
+installSageShow(await import("./engine/sageshow.mjs"));
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 800)); };
@@ -30,7 +32,7 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/boxes.mjs", "sagebrush-latex-boxes.js"], ["engine/refnames.mjs", "sagebrush-latex-refnames.js"], ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/lists.mjs", "sagebrush-latex-lists.js"], ["engine/internals.mjs", "sagebrush-latex-internals.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["engine/lengths.mjs", "sagebrush-latex-lengths.js"], ["bib.ts", "sagebrush-latex-bib.js"], ["engine/natbib.mjs", "sagebrush-latex-natbib.js"]]) {
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/boxes.mjs", "sagebrush-latex-boxes.js"], ["engine/refnames.mjs", "sagebrush-latex-refnames.js"], ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/lists.mjs", "sagebrush-latex-lists.js"], ["engine/internals.mjs", "sagebrush-latex-internals.js"], ["engine/programming.mjs", "sagebrush-latex-programming.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["engine/lengths.mjs", "sagebrush-latex-lengths.js"], ["bib.ts", "sagebrush-latex-bib.js"], ["engine/natbib.mjs", "sagebrush-latex-natbib.js"]]) {
     const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define, plugins: algorithmPlugins(entry) });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
@@ -55,7 +57,7 @@ try {
   const log = [], loads = (f) => log.filter((x) => x === f || x === "render").join(" ");
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-refnames.js", "sagebrush-latex-sageshow.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-exam.js", "sagebrush-latex-boxes.js", "sagebrush-latex-lists.js", "sagebrush-latex-internals.js", "sagebrush-latex-tables.js", "sagebrush-latex-lengths.js", "sagebrush-latex-bib.js", "sagebrush-latex-natbib.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-refnames.js", "sagebrush-latex-sageshow.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-exam.js", "sagebrush-latex-boxes.js", "sagebrush-latex-lists.js", "sagebrush-latex-internals.js", "sagebrush-latex-programming.js", "sagebrush-latex-tables.js", "sagebrush-latex-lengths.js", "sagebrush-latex-bib.js", "sagebrush-latex-natbib.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
       // (each import noted, a failing one's too, and below the first render: the worker reads `cold` just before it)
       writeFileSync(join(dir, f), `globalThis.sbLog.push(${JSON.stringify(f.replace(/^sagebrush-(latex-)?|\.js$/g, ""))});\n` + readFileSync(join(dir, f), "utf8"));
@@ -146,6 +148,8 @@ try {
     const by = src("\\@startsection"), other = src("\\csname @startsection\\endcsname"), text = (rep) => html(rep).replace(/<[^>]+>/g, "").replace(/\s+/g, "");
     const early = await ask({ text: by }), late = await ask({ text: other }), none = await ask({ text: by }, { fail: ["sagebrush-latex-internals.js"] });
     check("internals: a heading by \\@startsection, preloaded or asked for", text(early) === "1SeenText." && html(early) === html(late), [html(early), html(late)]);
+    const cols = await ask({ text: doc("\\begin{columns}\\begin{column}{.5\\textwidth}L\\end{column}\\begin{column}{.5\\textwidth}R\\end{column}\\end{columns}") });
+    check("columns outside beamer: drawn, their code asked for", (html(cols).match(/class="minipage col-c"/g) || []).length === 2 && /class="bcols/.test(html(cols)), html(cols));
     check("internals: a chunk that failed: one notice, the text kept", /Seen/.test(text(none)) && /Text\./.test(text(none)) && (html(none).match(/could not be loaded/g) || []).length === 1, text(none));
   }
 
@@ -191,6 +195,29 @@ try {
     check("tables-declared", declared.length === 2 && declared.every((r) => r.ok && /<table class="tabular"/.test(html(r)) && !probs(r).length), declared.map(probs));
     const py = await ask({ text: pyDoc, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyDoc, ["\\begin{tabular}{l}RESULT\\end{tabular}"]) } });
     check("tables-pythontex", py?.ok && /<td class="al-l">RESULT<\/td>/.test(html(py)) && !probs(py).length, { problems: probs(py), h: html(py).slice(0, 300) });
+    // (a code item, and natbib's settings, that the text doesn't show: their chunks come after the first look, and the
+    //  document is read again with them, the item's code and the setting as if they had been there)
+    const cs = (n) => "\\csname " + n + "\\endcsname";
+    const lateItem = await ask({ text: doc("A " + cs("sage") + "{1+1} B") });
+    check("late-code-item", lateItem?.ok && lateItem.check?.sage?.length === 1 && lateItem.check.sage[0].err == null && !probs(lateItem).length, { sage: lateItem?.check?.sage, problems: probs(lateItem), h: html(lateItem).slice(0, 300) });
+    const nat = await ask({ text: doc("X \\citep{k}. \\begin{thebibliography}{9}\\bibitem[Ann(2001)]{k} Ann.\\end{thebibliography}", cs("usepackage") + "{natbib}" + cs("setcitestyle") + "{numbers,round}") });
+    check("late-natbib-setting", nat?.ok && html(nat).replace(/<[^>]*>/g, "").includes("X (1).") && !probs(nat).length, { problems: probs(nat), h: html(nat).slice(0, 300) });
+    // (the setting decides the rest: read before the chunks after natbib's are asked for, and before a saved result is read back)
+    const plainOf = (r) => html(r).replace(/<[^>]*>/g, "").replace(/\s+/g, " "), nats = cs("usepackage") + "{natbib}" + cs("setcitestyle") + "{numbers,round}";
+    const first = await ask({ text: doc("\\def\\drop#1{}\\ifx\\natexlab\\drop\\B{tabular}{l}Paper\\E{tabular} " + cs("sage") + "{1+1}\\fi", B + nats) });
+    check("late-natbib-then-the-rest", first?.ok && html(first).includes("<table") && html(first).includes("Paper") && first.check.sage.length === 1 && first.check.sage[0].err == null && !probs(first).length, { sage: first?.check?.sage, problems: probs(first), h: html(first).slice(0, 300) });
+    const pyNat = doc("\\py{1+1} See \\citep{k}. \\begin{thebibliography}{9}\\bibitem[Ann(2001)]{k} Ann.\\end{thebibliography}", "\\usepackage{pythontex}" + nats);
+    const back = await ask({ text: pyNat, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyNat, ["2"]) } });
+    check("late-natbib-and-a-saved-result", back?.ok && plainOf(back).includes("2 See (1).") && !probs(back).length, { problems: probs(back), h: plainOf(back).slice(0, 300) });
+    const ach = await ask({ text: "\\documentclass{achemso}\\setcitestyle{numbers}\\begin{document}Year 2001\\natexlab{a}.\\end{document}" });
+    check("achemso-setting-in-a-fresh-worker", ach?.ok && plainOf(ach).includes("Year 2001."), plainOf(ach).slice(0, 300));
+    // (the parts that didn't load: the code said not read, natbib said once, a picture's own \label known, in a style too)
+    const noCode = await ask({ text: doc("\\sage{1+1}") }, { fail: ["sagebrush-latex-sageshow.js"] });
+    check("code-not-loaded", noCode?.ok && noCode.check.sage[0].err === "unread" && /could not be loaded/.test(html(noCode)), noCode?.check);
+    const noNat = await ask({ text: doc("X", "\\usepackage{natbib}\\setcitestyle{numbers}") }, { fail: ["sagebrush-latex-natbib.js"] });
+    check("natbib-not-loaded-said-once", noNat?.ok && html(noNat).split("could not be loaded").length === 2, html(noNat).slice(0, 400));
+    const noPic = await ask({ text: doc("\\section{Test}\\tikzset{l/.style={label=above:{\\label{x}}}}\\begin{tikzpicture}\\node[l] {A};\\end{tikzpicture} See \\ref{x}.") }, { fail: ["sagebrush-latex-figures.js"] });
+    check("figures-not-loaded-a-style's-label", noPic?.ok && plainOf(noPic).includes("See 1."), plainOf(noPic).slice(0, 300));
     // (a table in an \\input, which the text doesn't declare: its \\cite has its entry in the .bbl made from the .bib, and an
     //  overlay command in a cell asks for beamer's chunk, in the first response)
     const known = [["/p/main.bbl", { absent: true }], ["/p/refs.bib", { text: "@book{knuth, author={Donald Knuth}, title={The Book}, publisher={AW}, year=1984}\n@book{other, author={Ann Other}, title={Uncited}, publisher={AW}, year=1990}\n" }], ["/p/tab.tex", { text: "\\begin{tabular}{l}See \\cite{knuth} \\only<1>{OVER}\\end{tabular}\n" }]];
@@ -294,6 +321,19 @@ try {
     const failed = await ask({ text: doc(body + pic("\\draw (0,0) -- (1,1);"), pre + B) }, { fail: [file] });
     check("algorithms-failed-kept-under-figures", failed?.ok && probs(failed).filter((p) => p.kind === "algorithms").length === 1 &&
       html(failed).includes("Algorithms could not be loaded") && html(failed).includes("ready") && html(failed).includes('class="tikz"'), failed);
+  }
+  // ---- the TeX-programming chunk, its commands registered with the running worker's machine: ifthen by a macro (nothing
+  // fetched early), \uppercase, and a loop that makes a table, which then asks for the tables' chunk; all in the first
+  // response; a failed fetch is said; not fetched for a document without any
+  {
+    const file = "sagebrush-latex-programming.js", txt = (r) => html(r).replace(/<[^>]*>/g, "");
+    const src = doc("\\ifthenelse{\\equal{a}{a}}{\\uppercase{same}}{other} \\newcount\\i \\i=0 \\loop\\advance\\i 1 [\\the\\i]\\ifnum\\i<3 \\repeat \\MakeUppercase{\\T}", "\\def\\U{\\usepackage}\\U{ifthen}\\def\\T{\\begin{tabular}{l}cell\\end{tabular}}");
+    const ok = await ask({ text: src });
+    check("programming-first-response", ok?.ok && !probs(ok).length && /SAME +\[1\]\[2\]\[3\]/.test(txt(ok)) && /<td[^>]*>CELL<\/td>/.test(html(ok)), { problems: probs(ok), t: html(ok).slice(0, 500) });
+    const failed = await ask({ text: src }, { fail: [file] });
+    check("programming-failed", failed?.ok && /TeX programming \(counters, loops, tests\) could not be loaded \(HTTP 404\)/.test(html(failed)), { problems: probs(failed), t: txt(failed).slice(0, 300) });
+    const plain = await ask({ text: doc("\\newcounter{n}\\stepcounter{n}\\arabic{n}") }, { fail: [file] });
+    check("programming-not-needed", plain?.ok && !probs(plain).length, probs(plain));
   }
   // ---- the lists' and counters' chunk: a document's own section format, asked for by the render (\def, so nothing is
   // fetched early), and a computed counter, read as the document is expanded again; both in the first response; a failed

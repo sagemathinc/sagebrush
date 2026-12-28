@@ -33,17 +33,22 @@ conversations open as usual.
 **Events:**
 - `chat.message`: a message, the person's or an agent's. One that starts a turn of its own names it (`turn_id`).
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
-  is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
+  is given it), `delivered` into it, `queued` for the next turn (`reason` `update`: the host is about to update, and it
+  begins once that's done), `started` (a queued message, when its turn begins),
   `possibly_delivered` (a steer whose outcome a restart didn't find: never run again), or `dropped`, with a `reason`
-  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`, `said_again`: the same words were
-  sent again after an install failed). A dropped message never ran. Then,
+  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`, `said_again`: the same message, words
+  and what was open beside it, was sent again after an install or a sign-in failed; `late`: it waited for a sign-in and was sent over a day ago). A dropped message never ran.
+  A steer already `delivered` is `queued` again (`ended`) when its turn was cut off, or its agent wasn't signed in, before
+  it had it: it runs next. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
-  note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
+  note) whose turn a restart ended before its agent had it, `unread`: its question is open again. Another agent's
+  message that its turn isn't known to have read is `unread` too, and `queued` after that.
 - `chat.stop`: the person pressed Stop, for the turn `turn_id` of `agent`; before what follows from it, and also when that
   turn had ended by itself just before.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
   `codex`), so a turn read back after the conversation switched agents keeps its own. The last event of a turn that was
-  cut off says who by: `ended`, `{by: "person" | "host" | "program", why}` ([agents.md](agents.md)).
+  cut off says who by: `ended`, `{by: "person" | "host" | "program", why}` ([agents.md](agents.md)); `"nobody"`, written at the next start, of one the host
+  was killed in.
 
 Every event carries its conversation's id.
 
@@ -79,22 +84,43 @@ retried). A dropped message isn't a duplicate: sending it again (the same id) ru
   like any message, never recorded as on its way): if that can't be written the agent never gets it and the send
   fails (sending it again runs it once); once it is, it's sent (sending it again is a duplicate), and a restart that
   finds no outcome after it reports it `possibly_delivered` and doesn't run it again. A steer may name the turn it's for
-  (`turn`): if that one isn't running, it's refused (`NOT_ALLOWED`), and nothing of it is logged;
+  (`turn`): if that one isn't running, it's refused (`NOT_ALLOWED`), and nothing of it is logged.
+  Another agent's message goes into the turn unasked ([agents.md](agents.md)); one line may say `dispatching` of several
+  (`ids`), and a restart gives one that wasn't `read` to the next turn, which says that it may have come already;
 - or else is queued (`queued`). Queued messages run together as the next turn when this one ends (one of Claude
   Code's own commands, `/compact`, in a turn of its own: its line has `command`), before anything sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
 
 If a turn's events can't be written (the disk is full, or the folder isn't writable), the turn ends rather than run
 on where no client can see it, and what was queued behind it is dropped (`storage`), so it can be sent again.
 
-**Interrupting** ends the running turn and drops what was queued. When the host stops, what was queued is dropped
-(`stopped`); a message still queued when the host last stopped (a crash) is dropped when it starts (`restart`), and
-so is a logged message that was never accepted (no receipt, or its own turn logged nothing).
+**Interrupting** ends the running turn and drops what was queued; also what a host that dies just then had not dropped yet.
+The commands the turn began are ended too (`SIGKILL`), with what they started. What goes on: a command an earlier turn
+left running; what a command started in a session of its own (`setsid`, a service), with all under that; and, when the
+list of processes couldn't be read as the turn began, every command.
+
+**When the host stops, or is killed,** the turn that ran is ended in its log with an error, `host_stopped` (as the host
+stops, or at its next start), and never runs again by itself. What never ran does, at the next start, in its order and
+once: what was queued (another host's agent's too, in its place), a message whose own turn hadn't begun, and a steer that turn's agent isn't known to have had
+(`delivered`, no `read`), which gets a `queued` receipt then, so another stop doesn't lose it. After the person's Stop
+nothing that waited runs, also if the host was killed right after it. Sent again meanwhile, it's a duplicate. A turn's `turn_started` event names the messages it has
+(`messages`, their ids); from there on they ran. Dropped at the start (`restart`), so it can be sent again: a message sent
+more than a day ago (but for what waits behind a turn that goes on, below), and one that was never accepted (neither a
+receipt nor a turn). An update that can't wait for the turns (`now`) does the same: it cuts them off, and starts none.
+If it's then given up, or fails, and the host goes on, so does what waited. While an update waits for the turns, no other
+begins: a message is `queued` (`update`), whether a turn ran or not (another agent's, sent to a turn that still runs, only
+once that has ended without it), and its day counts from the last thing the host wrote,
+so a long wait drops none. A turn that such an update cut off goes on at the next start, once, with a message of the
+host's (`on-` and the turn's id), unless the person stopped it or a message that waits starts the next one anyway. It's
+noted in `waiting.json` (`on`) before the turn is ended, so a host killed on the way does the same. If its agent had done
+nothing yet, that message has what the turn was for, as it was sent: with what was open beside the chat, and, where it
+was an answer, for its question (`answering`: closed again, unless the person closed it since). A Stop for the turn before
+that one doesn't hold it back: the agent is told of it.
 
 **A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
 is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the
 same messages, in their order, each with what was open beside the chat when it was sent, on the model and thinking
-level the turn started with. That last, which no event says, is in the conversation's `waiting.json` (readable by the
-host's user only) for as long as the turn waits, or until it's tried again; it's never in the log. If the install
+level the turn started with. What was open, for a queued message too, and that choice are said by no event: they're in the
+conversation's `waiting.json` (readable by the host's user only) for as long as something waits; never in the log. If the install
 fails, the messages wait: `chat.retry` tries the turn again (an answer too, while its question is still open), and the
 person's next message takes them along, a command or a wake in a turn of its own as ever. A wake doesn't: it's held.
 **Interrupting** a turn that waits fails if that can't be written: it's stopped, and written as soon as it can be, but
@@ -148,6 +174,7 @@ chat.list {}                                                -> {chats: [meta + l
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
+chat.place {conversation, entry, part?}                     -> {seq}   (the event a message began with: a link to one; null: not found)
 chat.questions {conversation}                               -> {questions}   (its agent's open questions: docs/tools.md)
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
@@ -155,8 +182,18 @@ chat.interrupt {conversation, turn?}                        -> {interrupted}   (
 chat.retry {conversation, turn}                             -> {retried}         the last turn, whose agent's program couldn't be installed
 chat.folder {folder}                                         -> {folder}
 chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}
+chat.clear {conversation, stop?}                            -> {cleared}
 chat.remove {conversation}                                  -> {removed}
 ```
+
+`chat.clear` starts the conversation's agent afresh: its next turn begins a new session (Claude Code), a new thread
+(Codex) or an empty history (an open model), and what memory and the host told it before is told again. The log keeps
+everything, with a `chat.cleared` event where it happened; the choices, sensors and watches stay. While a turn runs it's
+refused, or with `stop: true` that turn is stopped first, and what waits behind it dropped, as by `chat.interrupt`. A message that
+waits for a sign-in, or for an install that failed, is dropped too, and nothing said for its next turn is told any more: a
+question closed, a turn stopped, a sensor's note. The
+agent's own look back at its conversation (`find_message`, `chat_read`, `chat_search`) finds nothing from before; an
+address of a message there still opens.
 
 `claudeModels` is the Claude models the host offers, for a client's model menu: `[{id, label, line}]` in menu order,
 the default first (today `{id: "claude-opus-5-6", label: "Opus 5.6", line: "opus"}`, then Fable 5.2, Sonnet 5.6 and
@@ -179,7 +216,9 @@ snippets, at most 2,000. A newer search on the same connection ends the last one
 - `chat.event {event}`, for each new event;
 - `chat.list {chats}`, when the list changes;
 - `accounts.changed {}`, when an agent's program was installed on the host, whoever waited for it: `chat.models` may
-  have more to say now.
+  have more to say now;
+- `chat.models {claude, codex}`, when what `chat.models` answers changed: the programs were asked again (after an hour, or
+  when a program or a sign-in here changed) and said something else.
 
 A client that was away asks `chat.events` from its last seq. A page holds at most `max` events and about 4 MiB of
 them, so it always fits the channel; the client asks again after the last event given until it reaches `last`. Only the person's own devices may call these verbs: the

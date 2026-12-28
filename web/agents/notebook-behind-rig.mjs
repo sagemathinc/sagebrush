@@ -40,12 +40,22 @@ const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, wo
 export const H = startHost({ ...hostOpts, port: 0 });
 const LOC = `machine:${H.transport.keys.id}`;
 
-/** The page, paired with the host, and what a suite does with it. */
-export async function openPage() {
+/** The page, paired with the host, and what a suite does with it. `other`: in another browser, with nothing of the first one's;
+ *  "tab": in another tab of the first one. */
+export async function openPage(other = false) {
   const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
-  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  let page = targets.find((t) => t.type === "page");
+  if (other === "tab") page = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json());
+  else if (other) {
+    const all = new WebSocket((await fetch(`http://127.0.0.1:${cdpPort}/json/version`).then((r) => r.json())).webSocketDebuggerUrl);
+    await new Promise((r) => (all.onopen = r));
+    const ask = (method, params) => new Promise((r) => { all.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) r(m.result); }; all.send(JSON.stringify({ id: 1, method, params })); });
+    const { browserContextId } = await ask("Target.createBrowserContext", {}), { targetId } = await ask("Target.createTarget", { url: "about:blank", browserContextId, width: 1600, height: 900 });
+    page = { webSocketDebuggerUrl: `ws://127.0.0.1:${cdpPort}/devtools/page/${targetId}` };
+  }
+  const cdp = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map(), exceptions = [];
@@ -83,12 +93,25 @@ export async function openPage() {
   const out = (k) => `(${cell(k)}?.querySelector('.out')?.innerText ?? "")`;
   const run = (k) => press(`${cell(k)}.querySelector('.runb')`);
   const idle = (k) => `!/running|queued/.test(${cell(k)}?.className ?? "running")`;
-  const opened = () => until(`!!${nb} && !!${cell("first")}`, 20000);
+  const opened = (first) => until(`!!${nb} && !!${first ? `[...${nb}.querySelectorAll('.cell')].find((c) => c.querySelector('textarea')?.value === ${JSON.stringify(first)})` : cell("first")}`, 20000);
   // (a host's notebook runs there till it's told to run here)
   const where = `(document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-where")?.textContent ?? "")`;
   const hereToo = async () => { if (await ev(`/Runs on /.test(${where})`)) { await press(`[...document.querySelectorAll('[data-nb="runon"]')].at(-1)`); await until(`/Runs in this browser/.test(${where})`, 10000); } };
-  const show = async (name = "run.ipynb") => { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row(name)}`))) await press(row("proj")); await until(`!!${row(name)}`, 10000); await press(row(name)); await opened(); await hereToo(); };
+  const show = async (name = "run.ipynb", first) => { await until(`!!${row("proj")}`, 15000); for (let i = 0; i < 4 && !(await seen(`!!${row(name)}`, i ? 2500 : 500)); i++) await press(row("proj")); await until(`!!${row(name)}`, 10000); await press(row(name)); await opened(first); await hereToo(); };
 
+  // (as a person does in the tree: F2, the new name, Enter)
+  const key = async (k, code, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const rename = async (sel, to) => {
+    await until(`!!${sel}`, 15000);
+    await ev(`(${sel}.focus(), true)`);
+    await key("F2", "F2", 113);
+    const field = `document.querySelector("#side-files-body input.ft-input")`;
+    await until(`!!${field}`, 5000);
+    await sleep(50);
+    await ev(`(${field}.focus(), ${field}.select(), true)`);
+    await send("Input.insertText", { text: to });
+    await key("Enter", "Enter", 13);
+  };
   const TICKS = Array.from({ length: 40 }, (_, i) => `t${i};`).join("");
   const chats = `[...document.querySelectorAll("#threads .thread")].filter((b) => b.dataset.thread)`;
   const current = () => ev(`new URLSearchParams(location.search).get("chat")`);
@@ -108,10 +131,27 @@ export async function openPage() {
   };
   const asked = `!!document.querySelector("dialog[open]")`;
   const act = async () => { await press(`document.querySelector("#activity-btn")`); await until(`!!document.querySelector(".win")?.offsetParent || !!document.querySelector("dialog.win[open]")`, 10000); };
-  const book = `document.querySelector(".act-books .act-run")`, books = `document.querySelectorAll(".act-books .act-run").length`;
+  const book = `document.querySelector(".act-notebooks .act-run")`, books = `document.querySelectorAll(".act-notebooks .act-run").length`;
   const bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
   const shut = () => press(`document.querySelector('.win [data-key="close"]')`);
 
+  /** Another tab of the browser, at `url`. */
+  const tab = async (url) => {
+    const t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json()), w = new WebSocket(t.webSocketDebuggerUrl), wait = new Map();
+    await new Promise((r) => (w.onopen = r));
+    let k = 0;
+    const send = (method, params = {}) => new Promise((r) => { const id = ++k; wait.set(id, r); w.send(JSON.stringify({ id, method, params })); });
+    w.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true }); wait.get(m.id)?.(m.result ?? m.error); wait.delete(m.id); };
+    const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+    const seen = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).catch(() => false)) return true; return false; };
+    await send("Runtime.enable"); await send("Page.enable");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send("Page.navigate", { url }); await seen(loaded);
+    return { ev, seen, again: async () => { await send("Page.reload"); await sleep(1000); await seen(loaded); }, press: async (sel) => { await seen(`!!${sel}`); return ev(`(${sel}.click(), true)`); }, close: async () => { await send("Page.navigate", { url: "about:blank" }); await sleep(500); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`); w.close(); await sleep(300); } };
+  };
+
+  const made = { tab, ev, seen, until, send, press, key, rename, go, kernels, left, shot, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
+  if (other === "tab") { await go(`${origin}/agents/?editor=plain&speed=20`); await until(`!!document.querySelector("#threads .thost .conn")?.classList.contains("on")`, 30000); return made; }
   await go(`${origin}/agents/?speed=20&setup=1`);
   await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
   await go(`${origin}/agents/?editor=plain&speed=20#${H.transport.pairing().query}`);
@@ -119,7 +159,7 @@ export async function openPage() {
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   // (paired and connected: New asks where from then on)
   await until(`!document.querySelector("dialog[open]") && !!document.querySelector("#threads .thost .conn")?.classList.contains("on") && /lab box/.test(document.querySelector("#threads")?.innerText)`, 30000);
-  return { ev, seen, until, send, press, go, kernels, left, shot, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
+  return made;
 }
 /** Runs a suite: its checks counted, everything ended after. */
 export async function suite(run) {

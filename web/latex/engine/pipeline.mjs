@@ -72,7 +72,7 @@ export const declaresNatbib = (text) => declaresPkg(text, "natbib", /\\documentc
 export const declaresLists = (text) => ["enumitem", "enumerate", "calc", "mathtools"].some((n) => declaresPkg(text, n))
   || /\\(?:(?:number|counter)within|(?:re)?newcommand\*?\s*\{?\s*\\(?:the|label)|numexpr|value|captionof|addcontentsline|def\\p@)|\{subequations\}/.test(text);
 /** The same for LaTeX's own programming commands (engine/internals.mjs): one of their names in the text. */
-export const declaresInternals = (text) => new RegExp("\\\\(?:" + INTERNALS.join("|") + ")").test(text);
+export const declaresInternals = (text) => new RegExp("\\\\(?:mainmatter|frontmatter|" + INTERNALS.join("|") + ")").test(text);
 function declaresPkg(text, name, cls) {
   const head = text.slice(0, 4096).replace(/\\verb(?![a-zA-Z])\*?[ \t]*(\S)[^\n]*?\1|(\\[^])|%[^\n]*(?:\n[ \t]*)?/g, "$2");
   for (const m of head.matchAll(PKG_DECL)) if (m[1].split(",").some((n) => n.trim() === name)) return true;
@@ -86,6 +86,18 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 //  sign, \\% a line break and then a comment.  Only a hint: a picture it misses is needFigures', one render later.
 //  Each line is scanned once, however many pictures it has)
 export const declaresFigures = (text) => has(text, "\\begin{tikzpicture}") || has(text, "\\begin{picture}");
+// (TeX programming, engine/programming.mjs, a lazy chunk: what ifthen or etoolbox loaded asks for, or one of these names read
+//  anywhere, LaTeX's scratch counters among them: in a number or a test (\ifdefined\newtoks) they leave no trace of their own)
+const SCRATCH = ["@tempcnta", "@tempcntb", "count@", "@ne", "tw@", "thr@@", "m@ne"], PROGRAMMING = ["ifmmode", "ensuremath", "newcount", "newtoks", "loop", "uppercase", "lowercase", "MakeUppercase", "MakeLowercase"];
+export const declaresProgramming = (text) => declaresPkg(text, "ifthen") || declaresPkg(text, "etoolbox") || new RegExp("\\\\(?:" + PROGRAMMING.concat(SCRATCH).join("|") + ")(?![A-Za-z])").test(text);
+let programming = false;
+export function installProgramming(m) { m.install(Machine.prototype); programming = true; }
+function wantsProgramming(events, intern) {
+  if (programming) return false;
+  // (\loop, a name documents give their own macros, only where it is run and undefined)
+  const loop = intern.ids.has("loop") ? intern.tok("loop") : null;
+  return PROGRAMMING.concat(SCRATCH).some((n) => n !== "loop" && intern.ids.has(n)) || events.some((e) => typeof e === "number" ? e === loop : e.k === "pkg" && e.names.some((n) => /^(ifthen|etoolbox)$/.test(n)));
+}
 // (the same for the tables' chunk: a tabular, tabular*, tabularx or longtable written in the document's body, not in a
 //  comment, a \verb or a verbatim listing. A preamble's macro may never be used: a table it makes is needTables', one render later)
 export const declaresTables = (text) => {
@@ -173,6 +185,7 @@ export async function withChunks(r, {
   algorithms: loadAlgorithms,
   exam,
   boxes,
+  programming: loadProgramming,
   tables,
   lengths,
   figures,
@@ -189,6 +202,11 @@ export async function withChunks(r, {
   // (LaTeX's own programming commands before all others: a definition they make can use any of those; and once more after the
   //  chunks that make definitions)
   const kernel = async () => { if (r && r.needInternals && internals && !r.failed?.some((f) => f.kind === "internals")) r = await withChunk(r, "LaTeX's programming commands", "internals", internals, again); };
+  await kernel();
+  // (natbib's where a setting of its was read past: what it sets can decide the rest of the text)
+  if (r && r.needNatset && natbib) r = await withNatbib(r, natbib, again);
+  // (programming first: it can choose the packages, or make anything else)
+  if (r && r.needProgramming && loadProgramming) r = await withChunk(r, "TeX programming (counters, loops, tests)", "programming", loadProgramming, again);
   await kernel();
   r = await withBeamer(r, beamer, again);
   // (again after the pseudocode, whose commands can decide what the document loads)
@@ -209,7 +227,7 @@ export async function withChunks(r, {
   if (r && r.needTables && tables) r = await withChunk(r, "The tables", "tables", tables, again);
   if (r && r.needLengths && lengths) r = await withChunk(r, "The document's lengths", "lengths", lengths, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
-  if (r && r.needNatbib && natbib) r = await withNatbib(r, natbib, again);
+  if (r && r.needNatbib && natbib && !r.failed?.some((f) => f.kind === "natbib")) r = await withNatbib(r, natbib, again);
   if (r && r.needRefNames && refnames) r = await withChunk(r, "The references' names and footnotes' marks", "refnames", refnames, again);
   // (the math fix-ups after those: a formula another chunk's code makes is fixed too, and they make nothing the others need)
   if (r && r.needMath && math) r = await withMath(r, math, again);
@@ -239,6 +257,7 @@ export class Engine {
     if (this.docNames !== docNames) { this.docNames = docNames; cold = true; this.rp = null; }
     if (this.frontmatter !== frontmatter) { this.frontmatter = frontmatter; cold = true; this.rp = null; }
     if (this.algorithms !== algorithms) { this.algorithms = algorithms; cold = true; this.rp = null; }
+    if (this.programming !== programming) { this.programming = programming; cold = true; this.rp = null; }
     if (sage !== undefined) this.opts = Object.assign({}, this.opts, { sage });
     if (inputs !== undefined) {
       // (the host's version of what it read changes whenever any of it does; without one, the files' fingerprints)
@@ -261,9 +280,10 @@ export class Engine {
     //  the next update, from the start (the edit may have removed the package, or made another fail))
     setLocalSty(true);
     if (this.fellBack) cold = true;
-    // (calc's expressions come with a chunk, installed since the last run: expanded again)
-    if (this.calc !== (this.calc = !!Machine.prototype.calcInt)) cold = true;
-    if (this.internals !== (this.internals = hasInternals())) cold = true;
+    // (calc's expressions, natbib's settings and a code item's text come with chunks: one installed since the last run,
+    //  and the document is expanded again)
+    const P = Machine.prototype, parts = [P.calcInt, P.natSetting, P.sageArg, hasInternals()].filter(Boolean).length;
+    if (this.parts !== (this.parts = parts)) { cold = true; this.rp = null; }
     // (one clock for a whole result: a minute or a day later, a document that prints it is expanded again)
     if (this.clock && clockMoved(this.clock)) cold = true;
     if (!this.clock || cold) this.clock = newClock();
@@ -355,6 +375,7 @@ export class Engine {
       needExam: !!out.needExam,
       needBoxes: !!out.needBoxes,
       needFigures: !!out.needFigures,
+      needProgramming: wantsProgramming(events, res.intern),
       needTables: !!out.needTables, needLengths: !!out.needLengths,
       needFrontmatter: !!out.needFrontmatter,
       needAlgorithms: !!out.needAlgorithms,
@@ -364,7 +385,7 @@ export class Engine {
       needLists: !!out.needLists, needInternals: !!out.needInternals,
       needDocNames: wantsNames(res.intern, events, [...files.values()]),
       needMath: !!out.needMath,
-      needNatbib: !!out.needNatbib,
+      needNatbib: !!out.needNatbib, needNatset: !!out.needNatset,
       needRefNames: !!out.needRefNames,
       needSageShow: !!out.needSageShow,
       needPy: needPy && !resultsPass,
