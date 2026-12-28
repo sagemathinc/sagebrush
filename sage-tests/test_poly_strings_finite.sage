@@ -9,3 +9,13 @@ for R in (GF(5)['x'], GF(7)['x'], GF(9,'a')['x'], GF(next_prime(2^70))['x'], GF(
 R = GF(9,'a')['x']
 for s in ('a/2x', 'x/a', '(a+1)/2*x', 'a^2x/2', '1/a*x', 'x^2.0'): print(R(s), end=' | ')
 print('.')
+# over fractions of polynomials a rational number is a factor and a term
+K9 = GF(9, 'a')
+for R in (Frac(GF(5)['s'])['x'], Frac(GF(5)['s,t'])['x'], Frac(K9['s'])['x'], Frac(QQbar['s'])['x'], Frac(GF(5)['s']['t'])['x'], Frac(Frac(QQbar['s'])['t'])['x']):
+    for s in ('x+1/2', '1/2*x+1', 'x^2+3/2*x+1', 'x-1/2', 'x/2+1/7', '1/2', '(x+1)/2', '2*x+1/4'):
+        print(R(s), end=' | ')
+    print(R.base_ring().characteristic())
+# a denominator that is zero in the field
+for R, s in ((Frac(GF(5)['s,t'])['x'], 'x+1/5'), (Frac(GF(5)['s,t'])['x'], '1/5*x'), (Frac(K9['s'])['x'], 'x+1/3'), (Frac(K9['s'])['x'], '2/3*x')):
+    try: print(R(s))
+    except ZeroDivisionError: print('ZeroDivisionError')

@@ -98,7 +98,7 @@ class _TowerRing(_poly.PolynomialRing_):
             k = None if self._symbolic else self._inner.base_ring()
             if _multi._ring_kind(k) in ("nf", "ff"):
                 names = {k.variable_name(): B(k.gen()), **names}
-            if not self._symbolic and x.strip() != "None" and (
+            if not self._symbolic and not self._field and x.strip() != "None" and (
                     _multi._ring_kind(k) == "ff" or _multi._ring_kind(k) == "mod" and k.is_field()):
                 return _eval_str_field(x, self, names)
             return self(_eval_str(x, self._name, self.gen(), B, names, implied=True))
