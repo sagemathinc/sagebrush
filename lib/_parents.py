@@ -288,8 +288,17 @@ def _layer(x):
                 return "other", None
             # (nothing cancels over inexact numbers: x/x is 1, 2*x/x is 2, 0/x is 0; in several variables
             # Sage has x/x in no ring of numbers)
-            a, b = n.coefficients()[0] if n else 0, d.coefficients()[0]
-            return ("constant", a / b) if n * b == d * a else ("other", None)
+            if not n:
+                return "constant", 0
+            # (compared with a monic denominator: products of the coefficients themselves can underflow)
+            c = n[n.degree()] / d.leading_coefficient() if n.degree() == d.degree() else None
+            i = 1 / d.leading_coefficient()
+            d, n = [c * i for c in d.list()], [c * i for c in n.list()]
+            if any(d[:-1]) and (not float(abs(i)) < float("inf") or type(i).__name__ in ("ComplexNumber", "ComplexNumberMP")):
+                return "other", None  # (1/1e-320 is beyond a double; and complex products are rounded more than once)
+            if c is None or c - c != 0:
+                return "other", None
+            return ("constant", c) if all(u == c * v for u, v in zip(n[:-1], d[:-1])) else ("other", None)
         n, d = n.constant_coefficient(), d.constant_coefficient()
         if d == 1:
             return "constant", n
