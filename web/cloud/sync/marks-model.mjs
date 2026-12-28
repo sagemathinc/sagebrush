@@ -1235,39 +1235,79 @@ const STORIES = {
   "b moved x to w, and let go of it": { a: ["x"], b: async (b) => { await mv(b, "x", "w"), await b.sync(), await b.letGo("w"); } },
   "a hasn't got its contents": { a: ["x"], first: (a) => a.letGo("x"), b: async (b) => { await mv(b, "x", "w"), await b.make("x", "new"); }, made: ["new"] },
 };
-const tell = (st, i, j, to) => async ({ a, b, client, browser }) => {
-  const { x = "x", w = "w" } = st, texts = [...st.a.map((p) => "of " + p), ...(st.made ?? [])];
-  for (const p of st.a) await a.make(p, "of " + p);
-  await a.sync(), await b.sync(), await st.first?.(a), await b.sync(), await st.b(b), await b.sync();
+/** …and those in which a syncs for the first time, with files of its own (`own`) */
+const FIRST = {
+  "b moved x to w and made another x": { a: ["x"], b: async (b) => { await mv(b, "x", "w"), await b.make("x", "new"); }, made: ["new"] },
+  "b moved w to v, and x to w, and made another x": { a: ["w", "x"], b: async (b) => { await mv(b, "w", "v"), await mv(b, "x", "w"), await b.make("x", "new"); }, made: ["new"] },
+  "x and w changed places": { a: ["x", "w"], b: async (b) => { await mv(b, "x", "t"), await mv(b, "w", "x"), await mv(b, "t", "w"); } },
+};
+const OWN = [[], ["w"], ["x"], ["x", "w"], ["w", "other"], ["w as it is"], ["x as it is"]];
+/** The round of story `st`: a moves its file from `x` to `w` (or `to`) at its moment `i`, and at `j` moves it back, or its page
+ *  is `closed`. `bare`: its files have no identities. */
+const tell = (st, i, j, to, { back = false, closed = false, bare = false, own = null } = {}) => async ({ a, b, client, browser }) => {
+  const [x, w] = back ? [st.w ?? "w", st.x ?? "x"] : [st.x ?? "x", st.w ?? "w"], texts = [...st.a.map((p) => "of " + p), ...(st.made ?? [])], one = own ? b : a;
+  if (bare) {
+    const { list } = a.files;
+    for (const m of ["which", "ident", "adopt", "trashed", "version"]) a.files[m] = undefined;
+    a.files.list = (s, o, ap, _, marks, empty) => list.call(a.files, s, o, ap, undefined, marks, empty);
+  }
+  for (const p of st.a) await one.make(p, "of " + p);
+  if (!own) await a.sync();
+  await b.sync(), await st.first?.(a), await b.sync(), await st.b(b), await b.sync();
+  // (what a has of its own: the text that was at that name first, or the one there now, or one more)
+  for (const o of own ?? []) {
+    const p = o.split(" ")[0], there = o !== p && b.ws.entries.get("/" + p), t = there ? dec.decode(there.bytes) : st.a.includes(p) ? "of " + p : "a's " + p;
+    await a.make(p, t); if (!texts.includes(t)) texts.push(t);
+  }
+  if (st.gone) await b.letGo("w");
   let n = 0, moves = 0, on = true;
   const moment = async () => {
     if (!on) return;
     const k = n++; on = false;
     if (k === i && (await mv(a, x, to ?? w))) moves++;
-    if (k === j && moves === 1 && (await mv(a, to ?? w, x))) moves++;
+    if (k === j && moves === 1) {
+      if (closed) { moves++; throw new Error("closed"); }
+      if (await mv(a, to ?? w, x)) moves++;
+    }
     on = true;
   };
   for (const [o, names] of [[a.files, Object.keys(a.files).filter((m) => a.files[m]?.constructor.name === "AsyncFunction")], [client, ["head", "read", "push", "commit"]]])
     for (const m of names) { const f = o[m]; o[m] = async function (...args) { await moment(); const is = await f.apply(this, args); await moment(); return is; }; }
-  const first = await a.vs.sync();
+  const first = await a.vs.sync().catch((e) => ({ state: e.message }));
   on = false;
+  if (closed) a.again();
   for (let k = 0; k < 4; k++) await a.vs.sync(), await b.vs.sync();
   const d = await browser("d"); await d.sync();
   const have = d.ws.files().map((e) => dec.decode(e.bytes)), gone = texts.filter((t) => !have.includes(t));
   return { n, moves, bad: gone.length ? `"${gone}" is gone; the volume has ${d.ws.files().map((e) => `${e.path} = ${dec.decode(e.bytes)}`)} (first ${first.state})` : null };
 };
-export const moments = async (M, every = 1) => {
-  let runs = 0, both = 0;
-  for (const [what, st] of Object.entries(STORIES)) for (const to of [undefined, "other"]) {
-    const { n } = await one(M, tell(st, -1, -1, to));
-    for (let i = 0; i < n; i++) for (let j = i; j < n + 4; j++) {
-      if ((i * 31 + j) % every) continue;
-      const r = await one(M, tell(st, i, j, to)).catch((e) => ({ bad: e.stack }));
+/** all that `tell` is asked for: what it is, the story, where to, and how */
+export const TOLD = (() => {
+  const l = [];
+  const each = (what, st, how) => { for (const to of [undefined, "other"]) for (const back of how.own ? [false, true] : [false]) for (const closed of [false, true]) l.push([`${what}${how.own ? `, a's first sync, with ${how.own.join(" and ") || "nothing"} of its own` : ""}${how.bare ? ", without identities" : ""}`, st, to, { ...how, back, closed }]); };
+  for (const [what, st] of Object.entries(STORIES)) each(what, st, {});
+  for (const [what, st] of Object.entries(FIRST)) for (const own of OWN) for (const bare of [false, true]) for (const gone of [false, true]) each(what + (gone ? ", and let go of w" : ""), { ...st, gone }, { own, bare });
+  return l;
+})();
+/** (`every`: each so many of the pairs; of those of a first sync, all in which a file only takes the name that another is about
+ *  to come to, and fewer of the others. `only`: the stories so called) */
+export const moments = async (M, every = 1, { part = 0, parts = 1, all = null, only = null, seed = 0 } = {}) => {
+  let runs = 0, both = 0, at = 0;
+  for (const [what, st, to, how] of TOLD) {
+    if (at++ % parts !== part || (only && !only.test(what))) continue;
+    const { n } = await one(M, tell(st, -1, -1, to, how)), few = every === 1 ? 1 : how.own || how.closed ? every * 100 : every;
+    for (let i = 0; i < n; i++) for (let j = i; j < n + (how.closed ? 0 : 4); j++) {
+      const taken = how.own && how.back && !how.closed && !to && !st.gone && j === n;
+      if (!taken && (i * 31 + j + seed) % few) continue;
+      const r = await one(M, tell(st, i, j, to, how)).catch((e) => ({ bad: e.stack }));
       runs++, (both += r.moves === 2 ? 1 : 0);
-      if (r.bad) return { what: `${what}; a moved it to ${to ?? "the same name"} at ${i} and back at ${j}: ${r.bad}`, seed: "a story", log: [], rounds: runs };
+      const said = r.bad && `${what}; a moved ${how.back ? "w" : "x"} to ${to ?? (how.back ? "x" : "w")} at ${i} and ${how.closed ? "its page was closed" : "back"} at ${j}: ${r.bad}`;
+      if (said && !all) return { what: said, seed: "a story", log: [], rounds: runs };
+      if (said) all.push(said);
     }
   }
-  return both * every < 1000 ? { what: `there and back in only ${both} of ${runs}`, seed: "a story", log: [], rounds: runs } : null;
+  if (all) return { runs, both };
+  return !only && both * every < 1000 ? { what: `there and back in only ${both} of ${runs}`, seed: "a story", log: [], rounds: runs } : null;
 };
 export const cases = async (M) => {
   for (const [what, f] of Object.entries(CASES)) {

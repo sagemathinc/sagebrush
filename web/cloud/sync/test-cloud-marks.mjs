@@ -18,7 +18,7 @@ const ROUNDS = Number(process.env.ROUNDS ?? 400), first = Number(process.env.SEE
 /** rounds in which a file is moved to a name it had, just as another comes there */
 const MOVED = [438540085, 1612003390];
 /** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
-const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648];
+const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509];
 const run = async (M, seed, rounds, count, back) => {
   for (const n of names) if (!M[n]) throw new Error("no " + n);
   for (let i = 0; i < rounds; i++) {
@@ -29,7 +29,7 @@ const run = async (M, seed, rounds, count, back) => {
 };
 const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3))) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -42,7 +42,8 @@ if (!process.argv.includes("--plant")) {
   console.log(`ok ${ROUNDS} rounds`);
   if (process.env.SEED) process.exit(0);
 }
-// (each fault, and a seed near which it is found: the cases, then rounds from there on until it is. Two versions stay apart in
+// (each fault, and a seed near which it is found: the cases, then rounds from there on until it is (true: those with many moves;
+//  "together": of those, as they are, with two versions put together), or the stories so called first. Two versions stay apart in
 //  these rounds: the seeds are from before the sync put any together)
 const PLANTS = [
   ["a page lets go of contents before a sync of its own", "|| !this.rested", "", 1],
@@ -103,11 +104,15 @@ const PLANTS = [
   ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
   ["a file moved to a name it had before is taken for an earlier version of the one there", "isToken(now) || await movedHere(p, now, true)", "isToken(now)", 1],
   ["…or for just what the volume had there", "known(p).includes(now) && await movedHere(p, now)", "false", 1],
-  ["…or for one the volume let go of", "if (!wasMoved(p))", "if (true)", 1],
-  ["…or for what makes way for a file with its folder's name", "&& !wasMoved(q)", "", 1, "moments"],
+  ["…or for one the volume let go of", "if (!await wasMoved(p))", "if (true)", 1],
+  ["…or for what makes way for a file with its folder's name", "&& !await wasMoved(q)", "", 1, /file d$/],
   ["…or isn't known by the record", "if (q in baseFiles)\n          add(", "if (false)\n          add(", 1],
-  ["…or by what this sync wrote", "isHome(p, ident)", "0", 1],
-  ["…or by what it found there", "for (const id of this.files.which ?", "for (const id of true ? [] : this.files.which ?", 1],
+  ["…or by what this sync made", "ident === undefined ? ids : [ident]", "ident === undefined ? ids : []", 1, /of its own$/],
+  ["…or by what it wrote into a file that was there", "isHome(p, is, ids);", "", 1, /of its own$/],
+  ["…or by what it found there", "whose.set(p, [sha, id]);\n            isHome(p, sha, ids);", "whose.set(p, [sha, id]);", 1],
+  ["…or, where files have no identity, by what it put there", "for (const key of this.files.which ? ids : [sha])", "for (const key of ids)", 1, /without identities$/],
+  ["…or by what a sync that was cut short had put there", "if (journal.did.size)", "if (false)", 1, /of its own/],
+  ["one that the volume has and no file here stands for is taken for deleted here", "if (agree && headSnap && this.moves.get(p)?.sent && !by.has(p))", "if (false)", 312000509, "together"],
   ["…or by its mark", "if (m.id && !m.trashed && !m.mark.out)", "if (false)", 1],
   ["…or, gone from there again as it is asked which it is, for none", "return id ? [id] : ", "return true ? [id].filter(Boolean) : ", 24000372, true],
   ["…or though it is that name's own by now", "if (base?.idents?.[p]?.[1] === id && p in baseFiles)", "if (false)", 1],
@@ -119,14 +124,14 @@ const own = await load(source);
 for (const [what, find, put, seed, back] of PLANTS) {
   if (process.env.ONLY && !what.includes(process.env.ONLY)) continue;
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
-  const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed);
-  let bad = (await cases(M)) ?? (back === "moments" ? await moments(M) : null);
+  const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed), many = back === true || back === "together", apart = back !== "together";
+  let bad = (await cases(M)) ?? (back instanceof RegExp ? await moments(M, 1, { only: back }) : null);
   // (a round that goes wrong without the fault too says nothing about it)
   for (let at = from; !bad && at < from + span; at++) {
-    const r = await run({ ...M, apart: true }, at, from + span - at, {}, back);
+    const r = await run({ ...M, apart }, at, from + span - at, {}, many);
     if (!r) break;
     at = r.seed;
-    if (await run({ ...own, apart: true }, at, 1, {}, back)) console.log(`   (seed ${at} goes wrong without it too: ${what})`);
+    if (await run({ ...own, apart }, at, 1, {}, many)) console.log(`   (seed ${at} goes wrong without it too: ${what})`);
     else bad = r;
   }
   console.log(bad ? `ok ${what}: found at seed ${bad.seed}: ${bad.what.split("\n")[0].slice(0, 160)}` : `FAIL not found: ${what}`);
