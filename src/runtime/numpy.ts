@@ -5502,7 +5502,7 @@ function cexpNonFinite(x: number, y: number): [number, number] {
   }
   if (x === -Infinity) {
     if (Number.isFinite(y)) return [0 * CR.cos(y), 0 * CR.sin(y)];
-    return [0, y === -Infinity ? -0 : 0];
+    return [0, signBit(y) ? -0 : 0];
   }
   return [NaN, NaN];
 }
@@ -5953,13 +5953,24 @@ type Un = (x: number) => number;
 type CUn = (re: number, im: number) => [number, number];
 // (complex expm1, log2 and log10 as NumPy's loops compute them)
 function cexpm1(a: number, b: number): [number, number] {
+  // (a real number's zero imaginary part stays, where NumPy's e^a sin b is a NaN once e^a overflows)
   const h = CR.sin(b / 2);
-  return [FD.expm1(a) * CR.cos(b) - 2 * h * h, glibcExp(a) * CR.sin(b)];
+  return [a > 709 ? grown(CR.cos(b), a) : FD.expm1(a) * CR.cos(b) - 2 * h * h, b === 0 && Number.isFinite(a) ? b : a > 709 && Number.isFinite(a) ? grown(CR.sin(b), a) : glibcExp(a) * CR.sin(b)];
 }
-// (NumPy's own takes log(hypot(1 + a, b)), which loses a small a and b: 0 for 1e-20)
+// (2^(a + ib): the angle b log 2 of a large b from log 2 to 159 bits, a rotation for each part of the product)
+function cexp2(a: number, b: number): [number, number] {
+  const big = Math.abs(b);
+  if (!(big > 2 ** 30 && big < 2 ** 128) || !Number.isFinite(a)) return cexp(a * Math.LN2, b * Math.LN2);
+  const [p, q] = twoProd(b, Math.LN2), [r, s] = twoProd(b, 2.3190468138462996e-17);
+  let c = 1, d = 0;
+  for (const t of [b * 5.707708438416212e-34, s, r, q, p]) [c, d] = [c * CR.cos(t) - d * CR.sin(t), c * CR.sin(t) + d * CR.cos(t)];
+  return [grown(c, a * Math.LN2), grown(d, a * Math.LN2)];
+}
+// (NumPy's own takes log(hypot(1 + a, b)), which loses a small a and b: 0 for 1e-20; and is infinite where 1 + a and b
+// are finite, but not their hypot)
 function clog1p(a: number, b: number): [number, number] {
   const h = CR.hypot(a + 1, b);
-  return [0.7 < h && h < 1.4 ? glibcLog1p(a * (2 + a) + b * b) / 2 : glibcLog(h), CR.atan2(b, a + 1)];
+  return [0.7 < h && h < 1.4 ? glibcLog1p(a * (2 + a) + b * b) / 2 : h === Infinity ? clog(a, b)[0] : glibcLog(h), CR.atan2(b, a + 1)];
 }
 const finite = (a: number, b: number) => Number.isFinite(a) && Number.isFinite(b);
 // (complex sin, cos, sinh, cosh, tan and tanh: a product whose cosh overflows is finite where the whole is; a zero part is
@@ -6003,7 +6014,7 @@ const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?:
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
   exp: { f: glibcExp, c: cexp, float: true },
   // (as math.exp2: glibc's, not JavaScript's 2 ** x)
-  exp2: { f: glibcExp2, c: (a, b) => cexp(a * Math.LN2, b * Math.LN2), float: true },
+  exp2: { f: glibcExp2, c: cexp2, float: true },
   expm1: { f: FD.expm1, c: cexpm1, float: true },
   log: { f: glibcLog, c: clog, float: true },
   log2: { f: CR.log2, c: (a, b) => logTimes(a, b, Math.LOG2E), float: true },
@@ -6041,12 +6052,18 @@ const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?:
 // exp(710+pi/4 j) were inf, log(1+1e-8j).real 0, sin(711j) NaN+inf j).
 // c * cosh(y) or c * sinh(y): through e^(|y|/2) when cosh(y) would overflow,
 // and an exact zero c stays zero (signed) instead of 0 * inf = NaN.
+// (m e^a, finite where the whole is though e^a alone is not)
+function grown(m: number, a: number): number {
+  if (a <= 709 || m === 0) return m && m * glibcExp(a);
+  const e = glibcExp(a < 1418 ? a / 2 : 709);
+  return a < 1418 ? m * e * e : m * e * e * glibcExp(a - 1418);
+}
 function hmul(c: number, y: number, f: "cosh" | "sinh"): number {
   if (c === 0 && Number.isFinite(y)) return f === "sinh" && y < 0 ? -c : c;
   const ay = Math.abs(y);
   if (ay < 709 || !Number.isFinite(ay)) return c * (f === "cosh" ? FD.cosh(y) : FD.sinh(y));
   const e = glibcExp(ay / 2);
-  const v = c * (e / 2) * e;
+  const v = ay < 1418 ? c * (e / 2) * e : grown(c, ay) / 2;
   return f === "sinh" && y < 0 ? -v : v;
 }
 // a * b = p + e exactly (Veltkamp split; no fma in JavaScript)
@@ -6060,12 +6077,7 @@ function cexp(a: number, b: number): [number, number] {
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
   if (b === 0) return [glibcExp(a), b];
   if (!finite(a, b)) return cexpNonFinite(a, b);
-  if (a > 709 && a < 1420) {
-    const e = glibcExp(a / 2);
-    return [FD.cos(b) * e * e, FD.sin(b) * e * e];
-  }
-  const e = glibcExp(a);
-  return [e * FD.cos(b), e * FD.sin(b)];
+  return [grown(FD.cos(b), a), grown(FD.sin(b), a)];
 }
 function clog(a: number, b: number): [number, number] {
   const im = FD.atan2(b, a);
@@ -6096,7 +6108,7 @@ function csqrt(a: number, b: number): [number, number] {
   if (b === Infinity || b === -Infinity) return [Infinity, b];
   if (a !== a) return [NaN, NaN];
   if (a === Infinity) return [Infinity, b !== b ? NaN : Object.is(b, -0) || b < 0 ? -0 : 0];
-  if (a === -Infinity) return [b !== b ? NaN : 0, Object.is(b, -0) || b < 0 ? -Infinity : Infinity];
+  if (a === -Infinity) return [b !== b ? NaN : 0, signBit(b) ? -Infinity : Infinity];
   if (b !== b) return [NaN, NaN];
   if (a === 0 && b === 0) return [0, b];
   const m = Math.max(Math.abs(a), Math.abs(b));
@@ -6246,10 +6258,11 @@ function fpComplexFunction(op: string, x: number, y: number, r0: number, r1: num
   } else if (exp || op === "sinh" || op === "sin") {
     if (t !== t ? Number.isFinite(g) && (exp || g !== 0) : exp && g !== g && t !== 0) f.invalid = true;
   }
+  if (inf && finite(x, y)) f.over = true;
   if (op === "expm1") {
-    if (Number.isFinite(g) && FD.expm1(g) === Infinity) f.over = true;
-    if (t === 0 && glibcExp(g) === Infinity) f.invalid = true;
-  } else if (inf && finite(x, y)) f.over = true;
+    if (g === Infinity && t === 0) f.invalid = true;
+    if (!Number.isFinite(t) && Number.isFinite(g) && FD.expm1(g) === Infinity) f.over = true;
+  }
 }
 type FpFlags = { divide: boolean; over: boolean; under: boolean; invalid: boolean };
 // (x op y = r in a loop whose smallest normal number is tiny: the flags the operation raises, as IEEE 754 has them; a
@@ -6752,6 +6765,37 @@ function fpPairs(op: string, label: string, x: any, y: any, r: any, since: [numb
   fpFind("floor_divide", x, y, r[0], null, f);
   fpFind("remainder", x, y, r[1], null, f);
   fpReport(f, label);
+}
+// Whether an element of a and one of b, of wa and wb places each, overlap: the starts of a's runs and of b's in order, met
+// in one pass
+function rangesMeet(a: { shape: number[]; strides: number[]; offset: number; dt: any }, wa: number, b: typeof a, wb: number): boolean {
+  const runs = (x: typeof a, w: number): [Float64Array, number] => {
+    // (the axes from the shortest step on, each turned forwards; those that follow on without a gap make the run longer)
+    let start = x.offset * w, run = w;
+    const axes = x.shape.map((n, i) => [n, x.strides[i] * w]).filter(([n, s]) => n > 1 && s !== 0);
+    for (const ax of axes) if (ax[1] < 0) {
+      start += ax[1] * (ax[0] - 1);
+      ax[1] = -ax[1];
+    }
+    axes.sort((p, q) => p[1] - q[1]);
+    let first = 0;
+    for (; first < axes.length && axes[first][1] <= run; first++) run += axes[first][1] * (axes[first][0] - 1);
+    let at = Float64Array.of(start);
+    for (const [n, s] of axes.slice(first)) {
+      admitWork(8 * at.length * n, "shares_memory");
+      const more = new Float64Array(at.length * n);
+      for (let k = 0, o = 0; k < n; k++) for (let i = 0; i < at.length; i++) more[o++] = at[i] + k * s;
+      at = more;
+    }
+    return [at.sort(), run];
+  };
+  const [p, u] = runs(a, wa), [q, v] = runs(b, wb);
+  for (let i = 0, j = 0; i < p.length && j < q.length; ) {
+    if (p[i] + u <= q[j]) i++;
+    else if (q[j] + v <= p[i]) j++;
+    else return true;
+  }
+  return false;
 }
 // (whether o is another view of a's memory than a itself: NumPy computes into a copy of a then, given back only where no
 // error is raised)
@@ -14143,7 +14187,8 @@ newBuiltinModule("_numpy", (m) => {
       if (x === 0 || x - x !== 0) { r.data[i] = x; continue; }
       const exact = scaleExp(x, e), v = (r.data[i] = exact, r.data[i]);
       if (v - v !== 0) over = true;
-      else if (Math.abs(v) < tiny && scaleExp(v, -e) !== x) under = true;
+      // (rounded up to the smallest normal number, it was below it)
+      else if (Math.abs(v) <= tiny && scaleExp(v, -e) !== x) under = true;
     }
     return tuple([r, over, under]);
   });
@@ -14155,8 +14200,10 @@ newBuiltinModule("_numpy", (m) => {
     }
     return r;
   });
-  fn("shares_memory", (a: NDArray, b: NDArray) => {
-    if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, "shares_memory requires numeric arrays");
+  fn("shares_memory", (a: any, b: any) => {
+    // (strings and objects, in a plain list: places in the same one)
+    const listed = (x: any): x is StrArray | ObjArray => x instanceof StrArray || x instanceof ObjArray;
+    if (listed(a) || listed(b)) return listed(a) && listed(b) && a.size > 0 && b.size > 0 && (a.data as any) === b.data && rangesMeet(a, 1, b, 1);
     if (!a.size || !b.size || a.data.buffer !== b.data.buffer) return false;
     const [al, ah] = byteExtent(a), [bl, bh] = byteExtent(b);
     if (al >= bh || bl >= ah) return false;
@@ -14174,7 +14221,7 @@ newBuiltinModule("_numpy", (m) => {
     if (b.ndim === 1 && (a.isC() || fContig(a))) return hits(b, bl, al, ah);
     if (a.ndim === 1 && b.ndim === 1 && Math.abs(a.strides[0] * a.dt.itemsize) === Math.abs(b.strides[0] * b.dt.itemsize))
       return al < bl ? hits(a, al, bl, bl + b.dt.itemsize) : hits(b, bl, al, al + a.dt.itemsize);
-    return raise(T.NotImplementedError, "shares_memory with possibly interleaved strides is not supported");
+    return rangesMeet(a, a.dt.itemsize, b, b.dt.itemsize);
   });
   fn("_can_cast_to_unicode", (src: NDArray | StrArray | ObjArray, dst: StrArray) => {
     if (src instanceof ObjArray) return false;

@@ -1457,10 +1457,14 @@ def asmatrix(data, dtype=None):
 
 
 def shares_memory(a, b, /, max_work=None):
-    """Whether two numeric arrays share bytes of storage."""
+    """Whether two arrays share bytes of storage."""
+    a, b = asarray(a), asarray(b)
     if max_work is not None:
-        raise NotImplementedError("shares_memory(max_work=) is not supported")
-    return _np.shares_memory(asarray(a), asarray(b))
+        from numpy._more import _max_work
+        if _max_work(max_work) == 0 and _np._fp_overlaps(a, b, True):
+            from numpy.exceptions import TooHardError
+            raise TooHardError("Exceeded max_work")
+    return _np.shares_memory(a, b)
 
 
 def _asfarray(a, dtype="float64"):

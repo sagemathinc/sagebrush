@@ -181,3 +181,76 @@ for f in (lambda: np.extract(M > 0, M), lambda: np.compress([1, 0], M, 0), lambd
           lambda: np.require(M, None, "E"), lambda: np.trim_zeros(M), lambda: np.astype(M, float), lambda: np.apply_over_axes(np.sum, M, 0), lambda: np.setxor1d(M, M), lambda: np.isfortran(M),
           lambda: np.unstack(M), lambda: (np.place(M, M > 1, 9), M), lambda: (np.putmask(M, M == 0, 3), M), lambda: np.histogramdd(M, 2)):
     show("matrix", f)
+
+# ---- place and putmask: values that lie in the array itself, values that aren't arrays; what is refused changes nothing
+for f in (np.place, np.putmask):
+    for s, t in ((slice(1, None), slice(None, -1)), (slice(None, -1), slice(1, None)), (slice(1, 5), slice(0, 2)), (slice(None, None, -1), slice(None))):
+        for m in ([1] * 9, [1, 0, 1, 1, 0, 1, 1, 0, 1]):
+            x = np.arange(9.0)
+            m = m[:len(x[s])]
+            show("%s overlapping %r %r" % (f.__name__, s, t), lambda: (f(x[s], m, x[t]), x))
+    for T in (lambda x: (x, x.T), lambda x: (x.T, x), lambda x: (x, x), lambda x: (x, x[1:])):
+        x = np.arange(12).reshape(3, 4)
+        a, v = T(x)
+        show("%s two dimensions" % f.__name__, lambda: (f(a, a > 3, v), x))
+    for dt in (np.complex64, np.float32, np.float64, np.int8, np.uint8, np.int64, np.bool_, "U3", object):
+        for v in (1j, 1, 1.5, range(2), None, "7", "x", [1, None], [], 300, 2**70, -1, [1j, 2], np.arange(2), np.float64(2.5), [[1, 2], [3, 4]], True,
+                  b"q", 1e300, [1, [2]], np.array(3j), np.array([2.5, 3]), "nan", np.array(["1", "2"]), np.array([1, 2], object)):
+            a = np.zeros(4, dt)
+            show("%s %s %r" % (f.__name__, np.dtype(dt), v), lambda: f(a, [1, 0, 1, 1], v))
+            show("  left", lambda: a)
+a = np.arange(3)
+for f in (lambda: np.putmask(a=a, mask=[1, 0, 1], values=9), lambda: np.putmask(a, mask=[1, 0, 1], values=7), lambda: np.putmask(a, [1, 0, 1]), lambda: np.putmask(a, 1, 2, 3)):
+    show("putmask's arguments", f)
+    show("  left", lambda: a)
+
+# ---- bits: the memory order of the result, which owns its memory; axes, counts and orders that are refused
+for shape in ((9, 2), (2, 9), (3, 4, 5), (16,), (1, 3)):
+    for o in "CF":
+        a = (np.arange(int(np.prod(shape))).reshape(shape) % 3 == 0).astype("u1").copy(o)
+        for ax in (None,) + tuple(range(-1, len(shape))):
+            for g in (np.packbits, np.unpackbits):
+                for b in (a, a[::-1], a.T):
+                    show("%s %r %s %r" % (g.__name__, shape, o, ax), lambda: (lambda r: (r, r.strides, r.flags.owndata))(g(b, axis=ax)))
+for ax in (False, True, np.True_, 0, -1, 1, 1.0, np.int64(0), "a", [0], 2**70):
+    for f in (lambda: np.compress([1], [3], axis=ax), lambda: np.packbits([1], axis=ax), lambda: np.unpackbits(np.uint8([1]), axis=ax), lambda: np.unpackbits(np.uint8([1]), count=ax)):
+        show("an axis or a count %r" % (ax,), f)
+for bo in ("big", "little", "l", "b", "x", "", 1, None, b"big", "Big", "bigger"):
+    show("bitorder %r" % (bo,), lambda: np.packbits([1, 0, 0], bitorder=bo))
+    show("bitorder %r" % (bo,), lambda: np.unpackbits(np.uint8([1]), bitorder=bo))
+
+# ---- questions once more
+for v in (complex(np.inf, 1), complex(1, np.inf), complex(np.nan, 1), complex(1, np.nan), np.complex64(3.401e38), np.complex64(complex(np.inf, 1)), 3.401e38 + 0j, 3.4e38 + 0j, 3.39e38 + 0j, 1e300j,
+          np.float32(3.401e38), 2**53 + 1, 2**64 - 1, -2**53 - 1, -2**63, -2**63 - 1):
+    show("min_scalar_type %r" % (v,), lambda: repr(np.min_scalar_type(v)))
+for v in (A(1j, object), A(1, object), A(None, object), A("a", object), A([[1j]], object), A(1j), A(0j)):
+    show("isreal %r" % (v,), lambda: np.isreal(v))
+a, S, O = np.arange(24), A(["a", "b", "c", "d"]), A([1, None, "x", 2.5], object)
+two = a[:6].reshape(2, 3)
+for x, y in ((a[::2], a[1::2]), (a, a), (a[:3], a[3:]), (a[:4], a[3:]), (S, S), (S[:1], S[1:]), (S[::2], S[1::2]), (O, O), (O[::2], O[1::2]), (O[::3], O[::-1]), (S, O), (a, [1]), (1, 1), (a[:0], a),
+             (two[:, :1], two[:, 1:2]), (two[:, :2], two[:, 1:]), (a.reshape(4, 6)[:, ::3], a.reshape(4, 6)[:, 1::3]), (a.reshape(2, 3, 4)[:, ::2, ::-2], a.reshape(2, 3, 4)[:, 1:, 1]),
+             (a[::5], a[1::3]), (a[::6], a[1::9])):
+    for w in ((), (None,), (0,), (-1,), (1,), (1.0,), ("a",), (True,), (False,), (10**30,), (np.int64(0),)):
+        show("may_share_memory %r" % (w,), lambda: np.may_share_memory(x, y, *w))
+        show("shares_memory %r" % (w,), lambda: np.shares_memory(x, y, *w))
+for w in (np.hamming, np.hanning, np.bartlett, np.blackman):
+    for m in (0j, 1 + 0j, 0, 1, 3):
+        show("%s %r" % (w.__name__, m), lambda: w(m))
+
+# ---- into an array that isn't contiguous; numbers below zero; an odd period; two equal edges
+for f in (np.place, np.putmask):
+    for T in (lambda x: x.T, lambda x: x[:, ::2], lambda x: x[::-1], lambda x: x[1:, 1:]):
+        x = np.arange(12.0).reshape(3, 4)
+        show("%s into a view" % f.__name__, lambda: (f(T(x), T(x) % 3 > 0, [-1, -2, -3]), x))
+for b in ("big", "little"):
+    show("packbits of integers", lambda: np.packbits([[-1, 0, 256, -128, 0, 3, 0, 0, -7]], axis=1, bitorder=b))
+    R = rng.integers(0, 256, (3, 5, 4)).astype(np.uint8)
+    for ax in (None, 0, 1, 2):
+        for c in (None, 1, 9, 17, -3, 100):
+            show("unpackbits %s %r %r" % (b, ax, c), lambda: np.unpackbits(R, axis=ax, count=c, bitorder=b))
+        show("packbits %s %r" % (b, ax), lambda: np.packbits(R > 99, axis=ax, bitorder=b))
+show("unpackbits of nothing", lambda: (np.unpackbits(np.zeros((0, 3), np.uint8), axis=1), np.unpackbits(np.zeros((2, 0), np.uint8), axis=0), np.packbits(np.zeros((0, 9)) > 0, axis=1), np.packbits([])))
+show("iscomplex", lambda: np.iscomplex([1 - 1j, 1 + 0j]))
+show("unwrap", lambda: (np.unwrap([0, 2, 5, 7, 11, 14], period=5), np.unwrap([0, 3, 6, 9], period=6), np.unwrap([0, 2, 4, 7], period=5, discont=1)))
+show("histogramdd", lambda: np.histogramdd([[1, 2], [3, 2], [2, 3]], bins=[[1, 2, 2, 3], 2]))
+show("min_scalar_type", lambda: repr(np.min_scalar_type(-1e5)))

@@ -94,7 +94,7 @@
     "name": "numpy.shares_memory",
     "kind": "function",
     "signature": "(a, b, /, max_work=None)",
-    "summary": "Check whether numeric arrays share storage.",
+    "summary": "Check whether arrays share storage.",
     "examples": [
       {
         "code": "a = np.arange(4)\nnp.shares_memory(a, a[1:])",
@@ -102,7 +102,7 @@
       }
     ],
     "differs": [
-      "Ambiguous interleaved strides and max_work are unsupported."
+      "max_work limits nothing: the answer is always worked out (0 raises TooHardError where the ranges of memory meet, as NumPy's)."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -4904,7 +4904,7 @@
       }
     ],
     "differs": [
-      "max_work other than 0 and -1 is refused.",
+      "max_work limits nothing: other than 0 or None, the answer is always the exact one.",
       "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
@@ -4982,7 +4982,7 @@
   {
     "name": "numpy.putmask",
     "kind": "function",
-    "signature": "(a, mask, values)",
+    "signature": "(a, /, mask, values)",
     "summary": "Puts at each place where the mask is true the value of that place, the values repeated as needed.",
     "examples": [
       {
