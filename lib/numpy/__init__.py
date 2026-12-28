@@ -4487,9 +4487,8 @@ def _outer(self, A, B, **kw):
     return _ufunc_outer(self, A, B, **kw)
 
 
-def _at(self, a, indices, *b):
-    if len(b) > 1:
-        raise TypeError("at() takes at most 3 arguments (%d given)" % (len(b) + 2))
+def _at(self, a, indices, b=_omitted, /):
+    b = () if b is _omitted else (b,)
     if not _np._no_override(a, indices, *b):
         r = _method_override(self, "at", (a, indices) + b, ())
         if r is not _NOOVR:

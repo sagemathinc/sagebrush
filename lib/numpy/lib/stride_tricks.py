@@ -55,8 +55,13 @@ def as_strided(x, shape=None, strides=None, subok=False, writeable=True, *, chec
         strides = x.strides
     if len(strides) != len(shape):
         raise ValueError("mismatch in length of strides and shape")
+    strides, size = _sizes(strides), x.dtype.itemsize
+    for n, s in zip(shape, strides):
+        # (along an axis of one element, or with no element at all, a stride may be anything)
+        if size and s % size and n > 1 and 0 not in shape or int(float(s)) != s:
+            raise NotImplementedError("as_strided: a stride that isn't a multiple of the element's size is not supported yet")
     # (one that would leave the array's memory is always an error here: NumPy, without check_bounds, reads what lies there)
-    view = _np._np.strided(x, shape, _sizes(strides), _View(x))
+    view = _np._np.strided(x, shape, strides, _View(x))
     if not writeable and view.flags.writeable:
         view.flags.writeable = False
     return view

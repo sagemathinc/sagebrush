@@ -15047,13 +15047,8 @@ newBuiltinModule("_numpy", (m) => {
       if (Number.isSafeInteger(Number(s))) return w ? Number(s) / w : 0;
       // (no element lies a stride away: only its value counts)
       if (sh[d] > 1 && !sh.includes(0)) raise(T.ValueError, "Given shape and strides would access memory out of bounds.");
-      if (BigInt(Number(s)) !== s) raise(T.NotImplementedError, "as_strided: a stride past 2**53 is not supported yet");
       return Number(s) / w;
     });
-    // (with no element, or one, along an axis, its stride may be anything)
-    if (!sh.includes(0) && st.some((s, d) => sh[d] > 1 && !Number.isInteger(s))) {
-      raise(T.NotImplementedError, "as_strided: a stride that isn't a multiple of the element's size is not supported yet");
-    }
     const v = stridedView(a, sh, st, holder), r: any = isS(x) ? strView(v) : isO(x) ? objView(v) : v;
     r.bufBase = holder;
     stridedRoots.add(r);

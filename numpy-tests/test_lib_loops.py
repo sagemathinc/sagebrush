@@ -115,7 +115,7 @@ u,c=log(1); u(np.asfortranarray(np.arange(4).reshape(2,2))); print(8,c); u,c=log
 c=[]; f=F(lambda x:(c.append(x),x),1,2); f(np.asfortranarray(np.arange(4).reshape(2,2))); print(8,c,[q.strides for q in f(np.asfortranarray(np.arange(4).reshape(2,2)))]); c.clear(); f(np.arange(4).reshape(2,2),out=(None,np.asfortranarray(np.zeros((2,2),object)))); print(8,c); c.clear(); f(np.arange(4).reshape(2,2),order='F'); print(8,c)
 a=np.array([1,2,3,4],object); r=two(a[:3],out=(a[1:],None)); print(9,a,r); a=np.array([1,2,3,4],object); r=F(lambda x:(x,x*10),1,2)(a[::-1],out=(a,None)); print(9,a,r)
 a=np.array([1,2,3,4],object); w=W(a,2,writeable=True); F(lambda x:(x+1,x),1,2)(w,out=(w,None)); print(9,a)
-a=np.array([1,2,3,4],object); 
+a=np.array([1,2,3,4],object);
 def bad(x):
     if x==3: raise KeyError(x)
     return x*10,x
