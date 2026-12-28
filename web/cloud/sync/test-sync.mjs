@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
 import { buildEntry, makeSignIn, makeSocket, migrate } from "./test-harness.mjs";
-import { dispatch } from "../../miniflare-dispatch.mjs";
+import { dispatch } from "../auth/dispatch-named.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../site/package.json"));

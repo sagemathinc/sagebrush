@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { migrations as shareMigrations } from "../../../share/migrations.mjs";
-import { dispatch } from "../../../../miniflare-dispatch.mjs";
+import { dispatch } from "../../../auth/dispatch-named.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)); // web/cloud/site/src/admin
 const web = join(here, "..", "..", "..", "..");
@@ -42,7 +42,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (T, U, W, D: the relay for agent hosts, which cloud/share/server.ts imports for the purge, with its tokens, its wire format and sourceOf)
 // (Z, F, M: hosts' folders saved in the cloud, imported there for the purge too, and the store's files it signs with)
 // (../host/src/relay/wire.ts: outside web/, so the copy has web/ and host/ side by side, as the repository does)
-const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", V: "cloud/share/signer.ts", B: "cloud/keys/allow.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", E: "cloud/site/src/admin/test-entry.ts", H: "cloud/share/server.ts", A: "cloud/site/src/admin/activity.ts", P: "cloud/share/periods.ts", X: "cloud/remote/server.ts", I: "share/identity/workos.ts", K: "share/identity/seal.ts", T: "cloud/hostrelay/server.ts", U: "cloud/hostrelay/tokens.ts", W: "../host/src/relay/wire.ts", D: "cloud/share/source.ts", L: "cloud/site/src/relay-token.ts" , N: "cloud/site/src/admin/lti.ts", J: "cloud/auth/fresh-grant.ts", O: "cloud/linux/src/ticket.ts", Z: "cloud/hostdrive/server.ts", F: "cloud/store/auth.ts", M: "cloud/store/backend.ts" };
+const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", V: "cloud/share/signer.ts", B: "cloud/keys/allow.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", E: "cloud/site/src/admin/test-entry.ts", H: "cloud/share/server.ts", A: "cloud/site/src/admin/activity.ts", P: "cloud/share/periods.ts", X: "cloud/remote/server.ts", I: "share/identity/workos.ts", K: "share/identity/seal.ts", T: "cloud/hostrelay/server.ts", U: "cloud/hostrelay/tokens.ts", W: "../host/src/relay/wire.ts", D: "cloud/share/source.ts", L: "cloud/site/src/relay-token.ts" , N: "cloud/site/src/admin/lti.ts", J: "cloud/auth/fresh-grant.ts", Y: "cloud/auth/sensitive.ts", AA: "cloud/auth/confirmed.ts", O: "cloud/linux/src/ticket.ts", Z: "cloud/hostdrive/server.ts", F: "cloud/store/auth.ts", M: "cloud/store/backend.ts" };
 function build(subs = []) {
   const root = mkdtempSync(join(tmpdir(), "sb-admin-")), dir = join(root, "web");
   for (const f of Object.values(FILES)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }

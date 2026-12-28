@@ -193,7 +193,7 @@ export type NewFleet = { entry: Uint8Array; recoveryCode: string; device: string
  * dates the genesis, so a browser clock that is off neither refuses a good sign-in nor misdates the entry.
  *   - Nothing is kept until the server has the fleet: the key lives in this call's result until commit(), which the
  *     caller runs after the genesis POST succeeds (or a conflict verifies as this genesis). A POST the server refuses
- *     (a sign-in that ran out in between, stale_auth) leaves nothing behind, so a new createFleet after signing in again
+ *     (a sign-in that ran out in between, fresh_auth_required) leaves nothing behind, so a new createFleet after signing in again
  *     goes ahead (the Codex review's final round).
  *   - One use (G3), enforced here: refused if this install already has a key or a pin for the fleet, checked first and
  *     again by commit(), inside the one IndexedDB transaction that stores the key and pins the genesis (seq 0). Two tabs

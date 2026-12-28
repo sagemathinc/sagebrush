@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { dispatch } from "../../miniflare-dispatch.mjs";
+import { dispatch } from "../auth/dispatch-named.mjs";
 import { migrate } from "./test-harness.mjs";
 import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
 import { keyFromSeed } from "../../workspace/fleet/core/ed25519.mjs";
@@ -750,21 +750,22 @@ await section("beginning the chain, and changing its devices or recovery code, n
   for (const id of [W1, W2]) {
   const s = await enabled(id), W = account(id), chain = "/api/sync/v1/e2e/chain";
   const row = createHash("sha256").update(s.split("=")[1]).digest("hex");
-  const signedIn = async (ago) => db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(row, ago === null ? null : Date.now() - ago).run();
+  const signedIn = async (ago, grant = 15 * MIN) => { const at = ago === null ? null : Date.now() - ago; await db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?3 WHERE token_hash = ?1").bind(row, at, at === null || grant === null ? null : at + grant).run(); };
   const append = async (body) => { const r = await post(s, id, chain, body); return { status: r.status, text: await r.text() }; };
   const length = async () => (await answer(await get(s, id, chain))).entries.length;
-  const MIN = 60_000, WANT = { error: "fresh_auth_required", max_age_ms: 15 * MIN, reauth: "/auth/login?reauth=1" };
+  const MIN = 60_000, WANT = { error: "fresh_auth_required", action: "e2e.chain_change", max_age_ms: 15 * MIN, own_limit: false, reauth: "/auth/login?reauth=1" };
   const STALE = [[null, "never confirmed"], [15 * MIN + 2000, "confirmed over 15 minutes ago"], [-6 * MIN, "dated ahead"]];
+  const ENDED = [MIN, "confirmed a minute ago and ended since", null];
   // (`what` with the sign-in stale in each way, then confirmed: the same bytes)
-  const needs = async (what, body) => {
+  const needs = async (what, body, [ago, grant] = [14 * MIN], stale = STALE) => {
     const n = await length();
-    for (const [ago, how] of STALE) {
-      await signedIn(ago);
+    for (const [ago, how, grant] of stale) {
+      await signedIn(ago, grant);
       const r = await append(body);
       ok(r.status === 401 && JSON.stringify(JSON.parse(r.text)) === JSON.stringify(WANT) && (await length()) === n, `${what}, the sign-in ${how}: 401, the site's one answer, nothing stored (${r.status} ${r.text})`);
     }
-    await signedIn(14 * MIN);
-    ok((await append(body)).status === 201 && (await length()) === n + 1, `${what}: the same bytes, the sign-in confirmed 14 minutes ago: stored`);
+    await signedIn(ago, grant);
+    ok((await append(body)).status === 201 && (await length()) === n + 1, `${what}: the same bytes, the sign-in confirmed ${ago / MIN} minutes ago, within its grant: stored`);
   };
   const g = await W.genesis();
   if (id === W1) await needs("turning encryption on", g.body);
@@ -773,7 +774,8 @@ await section("beginning the chain, and changing its devices or recovery code, n
   const labels = { reservation: "rsv_01JD8Y3Q", instance: null, retire_on: null, approved: "card" };
   for (const kind of id === W1 ? ["browser", "app", "cli", "vm", "computer", "provisioned"] : ["browser"]) {
     const nd = await W.device("new " + kind, kind), add = await W.add(state, by, nd, kind === "provisioned" ? { provisioned: labels } : {});
-    await needs(`adding a ${kind}`, add.body);
+    // (for the apps, 2 hours into a grant of 24; a grant that was ended, on the account with room for it in its 30 a minute)
+    await needs(`adding a ${kind}`, add.body, kind === "app" ? [120 * MIN, 24 * 60 * MIN] : undefined, id === W1 ? STALE : [...STALE, ENDED]);
     state = add.next;
     W.devices.push(nd);
   }
@@ -799,8 +801,8 @@ await section("beginning the chain, and changing its devices or recovery code, n
   W.rk = rec.rk2;
   W.secrets.set(rec.ep.n, rec.ep.S);
   const reset = await W.reset(rec.next), n = await length();
-  for (const [ago, how] of STALE) {
-    await signedIn(ago);
+  for (const [ago, how, grant] of [...STALE, ENDED]) {
+    await signedIn(ago, grant);
     const r = await append(reset.body);
     ok(r.status === 401 && JSON.stringify(JSON.parse(r.text)) === JSON.stringify(WANT) && (await length()) === n, `a reset, the sign-in ${how}: 401, the site's one answer, nothing stored (${r.status} ${r.text})`);
   }

@@ -4,6 +4,7 @@
 // 'local', with an idle limit), so sharing, sync and sign-out treat them as every session.
 import type { Database } from "bun:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { FRESH_DEFAULT_MS } from "../../auth/fresh-grant.ts";
 import type { Verifier } from "./password.ts";
 
 /** A session's life: 30 days at most (core's SESSION_DAYS), and 14 days without its holder's activity */
@@ -105,7 +106,8 @@ export const SESSION = "__Host-sb_session", PENDING = "__Host-sb_pending";
 /**
  * A normal session for `account`, as core's own rows are: the token's SHA-256 stored, kind 'local', an idle limit, its
  * absolute end, and now as its last confirmed sign-in (reauth_ms: every caller has just checked, or set, the person's
- * password; /auth/login signs in anew each time, so that is also how one confirms it); in the same transaction as `also`
+ * password; /auth/login signs in anew each time, so that is also how one confirms it), which counts for the default time
+ * (fresh_until: a password never gets a longer one); in the same transaction as `also`
  * (e.g. consuming a pending session).  Refused (null) at
  * SESSIONS_MAX: nothing is evicted, so no live session ever loses its row without its sockets' revocation.
  */
@@ -118,8 +120,8 @@ export function insertSession(db: Database, account: string, also?: () => boolea
     const n = Number((db.query("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ? AND expires > ?").get(account, t) as Row).n);
     if (n >= SESSIONS_MAX) throw new Error("cap");
     // (its generation the account's now: an account-wide change bumps the account's, which ends it)
-    db.query("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, idle_s, last_used, reauth_ms, generation) SELECT ?1, ?2, ?3, ?4, 'local', ?5, ?6, ?3, ?7, generation FROM accounts WHERE account_id = ?2")
-      .run(sha256Hex(token), account, t, t + SESSION_IDLE_S, t + SESSION_ABS_S, SESSION_IDLE_S, Date.now());
+    db.query("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, idle_s, last_used, generation, reauth_ms, fresh_until, fresh_ms, fresh_factor) SELECT ?1, ?2, ?3, ?4, 'local', ?5, ?6, ?3, generation, ?7, ?7 + ?8, ?8, 'password' FROM accounts WHERE account_id = ?2")
+      .run(sha256Hex(token), account, t, t + SESSION_IDLE_S, t + SESSION_ABS_S, SESSION_IDLE_S, Date.now(), FRESH_DEFAULT_MS);
     db.query("UPDATE accounts SET last_login = ? WHERE account_id = ?").run(t, account);
     ok = true;
   })();
@@ -188,13 +190,18 @@ function stillAsVerified(db: Database, v: Verified, mustChange: boolean, t: numb
 /**
  * A sign-in's normal session, issued after its password verified: one transaction that re-reads the account and issues
  * only if it is still as verified (a reset, disable or change that finished during scrypt bumped the generation or
- * changed the status, so nothing is issued).  "stale" or "cap" (SESSIONS_MAX) otherwise.
+ * changed the status, so nothing is issued).  "stale" or "cap" (SESSIONS_MAX) otherwise.  `replaces`: the hash of the
+ * session this browser held, ended with it as core's re-authentication ends one, so confirming never fills the cap.
  */
-export function issueSession(db: Database, v: Verified): { token: string; expires: number } | "stale" | "cap" {
+export function issueSession(db: Database, v: Verified, replaces?: string): { token: string; expires: number } | "stale" | "cap" {
   let out: { token: string; expires: number } | "stale" | "cap" = "stale";
   try {
     db.transaction(() => {
       if (!stillAsVerified(db, v, false, nowS())) return;
+      if (replaces) {
+        db.query("DELETE FROM admin_grants WHERE session = ?").run(replaces);
+        db.query("DELETE FROM sessions WHERE token_hash = ?").run(replaces);
+      }
       out = insertSession(db, v.account_id) ?? "cap";
     })();
   } catch (e) {

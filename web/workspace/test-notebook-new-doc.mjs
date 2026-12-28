@@ -92,7 +92,7 @@ const signIn = async (account) => (CLOUD ? cloud.signIn(account) : `${SESSION_CO
 const session = async (dev, account) => { const k = `${dev} ${account}`; if (!sessions.has(k)) sessions.set(k, await signIn(account)); return sessions.get(k); };
 async function api(account, path, body) {
   const cookie = await session("api", account), hash = await accountHash(account);
-  const headers = { cookie, "content-type": "application/json", "x-sync-account": hash, origin: CLOUD ? cloud.url : "http://ref" };
+  const headers = { cookie, "content-type": "application/json", "x-sync-account": hash, "x-sagebrush-account": account, origin: CLOUD ? cloud.url : "http://ref" };
   if (CLOUD) return fetch(cloud.url + path, { method: "POST", headers, body: J(body) });
   const req = new Request("http://ref" + path, { method: "POST", headers, body: J(body) });
   return (await chains(req, account)) ?? ref.fetch(req);

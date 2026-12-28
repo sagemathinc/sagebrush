@@ -325,12 +325,14 @@ export async function startSyncServer(opts: SyncServerOptions) {
     const { account } = r.status === 200 ? ((await r.json()) as { account?: unknown }) : {};
     return Response.json({ ...NO_SYNC, account, limit_bytes: null, used_bytes: null }, { headers: { "cache-control": "no-store" } });
   };
-  /** After a sign-out was answered, by whichever route: the relay pipes that session opened end.  One being opened just
-   * then isn't found here; the relay checks the session again before it's open (relay.ts connect) */
+  /** After a sign-out was answered, by whichever route, or a confirmed sign-in, whose new session replaces the one the
+   * browser held (auth/http.ts `confirming`): the relay pipes the ended session opened end.  One being opened just then
+   * isn't found here; the relay checks the session again before it's open (relay.ts connect) */
   const signedOut = async (req: Request, r: Response) => {
-    if (relay && r.status !== 403 && req.method === "POST" && new URL(req.url).pathname === "/auth/logout") {
+    const path = new URL(req.url).pathname;
+    if (relay && r.status !== 403 && req.method === "POST" && (path === "/auth/logout" || path === "/auth/login")) {
       const token = cookiesOf(req).get(SESSION);
-      if (token && !liveSession(d1.db, token)) await relay.end({ session: sha256Hex(token) }, "signed out");
+      if (token && !liveSession(d1.db, token)) await relay.end({ session: sha256Hex(token) }, path === "/auth/login" ? "the session was replaced" : "signed out");
     }
     return r;
   };

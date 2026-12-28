@@ -86,7 +86,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 
 const db = await h.mf.getD1Database("SHARE_DB", "sync");
-const signedIn = (ago) => db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(sha(cookie.split("=")[1]), Date.now() - ago).run();
+const signedIn = (ago) => db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(sha(cookie.split("=")[1]), Date.now() - ago).run();
 const OLD = 16 * 60_000;
 const objects = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), object = objects.get(objects.idFromName("acct:" + hashA));
 const codes = async () => (await object.testCodes()).map((c) => c.state);

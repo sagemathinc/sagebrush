@@ -435,7 +435,7 @@ try {
     const dec = (b) => new TextDecoder().decode(b);
     const paste = async (P, l) => { await P.ev(`(() => { const b = document.querySelector("#entry-line"); b.value = ${JSON.stringify(l)}; b.dispatchEvent(new Event("input")); document.querySelector("#entry-check").click(); return true; })()`); await P.until(`!!document.querySelector("#entry") || /\\S/.test(document.querySelector("#entry-msg")?.textContent ?? "") && !/Checking/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`({ entry: document.querySelector("#entry")?.innerText ?? null, msg: document.querySelector("#entry-msg").textContent, imgs: document.querySelectorAll("#entry img").length })`); };
     const posted = (P) => P.ev(`(window.__fleetPosted ?? []).map((b) => new TextDecoder().decode(b))`);
-    const send = async (P) => { await P.ev(`(document.querySelector("#entry-send").click(), true)`); await P.until(`/Submitted|refused|more than|changed|didn't/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`document.querySelector("#entry-msg").textContent`); };
+    const send = async (P) => { await P.ev(`(document.querySelector("#entry-send").click(), true)`); await P.until(`/Submitted|refused|more than|recent|changed|didn't/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`document.querySelector("#entry-msg").textContent`); };
 
     // (no fleet yet: the page links to Submit; a genesis is checked, shown and posted as is)
     fixtures = { aud: F.aud, now_ms: NOW, fleet: null };
@@ -460,7 +460,7 @@ try {
       [line(core.enc(dec(f1.g).replace('":', '": '))), "an entry that isn't canonical", /didn't verify \(bad_form\)/],
       [line((await genesis({ aud: other })).g), "an entry for the other site", /for another Sagebrush site/],
       [line((await genesis({ at: NOW - 6 * 60_000 })).g), "an entry made 6 minutes ago (the service's 5-minute entry time)", /made more than 5 minutes ago/],
-      [line((await genesis({ at: NOW - 60_000, auth: NOW - 16 * 60_000 })).g), "an entry made now on a sign-in 16 minutes old", /more than 15 minutes ago/],
+      [line((await genesis({ at: NOW - 60_000, auth: NOW - 16 * 60_000 })).g), "an entry made now on a sign-in 16 minutes old", /no longer counts as recent/],
       [line(await lease(f1)), "a lease key without a fleet", /no fleet yet/],
       [line(core.enc(dec(f1.g).replace(/"sig":"(.)/, (x, c) => `"sig":"${c === "A" ? "B" : "A"}`))), "a signature changed", /didn't verify \(bad_signature\)/],
     ];
@@ -479,9 +479,9 @@ try {
     r = await paste(P, line(l1));
     const lid = JSON.parse(dec(l1)).body.lease_key.id;
     ok(r.entry && /Pin a lease key/.test(r.entry) && r.entry.includes(lid) && r.entry.includes(core.b64(LEA.raw)) && /Entry\s+1/.test(r.entry) && /desktop app \(native\)/.test(r.entry), "U-7: a lease key: its id and whole key shown for comparing, entry 1, signed by the native device", r);
-    await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
+    await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "fresh_auth_required" } }, true)`);
     m = await send(P);
-    ok(/more than 15 minutes ago/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's stale_auth is said as such, and Submit can be tried again", m);
+    ok(/no longer counts as recent/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's fresh_auth_required is said as such, and Submit can be tried again", m);
     await P.ev(`(window.__fleetPostAnswer = { status: 409, body: { error: "session_changed" } }, true)`);
     m = await send(P);
     ok(/refused the entry/.test(m) && /login changed/.test(m) && /didn't change/.test(m) && !/Nothing was sent/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8b: the service's session_changed (409) is said as the service refusing it (the fleet didn't change), and Submit can be tried again", m);
@@ -571,7 +571,7 @@ try {
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     const g20 = (await genesis({ at: NOW - 60_000 })).g;
     r = await paste(P, line(g20));
-    ok(r.entry && !/more than 15 minutes ago/.test(r.msg), "U-20: a page clock 16 minutes ahead: the entry's age is the service's, so a fresh entry previews", r);
+    ok(r.entry && !/no longer counts as recent/.test(r.msg), "U-20: a page clock 16 minutes ahead: the entry's age is the service's, so a fresh entry previews", r);
     // (and Submit's recheck judges it on the same clock: it posts, not refused for its age)
     m = await send(P);
     ok(/Submitted: it is entry 0/.test(m) && (await posted(P)).join() === dec(g20), "U-20b: the same, at Submit: its recheck uses the service's clock too, and the entry is posted", { m, posted: await posted(P) });
@@ -609,12 +609,12 @@ try {
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
     r = await paste(P, line((await genesis({ at: NOW - 60_000, auth: NOW - 898_000 })).g));
-    ok(r.entry && !/more than 15 minutes ago/.test(r.msg) && /may expire/.test(r.msg), "U-24: a session answer 3.4 s slow: an entry on an 898 s old sign-in still previews (the delay isn't counted twice), with a warning that it may expire first", r);
+    ok(r.entry && !/no longer counts as recent/.test(r.msg) && /may expire/.test(r.msg), "U-24: a session answer 3.4 s slow: an entry on an 898 s old sign-in still previews (the delay isn't counted twice), with a warning that it may expire first", r);
     // (the slow answer can't be placed before or after the service's sample: if the service then refuses the entry
     //  as stale, that is said)
     await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
     m = await send(P);
-    ok(/more than 15 minutes ago/.test(m), "U-24: and if the service then finds it stale, that is said", m);
+    ok(/no longer counts as recent/.test(m), "U-24: and if the service then finds it stale, that is said", m);
     await P.ev(`(window.__fleetPostAnswer = undefined, true)`);
     // (too old even on the lenient clock: refused at Check)
     fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 902_000, now_ms: NOW, fresh_ms: 900_000 } };
@@ -622,7 +622,18 @@ try {
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
     r = await paste(P, line((await genesis({ at: NOW - 60_000, auth: NOW - 902_000 })).g));
-    ok(!r.entry && /more than 15 minutes ago/.test(r.msg), "U-24b: an entry on a 902 s old sign-in with a slow answer: refused at Check", r);
+    ok(!r.entry && /no longer counts as recent/.test(r.msg), "U-24b: an entry on a 902 s old sign-in with a slow answer: refused at Check", r);
+    // (the session's own grant decides, not a fixed 15 minutes: 8 hours chosen, a login 2 hours ago still previews; ended
+    //  early (End now), a login 1 minute ago doesn't, and no age is claimed)
+    for (const [age, freshMs, shown] of [[7_200_000, 28_800_000, true], [28_801_000, 28_800_000, false], [60_000, 0, false]]) {
+      fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - age, now_ms: NOW, fresh_ms: freshMs } };
+      P = await fresh();
+      await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+      r = await paste(P, line((await genesis({ at: NOW - 30_000, auth: NOW - age })).g));
+      ok(shown ? r.entry && !/may expire/.test(r.msg) : !r.entry && /no longer counts as recent/.test(r.msg) && !/minute/.test(r.msg),
+        `U-24e: a login ${age / 1000} s ago that counts for ${freshMs / 1000} s: ${shown ? "previews" : "refused at Check, no age claimed"}`, r);
+      if (shown) { m = await send(P); ok(/Submitted/.test(m), "U-24e: and it is submitted, checked again at the click", m); }
+    }
     // (the entry's own time has the service's tighter limit, 5 minutes (writers.ts ENTRY_SKEW_MS, bad_form there): made
     //  298 s ago, read 3.4 s late, it previews with the warning; made 302 s ago, it's refused at Check, never posted)
     for (const [age, shown] of [[298_000, true], [302_000, false]]) {
