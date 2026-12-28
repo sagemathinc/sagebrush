@@ -9,7 +9,7 @@ import { hostPage } from "./host-page-kit.mjs";
 
 await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   const { ev, ok, until, press, seen } = K;
-  for (const name of ["one.py", "two.py", "three.py", "rename.py", "trash.py", "last.py"]) writeFileSync(join(K.home, name), "print(42)");
+  for (const name of ["one.py", "two.py", "three.py", "away.py", "trash.py", "last.py", "remove.py", "rename.py"]) writeFileSync(join(K.home, name), "print(42)");
   const H = K.host("lab", { work: K.home }), b = H.chats.create("claude", "Other chat").id;
   const c = H.chats.create("claude", "Before the list").id;
   await K.pair(H);
@@ -145,12 +145,20 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   const files = await K.chat(H);
   await K.say("Files to rename");
   await until('document.querySelector("#log").innerText.includes("stub reply")');
-  await open("rename.py"); await open("two.py");
+  await open("away.py"); await open("two.py");
   const action = async (label, name) => {
     const row = `document.querySelector('#side-files-body .ft-row[data-path="/${name}"]')`;
     await until(`!!${row}`);
     await ev(`${row}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
     await press(`[...document.querySelectorAll('.ft-menu button')].find(x => x.firstElementChild.textContent === "${label}")`);
+  };
+  const rename = async (name, next) => {
+    await action("Rename", name);
+    await until('!!document.querySelector(".ft-input")');
+    await ev('document.querySelector(".ft-input").select()');
+    await K.send("Input.insertText", { text: next });
+    for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await until(`!!document.querySelector('#artifacts .tab[data-tab$="/${next}"]')`);
   };
   // Each tab has a different file in front. The second tab learns the new path on reload.
   const url = `${K.origin}/agents/?chat=${files}&speed=22`;
@@ -163,23 +171,52 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   };
   try {
     await other.send("Page.navigate", { url });
-    const file = `document.querySelector('#side-files-body .ft-row[data-path="/rename.py"]')`;
+    const file = `document.querySelector('#side-files-body .ft-row[data-path="/away.py"]')`;
     if (!await visible(`!!${file} && document.querySelector("#threads .thread.on")?.dataset.thread === "${files}"`)) throw Error("second chat");
     await there(`${file}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
-    if (!await visible(`${tab}?.endsWith("/rename.py") && document.querySelectorAll("#artifacts .tab").length === 2`)) throw Error("choose one");
+    if (!await visible(`${tab}?.endsWith("/away.py") && document.querySelectorAll("#artifacts .tab").length === 2`)) throw Error("choose one");
     await K.send("Page.bringToFront");
-    await action("Rename", "rename.py");
-    await until('!!document.querySelector(".ft-input")');
-    await ev('document.querySelector(".ft-input").select()');
-    await K.send("Input.insertText", { text: "newone.py" });
-    for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    await until('!!document.querySelector(\'#artifacts .tab[data-tab$="/newone.py"]\')');
-    const follows = await visible(`${tab}?.endsWith("/newone.py")`);
+    await rename("away.py", "moved.py");
+    const follows = await visible(`${tab}?.endsWith("/moved.py")`);
     await there("window.beforeReload = true");
     await other.send("Page.reload");
     if (!await visible("!window.beforeReload && document.readyState === 'complete'")) throw Error("second reload");
-    const moved = await visible(`${tab}?.endsWith("/newone.py")`);
+    const moved = await visible(`${tab}?.endsWith("/moved.py")`);
     ok("PT-renamed", follows && moved && await ev(`${tab}?.endsWith("/two.py")`), "the second browser tab follows the rename through reload, the first keeps its own selection");
+
+    // The other tab has only two files. Hearing of a move must not write
+    // that older list over the three files now open in the first tab.
+    for (const remove of [false, true]) {
+      const name = remove ? "remove.py" : "rename.py";
+      await other.send("Page.navigate", { url: "about:blank" });
+      if (!await visible('location.href === "about:blank"')) throw Error("leaving the previous chat");
+      const id = await K.chat(H);
+      await K.send("Page.bringToFront");
+      await K.say("Compare " + name);
+      await until('document.querySelector("#log").innerText.includes("stub reply")');
+      await open(name); await open("two.py");
+
+      await other.send("Page.navigate", { url: `${K.origin}/agents/?chat=${id}&speed=22` });
+      const select = remove ? "two.py" : name;
+      const row = `document.querySelector('#side-files-body .ft-row[data-path="/${select}"]')`;
+      const choice = `document.querySelector('#artifacts .tab[data-tab$="/${select}"]')`;
+      if (!await visible(`document.querySelector("#threads .thread.on")?.dataset.thread === "${id}" && !!(${choice} || ${row})`)) throw Error("other chat");
+      await there(`${choice} ? ${choice}.click() : ${row}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
+      if (!await visible(`${tab}?.endsWith("/${select}") && document.querySelectorAll("#artifacts .tab").length === 2`)) throw Error("other selection");
+      // Let the ordinary save of the second chat settle first.
+      await K.sleep(1600);
+      await K.send("Page.bringToFront");
+      await open("three.py");
+      if (remove) await action("Delete", "remove.py");
+      else await rename(name, "newone.py");
+      await K.sleep(3000);
+      const tabs = '[...document.querySelectorAll("#artifacts .tab")].map(b => b.dataset.tab.split("/").pop()).sort()';
+      if (remove) ok("PT-heard-close", await visible(`JSON.stringify(${tabs}) === '["two.py"]'`), "the second tab closes the deleted file as soon as it hears", await there(tabs));
+      await load(id);
+      const want = remove ? ["three.py", "two.py"] : ["newone.py", "three.py", "two.py"];
+      ok(remove ? "PT-heard-delete" : "PT-heard-rename", await seen(`JSON.stringify(${tabs}) === '${JSON.stringify(want)}'`, 4000),
+        "the other tab hears of a " + (remove ? "deletion" : "rename") + " without forgetting the third file on reload", await ev(tabs));
+    }
   } finally {
     await other.send("Page.close").catch(() => {});
     other.close();

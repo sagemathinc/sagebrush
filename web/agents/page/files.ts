@@ -639,6 +639,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // Clearing the choice alone would still open a deleted file if it was
   // the last tab. Leave the current editor and any work in progress alone.
   const trashed = (from: TreeAddr, liveOnly: boolean) => {
+    let redraw = false;
     const close = (t: Thread) => {
       const closed = closedOf(t), count = closed.size;
       for (const a of t.artifacts) {
@@ -650,10 +651,12 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       }
       if (closed.size === count) return false;
       t.closed = [...closed];
+      if (liveOnly && paneOf() === t) redraw = true;
       return true;
     };
-    if (state.threads.map(t => close(t)).some(Boolean)) save();
+    if (state.threads.map(t => close(t)).some(Boolean) && !liveOnly) save();
     void hostAgents?.follow(from.path, close, liveOnly).catch(e => console.warn("closing deleted tabs:", e));
+    if (redraw) renderArtifacts(true);
   };
   const paneFileChanged = (from: TreeAddr, to?: TreeAddr) => {
     followChoice(from, to);
@@ -673,9 +676,9 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       if (changed && paneOf() === t) redraw = true;
       return changed;
     };
-    if (state.threads.map((t) => follow(t)).some(Boolean)) save();
+    for (const t of state.threads) follow(t);
     void hostAgents?.follow(from.path, follow, true);
-    if (redraw) renderArtifacts();
+    if (redraw) renderArtifacts(true);
   };
   const ws = workspace;
   // (This browser as a location: the classic file browser registers it while it's mounted; here the tree does)

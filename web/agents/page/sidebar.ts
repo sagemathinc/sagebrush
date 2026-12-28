@@ -371,7 +371,11 @@ export function watchSidebarPress() {
     if (!sidebarPressed) return;
     sidebarPressed = false;
     if (sidebarPending) { sidebarPending = false; setTimeout(renderSidebar, 0); }
-    if (artifactsPending) { setArtifactsPending(false); setTimeout(renderArtifacts, 0); }
+    if (artifactsPending) {
+      const received = artifactsPending === "received";
+      setArtifactsPending(false);
+      setTimeout(() => renderArtifacts(received), 0);
+    }
   };
   addEventListener("pointerdown", (e) => {
     up();

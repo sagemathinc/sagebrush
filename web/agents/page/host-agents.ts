@@ -1349,10 +1349,10 @@ async function forget(l: Live, d: HTMLDialogElement) {
 
 const hostAgents: import("./state").HostAgents = {
   follow(path, f, liveOnly) {
-    for (const l of live.values()) for (const id of l.chats.opened()) { const t = l.chats.thread(id); if (t && f(t)) keep(l, id); }
+    for (const l of live.values()) for (const id of l.chats.opened()) { const t = l.chats.thread(id); if (t && f(t) && !liveOnly) keep(l, id); }
     let begun = false;
     for (const d of drafts.values()) if (f(d.thread)) begun = true;
-    if (begun) keepDrafts();
+    if (begun && !liveOnly) keepDrafts();
     // (an open chat's copy too, at once: the page may be loaded again before it's kept, and it isn't while its host is away)
     return liveOnly ? Promise.resolve() : cache.change(path, (t) => f(t, true));
   },
@@ -1745,7 +1745,14 @@ if (typeof window !== "undefined" && uiNext()) {
     if (l && l.chats.thread(t.id) === t) inTurn(t.id, () => store(l, t.id));
   });
   // (a file opened beside a host's chat is a tab of it, kept with it here)
-  hooks.paneShown.push(() => { if (!fileMode && drafts.has(state.current)) keepDrafts(); const l = !fileMode && openArtifact !== undefined ? hostOf(state.current) : undefined; if (l) keep(l, state.current); });
+  hooks.paneShown.push((_, liveOnly) => {
+    // The tab that moved the file updated the shared copy. This tab may
+    // have fewer files open and must not replace it just for redrawing.
+    if (liveOnly || fileMode) return;
+    if (drafts.has(state.current)) keepDrafts();
+    const l = openArtifact !== undefined ? hostOf(state.current) : undefined;
+    if (l) keep(l, state.current);
+  });
   hooks.start.push(() => {
     const ready = ourHosts() !== null, asked = new URLSearchParams(location.search).get("chat");
     if (ready) { begin(); earlyDrafts(isHere); }

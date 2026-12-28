@@ -540,16 +540,16 @@ export function artifactBrowser() {
   (list.querySelector<HTMLElement>(".arts-item.on") ?? list.querySelector<HTMLElement>(".arts-item"))?.focus();
 }
 
-export function renderArtifacts() {
+export function renderArtifacts(liveOnly = false) {
   // (a press in the chat list holds the pane too: an artifact opening mid-press narrows the list (or collapses it), so the
   //  release would land elsewhere and the press make no click; it opens on the release, #18052)
-  if (sidebarPressed) { setArtifactsPending(true); return; }
+  if (sidebarPressed) { setArtifactsPending(liveOnly ? "received" : true); return; }
   const thread = paneOf();
   const pane = $("#artifacts");
   const a = thread.artifacts.find((x) => x.id === openArtifact);
   // (the next UI: Home's classes, its tab kept, the address following the place: page/home.ts)
   placeRender(a);
-  for (const f of hooks.paneShown) f(a ?? null);
+  for (const f of hooks.paneShown) f(a ?? null, liveOnly);
   if (!paneHeld(!!a)) applyPaneClasses(a, fullscreen);
   relayout(); // (the columns re-clamped for the pane now shown or gone: an agent's own open too)
   if (paneThread !== thread.id) {

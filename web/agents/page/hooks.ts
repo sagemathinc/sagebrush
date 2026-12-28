@@ -72,7 +72,7 @@ export const hooks = {
   /** A notebook's cell started or stopped running, in the pane or behind it. */
   notebooks: [] as (() => void)[],
   /** Each time the pane is drawn (renderArtifacts), with the artifact it shows (null: none). */
-  paneShown: [] as ((a: Artifact | null) => void)[],
+  paneShown: [] as ((a: Artifact | null, liveOnly: boolean) => void)[],
 };
 /** The person opened a file beside a chat. */
 export const fileOpened = (thread: Thread, id: string, added = false) => {

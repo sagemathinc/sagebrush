@@ -187,7 +187,7 @@ export let connectedHere = false;
 export let personIn: string | null = null;
 
 // (a press in the chat list holds the pane's redraw too: renderArtifacts asks for it, the release draws it)
-export let artifactsPending = false;
+export let artifactsPending: boolean | "received" = false;
 
 // The page's handles, made by page.ts in its order as the page starts (the composer, dictation, Delegate), each given
 // here at once, for the modules that use them after.
@@ -213,7 +213,10 @@ export function setFullscreen(v: typeof fullscreen) { fullscreen = v; }
 export function setHeadKey(v: typeof headKey) { headKey = v; }
 export function setConnectedHere(v: typeof connectedHere) { connectedHere = v; }
 export function setPersonIn(v: typeof personIn) { personIn = v; }
-export function setArtifactsPending(v: typeof artifactsPending) { artifactsPending = v; }
+export function setArtifactsPending(v: typeof artifactsPending) {
+  // A local redraw already waiting for release still needs to be kept.
+  if (v !== "received" || artifactsPending !== true) artifactsPending = v;
+}
 export function setEditor(v: typeof editor) { editor = v; }
 export function setDictation(v: typeof dictation) { dictation = v; }
 export function setDelegateTasks(v: typeof delegateTasks) { delegateTasks = v; }
