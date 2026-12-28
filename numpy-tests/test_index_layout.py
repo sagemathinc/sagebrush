@@ -34,3 +34,14 @@ for dt in ('i8','i4','>i8','u8','u1','i2'):
         for bn,x in (('1',np.arange(6)),('2',np.arange(6).reshape(6,1)),('3',np.arange(12).reshape(6,2)),('U',np.array(list('abcdef'))),('O',np.arange(6).astype(object)),('f4',np.arange(6,dtype='f4'))):
             P((dt,nm,bn),lambda:info(x[i])+(x[i].tolist(),))
         P((dt,nm,'two'),lambda:info(np.arange(36).reshape(6,6)[i,i])); P((dt,nm,'two0'),lambda:info(np.arange(36).reshape(6,6)[i,0])); P((dt,nm,'twoC'),lambda:info(np.arange(36).reshape(6,6)[i,i.copy('C')]))
+# small selections with an index array that is itself a strided view
+k=np.array([3,1,0,2,-1,1]); K=np.array([[1,9],[0,9],[-1,9]]); w=np.arange(12.).reshape(3,4); q=np.arange(8)
+for nm,i in (('k[1:]',k[1:]),('k[::2]',k[::2]),('k[::-1]',k[::-1]),('K[:,0]',K[:,0]),('u1',k[1:4].astype('u1')),('ro',np.broadcast_to(np.array(1),(3,)))):
+    for bn,b in (('w',w),('wT',w.T),('q',q),('qr',q[::-2])):
+        P((nm,bn),lambda:(b[i%b.shape[0]].tolist(),info(b[i%b.shape[0]])))
+        if b.ndim==2: P((nm,bn,':'),lambda:(b[:,i%b.shape[1]].tolist(),info(b[:,i%b.shape[1]])))
+        def f(): c=b.copy(); c[i%b.shape[0]]=7; return c.tolist()
+        P((nm,bn,'='),f)
+        def f(): c=b.copy(); c[...,i%b.shape[-1]]=-np.arange(len(i)); return c.tolist()
+        P((nm,bn,'=:'),f)
+P('neg',lambda:(q[K[:,0]].tolist(),w[:,K[:,0]].tolist(),w[K[:,0]].tolist()))

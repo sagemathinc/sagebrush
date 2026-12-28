@@ -64,14 +64,14 @@ for sh in ((1,),(),(3,)):
             it=iter('abcdefghijkl'); a=np.empty(3,'U1'); o=np.empty(sh,object); o.fill(Label(it)); a[key]=o; return a.tolist()
         P(('1d',k,sh),f)
         def f():
-            a=np.zeros(3,'U5'); o=np.empty(sh,object); o.fill(Label(iter('ab'))); 
+            a=np.zeros(3,'U5'); o=np.empty(sh,object); o.fill(Label(iter('ab')));
             try: a[key]=o
             except StopIteration: print('stop')
             return a.tolist()
         P(('1dstop',k,sh),f)
 rng=np.random.RandomState(1)
 for t in range(300):
-    nd=rng.randint(1,4); shp=tuple(int(x) for x in rng.randint(1,4,nd)); key=[]; 
+    nd=rng.randint(1,4); shp=tuple(int(x) for x in rng.randint(1,4,nd)); key=[];
     for n in shp:
         c=rng.randint(0,5)
         key.append(slice(None) if c==0 else slice(None,None,-1) if c==1 else [int(x) for x in rng.randint(0,n,rng.choice([1,2,2]))] if c==2 else slice(0,n,2) if c==3 else int(rng.randint(0,n)))
