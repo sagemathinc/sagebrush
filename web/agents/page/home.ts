@@ -30,6 +30,9 @@ const startQ = new URLSearchParams(location.search);
 const paired = (globalThis as any)[Symbol.for("sagebrush.pairLink")] != null;
 /** Where the address opens: Home ("", or the id of Home's tab to show), or null for a chat (always null in the classic UI). */
 export const startHome: string | null = !uiNext() ? null : startQ.has("home") ? startQ.get("file") ?? "" : startQ.has("chat") || startQ.has("new") || paired ? null : "";
+/** The file the address names (/?tex=<fid>, /?code=<fid>: side.ts opens it), or null. Home opens with that one or, if it can't
+ *  be shown, with none: never another. */
+export const askedFile: string | null = !uiNext() ? null : startQ.get("tex") ?? startQ.get("code");
 /** Home shown: its files at full width, the chat (and its header and composer) hidden. */
 export let fileMode = startHome !== null;
 /** Home's files: a thread of their own for the pane, never a chat (not in the chats' store). */
@@ -45,6 +48,9 @@ let placeReady = false; // (the address is the page's own once the start has rea
 
 type HomeTab = Pick<Artifact, "id" | "kind" | "title" | "path" | "lang" | "location"> & { preview?: boolean };
 const tabOf = ({ id, kind, title, path, lang, location, preview }: HomeTab): HomeTab => ({ id, kind, title, path, lang, location, ...(preview ? { preview } : {}) });
+/** The tab Home would have opened with, had the address not named a file: still the one it opens with next, until a file is
+ *  shown, so a link that leads nowhere doesn't put a person's tabs out of sight. */
+let notAsked: string | null = null;
 let homeWas: HomeTab[] = []; // (Home's tabs as this page last read or wrote them)
 
 export function saveHome() {
@@ -57,7 +63,8 @@ export function saveHome() {
   const tabs = mergeList3(homeWas, mine, theirs, (x) => x.id), shown = mine.find((x) => x.id === open);
   // (the one shown here stays, though another closed it)
   if (shown && !tabs.some((x) => x.id === open)) tabs.push(shown);
-  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs, open })); homeWas = mine; } catch {}
+  if (open !== null) notAsked = null;
+  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs, open: open ?? notAsked })); homeWas = mine; } catch {}
 }
 if (uiNext()) {
   try {
@@ -68,7 +75,8 @@ if (uiNext()) {
         .map((x: any): Artifact => ({ id: x.id, kind: x.kind, title: String(x.title ?? x.path.split("/").pop()), path: x.path, body: x.kind === "notebook" ? "notebook" : x.kind === "board" ? "board" : "", turn_id: "", ...(typeof x.lang === "string" ? { lang: x.lang } : {}), ...(typeof x.location === "string" ? { location: x.location } : {}), ...(x.preview === true ? { preview: true } : {}) }));
       homeWas = FILES.artifacts.map(tabOf);
       // (null: Home was left with no file shown, and opens so)
-      homeOpen = v.open === null ? null : FILES.artifacts.some((a) => a.id === v.open) ? v.open : FILES.artifacts[0]?.id ?? null;
+      const open = v.open === null ? null : FILES.artifacts.some((a) => a.id === v.open) ? v.open : FILES.artifacts[0]?.id ?? null;
+      if (askedFile === null) homeOpen = open; else notAsked = open;
     }
   } catch {}
 }
@@ -143,6 +151,9 @@ export async function toHomeUnsaved(threadId: string, files: Artifact[], shown?:
 }
 /** Home's tab `id`, if Home still has it, else none. */
 const homeTab = (id: string | null) => (id && FILES.artifacts.some((a) => a.id === id) ? id : null);
+let begun = () => {};
+/** The start has said which place is shown (startPlace). */
+export const started = new Promise<void>((r) => { begun = r; });
 /** Home (the brand, A1/A7): the files on their own, as Home was left (its tab, or none); the chat shown is left as
  *  another chat's click leaves it. `file`: this tab (or null: none, where to start) instead, a new history entry when
  *  Home was shown already, so Back shows what was open. */
@@ -432,4 +443,5 @@ export function startPlace() {
   // (the address names a task over this chat, and the agent isn't connected yet)
   const task = startQ.get("task");
   if (task && !fileMode && startQ.get("chat") === state.current) { awaited = { chat: state.current, task }; placePushed = placeKey(); taskListed(); }
+  begun();
 }

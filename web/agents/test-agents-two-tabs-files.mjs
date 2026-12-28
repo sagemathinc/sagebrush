@@ -115,7 +115,7 @@ try {
   await one.send("Page.navigate", { url: `${origin}/agents/connect/` });
   await one.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
   await clearDatabases(one.send, origin);
-  await one.ev(`(async () => { localStorage.clear(); localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(STUB)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); })()`);
+  await one.ev(`(async () => { localStorage.clear(); localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(STUB)}); localStorage.setItem('sb-open-model-keys-v2', JSON.stringify({ '': { openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" } })); })()`);
   await one.go("&chat");
   await one.click("#who"); await one.click("#who-info .om-who-use");
   await one.until(`!!document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]')`);
