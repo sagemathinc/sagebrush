@@ -1,0 +1,37 @@
+{
+ "engine/algo-rational-aaa/tests/range.rs :: bad_input :: assert!(matches!(aaa(&[1.0, 2.0], &[1.0, 2.0], Options { mmax: 0, ..o }, &never), Err(AaaError::Option(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/range.rs :: few_points :: assert_eq!((fit.support[0], fit.max_error, fit.relative_error), (0, 2.0, 0.4)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/range.rs :: powers_of_two_change_nothing_but_the_scale :: assert_eq!(a.max_error * two(ef), b.max_error); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/range.rs :: values_from_1e_minus_300_to_1e300 :: checked(&x, &f, Options { mmax: 10, ..Options::default() }, \"largest\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/range.rs :: values_from_1e_minus_300_to_1e300 :: checked(&x, &f, Options { mmax: 10, ..Options::default() }, \"layered\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/range.rs :: values_from_1e_minus_300_to_1e300 :: checked(&x, &f, Options { mmax: 10, ..Options::default() }, \"subnormal\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/range.rs :: values_from_1e_minus_300_to_1e300 :: let f: Vec<f64> = (0..50).map(|i| if i % 2 == 0 { f64::MAX } else { -f64::MAX }).collect(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

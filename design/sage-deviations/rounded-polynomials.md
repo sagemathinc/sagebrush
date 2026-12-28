@@ -19,3 +19,9 @@
 
 **The ring's name**
 - Sagebrush has no sparse polynomials over `QQbar` and `AA`: `PolynomialRing(QQbar, 'x', sparse=True)` is `QQbar['x']`. Beside series over a sparse `RR['x']` or `CC['x']` its elements therefore meet them in a dense ring, where Sage has a sparse one. The values are the same.
+
+## Right on master before, to be repaired after this change (#26374)
+
+- Membership among nested fraction fields, with `F = Frac(QQ['x'])`, `Z = Frac(ZZ['x'])`. Sage True, here False: elements of `F['z,y']` in series over `F['y,z']`, of `Frac(QQ['x']['y'])` in Laurent series over `F['y,z']`. Sage False, here True: elements of `F['y']` in power series over `Z['y']`, of `Frac(QQ['x,y'])` in power series over `Frac(QQ['x']['y'])`, some constants in Laurent series over `Frac(RR['x'])`.
+- Membership with no field of fractions: `z` of `QQ['z']['x']` in `RR['z'][['t']]` is True here, False in Sage.
+- Conversion: with `F = Frac(RDF['x'])['z']` and `V = PowerSeriesRing(Frac(RR['x,z']), 't')`, `V(F.gen())` is `z` here and `1.00000000000000*t` in Sage, and `V(F.gen()/F.base_ring().gen())` is a TypeError here. The same for `CDF` with `CC` and `RR` with `RDF`.

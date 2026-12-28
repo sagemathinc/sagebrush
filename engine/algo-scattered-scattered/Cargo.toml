@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-scattered-scattered"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Scattered-data interpolation in 2-D and 3-D on exact Delaunay triangulations: linear, nearest, natural neighbour, Clough-Tocher"
+
+[lib]
+name = "scattered"
+
+# (`std` is asked for by src/dd.rs: the square root of the processor, and its fused multiply-add where the target has one)
+
+[features]
+default = ["std"]
+std = []
+
+[lints]
+workspace = true
