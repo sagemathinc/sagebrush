@@ -396,6 +396,71 @@ C.stopAll();
   };
   const seqs = (l) => l.after(0, 1e9).map((e) => e.seq).join();
 
+  await part("sync before retiring the live log", async () => {
+    const { mock } = await import("bun:test");
+    const fs = { ...await import("node:fs") };
+    const { ld, L } = mk("aaaaaaaaaaaaaaax");
+    const chunks = join(ld, "chunks"), live = join(ld, "live.jsonl");
+    const one = L.append("chat.message", { id: "first", text: "π ≈ 3" }, true);
+    const two = L.append("chat.receipt", { id: "first", state: "queued" }, true);
+    const order = [], files = new Map();
+    let fail = "";
+    const step = (what) => {
+      if (!fail) { order.push(what); cpSync(ld, ld + "-" + what, { recursive: true }); }
+    };
+    // Each part runs in its own process. Copy the real files between operations.
+    mock.module("node:fs", () => ({
+      ...fs,
+      openSync(path, ...args) {
+        const fd = fs.openSync(path, ...args);
+        files.set(fd, path);
+        return fd;
+      },
+      fsyncSync(fd) {
+        const path = files.get(fd);
+        const which = path === chunks ? "folder" : path?.startsWith(chunks) ? "file" : "";
+        if (which && fail === which) throw Object.assign(new Error("sync failed"), { code: "EIO" });
+        fs.fsyncSync(fd);
+        if (which) step(which);
+      },
+      renameSync(from, to) {
+        fs.renameSync(from, to);
+        if (to.startsWith(chunks)) step("rename");
+      },
+      writeFileSync(path, ...args) {
+        fs.writeFileSync(path, ...args);
+        if (path === live) step("empty");
+      },
+    }));
+    for (const which of ["file", "folder"]) {
+      fail = which;
+      let error;
+      try { L.close(); } catch (e) { error = e; }
+      ok(error?.code === "EIO" && readFileSync(live, "utf8").includes("first") && seqs(L) === "1,2" &&
+        readdirSync(chunks).length === (fail === "file" ? 0 : 1), "failed sync of the " + fail + " leaves the live copy and each event once");
+    }
+    // Reopen before the rename is durable, then lose that name in a second crash.
+    const copy = ld + "-reopen";
+    cpSync(ld, copy, { recursive: true });
+    appendFileSync(join(copy, "live.jsonl"), '{"seq":3,');
+    new ConversationLog(copy);
+    rmSync(join(copy, "chunks"), { recursive: true });
+    ok(JSON.stringify(new ConversationLog(copy).after(0, 10)) === JSON.stringify([one, two]), "repairing a cut line after the rename keeps the live copy until the folder syncs");
+
+    // The name was published despite the folder error. A later close must not cover those events twice.
+    const three = L.append("chat.message", { id: "second", text: "two" }, true);
+    fail = "";
+    L.close();
+    ok(order.join() === "file,rename,folder,empty", "the chunk and its name reach disk before the live log is emptied", order);
+    const expected = JSON.stringify([one, two, three]);
+    for (const at of order) {
+      const dir = ld + "-" + at;
+      const log = new ConversationLog(dir);
+      ok(JSON.stringify(log.after(0, 10)) === expected && log.append("chat.message", { id: "third" }, true).seq === 4 &&
+        seqs(new ConversationLog(dir)) === "1,2,3,4", "restart after " + at + " has the messages and receipt once and the next number is 4");
+    }
+  });
+
   await part("round 2: chunks", async () => {
   // (a) a chunk in place, but live.jsonl couldn't be emptied: nothing after it is lost, and no number is used twice
   {
