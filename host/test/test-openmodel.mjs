@@ -298,6 +298,359 @@ const work = join(home, "work");
 const logs = [];
 const events = (L) => L.after(0, 1e9).map((e) => e.params.event ?? e.params).filter(Boolean);
 const finished = (L) => events(L).filter((e) => e.type === "turn_finished");
+await part("steers after failure", async () => {
+  // Send one correction before the tool's result goes back, one while that request is in flight.
+  // Only the first is in the failing request. A partial answer to it is no receipt.
+  const { createServer } = await import("node:http");
+  let reply;
+  const endpoint = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    await reply(JSON.parse(body).messages, res);
+  });
+  await new Promise((resolve) => endpoint.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${endpoint.address().port}/api/v1`;
+  const opts = { dir: join(home, "steers"), work, name: "host", port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: base }, log: () => {} };
+  let H = startHost(opts);
+  try {
+    const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
+    const other = H.chats.create("claude", "other").id;
+    for (const agent of [false, true]) for (const restart of [false, true]) for (const how of ["no finish", "arguments", "reset", "502", "retry"]) {
+      const name = `${agent ? "another agent" : "the person"}, ${how}${restart ? ", restart" : ""}`;
+      const { id } = H.chats.create("open", name);
+      H.chats.set(id, { model });
+      const log = () => H.chats.get(id);
+      const send = (key, text) => H.chats.send(id, { id: key, text, ...(agent ? { from: "docs", fromConversation: other } : { steer: true }) });
+      const requests = [], sent = [];
+      const retry = how === "retry";
+      let failed = 0;
+      reply = async (messages, res) => {
+        const n = requests.push(messages.map((m) => textOf(m.content)).join("\n"));
+        const stream = (data) => res.writeHead(200, { "Content-Type": "text/event-stream" }).end(data);
+        if (n === 1) {
+          H.chats.send(id, { id: "waiting", text: "Ordinary message." });
+          sent.push(send("early", "First correction."));
+          const call = { name: "ls", args: { path: "." } };
+          return stream(await sse(how === "arguments" ? { text: '{"name":"ls","arguments":{"path":"."}}' } : { call }).text());
+        }
+        if (n === 2) {
+          sent.push(send("late", "Second correction."));
+          if (restart) H.chats.paused = "restarting";
+        }
+        if (finished(log()).length) return stream(await sse({ text: "Done." }).text());
+        // The retry succeeds with the first correction. Only the second still needs an answer.
+        if (retry && n === 3) return stream(await sse({ call: { name: "ls", args: { path: "." } } }).text());
+        failed++;
+        if (how === "reset") return res.destroy();
+        if (how === "502" || retry && n === 2) return res.writeHead(502, { "Content-Type": "application/json" }).end('{"error":{"message":"Busy"}}');
+        const delta = { role: "assistant", content: "Part of an answer" };
+        if (how === "arguments") delta.tool_calls = [{ index: 0, id: "cut", type: "function", function: { name: "read", arguments: '{"path":"' } }];
+        stream(`data: ${JSON.stringify({ id: "cut", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`);
+      };
+      H.chats.send(id, { id: "first", text: "List the files." });
+      await until(() => !H.chats.busy(), 15_000);
+      const end = finished(log())[0]?.outcome;
+      const read = events(log()).filter((e) => e.state === "read" && ["early", "late"].includes(e.id)).map((e) => e.id);
+      if (restart) { H.stop(); H = startHost(opts); await until(() => !H.chats.busy(), 15_000); }
+      H.chats.send(id, { id: "next", text: "Now what?" });
+      await until(() => !H.chats.busy(), 15_000);
+      const order = (s) => s?.match(/First correction\.|Second correction\.|Ordinary message\./g)?.join(" ");
+      const expected = "First correction. Second correction. Ordinary message.";
+      const next = requests[failed + (retry ? 2 : 1)];
+      ok(sent.join() === "delivered,delivered" && requests[1]?.includes("First correction.") && !requests[1].includes("Second correction.") &&
+        end === "error" && read.join() === (retry ? "early" : "") && order(next) === expected && order(requests.at(-1)) === expected &&
+        (how !== "arguments" || next.includes(TEXT_CALL_NUDGE)) &&
+        finished(log()).at(-1)?.outcome === "completed" && events(log()).filter((e) => e.type === "tool_call_started").length === (retry ? 2 : 1),
+        `${name}: both corrections go first, once, and only an answer counts as read`,
+        { sent, end, read, failed, order: requests.map(order) });
+    }
+    // The host stopped before the model got the first message. An ordinary
+    // message queued before two corrections must still come after them.
+    {
+      H.stop();
+      const dir = join(home, "handover");
+      H = startHost({ ...opts, dir: dir + "-before" });
+      const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
+      const { id } = H.chats.create("open", "handover");
+      H.chats.set(id, { model });
+      const l = H.chats.get(id), turn_id = "first";
+      const message = (key) => l.append("chat.message", { id: "ap-" + key, author: "agent", from: "docs@studio", text: "Change-" + key });
+      const receipt = (key, state) => l.append("chat.receipt", { id: "ap-" + key, turn_id, state });
+      message("F");
+      l.append("turn.event", { turn_id, agent: "open", event: { type: "turn_started" }, messages: ["ap-" + "F"], marks: true });
+      receipt("F", "started");
+      message("Q"); receipt("Q", "queued");
+      for (const key of ["A", "B"]) { message(key); receipt(key, "delivered"); }
+      cpSync(dir + "-before", dir, { recursive: true });
+      const orders = [];
+      reply = async (messages, res) => {
+        orders.push(messages.map((m) => textOf(m.content)).join("\n").match(/Change-\w/g)?.join());
+        res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse({ text: "Done." }).text());
+      };
+      // (docs' host still works with this one: no link is made for it here)
+      const { Chats } = await import("../src/chats/chats.ts"), unfit = Chats.prototype.unfit;
+      Chats.prototype.unfit = () => null;
+      try {
+        const back = startHost({ ...opts, dir });
+        await until(() => !back.chats.busy(), 15_000);
+        back.chats.send(id, { id: "next", text: "Now what?" });
+        await until(() => !back.chats.busy(), 15_000);
+        back.stop();
+      } finally { Chats.prototype.unfit = unfit; }
+      ok(orders.length === 2 && orders.every((order) => order === "Change-F,Change-A,Change-B,Change-Q"), "the interrupted turn's message precedes its corrections, then the queue", orders);
+    }
+    // A correction was left unread. Copy the log while it starts its own turn,
+    // including the interval before the model's session knows that turn.
+    {
+      H.stop();
+      const dir = join(home, "recovered-start");
+      H = startHost({ ...opts, dir });
+      const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
+      const other = H.chats.create("claude", "other").id;
+      const { id } = H.chats.create("open", "recovered start");
+      H.chats.set(id, { model });
+      const l = H.chats.get(id), append = l.append, copies = new Map(), orders = [];
+      const save = (at) => {
+        const copy = dir + "-" + at;
+        cpSync(dir, copy, { recursive: true });
+        copies.set(at, copy);
+      };
+      l.append = function (...args) {
+        if (args[1].event?.type === "turn_finished" && finished(l).length === 1) save("session");
+        const e = append.apply(this, args);
+        const at = e.params.state ?? e.params.event?.type;
+        if (finished(l).length === 1 && (at === "started" && e.params.id === "A" || at === "turn_started" || at === "turn_info")) save(at);
+        return e;
+      };
+      reply = async (messages, res) => {
+        const stream = async (o) => res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse(o).text());
+        if (!finished(l).length) {
+          if (orders.length) return stream({});
+          orders.push("first");
+          H.chats.send(id, { id: "A", text: "Change-A", steer: true });
+          H.chats.send(id, { id: "B", text: "Change-B", from: "docs", fromConversation: other });
+          return stream({ call: { name: "ls", args: { path: "." } } });
+        }
+        save("request");
+        return stream({ text: "Done." });
+      };
+      H.chats.send(id, { id: "first", text: "List files." });
+      await until(() => !H.chats.busy(), 15_000);
+      const unread = events(l).filter((e) => e.state === "unread").map((e) => e.id);
+      ok(unread.join() === "A,B", "the person's and the other agent's corrections return in send order", unread);
+      save("completed");
+      reply = async (messages, res) => {
+        orders.push(messages.map((m) => textOf(m.content)).join("\n").match(/Change-\w/g)?.join() ?? "");
+        res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse({ text: "Done." }).text());
+      };
+      // A later answer moves the session on. Reopening must not write new
+      // started receipts for the corrections, or act on old hosts' late ones.
+      orders.length = 0;
+      H.chats.send(id, { id: "next", text: "Change-N" });
+      await until(() => !H.chats.busy(), 15_000);
+      const starts = () => events(H.chats.get(id)).filter((e) => e.state === "started" && ["A", "B"].includes(e.id));
+      const receipts = starts();
+      H.stop();
+      H = startHost({ ...opts, dir });
+      await until(() => !H.chats.busy(), 15_000);
+      ok(receipts.length === 2 && starts().length === 2, "reopening keeps the two original started receipts", starts());
+      for (const r of receipts) H.chats.get(id).append("chat.receipt", r);
+      H.stop();
+      H = startHost({ ...opts, dir });
+      await until(() => !H.chats.busy(), 15_000);
+      H.chats.send(id, { id: "later", text: "Change-L" });
+      await until(() => !H.chats.busy(), 15_000);
+      ok(orders.join("|") === "Change-A,Change-B,Change-N|Change-A,Change-B,Change-N,Change-L",
+        "two restarts after a later answer leave the recovered corrections in their original turn", orders);
+      H.stop();
+      for (const at of ["started", "turn_started", "turn_info", "request", "session", "completed"]) {
+        if (!copies.has(at)) { ok(false, "copied after " + at); continue; }
+        orders.length = 0;
+        H = startHost({ ...opts, dir: copies.get(at) });
+        await until(() => !H.chats.busy(), 15_000);
+        const duplicate = H.chats.send(id, { id: "A", text: "Change-A", steer: true });
+        H.chats.send(id, { id: "next", text: "Change-N" });
+        await until(() => !H.chats.busy(), 15_000);
+        const count = at === "completed" || at === "session" ? 1 : 2;
+        ok(duplicate === "duplicate" && orders.length === count && (count === 1 || orders[0] === "Change-A,Change-B") &&
+          orders.at(-1) === "Change-A,Change-B,Change-N", "restart at " + at + " keeps both corrections once and in order", { orders, duplicate });
+        H.stop();
+      }
+    }
+    // A send during shutdown, before the driver is stopped. The live turn
+    // could still take a steer, but it must wait for the next host.
+    {
+      const dir = join(home, "stopping-steer");
+      H = startHost({ ...opts, dir });
+      const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }).id;
+      const { id } = H.chats.create("open", "stopping");
+      H.chats.set(id, { model });
+      const driver = H.chats.openModels, stop = driver.stopAll.bind(driver);
+      let late;
+      driver.stopAll = () => {
+        late = H.chats.send(id, { id: "late", text: "A late correction.", steer: true });
+        stop();
+      };
+      H.chats.send(id, { id: "now", text: "One more." });
+      H.stop();
+      await until(() => !H.chats.busy(), 15_000);
+      const receipts = events(H.chats.get(id)).filter((e) => e.id === "late" && e.state).map((e) => e.state);
+      ok(late === "queued" && receipts.join() === "queued", "a correction as shutdown begins waits even when its turn could still take it", { late, receipts });
+    }
+    // Leave the provider in the middle of an answer. At every log boundary on
+    // failure a new host must find each correction once, ahead of the queue.
+    for (const how of ["error", "answered", "update", "shutdown", "stop", "twice", "empty", "thinking"]) for (const agent of [false, true]) {
+      if (!agent && ["empty", "thinking"].includes(how)) continue;
+      H.stop();
+      const name = how + (agent ? "-agent" : "-person"), dir = join(home, name + "-steer");
+      H = startHost({ ...opts, dir });
+      const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
+      const other = H.chats.create("claude", "other").id;
+      const { id } = H.chats.create("open", name);
+      H.chats.set(id, { model });
+      const log = () => H.chats.get(id);
+      const send = (key) => H.chats.send(id, { id: key, text: "Change-" + key, ...(agent ? { from: "docs", fromConversation: other } : { steer: true }) });
+      const copies = [], requests = [], snapshots = how === "error" || how === "answered", queue = snapshots || how === "shutdown";
+      const empty = how === "empty" || how === "thinking" || how === "twice";
+      let resume = false, partial;
+      reply = async (messages, res) => {
+        const words = messages.map((m) => textOf(m.content)).join("\n");
+        const n = requests.push(words.match(/Change-\w/g)?.join() ?? "");
+        const stream = (data) => res.writeHead(200, { "Content-Type": "text/event-stream" }).end(data);
+        if (resume || finished(log()).length) return stream(await sse({ text: "Done." }).text());
+        if (n === 1) {
+          if (queue) H.chats.send(id, { id: "q", text: "Change-Q" });
+          if (snapshots) {
+            const l = log(), append = l.append;
+            l.append = function (...a) {
+              const r = append.apply(this, a);
+              if (requests.length === 1 && (how !== "error" || a[0] !== "chat.receipt")) return r;
+              const copy = dir + "-" + copies.length;
+              cpSync(dir, copy, { recursive: true });
+              copies.push({ dir: copy, line: a[1]?.event?.type ?? a[1]?.state, onlyA: requests.length === 1 && a[1].id === "A" });
+              return r;
+            };
+          }
+          send("A");
+          if (snapshots) send("B");
+          return stream(await sse({ call: { name: "ls", args: { path: "." } } }).text());
+        }
+        if (snapshots && n === 2) H.chats.paused = "restarting";
+        if (how === "answered") return stream(await sse({ text: "Both done." }).text());
+        if (how === "twice") return stream(await sse({}).text());
+        if (empty && n === 2) return stream(how === "empty" ? await sse({}).text() :
+          (await sse({ text: "thinking", finish: "length" }).text()).replace('"content":', '"reasoning_content":'));
+        if (empty || how === "error") return res.writeHead(502, { "Content-Type": "application/json" }).end('{"error":{"message":"Busy"}}');
+        partial = res;
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        res.write((await sse({ text: "x".repeat(600) }).text()).split("\n")[0] + "\n\n");
+      };
+      H.chats.send(id, { id: "first", text: "List files." });
+      if (!empty && !snapshots) {
+        await until(() => events(log()).some((e) => e.type === "text_delta"), 10_000);
+        if (how === "update") { H.chats.paused = "restarting"; H.chats.interruptAll(); }
+        else if (how === "shutdown") H.stop();
+        else H.chats.interrupt(id);
+        partial.end();
+      }
+      await until(() => !H.chats.busy(), 15_000);
+      resume = true;
+      const lines = events(log()), end = lines.findIndex((e) => e.type === "turn_finished");
+      if (empty) {
+        ok(!lines.slice(0, end).some((e) => e.id === "A" && e.state === "read") &&
+          finished(log()).length === 2 && requests.at(-1) === "Change-A", name + ": a nudge that failed leaves the correction to try again", requests);
+        continue;
+      }
+      if (how === "stop") {
+        const sent = send("A");
+        await until(() => !H.chats.busy(), 10_000);
+        const states = events(log()).filter((e) => e.id === "A" && e.state).map((e) => e.state);
+        ok(sent === "started" && states.includes("dropped") && states.at(-1) === "started" && requests.at(-1) === "Change-A", name + ": resending the dropped message gives it once", { sent, states, requests });
+        continue;
+      }
+      const noted = (id) => lines.slice(0, end).some((e) => e.id === id && e.state === (how === "answered" ? "read" : "unread"));
+      const before = noted("A") && (!snapshots || noted("B"));
+      if (how !== "shutdown") H.stop();
+      if (!snapshots) copies.push({ dir, line: how });
+      const expected = snapshots ? "Change-A,Change-B,Change-Q" : queue ? "Change-A,Change-Q" : "Change-A";
+      const replay = [];
+      for (const copy of copies) {
+        requests.length = 0;
+        H = startHost({ ...opts, dir: copy.dir });
+        await until(() => !H.chats.busy(), 15_000);
+        H.chats.send(id, { id: "next", text: "Now what?" });
+        await until(() => !H.chats.busy(), 15_000);
+        replay.push([copy.line, copy.onlyA ? "Change-A,Change-Q" : expected, ...requests]);
+        H.stop();
+      }
+      ok(before && replay.length && replay.every(([, want, first, next]) => first === want && next === want),
+        name + ": corrections first, once, at every restart", { before, replay });
+    }
+    // A log from before a turn's end named the corrections left unread: one
+    // whose turn has ended isn't given again by itself, whatever came since.
+    // One whose turn the host's stop or a crash cut off is, as it was then.
+    for (const [how, later] of [["error", 0], ["error", 1], ["error", 4], ["completed", 0], ["cut", 0], ["killed", 0]]) {
+      H.stop();
+      const at = { ...opts, dir: join(home, "old-log-" + how + later) };
+      H = startHost(at);
+      const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
+      const { id } = H.chats.create("open", "old");
+      H.chats.set(id, { model });
+      const L = H.chats.get(id), asked = [];
+      const event = (turn_id, event, more) => L.append("turn.event", { turn_id, agent: "open", event, ...more }, true);
+      const turn = (n, text, inside = () => {}, end = "completed") => {
+        L.append("chat.message", { id: "m" + n, author: "person", text, turn_id: "t" + n }, true);
+        event("t" + n, { type: "turn_started" }, { messages: ["m" + n] });
+        inside("t" + n);
+        if (end === "error") event("t" + n, { type: "turn_error", message: "Busy", retryable: false });
+        if (end === "cut") event("t" + n, { type: "turn_error", message: "The host stopped", code: "host_stopped", retryable: true });
+        if (end !== "killed") event("t" + n, { type: "turn_finished", outcome: end === "cut" ? "error" : end });
+      };
+      turn(0, "List files.", (turn_id) => {
+        L.append("chat.message", { id: "A", author: "person", text: "Change-A" }, true);
+        for (const state of ["dispatching", "delivered"]) L.append("chat.receipt", { id: "A", state, turn_id }, true);
+      }, how);
+      for (let i = 1; i <= later; i++) turn(i, "Go on " + i);
+      H.stop();
+      reply = async (messages, res) => {
+        asked.push(messages.map((m) => textOf(m.content)).join("\n").match(/Change-\w/g)?.join() ?? "");
+        res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse({ text: "done" }).text());
+      };
+      H = startHost(at);
+      await new Promise((r) => setTimeout(r, 300));
+      await until(() => !H.chats.busy(), 15_000);
+      const itself = asked.length, twice = H.chats.send(id, { id: "A", text: "Change-A", steer: true });
+      ok(itself === (how === "cut" || how === "killed" ? 1 : 0) && twice === "duplicate" && asked.length === itself, `an older host's log, a correction whose turn ended (${how}), ${later} turns after it: ${itself ? "given again once" : "nothing starts by itself"}`, { asked, twice });
+    }
+    // During an update the resumed request itself can take new corrections.
+    // Those must follow the unanswered one from before the update.
+    H.stop();
+    const fresh = { ...opts, dir: join(home, "steer-onward") };
+    H = startHost(fresh);
+    const again = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
+    const { id } = H.chats.create("open", "onward");
+    H.chats.set(id, { model: again });
+    const order = [];
+    let held;
+    reply = async (messages, res) => {
+      const n = order.push(messages.map((m) => textOf(m.content)).join("\n").match(/Change-\w/g)?.join() ?? "");
+      if (n <= 2) H.chats.send(id, { id: "s" + n, text: n === 1 ? "Change-A" : "Change-B", steer: true });
+      if (n === 1) { held = res; return; }
+      res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse({ text: "done" }).text());
+    };
+    H.chats.send(id, { id: "first", text: "Write about trees." });
+    await until(() => held);
+    H.chats.paused = "restarting";
+    H.chats.interruptAll();
+    await until(() => !H.chats.busy());
+    held.end();
+    H.stop();
+    H = startHost(fresh);
+    await until(() => !H.chats.busy());
+    ok(order[1] === "Change-A" && order.at(-1) === "Change-A,Change-B", "a correction during the resumed turn follows one from before the update", order);
+  } finally { H.stop(); endpoint.close(); }
+});
+
 await part("turns on the host", async () => {
 const H = startHost({ dir: join(home, "state"), name: "test host", work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: (s) => logs.push(s) });
 ok(logs.some((l) => /\[open models\] strict by default[\s\S]*run is the person's per-model choice[\s\S]*can read this host's keys/.test(l)), "every start says the isolation plainly: strict by default, run a per-model choice that can read the keys");
@@ -1287,6 +1640,41 @@ await part("a turn that the host's end cuts off", async () => {
     ok(well && asked[2].includes(how === "an update now" ? "[after the host's update] Go on" : "where were you?") && /not known: the host stopped while this ran/.test(result[0]) === (how === "killed in a call"), `${how}: the model has its task and what it did, once${how === "killed in a call" ? ", and that it isn't known what became of the call that ran" : ""}`, ms.map((x) => [x.role, textOf(x.content).slice(0, 90)]));
     ok(!existsSync(join(`${dir}-after`, "chats", id, "agent", "openmodel-steps.jsonl")), "…and its session, once that turn is over, is one file", readdirSync(join(`${dir}-after`, "chats", id, "agent")));
     T.stop();
+  }
+  // No time for the provider or even the first asynchronous step before shutdown.
+  {
+    const dir = join(home, "immediate"), S = startHost({ ...opts, dir });
+    const model = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }).id;
+    const { id } = S.chats.create("open", "immediate");
+    S.chats.set(id, { model });
+    script = () => ({ text: "All right." });
+    const sent = S.chats.send(id, { id: "before", text: "Count September orders." });
+    S.stop();
+    const correction = { id: "change", text: "Only confirmed orders.", steer: true };
+    const late = S.chats.send(id, correction);
+    if (!await until(() => !S.chats.busy(), 15_000)) throw new Error("the old host was still running at restart");
+    const T = startHost({ ...opts, dir });
+    await until(() => !T.chats.busy(), 15_000);
+    const at = seen.length;
+    T.chats.send(id, { id: "next", text: "Continue." });
+    const done = await until(() => seen.length > at && !T.chats.busy(), 15_000);
+    const asked = seen.at(-1)?.body.messages.filter((m) => m.role === "user").map((m) => textOf(m.content)).join("\n") ?? "";
+    ok(sent === "started" && late === "queued" && done && T.chats.send(id, correction) === "duplicate" &&
+      asked.match(/Count September orders|Only confirmed orders|Continue\./g)?.join() === "Count September orders,Only confirmed orders,Continue.",
+      "the prompt before shutdown and the correction after it reach the next request once", { sent, late, asked });
+    T.stop();
+    const pair = [{ id: "after", text: "Count October orders." }, { id: "also", text: "Include November.", steer: true }];
+    const queued = pair.map((m) => T.chats.send(id, m));
+    cpSync(dir, dir + "-killed", { recursive: true });
+    const start = seen.length, U = startHost({ ...opts, dir: dir + "-killed" });
+    const ran = await until(() => seen.length > start && !U.chats.busy(), 15_000);
+    const again = pair.map((m) => U.chats.send(id, m));
+    const lines = events(U.chats.get(id)), requests = seen.slice(start).flatMap((r) => r.body.messages)
+      .filter((m) => m.role === "user").map((m) => textOf(m.content)).join("\n");
+    ok(queued.join() === "queued,queued" && pair.every((m) => lines.some((e) => e.id === m.id && e.state === "queued")) &&
+      ran && again.join() === "duplicate,duplicate" && requests.match(/Count October|Include November/g)?.join() === "Count October,Include November",
+      "two messages after shutdown reach the model once, in order, even if killed as they were queued", { queued, again, requests });
+    U.stop();
   }
   // (before the model said a word: what it was asked is there, once, after as many turns as there were before; also where the
   //  host gives it again itself, after an update)
