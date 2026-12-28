@@ -243,6 +243,59 @@ try {
   await older([], `localStorage.removeItem("sagebrush-signed-in-count")`);
   }
 
+  // ---- the notebook page: two of one name, and what can't be added
+  await older(["1", "2"].map((x) => ({ id: "nsame" + x, doc: { id: "ns" + x, rev: 1, name: "Sketch", mode: "python", cells: [{ id: "c1", code: "x = " + x }] }, seen: WHO, apart: false, whose: "someone" })));
+  const hear = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__said = []; document.addEventListener("DOMContentLoaded", () => { const s = document.querySelector("#status"); if (s) new MutationObserver(() => window.__said.push(s.textContent)).observe(s, { childList: true, characterData: true, subtree: true }); });` });
+  await go("/", `!!window.sagebrush?.workspace`);
+  await P.until(`!sessionStorage.getItem("sagebrush-typed")`, 20_000).catch(() => {});
+  const lined = async () => [...new Set((await P.ev(`window.__said`)).map((x) => /kept as "(Sketch.*)"$/.exec(x)?.[1]).filter(Boolean))];
+  await P.until(`window.__said.filter((x) => /kept as "Sketch/.test(x)).length > 1`, 10_000).catch(() => {});
+  const names2 = await lined();
+  await P.send("Page.removeScriptToEvaluateOnNewDocument", hear);
+  ok("OF8-page", J(names2) === J(["Sketch (your changes, not saved there)", "Sketch (your changes, not saved there) (2)"]), "two of one name on the notebook page: each is said by the name of its own file", names2);
+  // (its transaction is aborted, as a full storage does, as Add it is pressed)
+  const FULL = `(() => { for (const f of ["put", "add"]) { const was = IDBObjectStore.prototype[f]; IDBObjectStore.prototype[f] = function (...a) { const r = was.apply(this, a); if (window.__full && String(a[0]?.id).startsWith("typed-")) this.transaction.abort(); return r; }; } return true; })()`;
+  for (const [page, path, ready, lines, button] of [["agents", "/agents/?home", "!!window.__pageFiles?.w", said, `document.querySelector("#kept-said:not([hidden]) .kept-line button")`], ["notebook", "/", "!!window.sagebrush?.workspace", bar, `document.querySelector("#typedbar:not([hidden]) button")`]]) {
+    const name = "No room " + page;
+    await older([{ ...OLDER[1][1], id: "full-" + page, doc: { ...REC.doc, name } }]);
+    await go(path, ready);
+    await P.until(`${lines}.length > 0`, 20_000).catch(() => {});
+    await P.ev(FULL);
+    await P.ev(`(window.__full = true, ${button}?.click(), true)`);
+    await P.until(`${lines}.some((x) => /couldn't be added/.test(x))`, 10_000).catch(() => {});
+    const full = await P.ev(lines), left = (await kept()).length;
+    ok("OF6-full-" + page, full.length === 1 && full[0].startsWith(`"${name}" couldn't be added to your files.`) && /Add it$/.test(full[0]) && left === 1, `the ${page} page, no room as Add it is pressed: it's said, and asked about still`, { full, left });
+    await P.ev(`(window.__full = false, ${button}?.click(), true)`);
+    ok("OF6-room-" + page, await P.until(`!sessionStorage.getItem("sagebrush-typed")`, 15_000).then(() => true, () => false), "…and pressed again once there is room, it's made", await P.ev(lines));
+  }
+
+  // ---- out and in again, the same account, as a page that can't open the files was frozen
+  {
+  const refuse = { source: `(() => { const O = IDBFactory.prototype.open; IDBFactory.prototype.open = function (name, ...a) { if (name === "sagebrush-workspace" && location.pathname === "/") throw new DOMException("the test's refusal", "UnknownError"); return O.call(this, name, ...a); }; })()` };
+  const T = (...l) => J(J(l.map(([who, read, to]) => ({ who, read, from: read, to }))));
+  // told: the storage's events come once the account is in again; untold: none does (the page was put away)
+  for (const [how, code, asks] of [
+    ["told", `localStorage.setItem("sagebrush-signed-in", ""); localStorage.setItem("sagebrush-signed-in", "someone"); for (const [oldValue, newValue] of [["someone", ""], ["", "someone"]]) dispatchEvent(new StorageEvent("storage", { key: "sagebrush-signed-in", oldValue, newValue, storageArea: localStorage }));`, true],
+    ["untold", `localStorage.setItem("sagebrush-signed-in-turns", ${T(["someone", 1000, 2000], ["", 2000, 3000], ["someone", 3000, null])});`, true],
+    ["stayed", `dispatchEvent(new StorageEvent("storage", { key: "sagebrush-signed-in-asked", oldValue: "1", newValue: "2", storageArea: localStorage }));`, false]]) {
+    await older([], `localStorage.setItem("sagebrush-signed-in-turns", ${T(["someone", 1000, null])}), localStorage.setItem("sagebrush-signed-in-count", "1 someone 0"), localStorage.setItem("sagebrush-signed-in", "someone")`);
+    const no2 = await P.send("Page.addScriptToEvaluateOnNewDocument", refuse);
+    await go("/", `[...document.querySelectorAll("#cells .cell textarea")].some((x) => x.offsetParent) && !!window.sagebrush?.notebook?.store`);
+    await P.until(`(() => { const n = window.sagebrush.notebook;
+      if (n.snapshot().cells.some((c) => /typed_frozen = 1/.test(c.code))) return !!n.saveFailure(n.docKey);
+      const t = [...document.querySelectorAll("#cells .cell textarea")].find((x) => x.offsetParent);
+      if (t) { t.focus(); t.select(); document.execCommand("insertText", false, "typed_frozen = 1"); }
+      return false; })()`, 30_000).catch(() => {});
+    await P.ev(`(() => { ${code} return true; })()`);
+    await agents();
+    await P.send("Page.removeScriptToEvaluateOnNewDocument", no2);
+    await P.until(`${said}.length > 0`, 15_000).catch(() => {});
+    const l = await P.ev(said), n = (await kept()).length;
+    ok("OF6-frozen-" + how, l.length === 1 && (asks ? n === 1 && /Add it$/.test(l[0]) : n === 0 && /is kept as/.test(l[0])), { told: "out and in again, heard only once it was over: asked about", untold: "…and never heard of: asked about too", stayed: "…and nobody went: made at once" }[how], { l, n });
+  }
+  await older([], `localStorage.removeItem("sagebrush-signed-in-turns"), localStorage.removeItem("sagebrush-signed-in-count")`);
+  }
+
   // ---- made apart: names of any length; many of them, all reached with the mouse
   const LOCKED = `document.querySelectorAll(".files-locked .files-apart a").length`;
   const DROP = `await new Promise((ok, no) => { const r = indexedDB.deleteDatabase("sagebrush-signed-out"); r.onsuccess = ok; r.onerror = no; });`;
