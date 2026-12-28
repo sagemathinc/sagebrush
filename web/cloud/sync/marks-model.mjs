@@ -193,19 +193,21 @@ export function memWorkspace(M, _name, most = 0, all = 0) {
 }
 
 /** One random run; null, or what went wrong. `make`: a browser's workspace, as memWorkspace has it (an answer may take time). */
-export async function round(M, seed, count, make = (name, max) => memWorkspace(M, name, max)) {
+/** `back`: rounds of little else than files moved, while a sync runs, to a name they had before, and back. */
+export async function round(M, seed, count, make = (name, max) => memWorkspace(M, name, max), back = false) {
   const { VolumeSync, CloudError, CoreError, mockCore, myFilesFiles, tokenOf, mergeBoth } = M;
   let a = seed >>> 0;
   const random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
   const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)];
-  const PATHS = ["a", "b", "c", "d/a", "d/b", "d/e/a", "f/a", "f/g/a", "d", "f"];
-  const busy = pick([0.02, 0.08, 0.2]), others = pick([0, 0.03, 0.08]), faults = pick([0, 0, 0.02]), closes = pick([0, 0, 0.02]), lates = pick([0, 0, 0.15]), most = pick([0, 0, 1, 2]), losses = pick([0, 0, 0, 0.01]);
+  const PATHS = back ? ["a", "b", "c", "d/a", "d/b"] : ["a", "b", "c", "d/a", "d/b", "d/e/a", "f/a", "f/g/a", "d", "f"];
+  const often = (l) => (back ? 0 : pick(l));
+  const busy = pick(back ? [0, 0.02] : [0.02, 0.08, 0.2]), others = pick(back ? [0, 0.03] : [0, 0.03, 0.08]), faults = often([0, 0, 0.02]), closes = often([0, 0, 0.02]), lates = often([0, 0, 0.15]), most = often([0, 0, 1, 2]), losses = often([0, 0, 0, 0.01]);
   // (which browsers only list what they haven't got, and how many entries a folder of the first holds)
-  const only = pick(["", "", "b", "ab"]), max = only === "ab" ? pick([0, 3, 4, 5]) : 0;
+  const only = pick(["", "", "b", "ab"]), max = only === "ab" ? often([0, 3, 4, 5]) : 0;
   const log = [], drops = new Map(), told = new Set(), unsure = new Set(), flying = [];
   // (a text that two browsers renamed, neither knowing of the other's: each takes it off where the other has it. It is in
   //  their Trash then)
-  const renames = new Map(), crossed = new Set(); let steps = 0;
+  const renames = new Map(), crossed = new Set(), emptied = new Set(); let steps = 0;
   const renamed = (b, t) => { const l = renames.get(t) ?? []; renames.set(t, l); if (l.some((x) => x.b !== b && x.sent > (b.knew ?? 0))) crossed.add(t); l.push({ b, sent: Infinity }); };
   let quiet = true, texts = 0, clock = 1e12, left = 60, depth = 0, lost = false;
   const base = memClient(CloudError), vid = await VolumeSync.create(base, mockCore, PASS);
@@ -273,6 +275,7 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
       say("emptied", "Trash is emptied");
       // (one put back while a sync that took it off was cut short is taken off once more, to Trash: here the person deletes it)
       for (const x of await ws.all()) if (x.trashed && x.kind === "file" && b.restored.has(await textOf(x))) dropped.add(await textOf(x), name);
+      if (back) for (const x of await ws.all()) if (x.trashed || x.path.startsWith("/Trash/")) if (x.kind === "file") emptied.add(await textOf(x));
       await ws.emptyTrash(); return;
     }
     if (what < 0.62 && folders.length) {
@@ -354,6 +357,18 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
   };
   const storage = async (b) => { if (!(chance(0.8) && (await again(b)))) await loses(b); };
 
+  /** the names a text had in either browser as a sync of it ended */
+  const had = new Map(), note = async (b) => { for (const e of await b.ws.files()) { const t = await textOf(e); had.set(t, (had.get(t) ?? new Set()).add(e.path)); } };
+  /** in `b`, as its sync waits: a file is moved to a name its text had once in the volume, which is free here */
+  const moveBack = async (b) => {
+    const files = await b.ws.files(), at = new Set(files.map((e) => e.path)), can = [];
+    for (const e of files) for (const q of had.get(await textOf(e)) ?? []) if (q !== e.path && !at.has(q)) can.push([e, q]);
+    if (!can.length) return;
+    const [e, q] = pick(can), text = await textOf(e);
+    try { await b.ws.rename(e.path, q); } catch (x) { if (!x.code) throw x; return; }
+    count["moved back"] = (count["moved back"] ?? 0) + 1; log.push(`${b.name}: ${e.path} is moved back to ${q} (${text})`); unsure.add(text); renamed(b, text); if (await inRecord(b, text, e)) dropped.add(text, b.name);
+  };
+
   const wait = async (b, t, request) => {
     // (letting go that waited for a sync goes on beside what comes next: one step at a time all the same)
     // (…also as it begins, the sync it waited for just over)
@@ -361,6 +376,7 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
     await null; // (…which it says only once its first request is on its way)
     if (b.beside && (!b.running || t.sync.letting)) return;
     if (left > 0) {
+      if (back && chance(0.06)) { left--; await moveBack(b); }
       if (flying.length && chance(0.2)) await flying.shift()();
       while (left > 0 && chance(busy)) { left--; await step(chance(0.7) ? b : pick(browsers)); }
       // (of a browser that doesn't sync just now)
@@ -416,11 +432,14 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
     b.running = true;
     b.old = await b.ws.save(), b.oldStore = new Map(b.map);
     for (const e of b.old.values()) if (e.trashed && e.kind === "file" && e.remote) b.trashed.set(e.ident, e);
-    const back = [...b.back], stale = b.stale, lostBefore = b.lost; b.since = new Set();
+    // (one renamed as this sync runs may be sent only by the next)
+    const before = back ? new Set([...renames.values()].flat()) : null;
+    const puts = [...b.back], stale = b.stale, lostBefore = b.lost; b.since = new Set();
     const t = await tab(b), s = await Promise.race([t.sync.sync(), t.closed]);
     // (put back and in the volume; not where a commit of ours that deleted it landed meanwhile)
-    if (s?.state === "idle") { if (s.generation === (await base.head()).generation) { for (const l of renames.values()) for (const x of l) if (x.b === b && x.sent === Infinity) x.sent = ++steps; b.knew = ++steps; } if (s.generation === (await base.head()).generation) for (const x of back) if (!b.since.has(x)) b.back.delete(x); if (b.stale === stale) b.stale = ""; if (b.lost === lostBefore) b.lost = 0; }
+    if (s?.state === "idle") { if (s.generation === (await base.head()).generation) { for (const l of renames.values()) for (const x of l) if (x.b === b && x.sent === Infinity && (before?.has(x) ?? true)) x.sent = ++steps; b.knew = ++steps; } if (s.generation === (await base.head()).generation) for (const x of puts) if (!b.since.has(x)) b.back.delete(x); if (b.stale === stale) b.stale = ""; if (b.lost === lostBefore) b.lost = 0; }
     b.running = false;
+    if (s && back) await note(b);
     if (s) log.push(`${b.name} synced: ${s.state} ${s.message ?? s.generation}: ${(await b.ws.files()).map((e) => e.path.slice(1) + (e.remote ? "*" : "")).join(" ")}`);
     return s;
   };
@@ -471,7 +490,7 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
     if (g !== last) return fail(`${b.name} sends something, though nothing changed`);
   }
   const trashed = new Set(); for (const b of browsers) for (const e of await b.ws.all()) if (e.trashed || e.path.startsWith("/Trash/")) if (e.kind === "file") trashed.add(await textOf(e));
-  for (const t of told) if (!live.has(t) && !dropped.has(t) && !(crossed.has(t) && trashed.has(t))) return fail(`"${t}" is gone, and nobody replaced or deleted it`);
+  for (const t of told) if (!live.has(t) && !dropped.has(t) && !(crossed.has(t) && (trashed.has(t) || emptied.has(t)))) return fail(`"${t}" is gone, and nobody replaced or deleted it`);
   if (!lost && !faults && !closes && !lates) for (const t of live) if (dropped.has(t) && !unsure.has(t)) return fail(`"${t}" is back, though it was replaced or deleted`);
   return null;
 }
@@ -1063,6 +1082,22 @@ const CASES = {
     b.files.write = async (p, ...rest) => { if (p === "x" && b.ws.entries.has("/w")) { b.files.write = write; await b.ws.rename("/w", "/x"); } return write(p, ...rest); };
     await b.sync(), await a.sync(), await b.sync(), await a.sync();
     return b.files.write !== write ? "not moved" : state({ x: "two", "x (conflict, dev-b)": "one" });
+  },
+  "…moved to the name the volume has it under by now, and back, while a sync runs: both stay": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.sync(), await b.sync(), await a.ws.rename("/x", "/w"), await a.make("x", "two"), await a.sync();
+    const { sha } = b.files; let moves = 0;
+    b.files.sha = async (p) => { if (moves === 0 && p === "w") { moves++; await b.ws.rename("/x", "/w"); } else if (moves === 1 && p === "x") { moves++; await b.ws.rename("/w", "/x"); } return sha(p); };
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    return moves < 2 ? "not moved" : state({ x: "two", "x (conflict, dev-b)": "one" });
+  },
+  "…and where the volume has nothing new at its old name: it stays there, and isn't put in Trash": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.sync(), await b.sync(), await a.ws.rename("/x", "/w"), await a.sync();
+    const { sha, remove } = b.files; let moves = 0;
+    const back = async (p) => { if (moves === 1 && p === "x") { moves++; await b.ws.rename("/w", "/x"); } };
+    b.files.sha = async (p) => { if (moves === 0 && p === "w") { moves++; await b.ws.rename("/x", "/w"); } await back(p); return sha(p); };
+    b.files.remove = async (p, is) => { await back(p); return remove(p, is); };
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    return moves < 2 ? "not moved" : state({ x: "one" });
   },
   "…or its folder is": async ({ a, b, state }) => {
     await a.make("f/x", "one"), await a.sync(), await a.ws.rename("/f", "/e"), await a.make("f/x", "two"), await a.sync();

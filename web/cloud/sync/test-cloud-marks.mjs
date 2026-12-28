@@ -17,16 +17,19 @@ const names = "VolumeSync CloudError CoreError mockCore myFilesFiles volumeFetch
 const ROUNDS = Number(process.env.ROUNDS ?? 400), first = Number(process.env.SEED ?? Date.now() % 1e9);
 /** rounds in which a file is moved to a name it had, just as another comes there */
 const MOVED = [438540085, 1612003390];
-const run = async (M, seed, rounds, count) => {
+/** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
+const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 30000609];
+const run = async (M, seed, rounds, count, back) => {
   for (const n of names) if (!M[n]) throw new Error("no " + n);
   for (let i = 0; i < rounds; i++) {
-    const r = await Promise.race([round(M, seed + i, count).catch((e) => ({ what: e.stack, seed: seed + i, log: [] })), new Promise((ok) => setTimeout(() => ok({ what: "it never ends", seed: seed + i, log: [] }), 20000).unref())]);
+    const r = await Promise.race([round(M, seed + i, count, undefined, back).catch((e) => ({ what: e.stack, seed: seed + i, log: [] })), new Promise((ok) => setTimeout(() => ok({ what: "it never ends", seed: seed + i, log: [] }), 20000).unref())]);
     if (r) return { ...r, rounds: i + 1 };
   }
   return null;
 };
+const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -100,21 +103,25 @@ const PLANTS = [
   ["one put back, its removal not found among the last commits, is taken off the list", "c.files[p] === null)", "false)", 1],
   ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
   ["a file moved to a name it had before is taken for an earlier version of the one there", "earlier && !await movedHere(p, now)", "earlier", 1],
+  ["…or, moved back from where the volume has it too, for the volume's own", "now !== null && movedBack(p, now)", "false", 1],
+  ["…or for one the volume let go of", "!movedBack(p, local.get(p))", "true", 1],
+  ["…or, listed at both names as it was moved, for two files", "!!a && !!b && a[1] !== b[1]", "true", 8000335, true],
+  ["…or isn't known for one found there before the sync began again", "for (const sha of was) if (sha !== null) isFound(p, sha);", "void 0;", 11000117, true],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
 const own = await load(source);
-for (const [what, find, put, seed] of PLANTS) {
+for (const [what, find, put, seed, back] of PLANTS) {
   if (process.env.ONLY && !what.includes(process.env.ONLY)) continue;
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
   const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed);
   let bad = await cases(M);
   // (a round that goes wrong without the fault too says nothing about it)
   for (let at = from; !bad && at < from + span; at++) {
-    const r = await run({ ...M, apart: true }, at, from + span - at, {});
+    const r = await run({ ...M, apart: true }, at, from + span - at, {}, back);
     if (!r) break;
     at = r.seed;
-    if (await run({ ...own, apart: true }, at, 1, {})) console.log(`   (seed ${at} goes wrong without it too: ${what})`);
+    if (await run({ ...own, apart: true }, at, 1, {}, back)) console.log(`   (seed ${at} goes wrong without it too: ${what})`);
     else bad = r;
   }
   console.log(bad ? `ok ${what}: found at seed ${bad.seed}: ${bad.what.split("\n")[0].slice(0, 160)}` : `FAIL not found: ${what}`);
