@@ -3072,8 +3072,17 @@ export function createNotebook(root, opts = {}) {
       const all = new Set(sizing); sizing = null;
       const shown = [...all].filter((ta) => ta.offsetParent);
       for (const ta of shown) ta.style.height = "auto";
-      const heights = shown.map((ta) => ta.scrollHeight);
-      shown.forEach((ta, i) => { ta.style.height = heights[i] + "px"; });
+      if (shown.length) {
+        const fit = () => {
+          const heights = shown.map((ta) => ta.scrollHeight);
+          shown.forEach((ta, i) => { ta.style.height = heights[i] + "px"; });
+        };
+        const width = cellsEl.clientWidth;
+        fit();
+        // Restoring the heights can bring back a scrollbar. Measure the
+        // wrapped lines at that narrower width without collapsing them again.
+        if (cellsEl.clientWidth < width) fit();
+      }
     }
   }
   // Wrapped lines change with the width (phone rotation) and the font (web

@@ -287,6 +287,29 @@ window.again = async () => {
   }, { edits: ["1", "2", "3", "4", "5", "6"] });
   return r;
 };
+// A browser without field-sizing. Shortening the editors for measurement can
+// make the scrollbar disappear, giving each line a little more room.
+window.wrapped = async (css) => {
+  const style = document.head.appendChild(document.createElement("style"));
+  style.textContent = css + ".sbnb .ed textarea { field-sizing: fixed }";
+  const root = document.body.appendChild(document.createElement("div"));
+  root.style.cssText = "width:500px;height:500px;overflow:auto";
+  const supports = CSS.supports;
+  CSS.supports = (p, v) => p === "field-sizing" ? false : supports.call(CSS, p, v);
+  const nb = createNotebook(root, {});
+  CSS.supports = supports;
+  const code = Array(5).fill("x".repeat(47)).join("\\n");
+  const cells = Array.from({ length: 5 }, (_, i) => ({ id: "wrap" + i, type: "code", code }));
+  await nb.attach({ load: async () => ({ name: "wrapped", mode: "python", cells }) });
+  const heights = [];
+  for (const width of [500, 550, 500]) {
+    root.style.width = width + "px";
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    heights.push(nb.cells().map(({ ta }) => [ta.clientHeight, ta.scrollHeight]));
+  }
+  nb.destroy(); root.remove(); style.remove();
+  return heights;
+};
 window.ready = true;
 `;
 try {
@@ -382,6 +405,9 @@ try {
   check(J(r?.r6?.hold) === J({ during: true, another: false, first: "navWon", second: "attached", reads: 2, after: false, code: "7 pages" }), "opened again during its save: read-only meanwhile, editable once shown, as is another opened instead at once; an opening overtaken never reads", r?.r6?.hold);
   check(J(r?.r6?.itself) === J({ selfHeld: true, selfEarly: false, selfShown: "second", end: "second!", after: false }), "the notebook shown opened again during its own save: held read-only, then shown with all that was saved meanwhile", r?.r6?.itself);
   check(J(r?.r6?.saveAs) === J({ overShown: "newer", end: "newer!", failed: "disk full", then: "newer!" }), "Save As over a file with saves under way: the replacement lands after them and is what opens", r?.r6?.saveAs);
+  const fit = await ev("window.wrapped(" + J(await Bun.file(join(here, "notebook.css")).text()) + ")");
+  check(fit.length === 3 && fit.every(a => a.length === 5 && a.every(([h, needed]) => h > 0 && h + 1 >= needed)),
+    "wrapped code fits after the scrollbar returns on attach and after widening and narrowing the notebook", fit);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
