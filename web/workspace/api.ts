@@ -50,6 +50,7 @@ import type { NoRooms } from "./sync-fetch";
 import { Given, type GivenFile } from "./given";
 import { EMPTIED, type Mark, type Marked } from "./cloud-marks";
 import { FIRST_REV, newIdent } from "./ident";
+import { watchLock } from "./lock-watch";
 import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, syncView, VIEW_READ, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
@@ -3984,7 +3985,9 @@ export class Workspace {
     };
     // (ifAvailable: run only if the lock is free now; else nothing runs, and this resolves to undefined)
     if (how.ifAvailable) return locks.request(LOCK, { ifAvailable: true }, (lock: unknown) => (lock ? g() : undefined));
-    return signal ? locks.request(LOCK, { signal }, g) : locks.request(LOCK, g);
+    // (one the browser doesn't pass on when the page that held it is gone: lock-watch.ts)
+    const held = watchLock(locks, LOCK), had = () => { held(); return g(); };
+    try { return await (signal ? locks.request(LOCK, { signal }, had) : locks.request(LOCK, had)); } finally { held(); }
   }
   // (quarantined: every change refused until the person decides, A.3)
   private unquarantined() {
