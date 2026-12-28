@@ -453,15 +453,20 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     script = () => { tries++; return { status: 422, error: { error: { message: "Bad tool schema" } } }; };
     ok(!await ask(c, 1) && tries === 1, "a tool schema error is not retried", tries);
   }
-  {
+  for (const message of [
+    "max_tokens is too large: this model supports at most 1024 completion tokens",
+    "max_tokens is too large. The maximum output is 1024 tokens for this context window.",
+    "max_tokens must be less than or equal to 1024",
+    "max_tokens is too large: this model supports at most 1,024 completion tokens",
+  ]) {
     const c = newChat("output only"), sizes = [];
     script = (b) => {
       sizes.push([b.messages.length, b.max_tokens]);
-      if (b.max_tokens > 1024) return { status: 400, error: { error: { message: "max_tokens is too large: this model supports at most 1024 completion tokens" } } };
+      if (!lastUser(b).includes("question 3") && b.max_tokens > 1024) return { status: 400, error: { error: { message } } };
       return { text: "earlier answer" };
     };
     const done = await ask(c, 1) && await ask(c, 2) && await ask(c, 3);
-    ok(done && sizes.at(-1)[0] === 6 && sizes.at(-1)[1] === 1024 && sizes.length <= 6, "an explicit output cap below 2048 leaves all earlier answers intact", sizes);
+    ok(done && JSON.stringify(sizes) === "[[2,32000],[2,1024],[4,32000],[4,1024],[6,32000]]", "an explicit output cap below 2048 leaves all earlier answers intact: " + message, sizes);
   }
   // Here even 60,000 characters can be too much. A shorter prompt has the normal reply allowance again.
   for (const message of [

@@ -107,7 +107,7 @@ const ROOMS = [8192, 2048, 1024];
 const MAX_ATTEMPTS = 8;
 // Only a stated limit on the reply itself can cut the reply below 2048 before
 // trimming history. A count of tokens requested alongside the input isn't a limit.
-const OUTPUT_CAP = /(?:at most|up to|maximum of) (\d+) (?:completion|output) tokens|max_(?:completion_)?tokens["']? (?:must be (?:at most|<=)|cannot exceed) (\d+)/i;
+const OUTPUT_CAP = /(?:at most|up to|maximum of) (\d+) (?:completion|output) tokens|(?:maximum (?:output|completion)(?: tokens)?|max_(?:completion_)?tokens["']?) (?:is|must be (?:at most|<=|less than or equal to)|cannot exceed) (\d+)/i;
 const OUTPUT_SIZE = /max_(?:completion_)?tokens|\d+ (?:in |for )?(?:the )?(?:output|completion|response)/i;
 const OTHER_FAILURE = /api[_ -]?key|unauthori[sz]ed|permission denied|privacy|data policy|reasoning (?:is )?(?:not supported|disabled)|unsupported reasoning|failed to generate|(?:unknown|invalid|unsupported|missing) (?:model|tool)|model.{0,50}not[_ ]found|(?:invalid|bad|unsupported) (?:tool )?schema|tool[_ -]?choice/i;
 type History = { chars?: number; shortened?: () => void };
@@ -204,7 +204,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       if (size && body && attempts < MAX_ATTEMPTS) {
         const had = askedRoom(), reply = ROOMS.find((x) => x < had);
         const output = OUTPUT_SIZE.test(reasons);
-        const cap = OUTPUT_CAP.exec(reasons);
+        const cap = OUTPUT_CAP.exec(reasons.replace(/(\d),(?=\d{3}\b)/g, "$1"));
         const max = Number(cap?.[1] ?? cap?.[2]);
         if (max > 0 && max < had) { original = max; setRoom(max); continue; }
         original ||= had;
