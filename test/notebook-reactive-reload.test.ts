@@ -82,3 +82,29 @@ test("after a reload every new execution agrees with the editor", async () => {
   }
   assert.equal(wrong.size, 0, [...wrong].map(([why, story]) => why + ": " + story).join("\n"));
 });
+
+test("a cycle written during recovery is shown beside the earlier output until repaired", async () => {
+  let cells = [{ id: "a", code: "x = 1", version: {} }, { id: "b", code: "y = x + 1; print(y)", version: {} }];
+  let output = "", cycle = false;
+  const r = new Reactive({
+    cells: () => cells, elsewhere: () => true, analyze: async (code) => analyzeCell(code),
+    forget: async () => {},
+    execute: async (id) => { assert.equal(id, "b"); output += "2"; return { ok: true, ms: 1 }; },
+    status(id, status) {
+      if (id !== "b") return;
+      if (status.state === "error" && status.submitted) output = "";
+      cycle = status.state === "error" && status.errors.some((e) => e.kind === "cycle");
+    },
+  });
+  await r.load({ fresh: new Set(["a"]) });
+  const back = r.run(["b"], { goesOn: { readers: true } });
+  const change = async (code: string) => {
+    cells = [{ id: "a", code, version: {} }, cells[1]];
+    await r.reordered({ hold: true });
+  };
+  await change("x = y + 1");
+  await back;
+  assert.deepEqual([output, cycle, r.submitted("a")], ["2", true, "x = 1"]);
+  await change("x = 1");
+  assert.deepEqual([output, cycle], ["2", false]);
+});

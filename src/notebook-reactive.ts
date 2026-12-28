@@ -1236,6 +1236,23 @@ export class Reactive {
     return { ran, stale, failed, cancelled, errors: Object.fromEntries(this.errors) };
   }
 
+  // A file edit can put a cell whose output we just recovered in a cycle.
+  // Show that problem beside the output without submitting the edit or
+  // changing what the kernel knows. An undo needn't leave any edits pending.
+  private cycleNotes = new Set<string>();
+  private async showFileCycles(cells: CellInfo[], waiting: string[]) {
+    for (const id of this.cycleNotes) if (this.stale.has(id) && !this.errors.has(id)) this.markStale(id, "changed");
+    this.cycleNotes.clear();
+    if (!waiting.length) return;
+    const next = await this.graphNow(waiting, cells);
+    for (const [id, errors] of next.errors) {
+      if (!this.stale.has(id) || this.errors.has(id) || waiting.includes(id)) continue;
+      if (!errors.some((e) => e.kind === "cycle" && e.cells.some((c) => waiting.includes(c)))) continue;
+      this.cycleNotes.add(id);
+      this.host.status(id, { state: "error", errors });
+    }
+  }
+
   // An automatic run must never use a registration replaced on disk.
   private replaced(c: CellInfo): boolean {
     return !!c.version && !!this.host.elsewhere?.(c.version) && this.registered.has(c.id) && this.submitted(c.id) !== c.code;
@@ -1526,6 +1543,7 @@ export class Reactive {
     if (hold) {
       if (initialForget && this.host.executeWave && this.actionSession === this.session) await this.forgetNames(initialForget.names, initialForget.cells);
       for (const id of optional) this.markStale(id, "changed");
+      await this.showFileCycles(cells, waiting);
       return this.withLeft(this.report([], optional, [], []));
     }
     try {
