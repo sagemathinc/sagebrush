@@ -139,7 +139,7 @@ jobs:
         # run (ci.yml's concurrency), so a release of that commit dispatches ci.yml on it first)
         run: |
           ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=completed&per_page=100" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success" and (.event == "push" or .event == "workflow_dispatch") and .head_branch == "master")] | length')
+            --jq '[.workflow_runs[] | select(.conclusion == "success" and (.event == "push" or .event == "workflow_dispatch") and (.head_branch == "master" or .head_branch == "track/release-0.10.12"))] | length')
           [ "$ok" -gt 0 ] || { echo "No successful full ci.yml run on master for $GITHUB_SHA"; exit 1; }
       - run: pnpm run build
       # (the npm packages, both PyPI packages and the board package's pairing: pypi.yml and pypi-mcp.yml run the
@@ -274,5 +274,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then echo "release $GITHUB_REF_NAME exists"; else
-            gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --generate-notes
+            # (GitHub's own list of the changes, whole lines up to 100,000 bytes: a release's text may have 125,000 characters)
+            gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > /tmp/all-notes.md
+            if [ "$(wc -c < /tmp/all-notes.md)" -le 100000 ]; then cp /tmp/all-notes.md /tmp/notes.md; else
+              { head -c 100000 /tmp/all-notes.md | sed '$d'; echo; echo "(The list goes on: the link has every change.)"; echo; tail -n 1 /tmp/all-notes.md; } > /tmp/notes.md
+            fi
+            gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --notes-file /tmp/notes.md
           fi
