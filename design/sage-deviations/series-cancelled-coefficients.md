@@ -79,6 +79,7 @@ $\sin(d + z)$ is $-\sin(d)/2$, and $d = O(3^4)$.
 |---|---|---|---|
 | `PowerSeriesRing(Zp(3, 3), 'z')(g - g + O(z^4))`, `g = 1 + z` in L over `Zq(9, 3, names='a')` | `0` | `O(z^4)` | the terms from $z^4$ on aren't known |
 | `PowerSeriesRing(Zq(9, 4, names='a'), 'z')(s)[1]`, `s` over Qq with the coefficients $1$, $O(3^0)$, $O(3^{-1})$ | `0` | `O(3^0)` | nothing is known of the coefficient but that it is integral |
+| `PowerSeriesRing(Zq(9, 4, names='a'), 'z')(u)`, `u = z/81 - z/81 + z^2/243 - z^2/243 + O(z^3)` in L over Qq | `0` | `O(z^2)` | the coefficient $O(3^{-1})$ of $z^2$ isn't in Zq; the one of $z$ is $O(3^0)$. In L Sage answers `O(z^3)` |
 | `PowerSeriesRing(Qp(3, 4), 'z')(k)`, over Zq to `Zp(3, 4)` | `1 + O(3^4) + O(z^4)` | `1 + O(3^4) + O(3^4)*z + O(z^4)` | the coefficient of $z$ is $O(3^4)$, and a series over Qp or Zp writes it |
 | `PowerSeriesRing(Qp(3, 4), 'z')(r)`, `r` in L | TypeError | `(1 + O(3^4))*z` | the coefficient $O(3^4)$ of $z^{-1}$ counts as 0, see below |
 | `PowerSeriesRing(Qp(3, 4), 'z')(k, 3)`, over Zq to `Zp(3, 4)` | `1 + O(3^4) + O(z^4)` | `1 + O(3^4) + O(3^4)*z + O(z^3)` | the precision asked for is the smaller one |
@@ -110,6 +111,13 @@ next to $-1$; with few digits the two can't be told apart. A constant $O(p^0)$ h
 A root written without `O(z^n)` that has infinitely many coefficients $O(p^n)$ ends in `O(z^n)` with $n$ the default precision: `(1 + z - z)^(1/2)`
 over `Qq(9, 4)` is `1 + O(3^4) + O(z^20)`. Sage writes `1 + O(3^4) + O(3^4)*z` and reads 0 for all later coefficients. With
 `t = 1 + K(0).add_bigoh(2)*z^2` over `K = Qq(25, 2, names='a')` the coefficient of $z^2$ in `t^(1/3)` is `O(5^2)`; Sage reads `0`.
+That holds where the root as it is written has one term only: with the default precision 4, `(z^6*(1 + K(0).add_bigoh(2)*z))^(1/2)` over
+`K = Qq(9, 4, names='a')` ends in `O(z^4)` in P, as in Sage, and in `O(z^7)` in L, where Sage gives `(1 + O(3^2))*z^3` as exact.
+
+To a precision above the default one a root is known as far as the coefficients of the series are: with
+`f = 1 + z + K(0).add_bigoh(1)*z^2` and the default precision 2, the coefficient of $z^3$ in `f.nth_root(2, 4)` is $1/16 - c/4$ for a $c = O(3)$. In L over Qq
+it is `1 + O(3)` in both programs; in P, and over Qp, Sagebrush answers `O(3^0)`, one digit less than is known. In L over Qp Sage
+gives `1 + 3 + 2*3^2 + 2*3^3 + O(3^4)`, which holds for $c = 0$ only.
 
 **A leading coefficient $O(p^n)$ counts as 0** in `1/f`, `f.reverse()`, `f(g)` for the `g`, `nth_root` and powers with a
 fraction, as it does in `valuation()`; without that these have no answer. So `m^(1/2)` is `(1 + O(3^4))*z`, as in Sage (but a ValueError over Zq in P, see above). Such an

@@ -1,6 +1,6 @@
 # test_series_padic_root_digits: recorded deviations from Sage 10.10
 
-Lines of `test_series_padic_root_digits.out` that are Sagebrush's. Lines 9, 18, 27, 36, 41, 47, 49, 50, 52, 56 are Sage's as well. The reasons: `design/sage-deviations/series-cancelled-coefficients.md`, "The digits of a root", "A coefficient that was dropped", "Conversion to Qp and Zp, and from Qq to Zq" and "The value at a number or at a series". In lines 8, 17, 26, 35, 37, 39 Sage's answer claims a digit that isn't known, and in lines 54, 55, 57, 58, 59, 60, 61 a coefficient 0 that isn't; in the other lines where Sage gives an answer Sagebrush knows more digits.
+Lines of `test_series_padic_root_digits.out` that are Sagebrush's. Lines 9, 18, 27, 36, 41, 47, 49, 50, 52, 56, 62, 68 are Sage's as well. The reasons: `design/sage-deviations/series-cancelled-coefficients.md`, "The digits of a root", "A coefficient that was dropped", "Conversion to Qp and Zp, and from Qq to Zq" and "The value at a number or at a series". In lines 8, 17, 26, 35, 37, 39, 66 Sage's answer claims a digit that isn't known, and in lines 54, 55, 57, 58, 59, 60, 61, 64, 65, 67, 70, 71, 73, 74, 75 a coefficient 0 that isn't; in lines 63 and 69 Sage knows one digit more, and in line 72 Sagebrush knows more. In the other lines where Sage gives an answer Sagebrush knows more digits.
 
 | Line | Input | Sage 10.10 | Sagebrush |
 |---|---|---|---|
@@ -55,3 +55,15 @@ Lines of `test_series_padic_root_digits.out` that are Sagebrush's. Lines 9, 18, 
 | 59 | `Qq(4,1) f(z)` | `[0, 0, 0]` | `[O(2^3), O(2), 0]` |
 | 60 | `Qq(4,1) f(z+z^2)` | `[0, 0, 0]` | `[O(2^3), O(2), O(2^3)]` |
 | 61 | `Qq(9,4) (z^2-z^2)(z)` | `[0, 0, 0, 0]` | `[0, 0, O(3^4), 0]` |
+| 63 | `Qp(3,4) P (1+z+O(3)*z^2).nth_root(2,4)` | `[1 + O(3^4), 2 + 3 + 3^2 + 3^3 + O(3^4), 1 + O(3), 1 + O(3), 'unknown']` | `[1 + O(3^4), 2 + 3 + 3^2 + 3^3 + O(3^4), 1 + O(3), O(3^0), 'unknown']` |
+| 64 | `Qp(3,4) P (1+O(3^2)*z)^(1/2)` | `+Infinity` | `2` |
+| 65 | `Qp(3,4) L (z^6*(1+O(3^2)*z))^(1/2)` | `(+Infinity, [1 + O(3^4), 0, 0])` | `(7, [1 + O(3^4), O(3^2), 'unknown'])` |
+| 66 | `Qp(3,4) L (1+z+O(3)*z^2).nth_root(2,4)` | `[1 + O(3^4), 2 + 3 + 3^2 + 3^3 + O(3^4), 1 + 3^2 + O(3^4), 1 + 3 + 2*3^2 + 2*3^3 + O(3^4), 'unknown']` | `[1 + O(3^4), 2 + 3 + 3^2 + 3^3 + O(3^4), 1 + O(3), O(3^0), 'unknown']` |
+| 67 | `Qp(3,4) L (1+O(3^2)*z)^(1/2)` | `+Infinity` | `2` |
+| 69 | `Qq(9,4) P (1+z+O(3)*z^2).nth_root(2,4)` | `[1 + O(3^4), 2 + 3 + 3^2 + 3^3 + O(3^4), 1 + O(3), 1 + O(3), 'unknown']` | `[1 + O(3^4), 2 + 3 + 3^2 + 3^3 + O(3^4), 1 + O(3), O(3^0), 'unknown']` |
+| 70 | `Qq(9,4) P (1+O(3^2)*z)^(1/2)` | `+Infinity` | `2` |
+| 71 | `Qq(9,4) L (z^6*(1+O(3^2)*z))^(1/2)` | `(+Infinity, [1 + O(3^2), 0, 0])` | `(7, [1 + O(3^4), O(3^2), 'unknown'])` |
+| 72 | `Qq(9,4) L (1+z+O(3)*z^2).nth_root(2,4)` | `[1 + O(3), 2 + O(3), 1 + O(3), 1 + O(3), 'unknown']` | `[1 + O(3^4), 2 + 3 + 3^2 + 3^3 + O(3^4), 1 + O(3), 1 + O(3), 'unknown']` |
+| 73 | `Qq(9,4) L (1+O(3^2)*z)^(1/2)` | `+Infinity` | `2` |
+| 74 | `Qq L -> Zq P O(3^0)*z+O(3^-1)*z^2+O(z^3)` | `(0, +Infinity, 0, True)` | `(O(z^2), 2, O(3^0), True)` |
+| 75 | `Qq L -> Zq L O(3^0)*z+O(3^-1)*z^2+O(z^3)` | `(O(z^3), 3, 0, True)` | `(O(z^2), 2, O(3^0), True)` |

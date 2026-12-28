@@ -4388,22 +4388,54 @@ class Series:
             1 + O(3^4) + (1 + O(3^4))*z^2
             sage: g = f.nth_root(2); g, g[1]  # sagebrush only
             (1 + O(3^4) + (2 + 3 + 3^2 + 3^3 + O(3^4))*z^2 + O(z^4), O(3^4))
+
+        To a precision above the default one, and from a term O(p^n) of a series without O(z^n)::
+
+            sage: K = Qq(9, 4, names='a'); z = LaurentSeriesRing(K, 'z', default_prec=2).gen(); f = 1 + z + K(0, 1)*z^2
+            sage: f.nth_root(2, 4)[3], ((z^6*(1 + K(0, 2)*z))^(1/2)).prec()
+            (1 + O(3), 5)
         """
         r = root(self._plain())
         if not r._c:
             return r
         B, v = r._R._base, self._v
-        P = PowerSeriesRing(_frac(B), self._R._name, self._R._dp)
-        c0, first = P._base(self._c[0]), r._c[0]
+        c0, first = _frac(B)(self._c[0]), r._c[0]
         # (the root of 1 + O(p^n) x has infinitely many terms O(p^n), so it is not exact where the one written is)
-        n = r._prec - r._v if r._prec is not None else max(P._dp, max(self._known()) - v + 1)
+        n = r._prec - r._v if r._prec is not None else max(self._R._dp, max(self._known()) - v + 1)
+        P = PowerSeriesRing(_frac(B), self._R._name, max(self._R._dp, n))  # (n can be more than the default: nth_root(2, 4))
         u = Series(P, 0, [x / c0 for x in self._c], None if self._prec is None else self._prec - v, {i - v: x / c0 for i, x in self._unsaid.items()})
-        terms, p = {r._v + i: P._base(first) * x for i, x in u._unit_power(e, n)._known().items()}, r._v + n
+        g = u._unit_power(e, n)
+        n, known = _minp(n, g._prec), g._known()
+        if e.denominator % int(B.prime()):
+            # (no division by p: of the two values of a coefficient the one known further)
+            for i, x in u._root_by_steps(e, n)._known().items():
+                if i in known and x.precision_absolute() > known[i].precision_absolute():
+                    known[i] = x
+        terms, p = {r._v + i: P._base(first) * x for i, x in known.items()}, r._v + n
         if type(B).__name__ == "UnramifiedExtensionRing":
             # (what is known less than to a digit in Zq ends the root there)
             p = _minp(p, min((i for i, x in terms.items() if x.precision_absolute() < 0 or x.valuation() < 0), default=None))
             terms = {i: B(x) for i, x in terms.items() if p is None or i < p}
         return _told(r, terms, p)
+
+    def _root_by_steps(self, e, n):
+        """self^e to O(x^n), for a series with constant term 1, by Newton's steps for t^d = self, e = a/d: they
+        divide by d only, where the logarithm and the exponential divide by the numbers up to n.
+
+        EXAMPLES::
+
+            sage: K = Qq(9, 4, names='a'); z = PowerSeriesRing(K, 'z').gen(); f = 1 + z + K(0, 1)*z^2 + O(z^4)
+            sage: f._root_by_steps(1/2, 4)[3], f._unit_power(1/2, 4)[3]
+            (1 + O(3), O(3^0))
+        """
+        d, m = int(e.denominator), 1
+        f = self.add_bigoh(n)
+        t, y = Series(self._R, 0, [self._R._one()], 1), (f * d).inverse()
+        while m < n:
+            m = min(2 * m, n)
+            t = Series(t._R, t._v, t._c, m, t._unsaid)
+            t = t - (t ** d - f) * t * y
+        return t ** int(e.numerator)
 
     def _rpow(self, e):
         """self^e, e = a/d not an integer, as Sage's: self = c x^v u with u(0) = 1 gives
@@ -4473,7 +4505,7 @@ class Series:
             # has a nonzero last term, so no 20-term root is raised to the 64th power.  Then both
             # sides have degree d D, admitted first, and compared)
             D, rem = divmod(int(self.degree()) * e.numerator, d)
-            if r._unsaid or any(_inexact(c) for c in r._c[1:]) or isinstance(r._c[0], Series) and _inexact(r._c[0]):
+            if r._unsaid or any(_inexact(c) for c in self._c[1:] + r._c[1:]) or isinstance(r._c[0], Series) and _inexact(r._c[0]):
                 rem = 1  # (nor is a root known to a precision in the coefficients exact)
             if not rem and D < r._prec and r._v + len(r._c) - 1 == D:
                 _admit_slots(d * D + 1, "the exactness check of a rational power")

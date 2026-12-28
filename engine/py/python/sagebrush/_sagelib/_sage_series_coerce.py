@@ -1445,7 +1445,9 @@ def converted(x, R, prec):
             return _s.Series(R, x._v, x._c, x._prec if prec is None else _s._minp(x._prec, prec), x._unsaid)
         if not any(map(_s._series_base, _under(B))) or P._name == R._name and _s._same_ring(P._base, B):
             if not x._c:
-                return _s.Series(R, 0, [], prec, x._unsaid)  # (as Sage: O(z^n) alone is the constant 0 there)
+                if x._unsaid:
+                    return _with_unsaid(_s.Series(R, 0, [], max(0, x._prec if prec is None else _s._minp(x._prec, prec))), x)
+                return _s.Series(R, 0, [], prec)  # (as Sage: O(z^n) alone is the constant 0 there)
             raise TypeError("unable to convert %s to an element of %r" % (x, R))
     if not is_number_ring(P._base):
         # (series in y over k[x] are constants where the coefficients hold k[x][y])
@@ -1508,6 +1510,8 @@ def _with_unsaid(r, x):
         (O(3^4), O(z^5))
         sage: K = Qq(9, 4, names='a'); f = PowerSeriesRing(K, 'z')([1, K(0, 0), K(0, -1)], 3); f, PowerSeriesRing(Zq(9, 4, names='a'), 'z')(f)[1]  # sagebrush only
         (1 + O(3^4) + O(z^3), O(3^0))
+        sage: z = LaurentSeriesRing(K, 'z').gen(); PowerSeriesRing(Zq(9, 4, names='a'), 'z')(z/81 - z/81 + z^2/243 - z^2/243 + O(z^3))  # sagebrush only
+        O(z^2)
         sage: f = 1 + z - 1 + z^2 - z^2 + O(z^4); g = LaurentSeriesRing(Qq(9, 4, names='a'), 'z')(f); g[0], g[2]  # sagebrush only
         (O(3^4), O(3^4))
     """
@@ -1515,6 +1519,8 @@ def _with_unsaid(r, x):
         return r
     R, unsaid = r._R, dict(r._unsaid or {})
     for e, c in sorted(x._unsaid.items()):
+        if e < 0 and not R._laurent:
+            continue  # (a pole O(p^n) counts as 0)
         try:
             unsaid[e] = R._coefficient(c)
         except (TypeError, ValueError):

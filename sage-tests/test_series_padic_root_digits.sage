@@ -1,5 +1,5 @@
 # Series over Qp, Zp, Qq, Zq: the digits of roots whose order p divides, of roots with a constant known to few digits, and of roots
-# written without O(z^n); a conversion from Qq to Zq; the values of a series whose terms cancelled.
+# written without O(z^n), at small default precisions too; conversions from Qq to Zq; the values of a series whose terms cancelled.
 # The .out file is Sagebrush's; test_series_padic_root_digits.deviations.md says where Sage answers otherwise.
 def t(n, f):
     try: r = f(); print(n, '|', ' '.join(str(r).split()))
@@ -27,3 +27,11 @@ t('Qq -> Zq [1,O(3^0),O(3^-1)]', lambda: c(PowerSeriesRing(Zq(9, 4, names='a'), 
 z = LaurentSeriesRing(Qq(4, 1, names='a'), 'z', default_prec=6).gen(); f = (4/z + 1) - (4/z + 1)
 t('Qq(4,1) f', lambda: [f[i] for i in (-1, 0, 1)]); t('Qq(4,1) f(z)', lambda: [f(z)[i] for i in (-1, 0, 1)]); t('Qq(4,1) f(z+z^2)', lambda: [f(z + z^2)[i] for i in (-1, 0, 1)])
 z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); t('Qq(9,4) (z^2-z^2)(z)', lambda: c((z^2 - z^2)(z), 4))
+def g(f, l): return [f[i] if i < f.prec() else 'unknown' for i in l]
+for n, K in (('Qp(3,4)', Qp(3, 4)), ('Qq(9,4)', Qq(9, 4, names='a'))):
+    for m, S in (('P', PowerSeriesRing), ('L', LaurentSeriesRing)):
+        z = S(K, 'z', default_prec=4).gen(); f = z^6*(1 + K(0).add_bigoh(2)*z); t('%s %s (z^6*(1+O(3^2)*z))^(1/2)' % (n, m), lambda: ((f^(1/2)).prec(), g(f^(1/2), (3, 4, 7))))
+        z = S(K, 'z', default_prec=2).gen(); f = 1 + z + K(0).add_bigoh(1)*z^2; t('%s %s (1+z+O(3)*z^2).nth_root(2,4)' % (n, m), lambda: g(f.nth_root(2, 4), range(5)))
+        f = 1 + K(0).add_bigoh(2)*z; t('%s %s (1+O(3^2)*z)^(1/2)' % (n, m), lambda: (f^(1/2)).prec())
+K = Qq(9, 4, names='a'); B = Zq(9, 4, names='a'); z = LaurentSeriesRing(K, 'z').gen(); f = z/81 - z/81 + z^2/243 - z^2/243 + O(z^3)
+for m, S in (('P', PowerSeriesRing(B, 'z')), ('L', LaurentSeriesRing(B, 'z'))): t('Qq L -> Zq %s O(3^0)*z+O(3^-1)*z^2+O(z^3)' % m, lambda: (S(f), S(f).prec(), S(f)[1], S(f)[1].parent() is B))
