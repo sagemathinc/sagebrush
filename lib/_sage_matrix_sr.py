@@ -821,7 +821,7 @@ def _entries_ring(a):
             if P is not None and not any(P is Q for Q in rings):
                 rings.append(P)
         t = sum(P(0) for P in rings)
-    except (TypeError, ValueError, ArithmeticError):
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):  # (or not here: intervals in ZZ[['q']][['t']])
         return None
     R = t.parent() if hasattr(t, "parent") else None
     return R if callable(R) else None

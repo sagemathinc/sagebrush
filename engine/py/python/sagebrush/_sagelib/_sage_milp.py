@@ -18,6 +18,7 @@ EXAMPLES::
 
 from fractions import Fraction as _F
 from functools import lru_cache as _lru_cache
+from heapq import heappop as _heappop, heappush as _heappush
 from math import gcd, isfinite as _isfinite, isqrt as _isqrt, lcm
 
 
@@ -1434,25 +1435,18 @@ class MixedIntegerLinearProgram:
         except _Unbounded:
             if self._highs:
                 # An unbounded relaxation does not prove integer feasibility:
-                # look for any integer point (zero objective, a bounded search).
+                # look for any integer point (zero objective).
                 status = "unbounded"
                 if ints:
-                    try:
-                        point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, sizes=sizes)
-                    except MIPSolverException:
-                        point = True
+                    point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, sizes=sizes)
                     status = "infeasible" if point is None else "unbounded or infeasible"
                 raise MIPSolverException("HiGHS: Problem is " + status) from None
             if self._ppl:
                 # Over the rationals an unbounded relaxation with an integer
                 # point is an unbounded program.
                 status = "Solution is unbounded"
-                if ints:
-                    try:
-                        if _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000, solver="ppl", sizes=sizes) is None:
-                            status = "There is no feasible solution"
-                    except MIPSolverException:
-                        status = "Solution is unbounded or infeasible"
+                if ints and _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, solver="ppl", sizes=sizes) is None:
+                    status = "There is no feasible solution"
                 raise MIPSolverException("PPL : " + status) from None
             raise MIPSolverException("GLPK: The LP (relaxation) problem has no dual feasible solution") from None
         if best is None:
@@ -1807,44 +1801,281 @@ def _round_relaxation(x, frac, rows, lo, hi, glpk_costs=None):
     return rounded
 
 
-def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver="highs", sizes=None):
+def _step(a, ints):
+    """The largest number of which a.x is a multiple for all x with integers
+    at the places ints, 0 if there is none."""
+    cols = [i for i, v in enumerate(a) if v]
+    if not set(cols) <= set(ints):
+        return _F(0)
+    return _F(gcd(*(a[i].numerator for i in cols)), lcm(*(a[i].denominator for i in cols)))
+
+
+def _whole_sides(rows, ints, sizes, solver):
+    """The rows with their sides rounded inward to values that a.x has for
+    integers x: 2*v + 2*w >= 5 is 2*v + 2*w >= 6. If the solver's tolerance
+    or the noise of doubles lets the next value outward count, it is the side.
+    None if a row has no value between its sides: no integers x meet it.
+
+    EXAMPLES::
+
+        sage: from _sage_milp import _whole_sides; from fractions import Fraction as F  # sagebrush only
+        sage: two = [F(int(2)), F(int(2))]  # sagebrush only
+        sage: [tuple(map(str, r[1:])) for r in _whole_sides([(two, F(int(5)), F(int(9)))], [0, 1], [None], "ppl")]  # sagebrush only
+        [('6', '8')]
+        sage: _whole_sides([(two, F(int(5)), F(int(5)))], [0, 1], [None], "ppl")  # sagebrush only
+        sage: near = F(int(6)) + F(int(1), int(10)^12); [tuple(map(str, r[1:])) for r in _whole_sides([(two, near, near)], [0, 1], [None], "glpk")]  # sagebrush only
+        [('6', '6')]
+    """
+    out = []
+    for (a, lower, upper), size in zip(rows, sizes):
+        step = _step(a, ints)
+        if step:
+            tol = 0 if solver == "ppl" else _INT_TOL if solver == "highs" else _GLPK_PRIMAL_TOL * min(1, max(map(abs, a)))
+
+            def whole(b):
+                b = _F(b)       # (a Rational's // doesn't round down)
+                below, slack = b // step * step, max(tol, _noise(size, b))
+                return b if below == b or slack >= step else below + step if below + step - b <= slack else below
+            sides = None if lower is None else -whole(-lower), None if upper is None else whole(upper)
+            if None not in sides and sides[0] > sides[1]:
+                # (the sides as given can cross, too, by the noise of doubles)
+                first = -(_F(-lower + max(tol, _noise(size, lower))) // step)
+                if first > _F(upper + max(tol, _noise(size, upper))) // step:
+                    return None
+                sides = lower, upper
+            lower, upper = sides
+        out.append((a, lower, upper))
+    return out
+
+
+def _on_integers(heavy, real):
+    """What rows (weight, integer coefficients) say on the other variables
+    than real: these are eliminated, by the heaviest rows that have them. The
+    result is a help and not needed, so a row whose numbers grow long is left
+    out: k steps can make them k times as long as they were.
+
+    EXAMPLES::
+
+        sage: from _sage_milp import _on_integers  # sagebrush only
+        sage: _on_integers([(int(9), [int(2), int(4), int(1)]), (int(5), [int(0), int(2), int(1)])], [2])  # sagebrush only
+        [(5, [-1, -1, 0])]
+    """
+    def length(a):
+        return max(v.bit_length() for v in a)
+    most = 200 + 2 * max([0] + [length(a) for _, a in heavy])
+    heavy, real = list(heavy), set(real)
+    while real:
+        # the variable in the fewest rows first: each of them gets a multiple
+        # of the pivot's row, and so its other variables
+        count = {i: sum(1 for _, a in heavy if a[i]) for i in real}
+        i = min(real, key=lambda j: (count[j], j))
+        real.remove(i)
+        if not count[i]:
+            continue
+        at = min((r for r, (_, a) in enumerate(heavy) if a[i]),
+                 key=lambda r: (-heavy[r][0], length(heavy[r][1]), sum(map(bool, heavy[r][1])), r))
+        f, a = heavy.pop(at)
+        rows = []
+        for f2, a2 in heavy:
+            if a2[i]:
+                g = gcd(a[i], a2[i])
+                p, q = a[i] // g, a2[i] // g
+                a2 = [v * p - w * q for v, w in zip(a2, a)]
+                g = gcd(*a2)
+                if not g:
+                    continue
+                f2, a2 = min(f, f2), [v // g for v in a2]
+                if length(a2) > most:
+                    continue
+            rows.append((f2, a2))
+        heavy = rows
+    return heavy
+
+
+def _integer_forms(c, rows, lo, hi, ints, x):
+    """Forms f_1, ..., f_k with integer coefficients, for the variables in
+    ints, that are integers together exactly where these variables are, and
+    for each the bounds of f.z that an optimal integer point z needs to be
+    looked for in, x being an optimal point of the relaxation.
+
+    The forms are those of an LLL-reduced basis of the lattice of the columns
+    (Krishnamoorthy and Pataki, Column basis reduction and decomposable
+    knapsack problems, Discrete Optimization 6 (2009)): the rows leave few
+    values to the last ones, as to v + w in 2*v + 2*w >= 5, where v and w
+    themselves have infinitely many. Equations weigh most, then the rows that
+    hold with equality at all optimal points of the relaxation, both without
+    the real variables, then rows with few values between their two sides, so
+    the last forms are those that these rows fix. (The bounds hold for any
+    basis.)
+
+    The bounds are those of Cook, Gerards, Schrijver and Tardos, Sensitivity
+    theorems in integer linear programming, Mathematical Programming 34
+    (1986): let D bound the subdeterminants of the rows, made integral, with N
+    variables. Take the cone of the u with a.u >= 0 for the rows a with a.x >=
+    a.z, and a.u <= 0 for the others. x - z is in it, so it is a sum of at most
+    N terms t*u, t >= 0, u integral with entries up to D. z plus floor(t)*u
+    keeps every row, is not worse than z, and is within N*D of x. So the
+    search ends, with an optimum or the proof that there is no integer point.
+
+    EXAMPLES::
+
+        sage: from _sage_milp import _integer_forms; from fractions import Fraction as F  # sagebrush only
+        sage: x = [F(int(5), int(2)), F(int(0))]; two = [F(int(2)), F(int(2))]  # sagebrush only
+        sage: f, b = _integer_forms(two, [(two, F(int(5)), None)], [None]*2, [None]*2, [0, 1], x)  # sagebrush only
+        sage: [abs(int(t)) for t in f[1]], [int(t) for t in b[0]]  # sagebrush only
+        ([1, 1], [0, 0])
+    """
+    n, k = len(x), len(ints)
+    real = sorted(set(range(n)) - set(ints))
+    whole, fixed = [], []
+    face = rows + [(c, sum(v * w for v, w in zip(c, x)), None)]
+
+    def slack(r, y):
+        a, b, s = r
+        return s * (b - sum(v * w for v, w in zip(a, y) if v))
+    held = []           # the sides s*a.y <= s*b that hold with equality at x
+    for a, l, h in rows + [([_F(j == i) for j in range(n)], lo[i], hi[i]) for i in range(n)]:
+        if l is None and h is None:
+            continue
+        den = lcm(*(v.denominator for v in a))
+        z = [int(v * den) for v in a]
+        g = gcd(*z)
+        if g:
+            # (h can be below l by the noise of doubles)
+            few = 0 if l is None or h is None else 2**10 // (1 + int(max(0, h - l) * den / g))
+            if few and h <= l:
+                few = 2**11
+            elif any(b is not None and not slack((a, b, 1), x) for b in (l, h)):
+                held.append((len(whole), (a, l, -1) if l is not None and not slack((a, l, -1), x) else (a, h, 1)))
+            whole.append([v // g for v in z])
+            fixed.append(few)
+    # those that do at all optimal points: no such point gives them any slack
+    # together (at most 1 is asked for, so there is always a largest)
+    while held:
+        a = [-sum(s * a[i] for _, (a, _, s) in held) for i in range(n)]
+        b = -sum(s * b for _, (_, b, s) in held)
+        val, y = _lp(a, face + [(a, None, b + 1)], lo, hi)
+        if val == b:
+            for r, _ in held:
+                fixed[r] = 2**10
+            break
+        held = [r for r in held if val is not None and not slack(r[1], y)]
+    ZZ, matrix = _sa().ZZ, _sa().matrix
+    # what the rows with few values say on the integer variables alone
+    light = [a for a, f in zip(whole, fixed) if not f or any(a[i] for i in real)]
+    heavy = sorted(((f, a) for a, f in zip(whole, fixed) if f), key=lambda r: -r[0])
+    heavy = _on_integers(heavy, real)
+    # (the weights put the columns that sum to 0 first)
+    weight = 2**(k + 10) * max([1] + [abs(v) for a in light + [a for _, a in heavy] for v in a])
+    weights = [weight] * len(light) + [weight * (weight if f == 2**11 else f) for f, _ in heavy]
+    basis = matrix(ZZ, [[ZZ(w * a[i]) for w, a in zip(weights, light + [a for _, a in heavy])] + [ZZ(int(j == i)) for j in ints] for i in ints]).LLL()
+    U = [[int(v) for v in r[len(weights):]] for r in basis.rows()]      # ints = y*U
+    inverse = matrix(ZZ, [[ZZ(v) for v in r] for r in U]).inverse()
+    forms = []
+    for j in range(k):
+        f = [_F(0)] * n
+        for i, row in zip(ints, inverse.rows()):
+            f[i] = _F(int(row[j]))
+        forms.append(f)
+    columns = [[sum(u * a[i] for u, i in zip(r, ints) if u) for a in whole] for r in U]
+    free = [not any(column) for column in columns]     # (y_j is in no row: 0 will do)
+    columns = [column for column in columns if any(column)] + [[a[i] for a in whole] for i in real]
+    size = 1
+    for q in sorted((sum(v * v for v in row) for row in zip(*columns)), reverse=True)[:len(columns)]:
+        size *= max(1, q)
+    far = len(columns) * (_isqrt(size) + 1)            # (N times Hadamard's bound)
+    box = []
+    for f, skip in zip(forms, free):
+        y = _F(sum(v * w for v, w in zip(f, x) if v))
+        box.append((_F(0), _F(0)) if skip else (_F(-((far - y) // 1)), _F((y + far) // 1)))
+    return forms, box
+
+
+def _branch_and_bound(c, rows, lo, hi, ints, solver="highs", sizes=None):
     """Maximize c.x subject to the rows (a, lower, upper) and the bounds,
     x_i integral for i in ints: (value, x) or None if infeasible. Rows and
-    bounds with doubles (sizes) hold up to the noise of doubles."""
-    best = [None]
+    bounds with doubles (sizes) hold up to the noise of doubles.
+
+    Branching on variables without bounds need not end (2*v + 2*w >= 5 holds
+    with v = 5/2 - w for every w). So if there are such variables, or some
+    with very many values, a second search, which ends, joins the first after
+    a while and has every third turn: it branches on the forms of
+    _integer_forms. Either is complete when it has no node left."""
+    best = None
     glpk_costs = {i: c[i] for i in ints} if solver == "glpk" else None
     if sizes is None:
         sizes = _Sizes([None] * len(rows), [None] * len(lo), [None] * len(hi))
-    stack = [(list(lo), list(hi), sizes.lo, sizes.hi)]
+    # the values of the objective are multiples of step, if that isn't 0; near:
+    # what rounding to integers within the solver's tolerance can add
+    step = _step(c, ints)
+    near = 0 if solver == "ppl" else sum(map(abs, c)) * (_GLPK_INT_TOL if solver == "glpk" else _INT_TOL)
+
+    def beaten(val):
+        """No integer point whose relaxation has this value is better than best."""
+        return best is not None and (val <= best[0] or bool(step) and _F(val + near) // step * step <= best[0])
+    # a search: its open nodes, its rows, its forms (None: the variables) and
+    # their box. A node: the bounds of the variables with their sizes, and
+    # those of the forms. The first search goes into the depth. The second is
+    # a heap: the node with the best bound comes first, of equal ones one near
+    # the optimum of the relaxation (by powers of 2), of these the deepest.
+    root = list(lo), list(hi), sizes.lo, sizes.hi, {}
+    searches = [([root], rows, None, None)]
+    start = 100 if any(lo[i] is None or hi[i] is None or hi[i] - lo[i] > 100 for i in ints) else None
     nodes = 0
-    while stack:
+    while all(search[0] for search in searches):
         nodes += 1
-        if nodes > limit:
-            # an unfinished search proves neither optimality nor infeasibility
-            raise MIPSolverException("branch and bound stopped after %d nodes without finishing the search" % limit)
-        l, h, sl, sh = stack.pop()
-        val, x = _lp_doubles(c, rows, l, h, _Sizes(sizes.rows, sl, sh))
-        if val is None:
-            continue
-        if best[0] is not None and val <= best[0][0]:
+        if nodes == start:
+            whole = _whole_sides(rows, ints, sizes.rows, solver)
+            if whole is None:
+                break
+            val, x = _lp(c, whole, lo, hi)
+            if val is None:
+                val, x = _lp_doubles(c, whole, lo, hi, sizes)
+            if val is None:
+                break
+            searches.append(([(-val, 0, 0, 0, root)], whole, *_integer_forms(c, whole, lo, hi, ints, x)))
+        stack, held, forms, box = searches[-1 if nodes % 3 == 0 else 0]
+        if forms is None:
+            l, h, sl, sh, cut = stack.pop()
+        else:
+            bound, _, depth, _, (l, h, sl, sh, cut) = _heappop(stack)
+            if beaten(-bound):
+                continue
+        val, x = _lp_doubles(c, held + [(forms[j], *b) for j, b in cut.items()], l, h,
+                             _Sizes(sizes.rows + [None] * len(cut), sl, sh))
+        if val is None or beaten(val):
             continue
         frac = [i for i in ints if x[i].denominator != 1]
-        if frac:
-            rounded = None
-            if solver == "highs" and len(ints) < len(c):
-                rounded = _round_relaxation(x, frac, rows, l, h)
-            elif solver == "glpk":
-                rounded = _round_relaxation(x, frac, rows, l, h, glpk_costs)
-            if rounded is not None:
-                value = sum(ci * xi for ci, xi in zip(c, rounded))
-                if best[0] is None or value > best[0][0]:
-                    best[0] = (value, rounded)
-                if value >= val:
-                    continue
-                # Rounding lowered the objective, so this node may still hold
-                # a better integer point: search on.
         if not frac:
-            best[0] = (val, x)
+            best = (val, x)
+            continue
+        rounded = None
+        if solver == "highs" and len(ints) < len(c):
+            rounded = _round_relaxation(x, frac, held, l, h)
+        elif solver == "glpk":
+            rounded = _round_relaxation(x, frac, held, l, h, glpk_costs)
+        if rounded is not None:
+            value = sum(ci * xi for ci, xi in zip(c, rounded))
+            if best is None or value > best[0]:
+                best = (value, rounded)
+            if value >= val:
+                continue
+            # Rounding lowered the objective, so this node may still hold
+            # a better integer point: search on.
+        if forms is not None:
+            # the last form (the one with the fewest values) that isn't whole
+            y = [sum(v * w for v, w in zip(f, x) if v) for f in forms]
+            j = max(j for j, v in enumerate(y) if v.denominator != 1)
+            fl = y[j].numerator // y[j].denominator
+            (least, most), (low, high) = box[j], cut.get(j, (None, None))
+            sides = []
+            if fl >= least:
+                sides.append((y[j] - fl, {**cut, j: (low, min(_F(fl), most))}))
+            if fl + 1 <= most:
+                sides.append((fl + 1 - y[j], {**cut, j: (max(_F(fl + 1), least), high)}))
+            away = int(max(abs(v - sum(b) / 2) for v, b in zip(y, box))).bit_length()
+            for i, (_, b) in enumerate(sorted(sides, key=lambda side: side[0])):
+                _heappush(stack, (-val, away, depth - 1, 2 * nodes + i, (l, h, sl, sh, b)))
             continue
         # branch on the most fractional variable
         i = max(frac, key=lambda j: min(x[j] - (x[j].numerator // x[j].denominator), (x[j].numerator // x[j].denominator) + 1 - x[j]))
@@ -1856,12 +2087,12 @@ def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver="highs", sizes
         l2[i], sl2[i] = _F(fl + 1), None
         # explore the side closer to the relaxation first (pushed last)
         if x[i] - fl >= _F(1, 2):
-            stack.append((l1, h1, sl, sh1))
-            stack.append((l2, h2, sl2, sh))
+            stack.append((l1, h1, sl, sh1, cut))
+            stack.append((l2, h2, sl2, sh, cut))
         else:
-            stack.append((l2, h2, sl2, sh))
-            stack.append((l1, h1, sl, sh1))
-    return best[0]
+            stack.append((l2, h2, sl2, sh, cut))
+            stack.append((l1, h1, sl, sh1, cut))
+    return best
 
 
 class _Unbounded(Exception):
