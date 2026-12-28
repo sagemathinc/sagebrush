@@ -499,6 +499,13 @@ export function notebookChrome(o: {
     viewEl.append(viewRoot);
     sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version, kept in this browser (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl, asideEl);
     top.append(sec);
+    // One connection for this view, including when its history is opened anew.
+    let database: Promise<IDBDatabase | null> | undefined;
+    const pending = new Set<Promise<unknown>>();
+    async function finishFirst<T>(work: Promise<T>): Promise<T> {
+      pending.add(work);
+      try { return await work; } finally { pending.delete(work); }
+    }
     let h: any = null, view: any = null, why = "", aside = false, store: any = null, begun: Promise<void> | null = null;
     /** whose history it is: the account of the page as it was opened */
     let whose = tabOwner(), elsewhere = false;
@@ -612,7 +619,9 @@ export function notebookChrome(o: {
         const mod = o.mod();
         if (alive) { const doc = bare(o.comp().snapshot()); queue.push({ f: (h) => (typed ? h.typed(doc) : h.opened(doc)), ...(typed && { typed }), n, at: Date.now() }); }
         try {
-          const [hmod, db] = await Promise.all([historyModule(), mod.openHistoryDb()]);
+          database ??= mod.openHistoryDb({ onVersionChange: () => { database = undefined; } });
+          const [hmod, db] = await Promise.all([historyModule(), database]);
+          if (!db) database = undefined;
           await first;
           // (closed meanwhile: what was typed in it is kept all the same)
           if (!alive && !queue.some((q) => q.n === n && q.typed)) return;
@@ -649,12 +658,12 @@ export function notebookChrome(o: {
         taking.push({ who, was, taken });
         histories = taken;
         // (what is set aside under that name, once all of the move is done)
-        void taken.then(() => histories).then(async () => {
+        void finishFirst(taken.then(() => histories).then(async () => {
           const some = store ? await setAside(store.db, key, turnsSince()) : aside;
           if (!alive || some === aside) return;
           aside = some;
           if (!sec.hidden) draw(false);
-        }).catch(() => {});
+        }).catch(() => {}));
       },
       record(doc: any, shown?: any) { const now = bare(doc), was = bare(shown); later((h) => h.typed(now, was), true); },
       taken(doc: any) { const now = bare(doc); later((h) => h.chosen(now)); },
@@ -674,6 +683,9 @@ export function notebookChrome(o: {
         // (what was typed and still waits is a version at once; or once the history is open: open())
         for (const q of h ? queue.splice(0, queue.length, ...queue.filter((q) => q.n !== turn)) : []) if (q.n === turn && q.typed) try { h.dating(q.at, () => q.f(h)); } catch (e) { console.warn("history:", e); }
         written();
+        // A rename may itself wait for writing. Only the connection waits for the rename.
+        void Promise.allSettled([begun, ...keeping.values(), ...pending, h?.clearing?.done])
+          .then(() => store?.appending).then(() => database).then((db) => db?.close());
         try { h?.close(); } catch {}
         h = null;
         try { view?.destroy?.(); } catch {}
