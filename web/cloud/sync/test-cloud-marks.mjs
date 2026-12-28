@@ -17,6 +17,8 @@ const names = "VolumeSync CloudError CoreError mockCore myFilesFiles volumeFetch
 const ROUNDS = Number(process.env.ROUNDS ?? 400), first = Number(process.env.SEED ?? Date.now() % 1e9);
 /** rounds in which a file is moved to a name it had, just as another comes there */
 const MOVED = [438540085, 1612003390];
+/** …and one in which a file is moved away as it is listed, and its old name is let go of, then asked for */
+const AWAY = 314102156;
 /** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
 const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509];
 const run = async (M, seed, rounds, count, back) => {
@@ -29,7 +31,7 @@ const run = async (M, seed, rounds, count, back) => {
 };
 const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -108,7 +110,7 @@ const PLANTS = [
   ["…or for what makes way for a file with its folder's name", "&& !await wasMoved(q)", "", 1, /file d$/],
   ["…or isn't known by the record", "if (q in baseFiles)\n          add(", "if (false)\n          add(", 1],
   ["…or by what this sync made", "ident === undefined ? ids : [ident]", "ident === undefined ? ids : []", 1, /of its own$/],
-  ["…or by what it wrote into a file that was there", "isHome(p, is, ids);", "", 1, /of its own$/],
+  ["…or by what it wrote into a file that was there", "isHome(p, is, ids, undefined, now);", "", 1, /of its own$/],
   ["…or by what it found there", "whose.set(p, [sha, id]);\n            isHome(p, sha, ids);", "whose.set(p, [sha, id]);", 1],
   ["…or, where files have no identity, by what it put there", "for (const key of this.files.which ? ids : [sha])", "for (const key of ids)", 1, /without identities$/],
   ["…or by what a sync that was cut short had put there", "if (journal.did.size)", "if (false)", 1, /of its own/],

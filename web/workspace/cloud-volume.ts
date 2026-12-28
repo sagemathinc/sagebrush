@@ -1856,7 +1856,8 @@ export class VolumeSync {
       // (what an unfinished pull did, and HEAD has since undone: to be undone here too. In a folder not all of which was listed
       //  here, the record may be without a file that HEAD has)
       for (const p of [...undone, ...redo.keys()]) tell(p, p in baseFiles || away.has(p) || p in unread || (of(wasOver, p) && (await this.node(headSnap, p))) ? "changed" : "removed");
-      for (const p of [...free, ...retry]) tell(p, "changed");
+      // (one that had no place here, but was sent away from there since by what the person did here: the volume hasn't got it any more)
+      for (const p of [...free, ...retry]) tell(p, told.has(p) || (await this.node(headSnap, p)) ? "changed" : "removed");
       // (in HEAD as in the base, but not as it was put together with)
       for (const p in joined) tell(p, "changed");
       // (a name this device doesn't allow: only in the volume, and the rest goes on)
