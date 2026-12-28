@@ -19,14 +19,15 @@ Nothing here is deployed by a workflow.
 | `ORIGINS` | none: required | the pages that may connect, comma-separated, each compared whole |
 | `KEY_FILE` or `RELAY_KEY` | `/etc/sagebrush-relay/hmac.key` | the key its tokens are signed with, 32 bytes or more, base64. Never both |
 | `HOST`, `PORT` | `127.0.0.1`, `8787` | where it listens (a container usually needs `0.0.0.0`) |
-| `PRODUCTION` | none | 1 refuses to start with any setting for tests or DEV, or without a name, a key file, an accounts' file and a usage file; it listens only on a socket systemd holds (`LISTEN_FDS`) |
+| `PRODUCTION` | none | 1 refuses to start with any setting for tests or DEV, or without a name, a key file, a usage file and an accounts' file or `ACCOUNTS=site`; it listens only on a socket systemd holds (`LISTEN_FDS`) |
 | `CONNECTIONS` | 32 | open at once, in all: allow 12 MiB of memory for each |
 | `CONNECTIONS_PER_ACCOUNT` | 4 | |
 | `MIB_PER_ACCOUNT_PER_DAY` | 2048 | both ways together, UTC days |
-| `MIB_PER_DAY` | 0: no limit | all accounts together |
+| `MIB_PER_DAY` | 0: no limit | all accounts together. The first time a day passes half of it, the log says so |
 | `USAGE_FILE` | none | keeps the day's counts over a restart; its folder must be writable |
 | `DRAIN_S` | 0 | how long a stopping relay waits for its open connections |
-| `ACCOUNTS_FILE`, or `ACCOUNTS=any` | none: one is required | who may connect: account ids, one a line, `#` for remarks. `any` is DEV's: whoever has a token |
+| `ACCOUNTS_FILE`, `ACCOUNTS=site` or `ACCOUNTS=any` | none: one is required | who may connect: account ids, one a line, `#` for remarks; or whoever the site says (below). `any` is DEV's: whoever has a token |
+| `ASK_URL`, `ASK_KEY_FILE`, `BLOCKED_FILE` | none: `ACCOUNTS=site` needs all three, and `MIB_PER_DAY` | the site's https origin; the key the relay asks it with, 32 bytes or more, base64, never the tokens' key; the accounts shut out. Both files 0400, the relay's own |
 | `RELAY_NAME` | none | this relay's host name, which its tokens are signed for. Always set in production |
 | `TOKEN_IN_URL` | 0 | 1 also takes the token as `?t=`, for DEV's older page. Never in production |
 | `LOG_BLOCKED` | 0 | 1 logs the names of refused hosts, for tests: they say where a person's programs wanted to go. Off in production |
@@ -48,6 +49,12 @@ is in the signed text (without `RELAY_NAME`, DEV's older form: `account.expiry` 
 
 The account must also be in `ACCOUNTS_FILE`, which the relay reads again at every new connection.
 
+With `ACCOUNTS=site` the relay asks the site instead: `POST /api/relay/may` with the account's id and the key of
+`ASK_KEY_FILE`. So the tokens' key alone lets nobody in whom the site wouldn't. An answer is good for 10 seconds. While
+connections are open it asks again every 5 minutes, and an account that may no longer is let go with **4402**:
+"no plan, or it ended"; so is one that dials without. Without an answer
+nobody new gets in (503); an open connection goes on until the last yes is an hour old, and then ends with 4503.
+
 Refusals: 401 (token), 403 (origin), 429 (the account's connections or bytes), 503 (the relay's own limits).
 
 ## The off switch
@@ -57,6 +64,10 @@ Refusals: 401 (token), 403 (origin), 429 (the account's connections or bytes), 5
 - **One account off:** take its line out. A new connection is turned away at once; its open ones close within 2 seconds.
 - **Everybody off:** empty the file, or remove it.
 - A file that can't be read, or with a line that is no account id, means nobody.
+
+With `ACCOUNTS=site` the file is `BLOCKED_FILE`, the other way round: a line shuts that account out, whatever the site
+says, and the one word `everybody` all of them. Empty, it shuts out nobody. It must exist: gone, unreadable or with a line that is no account id,
+it still means nobody gets in.
 
 Both a connection that is closed this way and a new one from an account that is off, with a good token, end with **4403**:
 "off for this account, don't dial again".

@@ -216,6 +216,31 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   ok((await p("POST", { ...lin, LINUX_ASSET_HMAC: undefined }, as(ALICE), from)).status === 503, "the Linux origin without the asset key: 503");
   ok((await p("GET", {}, as(ALICE), { origin: lin.LINUX_ORIGIN, "sec-fetch-site": "same-site" })).status === 403, "an unconfigured Linux origin: 403");
 
+  // "plan": the accounts with a plan, asked of the grants
+  const plan = (rows, saw = []) => ({ ...on, RELAY_ACCOUNTS: " plan ", SHARE_DB: { prepare: () => ({ bind: (...a) => ({ first: async () => { saw.push(a); if (rows === "down") throw new Error("D1"); return rows === "none" ? null : { yes: rows.includes(a[0]) ? 1 : 0 }; } }) }) } });
+  const saw = [];
+  ok((await json(await p("GET", plan([ALICE], saw)))).may === true && (await json(await p("GET", plan([BOB])))).may === false && (await json(await p("GET", plan([ALICE]), as(null)))).may === false, "plan, GET: true with a plan, false without and signed out");
+  ok(saw.length === 1 && saw[0].join() === `${ALICE},${NOW}`, "  ...asked once, of this account, now", saw);
+  t = await json(await p("POST", plan([ALICE])));
+  ok(relayAccepts(t.token, KEY, NOW * 1000, "relay.example.com") === ALICE && (await p("POST", plan([BOB]))).status === 403 && (await p("POST", plan([ALICE]), as(null))).status === 401, "plan, POST: a token with a plan, 403 without, 401 signed out");
+  for (const [what, e] of [["fails", plan("down")], ["has no row", plan("none")], ["isn't bound", { ...on, RELAY_ACCOUNTS: "plan" }]]) ok((await p("GET", e)).status === 503 && (await p("POST", e)).status === 503, `plan, and the database ${what}: 503, never a yes or a no`);
+  for (const word of [`plan,${ALICE}`, "Plan", "plans"]) ok((await json(await p("GET", { ...plan([ALICE, BOB]), RELAY_ACCOUNTS: word }, as(BOB)))).may === false, `"${word}" is a list, not the word plan`);
+
+  // the relay's own question
+  const ASKS = randomBytes(32).toString("base64");
+  const asks = (e, account = ALICE, { key = ASKS, method = "POST", body = JSON.stringify({ account }), headers = {} } = {}) =>
+    handleRelayAccounts(new Request(SITE + "/api/relay/may", { method, headers: { "content-type": "application/json", ...(key === null ? {} : { authorization: "Bearer " + key }), ...(method === "POST" ? { "content-length": String(body.length) } : {}), ...headers }, body: method === "POST" ? body : undefined }), e, undefined, as(null));
+  const both = { ...plan([ALICE]), RELAY_ASK_KEY: ASKS };
+  ok((await json(await asks(both))).may === true && (await json(await asks(both, BOB))).may === false, "the relay asks: yes with a plan, no without");
+  ok((await json(await asks({ ...on, RELAY_ASK_KEY: ASKS }))).may === true && (await json(await asks({ ...on, RELAY_ASK_KEY: ASKS }, CAROL))).may === false, "  ...with a list, by the list");
+  ok((await json(await asks({ RELAY_ASK_KEY: ASKS }))).may === false, "  ...with nobody listed, no");
+  for (const e of [plan([ALICE]), { ...both, RELAY_ASK_KEY: "short" }, { ...both, RELAY_ASK_KEY: on.RELAY_HMAC }]) ok((await asks(e, ALICE, { key: e.RELAY_ASK_KEY ?? ASKS })) === null, "no key, a short one, or the tokens' own: no such route");
+  for (const key of [null, "", "x", randomBytes(32).toString("base64"), on.RELAY_HMAC]) ok((await asks(both, ALICE, { key })).status === 401, "another key, the tokens' too: 401");
+  ok((await asks({ ...plan("down"), RELAY_ASK_KEY: ASKS })).status === 503, "the database fails: 503");
+  for (const body of ["", "null", "[]", "{}", '{"account":1}', '{"account":"a b"}']) ok((await asks(both, ALICE, { body })).status === 400, `a body of ${body || "nothing"}: 400`);
+  ok((await asks(both, ALICE, { body: " ".repeat(201) })).status === 413, "a long body: 413");
+  ok((await asks(both, ALICE, { method: "GET" })).status === 405 && (await asks(both, ALICE, { headers: { "sec-fetch-site": "same-origin" } })).status === 403 && (await asks(both, ALICE, { headers: { origin: SITE } })).status === 403, "never from a page, and by POST only");
+
   ok((await handleRelayAccounts(req({}, "/api/relay/stay"), on, undefined, as(ALICE))) === null, "no other relay route");
 }
 
@@ -230,7 +255,7 @@ const config = src("./cloudflare.config.ts");
 const prodAt = config.search(/\n\s+: \{\n/), prodPart = config.slice(prodAt);
 ok(prodAt > config.indexOf("RELAY_EMAIL_DOMAIN"), "the production arm is found after the DEV one");
 ok(/RELAY_HMAC: bindings\.secret\(\)/.test(config) && /RELAY_EMAIL_DOMAIN: bindings\.text\(/.test(config), "the DEV config binds RELAY_HMAC (a secret) and RELAY_EMAIL_DOMAIN (reviewed text)");
-ok(!/\bRELAY_(HMAC|EMAIL_DOMAIN|ACCOUNTS|URL|LIMIT)\b/.test(prodPart), "the production config binds none of the relay\'s settings: it is off");
+ok(!/\bRELAY_(HMAC|ASK_KEY|EMAIL_DOMAIN|ACCOUNTS|URL|LIMIT)\b/.test(prodPart), "the production config binds none of the relay\'s settings: it is off");
 
 ok(config.slice(0, prodAt).includes(`LINUX_ORIGIN: bindings.text("${LINUX}")`) && config.slice(0, prodAt).includes("LINUX_ASSET_HMAC: bindings.secret()"), "DEV binds the exact Linux origin and the asset secret");
 ok(!/LINUX_/.test(prodPart), "production binds no Linux settings");

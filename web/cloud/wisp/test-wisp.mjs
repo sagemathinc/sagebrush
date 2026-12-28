@@ -604,6 +604,74 @@ if (!remote) {
     ok((await within(ann.closed, 3000)) === 4403 && (await off("ann")) === 4403, "the file gone: everybody off");
   });
   sw.child.kill("SIGKILL");
+  // ACCOUNTS=site: the site says who, at the door and while a connection is open; the file here shuts out
+  {
+    const may = new Set(["ann", "bob"]), blocked = join(dir, "blocked"), askKey = randomBytes(32).toString("base64");
+    let down = false, questions = [];
+    const site = http.createServer((req, res) => { let b = ""; req.on("data", (x) => (b += x)); req.on("end", () => {
+      const { account } = JSON.parse(b);
+      questions.push(account);
+      const good = req.method === "POST" && req.url === "/api/relay/may" && req.headers.authorization === "Bearer " + askKey;
+      if (down === "hangs") return;
+      if (down === "moved") { res.writeHead(307, { location: "/api/relay/may" }); return res.end(); }
+      res.writeHead(down === true ? 502 : good ? 200 : 401, { "content-type": "application/json" });
+      res.end(down === "odd" ? '{"may":1}' : down === "long" ? '{"may":true}' + " ".repeat(2000) : JSON.stringify({ may: may.has(account) }));
+    }); });
+    await new Promise((res) => site.listen(0, "127.0.0.1", res));
+    writeFileSync(join(dir, "ask"), askKey); writeFileSync(blocked, "");
+    const by = { ...base, ACCOUNTS: "site", RELAY_TEST: "1", ASK_URL: `http://127.0.0.1:${site.address().port}`, ASK_KEY_FILE: join(dir, "ask"), BLOCKED_FILE: blocked, MIB_PER_DAY: "10", TEST_KEEP_MS: "200", TEST_AGAIN_MS: "400", TEST_TRUST_MS: "1500" };
+    const s = await start(by);
+    await at(s.url, async () => {
+      ok((await off("eve")) === 4402, "ACCOUNTS=site: a good token for an account the site says no to: 4402");
+      ok((await door("bad", ORIGIN)) === 401 && !questions.includes("bad"), "  ...a bad token is 401, and the site isn't asked");
+      const ann = await raw(mint("ann")), bob = await raw(mint("bob"));
+      await sleep(1000);
+      ok(ann.ws.readyState === 1 && bob.ws.readyState === 1, "the ones it says yes to stay connected");
+      may.delete("ann");
+      ok((await within(ann.closed, 2000)) === 4402 && bob.ws.readyState === 1, "a plan that ends: its open connection is let go, the other's stays");
+      ok((await off("ann")) === 4402, "  ...and a new one is turned away");
+      may.add("ann");
+      await sleep(250);
+      writeFileSync(blocked, "ann # shut out\n");
+      ok((await off("ann")) === 4403 && bob.ws.readyState === 1, "shut out here, whatever the site says");
+      writeFileSync(blocked, "");
+      questions = [];
+      const few = await Promise.all([1, 2, 3].map(() => raw(mint("ann"))));
+      ok(few.every((c) => c.ws.readyState === 1) && questions.filter((q) => q === "ann").length <= 2, "several at once: one question", questions);
+      for (const c of few) c.ws.close();
+      await sleep(250);
+      for (const how of [true, "odd", "long", "moved"]) { down = how; ok((await door(mint("ann"), ORIGIN)) === 503, `the site's answer: ${how === true ? "502" : how}: nobody new (503)`); }
+      ok(bob.ws.readyState === 1, "  ...while an open connection goes on");
+      ok((await within(bob.closed, 4000)) === 4503, "  ...until the last yes is too old: dial again (4503)");
+      down = "hangs";
+      const t0 = Date.now();
+      ok((await door(mint("ann"), ORIGIN)) === 503 && Date.now() - t0 < 5000, "the site never answers: 503 in seconds");
+      // (the limit of 4 counts those that wait for the site too)
+      const doors = await Promise.all(Array.from({ length: 6 }, () => door(mint("ann"), ORIGIN)));
+      ok(doors.filter((c) => c === 429).length === 2 && doors.filter((c) => c === 503).length === 4, "six at once while the site is silent: four wait, two are refused at once (429)", doors);
+      down = false;
+      const again = await raw(mint("bob"));
+      await sleep(300);
+      ok(again.ws.readyState === 1, "the site is back: so are they");
+      down = true;
+      writeFileSync(blocked, "everybody\n");
+      ok((await within(again.closed, 3000)) === 4403, "everybody shut out, with the site down: open connections too");
+      down = false;
+      for (const text of ["a b\n", null]) {
+        writeFileSync(blocked, ""); await sleep(300);
+        if (text === null) rmSync(blocked); else writeFileSync(blocked, text);
+        ok((await off("bob")) === 4403, `the file ${text === null ? "gone" : "with a bad line"}: nobody`);
+      }
+      ok(!s.logs.includes(askKey), "the key isn't in the log");
+    });
+    s.child.kill("SIGKILL");
+    writeFileSync(blocked, "");
+    for (const [name, bad] of Object.entries({ "no ASK_URL": { ASK_URL: undefined }, "an http site": { ASK_URL: "http://site.example.com" }, "an http site on this machine outside a test": { RELAY_TEST: undefined }, "a path in ASK_URL": { ASK_URL: "https://site.example.com/x" }, "no ASK_KEY_FILE": { ASK_KEY_FILE: undefined }, "the tokens' own key": { ASK_KEY_FILE: join(dir, "key") }, "no BLOCKED_FILE": { BLOCKED_FILE: undefined }, "no MIB_PER_DAY": { MIB_PER_DAY: undefined }, "MIB_PER_DAY=0": { MIB_PER_DAY: "0" }, "ACCOUNTS_FILE too": { ACCOUNTS_FILE: file } })) {
+      const x = await start(Object.fromEntries(Object.entries({ ...by, ...bad }).filter(([, v]) => v !== undefined)));
+      ok(!x.url && x.exit === 1, `ACCOUNTS=site with ${name}: no start`, { exit: x.exit });
+    }
+    site.close(); site.closeAllConnections();
+  }
   for (const [name, bad] of Object.entries({ "neither ACCOUNTS_FILE nor ACCOUNTS=any": { ACCOUNTS: "" }, "both": { ACCOUNTS_FILE: accounts }, "ACCOUNTS=ann": { ACCOUNTS: "ann" } })) {
     const x = await start({ ...base, ...bad }); ok(!x.url && x.exit === 1, `settings: ${name}: no start`, { exit: x.exit });
   }
@@ -612,6 +680,9 @@ if (!remote) {
   const prod = { PRODUCTION: "1", ACCOUNTS: undefined, KEY_FILE: join(dir, "key"), ACCOUNTS_FILE: file, USAGE_FILE: file, RELAY_NAME: "one.example.com", ORIGINS: "https://linux.example.com" };
   const says = async (more) => { const x = await start({ ...prod, ...more }); return x.url ? "listens" : x.logs; };
   ok(/systemd's socket only/.test(await says({})), "PRODUCTION: never on a port");
+  writeFileSync(join(dir, "ask"), randomBytes(32).toString("base64"));
+  const bySite = { ACCOUNTS: "site", ACCOUNTS_FILE: undefined, ASK_URL: "https://site.example.com", ASK_KEY_FILE: join(dir, "ask"), BLOCKED_FILE: file, MIB_PER_DAY: "10" };
+  ok(/systemd's socket only/.test(await says(bySite)), "PRODUCTION with ACCOUNTS=site: as far as that too");
   for (const k of ["PROTO_KEY_FILE", "PROTO_ORIGIN", "RELAY_TEST", "TEST_RESOLVE", "INSTALL_HOSTS", "TOKEN_IN_URL", "LOG_BLOCKED", "ALLOW_EXTRA", "RELAY_KEY", "ACCOUNTS"])
     ok((await says({ [k]: k === "ACCOUNTS" ? "any" : "0" })).includes("not in production: " + k), `PRODUCTION with ${k}: no start, whatever its value`);
   for (const k of ["RELAY_NAME", "KEY_FILE", "ACCOUNTS_FILE", "USAGE_FILE"]) ok((await says({ [k]: undefined })).includes("production needs " + k), `PRODUCTION without ${k}: no start`);
