@@ -7987,7 +7987,8 @@ _cat_credit = None
 # Only what is kept counts: _own gives back the slots of a cat's result once it has made its copy, and the elements
 # that the cat made once the variable that held them has the next one.
 _cat_small = _HEAP_CHECK_BYTES
-_cat_free = None  # what the last such reading that was not refused found free
+# What the last such reading that was not refused found free, and whether that was less than at the one before.
+_cat_free, _cat_grew = None, False
 _cat_last = None  # (slots, elements made) of the last ordinary cat, in bytes, until _own or &cat has it
 _cat_named = {}  # (variable, depth of calls): the bytes of the elements made for the value it holds
 # What a saved sequence takes beside its slots: 250 to 420 bytes measured.
@@ -8026,7 +8027,7 @@ def _saved_field_seq(n):
 # of the sequence that a cat:= grows (0 for an empty one or a range), None
 # for an ordinary cat.
 def _admit_field_cat(n, replacing=None, made=0):
-    global _cat_credit, _cat_small, _cat_last, _cat_free
+    global _cat_credit, _cat_small, _cat_last, _cat_free, _cat_grew
     need = n * _CAT_SLOT_BYTES
     allow = _COLLECT_MAX * _COLLECT_COST
     what = "A concatenation of %d finite field entries" % n
@@ -8045,10 +8046,12 @@ def _admit_field_cat(n, replacing=None, made=0):
             reserve = _live_reserve()
             free = _heap_admit(need + made + 2 * _cat_reserve(), what, True)
             if free is not None:
-                # (nor is a loop refused that only overwrites what it saved: the live heap doesn't grow)
-                if free < need + made + reserve and _cat_free is not None and _cat_free - free > _HEAP_CHECK_BYTES // 2:
+                # (nor is a loop refused that only overwrites what it saved: its live heap was measured to grow once, by
+                # 1.6 to 2.2 MiB, and then to stay; one that saves copies grew by more than 1.1 at every reading)
+                grew = _cat_free is not None and _cat_free - free > _HEAP_CHECK_BYTES // 2
+                if grew and _cat_grew and free < need + made + reserve:
                     raise _heap_refusal(what, need + made + reserve, free)
-                _cat_free = free
+                _cat_free, _cat_grew = free, grew
             _cat_credit = credit  # (a larger cat's own, as it was)
             _cat_small = max(_HEAP_CHECK_BYTES, 0 if free is None else (free - need - reserve - made) // 2)
         _cat_last = (slots, made) if replacing is None else None
