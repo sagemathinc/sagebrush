@@ -3843,6 +3843,8 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: a
     }
     return { view: viewOf(new NDArray(a.dt, a.data, shape, st, off, a.base ?? a), a), scalarArr };
   }
+  const short = advanced.length === 1 ? oneIndex(a, items, ei < 0 && items.length === 1 ? items[0] : undefined, before) : null;
+  if (short) return short;
   // Advanced indexing: integer scalars count as advanced too.  The
   // broadcast index shape goes where the advanced indices are, if they are
   // next to each other, else first.
@@ -3988,6 +3990,29 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: a
   if (outer.every((v, i) => v === nf - 1 - i)) for (let b = 0; b < bsize; b++) pick[b] = sum(b);
   else loop1(bshape, stridesInOrder(bshape, outer), 0, (q, b) => (pick[q] = sum(b)));
   return { shape, pick: { at: pick, left }, strides: order === null ? undefined : stridesInOrder(shape, order), block };
+}
+const wholeSlice = (k: any): boolean => k instanceof O.PySlice && (k.start ?? null) === null && (k.stop ?? null) === null && (k.step ?? null) === null;
+// (resolveIndex's short way for a small result of the commonest kinds: v[k], s[k], s[:, k] with one array or mask k of
+// one dimension; null for anything else, an index out of bounds too)
+function oneIndex(a: NDArray, items: any[], single: any, before?: (shape: number[], single: any) => void): IndexResult | null {
+  const nd = a.ndim, at = items[0] instanceof NDArray ? 0 : 1;
+  let k = items[at];
+  if (inC || nd > 2 || at >= nd || !(k instanceof NDArray) || k.ndim !== 1 || (items.length > 1 && !(items.length === 2 && wholeSlice(items[1 - at])))) return null;
+  const n = nd === 2 ? a.shape[1 - at] : 2, len = a.shape[at];
+  if (n < 2 || n > 256 || len > 0x7fffffff || k.shape[0] > 256) return null;
+  if (k.dt.kind === "b") k = nonzero(k)[0];
+  else if (k.dt.kind !== "i") return null;
+  const m = k.shape[0], pick = new Array(m), st = a.strides[at], ks = k.strides[0];
+  if (m < 2) return null;
+  for (let i = 0, p = k.offset; i < m; i++, p += ks) {
+    let v = k.data[p];
+    if (v < 0) v += len;
+    if (!(v >= 0 && v < len)) return null;
+    pick[i] = a.offset + v * st;
+  }
+  const shape = nd === 1 ? [m] : at ? [n, m] : [m, n], p: Picked = { at: pick, left: nd === 1 ? [] : [[n, a.strides[1 - at]]] };
+  before?.(shape, single);
+  return at ? { shape, pick: p, strides: [1, n], block: [1, 1] } : { shape, pick: p };
 }
 // (od, the storage of the result, filled one element after the other with what p picks from ad, w words an element)
 function gather(od: any, ad: any, w: number, p: Picked): void {
