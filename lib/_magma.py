@@ -16075,7 +16075,7 @@ def Append(s, x):
     if type(s) is MTuple:
         # (a tuple stays a tuple, of the product with x's parent as one more factor: any value goes in, as Magma's)
         return MTuple(tuple(s) + (_put(x),))
-    if not isinstance(s, (MSeq, MRange, list)):
+    if not isinstance(s, (MSeq, MRange, list)) or isinstance(s, _MVector):
         raise _bad_types("Append", (s, x), _call_pos("Append"))
     return _fact_settle(_append(s, x, lambda s: _own(s) if isinstance(s, MSeq) else _as_seq(s)))
 
@@ -16758,7 +16758,7 @@ def _to_list(name, s, kinds):
         raise _bad_types(name, (s,), _call_pos(name))
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError("Undefined sequence element", "'%s'" % name, True, _call_pos(name))
-    return MList([_put(x) for x in _kept_elements(s)])
+    return MList(_kept_elements(s))  # (its elements shared, as a comprehension's: assigning the list copies them)
 
 
 def SequenceToList(s):
@@ -20478,6 +20478,8 @@ for _n in ("Seqset", "SequenceToSet", "Set", "Setseq", "SetToSequence", "IsEmpty
     _FF_SIGS[_n] = lambda a: (_ff_collection(a) and all(map(_int, a[1:]))) or None
 for _n in ("Append", "Include", "Exclude", "Insert", "Index", "Position", "Reverse", "Multiplicity", "Sort", "ParallelSort", "Prune"):
     _FF_SIGS[_n] = _ff_collection
+for _n in ("SequenceToList", "Seqlist", "TupleToList", "Tuplist"):
+    _FF_SIGS[_n] = lambda a: True  # (they check their arguments themselves)
 _LINE_NAMES = "SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn RemoveRow RemoveColumn".split()
 for _n in _LINE_NAMES:
     _FF_SIGS[_n] = lambda a: True  # (they check their arguments themselves)
@@ -20490,7 +20492,7 @@ for _n in _CURVES + ["EllipticCurve"]:
 # Intrinsics that take any values, whatever they hold, and those that only
 # move a collection's elements: the guard looks at their own arguments, not
 # inside them (an Append in a loop doesn't walk the sequence each time).
-_FF_PLAIN = frozenset("Parent Type ISA Sprint Sprintf Append Include Exclude Insert Remove Index Position Reverse Explode Sort ParallelSort Prune".split()
+_FF_PLAIN = frozenset("Parent Type ISA Sprint Sprintf Append Include Exclude Insert Remove Index Position Reverse Explode Sort ParallelSort Prune SequenceToList Seqlist TupleToList Tuplist".split()
                       + _LINE_NAMES)
 
 

@@ -156,3 +156,119 @@ Argument types given: RngIntElt ~, RngIntElt
 caught
 [ 1, 2 ]
 caught
+caught
+ModTupRngElt
+(1 2)
+
+>> Append(v, 3);
+         ^
+Runtime error in 'Append': Bad argument types
+Argument types given: ModTupRngElt[RngInt], RngIntElt
+
+
+>> Append(~v, 3); v;
+         ^
+Runtime error in 'Append': Bad argument types
+Argument types given: ModTupRngElt[RngInt] ~, RngIntElt
+
+(1 2)
+
+>> u := VectorSpace(Rationals(), 2).1; Append(~u, 3); u;
+                                             ^
+Runtime error in 'Append': Bad argument types
+Argument types given: ModTupFldElt[FldRat] ~, RngIntElt
+
+(1 0)
+elements over finite fields
+[*
+    [2]
+*]
+[*
+    [2],
+
+    [2]
+*]
+[*
+    [2],
+    1
+*]
+[*
+    [2],
+    a
+*]
+[*
+    x,
+    x^2
+*]
+[*
+    x
+*]
+[*
+    x,
+    1
+*]
+[*
+    Univariate Polynomial Ring in x over GF(5),
+    Finite field of size 5
+*]
+
+>> SequenceToList(A);
+                 ^
+Runtime error in 'SequenceToList': Bad argument types
+Argument types given: AlgMatElt[FldFin]
+
+
+>> TupleToList(x);
+              ^
+Runtime error in 'TupleToList': Bad argument types
+Argument types given: RngUPolElt[FldFin]
+
+nothing shared with the sequence or tuple
+[ 1 ]
+[ 2 ]
+[
+    [ 7 ],
+    [ 2, 5, 5 ]
+]
+[*
+    [ 9 ],
+    [ 2, 5, 5 ]
+*]
+[
+    [ 7 ],
+    [ 2, 5, 5 ]
+]
+[*
+    [ 8 ],
+    [ 2, 5, 5, 6 ]
+*]
+[
+    [ 7 ],
+    [ 2, 5, 5 ]
+]
+<[*
+    [ 1 ],
+    [ 2 ]
+*], [*
+    [ 1 ],
+    [ 2 ]
+*]>
+<[ 1 ], [ 2 ]>
+[* [*
+        [ 7 ],
+        [ 2, 5, 5 ]
+    *],
+    [
+        [ 7 ],
+        [ 2, 5, 5 ]
+    ]
+*]
+[* [* 1,
+        [ 2, 5, 5 ]
+    *],
+    [
+        [ 7 ],
+        [ 2, 5, 5 ]
+    ]
+*]
+1 1 1
