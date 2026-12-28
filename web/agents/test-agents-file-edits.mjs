@@ -19,7 +19,7 @@ import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 93);
+const mine = await inParts(import.meta.url, 4, 94);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -318,7 +318,7 @@ try {
       await T(`const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"), w = l.trash; l.trash = async (p) => { await new Promise((r) => setTimeout(r, 1500)); return w(p); }`);
       await ev(`(${row("code.py")}.focus(), true)`); await key("x", "KeyX", 88, 2); await ev(`(${place("browser")}.focus(), true)`); await key("v", "KeyV", 86, 2); await sleep(700);
       const still = await file("/code.py") !== null; await ev(`(${area}?.focus(), true)`); await send("Input.insertText", { text: "# late\n" }); await sleep(100); const took = await ev(`/late/.test(${area}?.value ?? "")`);
-      await until(`window.__t.text("/code.py") === null`, 8000); await until(`!!${shown}?.querySelector('.code-view')`, 8000).catch(() => {});
+      await until(`window.__t.text("/code.py") === null`, 8000); await until(`/# a/.test(${shown}?.querySelector('.code-view')?.textContent ?? "")`, 8000).catch(() => {});
       ok("FE-type-while-moving", still && !took && /# a/.test(await ev(`${shown}?.textContent ?? ""`)), "while a file is copied to another place, it takes no typing (which would go to the one left behind)", { still, took });
     },
     async texHome() {
@@ -613,17 +613,19 @@ try {
       const a = await afresh(); await until(`!!${REG}`, 20000);
       ok("FE-mine-reload", a && (await mineText("/words.txt")) === "original\n!?" && !left.length, "the newer page's Reload just after a key: the file has it, and nothing is asked", { a, text: await mineText("/words.txt"), asked: left.length, saving: /Saving/.test(saving) });
     },
-    // (changed elsewhere in the same lines: what was typed is in a file beside it, so Reload may go on)
+    // (changed elsewhere in the same lines: asked, as for a file of any other place, and Reload waits for the answer)
     async mineKept() {
       await mine0("/words.txt", "original\n"); await type(own, "!");
       await until(`/Saved/.test(document.querySelector('#artifacts').innerText)`, 8000);
       await ev(`window.__same = true`); await type(own, "mine"); await theirs("/words.txt", "theirs\n");
-      await until(`/Saved in words \\(copy\\)/.test(document.querySelector('#artifacts').innerText)`, 8000).catch(() => {});
-      left = []; await stale();
-      await ev(`(document.getElementById('page-reload').click(), true)`);
-      const a = await afresh(); await until(`!!${REG}`, 20000);
-      const r = { a, asked: left.length, theirs: await mineText("/words.txt"), mine: await mineText("/words (copy).txt").catch(() => null) };
-      ok("FE-mine-kept", a && !r.asked && r.theirs === "theirs\n" && r.mine === "original\n!mine", "text the file couldn't take, changed elsewhere in the same lines: kept in a file beside it, and Reload loses neither", r);
+      await until(`/changed elsewhere/.test(document.querySelector('#artifacts').innerText)`, 8000).catch(() => {});
+      left = []; await stale(); await reload();
+      const r = { said: await notReloaded(), same: await ev(`!!window.__same`), asked: left.length, theirs: await mineText("/words.txt"), typed: await ev(`${own}?.value ?? ""`) };
+      ok("FE-mine-asks-which", r.said && r.same && !r.asked && r.theirs === "theirs\n" && r.typed === "original\n!mine", "changed elsewhere in the same lines: asked which, nothing written over, and Reload keeps the page and the text, and says so", r);
+      await button("/Keep mine/"); await until(`/Saved/.test(document.querySelector('#artifacts').innerText)`, 8000).catch(() => {});
+      left = []; await reload(); const a = await afresh(); await until(`!!${REG}`, 20000);
+      const t = await mineText("/words.txt");
+      ok("FE-mine-kept", a && !left.length && t === "original\n!mine", "…Keep mine: the file has it, and Reload goes on", { a, t, asked: left.length });
     },
     async mineRefused() {
       await mine0("/words.txt", "original\n"); await type(own, "!");
@@ -667,9 +669,13 @@ try {
       await mine0("/words.txt", "original\n"); const none = await held();
       await ev(`window.__same = true`); await type(own, "!"); await sleep(100);
       left = []; stay = true; void send("Page.reload"); await sleep(1500); stay = false;
-      const r = { none, asked: left.length, same: await ev(`!!window.__same`), text: await mineText("/words.txt"), after: await held() };
-      ok("FE-mine-asks", !r.none && r.asked === 1 && r.same, "the browser's own reload just after a key: it asks first, and doesn't with nothing typed", r);
-      ok("FE-mine-asked-saved", r.text === "original\n!" && !r.after, "...and stayed on: saved, nothing more to ask", r);
+      const r = { none, asked: left.length, same: await ev(`!!window.__same`), after: null };
+      // (kept for after the page, web/agents/page/kept-files.ts: put back as the file is opened again, and saved)
+      await until(`!!${REG}`, 20000); if (!(await until(`!!${own}`, 3000).then(() => true, () => false))) await press("words.txt", "browser");
+      for (let i = 0; i < 100 && (r.text = await mineText("/words.txt")) !== "original\n!"; i++) await sleep(100);
+      r.after = await held();
+      ok("FE-mine-asks", !r.none && !r.asked && !r.same && r.text === "original\n!", "the browser's own reload just after a key: nothing is asked, and the text is in the file", r);
+      ok("FE-mine-asked-saved", r.text === "original\n!" && !r.after, "...saved: nothing to ask", r);
     },
     async listeners() {
       const count = async () => { const w = await send("Runtime.evaluate", { expression: "window" }); const r = await send("DOMDebugger.getEventListeners", { objectId: w.result.objectId }); return r.listeners.filter((l) => l.type === "resize").length; };
