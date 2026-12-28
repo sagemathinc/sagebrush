@@ -149,7 +149,7 @@ export type NotebookChrome = {
  * may change (a notebook moved to another interpreter): moved() then says them again. `other`: the other place it can run,
  * offered in ⋯. `name` and `path`: the file's. File's items
  * that need its place: `address` (Copy address), `saveCopy` (Save a copy…, beside it). `history`: a TimeTravel kept
- * in this browser under that key (null: none here), or `past`: the notebook's own, of a file of this browser's (`images`: what shows its pasted pictures). `pyFiles`: Python's files (the kernel is the caller's own, given
+ * in this browser under that key (null: none here), or `past`: the notebook's own, of a file of this browser's (`images`: what shows its pasted pictures). `share`: File's Share… `pyFiles`: Python's files (the kernel is the caller's own, given
  * them at each start: pyFilesNow, pyFileMessage).
  */
 export function notebookChrome(o: {
@@ -160,7 +160,7 @@ export function notebookChrome(o: {
   /** the notebook as it is when asked, whole (notebook-whole.ts): for a file or a copy of it; refused before it's loaded */
   whole(): Promise<Whole>;
   address?: string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
-  history?: string | null; past?: () => Promise<Past>; images?: () => object | null; pyFiles?: boolean; workspace?: () => Promise<unknown>;
+  history?: string | null; past?: () => Promise<Past>; images?: () => object | null; share?: () => Promise<void>; pyFiles?: boolean; workspace?: () => Promise<unknown>;
   toast?: (text: string, ms?: number) => void;
 }): NotebookChrome {
   const say = o.toast ?? (() => {});
@@ -316,10 +316,10 @@ export function notebookChrome(o: {
     ds.hide();
   };
   // (File: what applies to a file beside the chat: a copy beside it, downloads, its address; New, Open, Upload, Rename,
-  //  Delete are the Files tree's, Share and Print the notebook page's own)
+  //  Delete are the Files tree's; Print or save as PDF is Ctrl+P's too: notebook/print-alone.ts)
   renderFileMenu(T.fileMenu, {
     attr: "data-f", hideDisabled: true,
-    keys: { ...(o.saveCopy ? { saveCopy: "duplicate" } : {}) },
+    keys: { ...(o.saveCopy ? { saveCopy: "duplicate" } : {}), ...(o.share ? { share: "share" } : {}), print: "print" },
     downloads: [{ key: "ipynb", label: ".ipynb" }, { key: "py", label: ".py" }],
     extra: o.address ? [{ after: "saveCopy", key: "copyaddr", label: "Copy address", title: o.address }] : [],
     chosen: () => toggleFile(false),
@@ -337,11 +337,16 @@ export function notebookChrome(o: {
   // (its .ipynb, made at the click from the notebook as it is then: closed meanwhile, it's still that)
   const file = async () => { const mod = o.mod(), w = await o.whole(); return { text: mod.toIpynb(w.doc) as string, but: w.but }; };
   const why = (err: unknown) => String((err as Error)?.message ?? err).slice(0, 200);
+  /** What is printed now (print-alone.ts), once the notebook is there; null where it isn't shown. */
+  let paper: (() => { root: HTMLElement; name: string; line: string } | null) | null = null;
   T.fileMenu.addEventListener("click", (e) => {
     const k = (e.target as Element).closest("[data-f]")?.getAttribute("data-f");
     if (!k) return;
     toggleFile(false);
     const comp = o.comp(), mod = o.mod();
+    // (its pictures first; left for another notebook meanwhile: that one wasn't asked for)
+    if (k === "print") return paper ? void Promise.resolve(comp?.imagesReady?.()).catch(() => {}).then(() => alive && paper?.() && window.print()) : say("Not printed: the notebook isn't loaded yet", 5000);
+    if (k === "share") return void o.share!().catch((err) => say(`Not shared: ${why(err)}`, 6000));
     if (k === "ipynb") void file().then((f) => { download(fileName(".ipynb"), f.text, "application/x-ipynb+json"); if (f.but) say(`Downloaded${f.but}`, 8000); }).catch((err) => say(`Not downloaded: ${why(err)}`, 5000));
     else if (k === "py" && !(mod && comp?.cells().length)) say("Not downloaded: the notebook isn't loaded", 5000);
     else if (k === "py") download(fileName(".py"), mod.toScript(comp.snapshot()), "text/x-python;charset=utf-8");
@@ -423,6 +428,8 @@ export function notebookChrome(o: {
     const loadPast = async () => {
       const m = await historyModule();
       if (pastGone || past) return;
+      // (that file has one name for ever, and this page may be of before, or after, the site's)
+      if (!m.pastPanel) throw new Error("the site was updated since this page was opened: reload it");
       past = m.pastPanel({ art: o.art, assetBase: SITE.href, comp: o.comp, mod: o.mod, flush: o.flush, past: o.past!, say, images: o.images, toggled: pastShown, language: showMode }) as ReturnType<typeof pastPanel>;
       top.append(past.el);
       past.show(true);
@@ -616,35 +623,58 @@ export function notebookChrome(o: {
     };
     const written = () => { const p: Promise<void> = Promise.resolve(begun).then(() => store?.appending).catch(() => {}).finally(() => writing.delete(p)); writing.add(p); };
     const versions = () => (mine() && h?.versions()) || [];
+    /** The version chosen, by its id, when it was made and what it says; null: the newest, also as newer ones come. */
+    let chosen: { time: string; ms: number; key: string | null } | null = null;
+    /** What is shown: Revert takes that. */
+    let looked: { doc: any; index: number; of: number } | null = null;
+    /** Where the version chosen is among `vs` now: others may have been put in before it. If it has gone, one that says the
+     *  same (what was typed as the history was cleared is made again), or else the one nearest to it in time. */
+    const place = (vs: any[]): number => {
+      const c = chosen;
+      if (!c) return vs.length - 1;
+      const i = vs.findIndex((v) => v.time === c.time);
+      if (i >= 0) return i;
+      const same = c.key ? vs.filter((v) => h.keyAt(v.time) === c.key) : [];
+      return (same.length ? same : vs).reduce((a, v) => (Math.abs(v.ms - c.ms) < Math.abs(a.ms - c.ms) ? v : a)).index;
+    };
+    const choose = (i: number) => {
+      const vs = versions(), v = vs[Math.max(0, Math.min(i, vs.length - 1))];
+      if (v) chosen = v.index === vs.length - 1 ? null : { time: v.time, ms: v.ms, key: h.keyAt(v.time) };
+      draw();
+    };
     function draw(toEnd = false) {
-      const vs = versions(), atEnd = +slider.value === +slider.max;
+      const vs = versions();
+      if (toEnd) chosen = null;
       asideEl.hidden = !aside || !mine();
       slider.max = String(Math.max(0, vs.length - 1));
-      if (toEnd || atEnd) slider.value = slider.max;
+      if (vs.length) slider.value = String(place(vs));
       const v = vs[+slider.value];
+      looked = null;
       revert.disabled = !v || v.index === vs.length - 1;
       prev.disabled = !v || v.index === 0;
       next.disabled = !v || v.index === vs.length - 1;
       if (!v) { info.textContent = !mine() ? OTHER_NOW : why || (h && !h.clearing && !keeping.has(h) ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
       info.textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}${h.metaOf(v.time)?.elsewhere ? " · changed elsewhere" : ""}`;
       const doc = h.docAt(v.time);
+      viewEl.dataset.mode = doc.mode;
+      looked = { doc: structuredClone(doc), index: v.index, of: vs.length };
       view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: doc.mode, assetBase: SITE.href, remotePictures: "click" });
       view.load(doc);
     }
-    slider.oninput = () => draw();
-    prev.onclick = () => { slider.value = String(Math.max(0, +slider.value - 1)); draw(); };
-    next.onclick = () => { slider.value = String(Math.min(+slider.max, +slider.value + 1)); draw(); };
+    slider.oninput = () => choose(+slider.value);
+    prev.onclick = () => choose(+slider.value - 1);
+    next.onclick = () => choose(+slider.value + 1);
     revert.onclick = () => {
-      const vs = versions(), v = vs[+slider.value], comp = o.comp();
-      if (!v || !comp) return;
-      const old = h.docAt(v.time);
+      const it = looked, comp = o.comp();
+      if (!it || !versions().length || !comp) return;
+      const old = it.doc;
       // (a cell whose code is unchanged keeps its output, until it is computed again)
       const now = new Map<string, any>(comp.snapshot().cells.map((c: any) => [c.id, c]));
       const cells = old.cells.map((c: any) => { const k = now.get(c.id); return k && c.type !== "markdown" && !k.type && k.code === c.code ? { ...c, outputs: k.outputs, n: k.n } : c; });
       show(false);
       comp.replace({ mode: old.mode, cells });
       showMode(comp.mode);
-      say(`Reverted to version ${v.index + 1} of ${vs.length}`, 3000);
+      say(`Reverted to version ${it.index + 1} of ${it.of}`, 3000);
     };
     clear.onclick = async () => {
       const comp = o.comp();
@@ -698,9 +728,12 @@ export function notebookChrome(o: {
           aside = some;
           h = hh;
           h.on(() => { void keep(hh, n); if (!sec.hidden) draw(false); });
-          await keep(hh, n);
+          const kept = keep(hh, n);
+          // (its versions can be looked at from here on)
+          if (!sec.hidden) draw(false);
+          await kept;
           if (h !== hh) return;
-          if (!sec.hidden) draw(true);
+          if (!sec.hidden) draw(false);
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
       },
       /** its file has another name now: its history goes on under that */
@@ -785,6 +818,12 @@ export function notebookChrome(o: {
     },
     wire() {
       showOther();
+      // (printed: the notebook if it's shown, or the version of it that TimeTravel shows)
+      paper = () => {
+        const old = top.querySelector<HTMLElement>(".hnb-tt:not([hidden]) .nb-artifact"), root = old ?? o.art, at = old ? ` · ${top.querySelector(".hnb-ttinfo")?.textContent ?? ""}` : "";
+        return root.getClientRects().length ? { root, name: fileName(""), line: `${LANG_NAME[old?.dataset.mode ?? o.comp()?.mode ?? "python"] ?? "Python"} notebook · Sagebrush (sagebrush.space) · ${new Date().toLocaleString()}${at}` } : null;
+      };
+      o.mod().printAlone?.(paper, signal);
       if (filesItem) filesItem.hidden = runsIn() !== "this browser";
       const comp = o.comp();
       showMode(comp.mode);

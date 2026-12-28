@@ -316,6 +316,39 @@ async function cases(A, B) {
     const g = [await A.T.seen("m"), await A.T.look(X)];
     ok("HA-read-anew-nobody", ["n1", "n2", "a1"].every((t) => g.every((l) => has(l, t))), "…also with nobody in, and an account signed in at once", g);
   }
+  { // ---- a version chosen in TimeTravel stays the one chosen, whatever comes to be there beside it
+    // (the file read as v1, v2 and v3; and what was asked for before any of that, or right after v1, comes in last)
+    const four = async () => {
+      await fresh(); await A.T.opened("m", X); await A.T.settled();
+      await A.T.asksFor("m", "first", null); await A.T.reads("first", null, "v1"); await A.T.asksFor("m", "old", null); await A.T.settled();
+      for (const [t, v, had] of [["two", "v2", "v1"], ["three", "v3", "v2"]]) { await A.T.asksFor("m", t, had); await A.T.reads(t, t, v); await A.T.settled(); await sleep(20); }
+    };
+    const came = async (n) => { for (let i = 0; i < 100 && !new RegExp(`of ${n} `).test(await A.T.shows("m")); i++) await sleep(20); return A.T.shows("m"); };
+    for (const [id, i, text, what] of [["first", 0, "", "the first"], ["middle", 1, "two", "a middle"], ["last", 2, "three", "the newest"]]) {
+      await four();
+      const was = await A.T.choose("m", i);
+      await A.T.reads("old", "zero", "v0", "v1");
+      const now = await came(4), took = await A.T.revert("m"), l = await A.T.seen("m");
+      ok(`HA-chosen-${id}`, was === `Version ${i + 1} of 3 at ${i}: ${text}` && now === `Version ${i + 2} of 4 at ${i + 1}: ${text}` && J(l) === J([["zero"], [], ["two"], ["three"]]) && (i === 2 || took === text), `${what} version chosen, and an earlier one is found: the same one stays shown${i === 2 ? "" : ", and Revert takes it"}`, { was, now, took, l });
+    }
+    // (newer ones: the newest is followed, any other isn't left)
+    for (const [i, then] of [[2, "Version 4 of 4 at 3: more"], [1, "Version 2 of 4 at 1: two"]]) {
+      await four(); await A.T.choose("m", i); await A.T.type("m", "more");
+      const now = await came(4);
+      ok(`HA-chosen-newer-${i}`, now === then, i === 2 ? "the newest chosen: a newer one is shown as it comes" : "…another one chosen: it stays", now);
+    }
+    // (cleared in another tab, which goes on with it)
+    await four(); await B.go(url); await B.T.opened("n", X); await B.T.settled(); await A.T.choose("m", 1);
+    await B.T.clear("n"); await B.T.settled(); await came(1); await B.T.type("n", "n1"); await sleep(5); await B.T.type("n", "n2"); await B.T.settled();
+    const left = await came(3), took = await A.T.revert("m");
+    ok("HA-chosen-gone", left === "Version 1 of 3 at 0: " && took === "", "the one chosen is gone: the nearest one is shown, and Revert takes that", { left, took });
+    // (…and one that says what it said is made there after that)
+    await fresh(); await A.T.opened("m", X); for (const t of ["x", "y"]) { await A.T.type("m", t); await sleep(5); } await A.T.settled(); await B.go(url); await B.T.opened("n", X); await B.T.settled();
+    const was = await A.T.choose("m", 1);
+    await B.T.clear("n"); await B.T.settled(); await came(1); for (const t of ["x", "z"]) { await B.T.type("n", t); await sleep(5); } await B.T.settled();
+    const same = await came(3), took2 = await A.T.revert("m");
+    ok("HA-chosen-same", was === "Version 2 of 3 at 1: x" && same === was && took2 === "x", "…and where there's one that says the same, that one", { was, same, took2 });
+  }
   { // ---- signed out
     await fresh(); await A.T.account("a"); await A.T.opened("m", X); await A.T.type("m", "a1"); await A.T.settled(); await A.T.account(null); await A.T.type("m", "late"); await sleep(100); await A.T.close("m");
     const none = await A.T.look(X), a = await looks("a", X);
