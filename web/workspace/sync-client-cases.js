@@ -4977,12 +4977,17 @@ async function s5Reasons() {
   const never = await fresh();
   check((await panel(never, { available: false, reason: "not_allowlisted", state: "off" })) === "", "reasons: not_allowlisted, this browser never synced: hidden");
   const used = await fresh();
-  await W.switchToIf(used, `${"a".repeat(64)}:1:${used.device}`);
+  await W.switchToIf(used, `${await hashOf("acct-reasons")}:1:${used.device}`);
   await W.syncOffIf(used);
   const t1 = await panel(used, { available: false, reason: "not_allowlisted", state: "off" });
   check(/Sync is off here: not available for this account/.test(t1) && /signed in as someone@example\.com/.test(t1) && !/not_allowlisted/.test(t1), "reasons: not_allowlisted, this browser synced before: said, as whom, never the code: " + J(t1));
   const t2 = await panel(used, { available: false, reason: "not_allowlisted", state: "off", message: "Sync isn't available yet" });
   check(/Sync isn't available yet \(signed in as someone@example\.com\)/.test(t2), "reasons: …with the server's own sentence when it gives one: " + J(t2));
+  const others = await fresh();
+  await W.switchToIf(others, `${await hashOf("acct-other")}:1:${others.device}`);
+  await W.syncOffIf(others);
+  const t3 = await panel(others, { available: false, reason: "not_allowlisted", state: "off" });
+  check(t3 === "", "reasons: not_allowlisted, this browser synced before for another account only: hidden: " + J(t3));
   // (a self-hosted site that syncs nobody's files any more, and a browser that had sync on there: it turns itself off, as
   //  "Turn off sync here" does, and lets go of what it kept to upload.  Any other answer, or none, leaves sync on.  The
   //  answer is about the site: it counts whoever is signed in, and with nobody signed in, as after a session's end)
@@ -12719,7 +12724,10 @@ async function editInReusedFolder(kitOf) {
   const inTrash = async (w, fid) => (await w.list("/Trash", { recursive: true })).find((e) => e.fid === fid);
   const tree = async (w) => J(await Promise.all((await w.list("/", { recursive: true })).concat(await w.list("/Trash", { recursive: true })).map(async (e) => [e.path, e.kind === "file" ? await contentOf(w, e.path) : 0])));
   const end = async ({ wa, wb, a }, b2, t) => {
-    check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b2)) && a.debug().cursor === b2.debug().cursor && (await tree(wa)) === (await tree(wb)) && !(await tree(wa)).includes(",null]"), 20_000), `${t}: synced, the same on both, every file's bytes here: ` + J([b2.status, await tree(wa), await tree(wb)]));
+    // (both looked at in one reading: a copy is listed first and its text fetched after, on each device in its own time, so
+    // one of them read again can have the text while the other hasn't)
+    const same = async () => { const [p, q] = [await tree(wa), await tree(wb)]; return p === q && !p.includes(",null]"); };
+    check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b2)) && a.debug().cursor === b2.debug().cursor && (await same()), 20_000), `${t}: synced, the same on both, every file's bytes here: ` + J([b2.status, await tree(wa), await tree(wb)]));
   };
   // (the same browser as an older copy of it left the account: a second one with its device made two changes, so this one
   // reads the log again and sends what it has as new)

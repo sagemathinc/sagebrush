@@ -65,10 +65,10 @@ export const DURATIONS = (() => {
 //  was split already: its median is then one part's, and whole is all of them together)
 // (the .sage files in halves, Dec 26 2026: whole is the sum of the parts' medians in 12 green master runs of that day,
 //  and a half is half of the Sage step with a setup of its own)
-// (checks: from the suites' and commands' times in three green runs of Dec 26 2026, the setup and each part's own builds
-//  included)
+// (checks: from the suites' and commands' times in run 52159813625 of Dec 27 2026, the setup and each part's own builds
+//  included; whole is their sum less four setups of 80 s)
 export const SPLITS = {
-  checks: { since: "2026-12-26", timeout_minutes: 20, whole: 1895, parts: { "host-1": 443, "host-2": 378, "host-3": 432, "site-1": 446, "site-2": 472 } },
+  checks: { since: "2026-12-26", timeout_minutes: 35, whole: 3050, parts: { "host-1": 594, "host-2": 748, "host-3": 570, "site-1": 701, "site-2": 757 } },
   "engine-modes": { since: "2026-12-26", timeout_minutes: 35, runs: 2, whole: 2568, parts: { "sage-1": 1022, "sage-2": 1022, "magma, matlab": 569 } },
   "engine-native": { since: "2026-12-26", timeout_minutes: 45, runs: 3, whole: 3691, parts: { "sage-1": 966, "sage-2": 966, corpora: 826, node: 993 } },
   modes: { since: "2026-12-26", timeout_minutes: 40, runs: 2, whole: 2429, parts: { "sage-1": 869, "sage-2": 869, "magma, matlab, numeric, aux": 739 } },

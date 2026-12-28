@@ -9,16 +9,18 @@
 // A conversation's session is the model's own transcript (Pi's messages, tool calls and results too), kept in the
 // conversation's folder (agent/openmodel-session.json, 0600) with the model it is of: the next turn of the same model is
 // given it. Another model (a switch) gets a handover instead: the person's messages, the final answers and the files
-// the tools made, never the tool calls (a model takes those for its own). A session that can't be read or written is
+// the tools made, never the tool calls (a model takes those for its own). It's written whole once a turn is over; while
+// one runs, each message is appended to a file beside it (agent/openmodel-steps.jsonl), so a turn that its host's end cuts
+// off is remembered too, by the next turn. A session that can't be read or written is
 // said in the turn (turn_error persist), and the turn still ends.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
-import { EMPTY_NUDGE, LAST_REPLY, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
+import { EMPTY_NUDGE, LAST_REPLY, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, TOLD_PREFIX, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
 import { BATCH_ONLY, errText, isBatchId, scrub, WordsError } from "./words.ts";
@@ -29,6 +31,8 @@ export type OpenModelOptions = {
   dir(chat: string): string;
   /** the conversation's tools for a model (strict or not; the reaches the person allowed it), and what it's told of them */
   tools(chat: string, strict: boolean, m: ModelEntry): { tools: Tools; specs: ToolSpec[] };
+  /** whether all that a turn began with is given to the model again, by the turn that asks or by another: it did nothing */
+  again?: (chat: string, turn: string) => boolean;
   /** the kept session was cut to its latest part: `left`, what the next turn starts from */
   onTrim?: (chat: string, left: string) => void;
   /** the host's standing instructions to its agents, or what makes them for a model with these tools */
@@ -48,7 +52,36 @@ export type OpenModelOptions = {
 };
 
 const SESSION_FORMAT = 1;
-type Session = { v: number; model: string; messages: AgentMessage[] };
+/** its: a turn that ended before the model did anything, and how many messages there were before it */
+type Session = { v: number; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
+/** A turn's steps as they come, a line each. The first: whose they are, of which turn, and which kept session they follow (its sum; "": none,
+ *  or another model's); then each message as the model has it (`m`), that the model answers (`heard`: only then it had what
+ *  came before), and that a tool call it wrote as text is run for it (`runs`), whose result is a message to it (`result`), which
+ *  nobody gives it again. */
+type StepLine = { model: string; turn?: string; on: string; follows: boolean } | { heard: true } | { runs: true } | { m: AgentMessage; result?: true };
+const TEXT_CALL_RESULT = `${TEXT_CALL_NUDGE}\nIts result`;
+const CUT_CALL = "Error: not known: the host stopped while this ran. It may have been done, in part or wholly: look before you do it again.";
+/** What steps add to the session: what the turn began with, also if the model hadn't begun to answer it; of what came
+ *  meanwhile, only what it had (the rest is given again); and a call that the host's end cut off says so. */
+function stepsOf(l: StepLine[]): AgentMessage[] {
+  const out: AgentMessage[] = [];
+  let had = 0, runs = false, results: AgentMessage[] = [];
+  for (const x of l) {
+    if ("runs" in x) runs = true;
+    if ("m" in x) { out.push(x.m); if (x.result) { runs = false; results.push(x.m); } }
+    if ("heard" in x || "m" in x && x.m.role !== "user") { had = out.length; results = []; }
+  }
+  out.length = Math.max(had, Math.min(out.length, 1));
+  out.push(...results);
+  if (runs) out.push({ role: "user", content: `${TEXT_CALL_RESULT} (an error):\n${CUT_CALL}`, timestamp: Date.now() });
+  let k = out.length - 1; while (k >= 0 && out[k].role === "toolResult") k--;
+  const last = out[k] as any;
+  if (last?.role === "assistant" && Array.isArray(last.content)) {
+    const done = new Set(out.slice(k + 1).map((m: any) => m.toolCallId));
+    for (const c of last.content) if (c?.type === "toolCall" && !done.has(c.id)) out.push({ role: "toolResult", toolCallId: c.id, toolName: c.name, content: [{ type: "text", text: CUT_CALL }], isError: true, timestamp: Date.now() } as AgentMessage);
+  }
+  return out;
+}
 /** A session's model: the entry's provider, base and model id (any other is a switch). */
 const sessionModel = (m: Pick<ModelEntry, "provider" | "base" | "model">) => `${m.provider}|${m.base}|${m.model}`;
 const textOfMsg = (m: any): string => (typeof m?.content === "string" ? m.content : Array.isArray(m?.content) ? m.content.filter((c: any) => c?.type === "text").map((c: any) => c.text).join("") : "").trim();
@@ -72,6 +105,7 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
       // (the host's line on the turn before it was for that moment)
       const t = withoutCutLine(textOfMsg(m));
       if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
+      if (t.startsWith(TOLD_PREFIX)) { const s = t.slice(TOLD_PREFIX.length); if (s) lines.push(`Not the person: ${s.slice(0, 4000)}`); continue; }
       if (t.startsWith(STEER_PREFIX)) { const s = withoutCutLine(t.slice(STEER_PREFIX.length)); if (s) lines.push(`Person: ${s.slice(0, 4000)}`); continue; }
       if (t.startsWith(HANDOVER_HEAD) && t.includes(HANDOVER_SPLIT)) {
         // (an earlier handover: its lines and files carried on, then the message it brought)
@@ -106,7 +140,7 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
 
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
 /** a message sent into a running turn; read: told once the model has it (turn.ts) */
-type Steer = { text: string; read?: () => void };
+type Steer = { text: string; read?: () => void; /** the person's words */ person: boolean };
 type TurnState = { ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
 /** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
 const HOLD = 256;
@@ -130,13 +164,45 @@ export class OpenModelDriver {
     if (!v || typeof v !== "object" || v.v !== SESSION_FORMAT || typeof v.model !== "string" || !Array.isArray(v.messages)) throw new Error("the kept session isn't one this host reads");
     return v;
   }
-  private keepSession(chat: string, model: string, messages: AgentMessage[]) {
+  private stepsFile(chat: string) { return join(this.o.dir(chat), "agent", "openmodel-steps.jsonl"); }
+  private sessionSum(chat: string) { try { return createHash("sha256").update(readFileSync(this.file(chat))).digest("hex").slice(0, 16); } catch { return ""; } }
+  /** The steps of a turn that ended before its session was written (its host's end cut it off) are put into that. */
+  private takeSteps(chat: string) {
+    let all: string[];
+    try { all = readFileSync(this.stepsFile(chat), "utf8").split("\n"); } catch { return; }
+    const l: StepLine[] = [];
+    for (const x of all) if (x) try { l.push(JSON.parse(x)); } catch { break; }
+    const head = l[0];
+    // (written since: they're in it. Or the whole turn is given again)
+    if (!head || !("on" in head) || head.on !== this.sessionSum(chat) || head.turn && this.o.again?.(chat, head.turn)) return;
+    const its = stepsOf(l);
+    if (its.length) this.keepSession(chat, head.model, [...(head.follows ? this.readSession(chat)?.messages ?? [] : []), ...its]);
+  }
+  /** Notes a turn's steps from its beginning on. One that can't be written: the file is broken from there on, never short of
+   *  a line that nobody misses. */
+  private stepsOfTurn(chat: string, turn: string, model: string, follows: boolean, t: TurnState): (x: StepLine) => void {
+    const f = this.stepsFile(chat), line = (x: StepLine) => `${this.scrub(JSON.stringify(x))}\n`;
+    let torn = false;
+    try {
+      mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
+      const tmp = `${f}.${process.pid}.part`;
+      writeFileSync(tmp, line({ model, turn, on: this.sessionSum(chat), follows }), { mode: 0o600 });
+      renameSync(tmp, f);
+    } catch { return () => {}; }
+    return (x) => {
+      if (t.dropped) return;
+      try { appendFileSync(f, (torn ? "\n{torn\n" : "") + line(x)); torn = false; } catch { torn = true; }
+    };
+  }
+  private keepSession(chat: string, model: string, messages: AgentMessage[], its?: Session["its"]) {
     const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
     mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
     // (scrubbed of keys as everything shown is: what it keeps is what a later model is given)
     const kept = trimSession(messages);
-    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: kept })), { mode: 0o600 });
+    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: kept, ...(its && kept === messages ? { its } : {}) })), { mode: 0o600 });
     renameSync(tmp, f);
+    // (its steps are in it now)
+    try { rmSync(this.stepsFile(chat), { force: true }); } catch {}
     if (kept !== messages) try { this.o.onTrim?.(chat, JSON.stringify(kept)); } catch {}
   }
   private scrub(s: string) { return scrub(s, [...this.o.models.keys(), ...(this.o.secrets?.() ?? [])]); }
@@ -145,7 +211,7 @@ export class OpenModelDriver {
   drop(chat: string) {
     for (const t of [...this.unwinding]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); }
     for (const t of [...this.live]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
-    try { rmSync(this.file(chat), { force: true }); } catch {}
+    for (const f of [this.file(chat), this.stepsFile(chat)]) try { rmSync(f, { force: true }); } catch {}
   }
   /** Every turn, running or waiting, ends interrupted, and nothing is delivered after (the host is stopping). */
   stopAll() {
@@ -196,17 +262,28 @@ export class OpenModelDriver {
       get ended() { return t.ended; },
       limited: false,
       canSteer: () => !(t.ended || !began),
-      steer: (text: string, read?: () => void) => { if (t.ended || !began) return false; steers.push({ text, read }); return true; },
+      steer: (text: string, read?: () => void, person = true) => { if (t.ended || !began) return false; steers.push({ text, read, person }); return true; },
       interrupt: () => { if (t.ended) return; ac.abort(); t.end("interrupted"); },
       done,
     };
   }
 
   private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string, handing?: (text: string) => string): Promise<void> {
-    // (steers taken into the next request: the model has them once it answers that one)
+    // (steers taken into the next request: the model has them once it answers that one. The person's words that begin it are as
+    //  any message of theirs, but beside another agent's they say whose they are)
     let went: Steer[] = [];
-    const take = () => { const l = steers.splice(0); went.push(...l); return l.map((x) => x.text); };
-    const heard = () => { if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
+    const take = (between = true) => { const l = steers.splice(0); went.push(...l); const marked = between || l.some((x) => !x.person); return l.map((x) => (!x.person ? TOLD_PREFIX : marked ? STEER_PREFIX : "") + x.text); };
+    // (its steps, kept as they come. asked: the model was given something since it last answered)
+    let write: (x: StepLine) => void = () => {}, asked = false;
+    const kept = (m: AgentMessage) => {
+      const x = m as { role?: string; stopReason?: string };
+      if (x.role === "system" || x.stopReason === "error" || x.stopReason === "aborted") return;
+      asked = x.role === "user" || asked && x.role !== "assistant";
+      write({ m, ...(x.role === "user" && textOfMsg(x).startsWith(TEXT_CALL_RESULT) ? { result: true as const } : {}) });
+    };
+    // (before anything of its answer is shown: whoever sees that it worked can count on what it had being kept)
+    let did = false;
+    const heard = () => { did = true; if (asked) { asked = false; write({ heard: true }); } if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
     const m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
@@ -218,8 +295,10 @@ export class OpenModelDriver {
     });
     const model = sessionModel(m);
     let stored: Session | null = null;
-    try { stored = this.readSession(chat); }
+    try { this.takeSteps(chat); stored = this.readSession(chat); }
     catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's earlier session couldn't be read (${errText(e)}): this turn starts afresh.` }); }
+    // (what never came to anything there, and is given again)
+    if (stored?.its && this.o.again?.(chat, stored.its.turn)) stored = { ...stored, messages: stored.messages.slice(0, stored.its.at) };
     let session: AgentMessage[] | undefined = stored && stored.model === model ? stored.messages : undefined;
     const handover = stored && stored.model !== model ? handoverOf(stored.messages) : "";
     const strict = this.o.strict(m);
@@ -260,6 +339,7 @@ export class OpenModelDriver {
     const flush = () => { if (open) flushTo(open, true); open = null; };
     const calls = new Map<Step, { id: string; at: number }>();
     spec.onWeb = (w: WebUse) => {
+      heard();
       const id = `ow${randomBytes(4).toString("hex")}`;
       emit({ type: "tool_call_started", call: id, tool: "web_search", name: "Searched the web", summary: `${w.searches} search${w.searches === 1 ? "" : "es"}` });
       emit({ type: "tool_call_finished", call: id, status: "ok", summary: `${w.sources.length} page${w.sources.length === 1 ? "" : "s"}`, ...toolBody("", w.sources.map((s) => `${s.title || s.url}\n${s.url}`).join("\n\n")), duration_ms: 0, ...(w.cost !== null ? { cost_usd: w.cost } : {}) });
@@ -267,15 +347,18 @@ export class OpenModelDriver {
     // (the web search allowance is the turn's, whatever runs it takes)
     spec.webTurn();
     let text = handover + (handing?.(prompt) ?? prompt);
+    const before = session?.length ?? 0;
+    write = this.stepsOfTurn(chat, turnId, model, !!session, t);
     try {
       for (;;) {
         runs++;
         const r = await runAgentPi(spec, tools, text, {
           maxSteps: this.o.maxSteps ?? 50, maxTokens: 2048, temperature: 0, signal: t.ac.signal, system, specs,
           ...(session ? { session } : {}),
-          steer: take,
+          steer: () => take(),
+          onMessage: kept,
           onText: (turn, delta) => { heard(); say(msgId(turn), delta); },
-          onRetract: (turn) => { const id = msgId(turn); if (streamed.has(id)) { raw.delete(id); if (open === id) open = null; emit({ type: "message_revised", message: id, revision: 2 }); } },
+          onRetract: (turn) => { write({ runs: true }); const id = msgId(turn); if (streamed.has(id)) { raw.delete(id); if (open === id) open = null; emit({ type: "message_revised", message: id, revision: 2 }); } },
           onUse: (u) => { sum.add({ model: m.model, from: m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)); if (Date.now() - told > USED_MS) used(); },
           onSpeed: (s) => { inSp += s.input; outSp += s.output; prefillMs += s.prefillMs; decodeMs += s.decodeMs; },
           onCall: (s) => {
@@ -297,11 +380,11 @@ export class OpenModelDriver {
         session = r.session;
         // (the person's words after the model's last step: answered in this turn too, the session going on; also after
         //  a step cap, or the guard that stops a model going in circles, so a message said "delivered" is never dropped)
-        if ((r.stop === "final" || r.stop === "cap" || r.stop === "stuck") && steers.length && !t.ac.signal.aborted) { text = take().join("\n\n"); continue; }
+        if ((r.stop === "final" || r.stop === "cap" || r.stop === "stuck") && steers.length && !t.ac.signal.aborted) { text = take(false).join("\n\n"); continue; }
         // (the session is kept whatever the outcome (what the model did is the next turn's to know), but never for a
         //  conversation dropped or removed meanwhile, nor once the host is stopping)
         if (!t.dropped) {
-          try { this.keepSession(chat, model, r.session); }
+          try { this.keepSession(chat, model, r.session, r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined); }
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");

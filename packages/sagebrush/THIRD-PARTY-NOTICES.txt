@@ -253,6 +253,11 @@ order of the elements, `_axes`, from `npyiter_find_best_axis_ordering` in `numpy
 `lib/numpy/_creation.py` (`linspace` of objects, from `numpy/_core/function_base.py`; `eye`, from
 `numpy/lib/_twodim_base_impl.py`; `arange` of NumPy scalars and objects, from `_calc_length` and `PyArray_ArangeObj` in
 `numpy/_core/src/multiarray/ctors.c`),
+`lib/numpy/_nanfunctions.py` (the functions that skip NaNs, from `numpy/lib/_nanfunctions_impl.py`, and `nan_to_num`, from
+`numpy/lib/_type_check_impl.py`), `lib/numpy/_manip.py` (the splits and `put_along_axis`, from
+`numpy/lib/_shape_base_impl.py`), `lib/numpy/_npyio.py` (`savetxt`, `loadtxt`'s arguments, `NpzFile` and
+the .npy files, from `numpy/lib/_npyio_impl.py` and `numpy/lib/_format_impl.py`), `lib/numpy/_on_demand.py` (`histogram`'s named rules, from
+`numpy/lib/_histograms_impl.py`),
 `lib/numpy/random.py` and `lib/numpy/_random_more.py` (the conversions, checks and their order, `choice` and the seeding), `src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
@@ -544,11 +549,11 @@ The spatial tests include examples from that release's docstrings and
 spatial tutorial. The directed Hausdorff algorithm follows _hausdorff.pyx,
 Copyright (C) Tyler Reddy, Richard Gowers, and Max Linke, 2016.
 
-`lib/_matlab_ode.py` (ode45 and ode23) takes its step size control from
-SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18): the starting
-step (`select_initial_step`, after Hairer, Norsett and Wanner) and the
-step size factors (0.9, at least 0.2, at most 10, no growth after a
-rejected step).
+`lib/_matlab_rk.py` (MATLAB mode's ode45 and ode23) takes both
+Runge-Kutta pairs' coefficients, ode45's interpolant and the step size
+control from SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18,
+BSD-3-Clause): the starting step (`select_initial_step`) and the step size
+factors (0.9, at least 0.2, at most 10, no growth after a rejected step).
 
 `lib/scipy/integrate.py` follows SciPy's `scipy/integrate`: `solve_ivp` and
 its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,

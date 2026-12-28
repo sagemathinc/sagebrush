@@ -533,6 +533,16 @@ export async function settleHistory(db, id, who, made, parted) {
   });
   toldAnew(told, true);
 }
+/** Whether versions of the notebook `id` from before `at` are set aside here: kept with no account named, and shown to nobody.
+ * (Once it's settled: settleHistory.)
+ * @param {IDBDatabase} db @param {string} id @param {number} at @returns {Promise<boolean>} */
+export function setAside(db, id, at) {
+  return new Promise((ok, no) => {
+    const r = db.transaction("history", "readonly").objectStore("history").openCursor(IDBKeyRange.bound([id, ""], [id, "\uffff"]));
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => { const c = r.result; if (!c) ok(false); else if (c.value.env?.wall < at) ok(true); else c.continue(); };
+  });
+}
 /** The histories of `from`, and of what is in it if it's a folder, go on as those of `to`; those named in `open` have
  * gone there already, with the notebooks that a page has open: what is still here of them joins them. `who`'s, whose doing it is, go over what an earlier notebook of that name left;
  * any other account's go too where it has none of that name, and else both stay as they are.
@@ -831,6 +841,7 @@ export function onHistoryCleared(f) {
 // {nb: UNSAVED + id, time, owner: {project, account}}. Sign-out reads only the marks, which are few, to know what it
 // would delete (#22262). A mark left behind costs a look at the project, never a version.
 const UNSAVED = "unsaved:";
+const FILE = "file:";
 /** The histories in `db` with a marked version, all their versions with them: [{id, marks: [{time, owner}], envs}]. */
 export function unsavedHistories(db) {
   return new Promise((ok, no) => {
@@ -992,6 +1003,13 @@ export class IdbPatchStore {
   async has(time) {
     if (!this.db) return false;
     return (await idb(this.db, "history", "readonly", (st) => st.getKey([this.id, time])).catch(() => undefined)) !== undefined;
+  }
+  /** What this browser knows of the file this notebook is (history.js: which of its versions, no text of them), or that kept
+   * now (a caller's: in its turn, one page at a time). Apart from the versions: a Clear leaves it. */
+  async file(now = undefined) {
+    if (!this.db) return undefined;
+    const row = await idb(this.db, "history", now ? "readwrite" : "readonly", (st) => (now ? st.put({ nb: FILE + this.id, time: "", file: now }) : st.get([FILE + this.id, ""])));
+    return row?.file;
   }
   async loadInitial() {
     // (the rows and the fence they belong with, in one transaction)
