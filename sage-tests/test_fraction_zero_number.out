@@ -1,0 +1,90 @@
+Real Field with 53 bits of precision x
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+Real Field with 53 bits of precision x,y
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+Real Field with 53 bits of precision x,y,z
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+Real Field with 100 bits of precision x
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+Real Field with 100 bits of precision x,y
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+Real Field with 100 bits of precision x,y,z
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+Complex Field with 53 bits of precision x
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+Complex Field with 53 bits of precision x,y
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+Complex Field with 53 bits of precision x,y,z
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+True | True | True | False | False | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | TypeError | TypeError | True | False | TypeError | .
+Real Double Field x
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+Real Double Field x,y
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+Real Double Field x,y,z
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+True | True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0 | 0 | True | True | True | .
+False | False | False | True | True | 0 | 0 | 0 | .
+False | False | False | True | True | 0 | 0 | 0 | .
+False | False | False | True | True | 0 | 0 | 0 | .
+True | True | True | True | True | 0 | 0 | 0 | .
+y 0
+1.00000000000000 -3.00000000000000 -0.500000000000000 -y 2.00000000000000*z

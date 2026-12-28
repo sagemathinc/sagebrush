@@ -104,7 +104,9 @@ class _TowerRing(_poly.PolynomialRing_):
             if not self._symbolic and not self._field and x.strip() != "None" and (
                     _multi._ring_kind(k) == "ff" or _multi._ring_kind(k) == "mod" and k.is_field()):
                 return _eval_str_field(x, self, names)
-            return self(_eval_str(x, self._name, self.gen(), B, names, implied=True))
+            # (over a field of fractions x^-1*x is 1, as in Sage; over rounded numbers nothing is cancelled)
+            negative = self._field and not self._symbolic and _multi._ring_kind(k) not in ("real", "complex")
+            return self(_eval_str(x, self._name, self.gen(), B, names, implied=True, negative=negative))
         if isinstance(x, _frac.FractionFieldElement) and (type(x._num).__name__ == "_SeriesPolynomial" or x.parent().ring() == self):
             if x.denominator() != 1:
                 raise TypeError("fraction must have unit denominator")

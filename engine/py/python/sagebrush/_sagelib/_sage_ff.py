@@ -2168,7 +2168,7 @@ def _implied_products(x, toks, known):
     return out
 
 
-def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False, python=False, implied=False, fractions=False):
+def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False, python=False, implied=False, fractions=False, negative=False):
     """Evaluate a string in the generator `name`, with its integer literals
     made constants of the target ring by `const` (exponents excepted): plain
     eval returned Python ints and floats for '5' and '1/2' (the second
@@ -2178,7 +2178,7 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False, pytho
     With `modn` the values are _ModnTerm's, exponents too; with `python`
     1_000 and 0x10 are numbers too, as Python writes them.  With `implied` a
     number before a name multiplies it, and no value is called; with
-    `fractions` a quotient stays one.
+    `fractions` a quotient stays one; with `negative` x^-1 is a quotient too.
 
     EXAMPLES::
 
@@ -2377,7 +2377,7 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False, pytho
             v = int(v.numerator)
         d = degree(b)
         if isinstance(v, int):
-            if v < 0 and d is not None and d > 0:
+            if v < 0 and d is not None and d > 0 and not negative:
                 # (Sage's TypeError: x^-1 is not in the polynomial ring)
                 raise TypeError("unable to convert %r: a negative power of a polynomial" % (x,))
             return b ** int(v)

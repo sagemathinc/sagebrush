@@ -1058,6 +1058,8 @@ class MPolynomialRing_(_ParentMethods):
                     return self(n)
                 except ValueError as e:
                     raise TypeError(*e.args)
+            if not x._num and not dom.generic and x._num._ring._dom.generic:
+                return MPolynomial(self, {})  # (0/x over RR, which keeps its denominator)
             raise TypeError("fraction must have unit denominator")
         c = dom._conv(x)
         if (dom.p is not None and c == 0) or (dom.p is None and not dom.generic and c == 0) or (dom.generic and not c):
@@ -5395,10 +5397,12 @@ def _divide_coefficients(f, g, exact=False):
 
 def _real_number(c, B):
     """The number that c is in the ring B of polynomials over real or complex numbers, or None."""
+    from _parents import _layer
     while _is_poly_ring(B):
-        if not c.is_constant():
+        kind, v = _layer(c)
+        if kind == "other":
             return None
-        c, B = c.constant_coefficient(), B.base_ring()
+        c, B = v if kind else c, B.base_ring()  # (c may be a quotient of two numbers, 1.0/-1.0)
     return c if _ring_kind(B) in ("real", "complex", "float") else None
 
 
@@ -7502,6 +7506,8 @@ class MFraction:
         if isinstance(v, MFraction) and v._den == 1:
             v = v._num
         n, d = self._num, self._den
+        if not n:
+            return self.parent()(0)
         return MFraction(n.derivative(v) * d - n * d.derivative(v), d * d)
 
     diff = derivative
