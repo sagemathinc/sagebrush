@@ -640,6 +640,8 @@ cut off after 32 characters, which is NumPy's length for a number; Sage raises `
 A symbolic number that is whole, such as the degree or an exponent of a symbolic expression, is an index, a count and a size, as in Sage.
 Here it is one too in `identity_matrix(SR(2))`, `zero_matrix(SR(2))`, `inverse_mod(SR(3), 7)`, `pow(int(2), SR(3), 7)`
 and `int(1) << SR(3)`, where Sage raises an error. A symbolic decimal, `SR(2.0)`, is no index here; Sage takes it as 2.
+In the Python package `lcm(2.5, SR(4))` is 10.0 and `gcd(2.5, SR(4))` is 1, both symbolic, in either order, as in Sage; in the browser and in
+the JavaScript command line both are refused. These are the four lines in which `sage-tests/test_ff_lcm_pairs.sage` differs under CPython.
 
 `deepcopy(F)` of a factorization is equal to F. Sage 10.10 loses the unit: `deepcopy(factor(-12))` is 2^2 * 3 there, with value 12.
 
