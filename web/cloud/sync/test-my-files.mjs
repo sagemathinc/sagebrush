@@ -256,7 +256,7 @@ try {
   const tab = async (i) => { const P = await devices[i].tab(); await open(P, origins[i].origin + "/"); return P; };
   const reload = async (P, i) => { await open(P, origins[i].origin + "/?r=" + Date.now()); };
   let a = await tab(0);
-  const b = await tab(1);
+  let b = await tab(1);
   const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
   const headOf = async (vid) => { const o = await bucket.get(`v/${vid}/HEAD`); return o ? JSON.parse(await o.text()).generation : null; };
   const settle = (P, ms) => P.until(`settled()`, ms).catch(async (e) => { throw new Error(`not settled: ${J(await P.ev(`view()`).catch(() => null))} in flight ${J(await P.ev(`[...inflight.values()]`).catch(() => null))} now ${await P.ev(`Math.round(performance.now())`).catch(() => null)}: ${e.message}`); });
@@ -362,6 +362,57 @@ try {
     await b.until(`settled()`, 30000);
     await b.ev(`mf.flush()`);
     ok(early && J(before) === "[]" && J(await b.ev(`told`)) === J(["told (conflict, dev-b).txt"]), "6: a copy that a count of the files finds before its sync is done: told once, as it is", { early, before, told: await b.ev(`told`) });
+    // (both write `name` apart; b's sync, which makes the copy, held before its commit)
+    const LISTEN = `(window.told = [], mf.onCopied = (p) => told.push(...p), true)`, copyOf = (name) => name + " (conflict, dev-b).txt", UNTOLD = `JSON.parse(localStorage.getItem("sagebrush-myfiles-untold:" + view().vid) ?? "[]")`;
+    const apart = async (P, name) => {
+      await a.ev(`put("/${name}.txt", "base")`);
+      await send(a);
+      await P.ev(`mf.flush()`);
+      await offline(P, true);
+      await P.ev(`put("/${name}.txt", "from b")`);
+      await a.ev(`put("/${name}.txt", "from a")`);
+      await send(a);
+      await P.ev(`(gate(), true)`);
+      await offline(P, false);
+      await P.until(`window.atGate === true`, 30000);
+    };
+    // (the page loaded again after the count, before the commit)
+    await apart(b, "again");
+    await b.ev(`(mf.recount(), true)`);
+    await b.until(`view().conflicts.includes(${J(copyOf("again"))})`, 10000);
+    await reload(b, 1);
+    await b.ev(`(() => { window.told = []; const t = setInterval(() => { if (!window.mf) return; clearInterval(t); mf.onCopied = (p) => told.push(...p); }, 0); return boot({ device: "dev-b" }); })()`);
+    await b.ev(`mf.flush()`);
+    await b.until(`settled()`, 30000);
+    await b.ev(`mf.flush()`);
+    ok(J(await b.ev(`told`)) === J([copyOf("again")]) && J(await b.ev(UNTOLD)) === "[]", "6: …and the page loaded again before that sync is done: told once, after it", [await b.ev(`told`), await b.ev(UNTOLD)]);
+    // (a second tab counts it first, is told by the one that syncs, and syncs itself once that one is gone)
+    const b2 = await devices[1].tab();
+    await open(b2, origins[1].origin + "/");
+    await b2.ev(`boot({ device: "dev-b" })`);
+    await b2.ev(LISTEN);
+    await b2.until(`view().state !== "starting" && !view().holder`);
+    await apart(b, "next");
+    await b2.ev(`(mf.recount(), true)`);
+    await b2.until(`view().conflicts.includes(${J(copyOf("next"))})`, 10000);
+    // (another change waits already, and is on its way as the tab goes)
+    await b.ev(`put("/more.txt", "one more")`);
+    await b.ev(`(void mf.sync.sync(), release(), gate(), true)`); // (a second round of the same sync)
+    await b2.until(`told.length > 0`, 30000);
+    await b.until(`window.atGate === true`, 30000);
+    await b.send("Page.close").catch(() => {});
+    await b2.until(`view().holder === true`, 20000);
+    await send(b2);
+    await b2.ev(`mf.flush()`);
+    ok(J(await b2.ev(`told`)) === J([copyOf("next")]), "6: …counted first in a tab that doesn't sync, which then takes over: told once there", await b2.ev(`told`));
+    b = b2;
+    // (one a count finds and no sync speaks of, given another name: nothing is kept of it)
+    await b.ev(`put("/${copyOf("past")}", "found by its name")`);
+    await b.until(`${UNTOLD}.length === 1`, 10000);
+    await b.ev(`ws.rename("/${copyOf("past")}", "/past-resolved.txt").then(() => true)`);
+    await send(b);
+    await b.until(`!view().conflicts.includes(${J(copyOf("past"))})`, 10000);
+    ok(J(await b.ev(UNTOLD)) === "[]", "6: …one that has another name now isn't waited for any more", await b.ev(UNTOLD));
   }
 
   // ---- 7. a reload in the middle of a sync; a tab killed there

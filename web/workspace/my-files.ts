@@ -1174,9 +1174,9 @@ export class MyFiles {
         if (this.told && this.told.generation > this.at && this.askedAt <= this.told.at) this.kick(0);
         else this.told = null;
         if (s.conflicts.length) {
-          const kept = new Set(this.keptConflicts()), paths = s.conflicts.filter((c) => !kept.has(c) || this.found.has(c));
+          const kept = new Set(this.keptConflicts()), untold = new Set(this.untold()), paths = s.conflicts.filter((c) => !kept.has(c) || untold.has(c));
           this.addConflicts(s.conflicts);
-          for (const c of paths) this.found.delete(c);
+          if (paths.some((c) => untold.has(c))) { for (const c of paths) untold.delete(c); this.keepUntold([...untold]); }
           if (paths.length) { this.onCopied?.(paths); this.post({ t: "copied", paths }); }
         }
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
@@ -1348,11 +1348,15 @@ export class MyFiles {
     throw new Error(`there is no place for it in ${folder}`);
   }
 
-  /** copies in the list because a count found them by their name: a sync that then says it made one is the first to tell */
-  private readonly found = new Set<string>();
   private conflictKey() { return `sagebrush-myfiles-conflicts:${this.sync?.vid ?? ""}`; }
-  private keptConflicts(): string[] {
-    try { const v = JSON.parse(this.store?.get(this.conflictKey()) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; }
+  private keptConflicts(): string[] { return this.namesAt(this.conflictKey()); }
+  /** Those of them that are there only because a count found them by their name: a sync that then says it made one is the
+   *  first to tell, also after a reload, or in the tab that syncs next. */
+  private untold(): string[] { return this.namesAt(this.untoldKey()); }
+  private untoldKey() { return `sagebrush-myfiles-untold:${this.sync?.vid ?? ""}`; }
+  private keepUntold(paths: string[]) { try { this.store?.set(this.untoldKey(), JSON.stringify(paths)); } catch {} }
+  private namesAt(key: string): string[] {
+    try { const v = JSON.parse(this.store?.get(key) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; }
   }
   private addConflicts(paths: string[]) {
     const all = [...new Set([...this.keptConflicts(), ...paths])];
@@ -1382,8 +1386,11 @@ export class MyFiles {
         const others = new Set([...held, ...undecided]), byName = entries.filter((e) => !e.trashed && !others.has(e) && copyBy(e.path, this.h.device)).map((e) => e.path.slice(1).normalize("NFC"));
         const gone = new Set(atRest ? missing : []), all = this.keptConflicts(), conflicts = [...new Set([...all.filter((c) => !gone.has(c)), ...byName])];
         // (by the tab that syncs only, which adds them: another's list may be a moment old, without the newest)
-        for (const c of conflicts) if (!all.includes(c)) this.found.add(c);
-        if (this.view.holder && JSON.stringify(conflicts) !== JSON.stringify(all)) try { this.store?.set(this.conflictKey(), JSON.stringify(conflicts)); } catch {}
+        if (this.view.holder && JSON.stringify(conflicts) !== JSON.stringify(all)) {
+          const listed = new Set(all), still = new Set(conflicts), was = this.untold(), untold = [...new Set([...was.filter((c) => still.has(c)), ...conflicts.filter((c) => !listed.has(c))])];
+          if (JSON.stringify(untold) !== JSON.stringify(was)) this.keepUntold(untold);
+          try { this.store?.set(this.conflictKey(), JSON.stringify(conflicts)); } catch {}
+        }
         // (a file too large for Cloud is kept here and named, never counted as waiting: it never goes, as it is)
         const tooLarge = p.paths.filter((x) => this.isTooLarge(x, p.shas[x]));
         const pending = p.count - tooLarge.length + undecided.length;
