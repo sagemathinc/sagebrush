@@ -193,6 +193,9 @@
   dialog.sb-drive-dlg .sb-versions .row { align-items: center; margin: 0 0 6px; } dialog.sb-drive-dlg .sb-versions .row span { flex: 1; } dialog.sb-drive-dlg .sb-versions pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   dialog.sb-all-dlg:focus { outline: none; } dialog.sb-all-dlg p { margin: 8px 0; overflow-wrap: anywhere; } dialog.sb-all-dlg .note { color: var(--muted); } dialog.sb-all-dlg ul { max-height: 30vh; overflow: auto; margin: 0 0 8px; padding-left: 20px; }
   dialog.sb-all-dlg button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 5px 12px; font: inherit; cursor: pointer; }
+  /* (a dialog of one chat's: what it's for, small, over whose it is; a long title is cut, never the computer's name, which has a line of its own where there's no room beside it) */
+  .dh { min-width: 0; } .dh .dh-what { display: block; font-size: 12.5px; font-weight: 500; color: var(--muted); } .dh .dh-who { display: flex; flex-wrap: wrap; column-gap: .3em; min-width: 0; } .dh .dh-title { min-width: 0; flex: 1 1 8em; max-width: max-content; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .dh .dh-place { flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; font-weight: 400; }
+  dialog.host-chat-dlg .hcs-names .hcs-row { grid-template-columns: 145px 1fr; } button.linkish { border: 0; padding: 0; background: none; font: inherit; color: var(--accent2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; border-radius: 3px; } @media (max-width: 480px) { dialog.host-chat-dlg .hcs-names .hcs-row { grid-template-columns: 1fr; gap: 4px; } }
   dialog.host-chat-dlg .hcs-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; margin: 8px 0; } dialog.host-chat-dlg select, dialog.host-chat-dlg .hcs-row input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; min-width: 0; }
   #threads .trename { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
   .tmenu { position: fixed; z-index: 60; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0000002a; padding: 4px; display: flex; flex-direction: column; min-width: 140px; }
@@ -255,7 +258,7 @@
   /* (the status, a button: its popover says what is connected and where the chats are kept; the page has no banner, so
      switching between Files and Agents moves nothing down) */
   .top { position: relative; }
-  .top button#who { border: 0; background: none; padding: 4px 8px; margin-left: -8px; border-radius: 8px; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+  .top button#who { border: 0; text-align: left; background: none; padding: 4px 8px; margin-left: -8px; border-radius: 8px; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
   .top button#who:hover, .top button#who[aria-expanded="true"] { background: rgba(0, 0, 0, .06); }
   .top button#who:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
   /* (a small chevron after the status, always: it says the status opens something, before any hover and on touch. A
@@ -263,6 +266,8 @@
      screen reader, which has aria-expanded; in the button's own right padding, so a name cut short never hides it;
      pointing up while the popover is open) */
   .top button#who { position: relative; padding-right: 22px; }
+  /* (words its host is still to say: their room) */
+  #who .who-rest { visibility: hidden; }
   .top button#who::after { content: ""; position: absolute; right: 9px; top: calc(50% - 5px); width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; opacity: .55; transform: rotate(45deg); }
   .top button#who[aria-expanded="true"]::after { top: calc(50% - 2px); transform: rotate(-135deg); }
   #who-info { position: absolute; top: calc(100% + 4px); z-index: 40; width: max-content; max-width: min(440px, calc(100% - 16px)); background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); padding: 10px 14px; font-size: 13.5px; line-height: 1.45; white-space: normal; }
