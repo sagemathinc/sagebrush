@@ -31,7 +31,7 @@ import { CantBegin, noFolder, noStartLog, TRIES, type NoStart } from "./nostart.
 import type { AgentsShare } from "../share.ts";
 import { KEEPER_VERSION } from "./floors.ts";
 import { standing, type Entry, type Floors } from "./side.ts";
-import { aboutOf, begins, isRunFile, markRun, nameFor } from "./whose.ts";
+import { aboutOf, isRunFile, markRun, nameFor } from "./whose.ts";
 
 /** Where in what a program's driver does: which run of the conversation's, the end of the last line it was given, how many since. */
 export type Place = [run: number, end: number, n: number];
@@ -79,7 +79,7 @@ export function found(k: Keepers): Run[] {
     }
     catch (e) {
       // (a beginning that was cut off: nothing was started yet. Anything else isn't a journal, and is left alone)
-      const ours = begins(join(k.root, f), 1) !== "" && isRunFile(f, join(k.root, f)) && !readFileSync(join(k.root, f)).includes(10);
+      const ours = isRunFile(f, join(k.root, f)) && !readFileSync(join(k.root, f)).includes(10);
       k.log?.(`[keepers] ${f} ${ours ? "was cut off as it began" : "isn't a journal"} (${(e as Error).message})`);
       if (ours) rmSync(join(k.root, f), { force: true });
     }

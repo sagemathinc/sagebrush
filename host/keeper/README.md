@@ -47,7 +47,8 @@ With nobody connected it keeps 4 GB on disk at most, then the agent waits for a 
 - **What a power cut must not lose is in the chat's log, and the host syncs it there**: a person's message before it's
   said to be sent; that message n of this agent is this one, before it goes to the keeper; an order to end it; and all
   output before the keeper is told `kept`, as the log is the only one that has it then. On a server's disk that takes 1 ms
-  for each message, and 20 to 30 ms for each 8 MB of output (`early.mjs` and `long-turn.mjs` fail if it isn't done).
+  for each message, and 20 to 30 ms for each `kept`: after a turn, once 1 MB or more has come since the last (measured with
+  20 MB turns; `early.mjs` and `long-turn.mjs` fail if it isn't synced).
 - **So after a power cut:** the last seconds of output may be missing in the chat. The turn is cut off and says so, as
   after any end of a host without keepers, and the next one goes on in the same session (`host/src/chats/chats.ts` says which
   messages are given again). That session is the provider's file, which nobody syncs: what it lost of its last seconds, the

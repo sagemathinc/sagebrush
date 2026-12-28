@@ -75,6 +75,11 @@ ok(!differ(twice, plain), "…and killed twice", differ(twice, plain));
   writeFileSync(join(home, "hold"), "-none-");
   await until(async () => !(await w.do("page", { chat })).running); await until(() => !keys().length, 10_000).catch(() => {});
   ok(!keys().length && !agents().length, "…and with it its key ends", [keys(), agents()]);
+  // (and one that ends while its host is there)
+  writeFileSync(join(home, "hold"), "disk at 92%"); await w.do("wake", { chat, id: "w2", text: "disk at 92%", fresh: { sensor: "s01234567", title: "disk", instructions: "Look at it." } });
+  await until(() => keys().length === 1 && agents().length); writeFileSync(join(home, "hold"), "-none-");
+  await until(async () => !(await w.do("page", { chat })).running); await until(() => !keys().length, 10_000).catch(() => {});
+  ok(!keys().length, "…also the key of one whose host was there all the time", keys());
   await w.leave(); endAll(KEEPER, w.dir);
 }
 if (bad) console.log(home); else rmSync(home, { recursive: true, force: true });

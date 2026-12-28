@@ -26,7 +26,9 @@ const CHAT_RE = /^[A-Za-z0-9_-]{1,80}$/;
 /** What's written here, in a folder with the host's mark: a conversation's folder, and in it what became of a call, also
  *  half written. */
 export const CHAT_FOLDER = /^[a-z2-7]{16}$/;
-export const isCallFile = (name: string, path: string) => /^[0-9a-f]{16}-[a-z0-9]{16}\.json(\.tmp)?$/.test(name) && isFile(path) && isMarked(dirname(dirname(path))) && /^\{"n":\d{1,12},"asks":"[0-9a-f]{64}"/.test(begins(path, 100));
+export const isCallFile = (name: string, path: string) => /^[0-9a-f]{16}-[a-z0-9]{16}\.json(\.tmp)?$/.test(name) && isFile(path) && isMarked(dirname(dirname(path)))
+  && /^\{"n":\d{1,12},"asks":"[0-9a-f]{64}"/.test(begins(path, 100)) && (name.endsWith(".tmp") || isKept(path));
+function isKept(path: string): boolean { try { return Object.keys(JSON.parse(readFileSync(path, "utf8"))).every((k) => ["n", "asks", "at", "answer"].includes(k)); } catch { return false; } }
 /** Of the calls written down in `dir`, only those stay that `stays` says; what isn't a call's is left as it is. */
 export function tidyCalls(dir: string, stays: (chat: string, file: string) => boolean, log?: (s: string) => void) {
   if (!isMarked(dir)) return;

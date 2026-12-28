@@ -6,7 +6,8 @@
 //   OWN=1: its Claude Code is one it installed itself, so that its version is known
 //   LATE=1: every turn waits a moment for its program, as one that's being installed does (agents/prepare.ts)
 // What has to be on the disk itself before something else is done, and isn't, goes to $DIR.early, a line each: a message's number
-// in its agent's journal, before it's sent; what the conversation's log has of the agent's output, before the keeper gives that up.
+// in its agent's journal, as it's sent (looked at after that: its bytes are only got once that's so); what the conversation's log
+// has of the agent's output, before the keeper gives that up.
 //   BREAK=n: the keeper's program is gone from its n-th step on (moved aside: the suite puts it back); FAULT=file: while it is there, what gives an agent a unit of its own fails
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -27,7 +28,7 @@ if (OWN) {
   if (!existsSync(bin)) { mkdirSync(dirname(bin), { recursive: true }); writeFileSync(bin, `#!/bin/sh\nexec '${stub("claude")}' "$@"\n`, { mode: 0o755 }); }
 }
 const early = (when, a, name) => {
-  if (when === "before" && a.a === "write") { const f = join(DIR, "run", `${name}.log`), b = readFileSync(f), at = b.lastIndexOf('{"t":"send"'); if (at < 0 || b.indexOf(10, at) + 1 > (whole.get(f) ?? 0)) appendFileSync(`${DIR}.early`, `${name}: message ${a.n} is sent, and its number isn't on the disk\n`); }
+  if (when === "after" && a.a === "write") { const f = join(DIR, "run", `${name}.log`), b = readFileSync(f), at = b.lastIndexOf('{"t":"send"'); if (at < 0 || b.indexOf(10, at) + 1 > (whole.get(f) ?? 0)) appendFileSync(`${DIR}.early`, `${name}: message ${a.n} is sent, and its number isn't on the disk\n`); }
   if (when === "after" && a.a === "kept") {
     appendFileSync(`${DIR}.kept`, `${a.to}\n`);
     const d = join(DIR, "chats", name.replace(/(_fresh)?-\d+$/, "")), files = [join(d, "live.jsonl"), ...readdirSync(join(d, "chunks")).map((x) => join(d, "chunks", x)), join(DIR, "run", `${name}.log`)];

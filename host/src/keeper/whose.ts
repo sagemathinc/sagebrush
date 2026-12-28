@@ -46,10 +46,13 @@ export function markRun(run: string) {
 }
 /** The mark itself, also half written. */
 export const isMark = (name: string, path: string) => (name === MARK || name === `${MARK}.tmp`) && isFile(path) && ((b) => b !== "" && MARKED.startsWith(b))(begins(path, 80));
-/** A journal, by its first line: it's the one it's called after (or it was cut off in that line: nothing was started yet). */
+/** A conversation of this host's: it has its folder beside run/. */
+const isOurs = (name: string, run: string) => ((m) => !!m && isRealFolder(join(dirname(run), "chats", m[1])))(/^([a-z2-7]{16})(?:_fresh)?-\d+$/.exec(name));
+/** A journal, by its first line: it's the one it's called after. One that was cut off before that line's end, or is empty yet
+ *  (nothing was started then), says no name: it's the host's if it's called after a conversation that this host has. */
 function isJournal(name: string, path: string): boolean {
-  if (!((b) => b !== "" && HEAD.startsWith(b))(begins(path, HEAD.length))) return false;
-  try { const t = readFileSync(path, "utf8"), i = t.indexOf("\n"); if (i < 0) return true; const h = JSON.parse(t.slice(0, i)).head; return typeof h?.key === "string" && nameFor(h.key, h.n) === JOURNAL.exec(name)![1]; } catch { return false; }
+  if (!HEAD.startsWith(begins(path, HEAD.length))) return false;
+  try { const t = readFileSync(path, "utf8"), i = t.indexOf("\n"); if (i < 0) return isOurs(JOURNAL.exec(name)![1], dirname(path)); const h = JSON.parse(t.slice(0, i)).head; return typeof h?.key === "string" && nameFor(h.key, h.n) === JOURNAL.exec(name)![1]; } catch { return false; }
 }
 /** Directly in run/: the mark, this start's number, or a journal. */
 export const isRunFile = (name: string, path: string) => isMark(name, path) || isFile(path) && isMarked(dirname(path)) && (/^epoch(\.tmp)?$/.test(name) ? /^\d{1,15}\n?$/.test(begins(path, 20)) : JOURNAL.test(name) && isJournal(name, path));
