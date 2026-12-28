@@ -203,6 +203,11 @@ test("scipy.linalg.lu of an integer matrix in Fortran order: P L U is the matrix
   assert.equal(run("import numpy as np\nfrom scipy.linalg import lu\nA = np.asfortranarray([[20, 3], [7, 25]])\np, l, u = lu(A)\nprint(abs(p @ l @ u - A).max().round(9))"), "0.0");
 });
 
+test("np.einsum of a matrix in three dimensions, and in a dtype of the other byte order", () => {
+  // (NumPy 2.5.1: [[1, 4], [9, 16]] and -939524096)
+  assert.equal(run("import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.einsum('ij,jk->ijk', m, m, optimize=True).tolist())\nprint(np.einsum('i->', np.array([100, 100], np.int8), dtype='>i4'))"), "[[[1, 2], [6, 8]], [[3, 6], [12, 16]]]\n200");
+});
+
 test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's value", () => {
   const of = (e: string) => run(`import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.asarray(${e}).tolist())`);
   assert.equal(of("np.median(m)"), "2.5"); // (NumPy 2.5.1: [[1.0, 2.0, 3.0, 4.0]])
@@ -248,6 +253,8 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
     "print(float(s.jv(.5, 22.)))",
     "print(float(s.jv(80.5, 0.01)))",
     "print(float(s.roots_gegenbauer(3, 175)[1][0]))",
+    "print(float(s.roots_gegenbauer(20, -.5 + 2e-14)[1][1]))",
+    "print(float(s.roots_legendre(1000)[1][0]))",
     "from math import exp, inf",
     "from scipy.integrate import quad",
     "print(quad(lambda x: exp(-x), 1, inf, weight='cos', wvar=0)[0])",
@@ -262,6 +269,8 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
     [-0.0015056923282148616, -0.0015056923282148668, -0.00150569232821486151],
     [9.094633182301687e-306, 0, 9.0946331823016728989e-306],
     [0.022441663715153954, 0.022441663715148524, 0.02244166371515393306],
+    [0.8451917739472992, 0.4225958869737275, 0.8451917739472993],
+    [7.413338416432072e-06, 7.413338282814252e-06, 7.413338416432072e-06],
     [0.3678794411714423, 1.0000000000000002, 0.36787944117144232160],
     [0.3678794411714423, 1.0000000000000002, 0.36787944117144232160],
   ];
@@ -269,10 +278,10 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
     assert.equal(Number(out[i]), ours);
     assert.ok(Math.abs(ours - exact) < Math.abs(scipy - exact));
   });
-  assert.equal(out[5], "(-0-1j) -1.0"); // SciPy: 1j -1.0
-  assert.equal(out[6], "[1.0]"); // SciPy: [0.9999999999999999]
-  assert.equal(out[7], "[[0.5]]"); // SciPy: AttributeError
-  assert.equal(out[8], "[[0], [0, 1]]"); // SciPy: ValueError
+  assert.equal(out[7], "(-0-1j) -1.0"); // SciPy: 1j -1.0
+  assert.equal(out[8], "[1.0]"); // SciPy: [0.9999999999999999]
+  assert.equal(out[9], "[[0.5]]"); // SciPy: AttributeError
+  assert.equal(out[10], "[[0], [0, 1]]"); // SciPy: ValueError
 });
 
 test("ast.unparse of a sum of 500 names (CPython 3.14 raises RecursionError at its default limit)", () => {
@@ -473,4 +482,34 @@ test("Matplotlib: an axis shared after a layout or a draw: automatic limits hold
     "set [[0.0, 1.0], [2.0, 3.0]] (-2.0, 7.0)",
   ];
   assert.equal(out, [...rows, ...rows, ...rows].join("\n"));
+});
+
+test("NumPy: text that is no number, and the converter of a column", () => {
+  assert.equal(run(`
+import io, numpy as np
+def r(f):
+    try:
+        return f().tolist()
+    except ValueError:
+        return "ValueError"
+def file(b):
+    with open("/tmp/deviation-%d.txt" % __import__("os").getpid(), "w+b") as f:
+        f.write(b)
+        f.seek(0)
+        a = r(lambda: np.fromfile(f, sep=","))
+    __import__("os").remove(f.name)
+    return a
+print(r(lambda: np.fromstring("1,2,\\n", sep=",")), file(b"1,2,\\n"), r(lambda: np.fromstring(" ", sep=" ")), r(lambda: np.fromstring("- 1", dtype=int, sep=" ")))
+print(r(lambda: np.fromstring("1+2", dtype=complex, sep=" ")), file(b"1e,3"), file(b"infin"))
+f = lambda s: 10*float(s)
+print(r(lambda: np.loadtxt(["1 2"], usecols=[1, 1], converters={1: f})), r(lambda: np.loadtxt(["1 2"], usecols=-1, converters={1: f})))
+print(r(lambda: np.loadtxt(["300"], dtype="u1", converters=np.float32)), r(lambda: np.loadtxt(["-1"], dtype="u1", converters=np.int16)))
+b = io.BytesIO()
+np.savetxt(b, [1, 2], fmt="%d", encoding="utf-8-sig")
+print(b.getvalue())
+`), `[1.0, 2.0] [1.0, 2.0] [] ValueError
+ValueError ValueError ValueError
+[20.0, 20.0] 20.0
+ValueError ValueError
+b'\\xef\\xbb\\xbf1\\n2\\n'`);
 });

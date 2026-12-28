@@ -128,6 +128,11 @@
   "owner": "series rings",
   "reason": "Sage's extension by a square root, or the list of roots of a Laurent series: not available yet (an unsupported feature, not a cap)"
  },
+ "lib/_sage_series.py :: SeriesRing_.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "no value of I in the coefficients: not a member; refuses nothing for size"
+ },
  "lib/_sage_series.py :: _admit_slots :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -192,6 +197,11 @@
   "class": "none",
   "owner": "series rings",
   "reason": "where a value or a ring isn't available, the comparison goes on another way; refuses nothing for size"
+  },
+ "lib/_sage_series.py :: _extension_base :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (B, L)) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "a TypeError for operands whose parents have no common one, as in Sage: refuses no size"
  },
  "lib/_sage_series.py :: _first_counted :: raise NotImplementedError(\"LaurentSeriesRing with a count of 0 is not available in sagebrush yet\") #0": {
   "class": "coverage",

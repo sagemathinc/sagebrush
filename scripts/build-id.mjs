@@ -22,7 +22,29 @@ export function libFiles(root) {
     }
   };
   walk(join(root, "lib"));
+  if (lib["_matlab_fn/__init__.py"] !== undefined) lib["_matlab_fn/_table.py"] = matlabTable(lib);
   return lib;
+}
+
+/** The MATLAB functions a file of lib/_matlab_fn/ defines: the names of its bi and bs lines (names_in there). */
+export function matlabNames(text) {
+  const out = [];
+  for (const line of text.split("\n")) {
+    const m = /^@b[is]\(((?:\s*"[^"]*"\s*,?)*)/.exec(line);
+    if (m) for (const [, n] of m[1].matchAll(/"([^"]*)"/g)) out.push(n);
+  }
+  return out;
+}
+
+/** _matlab_fn/_table.py, which only a build has (a source tree reads the files, lib/_matlab_fn/__init__.py): never
+ * committed, so that two changes with new functions have no file in common. */
+function matlabTable(lib) {
+  const lines = [];
+  for (const k of Object.keys(lib).sort()) {
+    const area = /^_matlab_fn\/([^_/][^/]*)\.py$/.exec(k)?.[1];
+    if (area !== undefined) lines.push(`    ${JSON.stringify(area)}: (${matlabNames(lib[k]).map((n) => JSON.stringify(n) + ",").join(" ")}),\n`);
+  }
+  return `"""The functions of each file of _matlab_fn (made by scripts/build-id.mjs)."""\nTABLE = {\n${lines.join("")}}\n`;
 }
 
 export function buildId(root, lib = libFiles(root)) {

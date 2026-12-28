@@ -28,3 +28,8 @@ over each field Sage gives one hash to 4 (GF(2)), 6 (GF(5)), 8 (GF(7)), 10 (GF(9
 and both equal to one fraction over GF(5), so a hash that agreed with `==` everywhere would have to give almost all
 fractions the same value. Within one ring, and between ZZ, QQ, number fields, RR and SR, equal fractions have one hash (the
 line `x/(2*y)`, `3*x/y`: Sage has two over GF(5)).
+
+Over SR a common factor isn't taken out, in Sage or here: `X^2/(X*Y)` stays. Sage gives it another hash than `X/Y`, which it
+equals, so a set of the two has two elements; here they have one hash and are one key. For that every quotient over SR that
+isn't a polynomial has the same hash, so it no longer has the hash of `x/y` over ZZ, which it doesn't equal (Sage: the same
+hash). The last two lines of the test show both.
