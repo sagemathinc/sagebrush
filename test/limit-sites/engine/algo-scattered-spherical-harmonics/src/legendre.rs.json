@@ -1,0 +1,82 @@
+{
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs ::  :: use crate::{zeros, Cancel, Error, Pace, MAX_SINGLE_DEGREE}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: column :: fn column(lmax: usize, m: usize, theta: f64, pace: &mut Pace) -> Result<Vec<Sc>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: column :: if m + i < lmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: column :: let mut out = zeros(lmax + 1 - m)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: legendre :: for l in 1..=lmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: legendre :: if lmax > MAX_SINGLE_DEGREE { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: legendre :: if m > lmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: legendre :: let down = column(lmax, m - 1, theta, pace)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: legendre :: let p = column(lmax, m, theta, pace)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: legendre :: let up = if m < lmax { column(lmax, m + 1, theta, pace)? } else { Vec::new() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: legendre :: pub fn legendre(lmax: usize, m: usize, theta: f64, conv: Convention, cancel: Cancel) -> Result<Legendre, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: legendre :: return Err(Error::Degree { max: MAX_SINGLE_DEGREE, got: lmax }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: new :: let mut ruv = zeros::<[f64; 3]>(lmax.saturating_sub(m))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: new :: pub(crate) fn new(lmax: usize, seed: f64, m: usize) -> Result<Column, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: sectoral :: let mut v = zeros(lmax + 1)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/legendre.rs :: sectoral :: pub(crate) fn sectoral(lmax: usize) -> Result<Vec<f64>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

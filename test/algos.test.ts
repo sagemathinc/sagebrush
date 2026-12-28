@@ -256,7 +256,7 @@ from scipy.optimize import differential_evolution
 from scipy.spatial.distance import cdist, pdist
 from scipy.interpolate import CubicSpline, griddata
 from sagebrush import kmeans, ml
-from scipy import optimize, differentiate, interpolate
+from scipy import optimize, differentiate, interpolate, special as sc
 import numpy as np
 from scipy.interpolate import *
 print(interp1d([0, 1], [0, 2])(0.5), hasattr(__import__("scipy.interpolate").interpolate, "KroghInterpolator"))
@@ -269,6 +269,9 @@ print([round(float(v), 6) for v in (s(1.5), s.integrate(0, 300), s.antiderivativ
 from difflib import SequenceMatcher
 print(SequenceMatcher(None, [str(i) for i in range(15000)], [str(i) for i in range(1, 15001)]).get_matching_blocks()[0])
 print(hierarchy.is_valid_linkage(Z), hierarchy.is_monotonic(Z), hierarchy.num_obs_linkage(Z), hierarchy.to_mlab_linkage(Z).shape, hierarchy.to_tree(Z).count)
+print([round(float(v), 6) for v in
+      [sc.airy(1.5)[0], sc.struve(1, 2.0), sc.jv(2.5, 3.0), sc.kv(0.5, 2.0), sc.hankel1(0, 1.0).real, sc.jv(0, 1+1j).real, sc.fresnel(1.5)[0],
+       sc.spherical_jn(1, 2.0), sc.jn_zeros(1, 2)[1], sc.xlogy(np.ones(250000), 2.0)[-1], sc.sinc(0.5), sc.softplus(0.0), sc.sph_harm_y(60, 0, 0.0, 0.0).real]])
 for f in (lambda: hierarchy.linkage([[0.0], [3.0]]), lambda: differential_evolution(lambda x: 1.0, [(0, 1)]), lambda: kmeans.fit([[0.0], [1.0]], [[0.0]]),
           lambda: optimize.dual_annealing(abs, [(0, 1)]), lambda: optimize.basinhopping(abs, [1.0]), lambda: optimize.direct(abs, [(0, 1)]),
           lambda: optimize.quadratic_assignment(np.eye(2), np.eye(2)), lambda: optimize.fmin_tnc(lambda x: x @ x, [1.0], approx_grad=True),
@@ -278,13 +281,16 @@ for f in (lambda: hierarchy.linkage([[0.0], [3.0]]), lambda: differential_evolut
           lambda: ml.gaussian_mixture([[0.0], [1.0]]),
           lambda: interpolate.KroghInterpolator([0, 1], [1, 2]), lambda: interpolate.BarycentricInterpolator([0, 1]), lambda: interpolate.AAA([0.0, 1.0], [1.0, 2.0]),
           lambda: interpolate.griddata([[0, 0], [1, 0], [0, 1]], [1, 2, 3], [[0.2, 0.2]]), lambda: interpolate.RBFInterpolator([[0.0], [1.0]], [0.0, 1.0]),
-          lambda: interpolate.pade([1.0, 1.0, 0.5], 1), lambda: RegularGridInterpolator(([0, 1],), [2, 3]), lambda: interpn(([0, 1],), [2, 3], [0.5])):
+          lambda: interpolate.pade([1.0, 1.0, 0.5], 1), lambda: RegularGridInterpolator(([0, 1],), [2, 3]), lambda: interpn(([0, 1],), [2, 3], [0.5]),
+          lambda: sc.airy(1j), lambda: sc.itairy(1.0), lambda: sc.ai_zeros(2), lambda: sc.ber(1.0), lambda: sc.k0(1.0), lambda: sc.fresnel(1j),
+          lambda: sc.jvp(1, 2.0), lambda: sc.jv(1, 1+1j), lambda: sc.pbdv(1.5, 2.0), lambda: sc.exprel(1.0), lambda: sc.diric(1, 3),
+          lambda: sc.radian(1, 2, 3), lambda: sc.mathieu_a(1, 2.0), lambda: sc.wrightomega(1.0), lambda: sc.sph_legendre_p(2, 1, 0.5), lambda: sc.sph_harm_y(2, 1, 0.5, 0.5, diff_n=1)):
     try:
         f()
     except ImportError:
         print("ImportError")
 `], { encoding: "utf8" });
-  assert.equal(got, "1.0 True\n3.375\n[5.0] [[9.0]]\n[1.5, 45000.0, 45000.0] [0.0, 1.0]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n" + "ImportError\n".repeat(26));
+  assert.equal(got, "1.0 True\n3.375\n[5.0] [[9.0]]\n[1.5, 45000.0, 45000.0] [0.0, 1.0]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n[0.071749, 0.646764, 0.41271, 0.119938, 0.765198, 0.937608, 0.697505, 0.435398, 7.015587, 0.693147, 0.63662, 0.693147, 3.103043]\n" + "ImportError\n".repeat(42));
 });
 
 // (from 100 points on their kernels are asked, but what the loops in Python can do needs none)

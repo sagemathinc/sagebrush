@@ -1,5 +1,5 @@
-"""MATLAB's spectral analysis functions, for lib/_matlab.py: the windows hamming and hann, the frequency response
-freqz, Welch's power spectral density estimate pwelch, and the short-time Fourier transform spectrogram.  Each is
+"""MATLAB's spectral analysis functions, for lib/_matlab.py: the windows hamming and hann, sinc and diric,
+the frequency response freqz, Welch's power spectral density estimate pwelch, and the short-time Fourier transform spectrogram.  Each is
 written from its documentation page and the published method (Welch, "The use of fast Fourier transform for the
 estimation of power spectra", IEEE Trans. Audio Electroacoust. 15, 1967; the discrete Fourier transform), with the
 values of observed MATLAB R2026b runs where the page is silent (the default segmentation, spectrogram's times).
@@ -136,6 +136,36 @@ def hann_(*args):
     """w = hann(L), hann(L, sflag): the L-point Hann window as a column, 0.5 (1 - cos(2 pi n / N)), symmetric
     (N = L - 1, the default: its ends are 0) or periodic (N = L); hann(1) is 1"""
     return _col(_cosine_window("hann", args, 0.5, 0.5))
+
+
+# ------------------------------------------------------------------ sinc, diric
+
+def _angles(x, name):
+    """x as a float64 array: single, double or logical, and real"""
+    cls = _m.class_(x)
+    if cls not in ("double", "single", "logical"):
+        raise _err("%s: the input must be single or double." % name)
+    M = _md(x)
+    if np.iscomplexobj(M):
+        raise _err("%s: complex values are not supported in Sagebrush." % name)
+    return np.asarray(M, dtype=np.float64), "single" if cls == "single" else "double"
+
+
+@_bs("sinc")
+def sinc_(x):
+    """sin(pi x) / (pi x), 1 at 0 and exactly 0 at the other integers; NaN at the infinities"""
+    M, cls = _angles(x, "sinc")
+    from _packs import zeta_misc_elementary as _side
+    return _out(_side.values("sinc", (M,), M.shape), cls)
+
+
+@_bs("diric")
+def diric_(x, n):
+    """the Dirichlet function sin(n x / 2) / (n sin(x / 2)) of a positive integer n, (-1)^(k (n - 1)) at 2 pi k"""
+    M, cls = _angles(x, "diric")
+    n = _posint(n, "diric", "n")
+    from _packs import zeta_misc_elementary as _side
+    return _out(_side.values("diric", (M, np.array(float(n))), M.shape), cls)
 
 
 # ------------------------------------------------------------------ freqz

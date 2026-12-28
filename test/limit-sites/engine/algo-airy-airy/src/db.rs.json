@@ -1,0 +1,22 @@
+{
+ "engine/algo-airy-airy/src/db.rs :: small_terms_stay_in_the_radius :: assert!(Db::f(1.0).shl(-300).r == 0.0 && S::f(5e-324).m.r == 0.0 && S::f(f64::MAX).m.r == 0.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/db.rs :: sqrt :: if !(a * (1.0 - 1e-15) > self.r) || !(a < f64::MAX) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/db.rs :: unknown :: !(self.r <= f64::MAX && self.m.hi.abs() <= f64::MAX && self.m.lo.abs() <= f64::MAX) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/db.rs :: unknown_stays_unknown :: let none = |s: S| !(s.m.r <= f64::MAX) && s.sign() == 0 && !s.is_zero() && !(s.db().r <= f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

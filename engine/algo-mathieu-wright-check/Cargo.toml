@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-mathieu-wright-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Checks values of the Wright omega and Wright Bessel functions in fixed-point integers; shares no code with the pack"
+
+[lib]
+name = "wright_check"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

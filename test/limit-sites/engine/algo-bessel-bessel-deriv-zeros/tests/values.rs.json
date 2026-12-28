@@ -1,0 +1,82 @@
+{
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: errors_and_cancel :: assert_eq!((MAX_ORDER, MAX_DERIVATIVE, MAX_DEGREE, MAX_INDEX), (1099511627776.0, 1000, 549755813888, 1099511627776)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: errors_and_cancel :: assert_eq!(riccati(false, MAX_DEGREE as usize + 1, 1.0, &|| false), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: errors_and_cancel :: assert_eq!(spherical_or_stop(i, MAX_DEGREE, 1048576.0, d, yes), Err(Error::Cancelled)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: errors_and_cancel :: assert_eq!(words, [\"argument out of range\", \"too large for this function\", \"cancelled\", \"no convergence\", \"no memory for the list\"]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: errors_and_cancel :: assert_eq!(zero(Function::J, 1.0, MAX_INDEX + 1), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: errors_and_cancel :: assert_eq!(zeros(Function::J, 1.0, MAX_INDEX as usize + 1, &|| false), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: extremes :: for n in [0, 1, 2, 3, 40, 1000, 1 << 32, MAX_DEGREE, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: extremes :: let nus = [0.0, 5e-324, 1e-17, 0.5, 1.0 - U, 1.0, 1.0 + 2.0 * U, 24.99, 1023.7, 1e6 + 0.3, 1e9, MAX_ORDER, f64::MAX, f64::INFINITY, f64::NAN]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: extremes :: let xs = [0.0, -0.0, 5e-324, 1e-310, 2.3e-308, 1e-154, 1e-20, 0.7, 25.0, 713.0, 1e5, 1e18, 1e200, f64::MAX, f64::INFINITY, f64::NAN, -1e-310, -3.0, -1e300, f64::NEG_INFINITY]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: interlacing_and_extremes :: assert!((z.x - (MAX_INDEX as f64 - 0.25) * std::f64::consts::PI).abs() < 2e-3); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: interlacing_and_extremes :: for nu in [0.0, 1e-9, 0.3, 0.5, 4.0, 77.7, 5e4, MAX_ORDER] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: interlacing_and_extremes :: let z = zero(Function::J, 0.0, MAX_INDEX).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: special_points :: is(derivative(J, 1.0, 1.0, MAX_DERIVATIVE + 1), nan, Status::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: special_points :: is(derivative(J, 2.0 * MAX_ORDER, 1.0, 1), nan, Status::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: special_points :: is(spherical(J, MAX_DEGREE + 1, 1.0, false), nan, Status::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-deriv-zeros/tests/values.rs :: zeros_of_large_order :: if nu > MAX_ORDER { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

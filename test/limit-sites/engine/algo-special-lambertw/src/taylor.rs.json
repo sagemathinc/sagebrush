@@ -1,0 +1,12 @@
+{
+ "engine/algo-special-lambertw/src/taylor.rs ::  :: pub const MAX_TERMS: usize = 1000; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-lambertw/src/taylor.rs :: taylor :: if n == 0 || n > MAX_TERMS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

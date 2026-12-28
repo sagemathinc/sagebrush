@@ -1,0 +1,12 @@
+{
+ "engine/algo-parabolic-parabolic-cylinder/src/num.rs :: bits :: i64::MAX => 1e9, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/src/num.rs :: plain_logarithm_arctangent_and_scaling :: assert_eq!(ldexp(3.0, i64::MAX), f64::INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

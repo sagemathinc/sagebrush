@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-airy-airy-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of values of the Airy functions, their integrals and zeros"
+
+[lib]
+name = "airy_check"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+num-traits = "0.2"
+
+[lints]
+workspace = true

@@ -515,3 +515,21 @@ test("the sample rate [] is 1 Hz, freqz of single coefficients is single, and si
     "fftn: the size vector must have at least ndims(X) = 2 elements.", "ifftn: the size vector must have at least ndims(X) = 2 elements.",
   ]);
 });
+
+test("sinc and diric: exact zeros, the values at 2 pi k, sizes, single, and what is refused", () => {
+  const r = run([
+    "disp(isequal(sinc([1 -2 3; 0 4 1e15]), [0 0 0; 1 0 0]))",
+    // (beside a zero, where sin(pi*x)/(pi*x) keeps 3 digits: mpmath's value)
+    "fprintf('%.15g %.15g\\n', sinc(1000 + 2^-40), sinc(0.5))",
+    "fprintf('%g ', diric([0 2*pi 4*pi; 0 2*pi 4*pi], 4)), fprintf('\\n'), fprintf('%.15g\\n', diric(1, 7))",
+    "disp([class(sinc(single(0.3))) ' ' class(diric(single(1), 3)) ' ' mat2str(size(sinc(ones(2, 3, 2)))) ' ' mat2str(size(diric([], 3)))])",
+    "try, diric(1, 2.5), catch e, disp(e.message), end",
+    "try, diric(1, [2 3]), catch e, disp(e.message), end",
+    "try, sinc(1i), catch e, disp(e.message), end",
+    "try, sinc('a'), catch e, disp(e.message), end",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "   1\n9.09494701772927e-16 0.636619772367581\n1 1 -1 -1 1 1 \n-0.104524864936985\nsingle single [2 3 2] [0 0]\n" +
+    "diric: n must be a positive integer.\ndiric: n must be a scalar integer.\n" +
+    "sinc: complex values are not supported in Sagebrush.\nsinc: the input must be single or double.\n");
+});

@@ -1,0 +1,7 @@
+{
+ "engine/algo-scattered-spherical-harmonics/tests/common/data.rs ::  :: pub const FIT_LIMITS: &[(&str, Option<f64>, &[[f64; 3]], [f64; 5], [f64; 9])] = &[ #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

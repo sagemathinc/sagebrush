@@ -1,0 +1,32 @@
+{
+ "engine/algo-parabolic-parabolic-cylinder/tests/fixed.rs :: fun :: const FULL: Options = Options { max_steps: 1_000_000, max_bits: 4000, scaled: true }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/tests/fixed.rs :: limits_and_special_values_with_all_fields :: fn limits_and_special_values_with_all_fields() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/tests/fixed.rs :: options :: assert_eq!((o.max_steps, o.max_bits, o.scaled), (1_000_000, 4000, false)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/tests/fixed.rs :: options :: for o in [Options { max_steps: 20, ..FULL }, Options { max_steps: 0, max_bits: 0, scaled: false }] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/tests/fixed.rs :: options :: let s = pcfv_with(a, x, &Options { max_steps: 1000, ..FULL }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/tests/fixed.rs :: options :: let s = pcfv_with(b, y, &Options { max_steps: 100, max_bits: 128, scaled: true }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

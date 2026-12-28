@@ -1,0 +1,27 @@
+{
+ "engine/algo-special-faddeeva/src/slow.rs ::  :: const MAX_NODES: i64 = 2500; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-faddeeva/src/slow.rs ::  :: pub const MAX_PREC: u64 = 10000; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-faddeeva/src/slow.rs :: node_counts :: assert!(v.upper_abs().le_pow2(0) && v.re.rad().add(v.im.rad()).le_pow2(-(MAX_PREC as i64))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-faddeeva/src/slow.rs :: node_counts :: let v = upper_point(&point(x, y), MAX_PREC, true).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-faddeeva/src/slow.rs :: upper_point :: if n > MAX_NODES || !x.is_finite() || !y.is_finite() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

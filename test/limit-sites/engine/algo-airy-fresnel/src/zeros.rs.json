@@ -1,0 +1,17 @@
+{
+ "engine/algo-airy-fresnel/src/zeros.rs ::  :: pub const MAX_INDEX: u64 = 1 << 52; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/src/zeros.rs :: zero :: if n == 0 || n > MAX_INDEX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/src/zeros.rs :: zeros :: if first == 0 || first > MAX_INDEX || count as u64 > MAX_INDEX - first + 1 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

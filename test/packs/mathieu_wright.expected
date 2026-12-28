@@ -1,0 +1,78 @@
+omega real ndarray float64 (14,) 0 4.940656458e-324 1.928749848e-22 0.006693000498 0.2784645428 0.5671432904 0.7662486082 1 2.207940032 95.44148665 1e+300 inf 0 nan
+omega complex ndarray complex128 (11,) 0.5671432904+0j 0.9372082084+0.505421316j -0.01891985607+0.04707848427j -0.01891985607-0.04707848427j -4.541513701+1.095000883j -0.6269762358+0.284847437j -4.244680067e-18+1.766493842e-19j 1.557145599-6.089389668e-301j 1e+20+1e+20j -689.7755279+1e+300j -1e+300+1.858407346j
+omega (inf+2j) complex128 complex128 () inf+2j
+omega (-inf+1j) complex128 complex128 () 0+0j
+omega (-inf+3j) complex128 complex128 () 0+0j
+omega (inf+infj) complex128 complex128 () inf+infj
+omega (nan+0j) complex128 complex128 () nan+nanj
+omega (1+nanj) complex128 complex128 () nan+nanj
+omega balls ndarray complex128 (12,) -0.670627968+0.9782491256j -0.7496156362+1.041888064j -0.8267964705+1.113033346j -0.9007609196+1.190613366j -0.9706968176+1.273302507j -1.036317873+1.359823187j -1.097692228+1.449103122j -1.155080597+1.540311653j -1.208824114+1.632833908j -1.259279348+1.726225796j -1.30678561+1.820170507j -1.351651168+1.914443314j
+bessel ndarray float64 (17,) 22.66410142 11.22530881 84.21268819 6997097.629 1.198492995 0 0 nan nan nan nan nan nan nan nan inf inf
+log ndarray float64 (17,) 3.120782238 2.418170944 4.433345601 15.761006 0.1810649301 -inf -inf nan nan nan nan nan nan nan nan inf 2e+150
+type 0 float64 float64 () 1.26495972
+type 1 float32 float32 () 1
+type 2 float64 float64 () 2.207940032
+type 3 float32 float32 () 2.207940102
+type 4 float32 float32 () 1.264959693
+type 5 complex64 complex64 () 0.4917821884+0.3634914458j
+type 6 ndarray float64 (0,)
+type 7 ndarray complex64 (0, 3)
+type 8 ndarray float64 (4, 3) 0.5671432904 2.926271062 6.178865346 1 3.693441359 7.047348547 1.557145599 4.496664173 7.929420095 2.207940032 5.327178301 8.822674899
+type 9 ndarray float64 (2, 4) 2.207940032 1.557145599 1 0.5671432904 8.822674899 7.929420095 7.047348547 6.178865346
+type 10 ndarray float64 (2,) 1 1.557145599
+type 11 ndarray complex128 (2,) 1+0j 0.2435128971+0.7450856678j
+type 12 float64 float64 () 1
+type 13 float64 float64 () 2.279585302
+type 14 float32 float32 () 2.279585361
+type 15 ndarray float32 (2,) 2.279585361 1.521065831
+type 16 ndarray float64 (1,) 2.279585302
+type 17 float32 float32 () 2.279585361
+type 18 ndarray float64 (2, 3) 2.279585302 1.590636855 0.6889484477 1.521065851 1.170866517 0.5423652562
+type 19 ndarray float64 (0,)
+type 20 ndarray float64 (1, 1) 2.279585302
+type 21 ndarray float64 (3, 2) 0.8239935415 0.300301902 0.04082530141 0.001189771023 2.480127975e-05 2.505210525e-07
+type 22 ndarray float32 (2,) 0.6091287732 0.4194113016
+out 0 ndarray float64 (2,) 1 1.557145599
+out 1 ndarray float32 (2,) 1 1.557145596
+out 2 ndarray float64 (3, 2) 1 1.557145599 1 1.557145599 1 1.557145599
+out 3 ndarray float64 (2,) 1 1.557145599
+out 4 ndarray float64 (2,) 1 9
+out 5 ndarray float64 (2,) 1 9
+out 6 ndarray float64 (2,) 1 1.557145599
+out 7 ndarray complex128 (2,) 2.279585302+0j 4.25235088+0j
+writeable True 5
+error 0 TypeError wrightomega() takes from 1 to 2 positional arguments but 0 were given
+error 1 TypeError wrightomega() takes from 1 to 2 positional arguments but 3 were given
+error 2 TypeError ufunc 'wrightomega' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+error 3 TypeError ufunc 'wrightomega' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+error 4 TypeError ufunc 'wrightomega' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+error 5 TypeError ufunc 'wrightomega' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+error 6 TypeError wrightomega() got an unexpected keyword argument 'foo'
+error 7 ValueError operands could not be broadcast together with shapes (2,) (3,)
+error 8 UFuncTypeError Cannot cast ufunc 'wrightomega' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+error 9 UFuncTypeError Cannot cast ufunc 'wrightomega' output from dtype('complex128') to dtype('float64') with casting rule 'same_kind'
+error 10 ValueError output array is read-only
+error 11 TypeError return arrays must be of ArrayType
+error 12 TypeError cannot specify 'out' as both a positional and keyword argument
+error 13 TypeError 'subok' must be a boolean
+error 14 TypeError wright_bessel() takes from 3 to 4 positional arguments but 2 were given
+error 15 TypeError return arrays must be of ArrayType
+error 16 TypeError ufunc 'wright_bessel' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+error 17 TypeError wright_bessel() takes from 3 to 4 positional arguments but 0 were given
+error 18 ValueError operands could not be broadcast together with shapes (2,) (3,) ()
+error 19 ValueError operands could not be broadcast together with shapes (0,) (2,) ()
+error 20 OverflowError int too large to convert to float
+-- where SciPy is off
+the double nearest -pi is above the cut True
+beside the branch point True
+-inf beyond the cut True
+omega(1 + inf j) True
+Phi(0, 0; inf) True
+a from 200 on True
+large b True
+log Phi, P large True
+log Phi, P about 40 True
+log Phi next to 0 True
+b tiny, x large True
+-- memory
+ran 3, refused before the start 9, after it 0

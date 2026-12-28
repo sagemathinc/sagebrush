@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-mathieu-mathieu"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "spf_mathieu"
+
+# (src/dd.rs asks for it: with it f64::sqrt and f64::mul_add; the results are the same without)
+
+[features]
+default = ["std"]
+std = []
+
+[lints]
+workspace = true

@@ -1,0 +1,22 @@
+{
+ "engine/algo-special-lambertw/tests/values.rs :: limits_and_messages :: (Error::PrecisionLimit, \"the largest working precision is not enough\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-lambertw/tests/values.rs :: limits_and_messages :: assert_eq!((MIN_PREC, MAX_PREC, MAX_EXPONENT, MAX_TERMS), (53, 100_000, 68_719_476_736, 1000)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-lambertw/tests/values.rs :: limits_and_messages :: fn limits_and_messages() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-lambertw/tests/values.rs :: limits_and_messages :: for p in [MIN_PREC - 1, MAX_PREC + 1] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

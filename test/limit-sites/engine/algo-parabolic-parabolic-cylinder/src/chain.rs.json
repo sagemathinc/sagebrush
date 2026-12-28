@@ -1,0 +1,27 @@
+{
+ "engine/algo-parabolic-parabolic-cylinder/src/chain.rs :: bounds_hold :: let w = || Work { max: 1_000_000, used: 0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/src/chain.rs :: enough :: if total > 50.0 * (w.max - w.used.min(w.max)) as f64 + 1e6 { None } else { Some(()) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/src/chain.rs :: half_int :: pub max: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/src/chain.rs :: step :: if self.used > self.max { None } else { Some(()) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/src/chain.rs :: steps_carry_the_error_of_the_data :: let mut w = Work { max: 1_000_000, used: 0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

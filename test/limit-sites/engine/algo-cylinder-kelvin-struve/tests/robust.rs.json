@@ -1,0 +1,47 @@
+{
+ "engine/algo-cylinder-kelvin-struve/tests/robust.rs :: limits_of_large_orders :: fn limits_of_large_orders() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-kelvin-struve/tests/robust.rs :: lists_of_zeros :: assert!((l / (MAX_ZERO as f64 * 4.442882938158366) - 1.0).abs() < 1e-10); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-kelvin-struve/tests/robust.rs :: lists_of_zeros :: assert_eq!(MAX_ZERO, 68719476736); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-kelvin-struve/tests/robust.rs :: lists_of_zeros :: assert_eq!(kelvin_zeros(MAX_ZERO + 1, &mut || panic!(\"asked\")), Err(ZeroError::TooMany)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-kelvin-struve/tests/robust.rs :: lists_of_zeros :: assert_eq!(zero(Which::Kei, MAX_ZERO + 1), Err(ZeroError::TooMany)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-kelvin-struve/tests/robust.rs :: lists_of_zeros :: assert_eq!(zeros(Which::Ber, MAX_ZERO + 1, &mut || false), Err(ZeroError::TooMany)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-kelvin-struve/tests/robust.rs :: lists_of_zeros :: let l = zero(f, MAX_ZERO).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-kelvin-struve/tests/robust.rs :: sound :: Limit => !y.is_nan(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cylinder-kelvin-struve/tests/robust.rs :: special :: v.extend([f64::MAX, f64::INFINITY, f64::NAN]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -2,8 +2,12 @@
 //! Written by scripts/packs.mjs sync, from the files beside this one.
 #![cfg(target_arch = "wasm32")]
 
+mod misc_elementary;
+
 /// The module's kernels, a line each.
-const KERNELS: &[algohost::Kernel] = &[];
+const KERNELS: &[algohost::Kernel] = &[
+    misc_elementary::VALUES,
+];
 
 #[no_mangle]
 // SAFETY: an export of the kernels' wasm ABI (no_mangle; the alg_ prefix keeps the symbol
