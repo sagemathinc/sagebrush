@@ -765,23 +765,25 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     wait(sending.has(key));
     text.onkeydown = (e) => { if (send(e)) { e.preventDefault(); if (!e.repeat) reply.click(); } };
     if (p.t!.untrusted) return el("div", "reply", { hidden: true });
-    return el("div", "reply", {}, box, el("p", "limit", {}, boards.get(p.host)?.limit ?? ""), late(() => p.host));
+    return el("div", "reply", {}, box, el("p", "limit", {}, boards.get(p.host)?.limit ?? ""), late(() => p.host, true));
   }
-  /** Under what goes to every host: which of them have it only once they're updated. Last there, so that nothing moves as it
-   *  comes or goes. */
-  const lates = new WeakMap<Element, () => string>();
-  function late(host: () => string) {
+  /** Under what goes to every host: which of them have it only once they're updated. Last there; and under a
+   *  reply (`one`) one line whatever it says, its place kept free, so that the box stays where it is as it comes or goes. */
+  const lates = new WeakMap<Element, { host: () => string; one: boolean }>();
+  function late(host: () => string, one = false) {
     const e = el("div", "late", { role: "status" });
-    lates.set(e, host); fillLate(e, host());
+    lates.set(e, { host, one }); fillLate(e);
     return e;
   }
-  function fillLate(e: HTMLElement, host: string) {
-    const l = (host === EVERY && o.behind?.()) || [], key = JSON.stringify(l.map((h) => [h.id, h.name]));
+  function fillLate(e: HTMLElement) {
+    const at = lates.get(e)!, host = at.host(), l = ((host === EVERY && o.behind?.()) || []), key = JSON.stringify(l.map((h) => [h.id, h.name]));
     if ((e.dataset.of ?? "[]") === key && (host === EVERY) === ("of" in e.dataset)) return;
     if (host === EVERY || l.length) e.dataset.of = key; else delete e.dataset.of;
-    e.replaceChildren(...l.map((h) => el("p", "limit", {}, `${h.name} needs an update before its agents get this.`)));
+    if (!at.one) return e.replaceChildren(...l.map((h) => el("p", "limit", {}, `${h.name} needs an update before its agents get this.`)));
+    const names = l.map((h) => h.name).join(", ");
+    e.replaceChildren(...(l.length ? [el("p", "limit", {}, el("span", "names", { title: names }, names), el("span", "", {}, ` ${l.length > 1 ? "need" : "needs"} an update to get this.`))] : []));
   }
-  function drawLate() { for (const e of main.querySelectorAll<HTMLElement>(".late")) fillLate(e, lates.get(e)!()); }
+  function drawLate() { for (const e of main.querySelectorAll<HTMLElement>(".late")) fillLate(e); }
 
   function changed(host: string | null, thread?: string) {
     read.changed(host, thread);

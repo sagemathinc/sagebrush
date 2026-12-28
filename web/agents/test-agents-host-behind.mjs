@@ -25,8 +25,18 @@ await hostPage("agents-host-behind", { ms: 5 }, async (K) => {
   const ON = `!!document.querySelector("#threads .thost .conn.on")`, OFF = `!document.querySelector("#threads .thost .conn.on")`;
   const text = (q) => ev(`document.querySelector(${js(q)})?.innerText.replace(/\\s+/g, " ").trim() ?? ""`);
   const button = (q, name) => `[...document.querySelectorAll(${js(`${q} button`)})].find((b) => b.textContent.trim() === ${js(name)})`;
-  const LATE = "lab box needs an update before its agents get this.";
+  const LINE = "lab box needs an update to get this.", LATE = "lab box needs an update before its agents get this.";
   const says = (q, is, ms = 8000) => seen(`(document.querySelector(${js(q)})?.innerText.replace(/\\s+/g, " ") ?? "").includes(${js(is)})`, ms), not = (q, is, ms = 15000) => seen(`!(document.querySelector(${js(q)})?.innerText.replace(/\\s+/g, " ") ?? "").includes(${js(is)})`, ms);
+  /** where the reply's box is, in a window and on a phone, and whether the line under it is all to be seen there */
+  const places = async () => {
+    const out = [];
+    for (const [width, height] of [[1280, 800], [320, 568]]) {
+      await K.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 500 }); await sleep(300);
+      out.push(await top(P + ".reply .box"), await ev(`(() => { const l = document.querySelector(${js(P + ".reply .late")}), r = l.getBoundingClientRect(); return r.bottom <= innerHeight && l.scrollHeight <= l.clientHeight && [...l.querySelectorAll(".limit, .limit > *")].every((x) => x.scrollWidth <= x.clientWidth || !x.clientWidth); })()`));
+    }
+    await K.send("Emulation.clearDeviceMetricsOverride"); await sleep(300);
+    return js(out);
+  };
   const top = (q) => ev(`Math.round(document.querySelector(${js(q)}).getBoundingClientRect().top)`);
   let H = K.host(NAME);
   /** the same host, as another version */
@@ -46,30 +56,30 @@ await hostPage("agents-host-behind", { ms: 5 }, async (K) => {
   const type = (q, t) => ev(`(() => { const i = document.querySelector(${js(q)}); i.value = ${js(t)}; i.dispatchEvent(new Event("input")); return true; })()`);
   await type(P + ".form input[type=text]", "Survey plan"); await type(P + ".form textarea", "Pack a torch and water.");
   await press(button(P + ".form", "Post")); await until(`/Pack a torch/.test(document.querySelector("#board-page .b-main .instr")?.innerText)`, 10000);
-  ok("HB-thread", await says(P + ".reply", LATE), "…and its thread says so, under the reply", await text(P));
+  ok("HB-thread", await says(P + ".reply", LINE), "…and its thread says so, under the reply", await text(P));
   // (done, and opened from the list: a reply opens it again, so it says so there too)
   await press(button(P + ".head", "Mark done")); if (await seen(`!!document.querySelector("#board-page .b-main .ending button")`, 2000)) await press(`document.querySelector("#board-page .b-main .ending button")`);
   await until(`!!${button(P + ".head", "Open again")}`, 10000); await sleep(300);
-  const done = (await text(P + ".reply")).includes(LATE);
+  const done = (await text(P + ".reply")).includes(LINE);
   await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => b.textContent.trim() === "Done").click(), true)`);
   await until(`!!document.querySelector("#board-page .threads .th")`); await ev(`(document.querySelector("#board-page .threads .th").click(), true)`); await sleep(500);
-  const listed = await says(P + ".reply", LATE, 5000);
+  const listed = await says(P + ".reply", LINE, 5000);
   await press(button(P + ".head", "Open again")); await until(`!!${button(P + ".head", "Mark done")}`, 10000); await sleep(300);
-  ok("HB-done", done && listed && (await text(P + ".reply")).includes(LATE), "…also of a thread that's done, and one opened again", { done, listed, now: await text(P + ".reply") });
+  ok("HB-done", done && listed && (await text(P + ".reply")).includes(LINE), "…also of a thread that's done, and one opened again", { done, listed, now: await text(P + ".reply") });
   await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => b.textContent.trim() === "All").click(), true)`); await until(`!!document.querySelector("#board-page .threads .th")`);
 
   // ---- the host becomes a later one with the thread open, and the earlier one again: said and unsaid by itself, and nothing moves
-  const box0 = await top(P + ".reply .box");
+  const box0 = await places();
   await as(0);
-  ok("HB-had", await not(P + ".reply", LATE), "the host is updated: it has the post, and its thread says nothing any more", await text(P + ".reply"));
+  ok("HB-had", await not(P + ".reply", LINE), "the host is updated: it has the post, and its thread says nothing any more", await text(P + ".reply"));
   await as(21);
-  const back = await says(P + ".reply", LATE, 15000), box1 = await top(P + ".reply .box");
+  const back = await says(P + ".reply", LINE, 15000), box1 = await places();
   // (forgotten in another tab, the thread open here; and there again)
   const kept = await ev(`localStorage.getItem("sb-hosts-v1")`), hosts = (v) => ev(`(localStorage.setItem("sb-hosts-v1", ${js("V")}), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`.replace(js("V"), js(v)));
   await hosts("[]");
-  ok("HB-forgotten", await not(P + ".reply", LATE, 5000), "the host forgotten in another tab: nothing is said of it any more", await text(P + ".reply"));
+  ok("HB-forgotten", await not(P + ".reply", LINE, 5000), "the host forgotten in another tab: nothing is said of it any more", await text(P + ".reply"));
   await hosts(kept); await until(ON, 60000);
   await as(0);
-  const gone = await not(P + ".reply", LATE), box2 = await top(P + ".reply .box");
-  ok("HB-live", back && gone && box0 === box1 && box1 === box2, "the same page, the host rolled back and updated: said, then gone by itself, and the box stays where it is", { back, gone, box: [box0, box1, box2] });
+  const gone = await not(P + ".reply", LINE), box2 = await places();
+  ok("HB-live", back && gone && !box0.includes("false") && box0 === box1 && box1 === box2, "the same page, the host rolled back and updated: said, then gone by itself, and the box stays where it is, on a phone too, with the line all to be seen", { back, gone, box: [box0, box1, box2] });
 });
