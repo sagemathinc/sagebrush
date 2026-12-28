@@ -26,6 +26,8 @@ members = [
     "algos-charts",
     # chebyshev
     "algos-chebyshev",
+    "algo-chebyshev-barycentric",
+    "algo-chebyshev-barycentric-check",
     # chemistry
     "algos-chemistry",
     # choice
@@ -105,6 +107,10 @@ members = [
     "algos-image",
     # interpolate
     "algos-interpolate",
+    "algo-interpolate-bspline",
+    "algo-interpolate-gridded-nd",
+    "algo-interpolate-piecewise-cubic",
+    "algo-interpolate-scipy-splines",
     # kernels
     "algos-kernels",
     # krylov
@@ -186,6 +192,10 @@ members = [
     "algos-physics",
     # plant
     "algos-plant",
+    # polyfit
+    "algos-polyfit",
+    "algo-polyfit-lsq-polyfit",
+    "algo-polyfit-lsq-polyfit-check",
     # polygons
     "algos-polygons",
     # power
@@ -196,6 +206,12 @@ members = [
     "algos-quadrature",
     # quality
     "algos-quality",
+    # rational
+    "algos-rational",
+    "algo-rational-aaa",
+    "algo-rational-aaa-check",
+    "algo-rational-pade-fh",
+    "algo-rational-pade-fh-check",
     # records
     "algos-records",
     "algo-records-quantiles",
@@ -219,6 +235,8 @@ members = [
     "algos-sampler",
     # scattered
     "algos-scattered",
+    "algo-scattered-rbf",
+    "algo-scattered-scattered",
     # season
     "algos-season",
     # segment

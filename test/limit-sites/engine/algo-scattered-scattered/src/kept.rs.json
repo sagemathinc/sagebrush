@@ -1,0 +1,17 @@
+{
+ "engine/algo-scattered-scattered/src/kept.rs :: again :: Ok(Data { space: Space::new::<K>(o), vertex, first, nv, val, top, frame: None, max: opt.max_results }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/src/kept.rs :: again :: let mut first = vec![u32::MAX; count]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/src/kept.rs :: made :: let Mesh { v, nbr, finite, .. } = Mesh::<D, K>::new(space, opt.max_cells, opt.at_once, stop)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
