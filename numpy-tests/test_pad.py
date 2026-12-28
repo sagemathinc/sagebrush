@@ -61,3 +61,33 @@ for dt in ("i1","u1","i4","u4","i8","u8","f4","c8","?","O"):
             if c is None and dt[0] in "iu" or dt == "u8" and "-" in repr(c):
                 continue
             show((dt, c, k), lambda: np.pad(np.array([[1,2],[3,4]], dt), 1, "constant" if k[0]=="c" else "linear_ramp", **{k: c}))
+
+
+# what a function gets, and constants converted at each assignment: their warnings and errors, and an unused one
+def show(name, f):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try: a = f(); r = (a.dtype.str, a.tolist(), [type(x).__name__ for x in a.ravel().tolist()[:2]])
+        except NotImplementedError: r = "not implemented"
+        except Exception as e: r = (type(e).__name__, str(e))
+    print(name, r, [(x.category.__name__, str(x.message)) for x in w])
+def scale(v, w, axis, kw): v[:w[0]] = v[w[0]] * w[0] // 2
+def fill(v, w, axis, kw): v[:w.copy()[0]] = 3
+seen = []
+def look(v, w, axis, kw): seen.append((type(w).__name__, [type(x).__name__ for x in w], [int(x) for x in w], axis))
+show("scale", lambda: np.pad(np.array([100], np.int8), (2, 0), scale)); show("fill", lambda: np.pad([[1]], ((1, 0), (0, 1)), fill))
+for w in (1, (1, 2), ((1, 2),), ((1,), (2,)), ((1, 0), (0, 1)), {0: 1}, {1: (1, 2)}, [1, 2], np.int8(1), np.array([[1, 2]], "i2")):
+    show("look %r" % (w,), lambda: np.pad(np.ones((1, 2), "i1"), w, look))
+print(seen)
+C = [1+1j, (1+1j, 2-3j), 300+1j, complex(np.nan, 1), complex(1, np.nan), complex(np.inf, 0), -1.0, (-1.0, 2.0), (-1, 2), (2, -1), -1, 300, (300, 1), 2.7, -2.7, np.nan, 1e300, np.complex64(5+2j),
+     ((1+1j, 2), (3, 4)), ((1, 2), (3, 4)), ((1.5, 2), (3, 4)), True, [[1+1j], [2]]]
+for dt in "?bBhHiIqQfdFDO":
+    for k, c in enumerate(C):
+        for w in (1, (0, 1), (1, 0), 0):
+            if dt in "BHIQ" and k in (3, 5, 15, 16) or dt == "Q" and k in (6, 7, 8, 9, 10, 14) and w != 0 or dt in "fF" and k == 16:
+                continue  # (C leaves the first cast undefined; the second gives integers past 2**53, refused here; float32's overflow has no warning here)
+            show("%s %r %r" % (dt, c, w), lambda: np.pad(np.array([1], dt), w, constant_values=c))
+        if k not in (3, 5, 15, 16) and not (dt == "Q" and k in (6, 7, 8, 9, 10, 14)):
+            show("2d %s %r" % (dt, c), lambda: np.pad(np.ones((1, 2), dt), ((0, 1), (1, 0)), constant_values=c))
+show("Q unused", lambda: np.pad(np.array([1], np.uint64), (0, 1), constant_values=(-1.0, 2.0)))
+show("Q unused", lambda: np.pad(np.array([1], np.uint64), (1, 0), constant_values=(2, -1)))
