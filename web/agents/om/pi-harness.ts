@@ -93,7 +93,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     for (const k of [...headers.keys()]) if (/^x-stainless/i.test(k)) headers.delete(k);
     init = { ...init, headers };
     // (a provider's error words never carry the request's key, nor anything like one: some echo the headers back)
-    const own = (headers.get("authorization") ?? "").replace(/^\s*bearer\s+/i, "");
+    const own = keyless?.() ? "" : (headers.get("authorization") ?? "").replace(/^\s*bearer\s+/i, "");
     const clean = (x: string) => scrubSecrets(x, [own]);
     for (;;) {
       attempts++;

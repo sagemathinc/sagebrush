@@ -146,7 +146,7 @@ try {
     await send("Page.navigate", { url: `${origin}/sagebrush-math.js` });
     await until(`location.pathname === "/sagebrush-math.js" && document.readyState === "complete"`);
     await clearDatabases(send, origin);
-    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${stub.address().port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); })()`);
+    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${stub.address().port}/api/v1"); localStorage.setItem("sb-open-model-keys-v2", JSON.stringify({ '': { openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" } })); })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);

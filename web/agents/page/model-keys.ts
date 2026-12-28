@@ -1,37 +1,41 @@
-// The Agents page: keys for open models typed in this browser while nobody was signed in, once somebody is. The page asks
-// once whether their account should use them (om/kept-for.ts has whose each key is); not answered, or not now, the key's row
-// in the model picker offers it. Asked with the page in view and nothing else open over it.
-import { ASKED, askedBefore, nowAsked, placeOld, takeKeys, typedBefore } from "../om/kept-for";
-import { onWhose, whoseNow } from "../../workspace/signed-in";
+// The Agents page: what this browser has for open models that doesn't say whose it is, or was typed while nobody was signed in
+// (om/kept-for.ts offered). Whoever is here now is asked once whether it's theirs; not answered, or not now, the key's row in
+// the model picker offers it. Asked with the page in view and nothing else open over it.
+import { askedBefore, FULL, nowAsked, offered, onKept, take } from "../om/kept-for";
+import { whoseNow } from "../../workspace/signed-in";
 import { el } from "../window/window";
 
 const SOON_MS = 1500;
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** the question's, while it's open: what is kept, or who is here, has changed */
+let changed: (() => void) | null = null;
 const nameOf = (slot: string) => { if (slot === "openrouter") return "OpenRouter"; try { return new URL(slot).host; } catch { return slot; } };
+const list = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0]);
+const toAsk = () => { const o = offered(); return !askedBefore() && (o.keys.length || o.always.length) ? o : null; };
 function look(): void {
   clearTimeout(timer);
-  if (askedBefore() || !typedBefore().length) return;
+  if (changed || !toAsk()) return;
   timer = setTimeout(() => (document.visibilityState === "hidden" || document.querySelector("dialog[open]") ? look() : ask()), SOON_MS);
 }
 function ask(): void {
-  const slots = typedBefore(), whose = whoseNow();
-  if (askedBefore() || !slots.length) return;
-  const one = slots.length === 1, names = slots.map(nameOf), title = el("h3", "", { id: "sb-mkeys-t", tabIndex: -1 }, one ? "Use the key you typed here?" : "Use the keys you typed here?");
-  const say = (label: string, cls: string, run: () => void) => el("button", cls, { type: "button", onclick: () => { if (whoseNow() === whose) { run(); nowAsked(); } d.close(); } }, label);
-  const d = el("dialog", "arts-dlg sb-hosts-dlg sb-mkeys", { "aria-labelledby": "sb-mkeys-t", "aria-describedby": "sb-mkeys-p" }, title,
-    el("p", "", { id: "sb-mkeys-p" }, `${one ? `A key for ${names[0]} was` : `Keys for ${names.slice(0, -1).join(", ")} and ${names.at(-1)} were`} typed in this browser before you signed in. Should your account use ${one ? "it" : "them"} here? ${one ? "It stays" : "They stay"} in this browser.`),
-    el("div", "row", {}, say("Not now", "sb-no", () => {}), " ", say(one ? "Use it" : "Use them", "sb-yes", () => takeKeys(slots))));
-  const said = (e: StorageEvent) => { if (e.key === ASKED && askedBefore()) d.close(); }, gone = () => { if (whoseNow() !== whose) d.close(); };
-  addEventListener("storage", said); offs.add(gone);
-  d.addEventListener("close", () => { removeEventListener("storage", said); offs.delete(gone); d.remove(); if (whoseNow() === whose) nowAsked(); });
+  const o = toAsk(), whose = whoseNow();
+  if (!o) return;
+  const { keys, always } = o, many = keys.length > 1, train = `whose providers may train on your prompts`;
+  const title = el("h3", "", { id: "sb-mkeys-t", tabIndex: -1 }, many ? "Are these keys yours?" : keys.length ? "Is this key yours?" : "Is this choice yours?");
+  const words = keys.length ? `This browser has ${many ? "keys" : "a key"} for ${list(keys.map(nameOf))} from before${always.length ? `, and “Always allow” for ${list(always)}, ${train}` : ""}.` : `This browser has “Always allow” from before for ${list(always)}, ${train}.`;
+  const said = el("p", "sb-mkeys-full", { role: "alert", hidden: true });
+  const say = (label: string, cls: string, run: () => boolean) => el("button", cls, { type: "button", onclick: () => { if (whoseNow() === whose && !run()) { said.textContent = FULL; said.hidden = false; return; } d.close(); } }, label);
+  const d = el("dialog", "arts-dlg sb-hosts-dlg sb-mkeys", { "aria-labelledby": "sb-mkeys-t", "aria-describedby": "sb-mkeys-p" }, title, el("p", "", { id: "sb-mkeys-p" }, words), said,
+    el("div", "row", {}, say("Not now", "sb-no", () => true), " ", say(many || (keys.length && always.length) ? "Use them" : "Use it", "sb-yes", () => take(o))));
+  changed = () => { if (whoseNow() !== whose || !toAsk()) d.close(); };
+  d.addEventListener("close", () => { changed = null; d.remove(); if (whoseNow() === whose) nowAsked(); else look(); });
   document.body.append(d);
   // (it opens by itself, maybe as they type: no answer has the focus)
   d.showModal(); title.focus();
 }
-const offs = new Set<() => void>();
-/** From here on; `changed`: who is here is known now, or another: what shows something of a key is drawn anew. */
-export function watchModelKeys(changed: () => void): void {
-  placeOld();
-  onWhose(() => { for (const f of [...offs]) f(); changed(); look(); });
+/** From here on; `draw`: who is here is known now, or another, or what is kept has changed: what shows something of a key is
+ *  drawn anew. */
+export function watchModelKeys(draw: () => void): void {
+  onKept(() => { changed?.(); draw(); look(); });
   look();
 }
