@@ -33,6 +33,8 @@
 //     forget     { id, what }            what: "claude" or "codex" (that program's sign-in is taken off this account's
 //                                        disk), or "disk" (every Linux disk of this browser, all accounts'; needs nobody
 //                                        signed in and starts no Linux). Answered once, by forgot
+//     memory     { mib }                 how much memory Linux gets when it starts next: one of the sizes offered, or 0:
+//                                        a size for this device (what it has without this message)
 //     look       { light, colors }       how the page's terminals look: this one is drawn so, with no head of its own
 //                                        (colors: xterm's names for them, each #rrggbb)
 //   frame -> page:
@@ -40,6 +42,8 @@
 //                                        doesn't know it, refuses it and sends none)
 //     tells      { steers: true }        this frame says of each steer that has a number whether its agent was given it, and
 //                                        knows hold (said before ready, as takes)
+//     memory     { sizes, asked, runs }  the sizes offered, in MiB, and what the Linux that runs was asked for (0: a size for
+//                                        the device) and has (null: none runs yet). Said before ready, and as Linux starts
 //     ready      { v, claude, codex }    the port is taken; the pinned versions
 //     status     { text, frac, short }   the panel's status line
 //     show       { on }                  show or hide the frame's panel (sign-in, Hide)
@@ -73,6 +77,11 @@ const APP = document.documentElement.dataset.app ?? "";
 //  takes its token in the address, RELAY_BY_QUERY)
 const RELAY = document.documentElement.dataset.relay ?? "", BY_QUERY = document.documentElement.dataset.relayBy === "query";
 const V = 1;
+// (Linux's memory. What it has once touched stays the page's until the page goes, its file cache too: so on a phone, whose
+//  browser ends a page that takes much, 512, enough for either agent at work; not less, whatever a device says of itself)
+const SIZES = [512, 1024, 2048];
+/** The size asked for (0: a size for this device). */
+let mib = 0;
 const $ = (id) => document.getElementById(id);
 
 // ---- the pinned agents (William, Dec 21: served from our storage, each the publisher's release, unmodified,
@@ -80,35 +89,101 @@ const $ = (id) => document.getElementById(id);
 const CLAUDE_VERSION = "2.1.354";
 const CODEX_VERSION = "0.177.4";
 const PROVIDED = {
-  claude: { url: A + "agents/claude-2.1.354-linux-arm64.gz", gzip: true, name: "claude", size: 165508923, sha256: "55193c39ec51dd1c4629b69717761f1ce4ff2fa1f119f8d9d99e5a23c27546ef" },
+  claude: { url: A + "agents/claude-2.1.354-linux-arm64.gz", gzip: true, name: "claude", size: 165508923, unpacked: 350545480, sha256: "55193c39ec51dd1c4629b69717761f1ce4ff2fa1f119f8d9d99e5a23c27546ef" },
   codex: { url: A + "agents/codex-0.177.4-linux-arm64.tgz", gzip: false, name: "codex.tgz", size: 158903045 },
 };
 const PROVIDED_AT = "/opt/sb-provided";
-/** The agent's file from /linux/assets/ onto a read-only mount in the guest (null on another architecture). */
+// (never held whole: asked for in pieces, unpacked as the guest reads, and let go behind its reading. Held whole, twice
+// packed and unpacked, Claude Code's 350 MB took the page to over 3 GB while it installed)
+const PIECE = 4 << 20;
+/** One file of `p.unpacked ?? p.size` bytes, for one reader from start to end (a program that goes back gets EIO). */
+class ProvidedFs {
+  constructor(uk, p, note, lost) { this.uk = uk; this.p = p; this.note = note; this.lost = lost; this.failed = null; this.size = p.unpacked ?? p.size; this.kept = []; this.end = 0; this.turn = Promise.resolve(); }
+  getattr(path) {
+    if (path === "/") return { type: "dir", mode: 0o555 };
+    if (path === `/${this.p.name}`) return { type: "file", mode: 0o444, size: this.size, mtimeMs: 0 };
+    throw new this.uk.FsError("ENOENT", path);
+  }
+  readdir() { return [{ name: this.p.name, type: "file" }]; }
+  open() {
+    const read = (off, n) => { const r = this.turn.then(() => this.take(off, n)); this.turn = r.catch(() => {}); return r; };
+    return { read, getattr: () => this.getattr(`/${this.p.name}`), close() {} };
+  }
+  /** One piece, asked for again for as long as the network is away, from the byte it stopped at. Given up for an answer
+   *  that is a refusal, or a server's error for two minutes. */
+  async piece(at) {
+    const { url, size } = this.p, to = Math.min(at + PIECE, size), b = new Uint8Array(to - at);
+    let n = 0, bad = 0, why;
+    for (let wait = 1000; ; wait = Math.min(2 * wait, 10_000)) {
+      if (over) throw new Error(over);
+      // (a server that says nothing for 20 s is asked again: a fetch alone would wait for ever)
+      const ctl = new AbortController(); let quiet;
+      const heard = () => { clearTimeout(quiet); quiet = setTimeout(() => ctl.abort(), 20_000); };
+      try {
+        heard();
+        const res = await fetch(url, { headers: { range: `bytes=${at + n}-${to - 1}` }, signal: ctl.signal });
+        if (res.status !== 206) {
+          why = `HTTP ${res.status}`; bad ||= Date.now();
+          void res.body?.cancel().catch(() => {});
+          if (res.status === 401) await relayToken(); // (this origin's session lapsed: the site gives another)
+          else if (res.status < 500 && res.status !== 408 && res.status !== 429) break;
+        } else {
+          const r = res.body.getReader();
+          let more = false;
+          for (;;) {
+            const { done, value } = await r.read();
+            if (done) break;
+            if ((more = n + value.length > b.length)) break;
+            b.set(value, n); n += value.length; bad = 0; heard();
+          }
+          if (more) { why = "more came than was asked for"; ctl.abort(); break; }
+          if (n === b.length) return b;
+        }
+      } catch (e) { if (ENDS.has(e?.message)) throw e; bad = 0; } finally { clearTimeout(quiet); }
+      if (bad && Date.now() - bad > 120_000) break;
+      this.lost(at + n);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+    throw new Error(`the download stopped at ${((at + n) / 1e6).toFixed(0)} of ${(size / 1e6).toFixed(0)} MB (${why}).`);
+  }
+  start() {
+    let at = 0;
+    const packed = new ReadableStream({ pull: async (c) => {
+      if (at >= this.p.size) return c.close();
+      const b = await this.piece(at);
+      at += b.length; this.note(at); c.enqueue(b);
+    } }, { highWaterMark: 0 });
+    return (this.p.gzip ? packed.pipeThrough(new DecompressionStream("gzip")) : packed).getReader();
+  }
+  async take(off, n) {
+    const to = Math.min(off + n, this.size);
+    if (to <= off) return new Uint8Array(0);
+    try {
+      this.reader ??= this.start();
+      while (this.end < to) {
+        const { done, value } = await this.reader.read();
+        if (done) throw new Error(`${this.p.url}: ended after ${this.end} bytes`);
+        this.kept.push([this.end, value]); this.end += value.length;
+      }
+    } catch (e) { this.failed ??= e; throw new this.uk.FsError("EIO", String(e?.message ?? e)); }
+    if (off < this.kept[0][0]) throw new this.uk.FsError("EIO", "read once, from start to end");
+    const out = new Uint8Array(to - off);
+    for (const [s, c] of this.kept) { const a = Math.max(off, s), b = Math.min(to, s + c.length); if (a < b) out.set(c.subarray(a - s, b - s), a - off); }
+    while (this.kept.length > 1 && this.kept[1][0] < off - PIECE) this.kept.shift();
+    return out;
+  }
+}
+/** The agent's file from /linux/assets/ on a read-only mount in the guest (null on another architecture). */
 async function provide(vm, id, progress) {
   const p = PROVIDED[id];
   const arch = (await vm.exec("uname", ["-m"])).stdout.trim();
   if (!p || arch !== "aarch64") return null;
-  const res = await fetch(p.url);
-  if (!res.ok || !res.body) throw new Error(`${p.url}: ${res.status}`);
-  const reader = res.body.getReader(), parts = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value); n += value.length;
-    progress(0.1 + 0.6 * Math.min(1, n / p.size), `${(n / 1e6).toFixed(0)} of ${(p.size / 1e6).toFixed(0)} MB`);
-  }
-  // (the bytes the Worker listed, by size; their content is checked in the guest, before anything runs)
-  if (n !== p.size) throw new Error(`${p.url}: ${n} bytes, not ${p.size}`);
-  let blob = new Blob(parts);
-  if (p.gzip) { progress(0.72, "unpacking"); blob = await new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).blob(); }
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  const uk = await import(SDK);
-  const fs = new uk.MemoryFs();
-  fs.writeFile(p.name, bytes, { mode: 0o644 });
-  progress(0.75, "installing");
-  return vm.mount(`${PROVIDED_AT}/${id}`, fs, { readOnly: true, requestTimeout: 0 });
+  // (its content is checked in the guest, before anything runs)
+  const mb = (n) => `${(n / 1e6).toFixed(0)} of ${(p.size / 1e6).toFixed(0)} MB`, part = (n) => 0.1 + 0.65 * Math.min(1, n / p.size);
+  const fs = new ProvidedFs(await import(SDK), p, (n) => progress(part(n), n < p.size ? mb(n) : "installing"), (n) => progress(part(n), `${mb(n)}: the connection is lost, trying again`));
+  const m = await vm.mount(`${PROVIDED_AT}/${id}`, fs, { readOnly: true, requestTimeout: 0 });
+  // (what the guest says of a download that stopped is only that it couldn't read)
+  return { run: async (script, env) => { const r = await vm.exec("bash", ["-c", script], { env }).finally(() => m.unmount().catch(() => {})); if (r.exitCode !== 0 && fs.failed) throw fs.failed; return r; } };
 }
 // (a line added once to each shell startup file, on a line of its own)
 const RC_LINE = (line, files) => `for f in ${files}; do grep -qxF '${line}' "$f" 2>/dev/null || { [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && printf '\\n' >> "$f"; printf '%s\\n' '${line}' >> "$f"; }; done`;
@@ -120,8 +195,12 @@ if [ ! -x "$d/$v" ]; then
   src=${PROVIDED_AT}/claude/claude
   [ -f "$src" ] || { echo "no provided Claude Code at $src" >&2; exit 4; }
   mkdir -p "$d" ~/.local/bin
-  cp "$src" "$d/$v.part"
-  echo "${PROVIDED.claude.sha256}  $d/$v.part" | sha256sum -c --quiet - >&2 || { echo "the provided Claude Code didn't match Anthropic's sha256" >&2; rm -f "$d/$v.part"; exit 3; }
+  # (read once, summed as it is written, and written past the page cache: Linux gives no memory back to the page)
+  t=$(mktemp -d); mkfifo "$t/f"; sha256sum < "$t/f" > "$t/sum" & h=$!
+  set -o pipefail
+  dd if="$src" bs=1M status=none | tee "$t/f" | dd of="$d/$v.part" bs=1M iflag=fullblock oflag=nocache,dsync status=none || { echo "Claude Code couldn't be read or written to the disk" >&2; rm -rf "$d/$v.part" "$t"; exit 5; }
+  wait $h; got=$(cut -c1-64 "$t/sum"); rm -rf "$t"
+  [ "$got" = "${PROVIDED.claude.sha256}" ] || { echo "the provided Claude Code didn't match Anthropic's sha256" >&2; rm -f "$d/$v.part"; exit 3; }
   chmod 755 "$d/$v.part" && mv "$d/$v.part" "$d/$v"
 fi
 ln -sfn "$d/$v" ~/.local/bin/claude
@@ -198,7 +277,7 @@ const AGENTS = {
       if (have.exitCode === 0) { progress(null, null, `Starting Claude Code ${CLAUDE_VERSION}…`); return vm.exec("bash", ["-c", claudeInstall()], { env: CLAUDE_ENV }); }
       const m = await provide(vm, "claude", progress);
       if (!m) return vm.exec("bash", ["-lc", "claude --version"], { env: CLAUDE_ENV });
-      try { return await vm.exec("bash", ["-c", claudeInstall()], { env: CLAUDE_ENV }); } finally { m.unmount().catch(() => {}); }
+      return m.run(claudeInstall(), CLAUDE_ENV);
     },
     versionOf: (out) => out.trim().split(" ")[0],
     terminal: "claude; exec bash -l",
@@ -214,7 +293,7 @@ const AGENTS = {
       const have = await vm.exec("bash", ["-c", `test -x ~/.local/lib/codex-${CODEX_VERSION}/bin/codex && test -x ~/.local/lib/codex-${CODEX_VERSION}/bin/codex-code-mode-host`]);
       if (have.exitCode === 0) progress(null, null, `Starting Codex ${CODEX_VERSION}…`);
       const m = have.exitCode === 0 ? null : await provide(vm, "codex", progress);
-      if (m) { try { return await vm.exec("bash", ["-c", codexInstall()], { env: CODEX_ENV }); } finally { m.unmount().catch(() => {}); } }
+      if (m) return m.run(codexInstall(), CODEX_ENV);
       return vm.exec("bash", ["-c", codexInstall()], { env: CODEX_ENV });
     },
     versionOf: (out) => (/(\d+\.\d+\.\d+)/.exec(out) ?? [, out.trim()])[1],
@@ -268,6 +347,7 @@ const IN = {
   mount: (c) => keysAre(c, ["on"]) && typeof c.on === "boolean",
   filed: (r) => isObj(r) && int(r.id) && (keysAre(r, ["id", "value"]) || (keysAre(r, ["id", "bytes"]) && r.bytes instanceof Uint8Array && r.bytes.length <= FILE_PART) ||
     (keysAre(r, ["id", "code", "message"]) && typeof r.code === "string" && /^E[A-Z0-9]{1,20}$/.test(r.code) && str(r.message, 2000))),
+  memory: (m) => keysAre(m, ["mib"]) && (m.mib === 0 || SIZES.includes(m.mib)),
   look: (l) => keysAre(l, ["light", "colors"]) && typeof l.light === "boolean" && keysAre(l.colors, ["background", "foreground", "cursor", "selectionBackground"], ANSI) && Object.values(l.colors).every((c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)),
 };
 const ON = {
@@ -288,6 +368,7 @@ const ON = {
   filed: (r) => { const w = asked.get(r.id); if (w) { asked.delete(r.id); w(r); } },
   // (a page with a look for it shows it itself as it asks: the person may have hidden it again meanwhile)
   terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); }, (e) => failed(e)); },
+  memory: (m) => { mib = m.mib; },
   look: (l) => {
     look = { light: l.light, colors: { ...l.colors } };
     const st = document.documentElement.style;
@@ -314,6 +395,7 @@ function listen() {
     post({ takes: { pictures: true } });
     post({ tells: { steers: true } });
     post({ mount: { can: true } });
+    post({ memory: { sizes: SIZES, asked: 0, runs: null } });
     post({ ready: { v: V, claude: CLAUDE_VERSION, codex: CODEX_VERSION } });
   });
   window.parent.postMessage({ hello: { v: V } }, APP);
@@ -620,9 +702,10 @@ function startLinux() {
     const disk = await diskName(), mine = await holdDisk(disk);
     navigator.storage?.persist?.().catch(() => {});
     let vm;
+    const asked = mib;
     try {
       vm = await withRelaySocket(() => uk.createKernel({
-        worker: true, distro: DEBIAN, memoryMiB: 2048, gpu: false, gl: false,
+        worker: true, distro: DEBIAN, memoryMiB: asked || Math.max(SIZES[0], uk.autoMemoryMiB().mib), gpu: false, gl: false,
         disks: [{ kind: "data", template: "bundled", mode: mine ? "persistent" : "snapshot", name: disk }],
         net: { kind: "net", backend: { kind: "wisp", servers: [NOWHERE] } },
       }));
@@ -636,6 +719,8 @@ function startLinux() {
     // (somebody else signed in while it started)
     if (over) { endLinux(); throw new Error(over); }
     mark("boot");
+    // (less than asked for where the browser wouldn't give that: the SDK tries smaller ones)
+    post({ memory: { sizes: SIZES, asked, runs: vm.memoryMiB } });
     const save = () => vm.sync({ timeout: 10000 }).catch(() => {});
     setInterval(save, 15000);
     addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });

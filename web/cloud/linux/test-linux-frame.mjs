@@ -41,6 +41,10 @@
 //     processes ended, its files gone, everything else left;
 //   - all of Linux taken out: every account's disk, also with nobody signed in or while Linux starts, every tab's Linux ended
 //     first; a tab that doesn't let go: said, and nothing removed; the next message starts Linux anew;
+//   - Linux's memory: a size for the device, 512 MB at least, or the one the person chose, one of those offered and no other;
+//     the page told what it was asked for and what it has;
+//   - a program's file is asked for in pieces as Linux reads it, each checked for its length and none kept; a lost connection,
+//     silence, an error or a lapsed session goes on at the byte it stopped at; a refusal ends it, in words;
 //   - the app origin can't see the guest's storage (a credential canary written in the frame).
 //   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
 import { createHmac, randomBytes } from "node:crypto";
@@ -77,7 +81,7 @@ const CATALOG = { models: [
   { slug: "beta", display_name: "Beta", visibility: "list", priority: 2, default_reasoning_level: "low", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
 ] };
 export async function checkSupport() { return { ok: true, problems: [] }; }
-export class MemoryFs { writeFile() {} }
+export const autoMemoryMiB = () => ({ mib: globalThis.__deviceMiB ?? 2048, why: "auto" });
 export class FsError extends Error { constructor(code, message) { super(message); this.code = code; } }
 F.mounts = [];
 function stream() { let c; const s = new ReadableStream({ start(x) { c = x; } }); return { s, c }; }
@@ -191,6 +195,7 @@ export async function createKernel(opts) {
     F.tell = (m) => w.postMessage(m);
   }
   return {
+    memoryMiB: globalThis.__gives ?? opts.memoryMiB,
     async exec(cmd, args = []) {
       const s = [cmd, ...args].join(" ");
       if (cmd === "uname") return { exitCode: 0, stdout: "aarch64\n", stderr: "" };
@@ -203,6 +208,16 @@ export async function createKernel(opts) {
       }
       if (s.includes(".claude/.credentials.json")) return signedIn("claude");
       if (s.includes(".codex/auth.json")) return signedIn("codex");
+      // (Codex not there yet: its install reads the mounted file from start to end, as cp does, and what it read is summed up)
+      if (globalThis.__fresh && s.includes("test -x ~/.local/lib/codex-")) return { exitCode: 1, stdout: "", stderr: "" };
+      if (globalThis.__fresh && s.includes("/codex.tgz ~/.cache")) {
+        const { fs, o } = F.mounts.findLast((m) => m.at === "/opt/sb-provided/codex"), f = await fs.open("/codex.tgz", {}), size = (await fs.getattr("/codex.tgz")).size, got = F.read = { size, ro: o.readOnly, n: 0, wrong: 0 };
+        try {
+          while (got.n < size) { const b = await f.read(got.n, 1 << 20); if (!b.length) break; for (let i = 0; i < b.length; i += 997) if (b[i] !== (((got.n + i) * 7 + ((got.n + i) >>> 12)) & 255)) got.wrong++; got.n += b.length; }
+          got.back = await f.read(0, 10).then(() => "read", (e) => e.code);
+        } catch (e) { got.code = e.code; return { exitCode: 1, stdout: "", stderr: "cp: error reading: Input/output error" }; }
+        return { exitCode: 0, stdout: "codex-cli 0.177.4\n", stderr: "" };
+      }
       if (s.includes("codex debug models")) return { exitCode: 0, stdout: JSON.stringify(CATALOG), stderr: "" };
       return { exitCode: 0, stdout: "", stderr: "" };
     },
@@ -294,11 +309,27 @@ APP = `http://localhost:${app.port}`;
 const env = { APP_ORIGIN: APP, RELAY_ORIGIN: RELAY, LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: { head: async () => null, get: async () => null } };
 // (which deployment's Worker answers: DEV's, but where production's is tried)
 let serving = worker;
+// (Codex's file: its listed size, each byte known by its place; and one trouble at a time, as `trouble` says)
+const TGZ = 158903045, pieces = [];
+let trouble = null;
+function tarball(req) {
+  const m = /^bytes=(\d+)-(\d+)$/.exec(req.headers.get("range") ?? ""), at = Number(m?.[1]), to = Number(m?.[2]) + 1;
+  pieces.push([at, to]);
+  const t = trouble?.(at, to, pieces.length) ?? {};
+  if (t.status) return new Response("no", { status: t.status });
+  const b = new Uint8Array((t.more ?? 0) + to - at);
+  for (let i = 0; i < b.length; i++) b[i] = ((at + i) * 7 + ((at + i) >>> 12)) & 255;
+  const headers = { "content-type": "application/gzip", "content-range": `bytes ${at}-${to - 1}/${TGZ}`, ...ISO };
+  if (t.cut === undefined) return new Response(b, { status: 206, headers });
+  // (part of it, and then nothing more, or the end)
+  return new Response(new ReadableStream({ start(c) { c.enqueue(b.slice(0, t.cut)); if (!t.quiet) c.close(); } }), { status: 206, headers });
+}
 const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const u = new URL(req.url);
   if (u.pathname === "/linux/session") order.push("session");
   if (u.pathname.startsWith("/linux/assets/")) {
     const s = STANDINS[u.pathname.slice("/linux/assets/".length)];
+    if (u.pathname === "/linux/assets/agents/codex-0.177.4-linux-arm64.tgz") return tarball(req);
     order.push("asset");
     return s ? new Response(s[1], { headers: { "content-type": s[0], ...ISO } }) : new Response("no", { status: 404 });
   }
@@ -418,12 +449,14 @@ try {
     // (values a string check by coercion would let through: an agent as a one-element array, a tool named null)
     "{ turn: { id: 9, chat: 'c9', agent: ['codex'], model: '', effort: '', prompt: 'hi' } }", "{ grant: { tools: [{ name: null, description: '', inputSchema: {} }], instructions: '' } }",
     // (a look: colours alone, each exactly one, under xterm's own names)
+    // (a size of Linux's memory: one of those offered, or 0)
+    ...["{ mib: 4096 }", "{ mib: 511 }", "{ mib: '512' }", "{ mib: [512] }", "{ mib: null }", "{ mib: -1 }", "{ mib: Infinity }", "{}", "{ mib: 512, x: 1 }"].map((m) => `{ memory: ${m} }`),
     ...["{ light: 1, colors: C }", "{ light: true }", "{ light: true, colors: C, css: 'x' }", "{ light: true, colors: { ...C, background: 'url(https://x.example/)' } }", "{ light: true, colors: { ...C, foreground: '#fff; }' } }", "{ light: true, colors: { ...C, fontFamily: '#123456' } }", "{ light: true, colors: { background: '#ffffff' } }", "{ light: true, colors: ['#ffffff'] }"]
       .map((l) => `{ look: ${l.replaceAll("C", "{ background: '#ffffff', foreground: '#111111', cursor: '#111111', selectionBackground: '#cccccc' }")} }`)]) {
     await ev(`__h.port.postMessage(${bad})`);
   }
-  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 25}`), 3000);
-  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 25, "25 malformed messages: 25 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
+  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 34}`), 3000);
+  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 34, "34 malformed messages: 34 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
   ok((await ev("__h.log.some((m) => m.event)")) === false && (await evalIn(F, "globalThis.__fake?.spawns?.length ?? 0")) === 0, "  ...and none acted on: no turn, no process");
   const drawn = `(() => { const s = getComputedStyle(document.body); return [s.backgroundColor, s.color, getComputedStyle(document.getElementById("head")).display].join(" "); })()`;
   ok((await evalIn(F, drawn)) === "rgb(14, 17, 22) rgb(230, 237, 243) flex" && !(await ev("__h.log.some((m) => m.dressed)")), "  ...nor a look: with none it has its own colours and head", await evalIn(F, drawn));
@@ -465,6 +498,8 @@ try {
   ok(/reaches only your own service; every other address is refused/.test(told) && !/PyPI/.test(told), "its instructions say what this Linux reaches: its own service only");
   const opts = JSON.parse(await evalIn(F, "JSON.stringify(__fake.opts)"));
   ok(JSON.stringify(opts.net?.backend) === JSON.stringify({ kind: "wisp", servers: ["wss://relay.invalid/"] }) && opts.gpu === false && opts.gl === false && /^sb-agents-[0-9a-f]{16}$/.test(opts.disks?.[0]?.name), "the kernel: its one network address a placeholder, with no token in it (it prints its address in the console); no GPU, its own disk", opts);
+  const mem = async () => (await ev("JSON.stringify(__h.log.filter((m) => m.memory).map((m) => m.memory))"));
+  ok(opts.memoryMiB === 2048 && (await mem()) === JSON.stringify([{ sizes: [512, 1024, 2048], asked: 0, runs: null }, { sizes: [512, 1024, 2048], asked: 0, runs: 2048 }]) && await ev("__h.log.findIndex((m) => m.memory) < __h.log.findIndex((m) => m.ready)"), "Linux's memory: the device's own size (a computer's), and the page is told the sizes offered, before ready, and what it runs with", [opts.memoryMiB, await mem()]);
   ok(await evalIn(F, "[...__fake.commands.keys()].join()") === "sagebrush-mcp-claude,sagebrush-mcp-codex", "two MCP commands in the guest, one per agent");
   ok((await ev("__h.log.filter((m) => m.status).length")) > 0 && (await ev("__h.log.some((m) => m.steerable?.turn === 1 && m.steerable.on) && __h.log.some((m) => m.steerable?.turn === 1 && !m.steerable.on)")), "status lines, and steerable on, then off when the turn ended");
 
@@ -715,7 +750,7 @@ try {
 
   // ---- the guest's network: every connection its own token, as a subprotocol
   /** A fresh Agents page with Linux started by a turn that waits (`id`): the frame's context, and its network. */
-  const started = async (id, before = "", cloud = false) => {
+  const started = async (id, before = "", cloud = false, first = "") => {
     contexts.clear();
     await send("Page.navigate", { url: APP + "/agents/" });
     await until(() => ev("__h.hello.length > 0"));
@@ -723,6 +758,7 @@ try {
     await ev(`(__h.cloud = ${cloud}, __h.connect(), true)`);
     await until(() => ev("__h.log.some((m) => m.ready)"));
     if (before) await evalIn(X, `${before}; true`);
+    if (first) await ev(`(__h.port.postMessage(${first}), true)`);
     relay.got.length = relay.open.length = 0;
     await turn(id, "n1", "", "wait");
     const line = () => evalIn(X, "document.getElementById('net').textContent");
@@ -731,6 +767,22 @@ try {
       net: async (k) => JSON.parse(await evalIn(X, `JSON.stringify(__fake.net.filter((m) => m.n === ${k}).map(({ n, ...m }) => m))`)),
       saw: (k, key) => until(() => evalIn(X, `__fake.net.some((m) => m.n === ${k} && ${JSON.stringify(key)} in m)`), 9000) };
   };
+  // ---- Linux's memory: by the device, and as the person chose
+  for (const [id, before, first, want, says, what] of [
+    [80, "globalThis.__deviceMiB = 512", "", 512, { asked: 0, runs: 512 }, "a phone: 512 MB"],
+    [81, "globalThis.__deviceMiB = 96", "", 512, { asked: 0, runs: 512 }, "a device that says it has very little: 512 still, the least an agent works in"],
+    [82, "globalThis.__deviceMiB = 512", "{ memory: { mib: 1024 } }", 1024, { asked: 1024, runs: 1024 }, "a size the person chose, asked for on this phone: that one"],
+    [83, "globalThis.__gives = 512", "{ memory: { mib: 2048 } }", 2048, { asked: 2048, runs: 512 }, "a browser that gives less than was asked for: the page is told both"],
+  ]) {
+    const M = await started(id, before, false, first);
+    await until(() => steerOn(id));
+    const got = await evalIn(M.X, "__fake.opts.memoryMiB"), told = JSON.parse(await mem()).at(-1);
+    ok(got === want && told.asked === says.asked && told.runs === says.runs, `Linux's memory, ${what}`, [got, told]);
+    if (id === 82) {
+      await ev("(__h.port.postMessage({ memory: { mib: 0 } }), true)"); await sleep(200);
+      ok(JSON.parse(await mem()).length === 2 && await evalIn(M.X, "__fake.opts.memoryMiB") === 1024, "  ...another size chosen while it runs: the Linux that runs stays as it is");
+    }
+  }
   const V1 = "sagebrush-wisp.v1", OFF = "Claude and Codex in the browser are turned off for this account.";
   const tokens = () => relay.got.map((g) => g.offered[1]);
   let N = await started(90);
@@ -1199,6 +1251,40 @@ try {
     ok((await run(forgetScript(SIGN_IN.codex))).c === 3, "  ...one that can't be removed: it says so");
     for (const o of Object.values(procs)) if (!o.over) o.p.kill("SIGKILL");
     rmSync(home, { recursive: true, force: true });
+  }
+  // ---- a program installed: its file asked for in pieces as Linux reads it, never held whole; and what a bad connection does
+  {
+    const PIECE = 4 << 20, HALF = 20 * PIECE;
+    /** Codex installed in a fresh page, with that trouble: what Linux read, what was asked of the server, what was said. */
+    const install = async (id, t, before = "") => {
+      trouble = t; pieces.length = 0;
+      const X = (await started(id, `globalThis.__fresh = true; ${before}`)).X, tokens = site.made;
+      await turn(id + 100, "n9", "", "hello", "codex");
+      await until(() => finished(id + 100), 60000);
+      return { read: JSON.parse(await evalIn(X, "JSON.stringify(__fake.read ?? null)")), pieces: [...pieces], tokens: site.made - tokens, end: JSON.stringify(await outcome(id + 100)), said: JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.status).map((m) => m.status.text))")), took: await evalIn(X, "__fake.codexPrompts.length") };
+    };
+    const whole = (r) => r.read?.n === TGZ && r.read.wrong === 0 && !r.read.code && r.took === 1;
+    const follows = (r) => r.pieces.every(([a, b], i) => a < b && b - a <= PIECE && b <= TGZ && (i === 0 ? a === 0 : a === r.pieces[i - 1][1]));
+    const brief = (r) => ({ ...r, pieces: [r.pieces.length, r.pieces.slice(18, 24)], said: r.said.slice(-4) });
+    let r = await install(110, null);
+    ok(whole(r) && r.read.size === TGZ && r.read.ro === true && follows(r) && r.pieces.length === Math.ceil(TGZ / PIECE), "Codex installed: its file asked for in pieces of 4 MiB, each once and in order, and Linux read it whole and right", brief(r));
+    ok(r.read.back === "EIO", "  ...what was read is let go: going back to the start is an error, never wrong bytes", r.read);
+    ok(r.said.some((s) => /^Installing Codex 0\.177\.4… 80 of 159 MB$/.test(s) || /… \d+ of 159 MB$/.test(s)), "  ...the person sees how far it is", r.said.slice(-5));
+    const once = (what) => { let done = false; return (a) => { if (a !== HALF || done) return null; done = true; return what; }; };
+    r = await install(111, once({ cut: 1 << 20 }));
+    ok(whole(r) && r.pieces.some(([a, b]) => a === HALF + (1 << 20) && b === HALF + PIECE) && r.said.some((s) => /85 of 159 MB: the connection is lost, trying again$/.test(s)), "a connection cut inside a piece: said, and it goes on at the byte it stopped at", brief(r));
+    r = await install(112, once({ cut: 1000, quiet: true }), "{ const real = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 20000 ? 400 : ms, ...a); }");
+    ok(whole(r) && r.pieces.some(([a]) => a === HALF + 1000), "a server that falls silent: asked again after a while, never waited for without end", brief(r));
+    let no = 0;
+    r = await install(113, (a) => (a === HALF && no++ < 2 ? { status: 503 } : null));
+    ok(whole(r) && r.pieces.filter(([a]) => a === HALF).length === 3, "a server's error, twice: asked again, and it goes on", brief(r));
+    r = await install(114, once({ status: 401 }));
+    ok(whole(r) && r.tokens >= 1, "the frame's session has lapsed: another token, and it goes on", brief(r));
+    for (const [id, what, says, why] of [[115, () => ({ status: 404 }), "84 of 159 MB (HTTP 404)", "a refusal"], [116, () => ({ more: 10 }), "of 159 MB (more came than was asked for)", "more than was asked for"]]) {
+      r = await install(id, (a) => (a === HALF ? what() : null));
+      ok(r.read?.code === "EIO" && r.took === 0 && r.pieces.filter(([a]) => a >= HALF).length === 1 && r.end.includes(`${says}.`) && r.end.includes("the download stopped at 8"), `${why}: not asked again, nothing installed, and the turn says where it stopped and why`, brief(r));
+    }
+    trouble = null;
   }
   code = failures ? 1 : 0;
 } catch (e) {

@@ -10,7 +10,7 @@
 // Each chat's choice (agent, model, thinking level, a carried conversation, a clear the frame hasn't had yet) is kept in
 // this origin's localStorage, as before (lp-chat-<id>); its agent's own session or thread is the frame's, on the Linux
 // origin. A new chat starts with the agent last chosen, and keeps it as its own from its first turn.
-import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type FrameLook, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
+import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type FrameLook, type FrameMemory, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
 import { rowOf, rows } from "./runs-on";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
@@ -101,6 +101,9 @@ const claudeLevels = (): Record<string, string> => { try { const v = JSON.parse(
 //  kept, across reloads, until the frame has taken that turn's prompt)
 type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; forget?: number };
 const LAST = "lp-agent";
+/** Linux's memory as chosen in this browser, in MiB; 0: a size for this device. */
+const MEMORY = "lp-linux-memory";
+const memoryChosen = (): number => { try { const n = Number(localStorage.getItem(MEMORY)); return Number.isSafeInteger(n) && n > 0 ? n : 0; } catch { return 0; } };
 /** The chat shown, with the agent it is shown with: one with none of its own yet has the agent last chosen as it's shown,
  *  and keeps that one while it is, whatever another tab chooses meanwhile: a message goes to the agent the header names. */
 let shownAs: { id: string; agent: AgentId } | null = null;
@@ -127,7 +130,9 @@ const css = `.lp-dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2
 .lp-why{margin:10px 0 0;font-size:13px;color:#4a5546}.lp-why summary{cursor:pointer}.lp-why p{margin:6px 0}.lp-row.lp-row2{justify-content:space-between}
 .lp-carry{display:flex;gap:8px;align-items:flex-start;margin:10px 2px 4px;font-size:13px;color:#4a5246;cursor:pointer}.lp-carry input{margin-top:2px}.lp-link{text-decoration:none;color:inherit;background:#fff}.lp-opt span{color:#5b6656;font-size:13px}
 .lp-row{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}.lp-row button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}
-.lp-panel,.lp-panel iframe{border:0;width:100%;height:100%;display:block}.lp-panel.waits iframe{visibility:hidden}
+.lp-panel{width:100%;height:100%;display:flex;flex-direction:column}.lp-panel iframe{border:0;width:100%;flex:1;min-height:0;display:block}.lp-panel.waits iframe{visibility:hidden}
+.lp-trust{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0;padding:8px 12px;font:13px/1.45 system-ui,sans-serif;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border-bottom:1px solid var(--t-line,#cfd6cb)}.lp-trust[hidden]{display:none}.lp-trust:not([hidden])+iframe{min-height:120px}
+.lp-mem{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:3px 10px;font:12px system-ui,sans-serif}.lp-mem[hidden]{display:none}.lp-mem select{font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:6px;padding:1px 4px}.lp-mem option{color:#1d241a;background:#fff}
 body:not(.ui-next) #lp-term-btn{font:600 12px ui-monospace,monospace;border:1px solid #cfd6cb;background:transparent;color:#4a5546;border-radius:7px;padding:3px 7px;margin-left:6px;cursor:pointer}body:not(.ui-next) #lp-term-btn:hover,body:not(.ui-next) #lp-term-btn[aria-pressed="true"]{background:#1d241a;color:#fff;border-color:#1d241a}
 #lp-reload{border:0;border-radius:12px;padding:18px 20px;max-width:440px;box-shadow:0 12px 40px rgba(0,0,0,.25);font:14px system-ui,sans-serif}#lp-reload p{margin:0 0 14px}#lp-reload form{display:flex;gap:10px;justify-content:flex-end}#lp-reload button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}`;
 // (an element with its properties and children; any, as each use knows its own tag)
@@ -139,6 +144,22 @@ const WAYS_HELP = [
 ];
 const ON_COMPUTER: Record<AgentId, string> = { claude: "/agents/connect/#chat", codex: "/agents/" };
 const PREAMBLE_MAX = 24000;
+/** What stands above the terminal while an agent asks for its sign-in there, always in sight (William, Dec 28 2026): the
+ *  frame's short status says when (web/cloud/linux/src/frame-client.js, "Claude Code: sign in"). Each
+ *  word is to stay true: what an agent may read is page/may-use.ts's; the sign-in is kept on the Linux origin's disk in this
+ *  browser, where the agent itself can read it, and leaves it only on the agent's own encrypted connections, which the
+ *  relay passes on and can't read. */
+function signInWords(whose: string): string {
+  if (!whose) return "";
+  const [account, to] = whose === "Codex" ? ["ChatGPT", "OpenAI"] : ["Claude", "Anthropic"];
+  return `The agent can't see your computer or your other tabs, only your Sagebrush files, unless you allow more in a chat. Your ${account} sign-in is kept in this browser, apart from the rest of the site, and this page sends it only to ${to}. You're trusting this page and the agent with it.`;
+}
+
+/** Whose sign-in waits in the terminal after the frame's next short status ("": none's): it ends as that program is
+ *  signed in, or isn't asked for any more, or all of it is turned off. What the frame says meanwhile of the other one
+ *  (Codex being installed for another chat, or failing to be) ends nothing. */
+const signInAfter = (whose: string, short: string): string =>
+  /^(Claude Code|Codex): sign in$/.exec(short)?.[1] ?? (short === "turned off" || (whose && short.startsWith(whose)) ? "" : whose);
 
 /** how long an answer to the look is waited for: without one it's an older frame, shown as it is */
 const DRESS_MS = 700;
@@ -151,6 +172,30 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let dressed = false, unasked = false;
   /** where the keyboard was as the person opened it: the terminal's once it's there, if it's there still */
   let from: Element | null = null;
+  // (Linux's memory: a line under its terminal, there when the person opened that, not while a sign-in is in it; and
+  //  only with a frame that knows of sizes)
+  let sized: FrameMemory | null = null;
+  /** whose sign-in the terminal shows now ("": nobody's) */
+  let asking = "";
+  const sizes: HTMLSelectElement = el("select"), sizeSays = el("span", { role: "status" });
+  const memory = el("div", { className: "lp-mem", hidden: true }, el("label", {}, "Linux's memory ", sizes), sizeSays);
+  const mb = (n: number) => `${n.toLocaleString("en-US")} MB`;
+  let offers = "";
+  // (changed in place: this comes also as the person comes back to the tab, with the menu open or the keyboard on it)
+  function drawMemory() {
+    memory.hidden = !sized || !tab?.shown || unasked || !!asking;
+    if (!sized) return;
+    if (offers !== (offers = sized.sizes.join())) sizes.replaceChildren(new Option("Right for this device", "0"), ...sized.sizes.map((n) => new Option(mb(n), String(n))));
+    const { asked, runs } = sized, now = memoryChosen(), own = sized.sizes.includes(now) ? now : 0;
+    if (sizes.value !== String(own)) sizes.value = String(own);
+    const says = runs === null ? "" : `Linux runs with ${mb(runs)}${own !== asked ? ". To use the new size, reload this page." : asked && runs < asked ? ": this browser didn't give it more." : "."}`;
+    if (sizeSays.textContent !== says) sizeSays.textContent = says;
+  }
+  sizes.onchange = () => {
+    try { if (sizes.value === "0") localStorage.removeItem(MEMORY); else localStorage.setItem(MEMORY, sizes.value); } catch {}
+    host?.resize();
+    drawMemory();
+  };
   let shownChat: string | null = null, drawnFor = ""; // (and what its menus were drawn for)
   const saysOf = (c: Chat) => JSON.stringify([c.agent ?? "", c.model ?? "", c.effort ?? ""]);
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
@@ -166,6 +211,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   const show = (on: boolean) => {
     if (!tab) return;
     if (on) { if (!tab.shown) unasked = true; tab.show(false); } else if (!dressed || unasked || !tab.shown) { unasked = false; tab.hide(); }
+    drawMemory();
   };
   /** The frame, made once: an iframe on the Linux origin, in the terminals' panel, out of sight until the person or a
    *  sign-in needs it. */
@@ -178,8 +224,10 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
     frame.setAttribute("referrerpolicy", "no-referrer");
     // (until it's drawn as the panel is, only the panel's own colour shows)
-    const box: HTMLElement = el("div", { className: "lp-panel waits" }, frame);
+    const trust: HTMLElement = el("p", { className: "lp-trust", hidden: true }), box: HTMLElement = el("div", { className: "lp-panel waits" }, trust, frame, memory);
+    asking = "";
     let late: ReturnType<typeof setTimeout> | undefined;
+    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose); trust.hidden = !whose; drawMemory(); own.placed(); };
     const seen = () => {
       clearTimeout(late);
       if (!box.classList.contains("waits")) return;
@@ -192,8 +240,11 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       name: "Linux in this tab",
       look: (l) => { look = l; host?.relook(); },
       focus: () => frame.focus(),
-      shown: (on) => { termBtn.setAttribute("aria-pressed", String(on)); if (!on) unasked = false; },
+      shown: (on) => { termBtn.setAttribute("aria-pressed", String(on)); if (!on) unasked = false; drawMemory(); },
       again: () => host?.terminal(),
+      // (the words, and under them the sign-in itself, with what the smallest panel gives it alone; in a window too low for
+      //  both, the words scroll)
+      least: () => (asking ? trust.scrollHeight + 121 : 0),
     });
     own.say("Loading…");
     d.begun?.();
@@ -201,8 +252,10 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       win: window, frame, origin: d.origin, grant: d.grant, call: d.call, ...(d.cloud ? { cloud: d.cloud } : {}),
       look: () => look,
       dressed: () => { dressed = true; seen(); },
-      ready: (v) => { dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
-      status: (s) => { termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
+      memory: memoryChosen,
+      sized: (m) => { sized = m; drawMemory(); },
+      ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
+      status: (s) => { signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
       show,
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
@@ -359,7 +412,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
 
   // (each chat's settings are this browser's: changed in another tab, they're what the next message goes with, so shown;
   //  looked at again as the person comes back to this tab too, for one in the background may not have been told)
-  const changed = () => { if (shownChat !== null && saysOf(chatOf(shownChat)) !== drawnFor) d.changed?.(); };
+  const changed = () => { drawMemory(); if (shownChat !== null && saysOf(chatOf(shownChat)) !== drawnFor) d.changed?.(); };
   const TOLD = ["storage", "focus", "visibilitychange"];
   for (const e of TOLD) addEventListener(e, changed);
 

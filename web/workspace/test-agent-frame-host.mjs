@@ -91,6 +91,26 @@ function setup(over = {}) {
   ok(t.seen[1]?.look?.light === true, "  ...a frame that loads again is told it");
 }
 
+// ---- Linux's memory: the size chosen goes before anything that starts it; none chosen: nothing said; and what the frame says
+{
+  let mib = 1024; const said = [];
+  const t = setup({ memory: () => mib, sized: (m) => said.push(m) });
+  t.host.resize();
+  t.host.terminal();
+  t.hello(); await tick();
+  ok(JSON.stringify(t.seen.map((m) => Object.keys(m)[0])) === '["grant","memory","terminal"]' && t.seen[1].memory.mib === 1024, "the memory chosen for Linux goes before what starts it", t.seen);
+  mib = 0; t.host.resize(); await tick();
+  ok(JSON.stringify(t.seen.at(-1)) === '{"memory":{"mib":0}}', "  ...and again when it changes, also back to the device's own", t.seen.at(-1));
+  t.seen.length = 0; t.hello(); await tick();
+  ok(!t.seen.some((m) => m.memory), "  ...none chosen: nothing is said (an older frame would refuse it)", t.seen);
+  const good = { sizes: [512, 2048], asked: 0, runs: null };
+  t.fromFrame({ memory: good }); t.fromFrame({ memory: { sizes: [512], asked: 512, runs: 512 } }); await tick();
+  ok(said.length === 2 && JSON.stringify(said[0]) === JSON.stringify(good) && said[1].runs === 512, "  ...the frame's word on it", said);
+  const bad = [{ ...good, sizes: [] }, { ...good, sizes: ["512"] }, { ...good, sizes: Array(9).fill(512) }, { ...good, sizes: 512 }, { ...good, asked: null }, { ...good, runs: "<b>" }, { ...good, runs: 0.5 }, { ...good, x: 1 }, { sizes: [512] }];
+  for (const m of bad) t.fromFrame({ memory: m }); await tick();
+  ok(said.length === 2 && t.log.dropped.length === bad.length, "  ...and nothing else", [said.length, t.log.dropped]);
+}
+
 // ---- the port: malformed messages refused, never acted on
 {
   const t = setup();
