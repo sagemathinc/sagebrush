@@ -309,10 +309,10 @@ export function notebookChrome(o: {
     ds.hide();
   };
   // (File: what applies to a file beside the chat: a copy beside it, downloads, its address; New, Open, Upload, Rename,
-  //  Delete are the Files tree's, Share and Print the notebook page's own)
+  //  Delete are the Files tree's; Print or save as PDF is Ctrl+P's too: notebook/print-alone.ts)
   renderFileMenu(T.fileMenu, {
     attr: "data-f", hideDisabled: true,
-    keys: { ...(o.saveCopy ? { saveCopy: "duplicate" } : {}), ...(o.share ? { share: "share" } : {}) },
+    keys: { ...(o.saveCopy ? { saveCopy: "duplicate" } : {}), ...(o.share ? { share: "share" } : {}), print: "print" },
     downloads: [{ key: "ipynb", label: ".ipynb" }, { key: "py", label: ".py" }],
     extra: o.address ? [{ after: "saveCopy", key: "copyaddr", label: "Copy address", title: o.address }] : [],
     chosen: () => toggleFile(false),
@@ -330,11 +330,15 @@ export function notebookChrome(o: {
   // (its .ipynb, made at the click from the notebook as it is then: closed meanwhile, it's still that)
   const file = async () => { const mod = o.mod(), w = await o.whole(); return { text: mod.toIpynb(w.doc) as string, but: w.but }; };
   const why = (err: unknown) => String((err as Error)?.message ?? err).slice(0, 200);
+  /** What is printed now (print-alone.ts), once the notebook is there; null where it isn't shown. */
+  let paper: (() => { root: HTMLElement; name: string; line: string } | null) | null = null;
   T.fileMenu.addEventListener("click", (e) => {
     const k = (e.target as Element).closest("[data-f]")?.getAttribute("data-f");
     if (!k) return;
     toggleFile(false);
     const comp = o.comp(), mod = o.mod();
+    // (its pictures first; left for another notebook meanwhile: that one wasn't asked for)
+    if (k === "print") return paper ? void Promise.resolve(comp?.imagesReady?.()).catch(() => {}).then(() => alive && paper?.() && window.print()) : say("Not printed: the notebook isn't loaded yet", 5000);
     if (k === "share") return void o.share!().catch((err) => say(`Not shared: ${why(err)}`, 6000));
     if (k === "ipynb") void file().then((f) => { download(fileName(".ipynb"), f.text, "application/x-ipynb+json"); if (f.but) say(`Downloaded${f.but}`, 8000); }).catch((err) => say(`Not downloaded: ${why(err)}`, 5000));
     else if (k === "py" && !(mod && comp?.cells().length)) say("Not downloaded: the notebook isn't loaded", 5000);
@@ -645,6 +649,7 @@ export function notebookChrome(o: {
       if (!v) { info.textContent = !mine() ? OTHER_NOW : why || (h && !h.clearing && !keeping.has(h) ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
       info.textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}${h.metaOf(v.time)?.elsewhere ? " · changed elsewhere" : ""}`;
       const doc = h.docAt(v.time);
+      viewEl.dataset.mode = doc.mode;
       looked = { doc: structuredClone(doc), index: v.index, of: vs.length };
       view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: doc.mode, assetBase: SITE.href, remotePictures: "click" });
       view.load(doc);
@@ -806,6 +811,12 @@ export function notebookChrome(o: {
     },
     wire() {
       showOther();
+      // (printed: the notebook if it's shown, or the version of it that TimeTravel shows)
+      paper = () => {
+        const old = top.querySelector<HTMLElement>(".hnb-tt:not([hidden]) .nb-artifact"), root = old ?? o.art, at = old ? ` · ${top.querySelector(".hnb-ttinfo")?.textContent ?? ""}` : "";
+        return root.getClientRects().length ? { root, name: fileName(""), line: `${LANG_NAME[old?.dataset.mode ?? o.comp()?.mode ?? "python"] ?? "Python"} notebook · Sagebrush (sagebrush.space) · ${new Date().toLocaleString()}${at}` } : null;
+      };
+      o.mod().printAlone?.(paper, signal);
       if (filesItem) filesItem.hidden = runsIn() !== "this browser";
       const comp = o.comp();
       showMode(comp.mode);
