@@ -313,7 +313,9 @@ const said = (at, h, path, b = by) => ({ at, k: 0, by: b, h, path });
   for (const path of ["e/x", "z"]) {
     const end = { at: 6, k: 0, by, ended: [path], ms: 1 };
     const after = await look(a, folder, said(4, a.h, "z"), said(5, b.h, "e/x"), end);
-    is(await after.life("d/x", 1), path === "z" ? { h: a.h, over: end } : { h: a.h }, `the renamed file's lifetime after deleting ${path}`);
+    const expected = path === "z" ? { h: a.h, over: end } : { h: a.h };
+    is(await after.life("d/x", 0), expected, `the history began after the queried commit, then a rename and deletion of ${path}`);
+    is(await after.life("d/x", 1), expected, `the renamed file's lifetime after deleting ${path}`);
   }
 }
 {
