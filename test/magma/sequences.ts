@@ -172,6 +172,8 @@ test("finite field S := T; S cat:= [x] in a function, 600 results kept at 96 MiB
   resultsKept("function f(i) S := T; S cat:= [F!i]; return S; end function;\nH := [* f(i) : i in [1..600] *];"));
 test("finite field cats of two entries, 400000 results of a function kept at 96 MiB, are refused in words", () =>
   resultsKept("function f(i) return [F|1] cat [F!i]; end function;\nH := [* f(i) : i in [1..400000] *];"));
+test("finite field S := T cat [x], every third result kept at 96 MiB, is refused in words", () =>
+  resultsKept("H := [* *]; for i in [1..1800] do S := T cat [F!i]; if i mod 3 eq 0 then Append(~H, S); end if; end for;"));
 test("finite field cats kept in list literals by a function at 96 MiB are refused in words", () =>
   resultsKept("function g(i) S := T cat [F!i]; return [* S *]; end function;\nH := [* g(i) : i in [1..600] *];"));
 // A loop that keeps none of its results goes to its end, though what it dropped, uncollected, would fill the heap; also

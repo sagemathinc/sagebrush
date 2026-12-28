@@ -8059,7 +8059,7 @@ _cat_credit = None
 # A result that is dropped counts too, as nothing tells it from one that a function returns and a list keeps: a loop that
 # keeps nothing is read more often, and never refused, for its live heap doesn't grow.
 _cat_small = _HEAP_CHECK_BYTES
-# What the last such reading that was not refused found free, and whether that was less than at the one before.
+# What such a reading found free when it last differed by more than 0.5 MiB, and whether that was less than before.
 _cat_free, _cat_grew = None, False
 # The length of the last small cat's result, until a copy of it is made.
 _cat_fresh = None
@@ -8108,11 +8108,13 @@ def _admit_field_cat(n, replacing=None, made=0):
             free = _heap_admit(need + made + 2 * _cat_reserve(), what, True)
             if free is not None:
                 # (nor is a loop refused that only overwrites what it saved: its live heap was measured to grow once, by
-                # 1.6 to 2.2 MiB, and then to stay; one that saves copies grew by more than 1.1 at every reading)
-                grew = _cat_free is not None and _cat_free - free > _HEAP_CHECK_BYTES // 2
-                if grew and _cat_grew and free < need + made + reserve:
+                # 1.6 to 2.2 MiB, and then to stay)
+                # (a loop that keeps every third or tenth of its results grows by less at each reading: its growth adds up)
+                grown = 0 if _cat_free is None else _cat_free - free
+                if grown > _HEAP_CHECK_BYTES // 2 and _cat_grew and free < need + made + reserve:
                     raise _heap_refusal(what, need + made + reserve, free)
-                _cat_free, _cat_grew = free, grew
+                if _cat_free is None or abs(grown) > _HEAP_CHECK_BYTES // 2:
+                    _cat_free, _cat_grew = free, grown > 0
             _cat_credit = credit  # (a larger cat's own, as it was)
             _cat_small = max(_HEAP_CHECK_BYTES, 0 if free is None else (free - need - reserve - made) // 2)
         return
