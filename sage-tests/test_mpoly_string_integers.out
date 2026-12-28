@@ -1,0 +1,59 @@
+7//2*x -> 3*x, 3*x, -2*x, x, 3*x, 3*x, 3.00000000000000*x, 3*x, 3*x, 3*x, 3*x, 3*x, 3*x, -2*x, 3*x
+(7//2)*x -> 3*x, 3*x, -2*x, x, 3*x, 3*x, 3.00000000000000*x, 3*x, 3*x, 3*x, 3*x, 3*x, 3*x, -2*x, 3*x
+x + 7//2 -> x + 3, x + 3, x - 2, x + 1, x + 3, x + 3, x + 3.00000000000000, x + 3, x + 3, x + 3, x + 3, x + 3, x + 3, x - 2, x + 3
+100//3 -> 33, 33, -2, 1, 3, 33, 33.0000000000000, 33, 33, 33, 33, 33, 33, -2, 33
+-7//2 -> -4, -4, 1, 0, 2, -4, -4.00000000000000, -4, -4, -4, -4, -4, -4, 1, -4
+7//-2 -> -4, -4, 1, 0, 2, -4, -4.00000000000000, -4, -4, -4, -4, -4, -4, 1, -4
+7%4 -> 3, 3, -2, 1, 3, 3, 3.00000000000000, 3, 3, 3, 3, 3, 3, -2, 3
+7%4*x -> 3*x, 3*x, -2*x, x, 3*x, 3*x, 3.00000000000000*x, 3*x, 3*x, 3*x, 3*x, 3*x, 3*x, -2*x, 3*x
+-7%4 -> 1, 1, 1, 1, 1, 1, 1.00000000000000, 1, 1, 1, 1, 1, 1, 1, 1
+x^(7//2) -> x^3, x^3, x^3, x^3, x^3, x^3, x^3, x^3, x^3, x^3, x^3, x^3, x^3, x^3, x^3
+2^(7//2) -> 8, 8, -2, 0, 2, 8, 8.00000000000000, 8, 8, 8, 8, 8, 8, -2, 8
+x/y//2 -> TypeError, TypeError, TypeError, ZeroDivisionError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, x/(2*y), x/(2*y), x/(2*y), x/(2*y)
+1/x//2 -> TypeError, TypeError, TypeError, ZeroDivisionError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, 1/(2*x), 1/(2*x), 1/(2*x), 1/(2*x)
+(x/y)//(1/2) -> TypeError, TypeError, TypeError, ZeroDivisionError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, x/(1/2*y), 2*x/y, x/(-2*y), x/(1/2*y)
+6//3 -> 2, 2, 2, 0, 2, 2, 2.00000000000000, 2, 2, 2, 2, 2, 2, 2, 2
+5//5*x -> x, x, x, x, x, x, x, x, x, x, x, x, x, x, x
+0//3*x -> 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+1//0 -> ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError
+1%0 -> ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError
+1/0 -> ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError, ZeroDivisionError
+5//7 -> 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+x^-1 -> TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, 1/x, 1/x, 1/x, 1/x
+x^-1//y -> TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, 1/(x*y), 1/(x*y), 1/(x*y), 1/(x*y)
+2^(6//2)//3 -> 2, 2, 2, 0, 2, 2, 2.00000000000000, 2, 2, 2, 2, 2, 2, 2, 2
+10//3%2 -> 1, 1, 1, 1, 1, 1, 1.00000000000000, 1, 1, 1, 1, 1, 1, 1, 1
+10%4//2 -> 1, 1, 1, 1, 1, 1, 1.00000000000000, 1, 1, 1, 1, 1, 1, 1, 1
+x+1//2 -> x, x, x, x, x, x, x, x, x, x, x, x, x, x, x
++x -> x, x, x, x, x, x, x, x, x, x, x, x, x, x, x
++1 -> 1, 1, 1, 1, 1, 1, 1.00000000000000, 1, 1, 1, 1, 1, 1, 1, 1
+x*+y -> x*y, x*y, x*y, x*y, x*y, x*y, x*y, x*y, x*y, x*y, x*y, x*y, x*y, x*y, x*y
++2*x -> 2*x, 2*x, 2*x, 0, 2*x, 2*x, 2.00000000000000*x, 2*x, 2*x, 2*x, 2*x, 2*x, 2*x, 2*x, 2*x
+x*(+2) -> 2*x, 2*x, 2*x, 0, 2*x, 2*x, 2.00000000000000*x, 2*x, 2*x, 2*x, 2*x, 2*x, 2*x, 2*x, 2*x
++x/y -> TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, x/y, x/y, x/y, x/y
++(x/y) -> TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, TypeError, x/y, x/y, x/y, x/y
++7//2 -> 3, 3, -2, 1, 3, 3, 3.00000000000000, 3, 3, 3, 3, 3, 3, -2, 3
+(x+1)/2 -> 1/2*x + 1/2, TypeError, -2*x - 2, ZeroDivisionError, TypeError, 1/2*x + 1/2, 0.500000000000000*x + 0.500000000000000, 1/2*x + 1/2, 1/2*x + 1/2, TypeError, 1/2*x + 1/2, 1/2*x + 1/2, (x + 1)/2, -2*x - 2, 1/2*x + 1/2
+2*x/4 -> 1/2*x, TypeError, -2*x, ZeroDivisionError, TypeError, 1/2*x, 0.500000000000000*x, 1/2*x, 1/2*x, TypeError, 1/2*x, 1/2*x, x/2, -2*x, 1/2*x
+10//3*x + 10%3*y -> 3*x + y, 3*x + y, -2*x + y, x + y, 3*x + y, 3*x + y, 3.00000000000000*x + y, 3*x + y, 3*x + y, 3*x + y, 3*x + y, 3*x + y, 3*x + y, -2*x + y, 3*x + y
+(-7)//2 -> -4, -4, 1, 0, 2, -4, -4.00000000000000, -4, -4, -4, -4, -4, -4, 1, -4
+- 7//2 -> -4, -4, 1, 0, 2, -4, -4.00000000000000, -4, -4, -4, -4, -4, -4, 1, -4
+1_0//3 -> 3, 3, -2, 1, 3, 3, 3.00000000000000, 3, 3, 3, 3, 3, 3, -2, 3
+0x10//3 -> 5, 5, 0, 1, 5, 5, 5.00000000000000, 5, 5, 5, 5, 5, 5, 0, 5
+7 // 2 -> 3, 3, -2, 1, 3, 3, 3.00000000000000, 3, 3, 3, 3, 3, 3, -2, 3
+7 %4 -> 3, 3, -2, 1, 3, 3, 3.00000000000000, 3, 3, 3, 3, 3, 3, -2, 3
+QQ[x,y] ['1', '1/3*x', 'x', '4*y - 1', '-3*x', '-4*x']
+ZZ[x,y] ['x', '-4*x']
+GF(5)[x,y] ['2*x', 'x', '-y - 1', '2*x', 'x']
+GF(4,a)[x,y] ['x', 'x', '1', 'x', '0']
+NF[x,y] ['1', '1/3*x', 'x', '4*y - 1', '-3*x', '-4*x']
+RR[x,y] ['1.00000000000000', '4.00000000000000*y - 1.00000000000000', '-3.00000000000000*x', '-4.00000000000000*x']
+SR[x,y] ['1', '1/3*x', '4*y - 1', '(-3)*x', '(-4)*x']
+QQ[t][x,y] ['1', '1/3*x']
+ZZ[t][x,y] ['1']
+Frac(QQ[t])[x,y] ['1', '1/3*x', 'x', '-3*x', '-4*x']
+Frac(QQ[x,y]) ['1', '1/2*x/y', '1/3*x', 'x', '-x + 1/3*y', '-x', 'x - y', '4*y - 1', '-3*x', '-4*x']
+Frac(ZZ[x,y]) ['7/2', '21/2', '7*x/2', 'x/(2*y)', 'x/6', 'x/(2*y)', '2*x/3', 'x/2', 'x', '(-3*x + y)/3', '-x', 'x - y', '-4*x']
+Frac(GF(5)[x,y]) ['1', '(-2*x)/y', '2*x', '0', 'x', 'x', '-x + 2*y', '-x', 'x - y', '-y - 1', '2*x', 'x']
+Frac(QQ[t][x,y]) ['1', '1/2*x/y', '1/3*x']
+x/y True True 2*x/y

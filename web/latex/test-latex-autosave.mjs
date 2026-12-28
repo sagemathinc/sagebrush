@@ -687,6 +687,56 @@ for (const edited of [false, true]) {
   check("random-orders", !bad && saved > 400, bad ?? saved);
 }
 
+// ---- a write refused, and the file not read again yet: nothing is said to be saved, and the draft stays, whatever the
+// editor's text is meanwhile; then the page has read it (its look: the baseline moved, `settled`)
+{
+  // (a page whose write is refused when told, and that hasn't looked at the file since)
+  const refusing = (f) => { const p = fakePage(f); p.io.write = () => new Promise((r) => (p.refuse = () => r("blocked"))); return p; };
+  const look = (f, e, follow) => { e.page.savedText = f.text; e.page.docRev = f.rev; if (follow) e.text = f.text; e.saver.settled(); };
+  for (const [name, theirs] of [["another", "C"], ["as-it-was", null]]) {
+    const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), page = refusing(f), e = editor(f, d, t, page);
+    e.type("B"); const flushed = e.saver.flush(); await tick();
+    f.outside("C"); e.type("A"); page.refuse(); const ok = await flushed; await settle();
+    const was = [ok, e.saver.state.k, !!e.draft()];
+    // (a blur, one more edit undone, and a switch, before the look)
+    was.push(await e.saver.flush(), e.saver.state.k, !!e.draft());
+    e.type("A2"); e.type("A"); was.push(!!e.draft()); was.push(await e.saver.settle(), !!e.draft());
+    check("refused-then-undone-not-saved-" + name, JSON.stringify(was) === '[false,"blocked",true,false,"blocked",true,true,true,true]', was);
+    if (theirs === null) f.outside("A");
+    look(f, e, true); await settle();
+    check("refused-then-read-" + name, e.saver.state.k === "saved" && !e.draft() && e.text === (theirs ?? "A") && await e.saver.flush() && f.writes === 0, { st: e.saver.state, d: e.draft() });
+  }
+  // (another tab wrote this very text first; the look at the file ends before the refusal, or after it)
+  for (const early of [true, false]) {
+    const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), page = refusing(f), e = editor(f, d, t, page);
+    e.type("the same"); const flushed = e.saver.flush(); await tick(); f.outside("the same");
+    if (early) look(f, e);
+    page.refuse(); await flushed; await settle(); const k = e.saver.state.k;
+    if (early) e.saver.settled(0); else look(f, e);
+    await settle();
+    check("same-text-saved-first-" + (early ? "early" : "late"), k === "blocked" && e.saver.state.k === "saved" && !e.draft() && f.writes === 0, { k, st: e.saver.state, d: e.draft() });
+  }
+  // (read again, and as it was: what was typed is written then, over that, its draft there till it is)
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), page = fakePage(f), e = editor(f, d, t, page), write = page.io.write; let refuse;
+  page.io.write = () => new Promise((r) => (refuse = () => r("blocked")));
+  e.type("B"); const flushed = e.saver.flush(); await tick(); refuse(); await flushed;
+  page.io.write = write; e.saver.settled(0); const there = e.draft()?.text;
+  t.fire(); await settle();
+  check("refused-then-read-as-it-was", there === "B" && f.text === "B" && !e.draft() && e.saver.state.k === "saved", { there, f: f.text, st: e.saver.state });
+}
+
+// ---- two tabs find the same draft; the other one's is in the file, and followed here, while this one still reads the
+// drafts: nothing to put back, nothing asked, none left
+{
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), old = editor(f, d, t); old.type("B"); t.q = [];
+  const e = editor(f, d, t), all = d.all; let go;
+  d.all = async (x) => { const got = await all(x); await new Promise((r) => (go = r)); return got; };
+  const r = e.saver.recover(e.page.savedText); await tick();
+  f.outside("B"); e.page.savedText = e.text = f.text; e.page.docRev = f.rev; e.saver.settled();
+  go(); const got = await r; await settle();
+  check("recover-followed-meanwhile", got.recovered === 0 && got.kept === 0 && e.stale === 0 && e.saver.state.k === "saved" && !d.m.size && f.writes === 0, { got, stale: e.stale, st: e.saver.state, d: [...d.m.values()] });
+}
+
 const failed = results.filter(([, ok]) => !ok);
 console.log(`${results.length - failed.length}/${results.length} autosave checks passed`);
 if (failed.length) process.exit(1);

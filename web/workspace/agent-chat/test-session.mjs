@@ -2031,6 +2031,24 @@ const clock = () => {
   check(h.demos.length === 1 && h.demos[0].prompt === "again", "…and answered in the page", h.demos.map((d) => d.prompt));
 }
 
+// a message steered into the page's own turn before that turn says it has begun (its agent's code still loading): the turn
+// has it, in its place, as it begins
+{
+  const { h, host: hs } = host(), took = [];
+  hs.inPage = () => true;
+  hs.localAgent = () => "Model in browser";
+  const demo = h.demo;
+  h.demo = (...a) => Object.assign(demo(...a), { steer: (text) => (took.push(text), true) });
+  const s = new ChatSession(hs), t = s.current();
+  s.submit("FIRST", "sent");
+  await tick();
+  const early = t.entries.some((e) => e.kind === "turn");
+  s.submit("SECOND", "steer");
+  h.demos[0].emit({ type: "turn_started" });
+  const turn = t.entries.find((e) => e.kind === "turn"), second = t.entries.find((e) => e.kind === "user" && e.text === "SECOND");
+  check(!early && took.join() === "SECOND" && second.receipt === "delivered" && JSON.stringify(turn.parts) === JSON.stringify([{ kind: "steer", id: second.id }]), "a steer taken before its turn has begun is in that turn as it begins", { early, took, second, parts: turn.parts });
+}
+
 // a chat whose agent runs in this page, while a paired agent's log for it is awaited or comes late: its messages wait
 // for no log, and the log never ends or stands in for the page's own turn
 {

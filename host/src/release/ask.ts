@@ -12,6 +12,8 @@
 //     user's own files say, that there is one, its process and its version (bin/current).
 //   - An answer: its numbers are numbers in range, its versions versions, its link an http(s) link of the shape
 //     link/pair-link.ts makes, and its texts are cut to a length with no control characters in them.
+import type { TakenIn } from "../agentfile/files.ts";
+import type { Made } from "../agentfile/make.ts";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, type Stats } from "node:fs";
 import { homedir, uptime } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
@@ -134,7 +136,16 @@ export function checkBrowsers(x: unknown): PairedBrowser[] {
     return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), added: int(b.added, "time"), lastUsed: int(b.lastUsed, "time"), ...(b.out === undefined ? {} : { out: int(b.out, "time") }), ...(b.idle === true ? { idle: true as const } : {}) };
   });
 }
-const CHECKS = { browsers: checkBrowsers, remove: checkDone, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
+/** Of an agent's file (agentfile/): what was made, or what it became. This user's own host said it, over its own socket. */
+export type FileAnswer = { ok: true; made?: Made; taken?: TakenIn } | { ok: false; error: string };
+export function checkFile(x: unknown): FileAnswer {
+  const a = map(x), n = (o: Record<string, unknown>, ks: string[]) => { for (const k of ks) if (!Number.isSafeInteger(o[k]) || (o[k] as number) < 0) bad(k); };
+  if (a.ok !== true) return { ok: false, error: plain(a.error, 1000) || "no reason given" };
+  if (a.taken !== undefined) { const t = map(a.taken); n(t, ["messages", "files", "dropped"]); return { ok: true, taken: { conversation: plain(t.conversation, 16), title: plain(t.title, 200), ...(t.handle === undefined ? {} : { handle: plain(t.handle, 40) }), ...(t.unnamed === undefined ? {} : { unnamed: plain(t.unnamed, 300) }), messages: t.messages as number, files: t.files as number, dropped: t.dropped as number } }; }
+  const m = map(a.made); n(m, ["size", "messages", "files", "keys"]);
+  return { ok: true, made: { title: plain(m.title, 200), size: m.size as number, messages: m.messages as number, files: m.files as number, keys: m.keys as number, context: Number.isSafeInteger(m.context) ? (m.context as number) : null, left_out: (Array.isArray(m.left_out) ? m.left_out : []).slice(0, 50).map((s: unknown) => plain(s, 300)) } };
+}
+const CHECKS = { agentfile: checkFile, browsers: checkBrowsers, remove: checkDone, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
 
 /** The host running on `dir`, asked; null: none answers there, or not as one would. */
