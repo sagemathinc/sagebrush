@@ -625,6 +625,18 @@ async function cases() {
     await b.stop(); });
   // C-3: two tabs at once: one POST (the first answer held until the second waits on the lock)
   for (let i = 0; i < 5; i++) await one(`C-3:${i + 1}`, caseC3);
+  // C-3.left: the page left for another of the site's (/ for /notebook, both count) while the answer is out: counted once; the
+  // next day counts, and its week and month only if they are others
+  await one("C-3.left", async () => { reset(); const { b, t } = await fresh();
+    let release; stub.hold = new Promise((r) => (release = r)); const arrived = heldArrival({ tabs: [t] });
+    await t.open(); await t.ev("window.__releaseIdle()"); await arrived;
+    await t.open("about:blank").catch(() => {}); stub.hold = null; release(); await sleep(300);
+    await load(t); const once = posts().length, was = new Date(hostNow());
+    stub.skew = DAY * 1000; await load(t, { skew: DAY * 1000 });
+    const now = new Date(+was + DAY * 1000), week = now.getUTCDay() === 1 ? 1 : 0, month = now.getUTCDate() === 1 ? 1 : 0, next = posts()[1]?.body;
+    const got = typeof next === "string" ? JSON.parse(next) : next;
+    c("C-3.left", once === 1 && posts().length === 2 && got?.day === 1 && got.week === week && got.month === month, J({ once, posts: posts().map((p) => p.body), week, month, notes: await t.state() }));
+    await b.stop(); });
   // C-4: 429, 503, 500, a network error, a malformed 200: nothing written; the next load POSTs once
   for (const m of [{ status: 429 }, { status: 503 }, { status: 500 }, { network: true, status: 200 }, { status: 200, raw: '{"as":"b","nd":0}' }]) await one(`C-4:${J(m)}`, async () => {
     reset(); const { b, t } = await fresh();
@@ -932,6 +944,7 @@ const CONTROLS = [
   ["K-57", [["A", PERSIST_FENCE, ""]], ["C-2c.listener"]],
   ["K-24", [["C", "  return MEASURE_DEFAULT === \"on\";", "  return true;"]], ["C-2b"]],
   ["K-25", [["A", "      await locks.request(LOCK, async () => {", "      await (async (f: any) => f())(async () => {"]], ["C-3", "C-2c.lock", "C-7.held.self", "C-7.held.other", "C-9.lockreject"]],
+  ["K-left", [["A", "  if (t < sent.bd) return null;\n", ""]], ["C-3.left"]],
   ["C-C3", [["A", "        a = readA(inl.v[0]);\n        let bb = readB(inl.v[1]);", "        a = readA(pre.v[0]);\n        let bb = readB(pre.v[1]);"]], ["C-3"]],
   ["K-26", [["A", "          if (r.status !== 200) return; // (429, 503, …: nothing written; a later load tries again)\n          ans = answerOf(await r.json());", "          ans = answerOf(await r.json().catch(() => ({ as: \"b\", nd: 86400, nw: 86400, nm: 86400 }))) ?? { as: \"b\", nd: 86400, nw: 86400, nm: 86400 };"]], ["C-4"]],
   ["K-27", [["A", ' referrerPolicy: "no-referrer",', ""]], ["C-5"]],
@@ -944,7 +957,8 @@ const CONTROLS = [
   ["K-32", [["A", "export async function signedOut(): Promise<void> {\n  if (!mayMeasure()) return;\n", "export async function signedOut(): Promise<void> {\n  if (Date.now() > 0) return;\n  if (!mayMeasure()) return;\n"]], ["C-7.logout", "C-7.firstweek", "C-7.prior", "C-7.held.self", "C-7.held.other"]],
   ["K-35", [["C", "    return permits(localStorage.getItem(CONSENT_KEY));\n  } catch {\n    return false;\n  }", "    return permits(localStorage.getItem(CONSENT_KEY));\n  } finally {\n  }"]], ["C-9.get"]],
   ["K-36", [["A", "          if (as === \"b\") s.put({ bd:", "          s.put({ bd:"]], ["C-7.logout", "C-7.firstweek", "C-7.prior", "C-7.held.self", "C-7.held.other"]],
-  ["K-38", [["A", "          ra.onsuccess = () => { if (mayMeasure()) s.put({ p: \"b\", ad: readA(ra.result).ad }, \"a\"); };", "          ra.onsuccess = () => { if (mayMeasure()) s.put({ p: \"b\", ad: readA(ra.result).ad }, \"a\"); s.delete(\"b\"); };"]], ["C-7.abs", "C-7.prior", "C-7.repeat"]],
+  // (the next visit after a sign-out with "b" gone (C-7.abs, C-7.repeat) sends nothing all the same: "w" says that day was sent)
+  ["K-38", [["A", "          ra.onsuccess = () => { if (mayMeasure()) s.put({ p: \"b\", ad: readA(ra.result).ad }, \"a\"); };", "          ra.onsuccess = () => { if (mayMeasure()) s.put({ p: \"b\", ad: readA(ra.result).ad }, \"a\"); s.delete(\"b\"); };"]], ["C-7.prior"]],
   ["K-41", [["A", "    await locks.request(LOCK, { signal: AbortSignal.timeout(SIGNOUT_MS) }, async () => {", "    await (async (f: any) => f())(async () => {"]], ["C-7.held.self", "C-7.held.other", "C-7.hang", "C-7.off.lock"]],
   ["K-43", [["A", "{ signal: AbortSignal.timeout(SIGNOUT_MS) }, ", ""]], ["C-7.hang"]],
   ["K-44", [["C", "  withdrawn = !v;\n", "  if (!v) withdrawn = true;\n"], ["C", "  if (permits(e.newValue)) withdrawn = false;\n", "  if (permits(e.newValue)) void 0;\n"]], ["C-2c.regrant"]],
@@ -955,7 +969,7 @@ const CONTROLS = [
   // (K-deadline, the bounds' time half (the test review 164f74c3 R2): the bundle waits 16 s while the harness, reading the
   // unmutated active.ts, still allows SIGNOUT_MS + 2 s = 14 s; only the two cases whose signedOut runs to its deadline)
   ["K-deadline", [["A", "SIGNOUT_MS = 12_000;", "SIGNOUT_MS = 16_000;"]], ["C-7.hang", "C-7.hang.tx"]],
-  ["K-47", [["A", "          s.put(1, \"w\");\n", ""]], ["C-9.idb.write"]],
+  ["K-47", [["A", " s.put((counts && go?.note) || (rw.result ?? 1), \"w\");", ""]], ["C-3.left", "C-9.idb.write"]],
   ["K-49m", [["A", "    if (!self.indexedDB) return;\n", "    if (!self.indexedDB) return void (await send({ method: \"POST\", body: \"{}\" }));\n"]], ["C-9.idb.missing"]],
   ["K-49h", [["A", "    const db = await openNotes(IDB_MS);\n    if (!db) return;\n", "    const db = await openNotes(IDB_MS);\n    if (!db) return void (await send({ method: \"POST\", body: \"{}\" }));\n"]], ["C-9.idb.open", "C-9.idb.blocked", "C-9.idb.hang", "C-9.idb.late"]],
   ["K-51", [["A", "      if (!pre) return;\n", "      if (!pre) pre = { v: [undefined, undefined] };\n"]], ["C-9.idb.pre"]],

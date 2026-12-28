@@ -709,7 +709,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <button role="menuitem" id="keysbtn" title="Keyboard shortcuts (H in command mode)">Keyboard shortcuts<kbd>H</kbd></button>
   <a role="menuitem" id="howruns" href="/articles/notebook/01-how-cells-run" target="_blank" rel="noopener" title="How the notebook runs cells: what reruns when, and why">How cells run <span aria-hidden="true">↗</span><span class="sr"> (opens in a new tab)</span></a>
   <a role="menuitem" id="aboutlink" href="/?home" title="What Sagebrush is, and where to start">About Sagebrush</a>
-  <a role="menuitem" id="tipslink" href="?home#tips" target="_blank" rel="noopener" title="Notebook tips: keys, cells, modes (in a new tab)">Notebook tips <span aria-hidden="true">↗</span></a>
+  <a role="menuitem" id="tipslink" href="/?home#tips" target="_blank" rel="noopener" title="Notebook tips: keys, cells, modes (in a new tab)">Notebook tips <span aria-hidden="true">↗</span></a>
   <a role="menuitem" id="llmslink" href="/llms.txt" target="_blank" rel="noopener" title="For agents: what Sagebrush is and how to drive it">llms.txt (for agents) <span aria-hidden="true">↗</span></a>
   <a role="menuitem" id="supportlink" href="https://cocalc.ai/support/new" target="_blank" rel="noopener noreferrer" title="Ask for help: CoCalc's support form, in a new tab">Support <span aria-hidden="true">↗</span><span class="sr"> (opens in a new tab)</span></a>
 </div>
@@ -6052,7 +6052,11 @@ let installPrompt = null;
 if ("serviceWorker" in navigator && !LOCAL && !TAURI && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1"))
 {
   // (on the site, where this page isn't the first one, it is kept once it was opened: web/build.ts SITE_MOVED)
-  if (location.pathname === "/notebook") noteOffline("/notebook");
+  if (location.pathname === "/notebook") {
+    noteOffline("/notebook");
+    // (its landing view is here too)
+    for (const id of ["homelink", "aboutlink", "tipslink"]) { const a = document.getElementById(id); if (a) a.href = "/notebook" + a.getAttribute("href").slice(1); }
+  }
   navigator.serviceWorker.register("sw.js").then(() => tellWaiting(navigator.serviceWorker), (e) => console.warn("service worker:", e));
 }
 addEventListener("beforeinstallprompt", (e) => {
@@ -6986,7 +6990,15 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   try { mode = localStorage.getItem("sagebrush-mode") || mode; } catch {}
   // a shared link opens as a new notebook; else this tab's; else the last one opened in any tab; else the welcome
   let shared = null, last = null, own = tabNotebook();
-  try { shared = await fromLink(location.hash); } catch {}
+  // (over the notebook, until it's closed: the status line has its own words soon after)
+  const cantOpen = (text) => {
+    const p = Object.assign(document.createElement("p"), { className: "sb-opening", textContent: text + " " });
+    p.setAttribute("role", "alert");
+    p.append(Object.assign(document.createElement("button"), { textContent: "OK", onclick: () => p.remove() }));
+    document.body.prepend(p);
+  };
+  let unread = "";
+  try { shared = await fromLink(location.hash); } catch { unread = "The link you followed carries a notebook, but it is damaged or cut short. This is another one."; }
   try { last = localStorage.getItem("sagebrush-current"); } catch {}
   // (?nb=ID: that notebook of this browser's, from the file browser in another tab or page)
   const nbParam = new URLSearchParams(location.search).get("nb");
@@ -7013,7 +7025,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     try {
       resumed = await resumeFrom(qs.get("resume"), qs.get("at"));
       opened = true;
-    } catch (err) { statusEl.textContent = `could not resume: ${err.message ?? err}`; }
+    } catch (err) { unread = `The version this link names can't be resumed: ${err.message ?? err}. This is another notebook.`; }
     history.replaceState(null, "", location.pathname + flagQuery);
   }
   if (!ENTRY && remote && !opened) {
@@ -7065,7 +7077,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
       if (!r.ok) throw new Error(`${name}: ${r.status}`);
       await openDocument(fromFile(name, await r.text(), fileMode(name, mode)));
       opened = true;
-    } catch (err) { statusEl.textContent = `could not open ${remote}: ${err.message ?? err}`; }
+    } catch (err) { unread = `The notebook this link names couldn't be opened: ${err.message ?? err}. This is another one.`; }
   }
   if (ENTRY) {
     // (the CoCalc entry: the session's file, opened from the project through its store, and the trust bar above the
@@ -7167,6 +7179,9 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     }
   }
   booted();
+  // (a link that couldn't be opened, said: what is shown is another notebook)
+  if (!LOCAL && !ENTRY && nbParam !== null && current.id !== nbParam) unread = "The notebook this link names isn't in this browser: it was deleted, or it's in another browser. This is another one.";
+  if (unread) cantOpen(unread);
   // (what a page that couldn't open the files kept over its reload: now that they are, however late.  One whose notebook
   // is here already was made by another page of this browser: listed, if that one didn't come to it)
   if (!LOCAL) void wsReady.then((w) => w && typedKept(async (doc, id) => {
@@ -7202,7 +7217,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     history.replaceState(null, "", location.pathname + flagQuery + location.hash);
     const e = ws && at ? await ws.stat(at).catch(() => null) : null;
     if (e && e.kind === "file" && e.fid === fid) await openAs(e, "notebook");
-    else statusEl.textContent = `could not open ${at ? nameOf(at) : "it"} as a notebook: it isn't there any more`;
+    else cantOpen(`Couldn't open ${at ? nameOf(at) : "it"} as a notebook: it isn't there any more.`);
   }
   // back from signing in to share (?share): the dialog again
   if (qs.has("share")) {

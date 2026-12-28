@@ -90,9 +90,13 @@ const oncePaths = new Set(KEPT_ONCE.map((p) => new URL(p, scope).pathname));
 // a page of PAGES (or the script that starts one), by its path -> its files' paths, itself the last: it is there only
 // once they all are
 const pages = new Map(Object.entries(PAGES).map(([p, files]) => [new URL(p, scope).pathname, [...files, p].map((f) => new URL(f, scope).pathname)]));
+// (and each file's address as its page has it, with its ?h=: asked for by another one, it would be sent a second time)
+const addresses = new Map(Object.values(PAGES).flat().map((f) => new URL(f, scope)).map((u) => [u.pathname, u.href]));
 const extras = new Map(Object.entries(EXTRAS).map(([p, files]) => [new URL(p, scope).pathname, files.map((f) => new URL(f, scope).pathname)]));
 const pageFiles = new Set([...pages.values(), ...extras.values()].flat());
 const moved = new Set(MOVED.map((p) => new URL(p, scope).pathname));
+// (the notebook page, on the site: its first page before)
+const NOTEBOOK = scope.pathname + "notebook";
 const pageKey = (p) => new Request(new URL(p, scope));
 const MiB = 1 << 20;
 // (timers are N * timeScale; the test build's hook alone may change it, or the estimate it reads)
@@ -293,11 +297,11 @@ self.addEventListener("fetch", (ev) => {
 });
 
 // A file of PAGES: from the network, and offline the kept one, which is this build's and so are all the others.  (A
-// script named by its build, agents-<build>.js, is the kept one always.)  Nothing that comes from the network here is
+// script named by its bytes, agents-<build>.js or ?h=, is the kept one always.)  Nothing that comes from the network here is
 // put in its place: while a deploy goes round it may be another build's.
 async function fromPage(req, p, ev) {
   const cache = await caches.open(CACHE), mine = () => servedFrom(cache, pageKey(p), p);
-  const named = /-[0-9a-f]{16}\.js$/.test(p) && (await mine());
+  const named = /[-=][0-9a-f]{16}(\.js)?$/.test(req.url) && req.url === addresses.get(p) && (await mine());
   if (named) return named;
   try {
     const res = await fetch(req);
@@ -311,6 +315,9 @@ async function fromPage(req, p, ev) {
     const ok = await mine();
     if (ok) return ok;
     if (req.mode !== "navigate") throw e;
+    // (the first page isn't here, but the notebook page, which was the first, is: a link that carries a notebook goes there,
+    //  what comes after its # along with it. Not an address of the first page's own)
+    if (p === scope.pathname && pages.has(NOTEBOOK) && !/[?&](home|chat|new|pair|key|relay|tex|code|board)\b/.test(at.search) && (await servedFrom(cache, pageKey(NOTEBOOK), NOTEBOOK))) return Response.redirect(NOTEBOOK + at.search);
     return new Response(NOT_HERE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp", "X-Content-Type-Options": "nosniff" } });
   }
 }
@@ -319,8 +326,11 @@ const NOT_HERE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta nam
 const keeping = new Map();
 const keepPage = (p) => {
   if (!keeping.has(p)) keeping.set(p, offlineSerial(async () => {
-    if (navigator.connection?.saveData) return;
+    // (saving data: the two that have been the first page, themselves; both were kept, whatever the connection)
+    const less = navigator.connection?.saveData;
+    if (less && p !== scope.pathname && p !== NOTEBOOK) return;
     await keepAll(pages.get(p));
+    if (less) return;
     await keepExtras(p);
     // (the library's: each by itself, the page is whole without them)
     for (const c of pythonOf(p)) await offlineKeep(c, null).catch(() => {});
@@ -345,7 +355,7 @@ async function keepAll(files, older = [], signal) {
         bytes = null;
       }
       for (const how of bytes ? [] : ["default", "reload"]) {
-        const res = await fetch(pageKey(f), { cache: how, redirect: "error", credentials: "same-origin", signal });
+        const res = await fetch(addresses.get(f) ?? pageKey(f), { cache: how, redirect: "error", credentials: "same-origin", signal });
         if (res.status !== 200) throw new Error(`${f}: HTTP ${res.status}`);
         bytes = await readExact(res.body, w.size, true);
         if (bytes && hex(await crypto.subtle.digest("SHA-256", bytes)) === w.sha256) break;

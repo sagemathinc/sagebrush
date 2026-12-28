@@ -18,7 +18,7 @@
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
 import { isHostChat } from "../workspace/hostlink/sign-out";
-import "../workspace/pair-link";
+import "../workspace/pair-arrive";
 // (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
 import "./page/hosts";
 import "./page/host-files";
@@ -93,6 +93,7 @@ import { mountPlus } from "./page/plus-menu";
 import { startPageSync } from "../workspace/page-sync";
 import { notebooksLate, workspaceOpened } from "./page/my-files";
 import { loadOlder } from "./page/locked";
+import { openLaunched } from "./page/launched";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { followFiles } from "../workspace/account";
@@ -538,6 +539,7 @@ async function openWorkspace(again = false): Promise<boolean> {
     loss();
     w.onDurability(loss);
     mountSideFiles();
+    openLaunched(w, (e) => openFromSide(e, "here"));
     // (the next UI, signed in: My files, this workspace its local copy, where the site has it)
     workspaceOpened();
     // (what this browser kept before its files were listed, or while they couldn't be opened: listed with them)
