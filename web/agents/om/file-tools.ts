@@ -39,9 +39,10 @@ import { authorOf, missedNotice, type Author } from "../../workspace/author";
 import { kindOf } from "../../workspace/paths";
 import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
 import { markdownLines } from "./nb-check";
-import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
+import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookPlots, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
+import { CALL_MAX, plotPicture } from "./pictures";
 import { modelPicture, pictureSize, pictureType } from "../../workspace/model-picture";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
 import { parseNotebook } from "../../../src/exact-json.ts";
@@ -77,6 +78,8 @@ export type FileToolsDeps = {
   seen?: Set<string>;
   /** the agent takes pictures (a tool's images reach its model): read shows it one; unset: it is told it can't see it */
   sees?: boolean;
+  /** …and the plots saved in a notebook it reads */
+  seesPlots?: boolean;
   /** notebook_check's code cells run on a copy, in order, in the notebook's language (`mode`, as nbformat.js modeOf has
    *  it; a fresh interpreter in this browser): each cell's result, or null if they can't be run here; none: code cells
    *  aren't run */
@@ -342,7 +345,19 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       //  never cut off. The file's address without the lines asked for (formatRead adds the lines it gives); what's
       //  said around the lines (the address up to three times) taken from the room for them)
       const head = `(revision ${now.rev})`, addr = format({ place: r.a.place, path: r.a.path });
-      return `${head}\n${formatRead(addr, enc.encode(text), { offset: a.offset, limit: a.limit, lines: r.a.lines, column: a.column }, false, RESULT_MAX - head.length - 3 * addr.length - 400)}`;
+      const plots = d.sees && d.seesPlots && isNotebook(r.path) ? notebookPlots(nameOf(r.path), ipynbOf(r, now.bytes)) : [];
+      const shown = formatRead(addr, enc.encode(text), { offset: a.offset, limit: a.limit, lines: r.a.lines, column: a.column }, false, RESULT_MAX - head.length - 3 * addr.length - (plots.length ? 1000 : 400));
+      if (!plots.length) return `${head}\n${shown}`;
+      // (the plots of the cells that begin in these lines, the first few)
+      const lines = new Set(shown.split("\n").map((l) => l.replace(/^ *\d+\t/, ""))), here = plots.filter((c) => lines.has(c.line)).flatMap((c) => c.plots.map((p) => ({ cell: c.line.slice("+++ id=".length), p })));
+      const images: string[] = [], cells: string[] = [];
+      let bad = 0;
+      for (const x of here.slice(0, CALL_MAX)) { const p = await plotPicture(x.p, signal); if (typeof p === "string") { images.push(p); cells.push(x.cell.slice(0, 64)); } else bad++; }
+      const more = here.length - CALL_MAX, note = [
+        images.length ? `Shown to you, the saved plot${images.length === 1 ? "" : "s"} of cell ${cells.join(", ")}, in this order.` : "",
+        bad ? `${bad} saved plot${bad === 1 ? "" : "s"} couldn't be shown to you.` : "",
+        more > 0 ? `${more} more saved plot${more === 1 ? "" : "s"} in these lines: read from a later cell's line on to see ${more === 1 ? "it" : "them"}.` : ""].filter(Boolean).join(" ");
+      return { text: `${head}${note ? `\n[${note}]` : ""}\n${shown}`, images };
     },
     async write(a, signal) {
       const r = await where(arg(a, "path"));

@@ -464,11 +464,12 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   const item = (m: CatModel, why?: string, older?: boolean) => {
     const l = known(m);
     const free = m.inPerM === 0 && m.outPerM === 0;
-    const cost = el("span", { className: "om-step", textContent: free ? "" : `≈${stepWords(stepCost(m))}/step`, title: `${per(m.inPerM)} in, ${per(m.outPerM)} out per million tokens; a step ≈ ${stepOf(m)}` });
+    const cost = el("span", { className: "om-step", textContent: free ? "" : `≈${stepWords(stepCost(m))}/step`, title: `${per(m.inPerM)} in, ${per(m.outPerM)} out per million tokens${m.perPicture ? `, and ${stepWords(m.perPicture)} a picture` : ""}; a step ≈ ${stepOf(m)}` });
     const facts = el("div", { className: "om-facts" },
       free ? el("span", { className: "om-badge", textContent: "free (rate-limited)", title: "Free on OpenRouter: rate-limited. Sagebrush asks for providers that don't store or train on your prompts; if none of this model's do, the chat says so." }) : null,
       `${Math.round(m.context / 1000)}k context${free ? "" : " · "}`, free ? null : cost,
       m.caps.json === "json_schema" ? el("span", { className: "om-badge", textContent: "schema", title: "Its turns are held to the step schema (structured outputs)" }) : null,
+      m.caps.sees && !toHost ? el("span", { className: "om-badge", textContent: "sees pictures", title: `It is sent the pictures in your messages and the plots it makes${free ? "" : m.perPicture ? `: ${stepWords(m.perPicture)} each, beside their tokens` : ": paid as input tokens"}` }) : null,
       m.open ? el("span", { className: "om-badge open", textContent: "open weights", title: m.hf ? `Hugging Face: ${m.hf}` : "open weights" }) : null,
       l ? el("span", { className: `om-badge ${PERMISSIVE.test(l) ? "perm" : "lic"}`, textContent: l, title: PERMISSIVE.test(l) ? "A permissive licence" : "Check its terms before training on its outputs" }) : null);
     const d = el("div", { className: `om-item${older ? " om-older" : ""}`, role: "option" }, el("b", { textContent: shortName(m.name, m.id) }), el("span", { className: "om-id", textContent: m.id }), facts);
@@ -602,13 +603,15 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
   model.className = "om-model";
   const err = el("p", { className: "om-err" });
   const key = keyRow(was ? keySlot(was) : "", "Key (optional)", "that endpoint", true, toHost);
+  // (nothing in the API says it; a computer's open models take no pictures yet)
+  const sees = toHost ? null : el("input", { type: "checkbox", className: "om-sees", checked: !!was?.sees });
   const refresh = () => {
     const okBase = endpointBase(url.value);
     err.textContent = url.value.trim() && !okBase ? `The URL is the endpoint's base: https://, or http:// only to ${toHost ? `${toHost} itself` : "this computer"} or a private address (ending in /v1 as a rule).` : "";
     if (!okBase || !model.value.trim()) return setPick(null);
     const base = okBase, id = model.value.trim().slice(0, 128);
     setPick(() => {
-      const m: Picked = { provider: "endpoint", base, model: id, name: id.split("/").pop()!.slice(0, 60) };
+      const m: Picked = { provider: "endpoint", base, model: id, name: id.split("/").pop()!.slice(0, 60), ...(sees?.checked ? { sees: true } : {}) };
       // (the key row is of the endpoint shown: a key for any other is never given or kept for this one)
       if (key.slot() !== keySlot(m)) return null;
       if (!key.ok()) return null;
@@ -623,7 +626,7 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
   url.oninput = () => { key.setSlot(slotOf()); refresh(); };
   url.onchange = () => { key.setSlot(slotOf()); key.bind(); refresh(); };
   model.oninput = refresh; key.input.addEventListener("input", refresh);
-  pane.replaceChildren(el("p", { className: "om-note", textContent: "Any OpenAI-compatible server (Ollama, LM Studio, vLLM, llama.cpp)." }), el("div", { className: "om-row" }, url), el("div", { className: "om-row" }, model), key.row, err);
+  pane.replaceChildren(el("p", { className: "om-note", textContent: "Any OpenAI-compatible server (Ollama, LM Studio, vLLM, llama.cpp)." }), el("div", { className: "om-row" }, url), el("div", { className: "om-row" }, model), ...(sees ? [el("label", { className: "om-row" }, sees, "It sees pictures")] : []), key.row, err);
   det(toHost ? `${toHost} calls it, so ${toHost} must reach it.` : "It's called from this tab, so it must allow this page's origin (CORS).", key.note);
   refresh();
   setTimeout(() => url.focus(), 0);
