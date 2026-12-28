@@ -481,6 +481,8 @@ come from rational or high-precision arithmetic.
 | `s.jv(.5, 22.)` | `-0.0015056923282148668` | `-0.0015056923282148616` | The true value is `-0.00150569232821486151...` |
 | `s.jv(80.5, 0.01)` | `0.0` | `9.094633182301687e-306` | The true value is `9.09463318230167...e-306`, a normal double |
 | `s.roots_gegenbauer(3, 175)[1][0]` | `0.022441663715148524` | `0.022441663715153954` | Relative error 9e-16 against 2.4e-13 |
+| `s.roots_gegenbauer(20, -.5 + 2e-14)[1][1]` | `0.4225958869737275` | `0.8451917739472992` | The true value is `0.84519177394729924...` |
+| `s.roots_legendre(1000)[1][0]` | `7.413338282814252e-06` | `7.413338416432072e-06` | The true value is `7.4133384164320...e-06`; in SciPy the weights beside the ends lose digits as the rule grows |
 | `quad(lambda x: exp(-x), 1, inf, weight='cos', wvar=0)[0]` | `1.0000000000000002` | `0.3678794411714423` | The integral is `e**-1`, `0.36787944117144232...`; QUADPACK integrates from 0 instead of 1 when `wvar` is 0, without a warning.  The same for `-inf` to `b` |
 | `quad(lambda x: 1j, 1, 0, complex_func=True)[0]` | `1j` | `(-0-1j)` | From 1 to 0 the integral is `-1j`, as SciPy's own of the imaginary part alone, `quad(lambda x: 1, 1, 0)[0]`, is `-1.0`.  The same for every complex integral with `b < a`, with a weight or without, finite or to infinity; the error estimate and `full_output` don't change |
 | `d.pdist([[0]*6, [1]*6], d.hamming)` | `[0.9999999999999999]` | `[1.0]` | All 6 entries differ; SciPy's own `'hamming'` gives `[1.0]` |

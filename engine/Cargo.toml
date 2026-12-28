@@ -52,6 +52,7 @@ members = [
     "algos-counts",
     # cubature
     "algos-cubature",
+    "algo-cubature-cubature",
     # curves
     "algos-curves",
     # cylinder
@@ -177,6 +178,10 @@ members = [
     "algo-optimize-qap-check",
     # orthogonal
     "algos-orthogonal",
+    "algo-orthogonal-gauss-legendre",
+    "algo-orthogonal-gauss-legendre-check",
+    "algo-orthogonal-golub-welsch",
+    "algo-orthogonal-golub-welsch-check",
     # panel
     "algos-panel",
     # partition
@@ -204,6 +209,11 @@ members = [
     "algos-quadprog",
     # quadrature
     "algos-quadrature",
+    "algo-quadrature-adaptive-gk",
+    "algo-quadrature-fixed-rules",
+    "algo-quadrature-quadgk",
+    "algo-quadrature-tanhsinh",
+    "algo-quadrature-tanhsinh-check",
     # quality
     "algos-quality",
     # rational
@@ -237,6 +247,7 @@ members = [
     "algos-scattered",
     "algo-scattered-rbf",
     "algo-scattered-scattered",
+    "algo-scattered-sphere-lebedev",
     # season
     "algos-season",
     # segment
@@ -277,6 +288,9 @@ members = [
     "algo-text-difflib-check",
     # transforms
     "algos-transforms",
+    "algo-transforms-hankel-abel",
+    "algo-transforms-laplace-inversion",
+    "algo-transforms-oscillatory-weighted",
     # triangles
     "algos-triangles",
     # vision

@@ -935,7 +935,12 @@ name = "sagebrush-algos-cubature"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-cubature-cubature",
 ]
+
+[[package]]
+name = "sagebrush-algos-cubature-cubature"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-curves"
@@ -1429,6 +1434,33 @@ name = "sagebrush-algos-orthogonal"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-orthogonal-gauss-legendre",
+ "sagebrush-algos-orthogonal-golub-welsch",
+]
+
+[[package]]
+name = "sagebrush-algos-orthogonal-gauss-legendre"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-orthogonal-gauss-legendre-check",
+]
+
+[[package]]
+name = "sagebrush-algos-orthogonal-gauss-legendre-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-orthogonal-golub-welsch"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-orthogonal-golub-welsch-check",
+]
+
+[[package]]
+name = "sagebrush-algos-orthogonal-golub-welsch-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -1535,6 +1567,44 @@ name = "sagebrush-algos-quadrature"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-quadrature-adaptive-gk",
+ "sagebrush-algos-quadrature-fixed-rules",
+ "sagebrush-algos-quadrature-quadgk",
+ "sagebrush-algos-quadrature-tanhsinh",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-adaptive-gk"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-glibm",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-fixed-rules"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-quadgk"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-quadrature-tanhsinh"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadrature-tanhsinh-check",
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-tanhsinh-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -1663,6 +1733,7 @@ dependencies = [
  "algohost",
  "sagebrush-algos-scattered-rbf",
  "sagebrush-algos-scattered-scattered",
+ "sagebrush-algos-scattered-sphere-lebedev",
 ]
 
 [[package]]
@@ -1674,6 +1745,10 @@ dependencies = [
 
 [[package]]
 name = "sagebrush-algos-scattered-scattered"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-scattered-sphere-lebedev"
 version = "0.1.0"
 
 [[package]]
@@ -1824,6 +1899,25 @@ name = "sagebrush-algos-transforms"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-transforms-hankel-abel",
+ "sagebrush-algos-transforms-laplace-inversion",
+ "sagebrush-algos-transforms-oscillatory-weighted",
+]
+
+[[package]]
+name = "sagebrush-algos-transforms-hankel-abel"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-transforms-laplace-inversion"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-transforms-oscillatory-weighted"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadrature-adaptive-gk",
+ "sagebrush-glibm",
 ]
 
 [[package]]

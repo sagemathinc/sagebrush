@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
 int_rbf = { path = "../algo-scattered-rbf", package = "sagebrush-algos-scattered-rbf" }
+quad_sphere_lebedev = { path = "../algo-scattered-sphere-lebedev", package = "sagebrush-algos-scattered-sphere-lebedev" }
 scattered = { path = "../algo-scattered-scattered", package = "sagebrush-algos-scattered-scattered" }
 
 [lints]
