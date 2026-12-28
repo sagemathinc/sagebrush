@@ -14,7 +14,7 @@ import { bytesOf, PROJECT_ID, SEEN_ITEMS, SEEN_PARTS } from "../../../host/src/g
 import { hashOf, type Copy } from "./copy";
 import { shown, type Thing, whyNotKept } from "./marks";
 
-export type Seen = Item & { device: Device; /** it was opened in this browser */ here: boolean };
+export type Seen = Item & { device: Device; /** it was opened in this browser */ here: boolean; /** …in one that was taken out of the person's */ out: boolean };
 /** One record's data stays under this: there is room for its frame and signature under what a record may have (48 KB). */
 const FULL = 44 * 1024, TITLE = 120;
 
@@ -30,7 +30,7 @@ const STRANGE = 2 ** 40;
 export const keyOf = (to: string) => hashOf(to).slice(0, 32);
 
 export function openHistory(copy: Copy, o: { name: string; now?: () => number }) {
-  const now = o.now ?? Date.now, me = { id: hashOf(copy.me).slice(0, 16), name: cutLine(o.name, 80) };
+  const now = o.now ?? Date.now, me = { id: hashOf(copy.me).slice(0, 16), name: cutLine(o.name, 80), key: copy.key };
   /** (this tab's, not this browser's: another one may remove something at the same moment, not having heard of this one's) */
   const by = [...crypto.getRandomValues(new Uint8Array(4))].map((x) => x.toString(16).padStart(2, "0")).join("");
   let wait: Item[] = [], l: Seen[] | null = null, high = 0, heard = removals([], keyOf), looked = false;
@@ -122,7 +122,7 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
     waits: () => wait.length > 0 || untidy(),
     flush: (): Promise<string | null> => write([], untidy()),
     /** What was opened on all their devices, the newest first: a thing once a day for each device. */
-    all: (): Seen[] => (copy.rev, l ??= seenIn(copy.all(), now(), keyOf, { device: me, items: wait }).map((x) => ({ ...x, here: x.device.id === me.id }))),
+    all: (): Seen[] => (copy.rev, l ??= seenIn(copy.all(), now(), keyOf, { device: me, items: wait }).map((x) => ({ ...x, here: x.device.id === me.id, out: !!x.device.key && !copy.theirs(x.device.key) }))),
     /** One thing taken out, on every device; or all of it. */
     remove: (to: string) => take(keyOf(to)),
     clear: () => take(ALL),

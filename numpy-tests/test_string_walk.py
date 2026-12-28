@@ -81,7 +81,8 @@ for name in ("__add__", "__radd__", "__mul__", "__rmul__", "__mod__", "__rmod__"
     CALLS[name] = [("a",), (1,), (np.array([["x"]]),)]
 
 # numpy functions, with these calls (default: the array alone); the rest of the module isn't data
-FN_SKIP = {"save", "savez", "savez_compressed", "savetxt", "load", "loadtxt", "genfromtxt", "fromfile", "memmap",
+# (unique_values: its order isn't fixed, design/python-deviations.md; test_npy_npz_choose.py compares its values)
+FN_SKIP = {"unique_values", "save", "savez", "savez_compressed", "savetxt", "load", "loadtxt", "genfromtxt", "fromfile", "memmap",
            "info", "show_config", "show_runtime", "set_printoptions", "printoptions", "setbufsize", "seterr",
            "seterrcall", "errstate", "test", "get_include", "lookfor", "source", "who", "disp",
            "set_string_function", "get_printoptions", "getbufsize", "geterr", "geterrcall", "typename",
