@@ -769,7 +769,10 @@ export class LocationDoc {
       // (taken meanwhile: theirs is there now, a change elsewhere, the person chooses again; anything else (offline,
       //  refused): said on the bar, the choice still theirs, the text unsaved)
       const taken = (e as { code?: string }).code === "exists";
-      const r = taken ? await there().catch(() => null) : null;
+      let r = taken ? await there().catch(() => null) : null;
+      // (another file has the name, and what is typed here went on elsewhere, in one that's gone: never a question about
+      //  that other one, but a copy beside it)
+      if (taken && !r && this.alive && this.ev.beside) try { this.ev.beside(await this.keepCopy(enc.encode(out)), "missing"); r = await there(); } catch (e) { this.failedChoice = msg(e); this.set({ kind: "conflict", why: "missing" }); this.lookAgain(); return; }
       if (r && dec(r.bytes)?.text === value) { this.failedChoice = null; this.has(r); this.lookAgain(); return; } // (ours, its answer lost)
       this.theirs = r && { version: r.version, sha: r.sha256 };
       this.failedChoice = taken ? null : msg(e);

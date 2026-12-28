@@ -792,8 +792,10 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const doc: LocationDoc = new LocationDoc(own ?? loc, path, {
     // (this browser's own: never asked, and never waiting for an answer)
     ...(own ? { editing: () => mode === "edit", beside: (made, why) => {
+      // (the file it was in till now: that may be a copy already)
+      const was = own.at()?.split("/").pop() ?? name;
       own.goOn(made);
-      whyBeside = why === "missing" ? `${name} was deleted, moved or replaced elsewhere` : `${name} was changed elsewhere meanwhile, in the same lines or right beside them`;
+      whyBeside = why === "missing" ? `${was} was deleted, moved or replaced elsewhere` : `${was} was changed elsewhere meanwhile, in the same lines or right beside them`;
       toast(`${whyBeside}. What you wrote is kept in ${made.path.split("/").pop()}, and so is what you type here now.`, 10_000);
     } } : {}),
     // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block

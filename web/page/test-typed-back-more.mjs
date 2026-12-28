@@ -4,7 +4,7 @@
 // a page on plain http, a notebook's cell undone or made Markdown while its save is on its way, an earlier text dropped or
 // typed on from. In headless Chrome on the built pages, and the keeper itself with stores of its own.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/page/test-typed-back-more.mjs
-// (ONLY=name,asked,again,random,full,bom,ends,plain,cells,drop,old,units: some of them)
+// (ONLY=name,gone,asked,again,random,full,bom,ends,plain,cells,drop,old,units: some of them)
 import { check } from "../../host/test/kit.mjs";
 import { sleep, J, B, origin, plainOrigin, W, KEPT, seen, row, FIELD, TEXT, EDIT, PANE, A, read, write, kept, until, open, typeIn2, HOW, go, end } from "./typed-back-kit.mjs";
 import { backIn, keepCells } from "./cells-kept.ts";
@@ -63,6 +63,28 @@ try {
     await type(P, false, " too", true);
     const on = await until(async () => (await read(copy)) === "mine too"), gone = await until(async () => !(await kept(f)).length);
     ok(its && said && on && gone && (await read(f)) === "abc", "a .txt beside a chat, deleted elsewhere and another made with its name and text: what's typed is in a copy beside that one at once, and typing on goes there", { its, said, on, gone, now: await read(f), copy: await read(copy), bar: (await bar(P, false)).slice(0, 300) });
+    await close(P);
+  }
+
+  // ---- what is typed went on elsewhere (in a copy; in the file under another name), and that is gone too: the file that has the first path is never written
+  if (on("gone")) for (const how of ["copy", "copy renamed", "copy, the first file too", "copy, page loaded again", "file moved"]) {
+    const f = await make(".txt", "total = 1"), copy = f.replace(".", " (copy)."), P = await B.tab(), first = how.includes("first") ? null : "total = 3";
+    let at = how === "file moved" ? f.replace("/m", "/moved") : copy;
+    await open(P, f, false); await P.until(`/total = 1/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    await type(P, false, "total = 2");
+    if (how === "file moved") await A.ev(`${W}.rename(${J(f)}, ${J(at)}).then(() => 1)`);
+    await write(f, "total = 3");
+    const went = await until(async () => (await read(at)) === "total = 2") && await seen(P, `document.querySelector("#artifacts").innerText.includes(${J(`Saved in ${at.slice(1)}: `)})`);
+    if (how === "copy renamed") { const to = f.replace("/m", "/kept"); await A.ev(`${W}.rename(${J(at)}, ${J(to)}).then(() => 1)`); at = to; await seen(P, `document.querySelector("#artifacts").innerText.includes(${J(`Saved in ${at.slice(1)}: `)})`); }
+    const again = how.includes("again");
+    if (again) { await refuse(P, false, true); await type(P, false, "4", true); await until(async () => (await kept(f)).length); }
+    if (first === null) await A.ev(`${W}.remove(${J(f)}).then(() => 1)`);
+    await A.ev(`${W}.remove(${J(at)}).then(() => 1)`);
+    if (again) { await P.send("Page.reload"); await open(P, f, false); await sleep(1500); }
+    const said = again ? /total = 24/.test(await P.ev(TEXT(false))) || (await kept(f)).length > 0 : await seen(P, `/deleted or moved/.test(document.querySelector("#artifacts").innerText)`);
+    if (!again) { await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "End", code: "End", windowsVirtualKeyCode: 35 }); await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await P.send("Input.insertText", { text: "4" }); }
+    const on = again || await until(async () => (await read(copy)) === "total = 4"), now = await read(f);
+    ok(went && said && on && (first === null ? /^ERR/.test(now) : now === first), `typed in a .txt beside a chat, which went on in ${how === "file moved" ? "the file under its new name" : "a copy"}, and that deleted (${how}): what's typed is kept, and the file at the first path is as it was`, { went, said, on, now, copy: await read(copy), kept: await kept(f), bar: (await bar(P, false)).slice(0, 300) });
     await close(P);
   }
 

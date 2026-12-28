@@ -1234,6 +1234,7 @@ for (const theirs of [false, true]) {
     L.versions = async (ps) => { const r = await versions(ps); for (const x of r) if (!x.missing) id(x.path, x.version); return r; };
     L.create = async (p, b) => { const e = await create(p, b); id(p, e.version); return e; };
     L.writeIfUnchanged = async (p, b, sha) => { const r = await write(p, b, sha); if (r.ok) id(p, r.version); return r; };
+    L.moveNow = async (a, b) => { const t = L.now(a); own.set(b, own.get(a)); own.delete(a); L.quiet = true; await L.theirs(a, null); L.quiet = false; await L.theirs(b, t); };
     at = (f) => [...own].find(([p, x]) => "f" + x === f && L.now(p) !== null)?.[0] ?? null;
   };
   for (const [what, theirs, why] of [["changed elsewhere in the same place", "theirs\n", "changed"], ["deleted elsewhere", null, "missing"]]) {
@@ -1264,6 +1265,40 @@ for (const theirs of [false, true]) {
   ok(await until(() => /changed again/.test(o.d.failedChoice ?? "")) && o.d.state().kind === "conflict" && L.creates.length === 0, "…changed once more as they answer: asked again, no copy by itself", [o.d.state(), o.d.failedChoice, L.creates]);
   await o.d.keepMine();
   ok(L.now("/a.txt") === "mine\n" && o.d.state().kind === "clean", "…Keep mine writes it", [L.now("/a.txt"), o.d.state()]);
+  o.d.dispose();
+  // (that copy gone too, whatever its name was by then: never the file at the first path, another's by now)
+  for (const [what, name, orig, copy] of [["deleted", "/a (copy).txt", "theirs\n", "/a (copy).txt"], ["renamed, then deleted", "/b.txt", "theirs\n", "/a (copy).txt"], ["deleted, and the first file too", "/a (copy).txt", null, "/a (copy).txt"]]) {
+    start({ "/a.txt": "one\n" });
+    o = beside(L, "/a.txt"); await o.d.ready();
+    o.d.edit("mine\n"); await L.theirs("/a.txt", "theirs\n"); void o.d.save();
+    await until(() => o.d.state().kind === "clean" && L.now("/a (copy).txt") === "mine\n");
+    if (name !== "/a (copy).txt") await L.moveNow("/a (copy).txt", name);
+    if (orig === null) await L.theirs("/a.txt", null);
+    await L.theirs(name, null);
+    const gone = await until(() => o.d.state().kind === "gone"), shown = o.d.text();
+    o.d.edit("mine, on\n"); await o.d.save();
+    ok(await until(() => L.now(copy) === "mine, on\n") && gone && shown === "mine\n" && L.now("/a.txt") === orig && o.d.state().kind === "clean" && o.d.path === "/a.txt", `beside: the copy ${what}: said to be gone, and what is typed next is a copy again, the first file as it is`, [gone, shown, L.now("/a.txt"), L.now(copy), o.d.state()]);
+    o.d.dispose();
+  }
+  // (…with no room for a copy then: asked, and Save as new takes neither the first file nor its question)
+  start({ "/a.txt": "one\n" });
+  o = beside(L, "/a.txt"); await o.d.ready();
+  o.d.edit("mine\n"); await L.theirs("/a.txt", "theirs\n"); void o.d.save();
+  await until(() => o.d.state().kind === "clean" && L.now("/a (copy).txt") === "mine\n");
+  await L.theirs("/a (copy).txt", null); await until(() => o.d.state().kind === "gone");
+  { const make = L.create; L.create = async () => { throw new Error("full"); }; o.d.edit("mine, on\n"); await until(() => o.d.state().kind === "conflict"); await o.d.saveAsNew(); L.create = make; }
+  const why = o.d.state(); await o.d.saveAsNew();
+  ok(why.kind === "conflict" && why.why === "missing" && await until(() => L.now("/a (copy).txt") === "mine, on\n") && L.now("/a.txt") === "theirs\n" && o.d.state().kind === "clean", "beside: the copy gone and no room for another: asked, and Save as new is a copy, the first file as it is", [why, o.d.state(), o.d.failedChoice, L.now("/a.txt"), L.now("/a (copy).txt")]);
+  o.d.dispose();
+  // (…the first name free: Save as new is there, and goes on there)
+  start({ "/a.txt": "one\n" });
+  o = beside(L, "/a.txt"); await o.d.ready();
+  o.d.edit("mine\n"); await L.theirs("/a.txt", "theirs\n"); void o.d.save();
+  await until(() => o.d.state().kind === "clean" && L.now("/a (copy).txt") === "mine\n");
+  await L.theirs("/a.txt", null); await L.theirs("/a (copy).txt", null); await until(() => o.d.state().kind === "gone");
+  { const make = L.create; L.create = async () => { throw new Error("full"); }; o.d.edit("mine, on\n"); await until(() => o.d.state().kind === "conflict"); L.create = make; }
+  await o.d.saveAsNew(); o.d.edit("mine, on and on\n"); await o.d.save();
+  ok(L.now("/a.txt") === "mine, on and on\n" && L.now("/a (copy).txt") === null && o.d.state().kind === "clean", "…and with the first name free, Save as new is that file from then on", [L.now("/a.txt"), L.now("/a (copy).txt"), o.d.state()]);
   o.d.dispose();
   // (put back after a reload over another version: asked, as it was)
   start({ "/a.txt": "theirs\n" });
