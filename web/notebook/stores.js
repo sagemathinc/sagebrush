@@ -25,7 +25,8 @@ import { knocking } from "../board/idb-open";
 function revise(cur, doc) {
   const { baseRev, ...rec } = doc;
   if (baseRev !== undefined && cur && (cur.rev ?? 0) !== baseRev) return null;
-  return { ...rec, rev: (cur?.rev ?? 0) + 1 };
+  // (none there now, deleted since: after the one it was made from, so no older save is taken for a newer)
+  return { ...rec, rev: (cur ? cur.rev ?? 0 : baseRev ?? 0) + 1 };
 }
 
 /** The record a save of `doc` as the notebook `id` writes over the stored `cur` (undefined: none), or null where its

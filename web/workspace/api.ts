@@ -2547,8 +2547,7 @@ export class Workspace {
     });
   }
 
-  /** The document `ref` (a notebook's or board's id), if it is in Trash, taken out again: written in after it was deleted
-   * (web/page/deleted-here.ts). Where it was, or beside what has its name now; out of a folder deleted with it, whose other
+  /** The document `ref` (a notebook's or board's id), if it is in Trash, taken out again (web/page/deleted-here.ts). Where it was, or beside what has its name now; out of a folder deleted with it, whose other
    * files stay in Trash. Where it is then; undefined if no entry names it. */
   async takeOut(kind: "notebook" | "board", ref: string): Promise<string | undefined> {
     const at = await this.pathOf(kind, ref);

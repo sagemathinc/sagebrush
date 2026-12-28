@@ -6898,26 +6898,25 @@ wsFilesBtn.onclick = toggleFiles;
 // (the File menu drawn once the workspace is open, or isn't: what needs it, enabled or not)
 drawFileMenu();
 wsReady.then(() => drawFileMenu());
-// (its file deleted while it is shown: said, and what is written in it then takes it out of Trash (web/page/deleted-here.ts))
+// (its file deleted while it is shown: said, with the way back (web/page/deleted-here.ts))
 if (!LOCAL) void wsReady.then((w) => {
   if (!w) return;
   const id = () => (current.kind === "browser" && nb.store?.id === current.id ? current.id : null);
-  const deleted = followDeleted(w, () => id() && {
-    kind: "notebook", ref: id(), name: docName(), written: () => written({ cells: nb.snapshot().cells }),
-    stored: async () => { const rec = await nb.store.loadRecord(); return rec ? written({ cells: rec.cells }) : null; },
+  const look = followDeleted(w, () => id() && {
+    kind: "notebook", ref: id(), name: docName(),
     keep: async () => {
-      const s = nb.store, doc = nb.snapshot();
-      if (!(await s.loadRecord())) { const out = await s.save(doc); if (typeof out === "string") throw new Error(out.replace(/^not saved:?\s*/, "")); }
+      const s = nb.store, doc = nb.snapshot(), rev = s.last?.rev;
+      // (its record is made anew over the revision this page knows, so another tab's older one is merged with it, not put over it)
+      const store = async () => { if (await s.loadRecord()) return; const out = await s.save(rev === undefined ? doc : { ...doc, baseRev: rev }); if (typeof out === "string") throw new Error(out.replace(/^not saved:?\s*/, "")); };
+      await store();
       await wsAdoptNotebook(s.id, doc.name, doc.mode);
+      await store();
     },
-  }, (text) => { statusEl.textContent = text; }, () => { savedEl.textContent = "not saved"; });
-  nb.on("attached", () => void deleted.check());
-  nb.on("change", () => void deleted.wrote());
-  nb.on("saved", () => { if (deletedShown()) void deleted.check(); });
-  $("#cells").addEventListener("input", () => { if (deletedShown()) setTimeout(deleted.wrote); });
-  void deleted.check();
+  }, (text) => { statusEl.textContent = text; }, (is) => { savedEl.textContent = is ? "saved in this browser" : "not saved"; });
+  nb.on("attached", () => void look());
+  nb.on("saved", () => { if (document.getElementById("sb-deleted")) void look(); });
+  void look();
 });
-const deletedShown = () => !!document.getElementById("sb-deleted");
 $("#installbtn").onclick = () => installPrompt?.prompt();
 wsReady.then(async (w) => {
   // (no workspace: no files to show, so the space kept for them before the page drew goes)

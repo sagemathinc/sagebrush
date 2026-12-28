@@ -1,10 +1,9 @@
 // ci: web-runner order=488 chrome
 // A notebook's and a board's page whose file is deleted while it is open, by another tab of the browser (web/page/deleted-here.ts,
-// Workspace.takeOut): said, with Restore; written in after that, the file is out of Trash with all of it, the same document
-// under its old name, or beside what has that name now, and alone out of a folder deleted with it; Trash emptied with nothing
-// written since: said, and "Keep it" makes it a file again. A result that arrives takes nothing out of Trash. And a notebook
-// beside a chat on the Agents page, typed in as it is deleted (web/agents/notebook-artifact.ts).
-// Serve web/dist first (python3 web/serve.py 8765), then
+// Workspace.takeOut): said, with Restore; it stays in Trash, with what is written in it, till the person takes it out: the same
+// document under its old name, or beside what has that name now, and alone out of a folder deleted with it. Trash emptied: said,
+// and "Keep it" makes it a file again, as it is shown, a change on its way included; another tab's older one isn't put over it.
+//
 //   node web/page/test-deleted-here.mjs
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
 
@@ -58,23 +57,16 @@ try {
   await press(P);
   ok("DH-restore", (await settled(() => at("notebook", ref), "/one.ipynb")) === "/one.ipynb" && await P.seen(`!${BAR}`), "Restore puts it back where it was", await at("notebook", ref));
 
+  const SAVED = `[...document.querySelectorAll("body *")].some((x) => !x.children.length && x.checkVisibility() && x.textContent.trim() === "saved in this browser")`;
   await O.ev(`${W}.remove("/one.ipynb").then(() => true)`);
   await P.until(`!!${BAR}`);
   await caret(); await P.type(" + 22");
-  ok("DH-typed", (await settled(() => at("notebook", ref), "/one.ipynb")) === "/one.ipynb" && (await settled(() => text("/one.ipynb"), "a = 1 + 22")) === "a = 1 + 22" && await P.seen(`!${BAR} && /was deleted while you worked on it, so it's back/.test(document.body.innerText)`), "written in after that: out of Trash with what was written, and said", [await at("notebook", ref), await text("/one.ipynb")]);
-
-  // (typed, and deleted before that is saved)
-  await caret(); await P.type("3");
-  await O.ev(`${W}.remove("/one.ipynb").then(() => true)`);
-  ok("DH-under-way", (await settled(() => text("/one.ipynb"), "a = 1 + 223")) === "a = 1 + 223", "what was on its way to the file as it was deleted: so too", await text("/one.ipynb"));
-
-  // (its name another's meanwhile)
-  await P.until(`!${BAR}`);
-  await O.ev(`${W}.remove("/one.ipynb").then(() => true)`);
+  ok("DH-typed", (await settled(() => text("/Trash/one.ipynb"), "a = 1 + 22")) === "a = 1 + 22" && await P.ev(`/it's in Trash, and gone once Trash is emptied/.test(${BAR}?.innerText)`), "written in after that: kept in Trash with the file, and the page still says so", [await at("notebook", ref), await P.ev(`${BAR}?.innerText`)]);
+  // (typed, and restored before that is saved; and its name another's meanwhile)
   await make("/one.ipynb", "nb", "another = 1");
-  await P.until(`!!${BAR}`);
-  await caret(); await P.type("4");
-  ok("DH-name", (await settled(() => at("notebook", ref), "/one (2).ipynb")) === "/one (2).ipynb" && (await settled(() => text("/one (2).ipynb"), "a = 1 + 2234")) === "a = 1 + 2234" && (await text("/one.ipynb")) === "another = 1", "another has its name now: beside it, and that one as it was", [await at("notebook", ref), await text("/one.ipynb")]);
+  await P.type("3");
+  await press(P);
+  ok("DH-name", (await settled(() => at("notebook", ref), "/one (2).ipynb")) === "/one (2).ipynb" && (await settled(() => text("/one (2).ipynb"), "a = 1 + 223")) === "a = 1 + 223" && (await text("/one.ipynb")) === "another = 1", "Restore, another having its name now: beside that, with what was typed just before", [await at("notebook", ref), await text("/one (2).ipynb")]);
 
   // (in a folder deleted with it)
   await O.ev(`${W}.mkdir("/dir/sub").then(() => true)`);
@@ -82,36 +74,61 @@ try {
   await nb(ref);
   await O.ev(`${W}.remove("/dir").then(() => true)`);
   ok("DH-folder-said", await P.seen(`!!${BAR}`), "the folder it is in deleted: said too");
-  await caret(); await P.type("1");
-  ok("DH-folder", (await settled(() => at("notebook", ref), "/dir/sub/in.ipynb")) === "/dir/sub/in.ipynb" && (await settled(() => text("/dir/sub/in.ipynb"), "b = 11")) === "b = 11" && (await at("notebook", other)) === "/Trash/dir/other.ipynb", "written in: it alone is back in a folder of that name, the rest stays in Trash", [await at("notebook", ref), await at("notebook", other)]);
+  await press(P);
+  ok("DH-folder", (await settled(() => at("notebook", ref), "/dir/sub/in.ipynb")) === "/dir/sub/in.ipynb" && (await at("notebook", other)) === "/Trash/dir/other.ipynb" && await P.seen(`!${BAR}`), "Restore: it alone is back in a folder of that name, the rest stays in Trash", [await at("notebook", ref), await at("notebook", other)]);
 
-  // (a result isn't something written)
+  // (nothing takes it out but the person: a result doesn't, nor what is typed after Trash was emptied)
+  await caret(); await P.type("1; print(41 + 1)");
+  const code = await settled(() => text("/dir/sub/in.ipynb"), "b = 11; print(41 + 1)");
+  if (code !== "b = 11; print(41 + 1)") throw new Error("the cell has " + code);
   await O.ev(`${W}.remove("/dir/sub/in.ipynb").then(() => true)`);
   await P.until(`!!${BAR}`);
-  await P.ev(`(document.querySelector("#cells .cell .runb").click(), true)`);
-  await P.until(`!document.querySelector("#cells .cell.running, #cells .cell.queued")`, 60_000);
-  await sleep(1500);
-  ok("DH-run", /^\/Trash\//.test(await at("notebook", ref)), "a cell only run: it stays in Trash", await at("notebook", ref));
-  ok("DH-run-said", await P.ev(`/it's in Trash, and gone once Trash is emptied/.test(${BAR}?.innerText)`), "…and the page still says where it is, and until when", await P.ev(`${BAR}?.innerText`));
-
-  // (Trash emptied)
+  const result = async () => { await P.ev(`(document.querySelector("#cells .cell .runb").click(), true)`); await sleep(300); await P.until(`!document.querySelector("#cells .cell.running, #cells .cell.queued") && /\\b42\\b/.test(document.querySelector("#cells").innerText)`, 90_000); await sleep(1500); };
+  await result();
+  ok("DH-run", /^\/Trash\//.test(await at("notebook", ref)) && await P.ev(`/it's in Trash/.test(${BAR}?.innerText)`), "a result alone: it stays in Trash, and that is said", await at("notebook", ref));
   await O.ev(`${W}.emptyTrash().then(() => true)`);
-  ok("DH-emptied", await P.seen(`/deleted for good/.test(${BAR}?.innerText)`) && !(await P.ev(`[...document.querySelectorAll("body *")].some((x) => !x.children.length && x.checkVisibility() && x.textContent.trim() === "saved in this browser")`)), "Trash emptied: said, and nowhere that it is saved", await P.ev(`${BAR}?.innerText`));
-  await P.ev(`(document.querySelector("#cells .cell .runb").click(), true)`);
-  await sleep(300);
-  await P.until(`!document.querySelector("#cells .cell.running, #cells .cell.queued")`, 60_000);
-  await sleep(1500);
-  ok("DH-emptied-run", (await at("notebook", ref)) == null && await P.ev(`/isn't kept anywhere/.test(${BAR}?.innerText) && ![...document.querySelectorAll("body *")].some((x) => !x.children.length && x.checkVisibility() && x.textContent.trim() === "saved in this browser")`), "a cell run then: still said that nothing of it is kept, and nowhere that it is saved", [await at("notebook", ref), await P.ev(`${BAR}?.innerText`)]);
+  ok("DH-emptied", await P.seen(`/deleted for good/.test(${BAR}?.innerText) && !(${SAVED})`), "Trash emptied: said, and nowhere that it is saved", await P.ev(`${BAR}?.innerText`));
+  await result();
+  await caret(); await P.type("# x");
+  await sleep(2500);
+  ok("DH-emptied-on", (await at("notebook", ref)) === null && await P.ev(`/isn't kept anywhere/.test(${BAR}?.innerText) && !(${SAVED})`), "a result and a word after that: still said, and nowhere that it is saved", [await at("notebook", ref), await P.ev(`${BAR}?.innerText`)]);
   await press(P);
-  const kept = await settled(async () => !!(await at("notebook", ref)), true) && await at("notebook", ref);
-  ok("DH-keep", kept && !/^\/Trash/.test(kept) && (await settled(() => text(kept), "b = 11")) === "b = 11" && await P.seen(`!${BAR}`), "Keep it: a file again, as shown", [kept, kept && await text(kept)]);
+  const kept = await settled(async () => !!(await at("notebook", ref)), true) && await at("notebook", ref), want = code + "# x";
+  ok("DH-keep", kept && !/^\/Trash/.test(kept) && (await settled(() => text(kept), want)) === want && await P.seen(`!${BAR} && (${SAVED})`), "Keep it: a file again, as shown, and said to be saved", [kept, kept && await text(kept), await P.ev(`document.querySelector("#saved").textContent`)]);
   await caret(); await P.type("2");
-  ok("DH-goes-on", (await settled(() => text(kept), "b = 112")) === "b = 112", "…and what is written then is saved in it", await text(kept));
-  await O.ev(`${W}.remove(${J(kept)}).then(() => ${W}.emptyTrash()).then(() => true)`);
-  await P.until(`/deleted for good/.test(${BAR}?.innerText)`);
-  await caret(); await P.type("3");
-  const again = await settled(async () => !!(await at("notebook", ref)), true) && await at("notebook", ref);
-  ok("DH-emptied-typed", again && (await settled(() => text(again), "b = 1123")) === "b = 1123", "written in after Trash was emptied: a file again, with all of it", [again, again && await text(again)]);
+  ok("DH-goes-on", (await settled(() => text(kept), want + "2")) === want + "2", "…and what is written then is saved in it", await text(kept));
+
+  // (open in two tabs: kept again in one and written in there; then the other, which has the older one, writes too)
+  {
+    const two = await make("/two.ipynb", "nb", "x=1"), Q = await tab();
+    const end = (T, s) => T.ev(`(() => { const t = document.querySelector("#cells .cell textarea"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`).then(() => T.type(s));
+    for (const T of [Q, P]) { await T.go("/?nb=" + encodeURIComponent(two)); await T.until(`document.querySelectorAll("#cells .cell textarea").length >= 1 && window.sagebrush?.notebook?.store?.id === ${J(two)}`); }
+    await sleep(500);
+    await O.ev(`${W}.remove("/two.ipynb").then(() => ${W}.emptyTrash()).then(() => true)`);
+    await P.until(`/deleted for good/.test(${BAR}?.innerText)`);
+    await press(P);
+    await settled(() => at("notebook", two).then((p) => !!p), true);
+    await end(P, "23");
+    const p = await at("notebook", two);
+    await settled(() => text(p), "x=123");
+    ok("DH-two-said", await Q.seen(`!${BAR}`), "kept again in one of two tabs: the other no longer says that it is gone");
+    await end(Q, "99");
+    await sleep(3000);
+    const all = await O.ev(`(async () => { const r = []; for (const e of await ${W}.list("/", { recursive: true })) if (e.kind === "notebook") r.push(((await ${W}.read(e.path)).content.cells ?? []).map((c) => c.code).join("|")); return r; })()`);
+    ok("DH-two", all.join().includes("23") && all.join().includes("99"), "…and what each of them writes then is there", all);
+  }
+
+  // (one made in this page: its file came after the page was open)
+  {
+    await P.go("/?new"); await P.until(`document.querySelectorAll("#cells .cell textarea").length >= 1`); await sleep(500);
+    const id = () => P.ev(`window.sagebrush?.notebook?.store?.id ?? null`), before = await id();
+    await P.ev(`(document.querySelector('[data-act="new"]')?.click(), true)`); await sleep(1500);
+    await caret(); await P.type("x=42");
+    const mine = await id(), p = await settled(async () => !!(await at("notebook", mine)), true) && await at("notebook", mine);
+    await settled(() => text(p), "x=42");
+    await O.ev(`${W}.remove(${J(p)}).then(() => ${W}.emptyTrash()).then(() => true)`);
+    ok("DH-new", p && await P.seen(`/deleted for good/.test(${BAR}?.innerText) && !(${SAVED})`), "a new notebook deleted for good: said too", [before, mine, p, await P.ev(`${BAR}?.innerText`)]);
+  }
 
   // ---- a board
   ref = await make("/b.board.json", "board", "one");
@@ -128,31 +145,35 @@ try {
   await O.ev(`${W}.remove("/b.board.json").then(() => true)`);
   ok("DH-board-said", await P.seen(`/This board was deleted: it's in Trash/.test(${BAR}?.innerText)`), "a board deleted in another tab: said");
   await write(" two");
-  // (the note still open)
-  ok("DH-board-note", (await settled(() => at("board", ref), "/b.board.json")) === "/b.board.json", "written in, its note still open: out of Trash", await at("board", ref));
-  for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: 700, y: 560, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
-  ok("DH-board-typed", (await settled(() => text("/b.board.json"), "one two")) === "one two", "…and the text is in the file", await text("/b.board.json"));
+  const leave = async () => { for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: 700, y: 560, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 }); };
+  await leave();
+  await sleep(800);
+  ok("DH-board-typed", (await text("/Trash/b.board.json")) === "one" && await P.ev(`/What you change here is saved once it's restored/.test(${BAR}?.innerText)`), "written in: a board in Trash takes nothing, and that is said", [await at("board", ref), await text("/Trash/b.board.json"), await P.ev(`${BAR}?.innerText`)]);
+  await press(P);
+  ok("DH-board-restore", (await settled(() => text("/b.board.json"), "one two")) === "one two" && await P.seen(`!${BAR}`), "Restore: back, and what was written is saved in it", [await at("board", ref), await text("/b.board.json")]);
+  // (restored elsewhere: so too)
+  await O.ev(`${W}.remove("/b.board.json").then(() => true)`);
+  await P.until(`!!${BAR}`);
+  await write("!"); await leave(); await sleep(500);
+  await O.ev(`${W}.restore("/Trash/b.board.json").then(() => true)`);
+  ok("DH-board-restored", (await settled(() => text("/b.board.json"), "one two!")) === "one two!" && await P.seen(`!${BAR}`), "restored in another tab: so too", await text("/b.board.json"));
+  // (kept again with a change on its way: that one, not the board before it)
   await O.ev(`${W}.remove("/b.board.json").then(() => ${W}.emptyTrash()).then(() => true)`);
   ok("DH-board-emptied", await P.seen(`/deleted for good/.test(${BAR}?.innerText)`), "deleted for good: said", await P.ev(`${BAR}?.innerText`));
-  await press(P);
+  await write(" three");
+  await O.ev(`(window.__held = ${W}.locked(() => new Promise((r) => { window.__go = r; })), true)`);
+  await sleep(200);
+  await leave(); await press(P); await sleep(700);
+  await O.ev(`(window.__go(), true)`);
   const bat = await settled(async () => !!(await at("board", ref)), true) && await at("board", ref);
-  ok("DH-board-keep", bat && (await settled(() => text(bat), "one two")) === "one two" && await P.seen(`!${BAR}`), "Keep it: a file again", [bat, bat && await text(bat)]);
-  // ---- a notebook beside a chat on the Agents page, typed in as it is deleted
-  ref = await make("/pane.ipynb", "nb", "d = 1");
-  await P.go("/agents/?ui=next&chat&setup=0");
-  const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === "pane.ipynb")`, TA = `[...document.querySelectorAll("#artifacts .nb-root .cell textarea")].find((x) => x.checkVisibility())`;
-  await P.until(`!!${row}`);
-  await P.ev(`(${row}.click(), true)`);
-  await P.until(`!!${TA}`); await sleep(1000);
-  await P.ev(`(() => { const t = ${TA}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
-  await P.type(" + 55");
-  await O.ev(`${W}.remove("/pane.ipynb").then(() => true)`);
-  ok("DH-pane", (await settled(() => at("notebook", ref), "/pane.ipynb")) === "/pane.ipynb" && (await settled(() => text("/pane.ipynb"), "d = 1 + 55")) === "d = 1 + 55", "beside a chat, typed in as it is deleted: out of Trash with what was typed", [await at("notebook", ref), await text("/pane.ipynb"), await P.ev(`document.querySelector("#artifacts").innerText.slice(0, 300)`)]);
-  await P.type("6");
-  ok("DH-pane-on", (await settled(() => text("/pane.ipynb"), "d = 1 + 556")) === "d = 1 + 556", "…and it goes on being saved there", await text("/pane.ipynb"));
-  await sleep(1500);
-  await O.ev(`${W}.remove("/pane.ipynb").then(() => true)`);
-  ok("DH-pane-idle", await P.seen(`/What's shown here isn't saved anymore/.test(document.querySelector("#artifacts").innerText)`) && /^\/Trash/.test(await at("notebook", ref)), "nothing typed since: it stays in Trash, and that is said", await at("notebook", ref));
+  await sleep(1000);
+  ok("DH-board-keep", bat && (await settled(() => text(bat), "one two! three")) === "one two! three" && await P.seen(`!${BAR}`), "Keep it, pressed as the note just left is still being saved: a file again, with that", [bat, bat && await text(bat)]);
+  // (changed after it was deleted for good: a board kept nowhere is made one again by its first save, and nothing says otherwise)
+  await O.ev(`${W}.remove(${J(bat)}).then(() => ${W}.emptyTrash()).then(() => true)`);
+  await P.until(`/deleted for good/.test(${BAR}?.innerText)`);
+  await write(" four"); await leave();
+  const bat2 = await settled(async () => !!(await at("board", ref)), true) && await at("board", ref);
+  ok("DH-board-again", bat2 && (await settled(() => text(bat2), "one two! three four")) === "one two! three four" && await P.seen(`!${BAR}`), "written in after that: a file again, and no longer said to be gone", [bat2, bat2 && await text(bat2), await P.ev(`${BAR}?.innerText`)]);
   ok("DH-no-errors", !errors.length, "no page exceptions", errors);
 } catch (e) { failed++; console.log("FAIL (stopped):", e?.stack ?? e); } finally { await close(); }
 console.log(failed ? `deleted-here: ${failed} FAILED of ${checks}` : `deleted-here: all ${checks} passed`);

@@ -9,7 +9,7 @@ import { writerHandover } from "../page/handover";
 import { withCellIds } from "../notebook/nbformat.js";
 import { NB_HISTORY_HOOK, type AuthoredHistory, type Workspace } from "../workspace/api";
 import type { Author } from "../workspace/author";
-import { TRASH, within } from "../workspace/paths";
+import { TRASH } from "../workspace/paths";
 import { imageFolder, saveImage } from "../workspace/image-store";
 import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/notebook-edit";
 import { ENVELOPE, showsRecord } from "../workspace/notebook-form";
@@ -1026,12 +1026,6 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       const e = await ws.stat(at).catch(() => undefined);
       const f = await fenceOf(db);
       if (!owned() || moving || at !== path) return;
-      // (deleted as it was being written in: out of Trash again, with that (Workspace.takeOut))
-      if (!e && (touched || unsaved) && within((await ws.pathOf("notebook", ref)) ?? "/", TRASH)) {
-        const back = await ws.takeOut("notebook", ref).catch(() => undefined);
-        if (!owned() || moving || at !== path) return;
-        if (back === at) { ui.notice(`${at.split("/").pop()} was deleted while you worked on it, so it's back in your files.`); return void comp.flush?.(); }
-      }
       // (the sync keeps both of two versions of it: this one is under another name then)
       if (!e || (e.ref !== ref && !(e as any).trashed)) {
         const now = await ws.list("/", { recursive: true }).then((l: any[]) => l.find((x) => x.kind === "notebook" && x.ref === ref && !x.trashed), () => undefined);
