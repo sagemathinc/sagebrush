@@ -41,6 +41,29 @@ window.run = async () => {
   await nb.saved();
   const snap = nb.snapshot(), rec = await get(w.main, "notebooks", id);
   const exported = IP.fromFile("saved.ipynb", IP.toIpynb(snap));
+  // A file writer may break text into lines and streams into messages. Arrays in JSON
+  // and the lines of a traceback are values in their own right.
+  const key = (...outputs) => nb.resultKey({ outputs });
+  const marks = {};
+  for (const mime of ["text/plain", "text/html", "text/latex", "image/svg+xml"]) {
+    const value = (text) => ({ output_type: "execute_result", data: { [mime]: text }, metadata: {} });
+    marks[mime] = key(value("a\nb")) === key(value(["a\n", "b"])) && key(value("a\nb")) !== key(value(["a", "b"]));
+  }
+  for (const mime of ["application/json", "application/vnd.test+json"]) {
+    const value = (items) => ({ output_type: "display_data", data: { [mime]: items, "text/plain": "same" }, metadata: {} });
+    const original = key(value(["a", "b"]));
+    const written = { output_type: "display_data", data: { "text/plain": ["same"], [mime]: ["a", "b"] } };
+    marks[mime] = original === key(written) && original !== key(value(["ab"])) && original !== key(value("ab"));
+  }
+  const stream = (text, name = "stdout") => ({ output_type: "stream", name, text });
+  marks.stream = key(stream("ab")) === key(stream("a"), { ...stream(["b"]), metadata: {} }) && key(stream("ab")) !== key(stream("a"), stream("b", "stderr"));
+  const error = { output_type: "error", ename: "ValueError", evalue: "bad", traceback: ["a", "b"] };
+  marks.error = key(error) === key({ ...error, metadata: {}, id: "new", transient: { display_id: "d" } }) &&
+    key(error) !== key({ ...error, traceback: ["ab"] }) && key(error) !== key({ ...error, evalue: "worse" });
+  const picture = { output_type: "execute_result", data: { "image/png": "abc" }, execution_count: 1, metadata: {} };
+  marks.metadata = key(picture) === key({ ...picture, execution_count: 4, metadata: undefined }) &&
+    key(picture) !== key({ ...picture, data: { "image/png": "def" } }) &&
+    key(picture) !== key({ ...picture, metadata: { "image/png": { width: 42 } } });
   nb.destroy();
   await st.release();
   st = new Kit.JournalStore(w.main, hdb, id, null, H);
@@ -51,7 +74,7 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded) };
+  return { html: HTML, marks, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded) };
 };
 // (3D scenes, Codex review of the above: a scene saved as its JSON object still reaches the viewer on reload, and one
 //  over 8 MB is still left out, measured as the text it came as; the viewer a stand-in counting its mounts)
