@@ -104,12 +104,41 @@ export function retryAfterMs(h: string | null, now = Date.now()): number | null 
  *  is asked for less, ROOMS one after the other; what it took is what the run's next requests ask for. */
 export const ROOM = 32_000, ROOM_OWN = 8192;
 const ROOMS = [8192, 2048, 1024];
-const ROOM_REFUSED = /max_tokens|max_completion_tokens|(?:output|completion) tokens|context (?:length|window|size)|maximum context|no (?:allowed )?(?:endpoints|providers)/i;
+const ROOM_REFUSED = /max_tokens|max_completion_tokens|(?:output|completion) tokens|no (?:allowed )?(?:endpoints|providers)/i;
+const REPLY_LIMIT = /max_(?:completion_)?tokens["']? (?:is too (?:large|high)|must be|cannot exceed)|maximum (?:output|completion) tokens/i;
+const CONTEXT_REFUSED = /context[_ -](?:length|window|size|limit|overflow)|maximum context|too many (?:input )?tokens|(?:prompt|input|messages?) (?:is |are )?too long|(?:input|prompt) tokens?.{0,40}(?:exceed|limit)|exceeds? (?:the )?(?:model's )?context/i;
+type History = { chars?: number; reply?: number; shortened?: () => void };
+type Message = { role: string; content: string | { text?: string }[] };
+
+/** A refused request, retried with less history. Count what's actually sent. Keep the system instructions,
+ *  the question and any later corrections. Take whole exchanges, then whole steps of the current exchange,
+ *  so a tool call and its results stay together. Never shorten the question to meet a limit. */
+function recent(messages: Message[], chars: number): Message[] {
+  const question = (m: Message) => {
+    if (m.role !== "user") return false;
+    const t = typeof m.content === "string" ? m.content : m.content.map((p) => p.text ?? "").join("");
+    return !(t.startsWith(STEER_PREFIX) || t.startsWith(TOLD_PREFIX) || t.startsWith(TEXT_CALL_NUDGE) || t === EMPTY_NUDGE || t === CUT_NUDGE || t === LAST_REPLY);
+  };
+  const start = messages.findLastIndex(question);
+  if (start < 0) return messages;
+  // The latest step is part of the question too. Replaying just the question could repeat the action.
+  const last = messages.findLastIndex((m) => m.role === "assistant");
+  const keep = (m: Message, i: number) => m.role === "system" || m.role === "developer" || (i >= start && (m.role === "user" || (last > start && i >= last)));
+  let room = chars - 2, from = messages.length;
+  for (let i = messages.length - 1; i >= 0; --i) {
+    const m = messages[i];
+    if (m.role === "system" || m.role === "developer") continue;
+    room -= JSON.stringify(m).length + 1;
+    if (room >= 0 && (i > start ? m.role === "assistant" : question(m))) from = i;
+  }
+  const out = messages.filter((m, i) => i >= from || keep(m, i));
+  return out.length === messages.length ? messages : out;
+}
 /** How many times a reply cut off at its length is gone on with. */
 export const CUT_MAX = 3;
 
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK). */
-function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
+function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, history: History, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
   let took = 0;
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
@@ -122,32 +151,72 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     init = { ...init, headers };
     const fail = (e: Error): never => { said(e.message); throw e; };
     const askedRoom = () => { try { return Number(JSON.parse(body ?? "{}")?.max_tokens) || 0; } catch { return 0; } };
-    let least = 0;
+    let least = 0, beforeShared = 0;
     const lessRoom = (n: number) => { least = n; body = JSON.stringify({ ...JSON.parse(body!), max_tokens: n }); };
-    if (took && askedRoom() > took) lessRoom(took);
+    // A limit learned on this chat's model applies to later turns too. Only remember a size it accepted.
+    let messages: Message[] = [];
+    let limit = history.chars, sent: Message[] | undefined;
+    const shorter = (chars: number) => {
+      if (!messages.length && body) messages = JSON.parse(body).messages ?? [];
+      const next = recent(messages, chars);
+      if (next.length >= (sent ?? messages).length) return false;
+      limit = chars;
+      sent = next;
+      body = JSON.stringify({ ...JSON.parse(body!), messages: sent });
+      return true;
+    };
+    if (limit !== undefined) shorter(limit);
+    const reply = took || history.reply;
+    if (reply && askedRoom() > reply) lessRoom(reply);
     for (;;) {
       attempts++;
       const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}) });
       if (r.ok) {
+        if (sent) {
+          history.chars = limit;
+          history.shortened?.();
+        }
         if (least) took = least;
+        if (beforeShared) history.reply = least;
         const tap = tapOf?.(body);
         if (!tap || !r.body) return r;
         return new Response(tapSSE(r.body, tap), { status: r.status, statusText: r.statusText, headers: r.headers });
       }
-      const j = await r.json().catch(() => null);
+      const raw = await r.text().catch(() => "");
+      let j: any;
+      try { j = JSON.parse(raw); } catch { j = null; }
       const msg = String(j?.error?.message ?? j?.message ?? `HTTP ${r.status}`).slice(0, 400);
       const src = String(j?.error?.metadata?.limit_source ?? "");
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new WordsError("no_provider", NO_PROVIDER));
       // (what's left of the credits, or of the key's limit, pays for less than the whole room: asked for what it does pay)
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(msg)?.[1])) : 0;
-      if (afford > 0 && afford < askedRoom()) { lessRoom(afford); continue; }
+      if (afford > 0 && afford < askedRoom()) { beforeShared = 0; lessRoom(afford); continue; }
       if ((r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new WordsError("credit_limit", CREDIT_LIMIT));
       if (r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new WordsError("credit_limit", NO_CREDITS));
       if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // An endpoint may name the field in a validation error or pass on its provider's refusal.
       const refusal = [msg, typeof j?.error === "string" ? j.error : "", j?.detail, j?.error?.metadata?.raw];
-      if (refused && ROOM_REFUSED.test(JSON.stringify(refusal))) { const had = askedRoom(), n = ROOMS.find((x) => x < had); if (n) { lessRoom(n); continue; } }
+      const reasons = JSON.stringify([...refusal, !j || typeof j === "string" ? raw.slice(0, 1000) : "", j?.error?.code, j?.error?.type, j?.code, j?.type]);
+      if ((refused || r.status === 413) && CONTEXT_REFUSED.test(reasons) && !REPLY_LIMIT.test(reasons)) {
+        // Some endpoints count the answer in that same window. If they give the split, try
+        // a smaller answer before giving up any of the conversation.
+        if (/\d+ (?:in (?:the )?completion|for (?:the )?(?:completion|response)|(?:completion|output) tokens)|messages or completion|prompt \+ (?:completion|max_tokens)/i.test(reasons)) {
+          const had = askedRoom(), reply = ROOMS.find((x) => x < had);
+          if (reply) { beforeShared ||= had; lessRoom(reply); continue; }
+        }
+        let n = limit === undefined ? 60_000 : Math.floor(limit / 2);
+        while (n > 0 && !shorter(n)) n = Math.floor(n / 2);
+        if (n > 0) {
+          // The shorter answers could not make this prompt fit. Try the shorter history
+          // with the original allowance, respecting any separate credit or output limit.
+          if (beforeShared) { lessRoom(beforeShared); beforeShared = 0; }
+          continue;
+        }
+      } else if (refused && ROOM_REFUSED.test(reasons)) {
+        const had = askedRoom(), n = ROOMS.find((x) => x < had);
+        if (n) { beforeShared = 0; lessRoom(n); continue; }
+      }
       // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words)
       if (refused && body && !droppedReasoning && /reason/i.test(msg)) {
         let b: any = null;
@@ -177,7 +246,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
 export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature: number }): StreamFn; failure(): string | null; onWeb?: (w: WebUse) => void; webTurn(): void };
 
 /** An OpenAI-compatible model (OpenRouter, an endpoint of the person's) as a PiSpec. */
-export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
+export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; history?: History; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
   const base = o.base.replace(/\/+$/, ""), isOR = o.openrouter ?? base === OPENROUTER;
   const model = {
     id: o.model, name: o.name ?? o.model, api: "openai-completions", provider: isOR ? "openrouter" : "endpoint", baseUrl: base,
@@ -187,7 +256,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
   const api = openAICompletionsApi();
   let last: string | null = null, turnSearches = 0;
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
-  const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m) => (last = m),
+  const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m) => (last = m), o.history ?? {},
     (body) => (body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null));
   const spec: PiSpec = {
     model, failure: () => last, webTurn: () => { turnSearches = 0; },

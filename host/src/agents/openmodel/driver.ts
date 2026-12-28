@@ -53,7 +53,7 @@ export type OpenModelOptions = {
 
 const SESSION_FORMAT = 1;
 /** its: a turn that ended before the model did anything, and how many messages there were before it */
-type Session = { v: number; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
+type Session = { v: number; history?: { chars?: number; reply?: number }; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
 /** A turn's steps as they come, a line each. The first: whose they are, of which turn, and which kept session they follow (its sum; "": none,
  *  or another model's); then each message as the model has it (`m`), that the model answers (`heard`: only then it had what
  *  came before), and that a tool call it wrote as text is run for it (`runs`), whose result is a message to it (`result`), which
@@ -206,13 +206,15 @@ export class OpenModelDriver {
       try { appendFileSync(f, (torn ? "\n{torn\n" : "") + line(x)); torn = false; } catch { torn = true; }
     };
   }
-  private keepSession(chat: string, model: string, messages: AgentMessage[], its?: Session["its"]) {
+  private keepSession(chat: string, model: string, messages: AgentMessage[], its?: Session["its"], history?: Session["history"]) {
     const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
     mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
-    // (scrubbed of keys as everything shown is: what it keeps is what a later model is given)
+    // Scrub whole strings before shortening them: a cut through a key could leave part of it behind.
+    const keys = [...this.o.models.keys(), ...(this.o.secrets?.() ?? [])];
+    messages = JSON.parse(JSON.stringify(messages, (_, v) => typeof v === "string" ? scrub(v, keys) : v));
     // Leave room for a long reply and its prompt, including continuations.
     const kept = trimSession(messages, 240_000);
-    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, messages: kept, ...(its && kept === messages ? { its } : {}) })), { mode: 0o600 });
+    writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, history, messages: kept, ...(its && kept === messages ? { its } : {}) })), { mode: 0o600 });
     renameSync(tmp, f);
     // (its steps are in it now)
     try { rmSync(this.stepsFile(chat), { force: true }); } catch {}
@@ -302,7 +304,13 @@ export class OpenModelDriver {
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
     emit({ type: "turn_info", model: m.model.slice(0, 128) });
     const web = () => m.web !== false;
+    const history: Session["history"] & { shortened?: () => void } = { shortened: () => {
+      emit({ type: "message_revised", message: "history-" + turnId, revision: 1 });
+      emit({ type: "text_delta", message: "history-" + turnId, revision: 1, text: "_Earlier messages were left out to fit this model’s context._" });
+      delete history.shortened;
+    } };
     const spec = this.o.spec?.(m, web) ?? piOpenAI({
+      history,
       base: m.base, key: () => this.o.models.get(m.id)?.key ?? "", model: m.model, name: m.name, openrouter: m.provider === "openrouter", caps: { reasoning: m.reasoning, maxTokens: m.maxTokens },
       ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: !!m.allowCollection, zdr: !!m.zdr }) } : {}), web,
     });
@@ -313,6 +321,12 @@ export class OpenModelDriver {
     // (what never came to anything there, and is given again)
     if (stored?.its && this.o.again?.(chat, stored.its.turn)) stored = { ...stored, messages: stored.messages.slice(0, stored.its.at) };
     let session: AgentMessage[] | undefined = stored && stored.model === model ? stored.messages : undefined;
+    if (stored?.model === model && stored.history) {
+      for (const key of ["chars", "reply"] as const) {
+        const n = stored.history[key];
+        if (n && Number.isSafeInteger(n) && n > 0) history[key] = n;
+      }
+    }
     const handover = stored && stored.model !== model ? handoverOf(stored.messages) : "";
     const strict = this.o.strict(m);
     const given = this.o.tools(chat, strict, m), specs = given.specs;
@@ -406,7 +420,7 @@ export class OpenModelDriver {
         // (the session is kept whatever the outcome (what the model did is the next turn's to know), but never for a
         //  conversation dropped or removed meanwhile, nor once the host is stopping)
         if (!t.dropped) {
-          try { this.keepSession(chat, model, r.session, r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined); }
+          try { this.keepSession(chat, model, r.session, r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined, history.chars || history.reply ? history : undefined); }
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");

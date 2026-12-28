@@ -304,6 +304,136 @@ ok(logs.some((l) => /\[open models\] strict by default[\s\S]*run is the person's
 const m = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "DeepSeek", key: KEY });
 const newChat = (title, model = m.id) => { const c = H.chats.create("open", title); H.chats.set(c.id, { model }); return { id: c.id, L: H.chats.get(c.id) }; };
 
+// A shorter context limits the conversation, independently of the tokens allowed for a reply.
+{
+  const ask = async (c, i) => {
+    H.chats.send(c.id, { id: "q" + i, text: "question " + i });
+    return await until(() => finished(c.L).length === i, 15_000) && finished(c.L).at(-1).outcome === "completed";
+  };
+  mkdirSync(work, { recursive: true });
+  writeFileSync(join(work, "paragraph.txt"), "a line of text\n".repeat(420));
+  for (const file of [true, false]) {
+    const c = newChat(file ? "a file each time" : "long answers");
+    let refused = 0, turns = 0, reads = 0, intact = true;
+    script = (b) => {
+      intact &&= b.max_tokens === 32000 && lastUser(b).includes("question " + (turns + 1));
+      if (JSON.stringify(b.messages).length > 32768 * 4) {
+        refused++;
+        return { status: 400, error: { error: { message: "This model's maximum context length is 32768 tokens. You requested too many tokens in the messages." } } };
+      }
+      if (file && b.messages.at(-1).role !== "tool") return { call: { name: "read", args: { path: "paragraph.txt" } } };
+      if (file && textOf(b.messages.at(-1).content).includes("a line of text")) reads++;
+      turns++;
+      return { text: file ? "I read it." : "answer ".repeat(600) };
+    };
+    for (let i = 1; i <= 60; i++) if (!await ask(c, i)) break;
+    const said = events(c.L).some((e) => e.type === "text_delta" && /left out/i.test(e.text));
+    ok(intact && said && refused === 1 && turns === 60 && reads === (file ? 60 : 0), "60 turns in a 32k context, the limit learned once in this chat: " + (file ? "a file each time" : "600 words each time"), { intact, said, refused, turns, reads });
+  }
+  for (const error of [{ error: { code: "context_length_exceeded", message: "Invalid request" } }, { detail: "Prompt is too long" }, { error: { metadata: { raw: "Input exceeds the context window" } } }]) {
+    const c = newChat("short context");
+    script = () => ({ text: "previous ".repeat(4000) });
+    for (let i = 1; i <= 3; i++) await ask(c, i);
+    const sizes = [];
+    script = (b) => {
+      sizes.push([b.messages.length, b.max_tokens, lastUser(b)]);
+      return b.messages.length > 2 ? { status: 400, error } : { text: "fits ".repeat(7200) };
+    };
+    const done = await ask(c, 4) && await ask(c, 5);
+    ok(done && sizes[0][0] === 8 && sizes[1][0] === 4 && sizes.at(-1)[0] === 2 && sizes.length === 4 && sizes.every(([, n, q], i) => n === 32000 && q.includes(i === 3 ? "question 5" : "question 4")), "less each time, down to the question alone: " + JSON.stringify(error), sizes);
+  }
+  {
+    const c = newChat("a read longer than the learned allowance");
+    let reads = 0, reached = false, refused = 0;
+    writeFileSync(join(work, "longer.txt"), "a longer line\n".repeat(600));
+    script = (b) => {
+      if (JSON.stringify(b.messages).length > 16_384) {
+        refused++;
+        return { status: 400, error: { error: "Too many input tokens" } };
+      }
+      if (!lastUser(b).includes("question 5")) return { text: "history ".repeat(905) };
+      if (b.messages.at(-1).role === "tool") reached = textOf(b.messages.at(-1).content).includes("longer line");
+      else if (!reads++) return { call: { name: "read", args: { path: "longer.txt" } } };
+      return { text: "done" };
+    };
+    for (let i = 1; i <= 4; i++) await ask(c, i);
+    ok(await ask(c, 5) && refused > 0 && reads === 1 && reached, "a learned limit never drops the latest tool result and repeats the question", { reads, reached, refused });
+  }
+  for (const read of [false, true]) {
+    const c = newChat("shared limit"), attempts = [];
+    script = () => ({ text: "previous ".repeat(400) });
+    if (!read) await ask(c, 1);
+    script = (b) => {
+      const prompt = Math.ceil(JSON.stringify(b.messages).length / 4), total = prompt + b.max_tokens;
+      const tool = b.messages.at(-1).role === "tool";
+      attempts.push([b.max_tokens, b.messages.length, tool]);
+      if (read && !tool) return { call: { name: "read", args: { path: "paragraph.txt" } } };
+      if (total > 32768) return { status: 400, error: { error: { code: "context_length_exceeded", message: "Maximum context length is 32768 tokens. You requested " + total + " tokens (" + prompt + " in the messages, " + b.max_tokens + " in the completion)." } } };
+      return { text: "fits" };
+    };
+    const done = await ask(c, read ? 1 : 2);
+    ok(done && JSON.stringify(attempts) === JSON.stringify([...(read ? [[32000, 2, false]] : []), [32000, 4, read], [8192, 4, read]]), "a combined limit leaves the " + (read ? "file read" : "previous answer") + " intact", attempts);
+  }
+  // Here even 60,000 characters can be too much. A shorter prompt has the normal reply allowance again.
+  for (const message of [
+    "This endpoint's maximum context length is 16384 tokens. Please reduce the length of the messages or completion.",
+    "The maximum context length of this model is 16384 tokens. Your request has 19000 input tokens.",
+    "This model's maximum context length is 16384 tokens. However, you requested too many tokens in the messages.",
+    "request exceeds the available context size",
+  ]) {
+    const c = newChat("16k"), sizes = [];
+    let answered = 0, full = true, intact = true;
+    script = (b) => {
+      const n = JSON.stringify(b.messages).length;
+      intact &&= lastUser(b).includes("question " + (answered + 1));
+      if (n > 16384 * 3) {
+        sizes.push(n);
+        return { status: 400, error: { error: { message } } };
+      }
+      full &&= b.max_tokens === 32000;
+      answered++;
+      return { text: "sentence ".repeat(1500) };
+    };
+    for (let i = 1; i <= 9; ++i) if (!await ask(c, i)) break;
+    ok(answered === 9 && intact && full && sizes.length > 0 && sizes.length <= 4, "nine turns with a 16k context: " + message, { answered, intact, full, sizes });
+  }
+  {
+    const c = newChat("credit restored"), sizes = [];
+    script = (b) => {
+      sizes.push(b.max_tokens);
+      if (sizes.length === 1) return { status: 400, error: { error: { code: "context_length_exceeded", message: "33000 tokens (1000 in the messages, 32000 in the completion)." } } };
+      if (sizes.length === 2) return { status: 402, error: { error: { message: "You can only afford 8 tokens" } } };
+      return { text: "ok" };
+    };
+    const done = await ask(c, 1) && await ask(c, 2);
+    ok(done && sizes.join() === "32000,8192,8,32000", "a temporary credit limit after a combined limit ends with the turn", sizes);
+  }
+  {
+    const c = newChat("short reply"), sent = [];
+    script = () => ({ text: "previous ".repeat(9000) });
+    await ask(c, 1);
+    script = (b) => {
+      sent.push(b);
+      return b.max_tokens > 8192 ? { status: 400, error: { error: { message: "max_tokens is too large. The maximum output is 8192 tokens for this context window." } } } : { text: "short" };
+    };
+    const done = await ask(c, 2);
+    ok(done && sent.length === 2 && sent[1].max_tokens === 8192 && JSON.stringify(sent[0].messages) === JSON.stringify(sent[1].messages) && JSON.stringify(sent[1].messages).includes("previous "), "a reply limit leaves the earlier messages intact");
+  }
+  {
+    const c = newChat("saved answer"), stub = "test-only-value-do-not-keep-" + "x".repeat(64);
+    const driver = H.chats.openModels;
+    const prev = driver.o.secrets;
+    driver.o.secrets = () => [stub];
+    try {
+      const text = "a".repeat(59_970) + stub + "b".repeat(150_000) + stub + "c".repeat(29_970);
+      driver.keepSession(c.id, "model", [{ role: "user", content: "ask" }, { role: "assistant", content: [{ type: "text", text }] }]);
+      const saved = readFileSync(join(home, "state", "chats", c.id, "agent", "openmodel-session.json"), "utf8");
+      ok(saved.includes("middle of answer") && !saved.includes("test-only") && !saved.includes("xxxxxxxx"), "scrub before shortening a saved answer");
+    } finally { driver.o.secrets = prev; }
+  }
+}
+
+
 {
   script = (b, n) => (b.messages.some((x) => x.role === "tool") ? { text: "I wrote hello.txt." } : { call: { name: "write", args: { path: "hello.txt", content: "hi there" } } });
   const { id, L } = newChat("write");
