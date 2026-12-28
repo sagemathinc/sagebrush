@@ -86,6 +86,7 @@
   "test_genfromtxt.py",
   "test_gradient_cov_complex.py",
   "test_imatmul_inplace.py",
+  "test_index_assign.py",
   "test_index_order.py",
   "test_indexing.py",
   "test_insert_delete.py",

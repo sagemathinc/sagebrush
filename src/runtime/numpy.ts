@@ -3602,8 +3602,8 @@ function normAxis(ax: number, nd: number, prefix: string | null = null): number 
 
 // (scalarArr: a 0-d integer array among the indices, so a read gives a copy, never the view, as NumPy's
 // HAS_SCALAR_ARRAY: an element where every axis takes an integer and no ellipsis is given, else a new array)
-type IndexResult = { view: NDArray; scalarArr?: boolean } | { shape: number[]; offsets: number[]; pick?: Picked; strides?: number[]; block?: [number, number] };
-// (the elements an index with arrays reads, in the memory order of its result: for each offset in at, over the axes
+type IndexResult = { view: NDArray; scalarArr?: boolean } | { shape: number[]; pick?: Picked; strides?: number[]; block?: [number, number] };
+// (the elements an index with arrays reads or sets, in the memory order of its result: for each offset in at, over the axes
 // [length, stride] in left, outermost first)
 type Picked = { at: number[]; left: [number, number][] };
 const hasEllipsis = (key: any): boolean => key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t && key.includes(Obj.Ellipsis));
@@ -3954,63 +3954,34 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: a
     return out;
   });
   // (an output with no elements reads no offset: its axes, long ones too, are never walked; the indices were bounded)
-  if (prod(shape) === 0) return { shape, offsets: [] };
-  if (!before) {
-    const basics = axes.filter((ax): ax is { kind: "basic"; ent: Ent } => ax.kind === "basic").map((ax) => ax.ent);
-    const at = axes.findIndex((ax) => ax.kind === "block"), block: [number, number] | undefined = at ? [at, bshape.length] : undefined;
-    const order = gatheredOrder(adv.map((e) => e.idx!), bshape, at, basics.map((e) => (e.kind === "new" ? 0 : a.strides[e.axis] * e.step!)), basicN);
-    // (in the order of the result's memory: the index arrays' offsets, then the axes left, those that lie together one)
-    const nf = bshape.length, nd = shape.length, inner = order ?? shape.map((_, i) => nd - 1 - i), left: [number, number][] = [];
-    let start = a.offset;
-    basics.forEach((e) => (start += e.kind === "new" ? 0 : e.start! * a.strides[e.axis]));
-    for (const i of inner.slice(0, nd - nf)) {
-      const e = basics[i < at ? i : i - nf], n = shape[i], st = e.kind === "new" ? 0 : a.strides[e.axis] * e.step!;
-      if (n === 1) continue;
-      if (left.length && st === left[0][0] * left[0][1]) left[0][0] *= n;
-      else left.unshift([n, st]);
-    }
-    const pick = new Array(bsize), sum = (b: number): number => {
-      let o = start;
-      for (const ix of idxs) o += ix[b];
-      return o;
-    };
-    const fancy = inner.slice(nd - nf).map((i) => i - at);
-    if (fancy.every((v, i) => v === nf - 1 - i)) for (let b = 0; b < bsize; b++) pick[b] = sum(b);
-    else loop1(bshape, stridesInOrder(bshape, fancy), 0, (q, b) => (pick[q] = sum(b)));
-    return { shape, offsets: [], pick: { at: pick, left }, strides: order === null ? undefined : stridesInOrder(shape, order), block };
+  if (prod(shape) === 0) return { shape };
+  const basics = axes.filter((ax): ax is { kind: "basic"; ent: Ent } => ax.kind === "basic").map((ax) => ax.ent);
+  const at = axes.findIndex((ax) => ax.kind === "block"), block: [number, number] | undefined = at ? [at, bshape.length] : undefined;
+  // (an assignment goes over the index arrays in C order: the last value for a repeated index stays)
+  const order = gatheredOrder(before ? [] : adv.map((e) => e.idx!), bshape, at, basics.map((e) => (e.kind === "new" ? 0 : a.strides[e.axis] * e.step!)), basicN);
+  // (in the order of the result's memory: the index arrays' offsets, then the axes left, those that lie together one)
+  const nf = bshape.length, nd = shape.length, inner = order ?? shape.map((_, i) => nd - 1 - i), left: [number, number][] = [];
+  let start = a.offset;
+  basics.forEach((e) => (start += e.kind === "new" ? 0 : e.start! * a.strides[e.axis]));
+  for (const i of inner.slice(0, nd - nf)) {
+    const e = basics[i < at ? i : i - nf], n = shape[i], st = e.kind === "new" ? 0 : a.strides[e.axis] * e.step!;
+    if (n === 1) continue;
+    if (left.length && st === left[0][0] * left[0][1]) left[0][0] *= n;
+    else left.unshift([n, st]);
   }
-  const offsets = new Array(prod(shape));
-  let k = 0;
-  const walk = (i: number, off: number, bpos: number) => {
-    if (i === axes.length) {
-      let o = off;
-      for (const ix of idxs) o += ix[bpos];
-      offsets[k++] = o;
-      return;
-    }
-    const ax = axes[i];
-    if (ax.kind === "block") {
-      for (let b = 0; b < bsize; b++) walk(i + 1, off, b);
-      return;
-    }
-    const e = ax.ent;
-    if (e.kind === "new") return walk(i + 1, off, bpos);
-    const st = a.strides[e.axis];
-    for (let j = 0; j < e.n!; j++) walk(i + 1, off + (e.start! + j * e.step!) * st, bpos);
+  const pick = new Array(bsize), sum = (b: number): number => {
+    let o = start;
+    for (const ix of idxs) o += ix[b];
+    return o;
   };
-  walk(0, a.offset, 0);
-  return { shape, offsets };
+  const outer = inner.slice(nd - nf).map((i) => i - at);
+  if (outer.every((v, i) => v === nf - 1 - i)) for (let b = 0; b < bsize; b++) pick[b] = sum(b);
+  else loop1(bshape, stridesInOrder(bshape, outer), 0, (q, b) => (pick[q] = sum(b)));
+  return { shape, pick: { at: pick, left }, strides: order === null ? undefined : stridesInOrder(shape, order), block };
 }
 // (od, the storage of the result, filled one element after the other with what p picks from ad, w words an element)
 function gather(od: any, ad: any, w: number, p: Picked): void {
-  const { at, left } = p, m = at.length, [n, st] = left.length ? left[left.length - 1] : [1, 0];
-  // (the offsets of the runs of n elements over the outer axes left)
-  let runs = [0];
-  for (const [len, step] of left.slice(0, -1)) {
-    const more = new Array(runs.length * len);
-    for (let i = 0, k = 0; i < runs.length; i++) for (let j = 0; j < len; j++) more[k++] = runs[i] + j * step;
-    runs = more;
-  }
+  const { at, left } = p, m = at.length, [n, st] = left.length ? left[left.length - 1] : [1, 0], runs = runStarts(left);
   const whole = st === 1 && n * w >= 16 && ArrayBuffer.isView(od) && ArrayBuffer.isView(ad);
   let k = 0, poll = 0;
   O.pollInterrupt();
@@ -4025,6 +3996,41 @@ function gather(od: any, ad: any, w: number, p: Picked): void {
       else for (let i = 0; i < n; i++, q += st * w) {
         od[k++] = ad[q];
         od[k++] = ad[q + 1];
+      }
+      if ((poll += n) > 65536) {
+        poll = 0;
+        O.pollInterrupt();
+      }
+    }
+  }
+}
+// (the offsets of the runs of n elements over the outer axes left)
+function runStarts(left: [number, number][]): number[] {
+  let runs = [0];
+  for (const [len, step] of left.slice(0, -1)) {
+    const more = new Array(runs.length * len);
+    for (let i = 0, k = 0; i < runs.length; i++) for (let j = 0; j < len; j++) more[k++] = runs[i] + j * step;
+    runs = more;
+  }
+  return runs;
+}
+// (gather's other way: the elements of td, one after the other, stored where p points in ad)
+function scatter(ad: any, td: any, w: number, p: Picked): void {
+  const { at, left } = p, m = at.length, [n, st] = left.length ? left[left.length - 1] : [1, 0], runs = runStarts(left);
+  const whole = st === 1 && n * w >= 16 && ArrayBuffer.isView(td) && ArrayBuffer.isView(ad);
+  let k = 0, poll = 0;
+  O.pollInterrupt();
+  for (let b = 0; b < m; b++) {
+    const o = at[b];
+    for (let r = 0; r < runs.length; r++) {
+      let q = (o + runs[r]) * w;
+      if (whole) {
+        (ad as any).set((td as any).subarray(k, k + n * w), q);
+        k += n * w;
+      } else if (w === 1) for (let i = 0; i < n; i++, q += st) ad[q] = td[k++];
+      else for (let i = 0; i < n; i++, q += st * w) {
+        ad[q] = td[k++];
+        ad[q + 1] = td[k++];
       }
       if ((poll += n) > 65536) {
         poll = 0;
@@ -4584,11 +4590,10 @@ function setitem(a: NDArray, key: any, value: any) {
   const from = conv(false);
   const store = () => {
     const tmp = empty(r.shape, a.dt);
+    if (r.strides) tmp.strides = r.strides;
     put(tmp, from);
     // (float32 by its bits, as assign's)
-    const ad = f32Bits(a.data), td = f32Bits(tmp.data);
-    if (a.dt.cplx) r.offsets.forEach((p, k) => ((ad[2 * p] = td[2 * k]), (ad[2 * p + 1] = td[2 * k + 1])));
-    else r.offsets.forEach((p, k) => (ad[p] = td[k]));
+    if (r.pick) scatter(f32Bits(a.data), f32Bits(tmp.data), a.dt.cplx ? 2 : 1, r.pick);
   };
   if (isRawWide(a) && isRawWide(from) && from.dt.name === a.dt.name) moved(store);
   else store();
@@ -11423,20 +11428,26 @@ function strSetitem(a: StrArray, key: any, value: any) {
   // (the value read after the index, before an advanced index's arrays are bounded, as setitem's)
   let src: StrArray | null = null, skip = false;
   // (a Rational into a part of the array: its array's text; one element takes none, strItem)
-  const conv = (): StrArray => src ?? (src = isRational(value) ? (fromPy(value, a.dt, undefined, true) as any) : strOperand(readData(unflat(value), MAX_DIMS, a.dt)));
+  // (an array of objects: each one's text)
+  const text = (v: any): StrArray => (v instanceof ObjArray ? (objAstype(v, a.dt) as StrArray) : strOperand(v));
+  const conv = (): StrArray => src ?? (src = isRational(value) ? (fromPy(value, a.dt, undefined, true) as any) : text(readData(unflat(value), MAX_DIMS, a.dt)));
   const r = resolveIndex(N(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv))));
   if (skip || ("view" in r && r.view.size === 0 && isRational(value))) return;
   const part = "view" in r ? r.view.shape : null;
   if (part !== null && part.length === 0 && hasEllipsis(key) && Array.isArray(value)) tooDeep(0);
-  src = part === null ? conv() : part.length === 0 && !hasEllipsis(key) ? strItem(value)
-    : isRational(value) ? conv() : intoPart(part, value, a.dt, (value) => viewValueCheck(part, src ?? (part.length > 0 && !(value instanceof StrArray) ? (strFromPy(value, strDtype(0)) as StrArray) : conv())));
+  src = part === null ? conv() : part.length === 0 && !hasEllipsis(key) ? (value instanceof ObjArray && value.ndim === 0 ? text(value) : strItem(value))
+    : isRational(value) ? conv() : intoPart(part, value, a.dt, (value) => viewValueCheck(part, src ?? (part.length > 0 && !(value instanceof StrArray || value instanceof ObjArray) ? (strFromPy(value, strDtype(0)) as StrArray) : conv())));
   // (overlapping: read from a copy)
   if (src.data === a.data) src = strCopy(src);
   const n = a.dt.n, d = a.data, sd = src.data;
   if ("view" in r) {
     const v = r.view;
     loop2(v.shape, v.strides, v.offset, bstrides(N(src), v.shape), src.offset, (p, q) => (d[p] = strStore(sd[q], n)));
-  } else loop2(r.shape, cStrides(r.shape), 0, bstrides(N(src), r.shape), src.offset, (k, q) => (d[r.offsets[k]] = strStore(sd[q], n)));
+  } else if (r.pick) {
+    const tmp = new Array(prod(r.shape));
+    loop2(r.shape, r.strides ?? cStrides(r.shape), 0, bstrides(N(src), r.shape), src.offset, (k, q) => (tmp[k] = strStore(sd[q], n)));
+    scatter(d, tmp, 1, r.pick);
+  }
 }
 function strTolist(a: StrArray): any {
   if (a.ndim === 0) return a.data[a.offset];
@@ -12418,7 +12429,11 @@ function objSetitem(a: ObjArray, key: any, value: any) {
   if ("view" in r) {
     const v = r.view;
     loop2(v.shape, v.strides, v.offset, bstrides(NO(src), v.shape), src.offset, (p, q) => (d[p] = sd[q]));
-  } else loop2(r.shape, cStrides(r.shape), 0, bstrides(NO(src), r.shape), src.offset, (k, q) => (d[r.offsets[k]] = sd[q]));
+  } else if (r.pick) {
+    const tmp = new Array(prod(r.shape));
+    loop2(r.shape, r.strides ?? cStrides(r.shape), 0, bstrides(NO(src), r.shape), src.offset, (k, q) => (tmp[k] = sd[q]));
+    scatter(d, tmp, 1, r.pick);
+  }
 }
 function objTolist(a: ObjArray): any {
   if (a.ndim === 0) return a.data[a.offset];
