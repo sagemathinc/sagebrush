@@ -23,9 +23,31 @@ interface Scope {
   names: Map<string, Entry>;
 }
 
+// (3r, 1_0r, 0x1fr: no part of a real number, 1.5r or 1e-3r, but the end of a range too, [1r..3r])
+const RAW = /(?<!\w|(?<!\.)\.|[\d.][eE][+-])(?:0[xX][\da-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|\d[\d_]*)[rR](?!\w)/g;
+
+/** Where the raw integers of Sage source stand (3r, a Python int) in the Python text it is rewritten to: the line and
+ *  column each one ends at.  That text shows 3 for 3 and for 3r, so it is compared with the one of the same source with
+ *  30 for 3r: the two differ by a 0 after each raw integer, wherever one may stand (a pattern, an f-string's field). */
+export function rawIntegers(source: string, python: string, rewrite: (s: string) => string): Set<string> {
+  const ends = new Set<string>(), marked = source.replace(RAW, (m) => m.slice(0, -1) + "0");
+  if (marked === source) return ends;
+  const other = rewrite(marked);
+  for (let i = 0, j = 0, line = 1, start = 0; j < other.length; j++) {
+    const c = python[i];
+    if (c === other[j]) {
+      i++;
+      if (c === "\n") [line, start] = [line + 1, i];
+    } else if (other[j] !== "0") break;
+    else if (c === "r" || c === "R") i++; // (a string or a comment keeps its letters)
+    else ends.add(`${line}:${i - start}`);
+  }
+  return ends;
+}
+
 /** The `~` nodes of the tree whose operand is an Integer, and the operators with one beside them: 1 on the left, 2 on the
- *  right, 3 on both sides (two literals need no mark). */
-export function sageIntegers(tree: any): { inverts: Set<any>; sides: Map<any, 1 | 2 | 3> } {
+ *  right, 3 on both sides (two literals need no mark).  raw: where its raw integers end (rawIntegers). */
+export function sageIntegers(tree: any, raw: Set<string>): { inverts: Set<any>; sides: Map<any, 1 | 2 | 3> } {
   const inverts = new Set<any>(), sides = new Map<any, 1 | 2 | 3>();
   const found: [any, Scope][] = [], shared = new Set<string>(); // (global and nonlocal names)
 
@@ -71,7 +93,9 @@ export function sageIntegers(tree: any): { inverts: Set<any>; sides: Map<any, 1 
   };
   // (a function's own name, unless the source gives it another meaning)
   const calls = (e: any, s: Scope, always: Set<string>, some: Set<string>): boolean => {
-    if (e._type !== "Call" || e.func._type !== "Name" || e.keywords.length) return false;
+    if (e._type !== "Call" || e.func._type !== "Name") return false;
+    // (Integer("10", base=8))
+    if (e.keywords.length && !((e.func.id === "Integer" || e.func.id === "ZZ") && e.keywords.every((k: any) => k.arg === "base"))) return false;
     for (let at: Scope | null = s; at; at = at.up) if (at.names.has(e.func.id)) return false;
     return always.has(e.func.id) ? e.args.length > 0 : some.has(e.func.id) && e.args.some((a: any) => is(a, s));
   };
@@ -97,10 +121,9 @@ export function sageIntegers(tree: any): { inverts: Set<any>; sides: Map<any, 1 
   };
   const isOne = (e: any, s: Scope): boolean => {
     switch (e?._type) {
-      case "Constant": return typeof e.value === "bigint";
+      case "Constant": return typeof e.value === "bigint" && !(raw.size > 0 && raw.has(`${e.end_lineno}:${e.end_col_offset}`));
       case "Name": return nameIs(e.id, s);
-      // (+3 is what the preparser makes of 3r, a Python int)
-      case "UnaryOp": return (e.op._type === "USub" || (e.op._type === "UAdd" && e.operand._type !== "Constant")) && is(e.operand, s);
+      case "UnaryOp": return (e.op._type === "USub" || e.op._type === "UAdd") && is(e.operand, s);
       case "IfExp": return is(e.body, s) && is(e.orelse, s);
       case "NamedExpr": return is(e.value, s);
       case "Call": return isReal(e) || calls(e, s, ALWAYS, WITH);

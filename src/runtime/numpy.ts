@@ -15678,6 +15678,8 @@ newBuiltinModule("_numpy", (m) => {
     if (dt === D.float64 || dt === D.int64 || dt === D.complex128 || !"iufc".includes(dt.kind)) return null;
     let v: number, to: DType;
     if (typeof s === "number" && Number.isInteger(s)) [v, to] = [s, D.int64];
+    // (one of 64 bits past 2^53 beside a float32: both go to float64)
+    else if (typeof s === "bigint" && !dt.isInt && s >= -(2n ** 63n) && s < 2n ** 64n) [v, to] = [Number(s), D.float64];
     else if (s instanceof Obj.FloatLayout && Obj.typeOf(s).$mro.some((c: any) => c.$name === "RealNumber" || c.$name === "RealDoubleElement"))
       [v, to] = [toNum(s.$v), D.float64];
     else return null; // (an int no double holds: refused beside a smaller type, as an int)

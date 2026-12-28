@@ -3,7 +3,7 @@
 // errors therefore match CPython exactly (message, line, offset, end).
 
 import { preparse } from "./sagepre";
-import { sageIntegers } from "./sage-invert";
+import { rawIntegers, sageIntegers } from "./sage-invert";
 import * as A from "./ast";
 import { parse as pyparse, PegenError, type ParseWarning } from "../pyparse/src/index";
 import { PySingleton } from "../pyparse/src/helpers";
@@ -71,7 +71,8 @@ const FEATURES = new Set(["nested_scopes", "generators", "division", "absolute_i
 /** opts.topAwait: compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT, refused as not supported where the code needs it. */
 /** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
 export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: number; optimize?: number; topAwait?: boolean } = {}): A.Module {
-  if (opts.sage) source = preparse(source, true);
+  const typed = source;
+  if (opts.sage) source = preparse(source);
   // (a file's byte order mark is no part of its first line)
   const lines = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split("\n");
   let tree: any;
@@ -88,7 +89,7 @@ export function parse(source: string, filename: string, mode: "exec" | "eval" | 
   const c = new Convert(filename, lines, !!opts.sage, opts.optimize);
   c.future = opts.future ?? 0;
   c.topAwait = !!opts.topAwait;
-  if (opts.sage) ({ inverts: c.inverts, sides: c.sides } = sageIntegers(tree));
+  if (opts.sage) ({ inverts: c.inverts, sides: c.sides } = sageIntegers(tree, rawIntegers(typed, source, preparse)));
   // (where a future import may stand: first, but for the docstring and other such imports)
   if (mode !== "eval") {
     for (const [i, s] of tree.body.entries()) {
@@ -909,8 +910,6 @@ class Convert {
         return this.beside(e, { k: "BinOp", line, op: this.binop(e.op._type), left: this.expr(e.left), right: this.expr(e.right) });
       case "UnaryOp": {
         const operand = this.expr(e.operand);
-        // (+3 is what the preparser makes of 3r: a Python int, sage-invert.ts)
-        if (this.sage && e.op._type === "UAdd" && operand.k === "Const" && operand.value.t === "int") return operand;
         // Fold -literal so that e.g. -9223372036854775808 stays an exact constant.
         if (e.op._type === "USub" && operand.k === "Const") {
           const v = operand.value;
