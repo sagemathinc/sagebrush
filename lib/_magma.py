@@ -3164,7 +3164,7 @@ def _own_size(v, memo, depth=0):
 def _own(v, name=None, depth=0, cat=False):
     """Value semantics: an assigned (or passed) container is a copy.  The
     name of the variable assigned lets some structures print it (2*C.1 = 0)."""
-    global _cat_credit
+    global _cat_credit, _cat_small
     if v is _UNDECLARED:
         v._fail()
     if name is not None and hasattr(v, "_magma_assigned"):
@@ -3177,6 +3177,9 @@ def _own(v, name=None, depth=0, cat=False):
         # declared field's elements and holes are immutable.
         if cat:
             return v
+        _cat_small -= len(v) * _FIELD_REF_BYTES
+    elif type(v) is MSeq and v.universe is None and len(v) > 99 and _is_ff(_stands_for(v)):
+        _cat_small -= len(v) * _FIELD_REF_BYTES
     if _cat_credit is not None and type(v) is MSeq and (field_seq or v.universe is None and _is_ff(_stands_for(v))):
         # (a field that is only inferred, [F.1], counts as a declared one)
         twice, left, last, saved = _cat_credit
@@ -7966,13 +7969,16 @@ def _cat_reserve():
 _CAT_MADE_BYTES = 512
 _CAT_MADE_PRIME_BYTES = 64
 _cat_credit = None
+# What cats too small for a reading of their own, and the copies saved of their results, may still take before the heap
+# is read for them all: 110 saved copies of 21000 entries, 1 MB to each cat, ended the process at 96 MiB uncounted.
+_cat_small = _HEAP_CHECK_BYTES
 
 
 # A cat of n entries. made: the bytes of the elements it converts. replacing: the length
 # of the sequence that a cat:= grows (0 for an empty one or a range), None
 # for an ordinary cat.
 def _admit_field_cat(n, replacing=None, made=0):
-    global _cat_credit
+    global _cat_credit, _cat_small
     need = n * _CAT_SLOT_BYTES
     allow = _COLLECT_MAX * _COLLECT_COST
     what = "A concatenation of %d finite field entries" % n
@@ -7982,6 +7988,14 @@ def _admit_field_cat(n, replacing=None, made=0):
         e.capacity = _capacity.capacity()
         raise e
     if need + made < _HEAP_CHECK_BYTES:
+        # (a growing cat:= replaces its slots: the copies saved of them are counted by _own)
+        _cat_small -= made + (n if replacing is None else 1) * _FIELD_REF_BYTES
+        if _cat_small < 0:
+            credit = _cat_credit
+            reserve = _cat_reserve()
+            free = _heap_admit(need + reserve + made, what)
+            _cat_credit = credit  # (a larger cat's own, as it was)
+            _cat_small = max(_HEAP_CHECK_BYTES, 0 if free is None else (free - need - reserve - made) // 2)
         return
     # A heap reading forces two full collections. Within one top-level
     # statement, charge each copy against the last reading, refreshing
