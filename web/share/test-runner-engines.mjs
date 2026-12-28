@@ -275,6 +275,7 @@ try {
     await until(p, (s) => s.ready, 60000);
     const can = await shares(p);
     ok(can || ENGINE === "webkit", `(${ENGINE}: Stop ${can ? "interrupts" : "restarts Python"} here)`);
+    const generation = await p.evaluate(() => window.sagebrush.kernel.generation);
     await write(p, "kept = 41\nwhile True: pass");
     await press(p);
     await until(p, (s) => s.waits && s.time !== "", 20000);
@@ -296,6 +297,19 @@ try {
     const st = await until(p, (s) => !s.waits && s.out !== "", 15000);
     ok((can ? /KeyboardInterrupt/ : /the interpreter was restarted; variables are gone/).test(st.out), `...and so it is: ${J(st.out.slice(-100))}`);
     await until(p, (s) => s.ready, 60000);
+    if (can) {
+      // Editing the interrupted cell would remove its definitions. Read kept from a new cell
+      // without making the interrupted loop a dependency, then remove it before Run all.
+      const after = await p.evaluate(async () => {
+        const { notebook, kernel } = window.sagebrush;
+        const run = notebook.applyEdits({ insert: [{ code: "print(globals()['kept'] + 1)" }] });
+        const x = await Promise.race([run, new Promise(r => setTimeout(() => r(null), 30000))]);
+        if (!x) throw Error("The cell after Stop did not finish");
+        await notebook.applyEdits({ remove: [x.ids[0]] }, { run: false });
+        return { generation: kernel.generation, value: String(x.outputs[x.ids[0]]).trim() };
+      });
+      ok(after.generation === generation && after.value === "42", `Stop keeps the interpreter and the variable for the next cell: ${J([generation, after])}`);
+    }
     await write(p, "print(6 * 7)\nname = input('Name? ')\nprint('got', name)");
     await press(p);
     const s = await until(p, (s) => (can ? /Name\?/ : /EOFError/).test(s.out), 30000);
