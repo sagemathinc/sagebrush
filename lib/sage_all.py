@@ -2391,6 +2391,56 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
     return _simplest_dyadic(int(-m if neg else m), e, p, rnd, lit, conversion=True)
 
 
+def _short_rational(x):
+    """_simplest_rational(x, literal=True) for a double as (numerator, denominator) in integers, some ten times faster;
+    None where that has to decide.
+
+    EXAMPLES::
+
+        sage: from sage_all import _short_rational
+        sage: [_short_rational(a) for a in (0.5, 0.1, -0.1, RR(1)/3, RDF(2.5), 1e300 == 0)]
+        [(1, 2), (1, 10), (-1, 10), (1, 3), (5, 2), None]
+    """
+    if type(x).__name__ not in ("RealNumber", "_RealLiteral", "RealDoubleElement", "float") or getattr(x, "_mp", None) is not None:
+        return None
+    lit = getattr(x, "_lit", None)
+    if getattr(x, "_lit_ambiguous", None) is not None or lit is not None and len(lit) > 15:
+        return None
+    f = float.__float__(x)
+    if not _math.isfinite(f):
+        return None
+    n, d = f.as_integer_ratio()
+    if d == 1 or d <= 1024 and abs(f) < 1000:
+        return n, d  # (another rational with so small a denominator is further than an ulp away)
+    if lit is not None:
+        # (the decimal itself, if its denominator is as small)
+        try:
+            q = _Fraction(lit)
+        except (ValueError, ZeroDivisionError):
+            return None
+        k = q.denominator
+        return (abs(q.numerator) if f > 0 else -abs(q.numerator), k) if k < 1 << 60 and k * k * _math.ulp(f) < 1 else None
+    m, e = _math.frexp(abs(f))
+    m = int(_math.ldexp(m, 53))
+    if m == 1 << 52 or e < -900:
+        return None
+    # the simplest number from (2*m - 1)/b to (2*m + 1)/b, as _simplest_in finds it
+    closed, b = m % 2 == 0, 1 << (54 - e)
+    a, c, d = 2 * m - 1, 2 * m + 1, b
+    p0, q0, p, q = 0, 1, 1, 0
+    while True:
+        t = a // b
+        if not (closed and t * b == a):
+            t += 1
+            if d and not (t * d < c or closed and t * d == c):
+                t -= 1
+                p0, p, q0, q = p, t * p + p0, q, t * q + q0
+                a, b, c, d = d, c - t * d, b, a - t * b
+                continue
+        n = t * p + p0
+        return n if f > 0 else -n, t * q + q0
+
+
 def _simplest_dyadic(m, e, p, rnd, lit, conversion=False):
     """Search the rounding interval of m * 2^e, m a nonzero p-bit significand."""
     neg = m < 0

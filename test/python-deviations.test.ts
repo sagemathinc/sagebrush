@@ -478,3 +478,33 @@ test("Matplotlib: an axis shared after a layout or a draw: automatic limits hold
   ];
   assert.equal(out, [...rows, ...rows, ...rows].join("\n"));
 });
+
+test("NumPy: text that is no number, and the converter of a column", () => {
+  assert.equal(run(`
+import io, numpy as np
+def r(f):
+    try:
+        return f().tolist()
+    except ValueError:
+        return "ValueError"
+def file(b):
+    with open("/tmp/deviation-%d.txt" % __import__("os").getpid(), "w+b") as f:
+        f.write(b)
+        f.seek(0)
+        a = r(lambda: np.fromfile(f, sep=","))
+    __import__("os").remove(f.name)
+    return a
+print(r(lambda: np.fromstring("1,2,\\n", sep=",")), file(b"1,2,\\n"), r(lambda: np.fromstring(" ", sep=" ")), r(lambda: np.fromstring("- 1", dtype=int, sep=" ")))
+print(r(lambda: np.fromstring("1+2", dtype=complex, sep=" ")), file(b"1e,3"), file(b"infin"))
+f = lambda s: 10*float(s)
+print(r(lambda: np.loadtxt(["1 2"], usecols=[1, 1], converters={1: f})), r(lambda: np.loadtxt(["1 2"], usecols=-1, converters={1: f})))
+print(r(lambda: np.loadtxt(["300"], dtype="u1", converters=np.float32)), r(lambda: np.loadtxt(["-1"], dtype="u1", converters=np.int16)))
+b = io.BytesIO()
+np.savetxt(b, [1, 2], fmt="%d", encoding="utf-8-sig")
+print(b.getvalue())
+`), `[1.0, 2.0] [1.0, 2.0] [] ValueError
+ValueError ValueError ValueError
+[20.0, 20.0] 20.0
+ValueError ValueError
+b'\\xef\\xbb\\xbf1\\n2\\n'`);
+});
