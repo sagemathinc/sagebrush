@@ -684,8 +684,16 @@ async function diskPlace(uk, name) {
   const files = await uk.opfsAvailable().catch(() => false);
   if (files && !madeInFiles(name)) { const its = await uk.dataDiskInfo({ name, backend: "opfs" }); if (its.exists && (its.complete || its.inUse)) madeThere(name); }
   if (madeInFiles(name)) { if (files) return "opfs"; throw new Error(LOST_DISK); }
-  return files && !(await uk.dataDiskInfo({ name, backend: "idb" })).exists ? "opfs" : "idb";
+  if (!files) return "idb";
+  // (a phone's page hasn't the memory to install an agent on a disk in IndexedDB, and was ended by the phone in the middle of it: one
+  //  on which no agent has ever begun a conversation is passed over there. It stays as it is)
+  if (!(await uk.dataDiskInfo({ name, backend: "idb" })).exists) return "opfs";
+  return (passedOver = uk.autoMemoryMiB().mib <= 512 && !everUsed()) ? "opfs" : "idb";
 }
+/** An earlier disk of this phone's was passed over as this Linux was made: said in the terminal. */
+let passedOver = false;
+/** Whether an agent has begun a conversation in this browser for this account. */
+const everUsed = () => Object.keys(localStorage).some((k) => { const c = k.startsWith("lf-chat-") && chatOf(k.slice(8)); return !!(c && (c.claudeStarted || c.codexThread)); });
 const FILES_KEY = (name) => `lf-disk-${name}`;
 const madeInFiles = (name) => { try { return localStorage.getItem(FILES_KEY(name)) === "opfs"; } catch { return false; } };
 const madeThere = (name) => { try { localStorage.setItem(FILES_KEY(name), "opfs"); } catch {} };
@@ -808,6 +816,8 @@ function startLinux() {
     // (each agent's own MCP command, its stdio served here; its calls go to the page under that agent's actor)
     for (const a of Object.values(AGENTS)) await soon(vm.addCommand(a.mcp, (ctx) => mcpServe(ctx, a.actor)));
     await mountCloud(vm);
+    if (passedOver) xt.write("Files from this phone's earlier Linux are kept; this one is new.\r\n\r\n");
+    passedOver = false;
     await terminal(vm, "exec bash -l", {});
     status(`Linux is running (in ${T.boot} s).`, null, "Linux running");
     return vm;

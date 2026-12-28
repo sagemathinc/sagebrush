@@ -265,7 +265,7 @@ export async function createKernel(opts) {
   });
 }
 `;
-const FAKE_XTERM = `export class Terminal { cols = 80; rows = 24; open() {} resize() {} onData() {} onResize() {} focus() {} write() {} loadAddon() {} attachCustomKeyEventHandler() {} hasSelection() { return false; } dispose() {} }`;
+const FAKE_XTERM = `export class Terminal { cols = 80; rows = 24; open() {} resize() {} onData() {} onResize() {} focus() {} write(b) { if (typeof b === "string") globalThis.__wrote = (globalThis.__wrote ?? "") + b; } loadAddon() {} attachCustomKeyEventHandler() {} hasSelection() { return false; } dispose() {} }`;
 const FAKE_LINKS = `export class WebLinksAddon {}`;
 const STANDINS = {
   "unkernel-0.3.0-261211-8c60aa6/web.mjs": ["text/javascript", FAKE_SDK],
@@ -1507,6 +1507,21 @@ try {
     ok(await kept(N.X) === '["idb","persistent",1,0]', "a browser with no file storage: IndexedDB, and not a word about it", await kept(N.X));
     N = await started(136); await until(() => steerOn(136));
     ok(await kept(N.X) === '["idb","persistent",1,0]', "a disk that is in IndexedDB is opened there, also where there's file storage: no second one", await kept(N.X));
+    // (a phone, whose page was ended as it installed an agent on such a disk)
+    const PHONE = "globalThis.__deviceMiB = 512";
+    N = await started(141, PHONE); await until(() => steerOn(141));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a phone too, once an agent has begun a conversation there", await kept(N.X));
+    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("lf-chat-")) localStorage.removeItem(k); return true; })()`);
+    N = await started(142); await until(() => steerOn(142));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a computer also before that", await kept(N.X));
+    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("lf-chat-")) localStorage.removeItem(k); return true; })()`);
+    N = await started(143, PHONE); await until(() => steerOn(143));
+    ok(await kept(N.X) === '["opfs","persistent",1,1]', "a phone's disk in IndexedDB on which no agent ever began: a new one in the file storage, and the old one is left as it is", await kept(N.X));
+    const told = () => evalIn(N.X, `(globalThis.__wrote ?? "").includes("earlier Linux are kept; this one is new.")`);
+    ok(await told(), "  ...the terminal says so");
+    N = await started(144, PHONE); await until(() => steerOn(144));
+    ok(await kept(N.X) === '["opfs","persistent",1,1]', "  ...the next time, the new one", await kept(N.X));
+    ok(!(await told()), "  ...and nothing more is said of it");
     await wipe(N.X);
     N = await started(137, "globalThis.__noWorkerFiles = true"); await until(() => steerOn(137));
     ok(await kept(N.X) === '["idb","persistent",1,0]', "no disk yet, and the file storage is refused to Linux's worker only: IndexedDB", await kept(N.X));
