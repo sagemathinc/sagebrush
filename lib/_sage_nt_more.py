@@ -228,7 +228,7 @@ def radical(n, *args, **kwds):
         raise ValueError("algorithm is not known")
     if type(n).__name__ == "MPolynomial" and type(n.base_ring()).__name__ == "_FractionField":
         import _sage_nthroot
-        return prod([h for h, e in _sage_nthroot._layers(n)], n.parent()(1))
+        return prod([_sage_nthroot._own_part(h) for h, e in _sage_nthroot._layers(n)], Integer(1))
     F = factor(n, *args, **kwds)
     # (as Sage: of an integer the positive one; of a polynomial with its unit, 2*x for 2*x^2, but for a constant over ZZ
     # or in characteristic p, and for one of degree p or more there)

@@ -360,6 +360,30 @@ def _denominator(h):
     return _sa().lcm([q.denominator() for c in h.dict().values() for q in c.list()])
 
 
+def _real_radical(f):
+    """The radical of f in one variable over polynomials with real or complex coefficients, for an f whose
+    coefficients are all numbers, taken as they are stored: f itself when it is squarefree, else monic."""
+    R = f.parent()
+    K = R.base_ring()
+    if not all(c.is_constant() for c in f.list()):
+        raise NotImplementedError("the radical of a polynomial over %r is not available in sagebrush yet" % (K,))
+    if f.degree() == 0:
+        return R(1)
+    A = K
+    while hasattr(A, "gens") and A.ngens() and hasattr(A(1), "constant_coefficient"):
+        A = A.base_ring()
+    g, back = _exact(_sa().PolynomialRing(A, R.variable_name())([_number(c, A) for c in f.list()]))
+    r = g.radical()
+    return f if r.degree() == g.degree() else R([back(A, c) for c in r.monic().list()])
+
+
+def _number(c, A):
+    """The number of the constant polynomial c, in A."""
+    while hasattr(c, "constant_coefficient"):
+        c = c.constant_coefficient()
+    return A(c)
+
+
 def dense_radical(f):
     """The radical of f in one variable over the rings of dense_root.
 
@@ -367,7 +391,8 @@ def dense_radical(f):
     polynomial over real or complex numbers are taken as they are stored.  With
     polynomials as coefficients it is that of the polynomial in all variables,
     with the constant that f has beside primitive (over GF(q), monic) factors,
-    and without one when f is a constant.
+    and without one when f is a constant or over AA and QQbar; over real or
+    complex numbers only where all coefficients are numbers.
 
     EXAMPLES::
 
@@ -376,6 +401,8 @@ def dense_radical(f):
         (6*t*x + 3*t, t)
         sage: S.<y> = RR[]; dense_radical(2*(y - 1)^3)  # sagebrush only
         2.00000000000000*y - 2.00000000000000
+        sage: T.<z> = RR['t'][]; dense_radical((z + 1)^2), dense_radical(2*z + 2)  # sagebrush only
+        (z + 1.00000000000000, 2.00000000000000*z + 2.00000000000000)
     """
     from _sage_mpoly import _is_number_field, _is_poly_ring, _ring_kind
     sa = _sa()
@@ -386,9 +413,16 @@ def dense_radical(f):
     d = f.degree()
     p = int(R.characteristic())
     if _is_poly_ring(K):
+        if R.variable_name() in K.variable_names() and hasattr(K, "variable_name") and K.ngens() == 1:
+            # (both variables have one name: here the coefficients get another)
+            A = sa.PolynomialRing(K.base_ring(), R.variable_name() + "_")
+            r = dense_radical(sa.PolynomialRing(A, R.variable_name())([A(c.list()) for c in f.list()]))
+            return R([K(c.list()) for c in r.list()])
         flat = R._flat_ring()
         if _ring_kind(flat.base_ring()) in ("real", "complex"):
-            raise NotImplementedError("the radical of a polynomial over %r is not available in sagebrush yet" % (K,))
+            return _real_radical(f)
+        if d and flat.base_ring() in (sa.AA, sa.QQbar):
+            return sa.prod([h for h, e in f.factor()], R(1))  # (the constant isn't kept there)
         g = f._flatten(flat)
         r = whole = flat(1)
         # (which of h and -h is taken shows in the constant, for an even e)
@@ -533,7 +567,7 @@ def _layers(f):
         return []
     if f._ring._dom.generic:
         F = f._ring._base
-        if isinstance(F, _frac._FractionField):
+        if isinstance(F, _frac._FractionField) and F.ring().base_ring() is not _sa().SR:
             # (over GF(p) not a perfect field: x^p - t is irreducible; so in all variables, without the denominators)
             R = f._ring
             S = _m.MPolynomialRing_(F.ring(), R.variable_names(), R._order)
@@ -564,6 +598,19 @@ def _unit_out(a, b):
         return None
     c = R(1 / c)
     return a * c, b * c
+
+
+def _own_part(h):
+    """h in several variables over fractions, up to a unit as Sage takes it: over Frac(QQ[t]) without a factor in t
+    alone, else monic."""
+    F = h._ring._base
+    if F.ring().base_ring() is not _sa().QQ:
+        return h * (1 / h.leading_coefficient())
+    g = _sa().gcd([c.numerator() for c in h.dict().values()])
+    if g.degree() <= 0:
+        return h
+    g = g * (_sa().lcm([c.denominator() for c in g.list()]) / _sa().gcd([c.numerator() for c in g.list()]))
+    return h * (1 / F(g))
 
 
 def fraction_root(f, n):

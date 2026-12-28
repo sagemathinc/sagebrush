@@ -62,7 +62,7 @@
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "the name of a comparison of a power with a number, not a cap"
  },
- "lib/_sage_nthroot.py :: dense_radical :: raise NotImplementedError(\"the radical of a polynomial over %r is not available in sagebrush yet\" % (K,)) #0": {
+ "lib/_sage_nthroot.py :: _real_radical :: raise NotImplementedError(\"the radical of a polynomial over %r is not available in sagebrush yet\" % (K,)) #0": {
   "class": "coverage",
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "an unsupported kind of ring, not a cap"
