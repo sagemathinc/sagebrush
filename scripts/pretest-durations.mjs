@@ -26,18 +26,20 @@ const median = (v) => {
 // From the window's runs ([{id, created_at, jobs: [{name, conclusion, started_at, completed_at}]}]) -> durations.json's
 // object.  Only a job that succeeded, with both times, counts (a skipped job takes no time and says nothing).
 // timeouts: {job: minutes} the medians were recorded under (planTimeouts), the short tier's; timeoutsLong the long's.
-// parts: {head_sha: {job: its matrix combinations in that run's ci.yml}} (windowTimeouts).  A job's slowest run is taken
-// from the runs that had it in as many parts as the newest one: an undivided job's time says nothing of a part's (checks,
-// one job of up to 2,991 s until Dec 26 2026, hid a raise of its five parts' timeout from 35 to 60 minutes).  With no
-// parts known for a job, every run counts.
-export function durations(runs, { window = WINDOW, now = () => new Date(), timeouts = {}, timeoutsLong = {}, parts = {} } = {}) {
-  const by = new Map(), slowest = new Map();
-  const partsOf = (r, n) => { const p = Object.hasOwn(parts, r.head_sha) ? parts[r.head_sha] : null; return p && Object.hasOwn(p, n) ? p[n] : null; };
-  // (the newest run whose ci.yml has the job, by its time)
-  const newest = new Map();
-  for (const r of [...runs].sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))) {
-    for (const n of Object.keys(Object.hasOwn(parts, r.head_sha) ? parts[r.head_sha] : {})) if (!newest.has(n)) newest.set(n, partsOf(r, n));
-  }
+// A job's slowest run is taken from the runs that had it in the most parts of any in the window, counted in the run's own
+// job list: an undivided job's time says nothing of a part's (checks, one job of up to 2,991 s until Dec 26 2026, hid a
+// raise of its five parts' timeout from 35 to 60 minutes), nor does a pull request's that ran two of node-tests' eight.
+// (A job put back into fewer parts keeps the smaller ones' slowest until they leave the window: a raise is then seen
+// sooner, never later.)
+export function durations(runs, { window = WINDOW, now = () => new Date(), timeouts = {}, timeoutsLong = {} } = {}) {
+  const by = new Map(), slowest = new Map(), most = new Map();
+  // (a skipped job is listed once, whatever its matrix)
+  const parts = new Map(runs.map((r) => {
+    const names = new Map();
+    for (const name of new Set((r.jobs ?? []).filter((j) => j.conclusion !== "skipped").map((j) => j.name))) names.set(baseName(name), (names.get(baseName(name)) ?? 0) + 1);
+    for (const [n, k] of names) most.set(n, Math.max(most.get(n) ?? 0, k));
+    return [r, names];
+  }));
   for (const r of runs) {
     for (const j of r.jobs ?? []) {
       if (j.conclusion !== "success" || !j.started_at || !j.completed_at) continue;
@@ -46,7 +48,7 @@ export function durations(runs, { window = WINDOW, now = () => new Date(), timeo
       const n = baseName(j.name);
       if (!by.has(n)) by.set(n, []);
       by.get(n).push(s);
-      if (!newest.has(n) || partsOf(r, n) === newest.get(n)) slowest.set(n, Math.max(slowest.get(n) ?? 0, s));
+      if (parts.get(r).get(n) === most.get(n)) slowest.set(n, Math.max(slowest.get(n) ?? 0, s));
     }
   }
   // (the slowest in whole seconds, as GitHub gives them: the plan compares a timeout with it, where a rounded minute
@@ -54,7 +56,7 @@ export function durations(runs, { window = WINDOW, now = () => new Date(), timeo
   const minutes = {}, slowest_seconds = {}, samples = {};
   for (const n of [...by.keys()].sort()) {
     minutes[n] = Math.round((median(by.get(n)) / 60) * 10) / 10;
-    // (none in the newest number of parts yet: none recorded, so a raised timeout gets no room)
+    // (none green in the most parts yet: none recorded, so a raised timeout gets no room)
     if (slowest.has(n)) slowest_seconds[n] = slowest.get(n);
     samples[n] = by.get(n).length;
   }
@@ -83,10 +85,10 @@ export function planTimeouts(plans) {
 // workflowAt(sha) -> the file's text), planned by plan(text, long).  A run without its sha, or a ci.yml that can't be
 // read or planned (an older one this ci-local.py doesn't model), is passed over and named in untimed: leaving one out
 // can only record a timeout as large or larger, so never a raise the samples didn't see; a job no planned ci.yml has
-// records none, and weighs its median, as before.  -> {short, long, untimed: [sha or null], parts: {sha: {job: combinations}}}
+// records none, and weighs its median, as before.  -> {short, long, untimed: [sha or null]}
 export function windowTimeouts(runs, { workflowAt, plan }) {
   const shas = [...new Set(runs.map((r) => r.head_sha))];
-  const short = [], long = [], untimed = [], parts = Object.create(null);
+  const short = [], long = [], untimed = [];
   for (const sha of shas) {
     if (typeof sha !== "string" || !/^[0-9a-f]{40}$/.test(sha)) { untimed.push(null); continue; }
     try {
@@ -94,12 +96,11 @@ export function windowTimeouts(runs, { workflowAt, plan }) {
       const p = [plan(text, false), plan(text, true)];
       short.push(p[0]);
       long.push(p[1]);
-      parts[sha] = Object.assign(Object.create(null), Object.fromEntries((p[0].jobs ?? []).filter((j) => Number.isInteger(j.runs)).map((j) => [j.name, j.runs])));
     } catch {
       untimed.push(sha);
     }
   }
-  return { short: planTimeouts(short), long: planTimeouts(long), untimed, parts };
+  return { short: planTimeouts(short), long: planTimeouts(long), untimed };
 }
 
 // The window: the newest `window` successful runs whose job lists GitHub serves, read page by page (list(page) -> runs,
@@ -185,7 +186,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   if (timeouts instanceof Error) { console.error(`${timeouts.message}: durations.json left as it was`); process.exit(1); }
   if (timeouts.untimed.length) console.error(`${timeouts.untimed.length} ci.yml of the window couldn't be read or planned: their timeouts not recorded (${timeouts.untimed.join(" ")})`);
-  const d = durations(runs, { window, timeouts: timeouts.short, timeoutsLong: timeouts.long, parts: timeouts.parts });
+  const d = durations(runs, { window, timeouts: timeouts.short, timeoutsLong: timeouts.long });
   d.window.unread = unread;
   d.window.untimed = timeouts.untimed;
   writeFileSync(out, JSON.stringify(d, null, 1) + "\n");

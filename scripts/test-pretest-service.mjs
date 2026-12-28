@@ -31,6 +31,12 @@ ok(!S.eligible(pr(6, { base: { ref: "pretest-post", repo: repo(S.SAME_REPO) } })
 ok(!S.eligible(pr(7, { head: { sha: "a".repeat(39), repo: repo(S.SAME_REPO) } })) && !S.eligible(pr(0)) && !S.eligible(null), "a head that isn't a full sha, a number that isn't a PR's, or nothing, isn't");
 
 // ---- measured: which heads are done, from the controller's lines
+// (a day's budget less what is spent, both in cents, that leaves exactly `need` dollars, yet comes out under it as a
+//  floating-point difference: 40 - 38.64 for 1.36)
+const centsShort = (need) => {
+  for (let day = 40; day < 200; day++) { const left = day - Math.round((day - need) * 100) / 100; if (left < need && need - left < 1e-9) return left; }
+  throw new Error(`no budget comes out under ${need}`);
+};
 const L = (o) => JSON.stringify({ v: 1, run: "r", master: sha("m"), ...o });
 const text = [
   L({ pr: 1, head: sha("a"), outcome: "green" }),
@@ -884,6 +890,9 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       // (Codex's backlog on #26393: the reserve is the run's own shard count's, not the default's)
       const big = await run7(3, 16), usual = await run7(3);
       ok(big === 1 && usual === 2, `$3 left holds one run of 16 shards ($${S.runReserveUsd(16)}), two of ${C.SHARDS} (${big}, ${usual})`);
+      // (Codex on #26647: exactly two reserves left, as a floating-point difference)
+      const exact = await run7(centsShort(2 * S.RUN_RESERVE_USD));
+      ok(exact === 2, `... and what is left holds two to the cent ($${centsShort(2 * S.RUN_RESERVE_USD)}: ${exact})`);
     }
     // (backlog: four lanes with five PRs: four at once, the fifth waits)
     {
@@ -1276,10 +1285,14 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       ok(eight.ran === 1 && eight.spent <= 1.25, `... by the run's own shard count: 8 shards fit a cap of $1.25 ($${eight.spent.toFixed(2)})`);
       // (Codex's backlog on #26392 and #26393: what's left is exactly the reserve, but not as a floating-point difference)
       for (const cost of [1, 0.6600000000000001]) {
-        const m = mk({ cost }), cap = Math.round((cost + S.RUN_RESERVE_USD) * 100) / 100;
+        const m = mk({ cost, d: { spentSince: async () => (m.ran.length ? cost : 0) } }), cap = Math.round((cost + S.RUN_RESERVE_USD) * 100) / 100;
+        ok(cap - cost < S.RUN_RESERVE_USD, `(... $${cap} less ${cost} is under the reserve as a floating-point number)`);
         await S.runReplay({ out }, m.d, write({ ...head, usd_cap: cap, lanes: 1 }, [++pr, ++pr]), { log: () => {} });
         ok(m.ran.length === 2, `a cap of $${cap} after a head of $${cost.toFixed(2)} holds a second one to the cent (${m.ran.length} ran)`);
       }
+      const last = mk({ d: { budget: async () => centsShort(S.RUN_RESERVE_USD) } });
+      await S.runReplay({ out }, last.d, write({ ...head, lanes: 1, max_runs: 1 }, [++pr]), { log: () => {} });
+      ok(last.ran.length === 1, `... and so does a day's budget with exactly one head's reserve left ($${centsShort(S.RUN_RESERVE_USD)})`);
       const day = mk({ d: { budget: async () => S.RUN_RESERVE_USD - 0.01 } });
       await S.runReplay({ out }, day.d, write(head, [1]), { log: () => {} });
       ok(day.ran.length === 0, "... and a day's budget under it starts none");
