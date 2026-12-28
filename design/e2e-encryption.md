@@ -19,10 +19,11 @@ Today private synced data is encrypted **at rest by Cloudflare** ((a), decided O
 |---|---|---|
 | For whom | people who pay, the trial included | everybody else, and people who pay and choose it |
 | What the server holds | an encrypted copy; the key is only in the link (§5) | a readable copy |
-| What Sagebrush can read | none of its content or title; only that the link exists, whose it is, its size, when it was made and how often it was opened | exactly what was shared: the cells and outputs, and the files the person chose for that link |
-| Never readable by it | | their other files, the history of the notebook, their account's synced data |
+| What Sagebrush can read | none of its content or title; what it does see is below | exactly what was shared: the cells and outputs, the title, author and license given for it, the files the person chose for that link, and the notebook's edit history if the person ticked it |
+| Never readable by it | | their other files, the notebook's edit history unless it was ticked for that link, their account's synced data |
 | Said before anything is sent, and on the link afterwards | "Anyone with the link can read this. Sagebrush's servers can't.", with the browser's limit (§8) in the docs, one click away | "Anyone with the link can read this, and so can Sagebrush." |
 
+- **What the server sees of a private link:** that it exists, whose it is, its encrypted files (how many, and the size of each), when it was made and changed; and of each visit its time, its IP address and which encrypted files are fetched, as for all private data (§4, §5).
 - **Never from private to public by itself.** If encrypting fails, a payment has ended, or the browser is too old, nothing is sent, and the page asks. It never shares the other way instead.
 - **A private link stays private** after the person stops paying.
 - **From public to private** makes a new link and ends the old one. The page says that what was public may have been copied.
