@@ -676,7 +676,9 @@ def beside_padic_extension(f, o, op):
         return None
     g = f._over(F, laurent=True)
     if op == "/" and o != 0:
-        c = g._R(1 / o)  # (a coefficient that is 0 is known to be 0, which it is not in the inverse of a series)
+        # (over an unramified extension the inverse of the series of o, as Sage's: its coefficients are known to
+        # fewer digits than those of 1/o)
+        c = g._R(o).inverse() if type(F).__name__ == "UnramifiedExtensionField" else g._R(1 / o)  # (a coefficient that is 0 is known to be 0, which it is not in the inverse of a series)
         # (1/(c*z^n) is exact, as Sage's; 1 + z is the inverse of a series that ends)
         return g, c if sum(not _s._is_zero(a) for a in c._c) == 1 and c._prec is None else c.add_bigoh(c._v + R._dp)
     return g, g._R(o)
@@ -1399,6 +1401,18 @@ def converted(x, R, prec):
         1 + y*x + y^2*x^2 + y^3*x^3 + O(x^4)
         sage: 1/PowerSeriesRing(Zmod(6)['z'], 'y').gen()
         y^-1
+
+    For coefficients that are series, their rings have the same default precision; prec is not negative::
+
+        sage: B, D = (PowerSeriesRing(QQ, 'x', default_prec=n) for n in (5, 8)); z = LaurentSeriesRing(B, 'z').gen()
+        sage: PowerSeriesRing(B, 'z')(1 + z + O(z^3))
+        1 + z + O(z^3)
+        sage: try: PowerSeriesRing(D, 'z')(1 + z + O(z^3))
+        ....: except TypeError: print("TypeError")
+        TypeError
+        sage: try: QQ[['z']](f, prec=-1)
+        ....: except ValueError: print("ValueError")
+        ValueError
     """
     if _s._symbolic_base(R._base):
         r = _series_of_symbols(x, R) if type(x) is _s.Series else _polynomial_over_symbols(x, R)
@@ -1420,12 +1434,14 @@ def converted(x, R, prec):
     if P is B:
         return None
     if P._laurent and not R._laurent and x._prec is not None:
-        if (P._name, P._dp, P._sparse) == (R._name, R._dp, R._sparse) and _s._same_ring(P._base, B):
+        if prec is not None and prec < 0:
+            raise ValueError("the precision of a power series is not negative: %s" % (prec,))
+        if (P._name, P._dp, P._sparse) == (R._name, R._dp, R._sparse) and P._base == B:
             # (the same coefficients, variable and default precision: the power series that it is, if it is one)
             if (x._v if x._c else x._prec) < 0:
                 raise TypeError("%s is not a power series" % (x,))
             return _s.Series(R, x._v, x._c, x._prec if prec is None else _s._minp(x._prec, prec))
-        if not any(map(_s._series_base, _under(B))):
+        if not any(map(_s._series_base, _under(B))) or P._name == R._name and _s._same_ring(P._base, B):
             if not x._c:
                 return _s.Series(R, 0, [], prec)  # (as Sage: O(z^n) alone is the constant 0 there)
             raise TypeError("unable to convert %s to an element of %r" % (x, R))
