@@ -101,8 +101,8 @@ def put_along_axis(arr, indices, values, axis):
 # ---- splitting: NumPy 2.5.1's own (numpy/lib/_shape_base_impl.py, BSD-3-Clause, see NOTICE.md)
 
 def array_split(ary, indices_or_sections, axis=0):
-    a, cuts, axis = np.asarray(ary), np._scalar_arg(indices_or_sections), _as_index(axis)
-    total = a.shape[axis]
+    a, cuts = np.asarray(ary), np._scalar_arg(indices_or_sections)
+    total, axis = a.shape[axis], _as_index(axis)
     try:
         points = [0] + list(cuts) + [total]
     except TypeError:
@@ -191,6 +191,8 @@ def _select(self, kth, axis, kind, order, arg):
     if axis is not None or not arg:
         if isinstance(axis, np.bool_) or arg and isinstance(axis, np._builtins.bool):
             raise TypeError("an integer is required for the axis" if arg else "'numpy.bool' object cannot be interpreted as an integer")
+        if isinstance(axis, np._builtins.float) and not arg:
+            raise TypeError("integer argument expected, got float")
         axis = _as_index(axis)
     if isinstance(kind, bytes):
         kind = kind.decode("latin-1")
