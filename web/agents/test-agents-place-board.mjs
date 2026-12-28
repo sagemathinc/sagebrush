@@ -210,7 +210,7 @@ try {
 
   // The page belongs to this tab. An insertion while it reloads changes
   // the page number, but the same page of this board is still there.
-  const pair = [{ id: "east", nodes: [{ id: "a", text: "East" }] }, { id: "west", nodes: [{ id: "b", text: "West" }] }];
+  const pair = [{ id: "east", nodes: [{ id: "a", text: "East" }] }, { id: "west", title: "West", nodes: [{ id: "b", text: "West" }] }];
   const routes = (pages) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "Routes", pages });
   files.set("/routes.board.json", { b: routes(pair), v: 1 });
   await load(true);
@@ -226,6 +226,25 @@ try {
   ok("PB-page", await until('sagebrush.board.snapshot().doc.pages?.[sagebrush.board.snapshot().page]?.id === "west"', 5000, inBoard),
     "the same page after reload, even with another page inserted before it", await inBoard(`${picker}.value`));
 
+  // Add two pages at the same spot. The first one added is now third.
+  await inBoard('document.querySelector("[data-sbb=edit]").click()');
+  const pick = async (n) => {
+    await inBoard(`(${picker}.value = "${n}", ${picker}.dispatchEvent(new Event("change")))`);
+    await need(`sagebrush.board.snapshot().page === ${n}`, 10000, inBoard);
+  };
+  for (const count of [4, 5]) {
+    await pick(0);
+    await inBoard('document.querySelector("[data-sbb=addpage]").click()');
+    await need(`sagebrush.board.snapshot().doc.pages.length === ${count} && sagebrush.board.snapshot().page === 1`, 10000, inBoard);
+  }
+  await pick(2);
+  const labels = await inBoard(`(() => {
+    const get = k => document.querySelector('[data-sbb="' + k + '"]');
+    return [[...get("pgsel").options].map(o => o.text), get("pagecur").textContent,
+      get("say").querySelector("strong")?.textContent, window.board.linkLabel("#p3"), window.board.linkLabel("#p5")];
+  })()`);
+  ok("PB-labels", JSON.stringify(labels) === JSON.stringify([["Page 1", "Page 2", "Page 3", "Page 4", "5. West"], "Page 3", "Page 3", "Page 3", "West"]),
+    "untitled pages are numbered by position in the picker, menu, caption and links, and West keeps its title", labels);
   // Give Chrome the touch device before it creates the board frame.
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
   await load(true);

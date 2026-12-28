@@ -1364,7 +1364,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   function pageBar() {
     const d = doc!, n = pageCount(d), sel = $("pgsel") as HTMLSelectElement;
     $("pages").hidden = n < 2;
-    const name = (i: number) => `${i + 1}. ${pageOf(d, i).title || "Page " + (i + 1)}${d.pages?.length && pageOf(d, i).template ? " (template)" : ""}`;
+    const name = (i: number) => {
+      const p = pageOf(d, i);
+      return (p.title ? `${i + 1}. ${p.title}` : `Page ${i + 1}`) + (d.pages?.length && p.template ? " (template)" : "");
+    };
     sel.replaceChildren(...Array.from({ length: n }, (_, i) => new Option(name(i), String(i))));
     sel.value = String(pageIx);
     // (on a narrow phone the page picker is ⋯'s Page item, its whole name, and its list of the pages, this one marked)
@@ -1987,7 +1990,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (made from the template the page shown uses, or is)
     await editor.commit((d) => {
       const ps = paged(d), cur = ps[pageIx], uses = cur?.template ? cur.id : cur?.uses;
-      ps.splice(pageIx + 1, 0, { id: "t" + uuid().replaceAll("-", ""), title: `Page ${ps.length + 1}`, nodes: [], ...(uses ? { uses } : {}) });
+      ps.splice(pageIx + 1, 0, { id: "t" + uuid().replaceAll("-", ""), nodes: [], ...(uses ? { uses } : {}) });
       n = pageIx + 1;
     });
     await page(n);
