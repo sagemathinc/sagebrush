@@ -38,6 +38,11 @@ if (process.argv[2] === "--jobs") {
 if (process.argv[2] === "--daily") {
   // (the whole site, with its timer: the stamp that the daily jobs leave, apart from the start's)
   exitWithParent();
+  // (the site's build-id.ts is written by the site's build, which this test doesn't need: a stub, as test-hostdrive-page.mjs has)
+  Bun.plugin({ name: "build-id", setup(b) {
+    b.onResolve({ filter: /\/build-id\.ts$/ }, () => ({ path: "build-id", namespace: "stub" }));
+    b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: 'export const BUILD = "test-build";', loader: "ts" }));
+  } });
   const dir = process.argv[3], assets = join(dir, "assets"), bucket = new PortableDiskBucket(join(dir, "bucket")), origin = "http://site.localhost:1";
   mkdirSync(assets, { recursive: true });
   writeFileSync(join(assets, "index.html"), "<h1>home</h1>");
