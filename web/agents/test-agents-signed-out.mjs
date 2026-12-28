@@ -29,7 +29,7 @@ const says = (who) => who === null ? Response.json({ error: "sign in first" }, {
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
-  if (u.pathname === "/api/share/me") { questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => (x.all || x.tab === of) && x.not !== r.headers.get("x-page")), n = at < 0 ? undefined : next[at].all ? next[at] : next.splice(at, 1)[0]; if (n?.held) { n.asked?.(); await n.held; } return says(n ? n.who : who); }
+  if (u.pathname === "/api/share/me") { questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => (x.all || x.tab === of) && x.not !== r.headers.get("x-page")), n = at < 0 ? undefined : next[at].all ? next[at] : next.splice(at, 1)[0]; n?.asked?.(); if (n?.held) await n.held; return says(n ? n.who : who); }
   const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
   for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
   return new Response(a.body, { status: a.status, headers });
@@ -223,12 +223,37 @@ try {
   await P.go(`&chat=${chat}`); await seen(P, `!${NOTICE} && /first words/.test(${LOG})`, 15_000);
   // (as a page starts: its first question has no answer, and the next one, some seconds later, has)
   await Q.go("&home"); await seen(Q, `/first words/.test(${SIDE})`);
-  next.push({ tab: "R", who: "?" }, { tab: "R", who: null }); who = "?";
+  const oldPage = await R.page();
+  next.push({ tab: "R", not: oldPage, who: "?" }, { tab: "R", not: oldPage, who: null, asked: () => { who = null; } }); who = "?";
   await R.go(`&chat=${chat}`);
   const start = await seen(R, HID, 20_000); await sleep(1500);
   ok(start && !next.length && await R.ev(HID) && await Q.ev(HID) && H.transport.connections() === 0, "as a page starts, no answer and then one that nobody is signed in: hidden in every tab, and none connected", { said, left: next.length, open: H.transport.connections(), all: (await R.ev(ALL)).slice(0, 300) });
   who = "acct-1";
   await P.go(`&chat=${chat}`); await seen(P, `!${NOTICE} && /first words/.test(${LOG})`, 15_000);
+  // An older answer has to be dropped. Its immediate replacement fails and this tab stays in the background.
+  {
+    const held = Promise.withResolvers(), asked = Promise.withResolvers(), retried = Promise.withResolvers();
+    const A = await tab("A");
+    await A.go("&home");
+    await sleep(5100);
+    next.push({ tab: "A", who: null, held: held.promise, asked: asked.resolve }, { tab: "A", who: "?", asked: retried.resolve });
+    await A.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    await Promise.race([asked.promise, sleep(5000)]);
+    const was = await A.ev(`localStorage.getItem("sagebrush-signed-in-asked")`);
+    await Q.send("Page.bringToFront"); await Q.go("&home");
+    const newer = await seen(A, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 5000);
+    held.resolve();
+    await Promise.race([retried.promise, sleep(5000)]);
+    const stayed = !next.length && await A.ev(`!${NOTICE} && /first words/.test(${SIDE})`);
+    const before = by.A;
+    next.push({ tab: "A", who: null, asked: () => { who = null; } }); who = "?";
+    const out = await seen(A, HID, 15_000);
+    ok(newer && stayed && out && !next.length && by.A > before && await seen(Q, HID) && await seen(P, HID),
+      "an older answer is dropped and the next is missing: the background tab asks again by itself", { newer, stayed, out, before, after: by.A, said });
+    await B.send("Target.closeTarget", { targetId: A.targetId });
+    who = "acct-1";
+    await P.go(`&chat=${chat}`); await seen(P, `!${NOTICE} && /first words/.test(${LOG})`, 15_000);
+  }
   // (asked while signed out, answered after another tab has signed in again)
   for (const [late, what] of [[null, "an old answer that comes after a newer sign-in hides nothing"], ["acct-2", "…and an old one that names another account deletes nothing"]]) {
     let let1, asked1; const held = new Promise((r) => { let1 = r; }), asked = new Promise((r) => { asked1 = r; });

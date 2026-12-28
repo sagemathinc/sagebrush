@@ -7,13 +7,13 @@ import "../own-home.mjs";
 import { rmSync, writeFileSync } from "node:fs";
 import { frozenHost } from "./host-frozen-kit.mjs";
 
-await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, seen, go, text, click, enter, box, say, turns, type, inBox, said, row, press, inDoubt, once, A, withdrawn, count, settled, connected, drafts }, line) => {
+await frozenHost(async ({ whileFrozen, ok, sleep, origin, H, held, thaw, send, ev, until, seen, go, text, click, enter, box, say, turns, type, inBox, said, row, press, inDoubt, once, A, withdrawn, count, settled, connected, drafts }, line) => {
   // ---- taken back, and the page loaded again before the host could be told
   for (const [ms, lost] of [[200, true], [2500, false]]) {
     const words = `taken back, gone after ${ms}`, before = withdrawn(), n = count(), how = `${ms} ms after, the frozen line ${lost ? "losing" : "delivering"} what it had`;
     line.frozen = true;
     await say(words);
-    await until(inDoubt(words), 20000);
+    await whileFrozen(inDoubt(words), 20000, words);
     await press(words, "Take back");
     await sleep(ms);
     if (lost) held.splice(0);
@@ -31,7 +31,7 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
     const words = "beside another's words", n = count(), times = () => ev(`${inBox}.split(${JSON.stringify(words)}).length - 1`);
     line.frozen = true;
     await say(words);
-    await until(inDoubt(words), 20000);
+    await whileFrozen(inDoubt(words), 20000, words);
     await ev(`(() => { const k = "sagebrush-agents-drafts-v1", d = JSON.parse(localStorage.getItem(k) ?? "{}"); d[${JSON.stringify(A)}] = "typed in another tab"; localStorage.setItem(k, JSON.stringify(d)); return true; })()`);
     await press(words, "Take back");
     await until(`${inBox}.includes(${JSON.stringify(words)})`, 9000);
@@ -80,10 +80,10 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
     await sleep(200);
     const next = async () => { writeFileSync(process.env.STUB_HOLD, second); for (let i = 0; i < 100 && count() < n0 + 2; i++) await sleep(50); };
     line.frozen = true;
-    if (how === "sent while nothing is reached") { await until(`!document.querySelector("#threads .thost .conn.on")`, 40000); await next(); }
+    if (how === "sent while nothing is reached") { await whileFrozen(`!document.querySelector("#threads .thost .conn.on")`, 40000); await next(); }
     await type(words); await click("#send");
     // (as it was: until the page has seen that the line is gone)
-    if (how === "the page as it was") { await until(inDoubt(words), 20000); await until(`!document.querySelector("#threads .thost .conn.on")`, 40000); } else await sleep(400);
+    if (how === "the page as it was") { await whileFrozen(inDoubt(words), 20000, words); await until(`!document.querySelector("#threads .thost .conn.on")`, 40000); } else await sleep(400);
     held.splice(0); // (that line never delivers it)
     if (how !== "sent while nothing is reached") await next();
     if (how === "the page loaded again") await go(`${origin}/agents/?speed=20&chat=${A}`);
@@ -98,4 +98,4 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
     await box(); await enter(); await until(turns(n0 + 3), 15000);
     ok("HZ-steer-then", once(words) === 1, "…until the person sends it", said(A));
   }
-});
+}, { clock: true });

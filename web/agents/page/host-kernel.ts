@@ -90,7 +90,7 @@ function keep(key: string, k: Kept) {
   if (k.kernels?.length || k.here || k.stop?.length) v[key] = k;
   const keys = Object.keys(v);
   for (const old of keys.slice(0, Math.max(0, keys.length - MAX_KEPT))) delete v[old];
-  try { localStorage.setItem(HOST_KERNELS, JSON.stringify(v)); } catch {}
+  try { localStorage.setItem(HOST_KERNELS, JSON.stringify(v)); return true; } catch { return false; }
 }
 /** Kernel `id`'s record changed by `f`, and no other's; null: taken out. (Under another name than `key` where another tab
  *  has renamed the notebook since.) */
@@ -169,19 +169,43 @@ export async function takeBack(p: HostPlace, path: string): Promise<Taken | null
 // ---- kernels to stop. One whose host can't be reached is stopped when it can: by this page once it's connected again,
 // else by the next one that opens a notebook there (the host ends it by itself after its keep time).
 const stopping = new Set<string>();
+// Keep only changes this page couldn't write. Another tab can add a Stop or take one out while this page
+// is offline, or while it waits for the host's answer. The oldest may no longer fit in the stored list.
+type StopChange = "older" | "add" | "remove";
+const unsavedStops = new Map<string, Map<string, StopChange>>();
+function pendingStops(key: string, id?: string, wanted = true) {
+  const saved = kept(key).stop, pending = new Set<string>();
+  const changes = unsavedStops.get(key) ?? new Map<string, StopChange>();
+  for (const [k, change] of changes) if (change === "older") pending.add(k);
+  if (Array.isArray(saved)) for (const k of saved) if (typeof k === "string" && k) pending.add(k);
+  if (id) {
+    if (!wanted && changes.has(id) && !pending.has(id)) changes.delete(id);
+    else changes.set(id, wanted ? "add" : "remove");
+  }
+  for (const [k, change] of changes) if (change === "remove") pending.delete(k); else pending.add(k);
+  const list = [...pending];
+  if (changes.size && keep(key, { stop: list.slice(-MAX_STOP) })) {
+    changes.clear();
+    for (const k of list.slice(0, -MAX_STOP)) changes.set(k, "older");
+  }
+  if (changes.size) unsavedStops.set(key, changes); else unsavedStops.delete(key);
+  return list;
+}
+/** Those this page ended: a list of what runs there that was asked for before has them still. */
+export const endedHere = new Set<string>();
 export async function stopThere(p: HostPlace, id?: string): Promise<void> {
-  const key = keyOf(p.id, ""), left = () => { const s = kept(key).stop; return Array.isArray(s) ? s.filter((x) => typeof x === "string") : []; };
-  if (id) keep(key, { stop: [...left().slice(1 - MAX_STOP), id] });
-  if (stopping.has(p.id) || !left().length) return;
+  const key = keyOf(p.id, "");
+  if (id) endedHere.add(id);
+  if (!pendingStops(key, id).length || stopping.has(p.id)) return;
   stopping.add(p.id);
   try {
     if (!p.conn.online()) await p.conn.ensure().catch(() => false);
-    for (let l; (l = left()).length;) {
+    for (let next; (next = pendingStops(key)[0]);) {
       if (!p.conn.online()) { const off = p.conn.onState(() => { if (p.conn.online()) { off(); void stopThere(p); } }); return; }
-      const r = await p.conn.call("kernel.stop", { id: l[0] });
+      const r = await p.conn.call("kernel.stop", { id: next });
       // (no answer: asked again, once it's connected if it isn't)
       if (r.result === undefined && !r.error) { await new Promise((f) => setTimeout(f, AGAIN_MS)); continue; }
-      keep(key, { stop: left().filter((x) => x !== l[0]) });
+      pendingStops(key, next, false);
     }
   } finally { stopping.delete(p.id); }
 }

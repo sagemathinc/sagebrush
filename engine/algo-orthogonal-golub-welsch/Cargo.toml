@@ -1,0 +1,19 @@
+[package]
+name = "sagebrush-algos-orthogonal-golub-welsch"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Gauss, Gauss-Radau and Gauss-Lobatto rules from recurrence coefficients and for the classical weights, with accurate small weights"
+
+[lib]
+name = "quad_golub_welsch"
+
+[features]
+# declared for src/dd.rs, which tests it; off, so that no fused multiply-add is ever used
+std = []
+
+[dev-dependencies]
+quad_golub_welsch_check = { path = "../algo-orthogonal-golub-welsch-check", package = "sagebrush-algos-orthogonal-golub-welsch-check" }
+
+[lints]
+workspace = true

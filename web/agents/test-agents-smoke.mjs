@@ -281,7 +281,7 @@ try {
     ok(`SM-${ui}-reload`, same && !!file && await visibleFile() === file && (await ev(`document.querySelectorAll('#threads [data-thread]').length`)) === 2 && (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), "after a reload: both chats, their replies and files, and the UI chosen", { before: back, after: r });
     // (S2: a macro defined in the chat, and a built-in one: rendered in the next UI; the classic page as before, unknown:
     //  KaTeX draws an unknown command in its error colour)
-    await say("Notation: $\\newcommand{\\LL}{\\mathcal{L}}$ so $\\LL_p(E)$ over $\\QQ$.", `document.querySelector('#stop').hidden && document.querySelectorAll('#log .turn').length >= 2`);
+    await say("Notation: $\\newcommand{\\LL}{\\mathcal{L}}$ so $\\LL_p(E)$ over $\\QQ$.", `document.querySelector('#stop').hidden && /plot a Fourier series/.test([...document.querySelectorAll('#log .turn')].pop()?.textContent)`); // (its reply said to its end: what's found below is counted)
     await until(`document.querySelectorAll('#log .user .math .katex, #log .user .math .katex-error').length >= 2`, 15000).catch(notYet);
     const m = await ev(`(() => { const u = [...document.querySelectorAll('#log .user')].pop(); return { math: u?.querySelectorAll('.math').length ?? 0, katex: u?.querySelectorAll('.math .katex').length ?? 0, errs: u?.querySelectorAll('.katex-error, .katex [style*="cc0000"], .katex [style*="204, 0, 0"]').length ?? 0, html: u?.innerHTML.slice(0, 300) }; })()`);
     ok(`SM-${ui}-macros`, ui === "next" ? m.katex >= 2 && m.errs === 0 : m.errs > 0, ui === "next" ? "a macro defined in the chat, and \\QQ, render without errors" : "classic: as before, the macros are unknown to the chat's math", m);

@@ -13,6 +13,8 @@ import { makeDocDialog, mountDocSearch } from "../docsearch-ui";
 import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
+import type { Past } from "./notebook-past";
+import type { pastPanel } from "./past-panel";
 import type { Whole } from "./notebook-whole";
 import { historyOfAccount, openHistoryDb, renameHistories, setAside, settleHistory } from "../notebook/stores.js";
 import { accountHash } from "../sync-protocol/protocol";
@@ -140,16 +142,18 @@ export type NotebookChrome = {
  * may change (a notebook moved to another interpreter): moved() then says them again. `other`: the other place it can run,
  * offered in ⋯. `name` and `path`: the file's. File's items
  * that need its place: `address` (Copy address), `saveCopy` (Save a copy…, beside it). `history`: a TimeTravel kept
- * in this browser under that key (null: none here). `pyFiles`: Python's files (the kernel is the caller's own, given
+ * in this browser under that key (null: none here), or `past`: the notebook's own, of a file of this browser's (`images`: what shows its pasted pictures). `pyFiles`: Python's files (the kernel is the caller's own, given
  * them at each start: pyFilesNow, pyFileMessage).
  */
 export function notebookChrome(o: {
   art: HTMLElement; nbRoot: HTMLElement; path: string; where: () => string; whereTitle?: () => string; runsIn?: () => string; other?: () => { label: string; title: string; run: () => void } | null; savedIn: string;
   comp(): any; mod(): any; kernel(): any; flush(): Promise<void>;
+  /** end its kernel, the notebook staying as it is (what Activity's Shut down does) */
+  stopKernel(): void;
   /** the notebook as it is when asked, whole (notebook-whole.ts): for a file or a copy of it; refused before it's loaded */
   whole(): Promise<Whole>;
   address?: string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
-  history?: string | null; pyFiles?: boolean; workspace?: () => Promise<unknown>;
+  history?: string | null; past?: () => Promise<Past>; images?: () => object | null; pyFiles?: boolean; workspace?: () => Promise<unknown>;
   toast?: (text: string, ms?: number) => void;
 }): NotebookChrome {
   const say = o.toast ?? (() => {});
@@ -171,6 +175,7 @@ export function notebookChrome(o: {
   kbtn.setAttribute("aria-haspopup", "dialog");
   kbtn.setAttribute("aria-expanded", "false");
   const kpop = el("div", "hnb-kpop");
+  kpop.tabIndex = -1;
   kpop.setAttribute("role", "dialog");
   kpop.setAttribute("aria-label", "The kernel");
   kpop.hidden = true;
@@ -215,7 +220,7 @@ export function notebookChrome(o: {
   };
   showState();
   function drawPop() {
-    const rows: [string, string][] = [[runsIn() === "this browser" ? "Runs in" : "Runs on", runsIn()], ["Notebook", o.path], ["Kernel", STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate]];
+    const rows: [string, string][] = [[runsIn() === "this browser" ? "Runs in" : "Runs on", runsIn()], ["Notebook", o.path], ["Kernel", kstate === "off" ? "not started: the next run starts it" : STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate]];
     if (kready) rows.push(["Interpreter", kready.replace(/^ready \(?/, "").replace(/\)$/, "")]);
     if (kstatus) rows.push(["Connection", kstatus]);
     if (kwhen) rows.push(["Since", new Date(kwhen).toLocaleTimeString()]);
@@ -232,15 +237,37 @@ export function notebookChrome(o: {
     if (kstate === "error" && kerror) { const c = btn("Copy the error"); c.onclick = () => void navigator.clipboard.writeText(kerror).then(() => say("Copied", 1500), () => say("Couldn't copy")); acts.append(c); }
     const rs = btn(kstate === "off" ? "Start" : "Restart", kstate === "off" ? "Start the kernel now" : "A fresh interpreter (variables are gone)");
     rs.onclick = () => { closePop(); if (kstate === "off") startKernel(); else restartKernel(); };
+    // (…and Stop, for one that's there: it stays open and says so)
+    const st = kstate !== "off" && o.kernel()?.worker ? btn("Stop", "End the kernel (variables are gone; the next run starts it again)") : null;
+    if (st) st.onclick = () => { o.stopKernel(); kpop.querySelector<HTMLElement>(".hnb-kacts button")?.focus(); };
     const cl = btn("✕", "Close the details"); cl.setAttribute("aria-label", "Close the details"); cl.onclick = () => closePop();
-    acts.append(rs, cl);
+    acts.append(rs, ...(st ? [st] : []), cl);
     kids.push(acts);
+    // Stop leaves the dialog open. Cell and connection updates can redraw it again after
+    // focus has moved to Start. Keep the keyboard here only if it was here before the redraw.
+    const focused = kpop.querySelector<HTMLElement>(":focus");
     kpop.replaceChildren(...kids);
+    if (focused) {
+      const next = focused.matches(".hnb-kerr") ? kpop.querySelector<HTMLElement>(".hnb-kerr")
+        : Array.from(acts.querySelectorAll("button")).find((b) => b.textContent === focused.textContent);
+      (next ?? rs).focus({ preventScroll: true });
+    }
   }
   const closePop = () => { kpop.hidden = true; kbtn.setAttribute("aria-expanded", "false"); };
-  const openPop = () => { drawPop(); kpop.hidden = false; kbtn.setAttribute("aria-expanded", "true"); (kpop.querySelector(".hnb-kerr") as HTMLElement | null)?.focus(); };
+  const openPop = () => {
+    drawPop();
+    kpop.hidden = false;
+    kbtn.setAttribute("aria-expanded", "true");
+    // (⋯ stays in sight even when the kernel's line and these details are above the visible cells)
+    kpop.scrollIntoView({ block: "center" });
+    // On a narrow screen the toolbar can wrap beyond the pane's scroll padding.
+    const pane = kpop.closest<HTMLElement>(".pane-host");
+    const covered = bar.getBoundingClientRect().bottom - kpop.getBoundingClientRect().top;
+    if (pane && covered > 0) pane.scrollTop -= Math.ceil(covered);
+    (kpop.querySelector<HTMLElement>(".hnb-kerr") ?? kpop).focus({ preventScroll: true });
+  };
   kbtn.onclick = () => (kpop.hidden ? openPop() : closePop());
-  kpop.addEventListener("keydown", (e) => { if (e.key === "Escape") { closePop(); kbtn.focus(); } });
+  kpop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(); kbtn.focus(); } });
   const watch = new MutationObserver(() => { running = o.nbRoot.querySelectorAll(".cell.running, .cell.queued").length; top.classList.toggle("busy", running > 0); showState(); });
   watch.observe(o.nbRoot, { subtree: true, attributes: true, attributeFilter: ["class"] });
   const endRunStop = runOrStop(o.nbRoot, T.runAll, T.stop);
@@ -370,12 +397,34 @@ export function notebookChrome(o: {
     M.append(filesItem);
   }
   M.append(consoleItem);
+  let showReactive: (() => void) | undefined;
+  /** An earlier version shows (`on`), in either panel: what acts on the live notebook is off till it's gone. Stop stays, for a
+   *  run under way. */
+  const pastShown = (on: boolean) => {
+    for (const b of [T.runAll, T.add, addMd, T.autorun, T.mode, T.search, searchItem, ...figureItems]) b.disabled = on;
+    if (on) ds.hide();
+    showReactive?.();
+    M.querySelector('[data-nb="timetravel"]')?.setAttribute("aria-pressed", String(on));
+  };
   const tt = o.history ? timeTravel(o.history) : null;
-  if (tt) {
-    const ttItem = item("TimeTravel", "Every past version of this notebook edited here (kept in this browser): look at one, or go back to it");
+  // (a file's own: its panel comes with sagebrush-history.js, once it's asked for)
+  let past: ReturnType<typeof pastPanel> | null = null, pastGone = false;
+  if (tt || o.past) {
+    const ttItem = item("TimeTravel", tt ? "Every past version of this notebook edited here (kept in this browser): look at one, or go back to it" : "This notebook's earlier versions: look at one, or go back to it");
     ttItem.dataset.nb = "timetravel";
     ttItem.setAttribute("aria-pressed", "false");
-    ttItem.onclick = () => tt.show(!tt.shown);
+    const loadPast = async () => {
+      const m = await historyModule();
+      if (pastGone || past) return;
+      past = m.pastPanel({ art: o.art, assetBase: SITE.href, comp: o.comp, mod: o.mod, flush: o.flush, past: o.past!, say, images: o.images, toggled: pastShown, language: showMode }) as ReturnType<typeof pastPanel>;
+      top.append(past.el);
+      past.show(true);
+    };
+    ttItem.onclick = () => {
+      const seen = tt ?? past;
+      if (seen) seen.show(!seen.shown);
+      else loadPast().catch((e) => { if (!pastGone) say(`TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); });
+    };
     M.append(ttItem);
   }
   if (o.workspace) M.append(termItem);
@@ -485,6 +534,26 @@ export function notebookChrome(o: {
     viewEl.append(viewRoot);
     sec.append(head, el("p", "muted hnb-ttnote", "The cells as they were, version by version, kept in this browser (outputs are not kept). Reverting adds a new version, so it can be undone here too."), viewEl, asideEl);
     top.append(sec);
+    // One connection for this view, including when its history is opened anew.
+    let database: Promise<IDBDatabase | null> | undefined;
+    function connection(): Promise<IDBDatabase | null> {
+      if (database) return database;
+      // Clearing site data can close the database without a versionchange.
+      // A late event from the old connection must leave its replacement alone.
+      const release = () => { if (database === opening) database = undefined; };
+      const opening: Promise<IDBDatabase | null> = o.mod().openHistoryDb({ onVersionChange: release }).then((db: IDBDatabase | null) => {
+        if (db) db.addEventListener("close", release);
+        else release();
+        return db;
+      });
+      database = opening;
+      return opening;
+    }
+    const pending = new Set<Promise<unknown>>();
+    async function finishFirst<T>(work: Promise<T>): Promise<T> {
+      pending.add(work);
+      try { return await work; } finally { pending.delete(work); }
+    }
     let h: any = null, view: any = null, why = "", aside = false, store: any = null, begun: Promise<void> | null = null;
     /** whose history it is: the account of the page as it was opened */
     let whose = tabOwner(), elsewhere = false;
@@ -567,6 +636,7 @@ export function notebookChrome(o: {
       const cells = old.cells.map((c: any) => { const k = now.get(c.id); return k && c.type !== "markdown" && !k.type && k.code === c.code ? { ...c, outputs: k.outputs, n: k.n } : c; });
       show(false);
       comp.replace({ mode: old.mode, cells });
+      showMode(comp.mode);
       say(`Reverted to version ${v.index + 1} of ${vs.length}`, 3000);
     };
     clear.onclick = async () => {
@@ -581,7 +651,7 @@ export function notebookChrome(o: {
       if (on) o.comp()?.flush?.();
       sec.hidden = !on;
       o.art.hidden = on;
-      M.querySelector('[data-nb="timetravel"]')?.setAttribute("aria-pressed", String(on));
+      pastShown(on);
       if (on) draw(true);
       else { view?.destroy?.(); view = null; o.comp()?.resize?.(); }
     }
@@ -594,12 +664,25 @@ export function notebookChrome(o: {
         const mod = o.mod();
         if (alive) { const doc = bare(o.comp().snapshot()); queue.push({ f: (h) => (typed ? h.typed(doc) : h.opened(doc)), ...(typed && { typed }), n, at: Date.now() }); }
         try {
-          const [hmod, db] = await Promise.all([historyModule(), mod.openHistoryDb()]);
+          const opening = connection();
+          const [hmod, opened] = await Promise.all([historyModule(), opening]);
           await first;
           // (closed meanwhile: what was typed in it is kept all the same)
           if (!alive && !queue.some((q) => q.n === n && q.typed)) return;
+          let db = opened;
           if (!db) { why = "TimeTravel needs this browser's storage, which is not available here."; return; }
-          const its = new mod.IdbPatchStore(db, await settled(db, at, who)), hh = new hmod.NotebookHistory(its).keepDated();
+          let name: string;
+          try { name = await settled(db, at, who); }
+          catch (e) {
+            // The first transaction can meet a closing connection before the event arrives.
+            if (!(e instanceof DOMException && e.name === "InvalidStateError")) throw e;
+            if (database === opening) database = undefined;
+            db.close();
+            db = await connection();
+            if (!db) throw e;
+            name = await settled(db, at, who);
+          }
+          const its = new mod.IdbPatchStore(db, name), hh = new hmod.NotebookHistory(its).keepDated();
           store = its;
           const some = await setAside(db, at, turnsSince()).catch(() => false);
           // (another one of this notebook here may be reading it anew: after that)
@@ -631,12 +714,12 @@ export function notebookChrome(o: {
         taking.push({ who, was, taken });
         histories = taken;
         // (what is set aside under that name, once all of the move is done)
-        void taken.then(() => histories).then(async () => {
+        void finishFirst(taken.then(() => histories).then(async () => {
           const some = store ? await setAside(store.db, key, turnsSince()) : aside;
           if (!alive || some === aside) return;
           aside = some;
           if (!sec.hidden) draw(false);
-        }).catch(() => {});
+        }).catch(() => {}));
       },
       record(doc: any, shown?: any) { const now = bare(doc), was = bare(shown); later((h) => h.typed(now, was), true); },
       taken(doc: any) { const now = bare(doc); later((h) => h.chosen(now)); },
@@ -656,6 +739,9 @@ export function notebookChrome(o: {
         // (what was typed and still waits is a version at once; or once the history is open: open())
         for (const q of h ? queue.splice(0, queue.length, ...queue.filter((q) => q.n !== turn)) : []) if (q.n === turn && q.typed) try { h.dating(q.at, () => q.f(h)); } catch (e) { console.warn("history:", e); }
         written();
+        // A rename may itself wait for writing. Only the connection waits for the rename.
+        void Promise.allSettled([begun, ...keeping.values(), ...pending, h?.clearing?.done])
+          .then(() => store?.appending).then(() => database).then((db) => db?.close());
         try { h?.close(); } catch {}
         h = null;
         try { view?.destroy?.(); } catch {}
@@ -696,8 +782,8 @@ export function notebookChrome(o: {
       const comp = o.comp();
       showMode(comp.mode);
       comp.on("mode", (m: string) => showMode(m));
-      const show = reactiveControls({ nb: comp, autorun: T.autorun, runStale: T.runStale, about: () => { aboutDlg.isConnected || document.body.append(aboutDlg); aboutDlg.showModal(); }, shown: (on) => { howRuns.hidden = !on; } });
-      show();
+      showReactive = reactiveControls({ nb: comp, readOnly: () => !!o.art.hidden, autorun: T.autorun, runStale: T.runStale, about: () => { aboutDlg.isConnected || document.body.append(aboutDlg); aboutDlg.showModal(); }, shown: (on) => { howRuns.hidden = !on; } });
+      showReactive();
       syncFigures();
     },
     renamed(path, address, history) {
@@ -725,7 +811,7 @@ export function notebookChrome(o: {
       docDlg.dlg.remove(); aboutDlg.remove();
       // (its console's interpreter ended, its Terminal left as the page's (it is the workspace's, not this notebook's))
       consoleP?.close(); cparts.el.remove();
-      tt?.close();
+      tt?.close(); pastGone = true; past?.close();
     },
   };
 }

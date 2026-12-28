@@ -812,6 +812,43 @@ def _beside(op, M, c, first, algebra, J, pos, a, b):
     return (_MModMat if isinstance(M, _MModMat) else _MMatrix)(R, rows, M.ncols())
 
 
+def over_matrix(c, M, op, pos):
+    """c /:= M for a square matrix M over Z, Q or a finite field and a number, a residue or an element of a finite field c:
+    c times M's inverse over the ring where the two meet, as Magma's (2.18-5), though it refuses c / M.  None for what the
+    shared operations refuse, a matrix c among it (Magma's A /:= B is B^-1 * A)."""
+    n, over_ff, ff, residue = M.nrows(), isinstance(M, _MFFMat), _is_ff(c), isinstance(c, _m._MResElt)
+    if n != M.ncols() or isinstance(M, _MModMat) or over_ff and not M.is_algebra() or not (ff or residue or _m._num(c) and not isinstance(c, bool)):
+        return None
+    R = None if over_ff else M.base_ring()
+    if residue and R is not _sa.ZZ or not (over_ff or R is _sa.ZZ or R is _sa.QQ):
+        return None
+    bad = MagmaError("Argument 1 is not invertible", "'%s'" % op, True, pos)
+    if over_ff:
+        try:
+            N = _m._pow(M, -1, pos)
+        except (MagmaError, ZeroDivisionError) as e:
+            if "not supported" in str(e):
+                raise
+            raise bad
+        return _m._mul(c, N, pos)
+    F = _ffwrap(c.parent()) if ff else None
+    N = _MMatrix(_sa.QQ, [[_sa.QQ(v) for v in r] for r in M._rows], n)
+    m, d = F.p if F else c.R.m if residue else 0, _Fraction(N.det())
+    if m and any(math.gcd(_Fraction(v).denominator, m) != 1 for r in N._rows for v in r):
+        return None
+    whole = type(c) is int and R is _sa.ZZ
+    if d == 0 or m and math.gcd(d.numerator, m) != 1 or whole and d not in (1, -1):
+        raise bad
+    rows = N.inverse()._rows
+    if not m:
+        return _MMatrix(_sa.ZZ, [[c * int(v) for v in r] for r in rows], n) if whole else _MMatrix(_sa.QQ, [[_sa.QQ(c) * v for v in r] for r in rows], n)
+    # (the entries' denominators divide a unit modulo m)
+    lift = lambda v: int(_Fraction(v).numerator) * pow(int(_Fraction(v).denominator), -1, m) % m
+    if F:
+        return _MFFMat(F, _m._ffm_new(F, [[c * F.K(lift(v)) for v in r] for r in rows]).M)
+    return _MMatrix(_sa.SR, [[c * _m._MResElt(lift(v), c.R) for v in r] for r in rows], n)
+
+
 def _inverse(k, K, mutate, pos):
     n = _number(k)
     if K[0] in ("Z", "PZ"):

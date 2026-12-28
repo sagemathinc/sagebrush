@@ -253,6 +253,8 @@ export function registerJournalWriter(kind: (typeof JOURNAL_KINDS)[number]): voi
 export class WorkspaceError extends Error {
   constructor(public code: WorkspaceErrorCode, message: string, public current?: unknown) { super(message); }
 }
+/** Whether `e` says that the workspace is full. By its code: it may come from another script of the page, whose class it is. */
+export const isLimit = (e: unknown): e is WorkspaceError => (e as { code?: unknown } | null)?.code === "limit";
 /** `entry` is in Cloud, not on this device. */
 export class NotHere extends WorkspaceError {
   constructor(public entry: Entry) { super("missing", notHere(entry.path)); }
@@ -1482,9 +1484,12 @@ export class Workspace {
    * (arrived by sync: its record is made from that history at its first open); a board's record.  The Files list says
    * "on another device" for another device's documents not among them.  `unread`: the synced histories couldn't be read,
    * so a notebook not among them may be here all the same. */
-  async contentIds(): Promise<{ notebook: Set<string>; board: Set<string>; unread?: boolean }> {
+  /** `records`: the notebooks that have a record. `arrived`: those with a synced history here, of one version at
+   *  least (one that was only started has none yet, and no record can be made from it). */
+  async contentIds(): Promise<{ notebook: Set<string>; board: Set<string>; records: Set<string>; arrived: Set<string>; unread?: boolean }> {
     let unread = false;
-    const notebook = new Set<string>(this.main ? ((await this.mainTx("notebooks", "readonly", (st) => st.getAllKeys())) as string[]).filter((k) => k !== FENCE) : []);
+    const records = new Set<string>(this.main ? ((await this.mainTx("notebooks", "readonly", (st) => st.getAllKeys())) as string[]).filter((k) => k !== FENCE) : []);
+    const notebook = new Set(records), arrived = new Set<string>();
     const board = new Set<string>((await inTx(this.ws, "boards", "readonly", (tx) => req(tx.objectStore("boards").getAllKeys()))) as string[]);
     try {
       const hdb: IDBDatabase = await openHistoryDb();
@@ -1498,7 +1503,12 @@ export class Workspace {
               const h = r?.v?.h;
               if (typeof h !== "string") continue;
               const m = st.get([SYNC_NB + h, "m"]);
-              m.onsuccess = () => { if (m.result?.v) notebook.add(r.time.slice(pre.length)); };
+              m.onsuccess = () => {
+                if (!m.result?.v) return;
+                notebook.add(r.time.slice(pre.length));
+                const j = st.get([SYNC_NB + h, "j"]);
+                j.onsuccess = () => { if (j.result?.v?.j) arrived.add(r.time.slice(pre.length)); };
+              };
             }
           };
           tx.oncomplete = () => ok();
@@ -1512,7 +1522,20 @@ export class Workspace {
       console.warn("workspace: the notebooks' synced histories couldn't be read for the Files list:", e);
       unread = true;
     }
-    return { notebook, board, ...(unread ? { unread } : {}) };
+    return { notebook, board, records, arrived, ...(unread ? { unread } : {}) };
+  }
+  /** The record of the notebook `ref` as its synced history has it, as its first open makes it, and later ones take in what
+   *  came since (journal/store.js load). Whether it could be: not where this page can't write it, or another tab does. */
+  async fromHistory(ref: string): Promise<boolean> {
+    const make = NB_JOURNAL_HOOK.store;
+    if (!make || !this.main) return false;
+    const store = await make(this.main, ref);
+    store.gate = () => this.othersWhy;
+    if (store.patches) store.patches.gate = store.gate;
+    try {
+      await store.load();
+      return !!store.writer;
+    } finally { try { await store.release?.(); } catch {} }
   }
   /** `opts.trash`: the root's list has Trash and what is in it too, all as they are at one moment. */
   async list(folder: string = "/", opts: { recursive?: boolean; trash?: boolean } & Admitted = {}): Promise<Entry[]> {
@@ -1771,6 +1794,14 @@ export class Workspace {
       if (e === gone) return false;
       throw e;
     }
+  }
+  /** The notebook `content`, typed in a page that couldn't save it, at `p`: made once, by the identity its page gave it (null:
+   *  it was already). Where it came from isn't known. */
+  async createTyped(p: string, content: unknown, mode: string, ident: string): Promise<Entry | null> {
+    const q = path(p);
+    if (within(q, TRASH) || kindOf(q) !== "notebook") throw new WorkspaceError("invalid", `can't make ${q}`);
+    return this.locked(async () => (await this.pathOf("notebook", ident)) ? null
+      : this.make(q, "notebook", content, mode, undefined, undefined, async (tx) => { this.noteMaker(tx, { kind: "notebook", ref: ident } as Entry); return () => {}; }, ident));
   }
   private async createAs(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal; ident?: string } & Collect & Admitted, made: Entry["made"], guard?: SaveGuard): Promise<Entry> {
     const q = path(p), kind = kindOf(q), content = owned(opts.content, this.limits.maxFileBytes), collect = sinkOf(opts.collect), admit = admitOf(opts.admit);

@@ -38,6 +38,11 @@ export type TrashItem = { name: string; path: string; from: string; time: number
 export interface TreeHooks {
   /** the places, in the order they're drawn */
   places(): TreePlace[];
+  /** a place dragged onto another one: put where that is, and drawn again (none: the places stand as they are) */
+  arrange?(place: string, to: string): void;
+  /** the window that tells about a place, which a click on its name opens, and what its title says of that (null: none,
+   *  so the name opens and closes the place, as the rest of its row does) */
+  about?(place: string): { hint: string; open(): void } | null;
   /** a file opened (from the tree: editable). `preview`: a single click in the tree, a preview tab (the next single
    *  click replaces it, as VS Code has it); `pin`: a double click, a normal tab */
   open(a: TreeAddr, how: { readOnly?: boolean; preview?: boolean; pin?: boolean }): void;
@@ -45,6 +50,10 @@ export interface TreeHooks {
   moving?(a: TreeAddr, to: TreeAddr): Promise<(() => void) | undefined>;
   /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
   moved?(from: TreeAddr, to: TreeAddr): void;
+  /** The rows hidden while the move to Trash is in progress. */
+  trashing?(items: TreeAddr[], work: Promise<void>): void;
+  /** After each successful move to Trash, including a partially successful selection. */
+  trashed?(at: TreeAddr): void;
   toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): void;
   copyText(text: string): void;
   /** a deleted file shown, read only, in `box` (a notebook as a notebook, Markdown drawn, text as text) */
@@ -397,6 +406,8 @@ export const NEW_BOARD = JSON.stringify({ format: "sagebrush-board", version: 1,
  *  and a whitespace their first text, the rest empty. */
 const firstBytes = (name: string) => (/\.ipynb$/i.test(name) ? new TextEncoder().encode(emptyNotebook()) : /\.tex$/i.test(name) ? new TextEncoder().encode(NEW_TEX) : /\.space\.json$/i.test(name) ? new TextEncoder().encode(NEW_SPACE) : /\.board\.json$/i.test(name) ? new TextEncoder().encode(NEW_BOARD.replace('"Untitled"', () => JSON.stringify(name.replace(/\.board\.json$/i, "") || "Untitled"))) : new Uint8Array());
 const DND = "application/x-sb-files";
+/** …and the type of a place dragged among the places: no file */
+const PLACE = "application/x-sb-place";
 /** The drag going on in this browser: a mark made for that one drag, kept in this site's storage (which no other site
  *  reads) while it lasts. A drop of DND from another tab of this site carries it, once; one without it (any page can set
  *  a drag's types) is ignored, and what a page it passed over read of it is no use after. */
@@ -839,6 +850,7 @@ export function createFiles(hooks: TreeHooks) {
   let pressed = false;
   /** a row to scroll to once it's drawn (a file made in a large folder, found in the host's listing) */
   let revealWanted: string | null = null;
+  let droppedPlace: string | null = null;
   function draw() {
     if (!root) return;
     if (frame) { cancelAnimationFrame(frame); frame = 0; }
@@ -861,6 +873,8 @@ export function createFiles(hooks: TreeHooks) {
     if (ed >= 0) scrollToIndex(ed);
     else if (revealWanted && indexOfKey(revealWanted) >= 0) { scrollToIndex(indexOfKey(revealWanted)); revealWanted = null; }
     paint();
+    // A place moves with its children. The old scroll position can now show only its last files.
+    if (droppedPlace) { scrollToIndex(indexOfKey(droppedPlace)); droppedPlace = null; }
     if (back) backTo();
   }
   // (a reload: the list where it was scrolled to, as soon as the row that was at its top is there, its host asked again;
@@ -947,7 +961,7 @@ export function createFiles(hooks: TreeHooks) {
   /** What a row is drawn from: drawn again only when that changed (its selection is set on it, not redrawn). */
   const sigOf = (r: Row) => [r.key, r.name, r.kind, r.off ? 1 : 0, r.size, r.depth, r.path, r.target ?? "", r.count ?? "", r.editing?.n ?? "", r.pending ? 1 : 0, r.pendingWhat ?? "", r.action?.label ?? "", open.has(r.key) ? 1 : 0,
     clip?.cut && clip.items.some((x) => k(x.place, x.path) === r.key) ? 1 : 0, r.shown ? 1 : 0, readOnly.has(r.place) ? 1 : 0, r.entry ? `${r.entry.id ?? ""}\u0004${stateWords(r.entry)}\u0004${r.entry.error ?? ""}\u0004${r.entry.pinned ? 1 : 0}` : "",
-    r.kind === "place" ? [statusOf(r), placeOf(r.place)?.pl.state, placeOf(r.place)?.pl.copied ? 1 : 0, placeOf(r.place)?.pl.quiet ? 1 : 0, placeOf(r.place)?.pl.label, placeOf(r.place)?.pl.writable ? 1 : 0, placeOf(r.place)?.pl.used?.text ?? ""].join("\u0004") : "", r.status ?? "", r.lock ?? ""].join("\u0003");
+    r.kind === "place" ? [statusOf(r), placeOf(r.place)?.pl.state, placeOf(r.place)?.pl.copied ? 1 : 0, placeOf(r.place)?.pl.quiet ? 1 : 0, placeOf(r.place)?.pl.label, placeOf(r.place)?.pl.writable ? 1 : 0, placeOf(r.place)?.pl.used?.text ?? "", hooks.about?.(r.place) ? 1 : 0].join("\u0004") : "", r.status ?? "", r.lock ?? ""].join("\u0003");
   /** The rows in view drawn (the elements of those drawn the same kept), the spacers sized; the folders' pages in view
    *  asked for. */
   function paint(again = 0, hadFocus?: boolean, wasChanged = false) {
@@ -1053,6 +1067,8 @@ export function createFiles(hooks: TreeHooks) {
     if (r.kind === "slot") { d.tabIndex = -1; d.style.paddingLeft = `${4 + r.depth * 14}px`; d.setAttribute("role", "treeitem"); d.setAttribute("aria-busy", "true"); d.setAttribute("aria-level", String(r.depth + 1)); d.append(el("span", "ft-caret"), el("span", "ft-ic"), el("span", "ft-name", "…")); return d; }
     // (a file or folder is dragged onto a folder: moved there, or copied with Ctrl or Alt held)
     if ((r.kind === "file" || r.kind === "dir" || r.kind === "link") && !r.off && !r.editing && !r.pending) d.draggable = true;
+    // (a place, among the places)
+    if (r.kind === "place" && hooks.arrange) d.draggable = true;
     d.tabIndex = -1;
     d.style.paddingLeft = `${4 + r.depth * 14}px`;
     if (r.kind !== "note") {
@@ -1081,7 +1097,9 @@ export function createFiles(hooks: TreeHooks) {
     // (a place's row: its heading; its addresses' place beside, in its title)
     const label = r.name;
     const name = el("span", "ft-name", label);
-    if (r.kind === "place") { const at = placeOf(r.place)?.io.address?.("/"); name.title = at ? `${label}: its files' addresses are ${at.replace(/\/$/, "")}/…` : label; }
+    if (r.kind === "place") { const at = placeOf(r.place)?.io.address?.("/"), about = hooks.about?.(r.place), hint = about || hooks.arrange ? `\n${about?.hint ?? "Click to open or close it"}${hooks.arrange ? "; drag to move it" : ""}` : "";
+      if (about) caret.title = ic.title = open.has(r.key) ? "Hide its files" : "Show its files";
+      name.title = `${at ? `${label}: its files' addresses are ${at.replace(/\/$/, "")}/…` : label}${hint}`; }
     // (a place's name and its dot together take what room the buttons leave, the name cut short: neither gets a line of its own)
     const head = r.kind === "place" ? el("span", "ft-head") : null;
     if (head) { head.append(name); d.append(head); } else d.append(name);
@@ -1389,8 +1407,14 @@ export function createFiles(hooks: TreeHooks) {
     selected.clear();
     draw();
     const undos: (() => Promise<unknown>)[] = [];
-    const work = (async () => { for (let i = 0; i < rs.length; i++) undos.push(await ios[i]!.trash(rs[i].path, expecting(rs[i].entry?.id))); })();
+    const work = (async () => {
+      for (let i = 0; i < rs.length; i++) {
+        undos.push(await ios[i]!.trash(rs[i].path, expecting(rs[i].entry?.id)));
+        hooks.trashed?.(addrOf(rs[i]));
+      }
+    })();
     work.catch(() => {});
+    hooks.trashing?.(rs.map(addrOf), work);
     trashing.add(work); void work.finally(() => trashing.delete(work)).catch(() => {});
     const where = labelOf(rs[0].place).replace(/s?$/, (s) => (s ? "s'" : "'s"));
     let undone = false;
@@ -1887,6 +1911,9 @@ export function createFiles(hooks: TreeHooks) {
       // (a file: a single click opens it in the preview tab; the click of a double click, nothing more: its dblclick
       //  keeps it)
       if (beingRenamed(r)) return;
+      // (a place's name, and the room right of it: its window. Its triangle, its picture and left of them: opened, closed)
+      const about = r.kind === "place" && (e.target as Element).closest(".ft-head, .ft-root") ? hooks.about?.(r.place) : null;
+      if (about) { about.open(); return; }
       if (r.kind === "dir" || r.kind === "place") toggle(r); else if (e.detail < 2) openFile(r, { preview: true });
     });
     root.addEventListener("dblclick", (e) => {
@@ -1939,6 +1966,7 @@ export function createFiles(hooks: TreeHooks) {
         else { for (let j = i - 1; j >= 0; j--) if (rows[j].depth < r.depth && rows[j].kind !== "note") { focusRow(rows[j].key); break; } }
       }
       else if (e.key === "Enter" && r.kind === "trash") { e.preventDefault(); void showTrash(r); }
+      else if (e.key === "Enter" && r.kind === "place" && hooks.about?.(r.place)) { e.preventDefault(); hooks.about(r.place)!.open(); }
       else if (e.key === "Enter") { e.preventDefault(); if (r.kind === "dir" || r.kind === "place") toggle(r); else openFile(r, { pin: true }); }
       else if (e.key === "F2" && r.kind !== "place" && r.kind !== "note" && r.kind !== "trash" && r.kind !== "slot") { e.preventDefault(); void rename(r); }
       else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) { e.preventDefault(); if (!e.repeat) void trashRows(selection(r)); } // (held down: once, as the next row has the focus by then)
@@ -1952,6 +1980,9 @@ export function createFiles(hooks: TreeHooks) {
     //      places, copied, then the originals trashed), or copied with Ctrl or Alt held; files and folders from the
     //      desktop are uploaded there. The folder a drop goes into is highlighted, and the toast says what was done.
     let dragging: Clip["items"] | null = null, myMark = "";
+    /** the place being dragged among the places */
+    let moving: string | null = null;
+    const placed = () => { if (moving) for (const x of root!.querySelectorAll(".ft-above, .ft-below")) x.classList.remove("ft-above", "ft-below"); moving = null; };
     let litKey: string | null = null;
     const clearDrop = () => { litKey = null; for (const x of root!.querySelectorAll(".dropto, .droparea")) x.classList.remove("dropto", "droparea"); root!.classList.remove("dropping"); };
     /** The folder row a drop at `t` goes into: a folder or a place itself; a file's folder (its row, or its place's). */
@@ -1990,9 +2021,55 @@ export function createFiles(hooks: TreeHooks) {
     const intoItself = (items: Clip["items"], r: Row, copy: boolean) => { const dir = dirOf(r); return items.some((it) => it.place === r.place && (dir === it.path || dir.startsWith(it.path + "/") || (!copy && parentOf(it.path) === dir))); };
     // (a drag whose end never came, its row gone from the page meanwhile: over once anything is pressed again, or
     //  something else is dragged)
-    const dropOld = () => { dragging = null; if (dragKeys.size) { dragKeys.clear(); for (const x of root!.querySelectorAll(".dragging")) x.classList.remove("dragging"); drawSoon(); } };
+    const dropOld = () => { dragging = null; placed(); if (dragKeys.size) { dragKeys.clear(); for (const x of root!.querySelectorAll(".dragging")) x.classList.remove("dragging"); drawSoon(); } };
     root.addEventListener("pointerdown", dropOld, true);
-    for (const t of ["dragenter", "dragover", "drop"]) root.addEventListener(t, (e) => { const dt = (e as DragEvent).dataTransfer; if (dragging && dt && !dt.types.includes(DND)) dropOld(); }, true);
+    for (const t of ["dragenter", "dragover", "drop"]) root.addEventListener(t, (e) => { const dt = (e as DragEvent).dataTransfer; if ((dragging && dt && !dt.types.includes(DND)) || (moving && dt && !dt.types.includes(PLACE))) dropOld(); }, true);
+    // (a place dragged among the places: put where the one it's let go over is, a line showing where. Its drag has a type of
+    //  its own and no file's, so nothing takes it for a file, nor a file for it. Escape, or let go elsewhere: as it was)
+    root.addEventListener("dragstart", (e) => {
+      const r = rowOf((e.target as Element).closest?.<HTMLElement>(".ft-row")?.dataset.key);
+      if (r?.kind !== "place" || !hooks.arrange || !e.dataTransfer) return;
+      moving = r.place; dragKeys.clear(); dragKeys.add(r.key);
+      e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData(PLACE, "1");
+      elOf(r.key)?.classList.add("dragging");
+    });
+    /** The place at this height where no row is, as in the room above a place: of the two around it, the one on the side the
+     *  drag comes from (so it goes just there, whichever way it's dragged). Past the ends: the first or the last. */
+    const nearAt = (y: number): string | undefined => {
+      let above = -1, below = -1;
+      for (let i = win.s; i < win.e; i++) {
+        const b = elOf(rows[i].key)?.getBoundingClientRect();
+        if (!b) continue;
+        if (b.top <= y && y < b.bottom) return rows[i].place;
+        if (b.bottom <= y) above = i; else if (below < 0) below = i;
+      }
+      return rows[below < 0 || (above >= 0 && rows.findIndex((r) => r.place === moving) <= above) ? above : below]?.place;
+    };
+    /** The place it would take the place of, let go here. */
+    const placeAt = (e: DragEvent): Row | null => {
+      if (!moving || !e.dataTransfer?.types.includes(PLACE)) return null;
+      const on = rowOf((e.target as Element).closest?.<HTMLElement>(".ft-row")?.dataset.key), place = on ? on.place : nearAt(e.clientY);
+      return place === moving ? null : rows.find((r) => r.kind === "place" && r.place === place) ?? null;
+    };
+    const line = (x: HTMLElement | null, cls: string) => { for (const y of root!.querySelectorAll(".ft-above, .ft-below")) if (y !== x || !y.classList.contains(cls)) y.classList.remove("ft-above", "ft-below"); x?.classList.add(cls); };
+    root.addEventListener("dragover", (e) => {
+      const to = placeAt(e);
+      if (!moving) return;
+      if (!to) { line(null, ""); return; }
+      e.preventDefault(); e.dataTransfer!.dropEffect = "move";
+      // (from above: below all that's shown of that one)
+      if (rows.findIndex((r) => r.place === moving) > rows.indexOf(to)) line(elOf(to.key), "ft-above");
+      else line(elOf(rows.findLast((r) => r.place === to.place)?.key), "ft-below");
+    });
+    root.addEventListener("dragleave", (e) => { if (moving && !root!.contains(e.relatedTarget as Node | null)) line(null, ""); });
+    root.addEventListener("drop", (e) => {
+      const to = placeAt(e), from = moving;
+      if (!to || !from) return;
+      e.preventDefault(); dropOld();
+      droppedPlace = k(from, "/");
+      hooks.arrange!(from, to.place);
+    });
+    root.addEventListener("dragend", () => { if (moving) dropOld(); });
     root.addEventListener("dragstart", (e) => {
       const re = (e.target as Element).closest?.<HTMLElement>(".ft-row");
       const r = rowOf(re?.dataset.key);
@@ -2037,7 +2114,7 @@ export function createFiles(hooks: TreeHooks) {
       };
       const onOver = (e: DragEvent) => {
         const dt = e.dataTransfer;
-        if (!dt || !root?.isConnected || !(dragging || dt.types.includes(DND) || dt.types.includes("Files"))) return;
+        if (!dt || !root?.isConnected || !(dragging || dt.types.includes(DND) || dt.types.includes(PLACE) || dt.types.includes("Files"))) return;
         const sc = scroller(), b = sc.getBoundingClientRect();
         if (e.clientX < b.left - 60 || e.clientX > b.right + 60) { vy = 0; return; }
         const up = b.top + EDGE - e.clientY, down = e.clientY - (b.bottom - EDGE);

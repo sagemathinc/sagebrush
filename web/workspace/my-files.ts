@@ -18,7 +18,9 @@
 //   that were here before this browser became the account's copy, and any made while nobody (or another account) was
 //   signed in here, are held back until the person moves them into My files ("Move them to Cloud"): nothing goes up
 //   without their word, nothing is dropped. Where the volume has a file at a held file's path, the held one is moved
-//   aside (a conflict copy, still held, still only here) and the volume's written at its name.
+//   aside (a conflict copy, still held, still only here) and the volume's written at its name. The notebook that a first
+//   visit made (Welcome, or Sage), while nobody has changed it, is nobody's: not counted, never sent, and the volume's of
+//   that name is written into it. Changed, it's a file of the account's like any other.
 // - Bound to one account: another account signed in here gets no sync (said), and this account's files stay as they are;
 //   the files made meanwhile are that other account's, kept here and never sent to this one's Cloud.
 //
@@ -31,7 +33,7 @@ import type { Repo } from "./cloud-core";
 import { EVERY, sha256, VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { DriveHistory, type Deleted, type Version } from "./cloud-history";
 import { IndexStore } from "./index-store";
-import { mergeBoth } from "./merge-both";
+import { lacking, mergeBoth } from "./merge-both";
 import { RecordStore } from "./record-store";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
@@ -44,7 +46,8 @@ import { WS_DB } from "./db";
 import { TRASH, freePath, kindOf, nameOf as fileName, parentOf, splitExt, within } from "./paths";
 import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
-import { bindHere, contentHere, finishMove, otherSync, sayInstead, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
+import { untouched } from "./sync-kept";
+import { bindHere, bringRecords, contentHere, finishMove, otherSync, sayInstead, takes, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
 import { accountHash } from "../sync-protocol/protocol";
 
 export const MY_FILES = {
@@ -476,6 +479,7 @@ export class MyFiles {
         if (need === undefined) throw e;
         return await this.waitFor(need);
       }
+      if (takes(was.other)) await bringRecords(ws);
       const made = await this.bindNow(me, vid, was);
       // (a sync was turned on here, or off, meanwhile: looked at again)
       if (made === "changed") return await this.startOnce();
@@ -548,9 +552,10 @@ export class MyFiles {
   private async claim(entries: Entry[]): Promise<MyFilesBinding | null> {
     const { ws } = this.h;
     await takeMade(ws);
-    const b = await readMyFiles(ws);
+    let b = await readMyFiles(ws);
     if (!b || b === "unreadable") return null;
     if (!this.following()) return b;
+    if (b.account === this.me && b.first?.length) b = await this.changedFirst(b, entries);
     const held = new Set(b.held), known = ownersOf(b);
     const ids = entries.filter((e) => this.claimable(e)).map((e) => identOf(e)).filter((id) => !held.has(id) && !known.has(id));
     if (!ids.length) return b;
@@ -560,6 +565,33 @@ export class MyFiles {
       return claimFor(cur, this.me, ids.filter((id) => !h.has(id)));
     });
     return after && after !== "unreadable" ? after : b;
+  }
+  /** The notebooks a first visit made that somebody has changed or moved since are files like others: this account's, or
+   *  held back if another was signed in here then. The binding after. (One in Trash, or not to be read now, waits.) */
+  private async changedFirst(b: MyFilesBinding, entries: Entry[]): Promise<MyFilesBinding> {
+    const first = new Set(b.first), mine: string[] = [], held: string[] = [];
+    for (const e of entries) {
+      if (!first.has(identOf(e)) || e.trashed || within(e.path, TRASH) || e.missing) continue;
+      if (await untouched(this.h.ws, e).catch(() => true)) continue;
+      (awayFrom(this.me, e.updated) ? held : mine).push(identOf(e));
+    }
+    if (!mine.length && !held.length) return b;
+    const after = await updateMyFiles(this.h.ws, (cur) => (cur && cur !== "unreadable" && this.following() ? this.taken(cur, mine, held) : undefined));
+    return after && after !== "unreadable" ? after : b;
+  }
+  /** `cur` with these of a first visit's this account's, and those no longer a first visit's. */
+  private taken(cur: MyFilesBinding, mine: string[], held: string[] = []): MyFilesBinding {
+    const was = new Set(cur.first), out = new Set(mine.filter((id) => was.has(id))), no = new Set([...mine, ...held]);
+    const next = { ...cur, held: cur.held.filter((id) => !out.has(id)), first: cur.first?.filter((id) => !no.has(id)) };
+    return claimFor(next, this.me, out) ?? next;
+  }
+  /** Those of these entries that a first visit made and nobody has changed. */
+  private async asFirst(entries: Entry[]): Promise<Set<Entry>> {
+    const b = await readMyFiles(this.h.ws), out = new Set<Entry>();
+    if (!b || b === "unreadable" || b.account !== this.me || !b.first?.length) return out;
+    const first = new Set(b.first);
+    for (const e of entries) if (first.has(identOf(e)) && (await untouched(this.h.ws, e).catch(() => false))) out.add(e);
+    return out;
   }
   /** Which files are this account's, to send (the sync asks at each listing, and before any file is read or written). */
   private async owned(entries: Entry[]): Promise<(e: Entry) => boolean> {
@@ -571,7 +603,11 @@ export class MyFiles {
   }
   /** A file pulled from this account's My files, new here: its. */
   private async adopt(e: Entry) {
-    await updateMyFiles(this.h.ws, (cur) => (cur && cur !== "unreadable" && cur.account === this.me ? claimFor(cur, this.me, [identOf(e)]) : undefined));
+    await updateMyFiles(this.h.ws, (cur) => {
+      if (!cur || cur === "unreadable" || cur.account !== this.me) return undefined;
+      // (put in the place of one that a first visit made)
+      return cur.first?.includes(identOf(e)) ? this.taken(cur, [identOf(e)]) : claimFor(cur, this.me, [identOf(e)]);
+    });
   }
   /** A file of this account's changed while another was signed in here: held back, until the person moves it. */
   private async disown(e: Entry) {
@@ -640,7 +676,9 @@ export class MyFiles {
    *  (one restored later is held, like any other from before), and another sync here off (my-files-other.ts). */
   private async bindNow(account: string, vid: string, was: Was) {
     await this.withIds();
-    return bindHere(this.h.ws, { account, vid }, was, () => this.away(), (e) => e.kind !== "folder" && !DRIVE_FOLDER.test(e.path.slice(1)));
+    const mine = (e: Entry) => e.kind !== "folder" && !DRIVE_FOLDER.test(e.path.slice(1)), first = new Set<string>();
+    for (const e of await this.everything()) if (mine(e) && (await untouched(this.h.ws, e).catch(() => false))) first.add(identOf(e));
+    return bindHere(this.h.ws, { account, vid }, was, () => this.away(), mine, first);
   }
   /** The workspace's own sync ended here: its lease turned off, so that no save is noted or kept for it any more, what it
    *  kept let go, and its owners, in every tab, told to look again (bound, they stop). At each start: one cut off between
@@ -754,10 +792,10 @@ export class MyFiles {
       this.quiet();
       this.forgetPast();
       // (first: a file missing here is no removal from then on)
-      await sync.forget(files);
+      const go = await sync.forget(files);
       read.forget();
-      const wiped = await copy.wipe(files);
-      await this.index?.drop().catch((e) => console.warn("my files: the index kept here", e));
+      const wiped = await copy.wipe(go);
+      await Promise.all([this.index?.drop(), this.looked?.drop()]).catch((e) => console.warn("my files: the index kept here", e));
       done = true;
       return { done, wiped, kept: await this.left(), open: stay };
     } finally {
@@ -839,6 +877,8 @@ export class MyFiles {
 
   private leaving = false;
   private index: IndexStore | null = null;
+  /** …and the snapshots read to look back for an earlier version */
+  private looked: IndexStore | null = null;
   /** This browser was removed from the account's, as its own copy of the key chain says. */
   private async removed() {
     if (this.leaving) return;
@@ -864,7 +904,7 @@ export class MyFiles {
   // ---- the sync, this tab's or another's
   private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy; read: ReadBack } {
     const { ws } = this.h;
-    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: async (at) => awayFrom(this.me, at) && awayFrom(this.me, at, await readPast(ws, vid)), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
+    const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), first: (entries) => this.asFirst(entries), away: async (at) => awayFrom(this.me, at) && awayFrom(this.me, at, await readPast(ws, vid)), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
     // (what a pull wrote here was read from Cloud; what it put together wasn't: that counts once it is read back. Told to this
     //  sync's own record, also as the page has let go of it)
     const write = files.write;
@@ -877,8 +917,9 @@ export class MyFiles {
     // (Cloud's index files are kept here too, so a page opened again asks only for new ones. What is read back before
     //  anything here is deleted (ReadBack) is all asked of Cloud)
     this.index = this.h.store || typeof indexedDB === "undefined" ? null : new IndexStore(vid);
+    this.looked = this.index && new IndexStore(vid + "/past");
     // (what is agreed with Cloud, a row a file, in IndexedDB; with a store of its own given, there)
-    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, merge: mergeBoth, listOnly: MY_FILES.listOnly, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : { record: (key: string) => new RecordStore(key, this.store) }), ...(this.index ? { index: this.index } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
+    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, merge: mergeBoth, lacking, listOnly: MY_FILES.listOnly, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : { record: (key: string) => new RecordStore(key, this.store) }), ...(this.index ? { index: this.index, past: this.looked! } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
     const read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
     return { sync, files, read };
   }
@@ -1225,6 +1266,8 @@ export class MyFiles {
     if (!(await files.owned(rel))) throw new Error("this file isn't in My files yet");
     for (let tries = 0; tries < 3; tries++) {
       await this.flush();
+      // (one only listed here comes first: what is there now is what the version is written over, and what undoes it)
+      await this.h.ws.fetched(await this.h.ws.stat(path));
       files.fresh?.();
       const now = await files.sha(rel);
       if (now === to) return null;
@@ -1358,8 +1401,9 @@ export class MyFiles {
     await takeMade(this.h.ws);
     const b = await readMyFiles(this.h.ws);
     if (!b || b === "unreadable" || b.account !== this.me) return { held, undecided };
-    const kept = new Set(b.held), owners = ownersOf(b), here = await contentHere(this.h.ws, entries);
+    const kept = new Set(b.held), owners = ownersOf(b), here = await contentHere(this.h.ws, entries), first = await this.asFirst(entries);
     for (const e of entries) {
+      if (first.has(e)) continue;
       // (one another sync only lists isn't stored here)
       if (e.kind === "folder" || isElsewhere(e, here) || e.trashed || DRIVE_FOLDER.test(e.path.slice(1))) continue;
       const id = identOf(e);
@@ -1409,8 +1453,8 @@ export class MyFiles {
     const release = this.releaseLock;
     this.releaseLock = null;
     // (…nor writes the index kept here: the other tab may be about to delete it)
-    const index = this.index?.stop();
-    this.index = null;
+    const index = Promise.all([this.index?.stop(), this.looked?.stop()]);
+    this.index = this.looked = null;
     // (…and once what it brought until then is kept as read back: that tab may be about to delete these files' copies)
     const read = this.read, over = this.sync?.ended() ?? Promise.resolve();
     if (release) void over.then(() => { try { read?.keep(); } catch (e) { console.warn("my files: read back", e); } }).then(() => index).then(release);

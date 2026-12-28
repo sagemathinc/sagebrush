@@ -237,6 +237,11 @@ try {
   writeFileSync(page, html);
   // the math frame's KaTeX (#4884): the page names output-shell-math.js and .css (web/build.ts __SB_OUTPUT_MATH__); each
   // left out of the copy is refused, not found only by a remote kernel's math quietly shown as its text
+  // (and the licence texts the worker's first line names)
+  back = moveAway("sagebrush-licenses.txt");
+  r = check();
+  ok(r.status === 1 && r.out.includes("sagebrush-licenses.txt: the worker's first line names it"), "sagebrush-licenses.txt left out of the copy: refused");
+  back();
   for (const f of ["output-shell-math.js", "output-shell-math.css"]) {
     back = moveAway(f);
     r = check();

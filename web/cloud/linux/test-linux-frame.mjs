@@ -557,6 +557,10 @@ try {
   const s55 = await sessionOf("before clear"), s56 = await sessionOf("after the clear");
   ok(!!s55 && !!s56 && s56.p !== s55.p && s56.flag === "--session-id" && s56.id !== s55.id, "  ...it went to a new session (--session-id), not the one the cleared turn ran in", { s55, s56 });
 
+  // ---- a message Claude Code's stdin doesn't take: the turn fails, never said to take a steer (which says the message was had)
+  await turn(57, "s0", "", "unwritable");
+  ok(await until(() => finished(57, "error")) && !(await steerOn(57)), "a message Claude Code's stdin refused: the turn fails, and the message isn't said to be had");
+
   // ---- a steer Claude Code's stdin doesn't take: said lost; the turn ends with its prompt's result
   await turn(54, "s1", "", "wait");
   await until(() => steerOn(54));

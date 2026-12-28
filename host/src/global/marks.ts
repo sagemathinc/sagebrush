@@ -1,14 +1,19 @@
 // What the person's bookmarks and history are, read from the records of them (records.ts, kinds mark and seen): the same
 // in the page (web/agents/global/marks.ts, history.ts, which write them too) and in a host, for its agents' find_bookmark.
 // Only what a browser of the person's signed counts.
-import { isSigned, type Kept, tips, latestOf } from "./records.ts";
+import { type Again, isSigned, type Kept, tips, latestOf } from "./records.ts";
 
 /** A thing that can be bookmarked: `to` is where it is (a message:… address, a chat's id, a file's address), the rest what
  *  is shown of it, also when it's gone or its computer is off. title: a message's is its chat's; who: whose words a message
  *  has, or a chat's agent; where: its host's name, host: its id. */
 export type Thing = { kind: string; to: string; title?: string; lines?: string; where?: string; project?: string; pic?: string; who?: string; host?: string; /** a cell's place in its notebook, the first 0 */ nth?: number };
 /** at: when it was bookmarked, by the clock of the browser it was done in. */
-export type Mark = Thing & { at: number };
+export type Mark = Thing & { at: number } & Made;
+/** Whose doing a bookmark or an order is: the key of the browser that added it, and of the one that changed it last, where
+ *  another one has said it again since (copy.ts, takeOver). `out`: one of those was taken out of the person's browsers. */
+export type Made = { added?: string; last?: string; out?: true } & Again;
+/** `theirs`: whether that browser is the person's now. */
+export const madeOut = (k: Kept, theirs: (key: string) => boolean): boolean => { const d = k.rec.data as Made, by = (k.rec.by as { key: string }).key; return [d.last ?? by, d.added ?? by].some((x) => typeof x === "string" && !theirs(x)); };
 /** One thing opened, or the word that one was removed (kind GONE). `at` only says when, and orders them: a clock may be
  *  wrong. What is removed goes by numbers. n: a removal's, above all that its browser knew of, and by: which tab's it is.
  *  h: the removals of that very thing, or of all, that were known of as it was opened, or removed: of each tab the highest.
@@ -16,7 +21,7 @@ export type Mark = Thing & { at: number };
  *  meanwhile. (r: the highest number known of at all. A removal without `by`, from a page before there was that, goes by
  *  it, and so does a thing without `h`.) */
 export type Item = Thing & { at: number; r?: number; h?: Record<string, number>; n?: number; by?: string };
-export type Device = { id: string; name: string };
+export type Device = { id: string; name: string; /** the key it signs with */ key?: string };
 export const GONE = "gone", ALL = "*";
 
 function byThing(all: Iterable<Kept>, kind: "mark" | "seen"): Map<string, Kept[]> {
@@ -26,12 +31,12 @@ function byThing(all: Iterable<Kept>, kind: "mark" | "seen"): Map<string, Kept[]
 }
 const FIELDS = ["title", "lines", "where", "who", "host", "project", "pic"] as const;
 /** The bookmarks there are, the newest first. `age`: how long a record has been here, for one that doesn't say when. */
-export function marksIn(all: Iterable<Kept>, now: number, age: (k: Kept) => number = () => 0): Mark[] {
+export function marksIn(all: Iterable<Kept>, now: number, age: (k: Kept) => number = () => 0, theirs: (key: string) => boolean = () => true): Mark[] {
   const out: Mark[] = [];
   for (const of of byThing(all, "mark").values()) {
     const k = latestOf(of), d = k?.rec.data as (Mark & { gone?: boolean }) | undefined;
     // (one from a clock that is ahead isn't newer than now)
-    if (d && !d.gone) out.push({ ...d, ...Object.fromEntries(FIELDS.map((f) => [f, typeof d[f] === "string" ? d[f] : undefined])), at: Math.min(now, Number.isFinite(d.at) ? d.at : now - age(k!)) });
+    if (d && !d.gone) out.push({ ...d, out: madeOut(k!, theirs) || undefined, ...Object.fromEntries(FIELDS.map((f) => [f, typeof d[f] === "string" ? d[f] : undefined])), at: Math.min(now, Number.isFinite(d.at) ? d.at : now - age(k!)) });
   }
   return out.sort((a, b) => b.at - a.at || (a.to < b.to ? -1 : 1));
 }
@@ -99,7 +104,7 @@ export function removals(items: Iterable<Item>, keyOf: (to: string) => string) {
      *  has an older one and not yet the one that stands for it. */
     named(key: string): Heard { const out = known(key, NAMED_WITH); for (const to of [ALL, key]) for (const [who, n] of Object.entries(left.get(to) ?? {})) if (who) more(out, who, n); return out; },
     /** …and a removal made now */
-    known: (to: string) => known(to, NAMED),
+    known: (to: string, most = NAMED) => known(to, most),
   };
 }
 /** What was opened on all their devices, the newest first: a thing once a day for each device. `more`: what one of them

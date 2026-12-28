@@ -260,6 +260,23 @@ try {
   await flush(a);
   ok((await a.ev(`account()`))["e.txt"] === "two" && (await a.ev(`account()`))["c.txt"] === "elsewhere", "3: …so the account has both");
 
+  // (an earlier version brought back of a file only listed here, and that undone)
+  await a.ev(`mf.setSpace(1e9)`);
+  await a.ev(`put("/v.txt", "first")`);
+  await flush(a);
+  await a.ev(`put("/v.txt", "second")`);
+  await flush(a);
+  await a.ev(`mf.setSpace(1)`);
+  const listed = await until(a, `at("/v.txt").then((x) => x.remote)`);
+  const earlier = await a.ev(`(async () => { const h = await mf.history(), l = []; for await (const v of h.versions("v.txt")) if (v) l.push(v); return told(mf.bringBack("/v.txt", l[1]).then((u) => { window.undo = u; })); })()`);
+  await flush(a);
+  const v1 = (await a.ev(`account()`))["v.txt"];
+  const undone = await a.ev(`told(window.undo?.() ?? Promise.reject(new Error("nothing to undo")))`);
+  await flush(a);
+  ok(listed && earlier === "done" && v1 === "first" && undone === "done" && (await a.ev(`account()`))["v.txt"] === "second", "3: an earlier version of a file only listed here is brought back, and undone", { listed, earlier, v1, undone });
+  await a.ev(`ws.remove("/v.txt").then((t) => ws.emptyTrash([t.path]))`);
+  await flush(a);
+
   // ---- 4. kept on this device
   await a.ev(`mf.setSpace(1)`);
   await until(a, `stays().then((l) => l.length === 2)`);

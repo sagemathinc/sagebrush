@@ -53,13 +53,23 @@
     0,
     "[1..3][1..2]",
     null
+   ],
+   [
+    0,
+    "x[*a..b]",
+    null
+   ],
+   [
+    0,
+    "x[a:=1..2]",
+    null
    ]
   ]
  },
  {
   "title": "The value of R.<x> = v",
   "own": true,
-  "why": "Sage puts the names into whatever bracket comes last, or nowhere. We take a name, an attribute, a call or an index.",
+  "why": "Sage puts the names into whatever bracket comes last, or nowhere, and so do we. We refuse the values for which its text can't run: the names go to a number or to x.0 (`S + 1` becomes S + Integer(1, names=('x',)), a TypeError; in a file the number is a name made at its top, so there `V.<a,b> = K^2` and `R.<x>, n = S, 3` are read), or the value never has generators: \"s\", -S, not S, a == b, a lambda, a dict or set; a list or several values, when no name stands beside R. An empty [] gets the names only at the value's end.",
   "rows": [
    [
     0,
@@ -68,17 +78,7 @@
    ],
    [
     0,
-    "K.<a> = f(b) if c else d(e)",
-    null
-   ],
-   [
-    0,
     "K.<a> = -f(1)",
-    null
-   ],
-   [
-    0,
-    "K.<a> = await f(1)",
     null
    ],
    [
@@ -118,16 +118,6 @@
    ],
    [
     0,
-    "R.<x>, phi = S, T",
-    null
-   ],
-   [
-    1,
-    "R.<x> = 2x",
-    null
-   ],
-   [
-    0,
     "R.<x> = a = 5",
     null
    ],
@@ -138,12 +128,187 @@
    ],
    [
     0,
-    "R.<x>, phi = yield",
+    "R.<x> = -f(1)",
     null
    ],
    [
     0,
-    "R.<x> = yield",
+    "R.<x> = ~f(1)",
+    null
+   ],
+   [
+    0,
+    "R.<x> = yield 5",
+    null
+   ],
+   [
+    0,
+    "R.<x> = S or T,",
+    null
+   ],
+   [
+    0,
+    "R.<x>, phi = S, x.0",
+    null
+   ],
+   [
+    0,
+    "R.<x> = not QQ['x']",
+    null
+   ],
+   [
+    0,
+    "R.<x> = lambda: QQ['x']",
+    null
+   ],
+   [
+    0,
+    "R.<x> = QQ['x'], ",
+    null
+   ],
+   [
+    0,
+    "R.<x> = QQ['x'] + 0",
+    null
+   ],
+   [
+    0,
+    "R.<x> = QQ['x']^1",
+    null
+   ],
+   [
+    0,
+    "R.<x> = -QQ['x']",
+    null
+   ],
+   [
+    0,
+    "R.<x> = QQ['x'] == QQ['x']",
+    null
+   ],
+   [
+    0,
+    "R.<x> = f'x'",
+    null
+   ],
+   [
+    0,
+    "R.<x> = 's'",
+    null
+   ],
+   [
+    0,
+    "R.<x> = ZZ['x'].0",
+    null
+   ],
+   [
+    0,
+    "R.<x>, phi = QQ['x'], 3",
+    null
+   ],
+   [
+    0,
+    "S.<y> = GF(4), ",
+    null
+   ],
+   [
+    0,
+    "S.<y> = GF(4),5",
+    null
+   ],
+   [
+    0,
+    "S.<y> = [GF(4)]",
+    null
+   ],
+   [
+    0,
+    "S.<y> = lambda: GF(4)",
+    null
+   ],
+   [
+    0,
+    "S.<y> = 'GF(4)'",
+    null
+   ],
+   [
+    0,
+    "S.<y> = {}",
+    null
+   ],
+   [
+    0,
+    "S.<y> = []",
+    null
+   ],
+   [
+    0,
+    "S.<y> = *GF(4)",
+    null
+   ],
+   [
+    0,
+    "S.<y> = not GF(4)",
+    null
+   ],
+   [
+    0,
+    "S.<y> = GF(4)^1",
+    null
+   ],
+   [
+    0,
+    "S.<y> = GF(4)*1",
+    null
+   ],
+   [
+    0,
+    "S.<y> = -GF(4)",
+    null
+   ],
+   [
+    0,
+    "S.<y> = 1 < GF(4)",
+    null
+   ],
+   [
+    0,
+    "L=[QQ['x'],3]\nR.<x>, phi = *L",
+    null
+   ],
+   [
+    0,
+    "R.<x> = 5 if a else 6",
+    null
+   ],
+   [
+    0,
+    "R.<x> = 5 or 's'",
+    null
+   ],
+   [
+    0,
+    "R.<x> = S % 5",
+    null
+   ],
+   [
+    0,
+    "R.<x>, a = [b, []]",
+    "R, a  = [b, []]; (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x>, a = {b, c}",
+    null
+   ],
+   [
+    0,
+    "R.<x>, a = yield b, 5",
+    null
+   ],
+   [
+    0,
+    "R.<x> = lambda: S",
     null
    ]
   ]
@@ -151,16 +316,11 @@
  {
   "title": "Several values after f(x) =",
   "own": true,
-  "why": "Two values are a TypeError in Sage when it runs; with one value and a comma, Sage's text is an ordinary call. Round brackets around the values work in both.",
+  "why": "Two values are a TypeError in Sage when it runs. Round brackets around the values work in both. One value with a comma after it, and *v, are read as in Sage.",
   "rows": [
    [
     0,
     "f(x) = x, 2",
-    null
-   ],
-   [
-    0,
-    "f(x) = x,",
     null
    ],
    [
@@ -170,7 +330,42 @@
    ],
    [
     0,
-    "f(x) = *x",
+    "f(x) = x,x",
+    null
+   ],
+   [
+    0,
+    "f(x) = x,1",
+    null
+   ],
+   [
+    0,
+    "f(x) = x,*[]",
+    null
+   ],
+   [
+    0,
+    "f(x) = x,x,",
+    null
+   ],
+   [
+    0,
+    "f(x) = *a, b",
+    null
+   ],
+   [
+    0,
+    "f(x) = a, *b",
+    null
+   ],
+   [
+    0,
+    "f(x) = *a, *b",
+    null
+   ],
+   [
+    0,
+    "f(x) = y := 2, 3",
     null
    ]
   ]
@@ -178,124 +373,414 @@
  {
   "title": "Implicit multiplication after a keyword",
   "own": true,
-  "why": "Sage makes a product after some keywords at some places and not at others, and no page gives the rule. We never make one directly after a keyword. Turned round by implicitAllowed.",
+  "why": "After `and`, `or`, `not`, `in`, `is`, `if`, `else`, `from` and `await` Sage makes a product at some places (`a in x y`, `if not x y:`) and none at others (`for i in x y:`, `not x y`), and no page gives the rule. We make it after these words everywhere, and never after another keyword (`return x y`), as in Sage. The words are PRODUCT_AFTER in sage-choices.ts.",
   "rows": [
    [
-    3,
-    "x y in z w",
-    null
-   ],
-   [
-    10,
-    "x y in z w",
-    null
+    5,
+    "for x in y z: pass",
+    "for x in y*z: pass"
    ],
    [
     3,
-    "a and x y",
-    null
+    "for x in y z: pass",
+    "for x in y*z: pass"
    ],
    [
     10,
-    "a and x y",
-    null
+    "for x in y z: pass",
+    "for x in y*z: pass"
    ],
    [
     3,
-    "a or x y",
-    null
-   ],
-   [
-    10,
-    "a or x y",
-    null
+    "if x y: pass",
+    "if x*y: pass"
    ],
    [
     3,
-    "a if x y else z",
-    null
-   ],
-   [
-    10,
-    "a if x y else z",
-    null
+    "not x y",
+    "not x*y"
    ],
    [
     3,
-    "a if x else y z",
-    null
-   ],
-   [
-    10,
-    "a if x else y z",
-    null
+    "for i in x y: pass",
+    "for i in x*y: pass"
    ],
    [
     3,
-    "a is x y",
-    null
-   ],
-   [
-    10,
-    "a is x y",
-    null
+    "await x y",
+    "await x*y"
    ],
    [
     3,
-    "a in x y",
-    null
+    "a = not x y",
+    "a = not x*y"
    ],
    [
     10,
-    "a in x y",
-    null
+    "if x y: pass",
+    "if x*y: pass"
+   ],
+   [
+    10,
+    "not x y",
+    "not x*y"
+   ],
+   [
+    10,
+    "for i in x y: pass",
+    "for i in x*y: pass"
+   ],
+   [
+    10,
+    "await x y",
+    "await x*y"
+   ],
+   [
+    10,
+    "a = not x y",
+    "a = not x*y"
    ],
    [
     3,
-    "[a for a in b c]",
-    null
-   ],
-   [
-    10,
-    "[a for a in b c]",
-    null
+    "[not x y]",
+    "[not x*y]"
    ],
    [
     3,
-    "[a for a in b if c d]",
-    null
-   ],
-   [
-    10,
-    "[a for a in b if c d]",
-    null
+    "(await x y)",
+    "(await x*y)"
    ],
    [
     3,
-    "if not x y: pass",
-    null
-   ],
-   [
-    10,
-    "if not x y: pass",
-    null
+    "a not in x y",
+    "a not in x*y"
    ],
    [
     3,
-    "x if y else z w",
-    null
+    "a is not x y",
+    "a is not x*y"
+   ],
+   [
+    3,
+    "if a and x y: pass",
+    "if a and x*y: pass"
    ],
    [
     10,
-    "x if y else z w",
-    null
+    "[not x y]",
+    "[not x*y]"
+   ],
+   [
+    10,
+    "(await x y)",
+    "(await x*y)"
+   ],
+   [
+    10,
+    "a not in x y",
+    "a not in x*y"
+   ],
+   [
+    10,
+    "a is not x y",
+    "a is not x*y"
+   ],
+   [
+    10,
+    "if a and x y: pass",
+    "if a and x*y: pass"
+   ],
+   [
+    3,
+    "t = await x y",
+    "t = await x*y"
+   ],
+   [
+    3,
+    "u v; await x y",
+    "u*v; await x*y"
+   ],
+   [
+    3,
+    "await x y z",
+    "await x*y*z"
+   ],
+   [
+    3,
+    "await x 2",
+    "await x*Integer(2)"
+   ],
+   [
+    3,
+    "await x y + z w",
+    "await x*y + z*w"
+   ],
+   [
+    3,
+    "await x y^2",
+    "await x*y**Integer(2)"
+   ],
+   [
+    3,
+    "await x  y",
+    "await x*y"
+   ],
+   [
+    3,
+    "if x y z: pass",
+    "if x*y*z: pass"
+   ],
+   [
+    3,
+    "if x 2: pass",
+    "if x*Integer(2): pass"
+   ],
+   [
+    3,
+    "if x y + z w: pass",
+    "if x*y + z*w: pass"
+   ],
+   [
+    3,
+    "if x y^2: pass",
+    "if x*y**Integer(2): pass"
+   ],
+   [
+    3,
+    "if x  y: pass",
+    "if x*y: pass"
+   ],
+   [
+    3,
+    "t = not x y",
+    "t = not x*y"
+   ],
+   [
+    3,
+    "(not x y)",
+    "(not x*y)"
+   ],
+   [
+    3,
+    "u v; not x y",
+    "u*v; not x*y"
+   ],
+   [
+    3,
+    "not x y z",
+    "not x*y*z"
+   ],
+   [
+    3,
+    "not x 2",
+    "not x*Integer(2)"
+   ],
+   [
+    3,
+    "not x y + z w",
+    "not x*y + z*w"
+   ],
+   [
+    3,
+    "not x y^2",
+    "not x*y**Integer(2)"
+   ],
+   [
+    3,
+    "not x  y",
+    "not x*y"
+   ],
+   [
+    3,
+    "t = a is not x y",
+    "t = a is not x*y"
+   ],
+   [
+    3,
+    "(a is not x y)",
+    "(a is not x*y)"
+   ],
+   [
+    3,
+    "u v; a is not x y",
+    "u*v; a is not x*y"
+   ],
+   [
+    3,
+    "a is not x y z",
+    "a is not x*y*z"
+   ],
+   [
+    3,
+    "a is not x 2",
+    "a is not x*Integer(2)"
+   ],
+   [
+    3,
+    "a is not x y + z w",
+    "a is not x*y + z*w"
+   ],
+   [
+    3,
+    "a is not x y^2",
+    "a is not x*y**Integer(2)"
+   ],
+   [
+    3,
+    "a is not x  y",
+    "a is not x*y"
+   ],
+   [
+    3,
+    "t = a not in x y",
+    "t = a not in x*y"
+   ],
+   [
+    3,
+    "(a not in x y)",
+    "(a not in x*y)"
+   ],
+   [
+    3,
+    "u v; a not in x y",
+    "u*v; a not in x*y"
+   ],
+   [
+    3,
+    "a not in x y z",
+    "a not in x*y*z"
+   ],
+   [
+    3,
+    "a not in x 2",
+    "a not in x*Integer(2)"
+   ],
+   [
+    3,
+    "a not in x y + z w",
+    "a not in x*y + z*w"
+   ],
+   [
+    3,
+    "a not in x y^2",
+    "a not in x*y**Integer(2)"
+   ],
+   [
+    3,
+    "a not in x  y",
+    "a not in x*y"
+   ],
+   [
+    3,
+    "raise e from x y",
+    "raise e from x*y"
+   ],
+   [
+    10,
+    "raise e from x y",
+    "raise e from x*y"
+   ],
+   [
+    3,
+    "u v; raise e from x y",
+    "u*v; raise e from x*y"
+   ],
+   [
+    3,
+    "raise e from x y z",
+    "raise e from x*y*z"
+   ],
+   [
+    3,
+    "raise e from x 2",
+    "raise e from x*Integer(2)"
+   ],
+   [
+    3,
+    "raise e from x y + z w",
+    "raise e from x*y + z*w"
+   ],
+   [
+    3,
+    "raise e from x y^2",
+    "raise e from x*y**Integer(2)"
+   ],
+   [
+    3,
+    "raise e from x  y",
+    "raise e from x*y"
+   ],
+   [
+    3,
+    "for i in x y z: pass",
+    "for i in x*y*z: pass"
+   ],
+   [
+    3,
+    "for i in x 2: pass",
+    "for i in x*Integer(2): pass"
+   ],
+   [
+    3,
+    "for i in x y + z w: pass",
+    "for i in x*y + z*w: pass"
+   ],
+   [
+    3,
+    "for i in x y^2: pass",
+    "for i in x*y**Integer(2): pass"
+   ],
+   [
+    3,
+    "for i in x  y: pass",
+    "for i in x*y: pass"
+   ],
+   [
+    3,
+    "return x if y else z w",
+    "return x if y else z*w"
+   ],
+   [
+    10,
+    "return x if y else z w",
+    "return x if y else z*w"
+   ],
+   [
+    3,
+    "[f(x y) for x in a b if c d]",
+    "[f(x*y) for x in a*b if c*d]"
+   ],
+   [
+    10,
+    "[f(x y) for x in a b if c d]",
+    "[f(x*y) for x in a*b if c*d]"
+   ],
+   [
+    3,
+    "if x in a b and c d: pass",
+    "if x in a*b and c*d: pass"
+   ],
+   [
+    10,
+    "if x in a b and c d: pass",
+    "if x in a*b and c*d: pass"
+   ],
+   [
+    3,
+    "if x y and z w: pass",
+    "if x*y and z*w: pass"
+   ],
+   [
+    10,
+    "if x y and z w: pass",
+    "if x*y and z*w: pass"
    ]
   ]
  },
  {
   "title": "Implicit multiplication with an f-string",
   "own": true,
-  "why": "No product with a plain string in Sage either; only the letter before it (f, t) makes the difference.",
+  "why": "No product with a plain string in Sage either; only the letter before it (f, t) makes the difference. Sage's product repeats the text; read here, a forgotten comma would do that without a word.",
   "rows": [
    [
     3,
@@ -322,7 +807,7 @@
  {
   "title": "Implicit multiplication with ...",
   "own": true,
-  "why": "Sage makes a product with Ellipsis. \"...\" is no factor here.",
+  "why": "Sage makes a product with Ellipsis, a TypeError when it runs. \"...\" is no factor here.",
   "rows": [
    [
     3,
@@ -465,6 +950,16 @@
     3,
     "x.0and b",
     "x.gen(0) and b"
+   ],
+   [
+    3,
+    "x.00if 1 else 2",
+    "x.gen(00)if Integer(1) else Integer(2)"
+   ],
+   [
+    3,
+    "5r.5if x else 2",
+    "5.5if x else Integer(2)"
    ]
   ]
  },
@@ -566,6 +1061,21 @@
     0,
     "if a: R.<x>, phi = S",
     "if a:\n  R, phi = S; (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "if c: R.<x> = S or f(1)",
+    "if c: R = S or f(Integer(1), names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "if c: R.<x>, a = b, c",
+    "if c: R, a  = b, c; (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "if c: f(x) = x,",
+    "if c: var(\"x\"); f = symbolic_expression(x,).function(x)"
    ]
   ]
  },
@@ -609,40 +1119,13 @@
   ]
  },
  {
-  "title": "A backslash beside the dot of R.<x>",
+  "title": "A line that ends beside the dot of x.0",
   "own": true,
-  "why": "\".<\" is one token here and follows the name directly, so no line can end beside its dot.",
+  "why": "Sage's text is xRealNumber('.0') or x.Integer(0), which nothing has. (R.<x> = v is read with a line's end on either side of its dot.)",
   "rows": [
    [
     0,
-    "R\\\n.<x> = S",
-    null
-   ],
-   [
-    0,
-    "R.\\\n<x> = S",
-    null
-   ]
-  ]
- },
- {
-  "title": "A backslash at the end of the last line",
-  "own": true,
-  "why": "Sage drops it, in every statement. We give Python's error: a line has to follow.",
-  "rows": [
-   [
-    0,
-    "R.<x> = f(1)\\\n",
-    null
-   ],
-   [
-    0,
-    "a = 5\\\n",
-    null
-   ],
-   [
-    0,
-    "f(x) = 2\\\n",
+    "x\\\n.00",
     null
    ]
   ]
@@ -650,7 +1133,7 @@
  {
   "title": "Python's own numbers followed by a dot",
   "own": true,
-  "why": "A SyntaxError in Sage.",
+  "why": "A SyntaxError in Sage. (5r.0, 5r. and 5r.e5 are Python's numbers 5.0, 5. and 5.e5 in both.) Outside brackets 5r..real is 5.0.real there; two dots are a range's here.",
   "rows": [
    [
     0,
@@ -676,13 +1159,188 @@
     0,
     "1_0L.real",
     "(1_0).real"
+   ],
+   [
+    0,
+    "5r. x",
+    "5 . x"
+   ],
+   [
+    0,
+    "5r.real",
+    "5 .real"
+   ],
+   [
+    0,
+    "5r.x",
+    "5 .x"
+   ],
+   [
+    0,
+    "5r.e",
+    "5 .e"
+   ],
+   [
+    0,
+    "5r.e+5",
+    "5.e+5"
+   ],
+   [
+    0,
+    "5r.r",
+    "5 .r"
+   ],
+   [
+    0,
+    "5r.E",
+    "5 .E"
+   ],
+   [
+    1,
+    "5r. x",
+    "5 . x"
+   ],
+   [
+    1,
+    "5r.real",
+    "5 .real"
+   ],
+   [
+    1,
+    "5r.x",
+    "5 .x"
+   ],
+   [
+    1,
+    "5r.e",
+    "5 .e"
+   ],
+   [
+    1,
+    "5r.e+5",
+    "5.e+5"
+   ],
+   [
+    1,
+    "5r.r",
+    "5 .r"
+   ],
+   [
+    1,
+    "5r.E",
+    "5 .E"
+   ],
+   [
+    3,
+    "5r. x",
+    "5 . x"
+   ],
+   [
+    3,
+    "5r.real",
+    "5 .real"
+   ],
+   [
+    3,
+    "5r.x",
+    "5 .x"
+   ],
+   [
+    3,
+    "5r.e",
+    "5 .e"
+   ],
+   [
+    3,
+    "5r.e+5",
+    "5.e+5"
+   ],
+   [
+    3,
+    "5r.r",
+    "5 .r"
+   ],
+   [
+    3,
+    "5r.E",
+    "5 .E"
+   ],
+   [
+    0,
+    "5L.real",
+    "5 .real"
+   ],
+   [
+    0,
+    "5R.real",
+    "5 .real"
+   ],
+   [
+    0,
+    "5r.bit_length()",
+    "5 .bit_length()"
+   ],
+   [
+    0,
+    "5r..real",
+    null
+   ],
+   [
+    0,
+    "5r.e5r",
+    "5 .e5r"
+   ],
+   [
+    0,
+    "5r.R",
+    "5 .R"
+   ],
+   [
+    0,
+    "5r.L",
+    "5 .L"
+   ],
+   [
+    0,
+    "5r.jr",
+    "5 .jr"
+   ],
+   [
+    0,
+    "5r.rr",
+    "5 .rr"
+   ],
+   [
+    0,
+    "5r._5",
+    "5 ._5"
+   ],
+   [
+    0,
+    "5r. real",
+    "5 . real"
+   ],
+   [
+    0,
+    "5r.imag",
+    "5 .imag"
+   ],
+   [
+    0,
+    "5r.__class__",
+    "5 .__class__"
+   ],
+   [
+    0,
+    "5r.a",
+    "5 .a"
    ]
   ]
  },
  {
   "title": "Generators of numbers and constants",
   "own": true,
-  "why": "Sage writes a call of gen; for a real number that is an AttributeError when it runs. 5r.0 is Python's 5.0 there.",
+  "why": "Sage writes a call of gen, an AttributeError when it runs.",
   "rows": [
    [
     0,
@@ -697,11 +1355,6 @@
    [
     0,
     "0x1.5",
-    null
-   ],
-   [
-    0,
-    "5r.0",
     null
    ],
    [
@@ -749,18 +1402,8 @@
  {
   "title": "A generator's number",
   "own": true,
-  "why": "We take plain decimal digits directly after the dot, with or without r or l, and refuse the rest. x.0.1 is a generator of a generator, where Sage's text is a SyntaxError. With implicit multiplication x.0e-1 is x.0 times e, minus 1, where Sage makes no product and its text is a SyntaxError. After x. Sage reads 0x1f, 0b1 and 0o7 as numbers, which gives x.Integer(0x1f), a call of an attribute that nothing has.",
+  "why": "We take plain decimal digits directly after the dot, with or without r or l, and .00 as 0; the rest we refuse. x.0.1 is a generator of a generator, where Sage's text is a SyntaxError. With implicit multiplication x.0e-1 is x.0 times e, minus 1, where Sage makes no product and its text is a SyntaxError. After x. Sage reads 0x1f, 0b1 and 0o7 as numbers, which gives x.Integer(0x1f), a call of an attribute that nothing has.",
   "rows": [
-   [
-    0,
-    "x.00",
-    null
-   ],
-   [
-    0,
-    "A.00r",
-    null
-   ],
    [
     0,
     "x. 0",
@@ -840,37 +1483,87 @@
     0,
     "x.0X1F",
     null
+   ],
+   [
+    0,
+    "x.00.0",
+    "x.gen(00).gen(0)"
+   ],
+   [
+    1,
+    "x.00.0",
+    "x.gen(00).gen(0)"
+   ],
+   [
+    3,
+    "x.00.0",
+    "x.gen(00).gen(0)"
+   ],
+   [
+    0,
+    "R.0.0",
+    "R.gen(0).gen(0)"
+   ],
+   [
+    0,
+    "R.00.0",
+    "R.gen(00).gen(0)"
+   ],
+   [
+    0,
+    "R.0.00",
+    "R.gen(0).gen(00)"
+   ],
+   [
+    0,
+    "R. 0",
+    null
+   ],
+   [
+    0,
+    "S.0x1",
+    null
+   ],
+   [
+    0,
+    "S.0b1",
+    null
+   ],
+   [
+    0,
+    "S.0o1",
+    null
+   ],
+   [
+    0,
+    "S.1.0",
+    "S.gen(1).gen(0)"
+   ],
+   [
+    0,
+    "S.0.1",
+    "S.gen(0).gen(1)"
+   ],
+   [
+    0,
+    "R. 00",
+    null
+   ],
+   [
+    0,
+    "R.00.5",
+    "R.gen(00).gen(5)"
    ]
   ]
  },
  {
-  "title": "Ranges with *a, another keyword than step, := or two pairs of dots",
+  "title": "Ranges with another keyword than step, two commas or two pairs of dots",
   "own": true,
-  "why": "Another keyword is a TypeError in Sage when it runs. Of the rest, Sage's text hands it on as it is; no page we have says what they should mean.",
+  "why": "Another keyword is a TypeError in Sage when it runs, and so are [1.. ..5] and class A(1..3). Two commas are an error everywhere else in Python; Sage's text drops one of them.",
   "rows": [
    [
     0,
-    "[*a..b]",
-    null
-   ],
-   [
-    0,
-    "[1..3,*a]",
-    null
-   ],
-   [
-    0,
     "f(1..3, k=2)",
-    null
-   ],
-   [
-    0,
-    "f(*a, 1..3)",
-    null
-   ],
-   [
-    0,
-    "[a:=1..3]",
     null
    ],
    [
@@ -891,6 +1584,61 @@
    [
     0,
     "class A(1..3): pass",
+    null
+   ],
+   [
+    0,
+    "[1..3, k=2]",
+    null
+   ],
+   [
+    0,
+    "sum(1..3, k=2)",
+    null
+   ],
+   [
+    0,
+    "sum(1..3, start=2)",
+    null
+   ],
+   [
+    0,
+    "max(1..3, key=lambda t:-t)",
+    null
+   ],
+   [
+    0,
+    "sorted(1..3, reverse=True)",
+    null
+   ],
+   [
+    0,
+    "sorted(1..3, key=None)",
+    null
+   ],
+   [
+    0,
+    "[1..3,step=2,k=3]",
+    null
+   ],
+   [
+    0,
+    "[1..3,,]",
+    null
+   ],
+   [
+    0,
+    "[1..3,,*[5]]",
+    null
+   ],
+   [
+    0,
+    "[1..3,*a,k=2]",
+    null
+   ],
+   [
+    0,
+    "[1..3,*a,,]",
     null
    ]
   ]
@@ -1093,6 +1841,11 @@
     0,
     "f\"{0x_ff}\"",
     "f\"{Integer(0xff)}\""
+   ],
+   [
+    0,
+    "0x_1",
+    "Integer(0x_1)"
    ]
   ]
  },
@@ -1171,11 +1924,6 @@
    [
     0,
     "f(x) = ",
-    null
-   ],
-   [
-    0,
-    "f(x) = y := 2",
     null
    ]
   ]
@@ -1268,6 +2016,26 @@
     1,
     "2.0x",
     "RealNumber('2.0')*x"
+   ],
+   [
+    0,
+    "R.<x> = S if c else f(1,)",
+    "R = S if c else f(Integer(1), names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x> = S if c else f(i for i in y)",
+    "R = S if c else f((i for i in y), names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x> = S or f(1,)",
+    "R = S or f(Integer(1), names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x> = S or f(t for t in [])",
+    "R = S or f((t for t in []), names=('x',)); (x,) = R._first_ngens(1)"
    ]
   ]
  },
@@ -1285,6 +2053,51 @@
     10,
     "type x = y",
     "type x = y"
+   ],
+   [
+    3,
+    "match x y:\n  case 1: pass",
+    "match x*y:\n  case 1: pass"
+   ],
+   [
+    10,
+    "match x y:\n  case 1: pass",
+    "match x*y:\n  case 1: pass"
+   ],
+   [
+    3,
+    "match x y z:\n  case 1: pass",
+    "match x*y*z:\n  case 1: pass"
+   ],
+   [
+    3,
+    "match x 2:\n  case 1: pass",
+    "match x*Integer(2):\n  case 1: pass"
+   ],
+   [
+    3,
+    "match x y + z w:\n  case 1: pass",
+    "match x*y + z*w:\n  case 1: pass"
+   ],
+   [
+    3,
+    "match x y^2:\n  case 1: pass",
+    "match x*y**Integer(2):\n  case 1: pass"
+   ],
+   [
+    3,
+    "match f(x) y:\n  case 1: pass",
+    "match f(x)*y:\n  case 1: pass"
+   ],
+   [
+    3,
+    "match 2 x:\n  case 1: pass",
+    "match Integer(2)*x:\n  case 1: pass"
+   ],
+   [
+    3,
+    "match x  y:\n  case 1: pass",
+    "match x*y:\n  case 1: pass"
    ]
   ]
  },

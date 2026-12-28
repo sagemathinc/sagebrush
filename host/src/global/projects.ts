@@ -3,7 +3,7 @@
 // (`group:<id>`), so who sees and writes to what is decided by nothing new. The same in a host and in the page.
 import type { ToolTable } from "../tools/table.ts";
 import { HANDLE_RE } from "../memory/read.ts";
-import { isSigned, type Kept, PROJECT_ID, tips } from "./records.ts";
+import { asFirst, isSigned, type Kept, PROJECT_ID, tips } from "./records.ts";
 
 /** What a project's record says. Fields that another version knows are kept as they are, in the next version too. */
 export type ProjectData = { name: string; /** taken out of the lists: it has no chats */ gone?: boolean; coordinator?: Coordinator | null; [later: string]: unknown };
@@ -18,7 +18,7 @@ export const projectId = (random: Uint8Array): string => `pj-${[...random.slice(
 export const homeOf = (tags: readonly string[] | undefined): string | undefined => tags?.find((t) => PROJECT_ID.test(t));
 
 /** The version that counts, of the records about one id: the last of the person's that no other of theirs comes after. */
-export const projectNow = (l: Kept[]): ProjectData | undefined => tips(l.filter((k) => k.rec.kind === "project" && k.person && isSigned(k.rec.by))).at(-1)?.rec.data as ProjectData | undefined;
+export const projectNow = (l: Kept[]): ProjectData | undefined => tips(asFirst(l.filter((k) => k.rec.kind === "project" && k.person && isSigned(k.rec.by)))).at(-1)?.rec.data as ProjectData | undefined;
 /** One as it should be, or none: a record whose field is something else still names its project. */
 function coordinatorIn(d: ProjectData): { coordinator?: Coordinator | null } {
   const c = d.coordinator as Record<string, unknown> | null | undefined, is = (x: unknown, re: RegExp): x is string => typeof x === "string" && re.test(x);

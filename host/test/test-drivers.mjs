@@ -5,6 +5,7 @@
 // never in argv, and Codex's thread, token use and rate limits.
 //   bun host/test/test-drivers.mjs
 // ci: checks.1 order=64 runner=bun
+import "../../web/own-home.mjs";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { ClaudeDriver, findTranscript, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";

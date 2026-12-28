@@ -21,7 +21,7 @@ const PAGE_CSS = `
 #editor .me { padding-block: .375px; min-height: 28px; box-sizing: border-box; }
 #editor .me-c code.me-addr { background: #e1eaf8; box-shadow: 0 0 0 1px #c9d7ee; }
 /* (a file: every block has the size and the room it has where it's read, so nothing moves as Edit is pressed) */
-.me.doc .me-c { line-height: inherit; } .me.doc .me-c > :is(p, ul, ol, .me-cb, .me-raw) { margin: 1em 0; }
+.me.doc .me-c { line-height: inherit; overflow-wrap: anywhere; /* (Chrome has another for what is edited, and columns as wide as their longest word) */ } .me.doc .me-c > :is(p, ul, ol, .me-cb, .me-raw) { margin: 1em 0; }
 .me.doc .me-c > .me-tb { margin: 8px 0; } .me.doc .me-tb table { margin: 0; } .me.doc .me-tb :is(th, td) { padding: 4px 10px; min-width: 0; } .me.doc .me-tb th { background: none; }
 .me.doc .me-c .me-hr { height: 2px; margin: .5em 0; } .me.doc .me-c .me-hr hr { top: 0; border: 1px inset; }
 .me.doc .me-c > .me-mb { margin: 8px 0; } .me.doc .me-mb:not(.me-on) { line-height: 0; } .me.doc .me-mb > .me-atom { line-height: 1.55; } /* (the caret's place beside it takes no line) */
