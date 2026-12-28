@@ -40,7 +40,7 @@ export function rawIntegers(source: string, python: string, rewrite: (s: string)
       if (c === "\n") [line, start] = [line + 1, i];
     } else if (other[j] !== "0") break;
     else if (c === "r" || c === "R") i++; // (a string or a comment keeps its letters)
-    else ends.add(`${line}:${i - start}`);
+    else ends.add(`${line}:${[...python.slice(start, i)].length}`); // (columns count characters)
   }
   return ends;
 }

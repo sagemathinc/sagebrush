@@ -2259,7 +2259,7 @@ const besideNumPyT = (f: Binary, fT: (a: any, b: any, w: number) => any, a: any,
 const objects = (a: any, b: any) => typeof a === "object" || typeof b === "object";
 const other = (f: Binary, a: any, b: any, side: number, inplace = false) => (objects(a, b) ? besideNumPy(f, a, b, side, inplace) : f(a, b));
 const fits = Number.isSafeInteger;
-// (an int by a NumPy integer below 0 is the other shift, as in Sage: 3 >> np.int64(-2) is 12)
+// (an Integer by a number below 0 is the other shift, as in Sage: 3 >> -2 is 12)
 const shift = (f: Binary, back: Binary): Binary => (a, b) => (O.isPyInt(a) && O.isPyInt(b) && b < 0 ? back(a, O.neg(b)) : f(a, b));
 const shl = shift(O.lshift, O.rshift), shr = shift(O.rshift, O.lshift), ishl = shift(O.ilshift, O.rshift), ishr = shift(O.irshift, O.lshift);
 const SAGE_OPS = {
@@ -2330,10 +2330,10 @@ const SAGE_OPS = {
   sifloordiv: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.floordiv(a, b) : other(O.ifloordiv, a, b, side, true)),
   smod: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.mod(a, b) : other(O.mod, a, b, side)),
   simod: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.mod(a, b) : other(O.imod, a, b, side, true)),
-  slshift: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.lshift(a, b) : other(shl, a, b, side)),
-  silshift: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.lshift(a, b) : other(ishl, a, b, side, true)),
-  srshift: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.rshift(a, b) : other(shr, a, b, side)),
-  sirshift: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.rshift(a, b) : other(ishr, a, b, side, true)),
+  slshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shl : O.lshift)(a, b) : other(shl, a, b, side)),
+  silshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shl : O.lshift)(a, b) : other(ishl, a, b, side, true)),
+  srshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shr : O.rshift)(a, b) : other(shr, a, b, side)),
+  sirshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shr : O.rshift)(a, b) : other(ishr, a, b, side, true)),
   sand: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.and(a, b) : other(O.and, a, b, side)),
   siand: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.and(a, b) : other(O.iand, a, b, side, true)),
   sor: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.or(a, b) : other(O.or, a, b, side)),
