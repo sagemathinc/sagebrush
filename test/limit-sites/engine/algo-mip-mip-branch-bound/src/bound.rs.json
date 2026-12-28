@@ -1,0 +1,17 @@
+{
+ "engine/algo-mip-mip-branch-bound/src/bound.rs :: limits_of_the_grid :: fn limits_of_the_grid() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/src/bound.rs :: lower :: if !good || rounded == u32::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/src/bound.rs :: violations_are_exact :: assert_eq!(e.violation(&p, &mut Vec::new(), &[f64::MAX, 0.0]), INF); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

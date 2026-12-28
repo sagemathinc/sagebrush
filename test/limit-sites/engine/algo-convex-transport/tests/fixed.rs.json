@@ -1,0 +1,47 @@
+{
+ "engine/algo-convex-transport/tests/fixed.rs :: every_error_has_its_own_text :: (TooLarge, \"problem is too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/fixed.rs :: limits_of_size :: assert_eq!((MAX_ROWS, MAX_SHORT, MAX_LEN), (16_777_215, 2_097_151, 4_294_967_295)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/fixed.rs :: limits_of_size :: assert_eq!((t(MAX_ROWS, 1), t(MAX_ROWS + 1, 1)), (Error::Shape, Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/fixed.rs :: limits_of_size :: assert_eq!((t(MAX_SHORT, MAX_SHORT), t(MAX_SHORT + 1, MAX_SHORT + 1)), (Error::Shape, Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/fixed.rs :: limits_of_size :: assert_eq!(t(1, MAX_ROWS + 1), Error::Shape); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/fixed.rs :: limits_of_size :: fn limits_of_size() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/fixed.rs :: limits_of_size :: let top = i64::MAX as u64; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/fixed.rs :: options :: SinkhornOptions { epsilon, tol, max_iter, scaling } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/fixed.rs :: options :: fn options(epsilon: f64, tol: f64, max_iter: usize, scaling: bool) -> SinkhornOptions { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "engine/algo-interior-interior-filter/tests/no_limits.rs :: as_many_pairs_as_asked_for :: let s = solve(&mut p, &vec![0.0; n], &Options { hessian: HessianMode::LimitedBfgs(k), ..Options::default() }, &mut NoHooks).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/no_limits.rs :: the_ordering_can_be_cancelled :: let e = Symbolic::with_cancel(k * k, &r, &c, &vec![false; k * k], 0, usize::MAX, &mut || { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

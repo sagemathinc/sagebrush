@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-quadprog-active-set"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "General dense quadratic programs by an inertia-controlling active-set method"
+
+[lib]
+name = "nu_qp_active_set"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[lints]
+workspace = true

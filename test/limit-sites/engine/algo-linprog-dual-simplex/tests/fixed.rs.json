@@ -1,0 +1,27 @@
+{
+ "engine/algo-linprog-dual-simplex/tests/fixed.rs :: errors_and_limits_of_the_input :: assert_eq!((o.max_iterations, o.primal_tol, o.dual_tol, o.scale, o.perturb, o.seed), (usize::MAX, 1e-7, 1e-7, true, true, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex/tests/fixed.rs :: errors_and_limits_of_the_input :: fn errors_and_limits_of_the_input() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex/tests/fixed.rs :: numbers_of_a_stopped_run :: assert_eq!((s.status, &s.x[..], s.residuals.primal), (Status::Limit, &[1.0, 0.0][..], 1.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex/tests/fixed.rs :: numbers_of_a_stopped_run :: assert_eq!((s.status, s.iterations, &s.proof), (Status::Limit, 0, &Proof::None)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex/tests/fixed.rs :: numbers_of_a_stopped_run :: let o = Options { max_iterations: 0, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 algohost = { path = "../algo-host" }
 curve_fit = { path = "../algo-descent-curve-fit", package = "sagebrush-algos-descent-curve-fit" }
 nu_opt_large_unconstrained = { path = "../algo-descent-large-unconstrained", package = "sagebrush-algos-descent-large-unconstrained" }
+sagebrush_dfo = { path = "../algo-descent-derivative-free", package = "sagebrush-algos-descent-derivative-free" }
 
 [lints]
 workspace = true

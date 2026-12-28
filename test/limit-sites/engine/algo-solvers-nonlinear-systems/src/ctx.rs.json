@@ -1,0 +1,117 @@
+{
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs ::  :: Limit, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: a_point_that_is_not_finite_asks_cancel_and_counts :: assert!(matches!(c.eval(vec![f64::INFINITY]), Err(Halt::Limit))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: a_point_that_is_not_finite_asks_cancel_and_counts :: let o = Options { max_evals: 2, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: callback :: Err(EvalError::Unsupported) => Err(Error::Unsupported(match what { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: diagnose :: if n > self.o.diagnose_max_n { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: finish :: Err(Halt::Limit) => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: finish :: Status::EvaluationLimit #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: finish :: if self.started() && self.o.final_jacobian && !self.matrix_free() && !limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: finish :: let mut limit = false; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: finish :: limit = true; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: fits :: Some(b) if b <= self.o.max_memory => Ok(()), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: full_jacobian :: Err(Halt::Limit) => Err(Error::InvalidInput(\"max_evals is too small for one Jacobian\")), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: log :: if self.trace.len() < self.o.trace_max { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: matrix_free :: matches!(self.o.method, Method::BroydenLimited | Method::NewtonKrylov) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: may_evaluate :: if self.counts.f.saturating_add(self.skipped).saturating_add(k) > self.o.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: may_evaluate :: return Err(Halt::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: neighbour :: let (l, u) = (self.lower[j].max(-f64::MAX), self.upper[j].min(f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: new :: let forcing = (0.0..1.0).contains(&o.eta0) && (0.0..1.0).contains(&o.eta_max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: new :: return Err(Error::Unsupported(\"bounds need the method NewtonLineSearch\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: new :: return Err(Error::Unsupported(\"deflation needs NewtonLineSearch without bounds\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: new :: return bad(\"forcing terms: eta0, eta_max in [0, 1), ew_gamma in [0, 1], ew_alpha in (1, 2]\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: stuck :: self.o.derivative == Derivative::Forward && self.lower.iter().zip(&self.upper).any(|(l, u)| l.max(-f64::MAX) == u.min(f64::MAX)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/src/ctx.rs :: vectors :: Method::BroydenLimited => (o.memory.checked_mul(2)?.checked_add(20)?, 0), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

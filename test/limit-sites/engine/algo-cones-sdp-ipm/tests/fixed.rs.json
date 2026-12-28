@@ -1,0 +1,67 @@
+{
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: dependent_constraints_and_memory :: assert!(matches!(solve(&p, &Options { memory_cap: cap, ..o.clone() }, &|| false), Err(Error::Memory { .. }))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: dependent_constraints_and_memory :: assert_eq!((MAX_BLOCK, MAX_ABS, MIN_ABS), (65_536, 1e100, 1e-100)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: dependent_constraints_and_memory :: assert_eq!((o.tolerance, o.max_iterations, o.memory_cap), (1e-8, usize::MAX, u64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: dependent_constraints_and_memory :: assert_eq!(r(needed - 1), Err(Error::Memory { needed, cap: needed - 1 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: dependent_constraints_and_memory :: assert_eq!(r(needed), Ok(Status::IterationLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: dependent_constraints_and_memory :: assert_eq!(solve(&problem(&d), &Options { tolerance, max_iterations: 0, ..o.clone() }, &|| false).is_ok(), ok); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: dependent_constraints_and_memory :: for (n, cap) in [(65_537, u64::MAX), (2, 0)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: dependent_constraints_and_memory :: let r = |memory_cap| solve(&problem(&d), &Options { memory_cap, max_iterations: 0, ..Options::default() }, &|| false).map(|s| s.status); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: error_texts :: (Error::Memory { needed: 6, cap: 6 }, \"a dense block is larger than 65536\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: error_texts :: (Error::Memory { needed: 7, cap: 6 }, \"needs about 7 bytes, the cap is 6\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: iterates_and_measures :: assert_eq!((q.status, q.iterations), (Status::IterationLimit, k), \"{name}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: run :: fn run(d: &Data, tolerance: f64, max_iterations: usize) -> Solution { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/fixed.rs :: run :: solve(&problem(d), &Options { tolerance, max_iterations, ..Options::default() }, &|| false).unwrap() #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

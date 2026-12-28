@@ -1,0 +1,22 @@
+{
+ "engine/algo-descent-derivative-free/src/quadratic.rs :: entries :: m.checked_add(n)?.checked_mul(n)?.checked_add(m.checked_mul(m - n - 1)?)?.checked_mul(8).filter(|v| *v <= isize::MAX as usize) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/src/quadratic.rs :: geometry_step_is_best_on_the_lines :: .fold(0.0f64, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/src/quadratic.rs :: size_guard :: assert_eq!(entries(usize::MAX / 2, 500), None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/src/quadratic.rs :: tame :: f64::MAX #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,2 @@
+The centrality correctors of the interior point iteration (`run` in `src/ipm.rs`) are adapted from HiGHS 1.16.1's
+`highs/ipm/hipo/ipm/Solver.cpp` and `Parameters.h` (MIT, Copyright (c) 2026 HiGHS; LICENSE-HIGHS.txt).

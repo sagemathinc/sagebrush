@@ -537,9 +537,11 @@ def workspace(m, n):
 
 def root(fun, x0, args, method, jac, tol, callback, options):
     meth = method.lower()
+    if meth in ('krylov', 'broyden1', 'anderson'):
+        from _packs.solvers_nonlinear_systems import root as search
+        return search(fun, x0, args if isinstance(args, tuple) else (args,), method, jac, tol, callback, options)
     if meth not in ('hybr', 'lm'):
-        if meth in ('df-sane', 'broyden1', 'broyden2', 'anderson', 'linearmixing',
-                    'diagbroyden', 'excitingmixing', 'krylov'):
+        if meth in ('df-sane', 'broyden2', 'linearmixing', 'diagbroyden', 'excitingmixing'):
             _unsupported("root's method %r" % method)
         raise ValueError(f'Unknown solver {method}')
     if not isinstance(args, tuple):

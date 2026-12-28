@@ -1,0 +1,17 @@
+{
+ "engine/algo-interior-interior-filter/tests/hock_schittkowski.rs :: run :: assert!(best >= min_best && it <= max_it, \"{best} {it}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/hock_schittkowski.rs :: run :: fn run(give: Give, min_best: usize, max_it: usize) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/hock_schittkowski.rs :: run :: let crawl = k.name == \"hs13\" && give != Give::Second && s.status == Status::IterationLimit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

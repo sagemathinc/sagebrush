@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-mip-mip-branch-bound"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Mixed-integer linear programming by branch and bound, with safe bounds and a checkable tree"
+
+[lib]
+name = "mip_bb"
+
+[dependencies]
+lp_dual = { path = "../algo-linprog-dual-simplex", package = "sagebrush-algos-linprog-dual-simplex" }
+
+[dev-dependencies]
+mip_check = { path = "../algo-mip-mip-branch-bound-check", package = "sagebrush-algos-mip-mip-branch-bound-check" }
+
+[lints]
+workspace = true

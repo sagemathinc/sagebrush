@@ -1,0 +1,5 @@
+`percentile`, `_quantile`, `_get_indexes`, `_lerp` and `linspace` of NumPy 2.5.1's `numpy/lib/_function_base_impl.py`
+and `numpy/_core/function_base.py` (BSD-3-Clause, LICENSE-NUMPY.txt): `percentile` and the edges in `src/curve.rs`,
+and `check_curve` of `engine/algo-metrics-calibration-check`.
+The arguments, checks and messages of SciPy 1.18.1's `isotonic_regression` (`scipy/optimize/_isotonic.py`), in
+`lib/_packs/metrics_calibration.py`: see the section SciPy.

@@ -1,0 +1,3 @@
+The kernel adapts nothing. Its Python side, `lib/_packs/nonlinear_sqp_filter.py`, follows SciPy 1.18.1's
+`scipy/optimize/_slsqp_py.py` and `_constraints.py` in the arguments, checks, messages and results of `minimize(method='SLSQP')`,
+as `lib/scipy/optimize.py` does in `NonlinearConstraint`, `LinearConstraint` and `fmin_slsqp` (BSD 3-Clause): see the section SciPy.

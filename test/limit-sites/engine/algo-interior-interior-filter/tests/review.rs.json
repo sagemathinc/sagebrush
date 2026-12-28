@@ -1,0 +1,17 @@
+{
+ "engine/algo-interior-interior-filter/tests/review.rs :: fm :: p.max_function_evaluations = 100_000; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/review.rs :: infinite_multipliers_are_no_success :: let s = solve(&mut p, &[1e17, 2e17], &Options { objective_limit: f64::NEG_INFINITY, ..Options::default() }, &mut NoHooks).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/review.rs :: never_outside_narrow_bounds :: let mut o = Options { max_iter: 100, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

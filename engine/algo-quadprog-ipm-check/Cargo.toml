@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-quadprog-ipm-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of QP answers"
+
+[lib]
+name = "qp_check"
+
+[lints]
+workspace = true

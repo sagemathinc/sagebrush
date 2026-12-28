@@ -1,0 +1,27 @@
+{
+ "engine/algo-convex-transport/tests/round4.rs :: partial_transport_beside_huge_costs :: for h in [1e300, 8.9e307, 9e307, f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/round4.rs :: points_without_weight_at_the_end_of_the_range :: let far = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/round4.rs :: unbalanced_converged_is_about_the_potentials :: let o = SinkhornOptions { epsilon: 1.0, tol: 1e-9, max_iter: 1000, scaling: true }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/round4.rs :: unbalanced_converged_is_about_the_potentials :: let o = SinkhornOptions { epsilon: e, tol: 1e-9, max_iter, scaling: true }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/round4.rs :: unbalanced_converged_is_about_the_potentials :: let run = |a: &[f64], b: &[f64], c: &[f64], e: f64, tau: f64, max_iter| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

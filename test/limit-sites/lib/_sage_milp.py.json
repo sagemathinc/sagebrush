@@ -89,6 +89,11 @@
   "owner": "Sage kernel",
   "reason": "Text printed in an example."
  },
+ "lib/_sage_milp.py :: _Work.exactly :: r = self.side.maximize(c, rows, lo, hi, self.starts.get(shape)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_sage_milp.py :: _activity :: \"\"\"Minimum or maximum attainable row activity over the column box.\"\"\" #0": {
   "class": "none",
   "owner": "Sage kernel",

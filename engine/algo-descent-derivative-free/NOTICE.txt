@@ -1,0 +1,3 @@
+`_minimize_neldermead`, `_minimize_powell`, `_linesearch_powell`, `_line_for_search`, `bracket`, `Brent.optimize` and
+`_minimize_scalar_bounded` of SciPy 1.18.1's `scipy/optimize/_optimize.py` (BSD-3-Clause, and the notice of Travis E.
+Oliphant at that file's head, kept in the two source files), rewritten in Rust: see the section SciPy.
