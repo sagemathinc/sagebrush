@@ -888,7 +888,6 @@ export class Chats {
    *  the client's own, so a resend is harmless. No message closes a question but the answer to it (`answers`, from
    *  answer() below). `turn`: the turn a steer is for: into no other, nor one of its own (TurnOver). */
   send(chat: string, m: { id: string; text: string; steer?: boolean; turn?: string; from?: string; context?: unknown; answers?: Question }): SendResult {
-    if (this.stopping) throw new Error("the host is stopping");
     if (this.why && this.refuses) throw new Error(this.why);
     const l = this.logs.get(chat);
     if (!l) throw new Error("no such conversation");
@@ -909,7 +908,7 @@ export class Chats {
     const msg = msgOf(m.id, Date.now(), line, m.answers, m.context);
     // (a message that starts a turn of its own, or one with what waited, names it: its own line, synced, is what says it
     //  was accepted)
-    const turnId = !this.why && !this.running.has(chat) && nextTurn(this.ahead(chat, msg))[0].includes(msg) ? newTurnId() : undefined;
+    const turnId = !this.why && !this.stopping && !this.running.has(chat) && nextTurn(this.ahead(chat, msg))[0].includes(msg) ? newTurnId() : undefined;
     // (a message is only "seen" once it's on disk: one that couldn't be written can be sent again; once it is, it
     //  runs, or waits, or is dropped with its receipt, or (its receipt not written) isn't taken and can be sent again)
     l.append("chat.message", { ...line, ...(turnId ? { turn_id: turnId } : {}) }, true);
@@ -1000,7 +999,7 @@ export class Chats {
    *  (`turnId`, the turn its line names). */
   private queueOrStart(l: ConversationLog, chat: string, m: Msg, how: { steer?: boolean; turnId?: string } = {}): SendResult {
     const text = m.text, t = this.running.get(chat);
-    if (!t && !this.why) {
+    if (!t && !this.why && !this.stopping) {
       // (with no turn running, anything still waiting goes first, and this one with it, or after it: a command, and what
       //  comes after one, has another turn)
       const q = this.ahead(chat, m), [now, later] = nextTurn(q), own = now.includes(m);
@@ -1022,7 +1021,7 @@ export class Chats {
     //  gets it, and sending it again runs it once; once it is, it's sent: a restart that finds no outcome says it was
     //  possibly delivered, and it never runs twice. One the turn can't take is never recorded as on its way: it's
     //  queued, below, like any message)
-    if (t && how.steer && !this.hurried && t.canSteer() && !this.freshRuns.has(chat)) {
+    if (t && how.steer && !this.stopping && !this.hurried && t.canSteer() && !this.freshRuns.has(chat)) {
       this.accept(l, { id: m.id, state: "dispatching", turn_id: t.id }, m.context);
       // (a steer carries its context too: the note, after its text; memory comes with the next turn)
       const given = m.command ? text : this.withNote(l, text, m.context) + dismissedNote(this.questions.get(chat)!.toTell([m.id]));
