@@ -45,13 +45,13 @@ test("the time limits: a slowdown that stays is refused, idle or busy; a busy ma
   assert.deepEqual([expand(1040.9, 16.155), expand(889, 16), expand(192, 16)], [false, false, true]);
   // (the work and the loop slowed alike, up to 20 times)
   for (const busy of [1, 1.5, 2, 3, 5, 10, 20]) assert.deepEqual([expand(142 * busy, 10 * busy), expand(942 * busy, 10 * busy)], [true, false], `${busy} times slower`);
-  // The same with a real slowdown in each expansion: 80 of the loops, and at least 0.8 s of them (on a fast machine 80
-  // took less than the limit, and nothing was refused: CI, Dec 24 2026).
+  // The same with a real slowdown in each expansion, of more than four times the limit: that is refused whatever the loop
+  // takes (80 of the loops were let through where the machine was busy just before and just after them: CI, Dec 27 2026).
   const code = [
     ...TIMED,
     "def slow():",
-    "    t = time.time(); n = 0",
-    "    while n < 80 or time.time() - t < 0.8: loop(); n += 1",
+    "    t = time.time()",
+    `    while time.time() - t < ${(4 * EXPAND_389 + 50) / 1000}: loop()`,
     "a = CuspForms(389).basis()",
     "x, *t = timed(lambda: (a[0].q_expansion(34), slow())); print(*t)",
   ].join("\n");

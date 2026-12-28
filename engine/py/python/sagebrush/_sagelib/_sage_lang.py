@@ -2425,6 +2425,12 @@ def _integer_class(sa, methods):
     def wrap(r):
         return Integer(r) if type(r) is int else r
 
+    from _parents import _numpy_kind
+
+    def right(b):
+        # (a NumPy integer on the right of one of Sage's comes into ZZ, as in Sage: ZZ(1)/np.int64(3) is 1/3)
+        return b.__index__() if not isinstance(b, int) and _numpy_kind(type(b)) == "int" else b
+
     class Integer(int):
         __slots__ = ()
 
@@ -2439,6 +2445,7 @@ def _integer_class(sa, methods):
         denominator = property(lambda n: _CallableInt(1))
 
         def __truediv__(self, other):
+            other = right(other)
             if isinstance(other, int):
                 return sa._QQ(int(self), int(other))
             return NotImplemented
@@ -2448,7 +2455,12 @@ def _integer_class(sa, methods):
                 return sa._QQ(int(other), int(self))
             return NotImplemented
 
+        def __invert__(self):
+            # (Sage's ~n is the inverse 1/n, not Python's bitwise complement)
+            return sa._intdiv(1, int(self))
+
         def __pow__(self, other, mod=None):
+            other = right(other)
             if mod is None and isinstance(other, int) and other < 0:
                 return sa._QQ(1, int(self) ** -int(other))
             r = int.__pow__(self, other, mod)
@@ -2456,8 +2468,16 @@ def _integer_class(sa, methods):
 
     for op in ("add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"):
         for name in ("__%s__" % op, "__r%s__" % op):
-            def f(a, b, _g=getattr(int, name)):
+            def f(a, b, _g=getattr(int, name), _left=not name.startswith("__r") or name == "__rshift__",
+                  _back={"__lshift__": int.__rshift__, "__rshift__": int.__lshift__}.get(name)):  # (3 << np.int64(-1) is 3 >> 1)
+                if _back is not None and isinstance(b, int) and -2 ** 63 <= b < 0:
+                    return wrap(_back(a, -int(b)))  # (8 << -2 is 8 >> 2; a raw int's is Python's ValueError)
                 r = _g(a, b)
+                if r is NotImplemented and _left:
+                    b = right(b)
+                    if _back is not None and type(b) is int and b < 0:
+                        return wrap(_back(a, -b))
+                    r = _g(a, b)
                 return wrap(r) if r is not NotImplemented else r
             f.__name__ = name
             setattr(Integer, name, f)

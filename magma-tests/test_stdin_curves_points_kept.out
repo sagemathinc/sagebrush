@@ -1,0 +1,277 @@
+6
+true
+6
+true
+(4 : 1 : 1)
+6
+6
+6
+6
+6
+6
+
+>> D:=EllipticCurve([GF(7)|0,2]); f:=map<E -> E | X :-> D![0,3]>; f(E!0);
+                                                                   ^
+Runtime error in map application: Element is not in the codomain of the map
+
+
+>> f:=map<E -> Points(E) | X :-> D![0,3]>; f(E!0);
+                                            ^
+Runtime error in map application: Element is not in the codomain of the map
+
+
+>> P:=E![4,1]; Q:=D![0,3]; S:=[]; Append(~S,P); S[2]:=Q; S;
+                                                 ^
+Runtime error in :=: Sequence mutation failed
+[ (4 : 1 : 1) ]
+
+>> S:=[]; Append(~S,P); Append(~S,Q); S;
+                              ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+[ (4 : 1 : 1) ]
+
+>> S:=[]; Append(~S,P); S[1]:=Q; S;
+                         ^
+Runtime error in :=: Sequence mutation failed
+[ (4 : 1 : 1) ]
+
+>> S:=[]; S[1]:=P; S[2]:=Q; S;
+                    ^
+Runtime error in :=: Sequence mutation failed
+[ (4 : 1 : 1) ]
+
+>> S:=[]; Include(~S,P); S[2]:=Q; S;
+                          ^
+Runtime error in :=: Sequence mutation failed
+[ (4 : 1 : 1) ]
+
+>> S:=[]; Insert(~S,1,P); S[2]:=Q; S;
+                           ^
+Runtime error in :=: Sequence mutation failed
+[ (4 : 1 : 1) ]
+
+>> S:=[] cat [P]; S[2]:=Q; S;
+                   ^
+Runtime error in :=: Sequence mutation failed
+[ (4 : 1 : 1) ]
+
+>> S:=[P]; S[1]:=Q; S;
+            ^
+Runtime error in :=: Sequence mutation failed
+[ (4 : 1 : 1) ]
+
+>> S:=[P]; T:=S; T[1]:=Q; T;
+                  ^
+Runtime error in :=: Sequence mutation failed
+[ (4 : 1 : 1) ]
+
+>> S:=[P,E!0]; T:=S[1..1]; T[2]:=Q; T;
+                            ^
+Runtime error in :=: Sequence mutation failed
+[ (4 : 1 : 1) ]
+
+>> S:=[P]; S:=Reverse(S); S[2]:=Q; S;
+                           ^
+Runtime error in :=: Sequence mutation failed
+[ (4 : 1 : 1) ]
+
+>> S:=[P]; S:=Remove(S,1); S[1]:=Q; S;
+                            ^
+Runtime error in :=: Sequence mutation failed
+[]
+
+>> S:=[X : X in E]; S[1]:=Q; #S;
+                     ^
+Runtime error in :=: Sequence mutation failed
+6
+
+>> S:=Setseq(Points(E)); S[1]:=Q; #S;
+                          ^
+Runtime error in :=: Sequence mutation failed
+6
+
+>> T:=[[P]]; T[1]:=[Q]; T;
+              ^
+Runtime error in :=: Sequence mutation failed
+[
+    [ (4 : 1 : 1) ]
+]
+
+>> T:=[[P]]; T[1]:=[Q]; T[1][1] in Universe(T[1]);
+              ^
+Runtime error in :=: Sequence mutation failed
+true
+
+>> T:=[[P]]; T[2]:=[Q]; T;
+              ^
+Runtime error in :=: Sequence mutation failed
+[
+    [ (4 : 1 : 1) ]
+]
+
+>> T:=[[P]]; T[1][1]:=Q; T;
+              ^
+Runtime error in :=: Sequence mutation failed
+[
+    [ (4 : 1 : 1) ]
+]
+
+>> T:=[[P]]; T[1][2]:=Q; T;
+              ^
+Runtime error in :=: Sequence mutation failed
+[
+    [ (4 : 1 : 1) ]
+]
+
+>> T:=[{P}]; T[1]:={Q}; T;
+              ^
+Runtime error in :=: Sequence mutation failed
+[
+    { (4 : 1 : 1) }
+]
+
+>> T:=[<P,1>]; T[1]:=<Q,1>; T;
+                ^
+Runtime error in :=: Sequence mutation failed
+[ <(4 : 1 : 1), 1> ]
+
+>> T:=[]; Append(~T,[P]); T[2]:=[Q]; T;
+                           ^
+Runtime error in :=: Sequence mutation failed
+[
+    [ (4 : 1 : 1) ]
+]
+[* (0 : 3 : 1) *]
+
+>> t:=<P,1>; t[1]:=Q; t;
+              ^
+Runtime error in :=: New component not in cartesian product
+<(4 : 1 : 1), 1>
+
+>> S:=[P]; S[2]:=[0,2]; S;
+            ^
+Runtime error in :=: Sequence mutation failed
+[ (4 : 1 : 1) ]
+[ (4 : 1 : 1), (0 : 1 : 0) ]
+
+>> aInvariants(P);
+              ^
+Runtime error in 'aInvariants': Bad argument types
+Argument types given: PtEll[FldFin]
+
+
+>> jInvariant(P);
+             ^
+Runtime error in 'jInvariant': Bad argument types
+Argument types given: PtEll[FldFin]
+
+1
+
+>> aInvariants(P);
+              ^
+Runtime error in 'aInvariants': Bad argument types
+Argument types given: PtEll[FldFin]
+
+
+>> jInvariant(P);
+             ^
+Runtime error in 'jInvariant': Bad argument types
+Argument types given: PtEll[FldFin]
+
+[ (4 : 1 : 1), (5 : 0 : 1) ]
+(4 : 1 : 1)
+
+>> E![[4,0,0],[1,0,0]]; E![[4,1],[5,0]];
+                         ^
+Runtime error in '!': Illegal coercion
+1
+1
+[ 6, 1 ]
+[ 6, 2 ]
+{ 1, 6 }
+
+>> g(Q);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> g([0,2]);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+6
+6
+1
+
+>> g(E![5,0]);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+6
+6
+(4 : 1 : 1)
+true
+
+>> g:=map<Integers() -> {P,E!0} | X :-> E![5,0]>; g(1);
+                                                   ^
+Runtime error in map application: Element is not in the codomain of the map
+
+true
+true
+true
+2
+true
+true
+true
+{ (0 : 1 : 0) }
+[]
+
+>> m({A!0}); m([]); m([1]);
+                     ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> m(D!0);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+0
+Set of points of E with coordinates in GF(7)
+Set of points of E with coordinates in GF(7)
+Set of points of E with coordinates in GF(7)
+Set of points of E with coordinates in GF(7)
+Set of points of E with coordinates in GF(7)
+(0 : 1 : 0)
+Set of points of E with coordinates in GF(7)
+Set of points of E with coordinates in GF(7)
+13
+91
+Elliptic Curve defined by y^2 = x^3 + b*x + 1 over GF(3^2)
+91
+91
+
+>> G:=ext<F|2>; #ChangeRing(E,G); #BaseExtend(E,G); #ChangeRing(E,GF(81));
+                                                               ^
+Runtime error in 'ChangeRing': Argument 1 can not be coerced to scheme over 
+argument 2.
+
+Elliptic Curve defined by y^2 + x*y = x^3 + 1 over GF(2)
+true
+
+>> E:=EllipticCurve([K|1,0,0,0,a]); ChangeRing(E,GF(2));
+                                              ^
+Runtime error in 'ChangeRing': Argument 1 can not be coerced to scheme over 
+argument 2.
+
+
+>> ChangeRing(E,GF(16));
+             ^
+Runtime error in 'ChangeRing': Argument 1 can not be coerced to scheme over 
+argument 2.
+
+4
+24
+76
+true
+Finite field of size 2^4
