@@ -1502,10 +1502,10 @@ export class ChatSession {
     } else if (!replayed && turn && !turn.outcome) {
       // (a live event of a turn the page didn't start here, or had as away: it is running)
       if (turn.away) { delete turn.away; turn.v = (turn.v ?? 0) + 1; }
-      const began = !this.liveRunning.has(thread.id);
+      const began = !this.liveRunning.has(thread.id) || this.runningId.get(thread.id) !== p.turn_id;
       this.liveRunning.add(thread.id);
       this.runningId.set(thread.id, p.turn_id);
-      // (kept now, as other tabs are told of the turns running here as the chats are kept)
+      // (kept now, as other tabs are told of the turns running here as the chats are kept: the turn may say no more for long)
       if (began) this.save();
     }
   }

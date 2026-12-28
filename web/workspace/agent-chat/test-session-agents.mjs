@@ -68,7 +68,7 @@ const agent = (name, instance) => {
   const write = (method, params) => { const e = { seq: ++seq, method, params }; A.log.push(e); return e; };
   const down = (method, params) => { const p = A.pair; setTimeout(() => p && p.tab.pairing === p && !p.tab.gone && p.tab.s.onAgent(method, structuredClone(params), p), 5); };
   A.say = (event) => { const e = write("turn.event", { conversation: A.turn.C, turn_id: A.turn.id, ...(A.turn.of ? { in_reply_to: A.turn.of } : {}), event }); down("turn.event", { ...e.params, seq: e.seq }); };
-  const start = (m) => { A.turn = { id: `${A.ids ?? name}-T${++A.n}`, C: m.conversation, of: m.id }; A.say({ type: "turn_started" }); A.say({ type: "message_revised", message: "m", revision: 1 }); A.say({ type: "text_delta", message: "m", revision: 1, text: "answer to " + m.text }); };
+  const start = (m) => { A.turn = { id: `${A.ids ?? name}-T${++A.n}`, C: m.conversation, of: m.id }; A.say({ type: "turn_started" }); const { id } = A.turn, says = () => { if (A.turn?.id !== id) return; A.say({ type: "message_revised", message: "m", revision: 1 }); A.say({ type: "text_delta", message: "m", revision: 1, text: "answer to " + m.text }); }; if (A.thinks) setTimeout(says, A.thinks); else says(); };
   A.finish = () => { A.say({ type: "turn_finished", outcome: "completed" }); A.turn = null; if (A.inbox.length) start(A.inbox.shift()); };
   const hears = (m, p) => {
     if (m === "chat.message") { A.got.push(p.text); write("chat.message", p); if (A.turn) A.inbox.push(p); else setTimeout(() => (A.turn ? A.inbox.push(p) : start(p)), A.delay); }
@@ -233,6 +233,25 @@ for (const log1 of [true, false]) for (const log2 of [true, false]) for (const a
   check(c2.got.join() === "m1,m2", `…and what waits there goes once that turn has ended (${how})`, c2.got);
 }
 
+// …also while the agent has said no more of its turn than that it began, a message waiting behind it: a tab that fails to
+// connect again, or one opened just then, leaves it alone
+for (const log1 of [true, false]) for (const log2 of [true, false]) for (const how of ["fails", "opened"]) {
+  const { E, c1, c2, a, b, turn } = await shared(log1, log2), what = `${log1 ? "a log" : "no log"} here, ${log2 ? "one" : "none"} there, ${how === "fails" ? "an attempt to connect here fails" : "a tab opened"}`;
+  c1.drop();
+  await pass(500);
+  c2.delay = 500;
+  c2.thinks = 5000;
+  b.s.submit("m1", "sent");
+  await pass(100);
+  b.s.submit("m2", "queued");
+  await pass(1400);
+  const c = how === "fails" ? a : await E.open("C");
+  a.s.endLive(false);
+  await pass(2000);
+  const id = c2.turn.id;
+  check(turn(b, id) === "running" && turn(c, id) === "running" && c2.got.join() === "m1", `one chat in two tabs: a turn that has only begun goes on (${what})`, { b: turn(b, id), c: turn(c, id), got: c2.got });
+}
+
 // …and in random plans: messages sent and queued in both, turns that begin late, go on and end, connections lost for a while
 // and attempts that fail. After every step each tab says it runs its own agent's turns alone; no turn ends before its agent
 // ends it, unless its own connection was lost; nothing is sent twice, or into a turn; and at the end nothing runs or waits
@@ -265,6 +284,7 @@ for (let seed = FIRST; seed < FIRST + PLANS; seed++) {
     if (r < 0.35) {
       const text = `${s.n}${++n}`, mode = s.tab.s.isRunning(t) || !up ? "queued" : pick(["sent", "queued"]);
       s.c.delay = pick([0, 0, 300, 2000]);
+      s.c.thinks = pick([0, 0, 5000]);
       plan.push(`${mode}:${text}`);
       s.tab.s.submit(text, mode);
     } else if (r < 0.6) { if (s.c.turn) { plan.push(`end:${s.n}`); s.c.finish(); } }
