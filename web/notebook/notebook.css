@@ -90,7 +90,7 @@
 .sbnb .cell.queued.slow .ed { border-style: dashed; }
 .sbnb .ed textarea, .sbnb .ed pre { margin: 0; border: 0; padding: 7px 10px; font: 14px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sbnb .ed pre { position: absolute; inset: 0; pointer-events: none; color: var(--fg); overflow: hidden; }
-.sbnb .ed textarea { position: relative; display: block; width: 100%; outline: none; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--fg); min-height: 2.6em; }
+.sbnb .ed textarea { field-sizing: content; position: relative; display: block; width: 100%; outline: none; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--fg); min-height: 2.6em; }
 .sbnb .ed textarea::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); color: transparent; }
 .sbnb .hk { color: var(--hk); } .sbnb .hb { color: var(--hb); } .sbnb .hs { color: var(--hs); } .sbnb .hn { color: var(--hn); }
 .sbnb .hc { color: var(--hc); font-style: italic; } .sbnb .hp { color: var(--hc); } .sbnb .hd { color: var(--hd); } .sbnb .hf { color: var(--hf); }
