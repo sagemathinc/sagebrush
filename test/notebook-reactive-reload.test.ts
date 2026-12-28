@@ -117,3 +117,95 @@ test("a cycle written during recovery is shown beside the earlier output until r
   await change("x = 1");
   assert.deepEqual([output, cycle], ["2", false]);
 });
+
+test("repeated reloads keep the readers of an edited cell stale until run", async () => {
+  let seed = Number(process.env.SEED ?? 52);
+  const below = (n: number) => (seed = seed * 48271 % 2147483647) % n;
+  for (let i = 0; i < 50; i++) {
+    const start = seed, depth = 1 + below(4), reloads = 2 + below(4);
+    const cells = Array.from({ length: depth + 1 }, (_, j) => ({
+      id: String(j), code: j ? `v${j} = 1 + 10*v${j - 1}` : "v0 = 4",
+    }));
+    cells.splice(below(cells.length + 1), 0, { id: "other", code: "other = 6" });
+    // The host remembers each cell's last successful text, even through
+    // multiple page changes without a Run. Only the writer's text changes.
+    const ran = new Map<string, string>(), log: string[] = [];
+    const open = async () => {
+      const r = new Reactive({
+        cells: () => cells, analyze: async (code) => analyzeCell(code),
+        status() {}, forget: async () => {},
+        execute: async (id, code) => { ran.set(id, code); log.push(id); return { ok: true, ms: 1 }; },
+      });
+      await r.load({ fresh: new Set(cells.filter((c) => ran.get(c.id) === c.code).map((c) => c.id)) });
+      return r;
+    };
+    await (await open()).runAll();
+    log.length = 0;
+    let r = await open();
+    assert.equal(r.stale.size, 0);
+    const writer = below(depth);
+    cells.find((c) => c.id === String(writer))!.code = writer ? `v${writer} = 2 + 10*v${writer - 1}` : "v0 = 1";
+    const affected = Array.from({ length: depth - writer + 1 }, (_, j) => String(writer + j));
+    for (let j = 0; j < reloads; j++) {
+      r = await open();
+      assert.deepEqual(r.stale, new Set(affected), `seed ${start}, reload ${j + 1}`);
+    }
+    assert.deepEqual(log, []);
+    await r.run([String(depth)]);
+    assert.deepEqual(log, affected);
+    assert.equal((await open()).stale.size, 0);
+  }
+});
+
+test("file edits around recovery, including the wait for a reader's seed", async () => {
+  let seed = Number(process.env.SEED ?? 52);
+  const below = (n: number) => (seed = seed * 48271 % 2147483647) % n;
+  const changes = ["cycle before", "cycle during", "manual before", "manual during", "manual at seed", "edit at seed"];
+  const failures = new Map<string, number>();
+  for (let i = 0; i < 120; i++) {
+    const start = seed, change = changes[below(changes.length)];
+    const a = { id: "a", code: "x = 1" }, b = { id: "b", code: "y = x + 1" }, c = { id: "c", code: "print(y)", manual: false };
+    const cells = [a, b, c];
+    if (below(2)) cells.reverse();
+    const edit = () => {
+      if (change.startsWith("manual")) c.manual = true;
+      else if (change.startsWith("cycle")) {
+        a.code = "x = y + 1";
+        if (change.endsWith("during") || below(2)) b.code = "y = x + 2";
+      } else c.code = "print(99)";
+    };
+    if (change.endsWith("before")) edit();
+    let cycle = false, output = "", waiting = false;
+    const sent: string[] = [];
+    const r = new Reactive({
+      cells: () => cells, analyze: async (code) => analyzeCell(code), forget: async () => {},
+      status(id, status) {
+        if (id === "b" && status.state === "error") {
+          if (status.submitted) output = "";
+          cycle = status.errors.some((e) => e.kind === "cycle");
+        }
+      },
+      execute: async (id, code, _forget, _scoped, _run, check) => {
+        if (id === "b" && !output) {
+          output = "2";
+          if (change.endsWith("during")) edit();
+        } else {
+          if (id === "c" && change.endsWith("seed") && !waiting) {
+            waiting = true;
+            await Promise.resolve().then(edit);
+          }
+          if (check && !check()) return { ok: false, ms: 0, notRun: "wait" };
+          sent.push(code);
+        }
+        return { ok: true, ms: 1 };
+      },
+    });
+    await r.load({ fresh: new Set(change === "cycle before" ? [] : ["a"]) });
+    await r.run(["b"], { goesOn: { readers: change !== "cycle before" } });
+    await r.reordered({ hold: true });
+    if (output !== "2" || sent.length || (change.startsWith("cycle") ? !cycle : !r.stale.has("c")) || (change.endsWith("seed") && !waiting)) {
+      if (!failures.has(change)) failures.set(change, start);
+    }
+  }
+  assert.deepEqual([...failures], []);
+});
