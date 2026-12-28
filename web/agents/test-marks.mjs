@@ -190,4 +190,30 @@ for (const kind of ["bookmarks", "orders", "projects", "history"]) {
   ok(r.took.length === 3 && r.refused.length === 1 && /credential/.test(r.refused[0].why) && M.all().map((m) => m.title).join() === "a", "a browser's key that looks like a credential by chance: what it added is taken all the same, and one in the words isn't", r);
   A.copy.stop(); B.copy.stop();
 }
+// ---- a browser is taken out while another one is away that has only an older word of it, and has written much since: that one
+//      says the older word again as it hears of it, and the newer one counts all the same, in every order they come
+for (const how of ["words first", "all at once", "one by one"]) {
+  const l = [await browser(), await browser(), await browser()], [A, B, C] = l, PJ = `pj-${"a".repeat(16)}`, W = l.map((b) => ({ M: openMarks(b.copy), O: openOrders(b.copy), P: openProjects(b.copy) })), it = (n) => ({ kind: "file", to: `lite:~/${n}.md`, title: n });
+  const recs = (x) => [...x.copy.all()].map((k) => k.rec), give = async (x, y, is = () => true) => void (await y.copy.add(recs(x).filter(is), "elsewhere")), list = (w) => `${w.M.all().map((m) => m.title + (m.lines ?? "")).filter((t) => t[0] !== "n").sort()} ${w.O.all().get(PJ)?.ids} ${[...w.P.all().values()].map((p) => p.name)}`;
+  for (const x of l) for (const y of l) if (x !== y) await x.copy.vouch(y.copy.key, true); for (const x of l) for (const y of l) if (x !== y) await give(x, y);
+  await W[1].M.set(it("off")); await W[1].M.set(it("back")); await W[1].M.remove(it("back").to); await W[1].O.set(PJ, ["x", "y"]); const p = await W[1].P.create("Old"); await give(B, A); await give(B, C);
+  await W[1].M.remove(it("off").to); await W[1].M.set({ ...it("back"), lines: "new" }); await W[1].O.set(PJ, ["y", "x"]); await W[1].P.rename(p.id, "New"); await give(B, A);
+  for (let i = 0; i < 10; i++) await W[2].M.set(it(`n${i}`)); const was = list(W[0]); await A.copy.vouch(B.copy.key, false);
+  if (how === "one by one") for (const r of recs(A).sort((a, b) => Number(b.kind === "browser") - Number(a.kind === "browser"))) await C.copy.add([r], "elsewhere"); else { if (how === "words first") await give(A, C, (r) => r.kind === "browser"); await give(A, C); }
+  for (let i = 0; i < 3; i++) { await give(C, A); await give(A, C); } const D = await browser(), V = { M: openMarks(D.copy), O: openOrders(D.copy), P: openProjects(D.copy) }; await D.copy.vouch(C.copy.key, true); await D.copy.vouch(A.copy.key, true); await give(C, D);
+  const said = [W[0], W[2], V].map(list); await W[2].M.set(it("off")); await W[2].O.set(PJ, ["z"]); await W[2].P.rename(p.id, "Newer"); await give(C, A); const then = list(W[0]), ids = A.copy.ids().join(); await give(A, C); await give(C, A);
+  ok(was === "backnew y,x New" && said.every((x) => x === was) && then === "backnew,off z Newer" && list(W[2]) === then && A.copy.ids().join() === ids, `a browser is taken out while another is away with older words of it (${how}): the newest counts everywhere, and what's changed after that too`, [was, said, then, list(W[2])]);
+  for (const x of [...l, D]) x.copy.stop();
+}
+// ---- …and those that only it let in go also where they let in one another; one that a browser of the person's let in too stays, and
+//      whom that one let in
+for (const other of [false, true]) {
+  const l = [await browser(), await browser(), await browser(), await browser(), await browser()], [A, B, C, D, E] = l, M = l.map((b) => openMarks(b.copy)), recs = (x) => [...x.copy.all()].map((k) => k.rec), all = async (who = l) => { for (let k = 0; k < 3; k++) for (const x of who) for (const y of who) if (x !== y) await y.copy.add(recs(x), "elsewhere"); };
+  for (const [x, y] of [[A, B], [A, C], [B, D], [B, E], [D, E], ...(other ? [[C, D]] : [])]) { await x.copy.vouch(y.copy.key, true); await y.copy.vouch(x.copy.key, true); }
+  await all(); for (const [i, n] of ["a", "b", "c", "d", "e"].entries()) await M[i].set({ kind: "file", to: `lite:~/${n}.md`, title: n }); await all();
+  const list = (m) => m.all().map((x) => x.title).sort().join(), was = list(M[0]); await A.copy.vouch(B.copy.key, false, true); await all([A, C]); const F = await browser(), N = openMarks(F.copy); await F.copy.vouch(A.copy.key, true); await F.copy.add(recs(C), "elsewhere");
+  const said = [M[0], M[2], N].map(list), want = other ? "a,c,d,e" : "a,c";
+  ok(was === "a,b,c,d,e" && said.every((x) => x === want), `a browser is taken out with all it added: ${other ? "two it let in, one of which another browser let in too, stay" : "two that only it let in, and that let in one another, go with it"}`, [was, said]);
+  for (const x of [...l, F]) x.copy.stop();
+}
 done();

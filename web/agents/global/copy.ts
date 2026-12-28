@@ -6,10 +6,9 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, latestOf, namesAll, oldVersions, outWithAll, placesOf, type Rec, type Said, sinceOf, textOf, stays, THREAD_MAX, tips, topOf, trustedKeys, versioned, VERSIONS_MAX, wordIsWhole, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
+import { AFTER_MAX, afterOf, type Again, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, latestOf, namesAll, oldVersions, outWithAll, placesOf, type Rec, type Said, sinceOf, textOf, stays, THREAD_MAX, tips, topOf, trustedKeys, versioned, VERSIONS_MAX, wordIsWhole, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
 import { everTheirs, wordRoom } from "../../../host/src/global/hostword";
 import { GONE, type Item, once } from "../../../host/src/global/marks";
-import { projectNow } from "../../../host/src/global/projects";
 import { type Gate, OPEN } from "./gate";
 import { LetGo, openShares, spent, whatWent } from "../../../host/src/global/shares";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
@@ -296,18 +295,18 @@ export async function openCopy(o: CopyOptions) {
     await takeOver();
     return got;
   }
-  type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name"> };
+  type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name">; /** where it stands, if not after all there are (`takeOver`) */ place?: Pick<Rec, "n" | "after"> };
   /** Inside a turn: new records, each by the person (signed) or an agent of this page, kept together. One that can't be is
    *  given back as why; `whole`: then none of them is kept. `checked`: whether they could be, and none is kept. */
   async function makeAll(list: Make[], whole = false, checked = false): Promise<(Kept | { why: string })[]> {
     const out: (Row | { why: string })[] = [], rows1: Row[] = [];
-    for (const { kind, of, data, by } of list) for (let all1 = false; !all1; ) {
+    for (const { kind, of, data, by, place } of list) for (let all1 = false; !all1; ) {
       const person = by === "person", word = kind === "host" || kind === "outside", several = kind === "done" || word, ever = word ? everTheirs([key.key], all.values()) : undefined, with1 = whole || several ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person: isSigned(r.rec.by), since: r.got }))];
       // (an end that can't name all there is there is said in several: the last is the one asked for)
       // (…and so is a yes to a host that more have said no to)
       all1 = kind === "done" ? namesAll(l) : !ever || wordIsWhole(kind, data, l, ever);
       const who: Rec["by"] = by === "person" ? { key: key.key } : { host: me, name: "the browser page", ...by };
-      const rec: Rec = JSON.parse(JSON.stringify({ v: 2, kind, of, ...afterOf(kind, who, l, rows1.reduce((n, r) => Math.max(n, r.rec.n), top), ever), by: who, data }));
+      const rec: Rec = JSON.parse(JSON.stringify({ v: 2, kind, of, ...afterOf(kind, who, l, rows1.reduce((n, r) => Math.max(n, r.rec.n), top), ever), ...place, by: who, data }));
       if (person) rec.sig = await key.sign(textOf(rec));
       const c = check(rec), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, with1.length, rows1.length);
       if (no) { out.push({ why: no.why }); break; }
@@ -333,7 +332,9 @@ export async function openCopy(o: CopyOptions) {
   /** Inside a turn: what counts here and is signed by a browser that was taken out is said again by this one, as it is, so
    *  that it counts where that browser wasn't known. (What stands in several versions still is made one, and said, by who
    *  writes of it next.) */
-  const madeBy = (k: Kept): object => { const d = k.rec.data as { gone?: boolean; added?: string; last?: string }, by = (k.rec.by as { key: string }).key; return d.gone ? d : { ...d, added: d.added ?? by, last: d.last ?? by }; };
+  const madeBy = (k: Kept): object => { const d = k.rec.data as { gone?: boolean; added?: string; last?: string }, by = (k.rec.by as { key: string }).key; return d.gone || k.rec.kind === "project" ? d : { ...d, added: d.added ?? by, last: d.last ?? by }; };
+  /** …in the place of the one it says again (records.ts, Again): this browser may not have heard yet of one that came after that */
+  const instead = (k: Kept, data: object): Make => { const d = k.rec.data as Again; return { kind: k.rec.kind, of: k.rec.of, data: { ...data, again: d.again ?? k.id, times: (d.times ?? 0) + 1 }, by: "person", place: { n: k.rec.n, after: [k.id, ...k.rec.after].slice(0, AFTER_MAX) } }; };
   /** …as many in each as one record may have */
   const inParts = (l: Item[]): Item[][] => { const out: Item[][] = [[]]; for (const x of l) { if (bytesOf(JSON.stringify([...out.at(-1)!, x])) > 44 * 1024) out.push([]); out.at(-1)!.push(x); } return out; };
   const freePart = (of: string, l: Make[]) => { const week = of.slice(0, of.lastIndexOf("-") + 1); for (let n = 1; ; n++) if (!about.has(week + n) && !l.some((x) => x.of === week + n)) return week + n; };
@@ -342,17 +343,15 @@ export async function openCopy(o: CopyOptions) {
     owed = false;
     const l: Make[] = [];
     for (const [of, all1] of about) {
-      const kind = all1[0].rec.kind, t = all1.some((k) => k.left || (k.person && mustGo(k))) ? tips(all1.filter((k) => k.person)) : [];
-      if (kind === "seen" ? t.some(mustGo) : versioned(kind) && t.length > 0 && mustGo(latestOf(t)!)) {
+      if (!all1.some((k) => k.left || (k.person && mustGo(k)))) continue;
+      const kind = all1[0].rec.kind, own = all1.filter((k) => k.person), t = tips(own), one = latestOf(own)!;
+      if (kind === "project") l.push(...t.filter((k) => k.left).map((k) => instead(k, madeBy(k))));
+      else if (kind !== "seen") { if (mustGo(one)) l.push(instead(one, kind === "mark" ? { kind: (one.rec.data as { kind: string }).kind, to: "-", gone: true } : { ids: [] })); else if (one.left) l.push(instead(one, madeBy(one))); }
+      else if (t.some(mustGo)) {
         // (what was removed in it stays so)
-        const d = t[0].rec.data as { kind: string; device: object; items: Item[] };
-        if (kind !== "seen") l.push({ kind, of, data: kind === "mark" ? { kind: d.kind, to: "-", gone: true } : { ids: [] }, by: "person" });
-        else for (const [i, items] of inParts(once(t.flatMap((k) => (k.rec.data.items as Item[]).filter((x) => x.kind === GONE)))).entries()) l.push({ kind, of: i ? freePart(of, l) : of, data: { device: d.device, items }, by: "person" });
-        continue;
-      }
-      if (!t.some((k) => k.left)) continue;
-      const one = kind === "project" ? projectNow(all1) : kind === "seen" ? (t.every((k) => k.left && JSON.stringify(k.rec.data) === JSON.stringify(t[0].rec.data)) ? t[0].rec.data : undefined) : [latestOf(t)!].filter((k) => k.left).map(madeBy)[0];
-      if (one) l.push({ kind, of, data: one, by: "person" });
+        const d = t[0].rec.data as { device: object; items: Item[] };
+        for (const [i, items] of inParts(once(t.flatMap((k) => (k.rec.data.items as Item[]).filter((x) => x.kind === GONE)))).entries()) l.push({ kind, of: i ? freePart(of, l) : of, data: { device: d.device, items }, by: "person" });
+      } else if (t.every((k) => k.left && JSON.stringify(k.rec.data) === JSON.stringify(t[0].rec.data))) l.push({ kind, of, data: t[0].rec.data, by: "person" });
     }
     const no = (await makeAll(l).catch((e): { why: string }[] => [{ why: String(e) }])).find((r): r is { why: string } => "why" in r);
     if (no) { owed = true; console.warn("global:", no.why); }

@@ -18,7 +18,7 @@ export function openOrders(copy: Copy) {
     },
     /** null once it's kept, or why not. (What a later version of the page keeps in it stays.) No ids: by the latest activity, and `last` is the order it had. */
     set: (id: string, ids: string[], last: string[] = []): Promise<string | null> => copy.turn(async () => {
-      const of = `or-${id}`, { was, last: _l, added, ...d } = now(of) ?? { ids: [] }, next = !ids.length && last.length ? last : undefined;
+      const of = `or-${id}`, { was, last: _l, again: _g, times: _n, added, ...d } = now(of) ?? { ids: [] }, next = !ids.length && last.length ? last : undefined;
       if (JSON.stringify([d.ids, was ?? []]) === JSON.stringify([ids, next ?? []])) return null;
       try { await copy.make("order", of, { ...d, added: added && copy.theirs(added) ? added : copy.key, ids, ...(next ? { was: next } : {}) }, "person"); return null; } catch (e) { return String((e as Error)?.message ?? e); }
     }),

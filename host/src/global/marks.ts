@@ -1,7 +1,7 @@
 // What the person's bookmarks and history are, read from the records of them (records.ts, kinds mark and seen): the same
 // in the page (web/agents/global/marks.ts, history.ts, which write them too) and in a host, for its agents' find_bookmark.
 // Only what a browser of the person's signed counts.
-import { isSigned, type Kept, tips, latestOf } from "./records.ts";
+import { type Again, isSigned, type Kept, tips, latestOf } from "./records.ts";
 
 /** A thing that can be bookmarked: `to` is where it is (a message:… address, a chat's id, a file's address), the rest what
  *  is shown of it, also when it's gone or its computer is off. title: a message's is its chat's; who: whose words a message
@@ -11,7 +11,7 @@ export type Thing = { kind: string; to: string; title?: string; lines?: string; 
 export type Mark = Thing & { at: number } & Made;
 /** Whose doing a bookmark or an order is: the key of the browser that added it, and of the one that changed it last, where
  *  another one has said it again since (copy.ts, takeOver). `out`: one of those was taken out of the person's browsers. */
-export type Made = { added?: string; last?: string; out?: true };
+export type Made = { added?: string; last?: string; out?: true } & Again;
 /** `theirs`: whether that browser is the person's now. */
 export const madeOut = (k: Kept, theirs: (key: string) => boolean): boolean => { const d = k.rec.data as Made, by = (k.rec.by as { key: string }).key; return [d.last ?? by, d.added ?? by].some((x) => typeof x === "string" && !theirs(x)); };
 /** One thing opened, or the word that one was removed (kind GONE). `at` only says when, and orders them: a clock may be

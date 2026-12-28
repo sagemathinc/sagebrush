@@ -93,10 +93,10 @@ const sorted = (x: unknown): unknown => Array.isArray(x) ? x.map(sorted) : x && 
  *  else that is ever signed can pass for it. */
 export const textOf = (r: Rec): string => { const { sig: _s, ...rest } = r; return JSON.stringify(["sagebrush global record, v2", sorted(rest)]); };
 
-const noKeys = { added: null, last: null };
+const noKeys = { added: null, last: null, again: null };
 /** All that's in one but its keys and signature, to look for a credential in: chance letters of theirs look like one now
  *  and then. */
-export const wordsIn = (r: Rec): string => JSON.stringify([isSigned(r.by) ? null : r.by, r.kind === "browser" || r.kind === "host" || r.kind === "outside" || versioned(r.kind) ? null : r.of, r.kind === "host" ? r.data.name : r.kind === "outside" ? { ...r.data, id: null, replaces: null } : r.kind === "order" ? { ...r.data, ids: null, was: null, ...noKeys } : r.kind === "mark" ? { ...r.data, ...noKeys } : r.kind === "seen" ? { ...r.data, device: { ...(r.data.device as object), key: null } } : r.data]);
+export const wordsIn = (r: Rec): string => JSON.stringify([isSigned(r.by) ? null : r.by, r.kind === "browser" || r.kind === "host" || r.kind === "outside" || versioned(r.kind) ? null : r.of, r.kind === "host" ? r.data.name : r.kind === "outside" ? { ...r.data, id: null, replaces: null } : r.kind === "order" ? { ...r.data, ids: null, was: null, ...noKeys } : r.kind === "mark" || r.kind === "project" ? { ...r.data, ...noKeys } : r.kind === "seen" ? { ...r.data, device: { ...(r.data.device as object), key: null } } : r.data]);
 
 const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const text = (x: unknown, max: number, line = false): x is string => typeof x === "string" && x.length <= max && (!line || oneLine(x) === x);
@@ -113,7 +113,7 @@ const thingOk = (d: any) => obj(d) && typeof d.kind === "string" && /^[a-z]{1,20
 /** A browser's key, where there is one. */
 const keyOk = (x: unknown) => x === undefined || (typeof x === "string" && KEY.test(x));
 /** Which browser added a thing, and which changed it last (marks.ts, Made). */
-const madeOk = (d: any) => obj(d) && keyOk(d.added) && keyOk(d.last);
+const madeOk = (d: any) => obj(d) && keyOk(d.added) && keyOk(d.last) && opt(d.again, (x) => typeof x === "string" && REC_ID.test(x)) && opt(d.times, count);
 /** The agents in an order, each once. */
 const idList = (l: unknown) => Array.isArray(l) && l.every((x) => typeof x === "string" && /^[\w-]{1,64}$/.test(x)) && new Set(l).size === l.length;
 const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any) => boolean }> = {
@@ -130,7 +130,7 @@ const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any) => boolean }> = {
   mark: { of: MARK_ID, ok: (d) => madeOk(d) && thingOk(d) && opt(d.gone, flag) && !(d.gone && (d.title ?? d.lines ?? d.where ?? d.pic) !== undefined) && opt(d.pic, (p) => typeof p === "string" && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p)) && bytesOf(JSON.stringify(d)) <= MARK_MAX },
   seen: { of: SEEN_ID, ok: (d) => obj(d.device) && typeof d.device.id === "string" && PLACE.test(d.device.id) && text(d.device.name, 80, true) && keyOk(d.device.key) && Array.isArray(d.items) && d.items.length <= SEEN_ITEMS && d.items.every((i: any) => thingOk(i) && count(i.at) && opt(i.r, count) && opt(i.n, count)) },
   // (a field that another version knows is kept, up to PROJECT_MAX in all)
-  project: { of: PROJECT_ID, ok: (d) => text(d.name, 60, true) && !!d.name && !/[\p{C}]/u.test(d.name) && opt(d.gone, flag) && bytesOf(JSON.stringify(d)) <= PROJECT_MAX },
+  project: { of: PROJECT_ID, ok: (d) => madeOk(d) && text(d.name, 60, true) && !!d.name && !/[\p{C}]/u.test(d.name) && opt(d.gone, flag) && bytesOf(JSON.stringify(d)) <= PROJECT_MAX },
   outside: { of: HOST_KEY, ok: (d) => typeof d.name === "string" && HANDLE_RE.test(d.name) && d.name.length <= 34 && text(d.computer, 80, true) && !!d.computer && !/[\p{C}]/u.test(d.computer) && typeof d.id === "string" && /^[a-z2-7]{26}$/.test(d.id) && flag(d.on)
     && Array.isArray(d.projects) && d.projects.length <= 10 && new Set(d.projects).size === d.projects.length && d.projects.every((p: unknown) => typeof p === "string" && PROJECT_ID.test(p)) && opt(d.until, (u) => Number.isSafeInteger(u) && u > 0) && opt(d.replaces, (k) => typeof k === "string" && HOST_KEY.test(k)) && bytesOf(JSON.stringify(d)) <= OUTSIDE_BYTES },
   order: { of: ORDER_ID, ok: (d) => madeOk(d) && idList(d.ids) && opt(d.was, idList) && bytesOf(JSON.stringify(d)) <= ORDER_BYTES },
@@ -258,7 +258,22 @@ export const wordIsWhole = (kind: Rec["kind"], data: object, l: Kept[], ever: Re
 // ---- a bookmark, an order, or a week of history: only what its last version says counts
 /** Of a bookmark's or an order's versions the one that counts: the highest number, then the highest id. One made after others is above
  *  them all, so it's the same in every copy, whichever of the versions between it has seen. */
-const above = (a: Kept, b: Kept) => a !== b && (a.rec.n > b.rec.n || (a.rec.n === b.rec.n && a.id > b.id));
+const above = (a: Kept, b: Kept) => {
+  if (a === b || a.rec.n !== b.rec.n) return a.rec.n > b.rec.n;
+  const x = a.rec.data as Again, y = b.rec.data as Again, i = x.again ?? a.id, j = y.again ?? b.id;
+  return i !== j ? i > j : (x.times ?? 0) !== (y.times ?? 0) ? (x.times ?? 0) > (y.times ?? 0) : a.id > b.id;
+};
+/** A version that only says again what one said before (web/agents/global/copy.ts, takeOver): that one's id, and how many times it's been. It has
+ *  that one's number and stands in its place, so it's above that one, and above no other that wasn't below it. */
+export type Again = { again?: string; times?: number };
+/** Of a project, whose versions go by what comes after what: those said again are the ones they say, each once. */
+export function asFirst(l: Kept[]): Kept[] {
+  const first = new Map(l.flatMap((k): [string, string][] => { const a = (k.rec.data as Again).again; return a ? [[k.id, a]] : []; }));
+  if (!first.size) return l;
+  const out = new Map<string, Kept>();
+  for (const k of l) { const id = first.get(k.id) ?? k.id, after = [...new Set(k.rec.after.map((a) => first.get(a) ?? a))].filter((a) => a !== id); if (!out.has(id) || id === k.id) out.set(id, { ...k, id, rec: { ...k.rec, after } }); }
+  return [...out.values()];
+}
 export const latestOf = (l: Kept[]): Kept | undefined => l.reduce<Kept | undefined>((t, k) => (!t || above(k, t) ? k : t), undefined);
 /** Those of a bookmark's, an order's or a week's versions (l: all there are here) that say nothing any more, and go. Told by the
  *  versions alone: one that went and comes again, from a copy that was away, is among them again, and isn't kept.
@@ -312,7 +327,10 @@ export function outWithAll(keys: ReadonlySet<string>, all: Iterable<Kept>): Set<
   const about = new Map<string, Kept[]>(), out = new Set<string>(), by = (k: Kept) => (k.rec.by as Signed).key, theirs = (k: Kept) => keys.has(by(k)), yes = (k: Kept) => k.rec.data.mine === true;
   for (const k of all) if (k.rec.kind === "browser" && isSigned(k.rec.by) && !keys.has(k.rec.of)) about.set(k.rec.of, [...(about.get(k.rec.of) ?? []), k]);
   for (const [key, l] of about) if (l.some((k) => theirs(k) && k.rec.data.all === true && !l.some((y) => theirs(y) && yes(y) && beforeThem([y], l).has(k.id)))) out.add(key);
-  for (let more = out.size > 0; more; ) { more = false; for (const [key, l] of about) if (!out.has(key) && !l.some((k) => theirs(k) && !yes(k)) && l.some(yes) && l.filter(yes).every((k) => out.has(by(k)))) { out.add(key); more = true; } }
+  // (all that were let in by way of those; then none that somebody else let in as well, nor whom such a one let in)
+  const said = new Set(out);
+  for (let more = out.size > 0; more; ) { more = false; for (const [key, l] of about) if (!out.has(key) && !l.some((k) => theirs(k) && !yes(k)) && l.some((k) => yes(k) && out.has(by(k)))) { out.add(key); more = true; } }
+  for (let more = true; more; ) { more = false; for (const key of out) if (!said.has(key) && about.get(key)!.some((k) => yes(k) && !out.has(by(k)))) { out.delete(key); more = true; } }
   return out;
 }
 

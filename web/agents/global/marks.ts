@@ -26,7 +26,7 @@ const oldAt = (was: Mark): string => { const as = `old:${hashOf(JSON.stringify(w
 /** One taken off: nothing of it but that it was one, its address neither (the record's id is a hash of that). */
 const off = (kind: string) => ({ kind, to: "-", gone: true });
 /** What is kept of one. */
-export const shown = ({ added: _a, last: _l, out: _o, ...t }: Thing & Made): Thing => ({ ...t, title: line(t.title, 200), where: line(t.where, 300), who: line(t.who, 80), lines: t.lines === undefined ? undefined : firstLines(t.lines) || undefined });
+export const shown = ({ added: _a, last: _l, out: _o, again: _g, times: _n, ...t }: Thing & Made): Thing => ({ ...t, title: line(t.title, 200), where: line(t.where, 300), who: line(t.who, 80), lines: t.lines === undefined ? undefined : firstLines(t.lines) || undefined });
 
 export function openMarks(copy: Copy, now: () => number = Date.now) {
   const idOf = (to: string) => `mk-${hashOf(to).slice(0, 32)}`;
@@ -58,7 +58,7 @@ export function openMarks(copy: Copy, now: () => number = Date.now) {
       const why = whyNotKept(t.to), old = was && oldAt(was), why1 = old && whyNotKept(old);
       if (why || why1) return { why: (why || why1)! };
       try {
-        const r = await copy.makeAll([...(was && old ? [put(old, { ...was, out: undefined, to: old })] : []), put(t.to, { ...shown(t), at: m.at, ...added(m) }), put(from, off(m.kind))], true);
+        const r = await copy.makeAll([...(was && old ? [put(old, { ...was, out: undefined, again: undefined, times: undefined, to: old })] : []), put(t.to, { ...shown(t), at: m.at, ...added(m) }), put(from, off(m.kind))], true);
         const no = r.find((x): x is { why: string } => "why" in x);
         return no ?? { id: idOf(t.to) };
       } catch (e) { return { why: String((e as Error)?.message ?? e) }; } finally { l = null; }
