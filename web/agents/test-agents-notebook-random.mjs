@@ -36,7 +36,18 @@ doc.cells.push({ ...doc.cells[0], id: "older", source: code("new"),
 for (const [id, source] of Object.entries({
   writer: "with open('count.txt', 'a') as f:\n    f.write('x')\nx = 42\nprint('made')",
   reader: "print(x)", other: "print('first')", again: code("newer"),
+  rich: `from IPython.display import display, HTML, SVG, Math
+print('line one')
+print('line two')
+display(HTML('<table>\\n<tr><td>7</td></tr></table>'))
+display(SVG('<svg xmlns="http://www.w3.org/2000/svg">\\n<circle r="3"/></svg>'))
+display(Math('y^2'))
+value = 73
+value`,
+  use: "print(value)", plain: "17",
 })) doc.cells.push({ ...doc.cells[0], id, source });
+doc.cells.push({ ...doc.cells[0], id: "failed", source: "raise ValueError('bad value')",
+  outputs: [{ output_type: "error", ename: "ValueError", evalue: "bad value", traceback: ["ValueError: bad value"] }] });
 writeFileSync(file, J(doc));
 
 // Observe the code at the instant the page sends it, before a later edit can change the comparison.
@@ -104,6 +115,7 @@ const show = async (p) => {
     "a result from the file is stale before even the first analysis comes back", { held, c });
   return first;
 };
+const output = (p, id, text) => p.until(`${cell(p, id)}.cell.out.innerText.includes(${J(text)}) && !${cell(p, id)}.classList.contains("running")`, 45000);
 const run = (p, id) => at(p, id, 'el.querySelector(".runb").click()');
 const type = (p, id, tag) => replace(p, id, code(tag));
 const replace = async (p, id, text) => {
@@ -206,8 +218,73 @@ async function reload(p) {
   return show(p);
 }
 
+async function leave(a) {
+  // Open from the file on return, without a cached copy arriving first.
+  const url = await a.ev("location.href");
+  await a.send("IndexedDB.deleteDatabase", { securityOrigin: new URL(url).origin, databaseName: "sagebrush-place-files-v1" });
+  await a.send("Page.navigate", { url: "about:blank" });
+  await a.until('location.href === "about:blank"');
+  return url;
+}
+
+// Rewrite a real run as Jupyter does. No change to the table, plot, formula or
+// last value. A separate value really is replaced, under unchanged code.
+async function rewritten(a, b) {
+  const rewrite = (tag) => {
+    const book = read(), get = (id) => book.cells.find((c) => c.id === id);
+    get("other").source = code(tag);
+    const rich = get("rich");
+    for (const mime of ["text/html", "image/svg+xml", "text/latex", "text/plain"]) {
+      if (!rich.outputs.some((o) => o.data?.[mime])) throw Error("missing " + mime);
+    }
+    get("failed").outputs[0].id = tag;
+    rich.outputs = rich.outputs.flatMap((o) => {
+      if (o.output_type === "stream") return [].concat(o.text).map((text) => ({ ...o, text: [text] }));
+      const data = Object.fromEntries(Object.entries(o.data).reverse().map(([k, v]) => {
+        const text = [].concat(v).join("");
+        return [k, tag === "away" ? [text] : text.split(/(?<=\n)/)];
+      }));
+      const written = { ...o, data };
+      if (tag === "away") delete written.metadata;
+      else written.metadata = {};
+      if (o.output_type === "execute_result") written.execution_count = 42;
+      return [written];
+    });
+    if (tag === "open") get("plain").outputs[0].data["text/plain"] = ["99"];
+    writeFileSync(file, J(book));
+  };
+  const current = async (name, what, tag) => {
+    await a.until(`${cell(a, "other")}.cell.ta.value === ${J(code(tag))} && ${cell(a, "older")}.cell.staleWhy === "loaded"`);
+    const list = await snapshot(a), get = (id) => list.find((c) => c.id === id);
+    const rich = get("rich"), plain = get("plain");
+    ok(name, rich.out.includes("73") && !/stale/.test(rich.state) && get("failed").out.includes("bad value") &&
+      (tag === "away" ? plain.out.includes("17") && !/stale/.test(plain.state) : plain.out.includes("99") && /stale/.test(plain.state)),
+      what, { rich, plain });
+  };
+  await run(a, "plain");
+  await output(b, "plain", "17");
+  await run(a, "rich");
+  await output(b, "rich", "73");
+  await checkRuns(a);
+  const url = await leave(a);
+  rewrite("away");
+  await a.go(url);
+  await show(a);
+  await current("NR-file", "a Jupyter save while away keeps the result current", "away");
+  rewrite("open");
+  await current("NR-live", "while open only the replaced value goes stale", "open");
+  await type(a, "other", "saved");
+  await b.until(`${cell(b, "other")}.cell.ta.value === ${J(code("saved"))}`);
+  await reload(a);
+  await current("NR-saved", "saving here and reloading keeps the same distinction", "saved");
+  await run(a, "use");
+  await a.until('sent.some(s => s.cell === "use")', 30000);
+  await output(a, "use", "73");
+  const sent = await a.ev("sent.map(s => s.cell)");
+  ok("NR-value", sent.includes("use") && !sent.includes("rich"), "reading the value does not run its cell again", sent);
+}
+
 async function returningResults(a, b) {
-  const output = (p, id, text) => p.until(`${cell(p, id)}.cell.out.innerText.includes(${J(text)}) && !${cell(p, id)}.classList.contains("running")`, 45000);
   const shows = (p, id, text) => p.until(`${cell(p, id)}.cell.ta.value === ${J(text)}`, 30000);
   await run(a, "writer");
   await output(b, "writer", "made");
@@ -236,11 +313,7 @@ async function returningResults(a, b) {
   await run(a, "again");
   await output(b, "again", "saw-newer");
   await checkRuns(a);
-  const url = await a.ev("location.href");
-  // Open from the file on return, without a cached copy arriving first.
-  await a.send("IndexedDB.deleteDatabase", { securityOrigin: new URL(url).origin, databaseName: "sagebrush-place-files-v1" });
-  await a.send("Page.navigate", { url: "about:blank" });
-  await a.until('location.href === "about:blank"');
+  const url = await leave(a);
   await type(b, "again", "away");
   await run(b, "again");
   await output(b, "again", "saw-away");
@@ -355,6 +428,7 @@ await suite(async (a) => {
   await Promise.all(pages.map(reload));
   await settle(pages, true);
   await returningResults(a, b);
+  await rewritten(a, b);
   ok("NR-runs", runs > 0, "the page sent cell runs", runs);
   ok("NR-errors", pages.every((p) => !p.exceptions.length), "neither page threw", pages.map((p) => p.exceptions));
 }, observe);

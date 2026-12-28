@@ -4317,12 +4317,36 @@ export function createNotebook(root, opts = {}) {
     }
     return out;
   };
-  // A notebook can store one stream as a string or a list of lines.
-  // Reading our own output back in the other form doesn't replace it.
-  const outputKey = (outs = [], numbered = reactive()) => sortedJSON(outs.map((o) => {
-    if (o.output_type === "stream" && Array.isArray(o.text)) return { ...o, text: joinText(o.text) };
-    return numbered && o.output_type === "execute_result" ? { ...o, execution_count: null } : o;
-  }));
+  // Compare what a notebook shows, without changing the outputs saved to disk.
+  // Jupyter may split a text into lines and one stream into several messages.
+  // JSON arrays (including +json displays) and traceback lines are data.
+  function outputKey(outs = [], numbered = reactive(), svg) {
+    const outputs = [];
+    for (const { id, transient, ...o } of outs) {
+      if (numbered) {
+        if (o.output_type === "execute_result") o.execution_count = null;
+        else delete o.execution_count;
+      }
+      if (o.data) {
+        o.metadata ??= {};
+        o.data = Object.fromEntries(Object.entries(o.data).map(([mime, value]) => {
+          const v = Array.isArray(value) && !isJsonMime(mime) ? joinText(value) : value;
+          return [mime, svg && mime === "image/svg+xml" && typeof v === "string" ? svg(v) : v];
+        }));
+      }
+      if (!o.data && o.metadata && !Object.keys(o.metadata).length) delete o.metadata;
+      if (Array.isArray(o.text)) o.text = joinText(o.text);
+      if (o.output_type === "stream" && !o.metadata) {
+        const last = outputs.at(-1);
+        if (last?.output_type === "stream" && !last.metadata && last.name === o.name) {
+          last.text += o.text;
+          continue;
+        }
+      }
+      outputs.push(o);
+    }
+    return sortedJSON(outputs);
+  }
   // (the numbers JSON doesn't keep marked in the attachments and the metadata (src/exact-json.ts), so that they are
   //  compared and merged exactly, and an attachment's never as a change of the metadata, where its notes are)
   const cellKey = (c) => ({ code: c.code ?? "", attachments: markedAttachments(c), outputs: outputKey(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(exactMetadata(c.metadata)), ms: c.ms ?? null });
@@ -5611,15 +5635,8 @@ export function createNotebook(root, opts = {}) {
       }
       return new XMLSerializer().serializeToString(doc);
     };
-    // (a text as a file may have it, a list of its lines, joined)
-    const joined = (o) => {
-      const r = { ...o };
-      if (Array.isArray(o.text)) r.text = joinText(o.text);
-      if (o.data) r.data = Object.fromEntries(Object.entries(o.data).map(([k, v]) => [k, Array.isArray(v) && !isJsonMime(k) ? joinText(v) : v]));
-      return r;
-    };
-    // (without execution counts: a loaded result has the file's, one computed here none)
-    const whole = (c) => outputKey(saveOutputs(c.out).map(joined).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)), true);
+    // A loaded result has the file's count, one computed here none.
+    const whole = (c) => outputKey(saveOutputs(c.out), true, ids);
     const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, HTML_TEXT_MAX, false), outputText(c.out, Infinity, false)]]));
     const ready = new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
