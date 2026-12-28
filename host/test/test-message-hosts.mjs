@@ -84,6 +84,19 @@ const B0 = (W) => W.messages(0).length;
 const held = (h) => JSON.parse(readFileSync(join(h.dir, "agents.json"), "utf8")).data.heldAway?.length ?? 0;
 const two = async (names = ["Studio", "Big server"], o) => { const W = world(names, o); await W.on(0, 1); return W; };
 
+// ================= too old before its agent got to it (that host was off)
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0, ["t"], true), [A, B] = W.hosts, to = "a-1-0@big-server";
+  await W.send(0, a, to, "within ten minutes", 10); await W.send(0, a, to, "whenever");
+  const left = W.calls.filter((c) => c.method === "peer.message").map((c) => c.params.left);
+  ok(left[0] > 0 && left[0] <= 600_000 && left[1] === undefined, "that host is told how long it's still good for", left);
+  const x = B.chats.all.get(b); W.off(0, 1); for (const m of x.queue) x.fell.set(m.id, "late"); x.queue = [];
+  W.t += 26 * 3_600_000; await W.on(0, 1); await until(() => A.chats.notices(a).length === 2);
+  const n = A.chats.notices(a);
+  ok(n.length === 2 && /wasn't delivered: its deadline passed\. It began: "within ten/.test(n[0]) && /wasn't delivered: it waited there for more than a day before @a-1-0 got to it\. It began: "whenever"/.test(n[1]) && !B.chats.texts(b).length && W.calls.filter((c) => c.method === "peer.message").length === 2, "…and once it was dropped there as too old, its sender's chat says so, and it isn't sent again", [n, B.chats.texts(b)]);
+  W.end();
+}
+
 // ================= the same text again
 {
   const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0, ["t"], true), [A, B] = W.hosts, to = "a-1-0@big-server";
