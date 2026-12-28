@@ -4270,7 +4270,10 @@ def _assign_path(obj, path, val):
         # (everything is checked, and the deeper parts assigned, before obj
         # grows or changes: a refused write leaves the whole path as it
         # was, CORR-BCFD-1)
-        if len(path) == 1:
+        if type(val) is _Kept and len(path) == 1:
+            # (the element itself, grown in place, its universe as it was: _append_part, _cat_part)
+            new, was = val.v, _row_depth(val.v)
+        elif len(path) == 1:
             if i > len(obj):
                 if isinstance(obj.universe, _MMRing):
                     obj.universe.admit_length(i)
@@ -4304,7 +4307,7 @@ def _assign_path(obj, path, val):
         if _int(i) and not 1 <= i <= len(l):
             raise MagmaError("Tuple index out of range", ":=", False, pos)
         _check_index(len(l), i)
-        if len(path) == 1 and val is not _DELETE and not type(l[i - 1]) is type(val) is int:
+        if len(path) == 1 and val is not _DELETE and type(val) is not _Kept and not type(l[i - 1]) is type(val) is int:
             val = _more().tuple_component(l[i - 1], val, pos)
         l[i - 1] = _assign_path(l[i - 1], path[1:], val)
         return MTuple(l)
@@ -8550,8 +8553,13 @@ def _same_plain(U, V):
     return U is V or _udesc(U) == ("Str",) == _udesc(V)
 
 
-def _cat_own(a, b, pos=None):
-    """a cat:= b for a variable's own a.  Integers, rationals, strings and tuples of them that are in a's universe as they
+def _cat_part(a, b, pos=None):
+    """S[1] cat:= b, r`a cat:= b, a the part: in place as Append(~S[1], x) (_append_part)."""
+    return _cat_own(a, b, pos, _cow)
+
+
+def _cat_own(a, b, pos=None, own=None):
+    """a cat:= b for a variable's own a (own: what gives the sequence to write into, _mine).  Integers, rationals, strings and tuples of them that are in a's universe as they
     stand are put into it in place; every other pair goes through _cat."""
     if type(a) is MSeq and (type(b) is MSeq or type(b) is MRange and _fixed_universe(a) is _ZZ) and len(a) and len(b):
         U = _fixed_universe(a)
@@ -8570,7 +8578,7 @@ def _cat_own(a, b, pos=None):
                 fits = fits or kinds is not None and kinds == _tuple_kinds(b)
             if fits:
                 b = list(b)  # (S cat:= S)
-                a = _mine(a)
+                a = (own or _mine)(a)
                 a._kinds = kinds
                 a.extend(b)
                 return _Kept(a)
@@ -8594,6 +8602,8 @@ def _opassign(f, a, b, pos, name):
             return _cat(a, b, pos, replacing=True)
         if f is _cat_own:
             return _cat_own(a, b, pos)
+        if f is _cat_part:
+            return _cat_part(a, b, pos)
         if name in ("div:=", "mod:=") and _apart_as_polynomials(a, b):
             # (f div g goes to a ring that holds both; the assignment doesn't change f's ring)
             raise MagmaError("Arguments are not compatible\nArgument types given: %s ~, %s" % (_ext_type(a), _ext_type(b)), "'%s'" % name, True, pos)
@@ -11559,6 +11569,8 @@ class _MPolyVariable:
 # for the procedures that check them (AssignNames).
 _REFCALL = [None]
 _VAR = (0,)
+# The same for a part, Append(~S[1], x): its sequence is written into in place, as S[1][k] := x writes into it.
+_PART = tuple([0])
 # (the intrinsics that check a variable without a value themselves: Sort(~S, ~p) gives p its first, and for the others
 # Magma says which argument has none)
 _CHECKED_REFS = frozenset(("Sort ParallelSort Prune Include Exclude SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn "
@@ -11619,6 +11631,8 @@ def _refcall(*args, **kw):
             s = _mine(s)
             s.append(x)
             return _done(s)
+        if refs is _PART and f is Append and len(args) == 2:
+            return _append_part(*args)
         return f(*args, **kw)
     except Exception as e:
         if to is not None:
@@ -15967,6 +15981,23 @@ def _append(s, x, copy):
     _settle(s)
     _row_written(s, -1, was)
     return s
+
+
+def _append_part(s, x):
+    """Append(~S[1], x), Append(~r`a, x): s is the part, which only the variable holds, as every write into a part has it
+    (_assign_path), a running loop's apart (_cow). Written into in place when s says its universe already and x, one value,
+    leaves it as it is; else a new sequence, which S takes as any other value."""
+    if type(s) is MSeq and len(s) and not isinstance(x, (MSeq, MRange, MSet, MTuple, MList, MRec)):
+        U = _fixed_universe(s)
+        if U is not None or type(x) is str and type(s[0]) is str:
+            s = _append(s, x, _cow)
+            return _Kept(s) if _fixed_universe(s) is U else s
+    elif type(s) is MList:
+        x = _put(x)
+        s = _cow(s)
+        s.append(x)
+        return _Kept(s)
+    return Append(s, x)
 
 
 def _into(x, d, ring):
