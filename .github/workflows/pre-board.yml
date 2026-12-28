@@ -51,6 +51,25 @@ jobs:
       examples_ids: ${{ steps.paths.outputs.examples_ids }}
       examples_matrix: ${{ steps.paths.outputs.examples_matrix }}
     steps:
+      # (ci.yml's, before every checkout, as it says there)
+      - &stall-guard
+        name: a fetch that hangs is stopped, so that checkout tries again
+        shell: bash
+        run: |
+          if [ -z "${GITHUB_PATH:-}" ] || ! command -v timeout > /dev/null; then echo "no GITHUB_PATH or no timeout here: git stays as it is"; exit 0; fi
+          dir="$RUNNER_TEMP/stall-guard"; mkdir -p "$dir"
+          { echo '#!/bin/sh'; echo "git='$(command -v git)'"; } > "$dir/git"
+          cat >> "$dir/git" <<'EOF'
+          [ "$1 $2 $3" = "-c protocol.version=2 fetch" ] || exec "$git" "$@"
+          timeout -k 10 150 "$git" "$@"; status=$?
+          case $status in
+            0) ln -sf "$git" "$0";;
+            124|137) echo "git fetch: no end after 150 s, stopped" >&2;;
+          esac
+          exit $status
+          EOF
+          chmod +x "$dir/git"
+          echo "$dir" >> "$GITHUB_PATH"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
@@ -81,6 +100,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - *stall-guard
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
@@ -116,6 +136,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
+      - *stall-guard
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2
@@ -192,6 +213,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
+      - *stall-guard
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2
@@ -280,6 +302,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - *stall-guard
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
@@ -319,6 +342,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
+      - *stall-guard
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2
