@@ -3732,6 +3732,8 @@ function scalarIndex(k: any): number | bigint {
 
 // (before: called with an advanced index's result shape before its index arrays are bounded: an assignment's check of
 // its value)
+// (set while np.take reads: its result is in C order, whatever a's)
+let inC = false;
 function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: any) => void): IndexResult {
   let items: any[] = Array.isArray(key) && (key as any).$t ? key.slice() : [key];
   // Each entry classified first, in order, as NumPy's prepare_index: a list or a tuple an index array (a nested boolean
@@ -3958,13 +3960,15 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: a
   const basics = axes.filter((ax): ax is { kind: "basic"; ent: Ent } => ax.kind === "basic").map((ax) => ax.ent);
   const at = axes.findIndex((ax) => ax.kind === "block"), block: [number, number] | undefined = at ? [at, bshape.length] : undefined;
   // (an assignment goes over the index arrays in C order: the last value for a repeated index stays)
-  const order = gatheredOrder(before ? [] : adv.map((e) => e.idx!), bshape, at, basics.map((e) => (e.kind === "new" ? 0 : a.strides[e.axis] * e.step!)), basicN);
+  const order = inC ? null : gatheredOrder(before ? [] : adv.map((e) => e.idx!), bshape, at, basics.map((e) => (e.kind === "new" ? 0 : a.strides[e.axis] * e.step!)), basicN);
   // (in the order of the result's memory: the index arrays' offsets, then the axes left, those that lie together one)
   const nf = bshape.length, nd = shape.length, inner = order ?? shape.map((_, i) => nd - 1 - i), left: [number, number][] = [];
   let start = a.offset;
   basics.forEach((e) => (start += e.kind === "new" ? 0 : e.start! * a.strides[e.axis]));
-  for (const i of inner.slice(0, nd - nf)) {
-    const e = basics[i < at ? i : i - nf], n = shape[i], st = e.kind === "new" ? 0 : a.strides[e.axis] * e.step!;
+  // (in C order the axes before the index arrays' are walked outside them)
+  const outside = inC ? basics.splice(0, at) : [], n0 = outside.length;
+  for (const i of inC ? inner.slice(0, nd - nf - n0) : inner.slice(0, nd - nf)) {
+    const e = basics[inC ? i - nf - n0 : i < at ? i : i - nf], n = shape[i], st = e.kind === "new" ? 0 : a.strides[e.axis] * e.step!;
     if (n === 1) continue;
     if (left.length && st === left[0][0] * left[0][1]) left[0][0] *= n;
     else left.unshift([n, st]);
@@ -3974,6 +3978,12 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: a
     for (const ix of idxs) o += ix[b];
     return o;
   };
+  if (n0) {
+    const starts = runStarts([...outside.map((e): [number, number] => (e.kind === "new" ? [1, 0] : [e.n!, a.strides[e.axis] * e.step!])), [1, 0]]);
+    pick.length = 0;
+    for (const o of starts) for (let b = 0; b < bsize; b++) pick.push(sum(b) + o);
+    return { shape, pick: { at: pick, left } };
+  }
   const outer = inner.slice(nd - nf).map((i) => i - at);
   if (outer.every((v, i) => v === nf - 1 - i)) for (let b = 0; b < bsize; b++) pick[b] = sum(b);
   else loop1(bshape, stridesInOrder(bshape, outer), 0, (q, b) => (pick[q] = sum(b)));
@@ -15409,6 +15419,15 @@ newBuiltinModule("_numpy", (m) => {
     return ok;
   });
   // (take's int64 indices for an axis of n > 0 elements: wrapped into it, or clipped to it)
+  // a[key] for np.take: key's array laid out in C order
+  fn("indexed_in_c", (a: any, key: any) => {
+    inC = true;
+    try {
+      return isS(a) ? strGetitem(a, key) : isO(a) ? objGetitem(a, key) : getitem(a, key);
+    } finally {
+      inC = false;
+    }
+  });
   fn("bound_index", (ind: NDArray, n: number, wrap: boolean) => {
     const r = copy(ind), d = r.data as Float64Array;
     for (let k0 = 0; k0 < d.length; k0 += 65536) {
