@@ -55,14 +55,20 @@ def plain(v):
     return not v.attrs or set(v.attrs) == {"names"}
 
 
-def plain_days(v):
-    """The numbers of a Date or a time difference with at most names, their names kept: what as.vector(), cbind(), array(),
-    unlist() and sapply() make of one (R 4.5.3).  Any other value is v itself."""
-    a = v.attrs if isinstance(v, RVector) else None
-    if not a or "class" not in a or list(a["class"].data) not in (["Date"], ["difftime"]) or \
-            set(a) - {"names", "class", "units"} or v.type not in ("logical", "integer", "double"):
+def taken(v):
+    """What R's functions without a method for them take from a Date or a time difference: its numbers with their names,
+    dim and dimnames, without class and units (rill-tests/basis/dates/BASIS.md, J12).  Any other value as it is; a
+    function that refuses attributes asks this first."""
+    if not isinstance(v, RVector) or not v.attrs or "class" not in v.attrs or v.type not in ("logical", "integer", "double") \
+            or list(v.attrs["class"].data) not in (["Date"], ["difftime"]):
         return v
-    return RVector(v.type, v.data, {"names": a["names"]} if "names" in a else None)
+    return RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k not in ("class", "units")} or None)
+
+
+def plain_days(v):
+    """taken(v) of a Date or a time difference with at most names; any other value is v itself."""
+    out = taken(v)
+    return v if out is v or set(out.attrs or ()) - {"names"} else out
 
 
 class RList:
