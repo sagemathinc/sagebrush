@@ -329,7 +329,7 @@ try {
   // (the picker open, and another account comes in, in another tab: it closes, and a key typed in it is nobody's)
   const shown = await row(); await ev(`(document.querySelector('.om-dlg .om-key-replace').click(), document.querySelector('.om-dlg .om-key').value = 'sk-fake-typed-for-ada-0123', document.querySelector('.om-dlg .om-key').dispatchEvent(new Event('input')), true)`);
   const ada = await ev(`localStorage.getItem('sagebrush-signed-in')`); await ev(`(localStorage.setItem('sagebrush-signed-in', 'b'.repeat(64)), dispatchEvent(new StorageEvent('storage', { key: 'sagebrush-signed-in' })), true)`);
-  const closed = await until(`!document.querySelector('.om-dlg')`, 5000).then(() => true, () => false), typed = await ev(`Object.values(localStorage).some((v) => v.includes('typed-for-ada'))`);
+  const closed = await until(`!document.querySelector('.om-dlg')`, 5000).catch(notYet), typed = await ev(`Object.values(localStorage).some((v) => v.includes('typed-for-ada'))`);
   await ev(`(localStorage.setItem('sagebrush-signed-in', ${JSON.stringify(ada)}), true)`);
   ok("OM-key-open", shown.startsWith("true") && closed && !typed, "the picker is open as another account comes in, in another tab: it closes, with the key shown and the one being typed", { shown, closed, typed });
   const n1 = paid(), rows = [];
