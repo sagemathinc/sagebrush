@@ -15,7 +15,7 @@ const CLI = join(__dirname, "../src/cli.js");
 const MAGMA_JS = join(__dirname, "../src/magma.js");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const M = require(MAGMA_JS);
-const { magmaToPython, MagmaSyntaxError, TOO_DEEP, TOO_LONG, tooDeep, MAX_NESTING, MAX_PY_NEST, MAX_PY_BLOCKS, CHAIN_FLAT, MAX_OPS } = M;
+const { magmaToPython, MagmaSyntaxError, TOO_DEEP, TOO_LONG, tooDeep, MAX_NESTING, MAX_PY_NEST, MAX_PY_BLOCKS, CHAIN_FLAT, MAX_OPS, magmaIsIncomplete } = M;
 
 const deep = (open: string, close: string, n: number) => "x := " + open.repeat(n) + "1" + close.repeat(n) + ";";
 const ifs = (n: number, inner = "x := 1;") => "if true then\n".repeat(n) + inner + "\n" + "end if;\n".repeat(n);
@@ -35,7 +35,8 @@ const CASES: [string, string, RegExp][] = [
   ["2000 minus signs", "x := " + "-".repeat(2000) + "1;", REFUSED],
   ["1000 nots", "x := " + "not ".repeat(1000) + "true;", REFUSED],
   ["5000 nested selects", "x := " + "true select ".repeat(5000) + "1" + " else 2".repeat(5000) + ";", REFUSED],
-  ["5000 time prefixes", "time ".repeat(5000) + "x := 1;", REFUSED],
+  // (Magma has no time within a time)
+  ["5000 time prefixes", "time ".repeat(5000) + "x := 1;", /User error: bad syntax/],
   ["5000 nested computed fields", "r := 1;\nx := " + "assigned r``".repeat(5000) + "\"a\";", REFUSED],
   ["3000 nested tuples", deep("<1, ", ">", 3000), REFUSED],
   ["a sum of 5000 terms", "x := " + terms(5000) + ";", /User error: this expression is too long for Sagebrush/],
@@ -142,6 +143,47 @@ test("nested for loops: 89 levels (87 in a function) are translated and 100 refu
   }
 });
 
+// (a stack that runs out before the nesting bound is reached: refused in the same words, and the session's or the
+// file's other statements are as they were)
+test("a stack too small for 100 levels: the statement is refused, never an escaped RangeError", () => {
+  const fors = "for i in [1] do\n".repeat(100) + "print i;\n" + "end for;\n".repeat(100);
+  const srcs = [deep("(", ")", 100), deep("-(", ")", 100), fors, `function F()\n${fors}return 0;\nend function;\nF();\n`];
+  for (const stack of [220, 200, 170]) assert.deepEqual(translate(srcs, stack), srcs.map(() => "refused"), `stack ${stack}`);
+});
+
+// (a refused statement goes whole: nothing of it runs or is bound, and what stands before and after it is as without it)
+test("a statement refused for its depth is dropped to its own semicolon, on whatever line, with what it binds, at a small stack too", () => {
+  const script = String.raw`
+    const { magmaToPython, MagmaSession } = require(process.argv[1]);
+    const plain = (p) => p.replace(/_m\._source\(.*\)\n/, "").replace(/_(m[a-z]*)\d+/g, "_$1N");
+    const run = (src) => { const session = new MagmaSession(); return [plain(magmaToPython(src, "t.m", { recover: "session", session })), [...session.bindings].sort()]; };
+    const head = "h := 3;\nfunction g(u) return u; end function;\n", tail = "\nt := 5;\nfunction f(a) loc := a; return loc; end function;\nprint f(t);";
+    const inside = (k) => "\nfunction()\nz := 7;\nreturn " + "(".repeat(k) + "z" + ")".repeat(k) + ";\nend function";
+    const srcs = ["x := " + "(".repeat(100) + "\n42\n" + ")".repeat(100) + ";", "x := " + "(".repeat(44) + inside(10) + ")".repeat(44) + ";",
+      "x := " + "[".repeat(99) + inside(1) + "]".repeat(99) + ";", "if true then\nw := 1;\nx := " + "-(".repeat(100) + "\n1" + ")".repeat(100) + ";\nw := 2;\nend if;"];
+    console.log(JSON.stringify(srcs.map((s) => {
+      const [p, b] = run(head + s + tail), [want, wb] = run(head + "\n".repeat(s.split("\n").length - 1) + tail);
+      const cut = p.split(/_m\._syntax_error\(3, 1, "this statement is nested too deeply for Sagebrush", True\)\n/);
+      return cut.length === 2 && cut.join("") === want && JSON.stringify(b) === JSON.stringify(wb) ? "whole" : p;
+    })));`;
+  for (const stack of [984, 250, 200, 170, 140]) {
+    const r = spawnSync(process.execPath, [`--stack-size=${stack}`, "-e", script, MAGMA_JS], { encoding: "utf8", timeout: 120000, maxBuffer: 1 << 28 });
+    assert.equal(r.status, 0, r.stderr.slice(-2000));
+    assert.deepEqual(JSON.parse(r.stdout), ["whole", "whole", "whole", "whole"], `stack ${stack}`);
+  }
+});
+
+// (the words of the program's text in an error's message aren't the host's)
+test("an ordinary syntax error that quotes the words of a stack overflow stays one", () => {
+  for (const words of ["Maximum call stack size exceeded", "call stack", "stack overflow", "too much recursion"]) {
+    const src = `if true then\nprint 1 "${words}";\nprint 42;\nend if;\nprint 9;`, py = magmaToPython(src, "t.m", { recover: "session" });
+    assert.doesNotMatch(py, /too deeply/);
+    assert.match(py, /_m\._syntax_error\(2, 9, [^]*_print_values\(\[42\][^]*_m\._syntax_error\(4, 1, [^]*_print_values\(\[9\]/);
+    assert.doesNotMatch(magmaToPython(`'${words}' := 1;`, "t.m", { recover: "session" }), /too deeply/);
+    assert.equal(magmaIsIncomplete(`if true then\nprint 1 "${words}";`), magmaIsIncomplete('if true then\nprint 1 "words";'));
+  }
+});
+
 // (Magma's traceback shows the references otherwise)
 test("a witness that finds nothing unassigns every reference to its variable: a read through another is Magma's error", () => {
   const run = (call: string) => spawnSync(process.execPath, [CLI, "--magma"], { encoding: "utf8", input:
@@ -216,9 +258,8 @@ const SHAPES: [string, (n: number) => string, number][] = [
   ["select, in its second branch", (n) => "x := " + "false select 1 else ".repeat(n) + "2;", 46],
   ["func< >", (n) => "f := " + "func<a | ".repeat(n) + "1" + ">".repeat(n) + ";", 47],
   ["computed fields, nested", (n) => "r := 1;\nx := " + "assigned r``".repeat(n) + "\"a\";", 47],
-  // (bounded by the parser's budget, MAX_NESTING: these emit no nesting)
+  // (bounded by the parser's budget, MAX_NESTING: this emits no nesting)
   ["plus signs", (n) => "x := " + "+".repeat(n) + "1;", 97],
-  ["time", (n) => "time ".repeat(n) + "x := 1;", 97],
   // (bounded by the Python's indentation, MAX_PY_BLOCKS, less the try: block)
   ["ifs", (n) => ifs(n), 89],
   ["fors", (n) => "for i in [1] do\n".repeat(n) + "x := 1;\n" + "end for;\n".repeat(n), 89],
@@ -255,15 +296,15 @@ test("the bounds add up: constructs mixed are bounded as their sum, by the budge
   // parentheses in ifs: the parser's budget, each if one step and each parenthesis two
   assert.equal(fate(ifs(60, deep("(", ")", 18))), "py");
   assert.equal(fate(ifs(60, deep("(", ")", 19))), "deep");
-  // the parser's budget, shared: time prefixes and plus signs together
-  const q = (a: number, b: number) => fate("time ".repeat(a) + "x := " + "+".repeat(b) + "1;");
+  // the parser's budget, shared: ifs and plus signs together
+  const q = (a: number, b: number) => fate(ifs(a, "x := " + "+".repeat(b) + "1;"));
   assert.equal(q(48, 49), "py");
   assert.equal(q(48, 50), "deep");
   assert.equal(q(49, 49), "deep");
-  // selects inside time inside ifs inside a function: refused as the whole, not as any one part
-  const mix = (k: number) => fate("f := function(a)\n" + ifs(k, "time ".repeat(k) + "x := " + "true select ".repeat(k) + "1" + " else 2".repeat(k) + ";") + "return 1;\nend function;");
-  assert.equal(mix(31), "py");
-  assert.equal(mix(32), "deep");
+  // selects inside a time inside ifs inside a function: refused as the whole, not as any one part
+  const mix = (k: number) => fate("f := function(a)\n" + ifs(k, "time x := " + "true select ".repeat(k) + "1" + " else 2".repeat(k) + ";") + "return 1;\nend function;");
+  assert.equal(mix(38), "py");
+  assert.equal(mix(39), "deep");
 });
 
 test("the generated Python's bound, at its edges: brackets + ceil(I/5) <= 50, and I <= 90", () => {
@@ -338,7 +379,7 @@ test("the parser's recursion: every cycle passes a charge, and at most 12 calls 
   // (the audit itself: a charge taken away, or made beside the recursive call, is a cycle with none)
   for (const [from, to] of [
     ["b = this.deeper(() => this.selectExpr());", "b = this.selectExpr();"],
-    ['this.deeper(() => this.stmt()); this.emit("_m._time_end()")', 'this.stmt(); this.emit("_m._time_end()")'],
+    ["this.deeper(() => this.stmt());\n    if (L) L.timers--;", "this.stmt();\n    if (L) L.timers--;"],
     ["this.deeper(() => this.primary())", "(this.deeper(() => 0), this.primary())"],
   ]) {
     assert.ok(src.includes(from), from);
@@ -424,7 +465,7 @@ test("chains: up to 32 operators keep their nested Python exactly, 33 are one fl
   // the runs of steps before and after it flat, #5194)
   const w = py("S := [1, 2];\nx := " + terms(34) + " + (exists(t){t : t in S | t gt 1} select 1 else 0) + 1 + 1;");
   assert.ok(w.includes("x = _m._own(_m._first(_m._chain(_m._add(_m._chain(1, " + Array.from({ length: 33 }, (_, k) => `_m._add, lambda: 1, (2, ${8 + 4 * k})`).join(", ") + "), ((1 if"), w);
-  assert.match(w, /\(t := _mt\d+\[0\]\)/);
+  assert.match(w, /\(t := _m\._own\(_mt\d+\[0\]\)\)/);
   assert.doesNotMatch(w, /lambda: \(\(1 if/);
   assert.match(w, /, \(2, 140\)\), _m\._add, lambda: 1, \(2, 191\), _m\._add, lambda: 1, \(2, 195\)\)\), "x"\)/);
   // (a binding first operand is no lambda's: the chain all flat)
@@ -560,4 +601,11 @@ test("no parse reads on past a lexical error: in a constructor not implemented y
   assert.match(err("sub<'abc>;"), /_m\._syntax_error\(1, 11, "Unexpected newline in literal identifier", True\)$/);
   for (const s of ["x := &'abc\n;", "x := &foo [1];", "x := & [1];"]) assert.match(err(s), /_m\._syntax_error\(1, 6, "Bad reduction operator", True\)$/, s);
   assert.equal(err("x := &+ [1, 2];"), "");
+});
+
+test("an element of a sequence that Append grows is copied where it may be kept, and not where it is only looked at", () => {
+  const copies = (use: string) => (magmaToPython(`S := [{1}]; Append(~S, {2}); ${use}`, "t.m", { recover: "file" }) as string).split("_m._elt(").length - 1;
+  for (const use of ["1 in S[2];", "1 notin S[2];", "b := 1 in S[2] or 1 in (S[1]);", "if 1 in S[2] then 1; end if;", "S[1] eq S[2];", "S[1] subset S[2];", "S[1] cmpeq S[2];",
+    "#S[2];", "#(S[2]);", "IsEmpty(S[2]);", "f := func<k | k in S[2]>;", "{k : k in [1..3] | k in S[2]};"]) assert.equal(copies(use), 0, use);
+  for (const use of ["T := [S[2]];", "T := <S[1], 1>;", "f(S[2]);", "for k in S[2] do k; end for;", "r`a := S[2];", "T := S[1] join S[2];"]) assert.notEqual(copies(use), 0, use);
 });

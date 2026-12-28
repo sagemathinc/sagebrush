@@ -86,16 +86,17 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 //  sign, \\% a line break and then a comment.  Only a hint: a picture it misses is needFigures', one render later.
 //  Each line is scanned once, however many pictures it has)
 export const declaresFigures = (text) => has(text, "\\begin{tikzpicture}") || has(text, "\\begin{picture}");
-// (TeX programming, engine/programming.mjs, a lazy chunk: what ifthen or etoolbox loaded asks for, an undefined name of these,
-//  or LaTeX's scratch counters read anywhere: in a number or a test they leave no trace of their own)
+// (TeX programming, engine/programming.mjs, a lazy chunk: what ifthen or etoolbox loaded asks for, or one of these names read
+//  anywhere, LaTeX's scratch counters among them: in a number or a test (\ifdefined\newtoks) they leave no trace of their own)
 const SCRATCH = ["@tempcnta", "@tempcntb", "count@", "@ne", "tw@", "thr@@", "m@ne"], PROGRAMMING = ["ifmmode", "ensuremath", "newcount", "newtoks", "loop", "uppercase", "lowercase", "MakeUppercase", "MakeLowercase"];
 export const declaresProgramming = (text) => declaresPkg(text, "ifthen") || declaresPkg(text, "etoolbox") || new RegExp("\\\\(?:" + PROGRAMMING.concat(SCRATCH).join("|") + ")(?![A-Za-z])").test(text);
 let programming = false;
 export function installProgramming(m) { m.install(Machine.prototype); programming = true; }
 function wantsProgramming(events, intern) {
   if (programming) return false;
-  const toks = new Set(PROGRAMMING.filter((n) => intern.ids.has(n)).map((n) => intern.tok(n)));
-  return SCRATCH.some((n) => intern.ids.has(n)) || events.some((e) => (typeof e === "number" ? toks.has(e) : e.k === "pkg" && e.names.some((n) => /^(ifthen|etoolbox)$/.test(n))));
+  // (\loop, a name documents give their own macros, only where it is run and undefined)
+  const loop = intern.ids.has("loop") ? intern.tok("loop") : null;
+  return PROGRAMMING.concat(SCRATCH).some((n) => n !== "loop" && intern.ids.has(n)) || events.some((e) => typeof e === "number" ? e === loop : e.k === "pkg" && e.names.some((n) => /^(ifthen|etoolbox)$/.test(n)));
 }
 // (the same for the tables' chunk: a tabular, tabular*, tabularx or longtable written in the document's body, not in a
 //  comment, a \verb or a verbatim listing. A preamble's macro may never be used: a table it makes is needTables', one render later)
@@ -202,6 +203,8 @@ export async function withChunks(r, {
   //  chunks that make definitions)
   const kernel = async () => { if (r && r.needInternals && internals && !r.failed?.some((f) => f.kind === "internals")) r = await withChunk(r, "LaTeX's programming commands", "internals", internals, again); };
   await kernel();
+  // (natbib's where a setting of its was read past: what it sets can decide the rest of the text)
+  if (r && r.needNatset && natbib) r = await withNatbib(r, natbib, again);
   // (programming first: it can choose the packages, or make anything else)
   if (r && r.needProgramming && loadProgramming) r = await withChunk(r, "TeX programming (counters, loops, tests)", "programming", loadProgramming, again);
   await kernel();
@@ -224,7 +227,7 @@ export async function withChunks(r, {
   if (r && r.needTables && tables) r = await withChunk(r, "The tables", "tables", tables, again);
   if (r && r.needLengths && lengths) r = await withChunk(r, "The document's lengths", "lengths", lengths, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
-  if (r && r.needNatbib && natbib) r = await withNatbib(r, natbib, again);
+  if (r && r.needNatbib && natbib && !r.failed?.some((f) => f.kind === "natbib")) r = await withNatbib(r, natbib, again);
   if (r && r.needRefNames && refnames) r = await withChunk(r, "The references' names and footnotes' marks", "refnames", refnames, again);
   // (the math fix-ups after those: a formula another chunk's code makes is fixed too, and they make nothing the others need)
   if (r && r.needMath && math) r = await withMath(r, math, again);
@@ -277,9 +280,10 @@ export class Engine {
     //  the next update, from the start (the edit may have removed the package, or made another fail))
     setLocalSty(true);
     if (this.fellBack) cold = true;
-    // (calc's expressions come with a chunk, installed since the last run: expanded again)
-    if (this.calc !== (this.calc = !!Machine.prototype.calcInt)) cold = true;
-    if (this.internals !== (this.internals = hasInternals())) cold = true;
+    // (calc's expressions, natbib's settings and a code item's text come with chunks: one installed since the last run,
+    //  and the document is expanded again)
+    const P = Machine.prototype, parts = [P.calcInt, P.natSetting, P.sageArg, hasInternals()].filter(Boolean).length;
+    if (this.parts !== (this.parts = parts)) { cold = true; this.rp = null; }
     // (one clock for a whole result: a minute or a day later, a document that prints it is expanded again)
     if (this.clock && clockMoved(this.clock)) cold = true;
     if (!this.clock || cold) this.clock = newClock();
@@ -381,7 +385,7 @@ export class Engine {
       needLists: !!out.needLists, needInternals: !!out.needInternals,
       needDocNames: wantsNames(res.intern, events, [...files.values()]),
       needMath: !!out.needMath,
-      needNatbib: !!out.needNatbib,
+      needNatbib: !!out.needNatbib, needNatset: !!out.needNatset,
       needRefNames: !!out.needRefNames,
       needSageShow: !!out.needSageShow,
       needPy: needPy && !resultsPass,

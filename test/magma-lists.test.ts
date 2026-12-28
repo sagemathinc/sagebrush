@@ -16,3 +16,19 @@ test("a list comprehension of a large shared value fits a 96 MiB heap, as a sequ
   assert.equal(r.stdout, "12000\nafter\n");
 });
 
+
+test("a value nested as deep as allowed is refused by Append, Insert and Include, by reference or not, and S stays as it was", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const input = `x := 1; for i in [1..100] do x := [x]; end for;
+L := [* *]; Append(~L, x);
+Insert(~L, 1, x);
+M := Append(L, x);
+S := {}; Include(~S, x);
+Q := []; Append(~Q, x);
+T := L; #T, #S, #Q;
+`;
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal((r.stdout.match(/a value nested more than 100 deep is not supported yet/g) ?? []).length, 5, r.stdout.slice(0, 2000));
+  assert.match(r.stdout, /^0 0 0$/m);
+});

@@ -7,6 +7,8 @@
 // are deterministic: list() answers only when released, the watch's 150 ms timer is held and fired by the test, and
 // every wait is on a condition, none on time. And the desktop app (#3620): with its markers set the sidebar mounts and
 // lists the files (a local named like the imported inApp, read in its own initializer, threw before the first list).
+// And the list drawn again under an open menu, or while the mouse is held on a row: Rename and the click act on the row
+// shown, and later changes are listed.
 //   CHROME=google-chrome bun web/workspace/test-browser-refresh-order.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -62,6 +64,28 @@ window.drain = async (...ps) => {
 };
 window.b = mountBrowser(document.getElementById("box"), { ws, current: () => undefined, open: () => {} });
 window.mountBrowser = mountBrowser;
+// (a list of its own, with another device's notebook; whether notebooks stay there is answered when the test says so)
+window.mountAsked = () => {
+  document.getElementById("box").style.display = "none";
+  const box = document.createElement("div"), l = ["/a.ipynb", "/b.ipynb"].map(entry), m = { box, opened: [], renamed: [] };
+  l.push({ ...entry("/there.ipynb"), remote: true });
+  box.style.cssText = "position:fixed;left:0;top:0;width:272px;height:600px;background:#fff;z-index:5";
+  document.body.append(box);
+  const w = new Proxy({ list: async () => l.map((x) => ({ ...x })), watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async (k, ref) => l.find((x) => x.ref === ref)?.path,
+    rename: async (from, to) => { m.renamed.push(from + " " + to); const e = l.find((x) => x.path === from); e.path = to; return { ...e }; } }, { get: (t, k) => (k in t ? t[k] : async () => null) });
+  m.add = (p) => l.push(entry(p));
+  // (moved elsewhere, and another put at its path)
+  m.away = (p, to) => { l.find((x) => x.path === p).path = to; };
+  m.other = (p) => l.push({ ...entry(p), ref: "another" + p, created: now + 1 });
+  m.touch = (p) => { l.find((x) => x.path === p).updated = now + 1000; };
+  m.folder = (p) => l.push({ ...entry(p), kind: "folder", ref: null });
+  m.b = mountBrowser(box, { ws: w, current: () => undefined, open: (e) => void m.opened.push(e.path), notebooksStay: () => new Promise((r) => { m.stay = () => r(true); }) });
+  m.row = (p) => box.querySelector('.frow[data-sel][data-path="' + p + '"]');
+  m.at = (p) => { const r = m.row(p).querySelector(".n").getBoundingClientRect(); return { x: r.left + 5, y: r.top + r.height / 2 }; };
+  m.told = () => /only on another device/.test(m.row("/there.ipynb").querySelector(".n").title);
+  m.end = () => { m.b.destroy(); box.remove(); };
+  return (window.m = m);
+};
 window.fixedWs = new Proxy({ list: () => Promise.resolve(["/w.ipynb", "/x.ipynb", "/y.ipynb", "/z.ipynb"].map(entry)), watch: () => () => {},
   contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: () => null }, { get: (t, k) => (k in t ? t[k] : async () => null) });
 window.ready = true;
@@ -136,6 +160,96 @@ try {
     const atP2 = await ev("p2");
     check(atP2.includes("/z.ipynb"), "refresh(): a refresh asked for while another reads: when it ends, the file made before it is shown: " + JSON.stringify(atP2));
     check(JSON.stringify(await ev("rows()")) === JSON.stringify(["/x.ipynb", "/y.ipynb", "/z.ipynb"]), "refresh(): …and stays shown, though the older list answered last: " + JSON.stringify(await ev("rows()")));
+  }
+
+  // the list drawn again under the pointer (the answer to whether notebooks sync here comes then)
+  {
+    const mouse = async (type, p, button = "left") => send("Input.dispatchMouseEvent", { type, ...p, button, buttons: type === "mousePressed" ? (button === "left" ? 1 : 2) : 0, clickCount: 1 });
+    const key = async (k) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: k === "Enter" ? 13 : 27, ...(k === "Enter" && type === "keyDown" ? { text: "\r" } : {}) }); };
+    const start = async () => { await ev("(mountAsked(), 1)"); return until(() => ev("!!m.stay && !!m.row('/a.ipynb')")); };
+    const settle = () => ev("new Promise((r) => setTimeout(r, 100))");
+    const renameOf = async (name) => {
+      const p = await ev("m.at('/a.ipynb')");
+      await mouse("mousePressed", p, "right"); await mouse("mouseReleased", p, "right");
+      await until(() => ev("!!document.querySelector('.sbfmenu')"), 3000);
+      await ev("(m.old = m.row('/a.ipynb'), m.stay(), 1)");
+      const redrawn = await until(() => ev("m.told() && !m.old.isConnected"), 3000);
+      await ev("([...document.querySelectorAll('.sbfmenu button')].find((x) => x.textContent === 'Rename').click(), 1)");
+      const box = await ev("(() => { const i = m.box.querySelector('.frow input'); return !!i && document.activeElement === i && i.closest('.frow').dataset.path === '/a.ipynb' && i.closest('.frow').dataset.recent === undefined && i.value; })()");
+      if (name) await send("Input.insertText", { text: name });
+      return { redrawn, box };
+    };
+    check(await start(), "a list with another device's notebook is shown");
+    const esc = await renameOf();
+    await key("Escape");
+    await ev("(m.add('/new.ipynb'), m.b.refresh())");
+    await settle();
+    check(esc.redrawn && esc.box === "a" && (await ev("!!m.row('/new.ipynb') && !m.box.querySelector('.frow input')")), "Rename in a row's menu, the list drawn again under it: the row shown takes the name, and after Escape a new file is listed: " + JSON.stringify({ ...esc, rows: await ev("[...m.box.querySelectorAll('.frow[data-sel]')].map((r) => r.dataset.path)") }));
+    await ev("m.end()");
+    await start();
+    const ent = await renameOf("named");
+    await key("Enter");
+    await until(() => ev("m.renamed.length > 0 && !!m.row('/named.ipynb')"), 3000);
+    check(ent.box === "a" && (await ev("m.renamed.join()")) === "/a.ipynb /named.ipynb" && (await ev("!!m.row('/named.ipynb')")), "…and Enter renames that file: " + JSON.stringify({ ...ent, renamed: await ev("m.renamed") }));
+    await ev("m.end()");
+    // (another file at its path when an item of its menu is chosen; and one come there after Move to… was)
+    const menuOf = async (name) => {
+      const p = await ev(`(m.row(${JSON.stringify(name)}).scrollIntoView({ block: "center" }), m.at(${JSON.stringify(name)}))`);
+      await mouse("mousePressed", p, "right"); await mouse("mouseReleased", p, "right");
+      return until(() => ev("!!document.querySelector('.sbfmenu')"), 3000);
+    };
+    const choose = (what) => ev(`(() => { const b = [...document.querySelectorAll('.sbfmenu button')].find((x) => x.textContent === ${JSON.stringify(what)}); b?.click(); return !!b; })()`);
+    await start();
+    await menuOf("/a.ipynb");
+    await ev("(m.away('/a.ipynb', '/old.ipynb'), m.other('/a.ipynb'), m.b.refresh())");
+    await settle();
+    await choose("Rename");
+    await settle();
+    check(await ev("!m.box.querySelector('.frow input') && !m.renamed.length && /moved or replaced meanwhile: not renamed/.test(m.box.textContent)"), "Rename, chosen once another file has the name: refused, and said: " + JSON.stringify(await ev("[m.renamed, !!m.box.querySelector('.frow input'), m.box.textContent.slice(0, 300)]")));
+    await ev("m.end()");
+    await start();
+    await ev("(m.folder('/d'), m.b.refresh())");
+    await settle();
+    await menuOf("/a.ipynb");
+    await ev("(m.away('/a.ipynb', '/old.ipynb'), m.b.refresh())");
+    await settle();
+    await choose("Move to…");
+    await until(() => ev("[...document.querySelectorAll('.sbfmenu button')].some((x) => x.textContent === 'd')"), 3000);
+    await ev("(m.other('/a.ipynb'), m.b.refresh())");
+    await settle();
+    await choose("d");
+    await settle();
+    check((await ev("m.renamed.join()")) === "/old.ipynb /d/old.ipynb", "Move to…, another file at the name once a folder is chosen: that one stays: " + JSON.stringify(await ev("m.renamed")));
+    await ev("m.end()");
+    // (a long list, the file in Recent too, which is scrolled away: the folders to move it to beside the row it was opened on)
+    await start();
+    await ev("(m.box.style.height = '360px', m.folder('/d'), [...Array(40)].forEach((_, i) => m.add('/n' + String(i).padStart(2, '0') + '.ipynb')), m.touch('/n39.ipynb'), m.b.refresh())");
+    await settle();
+    const long = await menuOf("/n39.ipynb");
+    await ev("(m.old = m.row('/n39.ipynb'), m.top = m.old.parentElement.scrollTop, m.stay(), 1)");
+    const again = await until(() => ev("!m.old.isConnected"), 3000);
+    await ev("(() => { const t = m.row('/n39.ipynb').parentElement; t.scrollTop = m.top; })()");
+    await choose("Move to…");
+    await until(() => ev("[...document.querySelectorAll('.sbfmenu button')].some((x) => x.textContent === 'd')"), 3000);
+    const at = await ev("(() => { const b = [...document.querySelectorAll('.sbfmenu button')].find((x) => x.textContent === 'd').getBoundingClientRect(), r = m.row('/n39.ipynb').getBoundingClientRect(); return { recent: !!m.box.querySelector('.frow[data-recent][data-path=\"/n39.ipynb\"]'), top: b.top, bottom: b.bottom, high: innerHeight, row: r.top }; })()");
+    check(long && again && at.recent && at.top >= 0 && at.bottom <= at.high && Math.abs(at.top - at.row) < 120, "Move to… in a long list drawn again: the folders are beside the row: " + JSON.stringify(at));
+    await ev("(document.querySelector('.sbfmenu')?.sbClose(), m.end())");
+    // (a press, the answer, the release)
+    await start();
+    const p = await ev("m.at('/b.ipynb')");
+    await mouse("mousePressed", p);
+    await ev("(m.stay(), 1)");
+    await settle();
+    await mouse("mouseReleased", p);
+    const drawn = await until(() => ev("m.told()"), 3000);
+    check((await ev("m.opened.join()")) === "/b.ipynb" && drawn, "a click on a notebook, the answer between its press and its release: it opens, and the list is drawn after: " + JSON.stringify({ opened: await ev("m.opened"), drawn }));
+    // (a press let go elsewhere holds nothing back)
+    await mouse("mousePressed", p);
+    await mouse("mouseReleased", { x: 500, y: 400 });
+    await ev("(m.add('/later.ipynb'), m.b.refresh())");
+    await settle();
+    check(await ev("!!m.row('/later.ipynb')"), "…and after a press let go outside the list, a new file is listed");
+    await ev("(m.end(), document.getElementById('box').style.display = '', 1)");
   }
 
   // the desktop app's markers (#3620): the sidebar mounted with them set opens and lists the files (a local named

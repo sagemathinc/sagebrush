@@ -109,6 +109,8 @@ export interface FindBarOptions {
   whole?(): WholeChat | null;
   /** the node the page drew for an entry (a person's message by its id, a turn by its turn_id), if it drew one */
   node(entry: string): HTMLElement | null;
+  /** whether an entry not drawn is further up than all that is */
+  above?(entry: string): boolean;
   /** the chat is still being read: what isn't in it may come */
   reading?(): boolean;
   /** what was to be gone to isn't in the chat as it's shown: said */
@@ -137,16 +139,21 @@ const highlights = () => (CSS as unknown as { highlights: Map<string, unknown> }
 
 /** The text nodes of `root` (not in buttons, tags or a tool row's meta), as one string, and a range for any span of it.
  *  An address's chip (chips.ts) is the address as the message has it, what's searched, not the words on it: a span in
- *  it is the whole chip. */
+ *  it is the whole chip. Of a change to a file, what's searched is the file after it: neither its removed lines nor a
+ *  line's sign. */
 function textOf(root: HTMLElement) {
   const nodes: (Text | HTMLElement)[] = [], starts: number[] = [];
   let text = "";
-  const skip = (n: Node) => { const a = n.parentElement?.closest("button, .tag, .meta"); return !!a && a !== root && root.contains(a); };
+  const skip = (n: Node) => { const a = n.parentElement?.closest("button, .tag, .meta, .dl.del, .dl.note"); return !!a && a !== root && root.contains(a); };
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (skip(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
   for (let n: Node | null; (n = w.nextNode()); ) {
     const chip = n.parentElement?.closest<HTMLElement>(".sb-chip");
     if (chip && chip === nodes.at(-1)) continue;
-    nodes.push(chip ?? (n as Text)); starts.push(text.length);
+    const line = !!n.parentElement?.matches(".diff > .dl");
+    if (line && text) text += "\n";
+    // (a line's sign is before where its node starts)
+    nodes.push(chip ?? (n as Text)); starts.push(text.length - (line ? 1 : 0));
+    if (line) { text += (n as Text).data.slice(1); continue; }
     text += chip ? chip.dataset.written ?? chip.dataset.addr ?? "" : (n as Text).data;
   }
   const at = (off: number, end: boolean): [Node, number] => {
@@ -239,6 +246,15 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   const rangeOf = (h: Hit): Range | null => {
     const e = fieldEl(h);
     if (!e) return null;
+    // (a change's own field begins with its file's path, which isn't among its lines: that match has the field outlined)
+    const x = h.field === "body" && e.matches(".diff") ? o.thread()?.entries.find((x) => x.kind === "turn" && x.turn_id === h.entry) : undefined;
+    const path = x?.kind === "turn" ? x.tools[h.key]?.diff?.path : undefined;
+    if (path !== undefined) {
+      if (h.start < path.length) return null;
+      let above = 0;
+      m()?.(path, () => { above++; });
+      return rangesIn(e, h.nth - above + 1)[h.nth - above] ?? null;
+    }
     const rs = rangesIn(e, h.nth + 1);
     return rs.length ? rs[Math.min(h.nth, rs.length - 1)] : null;
   };
@@ -354,7 +370,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
    *  it (a chat is read from its end): the last one above it. */
   const firstInView = (): number => {
     const top = o.log.getBoundingClientRect().top;
-    const topOf = (h: Hit) => o.node(h.turn ?? h.entry)?.getBoundingClientRect().bottom ?? Infinity;
+    const topOf = (h: Hit) => o.node(h.turn ?? h.entry)?.getBoundingClientRect().bottom ?? (o.above?.(h.turn ?? h.entry) ? -Infinity : Infinity);
     let lo = 0, hi = hits.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (topOf(hits[mid]) >= top) hi = mid; else lo = mid + 1; }
     return lo < hits.length ? lo : hits.length - 1;
@@ -604,7 +620,8 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   style();
   const btn = iconButton("sb-cs-btn", "Search chats (Ctrl+Shift+F)", "Search chats");
   btn.setAttribute("aria-expanded", "false");
-  o.head.insertBefore(btn, o.head.children[1] ?? null);
+  // (at the end: a button that comes later, once a host is there, comes before it and doesn't move it)
+  o.head.append(btn);
   const input = el("input", { type: "search", placeholder: "Search chats", spellcheck: false, autocomplete: "off" });
   input.setAttribute("aria-label", "Search chats");
   const scope = el("select");

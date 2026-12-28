@@ -170,7 +170,9 @@ fn index(v: &Value, k: &str) -> Result<usize, String> {
 
 pub fn dispatch(name: &str, v: &Value) -> Result<Value, String> {
     // n = m^2 d with d squarefree, for the Sage wrapper's discriminants, by
-    // the bounded factorization of field.rs (HARD-3AE-1)
+    // the bounded factorization of field.rs (HARD-3AE-1). Compared: own
+    // derivation from unique factorization (n = prod p^e, m = prod
+    // p^floor(e/2), d = prod of the p with e odd).
     if name == "hmfq_squarefree" {
         let n = v.get("n").and_then(Value::as_u64).filter(|&n| n >= 1 && n <= MAX_SQUAREFREE).ok_or("missing argument 'n': an integer 1 <= n <= 2^62")?;
         let (mut d, mut m) = (1u64, 1u64);

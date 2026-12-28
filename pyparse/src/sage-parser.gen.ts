@@ -867,7 +867,7 @@ export class SageGeneratedParser extends GeneratedParser {
         return _res;
     }
 
-    // sage_gens_more: ',' ','.NAME+? ','?
+    // sage_gens_more: ',' ','.NAME+ ','? | ','
     sage_gens_more_rule(): any {
         const p = this;
         let _mark = p.mark;
@@ -875,12 +875,22 @@ export class SageGeneratedParser extends GeneratedParser {
         const _start_lineno = p.tokens[_mark].lineno, _start_col_offset = p.tokens[_mark].col_offset;
         let _res: any = null;
         done: {
-            { // ',' ','.NAME+? ','?
+            { // ',' ','.NAME+ ','?
                 let _literal: any, a: any, _opt_var: any;
-                if ((_literal = p.expect(12)) && ((a = p._gather_15_rule()), true) && ((_opt_var = p.expect(12)), true)) {
+                if ((_literal = p.expect(12)) && (a = p._gather_15_rule()) && ((_opt_var = p.expect(12)), true)) {
                     const _tok = p.get_last_nonnwhitespace_token();
                     const EXTRA = [_start_lineno, _start_col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
                     _res = _sage_more(p, a, ...EXTRA);
+                    break done;
+                }
+                p.mark = _mark;
+            }
+            { // ','
+                let _literal: any;
+                if ((_literal = p.expect(12))) {
+                    const _tok = p.get_last_nonnwhitespace_token();
+                    const EXTRA = [_start_lineno, _start_col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
+                    _res = _sage_more(p, null, ...EXTRA);
                     break done;
                 }
                 p.mark = _mark;

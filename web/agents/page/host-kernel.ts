@@ -33,7 +33,10 @@ export const STOPPED = "\nStopped: it did not stop when interrupted, so the inte
 export function stopsThere(k: { interrupt(message?: string): void; restart(message?: string): void; pending: Map<number, unknown> }, there: () => HostKernelWorker | null, before: () => boolean, label: string, say: (text: string) => void) {
   const interrupt = k.interrupt.bind(k), restart = k.restart.bind(k), told = new Set<string>();
   k.interrupt = (message = STOPPED) => {
-    const w = there(), runs = [...k.pending.keys()], end = () => { if (there() === w) restart(message); };
+    const w = there();
+    // (what waits hasn't been sent: it isn't)
+    if (w?.unsent) return w.cancel();
+    const runs = [...k.pending.keys()], end = () => { if (there() === w) restart(message); };
     // (a Stop that can't get there would end in a restart, and the variables there lost, for nothing)
     if (w && !w.reachable) return say(`${label} can't be reached now, so nothing was stopped: it goes on there.`);
     if (w && before()) { w.interrupt(0); w.follow(() => w.earlier, end); return; }
@@ -87,7 +90,7 @@ function keep(key: string, k: Kept) {
   if (k.kernels?.length || k.here || k.stop?.length) v[key] = k;
   const keys = Object.keys(v);
   for (const old of keys.slice(0, Math.max(0, keys.length - MAX_KEPT))) delete v[old];
-  try { localStorage.setItem(HOST_KERNELS, JSON.stringify(v)); } catch {}
+  try { localStorage.setItem(HOST_KERNELS, JSON.stringify(v)); return true; } catch { return false; }
 }
 /** Kernel `id`'s record changed by `f`, and no other's; null: taken out. (Under another name than `key` where another tab
  *  has renamed the notebook since.) */
@@ -166,19 +169,43 @@ export async function takeBack(p: HostPlace, path: string): Promise<Taken | null
 // ---- kernels to stop. One whose host can't be reached is stopped when it can: by this page once it's connected again,
 // else by the next one that opens a notebook there (the host ends it by itself after its keep time).
 const stopping = new Set<string>();
+// Keep only changes this page couldn't write. Another tab can add a Stop or take one out while this page
+// is offline, or while it waits for the host's answer. The oldest may no longer fit in the stored list.
+type StopChange = "older" | "add" | "remove";
+const unsavedStops = new Map<string, Map<string, StopChange>>();
+function pendingStops(key: string, id?: string, wanted = true) {
+  const saved = kept(key).stop, pending = new Set<string>();
+  const changes = unsavedStops.get(key) ?? new Map<string, StopChange>();
+  for (const [k, change] of changes) if (change === "older") pending.add(k);
+  if (Array.isArray(saved)) for (const k of saved) if (typeof k === "string" && k) pending.add(k);
+  if (id) {
+    if (!wanted && changes.has(id) && !pending.has(id)) changes.delete(id);
+    else changes.set(id, wanted ? "add" : "remove");
+  }
+  for (const [k, change] of changes) if (change === "remove") pending.delete(k); else pending.add(k);
+  const list = [...pending];
+  if (changes.size && keep(key, { stop: list.slice(-MAX_STOP) })) {
+    changes.clear();
+    for (const k of list.slice(0, -MAX_STOP)) changes.set(k, "older");
+  }
+  if (changes.size) unsavedStops.set(key, changes); else unsavedStops.delete(key);
+  return list;
+}
+/** Those this page ended: a list of what runs there that was asked for before has them still. */
+export const endedHere = new Set<string>();
 export async function stopThere(p: HostPlace, id?: string): Promise<void> {
-  const key = keyOf(p.id, ""), left = () => { const s = kept(key).stop; return Array.isArray(s) ? s.filter((x) => typeof x === "string") : []; };
-  if (id) keep(key, { stop: [...left().slice(1 - MAX_STOP), id] });
-  if (stopping.has(p.id) || !left().length) return;
+  const key = keyOf(p.id, "");
+  if (id) endedHere.add(id);
+  if (!pendingStops(key, id).length || stopping.has(p.id)) return;
   stopping.add(p.id);
   try {
     if (!p.conn.online()) await p.conn.ensure().catch(() => false);
-    for (let l; (l = left()).length;) {
+    for (let next; (next = pendingStops(key)[0]);) {
       if (!p.conn.online()) { const off = p.conn.onState(() => { if (p.conn.online()) { off(); void stopThere(p); } }); return; }
-      const r = await p.conn.call("kernel.stop", { id: l[0] });
+      const r = await p.conn.call("kernel.stop", { id: next });
       // (no answer: asked again, once it's connected if it isn't)
       if (r.result === undefined && !r.error) { await new Promise((f) => setTimeout(f, AGAIN_MS)); continue; }
-      keep(key, { stop: left().filter((x) => x !== l[0]) });
+      pendingStops(key, next, false);
     }
   } finally { stopping.delete(p.id); }
 }
@@ -222,6 +249,10 @@ export type HostKernelOptions = {
   /** notebooks need a program there that the host can install: the person asked, and it's installed if they say yes. True:
    *  it's there now, and what waits runs */
   install(text: string, offer: Offer): Promise<boolean>;
+  /** it's there now, and what waited for the person's yes is about to run, once the page has the notebook's file as it is
+   *  now. True: it isn't as it was when they pressed Run, and the page has asked for those runs anew (this has ended then).
+   *  Null: the file can't be read till the host is connected again. A text: why nothing is run */
+  again?(): Promise<boolean | string | null>;
   /** the cell of the run the component numbered so */
   cellOf(id: number): string | undefined;
   /** whether runs that no cell here is for go on there (left) has changed */
@@ -262,6 +293,12 @@ export class HostKernelWorker {
   private begun: Record<string, unknown>[] = [];
   private wrong = false;
   private asking = false;
+  /** (the person said yes to installing it, or it was installed meanwhile, and nothing has run since) */
+  private agreedTo = false;
+  /** (…and that was tried: another that can't run notebooks after it is said) */
+  private tried = false;
+  /** (each look at the notebook's file before those runs numbered: one the connection dropped in says nothing) */
+  private looks = 0;
   /** (the runs of the page before that haven't ended as far as this page knows, by their number there) */
   private back = new Map<number, Back>();
   /** (…and those the host says go on that no cell of this page is for: it was deleted, say. Stop reaches them; and the
@@ -315,6 +352,10 @@ export class HostKernelWorker {
     this.stops.push(s);
     void this.say(s);
   }
+  /** Whether what waited for the program's install still waits: nothing has run on this one yet. */
+  get unsent() { return this.agreedTo && !this.dead; }
+  /** …and it's not run after all. */
+  cancel() { const { id } = this; this.fail("", true, false, "Not run."); void stopThere(this.o.place, id); }
   /** What the last Stop is for: whether it still goes on, and what ends it if it does two seconds after the host answered. */
   follow(goesOn: () => boolean, end: () => void) { const s = this.stops.at(-1); if (s) { s.goesOn = goesOn; s.end = end; } }
   /** What a Stop that isn't over waits for, if it's worth saying; null: there's none. */
@@ -433,18 +474,28 @@ export class HostKernelWorker {
   /** The sagebrush on the host ended at once: another program of that name, or one from before notebooks. The host can
    *  install the right one beside it, and uses that from then on. */
   private async wrongProgram(why: string) {
-    const { conn, label } = this.o.place, r = await conn.call("kernel.install", {});
+    this.wrong = true; this.live = false;
+    const { conn, label } = this.o.place;
+    let r = await conn.call("kernel.install", {});
+    // (no answer: asked again, once it's connected if it isn't)
+    while (!this.dead && r.result === undefined && !r.error) {
+      await new Promise((f) => setTimeout(f, AGAIN_MS));
+      if (conn.online() || (await conn.ensure().catch(() => false))) r = await conn.call("kernel.install", {});
+    }
     if (this.dead) return;
     const f = r.result as { version?: unknown; size?: unknown; state?: string } | undefined;
     const t = `the kernel on ${label} ended: ${why.slice(0, 20_000)}`;
+    // (installed meanwhile, from another page: it's used from now on)
+    if (f?.state === "installed" && !this.tried) { this.agreedTo = this.tried = true; await this.next(); return; }
     if (!f || f.state === "installed" || typeof f.version !== "string" || typeof f.size !== "number") { this.fail(t); return; }
-    if (await this.agreed(`The sagebrush program on ${label} can't run notebooks: it's an older one, or another program. The right one goes beside it; yours stays as it is.`, { version: f.version, size: f.size })) {
-      // (what the one that ended was sent is for the next)
-      edit(this.key, this.id, () => null);
-      this.release?.(); this.release = null;
-      this.waiting = [...this.begun, ...this.waiting]; this.begun = []; this.out = []; this.seq = this.have = 0; this.there = this.wrong = false;
-      await this.fresh();
-    }
+    if (await this.agreed(`The sagebrush program on ${label} can't run notebooks: it's an older one, or another program. The right one goes beside it; yours stays as it is.`, { version: f.version, size: f.size })) await this.next();
+  }
+  /** Another in the place of the one that ended: what that was sent is for this one. */
+  private async next() {
+    edit(this.key, this.id, () => null);
+    this.release?.(); this.release = null;
+    this.waiting = [...this.begun, ...this.waiting]; this.begun = []; this.out = []; this.seq = this.have = 0; this.there = this.wrong = false;
+    await this.fresh();
   }
   /** The program is missing there: the person asked, and it's installed if they say so (true); else what waited ends. */
   private async agreed(text: string, offer: Offer): Promise<boolean> {
@@ -454,6 +505,7 @@ export class HostKernelWorker {
     this.asking = false;
     if (this.dead) return false;
     if (!yes) this.fail("", true, false, "Not run.");
+    this.agreedTo = this.tried = yes;
     return yes;
   }
   /** The host has no notebooks (it's older, or was put back to an older version). */
@@ -475,7 +527,7 @@ export class HostKernelWorker {
       if (!conn.online() && !(await conn.ensure().catch(() => false))) { this.later(() => void this.join()); return; }
       if (this.dead) return;
       const r = await conn.call("kernel.attach", { id: this.id, have: this.have });
-      if (this.dead) return;
+      if (this.dead || this.wrong) return;
       const a = r.result as { n: number; seq: number; runs?: unknown; lost?: boolean } | undefined;
       if (a) {
         if (this.base && Array.isArray(a.runs)) {
@@ -507,7 +559,8 @@ export class HostKernelWorker {
       if (r.error.code === UNKNOWN_METHOD) { await this.old(); return; }
       if ((r.error.data as { reason?: string } | undefined)?.reason !== "not_running") { this.fail(r.error.message); return; }
       // (it ended while this browser was away)
-      const why = /: (.+)$/.exec(r.error.message)?.[1];
+      const whole = (r.error.data as { why?: unknown }).why, why = typeof whole === "string" ? whole : /: (.+)$/.exec(r.error.message)?.[1];
+      if (!this.ready && why && NOT_IT.test(why)) { void this.wrongProgram(why); return; }
       this.fail(`the kernel on ${label} ended while this page was away${why ? ` (${why})` : ""}`, true, true, undefined, () => { if (first) this.o.answered?.(false); });
     } finally { this.joining = false; }
   }
@@ -516,7 +569,19 @@ export class HostKernelWorker {
     b.held.push({ start: true }, { stream: "stderr", text: `Not run: it never reached ${this.o.place.label}. Run it again.\n` }, { done: true, ms: 0, error: true });
     this.give(b);
   }
-  private joined() { this.live = true; this.wait = RETRY_MIN; this.o.status(""); this.pump(); this.stopsAgain(); }
+  private joined() {
+    if (this.agreedTo) { void this.asInFile(); return; }
+    this.live = true; this.wait = RETRY_MIN; this.o.status(""); this.pump(); this.stopsAgain();
+  }
+  /** What waited for the yes runs once the page has the notebook as its file has it now, if it's still what the person saw. */
+  private async asInFile() {
+    const n = ++this.looks, r = await Promise.resolve(this.o.again?.() ?? false).catch(() => null);
+    if (this.dead || n !== this.looks) return;
+    if (r === null) { this.later(() => void this.join()); return; }
+    if (typeof r === "string") { const { id } = this; this.fail("", true, false, r); void stopThere(this.o.place, id); return; }
+    this.agreedTo = false;
+    this.joined();
+  }
   /** (connected again: what it missed has come. The Stop it hasn't answered is said again, those it has are looked at) */
   private stopsAgain() {
     for (const s of this.stops) s.tries = 0;
@@ -524,9 +589,10 @@ export class HostKernelWorker {
     for (const s of [...this.stops]) this.look(s);
   }
   private changed() {
-    if (this.dead || !this.id) return;
+    // (wrong: that kernel is over, and the next is started once the right program is there)
+    if (this.dead || !this.id || this.wrong) return;
     if (this.o.place.conn.online()) { if (!this.live && !this.retry) return; clearTimeout(this.retry); this.retry = undefined; if (this.there) void this.join(); else void this.start(); }
-    else { this.live = false; for (const x of this.out) x.flying = false; this.later(() => void (this.there ? this.join() : this.start())); }
+    else { this.live = false; this.looks++; for (const x of this.out) x.flying = false; this.later(() => void (this.there ? this.join() : this.start())); }
   }
   private later(f: () => void) {
     if (this.dead || this.retry) return;
@@ -560,7 +626,8 @@ export class HostKernelWorker {
     x.flying = false;
     if (!r.error) { if (r.timeout && this.live) this.soon(); return; } // (closed: sent again once it's joined)
     const reason = (r.error.data as { reason?: string } | undefined)?.reason;
-    if (reason === "not_running") { this.fail(r.error.message, true, true); return; }
+    // (it's over, or this is another connection than it was started on, which it isn't with yet: join finds out)
+    if (reason === "not_running") { void this.join(); return; }
     this.soon();
   }
   private soon() { this.again ??= setTimeout(() => { this.again = undefined; this.pump(); }, AGAIN_MS); }
@@ -577,7 +644,7 @@ export class HostKernelWorker {
     const p = params as { id?: unknown; n?: unknown; m?: unknown; dropped?: unknown; why?: unknown } | null;
     if (this.dead || !p || p.id !== this.id) return;
     if (this.wrong) return;
-    if (method === "kernel.exit") { if (!this.ready && NOT_IT.test(String(p.why ?? ""))) { this.wrong = true; this.live = false; void this.wrongProgram(String(p.why)); return; } this.fail(`the kernel on ${this.o.place.label} ended: ${String(p.why ?? "").slice(0, 20_000)}`, true, this.ready); return; }
+    if (method === "kernel.exit") { if (!this.ready && NOT_IT.test(String(p.why ?? ""))) { void this.wrongProgram(String(p.why)); return; } this.fail(`the kernel on ${this.o.place.label} ended: ${String(p.why ?? "").slice(0, 20_000)}`, true, this.ready); return; }
     const x = p.m as { id?: unknown; done?: unknown; skipped?: unknown } | null | undefined;
     if (typeof x?.id === "number" && (x.done || x.skipped) && x.id <= this.base) { const n = this.unshown; this.past.add(x.id); this.left.delete(x.id); if (n && !this.unshown) this.o.leftChanged?.(); }
     if (method !== "kernel.msg" || typeof p.n !== "number" || p.n <= this.have) return;

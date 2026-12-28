@@ -1,0 +1,57 @@
+{
+ "engine/algo-modes-kde-meanshift/tests/fixed_values.rs :: elementary_functions :: assert_eq!((U, EXP_MAX), (1.1102230246251565e-16, 708.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/fixed_values.rs :: error_texts :: (Unsupported, \"not available for this kernel\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/fixed_values.rs :: flat_window :: for &(how, c, given, d, h, max_iter, cluster_all, x, modes, counts, labels, iterations, unconverged) in FLAT { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/fixed_values.rs :: flat_window :: let o = FlatOptions { seeds: seeds(how, c, given), max_iter, cluster_all }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/fixed_values.rs :: gaussian_window :: for &(how, c, given, d, h, max_iter, tol, cluster_all, x, modes, ln_f, shift, labels, iterations, unconverged) in GAUSS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/fixed_values.rs :: gaussian_window :: let o = GaussOptions { seeds: seeds(how, c, given), max_iter, tol, cluster_all }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/fixed_values.rs :: names_and_limits :: assert!(matches!(f.seeds, Seeds::All) && f.max_iter == 300 && f.cluster_all); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/fixed_values.rs :: names_and_limits :: assert!(matches!(g.seeds, Seeds::All) && g.max_iter == 1000 && g.tol == 1e-6 && g.cluster_all); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/fixed_values.rs :: names_and_limits :: assert_eq!((MAX_DIM, MAX_POINTS), (1 << 26, (1 << 32) - 2)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/fixed_values.rs :: names_and_limits :: fn names_and_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/fixed_values.rs :: names_and_limits :: let x = vec![0.0; MAX_DIM + 1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
