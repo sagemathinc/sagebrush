@@ -1339,11 +1339,12 @@ newBuiltinModule("_nprandom", (m) => {
   // last axis, and pvals, whose rows are broadcast to them
   fn("multinomial", (s: Source, out: NDArray, n: NDArray, pvals: NDArray) => {
     const g = bits(s), legacy = s instanceof Legacy, d = out.shape[out.ndim - 1], lead = out.shape.slice(0, -1), step = pvals.strides[pvals.ndim - 1], z = out.data;
+    let draws = 0;
     loop2(lead, n.strides, n.offset, pvals.strides.slice(0, -1), pvals.offset, (i, j, k) => {
-      if ((k & 255) === 0) O.pollInterrupt();
       let left = 1.0, dn = n.data[i];
       const o = k * d;
       for (let c = 0; c < d - 1; c++) {
+        if ((draws++ & 1023) === 0) O.pollInterrupt();
         const p = pvals.data[j + c * step], got = Number(binomial(g, binomN(BigInt(dn)), p / left, legacy));
         z[o + c] = got;
         dn -= got;
@@ -1373,6 +1374,7 @@ newBuiltinModule("_nprandom", (m) => {
       O.pollInterrupt();
       if (choices) {
         for (let j = 0; j < sample; j++) {
+          if ((j & 0xffff) === 0xffff) O.pollInterrupt();
           const k = j + randomInterval(g, total - j - 1), t = choices[k];
           choices[k] = choices[j];
           choices[j] = t;
@@ -1381,6 +1383,7 @@ newBuiltinModule("_nprandom", (m) => {
       } else {
         let left = sample, rest = total;
         for (let j = 0; left > 0 && j + 1 < m; j++) {
+          if ((j & 1023) === 1023) O.pollInterrupt();
           rest -= colors[j];
           left -= z[o + j] = hypergeometric(g, colors[j], rest, left);
         }

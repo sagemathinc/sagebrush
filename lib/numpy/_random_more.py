@@ -210,10 +210,12 @@ def legacy_hypergeometric(self, ngood, nbad, nsample, size):
     _nonneg(bad, "nbad")
     if _np.any(sample < 1):
         raise ValueError("nsample < 1 or nsample %s" % ("is NaN" if scalar else "contains NaNs"))
-    if scalar and size is None:
+    one = scalar and size is None
+    if one and max(counts) < 2**52:
         return _r.legacy_hypergeometric(self._g, *counts)
-    shape, counts = _fit(size, [_np.asarray(x) for x in counts], False)
-    return _r.hypergeometric_array(self._g, _np.empty(shape, dtype=_np.int64), *counts, True)
+    shape, counts = _fit(() if one else size, [_np.asarray(x) for x in counts], False)
+    out = _r.hypergeometric_array(self._g, _np.empty(shape, dtype=_np.int64), *counts, True)
+    return int(out[()]) if one else out
 
 
 def _word_operand(v):

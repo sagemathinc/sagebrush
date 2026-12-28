@@ -93,3 +93,12 @@ for name, args in [("standard_gamma", (np.nan,)), ("gamma", (np.nan,)), ("gamma"
             print("nan", name, args, np.asarray(getattr(g, name)(*args, size=size)).tolist(), g.random())
 g = np.random.default_rng(1)
 print("nan f4", g.standard_gamma([np.nan, 0.5, 3], dtype=np.float32).tolist(), g.random())
+
+# single counts past 2**53
+for args in [(10**16, 5, 7), (5, 10**16, 7), (10**16, 10**16, 3), (2**53, 2**53, 10), (2**60, 3 * 2**55, 1000), (2**62, 2**61, 50), (2**52, 1, 2**52), (2**53, 0, 2**53)]:
+    s = np.random.RandomState(3)
+    try:
+        got = s.hypergeometric(*args)
+        print("large", args, type(got).__name__, got, s.hypergeometric(*args, size=3).tolist(), s.random())
+    except ValueError as e:
+        print("large", args, e)
