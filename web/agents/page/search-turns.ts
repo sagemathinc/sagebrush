@@ -100,7 +100,7 @@ function start({ headerTools }: PageSlots) {
       if (t && t !== document.body && !t.closest("main")) return false;
       return !document.querySelector("dialog[open]");
     },
-    focusBack: () => editor.focus(),
+    focusBack: () => editor.resume(),
     going: letGo,
   });
   reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !boardPlace.on, save: keepReader, redraw: () => renderThread(), going: letGo });

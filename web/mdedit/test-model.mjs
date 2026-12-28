@@ -32,6 +32,22 @@ t("a\n\n|b", B, "a|b"); t("a\n\n|\n\nb", B, "a|\n\nb"); t("a\n\n|", B, "a|"); t(
 t("a **b|** c", B, "a | c"); t("**foo b|**", B, "**foo** |"); t("**foo b|**", (m) => { m.back(); m.insert("c"); }, "**foo c|**");
 t("**foo|**", type(" bar"), "**foo bar|**"); t("**foo|**", type(" "), "**foo** |");
 t("a ‹b **c› d**", B, "a | **d**".replace("| **d**", "|**d**").replace("a |**d**", "a | **d**"));
+// A mark must cover all the selected text, including code. Delimiters on their own carry no mark.
+for (const from of ["‹**›Check** the roster", "**Check‹**› the roster", "x ‹~~›old~~", "**‹bold**\n\n    plain›"]) {
+  const m = mk(from), checked = ["strong", "em", "u", "del", "code"].filter((tag) => m.has(tag));
+  n++;
+  if (checked.length) { bad++; console.log(from, "unexpected styles", checked); }
+}
+// A code block keeps the menu unchecked, but a second press must still unmark the words on either side.
+for (const block of ["```py\nx\n```", "    x"]) for (const [tag, open] of [["strong", "**"], ["em", "*"], ["u", "<u>"], ["del", "~~"], ["code", "`"]]) {
+  const from = `‹words\n\n${block}\n\nmore words›`, close = tag === "u" ? "</u>" : open;
+  t(from, (m) => {
+    m.toggle(tag);
+    if (m.T !== `${open}words${close}\n\n${block}\n\n${open}more words${close}` || m.has(tag)) throw new Error(tag + " across code: " + m.T);
+    m.toggle(tag);
+  }, from);
+  t(`‹${block}›`, (m) => m.toggle(tag), `‹${block}›`);
+}
 t("‹foo› bar", (m) => m.toggle("strong"), "**‹foo›** bar"); t("**‹foo›** bar", (m) => m.toggle("strong"), "‹foo› bar"); t("**a ‹foo› b**", (m) => m.toggle("strong"), "**a** ‹foo› **b**");
 t("a ‹b\n\nc› d", (m) => m.toggle("em"), "a *‹b*\n\n*c›* d");
 t("x |", (m) => { m.toggle("strong"); type("hi there")(m); }, "x **hi there|**");
@@ -50,6 +66,11 @@ t("| a¦ | b |\n|---|---|\n| c | |", (m) => { m.enter(); m.insert("|"); m.a = m.
 t("see $x$|", B, "see $x|"); t("a [t|](u)", type("x"), "a [t](u)x|");
 t("| a¦ |\n|---|", (m) => { type("b c d")(m); m.norm(); m.insert(" "); m.norm(); m.insert("e"); m.f = m.a = 0; }, "|| ab c d e |\n|---|");
 t("a\nb|\n\nc", B, "a\n\n|\n\nc");
+
+// Returning from source inside a list must preserve the column, including in a quoted table.
+for (const row of ["- | a¦ | b |\n  |---|---|", "> - | A | B |\n>   |---|---|\n>   | c¦at | dog |"]) {
+  t(row, (m) => m.set(m.afterListPrefix(m.a)), row.replace("¦", "|"));
+}
 
 // what an empty line beside it takes along is never text; a letter of two halves stays whole; short table rows; pipes
 t("- |\n- other", D, "- |other"); t("- one\n- |\n- two", D, "- one\n- |two"); t("- one|\n- \n- two", D, "- one|\n- two"); t("|\n\nb", D, "|b"); t("> |\n>\n> b", D, "> |b"); t("- |\n  - sub", D, "  - |sub");
