@@ -44,6 +44,8 @@ def _put(self, indices, values, mode="raise"):
         if not np.can_cast(indices.dtype, np.intp, "safe"):
             raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'"
                             % ("array data" if indices.ndim else "scalar", indices.dtype))
+    if isinstance(values, np.matrix):
+        values = np.asarray(values)
     shared = [x for x in (indices, values) if isinstance(x, np.ndarray) and np._np._fp_overlaps(x, self, True)]
     ind = np.array(indices, dtype=np.intp).ravel()
     n = self.size
