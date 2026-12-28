@@ -1119,16 +1119,25 @@ def _lies(P, B):
         [True, True, False, False, False]
         sage: [_lies(P, Frac(QQ['x,y'])) for P in (QQ['x'], F, F['y'])]  # sagebrush only
         [True, True, False]
+        sage: y = F['y'].gen(); K = Frac(F['y']); y in F['y,z'][['t']], K.gen() in LaurentSeriesRing(K, 't')
+        (True, True)
     """
     from _sage_common_ring import lies_in
-    from _sage_series_coerce import _is_fraction_field
+    from _sage_series_coerce import _bottom, _is_fraction_field
     Q = P.ring() if _is_fraction_field(P) else P
     tower = type(Q).__name__ == "_TowerRing"
-    if tower and type(B).__name__ == "_FractionField" and _over_fractions(Q):
-        return False
+    over = tower and _over_fractions(Q)
+    if _same_ring(P, B):
+        return True
+    if over and type(B).__name__ == "_FractionField":
+        return _over_fractions(B.ring()) and _lies(Q, B.ring())
     names = _levels(Q) if tower else [str(n) for n in _names(Q)]
-    if len(names) > 1 and type(B).__name__ == "MPolynomialRing_" and [str(n) for n in _names(B) if str(n) in names] != names:
-        return False
+    if len(names) > 1 and type(B).__name__ == "MPolynomialRing_":
+        inner = [str(n) for n in _names(B)]
+        if over and _numbers_lie_in(_bottom(Q), _numbers_under(B)):
+            names = [n for n in names if n in inner]  # (F['y'] in F['y,z']: the x of F = QQ(x) is no name of B)
+        if [n for n in inner if n in names] != names:
+            return False
     return _ring_coerces(P, B) or (Q is not P or _polynomials_lie_in(P, B) is None) and lies_in(P, B)
 
 
@@ -1241,11 +1250,13 @@ def _is_coefficient(P, B):
         sage: from _sage_series import _is_coefficient  # sagebrush only
         sage: [_is_coefficient(P, RR['x,y']) for P in (QQ['x'], QQ['x,y'], QQ['y,x'], CC['x'])]  # sagebrush only
         [True, True, False, False]
+        sage: x, y = QQ['x,y'].gens(); t = PowerSeriesRing(Frac(QQ['x,y']), 't').gen(); x*t, y - t, matrix([[x, y]])*t
+        (x*t, y - t, [x*t y*t])
     """
     if _same_ring(P, B) or _symbolic_base(B) or not _ring_coerces(P, B):
         return False
-    names = _names(P)
-    return len(names) == 1 or [n for n in _names(B) if n in names] == list(names)
+    names, over = _names(P), B.ring() if type(B).__name__ == "_FractionField" else B
+    return len(names) == 1 or [n for n in _names(over) if n in names] == list(names)
 
 
 def _coerces_base(o, B):
