@@ -416,7 +416,16 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
   const back = backOf(M.omBack, T.omBack, entries);
   if (back) out.omBack = back;
   // Messages from both tabs survive a merge, and so do the writers whose permission they need.
-  if (mine.omWriters || theirs.omWriters) out.omWriters = [...new Set([...(mine.omWriters ?? []), ...(theirs.omWriters ?? [])])].sort();
+  if (mine.omWriters || theirs.omWriters) {
+    const writers = new Set([...(mine.omWriters ?? []), ...(theirs.omWriters ?? [])]);
+    // A copy from before writers were recorded can contribute messages to a newer chat.
+    for (const side of [mine, theirs]) if (!side.omWriters?.length && side.entries.some((e) => e.kind === "user" && e.mode !== "note")) writers.add("?");
+    // Account deletion replaces a known writer with "?". A stale tab must not restore that identity.
+    for (const side of [mine.omWriters, theirs.omWriters]) if (side?.includes("?")) {
+      for (const w of base?.omWriters ?? []) if (!side.includes(w)) writers.delete(w);
+    }
+    out.omWriters = [...writers].sort();
+  }
   if (removed.size) out.removed = removed.size === theirs.removed?.length ? theirs.removed : [...removed].sort();
   out.entries = entries;
   const runs = runsOf(theirs);

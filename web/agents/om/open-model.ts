@@ -43,7 +43,7 @@ import { messageKey } from "../../workspace/agent-chat/preface";
 import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
 import type { ModelUse } from "../../workspace/agent-chat/usage";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
-import { allowTraining, everyKey, forgetTraining, keepKey, keepTraining, maySendTraining, mayTrain, offered, onKept, recordWriter, sender, takesKey, theirKey, toAskTraining, type Sender } from "./kept-for";
+import { allowTraining, everyKey, forgetTraining, keepKey, keepTraining, maySendTraining, mayTrain, offered, onKept, recordWriter, sender, takesKey, theirKey, toAskTraining, writersOf, type Sender } from "./kept-for";
 import { onWhose, whoseNow } from "../../workspace/signed-in";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
 
@@ -248,14 +248,18 @@ export function toolRow(tool: string, args: Record<string, unknown> | undefined)
 
 /** A chat's model as the loop drives it: OpenRouter's or an endpoint's, through pi-ai's OpenAI-compatible API (its
  *  OpenAI SDK; our error words and retries; OpenRouter's privacy routing and web search). */
-export function piSpecOf(m: OpenModel, by: Sender, current: () => OMThread | undefined): PiSpec {
+export function piSpecOf(m: OpenModel, by: Sender, current: () => OMThread | undefined, blocked?: (byWriters: boolean) => void): PiSpec {
   if (m.provider === "webllm") throw new Error("A model on this browser's GPU runs through its own backend.");
   const base = m.provider === "openrouter" ? openRouterBase() : endpointBase(String(m.base ?? ""));
   if (!base) throw new Error("This chat's endpoint URL isn't allowed (https, or http only to this computer or a private address): choose its model again.");
   const slot = keySlot(m);
   return piOpenAI({ base, key: keyForTurn(slot, by), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => {
     const t = current(), live = t?.openModel;
-    return { allowCollection: !!live && modelKey(live) === modelKey(m) && maySendTraining(live, t?.omWriters), zdr: m.zdr };
+    const same = live && modelKey(live) === modelKey(m);
+    const allowCollection = !!same && maySendTraining(live, writersOf(t));
+    // Explain the policy actually sent, even if a setting changes while the reply is on its way.
+    blocked?.(!!same && !allowCollection && mayTrain(live));
+    return { allowCollection, zdr: m.zdr };
   }, web: () => webOn(m) } : {}) });
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
@@ -449,7 +453,8 @@ export function openModels(d: OMDeps) {
         d.save();
       }
       const folder = folderOf(t) ?? folderFor(t), folderAddr = `${BROWSER_PLACE}:${folder}/`;
-      let spec: PiSpec;
+      let spec: PiSpec, blockedByWriters = false;
+      const remoteSpec = () => piSpecOf(m, by, () => d.thread(chat), (blocked) => { blockedByWriters = blocked; });
       // (this browser's model: its step under the engine's lock, reloaded and tried again once if the GPU drops it; its
       //  history fitted to its context: tool results but the last two cut to a line, the rest shortened past the
       //  context's characters; its speeds its own figures)
@@ -458,7 +463,7 @@ export function openModels(d: OMDeps) {
       try {
         spec = local
           ? piOverBackend(recoveringLocal(m, prepEmit, (r) => { const u = r.usage ?? {}; if (u.prefill_tps && u.prompt_tokens) addSpeed(u.prompt_tokens, (u.prompt_tokens / u.prefill_tps) * 1000, 0, 0); if (u.decode_tps && u.completion_tokens) addSpeed(0, 0, u.completion_tokens, (u.completion_tokens / u.decode_tps) * 1000); }), m.model, { keepResults: 2, budgetChars: localBudget(ctxTokens, m.maxTokens ?? LOCAL_MAX_TOKENS) })
-          : piSpecOf(m, by, () => d.thread(chat));
+          : remoteSpec();
       } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
       // (each request's web searches: a "Searched the web" row in the turn, its pages and cost; counted afresh a turn)
       spec.webTurn?.();
@@ -663,7 +668,7 @@ export function openModels(d: OMDeps) {
             if (go && !ac.signal.aborted) {
               m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; forgetTraining(m); m.caps = paid.caps; m.tools = paid.tools;
               d.save();
-              try { spec = piSpecOf(m, by, () => d.thread(chat)); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
+              try { spec = remoteSpec(); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
               spec.webTurn?.(); spec.onWeb = onWeb;
               const grown = r.session.length > (own?.length ?? 0);
               r = await run(grown ? "Go on where you stopped: the model was switched to its paid version." : text, grown ? r.session : own);
@@ -676,7 +681,11 @@ export function openModels(d: OMDeps) {
         if (r.stop === "error") {
           const m0 = r.errors.at(-1)?.replace(/^turn \d+: /, "") ?? "the model didn't answer", credit = [CREDIT_LIMIT, NO_CREDITS].find((w) => m0.includes(w));
           // (a key whose credits are used up, no provider under the privacy asked: said plainly, never the raw error)
-          return finish("error", credit ? { code: "credit_limit", message: credit } : m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: "model", message: m0 });
+          if (credit) return finish("error", { code: "credit_limit", message: credit });
+          if (m0.includes(NO_PROVIDER)) return finish("error", { code: "no_provider", message: blockedByWriters
+            ? "This chat has messages from someone who hasn't allowed training on them (or from before that was recorded), so only providers that don't train are asked, and this model has none. Start a new chat for it, or pick another model."
+            : NO_PROVIDER });
+          return finish("error", { code: "model", message: m0 });
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
         const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";
@@ -702,7 +711,7 @@ export function openModels(d: OMDeps) {
     if (!m) { box.replaceChildren(); box.hidden = true; return; }
     const or = m.provider === "openrouter";
     const ctx = m.provider === "webllm" ? [m.context ? `context ${m.context.toLocaleString()}` : "context auto"] : [];
-    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && maySendTraining(m, d.thread(chat)?.omWriters) }) }, () => openSettings(box, chat, change));
+    const paint = (i: KeyInfo | null) => drawLine(box, { chat, label: labelOf(m), bits: [`temp ${m.temperature ?? 0}`, stepsWords(m), ...ctx, ...(webOn(m) ? ["web"] : []), leftWords(i)], warns: lineWarnings({ keyInfo: i, allowCollection: or && maySendTraining(m, writersOf(d.thread(chat))) }) }, () => openSettings(box, chat, change));
     // (what's already known of the key's limit, at once: a redraw paints the line as it was)
     const key = or ? keyFor("openrouter") : "";
     paint(keyInfoKnown(key));
@@ -754,9 +763,15 @@ export function openModels(d: OMDeps) {
       if (whoseNow() !== null) askCredit(keyFor("openrouter"), paintKey);
       sections.push({ title: "Key", cls: "om-set-key", body: [kw, note("Your OpenRouter key is kept in this browser only. To use another, choose Change… above.")] });
       // (whether its providers may store or train on the prompts, for this chat; zero data retention, for this chat)
+      const trainingNote = (model: OpenModel) => mayTrain(model) && !maySendTraining(model, writersOf(d.thread(chat)))
+        ? "Even with this on, training stays off because not everyone who wrote in this chat is known to have agreed."
+        : "Off: only providers that promise not to store or train on your prompts (this chat).";
+      const training = note(trainingNote(m));
       sections.push({ title: "Privacy", cls: "om-set-priv", body: [
-        tick("om-train-toggle", "Allow providers that may store or train on my prompts", mayTrain(m), (v) => update((live) => allowTraining(live, v))),
-        note("Off: only providers that promise not to store or train on your prompts (this chat)."),
+        tick("om-train-toggle", "Allow providers that may store or train on my prompts", mayTrain(m), (v) => update((live) => {
+          allowTraining(live, v);
+          training.textContent = trainingNote(live);
+        })), training,
         tick("om-zdr", "Zero data retention only", !!m.zdr, (v) => update((live) => { live.zdr = v; })),
         note("Only providers that keep nothing once they've answered. Fewer models qualify."),
       ] });

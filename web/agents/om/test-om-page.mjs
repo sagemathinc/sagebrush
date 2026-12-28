@@ -472,6 +472,16 @@ try {
   const train = [await turn()]; await mark("ben"); train.push(await turn("Don't allow")); await mark("ada"); train.push(await turn());
   const sharedBody = seen.findLast(x => x.method === "POST" && x.url.endsWith("/chat/completions")).body;
   ok("OM-train-all", train[2] === "deny" && [1, 2, 3].every(i => sharedBody.includes(`message ${i}.`)), "a request with all three messages respects the other writer's refusal", train);
+  const settingsReason = async () => {
+    await click("#agent-opts .om-line"); await until(`!!document.querySelector('.om-set-dlg .om-train-toggle:checked')`);
+    const explained = () => ev(`/not everyone|hasn't allowed|before .*recorded/i.test(document.querySelector('.om-set-priv').innerText)`);
+    const reason = [await explained()];
+    for (let i = 0; i < 2; i++) { await click(".om-set-dlg .om-train-toggle"); reason.push(await explained()); }
+    await ev(`document.querySelector('.om-set-dlg').close()`);
+    return reason.join();
+  };
+  const reason = await settingsReason();
+  ok("OM-train-why", reason === "true,false,true", "settings explain why my tick alone cannot allow training, including after toggling", reason);
   await mark("ben"); train.push(await turn(), await tick(), await turn()); await mark("ada"); train.push(await tick(), await turn()); await mark("ben"); train.push(await turn()); await mark("ada"); train.push(await tick(), await turn());
   ok("OM-train-each", train.join() === "allow,asked deny,deny,deny,false,allow,true,deny,deny,false,allow", "one chat, two accounts: each answers once, either can refuse and both can change their answer in settings", train);
   await mark("ben"); await tick(); await mark("ada");
@@ -536,7 +546,50 @@ try {
   await until(`!!document.querySelector('.cl-dlg .cl-go')`);
   await click(".cl-dlg .cl-go"); await until(`!document.querySelector('.cl-dlg')`);
   const cloned = await turn();
-  ok("OM-train-clone", cloned.endsWith("deny"), "a clone has no permission to train from the original chat", cloned);
+  ok("OM-train-clone", cloned === "asked deny", "a clone has no permission to train from the original chat", cloned);
+
+  // A summary still contains the original writer's words. Their identity goes with it, their permission does not.
+  await open("&ui=next", `localStorage.setItem("test-me","ada"); ${SETUP} ${two}`);
+  await chooseFree(); await turn();
+  await ev(`document.querySelector('#threads .thread.on').closest('.trow').querySelector('.thread-more').click()`);
+  await ev(`[...document.querySelectorAll('.tmenu button')].find(b => b.textContent === 'Clone…').click()`);
+  await until(`!!document.querySelector('.cl-dlg .cl-go')`);
+  await click(".cl-dlg .cl-summary"); await click(".cl-dlg .cl-go"); await until(`!document.querySelector('.cl-dlg')`);
+  const summary = await turn("Allow for this chat");
+  ok("OM-train-summary", summary === "asked allow", "the only writer can opt in again for a clone with a summary", summary);
+
+  // A message steered into an open turn never starts a turn of its own.
+  await say("SLOW first", `/thinking slowly/.test(document.getElementById('log').innerText)`);
+  await other("ben"); await until(`document.querySelector('#acctslot .sbacct-nm')?.textContent === 'ben'`);
+  await say("while running");
+  const copy = JSON.parse(await store()), steered = copy.threads.find(t => t.id === copy.current);
+  const mode = steered?.entries.find(e => e.text === "while running")?.mode;
+  ok("OM-train-steer", mode === "steer" && steered.omWriters?.includes(hashOf("ben")), "a second account steering while the first request runs counts as a writer", [mode, steered?.omWriters]);
+  await ev(`document.querySelector('#stop').click()`); await until(`document.querySelector('#stop').hidden`);
+
+  // A saved chat from before writers were recorded, before the first new send.
+  await open("&ui=next", `localStorage.setItem("test-me","ada"); ${SETUP} ${two}`);
+  await chooseFree();
+  const emptyReason = await settingsReason();
+  await turn();
+  const legacy = JSON.parse(await store());
+  for (const t of legacy.threads) delete t.omWriters;
+  await open("&ui=next", `localStorage.setItem("test-me","ada"); ${SETUP} ${two} localStorage.setItem("${STORE}",${JSON.stringify(JSON.stringify(legacy))});`);
+  const oldReason = await settingsReason(), policy = await turn();
+  ok("OM-train-old", emptyReason === "false,false,false" && oldReason === "true,false,true" && policy === "deny", "settings distinguish an older chat from an empty one before sending", { emptyReason, oldReason, policy });
+
+  // Use the test page's scripted agent for one turn in between open-model turns.
+  for (const who of ["ada", "ben"]) {
+    await open("&ui=next", `localStorage.setItem("test-me","ada"); ${SETUP} ${two}`);
+    await chooseFree(); await turn();
+    await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-stop').click(), true)`);
+    await until(`!document.querySelector('#agent-opts .om-line')`);
+    await mark(who);
+    await say("middle message", `/scripted/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+    await mark("ada"); await chooseFree();
+    const policy = await turn(), body = seen.findLast(x => x.method === "POST" && x.url.endsWith("/chat/completions")).body;
+    ok("OM-train-handover-" + who, body.includes("middle message") && policy === (who === "ada" ? "allow" : "deny"), "after another agent answered, all writers still count", [policy, body.includes("middle message")]);
+  }
 
   // The other page deletes the account. This page stays open, including its in-memory copy of the key.
   await open("&ui=next", `localStorage.setItem("test-me","ada"); ${SETUP} ${two}`);

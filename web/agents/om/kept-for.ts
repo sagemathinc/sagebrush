@@ -135,15 +135,22 @@ export const mayTrain = (m: Leave): boolean => { const now = whoseNow(); return 
 /** The transcript goes with the request. The current person's answer controls their checkbox and
  *  question, but cannot grant permission on behalf of anyone else who wrote in this chat. */
 export function maySendTraining(m: Leave, writers: readonly string[] = []): boolean {
-  if (!mayTrain(m) || m.refusedBy?.length) return false;
+  if (!mayTrain(m) || m.refusedBy?.length || writers.includes("?")) return false;
   const always = allAlways();
   return writers.every((w) => m.allowBy?.includes(w) || always[w]?.includes(m.model));
 }
+// Settings can open before the next send records the writer. Treat older messages
+// and summaries the same way then, without changing the chat on display.
+export function writersOf(t: OMThread | undefined): string[] {
+  if (t?.omWriters?.length) return t.omWriters;
+  const earlier = t?.entries.some((e) => (e.kind === "user" && e.mode !== "note") || (e.kind === "turn" && e.outcome));
+  return earlier || t?.openModel?.preamble || t?.omSession?.messages.length ? ["?"] : [];
+}
 export function recordWriter(t: OMThread, who: string): boolean {
+  const writers = writersOf(t);
   if (t.omWriters?.includes(who)) return false;
-  // A chat from before writers were recorded can contain somebody else's messages.
-  if (!t.omWriters && (t.openModel?.preamble || t.entries.some((e) => e.kind === "turn" && e.outcome))) t.omWriters = ["?"];
-  (t.omWriters ??= []).push(who);
+  if (!writers.includes(who)) writers.push(who);
+  t.omWriters = writers;
   return true;
 }
 /** Whether to ask them: somebody allowed it in this chat, and they have said neither yes nor no. */

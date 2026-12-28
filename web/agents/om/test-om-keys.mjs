@@ -106,6 +106,14 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   O.setKey(OR, KEY("fresh"), false);
   ok(!stale && O.keyFor(OR) === KEY("fresh") && same(t.omWriters, ["?"]), "a sleeping tab drops the key after deletion, including with full storage, and accepts a fresh key", [!!stale, t]);
 }
+// The page and the lazy module may each have a map. A missed deletion can't travel with a key to the other map.
+{
+  await afresh(); await as("ada"); O.setKey(OR, KEY("earlier"), false);
+  const sleeping = new Map(K.tabKeys()), who = S.signedInHere();
+  K.forgetAccount(who);
+  K.shareTabKeys(sleeping); K.shareTabKeys(new Map());
+  ok(!O.keyFor(OR), "sharing a sleeping tab's keys after deletion cannot give an old key a fresh mark");
+}
 // ---- told of a change, once each
 {
   await afresh(); await as("ada"); let n = 0; const off = S.onWhose(() => n++); await as("ada"); const same0 = n; await as("ben"); const one = n; await as(null); off();
@@ -122,8 +130,8 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   await new Promise((r) => srv.listen(0, "127.0.0.1", r)); const base = `http://127.0.0.1:${srv.address().port}/v1`, free = `http://localhost:${srv.address().port}/v1`;
   const END = { provider: "endpoint", base, model: "m" }, ROUTER = { provider: "openrouter", model: "a/b" }, auths = () => seen.map((x) => x.auth), clean = () => { seen.length = 0; then = reply = null; };
   const seed = async () => { await afresh(); clean(); L.set("sb-open-model-openrouter", base); for (const w of ["ben", "ada"]) { await as(w); O.setKey(base, KEY(w), true); O.setKey(OR, KEY(w), true); } };
-  /** A turn begun now. `who`: the page asking the site; `by`: who sent it, else whoever is here. */
-  const start = (m, who, by, writers) => { const t = { omWriters: writers, id: "c", entries: [{ kind: "user", text: "Hi", at: 1 }], openModel: { name: "M", tools: false, ...m } }, out = [], om = O.openModels({ thread: () => t, save() {}, ...(who ? { who } : {}) }), run = om.turn("Hi", (e) => out.push(e), "c", undefined, by); return { run, t, out, errors: () => out.filter((e) => e.type === "turn_error").map((e) => e.message).join(), end: () => out.at(-1)?.outcome }; };
+  /** A turn begun now, with no earlier messages. `who`: the page asking the site; `by`: who sent it, else whoever is here. */
+  const start = (m, who, by, writers) => { const t = { omWriters: writers, id: "c", entries: [], openModel: { name: "M", tools: false, ...m } }, out = [], om = O.openModels({ thread: () => t, save() {}, ...(who ? { who } : {}) }), run = om.turn("Hi", (e) => out.push(e), "c", undefined, by); return { run, t, out, errors: () => out.filter((e) => e.type === "turn_error").map((e) => e.message).join(), end: () => out.at(-1)?.outcome }; };
   let say; const answer = () => new Promise((r) => { say = async (id) => { await as(id); r(); }; });
 
   await seed(); then = () => as("ben"); const a = start(END); await a.run.done;
@@ -166,6 +174,57 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   clean(); reply = "ok"; const p3 = start(leave), c3 = await card(p3); if (c3) p3.run.answer(c3.id, true); await p3.run.done; const three = [sent(), p3.t.openModel.allowBy?.length]; clean(); reply = "ok";
   const chat = { ...p3.t.openModel }; await as("ada"); const p4 = K.mayTrain({ ...chat, model: "tiny/other:free" }); await as("ben"); const p5 = start(chat); await p5.run.done;
   ok(same([three, p4, sent(), p5.out.some((e) => e.type === "attention")], [[["allow"], 1], false, ["allow"], false]), "…allowed for the chat: from then on, for them alone", [three, p4, sent()]);
+  {
+    // Another tab saves the same model while the question is open. The answer belongs on that copy.
+    await seed(); reply = "ok";
+    const p = start(leave), q = await card(p);
+    p.t.openModel = structuredClone(p.t.openModel);
+    if (q) p.run.answer(q.id, false);
+    await p.run.done;
+    ok(q && same(p.t.openModel.refusedBy, [S.signedInHere()]) && same(sent(), ["deny"]), "Don't allow stays on the chat after another tab replaced its model", [p.t.openModel, sent()]);
+
+    const pick = { ...leave };
+    K.allowTraining(pick, true);
+    O.openModels({ thread: () => p.t, save() {} }).set(p.t, pick);
+    ok(K.maySendTraining(p.t.openModel, p.t.omWriters) && !p.t.openModel.refusedBy, "explicitly allowing the same model in the picker replaces my refusal", p.t.openModel);
+  }
+  {
+    // A second request in the same turn has to check again.
+    await seed(); reply = "ok";
+    const m = { ...leave }; K.allowTraining(m, true);
+    const p = start(m);
+    then = () => {
+      then = null;
+      p.t.openModel = structuredClone(p.t.openModel);
+      K.allowTraining(p.t.openModel, false);
+      p.run.steer("one more");
+    };
+    await p.run.done;
+    ok(same(sent(), ["allow", "deny"]), "a refusal in another tab applies to the next request of the running turn", sent());
+  }
+  // A tick of my own cannot opt in earlier writers. Check the actual provider request and what the chat says.
+  for (const kind of ["old", "no-reply", "refused", "unanswered", "cleared", "off"]) {
+    await seed(); reply = "No endpoints found matching your data policy";
+    const model = { ...leave };
+    K.allowTraining(model, kind !== "off");
+    await as("ben");
+    const writers = kind === "old" || kind === "no-reply" ? undefined : [S.signedInHere()];
+    if (kind === "refused") K.allowTraining(model, false);
+    await as("ada");
+    const t = { id: "c", openModel: { ...model, name: "M", tools: false }, omWriters: writers, entries: [
+      { kind: "user", id: "u1", text: "earlier", mode: "sent", time: 1 },
+      { kind: "turn", turn_id: "t1", outcome: "completed", parts: [] },
+    ] };
+    if (kind === "no-reply") t.entries.pop();
+    if (kind === "cleared") t.entries.push({ kind: "user", id: "clear", text: "Context cleared", mode: "note", marker: "context-cleared" });
+    t.entries.push({ kind: "user", id: "u2", text: "now", mode: "sent", time: 2 });
+    const out = [], om = O.openModels({ thread: () => t, save() {} });
+    await om.turn("now", (e) => out.push(e), "c").done;
+    const error = out.find(e => e.type === "turn_error");
+    const explains = kind === "off" ? /Allow it in this model's settings/.test(error?.message) :
+      /hasn't allowed training.*before that was recorded.*Start a new chat for it, or pick another model/.test(error?.message);
+    ok(same(sent(), ["deny"]) && error?.code === "no_provider" && explains, `data policy (${kind}): explain what can be changed`, [sent(), error]);
+  }
   // (one chat, kept as it is from turn to turn: each account's answer is its own, for this chat and with "always")
   const each = [];
   for (const how of ["chat", "always"]) {
@@ -227,6 +286,14 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
       await om.turn("both", () => {}, chat.id).done;
     }
     ok(same(sent(), ["deny", "deny"]), "one writer in each tab, neither merge order drops the other writer", sent());
+    const old = { ...t, entries: [{ kind: "user", mode: "sent", text: "from an older tab", id: "u" }] };
+    const joined = [mergeThread(t, old, mine), mergeThread(t, mine, old)];
+    ok(joined.every(c => c.omWriters.includes("?") && !K.maySendTraining(c.openModel, c.omWriters)), "a message from an older tab counts even when the other tab already has writers", joined.map(c => c.omWriters));
+    const before = { ...t, omWriters: [...mine.omWriters, ...theirs.omWriters] };
+    const deleted = structuredClone(before), stale = { ...before, title: "renamed" };
+    K.forgetAccount(theirs.omWriters[0], [deleted.openModel], [deleted]);
+    const both = [mergeThread(before, stale, deleted), mergeThread(before, deleted, stale)];
+    ok(both.every(c => same(c.omWriters, ["?", ...mine.omWriters].sort())), "a stale save after account deletion cannot put the old writer back", both.map(c => c.omWriters));
   }
 
   // ---- what is left of a key: asked with it and shown for whoever is here, and no one after them
