@@ -3139,12 +3139,20 @@ def _by_value(x):
 # _read, which ends that: the next Append copies S first.  (S[i], #S and x in S keep nothing of S itself;
 # an element or a field of one that may be kept, r`a := S[i], is a copy, _elt.)
 _INPUT = [0]
+# The same for a part of a variable, Append(~S[1], x), S[1] cat:= T: written into in place when _part made it and since then
+# no new input has begun and no value with parts was read where it may be kept (_read): a universe or the domain of a map
+# keeps the very part, [S[1] | ], map<S -> ...>.  Its _mine is -_GIVEN[0], which both change.
+_GIVEN = [1]
 
 
 def _read(v):
     """v, a variable's value, read where it may be kept."""
-    if type(v) in _GROWN and getattr(v, "_mine", None):
+    t = type(v)
+    if t in _GROWN and getattr(v, "_mine", None):
         v._mine = 0
+    if t is MRec or t is MSeq and len(v) and (v[0] is _UNDEF or type(v[0]) not in _SCALARS) \
+            or (t is MList or t is MTuple) and not _SCALARS.issuperset(map(type, v)):
+        _GIVEN[0] += 1
     return v
 
 
@@ -3160,6 +3168,16 @@ def _mine(s):
         s = _own(s)
         s._mine = _INPUT[0]
     return s
+
+
+def _part(s):
+    """The part s of a variable, a sequence or list, to write into: s itself when only the variable holds it and no running
+    loop goes through it (_cow), or a copy."""
+    t = _cow(s)
+    if t is s and getattr(s, "_mine", 0) != -_GIVEN[0]:
+        t = _fresh(_apart(s))
+    t._mine = -_GIVEN[0]
+    return t
 
 
 def _target(f, s, adds=False, x=None):
@@ -3592,7 +3610,11 @@ def _cow(obj):
     else:
         _listed_write(obj)
         return obj
-    t = _apart(obj)
+    return _fresh(_apart(obj))
+
+
+def _fresh(t):
+    """t, a copy just made for the variable: the running loops know that it is none of theirs."""
     for entry in _ACTIVE:
         if entry[2] is not None:
             entry[2].add(id(t))
@@ -4474,6 +4496,7 @@ def _session(g):
     its globals g from one input to the next; each input's `from _magma import *` binds the library's names again
     first, so one the session assigned (GrpPC := 9) is given its value back here."""
     _INPUT[0] += 1
+    _GIVEN[0] += 1
     s = g.get("_magma_session")
     if not isinstance(s, dict):
         s = g["_magma_session"] = {}
@@ -8696,7 +8719,7 @@ def _same_plain(U, V):
 
 def _cat_part(a, b, pos=None):
     """S[1] cat:= b, r`a cat:= b, a the part: in place as Append(~S[1], x) (_append_part)."""
-    return _cat_own(a, b, pos, _cow)
+    return _cat_own(a, b, pos, _part)
 
 
 def _cat_own(a, b, pos=None, own=None):
@@ -16148,18 +16171,17 @@ def _append(s, x, copy):
 
 
 def _append_part(s, x):
-    """Append(~S[1], x), Append(~r`a, x): s is the part, which only the variable holds, as every write into a part has it
-    (_assign_path), a running loop's apart (_cow). Written into in place when s says its universe already and x, one value,
+    """Append(~S[1], x), Append(~r`a, x): s is the part.  Written into in place (_part) when s says its universe already and x, one value,
     leaves it as it is; else a new sequence, which S takes as any other value."""
     if type(s) is MSeq and len(s) and not isinstance(x, (MSeq, MRange, MSet, MTuple, MList, MRec)):
         U = _fixed_universe(s)
         if U is not None or type(x) is str and type(s[0]) is str:
             x = _to_append(s, x)
-            s = _cow(s)
+            s = _part(s)
             s._kinds = None
             return _Kept(s, [x])
     elif type(s) is MList:
-        return _Kept(_cow(s), [_put(x)])
+        return _Kept(_part(s), [_put(x)])
     return Append(s, x)
 
 

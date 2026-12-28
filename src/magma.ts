@@ -375,20 +375,21 @@ class Parser {
     }
     toks.forEach((t, k) => {
       if (t.t === "id" && (toks[k - 1]?.v === "~" || toks[k + 1]?.v === "cat:=")) this.grown.add(t.v);
+      if (t.v === "cat:=") this.grown.add(toks[pathHead(toks, k - 1)]?.v ?? "");
     });
   }
   private witnesses = new Set<string>();
-  // the names this input passes by reference, takes as references or gives cat:=: Append(~S, x) and S cat:= T write into
-  // S's own sequence in place while nothing else holds it, so that a read of S that may keep it says so (_m._read)
+  // the names this input passes by reference, takes as references or gives cat:=, or a part of which: Append(~S, x),
+  // S cat:= T and S[1] cat:= T write into S's own sequence (or its part's) in place while nothing else holds it, so that a read of S that may keep it says so (_m._read)
   private grown = new Set<string>();
   // the code of each such copy of an element (_m._elt), and the element's own, for an operator that only looks at it
   private parts = new Map<string, string>();
   private look(e: string): string { return this.parts.get(e) ?? e; }
-  /** Whether the value of the name just read, t, may be kept by what reads it: not by S[i], S(x), #S, IsEmpty(S), nor by
+  /** Whether the value of the name just read, t, may be kept by what reads it: not by S[i], S`a, S(x), #S, IsEmpty(S), nor by
    * x in S as a condition (in a loop or a set it is what is run through). */
   private keeps(t: Tok): boolean {
     const back = (k: number) => this.toks[this.i - 1 - k]?.v, next = this.peek().v;
-    if (next === "[" || next === "(" || back(1) === "#") return false;
+    if (next === "[" || next === "(" || next === "`" || back(1) === "#") return false;
     if ((back(1) === "in" || back(1) === "notin") && ["then", "and", "or", ")", "select"].includes(next)) return false;
     return !(back(1) === "(" && back(2) === "IsEmpty" && !this.bound("IsEmpty"));
   }
@@ -3957,6 +3958,21 @@ interface ChainMark {
 // Intrinsics that change their first argument, P(~S, ...), so that it has a value before the call (Magma's own error
 // otherwise); any other procedure may be the one that gives its reference argument one
 const IN_PLACE = new Set("Append AssignNames ChangeUniverse ExtractRep Insert Remove Reverse Rotate Undefine".split(" "));
+/** The place in toks of the variable whose part S[i], S[i]`f, ... ends at toks[k]. */
+function pathHead(toks: Tok[], k: number): number {
+  for (;;) {
+    if (toks[k]?.t === "op" && toks[k].v === "]") {
+      for (let depth = 0; k >= 0; k--) {
+        if (toks[k].t !== "op") continue;
+        if (toks[k].v === "]") depth++;
+        else if (toks[k].v === "[" && --depth === 0) break;
+      }
+      k--;
+    }
+    else if (toks[k - 1]?.v === "`") k -= 2;
+    else return k;
+  }
+}
 // Those that write into a variable's own sequence, list or set in place (lib/_magma.py _target)
 const IN_OWN = new Set("Append Exclude Include Insert Prune Remove".split(" "));
 // Intrinsics that only look at their first argument, and give a truth value or a number: S[i] there needs no copy of its own

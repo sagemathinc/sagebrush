@@ -1,6 +1,6 @@
 // Append(~S[1], x) and S[1] cat:= T: a part's sequence is written into in place, and nothing else that holds or held it
 // changes with it. Each value is Magma 2.18-5's.
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { test, assert, WALL, CLI } from "./_shared";
 
 const rows = (list: [string, string][]) => {
@@ -95,6 +95,54 @@ test("a universe, a map or a function that a part was given to keeps what it had
     ["A := {@ [1] @}; I := [1]; Append(~A[I[#A[1]]], 2);", "Runtime error in :=: Bad attribute type"],
     ["A[1]; A[1] in A;", "[ 1 ] true"],
   ]);
+});
+
+test("the same where each program is an input of its own, as Magma", async () => {
+  // (each a program of its own: what one says of S further down changes how all of its input is translated)
+  const list: [string, string][] = [
+    ["S := [[1]]; U := [S[1] | 1]; S[1] cat:= [2]; Universe(U);",
+      "[ 1 ]"],
+    ["S := [[1]]; Q := map<{S[1]} -> {1} | <S[1],1>>; S[1] cat:= [2]; Domain(Q); Q([1]);",
+      "{ [ 1 ] } 1"],
+    ["S := [[1]]; S[1] cat:= [2]; U := [S[1] | 1]; S[1] cat:= [2]; Universe(U); S;",
+      "[ 1, 2 ] [ [ 1, 2, 2 ] ]"],
+    ["S := [[1]]; Append(~S[1], 2); U := {S[1] | 1}; Append(~S[1], 3); Universe(U); S;",
+      "[ 1, 2 ] [ [ 1, 2, 3 ] ]"],
+    ["L := [* [1] *]; U := [L[1] | 1]; L[1] cat:= [2]; Universe(U); L;",
+      "[ 1 ] [* [ 1, 2 ] *]"],
+    ["r := rec<recformat<a> | a := [1]>; U := [r`a | 1]; r`a cat:= [2]; Universe(U); r`a;",
+      "[ 1 ] [ 1, 2 ]"],
+    ["r := rec<recformat<a> | a := [1]>; Append(~r`a, 2); U := [r`a | 1]; Append(~r`a, 3); Universe(U); r`a;",
+      "[ 1, 2 ] [ 1, 2, 3 ]"],
+    ["t := <[1],2>; U := [t[1] | 1]; t[1] cat:= [2]; Universe(U); t;",
+      "[ 1 ] <[ 1, 2 ], 2>"],
+    ["T := [[[1]]]; U := [T[1][1] | 1]; T[1][1] cat:= [2]; Universe(U); T;",
+      "[ 1 ] [ [ [ 1, 2 ] ] ]"],
+    ["T := [[[1]]]; Append(~T[1][1], 2); U := [T[1] | [1,2]]; Append(~T[1][1], 3); Universe(U); T;",
+      "[ [ 1, 2 ] ] [ [ [ 1, 2, 3 ] ] ]"],
+    ["f := func<T | [T[1] | 1]>; S := [[1]]; U := f(S); S[1] cat:= [2]; Universe(U); S;",
+      "[ 1 ] [ [ 1, 2 ] ]"],
+    ["f := func<T | [T[1] | 1]>; S := [[1]]; Append(~S[1], 2); U := f(S); Append(~S[1], 3); Universe(U); S;",
+      "[ 1, 2 ] [ [ 1, 2, 3 ] ]"],
+    ["p := procedure(~T) Append(~T[1], 5); end procedure; S := [[1]]; p(~S); U := [S[1] | 1]; p(~S); Universe(U); S;",
+      "[ 1, 5 ] [ [ 1, 5, 5 ] ]"],
+    ["S := [[1]]; S[1] cat:= [2]; U := [Reverse(S)[1] | 1]; S[1] cat:= [2]; Universe(U); S;",
+      "[ 1, 2 ] [ [ 1, 2, 2 ] ]"],
+    ["S := [[1]]; S[1] cat:= [2]; U := [S[#S] | 1]; V := [&cat S | 1]; S[1] cat:= [2]; Universe(U); Universe(V); S;",
+      "[ 1, 2 ] [ 1, 2 ] [ [ 1, 2, 2 ] ]"],
+    ["S := [[1]]; Append(~S[1], 2); U := [(true select S[1] else [1]) | 1]; Append(~S[1], 3); Universe(U); S;",
+      "[ 1, 2 ] [ [ 1, 2, 3 ] ]"],
+    // (each line an input of its own)
+    ["S := [[1]]; Append(~S[1], 2);\nU := [S[1] | 1];\nAppend(~S[1], 3);\nUniverse(U); S;", "[ 1, 2 ] [ [ 1, 2, 3 ] ]"],
+  ];
+  const alone = (src: string) => new Promise<string>((done) => {
+    const p = execFile(process.execPath, [CLI, "--magma"], { timeout: WALL(120000) }, (e, out, err) => done(e ? `${e}${err}` : `${out}${err}`));
+    p.stdin!.end(`${src}\n`);
+  });
+  for (let k = 0; k < list.length; k += 4) {
+    const some = list.slice(k, k + 4), got = await Promise.all(some.map(([src]) => alone(src)));
+    some.forEach(([src, out], i) => assert.equal(got[i].replace(/\s+/g, " ").trim(), out, src));
+  }
 });
 
 test("parts of nested sequences, lists, tuples, records and fields grow in place, as Magma", () => {
