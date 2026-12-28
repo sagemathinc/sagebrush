@@ -52,7 +52,7 @@
 //   - the app origin can't see the guest's storage (a credential canary written in the frame).
 //   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
 import { createHmac, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -1358,10 +1358,10 @@ try {
 
   // ---- the loop that writes to the disk, in a real shell: only while something is unsaved, and within a second
   {
-    const src = await Bun.file(new URL("./src/frame-client.js", import.meta.url)).text(), { mkdirSync, writeFileSync, existsSync, readFileSync: read } = await import("node:fs");
+    const src = await Bun.file(new URL("./src/frame-client.js", import.meta.url)).text();
     const loop = /const SAVER = `([^`]*)`;/.exec(src)?.[1] ?? "", dir = mkdtempSync(join(tmpdir(), "sb-saver-")), at = (f) => join(dir, f);
-    mkdirSync(at("bin")); writeFileSync(at("bin/sync"), `#!/bin/sh\necho "$@" >> "${at("synced")}"\n`, { mode: 0o755 });
-    const stat = (n) => writeFileSync(at("vmstat"), `nr_free_pages 5\nnr_dirty ${n}\nnr_writeback 7\n`), synced = () => (existsSync(at("synced")) ? read(at("synced"), "utf8").trim().split("\n") : []);
+    mkdirSync(join(dir, "bin")); writeFileSync(at("bin/sync"), `#!/bin/sh\necho "$@" >> "${at("synced")}"\n`, { mode: 0o755 });
+    const stat = (n) => writeFileSync(at("vmstat"), `nr_free_pages 5\nnr_dirty ${n}\nnr_writeback 7\n`), synced = () => (existsSync(at("synced")) ? readFileSync(at("synced"), "utf8").trim().split("\n") : []);
     stat(0);
     const p = spawn("bash", ["-c", loop.replaceAll("/proc/vmstat", at("vmstat"))], { env: { PATH: `${at("bin")}:${process.env.PATH}` }, stdio: "ignore" });
     await sleep(1600); const idle = synced().length;
@@ -1375,12 +1375,11 @@ try {
   {
     const src = await Bun.file(new URL("./src/frame-client.js", import.meta.url)).text(), cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
     const { SIGN_IN, forgetScript } = new Function(`${cut("const SIGN_IN = {", "// (its processes first")}\n${cut("const forgetScript =", "const working =")}; return { SIGN_IN, forgetScript };`)();
-    const { mkdirSync, writeFileSync, copyFileSync, existsSync, symlinkSync, chmodSync } = await import("node:fs");
     const home = mkdtempSync(join(tmpdir(), "sb-forget-")), at = (f) => join(home, f);
     // (sync: a stand-in, for the real one writes out all of the computer the test runs on)
-    mkdirSync(at("bin")); writeFileSync(at("bin/sync"), `#!/bin/sh\necho x >> "$HOME/synced"\n`, { mode: 0o755 });
+    mkdirSync(join(home, "bin")); writeFileSync(at("bin/sync"), `#!/bin/sh\necho x >> "$HOME/synced"\n`, { mode: 0o755 });
     const run = (script) => new Promise((r) => { const p = spawn("bash", ["-c", script], { env: { HOME: home, PATH: `${at("bin")}:${process.env.PATH}` } }); let err = ""; p.stderr.on("data", (b) => (err += b)); p.on("exit", (c) => r({ c, err })); });
-    for (const d of [".claude/backups", ".claude/projects/x", ".codex/sessions", ".local/share/claude/versions", ".local/lib/codex-0.177.4/bin"]) mkdirSync(at(d), { recursive: true });
+    for (const d of [".claude/backups", ".claude/projects/x", ".codex/sessions", ".local/share/claude/versions", ".local/lib/codex-0.177.4/bin"]) mkdirSync(join(home, d), { recursive: true });
     const its = [".claude/.credentials.json", ".claude.json", ".claude.json.backup", ".claude/backups/.claude.json.backup.17"], stays = [".claude/settings.json", ".claude/projects/x/a.jsonl", ".codex/auth.json", ".codex/config.toml", ".codex/sessions/b.jsonl"];
     for (const f of [...its, ...stays]) writeFileSync(at(f), "secret");
     writeFileSync(at("elsewhere"), "kept");
@@ -1397,7 +1396,7 @@ try {
     ok(b.c === 0 && !existsSync(at(".codex/auth.json")) && existsSync(at(".codex/sessions/b.jsonl")) && procs.codex.over, "  ...for Codex: its tokens gone, its conversations there, its process ended", b);
     const twice = await run(forgetScript(SIGN_IN.claude));
     ok(twice.c === 0, "  ...with nothing left to take off: fine", twice);
-    mkdirSync(at(".codex/auth.json"));
+    mkdirSync(join(home, ".codex/auth.json"));
     ok((await run(forgetScript(SIGN_IN.codex))).c === 3, "  ...one that can't be removed: it says so");
     for (const o of Object.values(procs)) if (!o.over) o.p.kill("SIGKILL");
     rmSync(home, { recursive: true, force: true });
