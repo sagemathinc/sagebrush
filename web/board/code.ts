@@ -62,13 +62,14 @@ const CACHE_READ_MS = 2000;
  * before it is started (asked) again, once (40 s; a test may set less). */
 const startMs = () => Number((globalThis as any).__sbEngineStartMs) || 40_000;
 /** Whether the kernel is ready within `ms`; `waits` holds its cancel
- * (false at once, its listener and timer gone), for close(), HARD-9BB-1. */
-function started(kernel: any, ms: number, waits: Set<() => void>): Promise<boolean> {
+ * (false at once, its listener and timer gone), for close(), HARD-9BB-1; one that says it can't start is told `why`. */
+function started(kernel: any, ms: number, waits: Set<() => void>, why?: (error: string) => void): Promise<boolean> {
   if (kernel.ready) return Promise.resolve(true);
   return new Promise((resolve) => {
     const done = (ok: boolean) => { clearTimeout(t); off(); waits.delete(cancel); resolve(ok); };
     const cancel = () => done(false);
-    const off = kernel.on("ready", () => done(true));
+    const offs = [kernel.on("ready", () => done(true)), kernel.on("status", (s: string) => { if (/^error: /.test(s)) { why?.(s.slice(7)); done(false); } })];
+    const off = () => { for (const f of offs) f(); };
     const t = setTimeout(() => done(!!kernel.ready), ms);
     waits.add(cancel);
   });
@@ -220,13 +221,14 @@ export class BoardCode {
     // run, idle() and outputs() waiting for good: its worker's script was
     // seen never to load, test-export on a busy VM)
     // (closed meanwhile: not ready, and nothing started again, HARD-9BB-1)
+    let why = "";
     const ok = await started(kernel, startMs(), this.waits);
     if (this.closed) throw new Error("closed");
     if (!ok) {
       this.kernel.restart("\nThe interpreter did not start, and was started again.\n");
-      const again = await started(kernel, startMs(), this.waits);
+      const again = await started(kernel, startMs(), this.waits, (e) => { why = e; });
       if (this.closed) throw new Error("closed");
-      if (!again) throw new Error(`the interpreter did not start in ${(2 * startMs()) / 1000} s`);
+      if (!again) throw new Error(why || `the interpreter did not start in ${(2 * startMs()) / 1000} s`);
     }
   }
 
