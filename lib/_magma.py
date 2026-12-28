@@ -8087,6 +8087,12 @@ def _live_reserve():
     return max(_cat_reserve(), min(heap * 11 // 100, 32 << 20))
 
 
+# Between those readings: a pause now and then where the heap is nearly full, so that V8's own collections don't take most
+# of the time (src/runtime/modules.ts). On a busy machine 18 of 60 runs of a loop
+# that keeps each result ended without it, 1 with it.
+_heap_rest = getattr(_sys, "_sagebrush_heap_rest", lambda: None)
+
+
 def _saved_field_seq(n, name=None):
     """Count a copy of n finite field entries, for the next small cat's reading, unless it is the copy a variable takes of
     the cat's result counted just before."""
@@ -8110,6 +8116,7 @@ def _admit_field_cat(n, replacing=None, made=0):
         e.capacity = _capacity.capacity()
         raise e
     if need + made < _HEAP_CHECK_BYTES:
+        _heap_rest()
         # (a growing cat:= replaces its slots: the copies saved of them are counted by _own)
         _cat_small -= made + (n * _FIELD_REF_BYTES + _SAVED_SEQ_BYTES if replacing is None else _FIELD_REF_BYTES)
         _cat_fresh = n if replacing is None else None
