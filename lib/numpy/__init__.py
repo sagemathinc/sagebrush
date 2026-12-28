@@ -6944,8 +6944,9 @@ def concatenate(arrays, axis=0, out=None, dtype=None, *, casting="same_kind"):
         if axis is None:
             weak = [type(x) in (int, float, complex) for x in arrays]
             if True in weak and False in weak:
+                arrays = [x if w else asarray(x) for x, w in zip(arrays, weak)]
                 # (a Python number takes the arrays' type where it can; NumPy wraps one that doesn't fit, here an error)
-                to = result_type(*[x if w else asarray(x) for x, w in zip(arrays, weak)])
+                to = result_type(*arrays)
                 arrays = [array(x, to) if w else x for x, w in zip(arrays, weak)]
         return _np.concatenate(arrays, _axis_arg(axis))
     return _concatenate_to(arrays, _axis_arg(axis), out, dtype, casting)

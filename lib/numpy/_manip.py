@@ -21,6 +21,8 @@ def _clipmode(mode):
             raise ValueError("Use one of 'clip', 'raise', or 'wrap' for clip mode")
         raise ValueError("clipmode must be one of 'clip', 'raise', or 'wrap' (got %r)" % mode)
     try:
+        if isinstance(mode, (np._builtins.bool, np.bool_)):
+            raise TypeError
         n = _as_index(mode)
     except TypeError:
         raise TypeError("clipmode not understood") from None
@@ -35,9 +37,13 @@ def _put(self, indices, values, mode="raise"):
     mode = _clipmode(mode)
     if not self.flags.writeable:
         raise ValueError("put: output array is read-only")
-    if isinstance(indices, np.ndarray) and not np.can_cast(indices.dtype, np.intp, "safe"):
-        raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'"
-                        % ("array data" if indices.ndim else "scalar", indices.dtype))
+    # (an array's, scalar's or buffer's own type must fit; the numbers of a list are taken as int() takes them)
+    if not isinstance(indices, (list, tuple, _int, np._builtins.float)):
+        indices = np.asarray(indices)
+        if not np.can_cast(indices.dtype, np.intp, "safe"):
+            raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'"
+                            % ("array data" if indices.ndim else "scalar", indices.dtype))
+    shared = [x for x in (indices, values) if isinstance(x, np.ndarray) and np._np._fp_overlaps(x, self, True)]
     ind = np.array(indices, dtype=np.intp).ravel()
     n = self.size
     if ind.size and not n:
@@ -50,8 +56,8 @@ def _put(self, indices, values, mode="raise"):
         bad = np.flatnonzero((ind < -n) | (ind >= n))
         if bad.size:
             err = IndexError("index %d is out of bounds for axis 0 with size %d" % (ind[bad[0]], n))
-            if not self.flags.c_contiguous:
-                raise err
+            if shared or not self.flags.c_contiguous:
+                raise err  # (NumPy writes into a copy then)
             ind = ind[:bad[0]]
     else:
         ind = ind % n if mode == "wrap" else np.clip(ind, 0, n - 1)
@@ -68,6 +74,10 @@ def _put(self, indices, values, mode="raise"):
 
 
 def put(a, ind, v, mode="raise"):
+    if isinstance(a, np.generic):
+        a = np.array(a)  # (a scalar's own put writes into a copy of it)
+    elif isinstance(a, np.matrix):
+        a = np.asarray(a)
     if not isinstance(a, np.ndarray):
         raise TypeError("argument 1 must be numpy.ndarray, not %s" % type(a))
     return a.put(ind, v, mode)
@@ -75,6 +85,7 @@ def put(a, ind, v, mode="raise"):
 
 def put_along_axis(arr, indices, values, axis):
     if axis is None:
+        arr = np.asarray(arr)
         if indices.ndim != 1:
             raise ValueError("when axis=None, `indices` must have a single dimension.")
         at = np._make_along_axis_idx((arr.size,), indices, 0)
@@ -90,7 +101,7 @@ def put_along_axis(arr, indices, values, axis):
 # ---- splitting: NumPy 2.5.1's own (numpy/lib/_shape_base_impl.py, BSD-3-Clause, see NOTICE.md)
 
 def array_split(ary, indices_or_sections, axis=0):
-    a, cuts = np.asarray(ary), np._scalar_arg(indices_or_sections)
+    a, cuts, axis = np.asarray(ary), np._scalar_arg(indices_or_sections), _as_index(axis)
     total = a.shape[axis]
     try:
         points = [0] + list(cuts) + [total]
@@ -109,7 +120,7 @@ def split(ary, indices_or_sections, axis=0):
     try:
         len(cuts)
     except TypeError:
-        if cuts and a.shape[axis] % cuts:
+        if a.shape[axis] % cuts:
             raise ValueError("array split does not result in an equal division") from None
     return array_split(a, cuts, axis)
 
@@ -149,6 +160,10 @@ def _sort_order(kind, order, stable, descending):
     return np._stable(kind, stable), np._builtins.bool(descending)
 
 
+def _layout(a):
+    return "F" if a.flags.f_contiguous and not a.flags.c_contiguous else "C"
+
+
 def _sorted(a, axis, kind, order, stable, descending, arg):
     stable, down = _sort_order(kind, order, stable, descending)
     if not down:
@@ -167,12 +182,15 @@ def _sorted(a, axis, kind, order, stable, descending, arg):
         nan = np.isnan(v) if a.dtype.kind == "f" else np.isnan(v.real) * 2 + np.isnan(v.imag)
         if nan.any():
             at = np.take_along_axis(at, np._np.argsort(nan, -1, True), -1)
-    return np.moveaxis(at if arg else np.take_along_axis(m, at, -1), -1, axis)
+    # (a new array laid out as NumPy's copy of a)
+    return np.array(np.moveaxis(at if arg else np.take_along_axis(m, at, -1), -1, axis), order="C" if arg else _layout(a))
 
 
 def _select(self, kth, axis, kind, order, arg):
     # (the arguments in the order NumPy reads them: the axis, the kind, order=, then the places, each within the axis)
     if axis is not None or not arg:
+        if isinstance(axis, np.bool_) or arg and isinstance(axis, np._builtins.bool):
+            raise TypeError("an integer is required for the axis" if arg else "'numpy.bool' object cannot be interpreted as an integer")
         axis = _as_index(axis)
     if isinstance(kind, bytes):
         kind = kind.decode("latin-1")
@@ -182,6 +200,8 @@ def _select(self, kth, axis, kind, order, arg):
         raise ValueError("select kind must be 'introselect' (got %r)" % kind)
     if order is not None:
         raise ValueError("Cannot specify order when the array has no fields.")
+    if type(kth) is _int and 2**63 <= kth < 2**64:
+        kth -= 2**64  # (a uint64 to NumPy, read as intp)
     k = np.asarray(kth)
     if k.ndim > 1:
         raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum number "
