@@ -500,6 +500,7 @@ def contains(x, s, U, op="in", pos=None):
         c = next((z for z in s if z is not _UNDEF), None)
         if c is None:
             return False
+        c = into_ring(U, c)  # (one made over the integers: of U from here on)
         # (the integer 0 alone goes into a module of matrices, as Magma's)
         y = c - c if _int(x) and not x else _beside_residues(c, K[1], x)
         S = _residue_ring(x) if y is None and isinstance(x, _smat.Matrix) and (x.nrows(), x.ncols()) == (c.nrows(), c.ncols()) else None
@@ -804,7 +805,7 @@ def _in_ring(v, K):
 def _entry(v, K):
     """v as an entry of a matrix over the ring K of residues or real numbers, as Magma coerces it, or None."""
     if K[0] == "M":
-        if isinstance(v, (str, MReal)):
+        if isinstance(v, (bool, str, MReal)):
             return None
         try:
             return K[1]._magma_coerce(v)
@@ -862,6 +863,17 @@ def into_ring(s, x):
     if any(v is None for r in rows for v in r):
         raise MagmaError("Illegal coercion", "'!'")
     return (_MModMat if isinstance(s, _MModSpace) else _MMatrix)(_sa.SR, rows, n)
+
+
+def from_entries(s, x, pos):
+    """s![c1, c2, ...] for the space s of matrices of residues or of real numbers: the entries, row by row."""
+    out, n = [], s.ncols()
+    for k, c in enumerate(x):
+        c = _entry(c, s._magma_ring)
+        if c is None:
+            raise MagmaError("Cannot coerce sequence element %d into the coefficient ring" % (k + 1), "'!'", True, pos)
+        out.append(c)
+    return (_MModMat if isinstance(s, _MModSpace) else _MMatrix)(_sa.SR, [out[i * n:(i + 1) * n] for i in range(s.nrows())], n)
 
 
 def into_space(s, x):

@@ -95,3 +95,28 @@ test("3000 matrices over Integers(m) appended to a sequence of their like stay a
   ]);
   assert.ok(performance.now() - start < WALL(40000));
 });
+
+test("Parent(A)!c and Parent(A)![...] over Integers(m) and the reals make matrices of that ring, as Magma", () => {
+  rows([
+    ["R := Integers(6); A := Matrix(2,2,[R|1,2,3,4]); V := Parent(A); C := V!1;", ""],
+    ["C eq A^0, C cmpeq A^0, #{C, A^0}, Index([C], A^0), IsOne(C), IsZero(V!0), Parent(C) eq V;", "true true 1 1 true true true"],
+    ["[A, C]; V!7; V!-1; V!(1/5);", "[ [1 2] [3 4], [1 0] [0 1] ] [1 0] [0 1] [5 0] [0 5] [5 0] [0 5]"],
+    ["V![7,8,9,10]; V![1..4] eq A; V![R|1,2,3,4] eq A; V!A eq A; V!Matrix(2,2,[7,8,9,10]) eq A;", "[1 2] [3 4] true true true true"],
+    ["V!(1/2);", "Runtime error in '!': Illegal coercion"],
+    ["V!true;", "Runtime error in '!': Illegal coercion"],
+    ["V![1/2,1,1,1];", "Runtime error in '!': Cannot coerce sequence element 1 into the coefficient ring"],
+    ["Q := Parent(Matrix(1,1,[1.5])); Q!2 eq 2, #{Q!2,Matrix(1,1,[2.0])}; Q!(1/2);", "true 1 [0.500000000000000000000000000000]"],
+  ]);
+});
+
+test("the first matrix or number put into a declared empty collection of matrices over Integers(m) is made one of them, as Magma", () => {
+  rows([
+    ["R := Integers(6); T := Matrix(1,2,[R|1,0]); U := Parent(T*Transpose(T)); V := Parent(Matrix(1,1,[R|1])); D := Matrix(1,1,[Integers(12)|1]);", ""],
+    ["S := [U|]; Append(~S,Matrix(1,1,[7])); S; S[1] in S; D in S;", "[ [1] ] true true"],
+    ["S := [U|]; Append(~S,Matrix(Rationals(),1,1,[1])); S[1] in S; S[2] := Matrix(1,1,[8]); S;", "true [ [1], [2] ]"],
+    ["S := {U|}; Include(~S,Matrix(1,1,[7])); S; D in S;", "{ [1] } true"],
+    ["S := [V|]; Append(~S,7); Append(~S,8); Insert(~S,1,9); S;", "[ [3], [1], [2] ]"],
+    ["S := [U|]; Append(~S,1);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["S := [U|]; Append(~S,Matrix(1,1,[1/2]));", "Runtime error in 'Append': Cannot coerce element into the universe"],
+  ]);
+});

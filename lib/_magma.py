@@ -8802,6 +8802,11 @@ def _points_of(E):
     return _magma_curves.MPointSetQ(E)
 
 
+def _over_residues(R):
+    """Whether R is a space of matrices over Integers(m) or of real numbers, whose elements _magma_matalg.into_space makes."""
+    return isinstance(R, (_smat.MatrixSpace_, _MModSpace)) and (getattr(R, "_magma_ring", None) or "-")[0] in ("M", "R")
+
+
 def _coerce(R, x, pos=None):
     try:
         if isinstance(R, _MFFMatSpace) and not R.algebra and isinstance(x, (MSeq, MRange)):
@@ -8810,6 +8815,13 @@ def _coerce(R, x, pos=None):
             return _matrix_coerce(R, x)
         if isinstance(R, _MATRIX_SPACES) and isinstance(x, (_smat.Matrix, _MFFMat)):
             return _matrix_coerce(R, x)
+        if _over_residues(R) and not isinstance(x, (MSeq, MRange, MSet, MTuple)):
+            y = _matalg().into_space(R, x)
+            if y is _NOCOERCE:
+                raise MagmaError("Illegal coercion", "'!'", True, pos)
+            return y
+        if isinstance(x, (MSeq, MRange)) and _over_residues(R) and len(x) == R.nrows() * R.ncols() and not any(isinstance(c, (MSeq, MRange, MSet, MTuple)) for c in x):
+            return _matalg().from_entries(R, x, pos)
         if _MADE and isinstance(x, _MADE):
             x = _made().representative(R, x, pos)
         if hasattr(R, "_magma_coerce"):
@@ -16083,6 +16095,11 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
         # appended is 2, never 7, CORR-3FA-1)
         w = ("struct", s.universe)
     if w is None:
+        if _over_residues(_fixed_universe(s)):
+            y = _matalg().into_space(_fixed_universe(s), x)
+            if y is _NOCOERCE:
+                raise MagmaError("Illegal coercion" if name in ("Include", "Exclude") else cannot, "'%s'" % name)
+            return y
         # An empty selection has no sample for _ffm_like, but keeps its space.
         u = _fixed_universe(s)
         if isinstance(u, _MFFMatSpace):
