@@ -81,6 +81,8 @@ export async function typing(name, run) {
       await t.until(`!!${W} && !location.pathname.startsWith("/board")`, 60000);
       if (process.env.TRACE) console.log("start", J(await boards()), J(await B.ev(`Object.entries(localStorage).filter(([k]) => k.includes("pending")).map(([k, v]) => k + v.slice(0, 40))`)));
       await where();
+      // (…and nothing a page before left on it as it ended)
+      await B.ev(`Object.keys(localStorage).filter((k) => /^sagebrush-board-(left|typed):/.test(k)).forEach((k) => localStorage.removeItem(k))`);
       await agent(`(d) => { ${BOARD} }`);
       await t.front();
       await t.go(`${origin}/board/?doc=local:${id}`);

@@ -699,8 +699,13 @@ note) edits an item where it is (web/board/inplace.ts):
   the next opening if the page ended before that.
 - **While others write the same text** (web/board/shared-text.ts), what is
   typed in one visit is one change, however often it was kept: at its end,
-  both texts are there, each once. An arrow, item or page taken away
-  meanwhile stays if something was typed in it, and only then.
+  both texts are there. Where what is typed is in the board's text is known
+  piece by piece, never looked for: where the others only added to its
+  lines, theirs stay around it; else both are there whole, one after the
+  other. An arrow, item or page taken away meanwhile, or up to a second
+  after it was left, stays if something was typed in it, and only then.
+  A page that ends keeps what that takes beside the board in this browser,
+  and the next opening goes on from there (web/board/open.ts).
 - **The board keeps the element** while it is edited: laid out again (its
   code run, say), it is placed but not rebuilt, so its fields and output
   stay; it stays mounted wherever the camera goes. Its height follows its

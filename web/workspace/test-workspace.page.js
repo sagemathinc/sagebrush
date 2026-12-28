@@ -883,11 +883,11 @@ async function intents() {
   // emptying Trash of a board: what the board page keeps of it in localStorage goes too, another board's stays
   const gone = await w.create("/gone.board.json"), kept = await w.create("/kept.board.json");
   for (const b of [gone, kept]) for (const k of Object.values(W.BOARD_KEYS)) localStorage.setItem(k(b.ref), "x");
-  for (const b of [gone, kept]) localStorage.setItem(`sagebrush-board-typed:${b.ref}:${"0".repeat(16)}`, "x");
+  for (const b of [gone, kept]) for (const k of ["typed", "left"]) localStorage.setItem(`sagebrush-board-${k}:${b.ref}:${"0".repeat(16)}`, "x");
   await w.remove("/gone.board.json");
   await w.emptyTrash();
-  const typed = Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-board-typed:"));
-  check(typed.length === 1 && typed[0].includes(kept.ref), "emptying Trash of a board removes the code typed in it on a page that ended, and not another board's", typed);
+  const typed = Object.keys(localStorage).filter((k) => /^sagebrush-board-(typed|left):/.test(k));
+  check(typed.length === 2 && typed.every((k) => k.includes(kept.ref)), "emptying Trash of a board removes what a page of it left as it ended, and the code typed in it, and not another board's", typed);
   check(Object.values(W.BOARD_KEYS).every((k) => localStorage.getItem(k(gone.ref)) === null), "emptying Trash of a board removes its copy from before, its mark as written here, and a closed page's changes");
   check(Object.values(W.BOARD_KEYS).every((k) => localStorage.getItem(k(kept.ref)) === "x"), "…and not another board's");
   w.close();
@@ -1966,7 +1966,7 @@ async function durabilityPurgeLocal() {
   for (let i = 0; i < 1000; i++) {
     localStorage.setItem(`sagebrush-board:local:${String(i).padStart(12, "0")}`, JSON.stringify({ title: "b" + i, nodes: [] }));
     const ref = String(i).padStart(12, "0");
-    localStorage.setItem(i % 4 === 0 ? "sagebrush-board-retitled:" + ref : i % 4 === 1 ? `sagebrush-board-typed:${ref}:${"0".repeat(16)}` : "sagebrush-workspace-pending:" + ref, "{}");
+    localStorage.setItem(i % 4 === 0 ? "sagebrush-board-retitled:" + ref : i % 4 === 1 ? `sagebrush-board-${i % 8 === 1 ? "typed" : "left"}:${ref}:${"0".repeat(16)}` : "sagebrush-workspace-pending:" + ref, "{}");
   }
   W.RESET_HOOK.beforePurge = () => { throw new Error("killed (test)"); };
   await w.reset("new").catch(() => {});
@@ -1979,7 +1979,7 @@ async function durabilityPurgeLocal() {
   const openMs = performance.now() - t0;
   await w.settled();
   W.RESET_HOOK.afterPage = undefined;
-  const left = Object.keys(localStorage).filter((k) => /^sagebrush-(board:local|board-retitled|board-typed|workspace-pending):/.test(k)).length;
+  const left = Object.keys(localStorage).filter((k) => /^sagebrush-(board:local|board-retitled|board-typed|board-left|workspace-pending):/.test(k)).length;
   check(left === 0 && steps.length === 2000 / W.LOCAL_PAGE && steps.every((n) => n <= W.LOCAL_PAGE), `2,000 keys in localStorage purged ${W.LOCAL_PAGE} a step (${steps.length} steps), none left`);
   check(openMs < 1000, `…the open resuming that purge returns within its budget (${Math.round(openMs)} ms)`);
   w.close();

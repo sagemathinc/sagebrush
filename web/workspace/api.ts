@@ -168,9 +168,17 @@ export type OldBytes = { kind: "free" | "older" | "trash"; key: string; folder: 
 export type Version = { id?: number; fid: string; t: number; size: number; sha256: string; by: string; device: string; pinned?: boolean; author?: Author; step?: Step };
 /** A version not kept for sync, in the store `prunable` (db.ts, version 5). */
 type Prunable = { fid: string; id: number; t: number; size: number };
+/** Who wrote a board lately, for a page that ended before it could know (web/board/page.ts pagesLeft): `saves`, the number of the
+ * last save of each page (its tag's, SESSION:N:REV), the latest pages': whoever wrote over it knew it; `last`, the latest
+ * writes: the revision, when, and the page's session ("": another writer's). */
+export type BoardWrote = { saves: Record<string, number>; last: [rev: number, at: number, session: string][] };
+function wroteNow(was: BoardWrote | undefined, rev: number, at: number, tag?: string): { wrote: BoardWrote } {
+  const [, session = "", n] = /^([0-9a-f]{16}):(\d+):/.exec(tag ?? "") ?? [], { [session]: _, ...saves } = was?.saves ?? {};
+  return { wrote: { saves: session ? Object.fromEntries([...Object.entries(saves).slice(-19), [session, Number(n)]]) : saves, last: [...(was?.last ?? []).slice(-49), [rev, at, session]] } };
+}
 /** A board's row as any write but the journal's makes it: no journal envelope (its absence explicit; every raw write
  * puts plainRow of what it is given, whatever it carries). */
-export type PlainBoardRecord = { id: string; doc: any; rev: number; updated: number; docId?: string; origin?: string; tag?: string; j?: never; hash?: never; unjournaled?: never; stampOf?: never };
+export type PlainBoardRecord = { id: string; doc: any; rev: number; updated: number; docId?: string; origin?: string; tag?: string; wrote?: BoardWrote; j?: never; hash?: never; unjournaled?: never; stampOf?: never };
 /** The board journal's envelope on a row (db.ts version 9): flat beside `doc`, never in it,
  * all or none: `j` a safe integer ≥ 0, `hash` a string, `unjournaled` (true or "too-large") only beside them.
  * `stampOf`: the row is a pure stamp, its value that of revision `stampOf`
@@ -268,16 +276,15 @@ export const BOARD_KEYS = {
   here: (id: string) => "sagebrush-board:local:" + id + "#here",
   pending: (id: string) => "sagebrush-workspace-pending:" + id,
   unread: (id: string) => "sagebrush-workspace-pending-unread:" + id,
-  base: (id: string) => "sagebrush-workspace-pending-base:" + id,
   retitled: (id: string) => "sagebrush-board-retitled:" + id,
 };
-/** …and of code typed in it, a page's name after this. */
-const boardTyped = (id: string) => "sagebrush-board-typed:" + id + ":";
+/** …and of code typed in it, and of what a page of it left as it ended, a page's name after this. */
+const boardPages = (id: string) => ["sagebrush-board-typed:" + id + ":", "sagebrush-board-left:" + id + ":"];
 /** The board of this browser's such a key is of; null: it's none of these. */
 const boardOfKey = (k: string): string | null => {
   if (k.startsWith(BOARD_KEYS.local(""))) return k.slice(BOARD_KEYS.local("").length).slice(0, 12);
-  for (const f of [BOARD_KEYS.pending, BOARD_KEYS.unread, BOARD_KEYS.base, BOARD_KEYS.retitled]) if (k.startsWith(f(""))) return k.slice(f("").length);
-  return /^sagebrush-board-typed:([0-9a-f]{12}):/.exec(k)?.[1] ?? null;
+  for (const f of [BOARD_KEYS.pending, BOARD_KEYS.unread, BOARD_KEYS.retitled]) if (k.startsWith(f(""))) return k.slice(f("").length);
+  return /^sagebrush-board-(?:typed|left):([0-9a-f]{12}):/.exec(k)?.[1] ?? null;
 };
 // (dropVersions: files' versions dropped per transaction, and records per transaction when all go)
 /** dropVersions and emptyTrash's versions: at most DROP_PAGE records read a request, and DROP_REQUESTS requests a
@@ -2165,7 +2172,7 @@ export class Workspace {
           // journaled load stamps it)
           const { tag: _t, ...rest } = plainRow(cur);
           this.own();
-          await boardRowWrite(tx, e.ref!, { ...rest, doc: content, rev: cur.rev + 1, updated: t, ...(opts.tag ? { tag: opts.tag } : {}) } satisfies PlainBoardRecord, cur.rev + 1);
+          await boardRowWrite(tx, e.ref!, { ...rest, doc: content, rev: cur.rev + 1, updated: t, ...(opts.tag ? { tag: opts.tag } : {}), ...wroteNow(cur.wrote, cur.rev + 1, t, opts.tag) } satisfies PlainBoardRecord, cur.rev + 1);
           return cur.rev + 1;
         });
       } else throw new WorkspaceError("invalid", "a folder has no contents to write");
@@ -2239,7 +2246,7 @@ export class Workspace {
           const stamp = !hasEnvelope(cur) && !opts.tag && canonJson(stripBoard(cur.doc ?? {})) === canonJson(body);
           const { tag: _t, ...rest } = plainRow(cur);
           const tag = stamp ? cur.tag : opts.tag;
-          await boardRowWrite(tx, ref, { ...rest, doc: body!, rev: cur.rev + 1, updated: t, ...(tag ? { tag } : {}), j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(stamp ? { stampOf: cur.rev } : {}) }, cur.rev + 1);
+          await boardRowWrite(tx, ref, { ...rest, doc: body!, rev: cur.rev + 1, updated: t, ...(tag ? { tag } : {}), ...wroteNow(cur.wrote, cur.rev + 1, t, opts.tag), j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(stamp ? { stampOf: cur.rev } : {}) }, cur.rev + 1);
           return { rev: cur.rev + 1 };
         });
         if ("refused" in r) return r.refused as string;
@@ -3062,7 +3069,7 @@ export class Workspace {
           try {
             const ls = (globalThis as any).localStorage as Storage | undefined;
             for (const k of Object.values(BOARD_KEYS)) ls?.removeItem(k(e.ref));
-            for (const k of Object.keys(ls ?? {})) if (k.startsWith(boardTyped(e.ref!))) ls!.removeItem(k);
+            for (const k of Object.keys(ls ?? {})) if (boardPages(e.ref!).some((p) => k.startsWith(p))) ls!.removeItem(k);
           } catch {}
         }
       } catch (err) { console.warn("workspace: emptying Trash:", err); }
@@ -4050,6 +4057,12 @@ export class Workspace {
     this.open();
     const r: BoardRecord | undefined = await inTx(this.ws, "boards", "readonly", (tx) => req(tx.objectStore("boards").get(ref)));
     return r ? { rev: r.rev, ...(r.tag ? { tag: r.tag } : {}), ...(hasEnvelope(r) && Number.isSafeInteger(r.stampOf) && r.stampOf === r.rev - 1 ? { stampOf: r.stampOf } : {}) } : null;
+  }
+
+  /** …and who wrote it lately. */
+  async boardWrote(ref: string): Promise<BoardWrote> {
+    this.open();
+    return ((await inTx(this.ws, "boards", "readonly", (tx) => req(tx.objectStore("boards").get(ref)))) as BoardRecord | undefined)?.wrote ?? { saves: {}, last: [] };
   }
 
   /** An entry's contents: a notebook's record, a board's record, a data file's bytes; undefined if not there. */
@@ -5099,7 +5112,7 @@ export class Workspace {
       await inTx(this.ws, withBoard(), "readwrite", async (tx) => {
         const st = tx.objectStore("boards"), rec: BoardRecord | undefined = await req(st.get(e.ref!));
         // (an ordinary write: without the row's envelope)
-        if (rec && String(rec.doc?.title ?? "") === oldName) await boardRowWrite(tx, e.ref!, { ...plainRow(rec), doc: { ...rec.doc, title: newName }, rev: rec.rev + 1, updated: this.now() } satisfies PlainBoardRecord, rec.rev + 1);
+        if (rec && String(rec.doc?.title ?? "") === oldName) await boardRowWrite(tx, e.ref!, { ...plainRow(rec), doc: { ...rec.doc, title: newName }, rev: rec.rev + 1, updated: this.now(), ...wroteNow(rec.wrote, rec.rev + 1, this.now()) } satisfies PlainBoardRecord, rec.rev + 1);
       });
     }
   }

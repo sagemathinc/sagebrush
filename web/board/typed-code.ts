@@ -4,13 +4,13 @@
 import { getOwn, paged, type BoardDoc, type BoardPage, type DocNode, type DocNote } from "./doc";
 import { typedOver } from "./take";
 
-/** Code typed in an item, not in the board yet: the item with it, on which page, and the item's code in the board. */
-export interface TypedCode { page: string; item: DocNote; was?: string }
+/** Code typed in an item, not in the board yet: the item with it, on which page, and the item's code in the board (`saved`: put into it by that save of its page, if that was kept). */
+export interface TypedCode { page: string; item: DocNote; was?: string; saved?: number }
 
 /** The page's id, a board of one canvas having that `paged` gives it. */
 export const pageId = (d: BoardDoc, p: BoardPage) => (d.pages?.length ? p.id : paged({ ...d })[0].id) ?? "";
 
-/** The board with it; null: it is there already. What others made of the item's code since is in it too, and an item (or
+/** The board with it; null: it says just that. What others made of the item's code since is in it too, and an item (or
  * page) taken away since is there again, on the first page if need be: someone was writing in it. */
 export function withTypedCode(board: BoardDoc, t: TypedCode): BoardDoc | null {
   const d = JSON.parse(JSON.stringify(board)) as BoardDoc, pages: BoardPage[] = d.pages?.length ? d.pages : [d as BoardPage];
@@ -19,7 +19,7 @@ export function withTypedCode(board: BoardDoc, t: TypedCode): BoardDoc | null {
   const n = all(page?.nodes).find((x) => x.id === t.item.id) as DocNote | undefined;
   if (n && (n.kind ?? "note") === "note") {
     const now = n.code ?? "", was = t.was ?? "";
-    if (now === code || (now !== was && code && now.includes(code))) return null;
+    if (now === code) return null;
     n.code = now === was ? code : typedOver("code", was, code, now);
     return d;
   }

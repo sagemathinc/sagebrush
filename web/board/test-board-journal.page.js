@@ -371,7 +371,7 @@ async function journalOff() {
   const { ref, path } = await made(w);
   await w.write(path, board("B"), { tag: "s:1:1" });
   const r = await row(w, ref);
-  check(J(Object.keys(r).sort()) === J(["doc", "id", "rev", "tag", "updated"]) && textOf(r.doc) === "B", "test 9b: journal off, an ordinary write: the row as before: " + J(Object.keys(r).sort()));
+  check(J(Object.keys(r).sort()) === J(["doc", "id", "rev", "tag", "updated", "wrote"]) && textOf(r.doc) === "B", "test 9b: journal off, an ordinary write: the row as before, with who wrote it lately: " + J(Object.keys(r).sort()));
   const all0 = (await rawAll(hdb, "history")).length;
   await w.remove(path);
   await w.emptyTrash();

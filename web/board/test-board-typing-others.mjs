@@ -6,9 +6,11 @@
 // which texts must be there, and how often.
 //   bun web/build.ts && CHROME=google-chrome bun web/board/test-board-typing-others.mjs   (SB_DIST: another built site)
 import { typing, sleep, near, J, S } from "./test-board-typing-lib.mjs";
+import { align } from "./words3.ts";
 
 await typing("what is typed on a board while others change it is there once, and so is theirs", async ({ A, id, origin, tab, errors, check, agent, file, boards, node, press, type, saved, opened, start, again, write, label, TITLE, title }) => {
   const KEPT = 1200; // (kept by then, and shown elsewhere)
+  const LATER = 1500; // (nothing just left is followed any more)
   const text = (d, k = "b") => (d.pages ?? [d]).map((p) => node(p, k)?.text);
   const left = async (t = A) => { await t.until("!document.querySelector('.board-editing, .board-edge-editor')"); await saved(t); await sleep(300); await saved(t); };
   const escape = async (t = A) => { await t.front(); await press("Escape", 0, t); await left(t); };
@@ -91,6 +93,74 @@ await typing("what is typed on a board while others change it is there once, and
     await view();
     await is(of, want, `${what} opened, nothing typed, deleted elsewhere: it doesn't come back`);
   }
+  // ---- a note typed in and kept, deleted elsewhere just as it is left, or as the page goes
+  const all = async (text, t = A) => { await press("a", 2, t); await type(text, t); };
+  const remove = `(d) => { d.nodes = d.nodes.filter((n) => n.id !== "b"); d.edges = []; }`;
+  const reload = async () => { await A.send("Page.reload"); await sleep(300); await again(); await saved(); };
+  for (const ms of [0, 45, 400]) for (const [what, leave] of [["left", async (gone) => { if (gone) { await sleep(ms); await press("Escape"); } else { await press("Escape"); await sleep(ms); await agent(remove); } }], ["the page reloaded", async () => { await sleep(ms); await reload(); }]]) for (const gone of what === "left" ? [true, false] : [true]) {
+    await start();
+    await write("b");
+    await type(" MINE");
+    await sleep(KEPT);
+    if (gone) await agent(remove);
+    await leave(gone);
+    if (what === "left") await left();
+    await sleep(LATER);
+    await saved();
+    await is(text, [M], `a note typed in and kept, ${gone ? `deleted elsewhere, and ${what} ${ms} ms later` : `left, and deleted elsewhere ${ms} ms later`}: it is there`);
+    await again();
+    await is(text, [M], "…and at the next opening");
+  }
+  // ---- a title or a label typed in and taken back (Escape), replaced elsewhere just before or after: theirs
+  for (const [ms, kept, first] of [[0, true, true], [45, true, true], [100, true, true], [400, true, true], [0, true, false], [45, true, false], [45, false, true]]) for (const [what, open, replace, of] of [
+    ["the title", async () => { await title(); await press("End"); }, `(d) => { d.title = "THEIRS"; }`, (d) => d.title],
+    ["an arrow's label", label, `(d) => { d.edges[0].label = "THEIRS"; }`, (d) => d.edges[0].label],
+  ]) {
+    await start();
+    await open();
+    await type(" MINE");
+    if (kept) await sleep(KEPT);
+    if (first) await agent(replace);
+    else await press("Escape");
+    await sleep(ms);
+    if (first) await press("Escape");
+    else await agent(replace);
+    await left();
+    await sleep(LATER);
+    await saved();
+    await is(of, "THEIRS", `${what} typed${kept ? ", kept" : ""} and taken back, replaced elsewhere ${ms} ms ${first ? "before" : "after"}: theirs`);
+  }
+  // ---- texts that hold one another by chance: never one made of two
+  for (const [mine, theirs, more, want] of [["10", "Budget 100 USD", "5", "105\n\nBudget 100 USD"], ["red", "credit card", " paint", "red paint\n\ncredit card"], ["10", "costs 10 USD", "5", "105\n\ncosts 10 USD"]]) {
+    await start();
+    await write("b");
+    await all(mine);
+    await sleep(KEPT);
+    await agent(`(d) => { d.nodes.find((n) => n.id === "b").text = ${J(theirs)}; }`);
+    await sleep(400);
+    await type(more);
+    await escape();
+    await is(text, [want], `a note made ${J(mine)}, replaced by ${J(theirs)} elsewhere, typed on: both, whole`);
+  }
+  for (let i = 0; i < 2; i++) for (const ms of [0, 45, 400]) {
+    await start();
+    await agent(`(d) => { d.nodes.find((n) => n.id === "b").text = "Buy"; }`);
+    await shown(`(d) => d.nodes.find((n) => n.id === "b").text === "Buy"`);
+    await write("b");
+    await type(" tea");
+    await agent(`(d) => { d.nodes.find((n) => n.id === "b").text = "Buy steak"; }`);
+    await sleep(ms);
+    await reload();
+    await is(text, ["Buy tea steak"], `a word added here, one that holds it elsewhere, the page reloaded ${ms} ms later: both`);
+  }
+  await start();
+  await write("k");
+  await all("rate = 2");
+  await sleep(KEPT);
+  await A.replace("crash");
+  await agent(`(d) => { d.nodes.find((n) => n.id === "k").code = "tax_rate = 20"; }`);
+  await again();
+  await is((d) => node(d, "k").code, "rate = 2\n\ntax_rate = 20", "code typed on a page that ended, changed meanwhile: both");
   // ---- replaced, and typed on; the page reloaded with it open
   await start();
   await title();
@@ -259,7 +329,7 @@ await typing("what is typed on a board while others change it is there once, and
     if (gone && !typed) is(gone === "page" ? !one : !of?.length, "it came back");
     else if (!is(of?.length === 1, "it isn't there once") && of?.length) {
       const got = of[0][key], others = [...(whole ?? was).split(" "), ...added];
-      if (typed && !added.length && !gone) is(got === (whole === null || kind === "title" ? mine : mine + sep + whole), "not both texts");
+      if (typed && !added.length && !gone) is([mine + sep + whole, whole + sep + mine].includes(got) || (got === mine && (whole === null || kind === "title")), "not both texts");
       if (!typed && !added.length) is(got === (whole ?? was), "not theirs");
       for (const w of typed ? mine.slice(was.length + 1).split(" ") : []) is(count(got, w) === 1, `${w} ${count(got, w)} times`);
       if (kind !== "title" || !typed) for (const w of whole !== null ? others : added) is(count(got, w) === 1 || (gone && count(got, w) === 0), `${w} ${count(got, w)} times`);
@@ -278,4 +348,57 @@ await typing("what is typed on a board while others change it is there once, and
     if (bad.length) wrong.push([round, bad, log]);
   }
   check(!wrong.length, `at random (seed ${seed}): ${words} words typed and ${theirs} changes by another writer with the field open, in ${rounds} rounds: every text there, as often as it must be`, wrong);
+
+  // ---- at random, of few short words that hold one another: what is typed is there in one piece as typed (a stretch of it, if
+  // the others added around it), and what the others wrote; no word is made of two; and a note, a label or code that something
+  // was typed in is there, whenever another took it away
+  const V = ["a", "aa", "ab", "1", "10", "100", "tea", "steak"], chance = Number(process.env.CHANCE) || rounds, bad2 = [];
+  const split = (t) => (t ?? "").match(/\S+/g) ?? [], some = (k) => Array.from({ length: 1 + rnd(k) }, () => V[rnd(V.length)]).join(" ");
+  const piece = (a, b) => (" " + split(a).join(" ") + " ").includes(" " + split(b).join(" ") + " ");
+  for (let round = 0; round < chance; round++) {
+    const kind = ["note", "note", "note", "label", "code"][rnd(5)], key = { note: "text", label: "label", code: "code" }[kind], log = [kind], was = some(2);
+    const at = kind === "label" ? "d.edges[0]" : `d.nodes.find((n) => n.id === ${J(kind === "note" ? "b" : "k")})`, got = (d) => (kind === "label" ? d.edges?.[0]?.label : node(d, kind === "note" ? "b" : "k")?.[key]);
+    await start();
+    await agent(`(d) => { d.edges = [{ from: "a", to: "c", label: ${J(was)} }]; d.nodes.find((n) => n.id === "b").text = ${J(was)}; d.nodes.find((n) => n.id === "k").code = ${J(was)}; }`);
+    await A.until(`${S}.doc.edges[0].label === ${J(was)}`);
+    await A.ev(`window.board.render(), 1`);
+    await sleep(300);
+    await (kind === "label" ? label() : write(kind === "note" ? "b" : "k"));
+    await press("End");
+    let mine = was, theirs = null, gone = false, more = false, open = true, known = new Set(split(was));
+    const say = (t) => { for (const w of split(t)) known.add(w); log.push(t); return t; };
+    for (let i = 1 + rnd(4); i > 0 && open; i--) {
+      if (rnd(5) < 3 || gone) {
+        if (rnd(2)) { const w = rnd(3) ? " " + V[rnd(V.length)] : "0a51"[rnd(4)]; mine += w; await type(w); } else { mine = some(2); await all(mine); }
+        say(mine);
+        more ||= gone; // (written on: there again, whatever it says in the end)
+        await sleep(rnd(2) ? rnd(100) : 600 + rnd(600));
+      } else {
+        const op = rnd(4), w = some(2);
+        if (op === 0) { gone = true; theirs = null; log.push("gone"); await agent(kind === "label" ? `(d) => { d.edges = []; }` : `(d) => { d.nodes = d.nodes.filter((n) => n.id !== ${J(kind === "note" ? "b" : "k")}); }`); }
+        // (the very text it says by then is no change of theirs)
+        else { theirs = op !== 1 && got(await file()) === w ? null : w; say((op === 1 ? "+ " : "= ") + w); await agent(op === 1 ? `(d) => { const n = ${at}; if (n) n.${key} += ${J(" " + w)}; }` : `(d) => { const n = ${at}; if (n) n.${key} = ${J(w)}; }`); }
+        await sleep(rnd(3) ? rnd(100) : 500);
+        open = await A.ev(`!!document.querySelector(${J(kind === "label" ? ".board-edge-editor" : ".board-editing")})`);
+      }
+    }
+    const end = ["Escape", "Escape", "reload", "closed"][rnd(4)], late = !gone && rnd(3) === 0;
+    log.push(end);
+    if (open && end === "Escape") await press(kind === "label" ? "Enter" : "Escape");
+    // (taken away just after: if it is known here by then what was typed is in it, and it stays a moment)
+    if (late && end === "Escape" && open) { const ms = rnd(100); await sleep(ms); log.push("gone " + ms); gone = true; theirs = null; await agent(kind === "label" ? `(d) => { d.edges = []; }` : `(d) => { d.nodes = d.nodes.filter((n) => n.id !== ${J(kind === "note" ? "b" : "k")}); }`); }
+    if (end === "closed") await A.replace();
+    if (end === "Escape") { await left(); await sleep(1300); await saved(); } else { if (end === "reload") await A.send("Page.reload"); await sleep(300); await again(); await saved(); await sleep(300); }
+    const d = await file(), now = got(d), typed = mine !== was, wrong = [];
+    const ws = split(mine), old = new Set(align(split(was), ws)), runs = ws.map((w, i) => (old.has(i) ? "\n" : w)).join(" ").split("\n").filter((x) => x.trim());
+    if (typed && now === undefined && mine) wrong.push("it isn't there");
+    else if (typed && !piece(now, mine) && !runs.every((x) => piece(now, x))) wrong.push("not what is typed");
+    if (gone && !typed && !more && now !== undefined) wrong.push("it came back");
+    if (theirs !== null && theirs !== was && !piece(now, theirs)) wrong.push("not theirs");
+    if (split(now).some((w) => w !== "/" && !known.has(w))) wrong.push("a word of two");
+    if ((await boards()).length !== had) wrong.push("a second board");
+    if (process.env.TRACE) console.log(J([round, wrong, was, log, now]));
+    if (wrong.length) bad2.push([round, wrong, was, log, now]);
+  }
+  check(!bad2.length, `at random, words that hold one another (seed ${seed}), in ${chance} rounds: every text there, in one piece`, bad2);
 });

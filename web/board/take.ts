@@ -8,7 +8,7 @@ import { boardMerge3, canon, keyOf, TEXT_FIELDS, type Rec } from "./merge";
 import { editRecords, fromEditRecords } from "./lossless";
 import { lineMerge3 } from "../notebook/text-overlap";
 import { alignPageOrder } from "./cached";
-import { addedBoth } from "./words3";
+import { addedLines } from "./words3";
 import { paged, type BoardDoc } from "./doc";
 
 type Recs = Map<string, Rec>;
@@ -28,15 +28,15 @@ function onPages(...ds: BoardDoc[]): BoardDoc[] {
 
 /** Two texts that can't be merged: both. */
 export function bothTexts(field: string, first: string, second: string): string {
-  return first.includes(second) ? first : second.includes(first) ? second : first + (ONE_LINE.has(field) ? " / " : "\n\n") + second;
+  return first === second || !second ? first : !first ? second : first + (ONE_LINE.has(field) ? " / " : "\n\n") + second;
 }
 /** What was typed, made from `was`, and the text as it is now: merged by lines, or both. */
 export function typedOver(field: string, was: string, typed: string, now: string): string {
   const r = lineMerge3(was, typed, now, { left: 20_000_000 });
   return "text" in r ? r.text : joined(field, was, typed, now);
 }
-// (of code to which both only added, each line once: it runs)
-const joined = (field: string, was: unknown, a: string, b: string, left = false) => ((left || field === "code") && typeof was === "string" && addedBoth(was, a, b, left)) || bothTexts(field, a, b);
+// (of code to which both only added lines, each line once: it runs)
+const joined = (field: string, was: unknown, a: string, b: string) => (field === "code" && typeof was === "string" && addedLines(was, a, b)) || bothTexts(field, a, b);
 
 const samePlaceAside = (x: Rec, y: Rec) => canon({ ...x, pos: 0 }) === canon({ ...y, pos: 0 });
 /** Gone in `other`, and in `side` only its place in the list is another (something before it came or went): gone. */
@@ -141,9 +141,8 @@ function matchEdges(base: Recs, left: Recs, right: Recs, undo = false): boolean 
 const unnamed = (d: BoardDoc) => d.pages?.some(p => !p.id);
 
 /** `theirs`, with what the page has of its own since `base` (what both were made from) in it; `same`: it has nothing of its
- * own. Null: a text is too long or the page or arrow identities are ambiguous. Each as cleanDoc gives it. (`left`: `mine` is what
- * a page left as it ended, and `theirs` may have been made of it.) */
-export function takeIn(base: BoardDoc, mine: BoardDoc, theirs: BoardDoc, left = false): { doc: BoardDoc; same: boolean } | null {
+ * own. Null: a text is too long or the page or arrow identities are ambiguous. Each as cleanDoc gives it. */
+export function takeIn(base: BoardDoc, mine: BoardDoc, theirs: BoardDoc): { doc: BoardDoc; same: boolean } | null {
   if (canon(base) === canon(mine)) return { doc: theirs, same: true };
   if ([base, mine, theirs].some(unnamed)) return null;
   const [B, A, C] = onPages(base, mine, theirs).map(records);
@@ -161,7 +160,7 @@ export function takeIn(base: BoardDoc, mine: BoardDoc, theirs: BoardDoc, left = 
   for (const c of r.reports) if (c.kind === "text-overlap") {
     const a = A.get(c.key)?.[c.field], b = C.get(c.key)?.[c.field], to = out.get(c.key);
     // (the board's own title is its file's name: the page's)
-    if (to && typeof a === "string" && typeof b === "string") to[c.field] = c.key === DOC && c.field === "title" ? a : joined(c.field, B.get(c.key)?.[c.field], a, b, left);
+    if (to && typeof a === "string" && typeof b === "string") to[c.field] = c.key === DOC && c.field === "title" ? a : joined(c.field, B.get(c.key)?.[c.field], a, b);
   }
   usedImages(out, all);
   const doc = fromEditRecords([...out.values()]) as BoardDoc;

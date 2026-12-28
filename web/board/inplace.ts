@@ -1043,7 +1043,7 @@ export class InPlace {
     }, going);
     if (r !== "aside" || going !== "gone") this.keepCode(); else this.host.keepCode(null);
     // (not in the document: what is known of it is as before)
-    if (r !== true) this.texts = texts;
+    if (r !== true && going !== "gone") this.texts = texts;
     return r === true;
   }
   private keepCode() {

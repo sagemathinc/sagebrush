@@ -41,7 +41,7 @@ import { boardFileText } from "./file-text";
 import { answered, asksOf, ASK_LIMITS } from "./ask";
 import { uuid, type AnswerChannel } from "./channel";
 import { FALLBACK_MODES, FALLBACK_TITLES, isFallbackMode } from "../notebook/fallback-kernel.js";
-import { ITEM_MODES, LANGUAGE_NAMES, setOwn, boardLink, layout, isBoard, isNote, type AskAnswer, type DocAsk, formatError, pageCount, pageOf, pageView, codeOrder, type CodeCell, cleanDoc, anyCode, canonical, templateOf, lookOf, shownPages, type BoardDoc, paged, unpaged, type MeasuredNote, type DocNode, type DocNote, type BoardMode } from "./doc";
+import { ITEM_MODES, LANGUAGE_NAMES, setOwn, boardLink, layout, isBoard, isNote, type AskAnswer, type DocAsk, formatError, pageCount, pageOf, pageView, codeOrder, type CodeCell, cleanDoc, anyCode, canonical, templateOf, lookOf, shownPages, type BoardDoc, type BoardPage, paged, unpaged, type MeasuredNote, type DocNode, type DocNote, type BoardMode } from "./doc";
 import type { BoardCode, Evaluated } from "./code";
 import { codeDigest, runnableOf, mayRun, approve, allowOnce, forget, wasStopped, markStopped, clearStopped, SEED } from "./capability";
 import type { DocEntry } from "../docsearch";
@@ -59,6 +59,7 @@ import { Typing } from "./typing";
 import { BOARD_TITLE, SharedText, type Texts } from "./shared-text";
 import type { TypedCode } from "./typed-code";
 import { takeIn } from "./take";
+import type { Open } from "./open";
 import { deployedText, lastDeploy } from "../deploys";
 import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
@@ -1704,7 +1705,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       }
       from?.shown?.();
       if (from?.instead) editor.forget(); else editor.took(prev, doc!, before, bare(m.base ?? prev), bare(m.theirs ?? (own ? m.doc : doc!)), !!stays);
-      open?.shown();
+      open?.shown(doc!);
       if (own) { try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); } }
       remember(prev, m.theirs);
       if (note) say(note);
@@ -1737,8 +1738,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (text().now !== was.now) host.titleEdited?.(doc?.title ?? "", first);
       return true;
     }, editor.due);
-    const open = (editor.title = {
-      texts, of: (d) => d, any: (d) => [d],
+    const open: Open = (editor.title = {
+      texts, here: (d) => d, of: (d) => d, any: (d) => [d], get yields() { return editor.title === open; }, where: () => ({ title: true }),
       // (another's title is shown under this one, and this one put there again with the next key, or as the page goes: two
       //  who write it at once don't take turns for ever)
       shown: () => { if (text().mine && text().now !== text().text(typed())) typing.wait(); },
@@ -1753,7 +1754,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (editor.title === open) editor.title = null;
       const was = doc?.title ?? "", kept = text().seenMine;
       if (keep) void editor.leave(open, editor.commit(write, true, true, undefined, "person", visit));
-      else if (kept) editor.commit(title(text().other), true, true, undefined, "person", visit);
+      else if (kept) void editor.leave(open, editor.commit((d) => title(text().undo())(d), true, true, undefined, "person", visit));
       const t = String((keep ? text().text(typed()) : text().other) ?? "");
       titleEl.textContent = t;
       if (kept) { if (!keep) host.titleEdited?.(t, t); else if (t === was) host.titleEdited?.(t); }
@@ -2982,6 +2983,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
      * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
     keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
+    /** What is open to be written in, with something typed in it, as the page ends (open.ts). */
+    leftOpen: () => editor.leftOpen,
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
     stop: () => code?.interrupt(),

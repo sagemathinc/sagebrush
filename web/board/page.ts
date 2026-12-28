@@ -59,6 +59,7 @@ import { canon, boardMerge3 } from "./merge";
 const pageMerge = (base: any[], head: any[], local: any[]) => boardMerge3(base, head, local, { work: 2_000_000 });
 import { takeIn } from "./take";
 import { readTypedCode, withTypedCode, type TypedCode } from "./typed-code";
+import { joinLeft, type LeftOpen } from "./open";
 import { mountBoard, type BoardHost, type BoardTimeTravel, type FromElsewhere } from "./mount";
 import { DOC_INDEX, prepareIndex, type DocEntry } from "../docsearch";
 import { keepOffline } from "../keep-offline";
@@ -68,7 +69,7 @@ import { PictureChannel, byReference } from "./edit-pictures";
 import { setSaveGate, IdbPatchStore, openBoardHistoryDb, openHistoryDb, openBlobDb, onHistoryRefused, HISTORY_STOPPED } from "../notebook/stores.js";
 // (each from its own module, never the workspace barrel: the barrel re-exports the sync client by value, which
 // would keep it in the frame's and exports' build without sync)
-import { Workspace, LIMITS, registerJournalWriter, stripBoard, type Entry } from "../workspace/api";
+import { Workspace, LIMITS, registerJournalWriter, stripBoard, type BoardWrote, type Entry } from "../workspace/api";
 import { migrate } from "../workspace/migrate";
 import { filesLocked, LOCKED_WHY, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { filesToggle } from "../workspace/files-toggle";
@@ -316,8 +317,9 @@ async function docSyncHere(w: Workspace) {
   });
 }
 const PENDING = "sagebrush-workspace-pending:", PENDING_UNREAD = "sagebrush-workspace-pending-unread:";
-/** What a page that ended had yet to save was made from, with its pending copy (keepAtOnce). */
-const PENDING_BASE = "sagebrush-workspace-pending-base:";
+/** What a page of a board left as it ended (keepAtOnce), by the board and the page: the board there, what that was made from
+ * and what was open on it (open.ts). */
+const LEFT = "sagebrush-board-left:";
 /** A board's title typed here, by its id, until its file is renamed to follow. */
 const RETITLED = "sagebrush-board-retitled:";
 /** Code being typed in an item, not in its board yet (typed-code.ts), by the board and the page it is typed in. */
@@ -807,6 +809,7 @@ if (fromParent) {
 // HARD-7F9-1), and is tried again with it.
 const SESSION = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
 let wsSeq = 0, wsRev = 0; // (the workspace record's revision this page last loaded or wrote)
+let wsFlight: { n: number; doc: BoardDoc } | null = null; // (a save under way, that may be kept yet as the page ends)
 let wsAt: BoardDoc | null = null; // (and that revision's document: what a change made elsewhere is merged from; null: not known)
 let wsTaken = -1; // (saves of the views up to this one are in what the page shows since: adoptWrite)
 let wsWriting: Promise<void> = Promise.resolve(), wsRefused: (Error & { /** of an edit that was never on its way to being written */ edit?: true }) | null = null;
@@ -999,7 +1002,9 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
             for (const f of jSubs) f();
           }
         }
+        wsFlight = { n: Number(header.split(":")[1]), doc: d };
         const out = await js.save({ ...d, baseRev: wsRev }, { tag: header });
+        wsFlight = null;
         if (typeof out === "string") throw new Error(out);
         if (out.conflict) throw Object.assign(new Error("this board was changed elsewhere"), { code: "conflict" });
         wsRev = out.rev;
@@ -1019,7 +1024,9 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
       // revision this page knows: what someone else wrote since is never
       // written over, CORR-AA2-1)
       // (always with a base: a page that knows no revision writes nothing over anything, it conflicts)
+      wsFlight = { n: Number(header.split(":")[1]), doc: d };
       wsRev = (await w.write(path, d, { tag: header, base: wsRev })).rev;
+      wsFlight = null;
       wsAt = d;
       logSave("written", d, epoch, wsRev);
       went();
@@ -1028,6 +1035,7 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
         dropPending(id, header + "\n");
       }
     } catch (e: any) {
+      wsFlight = null;
       if (e?.code === "conflict") {
         logSave("conflict", d, epoch, wsRev);
         // (merged into what is shown, the save under way with it; else both kept)
@@ -1105,7 +1113,7 @@ function followWrites(w: Workspace, id: string) {
   const take = () => {
     if (timer) clearTimeout(timer);
     timer = null;
-    return (wsWriting = wsWriting.then(() => adoptWrite(w, id)).then(() => {}, (e) => console.warn("board: a write made elsewhere not shown:", e)));
+    return (wsWriting = wsWriting.then(() => adoptWrite(w, id)).then((took) => { if (took && hidden() && mountedYet) keepAtOnce(); }, (e) => console.warn("board: a write made elsewhere not shown:", e)));
   };
   wsTakeNow = take;
   // (out of sight a browser runs timers once a second, or a minute: not waited for there)
@@ -1165,7 +1173,7 @@ async function adoptWrite(w: Workspace, id: string): Promise<boolean> {
 function dropPending(id: string, prefix: string) {
   try {
     const cur = localStorage.getItem(PENDING + id);
-    if (cur !== null && cur.startsWith(prefix)) { localStorage.removeItem(PENDING + id); localStorage.removeItem(PENDING_BASE + id); }
+    if (cur !== null && cur.startsWith(prefix)) localStorage.removeItem(PENDING + id);
   } catch {}
 }
 /** A pending copy as kept: its session and document; null if there is none; "unread" if it can't be read (too large, or not ours). */
@@ -1180,59 +1188,95 @@ function readPending(id: string): { header: string; session: string; n: number; 
   try { localStorage.setItem(PENDING_UNREAD + id, raw); localStorage.removeItem(PENDING + id); } catch {}
   return "unread";
 }
-/** What a page left as it ended, in the board as others have written it since; null: not to be told what is whose. */
-async function joinLeft(id: string, pend: { session: string; n: number; doc: BoardDoc }, now: BoardDoc): Promise<BoardDoc | null> {
-  const head = `${pend.session}:${pend.n}\n`, raw = localStorage.getItem(PENDING_BASE + id);
-  if (!raw?.startsWith(head) || formatError(now)) return null;
-  try {
-    const base = cleanDoc(JSON.parse(raw.slice(head.length)));
-    await host.images.absorb(base);
-    return takeIn(base, cleanDoc(pend.doc), cleanDoc(now), true)?.doc ?? null;
-  } catch { return null; }
-}
 const sameDoc = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 /** Code as it is typed, kept in this browser beside its board, which it isn't in before its item is left or run: an engine
  * runs what a board says, in every tab that shows it. Null: the board has it, or it was let go; dropped once that is kept.
- * This page holds a lock by the name of what it keeps, so another tab opening the board leaves that alone. */
+ * This page holds a lock of its own meanwhile, so another tab opening the board leaves that alone. */
 const typedPrefix = TYPED + (local ? source.slice(6) : storeName) + ":", typedKey = typedPrefix + SESSION;
-let typedCode: string | null = null, typedKept = false, typedHeld: Promise<void> | null = null;
+let typedCode: string | null = null, typedKept = false, holding: Promise<void> | null = null;
+/** (a page's lock: held, it is open still) */
+const PAGE_LOCK = "sagebrush-board-page:";
+const hold = () => (holding ??= new Promise((is) => {
+  if (!navigator.locks) return is();
+  navigator.locks.request(PAGE_LOCK + SESSION, () => { is(); return new Promise(() => {}); }).catch(() => is());
+}));
+/** `drop` once what this page has given to be saved is kept: in the workspace, or in the pending copy. */
+function onceKept(drop: () => void) {
+  if (!local || !ws || localStorage.getItem(PENDING + source.slice(6))?.startsWith(SESSION + ":")) return drop();
+  void wsWriting.then(() => { if (!wsRefused) drop(); });
+}
 function keepTypedCode(t: TypedCode | null) {
   if (t === null && !typedKept) { typedCode = null; return; }
   if (fromParent || fromLocal || unsaved || wsBlocked || keepsNothing() || (ws && (ws.quarantined || ws.closed))) return;
+  const last = typedCode;
   typedCode = t && JSON.stringify(t);
   if (typedCode !== null) {
     typedKept = true;
-    typedHeld ??= new Promise((held) => {
-      if (!navigator.locks) return held();
-      navigator.locks.request(typedKey, () => { held(); return new Promise(() => {}); }).catch(() => held());
-    });
-    void typedHeld.then(() => { if (typedCode !== null) try { localStorage.setItem(typedKey, typedCode); } catch {} });
+    void hold().then(() => { if (typedCode !== null) try { localStorage.setItem(typedKey, typedCode); } catch {} });
     return;
   }
-  const drop = () => { if (typedCode === null) try { localStorage.removeItem(typedKey); typedKept = false; } catch {} };
-  if (!local || !ws) return drop();
-  keepAtOnce();
-  if (localStorage.getItem(PENDING + source.slice(6))?.startsWith(SESSION + ":")) return drop();
-  void wsWriting.then(() => { if (!wsRefused) drop(); });
+  // (in the board from this save on, if the page ends before that is known here)
+  if (local && ws && last) try { localStorage.setItem(typedKey, JSON.stringify({ ...JSON.parse(last), saved: wsSeq })); } catch {}
+  if (local && ws) keepAtOnce();
+  onceKept(() => { if (typedCode === null) try { localStorage.removeItem(typedKey); typedKept = false; } catch {} });
 }
+/** What pages of this board left that ended: of those with a key that starts so, but one still open (its lock is held, unless
+ * it `went`), each by its page's name. */
+async function leftKeys(prefix: string, went: (v: string) => boolean): Promise<[key: string, session: string, value: string][]> {
+  const out: [string, string, string][] = [];
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith(prefix) && !k.endsWith(SESSION)) out.push([k, k.slice(prefix.length), localStorage.getItem(k) ?? ""]); } } catch {}
+  if (!out.length) return out;
+  const open = new Set(((await navigator.locks?.query().catch(() => null))?.held ?? []).map((l) => l.name));
+  return out.filter(([, session, v]) => went(v) || !open.has(PAGE_LOCK + session));
+}
+const NOBODY: BoardWrote = { saves: {}, last: [] };
+const wroteLately = async () => (local && ws ? await ws.boardWrote(source.slice(6)).catch(() => NOBODY) : NOBODY);
 async function typedLeft(doc: BoardDoc): Promise<BoardDoc> {
   if (fromParent || fromLocal || unsaved || wsBlocked || keepsNothing()) return doc;
-  const keys: string[] = [];
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith(typedPrefix) && k !== typedKey) keys.push(k); } } catch {}
-  if (!keys.length) return doc;
-  const open = new Set(((await navigator.locks?.query().catch(() => null))?.held ?? []).map((l) => l.name));
-  for (const k of keys) {
-    if (open.has(k)) continue;
+  const keys = await leftKeys(typedPrefix, () => false), { saves } = keys.length ? await wroteLately() : NOBODY;
+  for (const [k, session, v] of keys) {
     try {
-      const t = readTypedCode(localStorage.getItem(k));
+      const t = readTypedCode(v);
       if (!t) continue;
-      const d = withTypedCode(doc, t);
+      const d = t.saved !== undefined && (saves[session] ?? -1) >= t.saved ? null : withTypedCode(doc, t);
       if (d) host.store!.save((doc = d));
-      localStorage.removeItem(k);
+      onceKept(() => localStorage.removeItem(k));
     } catch (e) { console.warn("board: code typed on a page that ended, not put into it yet:", e); }
   }
   return doc;
 }
+/** A write so soon after a page ended is as if it had been open still: whoever made it may not have known what was typed last. */
+const LEFT_MS = 100;
+/** `n`, `rev`: its last save, and the board's revision it knew. */
+type PageLeft = { gone: boolean; at: number; n: number; rev: number; doc: BoardDoc; base: BoardDoc; flight?: { n: number; doc: BoardDoc }; open: LeftOpen[] };
+function readLeft(v: string): PageLeft | null {
+  try { const l = JSON.parse(v); return [l?.n, l?.rev, l?.at].every(Number.isSafeInteger) && isBoard(l.doc) && isBoard(l.base) && Array.isArray(l.open) && (!l.flight || isBoard(l.flight.doc)) ? l : null; } catch { return null; }
+}
+/** The board with what its pages left that ended: merged with what others wrote since, item by item, as if the page were
+ * open still. Made from the last save of the page's the record has or had, which the others then knew. */
+async function pagesLeft(id: string, doc: BoardDoc): Promise<{ doc: BoardDoc; notice?: string }> {
+  let notice: string | undefined;
+  const keys = await leftKeys(LEFT + id + ":", (v) => v.startsWith('{"gone":true')), { saves, last } = keys.length ? await wroteLately() : NOBODY;
+  for (const [k, session, v] of keys) {
+    const l = readLeft(v), pend = readPending(id), saved = saves[session] ?? -1;
+    // (all of it is saved, and the others wrote later, or nobody did: they knew it, and the board is as they made it)
+    const next = l && last.find(([rev, , by]) => rev > l.rev && by !== session), known = !!l && saved >= l.n && !(next && last[0][0] <= l.rev + 1 && next[1] <= l.at + LEFT_MS);
+    if (l && !known) try {
+      const made = saved >= l.n ? l.doc : l.flight && saved >= l.flight.n ? l.flight.doc : l.base;
+      for (const d of [l.doc, made, doc]) await host.images.absorb(d);
+      const now = cleanDoc(doc), both = joinLeft({ doc: cleanDoc(l.doc), base: cleanDoc(made), open: l.open }, now);
+      if (both && canon(both) !== canon(now)) host.store!.save((doc = both));
+      else if (!both && saved < l.n) {
+        await makeInWorkspace(ws!, { ...l.doc, title: (l.doc.title || "Untitled board") + " (unsaved changes from a closed page)" }, isHere(hereKey(id)), undefined, { copyOf: id });
+        notice = "**Changes left by a page closed while saving were made after this board changed elsewhere.** They are kept as a board of their own, \"" + safeTitle(l.doc.title) + " (unsaved changes from a closed page)\".";
+      }
+    } catch (e) { console.warn("board: what a page that ended left, not put into it yet:", e); continue; }
+    onceKept(() => { localStorage.removeItem(k); if (pend && pend !== "unread" && pend.session === session) dropPending(id, pend.header + "\n"); });
+  }
+  return { doc, notice };
+}
+/** Whether a page's pending copy is with what it left (pagesLeft): not taken up by itself. */
+const isLeft = (id: string, session: string) => !!readLeft(localStorage.getItem(LEFT + id + ":" + session) ?? "");
 /** Every save so far in the workspace (before the page goes elsewhere). */
 const wsFlush = () => wsWriting;
 /** A board kept before only in localStorage, put in the workspace under its id. */
@@ -1252,8 +1296,8 @@ function adoptBoard(w: Workspace, id: string, d: BoardDoc): Promise<string> {
  *   1. the record is the one the copy was made on, or an earlier save of the session that left it: the copy saved,
  *      through the queue, tagged with its own header, and dropped only once a save of it is kept;
  *   2. a later save of that session: dropped;
- *   otherwise another writer moved the record on: the copy joined with it as in 1 (joinLeft), or, where that can't be
- *      told, kept as a board of its own, then dropped. */
+ *   otherwise another writer moved the record on: the copy kept as a board of its own, then dropped.
+ * (One of a page that could say what it left as it ended: pagesLeft.) */
 async function journalLoad(id: string, path: string, pend: ReturnType<typeof readPending>, notice: string): Promise<{ doc: BoardDoc; original: null; notice?: string }> {
   const say = (more: string) => [notice, more].filter(Boolean).join("\n\n");
   let js: any;
@@ -1286,11 +1330,6 @@ async function journalLoad(id: string, path: string, pend: ReturnType<typeof rea
       if (settled.rev === pend.base || (at?.stampOf !== undefined && at.stampOf === pend.base) || (tagSession === pend.session && Number(tagN) < pend.n)) {
         try { wsSave(id, pend.doc, pend.header); } catch (e) { console.warn("workspace:", e); }
         return { doc: pend.doc, original: null, ...(notice ? { notice } : {}) };
-      }
-      const both = tagSession === pend.session ? null : await joinLeft(id, pend, wsAt);
-      if (both) {
-        try { wsSave(id, both, pend.header); } catch (e) { console.warn("workspace:", e); }
-        return { doc: both, original: null, ...(notice ? { notice } : {}) };
       }
       if (tagSession === pend.session && Number(tagN) >= pend.n) dropPending(id, pend.header + "\n");
       else {
@@ -1566,7 +1605,7 @@ const host: BoardHost = {
       if (local && ws) {
         const id = source.slice(6);
         // (a save the workspace hadn't taken when a page closed)
-        const pend = readPending(id);
+        const left = readPending(id), pend = left && left !== "unread" && isLeft(id, left.session) ? null : left;
         let notice = pend === "unread" ? "**A copy of this board left by a page closed while saving couldn't be read.** It's set aside in this browser; the board as last kept is shown." : "";
         // (made just now from a file: what its conversion said, and what its upload said)
         const conv = [takeNotice(), takeConverted(id)].filter(Boolean).join("\n\n");
@@ -1616,16 +1655,7 @@ const host: BoardHost = {
               }
               if (sameDoc(rec.content, pend.doc) || (tagSession === pend.session && Number(tagN) >= pend.n)) dropPending(id, pend.header + "\n");
               else {
-                // (the record moved on since, by another writer: both in one board, if what the copy was made from is known)
-                const both = await joinLeft(id, pend, rec.content);
-                if (both) {
-                  wsEpoch++;
-                  wsRev = rec.rev;
-                  wsAt = rec.content as BoardDoc;
-                  wsSave(id, both);
-                  return { doc: both, original: null };
-                }
-                // (else neither is dropped; the copy kept as a board of its own: CORR-12C-2)
+                // (the record moved on since, by another writer: neither is dropped; the copy kept as a board of its own: CORR-12C-2)
                 try {
                   await makeInWorkspace(ws, { ...pend.doc, title: (pend.doc.title || "Untitled board") + " (unsaved changes from a closed page)" }, isHere(hereKey(id)), undefined, { copyOf: id });
                   dropPending(id, pend.header + "\n");
@@ -1942,32 +1972,51 @@ if (openAsFailed && host.store) {
   const load0 = host.store.load.bind(host.store);
   host.store.load = async () => { const r = await load0(); return r ? { ...r, notice: openAsFailed + (r.notice ? "\n\n" + r.notice : "") } : r; };
 }
-// (code typed on a page of this board that ended before its item was left: in it from now on)
+// (what pages of this board left that ended, and code typed on one before its item was left: in it from now on)
 if (host.store) {
   const load0 = host.store.load.bind(host.store);
-  host.store.load = async () => { const r = await load0(); return r ? { ...r, doc: await typedLeft(r.doc) } : r; };
+  host.store.load = async () => {
+    const r = await load0();
+    if (!r) return r;
+    const l = local && ws && !wsBlocked && !unsaved ? await pagesLeft(source.slice(6), r.doc) : { doc: r.doc, notice: undefined };
+    return { ...r, doc: await typedLeft(l.doc), ...(l.notice ? { notice: [r.notice, l.notice].filter(Boolean).join("\n\n") } : {}) };
+  };
 }
 const mounted = mountBoard(document.getElementById("board")!, host);
 mountedYet = true;
 // The page going, or out of sight: what was being typed is given to be saved by now (typing.ts), so all that isn't saved
 // yet is put where it is at once. A save has its pending copy in localStorage already (wsSave); under the board journal it
-// has none, as a save can't end once the page is gone: made here, taken up at the next load as any (journalLoad), and
+// has none, as a save can't end once the page is gone: made here, taken up at the next load (pagesLeft), and
 // dropped if the page stays and its saves end. In a frame: sent to the host now, not with the next edits.
+let pageGone = false;
 const keepAtOnce = () => {
   editCh?.flush();
-  const last = wsLatest.get(wsEpoch), id = source.slice(6);
-  if (!last) return;
-  // (and what it was made from, for the next load to put it into what another writes by then: joinLeft)
-  const base = () => { try { localStorage.setItem(PENDING_BASE + id, `${SESSION}:${wsSeq}\n${JSON.stringify(wsAt)}`); } catch {} };
-  if (!journalOn) return base();
-  const text = JSON.stringify(last);
-  if (text.length > PENDING_MAX) return;
-  try { localStorage.setItem(PENDING + id, `${SESSION}:${wsSeq}:${wsRev}\n${text}`); } catch { return; }
-  base();
-  void wsWriting.then(() => { if (!wsLatest.size && !wsRefused) dropPending(id, SESSION + ":"); });
+  const id = source.slice(6);
+  if (!local || !ws || wsBlocked || unsaved) return;
+  const last = wsLatest.get(wsEpoch), n = wsSeq;
+  if (last && journalOn) {
+    const text = JSON.stringify(last);
+    if (text.length <= PENDING_MAX) try {
+      localStorage.setItem(PENDING + id, `${SESSION}:${n}:${wsRev}\n${text}`);
+      void wsWriting.then(() => { if (!wsLatest.size && !wsRefused) dropPending(id, SESSION + ":"); });
+    } catch {}
+  }
+  if (!pageGone && document.visibilityState !== "hidden") return;
+  // (and what it was made from, with what is open here, for the next load to put it into what others write: pagesLeft)
+  const key = LEFT + id + ":" + SESSION, open = mounted.leftOpen(), at = Date.now(), put = () => {
+    try {
+      if (!wsAt || (!last && !open.length)) return localStorage.removeItem(key);
+      localStorage.setItem(key, JSON.stringify({ gone: pageGone, at, n, rev: wsRev, doc: last ?? wsAt, base: wsAt, flight: wsFlight ?? undefined, open } satisfies PageLeft));
+    } catch { try { localStorage.removeItem(key); } catch {} }
+  };
+  if (pageGone) put();
+  else void hold().then(() => { if (!pageGone && document.visibilityState === "hidden") put(); });
 };
-addEventListener("pagehide", keepAtOnce);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") keepAtOnce(); });
+addEventListener("pagehide", () => { pageGone = true; keepAtOnce(); });
+// (here again: nothing is left)
+const back = () => { pageGone = false; if (local) try { localStorage.removeItem(LEFT + source.slice(6) + ":" + SESSION); } catch {} };
+addEventListener("pageshow", (e) => { if (e.persisted) back(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") back(); else if (!pageGone) keepAtOnce(); });
 // (a title being typed as the page was closed: its file, if that is still its title, follows it now)
 if (local) void mounted.opened.then(wsFlush).then(() => {
   const id = source.slice(6), to = localStorage.getItem(RETITLED + id);
