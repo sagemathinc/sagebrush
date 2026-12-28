@@ -111,7 +111,8 @@ const PLANTS = [
   ["…or by what it found there", "for (const id of this.files.which ?", "for (const id of true ? [] : this.files.which ?", 1],
   ["…or by its mark", "if (m.id && !m.trashed && !m.mark.out)", "if (false)", 1],
   ["…or, gone from there again as it is asked which it is, for none", "return id ? [id] : ", "return true ? [id].filter(Boolean) : ", 24000372, true],
-  ["…or for good by where a sync before had it", "this.homes.clear();\n    return this.tell(", "return this.tell(", 1],
+  ["…or though it is that name's own by now", "if (base?.idents?.[p]?.[1] === id && p in baseFiles)", "if (false)", 1],
+  ["…or for good by where a sync before had it", "this.homes.clear();", "", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;

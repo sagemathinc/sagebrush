@@ -1021,7 +1021,7 @@ export class VolumeSync {
   private moved(at: string, was: string | null, now: string | null, sent = false) {
     this.moves.set(at, { was: this.moves.has(at) ? this.moves.get(at)!.was : was, now, sent });
   }
-  /** …and where it found or wrote each file, by its identity (in a folder that has none, those it found: by contents) */
+  /** …and where a pull found or wrote each file, by its identity (in a folder that has none, those it found: by contents) */
   private readonly homes = new Map<string, Set<string>>();
   private readonly journal: Journal;
   /** the generation of the base this attempt has read or kept last */
@@ -1544,7 +1544,12 @@ export class VolumeSync {
     /** Whether the file `id`, at `p` here, is one the volume has under another name, moved here by the person (perhaps there and
      *  back, as this sync ran): no version of the volume's p, whatever is in it. Its removal there is sent, so it never gives
      *  way to that, nor goes with it: it may be the only one left. */
-    const isFrom = (p: string, id: string, of?: Marked[]) => [...(this.homes.get(id) ?? []), ...((stood ??= standsAt(marks)).get(id) ?? []), ...((of && standsAt(of).get(id)) ?? [])].some((q) => q !== p);
+    const isFrom = (p: string, id: string, of?: Marked[]) => {
+      const other = (l?: Iterable<string>) => !!l && [...l].some((q) => q !== p);
+      if (other(this.homes.get(id))) return true;
+      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return false; // (by the record it is p's own by now)
+      return other((stood ??= standsAt(marks)).get(id)) || (!!of && other(standsAt(of).get(id)));
+    };
     // (by the record, and by what each listed without its contents says: identity -> paths. Made once it is asked for)
     let stood: Map<string, string[]> | null = null;
     const standsAt = (marks: Marked[]) => {
@@ -2106,7 +2111,10 @@ export class VolumeSync {
           // (fetched, or let go of, since it was listed: looked at anew)
           if (now !== null && !apart.has(p) && isToken(now) !== (mark !== null)) throw new Moved();
           if (now === sha) {
-            for (const id of this.files.which ? await which(p, sha) : local.get(p) === sha ? [] : [sha]) isHome(p, id);
+            for (const id of this.files.which ? await which(p, sha) : local.get(p) === sha ? [] : [sha]) {
+              isHome(p, id);
+              if (this.files.which) whose.set(p, [sha, id]);
+            }
             // (whose it is, of the file those bytes were in: one gone meanwhile was perhaps not the volume's)
             if ((await this.files.owned?.(p)) !== false) {
               if (this.files.owned && (await this.files.sha(p)) !== sha) continue;
@@ -2251,6 +2259,7 @@ export class VolumeSync {
       await this.outdated(marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks, agreed, undefined, new Set(drop));
       keep();
       await this.record.kept();
+      this.homes.clear(); // (from now on the record says it)
       await this.settled(marks);
       const back = new Set<string>();
       for (const p of drop) if (!(await takeAway(p, local.get(p)!))) back.add(p);
@@ -2284,7 +2293,6 @@ export class VolumeSync {
       if (refused) throw refused.error;
       await this.record.kept();
       if (s.state === "idle") this.rested = true;
-      if (this.rested) this.homes.clear();
       return this.tell(s);
     };
     // (a file of ours the volume can't take beside one that isn't here: kept, and said, for the person to rename)
@@ -2524,7 +2532,6 @@ export class VolumeSync {
     if (deferred.size > 0) return "more";
     await standing();
     this.rested = true;
-    this.homes.clear();
     return this.tell(idle(generation, staged.snapshot));
   }
 

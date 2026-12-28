@@ -1145,6 +1145,13 @@ const CASES = {
     await b.ws.rename("/x", "/w"), await b.sync(), await a.sync(), await a.write("w", "two"), await a.sync(), await b.sync(), await a.sync();
     return state({ w: "two", y: "other" });
   },
+  "…nor does one put aside by the sync keep the name it had: deleted elsewhere, it goes": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.sync(), await a.ws.rename("/x", "/w"), await a.make("x", "two"), await a.sync();
+    const { write } = b.files;
+    b.files.write = async (p, ...rest) => { if (p === "x" && b.ws.entries.has("/w")) { b.files.write = write; await b.ws.rename("/w", "/x"); } return write(p, ...rest); };
+    await b.sync(), await a.sync(), await a.ws.remove("/x (conflict, dev-b)"), await a.sync(), await b.sync(), await a.sync();
+    return b.files.write !== write ? "not moved" : state({ x: "two" });
+  },
   "…and written since, just as an older one of the volume's was": async ({ a, b, state }) => {
     await a.make("x", "one"), await a.sync(), await a.write("x", "draft"), await a.sync(), await a.ws.rename("/x", "/w"), await a.make("x", "two"), await a.sync();
     const { write } = b.files;
