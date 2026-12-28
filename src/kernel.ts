@@ -621,8 +621,10 @@ export function kernelWorker(mode: Mode) {
   const ready = (async () => {
     await initParser();
     const sys = R.importModule("sys");
-    sys.path.push(process.cwd());
-    sys.path.push(libDir());
+    // (the folder first in a Python kernel only, as Python has it; else the library's files first: src/cli.ts)
+    R.loader.plain = mode === "python";
+    R.loader.folder = process.cwd();
+    sys.path.push(...(mode === "python" ? [process.cwd(), libDir()] : [libDir(), process.cwd()]));
     // (the kernel's package set, which the main thread fetched and checked)
     if (typeof workerData?.sagebrushPkgset === "string") {
       try {
