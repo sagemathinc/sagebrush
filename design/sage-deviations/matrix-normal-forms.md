@@ -26,7 +26,7 @@ Where Sagebrush differs from Sage 10.10 on purpose, or not yet agrees.
 **Other**
 
 - The QR decomposition over `RDF` and `CDF` raises OverflowError when `R` doesn't fit a float; Sage has NaN or infinity there. `Q` is finite for entries near 1e308, where Sage has NaN.
-- A mutable matrix over a finite field has a hash (Sage: TypeError for `GF(4)`). Put only matrices that no longer change into a set or a dictionary.
+- A mutable matrix over a finite field, `Zmod(n)` or a number field has a hash (Sage: TypeError). Put only matrices that no longer change into a set or a dictionary.
 - Exact algebraic numbers in results print as `1` and `I`, where Sage has `1.000000000000000?` and `1*I`.
 - A string that isn't a number, as an entry over `RR`, is a ValueError (Sage: TypeError). Strings with `I` over `CC` and strings of intervals are refused.
 - `integer_kernel` over `SR`, `RR`, `RDF`, `CC`, `QQbar` and finite fields is a TypeError; Sage answers some of these.
