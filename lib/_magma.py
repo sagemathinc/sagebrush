@@ -3786,7 +3786,9 @@ def _coerce_struct(x, u):
     if isinstance(u, (MSet, MSeq, MRange)):
         return _member_of(u, x)
     if isinstance(u, _smat.MatrixSpace_) and u.base_ring() is _sa.SR:
-        return _matalg().into_space(u, x)
+        y = _matalg().into_space(u, x)
+        if y is not None:
+            return y
     if isinstance(u, _MFunRat):
         return _more().fun_elt_into(u, x)
     if isinstance(u, _MCoeffPolyRing):
@@ -4018,8 +4020,9 @@ def _like(c, val, refuse, depth=2, spent=None):
         return val
     if isinstance(val, (MSet, MTuple)) or isinstance(val, (MSeq, MRange)) and not isinstance(c, (_MVector, _MFFVec, _MPerm)):
         raise refuse()
-    y = _matalg().beside_element(c, val) if isinstance(c, _smat.Matrix) and (
-        c._base is _sa.SR or isinstance(val, _smat.Matrix) and val._base is _sa.SR) else _more().element_like(c, val, spent)
+    y = _matalg().beside_element(c, val)
+    if y is None:
+        y = _more().element_like(c, val, spent)
     if y is _NOCOERCE:
         raise refuse()
     if y is not None:
@@ -7267,9 +7270,9 @@ def _in(x, s, pos=None, op="in"):
             U = _matalg().space_of(x, s)  # (matrices that aren't square)
         if U is None:
             y = next((y for y in (s.items if isinstance(s, MSet) else s) if y is not _UNDEF), None)
-            if isinstance(y, _MFFMat):
+            if isinstance(y, _MFFMat) or isinstance(y, _MModMat) and y._base is _sa.SR:
                 U = Parent(y)
-        if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)):
+        if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)) or isinstance(U, _MModSpace) and U._magma_ring:
             r = _matalg().contains(x, s, U, op, pos)
             if r is not None:
                 return r
@@ -16120,8 +16123,8 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             y = y if y is _NOCOERCE else _ffm_like(e, y)
         elif isinstance(e, _MCoeffPoly):
             y = _more().coeff_lift(e.R, x)
-        elif isinstance(e, _smat.Matrix) and (e._base is _sa.SR or isinstance(x, _smat.Matrix) and x._base is _sa.SR):
-            y = _matalg().beside_element(e, x)
+        elif isinstance(e, _smat.Matrix) and (y := _matalg().beside_element(e, x)) is not None:
+            pass
         elif _is_ff(e) or isinstance(e, (_MOrderElt, _MOrderFraction, _MFFPoly, _MFunRatElt, _MResElt, _AbElt, _sfrac.QuotientElement, _MVector) + _FFLIN) or (_is_ff(x) and de in (("Z",), ("Q",))):
             # Coerce to the sample element's parent, as for a declared universe.
             y = _elt_into(x, e)
@@ -18332,17 +18335,26 @@ class _MModMat(_MMatrix):
     __slots__ = ()
 
     def _magma_parent(self):
-        return _MModSpace(self._base, self.nrows())
+        s = _MModSpace(self._base, self.nrows())
+        if self._base is _sa.SR:
+            s._magma_ring = _matalg().kind_of(self)
+        return s
 
 
 class _MModSpace:
     """The parent of an _MModMat."""
+    _magma_ring = None
 
     def __init__(self, base, n):
         self.base, self.n = base, n
 
     def __eq__(self, other):
-        return isinstance(other, _MModSpace) and self.base is other.base and self.n == other.n
+        return isinstance(other, _MModSpace) and self.base is other.base and self.n == other.n and self._magma_ring == other._magma_ring
+
+    def nrows(self):
+        return self.n
+
+    ncols = nrows
 
     def __hash__(self):
         return hash((_MModSpace, self.n))
@@ -18350,7 +18362,9 @@ class _MModSpace:
     def __repr__(self):
         if self.base is _sa.QQ:
             return "Full KMatrixSpace of %d by %d matrices over Rational Field" % (self.n, self.n)
-        return "Full RMatrixSpace of %d by %d matrices over Integer Ring" % (self.n, self.n)
+        K = self._magma_ring
+        # (Magma's own short name of Integers(m) here)
+        return "Full RMatrixSpace of %d by %d matrices over %s" % (self.n, self.n, "IntegerRing(%s)" % K[1].m if K and K[0] == "M" else "Integer Ring")
 
 
 def _into_zq(R, x):
@@ -18913,7 +18927,8 @@ def _matrix_entries(m, n, ent, err, coerce=None):
             # (a collection as an entry: the triples' universe isn't one,
             # said before any is used, a range never listed: Magma 2.18's)
             raise err("Universe of sequence must be car<Z, Z, R> for some ring R")
-        out = [0] * (m * n)
+        x = items[0][2]
+        out = [x - x if isinstance(x, _MResElt) else 0] * (m * n)  # (the others: a residue 0 among residues)
         for k, t in enumerate(items, 1):
             i, j, x = t
             for c, v, top in ((1, i, m), (2, j, n)):

@@ -497,8 +497,11 @@ def contains(x, s, U, op="in", pos=None):
     matrix.  None where the elements are compared as they are."""
     K = getattr(U, "_magma_ring", None)
     if K is not None and K[0] == "M" and (_int(x) or isinstance(x, _smat.Matrix)):
-        c = next(z for z in s if z is not _UNDEF)
-        y = _beside_residues(c, K[1], x)
+        c = next((z for z in s if z is not _UNDEF), None)
+        if c is None:
+            return False
+        # (the integer 0 alone goes into a module of matrices, as Magma's)
+        y = c - c if _int(x) and not x else _beside_residues(c, K[1], x)
         if y is None:
             if isinstance(x, _smat.Matrix) and x._base is _sa.QQ and (x.nrows(), x.ncols()) == (c.nrows(), c.ncols()):
                 return False  # (its algebra and this one meet nowhere: not there, as Magma's)
@@ -817,7 +820,10 @@ def entry_into(M, v, pos):
     if K is not None and K[0] in ("M", "R"):
         v = _entry(v, K)
     else:
+        x = v
         v = _m._coerce_struct(v, M._base if isinstance(M._base, _m._NFField) else K[1]) if K is not None else None
+        if v is None and (type(x) is int or isinstance(x, _Fraction)):
+            return M._base(x)
         if v is None:
             raise MagmaError("assigning an entry of a matrix over this ring is not supported yet", ":=", False, pos)
         v = None if v is _m._NOCOERCE else v
@@ -840,7 +846,7 @@ def into_ring(s, x):
         rows = [[c if i == j or c is None else _entry(0, K) for j in range(n)] for i in range(m)]
     if any(v is None for r in rows for v in r):
         raise MagmaError("Illegal coercion", "'!'")
-    return _MMatrix(_sa.SR, rows, n)
+    return (_MModMat if isinstance(s, _MModSpace) else _MMatrix)(_sa.SR, rows, n)
 
 
 def into_space(s, x):
@@ -867,6 +873,8 @@ def lifted(x):
 def beside_element(e, x):
     """x like the matrix e, an element of a collection, where one of the two is of residues or of real numbers, or
     _NOCOERCE; None for other rings."""
+    if not isinstance(e, _smat.Matrix):
+        return None
     if e._base is _sa.SR:
         return into_space(Parent(e), x)
     if _residue_ring(x) is None:

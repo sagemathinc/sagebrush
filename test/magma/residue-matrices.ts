@@ -45,3 +45,20 @@ test("an entry put into a matrix of real numbers, polynomials or elements of a n
     ["K<a> := NumberField(t^2-2); N := Matrix(1,1,[a]); N[1,1] := a+1; N; N[1,1] := 3; N; N[1,1] := 1/2; N;", "[a + 1] [3] [1/2]"],
   ]);
 });
+
+test("a module's matrices, matrices made of <i, j, x> triples and empty collections of residue matrices, as Magma", () => {
+  rows([
+    ["R := Integers(6); X := Matrix(1,1,[R|1]); T := Matrix(1,2,[R|1,0]); W := T*Transpose(T);", ""],
+    ["S := [W]; Append(~S,W); S; Index([W],W); #Include({W},W); Parent(W);", "[ [1], [1] ] 1 1 Full RMatrixSpace of 1 by 1 matrices over IntegerRing(6)"],
+    ["W^0; IsOne(W); W eq Matrix(1,1,[7]); W^2; W^-1; 0 in [W];", "[1] true true [1] [1] false"],
+    ["1 in [W];", "Runtime error in 'in': No valid universe containing all elements"],
+    ["X in [Parent(X)|]; X in {Parent(X)|}; X in ({X} diff {X});", "false false false"],
+    ["A := Matrix(2,2,[<1,1,R!1>,<2,2,R!1>]); I := Matrix(2,2,[R|1,0,0,1]); A^-1; A eq I; IsOne(A); #{A,I}; I in {A};", "[1 0] [0 1] true true 1 true"],
+    ["S := {I}; Include(~S,A); #S; S := [A]; S[2] := I; S eq [I,I]; B := Matrix(2,2,[<1,1,R!2>]); B eq 0; Matrix(2,2,[2,0,0,0]) eq B;", "1 true false true"],
+    ["0 in [T]; 0 in [T-T]; Index([T-T],0); 0 in {T-T}; S := [T]; S[2] := Matrix(1,2,[7,6]); S;", "false true 1 true [ [1 0], [1 0] ]"],
+    ["1 in [T];", "Runtime error in 'in': No valid universe containing all elements"],
+    ["P<t> := PolynomialRing(Rationals()); M := Matrix(1,2,[t,t]); S := [M]; Append(~S,M); S;", "[ [t t], [t t] ]"],
+    ["K<b> := CyclotomicField(5); H := Matrix(1,1,[b]); H[1,1] := 2; H; H[1,1] eq K!2;", "[2] true"],
+    ["F<u> := FunctionField(Rationals()); H := Matrix(1,1,[u]); H[1,1] := 2; H;", "[2]"],
+  ]);
+});
