@@ -237,6 +237,19 @@ try {
   const dragged = await inFile("d.nodes[0].x > 0");
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: 2 });
   ok("PB-undo-move", dragged && await inFile("d.nodes[0].x === 0", undefined, 5000) && await ev(draft), "Undo after a drag puts the note back and leaves the message alone");
+  // A touch gives the frame focus only on release. No soft keyboard.
+  const chatAt = await ev(`(() => { const r = document.querySelector("#editor .mb").getBoundingClientRect(); return { x: r.left + 12, y: r.top + 8 }; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...chatAt, button: "left", clickCount: 1 });
+  await need('document.querySelector("#editor").contains(document.activeElement)');
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  for (const [type, dx] of [["touchStart", 0], ["touchMove", 20], ["touchMove", 62], ["touchEnd", 62]]) {
+    await send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: Math.round(fx + ax + dx), y: Math.round(fy + ay), id: 1 }] });
+  }
+  const touched = await inFile("d.nodes[0].x > 0");
+  const canvas = await inBoard("document.hasFocus() && document.activeElement === window.board.el");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: 2 });
+  ok("PB-touch-undo", touched && canvas && await inFile("d.nodes[0].x === 0", undefined, 5000) && await ev(draft), "Undo after a touch drag leaves the draft alone and no keyboard opens");
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await inBoard(`document.querySelector('[data-sbb="edit"]').click()`);
 
   await change(`d.nodes.find((n) => n.id === "a").text = "Changed here.";`);
