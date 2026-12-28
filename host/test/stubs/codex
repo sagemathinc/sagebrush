@@ -147,6 +147,7 @@ async function runTurn(id, given) {
   if (text.startsWith("hold")) {
     const item = { type: "commandExecution", id: `${id}-h`, command: "make" };
     note("item/started", { turnId: id, item });
+    if (text.startsWith("hold until interrupted")) return;
     await sleep(1500);
     if (t.interrupted) return;
     note("item/completed", { turnId: id, item: { ...item, aggregatedOutput: "made\n", exitCode: 0, status: "completed" } });
@@ -263,7 +264,10 @@ for await (const chunk of process.stdin) {
     if (m.id === undefined) continue;
     const p = m.params ?? {};
     if (process.env.STUB_EAT_AT && readAt() === m.method) for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
-    if (m.method === "initialize") { const ms = Number(process.env.STUB_INIT_DELAY_MS ?? 0); if (ms > 0) await sleep(ms); send({ id: m.id, result: { userAgent: "stub" } }); }
+    if (m.method === "initialize") {
+      while (process.env.STUB_BEFORE_TAKE && existsSync(process.env.STUB_BEFORE_TAKE)) await sleep(10);
+      const ms = Number(process.env.STUB_INIT_DELAY_MS ?? 0); if (ms > 0) await sleep(ms); send({ id: m.id, result: { userAgent: "stub" } });
+    }
     else if (m.method === "thread/start") { may = p; thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p), model: on.model, modelProvider: "openai", reasoningEffort: on.effort } }); }
     else if (m.method === "thread/resume") { may = p;
       if (process.env.STUB_NO_RESUME === "1") send({ id: m.id, error: { code: -32000, message: "no such thread" } });
