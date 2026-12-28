@@ -279,6 +279,57 @@ try {
   await runIt();
   check(await A.until(`${outOf("late")}.then((o) => /LATE RAN/.test(o))`, 60000), "…and runs when the person presses it");
 
+  {
+    const label = "Undo, Redo and Revert after a change from elsewhere";
+    const api = "window.sagebrush.board", nodes = api + ".snapshot().doc.nodes";
+    const button = (id) => `document.querySelector('[data-sbb="${id}"]')`;
+    const step = async (redo, ready) => {
+      await A.ev("document.activeElement?.blur(), true");
+      for (const type of ["rawKeyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: redo ? 10 : 2 });
+      if (!await A.until(ready)) throw new Error(label);
+    };
+    const waiting = async (id) => (await A.ev(outOf(id))) === "" && !await A.ev(`${runBtn}.hidden`);
+    const ran = async (value) => await A.until(`${outOf("late")}.then(o => o.trim() === "${value}")`) && await A.ev(`${runBtn}.hidden`);
+    await A.send("Page.bringToFront");
+    await A.ev(`${api}.editing(true), ${button("timetravel")}.click(), 1`);
+    if (!await A.until(`!${button("tt")}.hidden`)) throw new Error(label);
+    const one = await A.ev(`${api}.snapshot().doc`);
+    one.nodes.push({ id: "sum", code: "print(12 + 3)" });
+    await write(one);
+    const slider = button("ttslider");
+    if (!await A.until(`${nodes}.some(n => n.id === "sum")`)) throw new Error(label);
+    const at = await A.ev(`${api}.versions().then(v => v.length - 1)`);
+    await write({ ...one, nodes: [...one.nodes, { id: "note", text: "A note" }] });
+    if (!await A.until(`${nodes}.length === 4 && ${api}.versions().then(v => v.length > ${at + 1})`)) throw new Error(label);
+    await A.ev(`${slider}.value = "${at}", ${slider}.dispatchEvent(new Event("input"))`);
+    if (!await A.until(`!${button("ttrevert")}.disabled`)) throw new Error(label);
+    await A.ev(`${button("ttrevert")}.click(), 1`);
+    check(await A.until(`${nodes}.length === 3 && ${nodes}.some(n => n.id === "sum")`) && await waiting("sum"), label + " (1)");
+
+    await A.ev(`${api}.editing(true), 1`);
+    const edit = (body, method = "personEditForTests") => A.ev(`${api}.${method}(d => { ${body} }).then(() => 1)`);
+    await edit('d.nodes = d.nodes.slice(0, 2); d.nodes.push({ id: "product", code: "print(7 * 3)" });', "edit");
+    await edit("d.nodes.pop()");
+    await step(false, `${nodes}.some(n => n.id === "product")`);
+    check(await waiting("product"), label + " (2)");
+    await step(true, `${nodes}.length === 2`);
+    await edit('d.nodes.push({ id: "square", code: "print(9 * 9)" });', "edit");
+    await step(false, `${nodes}.length === 2`);
+    await step(true, `${nodes}.some(n => n.id === "square")`);
+    check(await waiting("square"), label + " (3)");
+
+    await step(false, `${nodes}.length === 2`);
+    await edit('d.nodes.find(n => n.id === "late").code = "print(23)"');
+    if (!await ran(23)) throw new Error(label);
+    await edit('d.nodes.find(n => n.id === "late").code = "print(24)"');
+    if (!await ran(24)) throw new Error(label);
+    await step(false, `${nodes}.some(n => n.code === "print(23)")`);
+    check(await ran(23), label + " (4)");
+    await step(true, `${nodes}.some(n => n.code === "print(24)")`);
+    check(await ran(24), label + " (5)");
+    await A.ev("window.sagebrush.wsFlush()");
+  }
+
   // (a board of questions only, their checks its only code: held unconfined, Run offered; Check runs nothing until the
   // person runs it; then it does)
   const revQ = await write({ title: "Asks", layout: "grid", columns: 1, nodes: [{ id: "k", kind: "ask", input: "number", text: "Two?", answer: 2, check: "answer == 2" }], edges: [] });

@@ -72,6 +72,8 @@ export function tidy<T extends BoardDoc | BoardPage>(doc: T): T {
   return { ...doc, nodes: (doc.nodes ?? []).map(strip) };
 }
 
+export type EditSource = "person" | "elsewhere" | "history";
+
 type Step = { doc: string; at: number };
 
 export class Editor {
@@ -153,7 +155,7 @@ export class Editor {
   inDrawer: () => boolean = () => false;
 
   // (edits are to the page shown: pg(d) is it, within the whole document d)
-  constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: "person" | "elsewhere") => Promise<void>,
+  constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: EditSource) => Promise<void>,
     private pg: (d: BoardDoc) => BoardPage = (d) => d as BoardPage) {
     // (a change is drawn, then kept: keepWriting waits for those under way. One whose drawing failed isn't kept: held
     //  here until it is, or a later change of the person's is, made on the board without it)
@@ -263,7 +265,7 @@ export class Editor {
    * and its checked attempt (answering is not editing the board's design). `by`: whose change it is, for the approval of
    * the board's code (capability.ts): the person's, or "elsewhere" (an agent's edit, a file opened as the board), whose
    * result is never approved by being made. */
-  async commit(f: (d: BoardDoc) => void, merge = false, record = true, outside?: "page" | "inplace" | "answer", by: "person" | "elsewhere" = "person"): Promise<boolean | null> {
+  async commit(f: (d: BoardDoc) => void, merge = false, record = true, outside?: "page" | "inplace" | "answer", by: EditSource = "person"): Promise<boolean | null> {
     if (this.leaving) return null;
     if (!this.on && !outside) return null;
     const cur = this.doc();
@@ -326,7 +328,7 @@ export class Editor {
   private changing: Promise<unknown> = Promise.resolve();
   private made = 0;
   private pending = 0;
-  private failed: { n: number; d: BoardDoc; by?: "person" | "elsewhere"; at: BoardDoc | null; error: unknown } | null = null;
+  private failed: { n: number; d: BoardDoc; by?: EditSource; at: BoardDoc | null; error: unknown } | null = null;
   /** Whether a change is being drawn, or couldn't be: not kept yet. */
   get unkept() {
     return this.pending > 0 || !!this.failed;
@@ -372,7 +374,7 @@ export class Editor {
       if (canon(next) === canon(cur)) continue;
       other.push({ doc: JSON.stringify(cur), at: this.outsideNow });
       this.selectEdge(null);
-      await this.change(next);
+      await this.change(next, "history");
       this.gone();
       return;
     }

@@ -54,7 +54,7 @@ import { loadRemotePicture, safeImage } from "../safe-html";
 import { Toolbar, defaultTools } from "./toolbar";
 import { PenRow } from "./pen";
 import { effect } from "@preact/signals-core";
-import { Editor, menuKey, tidy } from "./edit";
+import { Editor, type EditSource, menuKey, tidy } from "./edit";
 import { deployedText, lastDeploy } from "../deploys";
 import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
@@ -564,7 +564,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     $("runpaused").title = why === "unconfined" && usesFallback ? "This board uses a fallback runtime. Approve its code to run it." : why === "stopped" ? "This board's code was stopped the last time it ran: it hasn't run yet" : why === "unconfined" ? "Files can't be protected here, and this code hasn't been approved: it hasn't run yet" : "This board came from a file you brought in: its code hasn't run yet";
     $("runpaused").hidden = !any;
   }
-  async function gateSync(d: BoardDoc, order: CodeCell[], by: "person" | "elsewhere" | "load") {
+  async function gateSync(d: BoardDoc, order: CodeCell[], by: EditSource | "load", rememberOnly = false) {
     const cells = withPreviews(d, order, byPage), mode = d.mode ?? "python", gate = host.codeGate;
     let digest: string | null = null;
     if (gate) {
@@ -574,6 +574,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       decided = new Promise<Decision>((r) => (settle = r));
       try {
         digest = await codeDigest(cells, d, mode, d.seed ?? SEED);
+        if (rememberOnly) { await before; return; }
         // (one of Sagebrush's own examples, its code exactly as shipped: Sagebrush's code, allowed in this page, as it
         // is each time it is shown so, nothing written to the person's storage; any change to it, by anyone, gives
         // another digest, which this doesn't allow)
@@ -619,7 +620,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const i = id && d.pages ? d.pages.findIndex((p) => p.id === id) : -1;
     return { id, index: i >= 0 ? i : Math.min(pageIx, pageCount(d) - 1) };
   }
-  async function show(d: BoardDoc, view = false, ifStill?: () => boolean, by: "person" | "elsewhere" | "load" = "load"): Promise<boolean> {
+  async function show(d: BoardDoc, view = false, ifStill?: () => boolean, by: EditSource | "load" = "load"): Promise<boolean> {
     const g = loadGen, over = () => destroyed || g !== loadGen;
     if (over()) return false;
     // (another document than the one shown, during a drag or resize: the
@@ -690,7 +691,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       }
       doc = d;
       // (an older version is being looked at: it stays on the screen; this is drawn as the bar is closed)
-      if (by === "elsewhere" && !$("tt").hidden) { ttSince = true; ttUpdate(); return true; }
+      if (by === "elsewhere" && !$("tt").hidden) {
+        if (host.codeGate) gating = gateSync(d, order, by, true);
+        ttSince = true;
+        ttUpdate();
+        return true;
+      }
     }
     board.onDecide = host.answers && !view ? decideWords : null;
     pageIx = Math.max(0, Math.min(pageCount(d) - 1, pageIx));
@@ -2864,7 +2870,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     closeTimeTravel(false);
     if (!inEdit()) return;
     // (an edit like any other: undoable, and a version itself; the toolbar's tools are a setting, left as they are)
-    await editor.commit((d) => { const tools = d.tools; for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(v))); if (tools) d.tools = tools; else delete d.tools; });
+    await editor.commit((d) => { const tools = d.tools; for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(v))); if (tools) d.tools = tools; else delete d.tools; }, false, true, undefined, "history");
   };
   on(window, "keydown", (e: KeyboardEvent) => { if (e.key === "Escape" && !$("tt").hidden && mine()) { e.preventDefault(); e.stopImmediatePropagation(); closeTimeTravel(); } }, true);
   $("timetravel").hidden = !host.history;
