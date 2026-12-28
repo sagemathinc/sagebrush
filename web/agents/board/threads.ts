@@ -7,8 +7,8 @@
 // - Every question has a number, and an answer never takes the place of that to a later one, whichever way it went.
 // - It goes with its host: one forgotten, one that let this browser go, or the page's own once nobody is signed in.
 // - It goes with the bundle of the view, and asks nothing of the page but what the page always had (`Boards.call`): a page
-//   that was opened before an update gets the new view. Such a page doesn't say that a host let this browser go, only that
-//   it isn't connected: there nothing is read ahead, and what is kept goes as soon as its host isn't connected.
+//   that was opened before an update gets the new view. It may not hear of a removal during redial, so there what
+//   is kept goes as soon as its host isn't connected.
 import type { Answer, Boards, Head, Post } from "./data";
 import { EVERY, GONE } from "./data";
 
@@ -24,7 +24,7 @@ const KEPT = 80, KEPT_SIZE = 4_000_000, AHEAD = 8, AT_ONCE = 4, JUST = 2000;
 export const asNow = (x: Post, at: number, now = Date.now()): Post => (x.holds && x.until && x.until > at && x.until <= now ? { ...x, holds: false, seen: undefined } : x);
 export const headNow = (t: Head, at: number, now = Date.now()): Head => (t.state === "claimed" && t.claim && t.claim.until > at && t.claim.until <= now ? { ...t, state: "open", claim: undefined } : t);
 
-type Asks = Pick<Boards, "call" | "all" | "get"> & Partial<Pick<Boards, "waiting">>;
+type Asks = Pick<Boards, "call" | "all" | "get"> & Partial<Pick<Boards, "waiting" | "tracksRemoval">>;
 export function openThreads(boards: Asks) {
   const kept = new Map<string, { page: Page; size: number }>(), ready = new Map<string, Promise<Answer<Page>>>();
   /** the questions under way about each thread: how many, and the answer to the latest of them that was answered */
@@ -32,7 +32,7 @@ export function openThreads(boards: Asks) {
   let nth = 0;
   const keyOf = (host: string, thread: string) => `${host}/${thread}`;
   /** Whether what a host said may still be shown. */
-  const ours = (host: string) => { const b = boards.get(host); return !!b && (host === EVERY || b.removed === undefined ? b.on : !b.removed); };
+  const ours = (host: string) => { const b = boards.get(host); return !!b && (host === EVERY || !boards.tracksRemoval ? b.on : !b.removed); };
 
   function keep(key: string, p: Page) {
     const page = { ...p, posts: p.posts.map(({ seen: _, ...x }) => x) }, size = JSON.stringify(page).length;
@@ -54,6 +54,7 @@ export function openThreads(boards: Asks) {
     while (more && posts.length && posts[0].n > from()) {
       const o = await ask(host, { thread, max: 500, before: posts[0].id });
       // (no answer: those are left out, with the button that asks for them again)
+      if ("no" in o && o.no === GONE) return o;
       if (!("ok" in o) || !o.ok.posts.length) break;
       posts = [...o.ok.posts, ...posts]; more = o.ok.more;
     }
@@ -117,7 +118,8 @@ export function openThreads(boards: Asks) {
   function drop(which: (key: string) => boolean) { for (const m of [kept, ready, asked]) for (const k of [...m.keys()]) if (which(k)) m.delete(k); }
   /** A host's board changed, one thread of it or all: an answer from before is no opening's own. And what is kept goes with
    *  its host. */
-  function changed(host: string | null, thread?: string) {
+  function changed(host: string | null, thread?: string, gone?: boolean) {
+    if (gone && host && thread) drop((k) => k === keyOf(host, thread));
     for (const k of [...ready.keys()]) if (host === null || (thread === undefined ? k.startsWith(`${host}/`) : k === keyOf(host, thread))) ready.delete(k);
     drop((k) => !ours(k.slice(0, k.indexOf("/"))));
   }

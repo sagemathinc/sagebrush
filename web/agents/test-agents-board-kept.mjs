@@ -68,11 +68,13 @@ async function inPage({ openBoards, mountBoard, openCopy, storedIn, openNotes, o
     for (const t of threads) K.threads.set(t.id, t);
     let list = [G.link.record, K.link.record]; await first(G, K);
     let view = null;
-    const boards = openBoards({ hosts: () => list, link: (r) => (r.id === "k" ? K.link : G.link), open: async () => false, changed: (h, t) => view?.changed(h, t) });
+    const boards = openBoards({ hosts: () => list, link: (r) => (r.id === "k" ? K.link : G.link), open: async () => false, changed: (...a) => view?.changed(...a) });
     on(G.link, { call: G.call }); K.on(); boards.sync();
+    // (the preceding page already had removed and waiting, but didn't listen for removal on a failed dial)
+    if (older === "previous") { K.link.tried.clear(); delete boards.tracksRemoval; }
     const root = document.createElement("div"); root.id = "board-page"; root.style.cssText = "display:flex;width:1200px;height:700px"; document.body.append(root); document.body.classList.add("board-on");
     const said = [];
-    view = mountBoard(root, { boards: older ? Object.fromEntries(["sync", "call", "load", "all", "get", "ensure", "need", "ended"].flatMap((x) => (boards[x] ? [[x, x === "get" ? (id) => olderOf(boards.get(id)) : x === "all" ? () => boards.all().map(olderOf) : boards[x]]] : []))) : boards, drafts: "t-drafts", toast: (t) => said.push(t), untold: () => "", update() {}, markdown: (e, t) => { e.textContent = t; }, side() {}, leave() {}, at() {} });
+    view = mountBoard(root, { boards: older === true ? Object.fromEntries(["sync", "call", "load", "all", "get", "ensure", "need", "ended"].flatMap((x) => (boards[x] ? [[x, x === "get" ? (id) => olderOf(boards.get(id)) : x === "all" ? () => boards.all().map(olderOf) : boards[x]]] : []))) : boards, drafts: "t-drafts", toast: (t) => said.push(t), untold: () => "", update() {}, markdown: (e, t) => { e.textContent = t; }, side() {}, leave() {}, at() {} });
     S = { K, G, boards, view, said, forget: () => { list = [G.link.record]; boards.sync(); }, pair: () => { list = [G.link.record, K.link.record]; boards.sync(); }, unknown: () => { list = null; boards.sync(); } };
     view.open(""); view.changed(null);
     return S;
@@ -237,6 +239,57 @@ try {
     return [S.K.asked(t.id) === 0, S.K.asked(t.id)];
   });
 
+  await row("KP-order-list", "a late deletion can't take back a newer list or instruction", async (T) => {
+    const out = [];
+    for (const reconnect of [false, true]) {
+      const t = T.thread("Order", [T.post("Earlier", T.person)]), { K, boards } = await T.open({ threads: [t] }), sent = T.hold(), release = T.hold();
+      await T.show("k", t.id); await T.has(/Earlier/); await T.away();
+      K.threads.delete(t.id);
+      K.hold = (m, p, a) => { if (m === "board.thread" && a.error) { sent.go(); return release; } };
+      K.tell(t.id); await sent;
+      t.posts[0].text = "Restored"; K.threads.set(t.id, t);
+      if (reconnect) { K.off(); K.on(); } else K.tell(t.id);
+      const b = boards.get("k");
+      for (let i = 0; i < 300 && b.mine[0]?.text !== "Restored"; i++) await T.sleep(5);
+      release.go(); await T.frame();
+      out.push([b.threads.has(t.id), b.mine[0]?.text]);
+    }
+    return [out.every(([listed, text]) => listed && text === "Restored"), out];
+  });
+  await row("KP-previous", "removed during redial on the previous page: neither the open nor prefetched posts come back on pairing", async (T) => {
+    const t = T.thread("First", [T.post("first text")]), u = T.thread("Second", [T.post("second text")]);
+    const { K } = await T.open({ older: "previous", threads: [t, u] });
+    await T.show("k", t.id); const had = await T.has(/first text/); await T.away();
+    for (let i = 0; i < 300 && (!K.asked(u.id) || K.n); i++) await T.sleep(5);
+    const ahead = K.asked(u.id);
+    K.off(); K.link.removed = true; for (const f of K.link.tried) f();
+    K.hold = () => T.hold(); K.link.removed = false; K.on();
+    const seen = await T.show("k", t.id) + await T.show("k", u.id);
+    return [had && ahead === 1 && !/first text|second text/.test(seen), [had, ahead, seen]];
+  });
+  await row("KP-removed-open", "the host lets this browser go: no open instruction, counts, actions or list entry", async (T) => {
+    const t = T.thread("Removed", [T.post("Once here", T.person)]), { K, boards } = await T.open({ threads: [t] });
+    await T.show("k", t.id); const had = await T.has(/Once here/);
+    K.off(); K.link.removed = true; for (const f of K.link.tried) f();
+    const b = boards.get("k");
+    return [had && !b.threads.size && !b.mine.length && !/Once here|Removed|1 of 2|Edit|Withdraw|Reply/.test(T.text()) && !T.main().querySelector(".reply"), T.text()];
+  });
+  await row("KP-gone-closed", "a deletion while away from a thread leaves nothing to open offline", async (T) => {
+    const t = T.thread("Gone", [T.post("Old contents")]), { K, boards } = await T.open({ threads: [t] });
+    await T.show("k", t.id); const had = await T.has(/Old contents/); await T.away();
+    K.threads.delete(t.id); K.tell(t.id);
+    for (let i = 0; i < 300 && boards.get("k").threads.has(t.id); i++) await T.sleep(5);
+    K.off(); const seen = await T.show("k", t.id);
+    return [had && !boards.get("k").threads.has(t.id) && !/Old contents/.test(seen) && !T.main().querySelector(".reply"), seen];
+  });
+  await row("KP-gone-before", "Show earlier posts hears the thread is gone, with no further answer", async (T) => {
+    const t = T.thread("Long", Array.from({ length: 101 }, (_, i) => T.post("line " + i))), { K } = await T.open({ threads: [t] });
+    await T.show("k", t.id); await T.has(/line 100/);
+    K.threads.delete(t.id); K.hold = (m, p) => m === "board.thread" && !p.before ? T.hold() : undefined;
+    T.button("Show earlier posts").click();
+    const said = await T.has(/no such thread/, 1000); K.off();
+    return [said && !/line 100/.test(T.text()) && !T.main().querySelector(".reply, .b-more:disabled"), T.text()];
+  });
   // ---- a thread that is gone
   await row("KP-gone-told", "a thread that is gone, as its host says of it: that is said where it's shown; one that was read ahead just now is asked for again as it's opened; and then nothing of either is kept", async (T) => {
     const t = T.thread("Shown", [T.post("shown here")]), u = T.thread("Ahead", [T.post("read ahead")]), S = await T.open({ threads: [t, u] }); await T.show("k", t.id); await T.has(/shown here/); for (let i = 0; i < 300 && !S.K.asked(u.id); i++) await T.sleep(5);
@@ -247,7 +300,7 @@ try {
     const t = T.thread("Rule", [T.post("Do so.", T.agent, { kind: "proposal", keeps: "Do so." })]), S = await T.open({ threads: [t] }); await T.show("k", t.id); await T.has(/Do so/); await T.sleep(50);
     T.button("Keep in my own words…").click(); const box = T.main().querySelector(".own textarea"); box.value = "Do so, but gently."; box.dispatchEvent(new Event("input"));
     S.K.threads.delete(t.id); await S.boards.load("k"); const said = await T.has(/no such thread/), b = T.main().querySelector(".own textarea");
-    return [said && b?.value === "Do so, but gently." && b.getClientRects().length > 0, [said, b?.value, T.text()]];
+    return [said && b?.value === "Do so, but gently." && b.getClientRects().length > 0 && !/Do so\.|Keep these words/.test(T.text()), [said, b?.value, T.text()]];
   });
   await row("KP-gone-earlier", "…earlier posts of it that come after that are dropped, and nothing is said of them; and asked for once it's gone, that is said, and nothing of it is kept", async (T) => {
     const out = [];

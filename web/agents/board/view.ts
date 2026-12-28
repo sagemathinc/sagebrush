@@ -23,7 +23,7 @@ export type ViewOptions = {
   /** the thread shown changed ("<computer>/<thread>", "" for none) */
   at: (key: string) => void;
 };
-export type View = { open(key: string): void; changed(host: string | null, thread?: string): void; /** which hosts are behind has changed */ behind(): void; gone(): void };
+export type View = { open(key: string): void; changed(host: string | null, thread?: string, gone?: boolean): void; /** which hosts are behind has changed */ behind(): void; gone(): void };
 
 type Kid = Node | string | null | undefined | false;
 type Props = Record<string, unknown>;
@@ -455,6 +455,19 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (!box) main.append(replyBox(p)); else if (box.hidden !== !!p.t.untrusted) box.replaceWith(replyBox(p));
     if (first) toPlace(p);
   }
+  /** The thread is gone. Keep only the person's drafts, without the old posts or their actions. */
+  function missing(p: Pane, why: string) {
+    const key = p.host + "/" + p.id, typed: HTMLElement[] = [];
+    for (const id of p.editing) for (const kind of ["text", "own"]) {
+      const k = key + "/" + id + "/" + kind;
+      if (draft(k)) typed.push(el("div", kind, {}, area(k, kind === "own" ? "The rule in your own words" : "The instruction", 3)));
+    }
+    p.head.replaceChildren(back(), heading("…"));
+    p.all = []; p.more = p.kept = false; p.t = undefined; p.wake = null; cards = new Map();
+    p.posts.replaceChildren(none(why), button("Try again", () => void drawThread(p.host, p.id), "btn"), ...typed);
+    main.querySelector(".reply")?.remove();
+    if (draft(key)) p.posts.append(el("div", "reply", {}, area(key, "Reply to this thread")));
+  }
   /** `fresh`: it's shown, and read again. */
   async function drawThread(host: string, id: string, fresh = false) {
     const mine = ++drawing, title = () => heading(boards.get(host)?.threads.get(id)?.title ?? "…");
@@ -472,14 +485,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const r = await read.read(host, id, { least: Math.min(500, Math.max(100, p.all.length + 50)), from: () => p.all[0]?.n ?? Infinity, take: !fresh });
     if (mine !== drawing || pane !== p) return;
     if (!("ok" in r)) {
-      if (r.no === GONE || !p.all.length) {
-        // (nothing of a thread that is gone stays, but words typed for it)
-        const typed = [...p.posts.querySelectorAll<HTMLElement>("[data-post]")].filter((e) => p.editing.has(e.dataset.post!) && ["text", "own"].some((k) => draft(`${host}/${id}/${e.dataset.post}/${k}`)));
-        if (p.all.length) p.head.replaceChildren(back(), title());
-        p.all = []; p.more = p.kept = false; p.t = undefined; cards = new Map();
-        p.posts.replaceChildren(none(r.no), button("Try again", () => void drawThread(host, id), "btn"), ...typed);
-        if (r.no === GONE && !draft(`${host}/${id}`)) main.querySelector(".reply")?.remove();
-      }
+      if (r.no === GONE || !p.all.length) missing(p, r.no);
       else { if (p.kept) { p.kept = false; steady(p, () => drawPosts(p)); } if (!fresh) o.toast(r.no, 4000); }
       return;
     }
@@ -525,7 +531,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       const first = p.all[0].id, r = await read.ask(p.host, { thread: p.id, max: 100, before: first });
       // (they were read again meanwhile, from further back, or the thread is gone)
       if (pane !== p || p.all[0]?.id !== first) return;
-      if (!("ok" in r)) { if (r.no === GONE) void drawThread(p.host, p.id, true); else { b.disabled = false; o.toast(r.no, 4000); } return; }
+      if (!("ok" in r)) { if (r.no === GONE) changed(p.host, p.id, true); else { b.disabled = false; o.toast(r.no, 4000); } return; }
       p.all = [...r.ok.posts, ...p.all]; p.more = r.ok.more;
       const h = p.posts.scrollHeight - p.posts.scrollTop; drawPosts(p); p.posts.scrollTop = p.posts.scrollHeight - h;
       read.earlier(p.host, p.id, first, r.ok.posts, r.ok.more);
@@ -785,8 +791,26 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   }
   function drawLate() { for (const e of main.querySelectorAll<HTMLElement>(".late")) fillLate(e); }
 
-  function changed(host: string | null, thread?: string) {
-    read.changed(host, thread);
+  function changed(host: string | null, thread?: string, gone?: boolean) {
+    read.changed(host, thread, gone);
+    const b = host && boards.get(host);
+    // Earlier pages didn't hear about a removal during redial. There a disconnect ends the view too.
+    const removed = b && (b.removed || (!boards.tracksRemoval && !b.on));
+    if (host && (gone || removed)) {
+      signed++; asking++;
+      if (query && !found) void find(query);
+      if (shown?.kind === "new") form?.hosts();
+      const was = old?.get(host);
+      if (removed) old?.delete(host); else if (was) was.threads = was.threads.filter((t) => t.id !== thread);
+      if (found) {
+        found.posts = found.posts.filter((x) => x.host !== host || (!removed && x.thread.id !== thread));
+        if (removed) found.notes = found.notes.filter((x) => x.host !== host);
+      }
+      if (removed && (shown?.kind === "thread" || shown?.kind === "note") && shown.host === host) go(null, false);
+      if (gone && pane?.host === host && pane.id === thread) { drawing++; missing(pane, GONE); }
+      drawList();
+      return;
+    }
     if (show === "Done" && old && host && (thread !== undefined || (!old.has(host) && boards.get(host)?.has))) void more("done");
     drawList();
     if (shown?.kind === "new") form?.hosts();
