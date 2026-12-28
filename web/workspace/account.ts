@@ -12,6 +12,8 @@ import { showReloadNotice } from "./notice";
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
 export const ACCOUNT_URL = "/api/share/me";
+/** A page with an account control can try again when even a second lookup came too late. */
+export const ACCOUNT_RETRY = "sagebrush:account-retry";
 /** Sign out asks the server to sign out (a POST here), then reloads the page, whether or not that request succeeded. */
 export const SIGN_OUT_URL = "/auth/logout";
 
@@ -58,12 +60,15 @@ export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked(
 const askSite = async (): Promise<AccountState> => {
   for (let i = 0; i < 2; i++) {
     const t = Date.now(), { a, asked } = await askedTwice(await readAccount(AbortSignal.timeout(10_000)), t);
-    if (a.state === "none" || signingOut()) return a;
+    if (signingOut()) return a;
+    if (a.state === "none") { if (!i) return a; break; }
     const id = a.state === "in" ? a.id : null;
     if (await outdated(id, asked)) continue;
-    if (!olderThanKnown(asked)) await setSignedInHere(id, asked).catch(() => {});
+    if (olderThanKnown(asked)) break;
+    await setSignedInHere(id, asked).catch(() => {});
     return a;
   }
+  if (typeof dispatchEvent === "function") dispatchEvent(new Event(ACCOUNT_RETRY));
   return { state: "none" };
 };
 

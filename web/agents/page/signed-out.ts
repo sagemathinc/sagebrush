@@ -12,7 +12,7 @@
 //   stays, without the chats (host-agents.ts putAway).
 // - What was typed and not sent stays to be seen and copied, in the notice at the top. The notice has a way to sign in, and
 //   one to take the computers' chats out of this browser for good.
-import { askedTwice, readAccount } from "../../workspace/account";
+import { ACCOUNT_RETRY, askedTwice, readAccount } from "../../workspace/account";
 import { signInUrl } from "../../share-client/upload";
 import { DOUBT_EVENT, DOUBT_KEY, olderThanKnown, outdated, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
@@ -26,7 +26,7 @@ import { hasGlobal, reopenGlobal, shutGlobal } from "./global";
 import { flush } from "./kept-files";
 import { keepAnswers } from "./questions";
 import { unsentSaid, wordsFor } from "./unsent";
-import { letGoOfHosts, onNotAdmitted, ourHosts } from "./host-live";
+import { hasHostLinks, letGoOfHosts, onNotAdmitted, ourHosts } from "./host-live";
 import { draftOf, editor } from "./state";
 import { session, state } from "./session";
 import { uiNext } from "./ui-flag";
@@ -64,7 +64,11 @@ function sideNow(news = false) {
   side.read();
 }
 /** It has been read. */
-export const sideRead = () => sideNow();
+export function sideRead() {
+  if (side.shows() === null || hidden() === "asked") again();
+  else { clearTimeout(againT); againT = undefined; wait = SOON_MS; }
+  sideNow();
+}
 /** Ask the site who is signed in, unless it was asked `ms` ago or less; what is new is read as the page's start reads it. */
 async function ask(ms: number, behind = false) {
   if (asking || Date.now() - asked < ms || navigator.onLine === false || (!behind && document.visibilityState === "hidden")) return;
@@ -77,10 +81,11 @@ async function ask(ms: number, behind = false) {
       asked = Date.now(); epoch = linkEpoch(); ({ a: first, asked: at } = await askedTwice(await readAccount(AbortSignal.timeout(10_000)), asked));
       id = first.state === "in" ? first.id : null;
       // (no answer, or a sign-out is under way)
-      if (!(id || first.state === "out") || signingOut()) return;
+      if (signingOut()) return;
+      if (!(id || first.state === "out")) { if (i) again(); return; }
       if (!(await outdated(id, at))) break;
     }
-    if (olderThanKnown(at)) return;
+    if (olderThanKnown(at)) return again();
     const who = id ? await accountHash(id) : "";
     // (nothing new: noted all the same, so that an older answer that comes after it, in any tab, counts for nothing)
     if (signedInHere() === who) { await setSignedInHere(id, at); return sideNow(); }
@@ -177,11 +182,15 @@ let hid: Hid = "";
  *  whether this page had something of it (it's loaded again once nobody is signed in). */
 let shut = false, had = false;
 let againT: ReturnType<typeof setTimeout> | undefined, wait = SOON_MS;
-/** While that isn't certain the site is asked again, after five seconds, then ever later. */
+/** One outstanding retry per page, also in a background tab. The sidebar reads the account as at startup,
+ *  so My files can start too. A read in progress ends in sideRead, which decides whether to ask again. */
+function retry() {
+  clearTimeout(againT); againT = undefined;
+  if (side.shows() !== undefined) side.read();
+}
 function again() {
-  clearTimeout(againT);
-  if (hid !== "asked") { wait = SOON_MS; return; }
-  againT = setTimeout(() => void ask(0).finally(again), wait);
+  if (againT !== undefined) return;
+  againT = setTimeout(retry, wait);
   wait = Math.min(2 * wait, EVERY_MS);
 }
 /** Something of an account's is out of sight here: the computers and their chats, or the notes and the board for all its
@@ -191,10 +200,11 @@ const hidden = (): Hid => (!copyHidden() ? "" : inDoubt() ? "asked" : "out");
 function follow() {
   // (a sign-out chosen here forgets the computers itself, and loads the page: a moment later it's known to be one)
   setTimeout(() => {
-    const now = hidden();
-    if (now === hid || signingOut()) return sideNow(true);
-    const was = hid, opened = hasGlobal();
-    hid = now; again();
+    const now = hidden(), opened = hasGlobal();
+    // The account may have come and gone within those 50 ms, and its hosts opened meanwhile.
+    if (signingOut() || (now === hid && !(now && (hasHostLinks() || opened)))) return sideNow(true);
+    const was = hid;
+    hid = now; if (hid === "asked") again();
     if (!now) { shut = had = false; text.set([]); draw(); ourHosts(); reopenGlobal(); return sideNow(true); }
     // (what was typed first: it goes with the chats. Also with nothing else here: a window may have words in it)
     if (!was) keepTyped();
@@ -213,14 +223,15 @@ export function watchSignedOut(place: typeof side) {
   side = place;
   hid = hidden();
   if (!hid) text.set([]);
-  draw(); again();
+  draw(); if (hid === "asked") again();
   addEventListener(SIGNED_IN_EVENT, follow); addEventListener(DOUBT_EVENT, follow);
   addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY || e.key === DOUBT_KEY || e.key === null) follow(); });
-  addEventListener(HOSTS_FORGOTTEN, () => { const was = hid; hid = hidden(); again(); text.set([]); draw(); if (was && !hid && signedInHere()) sideNow(true); });
+  addEventListener(HOSTS_FORGOTTEN, () => { const was = hid; hid = hidden(); if (hid === "asked") again(); text.set([]); draw(); if (was && !hid && signedInHere()) sideNow(true); });
   // (also in a tab in the background)
   onNotAdmitted.add(() => void ask(SOON_MS, true));
   addEventListener("focus", () => void ask(SOON_MS));
-  addEventListener("online", () => void ask(SOON_MS));
+  addEventListener(ACCOUNT_RETRY, again);
+  addEventListener("online", () => againT !== undefined ? retry() : void ask(SOON_MS));
   document.addEventListener("visibilitychange", () => void ask(SOON_MS));
   for (const e of ["pointerdown", "keydown"]) addEventListener(e, () => void ask(EVERY_MS), { capture: true, passive: true });
   asked = Date.now();
