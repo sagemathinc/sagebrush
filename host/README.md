@@ -35,6 +35,12 @@ download signed and install when the person asks, rolling back by themselves if 
 | `release/commit.mjs` | the check of the commit a dev release is built from: on master's first-parent line, its ci run green |
 | `release/sign.sh`, `release/publish.mjs` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the publisher; `.github/workflows/host-release.yml` runs them in separate jobs |
 
+With `--keepers=on` (off by default) Claude Code's turns run on while the host is updated, restarted or killed: each agent has
+a small program of its own that stays, `keeper/` (`keeper/README.md`).
+
+On a Mac a host needs macOS 13.0 or newer, as the Bun it's made with does. The keepers' program in it is built for that
+one too, and `release/keepers.sh` refuses one that came out for a newer (`otool` says which a file needs).
+
 ## P4, this host's files
 
 The person's clients reach this host's files with the `fs.*` verbs, and its agents with the file tools, both over
