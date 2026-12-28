@@ -119,7 +119,7 @@ const SHORT = 6000;
 type Refusal = { kind: "context" | "unsaid" | "reply" | "other" | "unknown"; cap?: number };
 // (a size counts only right beside the words of a limit, never a code or a number in a model's name)
 const OUTPUT_CAP = /(?:at most|up to|maximum of) (\d+) (?:completion|output) tokens|(?:maximum (?:output|completion)(?: tokens)?|max_(?:completion_)?tokens["'`]?)(?: (?:value )?(?:is|must be (?:at most|<=|less than or equal to|between \d+ and)|must not exceed|(?:cannot|can't) (?:exceed|be (?:greater|more|larger|higher) than))|\W{1,3}\d+\)? >| <=) (\d+)/i;
-const REPLY = /max_(?:completion_|new_|output_)?tokens|max(?:imum)? (?:output|completion)|\d+ (?:in |for )?(?:the )?(?:output|completion|response)|(?:output|completion|response) tokens/i;
+const REPLY = /max_(?:completion_|new_|output_)?tokens|max(?:imum)? (?:output|completion)|\d+ (?:in |for )?(?:the )?(?:output|completion|response)|(?:output|completion|response) tokens|\bfor (?:the |a )?(?:output|completion)\b/i;
 const CONTEXT = /context|prompt|input|sequence|messages|conversation|request (?:is |was )?too (?:large|long|big)|上下文|长度|输入|提示词/i;
 // (…these too, where the reply isn't what it names)
 const TOKENS = /too many tokens|token limit|requested: ?\d|\d{4,} tokens/i;

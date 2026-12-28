@@ -505,6 +505,14 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     script = (b) => { sizes.push(b.max_tokens); return b.max_tokens > n ? { status: 400, error: { error: { message } } } : { text: "ok" }; };
     ok(await ask(c, 1) && sizes.join() === "32000," + n, "a size stated as the limit is taken at once: " + message, sizes);
   }
+  // (…also in a long conversation: all of it stays)
+  for (const [n, message] of [[1024, "Too many tokens requested for completion"]]) {
+    const c = newChat("a long one"), sizes = [];
+    script = () => ({ text: "earlier ".repeat(4000) });
+    for (let i = 1; i <= 3; i++) await ask(c, i);
+    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); return b.max_tokens > n ? { status: 400, error: { error: { message } } } : { text: "ok" }; };
+    ok(await ask(c, 4) && await ask(c, 5) && sizes.at(-1)[0] === 10 && sizes.at(-1)[1] === n, "a refusal of the reply's size alone leaves nothing out of a long conversation: " + message, sizes);
+  }
   // (the size of a reply is never read from a number that is something else: the status' code, a model's name)
   for (const [code, message] of [[400, "max_tokens is too large for this model"], ["relayed", "Provider returned error"], [undefined, "max_tokens is too high for llama-3.1-405b"], [undefined, "deepseek-r1-0528: max_tokens is too large"]]) {
     const c = newChat("a number"), sizes = [];
