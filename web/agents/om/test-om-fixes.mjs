@@ -101,6 +101,26 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
   await turn("again"); mem.set("sb-open-model-think", "max"); await turn("again");
   ok(chats.at(-1).reasoning?.effort === "none", "another chat's later choice doesn't change this one's", chats.at(-1).reasoning); mem.delete("sb-open-model-think");
   ok(chats.at(-1).session_id === chats.at(-2).session_id && chats.at(-1).session_id !== chats[0].session_id, "one name for one chat's requests");
+  // (credit held by other requests that still run: waited for, said, and what was done stays)
+  {
+    const busy = { status: 402, body: { error: { code: 402, message: "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle." } } }, was = process.env.SB_OPENMODEL_RETRY_MS;
+    process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined;
+    let from = chats.length; answer = (n) => (n - from <= 2 ? busy : sse({ role: "assistant", content: "It is 7." }, { end: "stop" }));
+    let ev = await turn("again"); const held = ev.findIndex((e) => e.type === "turn_speed" && e.phase === "credit");
+    ok(chats.length - from === 3 && words(ev, "text_delta") === "It is 7." && held >= 0 && ev.slice(held).some((e) => e.type === "turn_speed" && e.phase === "waiting") && ev.at(-1).outcome === "completed", "credit held by requests that still run: waited for, which the turn says, then answered", [chats.length - from, ev.at(-1)]);
+    t.omSession = undefined; from = chats.length;
+    answer = (n) => (n - from === 1 ? sse({ role: "assistant", content: "WORK-DONE", tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "ls", arguments: "{}" } }] }, { end: "tool_calls" }) : busy);
+    const t0 = Date.now(); ev = await turn("Prove it"); const e = ev.find((x) => x.type === "turn_error"), kept = JSON.stringify(t.omSession?.messages ?? []);
+    ok(chats.length - from === 6 && Date.now() - t0 >= 640 && e?.code === "credit_busy" && /doesn't cover this request together with those still running/.test(e.message) && !/used up|out of credits/.test(e.message), "still held after about a minute (four waits: 5, 10, 20 and 30 seconds): the true reason", [chats.length - from, Date.now() - t0, e]);
+    ok(/WORK-DONE/.test(kept) && !/"stopReason":"error"/.test(kept), "what it did till then stays with the chat", kept);
+    answer = () => sse({ role: "assistant", content: "Proved." }, { end: "stop" }); await turn("Prove it"); ok(/WORK-DONE/.test(JSON.stringify(chats.at(-1).messages)) && chats.at(-1).messages.filter((m) => m.role === "tool").length === 1, "…and goes with the next try", chats.at(-1).messages);
+    from = chats.length; answer = () => ({ ...busy, headers: { "retry-after": "1" } });
+    const evs = [], h = om.turn("again", (d) => evs.push(d), "c"), t1 = Date.now(); while (!evs.some((x) => x.phase === "credit") && Date.now() - t1 < 5000) await new Promise((r) => setTimeout(r, 5)); const t2 = Date.now(); h.interrupt(); await h.done;
+    ok(Date.now() - t2 < 500 && evs.at(-1).outcome === "interrupted" && chats.length - from === 1, "Stop ends the wait at once", [Date.now() - t2, evs.at(-1)]);
+    from = chats.length; answer = () => ({ status: 402, body: { error: { code: 402, message: "Insufficient credits. Add more using https://openrouter.ai/settings/credits" } } });
+    ev = await turn("again"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && /out of credits/.test(ev.find((x) => x.type === "turn_error").message), "no credit at all: said at once", ev.find((x) => x.type === "turn_error"));
+    if (was === undefined) delete process.env.SB_OPENMODEL_RETRY_MS; else process.env.SB_OPENMODEL_RETRY_MS = was; t.omSession = undefined;
+  }
   // (credit for less than the longest reply)
   t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false };
   let from = chats.length;

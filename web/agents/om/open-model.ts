@@ -17,7 +17,7 @@
 //     not to remember it) and for their account alone (kept-for.ts), sent only to the endpoint they're for, in its Authorization header; never in a
 //     chat, never logged, never to a host.
 import type { RawModel } from "./model-rank";
-import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_MOST, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
+import { capsOf, CREDIT_BUSY, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_MOST, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
@@ -430,10 +430,10 @@ export function openModels(d: OMDeps) {
       //  model's own figures; a streamed one's from its first token); the Working line's live figures, once a second)
       let inTok = 0, inMs = 0, outTok = 0, outMs = 0;
       const addSpeed = (input: number, pMs: number, output: number, dMs: number) => { if (input && pMs > 0) { inTok += input; inMs += pMs; } if (output && dMs > 0) { outTok += output; outMs += dMs; } };
-      let phase: "waiting" | "generating" | "streaming" | "tool" = "waiting", phaseAt = Date.now(), chars = 0;
+      let phase: "waiting" | "generating" | "streaming" | "tool" | "credit" = "waiting", phaseAt = Date.now(), chars = 0;
       const live = () => { if (ended) return; const ms = Date.now() - phaseAt, toks = Math.round(chars / 3.5); emit({ type: "turn_speed", phase, ms, ...(phase === "streaming" ? { tokens: toks, ...(ms > 400 && toks ? { tps: toks / (ms / 1000) } : {}) } : {}) }); };
       // (a model that answers all at once (this browser's) is "generating" while it works, never "waiting")
-      const setPhase = (p: "waiting" | "streaming" | "tool") => { const q = p === "waiting" && local ? "generating" : p; if (q !== phase) { phase = q; phaseAt = Date.now(); chars = 0; } live(); };
+      const setPhase = (p: "waiting" | "streaming" | "tool" | "credit") => { const q = p === "waiting" && local ? "generating" : p; if (q !== phase) { phase = q; phaseAt = Date.now(); chars = 0; } live(); };
       const ticker = setInterval(live, 1000);
       void done.then(() => clearInterval(ticker));
       const speeds = () => ({ ...(inMs ? { prefill_tps: inTok / (inMs / 1000) } : {}), ...(outMs ? { decode_tps: outTok / (outMs / 1000) } : {}) });
@@ -501,7 +501,7 @@ export function openModels(d: OMDeps) {
         emit({ type: "tool_call_started", call: id, tool: "web_search", name: "Searched the web", summary: r.summary });
         emit({ type: "tool_call_finished", call: id, status: "ok", duration_ms: 0, body: r.body.slice(0, 8000) });
       };
-      spec.onWeb = onWeb;
+      spec.onWeb = onWeb; spec.onHold = (on) => setPhase(on ? "credit" : "waiting");
       const sum = new UseSum();
       let answered = false, runs = 0;
       // (the model's text, streamed as it comes: a message per model turn)
@@ -659,12 +659,13 @@ export function openModels(d: OMDeps) {
         });
         return r;
       };
-      const keep = (r: { stop: string; session: AgentMessage[] }) => {
+      /** `cut`: it ended before its answer, by no fault of the model's, and what it did stays: asked again, it goes on from there */
+      const keep = (r: { stop: string; session: AgentMessage[] }, cut = false) => {
         // (the transcript kept with the chat for its next turn, after a turn that ran (not a failed or stopped one))
         // (and only while this chat still has this model: "Stop using it" or another model meanwhile wins)
         const still = of(chat);
         if (!still || modelKey(still) !== modelKey(m)) return;
-        if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) {
+        if ((cut || r.stop !== "error") && r.stop !== "aborted" && !ac.signal.aborted) {
           // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
           const whole = withoutThought(r.session), messages = trimSession(whole);
           t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])] }; d.save();
@@ -703,7 +704,7 @@ export function openModels(d: OMDeps) {
               m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; allowTraining(m, false); m.caps = paid.caps; m.tools = paid.tools;
               d.save();
               try { spec = piSpecOf(m, by); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
-              spec.webTurn?.(); spec.onWeb = onWeb;
+              spec.webTurn?.(); spec.onWeb = onWeb; spec.onHold = (on) => setPhase(on ? "credit" : "waiting");
               const grown = r.session.length > (own?.length ?? 0);
               r = await run(grown ? "Go on where you stopped: the model was switched to its paid version." : text, grown ? r.session : own);
               while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(added().join("\n\n"), r.session);
@@ -714,6 +715,11 @@ export function openModels(d: OMDeps) {
         }
         if (r.stop === "error") {
           const m0 = r.errors.at(-1)?.replace(/^turn \d+: /, "") ?? "the model didn't answer", credit = [CREDIT_LIMIT, NO_CREDITS].find((w) => m0.includes(w));
+          if (m0.includes(CREDIT_BUSY)) {
+            const did = r.session.slice(0, r.session.findLastIndex((x) => (x as { stopReason?: string }).stopReason !== "error") + 1);
+            if ((did.at(-1) as { role?: string } | undefined)?.role === "toolResult") keep({ ...r, session: did }, true);
+            return finish("error", { code: "credit_busy", message: `${CREDIT_BUSY}. Retry in a moment, or add credits on OpenRouter` });
+          }
           // (a key whose credits are used up, no provider under the privacy asked: said plainly, never the raw error)
           return finish("error", credit ? { code: "credit_limit", message: credit } : m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: "model", message: m0 });
         }

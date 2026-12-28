@@ -20,13 +20,15 @@ import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamF
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools, type AssistantMessage, type Model, type ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
-import { reasoningOf, ROOMS, CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
+import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
  *  request's failure in our words (the fetch below says it; Pi's own message would be the SDK's "Connection error."). */
 export type PiSpec = { label: string; model: Model<any>; thinking: ThinkingLevel; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure?: () => string | null;
   /** (OpenRouter with web search on) each model request's searches, as they come: set by the run that shows them */
   onWeb?: (w: WebUse) => void;
+  /** a request waits for the credit other requests hold (true), and goes on (false) */
+  onHold?: (on: boolean) => void;
   /** what the model thinks, where its provider says it only in parts (reasoning_details): set by the run that shows it */
   onThought?: (text: string) => void;
   /** a new turn: its searches counted afresh (WEB_TURN_MAX a turn) */
@@ -95,10 +97,10 @@ export function thoughtTap(said: (text: string) => void): (ev: any) => void {
     }
   };
 }
-function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null, keyless?: () => boolean): typeof fetch {
+function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null, keyless?: () => boolean, hold?: (on: boolean) => void): typeof fetch {
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
-    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, stripped = false, credits = 0;
+    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, stripped = false, credits = 0, busy = 0, busyMs = 0;
     // (the longest reply it asks for)
     const room = () => { try { return Number(JSON.parse(body ?? "{}")?.max_tokens) || 0; } catch { return 0; } };
     const setRoom = (n: number) => { body = JSON.stringify({ ...JSON.parse(body!), max_tokens: n }); };
@@ -132,6 +134,14 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const src = String(j?.error?.metadata?.limit_source ?? "");
       const fail = (e: Error) => { said(e.message); throw e; };
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new PolicyError(NO_PROVIDER));
+      // (the credit is there, held by requests that still run: waited for, and said meanwhile)
+      if (r.status === 402 && (src === "openrouter_in_flight_budget" || /in.?flight/i.test(msg))) {
+        const ra = Number(r.headers.get("retry-after")), wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : busy < BUSY_WAITS.length ? BUSY_WAITS[busy] * retryMs() : Infinity;
+        if (busyMs + wait > BUSY_MOST) fail(new CreditError(CREDIT_BUSY));
+        busy++; busyMs += wait; hold?.(true);
+        try { await sleep(wait, init?.signal); } finally { hold?.(false); }
+        continue;
+      }
       // (what's left pays for less than the longest reply: asked for what it does pay, if that's a reply at all)
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(all)?.[1])) : 0;
       const thinks = /"reasoning":\{[^}]*(?:"effort":"(?!none")|"enabled":true)/.test(body ?? "");
@@ -150,7 +160,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         if (freeWaited + wait <= FREE_WAIT_MAX) { freeWaited += wait; freeTries++; await sleep(wait, init?.signal); continue; }
         fail(new FreeLimitError(FREE_LIMITED(who)));
       }
-      if ((r.status >= 500 || r.status === 429 || src === "openrouter_in_flight_budget" || /provider returned error|overloaded|timed? ?out|rate.?limit|too many requests/i.test(msg)) && tries++ < 4) { await sleep(retryMs() * 2 ** tries, init?.signal); continue; }
+      if ((r.status >= 500 || r.status === 429 || /provider returned error|overloaded|timed? ?out|rate.?limit|too many requests/i.test(msg)) && tries++ < 4) { await sleep(retryMs() * 2 ** tries, init?.signal); continue; }
       if (r.status === 401) fail(new Error(`${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       fail(new Error(providerFailure(who, r.status, j ?? { error: { message: msg } }, attempts, performance.now() - t0)));
     }
@@ -196,7 +206,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
     (body) => {
       const thought = thoughtTap((t) => spec.onThought?.(t)), web = body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null;
       return (ev) => { web?.(ev); thought(ev); };
-    }, () => !o.key());
+    }, () => !o.key(), (on) => spec.onHold?.(on));
   const spec: PiSpec = {
     label: `${o.label ?? `${isOR ? "OpenRouter" : base} ${o.model}`}`, model, thinking: "off",
     failure: () => last,

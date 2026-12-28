@@ -44,8 +44,9 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   //  (`program`: not a model but the agent's own program, being installed on its host; step: "unpack", once it's downloaded; "back", its message was taken back)
   | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; step?: string }
   // (how the turn's model is doing right now, for the Working line: waiting for its first token (or, a model that
-  //  answers all at once, generating), streaming at a speed, or running a tool; ms: since that phase began)
-  | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number }
+  //  answers all at once, generating), streaming at a speed, running a tool, or waiting for the
+  //  credit that other requests hold; ms: since that phase began)
+  | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool" | "credit"; ms?: number; tokens?: number; tps?: number }
   // (W3: the model and thinking level the turn runs with, as the agent's backend reported them; either may be absent)
   | { type: "turn_info"; model?: string; effort?: string }
   // (the agent's own words about the turn it is running (its turn_meta tool): a subject line for the Turns view and a
@@ -211,7 +212,7 @@ export interface Turn {
   /** the time this turn spent getting its model ready (model_prep's ready events): not counted as the turn's own time */
   prep_ms?: number;
   /** the Working line's live figures (turn_speed), while it runs */
-  live?: { phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number };
+  live?: { phase: "waiting" | "generating" | "streaming" | "tool" | "credit"; ms?: number; tokens?: number; tps?: number };
   // (W3: the model and thinking level of this turn, from its turn_info events: each field as the last one that carried
   //  it said; absent until one comes, and never carried from another turn)
   info?: { model?: string; effort?: string };
@@ -577,7 +578,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       break;
     }
     case "turn_speed": {
-      if (turn.outcome || !oneOf(e.phase, ["waiting", "generating", "streaming", "tool"] as const)) break;
+      if (turn.outcome || !oneOf(e.phase, ["waiting", "generating", "streaming", "tool", "credit"] as const)) break;
       const ms = count(e.ms), tokens = count(e.tokens), tps = count(e.tps);
       turn.live = { phase: e.phase, ...(ms !== undefined ? { ms } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(tps !== undefined && tps < 1e6 ? { tps } : {}) };
       break;
