@@ -62,6 +62,11 @@ ok(SEED === BOARD_SEED, "the digest's default seed is code.ts's BOARD_SEED");
   ok(runnableOf({ format: "sagebrush-board", version: 1, nodes: [{ id: "z", kind: "script", code: "x" }] }) === null && (await codeDigest(cells0, { nodes: [{ id: "z", kind: "script", code: "x" }] }, "python", SEED)) === null, "an item kind not known (with a code field): unapprovable, held unconfined");
   ok((await codeDigest(cells0, { nodes: [{ id: "a", code: "1", run: "x" }] }, "python", SEED)) === null, "a known kind with a field not known: unapprovable");
   ok((await codeDigest(cells0, d0, "cobol", SEED)) === null, "a language not known: unapprovable");
+  for (const kind of ["note", "code"]) {
+    const n = { id: "a", kind, code: "1+1" };
+    ok(runnableOf({ nodes: [n] }) !== null && runnableOf({ nodes: [{ ...n, glow: true }] }) === null,
+      `the documented kind "${kind}" is understood, an extra field on it is not`);
+  }
   // (the table is cleanDoc's: every field it keeps, of every kind, is in KINDS)
   const maximal = cleanDoc({ nodes: [
     { id: "n", title: "t", text: "x", code: "1", hideCode: true, mode: "sage", detail: "d", ref: "r", color: "#ff0000", shape: "round", fit: true, x: 1, y: 2, w: 30, h: 40 },

@@ -602,3 +602,10 @@ test("no parse reads on past a lexical error: in a constructor not implemented y
   for (const s of ["x := &'abc\n;", "x := &foo [1];", "x := & [1];"]) assert.match(err(s), /_m\._syntax_error\(1, 6, "Bad reduction operator", True\)$/, s);
   assert.equal(err("x := &+ [1, 2];"), "");
 });
+
+test("an element of a sequence that Append grows is copied where it may be kept, and not where it is only looked at", () => {
+  const copies = (use: string) => (magmaToPython(`S := [{1}]; Append(~S, {2}); ${use}`, "t.m", { recover: "file" }) as string).split("_m._elt(").length - 1;
+  for (const use of ["1 in S[2];", "1 notin S[2];", "b := 1 in S[2] or 1 in (S[1]);", "if 1 in S[2] then 1; end if;", "S[1] eq S[2];", "S[1] subset S[2];", "S[1] cmpeq S[2];",
+    "#S[2];", "#(S[2]);", "IsEmpty(S[2]);", "f := func<k | k in S[2]>;", "{k : k in [1..3] | k in S[2]};"]) assert.equal(copies(use), 0, use);
+  for (const use of ["T := [S[2]];", "T := <S[1], 1>;", "f(S[2]);", "for k in S[2] do k; end for;", "r`a := S[2];", "T := S[1] join S[2];"]) assert.notEqual(copies(use), 0, use);
+});
