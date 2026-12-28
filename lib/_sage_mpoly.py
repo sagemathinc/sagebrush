@@ -4783,6 +4783,9 @@ def _at_matrices(out, B, vals):
 def _evaluate_at(f, vals):
     """f(vals), in the common parent of f's coefficients and all the values."""
     B = f._ring._base
+    if any(_is_matrix(v) for v in vals):
+        from _sage_matrix import _own_number
+        vals = [_own_number(v) for v in vals]  # (a NumPy number would make the matrix an array)
     if all(type(v) is int for v in vals):
         out = _evaluate(f, vals)
         return B(out) if B is _sa().QQ else out
