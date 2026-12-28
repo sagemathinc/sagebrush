@@ -18,6 +18,8 @@ import builtins
 import functools
 import inspect
 import io
+import itertools
+import math
 import operator
 import os
 import pickle
@@ -283,6 +285,48 @@ if np is not None:
           and np.linalg.inv(np.array([[x/Integer(2) for x in r] for r in M])).round(12).tolist() == [[-4, 2], [3, -1]]
           and np.histogram([d/Integer(2) for d in divisors(12)], 3)[0].tolist() == [4, 1, 1] and abs(np.mean([euler_phi(n)/Integer(n) for n in range(1, 6)]) - 0.6933333333333334) < 1e-15
           and np.array([h, 3, 2.5]).tolist() == [0.5, 3, 2.5] and np.maximum(h, a).tolist() == [1, 2])
+
+# ---------------------------------------------------------------- a whole number of the symbolic ring, and a rational, where an integer is wanted (values and types from Sage 10.10;
+# many more in sage-tests/test_symbolic_index.sage)
+def value(text, **names):
+    try:
+        return eval(text, dict(vars(S), S=S, ZZ=ZZ, QQ=S.QQ, SR=S.SR, math=math, itertools=itertools, operator=operator, np=np, vector=vector, matrix=matrix, **names))
+    except Exception as e:
+        return type(e).__name__
+
+
+sr_x = S.SR.var("x")
+f, prime = 3*sr_x**2 + sr_x + 5, S.QuadraticField(5, "a").primes_above(5)[0]
+SYMBOLIC = """operator.index(d) == 2 and type(operator.index(d)) is int; range(d) == range(2); [1, 2, 3][d] == 3; [1, 2, 3][:d] == [1, 2]; [0]*d == [0, 0]; 'ab'*d == 'abab'
+math.factorial(d) == 2; math.gcd(d, 4) == 2; math.comb(5, d) == 10; type(math.floor(d)) is int; list(itertools.product([0, 1], repeat=d)) == [(0, 0), (0, 1), (1, 0), (1, 1)]
+len(list(itertools.combinations(range(4), d))) == 6; vector([1, 2, 3])[d] == 3; [f.coefficient(x, k) for k in range(d + 1)] == [5, 1, 3]; QQ['t']([5, 6, 7])[d] == 7
+matrix(ZZ, d, d).nrows() == 2; matrix(2, 2, d).det() == 4; parent(3 << d) is ZZ and 3 << d == 12; 24 >> d == 6; pow(3, d) == 9; parent(gcd(d, 4)) is SR and gcd(d, 4) == 2
+parent(lcm(6, d)) is SR and lcm(6, d) == 6; gcd([d, 6, 4]) == 2; binomial(9, d) == 36; parent(falling_factorial(5, d)) is ZZ and falling_factorial(5, d) == 20
+ZZ(3).powermod(d, 7) == 2; power_mod(3, d, 7) == 2; ZZ(24).digits(d) == [0, 0, 0, 1, 1]; ZZ(24).digits(padto=d + 1) == [4, 2, 0]; ZZ(24).str(d) == '11000'"""
+if np is not None:
+    SYMBOLIC += "; np.zeros(d).tolist() == [0, 0]; np.zeros((d, 1)).shape == (2, 1); np.arange(d).tolist() == [0, 1]; np.array([5, 6, 7])[d] == 7"
+for name, d in (("the degree", f.degree(sr_x)), ("an exponent", f.coefficients(sr_x)[2][1]), ("a derivative", S.diff(2*sr_x, sr_x)), ("SR(2)", S.SR(2)), ("an entry over SR", matrix(S.SR, 1, 1, [2]).list()[0])):
+    check("%s is an element of SR" % name, S.parent(d) is S.SR)
+    for text in SYMBOLIC.replace("\n", "; ").split("; "):
+        check("%s, d = 2: %s" % (name, text), value("bool(%s)" % text, d=d, f=f, x=sr_x) is True)
+for d in (S.SR(5)/2, S.sqrt(S.SR(2)), sr_x, S.pi):
+    for text in "operator.index(d); range(d); [1, 2][d]; [0]*d; math.factorial(d); vector([1, 2, 3])[d]; list(itertools.product([0, 1], repeat=d)); 3 << d; matrix(ZZ, d, d)".split("; ") + ["np.zeros(d)"]*(np is not None):
+        check("%s refused in %s" % (d, text), value(text, d=d) == "TypeError")
+RATIONAL = """range(d) == range(5); math.factorial(d) == 120; parent(gcd(d, 10)) is QQ and gcd(d, 10) == 5; binomial(7, d) == 21; ZZ(24).str(d) == '44'; ZZ(3).powermod(d, 7) == 5
+power_mod(3, d, 7) == 5; parent(3**d) is QQ and 3**d == 243; parent(d) is QQ; matrix(ZZ, d, d).nrows() == 5"""
+for name, d in (("a prime ideal's norm", prime.norm()), ("a divisor of a rational", S.divisors(S.QQ(10))[2]), ("a trace", S.QuadraticField(5, "a")(S.QQ((5, 2))).trace())):
+    for text in RATIONAL.replace("\n", "; ").split("; "):
+        check("%s, d = 5: %s" % (name, text), value("bool(%s)" % text, d=d) is True)
+check("pow of an Integer with an exponent or a modulus of QQ or SR", value("[pow(ZZ(3), P.norm(), 7), pow(ZZ(2), 3, P.norm() + 5), pow(ZZ(2), SR(5), 7), pow(ZZ(2), ZZ(3), SR(7))]", P=prime) == [5, 8, 4, 1]
+      and value("pow(ZZ(2), 3, QQ((7, 2)))") == value("pow(ZZ(2), x, 7)", x=sr_x) == "TypeError")
+for text, expected in (("gcd(d, 2.5)", 1), ("lcm(d, 2.5)", 5), ("lcm(d, 0.5)", 1), ("gcd(S.RR(2.5), d)", 1), ("lcm(S.RR(2.5), d)", 5), ("gcd(d, 0.0)", 2)):
+    check("%s, d = 2: the degree beside a decimal" % text, value("bool(%s == %s) and parent(%s) is SR" % (text, expected, text), d=f.degree(sr_x)) is True)
+if OWN_POW:
+    check("pow with a modulus and an exponent of QQ or SR", value("[pow(3, P.norm(), 7), pow(2, 3, P.norm() + 2), pow(2, SR(5), 7), pow(ZZ(2), QQ(5), 7)]", P=prime) == [5, 1, 4, 4])
+K = S.QuadraticField(5, "a")
+b = K.extension(S.polygen(K)**2 + 1, "b").gen()
+for v, expected in ((prime.absolute_norm(), 5), (K.ideal(3).absolute_norm(), 9), (b.absolute_norm(), 1), ((b + 1).norm(S.QQ), 4), ((b + 1).trace(S.QQ), 4), *zip(S.xgcd(S.QQ((4, 3)), 2), (S.QQ((2, 3)), 0, S.QQ((1, 3))))):
+    check("%r is the rational %s" % (v, expected), S.parent(v) is S.QQ and v == expected)
 
 # ---------------------------------------------------------------- no name is forgotten
 OBJECTS = """12; 3/4; 5/2; RR(2.5); RDF(2.5); RealField(100)(3); CC(2,1); QQbar(2); factor(360); factor(3/4); factor(x^2 - 1)

@@ -2452,6 +2452,10 @@ def _integer_class(sa, methods):
         def __pow__(self, other, mod=None):
             if mod is None and isinstance(other, int) and other < 0:
                 return sa._QQ(1, int(self) ** -int(other))
+            if mod is not None and not (isinstance(other, int) and isinstance(mod, int)):
+                # (a whole number of QQ or SR as exponent or modulus)
+                numbers = (int, sa.Rational, sa._Expr)
+                return sa._power_of_index(self, other, mod) if isinstance(other, numbers) and isinstance(mod, numbers) else NotImplemented
             r = int.__pow__(self, other, mod)
             return wrap(r) if r is not NotImplemented else r
 

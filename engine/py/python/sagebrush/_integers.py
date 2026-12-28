@@ -623,6 +623,8 @@ def _exported(f, name, places):
         # (beside a modulus one Integer among the arguments is enough; without one the base decides, as in Python)
         @_functools.wraps(f)
         def w(base, exp, mod=None):
+            if mod is not None and isinstance(base, int) and not (isinstance(exp, int) and isinstance(mod, int)):
+                exp, mod = (n if isinstance(n, int) else _integer(_operator.index(n)) for n in (exp, mod))  # (of QQ or SR)
             r = f(base, exp, mod)
             if mod and isinstance(r, int):
                 return _integer(int(r)) if Integer in (type(base), type(exp), type(mod)) else int(r)

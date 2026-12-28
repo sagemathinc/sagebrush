@@ -1362,7 +1362,9 @@ class Rational(_Fraction):
             return NotImplemented
         return Rational._pow(self, e)
 
-    def __rpow__(self, b):
+    def __rpow__(self, b, mod=None):
+        if mod is not None and isinstance(b, int):
+            return _power_of_index(b, self, mod)
         if isinstance(b, (int, _Fraction)) and not isinstance(b, bool) and self._denominator != 1:
             return _rational_power(_Fraction(b), self)
         if isinstance(b, int) and not isinstance(b, bool):
@@ -4522,6 +4524,13 @@ def digits(n, base=10, digits=None, padto=0):
         ['7', 'D', '3', 'A']
     """
     n, base = int(n), _int_value(base)
+    if isinstance(padto, _Expr):
+        try:
+            padto = padto.__index__()
+        except TypeError:  # (no matter if n has that many digits, as in Sage)
+            if base < 2 or not padto <= Integer(n).ndigits(base):
+                raise
+            padto = 0
     if not isinstance(padto, Rational) and hasattr(padto, "__index__"):
         import operator
         padto = operator.index(padto)
@@ -4596,6 +4605,39 @@ def _own_constant(a):
     if a.is_constant() if hasattr(a, "is_constant") else a.degree() <= 0:
         return a.constant_coefficient() if hasattr(a, "constant_coefficient") else a[0]
     raise TypeError("%s is not a constant" % (a,))
+
+
+def _power_of_index(b, k, m):
+    """Python's pow(b, k, m) for an exponent k of QQ or SR that is a whole number."""
+    return Integer(pow(int(b), k.__index__(), abs(_operator.index(m))))
+
+
+def _symbolic_gcd(args, least=False):
+    """gcd, or lcm, of numbers one of which is symbolic, in SR, as Sage: a decimal and another number, neither of them 0,
+    have the gcd 1, and the lcm of two numbers is their product divided by the gcd (0, a Python int, if one is 0).
+    In the browser, where the degree of an expression is an integer, a decimal beside a symbolic number is refused."""
+    def value(a):
+        if not isinstance(a, _Expr):
+            return a
+        try:
+            return a.pyobject()
+        except TypeError:
+            return a._integer_()  # (log(8)/log(2); a TypeError for x and sqrt(2))
+
+    def exact(a):
+        return isinstance(a, (int, _Fraction))
+    args = [value(a) for a in args]
+    for a in args:
+        if not (exact(a) or not _PYJS and (isinstance(a, float) or _real_kind(a))):
+            raise TypeError("the %s of a symbolic number and %s is not available in sagebrush yet" % ("lcm" if least else "gcd", a))
+    r = args[0]
+    for a in args[1:]:
+        if not r or not a:
+            r = 0 if least else r or a
+            continue
+        g = QQ(r).gcd(a) if exact(r) and exact(a) and abs(r) != 1 and abs(a) != 1 else 1
+        r = QQ(r)*a/g if least and exact(r) else r*a if least else g
+    return SR(abs(r)) if not least else SR(r) if r else 0
 
 
 def _no_other_ring(args):
@@ -4802,7 +4844,9 @@ def gcd(*args):
     r = _rounded_gcd(args, listed, "gcd")
     if r is not None:
         return r
-    if any(isinstance(a, _Fraction) for a in args):
+    if any(isinstance(a, (_Fraction, _Expr)) for a in args):
+        if any(isinstance(a, _Expr) for a in args):
+            return _symbolic_gcd(args)
         _no_other_ring(args)
         r = _Fraction(0)
         for a in args:
@@ -4864,7 +4908,9 @@ def lcm(*args):
     r = _rounded_gcd(args, listed, "lcm")
     if r is not None:
         return r
-    if any(isinstance(a, _Fraction) for a in args):
+    if any(isinstance(a, (_Fraction, _Expr)) for a in args):
+        if any(isinstance(a, _Expr) for a in args):
+            return _symbolic_gcd(args, True)
         _no_other_ring(args)
         r = abs(QQ(args[0]))  # (positive, also of one number)
         for a in args[1:]:
@@ -5476,6 +5522,8 @@ def inverse_mod(a, m):
             except ValueError:
                 pass
         raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
+    if isinstance(a, _Expr):
+        return inverse_mod(a._integer_(), m)
     if type(a).__name__ in _UNIVARIATE:
         # ([m], one polynomial in a list, is m)
         return a.inverse_mod(m[0] if isinstance(m, (list, tuple)) and len(m) == 1 and type(m[0]).__name__ in _UNIVARIATE else m)
@@ -5507,6 +5555,10 @@ def power_mod(a, k, m):
         ...
         ZeroDivisionError: modulus must be nonzero
     """
+    if isinstance(k, (_Fraction, _Expr)) and _exact_int(a) and _exact_int(m) and m:
+        k = Integer(_int_value(k))
+        if type(a) is int and type(m) is int:
+            k = int(k)
     if _exact_int(a) and _exact_int(k) and _exact_int(m) and (k > 0 and m or k and m > 1):
         try:
             r = pow(int(a), int(k), int(m))

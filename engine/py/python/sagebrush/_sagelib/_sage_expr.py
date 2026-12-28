@@ -1582,7 +1582,24 @@ class Expression:
             import sage_all
             return sage_all.exp(o)
         return self._bin("pow", o)
-    def __rpow__(self, o): return self._bin("pow", o, True)
+    def __rpow__(self, o, mod=None):
+        if mod is not None and isinstance(o, int):
+            import sage_all
+            return sage_all._power_of_index(o, self, mod)
+        return self._bin("pow", o, True)
+    def __rlshift__(self, n):
+        # (n << self for an integer n: a whole number counts, a negative one the other way, as Sage's Integer)
+        if not isinstance(n, int) or isinstance(n, bool):
+            return NotImplemented
+        import sage_all
+        k = self.__index__()
+        return sage_all.Integer(n << k if k >= 0 else n >> -k)
+    def __rrshift__(self, n):
+        if not isinstance(n, int) or isinstance(n, bool):
+            return NotImplemented
+        import sage_all
+        k = self.__index__()
+        return sage_all.Integer(n >> k if k >= 0 else n << -k)
     def __xor__(self, o): raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
     __rxor__ = __xor__
     def __neg__(self):
@@ -2837,11 +2854,12 @@ class Expression:
     def __trunc__(self):
         return int(self)
 
+    # (math.floor and math.ceil: a Python int, as in Sage)
     def __floor__(self):
-        return self._whole_number("floor")
+        return int(self._whole_number("floor"))
 
     def __ceil__(self):
-        return self._whole_number("ceil")
+        return int(self._whole_number("ceil"))
 
     def __round__(self, ndigits=None):
         # (a precision that is 0 gives an Integer, any other a float, as Sage;
@@ -2894,6 +2912,21 @@ class Expression:
             return Integer(v)  # (ZZ(x) is this: under CPython an int has no parent())
         # (a float too: floor(imag_part(z)) is the floor of a rounded part)
         raise TypeError("unable to convert %s to an integer" % self)
+
+    def __index__(self):
+        """An expression that is a whole number as an index or a count, as in Sage; TypeError otherwise.
+
+        EXAMPLES::
+
+            sage: f = 3*x^2 + x + 5
+            sage: range(f.degree(x) + 1), [10, 20, 30][f.degree(x)], 'a'*f.degree(x)
+            (range(0, 3), 30, 'aa')
+            sage: range(x)
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert x to an integer
+        """
+        return int(self._integer_())
 
     def _rational_(self):
         v = _py_number(self._s)

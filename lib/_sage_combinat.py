@@ -59,12 +59,13 @@ def _is_int(v):
     # an integer argument (Permutations(3)) rather than a collection; a real
     # number is neither, even 3.0, nor is a residue such as Mod(3, 8), as in
     # Sage. (Having __index__ is not enough: a NumPy array has it, and 1/2.)
+    # Sage takes no symbolic number here either, though SR(3) is an index.
     try:
         _index(v)
     except TypeError:
         return False
     from _sage_ff import IntegerMod
-    return not isinstance(v, IntegerMod)
+    return not isinstance(v, (IntegerMod, _sa()._Expr))
 
 
 def _members(v):

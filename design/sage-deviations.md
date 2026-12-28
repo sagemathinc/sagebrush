@@ -637,9 +637,13 @@ doubles, as 10^400/3, stays an exact object in an array; Sage has `inf`. Beside 
 uint64 to NumPy here and an object in Sage, it makes a float64 array. Beside texts, `np.array([1/2, 'a'])` holds the text `'1/2'`,
 cut off after 32 characters, which is NumPy's length for a number; Sage raises `ValueError`. A list with `dtype=object` keeps its numbers.
 
+A symbolic number that is whole, such as the degree or an exponent of a symbolic expression, is an index, a count and a size, as in Sage.
+Here it is one too in `identity_matrix(SR(2))`, `zero_matrix(SR(2))`, `inverse_mod(SR(3), 7)`, `pow(int(2), SR(3), 7)`
+and `int(1) << SR(3)`, where Sage raises an error. A symbolic decimal, `SR(2.0)`, is no index here; Sage takes it as 2.
+
 `deepcopy(F)` of a factorization is equal to F. Sage 10.10 loses the unit: `deepcopy(factor(-12))` is 2^2 * 3 there, with value 12.
 
-Pinned by `engine/py/test_integers.py` and `sage-tests/test_integer_types.sage`.
+Pinned by `engine/py/test_integers.py`, `sage-tests/test_integer_types.sage` and `sage-tests/test_symbolic_index.sage`.
 
 ## Membership in a ring depends on the value alone
 
