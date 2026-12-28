@@ -30,7 +30,7 @@ print(T.absolute_generator(),T.absolute_polynomial(),f(P.gen()),g(T.absolute_gen
 y = L['y'].gen()
 U = L.extension(y-L.gen()+L(A.gen()),'d')
 print(U.absolute_generator(),U.absolute_polynomial())
-# Round once after cancellation, including the negative-real branch cut.
+# Rounding of an element beside a double, and the negative-real branch cut.
 b = QuadraticField(2,'b').gen()
 r = float(AA(2).sqrt())
 print(r,b-r,r-b)
