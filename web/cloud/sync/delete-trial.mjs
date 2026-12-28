@@ -3,10 +3,14 @@
 //   A closes its account as a person does, while its other browser is offline; C's closing is cut (the answer never comes,
 //   its browser is closed); B only watches. What is looked at:
 //   - each stored object of A by a read link signed just before the closing (good for 10 minutes): there before, "no such
-//     key" after; each of B's by its bytes, its size and its list, before and after, again and again until the end;
-//   - A's share: gone; B's share: the same bytes;
+//     key" after; each of B's by its bytes, its size, its list and each folder's HEAD, before and
+//     after, again and again until the end. (No link is given for a HEAD, so that A's are gone isn't seen here: the site
+//     counts a folder as deleted once a listing of it is empty, which is what cloud-dev-d1-inspect.yml's count-deletions
+//     asks the next day; the rehearsal looks into the bucket itself);
+//   - A's share and C's: gone; B's share: the same bytes;
 //   - A's offline browser comes back: refused, in words, nothing written;
-//   - C is closed only once B was found the same after A: if anything of B changed, nothing more is deleted.
+//   - C is closed only once B was found the same after A, and again right before C: if anything of B changed, nothing
+//     more is deleted.
 // The sessions are given (o.sessions); it has no way to make one. Each browser is behind a loopback front that adds its
 // cookie, which the browser never sees. Every line goes through `forLog` first: no id, name of an object, link or cookie.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -22,7 +26,7 @@ class Stop extends Error {}
 
 /** A line for a public log: whatever could be an id, a stored object's name, a link, an address or a cookie taken out */
 export const forLog = (l) => String(l).replace(/[a-z]+:\/\/[^\s"'<>)\]]+/gi, "[link]").replace(/__Host-[^\s"]+/g, "[cookie]").replace(/[^\s"'<>(]+@[^\s"'<>)]+/g, "[address]")
-  .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "[id]").replace(/(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{12,}(?![A-Za-z0-9_-])/g, "[id]").replace(/(?<![A-Za-z0-9])[A-Za-z0-9_-]{26,}(?![A-Za-z0-9])/g, "[id]");
+  .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "[id]").replace(/(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{12,}(?![A-Za-z0-9_-])/g, "[id]").replace(/(?<![A-Za-z0-9])(?:[A-Za-z0-9_-]{26,}|[a-z2-7]{12})(?![A-Za-z0-9])/g, "[id]");
 
 /** A browser's own origin on this computer: every request goes to the site as that browser, with its session, kept here. */
 export async function front(site, who) {
@@ -72,7 +76,7 @@ export async function front(site, who) {
 }
 
 /**
- * o: site, page, say(line), device (cloud-devices.mjs's), large (bytes); ids: {A, B, C}; sessions: {A, A2, B, C}, a cookie each;
+ * o: site, page, say(line), device (trial-browser.mjs's), large (bytes); ids: {A, B, C}; sessions: {A, A2, B, C}, a cookie each;
  *    store(url, init): fetches a signed read link; wait: { gone, all, every } in ms; until: a Date (ms) the watch lasts to;
  *    between(ms): what passes the time; later(x): what the rehearsal does at the end; closed(name): said before an account is closed;
  *    folder(name, vid): of a second folder made.
@@ -171,14 +175,23 @@ export async function run(o) {
   };
 
   // ---- everything an account has stored in the cloud drive's bucket, by signed read links
-  /** The objects of `vids`: { key: {size, link} }, each asked of the store itself. `whole`: with the hash of its bytes. */
+  /** An answer that says what is there: asked again while the site is busy; anything but a whole answer stops the trial */
+  const listed = async (b, path, good) => {
+    for (let i = 0; ; i++) {
+      const r = await cloud(b, "GET", path), j = await r.json().catch(() => null);
+      if (r.status === 200 && j && good(j)) return j;
+      if (i >= 4 || (r.status !== 429 && r.status < 500)) throw new Stop(`${b.p.name}: ${path.split("/").pop()} of a folder: ${r.status}`);
+      await sleep(500 * 2 ** i);
+    }
+  };
+  /** The objects of `vids`: { key: {size, link} }, each asked of the store itself. `whole`: with the hash of its bytes. Leaves b.heads. */
   const stored = async (b, whole = false) => {
-    const out = {};
+    const out = {}, heads = (b.heads = {});
     for (const vid of b.f.vids) {
-      const head = await (await cloud(b, "GET", `volumes/${vid}/head`)).json(), ks = await (await cloud(b, "GET", `volumes/${vid}/keys`)).json();
-      if (head.error) throw new Error(`${b.p.name}: the head of a volume: ${head.error.code}`);
+      const [head, ks] = [await listed(b, `volumes/${vid}/head`, (j) => Number.isInteger(j.generation)), await listed(b, `volumes/${vid}/keys`, (j) => Array.isArray(j.keys))];
+      heads[vid] = head;
       const names = new Set([...(b.f.put.get(vid)?.keys() ?? []), head.snapshot, ...(head.index ?? []).map((x) => x.name ?? x)].filter((x) => /^[0-9a-f]{64}$/.test(x ?? "")));
-      const want = [{ kind: "config" }, ...(ks.keys ?? []).map((id) => ({ kind: "keys", id: id.id ?? id })), ...[...names].flatMap((id) => ["data", "index", "snapshots"].map((kind) => ({ kind, id })))];
+      const want = [{ kind: "config" }, ...ks.keys.map((id) => ({ kind: "keys", id: id.id ?? id })), ...[...names].flatMap((id) => ["data", "index", "snapshots"].map((kind) => ({ kind, id })))];
       const urls = [];
       for (let i = 0; i < want.length; i += 100) {
         const r = await cloud(b, "POST", `volumes/${vid}/read-urls`, { objects: want.slice(i, i + 100) }), j = await r.json();
@@ -206,19 +219,30 @@ export async function run(o) {
     }
   };
   const plain = (s) => J(Object.fromEntries(Object.entries(s).sort().map(([k, v]) => [k, [v.size, v.sha256]])));
+  /** B's: its objects and its folders' HEADs, as one text */
+  const asIs = (s) => plain(s) + J(Object.entries(b.heads).sort());
   const sum = (s) => `${Object.keys(s).length} objects, ${Object.values(s).reduce((n, x) => n + x.size, 0)} bytes`;
   /** How many of `s` are still there, by links signed before; a link that says anything else but yes or no such key fails */
   const left = async (s) => { let n = 0; const odd = {}; const l = Object.values(s); for (let i = 0; i < l.length; i += 12) await Promise.all(l.slice(i, i + 12).map(async (x) => { const { status } = await ask(x.link); if (status === 200) n++; else if (status !== 404) odd[status] = (odd[status] ?? 0) + 1; })); return { n, odd }; };
 
+  const none = (n) => !n.n && !Object.keys(n.odd).length;
+  /** Whether all of `s` goes, looked at from now on */
+  const goes = async (s, t0, whose) => {
+    let n;
+    const end = Date.now() + (o.wait?.gone ?? 8 * 60_000);
+    while (!none((n = await left(s))) && Date.now() < end) await sleep(o.wait?.every ?? 5000);
+    ok(none(n), `all ${Object.keys(s).length} stored objects of ${whose} that a link reads are gone, ${Math.round((Date.now() - t0) / 1000)} s after its closing`, n);
+  };
+  const unshown = async (name) => { const v = await shown(state.accounts[name].share); ok([404, 410].includes(v.list) && v.files?.length && v.files.every((x) => /^(404|410)$/.test(x)), `${name}'s share isn't shown any more: ${J([v.list, v.files])}`); };
   const person = (name) => { const p = { name, id: o.ids[name] }; state.accounts[name] = {}; return p; };
   const A = person("A"), B = person("B"), C = person("C");
   let b, before, fine = true;
   /** B is what it was: its list, every byte, its files on the page, its share */
   const bSame = async (when) => {
     const now = await stored(b, true), s = await shown(state.accounts.B.share), f = J(await hashes(b)), line = await b.P.ev(LINE);
-    const same = plain(now) === before.stored && J(s) === before.share && f === before.files && /saved/.test(line?.text ?? "");
+    const all = asIs(now) === before.stored, same = all && J(s) === before.share && f === before.files && /saved/.test(line?.text ?? "");
     if (!same) fine = false;
-    return ok(same, `B is the same to the byte ${when}: ${sum(now)}, its files and its share`, same ? undefined : { stored: plain(now) === before.stored, share: s, files: f === before.files, line });
+    return ok(same, `B is the same to the byte ${when}: ${sum(now)}, its versions, its files and its share`, same ? undefined : { stored: all, share: s, files: f === before.files, line });
   };
   /** On the page: the account's menu, Delete account…, the phrase, the button */
   const closeOnPage = async (x) => {
@@ -251,14 +275,14 @@ export async function run(o) {
     for (const x of [a, b, c]) {
       if (x !== c) await folder(x);
       const s = (state.accounts[x.p.name].share = await share(x)), v = await shown(s);
-      need(v.list === 200 && (v.files ?? []).every((f, i) => f === `200 ${s.files[i]}`), `${x.p.name}'s share is shown to anybody`, v);
+      need(v.list === 200 && v.files?.length && v.files.every((f, i) => f === `200 ${s.files[i]}`), `${x.p.name}'s share is shown to anybody`, v);
     }
     await bSettled();
-    async function bSettled() { for (let i = 0; i < 5; i++) { const x = plain(await stored(b)); await sleep(3000); if (plain(await stored(b)) === x) return; } throw new Stop("B's files don't settle"); }
+    async function bSettled() { for (let i = 0; i < 5; i++) { const x = asIs(await stored(b)); await sleep(3000); if (asIs(await stored(b)) === x) return; } throw new Stop("B's files don't settle"); }
     // (A's other browser, signed in and not added to the account's: where the person closes it from)
     const a2 = await browser(A, o.sessions.A2);
     const sb = await stored(b, true);
-    before = { stored: plain(sb), share: J(await shown(state.accounts.B.share)), files: J(await hashes(b)) };
+    before = { stored: asIs(sb), share: J(await shown(state.accounts.B.share)), files: J(await hashes(b)) };
     const sa = await stored(a), sc = await stored(c);
     const parts = (s) => Object.keys(s).filter((k) => k.includes("/data/")).length;
     ok(parts(sa) >= 4 && Object.keys(sa).length >= 10, `A has ${sum(sa)} stored, ${parts(sa)} of them data, in ${a.f.vids.size} folders`); note(`B has ${sum(sb)}; C has ${sum(sc)}`);
@@ -266,16 +290,14 @@ export async function run(o) {
 
     // ---- A closes its account on the page, while its first browser is offline with something typed
     a.f.goOffline();
-    await put(a, "/written-offline.txt", "typed while offline\n");
+    const typed = `typed while offline, ${randomUUID()}`;
+    await put(a, "/written-offline.txt", typed + "\n");
     const t0 = Date.now(), logged = a.f.log.length;
     await o.closed?.("A");
     await closeOnPage(a2);
     await reads(a2, /^Your account is closed\./, "A closed its account on the page, which says so");
-    let n = { n: -1 };
-    for (const end = t0 + (o.wait?.gone ?? 8 * 60_000); Date.now() < end; await sleep(o.wait?.every ?? 5000)) { n = await left(sa); if (!n.n) break; }
-    ok(!n.n && !Object.keys(n.odd).length, `all ${Object.keys(sa).length} stored objects of A are gone, ${Math.round((Date.now() - t0) / 1000)} s after it closed`, n);
-    const v = await shown(state.accounts.A.share);
-    ok([404, 410].includes(v.list) && (v.files ?? []).every((x) => /^(404|410)$/.test(x)), `A's share isn't shown any more: ${J([v.list, v.files])}`);
+    await goes(sa, t0, "A");
+    await unshown("A");
     await bSame("after A closed");
     if (!fine) throw new Stop("B changed: nothing more is deleted");
 
@@ -289,14 +311,32 @@ export async function run(o) {
     const wrote = () => a.f.log.slice(logged).filter((x) => x.method !== "GET" && x.path.startsWith("/api/") && x.status >= 200 && x.status < 300);
     ok(!wrote().length, `…of its ${a.f.log.length - logged} requests none wrote anything`, wrote().slice(0, 5));
     ok(/sign|account/i.test(J(said)), `…and it says why in words: ${J(said).slice(0, 400)}`);
-    const kept = () => a.P.ev(`(async () => { for (const { name } of await indexedDB.databases()) { const d = await new Promise((y) => { const q = indexedDB.open(name); q.onsuccess = () => y(q.result); q.onerror = () => y(null); }); if (!d) continue; try { for (const s of d.objectStoreNames) { const l = await new Promise((y) => { const q = d.transaction(s).objectStore(s).getAll(); q.onsuccess = () => y(q.result); q.onerror = () => y([]); }); if (l.some((v) => { try { return JSON.stringify(v).includes("written-offline.txt"); } catch { return false; } })) return true; } } finally { d.close(); } } return false; })()`);
-    ok(await kept(), "…what was typed offline is still in that browser's storage");
+    // (its name, and the bytes themselves, in whatever that browser keeps)
+    const kept = async () => { const r = await a.P.ev(`(async () => {
+      const has = { name: false, bytes: false }, text = (u) => { const t = new TextDecoder("latin1").decode(u); if (t.includes(${J(typed)})) has.bytes = true; if (t.includes("written-offline.txt")) has.name = true; };
+      const walk = async (v, deep = 0) => {
+        if (typeof v === "string") { if (v.includes(${J(typed)})) has.bytes = true; if (v.includes("written-offline.txt")) has.name = true; }
+        else if (v instanceof Blob) text(new Uint8Array(await v.arrayBuffer()));
+        else if (v instanceof ArrayBuffer) text(new Uint8Array(v));
+        else if (ArrayBuffer.isView(v)) text(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+        else if (v && typeof v === "object" && deep < 6) for (const x of v instanceof Map || v instanceof Set ? [...v].flat() : Object.values(v)) await walk(x, deep + 1);
+      };
+      for (const { name } of await indexedDB.databases()) {
+        const d = await new Promise((y) => { const q = indexedDB.open(name); q.onsuccess = () => y(q.result); q.onerror = () => y(null); });
+        if (!d) continue;
+        try { for (const s of d.objectStoreNames) await walk(await new Promise((y) => { const q = d.transaction(s).objectStore(s).getAll(); q.onsuccess = () => y(q.result); q.onerror = () => y([]); })); } finally { d.close(); }
+      }
+      return has; })()`); return ok(r.name && r.bytes, "…what was typed offline is still in that browser's storage, its name and its text", r); };
+    await kept();
     mark = a.f.log.length;
     await a.P.send("Page.reload", {});
     said = await settled(a);
-    ok(!wrote().length && !(await left(sa)).n, `…nor after a reload: ${J(said).slice(0, 300)}`, wrote().slice(0, 5));
+    const again = await left(sa);
+    ok(!wrote().length && none(again), `…nor after a reload: ${J(said).slice(0, 300)}`, { wrote: wrote().slice(0, 5), again });
+    await kept();
 
     // ---- C: cut in the middle. The answer never comes, and its browser is closed
+    if (!(await bSame("right before C closes"))) throw new Stop("B changed: nothing more is deleted");
     c.f.cutAt = "/api/share/delete-account";
     await o.closed?.("C");
     const t1 = Date.now();
@@ -310,8 +350,8 @@ export async function run(o) {
     if (me.status === 200) { note("nothing was begun by the request that was cut: C is still open, so it asks once more, and closes the page at once"); await c.P.ev(`(${ACC}?.close(), true)`); await closeOnPage(c); await sleep(300); }
     else note(`it was begun all the same: C is signed out (${me.status})`);
     await c.B.close();
-    for (const end = t1 + (o.wait?.gone ?? 8 * 60_000); Date.now() < end; await sleep(o.wait?.every ?? 5000)) { n = await left(sc); if (!n.n) break; }
-    ok(!n.n && !Object.keys(n.odd).length, `all ${Object.keys(sc).length} of C's are gone, ${Math.round((Date.now() - t1) / 1000)} s after its closing was cut`, n);
+    await goes(sc, t1, "C");
+    await unshown("C");
     await bSame("after C closed");
 
     // ---- until the daily job has been
