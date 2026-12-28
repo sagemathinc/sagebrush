@@ -99,6 +99,7 @@ function hide(say = true) {
  *  address says it again; not with a task's view over it, which goes then, and the address with it: the task is no step
  *  of its own on the way) */
 export const leaveBoard = (same = false) => hide(same && delegateUi.showing() === null);
+boardPlace.leave = leaveBoard;
 let under: string | null = null;
 boardPlace.pop = (q) => {
   if (!q.has("board")) { hide(false); return false; }
