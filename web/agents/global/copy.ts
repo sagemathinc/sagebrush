@@ -6,7 +6,7 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { AFTER_MAX, afterOf, type Again, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, latestOf, namesAll, oldVersions, outWithAll, placesOf, type Rec, type Said, sinceOf, textOf, stays, THREAD_MAX, tips, topOf, trustedKeys, versioned, VERSIONS_MAX, wordIsWhole, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
+import { AFTER_MAX, afterOf, type Again as SaidAgain, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, latestOf, namesAll, oldVersions, outWithAll, placesOf, type Rec, type Said, sinceOf, textOf, stays, THREAD_MAX, tips, topOf, trustedKeys, versioned, VERSIONS_MAX, wordIsWhole, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
 import { everTheirs, wordRoom } from "../../../host/src/global/hostword";
 import { GONE, type Item, once } from "../../../host/src/global/marks";
 import { type Gate, OPEN } from "./gate";
@@ -334,7 +334,7 @@ export async function openCopy(o: CopyOptions) {
    *  writes of it next.) */
   const madeBy = (k: Kept): object => { const d = k.rec.data as { gone?: boolean; added?: string; last?: string }, by = (k.rec.by as { key: string }).key; return d.gone || k.rec.kind === "project" ? d : { ...d, added: d.added ?? by, last: d.last ?? by }; };
   /** …in the place of the one it says again (records.ts, Again): this browser may not have heard yet of one that came after that */
-  const instead = (k: Kept, data: object): Make => { const d = k.rec.data as Again; return { kind: k.rec.kind, of: k.rec.of, data: { ...data, again: d.again ?? k.id, times: (d.times ?? 0) + 1 }, by: "person", place: { n: k.rec.n, after: [k.id, ...k.rec.after].slice(0, AFTER_MAX) } }; };
+  const instead = (k: Kept, data: object): Make => { const d = k.rec.data as SaidAgain; return { kind: k.rec.kind, of: k.rec.of, data: { ...data, again: d.again ?? k.id, times: (d.times ?? 0) + 1 }, by: "person", place: { n: k.rec.n, after: [k.id, ...k.rec.after].slice(0, AFTER_MAX) } }; };
   /** …as many in each as one record may have */
   const inParts = (l: Item[]): Item[][] => { const out: Item[][] = [[]]; for (const x of l) { if (bytesOf(JSON.stringify([...out.at(-1)!, x])) > 44 * 1024) out.push([]); out.at(-1)!.push(x); } return out; };
   const freePart = (of: string, l: Make[]) => { const week = of.slice(0, of.lastIndexOf("-") + 1); for (let n = 1; ; n++) if (!about.has(week + n) && !l.some((x) => x.of === week + n)) return week + n; };
@@ -354,7 +354,7 @@ export async function openCopy(o: CopyOptions) {
       } else if (t.every((k) => k.left && JSON.stringify(k.rec.data) === JSON.stringify(t[0].rec.data))) l.push({ kind, of, data: t[0].rec.data, by: "person" });
     }
     const no = (await makeAll(l).catch((e): { why: string }[] => [{ why: String(e) }])).find((r): r is { why: string } => "why" in r);
-    if (no) { owed = true; console.warn("global:", no.why); }
+    if (no) { owed = true; console.warn("global:", (no as { why: string }).why); }
   }
   /** Every reader of what is in memory asks first. */
   const read = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { gate.askNow(); return f(...a); };
