@@ -13,8 +13,8 @@ def show(tag, f):
         r = f()
         r = "%s %s %s" % (type(r).__name__, getattr(r, "dtype", ""), repr(r))
     except Exception as e:
-        # (the words of a refused type or argument are not compared)
-        r = "TypeError" if re.search("not supported for|did not contain a loop|No loop matching|required .*argument|unexpected keyword", str(e)) else "%s: %s" % (type(e).__name__, e)
+        # (the words of a refused type, argument or shape are not compared)
+        r = ("TypeError" if isinstance(e, TypeError) else type(e).__name__) if re.search("not supported for|did not contain a loop|No loop matching|required .*argument|unexpected keyword|broadcast", str(e)) else "%s: %s" % (type(e).__name__, e)
     print(tag, "->", r.replace("\n", " "))
 
 
