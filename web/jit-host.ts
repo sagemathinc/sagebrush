@@ -10,6 +10,6 @@ export { PySlice, and, f64Bools, f64Class, f64FastOk, f64Make, floatDivmod, floo
 export { NDArray, admitWork, empty, copy, jitSupport, warnsOnWrite } from "../src/runtime/numpy";
 export { MT19937, maskedBounded, mask32 } from "../src/runtime/numpy_random";
 export { glibcPow, glibcPowf } from "../src/runtime/libm";
-export { POLL_INTR } from "../src/runtime/interrupt";
+export { INTR, atomicPoll, readIntr } from "../src/runtime/interrupt";
 export { repr } from "../src/runtime/format";
 export { always, dispatchers, fast, jitOf, known, matlabHost, withDefaults } from "../src/jit/state";

@@ -16,7 +16,7 @@ import { admitHeap } from "./heap";
 import { bitLength } from "./ops";
 import { JS_ENGINE, JS_HOST } from "./js-engine";
 import { raiseCtrlC } from "./ctrlc";
-import { INTR, INTR_CTRL_C, NATIVE_CONTROL_BYTE, POLL_INTR, consumeCtrlC, ctrlCPending, rearmCtrlC, requestCtrlC, takeCtrlC, takeFlush } from "./interrupt";
+import { INTR, INTR_CTRL_C, NATIVE_CONTROL_BYTE, readIntr, consumeCtrlC, ctrlCPending, rearmCtrlC, requestCtrlC, takeCtrlC, takeFlush } from "./interrupt";
 import { loadNativeAddon } from "./native-load";
 import { stdout, stderr } from "./builtins";
 import * as P from "./progress";
@@ -143,7 +143,7 @@ function interrupted(): number {
     if (frames.length === 0) frames = frameView(E!);
     P.syncFrames(frames);
   }
-  return POLL_INTR[0] & INTR_CTRL_C;
+  return readIntr() & INTR_CTRL_C;
 }
 
 /** The instance's clock slot (sb_clock_slot), or 0: none. */
@@ -1178,7 +1178,7 @@ function gatherCallSplit(call: (req: Uint8Array) => Uint8Array, pieces: Uint8Arr
       since += part.length;
       if (since >= chunk) {
         since = 0;
-        if (POLL_INTR[0] & INTR_CTRL_C) throw new Error("interrupted while copying the request");
+        if (readIntr() & INTR_CTRL_C) throw new Error("interrupted while copying the request");
       }
     }
   }
@@ -1186,7 +1186,7 @@ function gatherCallSplit(call: (req: Uint8Array) => Uint8Array, pieces: Uint8Arr
   const out: Uint8Array[] = [];
   for (let i = 0; i < r.length; i += chunk) {
     out.push(r.subarray(i, Math.min(r.length, i + chunk)));
-    if (POLL_INTR[0] & INTR_CTRL_C) throw new Error("interrupted while copying the reply");
+    if (readIntr() & INTR_CTRL_C) throw new Error("interrupted while copying the reply");
   }
   return out;
 }
@@ -1228,7 +1228,7 @@ function binCallPiecesOn(e: Engine, pieces: Uint8Array[], total: number, chunk: 
         since += part.length;
         if (since >= chunk) {
           since = 0;
-          if (POLL_INTR[0] & INTR_CTRL_C) throw new Error("interrupted while copying the request");
+          if (readIntr() & INTR_CTRL_C) throw new Error("interrupted while copying the request");
         }
       }
     }
@@ -1257,7 +1257,7 @@ function binCallPiecesOn(e: Engine, pieces: Uint8Array[], total: number, chunk: 
   const out: Uint8Array[] = [];
   for (let i = 0; i < len; i += chunk) {
     out.push(new Uint8Array(e.memory.buffer, r + i, Math.min(chunk, len - i)).slice());
-    if (POLL_INTR[0] & INTR_CTRL_C) throw new Error("interrupted while copying the reply");
+    if (readIntr() & INTR_CTRL_C) throw new Error("interrupted while copying the reply");
   }
   return out;
 }

@@ -135,8 +135,12 @@ export class Emitter {
     /** Its functions know the script they are from: the compiler reads their source there (src/jit/compiler.ts). */
     private stamped = false,
     /** A module of the library or of a package: its sites' functions are shared (src/runtime/object.ts siteMaker). */
-    private library = false
+    private library = false,
+    // Code recorded for other engines must choose its read at run time too.
+    private portablePoll = false
   ) {}
+
+  private get intrCheck() { return this.portablePoll ? POLL_CHECK : INTR_CHECK; }
 
   // ------------------------------------------------------------ output
 
@@ -1071,7 +1075,7 @@ export class Emitter {
       const head = i === 0 ? "" : `${it} = iter(${this.ex(g.iter)}); `;
       const assign = this.assignCode(g.target, v);
       const conds = g.ifs.map((c) => `if (${this.bool(c)}) { `).join("");
-      loops.push(`${head}for (let ${v} = ${it}.$next(); ${v} !== DONE; ${v} = ${it}.$next()) { ${INTR_CHECK} ${assign} ${conds}`);
+      loops.push(`${head}for (let ${v} = ${it}.$next(); ${v} !== DONE; ${v} = ${it}.$next()) { ${this.intrCheck} ${assign} ${conds}`);
       closes.push("}".repeat(1 + g.ifs.length));
     });
     // The element is compiled after the targets, so the comprehension
@@ -1313,7 +1317,7 @@ export class Emitter {
       case "While":
         return this.loop(st.orelse, () => {
           this.w(`while (${this.bool(st.test)}) {`);
-          this.w(`${PAD}${INTR_CHECK}`);
+          this.w(`${PAD}${this.intrCheck}`);
           this.block(st.body);
           this.w("}");
         });
@@ -1325,7 +1329,7 @@ export class Emitter {
           this.w(`${it} = iter(${this.ex(st.iter)});`);
           this.w(`for (let ${v} = ${it}.$next(); ${v} !== DONE; ${v} = ${it}.$next()) {`);
           this.indent++;
-          this.w(INTR_CHECK);
+          this.w(this.intrCheck);
           this.w(this.assignCode(st.target, v));
           this.indent--;
           this.block(st.body);
@@ -1413,7 +1417,7 @@ export class Emitter {
       if (args.length === 3) this.w(`if (${it} === null) { if (${step} > 0 ? ${i} >= ${end} : ${i} <= ${end}) break; ${v} = ${i}; ${i} += ${step}; }`);
       else this.w(`if (${it} === null) { if (${i} >= ${end}) break; ${v} = ${i}++; }`);
       this.w(`else { ${v} = ${it}.$next(); if (${v} === DONE) break; }`);
-      this.w(INTR_CHECK);
+      this.w(this.intrCheck);
       this.w(this.assignCode(st.target, v));
       this.indent--;
       this.block(st.body);
@@ -1806,7 +1810,7 @@ export class Emitter {
     const head = [
       `(function $module$$${live ? LIVE_MARK : ""}($g, R${this.stamped ? ", $S" : ""}) {`,
       '"use strict";',
-      `const {${RUNTIME_NAMES.join(", ")}} = R;`,
+      `const {${this.portablePoll ? POLL_NAMES : DIRECT_NAMES}} = R;`,
       "const $G = R.realGlobals($g);",
       "const $GL = R.globalLoads($G);",
       "const $B = R.builtinsOf($G);",
@@ -1878,6 +1882,7 @@ function* allScopes(s: Scope): Generator<Scope> {
 // a frame request or a persistent armed allowance, never take a loop to
 // interrupted(); src/runtime/interrupt.ts)
 const INTR_CHECK = "if (INTR[0] & 17) interrupted();";
+const POLL_CHECK = "if (POLL() & 17) interrupted();";
 
 // Runtime helpers referenced by generated code.
 const RUNTIME_NAMES = [
@@ -1895,6 +1900,8 @@ const RUNTIME_NAMES = [
   "importModule", "importTop", "importAs", "importFromStmt", "importFrom", "importStar", "resolveRelative", "delattr", "Ellipsis", "T", "typeOf",
   "sortedKeys", "INTR", "interrupted",
 ];
+const DIRECT_NAMES = RUNTIME_NAMES.join(", ");
+const POLL_NAMES = RUNTIME_NAMES.map(n => n === "INTR" ? "POLL" : n).join(", ");
 
 // Whether evaluating e can suspend its frame (yield, yield from, await),
 // outside a lambda's body, which is its own frame; a lambda's defaults are

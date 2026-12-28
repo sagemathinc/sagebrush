@@ -78,9 +78,11 @@ test("the compiler's back-edge check is in the census: valid now, and a mutation
   const emptied = mutated(emit.replace(/^const INTR_CHECK = "[^"]*";/m, 'const INTR_CHECK = "";'));
   assert.equal(emptied.valid, false);
   assert.notDeepEqual(emptied, census.fingerprints.backedges);
+  const noCtrlC = mutated(emit.replace(/^const POLL_CHECK = "[^"]*";/m, 'const POLL_CHECK = "if (POLL() & 16) interrupted();";'));
+  assert.equal(noCtrlC.valid, false);
   // one emitting site dropped (a loop form that no longer polls): the sites change
   const lines = emit.split("\n");
-  const k = lines.findIndex((l) => /\bINTR_CHECK\b/.test(l) && !/^const INTR_CHECK =/.test(l.trim()));
+  const k = lines.findIndex((l) => /\bthis\.intrCheck\b/.test(l));
   assert.ok(k >= 0);
   const dropped = mutated(lines.filter((_, i) => i !== k).join("\n"));
   assert.equal(dropped.sites, census.fingerprints.backedges.sites - 1);

@@ -22,16 +22,12 @@ export const INTR: Int32Array =
     ? new Int32Array(new SharedArrayBuffer(NATIVE_CONTROL_BYTE + 16), 0, 2)
     : new Int32Array(2);
 
-// #26771: in a hot loop SpiderMonkey can keep seeing the old word for
-// seconds after Stop. Choose the read once, by engine (js-engine.ts probes
-// InternalError in the worker). A timed probe would itself need a second
-// thread and a hot loop. Atomics.load on every pass costs several times
-// as much in V8, so there keep the very same typed array. Only polling
-// uses this view. Writers and the embedding always have the real INTR.
-export const POLL_INTR: { readonly [index: number]: number } =
-  JS_ENGINE === "spidermonkey" && typeof SharedArrayBuffer === "function" && INTR.buffer instanceof SharedArrayBuffer
-    ? { get 0() { return Atomics.load(INTR, 0); } }
-    : INTR;
+// #26771: in hot loops SpiderMonkey can keep seeing the old word for
+// seconds after Stop. Pick the read once. V8 pays heavily for an atomic
+// load on every pass, and SpiderMonkey for an indexed getter. Both can
+// inline a function. The embedding and all writers keep the original array.
+export const atomicPoll = JS_ENGINE === "spidermonkey" && typeof SharedArrayBuffer === "function" && INTR.buffer instanceof SharedArrayBuffer;
+export const readIntr = atomicPoll ? () => Atomics.load(INTR, 0) : () => INTR[0];
 
 // INTR[0] is a word of named bits, each with its own producer and consumer
 // (plan-prompt-worker r3 §6).  Nothing stores to the word: a producer sets

@@ -21,7 +21,7 @@
 
 import * as Obj from "./object";
 import * as O from "./ops";
-import { POLL_INTR as INTR, INTR_CTRL_C } from "./interrupt";
+import { readIntr, INTR_CTRL_C } from "./interrupt";
 import { NDArray, empty, toDtype } from "./numpy";
 import { draws } from "./numpy_random";
 import { algoArray, algoGrown, algoInstance, algoLeft, algoModule, algoRetired, algoRoom, algosHeld, at, copyIn, growthRefused, pagesFor, refusedPages, storage, TABLE_PAGES, WHO_ALGOS, type KernelModule } from "./skltree";
@@ -73,7 +73,7 @@ const idle = new Map<KernelModule, Instance[]>();
 let open = 0, waiting = 0n;
 const idleOf = (of: KernelModule): Instance[] => idle.get(of) ?? (idle.set(of, []), idle.get(of)!);
 
-const asked = (): number => (INTR[0] & INTR_CTRL_C ? 1 : 0);
+const asked = (): number => (readIntr() & INTR_CTRL_C ? 1 : 0);
 const pollOnly: Host = () => asked();
 
 /** A new instance, admitted beside `beside` bytes of arrays. */

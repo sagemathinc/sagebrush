@@ -55,9 +55,9 @@ export function census() {
   const runtime = readdirSync(join(ROOT, "src/runtime")).filter((f) => f.endsWith(".ts")).sort();
   const wasmModules = runtime
     .filter((f) => /WebAssembly\.(instantiate|Module|Instance)/.test(read(`src/runtime/${f}`)))
-    .map((f) => ({ module: f, reads_interrupt: /\bINTR\b|interrupted/.test(read(`src/runtime/${f}`)) }));
+    .map((f) => ({ module: f, reads_interrupt: /\bINTR\b|readIntr\(|interrupted/.test(read(`src/runtime/${f}`)) }));
   const pollSites = Object.fromEntries(
-    runtime.map((f) => [f, (read(`src/runtime/${f}`).match(/pollInterrupt|INTR\[0\]/g) ?? []).length]).filter(([, n]) => n > 0),
+    runtime.map((f) => [f, (read(`src/runtime/${f}`).match(/pollInterrupt|readIntr\(|INTR\[0\]/g) ?? []).length]).filter(([, n]) => n > 0),
   );
   const magma = uniq([...read("lib/_magma.py").matchAll(/^(?:def )?([A-Z][A-Za-z0-9_]*)\s*(?:\(|=)/gm)].map((m) => m[1]));
   const matlab = uniq([...read("lib/_matlab.py").matchAll(/^@_b[si]\(\s*"([^"]+)"/gm)].map((m) => m[1]));
@@ -68,9 +68,15 @@ export function census() {
   // the compiler's back-edge polling (r5 §5): the emitted check itself, which must test Ctrl-C's
   // bit (among any others) and call interrupted(), and the lines that emit it (a dropped or bypassed site changes them)
   const emit = read("src/emit.ts");
-  const check = (emit.match(/^const INTR_CHECK = "([^"]*)";/m) ?? [])[1] ?? null;
-  const emitSites = emit.split("\n").map((l) => l.trim()).filter((l) => /\bINTR_CHECK\b/.test(l) && !/^const INTR_CHECK =/.test(l));
-  const backedges = { check, valid: check != null && (Number(/INTR\[0\]\s*&\s*(\d+)\b/.exec(check)?.[1]) & 1) === 1 && /\binterrupted\(\)/.test(check), sites: emitSites.length, sha: sha(emitSites) };
+  const direct = (emit.match(/^const INTR_CHECK = "([^"]*)";/m) ?? [])[1] ?? "";
+  const portable = (emit.match(/^const POLL_CHECK = "([^"]*)";/m) ?? [])[1] ?? "";
+  const emitSites = emit.split("\n").map((l) => l.trim()).filter((l) => /\bthis\.intrCheck\b/.test(l));
+  const valid = (s, read) => (Number(read.exec(s)?.[1]) & 1) === 1 && /\binterrupted\(\)/.test(s);
+  const backedges = {
+    check: [direct, portable].join("\n"),
+    valid: valid(direct, /INTR\[0\]\s*&\s*(\d+)\b/) && valid(portable, /POLL\(\)\s*&\s*(\d+)\b/),
+    sites: emitSites.length, sha: sha(emitSites),
+  };
   return {
     transports: { engineCall, symCall, mpCall, binCall, wasmModules },
     fingerprints: {

@@ -19,7 +19,7 @@ import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSEr
 import { dictDelete, StrLayout, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
 import type { ParseWarning } from "../pyparse/src/index";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
-import { INTR, INTR_GRADING, POLL_INTR } from "./runtime/interrupt";
+import { INTR, INTR_GRADING, atomicPoll } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
@@ -123,7 +123,7 @@ export function compile(source: string, filename: string, moduleName: string, ev
     }
   }
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode, mod.future);
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library, atomicPoll || recording !== null).module(mod.body, evalMode, mod.future);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
@@ -506,11 +506,6 @@ export function scriptName(path: string): string {
   return "py:" + path.replace(/[^\w/.~:@+,=-]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
 }
 
-// Compiled modules only read the interrupt word. Bind it here so even the
-// library compiled ahead of time uses the worker's poll, with no change to
-// generated code. Inherit the other bindings (some are installed later).
-const compiledRuntime = POLL_INTR === INTR ? R : Object.assign(Object.create(R), { INTR: POLL_INTR });
-
 // The entry marker every Python execution runs inside: it counts the
 // executions running, for sys._getframe's proof that a stack is complete
 // (src/runtime/index.ts).  Built from text, in a script of its own, so that
@@ -556,7 +551,7 @@ export function execModule(source: Source, filename: string, name: string, isPac
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
-    pyEntry(fn, m, compiledRuntime, frameState, info);
+    pyEntry(fn, m, R, frameState, info);
   } catch (e) {
     for (const k of keys) dictDelete(R.sysModules, k);
     throw e;
@@ -703,7 +698,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
   const info: ScriptInfo = { filename, lines: src.split(/\r\n|\r|\n/), lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: compiled.future ?? 0 };
   R.scripts.set(jsName, info);
-  return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, compiledRuntime, frameState, info);
+  return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState, info);
 };
 
 // (parsed once for a script, and looked up once for a line: only a call of exec or eval by another name asks)

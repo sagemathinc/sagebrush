@@ -3,7 +3,7 @@
 export { T, builtin, callObj, raise, sig, tuple, typeName } from "../src/runtime/object";
 export { fv, pollInterrupt, toArray, truth } from "../src/runtime/ops";
 export { memoryGuard } from "../src/runtime/modules";
-export { POLL_INTR, INTR_CTRL_C } from "../src/runtime/interrupt";
+export { readIntr, INTR_CTRL_C } from "../src/runtime/interrupt";
 export { initialMemory, moduleAllowance } from "../src/runtime/engine";
 export { ARRAY_LIMITS, NDArray, empty, toDtype } from "../src/runtime/numpy";
 export { draws } from "../src/runtime/numpy_random";
