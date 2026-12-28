@@ -453,14 +453,14 @@ try {
   const links = await file();
   check(node(links, "c").x === 777 && links.edges.map(e => e.label).sort().join() === "next,then" && links.edges.find(e => e.label === "next").line === "thick", "Undo after a new arrow", links);
 
-  for (const name of ['id: "old",', '']) {
+  for (const [name, other] of [['id: "old",', "last"], ["", "last"], ['id: "old",', "page-1"]]) {
     await start();
     await editArrow();
-    await agent(`d => { d.pages = [{ ${name} title: "Original", nodes: d.nodes, edges: d.edges }, { id: "last", nodes: [] }]; delete d.nodes; delete d.edges; }`);
+    await agent(`d => { d.pages = [{ ${name} title: "Original", nodes: d.nodes, edges: d.edges }, { id: "${other}", nodes: [] }]; delete d.nodes; delete d.edges; }`);
     await A.until(`${S}.doc.pages?.length === 2`);
     await doneArrow();
     const edges = (await file()).pages[0].edges;
-    check(edges?.length === 1 && edges[0].label === "mine", "Done after adding a page " + name, edges);
+    check(edges?.length === 1 && edges[0].label === "mine", "Done after adding a page " + name + other, edges);
   }
 
   await start();

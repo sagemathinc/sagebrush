@@ -617,8 +617,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // A page can move while a note is open. Look for the note on the same page that show will follow.
   function pageAfter(d: BoardDoc) {
     const id = doc && (doc.pages?.length ? doc.pages : paged({ ...doc }))[pageIx]?.id;
-    let i = id && d.pages ? d.pages.findIndex((p) => p.id === id) : -1;
-    if (i < 0 && doc && !doc.pages?.length && d.pages) i = editor.pageWithEdge(doc, d.pages);
+    // On the first move to pages the canvas never had an explicit id.
+    // A writer may have used the generated name for a different page.
+    const match = doc && !doc.pages?.length && d.pages ? editor.pageWithEdge(doc, d.pages) : -1;
+    const i = match >= 0 ? match : id && d.pages ? d.pages.findIndex((p) => p.id === id) : -1;
     return { id, index: i >= 0 ? i : Math.min(pageIx, pageCount(d) - 1) };
   }
   async function show(d: BoardDoc, view = false, ifStill?: () => boolean, by: EditSource | "load" = "load"): Promise<boolean> {
