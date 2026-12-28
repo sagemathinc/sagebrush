@@ -10,18 +10,19 @@ import { hooks } from "../../agents/page/hooks";
 import { mountAccount } from "../account";
 import { chatCache, idbChatRows, keepOnlyHosts, type ChatRows } from "./chat-cache";
 import { accessStore, type CopyAccess } from "./copy-access";
-import { deviceKey, resetDeviceKey } from "./device-key";
+import { deviceKey, hostKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { forgetHostRecord, hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
 import { readPairing } from "./pair-url";
 import { askOwner, copySettled, copyWaits, FORGET_MARK, forgetHosts, HOST_CHATS_DB, linkEpoch, ownerAsked } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
+// (a host's own key or the shared one: the first there)
 const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
   const r = indexedDB.open(DB, 1);
   r.onupgradeneeded = () => { r.result.createObjectStore("keys"); };
   r.onerror = () => reject(r.error);
-  r.onsuccess = () => { const g = r.result.transaction("keys", "readonly").objectStore("keys").get("x25519"); g.onsuccess = () => { r.result.close(); resolve(g.result); }; g.onerror = () => reject(g.error); };
+  r.onsuccess = () => { const g = r.result.transaction("keys", "readonly").objectStore("keys").getAll(); g.onsuccess = () => { r.result.close(); resolve(g.result[0]); }; g.onerror = () => reject(g.error); };
 });
 
 /** Until it is so (a write begun, or done: on a busy machine the database may be a while opening), 10 s at most. */
@@ -91,7 +92,8 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
     return { open: links.length };
   },
   ended: () => links.map((l) => l.ended),
-  publicKey: () => deviceKey().then((d) => [...d.publicRaw].join(",")),
+  /** the key the first host here knows this browser by; with none here, the shared one, made */
+  publicKey: () => (hostRecords()[0] ? hostKey(hostRecords()[0].id, true) : deviceKey()).then((d) => [...d.publicRaw].join(",")),
   hasDeviceDb: () => indexedDB.databases().then((d) => d.some((x) => x.name === DB)),
 };
 // (operations held part way: a relay's sign-in that waits for free(), and sockets counted, never opened)
@@ -116,21 +118,25 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     await forgetHosts();
     return { result: await p, sockets };
   },
-  /** a first pairing (no device key here yet) with a sign-out: at once, `ms` later, or as the key is being made */
-  async pairThenForget(link: string, when: number | "making") {
+  /** a first pairing (no device key here yet) with a sign-out: at once, `ms` later, as the key is being made, or just before its database is opened for the 1st to 3rd time */
+  async pairThenForget(link: string, when: number | "making" | "look 1" | "look 2" | "look 3") {
     await forgetHosts();
     const r = readPairing(link); if (!("pairing" in r)) throw new Error("not a link");
     const real = crypto.subtle.generateKey.bind(crypto.subtle);
     let gone: Promise<void> | undefined;
+    const open = indexedDB.open, at = typeof when === "string" && when.startsWith("look ") ? +when.slice(5) : 0;
+    let looks = 0;
+    if (at) indexedDB.open = (name: string, v?: number) => { if (name === DB && ++looks === at) gone = forgetHosts(); return open.call(indexedDB, name, v); };
     if (when === "making") (crypto.subtle as any).generateKey = async (...a: any[]) => { const k = await (real as any)(...a); gone = forgetHosts(); return k; };
     try {
       const p = pairFromLink(r.pairing, { relays: [], WebSocketImpl: Counted as unknown as typeof WebSocket }).catch((e) => ({ threw: String(e) }));
-      if (when !== "making") { if (when) await new Promise((f) => setTimeout(f, when)); gone = forgetHosts(); }
+      if (typeof when === "number") { if (when) await new Promise((f) => setTimeout(f, when)); gone = forgetHosts(); }
       const result = await p; await gone;
+      indexedDB.open = open;
       // (a database deleted while it was in use is gone once that use ends)
       await new Promise((f) => setTimeout(f, 20));
       return { result, records: hostRecords().length, db: (await indexedDB.databases()).some((x) => x.name === DB) };
-    } finally { (crypto.subtle as any).generateKey = real; }
+    } finally { (crypto.subtle as any).generateKey = real; indexedDB.open = open; }
   },
   /** from now on, a database's deletion here gets no answer; and what this browser keeps as the server's asked to sign out */
   stall: () => {
@@ -193,10 +199,10 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
   /** the next time this page takes out of the global copy what a host has: a note that another tab writes to it meanwhile, which
    *  waits its turn behind that */
   behind() {
-    const P = IDBObjectStore.prototype, real = P.openCursor;
-    P.openCursor = function (this: IDBObjectStore, ...a: any[]) {
-      if (this.name === "records") {
-        P.openCursor = real;
+    const P = IDBObjectStore.prototype, real = P.getAll;
+    P.getAll = function (this: IDBObjectStore, ...a: any[]) {
+      if (this.name === "records" && this.transaction.mode === "readwrite") {
+        P.getAll = real;
         const q = indexedDB.open("sagebrush-global-v1", 1); q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put({ id: "late", rec: {}, got: 1 }); t.oncomplete = () => q.result.close(); };
       }
       return (real as any).apply(this, a);
@@ -251,10 +257,11 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     let asked = false, answered = false, first: { at: number; answered: boolean } | null = null;
     const held = (real: any) => ((name: string, ...a: any[]) => {
       if (name !== HOST_CHATS_DB) return real.call(F, name, ...a);
-      const q: any = {};
+      // (its events: by its own handlers, and by listeners)
+      const on: Record<string, ((e: Event) => void)[]> = {}, q: any = { addEventListener: (type: string, f: (e: Event) => void) => void (on[`on${type}`] ??= []).push(f) };
       if (out && !asked) setTimeout(() => (window as any).o.hear(), 50);
       asked = true;
-      if (late !== null) setTimeout(() => { const w = real.call(F, name, ...a); for (const k of ["onsuccess", "onerror", "onblocked", "onupgradeneeded"]) w[k] = (e: Event) => { answered = true; q.transaction = w.transaction; try { q.result = w.result; } catch {} q[k]?.(e); }; }, late);
+      if (late !== null) setTimeout(() => { const w = real.call(F, name, ...a); for (const k of ["onsuccess", "onerror", "onblocked", "onupgradeneeded"]) w[k] = (e: Event) => { answered = true; q.transaction = w.transaction; try { q.result = w.result; } catch {} q[k]?.(e); for (const f of on[k] ?? []) f(e); }; }, late);
       return q;
     }) as any;
     const from = performance.now(), look = new MutationObserver(() => { if (toast.textContent) first ??= { at: Math.round(performance.now() - from), answered }; });
@@ -337,6 +344,21 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     const r = { both, dropped: await paths("both"), last: (await one.get("host-1", "newer"))?.last };
     one.drop("host-1", "newer");
     return r;
+  },
+  /** a host's chat kept as the page goes (chatCache leave), never kept before, as another tab's sign-out is heard: whether
+   *  it's found by whose it is, and what's left of it */
+  async lateLeave() {
+    const P = IDBObjectStore.prototype, put = P.put, cache = chatCache();
+    let heard = false;
+    try {
+      P.put = function (this: IDBObjectStore, ...a: any[]) { const r = (put as any).apply(this, a); if (this.name === "chats" && !heard) { heard = true; setTimeout(() => (window as any).o.hear(), 200); } return r; } as typeof put;
+      cache.leave("host-1", "late", { thread: { id: "late", entries: [], artifacts: [] } as any, last: 1, turnSeq: 0 });
+      await begun(() => heard);
+    } finally { P.put = put; }
+    await new Promise((r) => setTimeout(r, 100));
+    const kept = await cache.get("host-1", "late");
+    await new Promise((r) => setTimeout(r, 900));
+    return { heard, was: kept?.last ?? null, left: (await cache.get("host-1", "late"))?.last ?? null };
   },
   chatLast: async () => (await chatCache().get("host-1", "late"))?.last ?? null,
   /** the word of another tab's sign-out, alone, heard by this tab only */

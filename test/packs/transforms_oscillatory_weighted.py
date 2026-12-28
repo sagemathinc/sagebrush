@@ -40,7 +40,6 @@ row("cauchy", e, -1, 2, weight="cauchy", wvar=.3, full_output=1)
 row("pole outside", e, 0, 1, weight="cauchy", wvar=3, full_output=1)
 row("points", e, 0, 1, weight="cauchy", wvar=.3, points=[.1])
 row("integers", lambda x: 1, 0, 3, weight="cos", wvar=4)
-print("complex", "%.10f" % quad(lambda x: x + 1j * x * x, 1, 0, weight="sin", wvar=2, complex_func=True)[0].imag)
 print("nested", "%.10f" % quad(lambda x: quad(lambda y: x * y, 0, 1, weight="cos", wvar=20)[0], 0, 1, weight="alg", wvar=(.5, .5))[0])
 i = quad(lambda x: abs(x - .3), 0, 1, weight="sin", wvar=41, full_output=1)[2]
 n = i["last"]
@@ -99,8 +98,7 @@ for w, exact in ((6.5, .3416714452343761), (7, None), (8, None), (10, None)):
     ray("chirp", lambda x: math.exp(-x / 100) * math.cos(x * x / 100), w, "cos", exact or math.inf, 4)
 ray("peak at 10", lambda x: math.exp(-((x - 10) / .05) ** 2), .157, "sin", .08862129916882433)
 ray("peak at 20", lambda x: math.exp(-((x - 20) / .1) ** 2), .3, "cos", .1 * math.pi ** .5 * math.exp(-.0009 / 4) * math.cos(6))
-# wrong without a warning, there and here (SPEC.md): omega 0 from 1, and an f that lives in a small part of a cycle
-row("omega 0 from 1", e, 1, inf, weight="cos", wvar=0)
+# wrong without a warning, there and here (SPEC.md): an f that lives in a small part of a cycle
 row("small omega", e, 0, inf, digits=4, weight="cos", wvar=1e-4)
 
 print("right, where SciPy isn't")
@@ -109,9 +107,13 @@ SciPy = quad.__module__ != "scipy.integrate"  # (its own is scipy.integrate._qua
 
 def right(name, f, a, b, exact, tol, **kw):
     r = quad(f, a, b, **kw)
-    print(name, "%.6g" % exact if SciPy or abs(r[0] - exact) <= tol else r)
+    print(name, format(exact, ".6g") if SciPy or abs(r[0] - exact) <= tol else r)
 
 
+# (both of these: design/python-deviations.md)
+right("omega 0 from 1", e, 1, inf, math.exp(-1), 1e-10, weight="cos", wvar=0)
+right("complex, from 1 to 0", lambda x: x + 1j * x * x, 1, 0,
+      complex(math.cos(2) / 2 - math.sin(2) / 4, 1 / 4 + math.cos(2) / 4 - math.sin(2) / 2), 1e-13, weight="sin", wvar=2, complex_func=True)
 right("few moments", e, 0, 1, (1 + math.exp(-1) * (50 * math.sin(50) - math.cos(50))) / 2501, 1e-12,
       weight="cos", wvar=50, maxp1=1, epsabs=1e-13)
 right("singular system", math.exp, -1, 1, (lambda w: (math.e * (math.cos(w) + w * math.sin(w)) - math.exp(-1) * (math.cos(w) - w * math.sin(w))) / (1 + w * w))(20.826932956962388), 1e-13,

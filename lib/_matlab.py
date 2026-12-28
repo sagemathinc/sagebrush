@@ -1602,8 +1602,10 @@ def _qr_solve(A, B, ka=0, near=False):
         alpha = x[0]
         xnorm = float(_col_norms(x[1:].reshape((-1, 1)))[0]) if x.size > 1 else 0.0
         if xnorm == 0 and (not cplx or alpha.imag == 0):
-            if j + 1 < n:
-                norms[j + 1:] = _col_norms(R[j + 1:, j + 1:])
+            # (row j leaves the columns: only the length of one with an entry there changes)
+            c = j + 1 + np.flatnonzero(R[j, j + 1:])
+            if c.size:
+                norms[c] = _col_norms(R[j + 1:, c])
             continue
         beta = -_math.copysign(_math.hypot(abs(alpha), xnorm), alpha.real)
         knt = 0
@@ -1633,13 +1635,13 @@ def _qr_solve(A, B, ka=0, near=False):
     if near:
         r = k if r is None else r
     else:
-        r, tol = _matlab_rank.rank(m, n, R)
+        r, tol = _matlab_rank.rank(m, n, R[:k])
     if r < k:
         # (the text as MathWorks' mrdivide page prints it, www.mathworks.com/help/matlab/ref/double.mrdivide.html)
         warning_("Rank deficient, rank = %d, tol =  %e." % (r, _math.ldexp(tol, -ka)))
     X = np.zeros((n, Y.shape[1]), dtype=dt)
     ok = np.all(np.isfinite(Y), axis=0)
-    X[:, ok] = _matlab_rank.solve(R, perm, Y[:, ok], r)
+    X[:, ok] = _matlab_rank.solve(R[:k], perm, Y[:k, ok], r)
     if not np.all(ok):
         # (a right-hand side with NaN or Inf: NaN in its basic variables)
         X[np.ix_(perm[:r], ~ok)] = _math.nan
@@ -2976,12 +2978,12 @@ class Function:
         self.varargin = varargin
         self.varargout = varargout
 
-    def call(self, nargout, args):
+    def call(self, nargout, args, fresh=False):
         if nargout > self.nout and not self.varargout and not (nargout == 1 and self.nout == 0):
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
-        if _globals:
-            # (an argument that may be a global's value, or part of one: global_own looks when the function changes a
-            # global in place, and makes the change to a copy)
+        if (_globals or _persistents) and not fresh:
+            # (an argument that may be a global's or a persistent variable's value, or part of one: global_own looks
+            # when the function changes one in place, and makes the change to a copy)
             held = [a for a in args if type(a) not in _PLAIN]
             if held:
                 _lent.append((held, set()))
@@ -2993,6 +2995,9 @@ class Function:
 
     def __repr__(self):
         return "<function %s>" % self.name
+
+
+_lend = Function.call
 
 
 def jit(fun, tree, names, look):
@@ -3019,15 +3024,18 @@ def _jit_range(a, d, b):
 class Anon:
     """An anonymous function @(x) ...: its parameters' count and its text."""
     __slots__ = ("f", "text", "n")
+    nout, varargout = 0, True
 
     def __init__(self, f, text, n):
         self.f = f
         self.text = text
         self.n = n
 
-    def call(self, nargout, args):
+    def call(self, nargout, args, fresh=False):
         if len(args) > self.n:
             raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+        if (_globals or _persistents) and not fresh:
+            return _lend(self, nargout, args)
         return self.f(nargout, *args)
 
 
@@ -3106,6 +3114,8 @@ def handle(name, cls=None, pv=None, imports=None, top=False, file=False, own=Non
             return h
     try:
         h.target = builtin_in(_handle_target(name, file), cls)
+        if file and type(h.target) is Builtin:
+            h.target = _path_files().in_file(h.target, (cls, pv, imports, top, file))
     except Exception:
         pass
     return h
@@ -3421,8 +3431,9 @@ def bare(v, name, show):
     return NOVAL
 
 
-def paren(obj, args, nargout=1):
-    """obj(args): a call, or indexing (nargout True: one value, the base of a further index, which may be a Pend)"""
+def paren(obj, args, nargout=1, fresh=False):
+    """obj(args): a call, or indexing (nargout True: one value, the base of a further index, which may be a Pend). fresh:
+    no argument is a global's or a persistent variable's value, or part of one (Function.call)"""
     t = type(obj)
     if t is np.ndarray and nargout <= 1:
         # (fast paths: one element, by one or two scalar subscripts)
@@ -3459,7 +3470,7 @@ def paren(obj, args, nargout=1):
             if a is COLON:
                 # (a function gets a bare colon as the character ':')
                 args = [Char(":") if b is COLON else b for b in args]
-        r = obj.call(nargout, args)
+        r = obj.call(nargout, args, True) if fresh and (t is Function or t is Anon) else obj.call(nargout, args)
         if nargout == 1 and r is NOVAL:
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
         return r
@@ -3478,9 +3489,9 @@ def paren(obj, args, nargout=1):
 call = paren
 
 
-def paren_r(args, obj, nargout=1):
-    """paren(obj, args, nargout) with the arguments evaluated first: a named function's call (src/matlab.ts)"""
-    return paren(obj, args, nargout)
+def paren_r(args, obj, nargout=1, fresh=False):
+    """paren(obj, args, nargout, fresh) with the arguments evaluated first: a named function's call (src/matlab.ts)"""
+    return paren(obj, args, nargout, fresh)
 
 
 def _not_local(name):
@@ -3494,7 +3505,8 @@ def _not_local(name):
 def paren_n(args, obj, nargout, scope, own=None):
     """paren_r for a built-in that takes a function's name as text (feval, str2func, cellfun, ...): the name is the
     function it is where the call is written, as the handle @name there (scope: handle's arguments, then the names of
-    the file's local functions; own: their namespace, else the caller's), not where the built-in would find it"""
+    the file's local functions, then those of the nested functions seen there; own: their namespace, else the
+    caller's), not where the built-in would find it"""
     if args and type(args[0]) in (Char, Str) and type(obj) is Builtin and (_B.get(obj.name) is obj or obj.name in ("nargin", "nargout")):
         t = _text(args[0]).strip()
         ns = (own or _sys._getframe(1).f_globals) if t in scope[5] else None
@@ -3503,10 +3515,14 @@ def paren_n(args, obj, nargout, scope, own=None):
             im = _base_imports if scope[2] is None and scope[3] else scope[2]
             f = _imported_or_private(t, False, im, scope[1]) or _not_local(t)
             if f is not None:
+                if t in scope[6:] or (ns or not scope[4] and type(_workspace().get(t)) is Function) and handle(t, *scope[:5], ns).target is not f:
+                    _feval_note(t)
                 return paren(obj, [builtin_in(f, scope[0])] + list(args[1:]), nargout)
         if obj.name == "str2func":
             if len(args) == 1 and not t.startswith("@"):
                 return handle(t, *scope[:5], ns)
+        elif t in scope[6:]:
+            raise _err("%s: '%s' is a nested function here: use its handle, @%s." % (obj.name, t, t))
         else:
             h = handle(t, *scope[:5], ns)
             # (any other name is found the same way by the built-in, which has rules of its own for some)
@@ -3678,15 +3694,24 @@ def _holds(v, ids):
 def global_own(name):
     """a global's value to change in place: a copy of it while a running function holds it, or part of it, as an
     argument (looked for once in each call)"""
-    v = global_get(name)
+    return _own_in(_globals, name, global_get(name), name)
+
+
+def persistent_own(fname, name):
+    """global_own for a persistent variable"""
+    v = persistent_get(fname, name)
+    return _own_in(_persistents[fname], name, v, (fname, name))
+
+
+def _own_in(d, name, v, key):
     if _lent and type(v) not in _PLAIN:
         ids = set()
         for held, seen in _lent:
-            if name not in seen:
-                seen.add(name)
+            if key not in seen:
+                seen.add(key)
                 ids.update(map(id, held))
         if ids and _holds(v, ids):
-            v = _globals[name] = cp(v)
+            v = d[name] = cp(v)
     return v
 
 
@@ -6822,46 +6847,33 @@ def sagebrush_figures_(mode=None):
 
 @_bs("linspace")
 def linspace_(a, b, n=100.0):
-    """linspace(x1, x2, n) as MATLAB documents it: n points from x1 to x2,
-    both included, spaced (x2 - x1)/(n - 1), so x1 + k h with the last point
-    x2 itself; 100 points by default; for n = 1, x2; for n <= 0 a 1-by-0
-    row; a non-integer n rounded down; NaN for n NaN; complex x1 and x2 too"""
+    """linspace(x1, x2, n) as its page describes it; the points, their source and rules are lib/_matlab_linspace.py's"""
+    import _matlab_linspace as points
     if class_(a) in _INTS or class_(b) in _INTS:
         # (the page's endpoints are single or double: an integer class's result is not guessed)
         raise _err("linspace with integer-class endpoints is not supported in Sagebrush; convert them with double().")
     if _numel(n) != 1 or (type(n) is not Char and _istext(n)):
         raise _err("linspace: N must be a scalar.")
-    nv = _scalar(n)
-    if nv != nv:
-        return _math.nan
-    if _math.isinf(nv):
+    n = _scalar(n)
+    if _math.isinf(n) and n > 0:
         raise _err("Maximum variable size allowed by the program is exceeded.")
-    n = int(_math.floor(nv))
-    A, B = _farr(a).reshape(-1), _farr(b).reshape(-1)
-    if A.size != 1 or B.size != 1:
+    if _numel(a) != 1 or _numel(b) != 1:
         raise _err("Inputs must be scalars.")
-    if not (np.all(np.isfinite(A)) and np.all(np.isfinite(B))):
-        # (the page leaves infinite and NaN endpoints open: refused, not guessed)
-        raise _err("linspace with an infinite or NaN endpoint is not supported in Sagebrush.")
-    cplx = A.dtype.kind == "c" or B.dtype.kind == "c"
-    x1 = complex(A[0]) if cplx else float(A[0])
-    x2 = complex(B[0]) if cplx else float(B[0])
-    cls = "single" if "single" in (class_(a), class_(b)) else "double"
-    if n < 1:
-        return _finish(np.zeros((0, 1), dtype=np.complex128 if cplx else np.float64), cls)
-    if n == 1:
-        return _finish(np.array([[x2]]), cls)
-    # (admitted first: the index vector, the points and the class's copy)
-    with _made((1, n), (16 if cplx else 8) // (2 if cls == "single" else 1), native=16 if cplx else 8, copies=3):
-        def points(p, q):
-            # (end points so far apart that q - p overflows: a quarter of each, and the points times 4)
-            t, d = np.arange(n, dtype=np.float64), q - p
-            return p + t * (d / (n - 1)) if np.isfinite(d) else (p / 4 + t * ((q / 4 - p / 4) / (n - 1))) * 4
-        # (such complex ones part by part)
-        y = points(x1, x2) if np.isfinite(x2 - x1) or not cplx else _cplx(points(x1.real, x2.real), points(x1.imag, x2.imag))
-        y[0] = x1
-        y[-1] = x2
-        return _finish(y.reshape((n, 1)), cls)
+    single = "single" in (class_(a), class_(b))
+    x1, x2 = _farr(a).reshape(-1)[0], _farr(b).reshape(-1)[0]
+    cplx = isinstance(x1, complex) or isinstance(x2, complex)
+    if single:
+        # (each end in its own class: a double beside a single isn't rounded, the points are)
+        x1, x2 = ((np.complex64(x) if isinstance(x, complex) else np.float32(x)) if class_(v) == "single" else x for x, v in ((x1, a), (x2, b)))
+    # (admitted first: the steps, the points and the class's copy; where the points are taken as exact sums, near the ends
+    # of the double range, also the products' and sums' parts)
+    tops = [max(abs(float(u)), abs(float(v))) for u, v in ((x1.real, x2.real), (x1.imag, x2.imag)) if u or v]
+    with _made((1, max(0, int(n)) if n == n else 1), (16 if cplx else 8) // (2 if single else 1), native=16 if cplx else 8,
+               copies=4 if all(1e-200 < t < 1e200 for t in tops) else 12):
+        try:
+            return _unmat(points.linspace(x1, x2, n))
+        except points.MatrixFunctionError as e:
+            raise _err(str(e))
 
 
 @_bs("logspace")
@@ -12024,7 +12036,7 @@ def num2cell_(x):
     if t is Cell:
         return Cell([Cell([cp(e)], (1, 1)) for e in x.a], x.shape)
     if t is Struct:
-        return Cell([Struct([dict(d)], (1, 1), list(x.fields)) for d in x.a], x.shape)
+        return Cell([Struct([{k: cp(v) for k, v in d.items()}], (1, 1), list(x.fields)) for d in x.a], x.shape)
     a = _arr(x)
     return Cell([(_box1(v, a) if t is not Char else Char(chr(int(v)))) for v in a.reshape(-1)], _dims(x))
 
@@ -12287,10 +12299,22 @@ def str2func_(s):
     return Handle(None, t)
 
 
+def _feval_note(t):
+    """says, once for a name, that feval of it as text is not the local function's call"""
+    seen = _warn_once.setdefault("feval", set())
+    if t not in seen:
+        seen.add(t)
+        warning_("feval('%s', ...) calls the other function named %s, not this program's own: for that one use its handle, "
+                 "feval(@%s, ...)." % (t, t, t), note=True)
+
+
 @_bi("feval")
 def feval_(nargout, f, *args):
-    fh = _istext(f) and _not_local(_text(f)) or _fn_arg(f)
-    return fh.call(nargout, list(args))
+    t = _istext(f) and _text(f).strip()
+    fh = t and _not_local(t)
+    if fh and type(_workspace().get(t)) is Function:
+        _feval_note(t)
+    return (fh or _fn_arg(f)).call(nargout, list(args))
 
 
 @_bi("builtin")
@@ -13117,7 +13141,7 @@ def clear_functions(names, pv=None, kw=False):
             _clear_globals()
         for q in list(_persistents):
             path, sep, _ = q.rpartition(">")
-            if not _running(path) if sep else w == "all" and not _local_running(q):
+            if not _running(path) if sep else w == "all" and not any(map(_local_running, q.split("/"))):
                 del _persistents[q]
         if w in ("all", "functions"):
             _path_cache.clear()
@@ -14229,15 +14253,14 @@ def _spline_slopes(x, y, dense=None):
     """the not-a-knot cubic spline's first derivatives (dense(), when given, is called before a
     dense solve, to admit its work; True for lib/_matlab_numeric_more._Wide numbers, which never need one)"""
     n = len(x)
-    if n == 2:
-        s = (y[1] - y[0]) / (x[1] - x[0])
-        return [s, s]
-    if n == 3:
-        # (the parabola through the points)
-        h0, h1 = x[1] - x[0], x[2] - x[1]
-        d0, d1 = (y[1] - y[0]) / h0, (y[2] - y[1]) / h1
-        c = (d1 - d0) / (h0 + h1)
-        return [d0 - c * h0, d0 + c * h0, d1 + c * h1]
+    if n < 4:
+        import _matlab_matrices
+        if n < 2:
+            raise _err("spline: at least two sample points are required.")
+        try:
+            return _matlab_matrices.few_slopes(x, y)
+        except _matlab_matrices.MatrixFunctionError as e:
+            raise type(e)(str(e).replace("spline_few", "spline"))
     h = [x[k + 1] - x[k] for k in range(n - 1)]
     delta = [(y[k + 1] - y[k]) / h[k] for k in range(n - 1)]
     if not isinstance(delta[0], np.ndarray) and delta.count(delta[0]) == n - 1:
@@ -14591,8 +14614,8 @@ def rmdir_(nargout, d, *opts):
 @_bi("delete")
 def delete_(nargout, *files):
     for f in files:
-        if isinstance(f, HandleObj) or type(f) is HandleArr:
-            for o in _handles(f):
+        if isinstance(f, HandleObj) or type(f) is HandleArr or _isnumlike(f) and not _istext(f):
+            for o in _plot_module()._objects(f):
                 o.delete()
             continue
         _latex_refuse("delete")

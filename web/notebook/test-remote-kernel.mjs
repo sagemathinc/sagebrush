@@ -394,7 +394,10 @@ const lastRun = (fake) => fake.runs.get([...fake.runs.keys()].pop());
   kernel.execute("next", { mode: "python" }, s2);
   kernel.execute("after", { mode: "python" }, s3);
   check(await until(() => fake.executions.length === 1), "the first run reaches the kernel");
+  let told = null;
+  kernel.on("interrupt", () => { told = [s1, s2, s3].filter((s) => s.terminal).length; });
   kernel.interrupt();
+  check(told === 0, "a Stop is told (\"interrupt\") before any run ends for it");
   await within(Promise.all([s1.ended, s2.ended, s3.ended]));
   await new Promise((r) => setTimeout(r, 50));
   check(s1.terminal?.[0] === "done" && s1.terminal[1].error && s1.terminal[1].interrupted, "interrupted: KeyboardInterrupt, an error, marked interrupted");
@@ -865,7 +868,7 @@ check(sinks.every((s) => s.terminals === 1), `every request had exactly one term
   const { runWaveTests } = await import("./test-remote-wave.mjs");
   const ran = await runWaveTests(check);
   console.log(`remote-wave: ${ran} controls ran`);
-  check(ran === 38, `remote-wave: every control ran (${ran} of 38)`);
+  check(ran === 42, `remote-wave: every control ran (${ran} of 42)`);
   // (the loss recovery, plan r8: C2-C9, and C1's seeded loss)
   const { runRecoveryTests } = await import("./test-remote-recovery.mjs");
   const rran = await runRecoveryTests(check);

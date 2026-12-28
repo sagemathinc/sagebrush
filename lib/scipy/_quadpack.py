@@ -473,7 +473,8 @@ def _qawfe(f, a, omega, sine, epsabs, limit, maxp1, limlst):
     neval = ier = 0
     if omega == 0:
         if not sine:
-            val, err, neval, ier = _qags(lambda u, v: _qk15i(f, 0.0, 1, u, v),
+            # (dqawfe integrates from 0 here, whatever a is: design/python-deviations.md)
+            val, err, neval, ier = _qags(lambda u, v: _qk15i(f, a, 1, u, v),
                                          0.0, 1.0, epsabs, 0.0, limit, 1)[:4]
         values[0], errors[0], codes[0] = val, err, ier
         return val, err, neval, ier, 1, values, errors, codes
@@ -585,6 +586,9 @@ def weighted(f, a, b, epsabs, epsrel, limit, weight, wvar, wopts, maxp1, limlst,
                 out += (info,)
             if ier:
                 msg = _CYCLE_MSGS.get(ier, _QUAD_MSGS.get(ier, "Unknown error."))
+                if omega == 0 and a != 0 and ier in _QUAD_MSGS:
+                    # (there are no cycles; from 0 the text stays SciPy's)
+                    msg = _QUAD_MSGS[ier] % limit if ier == 1 else _QUAD_MSGS[ier]
                 if full_output:
                     return out + (msg, _EXPLAIN.copy())
                 warnings.warn(msg, IntegrationWarning, stacklevel=3)

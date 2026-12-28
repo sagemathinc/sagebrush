@@ -10,7 +10,8 @@
 //     something. One sent into a running turn may still wait while the agent goes on with what it was doing: that one is
 //     with the agent once its driver says so (a receipt, "read"). An answer that never was (its message dropped, its
 //     turn over before that, or a receipt "unread" from a restart) leaves its question open again. So does the note of a
-//     dismissal: it's given again.
+//     dismissal: it's given again. When the host gives such an answer again itself, as its turn goes on, its message says
+//     which questions that answers (`answering`), and it's the same with them.
 //   - Ids are q1, q2, … in the order asked, never used twice in a conversation.
 // (A question from a host before ids were kept has none in the log: it's given its number, and, as it was then, the
 //  person's next message closes it (if that reaches the agent), or the next question.)
@@ -95,6 +96,8 @@ export class Questions {
   private failed = new Map<string, string[]>();
   /** closed by the person without an answer, and the agent not known to have heard it (by: the message it goes with) */
   private untold: { q: Question; by?: string }[] = [];
+  /** the last question asked before its agent last started afresh (chat.cleared) */
+  private cleared = 0;
   /** the messages a turn was given, not yet known to be with its agent; true: sent into it as it ran */
   private given = new Map<string, Map<string, boolean>>();
   /** the messages that are a command: nothing goes with them */
@@ -121,17 +124,24 @@ export class Questions {
       this.changed();
     } else if (e.method === "chat.dismiss" && typeof p.question === "string") {
       const q = this.close(p.question);
-      if (q && p.by !== "agent") this.untold.push({ q });
+      if (q && p.by !== "agent" && num(q.id) > this.cleared) this.untold.push({ q });
+    } else if (e.method === "chat.cleared") {
+      // (its agent knows nothing of what it asked before: it isn't told of those closed)
+      this.cleared = this.n;
+      this.untold = [];
     } else if (e.method === "chat.message" && id !== undefined) {
       if (p.command === true) this.commands.add(id); else this.commands.delete(id);
       this.failed.delete(id);
-      if (typeof p.answers === "string") { const q = this.close(p.answers); if (q) this.sent.set(id, [q]); }
+      // (the host gives the agent answers again that it never had, in a message of its own)
+      if (Array.isArray(p.answering)) { const qs = p.answering.flatMap((x) => this.close(String(x)) ?? []); if (qs.length) this.sent.set(id, qs); }
+      else if (typeof p.answers === "string") { const q = this.close(p.answers); if (q) this.sent.set(id, [q]); }
       else if (p.author === "person") { const qs = this.closeOld(); if (qs.length) this.sent.set(id, qs); }
       if (turn) this.give(id, turn, false);
     } else if (e.method === "chat.receipt" && id !== undefined) {
       if (p.state === "dropped" || p.state === "unread") this.lost(id);
       else if (p.state === "read") this.had(id);
-      else if (p.state === "queued") this.back(id);
+      // (an answer whose turn never had it, waiting again: its question is closed again)
+      else if (p.state === "queued") { this.back(id); this.sentAgain(id); }
       else if (turn) { if (p.state === "started") this.sentAgain(id); this.give(id, turn, p.state !== "started"); }
     }
   }
@@ -150,8 +160,8 @@ export class Questions {
   /** How many count against the limits: open, or their answer on its way (they're open again if it never arrives); of
    *  one turn, or all. */
   counted(turn?: string): number { return [...new Set([...this.openQs, ...[...this.sent.values()].flat()])].filter((q) => turn === undefined || q.turn === turn).length; }
-  /** The question a message on its way answers. */
-  answered(message: string): Question | undefined { return this.sent.get(message)?.[0]; }
+  /** The question a message on its way answers (`id`: that one of them, where it answers several). */
+  answered(message: string, id?: string): Question | undefined { return this.sent.get(message)?.find((q) => id === undefined || q.id === id); }
   /** Whether that message answered that question and never reached the agent. */
   neverHad(message: string, question: string) { return !!this.failed.get(message)?.includes(question); }
   /** Whether there was ever one by that id. */

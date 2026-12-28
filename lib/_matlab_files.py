@@ -13,6 +13,28 @@ import sys as _sys
 import _matlab as _m
 
 
+# (src/matlab.ts TAKES_NAME)
+TAKES_NAME = frozenset(("feval str2func nargin nargout arrayfun structfun spfun bsxfun fzero fminbnd fminsearch integral "
+                        "integral2 integral3 quad quadl quadgk quadv quad2d dblquad triplequad ode45 ode23 ode113 ode15s "
+                        "ode23s ode23t ode23tb eigs").split())
+
+
+def in_file(b, scope):
+    """b, a built-in that a handle made in a path file names. One that takes a function's name as text looks it up as the
+    file does (_m.paren_n), wherever the handle is called; scope: _m.handle's arguments there"""
+    if b.name not in TAKES_NAME:
+        return b
+    frame = _sys._getframe(1)
+    while frame is not None and frame.f_globals is _m.__dict__:
+        frame = frame.f_back
+    ns = frame.f_globals if frame is not None else {}
+    if "_mpath" not in ns:
+        return b
+    names = tuple(k[3:] if k.startswith("_k_") else k for k, v in ns.items() if type(v) is _m.Function)
+    # (looked up at each call: another one takes b's place when its library is loaded)
+    return _m.Builtin(lambda nargout, *a: _m.paren_n(list(a), _m._B.get(b.name, b), nargout, scope + (names,), ns), b.name, (0, None))
+
+
 def _dirs():
     """the folders searched, in order: the current folder, the path, sys.path"""
     out = []

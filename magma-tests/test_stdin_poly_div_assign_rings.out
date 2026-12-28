@@ -1,0 +1,64 @@
+
+>> f := x^2 + 1; f div:= z + 1;
+                   ^
+Runtime error in 'div:=': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin] ~, RngUPolElt[RngInt]
+
+
+>> f mod:= z + 1;
+     ^
+Runtime error in 'mod:=': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin] ~, RngUPolElt[RngInt]
+
+
+>> f div:= s + 1;
+     ^
+Runtime error in 'div:=': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin] ~, RngUPolElt[FldFin]
+
+
+>> f mod:= q + 1;
+     ^
+Runtime error in 'mod:=': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin] ~, RngUPolElt[FldRat]
+
+x^2 + 1
+
+>> h := z^2 + 1; h div:= x + 1;
+                   ^
+Runtime error in 'div:=': Arguments are not compatible
+Argument types given: RngUPolElt[RngInt] ~, RngUPolElt[FldFin]
+
+
+>> h mod:= q + 1;
+     ^
+Runtime error in 'mod:=': Arguments are not compatible
+Argument types given: RngUPolElt[RngInt] ~, RngUPolElt[FldRat]
+
+z^2 + 1
+
+>> k := q^2 + 1; k mod:= z + 1;
+                   ^
+Runtime error in 'mod:=': Arguments are not compatible
+Argument types given: RngUPolElt[FldRat] ~, RngUPolElt[RngInt]
+
+
+>> k div:= x + 1;
+     ^
+Runtime error in 'div:=': Arguments are not compatible
+Argument types given: RngUPolElt[FldRat] ~, RngUPolElt[FldFin]
+
+q^2 + 1
+
+>> u := s^2 + 1; u div:= x + 1;
+                   ^
+Runtime error in 'div:=': Arguments are not compatible
+Argument types given: RngUPolElt[FldFin] ~, RngUPolElt[FldFin]
+
+s^2 + 1
+5*s^2 + 5
+Univariate Polynomial Ring in s over GF(7^2)
+0
+5*x^2 + 5
+Univariate Polynomial Ring in x over GF(7)
+3

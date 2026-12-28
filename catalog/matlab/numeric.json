@@ -194,7 +194,8 @@
       }
     ],
     "differs": [
-      "The 'Mass' and 'NonNegative' options are refused.",
+      "The 'Mass' option is refused, and so are tolerances that aren't positive and a vector AbsTol together with NormControl.",
+      "With more than two times in tspan, the time and state of an event that ends the integration are in te and ye only, not added to t and y.",
       "The solver's own step points can differ from MATLAB's, so outputs with a two-element tspan differ in their times, though not in accuracy.",
       "Event functions are not checked for the number of outputs: one that returns its outputs with deal(...) works in Sagebrush, where MATLAB errors with MATLAB:deal:narginNargoutMismatch."
     ],

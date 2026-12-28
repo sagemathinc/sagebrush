@@ -83,9 +83,12 @@ export type HostStatus = {
   waiting?: { why: string; port?: number };
   /** notebooks on it that hold variables a restart would lose */
   notebooks?: number;
+  /** what's sent while a restart waits is kept for after it, and the turns that "now" stops go on then */
+  keeps?: true;
   ready?: string; draining?: { to: string; when: "idle" | "now"; waiting: number; paused?: boolean }; note?: { text: string };
 };
-export type PairAnswer = { link: string; expires: number; relay: boolean; port?: number };
+/** `off`: the relay the link names, by its address, doesn't bring anyone here now, and why (link/relaylink.ts RelayOff) */
+export type PairAnswer = { link: string; expires: number; relay: boolean; port?: number; off?: { at: string; why: string; token: boolean; down: boolean } };
 /** Text from an answer, or a file, on one line for a terminal: no control characters, and not endless. */
 export const plain = (s: unknown, max = 600) => String(s ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, max);
 const bad = (what: string): never => { throw new Error(`the host's answer has no usable ${what}`); };
@@ -101,6 +104,7 @@ export function checkStatus(x: unknown): HostStatus {
     started: int(a.started, "start time"), turns: int(a.turns, "number of turns"),
     ...(a.port === undefined ? {} : { port: portOf(a.port) }),
     ...(w ? { waiting: { why: plain(w.why), ...(w.port === undefined ? {} : { port: portOf(w.port) }) } } : {}),
+    ...(a.keeps === true ? { keeps: true as const } : {}),
     ...(a.ready === undefined ? {} : { ready: version(a.ready) }),
     ...(d ? { draining: { to: version(d.to), when: d.when === "now" ? ("now" as const) : ("idle" as const), waiting: int(d.waiting, "number of turns"), paused: d.paused !== false } } : {}),
     ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }),
@@ -112,7 +116,8 @@ export function checkPair(x: unknown): PairAnswer {
   if (!m) bad("link");
   const port = a.port === undefined ? undefined : portOf(a.port);
   if ((m![1] === undefined ? undefined : Number(m![1])) !== port) bad("port");
-  return { link, expires: int(a.expires, "expiry"), relay: a.relay === true, ...(port ? { port } : {}) };
+  const off = a.off === undefined ? null : map(a.off);
+  return { link, expires: int(a.expires, "expiry"), relay: a.relay === true, ...(port ? { port } : {}), ...(off ? { off: { at: plain(off.at, 200), why: plain(off.why, 200), token: off.token === true, down: off.down === true } } : {}) };
 }
 export type Done = { ok: true; to?: string; waiting?: number; notebooks?: number } | { ok: false; error: string };
 export function checkDone(x: unknown): Done {

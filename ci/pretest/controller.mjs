@@ -65,7 +65,10 @@ export const DURATIONS = (() => {
 //  was split already: its median is then one part's, and whole is all of them together)
 // (the .sage files in halves, Dec 26 2026: whole is the sum of the parts' medians in 12 green master runs of that day,
 //  and a half is half of the Sage step with a setup of its own)
+// (checks: from the suites' and commands' times in run 52159813625 of Dec 27 2026, the setup and each part's own builds
+//  included; whole is their sum less four setups of 80 s)
 export const SPLITS = {
+  checks: { since: "2026-12-26", timeout_minutes: 35, whole: 3050, parts: { "host-1": 594, "host-2": 748, "host-3": 570, "site-1": 701, "site-2": 757 } },
   "engine-modes": { since: "2026-12-26", timeout_minutes: 35, runs: 2, whole: 2568, parts: { "sage-1": 1022, "sage-2": 1022, "magma, matlab": 569 } },
   "engine-native": { since: "2026-12-26", timeout_minutes: 45, runs: 3, whole: 3691, parts: { "sage-1": 966, "sage-2": 966, corpora: 826, node: 993 } },
   modes: { since: "2026-12-26", timeout_minutes: 40, runs: 2, whole: 2429, parts: { "sage-1": 869, "sage-2": 869, "magma, matlab, numeric, aux": 739 } },
@@ -74,8 +77,10 @@ export const SPLITS = {
 //  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians
 //  recorded before `since`, for as many runs, and for a timeout no longer than the one here; else the job weighs its
 //  timeout, as any without a median, and the row can go)
-// (web-artifacts-hosts: web-artifacts ran its suites until Dec 26 2026, and its median still counts them until the refresh)
+// (web-artifacts-hosts: web-artifacts ran its suites until Dec 26 2026, and its median still counts them until the refresh;
+//  web-artifacts-files the same, Dec 27 2026)
 export const ESTIMATES = {
+  "web-artifacts-files": { since: "2026-12-27", timeout_minutes: 20, runs: 1, minutes: 10.6, from: "its 17 suites, 8.4 minutes two at a time by their medians in ten of web-artifacts' runs of Dec 27, and 2.2 of setup and builds" },
   "web-artifacts-hosts": { since: "2026-12-26", timeout_minutes: 20, runs: 1, minutes: 7.9, from: "its six suites, 5.1 minutes on 4 CPUs, two at a time, and 2.8 of setup and builds, in web-artifacts' run of Dec 25" },
 };
 export function estimated(j, { durations = DURATIONS, estimates = ESTIMATES } = {}) {

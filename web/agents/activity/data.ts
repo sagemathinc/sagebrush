@@ -14,8 +14,10 @@ export type Item = {
   checked: { at: number; ok: boolean; error?: string } | null;
 };
 export type Spec =
-  | { kind: "script"; title: string; purpose: string; language: string; script: string; schedule: Schedule; timeout_seconds: number }
-  | { kind: "prompt"; title: string; prompt: string; schedule: Schedule };
+  | { kind: "script"; title: string; purpose: string; language: string; script: string; schedule: Schedule; timeout_seconds: number; fresh?: Fresh }
+  | { kind: "prompt"; title: string; prompt: string; schedule: Schedule; fresh?: Fresh };
+/** Each time starts a new session of its agent, with only these instructions, instead of waking it. */
+type Fresh = { instructions: string };
 /** What an agent proposed, whole: `sha` is what the person approves. slot: the last time on its schedule of the one it
  *  replaces. */
 export type Proposal = { id: string; slot?: number; conversation: string; replaces: boolean; sha: string; spec: Spec; at: number; invisible: { n: number; marks: { line: number; column: number; code: string }[] } };

@@ -57,7 +57,8 @@ async function handle(m: any) {
   if (m.method === "tools/call") {
     const r = await host("/tools/call", { name: m.params?.name, arguments: m.params?.arguments ?? {} });
     const text = r.ok ? String(r.json?.text ?? "") : r.text, isError = r.ok ? !!r.json?.isError : true;
-    return out({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) } });
+    const pictures = (r.ok && Array.isArray(r.json?.images) ? r.json.images : []).map((x: any) => ({ type: "image", data: String(x?.data ?? ""), mimeType: String(x?.mimeType ?? "") }));
+    return out({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text }, ...pictures], ...(isError ? { isError: true } : {}) } });
   }
   out({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: `no method ${String(m.method).slice(0, 64)}` } });
 }
