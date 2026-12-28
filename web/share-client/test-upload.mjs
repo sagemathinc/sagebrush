@@ -185,6 +185,7 @@ const run = async (files, limit) => {
   ok(ret(signInUrl("/agents/?a=1#outside=docs&code=ABC")) === "/agents/?a=1" && ret(signInUrl("/agents/#x=1&code=ABC")) === "/agents/", "Sign in: an agent outside's link is dropped, whole");
   ok(ret(signInUrl("/x/#host=b&pair=CD34")) === "/x/" && ret(signInUrl("/agents/?a=1#anything")) === "/agents/?a=1", "Sign in: a host's pairing link is dropped, and any fragment of the Agents page");
   ok(ret(signInUrl("/agents#aside")) === "/agents" && ret(signInUrl("/agents?a=1#aside")) === "/agents?a=1" && ret(signInUrl("/agents-guide#intro")) === "/agents-guide#intro", "Sign in: the Agents page without a trailing slash also drops its fragment, a different page keeps it");
+  ok(["/agents/fleet/#submit", "/agents/connect/#chat"].every((p) => ret(signInUrl(p)) === p) && ret(signInUrl("/agents/index.html#aside")) === "/agents/index.html", "Sign in: a page under the Agents page (Fleet, Connect) keeps its place");
   ok(ret(signInUrl("/docs/storage#leaves")) === "/docs/storage#leaves", "Sign in: another fragment (a docs anchor) stays");
   ok(ret(signInUrl("/board/?doc=a.json")) === "/board/?doc=a.json", "Sign in: a return with no fragment is unchanged");
 }
