@@ -38,7 +38,7 @@ def _put(self, indices, values, mode="raise"):
     if not self.flags.writeable:
         raise ValueError("put: output array is read-only")
     # (an array's, scalar's or buffer's own type must fit; the numbers of a list are taken as int() takes them)
-    if not isinstance(indices, (list, tuple, _int, np._builtins.float)):
+    if not isinstance(indices, (list, tuple, str, bytes, _int, np._builtins.float)):
         indices = np.asarray(indices)
         if not np.can_cast(indices.dtype, np.intp, "safe"):
             raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'"
@@ -160,10 +160,6 @@ def _sort_order(kind, order, stable, descending):
     return np._stable(kind, stable), np._builtins.bool(descending)
 
 
-def _layout(a):
-    return "F" if a.flags.f_contiguous and not a.flags.c_contiguous else "C"
-
-
 def _sorted(a, axis, kind, order, stable, descending, arg):
     stable, down = _sort_order(kind, order, stable, descending)
     if not down:
@@ -182,8 +178,12 @@ def _sorted(a, axis, kind, order, stable, descending, arg):
         nan = np.isnan(v) if a.dtype.kind == "f" else np.isnan(v.real) * 2 + np.isnan(v.imag)
         if nan.any():
             at = np.take_along_axis(at, np._np.argsort(nan, -1, True), -1)
-    # (a new array laid out as NumPy's copy of a)
-    return np.array(np.moveaxis(at if arg else np.take_along_axis(m, at, -1), -1, axis), order="C" if arg else _layout(a))
+    if arg:
+        return np.array(np.moveaxis(at, -1, axis), order="C")
+    # (a new array laid out as a is)
+    order = np._iter_order(a.ndim, [a.strides])[::-1]
+    r = np.moveaxis(np.take_along_axis(m, at, -1), -1, axis)
+    return np.array(r.transpose(order), order="C").transpose([order.index(k) for k in range(a.ndim)])
 
 
 def _select(self, kth, axis, kind, order, arg):
