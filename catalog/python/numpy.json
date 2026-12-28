@@ -1186,8 +1186,7 @@
       }
     ],
     "differs": [
-      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -1204,8 +1203,24 @@
       }
     ],
     "differs": [
-      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.dsplit",
+    "kind": "function",
+    "signature": "(ary, indices_or_sections)",
+    "summary": "Splits an array of three or more dimensions along its third axis.",
+    "examples": [
+      {
+        "code": "[p.shape for p in np.dsplit(np.zeros((2, 3, 4)), 2)]",
+        "expected": "[(2, 3, 2), (2, 3, 2)]\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -3188,7 +3203,7 @@
   {
     "name": "numpy.sort",
     "kind": "function",
-    "signature": "(a, axis=-1)",
+    "signature": "(a, axis=-1, kind=None, order=None, *, stable=None, descending=False)",
     "summary": "A sorted copy.",
     "examples": [
       {
@@ -3198,11 +3213,14 @@
       {
         "code": "np.sort([[3, 1], [0, 2]], axis=0)",
         "expected": "array([[0, 1],\n       [3, 2]])\n"
+      },
+      {
+        "code": "np.sort([3, 1, 2], descending=True)",
+        "expected": "array([3, 2, 1])\n"
       }
     ],
     "differs": [
-      "Does not accept the argument descending, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -3210,17 +3228,64 @@
   {
     "name": "numpy.argsort",
     "kind": "function",
-    "signature": "(a, axis=-1)",
+    "signature": "(a, axis=-1, kind=None, order=None, *, stable=None, descending=False)",
     "summary": "The indices that sort an array.",
     "examples": [
       {
         "code": "np.argsort([30, 10, 20])",
         "expected": "array([1, 2, 0])\n"
+      },
+      {
+        "code": "np.argsort([3, 1, 2], descending=True)",
+        "expected": "array([0, 2, 1])\n"
       }
     ],
     "differs": [
-      "Does not accept the argument descending, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.partition",
+    "kind": "function",
+    "signature": "(a, kth, axis=-1, kind='introselect', order=None)",
+    "summary": "A copy in which the element at place kth is the one sorting puts there: none larger before it, none smaller after.",
+    "examples": [
+      {
+        "code": "np.partition([7, 1, 5, 3, 9], 2)[2]",
+        "expected": "np.int64(5)\n"
+      },
+      {
+        "code": "np.sort(np.partition([7, 1, 5, 3, 9], 2)[:2])",
+        "expected": "array([1, 3])\n"
+      }
+    ],
+    "differs": [
+      "The order of the elements before and after place kth is not specified, and can be another than NumPy's.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.argpartition",
+    "kind": "function",
+    "signature": "(a, kth, axis=-1, kind='introselect', order=None)",
+    "summary": "The indices that would partition a: the one at place kth is the one argsort puts there.",
+    "examples": [
+      {
+        "code": "np.argpartition([7, 1, 5, 3, 9], 2)[2]",
+        "expected": "np.int64(2)\n"
+      },
+      {
+        "code": "np.array([7, 1, 5, 3, 9])[np.argpartition([7, 1, 5, 3, 9], 0)[0]]",
+        "expected": "np.int64(1)\n"
+      }
+    ],
+    "differs": [
+      "The order of the indices before and after place kth is not specified, and can be another than NumPy's.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -3243,6 +3308,40 @@
     ],
     "differs": [],
     "status": "full",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.put",
+    "kind": "function",
+    "signature": "(a, ind, v, mode='raise')",
+    "summary": "Sets elements of the flattened array a in place: a.flat[ind] = v, with v repeated as needed.",
+    "examples": [
+      {
+        "code": "a = np.arange(5)\nnp.put(a, [0, 2], [-44, -55])\na",
+        "expected": "array([-44,   1, -55,   3,   4])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.put_along_axis",
+    "kind": "function",
+    "signature": "(arr, indices, values, axis)",
+    "summary": "Sets in place the elements that take_along_axis reads with the same indices and axis.",
+    "examples": [
+      {
+        "code": "a = np.array([[10, 30, 20], [60, 40, 50]])\nnp.put_along_axis(a, np.argmax(a, axis=1, keepdims=True), 99, axis=1)\na",
+        "expected": "array([[10, 99, 20],\n       [99, 40, 50]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
     "upstream_version": "NumPy 2.5.1"
   },
   {

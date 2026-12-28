@@ -206,8 +206,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (path === "numpy/_object_loops.py") return "mod-numpy-object-loops";
   // (numpy._random_more, numpy.random's seldom-used parts, imported by their first use: a group of its own too)
   if (path === "numpy/_random_more.py") return "mod-numpy-random-more";
-  // (numpy's seldom-used functions of arrays: those that skip NaNs)
-  if (path === "numpy/_nanfunctions.py") return "mod-numpy-arrays";
+  // (numpy's seldom-used functions of arrays: those that skip NaNs, the partitions and splits)
+  if (/^numpy\/_(nanfunctions|manip)\.py$/.test(path)) return "mod-numpy-arrays";
   // (matplotlib._colorbar, imported by a figure's first colorbar: a group of its own, mod-matplotlib-colorbar, so that a
   // plot without one doesn't fetch it with matplotlib's other lazy files (mod-matplotlib))
   if (path === "matplotlib/_colorbar.py") return "mod-matplotlib-colorbar";

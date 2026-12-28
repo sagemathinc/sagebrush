@@ -6962,6 +6962,13 @@ def atleast_3d(*arys):
 def concatenate(arrays, axis=0, out=None, dtype=None, *, casting="same_kind"):
     arrays = list(arrays)
     if out is None and dtype is None and type(casting) is str and casting == "same_kind":
+        if axis is None:
+            weak = [type(x) in (int, float, complex) for x in arrays]
+            if True in weak and False in weak:
+                arrays = [x if w else asarray(x) for x, w in zip(arrays, weak)]
+                # (a Python number takes the arrays' type where it can; NumPy wraps one that doesn't fit, here an error)
+                to = result_type(*arrays)
+                arrays = [array(x, to) if w else x for x, w in zip(arrays, weak)]
         return _np.concatenate(arrays, _axis_arg(axis))
     return _concatenate_to(arrays, _axis_arg(axis), out, dtype, casting)
 
@@ -7567,41 +7574,6 @@ def column_stack(tup):
     return concatenate(arrs, axis=1)
 
 
-def array_split(ary, indices_or_sections, axis=0):
-    a = asarray(ary)
-    n = a.shape[axis]
-    indices_or_sections = _scalar_arg(indices_or_sections)
-    if isinstance(indices_or_sections, int):
-        k = indices_or_sections
-        each, extra = _builtins.divmod(n, k)
-        bounds = [0]
-        for i in range(k):
-            bounds.append(bounds[-1] + each + (1 if i < extra else 0))
-    else:
-        bounds = [0] + list(indices_or_sections) + [n]
-    res = []
-    for lo, hi in zip(bounds[:-1], bounds[1:]):
-        idx = [slice(None)] * a.ndim
-        idx[axis] = slice(lo, hi)
-        res.append(a[tuple(idx)])
-    return res
-
-
-def split(ary, indices_or_sections, axis=0):
-    indices_or_sections = _scalar_arg(indices_or_sections)
-    if isinstance(indices_or_sections, int) and asarray(ary).shape[axis] % indices_or_sections:
-        raise ValueError("array split does not result in an equal division")
-    return array_split(ary, indices_or_sections, axis)
-
-
-def hsplit(ary, n):
-    return split(ary, n, axis=1 if asarray(ary).ndim > 1 else 0)
-
-
-def vsplit(ary, n):
-    return split(ary, n, axis=0)
-
-
 def take(a, indices, axis=None, out=None, mode="raise"):
     if isinstance(a, generic):
         return a.take(indices, axis, out, mode)
@@ -8162,16 +8134,24 @@ def _stable(kind, stable):
     return _builtins.bool(stable) or (isinstance(kind, (str, bytes)) and kind[:1].lower() in ("s", "m", b"s", b"m"))
 
 
-def sort(a, axis=-1, kind=None, order=None, *, stable=None):
-    return _np.sort(asarray(a), axis, _stable(kind, stable))
+def sort(a, axis=-1, kind=None, order=None, *, stable=None, descending=None):
+    if kind is order is descending is None:
+        return _np.sort(asarray(a), axis, _stable(None, stable))
+    from numpy._manip import _sorted
+    return _sorted(asarray(a), axis, kind, order, stable, descending, False)
 
 
-def argsort(a, axis=-1, kind=None, order=None, *, stable=None):
+def argsort(a, axis=-1, kind=None, order=None, *, stable=None, descending=None):
     given, a = a, asarray(a)
     if a.ndim == 0:
         # (a 0-d array's: array([0]), as NumPy sorts it as one element)
-        a, axis = a.reshape(1), None if axis is None else 0
-    return _method_result(given, _np.argsort(a, axis, _stable(kind, stable)))
+        a = a.reshape(1)
+    if type(axis) is not int and axis is not None:
+        axis = _axis_arg(axis)
+    if kind is order is descending is None:
+        return _method_result(given, _np.argsort(a, axis, _stable(None, stable)))
+    from numpy._manip import _sorted
+    return _method_result(given, _sorted(a, axis, kind, order, stable, descending, True))
 
 
 def lexsort(keys, axis=-1):
@@ -10929,10 +10909,30 @@ def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
     return _np.astype(self, dtype, order, copy)
 
 
-def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
+def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None, descending=None):
+    if type(axis) is not int:
+        if isinstance(axis, float):
+            raise TypeError("integer argument expected, got float")
+        from _operator import index
+        axis = index(axis)
     if not _writeable(self):
         raise ValueError("sort array is read-only")
-    self[...] = sort(self, axis, kind, stable=stable)
+    self[...] = sort(self, axis, kind, order, stable=stable, descending=descending)
+
+
+def _m_put(self, indices, values, mode="raise"):
+    from numpy._manip import _put
+    return _put(self, indices, values, mode)
+
+
+def _m_partition(self, kth, axis=-1, kind="introselect", order=None):
+    from numpy._manip import _partition
+    return _partition(self, kth, axis, kind, order)
+
+
+def _m_argpartition(self, kth, axis=-1, kind="introselect", order=None):
+    from numpy._manip import _argpartition
+    return _argpartition(self, kth, axis, kind, order)
 
 
 def _m_round(self, decimals=0, out=None):
@@ -11016,8 +11016,15 @@ def _m_take(self, indices, axis=None, out=None, mode="raise"):
         if out.dtype != a.dtype and out.dtype.kind in "OU":
             out.astype(a.dtype)
     n = a.shape[ax]
-    if not n and ind.size:
-        raise IndexError("cannot do a non-empty take from an empty axes.")
+    if 0 in a.shape and ind.size:
+        # (an empty axis refused only where the result has elements, a bad index only where it is read)
+        shape = a.shape[:ax] + ind.shape + a.shape[ax + 1:]
+        if 0 not in shape:
+            raise IndexError("cannot do a non-empty take from an empty axes.")
+        if n == 0 or 0 in a.shape[:ax]:
+            if mode == "raise" and 0 not in a.shape[:ax]:
+                raise IndexError("index %d is out of bounds for axis %d with size 0" % (ind.ravel()[0], ax))
+            return empty(shape, a.dtype) if out is None else out
     if mode != "raise" and n:
         ind = _np.bound_index(ind, n, mode == "wrap")
     idx = [slice(None)] * a.ndim
@@ -11098,8 +11105,8 @@ def _m_any(self, axis=None, out=None, keepdims=False, *, where=True):
     return _any0(self, axis, out, keepdims, where=where)
 
 
-def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):
-    return argsort(self, axis, kind, stable=stable)
+def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None, descending=None):
+    return argsort(self, axis, kind, order, stable=stable, descending=descending)
 
 
 def _m_flatten(self, order="C"):
@@ -11162,14 +11169,6 @@ def _m_tobytes(self, order="C"):
         n = self.itemsize // 4
         return "".join(v.ljust(n, "\0") for v in self.ravel().tolist()).encode("utf-32-le", "surrogatepass")
     return _np._tobytes(self.T if _bytes_order(self, order) == "F" else self)
-
-
-def _m_argpartition(self, kth, axis=-1, kind="introselect", order=None):
-    return argsort(self, axis)
-
-
-def _m_partition(self, kth, axis=-1, kind="introselect", order=None):
-    self[...] = sort(self, axis)
 
 
 # (ndarray's methods are C in NumPy, so they stand for C here, with the functions of this module they call
@@ -12006,6 +12005,7 @@ class poly1d:
 # (functions few programs call, by the module of numpy they are in: it is imported at the first use of one)
 _ON_DEMAND = {
     "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt", "load", "loadtxt", "save", "savetxt"),
+    "_manip": ("argpartition", "array_split", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split", "vsplit"),
     "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
                       "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),
 }
@@ -12044,11 +12044,11 @@ def __dir__():
 for _n in ("apply_along_axis", "clip", "conjugate", "dot", "float_power", "gcd", "heaviside", "inner", "isclose", "kron",
            "lcm", "matmul", "nextafter", "polyadd", "polysub"):
     globals()[_n] = _keeps_matrix(globals()[_n])
-for _n in ("angle", "argsort", "array_split", "cumprod", "cumsum", "cumulative_prod", "cumulative_sum", "delete",
-           "ediff1d", "empty_like", "flip", "fliplr", "flipud", "full_like", "gradient", "hsplit", "imag", "insert",
+for _n in ("angle", "argsort", "cumprod", "cumsum", "cumulative_prod", "cumulative_sum", "delete",
+           "ediff1d", "empty_like", "flip", "fliplr", "flipud", "full_like", "gradient", "imag", "insert",
            "isneginf", "isposinf", "moveaxis", "ones_like", "piecewise", "real", "real_if_close",
-           "repeat", "reshape", "roll", "rot90", "sort", "spacing", "split", "squeeze", "swapaxes", "take_along_axis",
-           "tile", "transpose", "vsplit", "zeros_like"):
+           "repeat", "reshape", "roll", "rot90", "sort", "spacing", "squeeze", "swapaxes", "take_along_axis",
+           "tile", "transpose", "zeros_like"):
     globals()[_n] = _keeps_matrix(globals()[_n], first=True)
 
 def _stack_matrices(r, args, kw):
