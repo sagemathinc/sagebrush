@@ -2983,8 +2983,9 @@ class QuotientElement:
             return None  # (S(o) would read x of QQ['s']['x'] as this ring's variable)
         if type(o).__name__ == "Expression" and type(self) is QuotientElement:
             return None
-        if _parents._is_a(o, _parents._OF_POLYNOMIALS) and _parents._over_symbols(o.parent()) and not _parents._over_symbols(self._p.parent()):
-            return None  # (a constant of SR['x'] converts, but has no common parent with self)
+        if (_parents._is_a(o, _parents._OF_POLYNOMIALS) and type(getattr(o, "_num", o)).__name__ != "MPolynomial"
+                and _parents._over_symbols(o.parent()) and not _parents._over_symbols(self._p.parent())):
+            return None  # (a constant of SR['x'] converts, but has no common parent with self; one of SR['x,z'] has)
         try:
             return self._S(o)
         except (TypeError, ValueError, ArithmeticError):

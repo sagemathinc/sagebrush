@@ -93,3 +93,10 @@ print(where(lambda: n + SR[['t']].gen()), '|', where(lambda: SR[['t']].gen()*Fra
 # a constant of a ring whose variables have one order with the fraction's
 n = Frac(QQ['s']['y,z'])(2)
 print([(n == a, a == n, n != a) for a in (RR['z,w'](2), RDF['y'](2), CC['z'](2), RR['z,y'](2), QQ['x'](2), GF(5)['y'](2), RR['z,w'](3))])
+
+# over the symbolic ring a constant is equal whatever the variables are; over a number field in the fraction's own ones
+for F in (Frac(QQ['t']['x,y']), Frac(Frac(QQ['s'])['y,z'])):
+    for S in (SR['x,z'], SR['w'], Frac(SR['z,y']), QuadraticField(2, 'b')['z,y'], QuadraticField(2, 'b')['x'], QuadraticField(2, 'b')['w']):
+        print([[bool(b) for b in (n == a, a == n, n != a, a != n)] for n, a in ((F(c), S(d)) for c, d in ((2, 2), (0, 0), (1, 1), (-1, -1), (1/2, 1/2), (2, 3)))])
+s = SR['x,z']; t = QQ['y'].quotient(QQ['y'].gen()^2 + 1)
+print(s(0) == t(0), s(0) != t(0), s(2) == t(3), Frac(RR['x,y'])(2) == Frac(QQ['t']['x,y'])(2), Frac(QQ['t']['x,y'])(2) == Frac(RR['x,y'])(2))
