@@ -467,7 +467,8 @@ export class Chats {
           if (st === "read" || st === "queued" && r.s === "dispatching") delete r.maybe;
           if (st === "unread" && r.maybe) r.s = "ran";
           r.s = st === "queued" ? "waiting" : st === "dropped" ? "dropped" : st === "dispatching" ? "dispatching"
-            : st === "started" || st === "delivered" || st === "possibly_delivered" ? "ran" : r.s;
+            // (read, though the host died before it could note that it was delivered: its agent's record had it)
+            : st === "started" || st === "delivered" || st === "possibly_delivered" || st === "read" && r.s === "dispatching" && !r.host ? "ran" : r.s;
           if (st === "started") r.unsaid = false;
           if (st === "queued") r.update = e.params.reason === "update";
           // (delivered into a turn whose agent isn't known to have had it)

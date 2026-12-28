@@ -208,6 +208,15 @@ if (MANY > 1) {
     });
   await row("…or the host stops, and once more a day later, before it's signed in: the turn before goes on, and the message is too old", "given,a day old",
     async (DO, w) => { DO.person(); w.now().take(); await DO.update(DO.person); DO.out(); DO.finish(); await DO.update(); await DO.kill(); DO.hours(25); await DO.kill(); await DO.in(); if (!w.C().isRunning(w.id)) throw new Error("it doesn't go on"); });
+  await row("another agent's message was on its way into a turn, and is noted as read, but not that it was delivered: no later start says that it may not have been read", "given",
+    async (DO, w) => {
+      DO.person(); w.now().take(); const l = w.C().get(w.id), turn_id = w.now().id;
+      l.append("chat.message", { id: "as-1", author: "agent", from: "friend", text: "one more", steer: true });
+      for (const state of ["dispatching", "read"]) l.append("chat.receipt", { id: "as-1", state, turn_id }, true);
+      for (let i = 0; i < 2; i++) await DO.kill();
+      const said = w.C().get(w.id).after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === "as-1").map((e) => e.params.state).join();
+      if (said !== "dispatching,read") throw new Error(said);
+    });
   await row("a message that waits for its agent's program over a start of the host, and past its deadline: not given", "late",
     async (DO, w) => { DO.gone(); DO.away(1); await w.tick(); await DO.update(DO.hours); });
   await row("…also where the deadline passes only while the program is installed", "late", async (DO, w) => { DO.gone(); DO.away(1); await w.tick(); await DO.update(); DO.hours(); await DO.there(); });
