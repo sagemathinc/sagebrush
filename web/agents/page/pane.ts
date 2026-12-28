@@ -604,11 +604,13 @@ export function renderArtifacts(liveOnly = false) {
     //  and ✕; each file's own head under it has Copy address, and its view its own File menu)
     // (more tabs than fit: the bar stays as it was scrolled, and a tab newly shown is all in sight, its ✕ too)
     const along = head.querySelector(".tabs")?.scrollLeft ?? 0, shownWas = head.querySelector<HTMLElement>(".tab.on")?.dataset.tab;
-    const openLink = `<a class="open-full" id="open-main" target="_blank" rel="noopener" hidden title="Open in Sagebrush, in a new tab">Open ↗</a>`;
+    // Reserve Open's width before scrolling the selected tab into view, while stat is pending.
+    const localNotebook = a.kind === "notebook" && a.path && !a.location;
+    const openLink = `<a class="open-full${localNotebook ? " notebook-link" : ""}" id="open-main" target="_blank" rel="noopener" hidden title="Open in Sagebrush, in a new tab">Open ↗</a>`;
     head.innerHTML = uiNext()
       ? (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
         `<div class="tabs">${tabs}</div>` +
-        (a.kind === "notebook" && a.path && !a.location ? openLink : "") +
+        (localNotebook ? openLink : "") +
         (fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
         `<button class="icon" id="close" title="Close">✕</button>`
       : `<div class="tabs">${tabs}</div>` +
