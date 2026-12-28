@@ -2,6 +2,7 @@
 // so a large one isn't in this page's memory whole, within bounds. The .zip is made here, its files as they are (STOREd:
 // quick, and most large files don't shrink).
 import type { FileLocation, LeftOut } from "./locations";
+import { downloadName } from "./download-name";
 import { crc32Final, crc32Init, crc32Update } from "./export/crc32";
 import { unsafeMember } from "./export/names";
 
@@ -135,7 +136,7 @@ class Zip {
 /** Handed to the browser as a download. */
 export function saveBlob(d: { name: string; data: Blob }) {
   const url = URL.createObjectURL(d.data);
-  const a = Object.assign(document.createElement("a"), { href: url, download: d.name });
+  const a = Object.assign(document.createElement("a"), { href: url, download: downloadName(d.name) });
   document.body.append(a);
   a.click();
   a.remove();

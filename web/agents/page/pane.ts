@@ -1,6 +1,7 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
 import { goingToTrash, paneTab, pickTab, tabKey } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
+import { downloadName } from "../../workspace/download-name";
 import { artifactIcon, artifactIconName, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
 import type { DownloadFile } from "../notebook-whole";
@@ -294,7 +295,7 @@ export async function saveDownload(f: DownloadFile | null) {
     try { ({ text, but } = await f.text()); } catch (e) { return toast(`Not downloaded: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 5000); }
   }
   const url = URL.createObjectURL(new Blob([text], { type: f.type }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: f.name });
+  const a = Object.assign(document.createElement("a"), { href: url, download: downloadName(f.name) });
   document.body.append(a);
   a.click();
   a.remove();

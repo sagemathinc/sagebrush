@@ -12,6 +12,7 @@
 //  - Opened up to CODE.openBytes; editable up to CODE.editBytes, if it can be written back exactly (latex/save.ts);
 //    highlighted live while editing up to CODE.liveBytes, in View up to CODE.viewBytes, plain above.
 import type { Workspace, Entry } from "../workspace/api";
+import { downloadName } from "../workspace/download-name";
 import type { renderFileMenu } from "../workspace/filemenu";
 import { modeKey, modeOf, rememberMode, EDIT_TITLE, EDITING_TITLE } from "../doc-mode";
 import { openBytes, encodeText } from "../latex/save";
@@ -75,7 +76,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""):
 const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 2 ** 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 2 ** 20).toFixed(1)} MB`);
 const download = (bytes: Uint8Array, name: string) => {
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/octet-stream" }));
-  const a = el("a"); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  const a = el("a"); a.href = url; a.download = downloadName(name); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 };
 let current: { dispose(): void } | null = null;
