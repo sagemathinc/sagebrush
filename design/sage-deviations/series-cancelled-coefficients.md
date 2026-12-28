@@ -37,6 +37,21 @@ ring is named, a row holds for Zq and Qq, P and L.
 | `k(k - 1)`, Qq | `1 + O(3^4) + O(z^16)` in P, `1 + O(3^4)` in L | `1 + O(3^4) + O(z^4)` | the terms of `k` after $z^3$ aren't known; over Zq, where they are integral, `O(z^16)` is right in P and L |
 | `(z^2 - z^2)(1 + q + O(q^3))` | `0` | `O(z^3)` | the coefficient $O(3^4)$ times the unknown terms of the argument |
 
+**A precision below 0.** With few digits and a large power of $p$ in a denominator not even the digit of $p^0$ is known. The
+answer says so, and over Zq it then lies in the field, since $O(3^{-1})$ isn't in Zq. Here `K = Zq(9, 2, names='a')`, over Qq the
+same, `w` is the generator of `LaurentSeriesRing(K, 'w')`, `u = 28/w + w - 1/w` and `v = 28*w^3 - w^3`. The last column has the
+answer for the same call with 8 digits:
+
+| Input | Sage 10.10 | Sagebrush | with 8 digits |
+|---|---|---|---|
+| `u(9)` | `3^2 + O(3^4)` | `O(3^0)` | `3 + 3^2 + O(3^6)` |
+| `u(27)` | `3^3 + O(3^5)` | `O(3^-1)` | `1 + 3^3 + O(3^5)` |
+| `u(27) + 1`, `u(27)^2` | `1 + O(3^2)`, `3^6 + O(3^8)` | `O(3^-1)`, `O(3^-2)` | |
+| `v(1/3)` | `0` | `O(3^-1)` | `1 + O(3^5)` |
+| `u(3*w + w^2)[1]` | `3 + O(3^3)` | `O(3^-1)` | `1 + 3 + O(3^5)`, over Qq |
+
+`f.derivative()(x)` and `f.integral()(x)` differ in the same way.
+
 **How far a series is known**
 
 | Input | Sage 10.10 | Sagebrush | Why |
@@ -51,12 +66,18 @@ Determinants, products of matrices and polynomials with such series in them diff
 **A coefficient known to fewer digits than in Sage**
 
 `(1 + z + z^2 - z).nth_root(2)[3]` over Qq is `O(3^3)`; Sage prints `O(3^4)`. Both are true, Sage's says more.
+For `g = z + K(0).add_bigoh(1)` in P, `g.cos(4)[0]` and `g.sin(4)[1]` are `1 + O(3^2)`; Sage prints `1 + O(3^4)`. For $p=3$ and
+$d=O(3)$ all that follows is $\cos d = 1 + O(3^2)$: $\cos 3 - 1$ is $-9/2$ and smaller terms.
 `e.sin(4)[2]` in P is `O(3^4)`; Sage prints `O(3^3)`. There Sagebrush says more: the coefficient of $z^2$ in
 $\sin(d + z)$ is $-\sin(d)/2$, and $d = O(3^4)$.
 
 **A leading coefficient $O(p^n)$ counts as 0** in `1/f`, `f.reverse()`, `f(g)` for the `g`, `nth_root` and powers with a
 fraction, as it does in `valuation()`; without that these have no answer. So `m^(1/2)` is `(1 + O(3^4))*z`, as in Sage. Such an
-answer holds if that leading coefficient is 0, which its digits can't show. The constant coefficient of `h.log()` is `0`, as in Sage, though the one of `h` is known to four digits only.
+answer holds if that leading coefficient is 0, which its digits can't show. In the same way
+a pole that cancelled, $O(3^4)/z$ in `1/z + z - 1/z`, counts as 0 at 0, at $O(3)$ and at a series without a known term such as
+`O(z^4)`, where $1/x$ isn't known at all.
+The constant coefficient of `h.log()` is `0`, as in Sage,
+though the one of `h` is known to four digits only.
 
 An inverse or root that is written as exact, such as `1/h`, has infinitely many coefficients $O(3^4)$. They are kept up to the
 default precision; beyond it a coefficient still reads 0.

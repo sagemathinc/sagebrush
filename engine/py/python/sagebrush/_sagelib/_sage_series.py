@@ -1845,8 +1845,6 @@ def _told(r, terms, prec, whole=False):
 
         sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = (1 + z - 1)*z; f, f[1], f + z, (f + z)[1]
         ((1 + O(3^4))*z^2, O(3^4), (1 + O(3^4))*z + (1 + O(3^4))*z^2, 1 + O(3^4))
-        sage: f = z^2 - z^2 + O(z^5); f, f.shift(1)[3], f.derivative()[1], (-f)[2], f.V(2)[4], f.integral()[3]  # sagebrush only
-        (O(z^5), O(3^4), O(3^4), O(3^4), O(3^4), O(3^3))
     """
     B, written, unsaid = r._R._base, {r._v + i: c for i, c in enumerate(r._c)}, {}
     for e, c in terms.items():
@@ -2117,6 +2115,22 @@ class Series:
         TypeError: unhashable: a power series with inexact coefficients [1 + O(3^2)]
         sage: R([B(0, 2)]) == 9, hash(R([B(0)])) == hash(0), hash(w^2 + 1) == hash(w^2 + 1)
         (True, True, True)
+
+    Over an unramified extension of Zp or Qp the O(p^n) of terms that cancelled is asked for and computed with where
+    it isn't written (Sage has 0); the coefficients behind O(z^k) are integral over Zq, unknown over Qq::
+
+        sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2 + O(z^5); q = QQ[['z']].gen()
+        sage: f, f[2], (-f)[2], (f + z)[2], (z - f)[2], (f*z)[3], (f/3)[2], (f/(1 + z))[3]  # sagebrush only
+        (O(z^5), O(3^4), O(3^4), O(3^4), O(3^4), O(3^4), O(3^3), O(3^4))
+        sage: q + f, (q + f)[2], (q*f)[3], f(q)[2]  # sagebrush only
+        ((1 + O(3^4))*z + O(z^5), O(3^4), O(3^4), O(3^4))
+        sage: PowerSeriesRing(Qp(3, 4), 'z')(f), LaurentSeriesRing(Qq(9, 4, names='a'), 'z')(f)[2], f.laurent_series()[2], f[:3][2]  # sagebrush only
+        (O(z^2), O(3^4), O(3^4), O(3^4))
+        sage: y = PowerSeriesRing(Zq(9, 4, names='a'), 'z').gen(); e = (1 + z - 1 + O(z^5))^2; d = (1 + y - 1 + O(y^5))^2
+        sage: e.prec(), d.prec(), d[5], (d/3)[5]  # sagebrush only
+        (5, 6, O(3^4), O(3^3))
+        sage: (z + z.base_ring()(0).add_bigoh(1)).cos(4)[0]  # sagebrush only
+        1 + O(3^2)
     """
 
     # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
@@ -2573,6 +2587,12 @@ class Series:
 
             sage: L.<z> = LaurentSeriesRing(QQ); z.shift(1/2), z.shift(-3/2), z.add_bigoh(-3/2)
             (z, 1, O(z^-1))
+
+        A coefficient O(p^n) that isn't written counts::
+
+            sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2 + O(z^5)
+            sage: f.shift(1)[3], f.shift(-1)[1]  # sagebrush only
+            (O(3^4), O(3^4))
         """
         n = int(n) if self._R._laurent else _whole(n)
         p = None if self._prec is None else self._prec + n
@@ -3771,6 +3791,8 @@ class Series:
 
             sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = 1/(1 + z - z); f, f[1], f[2]  # sagebrush only
             (1 + O(3^4), O(3^4), O(3^8))
+            sage: g = 1 + (1 + z - 1)*z; g, g.inverse()[1]  # sagebrush only
+            (1 + O(3^4) + (1 + O(3^4))*z^2, O(3^4))
         """
         R = self._R
         B = R._base
@@ -4262,6 +4284,12 @@ class Series:
             Traceback (most recent call last):
             ...
             TypeError: 1/2 is not an integer
+
+        A coefficient O(p^n) that isn't written counts::
+
+            sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2 + O(z^5)
+            sage: f.add_bigoh(3)[2]  # sagebrush only
+            O(3^4)
         """
         if _infinite(prec):
             return self  # (O(x^oo) is nothing: Sage's x.add_bigoh(oo) is x)
@@ -4300,6 +4328,12 @@ class Series:
 
             sage: t = ZZ[['t']].gen(); f = (1 + 2*t + 3*t^2 + O(t^4)).change_ring(GF(3)); f, f.base_ring()
             (1 + 2*t + O(t^4), Finite Field of size 3)
+
+        A coefficient O(p^n) that isn't written counts::
+
+            sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2 + O(z^5)
+            sage: f.change_ring(Zq(9, 4, names='a'))[2]  # sagebrush only
+            O(3^4)
         """
         return self.map_coefficients(R, R)
 
@@ -4332,6 +4366,12 @@ class Series:
 
             sage: t = QQ[['t']].gen(); (1 + 2*t + O(t^3)).V(2)
             1 + 2*t^2 + O(t^6)
+
+        A coefficient O(p^n) that isn't written counts::
+
+            sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2 + O(z^5)
+            sage: f.V(2)[4]  # sagebrush only
+            O(3^4)
         """
         n = int(n)
         if n < 1:
@@ -4351,6 +4391,12 @@ class Series:
             (1 + t, 2 + t + O(t^2))
             sage: x = SR['x'].gen(); t = PowerSeriesRing(SR['x'], 't').gen(); (1 + x*t + O(t^3)).nth_root(2)
             1 + 1/2*x*t - 1/8*x^2*t^2 + O(t^3)
+
+        A coefficient O(p^n) that isn't written counts::
+
+            sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2 + O(z^5); g = 1 + (1 + z - 1)*z
+            sage: f.nth_root(1)[2], g.nth_root(1)[1], g.nth_root(2)[1]  # sagebrush only
+            (O(3^4), O(3^4), O(3^4))
         """
         n, R = int(n), self._R
         if n < 1:
@@ -4435,6 +4481,12 @@ class Series:
 
             sage: A.<a> = QQ[[]]; B.<u> = A[[]]; f = a^3*u^2 + O(u^4); f.derivative(a), f.derivative(a, 2, u)
             (3*a^2*u^2 + O(u^4), 12*a*u + O(u^3))
+
+        A coefficient O(p^n) that isn't written counts::
+
+            sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2 + O(z^5)
+            sage: f.derivative()[1]  # sagebrush only
+            O(3^4)
         """
         R = self._R
         if len(args) == 1 and isinstance(args[0], (list, tuple)):
@@ -4541,6 +4593,12 @@ class Series:
             (a*u, 1/3*a^3*u + O(u^4), 1/2*u^2)
             sage: v = GF(2)[['x']].gen(); (1 + v^2).integral()
             x + x^3
+
+        A coefficient O(p^n) that isn't written counts::
+
+            sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2 + O(z^5)
+            sage: f.integral()[3], (z + z^2 + z^3 - z^2).integral()[3]  # sagebrush only
+            (O(3^3), O(3^3))
         """
         R = self._R
         if var is not None and not self._is_variable(var, "integrate"):
@@ -4608,7 +4666,8 @@ class Series:
                     return f
             r, n, B = f._trig(prec, sine), int(d.precision_absolute()), self._R._base
             p = B.prime()
-            return r if n * (p - 1) <= 1 else r * B(1).add_bigoh(2 * n - (p == 2)) + f._trig(prec, not sine) * d
+            m = 2 * n - (p == 2)
+            return r * (B if m >= 0 else _frac(B))(1).add_bigoh(m) + f._trig(prec, not sine) * d
         if not _is_zero(d):
             raise ValueError("can only apply %s to formal power series with zero constant term" % name)
         if not self._c and self._prec is None:
@@ -5171,8 +5230,10 @@ class Series:
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
             return sum((c * x ** e for e, c in self._unsaid.items()), r)  # (a matrix, a variable)
         n = min((int(c.precision_absolute()) + (e * int(y.valuation()) if e else 0) for e, c in self._unsaid.items() if not e or not zero and (e > 0 or not y.is_zero())), default=None)
-        if n is None or n < 0 and self._R._unramified == 2:
+        if n is None:
             return r
+        if n < 0 and self._R._unramified == 2:
+            r = r._over(_frac(B)) if isinstance(r, Series) else _frac(B)(r)  # (O(p^-1) isn't in Zq)
         if isinstance(r, Series):
             return r + Series(r._R, 0, [r._R._base(0).add_bigoh(n)], None)
         return (r if hasattr(r, "add_bigoh") else B(r)).add_bigoh(n)
@@ -5187,7 +5248,9 @@ class Series:
             return r
         for e, c in poles.items():
             t = y ** -e * c
-            known, p = {i: a for i, a in t._known().items() if r._R._unramified == 1 or a.precision_absolute() >= 0}, t._prec
+            known, p = t._known(), t._prec
+            if r._R._unramified == 2 and any(a.precision_absolute() < 0 for a in known.values()):
+                r = r._over(_frac(r._R._base))  # (O(p^-1) isn't in Zq)
             if None not in (p, r._prec) and p < r._prec and x._integral_inverse():
                 known.update(dict.fromkeys(range(p, r._prec), c))  # (O(p^n) times what is in Zq)
                 p = r._prec
@@ -5312,6 +5375,20 @@ class Series:
             sage: z = PowerSeriesRing(Zq(4, 2, names='a'), 'z').gen(); f = (5*z + z^2 + O(z^4)) - z; g = f(2*z + z^2)
             sage: f, [g[i] for i in range(4)], f(z.base_ring()(2))
             (O(2^2)*z + (1 + O(2^2))*z^2 + O(z^4), [0, O(2^3), O(2^2), 2^2 + O(2^3)], 2^2 + O(2^3))
+            sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2; f(3), f(z + z^2)[3], f(1 + z - 1)[2]  # sagebrush only
+            (O(3^6), O(3^4), O(3^4))
+
+        One of a negative power too, with a value in the field where it is only known below O(p^0)::
+
+            sage: w = LaurentSeriesRing(Zq(9, 2, names='a'), 'w').gen(); g = 28/w + w - 1/w; g, g[-1]  # sagebrush only
+            ((1 + O(3^2))*w, O(3^2))
+            sage: h = g(3*w + w^2); g(9), g(27), g(27).parent().is_field(), g(3*w)[-1], h[1], h.base_ring().is_field()  # sagebrush only
+            (O(3^0), O(3^-1), True, O(3), O(3^-1), True)
+
+        Over Zq the unknown coefficients are integral, so the value at a series can be known further::
+
+            sage: z = PowerSeriesRing(Zq(9, 4, names='a'), 'z').gen(); f = z + z^2 - z + O(z^4); f(z + O(z^3))
+            (1 + O(3^4))*z^2 + O(z^4)
         """
         if kwds or len(x) != 1:
             return self._call_by_name(x, kwds)

@@ -46,3 +46,7 @@ for nm, K in (('Qq', Qq(9, 4, names='a')), ('Zq', Zq(9, 4, names='a'))):
             for y in (3, int(3), 9, 3/2, K(3)): A('e(%s)' % y, lambda: q(K(e(y))))
         else: A('map c+1', lambda: (g.map_coefficients(lambda c: c+1), g.map_coefficients(lambda c: c+1)[1]))
         if nm == 'Zq': A('^2 prec', lambda: [(u^2).prec() for u in (f, d, g, g.nth_root(1), g/1, g.change_ring(K), g*z/z, g.map_coefficients(lambda c: c))])
+# sine and cosine at a constant term O(p^n)
+for nm, K in (('Qq41', Qq(4, 1, names='a')), ('Zq41', Zq(4, 1, names='a')), ('Qq94', Qq(9, 4, names='a')), ('Zq94', Zq(9, 4, names='a'))):
+    z = PowerSeriesRing(K, 'z', default_prec=6).gen(); e = 1+z-1
+    for m, f in (('e', e), ('e+O', e+O(z^4))): t(nm+' sin, cos '+m, lambda: (q(f.sin(4)[0]), q(f.sin(4)[1]), q(f.cos(4)[0])))
