@@ -342,5 +342,432 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.beta",
+    "kind": "function",
+    "signature": "(a, b, size=None)",
+    "summary": "The beta distribution on [0, 1], of positive shapes a and b.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.beta(2, 3, 2)",
+        "expected": "array([0.72728101, 0.45804012])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.chisquare",
+    "kind": "function",
+    "signature": "(df, size=None)",
+    "summary": "The chi-square distribution of df degrees of freedom.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.chisquare(4, 2)",
+        "expected": "array([9.53228405, 1.99014591])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.dirichlet",
+    "kind": "function",
+    "signature": "(alpha, size=None)",
+    "summary": "Rows of positive numbers that sum to 1, from the Dirichlet distribution.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.dirichlet([1, 2, 3])",
+        "expected": "array([0.16016217, 0.24657794, 0.59325988])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.f",
+    "kind": "function",
+    "signature": "(dfnum, dfden, size=None)",
+    "summary": "The F distribution, a quotient of two chi-squares over their degrees of freedom.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.f(3, 10, 2)",
+        "expected": "array([3.79657775, 0.84104274])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.geometric",
+    "kind": "function",
+    "signature": "(p, size=None)",
+    "summary": "The number of trials up to the first success, each of probability p.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.geometric(0.25, 5)",
+        "expected": "array([2, 5, 1, 2, 1])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.gumbel",
+    "kind": "function",
+    "signature": "(loc=0.0, scale=1.0, size=None)",
+    "summary": "The Gumbel distribution, of largest values.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.gumbel(0, 1, 2)",
+        "expected": "array([ 0.61691634, -0.24225987])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.hypergeometric",
+    "kind": "function",
+    "signature": "(ngood, nbad, nsample, size=None)",
+    "summary": "The number of good ones among nsample drawn without replacement.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.hypergeometric(10, 20, 8, 5)",
+        "expected": "array([1, 3, 3, 3, 4])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.laplace",
+    "kind": "function",
+    "signature": "(loc=0.0, scale=1.0, size=None)",
+    "summary": "The Laplace (double exponential) distribution.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.laplace(0, 1, 2)",
+        "expected": "array([-0.18146911,  0.58097807])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.logistic",
+    "kind": "function",
+    "signature": "(loc=0.0, scale=1.0, size=None)",
+    "summary": "The logistic distribution.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.logistic(0, 1, 2)",
+        "expected": "array([-0.33501045,  0.94607177])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.lognormal",
+    "kind": "function",
+    "signature": "(mean=0.0, sigma=1.0, size=None)",
+    "summary": "Numbers whose logarithms are normal, of the given mean and deviation.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.lognormal(0, 1, 2)",
+        "expected": "array([5.07509561, 0.54239736])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.logseries",
+    "kind": "function",
+    "signature": "(p, size=None)",
+    "summary": "The logarithmic series distribution, of whole numbers from 1.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.logseries(0.6, 5)",
+        "expected": "array([2, 7, 1, 2, 1])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.multinomial",
+    "kind": "function",
+    "signature": "(n, pvals, size=None)",
+    "summary": "How often each outcome came in n trials, with the probabilities pvals.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.multinomial(20, [1/6] * 6)",
+        "expected": "array([3, 4, 0, 3, 3, 7])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.negative_binomial",
+    "kind": "function",
+    "signature": "(n, p, size=None)",
+    "summary": "The number of failures before n successes, each of probability p.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.negative_binomial(3, 0.5, 5)",
+        "expected": "array([3, 2, 0, 3, 2])\n"
+      }
+    ],
+    "differs": [
+      "A probability of NaN is a ValueError, where NumPy may never return.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.noncentral_chisquare",
+    "kind": "function",
+    "signature": "(df, nonc, size=None)",
+    "summary": "The chi-square distribution of df degrees of freedom with the noncentrality nonc.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.noncentral_chisquare(3, 2, 2)",
+        "expected": "array([1.45380552, 1.12564086])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.noncentral_f",
+    "kind": "function",
+    "signature": "(dfnum, dfden, nonc, size=None)",
+    "summary": "The F distribution with the noncentrality nonc.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.noncentral_f(3, 10, 2, 2)",
+        "expected": "array([0.64397326, 0.43865991])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.pareto",
+    "kind": "function",
+    "signature": "(a, size=None)",
+    "summary": "The Pareto II (Lomax) distribution of shape a: add 1 for the classical one.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.pareto(3, 2)",
+        "expected": "array([0.19706007, 0.52914448])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.power",
+    "kind": "function",
+    "signature": "(a, size=None)",
+    "summary": "Numbers in [0, 1] with density a x^(a - 1).",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.power(3, 2)",
+        "expected": "array([0.74711305, 0.89641558])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.rayleigh",
+    "kind": "function",
+    "signature": "(scale=1.0, size=None)",
+    "summary": "The Rayleigh distribution.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.rayleigh(1, 2)",
+        "expected": "array([1.03885113, 1.59632406])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.standard_cauchy",
+    "kind": "function",
+    "signature": "(size=None)",
+    "summary": "The Cauchy distribution about 0.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.standard_cauchy(2)",
+        "expected": "array([-2.65521591,  0.49225275])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.standard_t",
+    "kind": "function",
+    "signature": "(df, size=None)",
+    "summary": "Student's t distribution of df degrees of freedom.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.standard_t(5, 2)",
+        "expected": "array([ 2.18220871, -1.01198513])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.triangular",
+    "kind": "function",
+    "signature": "(left, mode, right, size=None)",
+    "summary": "The triangular distribution on [left, right] with its peak at mode.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.triangular(0, 1, 3, 2)",
+        "expected": "array([1.1297412 , 1.70460313])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.vonmises",
+    "kind": "function",
+    "signature": "(mu, kappa, size=None)",
+    "summary": "Angles in [-pi, pi] around mu, the more concentrated the larger kappa.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.vonmises(0, 4, 2)",
+        "expected": "array([-0.37876771, -0.25518215])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.wald",
+    "kind": "function",
+    "signature": "(mean, scale, size=None)",
+    "summary": "The Wald (inverse Gaussian) distribution.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.wald(1, 2, 2)",
+        "expected": "array([0.33510441, 0.65098187])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.weibull",
+    "kind": "function",
+    "signature": "(a, size=None)",
+    "summary": "The Weibull distribution of shape a and scale 1.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.weibull(2, 2)",
+        "expected": "array([0.73457868, 1.12877157])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.zipf",
+    "kind": "function",
+    "signature": "(a, size=None)",
+    "summary": "The Zipf distribution, of whole numbers k with chances like k^-a.",
+    "examples": [
+      {
+        "code": "np.random.seed(1)\nnp.random.zipf(3, 5)",
+        "expected": "array([1, 1, 1, 1, 1])\n"
+      }
+    ],
+    "differs": [
+      "zipf(a) with a >= 1025 gives 1, where NumPy never returns.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
   }
 ]

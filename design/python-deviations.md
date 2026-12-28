@@ -728,3 +728,13 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
+
+## NumPy: `RandomState.zipf` with a large exponent, `RandomState.negative_binomial` of NaN
+
+| Program | NumPy 2.5.1 | Sagebrush | Why |
+| --- | --- | --- | --- |
+| `np.random.RandomState(1).zipf(1025.0)`, and any larger exponent | never returns | `1` | $2^{a-1}$ overflows, and the rejection loop accepts nothing; the chance of a value over 1 is below $2^{-1023}$, and `Generator.zipf` gives 1 |
+| `np.random.RandomState(1).negative_binomial(np.nan, 0.5)` | `0` | `ValueError` | There is no such distribution; `Generator.negative_binomial` refuses it |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.

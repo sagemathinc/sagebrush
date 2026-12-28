@@ -513,3 +513,15 @@ ValueError ValueError ValueError
 ValueError ValueError
 b'\\xef\\xbb\\xbf1\\n2\\n'`);
 });
+
+test("NumPy: RandomState.zipf with a large exponent, RandomState.negative_binomial of NaN", () => {
+  assert.equal(run(`
+import numpy as np
+s = np.random.RandomState(1)
+try:
+    print(s.negative_binomial(np.nan, 0.5))
+except ValueError:
+    print("ValueError")
+print(s.zipf(1025.0), s.zipf([2000.0, 1e300]).tolist())
+`), "ValueError\n1 [1, 1]");
+});

@@ -10,9 +10,11 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
 import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, moved, pyScalarOf, rawWords, shapeFor, take1d, toDtype } from "./numpy";
-import { glibcLog as crlog, glibcExp, glibcExpf, glibcLog1p, glibcLog1pf, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
+import { glibcLog as crlog, glibcExp, glibcExpf, glibcLog1p, glibcLog1pf, glibcPow, glibcPowf, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
+import { cos, acos } from "./crmath";
+import { expm1 } from "./fdlibm";
 
 const { T, raise } = Obj;
 const M64 = (1n << 64n) - 1n;
@@ -720,6 +722,37 @@ function hypergeometric(g: Gen, good: number, bad: number, sample: number): numb
   }
 }
 
+// C's cast of a double to int64 as x86 makes it: -2**63 for what doesn't fit
+const long = (x: number): number => (Math.abs(x) < 9223372036854775808 ? x : -9223372036854775808);
+// (the RandomState's: its small samples one uniform an element, and HRUA with loggam)
+function legacyHypergeometric(g: Gen, good: number, bad: number, sample: number): number {
+  const few = Math.min(good, bad), many = Math.max(good, bad), total = good + bad;
+  if (sample <= 10) {
+    if (sample <= 0) return 0;
+    let y = few, k = sample;
+    while (y > 0) {
+      y -= Math.floor(g.nextDouble() + y / (total - sample + k));
+      if (--k === 0) break;
+    }
+    return good > bad ? sample - (few - y) : few - y;
+  }
+  const m = Math.min(sample, total - sample), d4 = few / total, d5 = 1.0 - d4, d6 = m * d4 + 0.5;
+  const d7 = Math.sqrt((((total - m) * sample * d4 * d5) / (total - 1)) + 0.5), d8 = 1.7155277699214135 * d7 + 0.8989161620588988;
+  const d9 = Math.floor(((m + 1) * (few + 1)) / (total + 2));
+  const weight = (z: number): number => loggam(z + 1) + loggam(few - z + 1) + loggam(m - z + 1) + loggam(many - m + z + 1);
+  const d10 = weight(d9), d11 = Math.min(Math.min(m, few) + 1.0, Math.floor(d6 + 16 * d7));
+  for (;;) {
+    const X = g.nextDouble(), Y = g.nextDouble(), W = d6 + (d8 * (Y - 0.5)) / X;
+    if (W < 0 || W >= d11) continue;
+    let Z = Math.floor(W);
+    const T = d10 - weight(Z);
+    if (X * (4.0 - X) - 3.0 <= T || (!(X * (X - T) >= 1) && 2.0 * crlog(X) <= T)) {
+      if (good > bad) Z = m - Z;
+      return m < sample ? good - Z : Z;
+    }
+  }
+}
+
 function poisson(g: Gen, lam: number): number {
   if (lam >= 10) {
     const slam = Math.sqrt(lam), loglam = crlog(lam);
@@ -728,7 +761,7 @@ function poisson(g: Gen, lam: number): number {
     for (;;) {
       const U = g.nextDouble() - 0.5, V = g.nextDouble();
       const us = 0.5 - Math.abs(U);
-      const k = Math.floor(((2 * a) / us + b) * U + lam + 0.43);
+      const k = long(Math.floor(((2 * a) / us + b) * U + lam + 0.43));
       if (us >= 0.07 && V <= vr) return k;
       if (k < 0 || (us < 0.013 && V > us)) continue;
       if (crlog(V) + crlog(invalpha) - crlog(a / (us * us) + b) <= -lam + k * loglam - loggam(k + 1)) return k;
@@ -844,6 +877,200 @@ function binomial(g: Gen, N: BinomN, p: number, legacy: boolean): number | bigin
   return Number.isSafeInteger(d) ? d : r;
 }
 
+// random_standard_gamma_f, in float arithmetic
+function standardGammaF(g: Gen, shape: number): number {
+  if (shape === 1) return zigExponentialF(g);
+  if (shape === 0) return 0;
+  const log = (x: number): number => fround(crlog(x)), f = fround;
+  if (shape < 1) {
+    const rest = f(1 - shape), by = f(1 / shape);
+    for (;;) {
+      const U = nextFloat(g), V = zigExponentialF(g);
+      if (U <= rest) {
+        const X = glibcPowf(U, by);
+        if (X <= V) return X;
+      } else {
+        const Y = -log(f(f(1 - U) / shape)), X = glibcPowf(f(rest + f(shape * Y)), by);
+        if (X <= f(V + Y)) return X;
+      }
+    }
+  }
+  const b = f(shape - f(f(1) / 3)), c = f(1 / f(Math.sqrt(f(9 * b))));
+  for (;;) {
+    let X: number, V: number;
+    do {
+      X = zigNormalF(g);
+      V = f(1 + f(c * X));
+    } while (V <= 0);
+    V = f(f(V * V) * V);
+    const U = nextFloat(g), XX = f(X * X);
+    if (U < f(1 - f(f(f(0.0331) * XX) * XX))) return f(b * V);
+    if (log(U) < f(f(f(0.5 * X) * X) + f(b * f(f(1 - V) + log(V))))) return f(b * V);
+  }
+}
+
+// The other distributions (distributions.c; for a Legacy, legacy-distributions.c's of the same name), each a draw with
+// up to three parameters
+type Source = Gen | Legacy;
+const bits = (s: Source): Gen => (s instanceof Legacy ? s.g : s);
+const gauss = (s: Source): number => (s instanceof Legacy ? legacyGauss(s) : zigNormal(s));
+const exponential = (s: Source): number => (s instanceof Legacy ? -crlog(1.0 - s.g.nextDouble()) : zigExponential(s));
+const chisquare = (s: Source, df: number): number => 2.0 * standardGamma(s, df / 2.0);
+function noncentralChisquare(s: Source, df: number, nonc: number): number {
+  const legacy = s instanceof Legacy;
+  if (!legacy && Number.isNaN(nonc)) return NaN;
+  if (nonc === 0) return chisquare(s, df);
+  if (1 < df) {
+    const chi2 = chisquare(s, df - 1), n = gauss(s) + Math.sqrt(nonc);
+    return chi2 + n * n;
+  }
+  const i = poisson(bits(s), nonc / 2.0), out = chisquare(s, df + 2 * i);
+  return Number.isNaN(nonc) ? NaN : out;
+}
+function wald(s: Source, mean: number, scale: number): number {
+  let Y = gauss(s), X: number;
+  Y = mean * Y * Y;
+  if (s instanceof Legacy) X = mean + (mean / (2 * scale)) * (Y - Math.sqrt(4 * scale * Y + Y * Y));
+  else X = mean * (1 - 2 / (1 + Math.sqrt(1 + (4 * scale) / Y)));
+  return bits(s).nextDouble() <= mean / (mean + X) ? X : (mean * mean) / X;
+}
+function vonmises(s: Source, mu: number, kappa: number): number {
+  const g = bits(s), { PI } = Math;
+  if (Number.isNaN(kappa)) return NaN;
+  if (kappa < 1e-8) return PI * (2 * g.nextDouble() - 1);
+  let t: number;
+  if (kappa < 1e-5) t = 1 / kappa + kappa;
+  else if (kappa <= 1e6 || s instanceof Legacy) {
+    const r = 1 + Math.sqrt(1 + 4 * kappa * kappa), rho = (r - Math.sqrt(2 * r)) / (2 * kappa);
+    t = (1 + rho * rho) / (2 * rho);
+  } else {
+    // (a wrapped normal)
+    let x = mu + Math.sqrt(1 / kappa) * gauss(s);
+    if (x < -PI) x += 2 * PI;
+    if (x > PI) x -= 2 * PI;
+    return x;
+  }
+  for (let n = 1; ; n++) {
+    const Z = cos(PI * g.nextDouble()), W = (1 + t * Z) / (t + Z), Y = kappa * (t - W), V = g.nextDouble();
+    if ((n & 0xffff) === 0) O.pollInterrupt();
+    if (!(Y * (2 - Y) - V >= 0 || crlog(Y / V) + 1 - Y >= 0)) continue;
+    const a = acos(W), x = (g.nextDouble() < 0.5 ? -a : a) + mu;
+    const mod = ((Math.abs(x) + PI) % (2 * PI)) - PI;
+    return x < 0 ? -mod : mod;
+  }
+}
+function logseries(s: Source, p: number): number {
+  const g = bits(s), legacy = s instanceof Legacy, r = legacy ? crlog(1.0 - p) : glibcLog1p(-p);
+  for (;;) {
+    const V = g.nextDouble();
+    if (V >= p) return 1;
+    const U = g.nextDouble(), q = legacy ? 1.0 - glibcExp(r * U) : -expm1(r * U);
+    if (V <= q * q) {
+      const k = long(Math.floor(1 + crlog(V) / crlog(q)));
+      if (k < 1 || V === 0) continue;
+      return k;
+    }
+    return V >= q ? 1 : 2;
+  }
+}
+function geometric(s: Source, p: number): number | bigint {
+  const g = bits(s);
+  if (p >= 0.3333333333333333) {
+    const q = 1.0 - p, U = g.nextDouble();
+    let X = 1, sum = p, prod = p;
+    while (U > sum) {
+      prod *= q;
+      sum += prod;
+      X++;
+    }
+    return X;
+  }
+  if (s instanceof Legacy) return long(Math.ceil(glibcLog1p(-g.nextDouble()) / crlog(1 - p)));
+  const z = Math.ceil(-zigExponential(g) / glibcLog1p(-p));
+  return z >= 9223372036854775808 ? 9223372036854775807n : z;
+}
+function zipf(s: Source, a: number): number {
+  const g = bits(s), legacy = s instanceof Legacy;
+  // (the RandomState's never returns there in NumPy: 2**(a - 1) overflows)
+  if (a >= 1025) return 1;
+  const am1 = a - 1.0, b = glibcPow(2, am1), least = legacy ? 0 : glibcPow(9223372036854775807, -am1);
+  for (let n = 1; ; n++) {
+    if ((n & 0xffff) === 0) O.pollInterrupt();
+    const u = g.nextDouble(), U = legacy ? 1.0 - u : u * least + (1 - u), V = g.nextDouble();
+    const X = Math.floor(glibcPow(U, -1.0 / am1));
+    if (X > 9223372036854775807 || X < 1) continue;
+    const T = glibcPow(1.0 + 1.0 / X, am1);
+    if ((V * X * (T - 1.0)) / (b - 1.0) <= T / b) return long(X);
+  }
+}
+// (Johnk's algorithm as the RandomState keeps it, without the Generator's cases of tiny shapes)
+function legacyBeta(s: Legacy, a: number, b: number): number {
+  if (!(a <= 1 && b <= 1)) {
+    const x = standardGamma(s, a), y = standardGamma(s, b);
+    return x / (x + y);
+  }
+  for (;;) {
+    const U = s.g.nextDouble(), V = s.g.nextDouble(), X = glibcPow(U, 1.0 / a), Y = glibcPow(V, 1.0 / b);
+    if (!(X + Y <= 1.0)) continue;
+    if (X + Y > 0) return X / (X + Y);
+    const x = crlog(U) / a, y = crlog(V) / b, m = x > y ? x : y;
+    return glibcExp(x - m - crlog(glibcExp(x - m) + glibcExp(y - m)));
+  }
+}
+// (a uniform draw that isn't 0)
+function positive(s: Source): number {
+  for (;;) {
+    const U = bits(s).nextDouble();
+    if (U > 0) return U;
+  }
+}
+const DISTRIBUTIONS: Record<string, (s: Source, a: number, b: number, c: number) => number | bigint> = {
+  beta: (s, a, b) => (s instanceof Legacy ? legacyBeta(s, a, b) : beta(s, a, b)),
+  chisquare,
+  f: (s, m, n) => {
+    const x = chisquare(s, m) * n;
+    return x / (chisquare(s, n) * m);
+  },
+  noncentral_chisquare: noncentralChisquare,
+  noncentral_f: (s, m, n, nonc) => {
+    const t = noncentralChisquare(s, m, nonc) * n;
+    return t / (chisquare(s, n) * m);
+  },
+  standard_cauchy: (s) => {
+    const x = gauss(s);
+    return x / gauss(s);
+  },
+  standard_t: (s, df) => {
+    const x = gauss(s);
+    return (Math.sqrt(df / 2) * x) / Math.sqrt(standardGamma(s, df / 2));
+  },
+  vonmises,
+  pareto: (s, a) => (s instanceof Legacy ? glibcExp(exponential(s) / a) - 1 : expm1(exponential(s) / a)),
+  weibull: (s, a) => (a === 0 ? 0 : glibcPow(exponential(s), 1 / a)),
+  power: (s, a) => glibcPow(s instanceof Legacy ? 1 - glibcExp(-exponential(s)) : -expm1(-exponential(s)), 1 / a),
+  laplace: (s, loc, scale) => {
+    const U = positive(s);
+    return U >= 0.5 ? loc - scale * crlog(2.0 - U - U) : loc + scale * crlog(U + U);
+  },
+  gumbel: (s, loc, scale) => loc - scale * crlog(-crlog(1.0 - positive(s))),
+  logistic: (s, loc, scale) => {
+    const U = positive(s);
+    return loc + scale * crlog(U / (1.0 - U));
+  },
+  lognormal: (s, mean, sigma) => glibcExp(mean + sigma * gauss(s)),
+  rayleigh: (s, scale) => scale * Math.sqrt(s instanceof Legacy ? -2.0 * glibcLog1p(-s.g.nextDouble()) : 2.0 * exponential(s)),
+  wald,
+  triangular: (s, left, mode, right) => {
+    const base = right - left, U = bits(s).nextDouble();
+    return U <= (mode - left) / base ? left + Math.sqrt(U * ((mode - left) * base)) : right - Math.sqrt((1.0 - U) * ((right - mode) * base));
+  },
+  negative_binomial: (s, n, p) => poisson(bits(s), ((1 - p) / p) * standardGamma(s, n)),
+  zipf,
+  geometric,
+  logseries,
+};
+const WHOLE = new Set(["negative_binomial", "zipf", "geometric", "logseries"]);
+
 // ------------------------------------------------------------------ the module
 
 /** The single draws of a NumPy generator (a Generator or a RandomState, over any bit generator), for
@@ -932,7 +1159,7 @@ newBuiltinModule("_nprandom", (m) => {
     const sh = shape(size, dt);
     if (sh === null) {
       const v = f(num(p), num(q));
-      return dt === "float64" ? O.mkfloat(v as number) : O.normBig(BigInt(v));
+      return dt === "int64" ? O.normBig(BigInt(v)) : O.mkfloat(v as number);
     }
     const a = empty(sh, dtypeOf(dt)), still = sh.map(() => 0);
     const read = (x: any): any => x instanceof NDArray ? x : { data: [num(x)], strides: still, offset: 0 };
@@ -1045,6 +1272,11 @@ newBuiltinModule("_nprandom", (m) => {
     (v) => v >= 0 && v <= 1,
     (v) => Number.isFinite(v),
     (v) => !(v < 0),
+    (v) => !(v <= 0),
+    (v) => !Number.isNaN(v),
+    (v) => v > 0 && v <= 1,
+    (v) => v >= 0 && v < 1,
+    (v) => v > 1,
   ];
   fn("within", (a: any, rule: number) => {
     const ok = RULES[rule];
@@ -1077,8 +1309,91 @@ newBuiltinModule("_nprandom", (m) => {
   fn("legacy_gauss", (a: Legacy, size: any) => fill(size, "float64", () => legacyGauss(a), a.g, 1, 0, 0, a));
   fn("legacy_exponential", (g: Gen, size: any) => fill(size, "float64", () => -crlog(1.0 - g.nextDouble()), g, 2));
   fn("standard_gamma", (g: Gen | Legacy, k: any, size: any) => fillEach(size, "float64", k, 0, (k) => standardGamma(g, k)));
+  fn("standard_gamma_f", (g: Gen, k: any, size: any) => fillEach(size, "float32", k, 0, (k) => standardGammaF(g, fround(k))));
+  // draws of DISTRIBUTIONS[name], its parameters numbers or arrays already broadcast to the draws' shape, in C order
+  fn("draw", (s: Source, name: string, size: any, params: any[]) => {
+    const f = DISTRIBUTIONS[name], dt = WHOLE.has(name) ? "int64" : "float64", arrays = params.map((x) => x instanceof NDArray);
+    if (!arrays.includes(true)) {
+      const [a = 0, b = 0, c = 0] = params.map(num);
+      return orRestore(bits(s), () => fillEach(size, dt, 0, 0, () => f(s, a, b, c)));
+    }
+    const sh = shape(size, dt)!, out = empty(sh, dtypeOf(dt)), n = out.size, nd = sh.length;
+    const v = [0, 0, 0], at = params.map((x, i) => (arrays[i] ? x.offset : ((v[i] = num(x)), 0))), idx = sh.map(() => 0);
+    return orRestore(bits(s), () => {
+      for (let k = 0; k < n; k++) {
+        if ((k & 1023) === 0) O.pollInterrupt();
+        for (let i = 0; i < params.length; i++) if (arrays[i]) v[i] = params[i].data[at[i]];
+        const x = f(s, v[0], v[1], v[2]);
+        out.data[k] = typeof x === "number" ? x : admitWide(x, out.dt);
+        for (let d = nd - 1; d >= 0; d--) {
+          const back = ++idx[d] === sh[d];
+          if (back) idx[d] = 0;
+          for (let i = 0; i < params.length; i++) if (arrays[i]) at[i] += params[i].strides[d] * (back ? 1 - sh[d] : 1);
+          if (!back) break;
+        }
+      }
+      return out;
+    });
+  });
+  // rows of random_multinomial's draws into out, zeros at first: the counts n, a number or an array of out's shape without its
+  // last axis, and pvals, whose rows are broadcast to them
+  fn("multinomial", (s: Source, out: NDArray, n: NDArray, pvals: NDArray) => {
+    const g = bits(s), legacy = s instanceof Legacy, d = out.shape[out.ndim - 1], lead = out.shape.slice(0, -1), step = pvals.strides[pvals.ndim - 1], z = out.data;
+    loop2(lead, n.strides, n.offset, pvals.strides.slice(0, -1), pvals.offset, (i, j, k) => {
+      if ((k & 255) === 0) O.pollInterrupt();
+      let left = 1.0, dn = n.data[i];
+      const o = k * d;
+      for (let c = 0; c < d - 1; c++) {
+        const p = pvals.data[j + c * step], got = Number(binomial(g, binomN(BigInt(dn)), p / left, legacy));
+        z[o + c] = got;
+        dn -= got;
+        if (dn <= 0) break;
+        left -= p;
+      }
+      if (dn > 0) z[o + d - 1] = dn;
+    });
+    return out;
+  });
+  // rows of the multivariate hypergeometric distribution (random_mvhg_count.c, random_mvhg_marginals.c) into out, zeros at first
+  fn("mvhg", (g: Gen, out: NDArray, colors: number[], sample: number, count: boolean) => {
+    const z = out.data, m = colors.length, total = colors.reduce((a, b) => a + b, 0), more = sample > Math.floor(total / 2);
+    if (!total || !sample || !out.size) return out;
+    if (more) sample = total - sample;
+    let choices: Float64Array | null = null;
+    if (count) {
+      admitWork(8 * total, "multivariate_hypergeometric");
+      choices = new Float64Array(total);
+      let k = 0;
+      colors.forEach((c, i) => {
+        choices!.fill(i, k, k + c);
+        k += c;
+      });
+    }
+    for (let o = 0; o < z.length; o += m) {
+      O.pollInterrupt();
+      if (choices) {
+        for (let j = 0; j < sample; j++) {
+          const k = j + randomInterval(g, total - j - 1), t = choices[k];
+          choices[k] = choices[j];
+          choices[j] = t;
+          z[o + t]++;
+        }
+      } else {
+        let left = sample, rest = total;
+        for (let j = 0; left > 0 && j + 1 < m; j++) {
+          rest -= colors[j];
+          left -= z[o + j] = hypergeometric(g, colors[j], rest, left);
+        }
+        if (left > 0) z[o + m - 1] = left;
+      }
+      if (more) for (let k = 0; k < m; k++) z[o + k] = colors[k] - z[o + k];
+    }
+    return out;
+  });
+  // the RandomState's hypergeometric draw (random_hypergeometric_original)
+  fn("legacy_hypergeometric", legacyHypergeometric);
   fn("hypergeometric", hypergeometric);
-  fn("hypergeometric_array", (g: Gen, out: NDArray, good: NDArray, bad: NDArray, sample: NDArray) => {
+  fn("hypergeometric_array", (g: Gen, out: NDArray, good: NDArray, bad: NDArray, sample: NDArray, legacy = false) => {
     for (let k = 0; k < out.size; k++) {
       let j = k, p = good.offset, q = bad.offset, r = sample.offset;
       for (let d = out.ndim - 1; d >= 0; d--) {
@@ -1088,19 +1403,19 @@ newBuiltinModule("_nprandom", (m) => {
         q += i * bad.strides[d];
         r += i * sample.strides[d];
       }
-      out.data[k] = hypergeometric(g, good.data[p], bad.data[q], sample.data[r]);
+      out.data[k] = (legacy ? legacyHypergeometric : hypergeometric)(g, good.data[p], bad.data[q], sample.data[r]);
       if ((k & 1023) === 0) O.pollInterrupt();
     }
     return out;
   });
-  fn("dirichlet", (g: Gen, alpha: NDArray, size: any) => {
+  fn("dirichlet", (g: Source, alpha: NDArray, size: any) => {
     const out = empty(shape(size, "float64")!, dtypeOf("float64")), n = alpha.size, data = out.data;
     if (!out.size) return out;
     const at = (i: number): number => alpha.data[alpha.offset + i * alpha.strides[0]];
     let max = 0;
     for (let i = 0; i < n; i++) max = Math.max(max, at(i));
     if (max === 0) return out;
-    if (max < 0.1) {
+    if (max < 0.1 && !(g instanceof Legacy)) {
       // Stick breaking using reverse cumulative sums avoids normalizing
       // gamma variates that would all underflow for very small alphas.
       admitWork(out.size * 8 + n * 8, "dirichlet");

@@ -21,6 +21,10 @@ import _nprandom as _r
 __all__ = ["seed", "rand", "randn", "random", "random_sample", "ranf", "sample", "randint", "random_integers",
            "uniform", "normal", "standard_normal", "exponential", "standard_exponential", "poisson", "binomial",
            "gamma", "standard_gamma",
+           "beta", "chisquare", "dirichlet", "f", "geometric", "gumbel", "hypergeometric", "laplace", "logistic",
+           "lognormal", "logseries", "multinomial", "negative_binomial", "noncentral_chisquare", "noncentral_f",
+           "pareto", "power", "rayleigh", "standard_cauchy", "standard_t", "triangular", "vonmises", "wald", "weibull",
+           "zipf",
            "choice", "shuffle", "permutation", "RandomState", "Generator", "default_rng", "get_state", "set_state",
            "bytes", "BitGenerator", "SeedSequence", "PCG64", "MT19937", "Philox", "get_bit_generator",
            "set_bit_generator"]
@@ -85,6 +89,7 @@ _NONNEG = [(0, "{0} < 0", "{0} < 0")]
 _LAM = [(1, "{0} < 0 or {0} is NaN", "{0} < 0 or {0} contains NaNs"), (2, "{0} value too large", "{0} value too large")]
 _PROB = [(3, "{0} < 0, {0} > 1 or {0} is NaN", "{0} < 0, {0} > 1 or {0} contains NaNs")]
 _FINITE, _NOT_NEGATIVE = 4, 5
+_POSITIVE = [(6, "{0} <= 0", "{0} <= 0")]
 
 
 def _constrain(a, name, rules, scalar):
@@ -516,7 +521,78 @@ def _chosen(a, idx, size, axis):
     return a[idx] if a.ndim == 1 else a.take(idx, axis=axis)
 
 
-class RandomState:
+class _Distributions:
+    """The distributions that RandomState and Generator both have, each by its own algorithm and stream (_random_more)."""
+
+    def beta(self, a, b, size=None):
+        return _more().draw(self, "beta", size, (a, "a", _POSITIVE), (b, "b", _POSITIVE))
+
+    def chisquare(self, df, size=None):
+        return _more().draw(self, "chisquare", size, (df, "df", _POSITIVE))
+
+    def f(self, dfnum, dfden, size=None):
+        return _more().draw(self, "f", size, (dfnum, "dfnum", _POSITIVE), (dfden, "dfden", _POSITIVE))
+
+    def geometric(self, p, size=None):
+        return _more().geometric(self, p, size)
+
+    def gumbel(self, loc=0.0, scale=1.0, size=None):
+        return _more().draw(self, "gumbel", size, (loc, "loc", None), (scale, "scale", _NONNEG))
+
+    def laplace(self, loc=0.0, scale=1.0, size=None):
+        return _more().draw(self, "laplace", size, (loc, "loc", None), (scale, "scale", _NONNEG))
+
+    def logistic(self, loc=0.0, scale=1.0, size=None):
+        return _more().draw(self, "logistic", size, (loc, "loc", None), (scale, "scale", _NONNEG))
+
+    def lognormal(self, mean=0.0, sigma=1.0, size=None):
+        return _more().draw(self, "lognormal", size, (mean, "mean", None), (sigma, "sigma", _NONNEG))
+
+    def logseries(self, p, size=None):
+        return _more().logseries(self, p, size)
+
+    def negative_binomial(self, n, p, size=None):
+        return _more().negative_binomial(self, n, p, size)
+
+    def noncentral_chisquare(self, df, nonc, size=None):
+        return _more().draw(self, "noncentral_chisquare", size, (df, "df", _POSITIVE), (nonc, "nonc", _NONNEG))
+
+    def noncentral_f(self, dfnum, dfden, nonc, size=None):
+        return _more().draw(self, "noncentral_f", size, (dfnum, "dfnum", _POSITIVE), (dfden, "dfden", _POSITIVE),
+                            (nonc, "nonc", _NONNEG))
+
+    def pareto(self, a, size=None):
+        return _more().draw(self, "pareto", size, (a, "a", _POSITIVE))
+
+    def power(self, a, size=None):
+        return _more().draw(self, "power", size, (a, "a", _POSITIVE))
+
+    def rayleigh(self, scale=1.0, size=None):
+        return _more().draw(self, "rayleigh", size, (scale, "scale", _NONNEG))
+
+    def standard_cauchy(self, size=None):
+        return _more().draw(self, "standard_cauchy", size)
+
+    def standard_t(self, df, size=None):
+        return _more().draw(self, "standard_t", size, (df, "df", _POSITIVE))
+
+    def triangular(self, left, mode, right, size=None):
+        return _more().triangular(self, left, mode, right, size)
+
+    def vonmises(self, mu, kappa, size=None):
+        return _more().draw(self, "vonmises", size, (mu, "mu", None), (kappa, "kappa", _NONNEG))
+
+    def wald(self, mean, scale, size=None):
+        return _more().draw(self, "wald", size, (mean, "mean", _POSITIVE), (scale, "scale", _POSITIVE))
+
+    def weibull(self, a, size=None):
+        return _more().draw(self, "weibull", size, (a, "a", _NONNEG))
+
+    def zipf(self, a, size=None):
+        return _more().zipf(self, a, size)
+
+
+class RandomState(_Distributions):
     def __init__(self, seed=None):
         if type(seed) is int and 0 <= seed < 2**32:
             # (the common seed, at once)
@@ -635,6 +711,18 @@ class RandomState:
 
     def gamma(self, shape, scale=1.0, size=None):
         return _gamma(self._aug, size, shape, scale)
+
+    def hypergeometric(self, ngood, nbad, nsample, size=None):
+        if size is None and type(ngood) is int and type(nbad) is int and type(nsample) is int \
+                and 0 <= ngood < 10**9 and 0 <= nbad < 10**9 and 0 < nsample <= ngood + nbad:
+            return _r.legacy_hypergeometric(self._g, ngood, nbad, nsample)
+        return _more().legacy_hypergeometric(self, ngood, nbad, nsample, size)
+
+    def multinomial(self, n, pvals, size=None):
+        return _more().legacy_multinomial(self, n, pvals, size)
+
+    def dirichlet(self, alpha, size=None):
+        return _more().dirichlet(self, alpha, size)
 
     def randint(self, low, high=None, size=None, dtype=int):
         # (the common Python int bounds and size, drawn at once)
@@ -1300,7 +1388,7 @@ def _shuffle_axis(axis, ndim):
     return _axis(a, ndim)
 
 
-class Generator:
+class Generator(_Distributions):
     """Draw samples from a bit generator's stream."""
 
     def __init__(self, bit_generator):
@@ -1358,6 +1446,20 @@ class Generator:
         """Draws from the binomial distribution of n trials of probability p, as NumPy's (the same numbers for a
         seed: NumPy's algorithm over this generator's stream)."""
         return _binomial(self._g, n, p, size, False)
+
+    def standard_gamma(self, shape, size=None, dtype=_np.float64, out=None):
+        if out is None and dtype is _np.float64:
+            return _gamma(self._g, size, shape)
+        return _more().standard_gamma(self, shape, size, dtype, out)
+
+    def gamma(self, shape, scale=1.0, size=None):
+        return _gamma(self._g, size, shape, scale)
+
+    def multinomial(self, n, pvals, size=None):
+        return _more().multinomial(self, n, pvals, size)
+
+    def multivariate_hypergeometric(self, colors, nsample, size=None, method="marginals"):
+        return _more().multivariate_hypergeometric(self, colors, nsample, size, method)
 
     def multivariate_normal(self, mean, cov, size=None, check_valid="warn", tol=1e-8, *, method="svd"):
         return _more().multivariate_normal(self, mean, cov, size, check_valid, tol, method)
@@ -1524,6 +1626,31 @@ random_integers = _global.random_integers
 shuffle = _global.shuffle
 permutation = _global.permutation
 choice = _global.choice
+beta = _global.beta
+chisquare = _global.chisquare
+dirichlet = _global.dirichlet
+f = _global.f
+geometric = _global.geometric
+gumbel = _global.gumbel
+hypergeometric = _global.hypergeometric
+laplace = _global.laplace
+logistic = _global.logistic
+lognormal = _global.lognormal
+logseries = _global.logseries
+multinomial = _global.multinomial
+negative_binomial = _global.negative_binomial
+noncentral_chisquare = _global.noncentral_chisquare
+noncentral_f = _global.noncentral_f
+pareto = _global.pareto
+power = _global.power
+rayleigh = _global.rayleigh
+standard_cauchy = _global.standard_cauchy
+standard_t = _global.standard_t
+triangular = _global.triangular
+vonmises = _global.vonmises
+wald = _global.wald
+weibull = _global.weibull
+zipf = _global.zipf
 # (numpy.random.bytes: from here on, this module's bytes is that function, not the builtin type; code in this file
 # that means the type writes _builtins.bytes, as test/random-shadowed-builtins.test.ts checks)
 bytes = _global.bytes
@@ -1552,7 +1679,11 @@ def _mtrand_module():
     for name in ("seed", "get_state", "set_state", "random_sample", "random", "ranf", "sample", "rand", "randn", "bytes",
                  "standard_normal", "normal", "uniform", "exponential", "standard_exponential", "poisson", "binomial",
                  "gamma", "standard_gamma", "randint", "random_integers", "shuffle", "permutation", "choice",
-                 "get_bit_generator", "set_bit_generator"):
+                 "get_bit_generator", "set_bit_generator",
+                 "beta", "chisquare", "dirichlet", "f", "geometric", "gumbel", "hypergeometric", "laplace",
+                 "logistic", "lognormal", "logseries", "multinomial", "negative_binomial", "noncentral_chisquare",
+                 "noncentral_f", "pareto", "power", "rayleigh", "standard_cauchy", "standard_t", "triangular",
+                 "vonmises", "wald", "weibull", "zipf"):
         setattr(m, name, globals()[name])
     sys.modules["numpy.random.mtrand"] = m
     return m
