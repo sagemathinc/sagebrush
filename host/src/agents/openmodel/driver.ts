@@ -53,7 +53,7 @@ export type OpenModelOptions = {
 
 const SESSION_FORMAT = 1;
 /** its: a turn that ended before the model did anything, and how many messages there were before it */
-type Session = { v: number; history?: { chars?: number; reply?: number }; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
+type Session = { v: number; history?: { chars?: number }; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
 /** A turn's steps as they come, a line each. The first: whose they are, of which turn, and which kept session they follow (its sum; "": none,
  *  or another model's); then each message as the model has it (`m`), that the model answers (`heard`: only then it had what
  *  came before), and that a tool call it wrote as text is run for it (`runs`), whose result is a message to it (`result`), which
@@ -321,12 +321,9 @@ export class OpenModelDriver {
     // (what never came to anything there, and is given again)
     if (stored?.its && this.o.again?.(chat, stored.its.turn)) stored = { ...stored, messages: stored.messages.slice(0, stored.its.at) };
     let session: AgentMessage[] | undefined = stored && stored.model === model ? stored.messages : undefined;
-    if (stored?.model === model && stored.history) {
-      for (const key of ["chars", "reply"] as const) {
-        const n = stored.history[key];
-        if (n && Number.isSafeInteger(n) && n > 0) history[key] = n;
-      }
-    }
+    // A reply that fit beside one prompt says nothing about the next prompt.
+    const chars = stored?.model === model && stored.history?.chars;
+    if (chars && Number.isSafeInteger(chars) && chars > 0) history.chars = chars;
     const handover = stored && stored.model !== model ? handoverOf(stored.messages) : "";
     const strict = this.o.strict(m);
     const given = this.o.tools(chat, strict, m), specs = given.specs;
@@ -420,7 +417,7 @@ export class OpenModelDriver {
         // (the session is kept whatever the outcome (what the model did is the next turn's to know), but never for a
         //  conversation dropped or removed meanwhile, nor once the host is stopping)
         if (!t.dropped) {
-          try { this.keepSession(chat, model, r.session, r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined, history.chars || history.reply ? history : undefined); }
+          try { this.keepSession(chat, model, r.session, r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined, history.chars ? history : undefined); }
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");

@@ -340,7 +340,9 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
       return b.messages.length > 2 ? { status: 400, error } : { text: "fits ".repeat(7200) };
     };
     const done = await ask(c, 4) && await ask(c, 5);
-    ok(done && sizes[0][0] === 8 && sizes[1][0] === 4 && sizes.at(-1)[0] === 2 && sizes.length === 4 && sizes.every(([, n, q], i) => n === 32000 && q.includes(i === 3 ? "question 5" : "question 4")), "less each time, down to the question alone: " + JSON.stringify(error), sizes);
+    // Without an input-specific reason the same messages are tried first with less room for the reply.
+    const attempts = sizes.filter(([, n]) => n === 32000);
+    ok(done && attempts.map(([n]) => n).join() === "8,4,2,2" && sizes.length <= 9 && sizes.every(([, , q], i) => q.includes(i === sizes.length - 1 ? "question 5" : "question 4")), "less each time, down to the question alone: " + JSON.stringify(error), sizes);
   }
   {
     const c = newChat("a read longer than the learned allowance");
@@ -373,6 +375,82 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     };
     const done = await ask(c, read ? 1 : 2);
     ok(done && JSON.stringify(attempts) === JSON.stringify([...(read ? [[32000, 2, false]] : []), [32000, 4, read], [8192, 4, read]]), "a combined limit leaves the " + (read ? "file read" : "previous answer") + " intact", attempts);
+  }
+  {
+    const local = H.models.add({ provider: "endpoint", base: OR, model: "local-32k", name: "Local", key: "local-test-key" });
+    const c = newChat("a file late in the conversation", local.id), rooms = [];
+    const content = " lorem".repeat(1500);
+    let writing = false;
+    script = (b) => {
+      const prompt = Math.ceil(JSON.stringify(b.messages).length / 4) + Math.ceil(JSON.stringify(b.tools ?? []).length / 4);
+      if (prompt + b.max_tokens > 32768) return { status: 400, error: { error: { message: `Maximum context length is 32768 tokens. You requested ${prompt + b.max_tokens} tokens (${prompt} in the messages, ${b.max_tokens} in the completion).` } } };
+      rooms.push(b.max_tokens);
+      if (!writing) return { text: "Here:" + " lorem".repeat(900) };
+      if (b.messages.at(-1).role === "tool") return { text: "Written." };
+      return { call: { name: "write", args: { path: "late.txt", content } }, cutcall: b.max_tokens < 1500 };
+    };
+    for (let i = 1; i <= 40; i++) if (!await ask(c, i)) break;
+    writing = true;
+    const done = rooms.length === 40 && await ask(c, 41), file = join(work, "late.txt");
+    ok(done && rooms.every((n) => n >= 2048) && existsSync(file) && readFileSync(file, "utf8") === content, "a 32k context still leaves room to write a file after 40 answers", rooms);
+  }
+  {
+    const c = newChat("only the question fits"), sizes = [];
+    script = (b) => {
+      sizes.push(b.max_tokens);
+      if (lastUser(b).includes("question 1") && b.max_tokens > 1024) return { status: 400, error: { error: { message: `Maximum context length is 32768 tokens (31500 in the messages, ${b.max_tokens} in the completion).` } } };
+      return { text: "ok" };
+    };
+    const done = await ask(c, 1) && await ask(c, 2);
+    ok(done && sizes.join() === "32000,8192,2048,1024,32000", "a last resort for one long question leaves the next reply its full room", sizes);
+  }
+  for (const own of [false, true]) {
+    const c = newChat("shared context", own ? H.models.add({ provider: "endpoint", base: OR, model: "own-32k", name: "Own", key: "test-only-key" }).id : m.id);
+    let answered = 0, refused = 0, tries = 0, most = 0;
+    script = (b) => {
+      most = Math.max(most, ++tries);
+      const input = Math.ceil(JSON.stringify([b.messages, b.tools]).length / 4), room = b.max_tokens;
+      if (input + room > 32768) {
+        refused++;
+        const message = own
+          ? `'max_tokens' or 'max_completion_tokens' is too large: ${room}. This model's maximum context length is 32768 tokens and your request has ${input} input tokens (${room} > 32768 - ${input}).`
+          : `This endpoint's maximum context length is 32768 tokens. However, you requested about ${input + room} tokens (${input} of text input, ${room} in the output).`;
+        return { status: 400, error: { error: { message } } };
+      }
+      answered++;
+      tries = 0;
+      return { text: "word ".repeat(1800) };
+    };
+    for (let i = 1; i <= 24; i++) if (!await ask(c, i)) break;
+    ok(answered === 24 && refused && most <= 8, "24 answers when the shared limit names " + (own ? "max_tokens" : "text input and output"), { answered, refused, most });
+  }
+  for (const status of [400, 413, 422]) {
+    const c = newChat("size"), sizes = [];
+    script = () => ({ text: "earlier ".repeat(700) });
+    await ask(c, 1);
+    script = (b) => {
+      sizes.push([b.messages.length, b.max_tokens]);
+      return b.messages.length > 2 || b.max_tokens > 1024 ? { status, error: { message: "Over budget" } } : { text: "fits" };
+    };
+    const done = await ask(c, 2);
+    ok(done && sizes.length <= 8 && sizes.some(([m, n]) => m === 4 && n === 2048) && sizes.filter(([, n]) => n === 1024).length === 1, "a size refusal without a breakdown (" + status + "): 1024 only after leaving out the earlier exchange", sizes);
+  }
+  {
+    const c = newChat("no breakdown"), sizes = [];
+    script = () => ({ text: "earlier" });
+    await ask(c, 1);
+    script = (b) => {
+      sizes.push([b.messages.length, b.max_tokens]);
+      return b.max_tokens > 8192 ? { status: 400, error: { error: { code: "context_length_exceeded" } } } : { text: "ok" };
+    };
+    const done = await ask(c, 2);
+    ok(done && JSON.stringify(sizes) === "[[4,32000],[4,8192]]", "an ambiguous context error keeps the earlier answer if a smaller reply fits", sizes);
+  }
+  {
+    const c = newChat("another error");
+    let tries = 0;
+    script = () => { tries++; return { status: 422, error: { error: { message: "Bad tool schema" } } }; };
+    ok(!await ask(c, 1) && tries === 1, "a tool schema error is not retried", tries);
   }
   // Here even 60,000 characters can be too much. A shorter prompt has the normal reply allowance again.
   for (const message of [
