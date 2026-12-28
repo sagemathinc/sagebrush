@@ -176,6 +176,13 @@ try {
   // (a message written behind it meanwhile goes on waiting)
   await say("do the next step"); await until(`document.querySelectorAll('#log .user').length === 2`);
   await press("Try again");
+  // (the old Linux writes its disk and says so before the next one may have it)
+  await fUntil(`__f.seen.some((m) => m.leave)`); await sleep(1500);
+  const F0 = F, others = async () => { let turns = 0; for (const t of (await send("Target.getTargets")).targetInfos ?? []) if (t.type === "iframe" && t.url.includes("/linux/frame") && sessions.has(t.targetId) && sessions.get(t.targetId) !== F0) turns += await evalIn(sessions.get(t.targetId), `window.__f?.seen.filter((m) => m.turn).length ?? 0`).catch(notYet) || 0; return turns; };
+  const early = await others(), kept = await ev(`window.__old.isConnected`);
+  ok("LP-again-waits", kept && early === 0, "Try again: the Linux before is asked to write its disk, and no other is given anything till it says it has", { kept, early });
+  // (its own word takes that frame away: said a moment later, so that this call is answered)
+  await fe(`(setTimeout(() => __f.send({ left: { ok: true } }), 100), true)`);
   await until(`!!document.querySelector('.lp-panel iframe') && document.querySelector('.lp-panel iframe') !== window.__old && !window.__old.isConnected`);
   for (let i = 0; i < 100; i++) { await sleep(100); const s = await frameSession().catch(notYet); if (s && s !== F && await evalIn(s, `!!window.__f?.seen.some((m) => m.turn)`).catch(notYet)) { F = s; break; } }
   const T2 = await turnIn(); c = await card();
@@ -194,7 +201,7 @@ try {
   await draft(T2.id, { type: "message_revised", message: "m", revision: 1 }); await draft(T2.id, { type: "text_delta", message: "m", revision: 1, text: "Infinitely many." });
   c = await shows(/^Claude Code was ready after \d+ min \d+ s\.$/);
   ok("LP-ready", c.kind === "ready" && c.working, "the agent answers: one quiet line instead of the card", c);
-  await draft(T2.id, { type: "turn_finished", outcome: "completed" }); 
+  await draft(T2.id, { type: "turn_finished", outcome: "completed" });
   await fUntil(`__f.seen.filter((m) => m.turn).length > 1`); const T3 = await turnIn(); await sleep(1500);
   ok("LP-behind", T3.prompt === "do the next step", "the message that waited behind it goes next, by itself", T3);
   await draft(T3.id, { type: "turn_finished", outcome: "completed" }); await until(`document.querySelector('#stop').hidden`);

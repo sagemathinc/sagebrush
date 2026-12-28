@@ -46,7 +46,9 @@ const site = { others: [], me: null, may: () => 404, asked: [], hold: null, out:
 //  begins with "wait steer" takes words: each said to be given to the agent, but "no answer" and "say off WHY")
 const SPEAKS = `<!doctype html><script>
 addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.postMessage({ tells: { steers: true } }); p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
-  p.onmessage = ({ data: { turn: t, steer: s } }) => {
+  p.onmessage = ({ data: { turn: t, steer: s, leave } }) => {
+    // (asked to leave: once the test lets it, with the test's answer)
+    if (leave) return void fetch("/leave").then((r) => r.json()).then((ok) => p.postMessage({ left: { ok } }), () => {});
     // (what it was given is told to this test first: the page takes the frame away as it hears "off", its requests too)
     const heard = (text) => fetch("/said?" + encodeURIComponent(text)).catch(() => {});
     const offs = (text, told) => { const off = /say off (\\w+)/.exec(text); if (off) void told.then(() => p.postMessage({ off: { why: off[1], text: "Said by the frame: " + off[1] } })); return !!off; };
@@ -87,7 +89,9 @@ try {
     const json = (status, v) => give(status, "application/json", JSON.stringify(v), { "cache-control": "no-store" });
     if (u.origin === "https://linux.sagebrush.space" || u.origin === "https://linux-dev.sagebrush.space") {
       site.asked.push(u.href);
+      if (u.pathname === "/linux/frame") await site.loading;
       if (u.pathname === "/signed") await site.signed;
+      if (u.pathname === "/leave") { await site.leaving; return give(200, "application/json", JSON.stringify(site.left ?? true), { "cross-origin-resource-policy": "cross-origin" }); }
       if (u.pathname === "/others") return give(200, "application/json", JSON.stringify(await new Promise((r) => site.others.push(r))), { "cross-origin-resource-policy": "cross-origin" });
       return give(200, "text/html", site.frame, { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" });
     }
@@ -377,6 +381,37 @@ try {
     else ok("LO-frame-back-other", !said().includes("later words") && g.hint === RELOAD && !(await ev(BUTTON)), "...Try again with another account signed in, who may too: what the first one wrote isn't sent to that one's Claude, and the page is to be loaded again", { g, said: said() });
   }
   signIn("a");
+  // ---- it can't be used now: its Linux writes its disk and ends first, out of sight, and only then the page takes the frame away
+  const framesNow = () => ev(`JSON.stringify([...document.querySelectorAll(".lp-panel iframe")].map((f) => { const b = f.closest(".lp-panel"); return [getComputedStyle(f).visibility, b.closest("[inert]") !== null]; }))`).then(JSON.parse);
+  for (const [what, ms, left] of [["100 ms", 100, true], ["3 s", 3000, true], ["too long", 60_000, true], ["3 s, and it couldn't write it", 3000, false]]) {
+    await fresh();
+    await say("wait"); const id = await shown();
+    await say("words after it");
+    await newChat();
+    let go; site.leaving = new Promise((r) => (go = r)); site.left = left;
+    const t0 = Date.now(), timer = setTimeout(go, ms + 600);
+    await say("say off off"); await until(`document.getElementById("log").innerText.includes("Said by the frame: off")`, 3000);
+    const kept = await framesNow();
+    await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`); await sleep(100);
+    await until(`document.getElementById('send-hint-act').textContent === "Try again"`, 3000);
+    await ev(`(document.getElementById('send-hint-act').click(), true)`); await until(BUTTON, 5000);
+    // (offered again: the message that waits makes a new frame, which is given nothing before the old one is gone)
+    let early = false, both = 0;
+    while (Date.now() - t0 < Math.min(ms, 9000)) { early ||= said().includes("words after it"); both = Math.max(both, (await framesNow()).filter(([v]) => v === "visible").length); await sleep(50); }
+    const on = await until(`document.getElementById("log").innerText.includes("frame: words after it")`, 9000), took = Date.now() - t0, now = await framesNow();
+    const words = await ev(`document.body.innerText.includes("closed before it could say that everything was saved")`);
+    clearTimeout(timer); go(); site.leaving = null; site.left = true;
+    ok("LO-end", kept.length === 1 && kept[0][0] === "hidden" && kept[0][1] && !early && both <= 1 && on && now.length === 1 && (ms > 10_000 ? took > 9500 && took < 16_000 : true) && words === (!left || ms > 10_000), `its Linux takes ${what}: the frame stays till then, out of sight, what waits goes to a new one only after that${!left || ms > 10_000 ? ", and the person is told that the last moments can be missing" : ""}`, { kept, early, both, on, took, now, words });
+  }
+  // ---- Linux's page never comes: the message isn't left without a word (its clock's step, a second, made short)
+  await fresh();
+  await ev(`(() => { const real = window.setInterval; window.setInterval = (f, ms, ...a) => real(f, ms === 1000 ? 40 : ms, ...a); return true; })()`);
+  let loadIt; site.loading = new Promise((r) => (loadIt = r));
+  await say("are you there");
+  const unloaded = await until(`document.getElementById("log").innerText.includes("Linux's page didn't load within 45 seconds.")`, 6000), noFrame = await ev(`!document.querySelector(".lp-panel iframe")`);
+  loadIt(); site.loading = null;
+  await say("and now");
+  ok("LO-load", unloaded && noFrame && await until(`document.getElementById("log").innerText.includes("frame: and now")`, 6000), "Linux's page doesn't load: the turn ends and says so, and the next message has a new one", { unloaded, noFrame, log: (await chat()).log, said: said() });
   // ---- a word to the running turn: the frame asks the site before its agent is given it
   const tag = (words) => ev(`[...document.querySelectorAll("#log .user")].find((u) => u.innerText.includes(${JSON.stringify(words)}))?.querySelector(".tag")?.innerText ?? ""`);
   const NOT_HAD = "Not sent: the turn ended before the agent had it";

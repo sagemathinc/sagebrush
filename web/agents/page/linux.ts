@@ -27,6 +27,7 @@ import { hooks } from "./hooks";
 import { linuxAgents } from "./linux-frame";
 import { ownTerminal, terminalIcon } from "./host-term";
 import { linuxBegun, linuxOff } from "./linux-may";
+import { claimLinux, dropLinux, terminalElsewhere } from "./linux-tab";
 import { openLocationFile } from "./location-file";
 import { myFilesView, onMyFiles } from "./my-files";
 import { renderComposer } from "./render";
@@ -144,7 +145,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, more: globalContext, still: globalStill, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), changed: () => { renderComposer(); renderHeader(); }, may: linuxOpen, begun: linuxBegun, off: linuxOff }));
+    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, more: globalContext, still: globalStill, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), changed: () => { renderComposer(); renderHeader(); }, may: linuxOpen, begun: linuxBegun, off: linuxOff, ...(uiNext() ? { claim: claimLinux, dropped: dropLinux, elsewhere: terminalElsewhere } : {}) }));
     // (My files turned on, or off, while Linux runs: said to it, once each, also where it's offered again after a no)
     if (cloudWas === null) onMyFiles(() => { if (cloud.on() !== cloudWas) { cloudWas = !cloudWas; linuxClaude?.regrant(); } });
     cloudWas = cloud.on();

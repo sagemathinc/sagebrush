@@ -18,7 +18,7 @@ export function progressWords(s: LinuxStatus, agent: AgentId): Words | null {
   // (one sign-in at a time: the other one's holds this one up too)
   const signs = /^(Claude Code|Codex): sign in$/.exec(short)?.[1];
   if (signs) return { text: `Waiting for you to sign in to ${signs}, in the terminal`, waits: true };
-  if (short === "couldn't start" || short === "turned off" || / not signed in$/.test(short) || short.toLowerCase().includes(other.toLowerCase())) return null;
+  if (short === "couldn't start" || short === "turned off" || short === "not started" || short === "close this tab" || / not signed in$/.test(short) || short.toLowerCase().includes(other.toLowerCase())) return null;
   if (short === "starting") return { text: "Getting Linux ready", ...frac };
   if (short === "starting Linux") return { text: "Starting Linux", ...frac, slow: true };
   if (short === "Linux running") return { text: "Linux is running", ...frac };

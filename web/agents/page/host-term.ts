@@ -80,6 +80,8 @@ export type OwnTab = {
   placed(): void;
   /** what the panel says beside its tabs, and a button there */
   say(words: string, again?: string | null): void;
+  /** out of sight for good, its tab too; its element is there still, till it's gone */
+  going(): void;
   /** taken out of the panel for good, and its element with it */
   gone(): void;
 };
@@ -760,6 +762,7 @@ function makeDock() {
         get shown() { return !root.hidden && shown === s; },
         placed() { if (!root.hidden && shown === s) place(); },
         say(words, again = null) { if (s.words === words && s.again === again) return; s.words = words; s.again = again; draw(); },
+        going() { this.hide(); s.listed = false; s.tab.onclick = null; draw(); s.box.inert = true; s.box.style.visibility = "hidden"; },
         gone() { if (!sessions.includes(s)) return; off.abort(); remove(s); root.classList.toggle("keeps", sessions.some((x) => x instanceof Own)); },
       };
     },
