@@ -91,6 +91,9 @@ const ROW: Record<string, string> = { ls: "Listed", read: "Read", write: "Wrote"
 
 const HANDOVER_HEAD = "[Earlier in this conversation (another model), for context only: answer only the new message below.\n";
 const HANDOVER_SPLIT = "\n\nThe person's new message:\n";
+/** A note of the person's time where the host puts one: a paragraph of its own at the end of a message (several that came
+ *  together each have theirs). One quoted within a line is the person's own words. */
+const TIME_NOTE = /\n\n(\[Sagebrush: The person's local time: [^\]\n]{1,160}\])(?=\n\n|\s*$)/g;
 const FILES_LINE = /\n\nFiles created or changed in this conversation: ([^\n]*)\]$/;
 
 /** A transcript handed to another model: the person's messages (their steers too), the final answers, and the files its
@@ -101,12 +104,16 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
   const lines: string[] = [], files = new Set<string>();
   const ok = new Set(msgs.filter((m: any) => m?.role === "toolResult" && !m.isError).map((m: any) => m.toolCallId));
   const list = msgs as any[];
+  // (the person's time was for the turn it came with: not in their words, nor where the model repeated one it was given)
+  const notes = new Set<string>();
+  const ofPerson = (s: string) => s.replace(TIME_NOTE, (all, note) => (withoutTime(note) ? all : (notes.add(note), "")));
+  const ofAgent = (s: string) => { for (const n of notes) s = s.replaceAll(n, ""); return s; };
   let joining = false;
   for (let i = 0; i < list.length; i++) {
     const m = list[i];
     if (m?.role === "user") {
       // (the host's line on the turn before it was for that moment, and so was the person's time)
-      const t = withoutCutLine(withoutTime(textOfMsg(m)).trim());
+      const t = withoutCutLine(ofPerson(textOfMsg(m)).trim());
       if (t === CUT_NUDGE) { joining = lines.at(-1)?.startsWith("Agent: ") ?? false; continue; }
       if (t && t !== EMPTY_NUDGE) joining = false;
       if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
@@ -141,8 +148,8 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
         continue;
       }
       // The split can be inside a word or on either side of a space.
-      if (joining) lines[lines.length - 1] = (lines.at(-1) + rawTextOfMsg(m)).slice(0, "Agent: ".length + 4000);
-      else lines.push(`Agent: ${rawTextOfMsg(m).trimStart().slice(0, 4000)}`);
+      if (joining) lines[lines.length - 1] = ofAgent(lines.at(-1) + rawTextOfMsg(m)).slice(0, "Agent: ".length + 4000);
+      else lines.push(`Agent: ${ofAgent(rawTextOfMsg(m)).trimStart().slice(0, 4000)}`);
       joining = false;
     }
   }

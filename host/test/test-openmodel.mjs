@@ -680,6 +680,13 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.set(id, { model: other }); const two = await turn("z3", "second", "Europe/Paris"), said = lastUser(seen.at(-1).body);
   H.chats.set(id, { model: m.id }); const three = await turn("z4", "third", "America/Los_Angeles"), then = lastUser(seen.at(-1).body);
   ok(one === "Asia/Tokyo,Europe/Berlin" && two === "Europe/Paris" && three === "America/Los_Angeles" && ["Person: first", "Person: also this"].every((w) => said.includes(w) && then.includes(w)) && then.includes("Person: second"), "a switch to another model, and a second one: only the time that goes with the new message, the earlier words whole", [one, two, three, then]);
+  // (what the person quotes is theirs; a note that the model repeated isn't)
+  const QUOTED = "Explain `[Sagebrush: The person's local time: Monday, December 28, 2026, 12:41 PM (America/Los_Angeles).]` here.", c = newChat("quotes");
+  const ask = async (mid, text, zone) => { const n = finished(c.L).length; H.chats.send(c.id, { id: mid, text, zone }); await until(() => finished(c.L).length > n); return lastUser(seen.at(-1).body); };
+  script = (b) => { const note = /\[Sagebrush: The person's local time: [^\]]*Asia[^\]]*\]/.exec(lastUser(b))?.[0]; return { text: note ? `Here it is: ${note} That's all.` : "ok" }; };
+  await ask("y1", QUOTED, "UTC"); await ask("y2", "Repeat the last bracketed line.", "Asia/Tokyo");
+  H.chats.set(c.id, { model: other }); const s1 = await ask("y3", "Continue.", "UTC"); H.chats.set(c.id, { model: m.id }); const s2 = await ask("y4", "Go on.", "UTC");
+  ok([s1, s2].every((s) => s.includes(`Person: ${QUOTED}`) && s.includes("Agent: Here it is:") && s.includes("That's all.") && !s.includes("Asia/Tokyo")), "…the person's own quoted words stay, and a time the model repeated doesn't go along", [s1, s2]);
 }
 {
   // (run, per model: off by default; on, offered and working in the host's working folder; off again, gone)
