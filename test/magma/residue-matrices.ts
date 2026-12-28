@@ -62,3 +62,17 @@ test("a module's matrices, matrices made of <i, j, x> triples and empty collecti
     ["F<u> := FunctionField(Rationals()); H := Matrix(1,1,[u]); H[1,1] := 2; H;", "[2]"],
   ]);
 });
+
+test("a module of matrices over Integers(m) as a declared universe, and beside a module over another ring, as Magma", () => {
+  rows([
+    ["R := Integers(6); T := Matrix(1,2,[R|1,0]); U := Parent(T*Transpose(T)); I := Matrix(2,3,[R|1,0,0,0,1,0]); V := Parent(I*Transpose(I));", ""],
+    ["S := [U|Matrix(Rationals(),1,1,[1])]; S[1] in S; S; Parent(S[1]);", "true [ [1] ] Full RMatrixSpace of 1 by 1 matrices over IntegerRing(6)"],
+    ["S := [U|Matrix(1,1,[7])]; S[1] in S; S; S := {U|Matrix(1,1,[7])}; Matrix(1,1,[1]) in S; #S;", "true [ [1] ] true 1"],
+    ["S := [V|IdentityMatrix(Integers(),2)]; S[1] in S; [V|0]; [U|T*Transpose(T),0];", "true [ [0 0] [0 0] ] [ [1], [0] ]"],
+    ["[U|Matrix(1,1,[1/2])];", "Runtime error in [ ... ]: Coerce failed for sequence element"],
+    ["[U|1];", "Runtime error in [ ... ]: Coerce failed for sequence element"],
+    ["P<t> := PolynomialRing(Rationals()); M := Matrix(1,2,[t,t]); N := M*Transpose(M); 0 in [N-N]; 0 in [N]; N in [N];", "true false true"],
+    ["W := Matrix(1,2,[Integers(5)|1,0]); B := Parent(W*Transpose(W)); U cmpeq B; #{U,B}; U cmpeq Parent(T*Transpose(T));", "false 2 true"],
+    ["U eq B;", "Runtime error in 'eq': Arguments are not compatible Argument types given: ModMatRng, ModMatRng"],
+  ]);
+});

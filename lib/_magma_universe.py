@@ -473,12 +473,12 @@ def into_universe(items, universe, fail):
             if y is _NOCOERCE:
                 raise fail(k)
         return out
-    if isinstance(universe, _smat.MatrixSpace_):
+    if isinstance(universe, (_smat.MatrixSpace_, _m._MModSpace)):
         # (a number in a square matrix space is the scalar matrix; a non-square one takes none, WA-014; a matrix is made
         # one over the space's ring, whose units and quotients are other ones: 2 over the integers and the rationals)
         spent, out = [0], []
         for k, x in enumerate(items):
-            y = x if x is _UNDEF else part_into(universe, x, spent)
+            y = x if x is _UNDEF else _m._matalg().into_space(universe, x) if isinstance(universe, _m._MModSpace) else part_into(universe, x, spent)
             if y is _NOCOERCE:
                 raise fail(k)
             out.append(x if y is None else y)
@@ -1542,7 +1542,7 @@ def element_like(c, x, spent):
     if isinstance(c, _smat.Matrix) and (c.base_ring() is _sa.ZZ or c.base_ring() is _sa.QQ):
         if type(x) is int and not x and (isinstance(c, _m._MModMat) or not c.is_square()):
             return c * 0  # (0 alone of the numbers goes into a module of matrices)
-        R = (_m._MModSpace(c.base_ring(), c.nrows()) if isinstance(c, _m._MModMat)
+        R = (_m.Parent(c) if isinstance(c, _m._MModMat)
              else _smat.MatrixSpace(c.base_ring(), c.nrows(), c.ncols()))
         return part_into(R, x, spent)
     if isinstance(c, _m._MFFMat) and c.is_algebra() and not isinstance(x, (_smat.Matrix, _m._MFFMat)):
@@ -1564,7 +1564,7 @@ def modules_equal(a, b, op, pos):
     p, q = shape(a), shape(b)
     if p is None or q is None:
         raise _m._bad_types(op, (a, b), pos)
-    if p == q:
+    if p == q and getattr(a, "_magma_ring", None) == getattr(b, "_magma_ring", None):
         return True
     names = tuple("ModMatFld" if x[0] is _sa.QQ else "ModMatRng" for x in (p, q))
     raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % names, "'%s'" % op, True, pos)

@@ -2033,7 +2033,7 @@ def _into_universe(items, universe, kind, pos=None):
     if (universe is _ZZ or universe is _QQ) and all(type(x) is int for x in items):
         return items if universe is _ZZ else [_qelt(x) for x in items]
     if universe is _ZZ or universe is _QQ or isinstance(
-            universe, (MSet, MSeq, MRange, _sp.PolynomialRing_, RealField_, _NFField, _smat.MatrixSpace_, _MFunRat)):
+            universe, (MSet, MSeq, MRange, _sp.PolynomialRing_, RealField_, _NFField, _smat.MatrixSpace_, _MFunRat)) or isinstance(universe, _MModSpace) and universe._magma_ring:
         return _more().into_universe(items, universe, fail)
     if not isinstance(universe, _MFinField):
         return items
@@ -3785,7 +3785,7 @@ def _coerce_struct(x, u):
         return u.coerce(x)
     if isinstance(u, (MSet, MSeq, MRange)):
         return _member_of(u, x)
-    if isinstance(u, _smat.MatrixSpace_) and u.base_ring() is _sa.SR:
+    if isinstance(u, _smat.MatrixSpace_) and u.base_ring() is _sa.SR or isinstance(u, _MModSpace) and u._magma_ring:
         y = _matalg().into_space(u, x)
         if y is not None:
             return y
@@ -7272,7 +7272,7 @@ def _in(x, s, pos=None, op="in"):
             y = next((y for y in (s.items if isinstance(s, MSet) else s) if y is not _UNDEF), None)
             if isinstance(y, _MFFMat) or isinstance(y, _MModMat) and y._base is _sa.SR:
                 U = Parent(y)
-        if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)) or isinstance(U, _MModSpace) and U._magma_ring:
+        if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)) or isinstance(U, _MModSpace) and U._magma_ring and U._magma_ring[0] == "M":
             r = _matalg().contains(x, s, U, op, pos)
             if r is not None:
                 return r

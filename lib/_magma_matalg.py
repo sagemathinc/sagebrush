@@ -855,6 +855,9 @@ def into_space(s, x):
     if K is None or K[0] not in ("M", "R"):
         return None
     if isinstance(s, _MModSpace) or getattr(s, "mod", False) or not isinstance(x, (_smat.Matrix, _MFFMat)) and s.nrows() != s.ncols():
+        if type(x) is int and not x:
+            # (the integer 0 alone goes into a module of matrices, as Magma's)
+            return (_MModMat if isinstance(s, _MModSpace) else _MMatrix)(_sa.SR, [[_entry(0, K)] * s.ncols() for _ in range(s.nrows())], s.ncols())
         if not isinstance(x, (_smat.Matrix, _MFFMat)):
             return _m._NOCOERCE
     try:
