@@ -375,14 +375,20 @@ export function syncNew(file: string): void {
 }
 
 /** A database's write-ahead log written into it and cut to nothing: what was deleted, overwritten in the database itself
- * (secure_delete), is till then still in the log as it was.  Whether it was: not while something reads it (a backup). */
+ * (secure_delete), is till then still in the log as it was.  Whether it was: not while something reads it (a backup).
+ * Never waited for: this checkpoint would wait for readers too, and the served site with it. */
 export function emptyLog(db: Database): boolean {
   if (db.inTransaction) return false;
+  const wait = Number((db.query("PRAGMA busy_timeout").get() as { timeout: number }).timeout);
+  db.run("PRAGMA busy_timeout = 0");
   try {
     return Number((db.query("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy: number }).busy) === 0;
   } catch (e) {
     if (/^SQLITE_(BUSY|LOCKED)/.test(String((e as { code?: string })?.code ?? ""))) return false;
     throw e;
+  } finally {
+    // (refused once a disk error has stopped the site: then that error is the one to tell)
+    try { db.run(`PRAGMA busy_timeout = ${wait}`); } catch {}
   }
 }
 
