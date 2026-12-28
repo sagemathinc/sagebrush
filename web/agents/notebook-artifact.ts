@@ -72,6 +72,9 @@ export type NotebookHost = {
    *  where it went (moved), or that it didn't (stay). */
   settle(): Promise<void>;
   stay(): void;
+  /** …as it's typed in, maybe, and not by the person: it goes on there with a kernel or without, nothing of it closed or
+   *  drawn anew (`moved`, or `stay`). */
+  along(): void;
   /** It's at `path` now: the notebook goes on as it is there, with its kernel; false: it has none, or can't. */
   moved(path: string): boolean;
   /** Its kernel ended, its variables gone; the notebook stays as it is. */
@@ -249,6 +252,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let kernel: any = null;
   let running = 0;
   let moving = false; // (its file is being renamed or moved, by the person here: not looked at till that's done)
+  let along = false; // (…not by the person, who may be typing in it: `NotebookHost.along`)
   let check: () => Promise<void> = async () => {}; // (the path, ref and fence checked again: set once attached)
   // (a copy beside it: its name, and what couldn't be put in it, "" when all is)
   let keepCopy: ((doc: any, signal?: AbortSignal) => Promise<{ name: string; but: string }>) | null = null;
@@ -353,9 +357,10 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       await host.flush().catch(() => {});
       if (host.kernel()) moving = true;
     },
-    stay() { moving = false; void check(); },
+    stay() { moving = along = false; void check(); },
+    along() { moving = along = true; },
     moved(to) {
-      if (!moving || !host.kernel() || !attached || !bound || frozen) { moving = false; return false; }
+      if (!moving || !(along || host.kernel()) || !attached || !bound || frozen) { moving = along = false; return false; }
       path = to;
       host.stay();
       return true;

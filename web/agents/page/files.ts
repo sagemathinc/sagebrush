@@ -568,8 +568,9 @@ const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
   await h.dispose?.();
 };
 /** What has a file or folder open that was moved, in a chat (or Home): its tabs go with it. True: one did. `shut`: a copy
- *  of the chat that nothing is open of. `only`: the tab of this view alone. */
-export function following(from: TreeAddr, to: TreeAddr, only?: Host): (t: Thread, shut?: true) => boolean {
+ *  of the chat that nothing is open of. `only`: the tab of this view alone. `stays`: whether a view goes on as it is, finding
+ *  its file by itself, and only its tab goes along. */
+export function following(from: TreeAddr, to: TreeAddr, only?: Host, stays?: (h: Host, a: Artifact) => boolean): (t: Thread, shut?: true) => boolean {
   const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
   return (t: Thread, shut?: true) => {
     let changed = false;
@@ -599,7 +600,7 @@ export function following(from: TreeAddr, to: TreeAddr, only?: Host): (t: Thread
         if (o) { hosts.delete(o.key); o.el.remove(); void o.dispose?.(); }
       }
       // (a notebook with a kernel goes on as it is, under its new name)
-      if (h && from.place === to.place && !there && h.moved?.(now)) { hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
+      if (h && from.place === to.place && !there && (h.moved?.(now) || stays?.(h, art))) { hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
       else if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
       if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
       else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
@@ -625,6 +626,28 @@ export function renamedElsewhere(h: Host, from: string, to: string) {
   };
   // (another kind of file by its name now, so in another editor: what's typed written first)
   if (/\.tex$/i.test(to)) go(); else void h.settle!().then(go, () => h.stay?.());
+}
+
+/** Views that have their file by its id, and write to it wherever it is. */
+const TYPED = new Set(["code", "markdown", "board"]);
+/** This browser's file or folder `from` is about to be moved, not in Files by the person, who may be typing in it (what was made
+ *  before signing in, into its folder: workspace/my-files-first.ts). What can be typed in goes on as it is, and each tab of it
+ *  has its new path. Called with where it is by then, or null: it wasn't moved. */
+export function goingAlong(from: string): (to: string | null) => void {
+  const open = () => [...hosts.entries()].filter(([key, h]) => { const f = h.along && fileOfHost(key); return !!f && f.place === "browser" && !!f.path && (f.path === from || f.path.startsWith(from + "/")); }).map(([, h]) => h);
+  const were = open();
+  for (const h of were) h.along!();
+  return (to) => {
+    if (to === null) { for (const h of were) h.stay?.(); return; }
+    // (one opened meanwhile too)
+    for (const h of open()) h.along!();
+    const [a, b] = [from, to].map((path) => ({ place: "browser", path })), follow = following(a, b, undefined, (_h, x) => TYPED.has(x.kind) || /\.tex$/i.test(x.path ?? ""));
+    for (const f of hooks.fileMoved) f(a, b);
+    if (follow(FILES)) saveHome();
+    if (state.threads.map((t) => follow(t)).some(Boolean)) save();
+    setHeadKey("");
+    renderArtifacts();
+  };
 }
 
 /** The Files tree in `container`, over this browser's workspace and the other registered locations. */

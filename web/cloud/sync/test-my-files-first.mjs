@@ -272,6 +272,17 @@ try {
     a = await page(0, "first-6e"); await boot(a, "dev 6e", F); await both(a, b);
     ok(sorted(await b.ev(`files()`)) === sorted({ ...all, [nameAt(4) + "/x.txt"]: "same", [nameAt(4) + "/y.txt"]: "draft" }), "6: closed twice as they are moved: side by side in one folder", await b.ev(`files()`));
     await shut(a);
+    // (closed as soon as a chat's folder, and a file open beside a chat, were moved, before either was told: the next start tells)
+    const OPEN = `(window.chats = { all: ["/Agents/plot 7"], open: ["/y.txt", "/gone.txt"], folders() { return this.all; }, tabs() { return this.open; },
+      moved(from, to) { this.all = this.all.map((p) => (p === from ? to : p)); }, moving(from) { return (to) => { if (to) this.open = this.open.map((p) => (p === from ? to : p)); }; } }, true)`;
+    const LAST = `(() => { const rename = ws.rename; ws.rename = async (...x) => { const e = await rename.apply(ws, x); if ((await ws.stat(${J(nameAt(1) + "/y.txt")})) && (await ws.stat(${J(nameAt(1) + "/Agents/plot 7")}))) { window.one = true; await new Promise(() => {}); } return e; }; return true; })()`;
+    await b.ev(`(async () => { for (const e of await ws.list("/")) if (e.path.startsWith("/Files from")) await ws.remove(e.path); return true; })()`); await both(b);
+    a = await fresh(0, "first-6f"); await a.ev(OPEN); await a.ev(`(async () => { await ws.mkdir("/Agents"); await ws.mkdir("/Agents/plot 7"); await put("/Agents/plot 7/run.txt", "draft"); await put("/y.txt", "open"); return true; })()`);
+    await a.ev(LAST); await a.ev(`(void boot("dev 6f", ${J(F)}), true)`); await a.until(`!!window.one`, 20000);
+    await shut(a);
+    a = await page(0, "first-6f"); await a.ev(OPEN); await boot(a, "dev 6f", F); await both(a, b);
+    ok(J(await a.ev(`[chats.all, chats.open]`)) === J([[nameAt(1) + "/Agents/plot 7"], [nameAt(1) + "/y.txt", "/gone.txt"]]), "6: closed before a chat was told that its folder, and a file open beside it, are moved: both go on where they are", [await a.ev(`[chats.all, chats.open]`), Object.keys(await a.ev(`files()`))]);
+    await shut(a);
     // (too large for Cloud)
     await as(0, G);
     a = await fresh(0, "first-6g"); await a.ev(`(async () => { await put("/s.txt", "s"); await ws.putFile("/huge.bin", new Uint8Array(64 * 1024 * 1024 + 1)); return true; })()`);

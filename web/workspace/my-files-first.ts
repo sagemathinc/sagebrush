@@ -42,8 +42,9 @@ export const stillIn = (account: string): boolean => signedInHere() === account 
 /** What of these files goes where, in an account that has files already (`bring`): into the folder `into`, but for the chats'
  *  working folders (`Chats`), which stay: a chat names its own, and its agent goes on in it. */
 export type Place = { into: string; stay?: string[] };
-/** The chats of this browser: the folders they work in, and that one of them, or a folder it is in, is at another path now. */
-export type Chats = { folders(): string[]; moved(from: string, to: string): void };
+/** The chats of this browser: the folders they work in, and that one of them, or a folder it is in, is at another path now.
+ *  `tabs`: the files open beside them; `moving`: this file or folder is about to be moved, and then where it is (null: it wasn't). */
+export type Chats = { folders(): string[]; moved(from: string, to: string): void; tabs?(): string[]; moving?(from: string): (to: string | null) => void };
 /** The names there are in Cloud: at the top, and in the folder Agents (none, too, where there is no such folder; null: what has
  *  that name there is a file, so it can have none). */
 export type InCloud = { top: string[]; agents: string[] | null };

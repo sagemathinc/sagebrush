@@ -708,7 +708,7 @@ export class MyFiles {
    *  next start goes on; one tab at a time. The binding after. */
   private async bringIn(b: MyFilesBinding, repo: Repo): Promise<MyFilesBinding> {
     const { ws } = this.h, locks = this.h.locks === undefined ? globalThis.navigator?.locks : this.h.locks;
-    const list = () => ws.list("/", { recursive: true }), moves = (from: string, to: string) => ws.rename(from, to, { retitle: false });
+    const list = () => ws.list("/", { recursive: true }), moves = (from: string, to: string) => this.goes(from, to);
     const run = async (): Promise<MyFilesBinding> => {
       const now = await readMyFiles(ws);
       if (!now || now === "unreadable") return b;
@@ -754,6 +754,8 @@ export class MyFiles {
         for (const id of left) ids.delete(id);
       }
       if (!stillIn(this.me)) return now;
+      // (all of it moved by a start that was cut off before it had told)
+      await this.chatsFollow(into, was);
       const folder = "/" + into, there = (await this.everything()).filter((e) => ids.has(identOf(e))).map((e) => identOf(e)), moved = new Set(there);
       const some = (await list()).some((e) => moved.has(identOf(e)) && within(e.path, folder));
       const after = await updateMyFiles(ws, (cur) => {
@@ -784,6 +786,12 @@ export class MyFiles {
     }
     return [...out];
   }
+  /** One moved, and what is open of it with it. */
+  private async goes(from: string, to: string): Promise<void> {
+    const then = this.h.chats?.moving?.(from);
+    try { await this.h.ws.rename(from, to, { retitle: false }); } catch (e) { then?.(null); throw e; }
+    then?.(to);
+  }
   /** Each of `paths`, in `from`, at the same place in `folder`, under a free name there. */
   private async moveInto(paths: string[], from: string, folder: string): Promise<void> {
     const { ws } = this.h;
@@ -794,18 +802,20 @@ export class MyFiles {
         for (let k = 2; k <= dir.split("/").length; k++) { const d = dir.split("/").slice(0, k).join("/"); if (!(await ws.stat(d))) await ws.mkdir(d); }
         const names = new Set((await ws.list(dir)).map((e) => e.path)), to = freePath(dir, ...splitExt(fileName(p)), (q) => names.has(q));
         if (!to) continue;
-        await ws.rename(p, to, { retitle: false });
+        await this.goes(p, to);
         this.h.chats?.moved(p, to);
       } catch (e) { console.warn("my files: not moved into its folder, so only in this browser:", e); }
     }
   }
-  /** A chat whose folder isn't where it was goes on where it is by now: in `into`, moved there now or by a start that was cut off. */
+  /** A chat whose folder isn't where it was goes on where it is by now, in `into`: moved there now, or by a start that was cut off.
+   *  So does what is open beside one. */
   private async chatsFollow(into: string, was: string[]): Promise<void> {
     const { ws, chats } = this.h;
-    for (const f of new Set(chats?.folders())) {
+    const folders = new Set(chats?.folders());
+    for (const f of new Set([...folders, ...(chats?.tabs?.() ?? [])])) {
       if (await ws.stat(f)) continue;
       const w = was.find((x) => within(f, "/" + x)), to = "/" + into + (w === undefined ? f : f.slice(w.length + 1));
-      if (await ws.stat(to)) chats!.moved(f, to);
+      if (await ws.stat(to)) folders.has(f) ? chats!.moved(f, to) : chats!.moving?.(f)(to);
     }
   }
   /** Those files stay in My files: nothing is said of them any more. */

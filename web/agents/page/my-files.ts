@@ -11,6 +11,8 @@ import type { TrashItem } from "../../workspace/files-tree";
 import { confirmedIndex } from "../../workspace/sync-confirmed";
 import type { HistoryUI } from "../../workspace/files-history";
 import { SyncOwner } from "../../workspace/sync-owner";
+import { goingAlong } from "./files";
+import { FILES } from "./home";
 import { letFilesGo, openFiles } from "./pane";
 import { foldersOf, folderMoved } from "../om/folder";
 import { save, state } from "./session";
@@ -136,6 +138,9 @@ function copied(paths: string[]) {
 const chats: Chats = {
   folders: () => state.threads.flatMap((t) => foldersOf(t)),
   moved(from, to) { if (state.threads.map((t) => folderMoved(t, from, to)).some(Boolean)) save(); },
+  // (…and what is open beside them goes along)
+  tabs: () => [FILES, ...state.threads].flatMap((t) => t.artifacts.flatMap((a) => (a.path && (a.location ?? "browser") === "browser" ? [a.path] : []))),
+  moving: goingAlong,
 };
 
 function maybeStart() {

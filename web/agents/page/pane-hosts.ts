@@ -120,6 +120,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     if (bh) {
       h.settle = nb.settle;
       h.stay = nb.stay;
+      h.along = nb.along;
       h.moved = (path) => {
         if (!nb.moved(path)) return false;
         const address = placeAddress(locations().find((l) => l.id === "browser")!, path);
