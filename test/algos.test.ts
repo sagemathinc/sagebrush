@@ -220,7 +220,7 @@ assert held()[1] == failed + 1, (failed, held())
 
 test("the command line's file of modules: another build's, a damaged or a missing one is said, never run", async () => {
   const { algosSide } = await import(join(root, "scripts/algos-archive.mjs")), { areaBytes } = require(DIST + "/src/runtime/algos-modules.js");
-  const { file, areas, blob } = algosSide(readFileSync(join(root, "wasm/sagebrush-algos.wasm"))), g = globalThis as any;
+  const { file, areas, blob } = await algosSide(readFileSync(join(root, "wasm/sagebrush-algos.wasm"))), g = globalThis as any;
   const [a, b] = Object.keys(areas);
   const use = (areas: any, bin?: Buffer) => {
     g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
@@ -237,6 +237,11 @@ test("the command line's file of modules: another build's, a damaged or a missin
     bad[areas[a][0] + 40] ^= 1;
     use(areas, bad);
     assert.throws(() => areaBytes(a), /isn't this build's/);
+    // (cut short, or empty)
+    for (const n of [areas[a][0] + areas[a][1] - 1, 0]) {
+      use(areas, blob.subarray(0, n));
+      assert.throws(() => areaBytes(a), /isn't this build's/);
+    }
     use(areas);
     assert.throws(() => areaBytes(a), /isn't beside its program/);
     assert.throws(() => areaBytes("nowhere"), /no area nowhere/);
