@@ -49,6 +49,7 @@ fn pow2(n: i32) -> f64 {
     f64::from_bits(((n + 1023) as u64) << 52)
 }
 
+#[inline(never)]
 unsafe fn swap(x: *mut f64, y: *mut f64, len: usize) {
     for i in 0..len {
         let t = *y.add(i);
@@ -482,6 +483,387 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
 
 // ------------------------------------------------------------------ SVD
 
+const GRADED: f64 = (1u64 << 30) as f64;
+const GRADED_COLUMNS: usize = 50;
+
+/// 0 if the singular values of the n x n bidiagonal (d, e) span less than 2^30, else the power of 2 to multiply d and e
+/// by, as spread() in the TS.
+unsafe fn spread(n: usize, d: *const f64, e: *const f64) -> f64 {
+    let mut mu = abs(*d);
+    let (mut least, mut most) = (mu, mu);
+    for i in 1..n {
+        let (x, y) = (abs(*d.add(i)), abs(*e.add(i - 1)));
+        most = jsmax(jsmax(most, x), y);
+        if mu != 0.0 {
+            mu = x * (mu / (mu + y));
+        }
+        least = if mu < least { mu } else { least };
+    }
+    if !(most < f64::INFINITY && most > 0.0 && least * GRADED <= most) {
+        return 0.0;
+    }
+    const P500: f64 = f64::from_bits((1023 + 500) << 52);
+    const P1000: f64 = f64::from_bits((1023 + 1000) << 52);
+    let mut up = 1.0;
+    while up < P1000 && most * up < P500 {
+        up *= 2.0;
+    }
+    up
+}
+
+// (LAPACK's SAFMIN and EPS; dbdsqr's TOL is min(100, EPS^(-1/8)) EPS)
+const SAFMIN: f64 = f64::MIN_POSITIVE;
+const EPS: f64 = f64::EPSILON / 2.0;
+const TOL: f64 = f64::from_bits(0x3d08ace5422aa0db);
+// (what an entry of e counts as 0 beside: bdsqr's fine in the TS)
+const NEAR: f64 = f64::EPSILON;
+
+/// |a| with b's sign.
+fn sign(a: f64, b: f64) -> f64 {
+    f64::from_bits(abs(a).to_bits() | (b.to_bits() & (1u64 << 63)))
+}
+
+/// LAPACK's dlartg: (c, s, r) with [c s; -s c] [f; g] = [r; 0].
+#[inline(never)]
+fn lartg(f: f64, g: f64) -> (f64, f64, f64) {
+    // sqrt(SAFMIN) = 2^-511, sqrt(1 / SAFMIN / 2) = 2^510.5
+    const RTMIN: f64 = f64::from_bits((1023 - 511) << 52);
+    let rtmax = sqrt(1.0 / SAFMIN / 2.0);
+    let (f1, g1) = (abs(f), abs(g));
+    if g == 0.0 {
+        return (1.0, 0.0, f);
+    }
+    if f == 0.0 {
+        return (0.0, sign(1.0, g), g1);
+    }
+    if f1 > RTMIN && f1 < rtmax && g1 > RTMIN && g1 < rtmax {
+        let d = sqrt(f * f + g * g);
+        let r = sign(d, f);
+        return (f1 / d, g / r, r);
+    }
+    let big = jsmax(jsmax(SAFMIN, f1), g1);
+    let u = if big > 1.0 / SAFMIN { 1.0 / SAFMIN } else { big };
+    let (fs, gs) = (f / u, g / u);
+    let d = sqrt(fs * fs + gs * gs);
+    let r = sign(d, f);
+    (abs(fs) / d, gs / r, r * u)
+}
+
+/// LAPACK's dlas2: the smaller singular value of [f g; 0 h].
+fn las2(f: f64, g: f64, h: f64) -> f64 {
+    let (fa, ga, ha) = (abs(f), abs(g), abs(h));
+    let (fhmn, fhmx) = if fa < ha { (fa, ha) } else { (ha, fa) };
+    if fhmn == 0.0 {
+        return 0.0;
+    }
+    let (a, t) = (1.0 + fhmn / fhmx, (fhmx - fhmn) / fhmx);
+    if ga < fhmx {
+        let q = ga / fhmx;
+        let au = q * q;
+        return fhmn * (2.0 / (sqrt(a * a + au) + sqrt(t * t + au)));
+    }
+    let au = fhmx / ga;
+    if au == 0.0 {
+        return (fhmn * fhmx) / ga;
+    }
+    let (x, y) = (a * au, t * au);
+    let c = 1.0 / (sqrt(1.0 + x * x) + sqrt(1.0 + y * y));
+    let r = fhmn * c * au;
+    r + r
+}
+
+/// LAPACK's dlasv2: the SVD of [f g; 0 h], (ssmin, ssmax, snr, csr, snl, csl).
+fn lasv2(f: f64, g: f64, h: f64) -> (f64, f64, f64, f64, f64, f64) {
+    let (mut ft, mut fa, mut ht, mut ha) = (f, abs(f), h, abs(h));
+    let mut pmax = 1;
+    let swapped = ha > fa;
+    if swapped {
+        pmax = 3;
+        core::mem::swap(&mut ft, &mut ht);
+        core::mem::swap(&mut fa, &mut ha);
+    }
+    let (gt, ga) = (g, abs(g));
+    let (mut ssmin, mut ssmax, mut clt, mut crt, mut slt, mut srt) = (ha, fa, 1.0, 1.0, 0.0, 0.0);
+    if ga != 0.0 {
+        let mut small = true;
+        if ga > fa {
+            pmax = 2;
+            if fa / ga < EPS {
+                small = false;
+                ssmax = ga;
+                ssmin = if ha > 1.0 { fa / (ga / ha) } else { (fa / ga) * ha };
+                clt = 1.0;
+                slt = ht / gt;
+                srt = 1.0;
+                crt = ft / gt;
+            }
+        }
+        if small {
+            let d = fa - ha;
+            let mut l = if d == fa { 1.0 } else { d / fa };
+            let m = gt / ft;
+            let mut t = 2.0 - l;
+            let (mm, tt) = (m * m, t * t);
+            let s = sqrt(tt + mm);
+            let r = if l == 0.0 { abs(m) } else { sqrt(l * l + mm) };
+            let a = 0.5 * (s + r);
+            ssmin = ha / a;
+            ssmax = fa * a;
+            t = if mm != 0.0 {
+                (m / (s + t) + m / (r + l)) * (1.0 + a)
+            } else if l == 0.0 {
+                sign(2.0, ft) * sign(1.0, gt)
+            } else {
+                gt / sign(d, ft) + m / t
+            };
+            l = sqrt(t * t + 4.0);
+            crt = 2.0 / l;
+            srt = t / l;
+            clt = (crt + srt * m) / a;
+            slt = ((ht / ft) * srt) / a;
+        }
+    }
+    let (csl, snl, csr, snr) = if swapped { (srt, crt, slt, clt) } else { (clt, slt, crt, srt) };
+    let tsign = match pmax {
+        1 => sign(1.0, csr) * sign(1.0, csl) * sign(1.0, f),
+        2 => sign(1.0, snr) * sign(1.0, csl) * sign(1.0, g),
+        _ => sign(1.0, snr) * sign(1.0, snl) * sign(1.0, h),
+    };
+    (sign(ssmin, tsign * sign(1.0, f) * sign(1.0, h)), sign(ssmax, tsign), snr, csr, snl, csl)
+}
+
+/// The rotation of the columns i and i + 1 of x, each len long, by (c, s), left out where it is none.
+#[inline(never)]
+unsafe fn turn(x: *mut f64, len: usize, i: usize, c: f64, s: f64) {
+    if c != 1.0 || s != 0.0 {
+        rot(x.add(i * len), x.add((i + 1) * len), len, c, s)
+    }
+}
+
+/// LAPACK's dbdsqr on the upper bidiagonal d (n), e (n - 1): every singular value to its own relative accuracy, in
+/// descending order, v's columns (n long) and u's (m long) turned with it.  As bdsqr() in the TS; 1 if it did not converge.
+unsafe fn bdsqr(n: usize, d: *mut f64, e: *mut f64, v: *mut f64, u: *mut f64, m: usize) -> i32 {
+    let d = core::slice::from_raw_parts_mut(d, n);
+    let e = core::slice::from_raw_parts_mut(e, n);
+    let mut sminoa = abs(d[0]);
+    let mut mu = sminoa;
+    for i in 1..n {
+        if sminoa == 0.0 {
+            break;
+        }
+        mu = abs(d[i]) * (mu / (mu + abs(e[i - 1])));
+        sminoa = if mu < sminoa { mu } else { sminoa };
+    }
+    let nf = n as f64;
+    sminoa /= sqrt(nf);
+    let thresh = jsmax(NEAR * sminoa, 6.0 * (nf * (nf * SAFMIN)));
+    let mut left = 6.0 * nf * nf;
+    let (mut oldll, mut oldhi, mut down) = (usize::MAX, usize::MAX, true);
+    // (the block being worked on: rows ll..=hi)
+    let mut hi = n - 1;
+    'next: while hi > 0 {
+        if left < 0.0 {
+            return 1;
+        }
+        let mut smax = abs(d[hi]);
+        let mut ll = 0;
+        let mut i = hi;
+        while i > 0 {
+            i -= 1;
+            let (x, y) = (abs(d[i]), abs(e[i]));
+            if y <= thresh {
+                e[i] = 0.0;
+                ll = i + 1;
+                break;
+            }
+            smax = jsmax(jsmax(smax, x), y);
+        }
+        if ll == hi {
+            hi -= 1;
+            continue;
+        }
+        if ll + 1 == hi {
+            let (least, most, sinr, cosr, sinl, cosl) = lasv2(d[ll], e[ll], d[hi]);
+            d[ll] = most;
+            e[ll] = 0.0;
+            d[hi] = least;
+            // (also where it is none: the sign of a zero, as in the TS)
+            rot(v.add(ll * n), v.add((ll + 1) * n), n, cosr, sinr);
+            rot(u.add(ll * m), u.add((ll + 1) * m), m, cosl, sinl);
+            if ll == 0 {
+                break;
+            }
+            hi = ll - 1;
+            continue;
+        }
+        if oldhi == usize::MAX || ll > oldhi || hi < oldll {
+            down = abs(d[ll]) >= abs(d[hi]);
+        }
+        // the tests for a small e, and a lower bound of the smallest singular value
+        let mut smin;
+        if down {
+            if abs(e[hi - 1]) <= NEAR * abs(d[hi]) {
+                e[hi - 1] = 0.0;
+                continue;
+            }
+            mu = abs(d[ll]);
+            smin = mu;
+            for i in ll..hi {
+                if abs(e[i]) <= NEAR * mu {
+                    e[i] = 0.0;
+                    continue 'next;
+                }
+                mu = abs(d[i + 1]) * (mu / (mu + abs(e[i])));
+                smin = if mu < smin { mu } else { smin };
+            }
+        } else {
+            if abs(e[ll]) <= NEAR * abs(d[ll]) {
+                e[ll] = 0.0;
+                continue;
+            }
+            mu = abs(d[hi]);
+            smin = mu;
+            for i in (ll..hi).rev() {
+                if abs(e[i]) <= NEAR * mu {
+                    e[i] = 0.0;
+                    continue 'next;
+                }
+                mu = abs(d[i]) * (mu / (mu + abs(e[i])));
+                smin = if mu < smin { mu } else { smin };
+            }
+        }
+        oldll = ll;
+        oldhi = hi;
+        // the shift, none where it would cost relative accuracy
+        let mut shift = 0.0;
+        if !(nf * TOL * (smin / smax) <= jsmax(EPS, 0.01 * TOL)) {
+            let sll;
+            if down {
+                sll = abs(d[ll]);
+                shift = las2(d[hi - 1], e[hi - 1], d[hi]);
+            } else {
+                sll = abs(d[hi]);
+                shift = las2(d[ll], e[ll], d[ll + 1]);
+            }
+            let q = shift / sll;
+            if sll > 0.0 && q * q < EPS {
+                shift = 0.0;
+            }
+        }
+        left -= (hi - ll) as f64;
+        if shift == 0.0 {
+            let (mut cs, mut oldcs, mut oldsn) = (1.0, 1.0, 0.0);
+            if down {
+                for i in ll..hi {
+                    let (c, s, r) = lartg(d[i] * cs, e[i]);
+                    if i > ll {
+                        e[i - 1] = oldsn * r;
+                    }
+                    let (c2, s2, r2) = lartg(oldcs * r, d[i + 1] * s);
+                    d[i] = r2;
+                    turn(v, n, i, c, s);
+                    turn(u, m, i, c2, s2);
+                    (cs, oldcs, oldsn) = (c, c2, s2);
+                }
+                let h = d[hi] * cs;
+                d[hi] = h * oldcs;
+                e[hi - 1] = h * oldsn;
+            } else {
+                for i in (ll + 1..=hi).rev() {
+                    let (c, s, r) = lartg(d[i] * cs, e[i - 1]);
+                    if i < hi {
+                        e[i] = oldsn * r;
+                    }
+                    let (c2, s2, r2) = lartg(oldcs * r, d[i - 1] * s);
+                    d[i] = r2;
+                    turn(v, n, i - 1, c2, -s2);
+                    turn(u, m, i - 1, c, -s);
+                    (cs, oldcs, oldsn) = (c, c2, s2);
+                }
+                let h = d[ll] * cs;
+                d[ll] = h * oldcs;
+                e[ll] = h * oldsn;
+            }
+        } else if down {
+            let mut f = (abs(d[ll]) - shift) * (sign(1.0, d[ll]) + shift / d[ll]);
+            let mut g = e[ll];
+            for i in ll..hi {
+                let (cosr, sinr, r) = lartg(f, g);
+                if i > ll {
+                    e[i - 1] = r;
+                }
+                f = cosr * d[i] + sinr * e[i];
+                e[i] = cosr * e[i] - sinr * d[i];
+                g = sinr * d[i + 1];
+                d[i + 1] = cosr * d[i + 1];
+                let (cosl, sinl, r) = lartg(f, g);
+                d[i] = r;
+                f = cosl * e[i] + sinl * d[i + 1];
+                d[i + 1] = cosl * d[i + 1] - sinl * e[i];
+                if i < hi - 1 {
+                    g = sinl * e[i + 1];
+                    e[i + 1] = cosl * e[i + 1];
+                }
+                turn(v, n, i, cosr, sinr);
+                turn(u, m, i, cosl, sinl);
+            }
+            e[hi - 1] = f;
+        } else {
+            let mut f = (abs(d[hi]) - shift) * (sign(1.0, d[hi]) + shift / d[hi]);
+            let mut g = e[hi - 1];
+            for i in (ll + 1..=hi).rev() {
+                let (cosr, sinr, r) = lartg(f, g);
+                if i < hi {
+                    e[i] = r;
+                }
+                f = cosr * d[i] + sinr * e[i - 1];
+                e[i - 1] = cosr * e[i - 1] - sinr * d[i];
+                g = sinr * d[i - 1];
+                d[i - 1] = cosr * d[i - 1];
+                let (cosl, sinl, r) = lartg(f, g);
+                d[i] = r;
+                f = cosl * e[i - 1] + sinl * d[i - 1];
+                d[i - 1] = cosl * d[i - 1] - sinl * e[i - 1];
+                if i > ll + 1 {
+                    g = sinl * e[i - 2];
+                    e[i - 2] = cosl * e[i - 2];
+                }
+                turn(v, n, i - 1, cosl, -sinl);
+                turn(u, m, i - 1, cosr, -sinr);
+            }
+            e[ll] = f;
+        }
+        let end = if down { hi - 1 } else { ll };
+        if abs(e[end]) <= thresh {
+            e[end] = 0.0;
+        }
+    }
+    for i in 0..n {
+        if d[i] < 0.0 {
+            d[i] = -d[i];
+            for k in i * n..(i + 1) * n {
+                *v.add(k) = -*v.add(k);
+            }
+        } else if d[i] == 0.0 {
+            d[i] = 0.0;
+        }
+    }
+    for last in (1..n).rev() {
+        let mut at = 0;
+        for j in 1..=last {
+            if d[j] <= d[at] {
+                at = j;
+            }
+        }
+        if at != last {
+            d.swap(at, last);
+            swap(v.add(at * n), v.add(last * n), n);
+            swap(u.add(at * m), u.add(last * m), m);
+        }
+    }
+    0
+}
+
 /// Golub-Kahan-Reinsch SVD of an m x n matrix, m >= n, as gkrSVD() in the
 /// TS.  a: the matrix by columns (destroyed); u: n columns of length m;
 /// v: n columns of length n; s: n + 1 doubles; e: n doubles; work: m
@@ -679,6 +1061,18 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
             V!(i, k) = 0.0;
         }
         V!(k, k) = 1.0;
+    }
+    let up = if n > GRADED_COLUMNS { spread(n, s, e) } else { 0.0 };
+    if up != 0.0 {
+        for i in 0..n {
+            S!(i) *= up;
+            E!(i) *= up;
+        }
+        let failed = bdsqr(n, s, e, v, u, m);
+        for i in 0..n {
+            S!(i) /= up;
+        }
+        return failed;
     }
     let pp = p - 1;
     let eps = f64::EPSILON;

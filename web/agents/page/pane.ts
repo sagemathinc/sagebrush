@@ -45,6 +45,9 @@ export type Host = {
   /** The page is about to load afresh: what is typed here saved first; whether nothing here would be lost. (Without
    *  it, flush says: rejected, something isn't saved.) */
   leave?: () => Promise<boolean>;
+  /** Its last edit written, nobody asked and nothing closed: whether its file has all that's typed here (without it, `leave`
+   *  says). */
+  saved?: () => Promise<boolean>;
   /** Whether text here isn't in its file, now. */
   unsaved?: () => boolean;
   /** Closing: saved, or kept as a copy, or (false) neither, and then it stays (ART-C2/C4 r3). */
@@ -244,11 +247,14 @@ export async function releaseHosts(threadId: string | null, left = false): Promi
   return false;
 }
 
+const openHere = () => [...hosts.values()].flatMap((h) => { const f = fileOf(h.key); return f?.place === "browser" ? [{ h, path: f.path }] : []; });
+/** The paths of this browser's files that this page has open, in any chat. */
+export const openFiles = (): string[] => openHere().map((x) => x.path);
 /** This browser's copies are about to be deleted (web/workspace/my-files.ts): every file of this browser's open here, in
  *  whichever chat, let go of: saved, or kept in a copy; its text stays to be read until `over`, and then the pane is drawn
  *  anew. `files`: their paths; `left`: those that couldn't be. */
 export function letFilesGo(over: Promise<void>): Leaving {
-  const open = [...hosts.values()].flatMap((h) => { const f = fileOf(h.key); return f?.place === "browser" ? [{ h, path: f.path }] : []; });
+  const open = openHere();
   const gone: Host[] = [];
   const left = Promise.all(open.map(async ({ h, path }) => {
     going.add(h);

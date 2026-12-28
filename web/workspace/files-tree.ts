@@ -58,11 +58,13 @@ export interface TreeHooks {
   view3d?(a: TreeAddr, kind: "folder" | "notebook"): void;
   /** whether the 3D view opens a place's files (none: every place's) */
   view3dIn?(place: string): boolean;
+  /** a place that holds some of its files on this device: how much, the person's to change (null: not so) */
+  space?(place: string): (() => void) | null;
   /** a terminal in a folder, for the places whose computer has one (terminalIn) */
   terminal?(a: TreeAddr): void;
   terminalIn?(place: string): boolean;
   /** more to do with a place (its top), a folder or a file, in its menu */
-  acts?(a: TreeAddr, kind: "place" | "folder" | "file"): { label: string; run: () => void }[];
+  acts?(a: TreeAddr, kind: "place" | "folder" | "file"): { label: string; run: () => void; ext?: string }[];
   examples?(): void;
   /** New is near (its menu opened): what it opens with, loaded now */
   warm?(): void;
@@ -1113,10 +1115,12 @@ export function createFiles(hooks: TreeHooks) {
     //  the place can)
     if (r.entry && !r.pending) {
       const said = stateWords(r.entry), wrong = r.entry.error;
-      if (said) { const x = el("span", "ft-state", said); x.title = said; d.append(x); }
+      // (this browser's own: a word, for its name needs the room)
+      if (said) { const x = el("span", "ft-state", placeOf(r.place)?.pl.kind === "browser" && r.entry.pinned ? (r.entry.cached === "all" ? "kept" : "coming") : said); x.title = said; d.append(x); }
       if (wrong) d.append(el("span", "ft-err", wrong));
       if (said || wrong) d.setAttribute("aria-label", [r.name, said, wrong].filter(Boolean).join(": "));
-      if (!r.off && placeOf(r.place)?.io.pin) {
+      // (this browser's own: in its menu alone, for most files here come and go by themselves)
+      if (!r.off && placeOf(r.place)?.io.pin && placeOf(r.place)?.pl.kind !== "browser") {
         const keepIt = el("button", "ft-keep", r.entry.pinned ? "Kept" : "Keep"); keepIt.type = "button"; keepIt.tabIndex = -1;
         keepIt.title = r.entry.pinned ? "Stop keeping on this device" : "Keep on this device";
         keepIt.setAttribute("aria-pressed", String(!!r.entry.pinned)); keepIt.setAttribute("aria-label", `Keep ${r.name} on this device`);
@@ -1738,7 +1742,7 @@ export function createFiles(hooks: TreeHooks) {
       ...(dir3d ? [["3D view", () => v3!(addrOf(r), "folder"), "", false, "", "This folder's files and notebooks as a space in 3D, to walk or fly through"] as Item, null] : []),
       ...newItems(r),
       ...((r.kind === "dir" || r.kind === "place") && !!r.path && !r.off && hooks.terminalIn?.(r.place) ? [["Terminal here", () => hooks.terminal!(addrOf(r)), "", false, "", "A shell on that computer, in this folder"] as Item] : []),
-      ...((r.kind === "dir" || r.kind === "place") && !!r.path ? (hooks.acts?.(addrOf(r), r.kind === "place" ? "place" : "folder") ?? []).map((a) => [a.label, a.run] as Item) : []),
+      ...((r.kind === "dir" || r.kind === "place") && !!r.path ? (hooks.acts?.(addrOf(r), r.kind === "place" ? "place" : "folder") ?? []).map((a) => [a.label, a.run, "", false, a.ext ?? ""] as Item) : []),
       null,
       ...(isItem ? [["Cut", () => setClip(true, sel), `${mod}X`, ro] as Item, ["Copy", () => setClip(false, sel), `${mod}C`] as Item] : []),
       ["Paste", () => void paste(r), `${mod}V`, !clip || ro],
@@ -1753,6 +1757,7 @@ export function createFiles(hooks: TreeHooks) {
       ...(r.kind === "place" ? [
         null,
         ...(p?.io.trashList ? [["Trash…", () => void showTrash(r)] as Item] : []),
+        ...(hooks.space?.(r.place) ? [["Files on this device…", () => hooks.space!(r.place)?.()] as Item] : []),
         [showHidden ? "Hide hidden files" : "Show hidden files", () => { showHidden = !showHidden; try { localStorage.setItem(HIDDEN, showHidden ? "1" : ""); } catch {} draw(); for (const key of [...lists.keys()]) { const [pl, pa] = key.split("\u0000"); if (pagedOf(key)) void load(pl, pa); } }] as Item,
       ] : []),
     ], "", () => focusRow(r.key));

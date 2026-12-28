@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { BackupError, encrypt, newId, sealRecord, type BackupRecord, type BackupSource } from "./archive.ts";
 import { restoreMarkers } from "./markers.ts";
 import { onlyItsLog, openDatabase, readRecord } from "../disk-gate.ts";
-import { ONLY_ITS_LOG, storeCounts, storeLost } from "../store-check.ts";
+import { ONLY_ITS_LOG, storeCounts, storeLost, syncedCounts } from "../store-check.ts";
 import type { Store } from "./store.ts";
 import { END, header, padding, tarSize, type TarEntry } from "./tar.ts";
 
@@ -77,6 +77,7 @@ function checkpointAll(dir: string): number {
     }
   };
   for (const top of ["data", "state", "bucket"]) if (existsSync(join(dir, top))) visit(join(dir, top));
+  for (const f of found) if (onlyItsLog(f)) throw new BackupError(ONLY_ITS_LOG(f));
   for (const f of found) {
     // (through the caller's disk gate: armed before the checkpoint writes, a disk error poisons, cli.ts backup)
     const db = openDatabase(f);
@@ -189,6 +190,12 @@ export async function runBackup(dir: string, opts: { recipient: string; macKey: 
   if (lost) throw new BackupError(`${lost}: a backup would be without them`);
   // (some of them: the rest is worth a copy, and the command says so)
   const counts = storeCounts(share, join(dir, "bucket"));
+  let synced: number;
+  try {
+    synced = syncedCounts(share, join(dir, "bucket")).missing;
+  } catch (e) {
+    throw new BackupError(`what people synced on an earlier release can't be read: ${(e as Error).message}`);
+  }
   const databases = checkpointAll(dir);
   {
     const db = new Database(share, { readonly: true });
@@ -207,5 +214,5 @@ export async function runBackup(dir: string, opts: { recipient: string; macKey: 
   if (put.bytes !== size) throw new BackupError(`the archive came to ${put.bytes} bytes, not the ${size} expected`);
   const record = sealRecord({ v: 1, id, created, source, bytes: put.bytes, sha256: put.sha256, drill: opts.store.drill }, opts.macKey);
   await opts.store.putRecord(id, JSON.stringify(record, null, 1) + "\n");
-  return { record, files: rows.filter((r) => r.type === "file").length, databases, without: counts.missing + counts.damaged };
+  return { record, files: rows.filter((r) => r.type === "file").length, databases, without: counts.missing + counts.damaged + synced };
 }

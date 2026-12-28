@@ -182,6 +182,8 @@
   dialog.sb-drive-dlg.sb-past { width: min(680px, 92vw); max-width: none; box-sizing: border-box; } dialog.sb-drive-dlg.sb-past .sb-hosts-msg { line-height: 1.6; min-height: 1.6em; }
   dialog.sb-drive-dlg .sb-versions { height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; box-sizing: border-box; }
   dialog.sb-drive-dlg .sb-versions .row { align-items: center; margin: 0 0 6px; } dialog.sb-drive-dlg .sb-versions .row span { flex: 1; } dialog.sb-drive-dlg .sb-versions pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  dialog.sb-all-dlg:focus { outline: none; } dialog.sb-all-dlg p { margin: 8px 0; overflow-wrap: anywhere; } dialog.sb-all-dlg .note { color: var(--muted); } dialog.sb-all-dlg ul { max-height: 30vh; overflow: auto; margin: 0 0 8px; padding-left: 20px; }
+  dialog.sb-all-dlg button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 5px 12px; font: inherit; cursor: pointer; }
   dialog.host-chat-dlg .hcs-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; margin: 8px 0; } dialog.host-chat-dlg select, dialog.host-chat-dlg .hcs-row input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; min-width: 0; }
   #threads .trename { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
   .tmenu { position: fixed; z-index: 60; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0000002a; padding: 4px; display: flex; flex-direction: column; min-width: 140px; }
@@ -566,7 +568,7 @@
   /* (under what's shown, so nothing in it moves as the bar comes or goes) */
   .pane-bar { padding: 6px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; order: 1; border-top: 1px solid var(--line); background: #fff7e6; }
   .pane-bar.refused, .pane-bar.gone { background: #fdecea; }
-  .pane-bar > span { flex: 1; min-width: 0; } .pane-bar button { font-size: 12px; } /* (at its end: they stay as its words change) */
+  .pane-bar > span { flex: 1; min-width: 0; } .pane-bar button { font-size: 12px; align-self: flex-end; } /* (at its end and its foot: they stay as its words change, also to a second line) */
   /* (Open, at the head's right: the artifact's file on its own page, in a new tab, #1614) */
   .pane-head .open-full { flex: none; margin: 0 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; font-size: 13px; color: var(--ink); text-decoration: none; white-space: nowrap; }
   .pane-head .open-full:hover { background: var(--side); }

@@ -603,21 +603,37 @@ esac`);
   r = await inst(H, ["install", "--origin", "https://two.example", "--wait", "3"]);
   s = await st();
   ok(r.code === 1 && /still will, once its turns end/.test(r.out) && s.pid === pid2 && s.turns === 1, "--wait over with the turn still running: it says the host still will restart, and claims no start", { out: r.out, s });
+  // (one waits; the same run again meanwhile, one that asks for more, and one that doesn't wait)
   const waiting = inst(H, ["install"]);
-  await sleep(1500);
+  await until(() => existsSync(join(D, "state", "install.lock")), 15_000, 20);
+  await sleep(1000); // (its files written)
+  let t0 = Date.now(), r2 = await inst(H, ["install"]);
+  ok(r2.code === 0 && Date.now() - t0 < 8000 && /is in place already\. The host is waiting for 1 turn\(s\), and then restarts by itself: there's nothing more to do\. What's sent to it meanwhile is kept/.test(r2.out) && r2.out.includes(`\n  ${H} upgrade --now\n`) && !/NOT |rror|nother install/.test(r2.out) && (await st()).pid === pid2, "install run a second time while the first waits: it says what the host waits for, at once, and it's no failure", { ms: Date.now() - t0, r2 });
+  { const F = files(); r2 = await inst(H, ["install", "--name-host", "other"]);
+    ok(r2.code === 1 && /asks for something else, so it changed nothing: run it again once that's done/.test(r2.out) && files() === F && (await st()).pid === pid2, "…one that asks for another option: nothing changed, and it says to run it again after", r2); }
+  r2 = await inst(H, ["install", "--new-path"]);
+  ok(r2.code === 0 && /is in place already\. The host is waiting for 1 turn/.test(r2.out) && (await st()).draining?.when === "idle", "…with --new-path, where the PATH is the one it has: the same install, and no failure", r2);
+  { const F = files(); r2 = await inst(H, ["install", "--new-path"], { PATH: `${PATH}:/opt/more` });
+    ok(r2.code === 1 && /asks for something else/.test(r2.out) && files() === F && (await st()).pid === pid2, "…where it's another: something else", r2); }
+  await cl2.call("chat.send", { conversation: chat, id: "t1b", text: "sent as it waits" });
   rmSync(hold);
   r = await waiting; s = await st();
   ok(r.code === 0 && /Started: sagebrush-host 0\.1\.2/.test(r.out) && s.pid !== pid2 && args().includes("--origin=https://two.example") && !args().includes("one.example") && kid.spawnargs.includes("--origin=https://two.example"), "install again: once the turn ends it restarts, with the new options (new origins replace the old)", { out: r.out, args: args() });
   await again();
+  const log = async () => (await cl2.call("chat.events", { conversation: chat, after: 0, max: 1000 })).result.events.map((e) => e.params);
+  ok(await until(async () => (await log()).some((e) => e.event?.type === "text_delta" && /reply to: sent as it waits$/.test(e.event.text)), 10_000, 100) && (await log()).filter((e) => e.state === "started" && e.id === "t1b").length === 1, "…and what was sent meanwhile has its answer after, once", (await log()).filter((e) => e.event?.type === "text_delta" || e.state || e.text).map((e) => e.event?.text ?? e.state ?? e.text));
+  await until(async () => (await st())?.turns === 0, 8000, 50);
   ok(await turn("t2"), "(another turn)");
   await cl2.call("chat.send", { conversation: chat, id: "t3", text: "what waits" });
   const pid3 = (await st()).pid;
-  r = await inst(H, ["install", "--name-host", "-desk", "--now"]);
-  s = await st();
+  { const first1 = inst(H, ["install", "--name-host", "-desk"]);
+    await until(async () => (await st())?.draining, 15_000, 50);
+    r2 = await inst(H, ["install", "--now", "--new-path"]);
+    r = await first1; s = await st();
+    ok(r2.code === 0 && /It doesn't wait any more: the host restarts now/.test(r2.out), "a second install with --now, while the first waits: the turn is stopped", r2); }
   ok(r.code === 0 && s.pid !== pid3 && args().includes("--name=-desk"), "with --now: the turn is stopped and the host restarts at once (a name that starts with a dash is a name)", { out: r.out, s });
   rmSync(hold, { force: true });
   await again();
-  const log = async () => (await cl2.call("chat.events", { conversation: chat, after: 0, max: 1000 })).result.events.map((e) => e.params);
   const ran = await until(async () => { const l = await log(); return l.some((e) => e.event?.type === "text_delta" && /reply to: what waits$/.test(e.event.text)) && l.at(-1).event?.type === "turn_finished" && l; }, 10_000, 100);
   ok(ran && ran.filter((e) => e.event?.type === "turn_error").map((e) => e.event.code).join() === "host_stopped" && !ran.some((e) => e.state === "dropped"), "…its turn says that the host stopped, and what waited behind it runs once the host is back", (ran || await log()).slice(-8));
 
