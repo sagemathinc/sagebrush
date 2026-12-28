@@ -2,7 +2,7 @@
 // test-delete-trial.mjs (this machine). On the built page, in four browsers of its own:
 //   A closes its account as a person does, while its other browser is offline; C's closing is cut (the answer never comes,
 //   its browser is closed); B only watches. What is looked at:
-//   - each stored object of A by a read link signed just before the closing (good for 10 minutes): there before, "no such
+//   - each stored object of A and C by a read link signed just before the closing (good for 10 minutes): there before, "no such
 //     key" after; each of B's by its bytes, its size, its list and each folder's HEAD, before and
 //     after, again and again until the end. (No link is given for a HEAD, so that A's are gone isn't seen here: the site
 //     counts a folder as deleted once a listing of it is empty, which is what cloud-dev-d1-inspect.yml's count-deletions
@@ -71,7 +71,8 @@ export async function front(site, who) {
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   return Object.assign(st, { who, origin: `http://127.0.0.1:${server.address().port}`,
-    goOffline() { st.offline = true; for (const e of [...all]) e(); server.closeAllConnections(); },
+    hangUp() { for (const e of [...all]) e(); },
+    goOffline() { st.offline = true; this.hangUp(); server.closeAllConnections(); },
     close: () => new Promise((r) => { for (const e of [...all]) e(); server.closeAllConnections(); server.close(r); }) });
 }
 
@@ -138,6 +139,18 @@ export async function run(o) {
 
   // ---- a second synced folder, made as the site's volume check makes one, with the browser's own right to the drive
   const cloud = (b, method, path, json, body) => call("/api/cloud/v1/" + path, { cookie: b.f.cookie, method, headers: b.f.auth ?? {}, json, body });
+  /** …with a right that is good now. It lasts 15 minutes, and a page with nothing to do doesn't ask for its next one: refused,
+   *  the page is woken (its line for others' changes is cut, which it makes anew), and it's asked once more with the one the
+   *  page has then. Refused again, it is refused */
+  const asked = async (b, ...args) => {
+    const used = b.f.auth?.authorization, r = await cloud(b, ...args);
+    if (r.status !== 401) return r;
+    await r.body?.cancel();
+    b.f.hangUp();
+    for (const end = Date.now() + 120_000; Date.now() < end && b.f.auth?.authorization === used; await sleep(1000)) await b.P.ev(`(window.dispatchEvent(new Event("online")), true)`);
+    await saved(b);
+    return cloud(b, ...args);
+  };
   const folder = async (b) => {
     const made = await cloud(b, "POST", "volumes", { sealed_meta: "trial", config: Buffer.from("trial folder").toString("base64"), key_commitment: "trial" }), { vid } = await made.json();
     need(made.status === 201 && /^[a-z2-7]{26}$/.test(vid), `${b.p.name}: a second synced folder: ${made.status}`);
@@ -178,7 +191,7 @@ export async function run(o) {
   /** An answer that says what is there: asked again while the site is busy; anything but a whole answer stops the trial */
   const listed = async (b, path, good) => {
     for (let i = 0; ; i++) {
-      const r = await cloud(b, "GET", path), j = await r.json().catch(() => null);
+      const r = await asked(b, "GET", path), j = await r.json().catch(() => null);
       if (r.status === 200 && j && good(j)) return j;
       if (i >= 4 || (r.status !== 429 && r.status < 500)) throw new Stop(`${b.p.name}: ${path.split("/").pop()} of a folder: ${r.status}`);
       await sleep(500 * 2 ** i);
@@ -194,7 +207,7 @@ export async function run(o) {
       const want = [{ kind: "config" }, ...ks.keys.map((id) => ({ kind: "keys", id: id.id ?? id })), ...[...names].flatMap((id) => ["data", "index", "snapshots"].map((kind) => ({ kind, id })))];
       const urls = [];
       for (let i = 0; i < want.length; i += 100) {
-        const r = await cloud(b, "POST", `volumes/${vid}/read-urls`, { objects: want.slice(i, i + 100) }), j = await r.json();
+        const r = await asked(b, "POST", `volumes/${vid}/read-urls`, { objects: want.slice(i, i + 100) }), j = await r.json();
         if (r.status !== 200) throw new Error(`${b.p.name}: read links: ${r.status} ${j.error?.code}`);
         urls.push(...j.urls);
       }
@@ -283,7 +296,8 @@ export async function run(o) {
     const a2 = await browser(A, o.sessions.A2);
     const sb = await stored(b, true);
     before = { stored: asIs(sb), share: J(await shown(state.accounts.B.share)), files: J(await hashes(b)) };
-    const sa = await stored(a), sc = await stored(c);
+    const signed = Date.now(), sa = await stored(a);
+    let sc = await stored(c);
     const parts = (s) => Object.keys(s).filter((k) => k.includes("/data/")).length;
     ok(parts(sa) >= 4 && Object.keys(sa).length >= 10, `A has ${sum(sa)} stored, ${parts(sa)} of them data, in ${a.f.vids.size} folders`); note(`B has ${sum(sb)}; C has ${sum(sc)}`);
     need((await left(sa)).n === Object.keys(sa).length, "each of A's is there by its link (so that \"gone\" can be told)");
@@ -311,32 +325,35 @@ export async function run(o) {
     const wrote = () => a.f.log.slice(logged).filter((x) => x.method !== "GET" && x.path.startsWith("/api/") && x.status >= 200 && x.status < 300);
     ok(!wrote().length, `…of its ${a.f.log.length - logged} requests none wrote anything`, wrote().slice(0, 5));
     ok(/sign|account/i.test(J(said)), `…and it says why in words: ${J(said).slice(0, 400)}`);
-    // (its name, and the bytes themselves, in whatever that browser keeps)
+    // (the file as that browser has it now: signed out, the page shows none, so its entry is looked up, and its bytes by that)
     const kept = async () => { const r = await a.P.ev(`(async () => {
-      const has = { name: false, bytes: false }, text = (u) => { const t = new TextDecoder("latin1").decode(u); if (t.includes(${J(typed)})) has.bytes = true; if (t.includes("written-offline.txt")) has.name = true; };
-      const walk = async (v, deep = 0) => {
-        if (typeof v === "string") { if (v.includes(${J(typed)})) has.bytes = true; if (v.includes("written-offline.txt")) has.name = true; }
-        else if (v instanceof Blob) text(new Uint8Array(await v.arrayBuffer()));
-        else if (v instanceof ArrayBuffer) text(new Uint8Array(v));
-        else if (ArrayBuffer.isView(v)) text(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
-        else if (v && typeof v === "object" && deep < 6) for (const x of v instanceof Map || v instanceof Set ? [...v].flat() : Object.values(v)) await walk(x, deep + 1);
-      };
+      const got = (q) => new Promise((y) => { q.onsuccess = () => y(q.result); q.onerror = () => y(null); }), found = [];
       for (const { name } of await indexedDB.databases()) {
-        const d = await new Promise((y) => { const q = indexedDB.open(name); q.onsuccess = () => y(q.result); q.onerror = () => y(null); });
+        const d = await got(indexedDB.open(name));
         if (!d) continue;
-        try { for (const s of d.objectStoreNames) await walk(await new Promise((y) => { const q = d.transaction(s).objectStore(s).getAll(); q.onsuccess = () => y(q.result); q.onerror = () => y([]); })); } finally { d.close(); }
+        try {
+          if (!d.objectStoreNames.contains("entries")) continue;
+          const at = (s) => d.transaction(s).objectStore(s), e = await got(at("entries").get("/written-offline.txt"));
+          if (!e) continue;
+          const v = (await got(at("fileBytes").get(e.fid))) ?? e.content, u = v instanceof Blob ? await v.arrayBuffer() : v?.bytes ?? v;
+          found.push(typeof u === "string" ? u : u ? new TextDecoder().decode(u) : "no bytes: " + Object.keys(e).join());
+        } finally { d.close(); }
       }
-      return has; })()`); return ok(r.name && r.bytes, "…what was typed offline is still in that browser's storage, its name and its text", r); };
+      return found; })()`); return ok(r.length === 1 && r[0] === typed + "\n", "…what was typed offline is still that browser's file, just as it was typed", r); };
     await kept();
     mark = a.f.log.length;
     await a.P.send("Page.reload", {});
     said = await settled(a);
-    const again = await left(sa);
-    ok(!wrote().length && none(again), `…nor after a reload: ${J(said).slice(0, 300)}`, { wrote: wrote().slice(0, 5), again });
+    // (a link is good for 10 minutes: later than that it says nothing)
+    const again = Date.now() - signed < 9 * 60_000 ? await left(sa) : null;
+    if (!again) note("A's stored objects aren't looked at again: their links are too old by now");
+    ok(!wrote().length && (!again || none(again)), `…nor after a reload: ${J(said).slice(0, 300)}`, { wrote: wrote().slice(0, 5), again });
     await kept();
 
     // ---- C: cut in the middle. The answer never comes, and its browser is closed
     if (!(await bSame("right before C closes"))) throw new Stop("B changed: nothing more is deleted");
+    // (signed anew: those from before A closed may be too old by the time C's are to be gone)
+    sc = await stored(c);
     c.f.cutAt = "/api/share/delete-account";
     await o.closed?.("C");
     const t1 = Date.now();

@@ -79,7 +79,7 @@ if (op === "open") {
 if (op === "refused") {
   const closed = process.env.CLOSED ?? "";
   if (!["", "A", "AC"].includes(closed)) end(1, "FAIL which accounts were closed isn't \"\", \"A\" or \"AC\": nothing was asked");
-  if (!closed) end(0, "the trial closed no account");
+  if (!closed) end(0, "the trial said it closed no account");
   let bad = 0;
   for (const name of closed) {
     const r = await signIn(site, SETS[m[1]][name === "A" ? 0 : 2], 300), no = r.status === 403 && !r.cookie;

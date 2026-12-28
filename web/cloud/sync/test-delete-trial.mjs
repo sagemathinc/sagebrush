@@ -25,7 +25,7 @@ const dir = mkdtempSync(join(tmpdir(), "delete-trial-"));
 const session = (op, file, env) => new Promise((yes) => execFile(process.execPath, [join(HERE, "dev-trial-session.mjs"), op, ...(file ? [file] : [])], { env: { PATH: process.env.PATH, ...env } }, (e, out, err) => yes({ code: e ? e.code : 0, out: out + err })));
 
 async function rehearse(fault, set) {
-  let bucket, kept = 0, bVid = null, took = 0, busy = 0, share = null, inA = null, last = ""; const seen = new Set(), closed = [], bVids = [];
+  let bucket, kept = 0, bVid = null, took = 0, busy = 0, share = null, inA = null, ended = [], last = ""; const seen = new Set(), closed = [], bVids = [];
   const s3 = async (req) => {
     const u = new URL(req.url);
     if (!u.hostname.endsWith("r2.cloudflarestorage.com") || req.method !== "POST" || u.search !== "?delete=") return new Response("no", { status: 599 });
@@ -51,6 +51,10 @@ async function rehearse(fault, set) {
     // (the trial's own requests only, not the page's. The keys' list busy once, or always; C's share still served once it is closed)
     const own = !/Mozilla/.test(req.headers["user-agent"] ?? "");
     if (own && /\/volumes\/[^/]+\/keys$/.test(p) && (fault === "keys" || !busy++)) return req.resume(), res.writeHead(503, { "content-type": "application/json" }).end('{"error":{"code":"unavailable"}}');
+    // (B's right to its drive lapses, for its page too: as the trial asks for a list after A closed, and for links after C did)
+    const right = req.headers.authorization, look = !own || !right || !closed.length ? "" : /\/head$/.test(p) ? "A" : closed.includes("C") && /\/read-urls$/.test(p) ? "C" : "";
+    if (fault === "none" && look && !ended.some((x) => x.look === look)) ended.push({ look, right });
+    if (right && ended.some((x) => x.right === right)) return req.resume(), res.writeHead(401, { "content-type": "application/json" }).end('{"error":{"code":"unauthorized"}}');
     const id = own && /^\/api\/share\/c\/([a-z2-7]{12})$/.exec(p)?.[1];
     if (id && !closed.includes("C")) last = seen.has(id) ? last : id, seen.add(id);
     if (fault === "keep" && /^\/api\/share\/c\/[a-z2-7]{12}$/.test(p) && share?.path === p && closed.includes("C")) return res.writeHead(200, { "content-type": "application/json" }).end(share.text);
@@ -96,6 +100,7 @@ async function rehearse(fault, set) {
     const live = await Promise.all(Object.values(s.sessions).map((cookie) => fetch(s.site + "/api/share/me", { headers: { cookie } }).then(async (x) => (await x.body?.cancel(), x.status))));
     if (fault === "none") {
       ok(!r.bad.length && r.count > 15, "the whole trial is as expected", { ...r, last: lines.slice(-6) });
+      ok(ended.length === 2, "…though B's right to its drive lapsed twice while it was looked at", ended.map((x) => x.look));
       ok(closed.join() === "A,C" && refused.code === 0 && refused.out.split("403").length === 3, "A and C were closed, and can't sign in again", refused);
     } else if (fault === "keep") ok(r.bad.some((x) => /stored objects of A/.test(x)) && r.bad.some((x) => /^C's share/.test(x)) && !r.bad.some((x) => /^A's share/.test(x)), "one object of A's that stays is seen, and a share of C's that does", r);
     else if (fault === "keys") ok(!closed.length && r.bad.some((x) => /^stopped: .*keys of a folder: 503/.test(x)), "a list that isn't given stops it before anything is deleted", { ...r, closed });
