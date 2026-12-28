@@ -262,7 +262,9 @@ export async function draft(P, text) {
     if (at) for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
     await P.until(`!!${box}`, 2000).catch(() => {});
   }
-  await P.until(`!!${box}`);
+  // (never there: what the page shows instead, and what a click in its place meets)
+  if (!(await P.ev(`!!${box}`))) throw new Error("the message box didn't open for a click in it: " + JSON.stringify(await P.ev(`(() => { const e = document.querySelector('#editor'), r = e?.querySelector('.mb-block')?.getBoundingClientRect(), name = (x) => x && x.tagName + '#' + x.id + '.' + x.className, at = r && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return { box: e?.outerHTML.slice(0, 900), rect: r && [r.x, r.y, r.width, r.height], page: [innerWidth, innerHeight], hit: [name(at), name(at?.parentElement)], open: [...document.querySelectorAll('dialog[open], :popover-open')].map((d) => name(d) + ': ' + d.textContent.slice(0, 200)), body: document.body.className, active: name(document.activeElement), visible: document.visibilityState, focused: document.hasFocus() }; })()`)));
   await P.ev(`(() => { const b = ${box}; b.focus(); if (b.isContentEditable) { const s = getSelection(); s.selectAllChildren(b); s.collapseToEnd(); } })()`);
   await P.send("Input.insertText", { text });
 }

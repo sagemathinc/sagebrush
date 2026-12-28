@@ -252,7 +252,7 @@ export class ChatSession {
     return theirs;
   }
   /** Whether another tab of this browser runs a turn in the thread now. */
-  private busyElsewhere(t: Thread, elsewhere = this.host.elsewhere?.()): boolean {
+  busyElsewhere(t: Thread, elsewhere = this.host.elsewhere?.()): boolean {
     const busy = !!elsewhere?.size && (elsewhere.has(t.id) || t.entries.some((e) => e.kind === "turn" && !e.outcome && elsewhere.has(e.turn_id)));
     if (busy) this.look(t);
     return busy;
@@ -734,6 +734,11 @@ export class ChatSession {
     if (left) delete left.outcome;
     apply(thread, e);
     if (left) Object.assign(left, end);
+    if (d.type === "turn_started") {
+      const turn = thread.entries.findLast((x): x is Turn => x.kind === "turn" && x.turn_id === turn_id);
+      for (const id of this.steeredEarly.get(turn_id) ?? []) if (turn && !turn.parts.some((p) => p.kind === "steer" && p.id === id)) turn.parts.push({ kind: "steer", id });
+      this.steeredEarly.delete(turn_id);
+    }
     // (which event it is: of two copies of the turn, the one with the later is further on. What the page says of an
     //  agent's turn by itself isn't one of its events)
     if (seq !== undefined) {
@@ -748,6 +753,9 @@ export class ChatSession {
     this.save();
   }
 
+  /** The steers the page's own turns took before they said they had begun (their agent's code still loading): marked in
+   *  the turn as it begins, by its id. */
+  private steeredEarly = new Map<string, string[]>();
   /** A steer delivered: marked in the parts of the turn it went into, so the turn shows it in its place. That is the turn
    *  the receipt names; without one, the paired agent's last turn, if it still runs, of those that hadn't begun after the receipt (one
    *  numbered `seq` in a log that came late). */
@@ -812,7 +820,11 @@ export class ChatSession {
     const own = mode === "steer" ? this.localSteer(thread) : undefined;
     if (own) {
       // (into the local agent's running turn, never interrupting it; if it can't take it now, it runs next)
-      const took = own.turn.steer!(entry.text), into = (e: UserEntry) => { e.receipt = "delivered"; this.steeredInto(thread, e, own.turn_id); };
+      const took = own.turn.steer!(entry.text), into = (e: UserEntry) => {
+        e.receipt = "delivered";
+        if (thread.entries.some((x) => x.kind === "turn" && x.turn_id === own.turn_id)) this.steeredInto(thread, e, own.turn_id);
+        else this.steeredEarly.set(own.turn_id, [...(this.steeredEarly.get(own.turn_id) ?? []), e.id]);
+      };
       if (took === true) into(entry);
       else if (took) {
         // (said to be delivered once it is: till then it's one of those that haven't gone, on its way, so a copy of the

@@ -1011,15 +1011,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/copy-code.ts :: show :: if (!doneTimer) btn.innerHTML = COPY_ICON; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/copy-code.ts :: show :: btn.innerHTML = DONE_ICON; btn.title = \"Copied\"; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/copy-code.ts :: show :: doneTimer = window.setTimeout(() => { doneTimer = 0; btn.innerHTML = COPY_ICON; btn.title = \"Copy\"; }, 1500); #0": {
+  "web/agents/copy-code.ts :: say :: const say = (done: boolean) => { btn.innerHTML = done ? DONE_ICON : COPY_ICON; btn.title = done ? \"Copied\" : \"Copy\"; }; #0": {
    "kind": "host",
    "owner": "host"
   },

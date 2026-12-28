@@ -37,6 +37,8 @@ import { openVersions } from "./host-versions";
 import { downloadAll } from "./download-all";
 import { agoWords } from "../../workspace/copied";
 import { hostRecords } from "../../workspace/hostlink/hosts";
+import { bySideOrder, moveSection, onSideOrder } from "./side-order";
+import { openMyFiles } from "./my-files-window";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
 import { joinTexts } from "../../workspace/merge-both";
@@ -530,7 +532,7 @@ function placeLine(loc: FileLocation): string {
 /** the lines that say a place is as it should be: a dot is enough */
 const QUIET = new Set(["connected", "on this device"]);
 // (the tree's messages: the page's toast, with Undo where what was done can be undone, as the prototype's)
-const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near);
+const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near, true);
 /** The 3D view (web/workspace/space3d.ts, a chunk of its own, /sagebrush-space3d.js, fetched at the first 3D action) of
  *  this browser's files: a folder's (Home's Explore in 3D is the top's), or a notebook's, its cells laid out by what
  *  each one reads. Only where this build and host offer it (space3dHere). */
@@ -627,14 +629,17 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     box.append(Object.assign(document.createElement("pre"), { className: "code", textContent: bytes.subarray(0, 8192).includes(0) ? `(a binary file, ${bytes.length} bytes)` : text() }));
   };
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
-  // (the hosts first, this browser's files last, whichever was known first: the same order after a reload)
+  // (as the person dragged them, the hosts in Agents' order: page/side-order.ts. Those never dragged: the hosts by
+  //  name, as Agents has them, this browser's files last, whichever was known first: the same order after a reload)
+  const MACHINE = "machine:", keyOf = (id: string) => (id.startsWith(MACHINE) ? `host:${id.slice(MACHINE.length)}` : `files:${id}`);
   const rank = (l: FileLocation) => l.kind === "machine" ? 0 : l.id === "browser" ? 2 : 1;
+  const inOrder = () => locations().sort((a, b) => bySideOrder(keyOf(a.id), keyOf(b.id)) || rank(a) - rank(b) || (a.kind === "machine" ? a.label.localeCompare(b.label) : 0));
   // (this browser's files, where My files is on: "My files", its status line; the same files, the same place id, so
   //  every address and open file stays as it was: this browser's storage is My files' copy, never a place of its own.
   //  Offline it stays usable (local first): only its line says offline)
   // (…its dot is green only while its files are in Cloud, or on their way there; "(empty)" is said only of what Cloud was asked for)
   const WAITS = new Set(["starting", "locked", "offline", "error", "missing", "compaction", "other-account"]);
-  const places = (): TreePlace[] => locations().sort((a, b) => rank(a) - rank(b)).map((loc) => {
+  const places = (): TreePlace[] => inOrder().map((loc) => {
     const mine = loc.id === "browser" ? myFilesView() : null;
     return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc) || (!!mine && WAITS.has(mine.state)), ...(mine && WAITS.has(mine.state) && mine.state !== "error" ? { none: "(none here yet)" } : {}), line: mine ? mine.line : placeLine(loc), quiet: mine ? mine.line === "saved" : QUIET.has(placeLine(loc)), icon: mine ? "mine" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, ...(mine?.used === undefined ? {} : { used: { text: `${sizeText(mine.used)} used`, title: `My files takes ${sizeText(mine.used)} in Cloud, encrypted, with the earlier versions of its files` } }) };
   });
@@ -642,6 +647,12 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
   tree = createFiles({
     places,
+    arrange: (place, to) => moveSection(keyOf(place), keyOf(to), inOrder().map((l) => keyOf(l.id))),
+    about: (place) => {
+      const id = place.startsWith(MACHINE) ? place.slice(MACHINE.length) : "";
+      if (id) return hostAgents && hostRecords().some((r) => r.id === id) ? { hint: "Click for this host's page", open: () => hostAgents!.panel(id) } : null;
+      return place === "browser" && myFilesView() ? { hint: "Click for how it is", open: openMyFiles } : null;
+    },
     open: (a, o) => {
       const loc = locations().find((l) => l.id === a.place);
       if (!loc) return;
@@ -723,6 +734,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
   onLocations(() => tree?.refresh());
   onQuiet.add(() => tree?.redraw());
+  onSideOrder(() => tree?.redraw());
   onDrive.add(() => tree?.redraw());
   // (My files: its line, and its notice at the top of Files)
   onMyFiles(() => { tree?.redraw(); myFilesNotice(); });

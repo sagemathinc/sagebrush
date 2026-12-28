@@ -41,8 +41,17 @@ export function schedule() {
 }
 
 let mathModule: Promise<MathModule> | null = null;
-/** The formulas' script: once it's there, what's drawn is typeset before the next frame. */
-export const loadMath = () => (mathModule ??= (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then((m) => (mathHere = m)));
+/** The formulas' script, with their stylesheet and fonts, so that nothing moves once they're drawn: from then on what's
+ *  drawn is typeset before the next frame. */
+export const loadMath = () => (mathModule ??= (askFonts(), import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then(async (m) => { await Promise.race([m.ready?.(), waited]); return (mathHere = m); }));
+let enough = () => {};
+const waited = new Promise<void>((r) => { enough = r; });
+/** …waited for no longer: a chat is drawn in the place of its first paint now (page/first-paint.ts), its formulas with
+ *  what has come of them, never their TeX. */
+export const mathNow = () => enough();
+/** …the stylesheet and the four fonts asked for with the script, not after it (math.ts waits for them; first-paint.js has
+ *  asked already for a chat it draws) */
+const askFonts = () => document.getElementById("sb-katex") ?? document.head.append(...["", "Main-Regular", "Math-Italic", "Size1-Regular", "Size2-Regular"].map((f) => Object.assign(document.createElement("link"), f ? { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "", href: new URL(`../katex/fonts/KaTeX_${f}.woff2`, import.meta.url).href } : { id: "sb-katex", rel: "stylesheet", href: new URL("../katex/katex.min.css", import.meta.url).href })));
 let mathHere: MathModule | null = null;
 /** Math under el, typeset. `thread`: a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
@@ -53,8 +62,8 @@ export function typeset(el: Element, thread?: Thread) {
   }
   if (!el.querySelector(".math[data-tex]")) return;
   // (at once if it's there: what's below has its place then)
-  if (mathHere) return void mathHere.typeset(el);
-  loadMath().then((m) => m.typeset(el)).catch(() => {});
+  if (mathHere) return void mathHere.typeset(el, { still: true });
+  loadMath().then((m) => m.typeset(el, { still: true })).catch(() => {});
 }
 
 let boxKey: string | null = null;
@@ -63,8 +72,7 @@ let boxKey: string | null = null;
  *  formulas are typeset again when what's defined has changed. */
 export function typesetBox(box: () => Element | null, el: Element | null, draft: () => string) {
   if (!(el ?? box())?.querySelector(".math[data-tex]")) return;
-  mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
-  mathModule.then((m) => {
+  loadMath().then((m) => {
     const macros = chatMacros([...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
     const key = JSON.stringify(macros), all = key !== boxKey && box();
     boxKey = key;
@@ -308,15 +316,16 @@ function pressedOf() {
   const id = [...rendered].find(([, r]) => r.node.contains(row))?.[0];
   if (id === undefined) return null;
   const after = [...rendered].filter(([, r]) => button.compareDocumentPosition(r.node) & Node.DOCUMENT_POSITION_FOLLOWING).map(([k]) => k);
-  return { button, ids: [id, ...after], at: [...row.children].indexOf(button) };
+  return { button, ids: [id, ...after], at: [...row.children].indexOf(button), words: button.textContent };
 }
 /** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
  *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
-function focusNext({ ids, at }: { ids: string[]; at: number }) {
+function focusNext({ ids, at, words }: { ids: string[]; at: number; words: string | null }) {
   // (that key, held down still, would send a draft in the message box)
   untilLetGo();
   const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
-  if (row) ((row.children[at] ?? row.children[0]) as HTMLElement).focus();
+  // (by its words first: another button may have come before it)
+  if (row) (([...row.children].find((b) => b.textContent === words) ?? row.children[at] ?? row.children[0]) as HTMLElement).focus();
   else editor.focus();
 }
 
