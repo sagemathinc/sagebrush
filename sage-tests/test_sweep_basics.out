@@ -143,7 +143,6 @@ near factor ValueError matrix is not Hermitian
 near symmetric False
 near factor ValueError matrix is not Hermitian
 immutable factor True
-small coefficient [[0.0, -1.0, 1.0], [2.220446049250313e-16, -1.0000000000000002, 1.0]]
 symbolic denominators [1, 6]
 generators (((2, -1),), ())
 immutable basis (True, False, True)
@@ -161,7 +160,6 @@ Laurent cosine AttributeError 'sage.rings.laurent_series_ring_element.LaurentSer
 power residue AttributeError 'sage.rings.power_series_poly.PowerSeries_poly' object has no attribute 'residue'
 real precision TypeError unsupported operand parent(s) for //: 'Real Field with 53 bits of precision' and 'Real Field with 53 bits of precision'
 clamped precision 1 + O(t^2)
-small trace [5.551115123125783e-17, -0.6666666666666667, 1.0]
 symbolic parent Symbolic Ring
 finite generators (((0, 1),), True, False)
 rational factor TypeError Cannot convert sage.rings.rational.Rational to sage.rings.integer.Integer
