@@ -397,6 +397,9 @@ let endTop = { chat: "", top: 0 };
 /** The room kept under the chat (its --kept), and for which chat. */
 let kept = 0, keptOf = "";
 function keepRoom(log: HTMLElement, px: number) { if (kept !== px) { kept = px; log.style.setProperty("--kept", `${px}px`); } }
+/** A card can arrive between frames. Fit the chat as the card appears, before the next frame's
+ *  readers see the new card with the old scroll position. The same rule applies while pressing. */
+export let fitLog: () => void = () => {};
 /** Whatever changes the room the chat has, a longer message being written or a card that asks: its end stays in view. */
 export function keepEnd() {
   if (typeof ResizeObserver === "undefined") return;
@@ -417,13 +420,14 @@ export function keepEnd() {
       owed = null;
     });
   }, true);
-  new ResizeObserver(() => {
+  fitLog = () => {
     const end = tall > 0 && inEnd(log);
     tall = log.clientHeight;
     if (!end || !tall) return;
     if (down) owed = { chat: current().id, top: log.scrollTop };
     else follow();
-  }).observe(log);
+  };
+  new ResizeObserver(fitLog).observe(log);
 }
 /** The end stays in view. The person didn't go there, so where they read in this chat stays known (read-place.ts): one
  *  just shown is at its end only till it's put where it was left. */
