@@ -14069,7 +14069,8 @@ newBuiltinModule("_numpy", (m) => {
       if (x === 0 || x - x !== 0) { r.data[i] = x; continue; }
       const exact = scaleExp(x, e), v = (r.data[i] = exact, r.data[i]);
       if (v - v !== 0) over = true;
-      else if (Math.abs(v) < tiny && scaleExp(v, -e) !== x) under = true;
+      // (rounded up to the smallest normal number, it was below it)
+      else if (Math.abs(v) <= tiny && scaleExp(v, -e) !== x) under = true;
     }
     return tuple([r, over, under]);
   });

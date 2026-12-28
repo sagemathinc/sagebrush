@@ -198,4 +198,89 @@ for kw in ({"axis": 0}, {"axis": -1}, {"axis": 2}, {"keepdims": True}, {"axis": 
         show("%s %r" % (f.__name__, kw), lambda: f(a, b, **kw), "out" not in kw)
 show("vecdot count", lambda: np.vecdot(G))
 show("vecdot positional out", lambda: np.vecdot(G, G, np.zeros(2)))
+# ---- axes= with out=, casting= of every input, signature= of Python numbers, errors told after the outputs are stored,
+# outputs that overlap, the order in memory with a mask or an output given, overrides of the methods
+def said(f):
+    try:
+        r = f()
+    except Exception as e:
+        return "%s: %s" % (type(e).__name__, e)
+    return " ".join(map(repr, r)) if isinstance(r, tuple) else repr(r)
+
+
+print(said(lambda: np.vecdot([2,3],[2,3],keepdims=True,out=np.zeros(2,int))))
+print(said(lambda: np.vecdot([2,3],[2,3],keepdims=True,out=np.zeros((2,1),int))))
+print(said(lambda: np.vecdot([2,3],[2,3],keepdims=True,axis=0,out=np.zeros((1,2),int))))
+print(said(lambda: np.vecdot([[2,3]]*3,[2,3],keepdims=True,axes=[1,0,0],out=np.zeros((1,3),int))))
+m=[[1,2],[3,4]]
+v=[2,3]
+for n,x,y,ax in (('matvec',m,v,[(0,1),0,0]),('matvec',m,v,[(0,1),0,1]),('vecmat',v,m,[0,(0,1),0]),('matvec',m,v,[(0,1),0,2]),('matvec',m,v,[(0,1),0,-1])):
+    print(n,ax,said(lambda: getattr(np,n)(x,y,axes=ax,out=np.zeros((2,2),int))),said(lambda: getattr(np,n)(x,y,axes=ax)),said(lambda: getattr(np,n)(x,y,axes=ax,out=np.zeros((2,3),int))),said(lambda: getattr(np,n)(x,y,axes=ax,out=np.zeros((3,2),int))))
+for n,a in (('vecdot',([2],)),('matvec',([[2]],)),('vecmat',([2],))):
+    f=getattr(np,n)
+    for c in ('no','equiv','safe','same_kind','unsafe'):
+        for y,s in (([3.],0),(np.array([3],np.float32),1),(np.array([3],'>i8'),2),([True],3)):
+            y=np.asarray(y); y=y[None] if n=='vecmat' else y
+            o=np.array([9.]) if n!='vecdot' else np.array(9.)
+            print(n,c,s,said(lambda: f(a[0],y,casting=c)),said(lambda: f(y[None],y,casting=c)) if n=='matvec' else said(lambda: f(y[0] if n=='vecmat' else y,y,casting=c)),said(lambda: f(a[0],y,out=o,casting=c)),o)
+for x in (-1,257,-129,300,2**63,2**64-1,2**64,-2**63,True,1.5,np.int8(-1),np.int64(300),np.array(-1),[300,-1]):
+    for s in ('L->B','b->B','l->B','B->B','h->B'):
+        for c in ('same_kind','unsafe','safe'): print('bc',x,s,c,said(lambda: np.bitwise_count(x,signature=s,casting=c)))
+for a in (1.5,[1.5],np.float32(1.5),np.array([1.5],'f'),np.float64(1.5)):
+    for e in (2,[2],np.int8(2),np.int32(2),True,2**31,2**63,np.array([2],np.int32)):
+        for c in ('no','equiv','safe','same_kind','unsafe'):
+            print('ld',a,repr(e),c,said(lambda: np.ldexp(a,e,casting=c)),*[said(lambda: np.ldexp(a,e,signature=s,casting=c)) for s in ('fi->f','dl->d','fl->f','di->d')],said(lambda: np.ldexp(a,e,dtype='f',casting=c)))
+for n in ('modf','frexp','ldexp','bitwise_count'):
+    f=getattr(np,n)
+    for c in ('no','equiv','safe','same_kind','unsafe'):
+        for t in ('>f8','<f8','>f4','>i4','>u2'):
+            x=np.array([2],t); print(n,c,t,said(lambda: f(x,*([1] if n=='ldexp' else []),casting=c)), said(lambda: f(np.array([2.]),x,casting=c)) if n=='ldexp' else '', said(lambda: f(x[0],*([1] if n=='ldexp' else []),casting=c)))
+for n in ('modf','frexp'):
+    for x in (1+1j,[1+1j],np.complex64(2+1j)):
+        for s in (('d->dd','f->ff') if n=='modf' else ('d->di','f->fi')):
+            for c in ('unsafe','same_kind'): print(n,x,s,said(lambda: getattr(np,n)(x,signature=s,casting=c)))
+class U:
+    __array_ufunc__=lambda self,uf,method,*a,**kw:(method,uf.__name__,len(a),sorted(kw))
+for n in ('ldexp','modf','bitwise_count','vecdot','matvec'):
+    f=getattr(np,n)
+    for k in ('reduce','accumulate'): print(n,k,said(lambda: getattr(f,k)(U())),said(lambda: getattr(f,k)(U(),axis=0)),said(lambda: getattr(f,k)([1.],out=U())))
+    if n=='ldexp': print(n,said(lambda: f.reduceat(U(),[0])),said(lambda: f.at(U(),[0],1)),said(lambda: f.outer(U(),1)))
+def rep(f):
+    s=[]
+    for k in ('over','under','invalid'):
+        with np.errstate(all='ignore',**{}):
+            with np.errstate(**{k:'raise'}): s.append(said(f))
+    return ' | '.join(s)
+for e in (-1022,-1023,-1024,-1074,-1075,-1076):
+    for x in (1.9999999999999998,1.,1.5,-1.9999999999999998): print(e,x,rep(lambda: np.ldexp(x,e)))
+for e in (-126,-127,-128,-149,-150):
+    for x in (1.9999999,1.,1.5): print(e,x,rep(lambda: np.ldexp(np.float32(x),e)))
+for n,a,b in (('matvec',[[1e300]],[1e300]),('vecdot',[1e300],[1e300]),('vecmat',[1e300],[[1e300]]),('vecdot',[1e-300],[1e-300])):
+    for t in ('d','f'):
+        o=np.array([9.]*(2 if len(a)==2 else 1),t) if n!='vecdot' else np.array(9.,t); print(n,t,rep(lambda: getattr(np,n)(a,b,out=o)),o,rep(lambda: getattr(np,n)(a,b)))
+for d in ('f4','f8'):
+    for q in ('f4','f8'):
+        for v in ([1e-50],[1e300],[1.5e300,2.5]):
+            a,b=np.full(len(v),9.,d),np.full(len(v),9.,q); print('out2',d,q,rep(lambda: np.modf(v,out=(a,b))),a,b)
+            a,b=np.full(len(v),9.,d),np.full(len(v),9,'i8'); print('out2',d,q,rep(lambda: np.frexp(v,out=(a,b))),a,b)
+def ov(f,s,t,n,x,dt='d'):
+    o=np.zeros(n,dt); f(x,out=(o[s],o[t])); return o
+X=[1.25,2.5]; S=slice
+for f in (np.modf,):
+    for s,t,n in ((S(1,None),S(0,2),3),(S(0,2),S(1,None),3),(S(None),S(None),2),(S(None),S(None,None,-1),2),(S(0,None,2),S(1,None,2),4),(S(0,4,2),S(1,3),4)):
+        for dt in 'df': print(s,t,ov(f,s,t,n,X,dt),ov(f,s,t,n,np.array(X,'f'),dt))
+x=np.arange(6.).reshape(2,3).T
+for f in (np.modf,np.frexp,lambda x,**k: np.ldexp(x,1,**k),lambda x,**k: np.bitwise_count(x.astype(int),**k)):
+    for kw in ({'where':np.ones((3,2),bool)},{'where':np.ones((2,3),bool).T},{'where':np.ones(2,bool)},{'where':np.ones((3,1),bool)},{'out':0},{'out':1},{'where':True}):
+        for z in (x,x.T.copy(),x[::-1],np.ones((3,1))*2,np.asfortranarray(np.ones((3,2,2)))):
+            k=dict(kw)
+            if 'out' in k:
+                if f is not np.modf and f is not np.frexp: continue
+                o=np.zeros(z.shape); o=o if k['out'] else np.zeros(z.shape,order='F'); k['out']=(o,None)
+            def g():
+                r=f(z,**k); r=r if isinstance(r,tuple) else (r,)
+                return [q.strides for q in r],
+            print(said(g))
+print(said(lambda: np.modf(1.,signature=None)),said(lambda: np.modf(1.,sig=None)),said(lambda: np.modf(1.,dtype=None)),said(lambda: np.vecdot([2,3],[2,3],keepdims=1)))
+for r in (np.matvec(m,v),np.vecdot(m,[1,2],keepdims=True),np.vecdot(m,[1,2]),np.vecmat(v,m),np.matvec([m,m],v)): print(r.flags.owndata,r.strides)
 print("end")

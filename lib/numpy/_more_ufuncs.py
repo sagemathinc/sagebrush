@@ -84,7 +84,7 @@ class _Loops(np.ufunc):
                 else np.asarray(x) for x in args]
         codes = [_L._operand_code(x, 2) if type(x) in (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex)
                  and nin == 2 else self._code(x) for x in args]
-        ins, outc = self._select(codes, args, kw.get("dtype"), kw.get("signature"), casting)
+        ins, outc = self._select(codes, args, kw.get("dtype"), kw.get("signature", _omitted), casting)
         if ins == "O":
             r = self._objects(args[0], outs[0], where)
             return r if outs[0] is not None else np._ufunc_result(self, inputs, r, subok, scalar)
@@ -95,17 +95,22 @@ class _Loops(np.ufunc):
                 raise np._UFuncTypeError(f"Cannot cast ufunc '{name}' output {'' if nout == 1 else str(nin + k) + ' '}from {dt!r} to "
                                          f"{o.dtype!r} with casting rule '{casting}'")
         mask = None if where is True else np.array(np._where_mask(None, False if where is None else where, None), dtype=np.bool_)
-        if nin == 1 and isinstance(args[0], (_builtins.int, np.integer)) and not isinstance(args[0], _builtins.bool) and ins in "lLqQ":
-            args[0] = np.array(_builtins.abs(int(args[0])).bit_count(), np.uint8)
-            return self._finish(inputs, [args[0]], outs, mask, (), order, subok, scalar)
+        if name == "bitwise_count" and isinstance(args[0], (_builtins.int, np.integer)) and not isinstance(args[0], _builtins.bool):
+            # (the integer as the loop's type holds it, exactly)
+            bits = 8 * _L._LOOP_SIZE[ins]
+            v = int(args[0])
+            if not -2 ** 63 <= v < 2 ** 64:
+                raise OverflowError("Python int too large to convert to C long")
+            v &= (1 << bits) - 1
+            if _L._LOOP_KIND[ins] == "i" and v >> bits - 1:
+                v = (1 << bits) - v
+            return self._finish(inputs, [np.array(v.bit_count(), np.uint8)], outs, mask, (), order, subok, scalar)
         arrays = []
         for x, c in zip(args, ins):
             dt = np._dtype_of(_L._LOOP_NAMES[c])
-            if type(x) is _builtins.int and dt.kind == "i":
-                if not -2 ** 63 <= x < 2 ** 63:
-                    raise OverflowError("Python int too large to convert to C long")
-                if not -2 ** (8 * dt.itemsize - 1) <= x < 2 ** (8 * dt.itemsize - 1):
-                    raise OverflowError(f"Python integer {x} out of bounds for {dt}")
+            if nin == 1:
+                arrays.append(np.asarray(x))  # (cast below, as an array's elements are)
+                continue
             x = np.asarray(x) if isinstance(x, (np.ndarray, np.generic)) else np.array(x, dtype=dt)
             arrays.append(x)
         shapes = [x.shape for x in arrays] + [o.shape for o in outs if o is not None]
@@ -115,15 +120,21 @@ class _Loops(np.ufunc):
                 raise ValueError(f"non-broadcastable output operand with shape {np._shape_text(o.shape)} doesn't match "
                                  f"the broadcast shape {np._shape_text(shape)}")
         wide = [np.broadcast_to(x, shape) for x in arrays]
-        # (the result's axes lie in memory as the operands' do, order="K")
+        # (the result's axes lie in memory as those of the operands, the outputs given and the mask do, order="K")
         axes = list(range(len(shape)))
         if len(shape) > 1:
             if order == "K":
-                axes = np._iter_axes(*[x.strides for x in wide])
+                axes = np._iter_axes(*[x.strides for x in wide], *[o.strides for o in outs if o is not None],
+                                     *([] if mask is None else [np.broadcast_to(mask, shape).strides]))
             elif order == "F" or order == "A" and _builtins.all(x.flags.f_contiguous for x in arrays) and not (
                     _builtins.all(x.flags.c_contiguous for x in arrays)):
                 axes = axes[::-1]
         back = [axes.index(k) for k in range(len(shape))]
+        # (bitwise_count of negative integers as unsigned ones of 64 bits: the bits not set in -1 - x)
+        flip = None
+        if ins in "LQ" and nin == 1 and arrays[0].dtype.kind == "i":
+            flip = wide[0] < 0
+            wide, ins = [np.where(flip, ~wide[0].astype(np.int64), wide[0])], "l"
         wide = [np.ascontiguousarray(x.transpose(axes), dtype=np._dtype_of(_L._LOOP_NAMES[c])) if shape
                 else x.astype(np._dtype_of(_L._LOOP_NAMES[c])) for x, c in zip(wide, ins)]
         if mask is not None:
@@ -131,6 +142,8 @@ class _Loops(np.ufunc):
             m = np.ascontiguousarray(np.broadcast_to(mask, shape).transpose(axes)) if shape else mask.reshape(())
             wide = [np.where(m, x, np.zeros((), x.dtype)) for x in wide]
         res, errors = self._kernel(*wide)
+        if flip is not None:
+            res = [np.where(np.ascontiguousarray(flip.transpose(axes)) if shape else flip, 64 - res[0], res[0]).astype(np.uint8)]
         if axes != list(range(len(shape))):
             res = [r.transpose(back).copy(order="K") for r in res]
         return self._finish(inputs, res, outs, mask, errors, order, subok, scalar)
@@ -138,8 +151,20 @@ class _Loops(np.ufunc):
     def _finish(self, inputs, res, outs, mask, errors, order, subok, scalar):
         got = [None] * self.nout
         # (one array given for both outputs ends with the first, but with the second where a type is converted on the way)
-        last = self.nout > 1 and _builtins.all(o is None or o.dtype == r.dtype for r, o in zip(res, outs))
-        for k in ((1, 0) if last else range(self.nout)):
+        same = self.nout > 1 and _builtins.all(o is None or o.dtype == r.dtype for r, o in zip(res, outs))
+        if same and outs[0] is not None and outs[1] is not None and _np._fp_overlaps(*outs):
+            # (two that overlap in part: each element of the second, then of the first)
+            m = np.broadcast_to(True if mask is None else mask, outs[0].shape)
+            for k in np.ndindex(outs[0].shape):
+                if m[k]:
+                    outs[1][k], outs[0][k] = np.broadcast_to(res[1], m.shape)[k], np.broadcast_to(res[0], m.shape)[k]
+            return tuple(outs)
+        # (every output is stored before an error of a cast is told)
+        held = []
+
+        def store(o, r):
+            held.extend(_np._fp_catch(lambda: np._store(o, r, self.__name__))[1])
+        for k in ((1, 0) if same else range(self.nout)):
             r, o = res[k], outs[k]
             if o is None:
                 shape = np._float_out_shape([r.shape] + [q.shape for q in outs if q is not None], None, mask)
@@ -151,10 +176,13 @@ class _Loops(np.ufunc):
                 np._float_out_shape([r.shape], o, mask)
                 r = np.broadcast_to(r, o.shape)
             if mask is None:
-                np._store(o, r, self.__name__)
+                store(o, r)
             else:
-                np._store(o, np.where(np.broadcast_to(mask, o.shape), r.astype(o.dtype), o), self.__name__)
+                m = np.broadcast_to(mask, o.shape)
+                store(o, np.where(m, np.where(m, r, np.zeros((), r.dtype)).astype(o.dtype), o))
             got[k] = o
+        if held:
+            _np._fp_say(held)
         if errors:
             np._fp_report(self.__name__, *errors)
         return tuple(got) if self.nout > 1 else got[0]
@@ -168,11 +196,11 @@ class _Loops(np.ufunc):
     def _select(self, codes, args, dtype, signature, casting):
         """The loop for operands of these type codes, as (inputs, outputs): the first to which each casts safely, among
         those dtype= or signature= names. A Python number beside an operand of its kind or a higher one casts by its kind"""
-        name, nin, weak = self.__name__, self.nin, _L._WEAK_TO
+        name, nin, weak, given = self.__name__, self.nin, _L._WEAK_TO, codes
         strong = [_L._LOOP_KIND.get(c) for c in codes if c not in weak]
         codes = ["?" if c == "pyb" else c if c not in weak or _builtins.any(k in weak[c] for k in strong if k) else _L._WEAK_DEFAULT[c] for c in codes]
         fixed = (None,) * (nin + self.nout)
-        if signature is not None:
+        if signature is not _omitted:
             if isinstance(signature, str):
                 left, arrow, right = signature.partition("->")
                 if not arrow and len(signature) == 1:
@@ -211,10 +239,28 @@ class _Loops(np.ufunc):
                 raise TypeError(f"No loop matching the specified signature and casting was found for ufunc {name}")
             else:
                 raise TypeError(_NO_LOOP % name)
+        # (the Python numbers are converted first: one goes to any type of its kind or a higher one)
+        number = [given[k] in ("pyi", "pyf", "pyc") and _L._LOOP_KIND[c] in weak[given[k]] for k, c in enumerate(ins)]
         for k, c in enumerate(ins):
-            if codes[k] == "U" or codes[k] not in weak and not _L._loop_cast_ok(codes[k], c, casting):
+            if not number[k]:
+                continue
+            to = _L._LOOP_NAMES[c]
+            if casting == "equiv" and _L._LOOP_SAME.get(c, c) != _L._WEAK_DEFAULT[given[k]]:
+                raise TypeError(f"cannot cast Python {type(args[k]).__name__} to {to} under the casting rule 'equiv'")
+            if given[k] == "pyi" and _L._LOOP_KIND[c] == "i":
+                if not -2 ** 63 <= args[k] < 2 ** 63:
+                    raise OverflowError("Python int too large to convert to C long")
+                if not -2 ** (8 * _L._LOOP_SIZE[c] - 1) <= args[k] < 2 ** (8 * _L._LOOP_SIZE[c] - 1):
+                    raise OverflowError(f"Python integer {args[k]} out of bounds for {to}")
+        for k, c in enumerate(ins):
+            if number[k]:
+                continue
+            have, dt = _L._WEAK_DEFAULT.get(codes[k], codes[k]), np._dtype_of(_L._LOOP_NAMES[c]) if c not in "egG" else None
+            if have == "U" or not _L._loop_cast_ok(have, c, casting) or (
+                    casting == "no" and dt is not None and isinstance(args[k], np.ndarray) and not np._can_cast_rule(args[k].dtype, dt, "no")):
+                source = np._dtype_of(_L._LOOP_NAMES[have]) if type(args[k]) is _builtins.int else np.asarray(args[k]).dtype
                 raise np._UFuncTypeError(f"Cannot cast ufunc '{name}' input {'' if nin == 1 else str(k) + ' '}from "
-                                         f"{np.asarray(args[k]).dtype!r} to {np._dtype_of(_L._LOOP_NAMES[c])!r} with casting rule '{casting}'")
+                                         f"{source!r} to {np._dtype_of(_L._LOOP_NAMES[c])!r} with casting rule '{casting}'")
         return ins, outs
 
     def _objects(self, x, out, where):
@@ -236,15 +282,32 @@ class _Loops(np.ufunc):
                              f"{method} only supported for functions returning a single value" if self.nin == 2 else
                              f"{method} only supported for binary functions")
 
+    def _asked(self, method, names, args, kw):
+        # (an operand or an out= that overrides ufuncs takes the call first, NEP 13)
+        n = 2 if method == "reduceat" else 1
+        given = dict(zip(names, args[n:]), **kw)
+        return np._method_override(self, method, args[:n], tuple((k, given.get(k, _omitted)) for k in names))
+
     def reduce(self, *args, **kw):
+        r = self._asked("reduce", ("axis", "dtype", "out", "keepdims", "initial", "where"), args, kw)
+        if r is not np._NOOVR:
+            return r
         self._single("reduce")
         raise TypeError(_NO_LOOP % self.__name__)
 
     def accumulate(self, *args, **kw):
+        r = self._asked("accumulate", ("axis", "dtype", "out"), args, kw)
+        if r is not np._NOOVR:
+            return r
         self._single("accumulate")
         raise TypeError(_NO_LOOP % self.__name__)
 
     def reduceat(self, *args, **kw):
+        if self.nin == 1:
+            self._single("reduceat")
+        r = self._asked("reduceat", ("axis", "dtype", "out"), args, kw)
+        if r is not np._NOOVR:
+            return r
         self._single("reduceat")
         raise TypeError(_NO_LOOP % self.__name__)
 
@@ -297,6 +360,8 @@ class _Products(np.ufunc):
         if "axes" in kw and "axis" in kw:
             raise TypeError("cannot specify both 'axis' and 'axes'")
         keepdims = kw.get("keepdims", False)
+        if not isinstance(keepdims, (_builtins.bool, np.bool_)):
+            raise TypeError("'keepdims' must be a boolean")
         if name != "vecdot" and "keepdims" in kw:
             raise TypeError(f"{name} does not support keepdims: its signature {self.signature} requires input "
                             f"1 to have {self._core[1]} core dimensions, but keepdims can only be used when all inputs "
@@ -315,18 +380,19 @@ class _Products(np.ufunc):
                                  f"signature {self.signature} requires {core})")
         to = None
         if "axes" in kw or "axis" in kw:
-            a, b, to = self._axes(a, b, kw, keepdims)
+            a, b, to = self._axes(a, b, kw, keepdims, target)
         m, n = a.shape[-1], b.shape[-self._core[1]]
         if m != n:
             raise ValueError(f"{name}: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature {self.signature} "
                              f"(size {n} is different from {m})")
         dtype = kw.get("dtype")
-        if dtype is not None:
-            dt = np._dtype_of(dtype)
+        if "O" not in (a.dtype.kind, b.dtype.kind) or dtype is not None:
+            dt = np.result_type(a.dtype, b.dtype) if dtype is None else np._dtype_of(dtype)
             for k, x in enumerate((a, b)):
                 if not np._can_cast_rule(x.dtype, dt, casting):
                     raise np._UFuncTypeError(f"Cannot cast ufunc '{name}' input {k} from {x.dtype!r} to {dt!r} with casting rule '{casting}'")
-            a, b = a.astype(dt), b.astype(dt)
+            if dtype is not None:
+                a, b = np.asarray(a, dtype=dt), np.asarray(b, dtype=dt)
         # (the core dimensions of the result; the others are broadcast)
         rest = () if name == "vecdot" else (a.shape[-2] if name == "matvec" else b.shape[-1],)
         loops = [a.shape[:a.ndim - self._core[0]], b.shape[:b.ndim - self._core[1]]]
@@ -337,22 +403,36 @@ class _Products(np.ufunc):
             raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: " + " ".join(
                 np._shape_text(x.shape) + "->(" + ",".join([str(k) for k in s] + [new] * (1 if new else 0)) + ")" for x, s in zip((a, b), loops))
                 + f"  and requested shape ({','.join(str(k) for k in rest)})") from None
-        r = self._product(a, b)
+        # (its errors are told under this name, once the result is stored)
+        r, held = _np._fp_catch(lambda: self._product(a, b)) if np._fp_watch else (self._product(a, b), ())
+        held = [(k, name) for k, _ in held]
+        core = rest + ((1,) if keepdims else ())
         if keepdims:
             r = r[..., None]
-        if to is not None:
-            r = np.moveaxis(r, -1, to)
         if target is None:
-            return np._ufunc_result(self, args, r, subok, out is not Ellipsis)
+            if held:
+                _np._fp_say(held)
+            r = np.moveaxis(r, -1, to) if to is not None else r
+            return np._ufunc_result(self, args, r.copy(order="K") if isinstance(r, np.ndarray) and r.base is not None else r, subok, out is not Ellipsis)
         np._out_cast(name, r.dtype, target, casting)
-        if rest and to is None and target.ndim and target.shape[-1] != rest[0]:
+        if target.ndim < len(core):
+            raise ValueError(f"{name}: Output operand 0 does not have enough dimensions (has {target.ndim}, gufunc core with "
+                             f"signature {self.signature} requires {len(core)})")
+        # (out='s core axis last)
+        into = target if to is None else np.moveaxis(target, to, -1)
+        if rest and into.shape[-1] != rest[0]:
             raise ValueError(f"{name}: Output operand 0 has a mismatch in its core dimension 0, with gufunc signature {self.signature} "
-                             f"(size {target.shape[-1]} is different from {rest[0]})")
-        np._float_out_shape([r.shape], target)
-        np._store(target, r, name)
+                             f"(size {into.shape[-1]} is different from {rest[0]})")
+        if keepdims and into.shape[-1] != 1:
+            whole = np.broadcast_shapes(*loops)
+            text = lambda s: "(" + ",".join(str(k) for k in s) + ("," if len(s) == 1 else "") + ")"
+            raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: " + " ".join(
+                f"{text(x.shape)}->{text(s)}" for x, s in zip((a, b, target), loops + [into.shape])) + f"  and requested shape {text(whole + (1,))}")
+        np._float_out_shape([r.shape], into)
+        np._fp_store(into, r, name, held, (a, b))
         return target
 
-    def _axes(self, a, b, kw, keepdims):
+    def _axes(self, a, b, kw, keepdims, target):
         # (the operands with their core axes last, and the place of the result's)
         name, core = self.__name__, self._core
         last = 1 if keepdims or name != "vecdot" else 0
@@ -375,7 +455,11 @@ class _Products(np.ufunc):
         ends = []
         for k, (x, n) in enumerate(zip((a, b), core)):
             ends.append(np.moveaxis(x, [np._normalize_axis_index(operator.index(i), x.ndim) for i in axes[k]], range(-n, 0)))
-        return ends[0], ends[1], axes[2][0] if last else None
+        if not last:
+            return ends[0], ends[1], None
+        # (counted in out='s dimensions where there is one)
+        nd = _builtins.max(a.ndim - core[0], b.ndim - core[1]) + 1 if target is None else target.ndim
+        return ends[0], ends[1], np._normalize_axis_index(operator.index(axes[2][0]), nd)
 
     def _refuse(self, *args, **kw):
         raise RuntimeError("Reduction not defined on ufunc with signature")
