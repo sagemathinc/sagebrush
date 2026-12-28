@@ -350,7 +350,7 @@ function tarball(req) {
   const t = trouble?.(at, to, pieces.length) ?? {};
   if (t.status) return new Response("no", { status: t.status });
   // (32 KiB at a time, for longer than the test's limit; then the rest)
-  if (t.slow) { let n = 0; return new Response(new ReadableStream({ async pull(c) { const from = at + n * 32768, end = n++ < 8 ? from + 32768 : to; if (n > 1) await sleep(300); c.enqueue(bytes(from, end)); if (end === to) c.close(); } }), { status: 206, headers: { "content-type": "application/gzip", ...ISO } }); }
+  if (t.slow) { let n = 0; return new Response(new ReadableStream({ async pull(c) { const from = at + n * 32768, end = n++ < 16 ? from + 32768 : to; if (n > 1) await sleep(300); c.enqueue(bytes(from, end)); if (end === to) c.close(); } }), { status: 206, headers: { "content-type": "application/gzip", ...ISO } }); }
   const b = new Uint8Array((t.more ?? 0) + to - at);
   for (let i = 0; i < b.length; i++) b[i] = ((at + i) * 7 + ((at + i) >>> 12)) & 255;
   const headers = { "content-type": "application/gzip", "content-range": `bytes ${at}-${to - 1}/${TGZ}`, ...ISO };
@@ -1525,6 +1525,8 @@ try {
     N = await started(724, `${quick(300000)} globalThis.__fresh = true;`);
     await turn(725, "n9", "", "hello", "codex");
     ok(await until(() => finished(725), 60000) && await finished(725, "completed") && await has(N.X, "__fake.read.n === __fake.read.size && __fake.read.wrong === 0"), "a very slow connection, less than a piece in all that time: what comes, however little, is movement, and it's installed", await outcome(725));
+    const small = JSON.parse(await ev(`JSON.stringify(__h.log.filter((m) => / 84 of 159 MB$/.test(m.status?.text ?? "")).map((m) => m.status.frac))`));
+    ok(small.length >= 3 && small.length <= 6 && small.every((f, i) => !i || f > small[i - 1]), "  ...and the page is told so every 2 s, though the words stay the same", small);
     trouble = null;
   }
   // ---- where the disk is kept, and one Linux in a browser

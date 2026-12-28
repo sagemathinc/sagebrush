@@ -1113,11 +1113,12 @@ function ensureAgent(id, t) {
     const stop = new AbortController();
     let off, was;
     const v = await new Promise((yes, no) => {
-      // (the words alone, "trying again", are no move; what comes is, however little: the page is told as the words change)
-      let said;
+      // (the words alone, "trying again", are no move; what comes is, however little: the page is told as the words change, and every 2 s
+      //  as it comes, for a megabyte can take a minute)
+      let said, at = 0, told = 0;
       const moves = (frac, ms = INSTALL_MS) => { if (off && frac === was) return; was = frac; off?.(); off = after(ms, () => { no(new Error(`${agent.product} wasn't installed: nothing moved for ${ms / 60_000} minutes. Look at your connection, then try again, or reload this page first.`)); stop.abort(); }); };
       moves();
-      agent.install(vm, (frac, what, label) => { moves(frac, what === "installing" ? LAST_MS : INSTALL_MS); if (label) return status(label, 0.2, label.replace(/…$/, "").toLowerCase()); if (what !== said) status(`${agent.installing} ${said = what}`, frac, `installing ${agent.product}`); }, stop.signal).then(yes, no);
+      agent.install(vm, (frac, what, label) => { moves(frac, what === "installing" ? LAST_MS : INSTALL_MS); if (label) return status(label, 0.2, label.replace(/…$/, "").toLowerCase()); if (what === said && (frac === at || Date.now() - told < 2000)) return; said = what; at = frac; told = Date.now(); status(`${agent.installing} ${what}`, frac, `installing ${agent.product}`); }, stop.signal).then(yes, no);
     }).finally(() => off());
     if (v.exitCode !== 0) throw new Error(`${agent.product} didn't install: ${(v.stderr || v.stdout).trim().slice(-300)}`);
     if (broken === id) broken = null;
