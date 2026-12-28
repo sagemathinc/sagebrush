@@ -248,7 +248,7 @@ const IN: Record<string, (v: any) => boolean> = {
   left: (l) => keysAre(l, ["ok"]) && typeof l.ok === "boolean",
 };
 /** How long the frame may take to write its disk, twice, and end Linux. */
-const LEAVE_MS = 40_000;
+const LEAVE_MS = 45_000;
 
 /** Host the frame: wait for its hello, hand it a port, and serve it under the grant. */
 export function hostFrame(o: FrameHostOptions): FrameHost {

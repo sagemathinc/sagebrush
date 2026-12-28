@@ -254,7 +254,7 @@ export async function createKernel(opts) {
       F.ptys.push(rec);
       return held("pty", { output: new ReadableStream(), async write() {}, resize() {}, kill() { rec.killed = true; } });
     },
-    async addCommand(name, h) { commands.set(name, h); },
+    async addCommand(name, h) { if (globalThis.__noCommand) throw new Error("no room for a command"); commands.set(name, h); },
     async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return held("mount", { unmount: async () => {} }); },
     async sync() { F.syncs = (F.syncs ?? 0) + 1; if (globalThis.__holdSync) await globalThis.__holdSync; if (globalThis.__syncThrows) throw new Error("not written"); return F.syncs !== globalThis.__noSync; },
     async stop() { F.stops = (F.stops ?? 0) + 1; if (globalThis.__noStop) throw new Error("no answer"); if (globalThis.__holdStop) await globalThis.__holdStop; F.stopped = true; db?.close(); return { code: 0 }; },
@@ -1285,6 +1285,12 @@ try {
   await until(() => finished(218)); await endIn("__o", 218);
   const both = [await fake(X, "kernels"), await fake(Y, "kernels")].map((n) => n === "null" ? "0" : n).sort(), ends = [!!(await finished(218, "completed")), await ev(`__o.log.some((m) => m.event?.turn === 218 && m.event.draft.outcome === "completed")`)];
   ok(both.join() === "0,1" && ends[0] !== ends[1], "a message in two tabs at the same moment: exactly one of them gets the disk and answers", [both, ends]);
+  X = await page("globalThis.__noCommand = true"); Y = await second();
+  await turn(250, "f1", "", "hello"); const why250 = await until(() => finished(250, "error")) && await ev(`JSON.stringify(__h.log.filter((m) => m.event?.turn === 250).map((m) => m.event.draft.message))`);
+  const ended250 = await fake(X, "stopped");
+  await turnIn("__o", 251, "f2", "hello"); const free251 = await endIn("__o", 251, "completed"); await leave("__o");
+  await evalIn(X, "(globalThis.__noCommand = false, true)"); await turn(252, "f1", "", "hello");
+  ok(/no room for a command/.test(why250) && ended250 === "true" && free251 && await until(() => finished(252, "completed")) && await fake(X, "kernels") === "2", "a start that fails once Linux is there: said, that Linux ended, its disk let go of, and the next message starts anew", [why250, ended250, free251, await fake(X, "kernels")]);
   X = await page("globalThis.__noStop = true; globalThis.__holdKernel = new Promise((r) => { globalThis.__goOn = r; })"); Y = await second();
   await turn(240, "f1", "", "hello"); await until(async () => await fake(X, "kernels") === "1");
   const going3 = leave("__h"), going4 = forget("disk", "__o"); await sleep(300); await evalIn(X, "(__goOn(), true)");

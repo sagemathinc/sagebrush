@@ -773,8 +773,14 @@ function startLinux() {
     await terminal(vm, "exec bash -l", {});
     status(`Linux is running (in ${T.boot} s).`, null, "Linux running");
     return vm;
-  // (one that is there still, for it couldn't be ended, has the disk: no other is started here)
-  })().catch((e) => { if (!machine) linux = null; if (!machine && !over && !unended) letDiskGo(); throw e; }));
+  })().catch(async (e) => {
+    // (what failed came after Linux was there: that one is ended, so that Retry starts anew)
+    if (machine && !over && e?.message !== STUCK) { await machine.sync({ timeout: 10000 }).catch(() => {}); await endMachine(); }
+    // (one that is there still, for it couldn't be ended, has the disk: no other is started here)
+    if (!machine) linux = null;
+    if (!machine && !over && !unended) letDiskGo();
+    throw e;
+  }));
 }
 /** One that was starting as it was to go: true once it has ended itself and its disk is let go of. */
 const endedItself = async (starting, ms) => (await within(starting.then(() => true, () => true), ms, false)) && !held;
@@ -824,11 +830,16 @@ async function signOutOf(vm, id) {
 async function quit() {
   quits++;
   for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", REMOVED);
-  const vm = machine;
   // (one that is starting has the disk: it's let go of once that has ended itself, startLinux)
-  if (!vm && linux) return;
+  if (!machine && linux) return;
   if (unended) throw new Error(STUCK);
+  await endMachine();
+}
+async function endMachine() {
+  const vm = machine;
   if (vm) await vm.stop().catch((e) => { console.warn("Linux wasn't ended:", e); throw new Error(STUCK); });
+  // (ended by another call meanwhile, and maybe one started since)
+  if (machine !== vm) return;
   machine = linux = pty = null;
   $("term").replaceChildren();
   ready.clear(); procs.clear(); live.clear(); codexProcs.clear();

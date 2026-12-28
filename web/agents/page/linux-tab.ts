@@ -27,7 +27,7 @@ export const ELSEWHERE = "Linux is open in another tab of this browser.";
 const SILENT = "The other tab doesn't answer. Close it, or go to it, then press Use it here again.";
 const KEPT = "The other tab couldn't save Linux's disk, so Linux stays there.";
 /** How long the other tab may take to say it has heard; then, to write its disk and end its Linux. */
-const HEAR_MS = 5000, GIVE_MS = 45_000;
+const HEAR_MS = 5000, GIVE_MS = 50_000;
 const CHANNEL = "sagebrush-linux-tab";
 
 const whose = () => ownerNow() ?? "";
@@ -52,7 +52,8 @@ export function claimLinux(): Promise<boolean> {
       chan?.postMessage({ changed: of });
       resolve(true);
       return held;
-    }).catch(() => { set(true); resolve(false); });
+      // (or this tab has it by now, asked for twice at once)
+    }).catch(() => { if (letGo) return resolve(true); set(true); resolve(false); });
   });
 }
 /** Its frame is gone from this tab. */
