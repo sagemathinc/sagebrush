@@ -1534,6 +1534,48 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.fmod",
+    "kind": "function",
+    "signature": "(x1, x2)",
+    "summary": "The remainder of a division truncated toward zero, element by element: it has the sign of x1, as C's fmod.",
+    "examples": [
+      {
+        "code": "np.fmod([-7, 7], 3)",
+        "expected": "array([-1,  1])\n"
+      },
+      {
+        "code": "np.fmod([5.5, -5.5], 2)",
+        "expected": "array([ 1.5, -1.5])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.divmod",
+    "kind": "function",
+    "signature": "(x1, x2)",
+    "summary": "The pair (floor_divide(x1, x2), remainder(x1, x2)), element by element.",
+    "examples": [
+      {
+        "code": "np.divmod(np.arange(5), 3)",
+        "expected": "(array([0, 0, 0, 1, 1]), array([0, 1, 2, 0, 1]))\n"
+      },
+      {
+        "code": "np.divmod([-7.5, 7.5], 2)",
+        "expected": "(array([-4.,  3.]), array([0.5, 1.5]))\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.power",
     "kind": "function",
     "signature": "(x1, x2)",
@@ -2029,6 +2071,23 @@
     ],
     "differs": [
       "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.fix",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Rounds each element to the nearest integer toward zero.",
+    "examples": [
+      {
+        "code": "np.fix([-1.7, -0.2, 0.2, 1.7])",
+        "expected": "array([-1., -0.,  0.,  1.])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2870,7 +2929,7 @@
   {
     "name": "numpy.histogram",
     "kind": "function",
-    "signature": "(a, bins=10, range=None, density=False)",
+    "signature": "(a, bins=10, range=None, density=None, weights=None)",
     "summary": "Counts of the values in bins, and the bins' edges.",
     "examples": [
       {

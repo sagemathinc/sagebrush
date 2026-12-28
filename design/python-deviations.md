@@ -567,6 +567,7 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 
 | Input | Reference | Sagebrush | Why |
 |---|---|---|---|
+| `np.floor_divide(np.float32(3e7), np.float32(1.3))`, and so `np.divmod` | `23076922.0` | `23076924.0` | The floor of the exact quotient is 23076923; the nearest float32, even in a tie, is 23076924 |
 | `np.fft.irfft(np.array([7+0j])[:0], n=4)` | four times `1.75`, but four times `2.25` with 9 in place of 7 | four zeros | The input is empty in both cases; padded with zeros, as documented, its transform is zero |
 | `np.power(-0.0, 0.5)` | `-0.0` | `0.0` | IEEE 754's `pow(-0, y)` is `+0` for $y > 0$ that isn't an odd integer. (`np.power([-0., -0.], 0.5)` is `-0.0` in both, which that rule makes wrong in both.) |
 | `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |

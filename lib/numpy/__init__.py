@@ -2894,7 +2894,7 @@ def _round_int(x, p):
     n = _builtins.abs(x).bit_length() - p
     if n <= 0:
         return x
-    q, r = divmod(_builtins.abs(x), 2 ** n)
+    q, r = _builtins.divmod(_builtins.abs(x), 2 ** n)
     if r > 2 ** (n - 1) or (r == 2 ** (n - 1) and q & 1):
         q += 1
     return (q << n) * (1 if x >= 0 else -1)
@@ -3155,7 +3155,7 @@ class ufunc:
         # Bare calls can skip loop selection except for the operations
         # whose boolean inputs need conversion.
         self._plain = self._op not in ("square", "conjugate", "positive", "sign", "left_shift", "right_shift",
-                                       "floor_divide", "remainder")
+                                       "floor_divide", "remainder", "fmod")
         # (a plain function of one operand: its kernel, looked up once)
         self._one = getattr(_np, "u_" + self._op, None) if nin == 1 and self._plain else None
 
@@ -3219,6 +3219,12 @@ class ufunc:
             r = _call_override(self, args, *given, kw)
             if r is not _NOOVR:
                 return r
+        if kw:
+            if "sig" in kw and signature is _omitted:
+                signature = kw.pop("sig")
+            for k in kw:
+                if k not in ("subok", "order"):
+                    raise TypeError("%s() got an unexpected keyword argument %r" % (self.__name__, k))
         # (signature= given, even None, with dtype= given, even None, is NumPy's TypeError; signature=None alone too)
         dtype_arg, signature_arg = dtype, signature
         if signature is not _omitted:
@@ -3235,7 +3241,7 @@ class ufunc:
                 _high_out(out)
                 args = args[:-1]
             else:
-                raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (self.__name__, self.nin, self.nin + 1, len(args)))
+                raise TypeError("%s() takes from %d to %d positional arguments but %d %s given" % (self.__name__, self.nin, self.nin + 1, len(args), "was" if len(args) == 1 else "were"))
         subok = _check_subok(kw.pop("subok", True))
         scalar = out is not Ellipsis
         out = _ufunc_out(out) if scalar else None
@@ -3504,8 +3510,8 @@ class ufunc:
         op = self._op
         if (dt.kind != "b" if op in _BOOL_OUT else dt.kind in "biu" if op in _FLOAT_OUT
                 else dt.kind not in ("iu" if op in ("left_shift", "right_shift") else "biu") if op in _BITWISE
-                else dt.kind == "c" and op in ("floor_divide", "remainder")
-                or dt.kind == "b" and op in ("square", "reciprocal", "power", "floor_divide", "remainder")):
+                else dt.kind == "c" and op in ("floor_divide", "remainder", "fmod")
+                or dt.kind == "b" and op in ("square", "reciprocal", "power", "floor_divide", "remainder", "fmod")):
             raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
         if dt.kind == "b" and op in ("positive", "sign"):
             raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types <class 'numpy.dtypes.BoolDType'> -> None" % self.__name__)
@@ -4276,14 +4282,14 @@ class ufunc:
             # (the flat position's index in a, C order)
             i = []
             for n in reversed(shape):
-                p, c = divmod(p, n)
+                p, c = _builtins.divmod(p, n)
                 i.append(c)
             i = tuple(reversed(i))
             r = self(a[i]) if self.nin == 1 else self(a[i], bs[k])
             a[i] = asarray(r).astype(a.dtype)[()]
 
 
-_BINARY = ["add", "subtract", "multiply", "true_divide", "floor_divide", "remainder", "power",
+_BINARY = ["add", "subtract", "multiply", "true_divide", "floor_divide", "remainder", "fmod", "power",
            "maximum", "minimum", "fmax", "fmin", "arctan2", "hypot", "copysign", "logaddexp",
            "equal", "not_equal", "less", "less_equal", "greater", "greater_equal",
            "logical_and", "logical_or", "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor",
@@ -7781,7 +7787,7 @@ def array_split(ary, indices_or_sections, axis=0):
     indices_or_sections = _scalar_arg(indices_or_sections)
     if isinstance(indices_or_sections, int):
         k = indices_or_sections
-        each, extra = divmod(n, k)
+        each, extra = _builtins.divmod(n, k)
         bounds = [0]
         for i in range(k):
             bounds.append(bounds[-1] + each + (1 if i < extra else 0))
@@ -8005,7 +8011,7 @@ def _copies(a, n, axis):
     """n copies of a after one another; many of them from copies of 64, not from a list as long as the result"""
     if n <= 64:
         return concatenate([a] * n, axis=axis)
-    q, m = divmod(n, 64)
+    q, m = _builtins.divmod(n, 64)
     return concatenate([_copies(a, q, axis)] * 64 + [a] * m, axis=axis)
 
 
@@ -10916,6 +10922,9 @@ def _float_ufunc(name, xs, args, out, kw, step):
     float32 operand's signalling NaN widened to float64 reported as NumPy's cast reports it (below); the result
     stored, then the floating-point errors of the loop and of narrowing into out reported under np.errstate"""
     subok = _check_subok(kw.pop("subok", True))
+    for k in kw:
+        if k != "sig" and (k not in _UFUNC_KW or k[:2] == "ax" or k == "keepdims"):
+            raise TypeError("%s() got an unexpected keyword argument %r" % (name, k))
     if kw:
         raise NotImplementedError("%s: %s are not implemented in Sagebrush" % (name, ", ".join(sorted(kw))))
     out = _ufunc_out(_float_args(name, len(xs), args, out))
@@ -12209,7 +12218,7 @@ class poly1d:
 
 
 # (functions few programs call, in numpy._on_demand: imported at the first use of one)
-_ON_DEMAND = ("block", "einsum", "genfromtxt", "load", "loadtxt", "save", "savetxt")
+_ON_DEMAND = ("block", "divmod", "einsum", "fix", "genfromtxt", "load", "loadtxt", "save", "savetxt")
 _unbound = _ON_DEMAND  # (until the first use of one)
 
 
