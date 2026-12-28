@@ -29,7 +29,9 @@ export const MAX_CHATS = 200, PAGE_ROWS = 2000;
 const REST_MS = 2, KEEP_MS = 30_000;
 
 export type DayUse = { day: string } & Kind & Partial<Sums>;
-export type ChatUse = { chat: string; gone?: true } & Partial<Sums>;
+/** `spent`: the part of its usd that was charged by the token (prices.ts isCharged), the rest being what a subscription's part
+ *  would have cost; `guess`: the part of that which is an estimate */
+export type ChatUse = { chat: string; gone?: true; spent?: number; guess?: number } & Partial<Sums>;
 export type UsageAsk = { from: number; to: number; tz: string };
 export type UsageAnswer = {
   days: DayUse[]; chats: ChatUse[];
@@ -41,6 +43,8 @@ export type UsageAnswer = {
   reading?: { done: number; total: number };
   /** conversations whose log couldn't be read: what they used isn't all in here */
   unread?: string[];
+  /** each conversation's `spent` is said (none: an older host's) */
+  split?: true;
 };
 /** `half`: which quarter hour, counted from 1970 (once they were half hours) */
 type Row = { half: number } & Kind & Sums;
@@ -49,7 +53,10 @@ const WORDS = ['"type":"turn_usage"', '"type":"turn_info"'];
 const damaged = (e: unknown) => /^SQLITE_(CORRUPT|NOTADB|FORMAT|SCHEMA|MISMATCH|CONSTRAINT)/.test(String((e as { code?: unknown })?.code)) || /malformed|not a database|no such (table|column)/.test(String((e as Error)?.message));
 /** The book's own file failed, not a conversation's log. */
 const own = (e: unknown) => damaged(e) || /^SQLITE_/.test(String((e as { code?: unknown })?.code));
-const slim = (s: Sums): Partial<Sums> => Object.fromEntries(SUMS.filter((k) => s[k]).map((k) => [k, k === "usd" ? Math.round(s[k] * 1e6) / 1e6 : s[k]]));
+const cents = (x: number) => Math.round(x * 1e6) / 1e6;
+/** (isCharged, as SQL) */
+const KEYED = "u.src = '' AND u.paid IN ('key', 'extra')", CHARGED = `(u.src IN ('openrouter', 'own') OR ${KEYED})`;
+const slim = (s: Sums): Partial<Sums> => Object.fromEntries(SUMS.filter((k) => s[k]).map((k) => [k, k === "usd" ? cents(s[k]) : s[k]]));
 /** The day a time is in, where the person is ("2026-12-24"). Throws for a time zone there isn't. */
 export function dayIn(tz: string): (half: number) => string {
   const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }), had = new Map<number, string>();
@@ -269,13 +276,13 @@ export class UsageBook {
       for (const k of SUMS) x[k] += r[k];
       days.set(key, x);
     }
-    const chats = this.stmt(`SELECT c.id AS chat, c.gone AS gone, ${sum} FROM used u JOIN chats c ON c.n = u.chat WHERE half >= ? AND half < ? GROUP BY c.n ORDER BY SUM(u.usd) DESC, SUM(u.input + u.read + u.write + u.output) DESC, c.id`).all(from, to) as ({ chat: string; gone: number } & Sums)[];
+    const chats = this.stmt(`SELECT c.id AS chat, c.gone AS gone, ${sum}, SUM(CASE WHEN ${CHARGED} THEN u.usd ELSE 0 END) AS spent, SUM(CASE WHEN ${KEYED} THEN u.usd ELSE 0 END) AS guess FROM used u JOIN chats c ON c.n = u.chat WHERE half >= ? AND half < ? GROUP BY c.n ORDER BY SUM(u.usd) DESC, SUM(u.input + u.read + u.write + u.output) DESC, c.id`).all(from, to) as ({ chat: string; gone: number; spent: number; guess: number } & Sums)[];
     const first = (this.stmt("SELECT MIN(half) AS h FROM used").get() as { h: number | null }).h;
     return {
       days: [...days.values()].map(({ day, agent, model, src, paid, ...s }) => ({ day, agent, model, src, paid, ...slim(s) })).sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : 0)),
-      chats: chats.slice(0, MAX_CHATS).map(({ chat, gone, ...s }) => ({ chat, ...(gone ? { gone: true as const } : {}), ...slim(s) })),
+      chats: chats.slice(0, MAX_CHATS).map(({ chat, gone, spent, guess, ...s }) => ({ chat, ...(gone ? { gone: true as const } : {}), ...slim(s), ...(spent ? { spent: cents(spent) } : {}), ...(guess ? { guess: cents(guess) } : {}) })),
       more: Math.max(0, chats.length - MAX_CHATS), first: first === null ? null : first * QUARTER_HOUR, ...(this.progress ? { reading: { ...this.progress } } : {}),
-      ...(this.unread.size ? { unread: [...this.unread].slice(0, MAX_CHATS) } : {}),
+      split: true, ...(this.unread.size ? { unread: [...this.unread].slice(0, MAX_CHATS) } : {}),
     };
   }
   /** The same, whole: per day, conversation, agent and model, a page at a time from row `at` (for a file of it). */

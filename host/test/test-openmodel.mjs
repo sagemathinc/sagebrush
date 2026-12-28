@@ -765,6 +765,8 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(L).length === 1), "(a turn with web search)");
   const st = events(L).find((e) => e.type === "tool_call_started" && e.tool === "web_search"), fin = events(L).find((e) => e.type === "tool_call_finished" && e.call === st?.call);
   ok(st?.name === "Searched the web" && /2 searches/.test(st.summary) && /python\.org/.test(fin?.body ?? "") && fin?.cost_usd === 0.001, "web search: a 'Searched the web' step with its pages and cost", { st, fin });
+  const used = events(L).findLast((e) => e.type === "turn_usage");
+  ok(used?.models?.[0]?.cost_usd === 0.001, "the turn's own cost: what OpenRouter says it charged, though it doesn't say whose key it was", used);
   H.models.set(m.id, { web: false });
   H.chats.send(id, { id: "w2", text: "again" });
   ok(await until(() => finished(L).length === 2), "(a turn with web search off)");
