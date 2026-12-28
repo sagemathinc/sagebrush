@@ -627,7 +627,7 @@ async function withRelaySocket(make) {
   try { vm = await make(); } finally { URL.createObjectURL = real; }
   // (a worker started some other way would have no network, and no word of it)
   if (!put) {
-    try { await vm.stop(); } catch { throw new Error("Linux's network couldn't be set up, and that Linux couldn't be ended: close this tab."); }
+    try { await vm.stop(); } catch { unended = true; throw new Error("Linux's network couldn't be set up, and that Linux couldn't be ended: close this tab."); }
     throw new Error("Linux's network couldn't be set up.");
   }
   return vm;
@@ -647,6 +647,8 @@ const diskName = async () => `sb-agents-${[...new Uint8Array(await crypto.subtle
 const diskLock = (name) => `sagebrush-linux-disk:${name}`;
 /** Whether this tab got it, and how it's given back (a Linux that was ended here, so that its disk can go). */
 let held = null, letGo = null;
+/** A Linux of this tab's that couldn't be ended as it started: it may write to the disk still, so no other is started. */
+let unended = false;
 function holdDisk(name) {
   return (held ??= new Promise((resolve) => {
     navigator.locks.request(diskLock(name), { ifAvailable: true }, (lock) => { resolve(!!lock); return lock ? new Promise((r) => { letGo = r; }) : undefined; });
@@ -697,6 +699,7 @@ function startLinux() {
   return (linux ??= (async () => {
     T.t0 = performance.now();
     const born = quits;
+    if (unended) throw new Error(STUCK);
     status("Getting a relay token…", 0.02, "starting");
     await relayToken();
     const disk = await diskName();
@@ -771,8 +774,10 @@ function startLinux() {
     status(`Linux is running (in ${T.boot} s).`, null, "Linux running");
     return vm;
   // (one that is there still, for it couldn't be ended, has the disk: no other is started here)
-  })().catch((e) => { if (!machine) linux = null; if (!machine && !over) letDiskGo(); throw e; }));
+  })().catch((e) => { if (!machine) linux = null; if (!machine && !over && !unended) letDiskGo(); throw e; }));
 }
+/** One that was starting as it was to go: true once it has ended itself and its disk is let go of. */
+const endedItself = async (starting, ms) => (await within(starting.then(() => true, () => true), ms, false)) && !held;
 const letDiskGo = () => { letGo?.(); held = letGo = null; };
 
 // ---- a sign-in, or all of Linux, taken out of this browser (the page asks: "Sign out of Claude in this browser")
@@ -822,6 +827,7 @@ async function quit() {
   const vm = machine;
   // (one that is starting has the disk: it's let go of once that has ended itself, startLinux)
   if (!vm && linux) return;
+  if (unended) throw new Error(STUCK);
   if (vm) await vm.stop().catch((e) => { console.warn("Linux wasn't ended:", e); throw new Error(STUCK); });
   machine = linux = pty = null;
   $("term").replaceChildren();
@@ -844,7 +850,7 @@ async function leave() {
   stopAll();
   await quit();
   // (one that was starting ends itself as it's there)
-  return !starting || within(starting.then(() => true, () => true), 15000, false);
+  return !starting || endedItself(starting, 15000);
 }
 // (this browser's tabs, about it: { ask, what, disk } from the one that was asked, { to, got } from each that has a Linux on
 //  that disk as it hears of it, { to, why } once it's done there. An older tab, or one that is stuck, says nothing: the disk's lock tells)
@@ -858,7 +864,7 @@ tabs.onmessage = async ({ data: m }) => {
   const me = crypto.randomUUID();
   tabs.postMessage({ to: m.ask, me, got: true });
   const say = (why, held) => tabs.postMessage({ to: m.ask, me, why, held });
-  if (all) return alone(async () => { const had = !!linux; try { await quit(); if (had) gone(); say(""); } catch { say("failed"); } });
+  if (all) return alone(async () => { const had = !!linux, starting = machine ? null : linux; try { await quit(); if (starting && !(await endedItself(starting, LET_GO_MS))) return say("failed"); if (had) gone(); say(""); } catch { say("failed"); } });
   if (working(m.what)) return say("busy");
   await alone(async () => {
     try { await signOutOf(await its, m.what); say("", true); } catch (e) { console.warn("not removed:", e); say("failed"); }
@@ -898,7 +904,7 @@ async function forgetDisks() {
     const starting = machine ? null : linux;
     await quit();
     // (one that was starting ends itself as it's there)
-    if (starting && !(await within(starting.then(() => true, () => true), LET_GO_MS, false))) return "failed";
+    if (starting && !(await endedItself(starting, LET_GO_MS))) return "failed";
     const names = await databases(), dirs = await folders(), [{ why }, free] = await Promise.all([askTabs("disk"),
       Promise.all([...new Set([...names, ...dirs].map((n) => n.replace(/^kwdisk:|-v\d+$/g, "")))].map((n) => freeLock(diskLock(n), LET_GO_MS)))]);
     if (why || free.includes(false)) return why || "elsewhere";

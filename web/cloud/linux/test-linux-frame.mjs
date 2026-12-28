@@ -256,7 +256,7 @@ export async function createKernel(opts) {
     },
     async addCommand(name, h) { commands.set(name, h); },
     async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return held("mount", { unmount: async () => {} }); },
-    async sync() { F.syncs = (F.syncs ?? 0) + 1; if (globalThis.__holdSync) await globalThis.__holdSync; return F.syncs !== globalThis.__noSync; },
+    async sync() { F.syncs = (F.syncs ?? 0) + 1; if (globalThis.__holdSync) await globalThis.__holdSync; if (globalThis.__syncThrows) throw new Error("not written"); return F.syncs !== globalThis.__noSync; },
     async stop() { F.stops = (F.stops ?? 0) + 1; if (globalThis.__noStop) throw new Error("no answer"); if (globalThis.__holdStop) await globalThis.__holdStop; F.stopped = true; db?.close(); return { code: 0 }; },
   });
 }
@@ -1078,6 +1078,12 @@ try {
     as("acct_2"); await refresh(N.X);
     await evalIn(N.X, "__goKernel(); true");
     ok(await ends(980, OTHER_IN) && await until(async () => (await got(N.X)).closed, 3000) && (await got(N.X)).prompts === 0, "another account signed in while Linux starts: ended as it's there, and nothing runs in it", await got(N.X));
+    as("acct_1");
+    N = await started(983); await until(() => steerOn(983));
+    await evalIn(N.X, "(globalThis.__syncThrows = true)"); as("acct_2");
+    await turn(984, "n1", "", "hello");
+    ok(await ends(984, OTHER_IN) && await until(async () => (await got(N.X)).closed, 5000), "another account signed in, and the disk can't be written: Linux is ended all the same", await got(N.X));
+    as("acct_2");
     N = await started(981); await until(() => steerOn(981));
     await evalIn(N.X, "(globalThis.__noStop = true)"); as(2);
     await turn(982, "n1", "", "hello");
@@ -1279,6 +1285,14 @@ try {
   await until(() => finished(218)); await endIn("__o", 218);
   const both = [await fake(X, "kernels"), await fake(Y, "kernels")].map((n) => n === "null" ? "0" : n).sort(), ends = [!!(await finished(218, "completed")), await ev(`__o.log.some((m) => m.event?.turn === 218 && m.event.draft.outcome === "completed")`)];
   ok(both.join() === "0,1" && ends[0] !== ends[1], "a message in two tabs at the same moment: exactly one of them gets the disk and answers", [both, ends]);
+  X = await page("globalThis.__noStop = true; globalThis.__holdKernel = new Promise((r) => { globalThis.__goOn = r; })"); Y = await second();
+  await turn(240, "f1", "", "hello"); await until(async () => await fake(X, "kernels") === "1");
+  const going3 = leave("__h"), going4 = forget("disk", "__o"); await sleep(300); await evalIn(X, "(__goOn(), true)");
+  const stuck = [await going3, await going4];
+  await turnIn("__o", 241, "f2", "hello");
+  ok(stuck[0] === "[false]" && stuck[1] !== not("") && await endIn("__o", 241, "error") && await disks(X) === 1, "one that is starting and then can't be ended: said, and its disk isn't given to another, nor deleted", stuck);
+  await turn(242, "f1", "", "hello");
+  ok(await finished(242, "error") || await until(() => finished(242, "error"), 9000) && await fake(X, "kernels") === "1", "  ...and no second one is started beside it");
   X = await page("globalThis.__holdKernel = new Promise((r) => { globalThis.__goOn = r; })"); Y = await second();
   await turn(219, "f1", "", "hello"); await until(async () => await fake(X, "kernels") === "1");
   const going2 = leave("__h"); await sleep(300);

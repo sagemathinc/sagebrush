@@ -68,9 +68,11 @@ let goesOn: () => void = () => {};
 export const onFree = (f: () => void) => { goesOn = f; };
 let watching = false;
 function set(on: boolean) {
-  if (!uiNext() || linuxElsewhere === on) return;
-  setLinuxElsewhere(on);
+  if (!uiNext()) return;
+  // (also when it was so before: it may have gone from one tab to the next, and the watch ended between the two)
   if (on) watch();
+  if (linuxElsewhere === on) return;
+  setLinuxElsewhere(on);
   if (ran) drawn();
   // (that tab may only be loading again: a moment later)
   if (!on && !letGo) setTimeout(() => { if (!linuxElsewhere) goesOn(); }, 3000);
@@ -178,6 +180,13 @@ if (chan) {
     else if (typeof m?.to === "string") answers.get(m.to)?.(m);
     else if (typeof m?.ask === "string") void heard(m);
   };
+  // (left for another page, this one may be kept by the browser, its locks and its Linux with it, for nothing: shown again it
+  //  loads afresh (page/left.ts). So its Linux goes as it's left, as if the tab were closed)
+  window.addEventListener("pagehide", (e) => {
+    if (!e.persisted || !letGo) return;
+    for (const f of document.querySelectorAll(".lp-panel iframe")) f.remove();
+    dropLinux();
+  });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) void look(); });
   window.addEventListener("focus", () => void look());
   // (known before anything is drawn, mostly)
