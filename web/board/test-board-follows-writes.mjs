@@ -507,6 +507,29 @@ try {
   await C.ev(`window.sagebrush.board.edit((d) => { d.nodes.push({ id: "next2", text: "NEXT EDIT" }); }).then(() => 1)`);
   check(await until3(want3("next2")), "the next edit is saved over it", got3);
   check(!(await B.ev(`${W}.list("/").then((l) => l.some((e) => /changed elsewhere/.test(e.path)))`)), "…with no second board");
+  // (a board from an address of the site's, not one of its own examples)
+  {
+    const label = "Undo, Redo and Revert after a change from elsewhere (6)", api = "window.sagebrush.board";
+    const D = await tab((await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json()).webSocketDebuggerUrl);
+    await D.send("Page.bringToFront");
+    await D.send("Network.enable");
+    await D.send("Network.setBypassServiceWorker", { bypass: true });
+    await D.send("Fetch.enable", { patterns: [{ urlPattern: "*/examples/from-a-link.board.json*", requestStage: "Request" }] });
+    await D.send("Page.navigate", { url: `${base}board/?runner=0&doc=${encodeURIComponent("examples/from-a-link.board.json")}` });
+    const body = Buffer.from(JSON.stringify({ title: "From a link", nodes: [{ id: "a", text: "A note" }, { id: "sum", code: "print(12 + 3)" }], edges: [] })).toString("base64");
+    const give = async () => { for (const h of D.held.splice(0)) await D.send("Fetch.fulfillRequest", { requestId: h.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body }); };
+    for (const t0 = Date.now(); Date.now() - t0 < 60000 && !await D.ev(`!!${api}?.snapshot?.()?.doc`).catch(() => false); await sleep(100)) await give();
+    const nodes = `${api}.snapshot().doc.nodes`, waiting = async () => (await D.ev(outOf("sum"))) === "" && !await D.ev(`${runBtn}.hidden`);
+    const first = await D.until(`${nodes}.length === 2 && !${runBtn}.hidden`) && await waiting();
+    await D.ev(`${api}.editing(true), 1`);
+    await D.ev(`${api}.personEditForTests(d => { d.nodes = d.nodes.filter(n => n.id !== "sum"); }).then(() => 1)`);
+    const none = await D.until(`${nodes}.length === 1 && ${runBtn}.hidden`);
+    await D.ev(`document.querySelector('[data-sbb="revert"]').click(), 1`);
+    const back = await D.until(`${nodes}.length === 2`);
+    await sleep(3000);
+    check(first && none && back && await waiting(), label + " " + JSON.stringify([first, none, back, await D.ev(outOf("sum"))]));
+    check(!D.errors.length, "no exceptions in tab D: " + D.errors.join(" | ").slice(0, 400));
+  }
   check(!C.errors.length, "no exceptions in tab C: " + C.errors.join(" | ").slice(0, 400));
   check(!A.errors.length && !B.errors.length, "no exceptions: " + [...A.errors, ...B.errors].join(" | ").slice(0, 400));
 } catch (e) {

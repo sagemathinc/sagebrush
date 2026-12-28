@@ -2365,7 +2365,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     pageIx = 0;
     newOutputs(true);
     writtenHere = host.store?.writtenHere?.(false) ?? false;
-    await editor.commit((d) => { for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(original))); });
+    await editor.commit((d) => { for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(original))); }, false, true, undefined, "history");
     // (the original again: no edits of it are kept)
     host.store?.revert?.();
     board.focus(undefined, true);
