@@ -23,6 +23,7 @@ interface Scope {
   names: Map<string, Entry>;
 }
 
+const utf8 = new TextEncoder();
 // (3r, 1_0r, 0x1fr: no part of a real number, 1.5r or 1e-3r, but the end of a range too, [1r..3r])
 const RAW = /(?<!\w|(?<!\.)\.|[\d.][eE][+-])(?:0[xX][\da-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|\d[\d_]*)[rR](?!\w)/g;
 
@@ -40,7 +41,7 @@ export function rawIntegers(source: string, python: string, rewrite: (s: string)
       if (c === "\n") [line, start] = [line + 1, i];
     } else if (other[j] !== "0") break;
     else if (c === "r" || c === "R") i++; // (a string or a comment keeps its letters)
-    else ends.add(`${line}:${[...python.slice(start, i)].length}`); // (columns count characters)
+    else ends.add(`${line}:${utf8.encode(python.slice(start, i)).length}`); // (columns count bytes, as in Python's ast)
   }
   return ends;
 }
