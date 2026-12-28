@@ -1,0 +1,123 @@
+// Payments' part of the site: Stripe's messages, and the daily look.  Off, a 404 and no work, until its settings are there:
+//   STRIPE_MODE     "test" or "live"
+//   STRIPE_KEY      a restricted key of that mode (stripe.ts says what it's for)
+//   STRIPE_SECRETS  the signing secrets of the address below at Stripe (whsec_...), comma-separated: two while one is changed
+//   CARDS_KEPT_DAYS how long a closed account's trial card is remembered; without it, for good
+//
+//   POST /api/billing/stripe   a message from Stripe.  It says whom to look at, no more (events.ts); look() (plan.ts) then
+//                              asks Stripe.  Stripe's account has other customers than ours: a message about one of them is
+//                              answered 200 and nothing is done.  When Stripe or the database can't be read the answer is
+//                              503, and Stripe sends the message again, for up to three days.
+//     The kinds to send there: customer.subscription.created, .updated and .deleted, invoice.paid,
+//     invoice.payment_failed, charge.refunded, charge.dispute.created and .closed, radar.early_fraud_warning.created.
+//     NEVER invoice.created: Stripe holds back every invoice of its account, CoCalc's too, for up to three days while one
+//     address doesn't answer that kind with a 200 (docs.stripe.com/billing/subscriptions/webhooks).
+//
+// Both keep on when nothing can be bought any more: who has paid keeps the plan, and who has cancelled isn't charged.
+import type { D1 } from "../share/server.ts";
+import { MAX_BODY_BYTES, verifyEvent } from "./events.ts";
+import { endAtStripe, forgetCards, look, REFUSED } from "./plan.ts";
+import { Stripe, type Fetch } from "./stripe.ts";
+
+export interface BillingEnv {
+  SHARE_DB?: D1;
+  STRIPE_MODE?: string;
+  STRIPE_KEY?: string;
+  STRIPE_SECRETS?: string;
+  CARDS_KEPT_DAYS?: string;
+}
+type Deps = { fetch?: Fetch; nowS?: () => number };
+type Ctx = { waitUntil(p: Promise<unknown>): void };
+
+const HOUR = 3600, DAY = 24 * HOUR;
+const PATH = "/api/billing/stripe";
+/** The accounts one daily run looks at, and how many at a time: Stripe answers 100 requests a second, CoCalc's too. */
+export const LOOKS_MAX = 1000, AT_ONCE = 4;
+
+const say = (code: string, more: object = {}) => console.log(JSON.stringify({ code, ...more }));
+/** What a failure was, without what it was about. */
+const why = (e: unknown) => String((e as { kind?: unknown } | null)?.kind ?? "error");
+
+/** Payments' settings, or null: they aren't there, or not as they should be (then the log says so). */
+function settings(env: BillingEnv, deps: Deps) {
+  if (!env.SHARE_DB || !env.STRIPE_MODE || !env.STRIPE_KEY) return null;
+  const live = env.STRIPE_MODE === "live";
+  try {
+    if (!live && env.STRIPE_MODE !== "test") throw 0;
+    return { db: env.SHARE_DB, live, stripe: new Stripe({ key: env.STRIPE_KEY.trim(), live }, deps.fetch), nowS: () => deps.nowS?.() ?? Math.floor(Date.now() / 1000) };
+  } catch {
+    say("billing_settings_wrong");
+    return null;
+  }
+}
+
+/** The request's bytes, or null: more than a message may have. */
+async function bytes(req: Request): Promise<Uint8Array | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return null;
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  if (req.body) for await (const b of req.body as unknown as AsyncIterable<Uint8Array>) {
+    if ((n += b.length) > MAX_BODY_BYTES) return null;
+    parts.push(b);
+  }
+  const all = new Uint8Array(n);
+  let at = 0;
+  for (const b of parts) { all.set(b, at); at += b.length; }
+  return all;
+}
+
+const no = (status: number, headers: Record<string, string> = {}) => new Response(null, { status, headers: { "cache-control": "no-store", ...headers } });
+
+/** POST /api/billing/stripe (above), or null for another path, or where payments are off. */
+export async function handleBilling(req: Request, env: BillingEnv, ctx: Ctx, deps: Deps = {}): Promise<Response | null> {
+  if (new URL(req.url).pathname !== PATH) return null;
+  const s = settings(env, deps);
+  if (!s) return null;
+  if (req.method !== "POST") return no(405, { allow: "POST" });
+  const body = await bytes(req);
+  if (!body) return no(413);
+  const m = await verifyEvent(body, req.headers.get("stripe-signature"), (env.STRIPE_SECRETS ?? "").split(",").map((x) => x.trim()).filter(Boolean), { nowS: s.nowS(), live: s.live });
+  if (!m.ok) {
+    // (a wrong secret of ours looks like this too, and nobody would notice: the log says it)
+    say("stripe_message_refused", { reason: m.reason });
+    return no(400);
+  }
+  try {
+    // (a dispute or a bank's warning names only the charge)
+    const customer = m.event.customer ?? (m.event.charge ? await s.stripe.customerOf(m.event.charge) : null);
+    if (customer === null) return no(200);
+    const ours = await s.db.prepare("SELECT (SELECT account_id FROM billing_accounts WHERE customer_id = ?1) AS account, EXISTS (SELECT 1 FROM billing_ends WHERE id = ?1) AS ends").bind(customer).first<{ account: string | null; ends: number }>();
+    const state = ours?.account ? await look(s.db, s.stripe, ours.account, s.nowS) : null;
+    // (what must end there ends now, not at the next daily run: Stripe says that a month begins about an hour before it charges it)
+    if (ours?.ends === 1 || (state && REFUSED.has(state))) ctx.waitUntil(endAtStripe(s.db, s.stripe, s.nowS()).catch((e) => say("billing_ends_failed", { why: why(e) })));
+    return no(200);
+  } catch (e) {
+    say("stripe_message_failed", { id: m.event.id, type: m.event.type, why: why(e) });
+    return no(503);
+  }
+}
+
+/**
+ * The daily look, for the messages that never came: what must end at Stripe, then each account with a subscription, the
+ * one looked at longest ago first; one whose plan is over, for good as far as we know, once a week.
+ */
+export async function billingScheduled(env: BillingEnv, deps: Deps = {}): Promise<void> {
+  const s = settings(env, deps);
+  if (!s) return;
+  const t = s.nowS();
+  let failed = 0;
+  const all = (await s.db.prepare(`SELECT account_id FROM billing_accounts WHERE subscription_id IS NOT NULL
+    AND COALESCE(checked_at, 0) < CASE WHEN state IN ('none', 'unpaid', 'trial', 'plan', 'late') THEN ?1 ELSE ?2 END
+    ORDER BY COALESCE(checked_at, 0), account_id LIMIT ?3`).bind(t - 20 * HOUR, t - 7 * DAY, LOOKS_MAX + 1).all<{ account_id: string }>()).results.map((r) => r.account_id);
+  if (all.length > LOOKS_MAX) say("billing_looks_left"), all.pop();
+  const next = all.values();
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+    for (const account of next) await look(s.db, s.stripe, account, s.nowS).catch((e) => { failed++; say("billing_look_failed", { why: why(e) }); });
+  }));
+  // (after the looks, which may have added to it)
+  const left = await endAtStripe(s.db, s.stripe, s.nowS());
+  const kept = env.CARDS_KEPT_DAYS ?? "";
+  if (/^[1-9][0-9]{0,4}$/.test(kept)) await forgetCards(s.db, t, Number(kept) * DAY);
+  say("billing_daily", { looked: all.length, failed, left });
+  if (failed) throw new Error(`${failed} of ${all.length} accounts weren't looked at`);
+}

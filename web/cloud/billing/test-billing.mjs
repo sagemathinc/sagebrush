@@ -19,7 +19,7 @@ const ok = (c, what, detail) => { count++; if (!c) { failures++; console.log("FA
 
 const tmp = mkdtempSync(join(tmpdir(), "billing-"));
 const load = async (path) => { const f = join(tmp, path.replace(/\W/g, "_") + ".mjs"); writeFileSync(f, execFileSync("bun", ["build", join(here, path), "--format", "esm", "--target", "node"], { encoding: "utf8" })); return import(pathToFileURL(f).href); };
-const [E, S, P, G] = await Promise.all(["events.ts", "stripe.ts", "plan.ts", "../share/grants.ts"].map(load));
+const [E, S, P, G, W] = await Promise.all(["events.ts", "stripe.ts", "plan.ts", "../share/grants.ts", "server.ts"].map(load));
 rmSync(tmp, { recursive: true, force: true });
 
 const T = 1_800_000_000, DAY = 86400;
@@ -37,6 +37,7 @@ const throws = async (f, kind) => { try { await f(); return false; } catch (e) {
   ok((await see(b, sig(b), [])) === "signature" && (await see(b, sig(b, { secret: "" }), [""])) === "signature", "1c no secret, or an empty one, refuses everything");
   ok((await see(b.replace("cus_A", "cus_B"), sig(b))) === "signature", "1d one changed letter: refused");
   ok((await see(b, sig(b, { t: T - 300 }))).id === "evt_1" && (await see(b, sig(b, { t: T - 301 }))) === "stale" && (await see(b, sig(b, { t: T + 301 }))) === "stale", "1e five minutes, before or after");
+  ok((await see(b, `${sig(b)},secret=whsec_****PzVt,destination=we_1TN7mG6oEAX7HoXLZoZugElv,payload=a25aefc6`)).id === "evt_1", "1f what Stripe adds to the header for people is passed over");
   for (const h of [null, "", "t=1", "v1=" + "a".repeat(64), sig(b) + ",t=5", "t=x," + sig(b).split(",")[1], `t=${T},v1=zz`, "x".repeat(5000)]) ok((await see(b, h)) === "header", "1f a header that isn't one", h?.slice(0, 40));
   ok((await see(b, `t=${T},v1=${"0".repeat(64)},v0=1,${sig(b).split(",")[1]}`)).id === "evt_1", "1g one of several signatures is enough");
   ok((await see(event({ livemode: true }))) === "mode" && (await see(b, sig(b), [SECRET], { live: true })) === "mode", "1h the other mode's: refused, both ways");
@@ -83,12 +84,17 @@ const stripe = (w, f = fake(w)) => Object.assign(new S.Stripe({ key: KEY, live: 
     ok(await throws(() => stripe({ charges: [charge(x)] }).charges("sub_A", "cus_A"), "invalid"), `2e a charge ${what}: refused`);
   ok((await stripe({ charges: [charge({ status: "failed" }), charge({ status: "pending" }), charge({ captured: false })] }).charges("sub_A", "cus_A")).length === 0, "2f failed, pending or only held: nothing was taken");
   {
-    // 250 invoices, a hundred a page, the newest first
+    // 250 invoices, ten a page, the newest first
     const all = Array.from({ length: 250 }, (_, i) => ({ object: "invoice", id: "in_" + i, livemode: false, subscription: "sub_A", charge: charge({ id: "ch_" + i, created: T + 250 - i }) }));
-    const paged = (more) => (p, q) => { const i = q.get("starting_after") ? all.findIndex((x) => x.id === q.get("starting_after")) + 1 : 0; return list(all.slice(i, i + Number(q.get("limit"))), more ?? i + 100 < 250); };
+    const paged = (more) => (p, q) => { const i = q.get("starting_after") ? all.findIndex((x) => x.id === q.get("starting_after")) + 1 : 0; return list(all.slice(i, i + Number(q.get("limit"))), more ?? i + Number(q.get("limit")) < 250); };
     const s = stripe({ answer: paged() }), c = await s.charges("sub_A", "cus_A");
-    ok(c.length === 250 && c[0].id === "ch_249" && s.f.asked.length === 3, "2g a long list is read to its end", [c.length, s.f.asked]);
-    ok(await throws(() => stripe({ answer: () => list(all.slice(0, 100), true) }).charges("sub_A", "cus_A"), "invalid"), "2g one that never ends is no answer");
+    ok(c.length === 250 && c[0].id === "ch_249" && s.f.asked.length === 25, "2g a long list is read to its end", [c.length, s.f.asked]);
+    ok(await throws(() => stripe({ answer: () => list(all.slice(0, 10), true) }).charges("sub_A", "cus_A"), "invalid"), "2g one that never ends is no answer");
+    // five years of months at the size Stripe's own answers have (an invoice some 6 KiB, its charge some 5): more than one
+    // answer may have if they came in one, and read all the same
+    const big = all.slice(0, 60).map((x) => ({ ...x, lines: { data: ["i".repeat(6000)] }, charge: { ...x.charge, receipt_url: "c".repeat(5000) } }));
+    const years = stripe({ answer: (p, q) => { const i = q.get("starting_after") ? big.findIndex((x) => x.id === q.get("starting_after")) + 1 : 0, n = Number(q.get("limit")); return list(big.slice(i, i + n), i + n < 60); } });
+    ok(JSON.stringify(big).length > 2 * S.ANSWER_MAX_BYTES && (await years.charges("sub_A", "cus_A")).length === 60, "2g sixty invoices of real size: all are read", JSON.stringify(big).length);
     ok(await throws(() => stripe({ answer: () => list([], true) }).charges("sub_A", "cus_A"), "invalid"), "2g nor one that says there's more and gives nothing");
     ok(await throws(() => stripe({ answer: () => list([{ ...all[0], subscription: "sub_B" }]) }).charges("sub_A", "cus_A"), "invalid"), "2g nor another subscription's invoice");
   }
@@ -300,6 +306,95 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   ok((await P.forgetCards(db, T, null)) === 0 && (await have()) === "new,old,open", "12a no time set: all are kept");
   ok(await throws(() => P.forgetCards(db, T, 0)) && await throws(() => P.forgetCards(db, T, NaN)) && (await have()) === "new,old,open", "12b a time that isn't one: nothing is forgotten");
   ok((await P.forgetCards(db, T, 365 * DAY)) === 1 && (await have()) === "new,open", "12c a year: the older one goes; an open account's never does");
+}
+{
+  // the address for Stripe's messages, and the daily run
+  const SECRET = "whsec_" + "c".repeat(32), said = [], log = console.log;
+  const reset = async () => {
+    for (const t of ["grants", "billing_accounts", "billing_ends", "billing_trial_cards"]) await db.prepare("DELETE FROM " + t).run();
+    await db.prepare("UPDATE accounts SET disabled = NULL, deleting = NULL").run();
+    for (const [a, x] of [[A, "A"], [B, "B"]]) await db.prepare("INSERT INTO billing_accounts (account_id, customer_id, subscription_id, created_at, fence) VALUES (?1, ?2, ?3, ?4, ?5)").bind(a, "cus_" + x, "sub_" + x, T, F0).run();
+  };
+  // (everybody's things at Stripe, by id; what is ended says so afterwards)
+  const world = (o = {}) => {
+    const has = { A: of("A"), B: of("B"), ...o.has }, ended = [];
+    const f = async (url, init) => {
+      const u = new URL(url), [kind, id] = u.pathname.slice(4).split("/"), x = (id ?? u.searchParams.get("subscription") ?? u.searchParams.get("charge") ?? "").split("_")[1];
+      f.asked.push(init.method + " " + u.pathname.slice(4));
+      const a = o.answer?.(kind, id, init.method);
+      if (a) return a;
+      if (init.method === "DELETE") { ended.push(id); if (has[x]) has[x].sub = { ...has[x].sub, status: "canceled" }; return Response.json(kind === "customers" ? { object: "customer", id, deleted: true } : has[x].sub); }
+      if (kind === "charges") return Response.json(has[x]?.charges[0] ?? charge({ id, customer: x === "none" ? null : "cus_other" }));
+      return fake(has[x] ?? {})(url, init);
+    };
+    return Object.assign(f, { asked: [], ended, has });
+  };
+  const env = (o = {}) => ({ SHARE_DB: db, STRIPE_MODE: "test", STRIPE_KEY: KEY, STRIPE_SECRETS: SECRET, ...o });
+  const send = async (object, w, { e = env(), secret = SECRET, body = JSON.stringify({ object: "event", id: "evt_1", type: "customer.subscription.updated", livemode: false, data: { object } }), method = "POST", path = "/api/billing/stripe", header = `t=${T},v1=${createHmac("sha256", secret).update(`${T}.`).update(body).digest("hex")}` } = {}) => {
+    const later = [];
+    console.log = (x) => said.push(x);
+    try {
+      const r = await W.handleBilling(new Request("https://x.example" + path, { method, headers: header === null ? {} : { "stripe-signature": header }, body: method === "GET" ? undefined : body }), e, { waitUntil: (p) => later.push(p) }, { fetch: w, nowS: () => T });
+      await Promise.all(later);
+      return r?.status ?? null;
+    } finally { console.log = log; }
+  };
+  const subOf = (x) => ({ object: "subscription", id: "sub_" + x, customer: "cus_" + x });
+  await reset();
+  let w = world();
+  ok((await send(subOf("A"), w)) === 200 && (await G.hasPlan(db, A, T)) && !(await G.hasPlan(db, B, T)), "13a a message about a customer: that account is looked at, and no other");
+  for (const [what, o] of Object.entries({ "no key": { STRIPE_KEY: undefined }, "no mode": { STRIPE_MODE: undefined }, "another mode": { STRIPE_MODE: "Live" }, "the other mode's key": { STRIPE_MODE: "live" }, "a secret key": { STRIPE_KEY: "sk_test_" + "k".repeat(20) }, "no database": { SHARE_DB: undefined } }))
+    ok((await send(subOf("A"), w = world(), { e: env(o) })) === null && w.asked.length === 0, `13b ${what}: no such address`);
+  w = world();
+  ok((await send(subOf("A"), w, { path: "/api/billing/stripe/" })) === null && (await send(subOf("A"), w, { method: "GET" })) === 405, "13c another path is another's; a GET: 405");
+  for (const [what, o] of Object.entries({ "no signature": { header: null }, "another's secret": { secret: "whsec_" + "d".repeat(32) }, "none of ours set": { e: env({ STRIPE_SECRETS: undefined }) }, "an empty one": { e: env({ STRIPE_SECRETS: " , " }), secret: "" } }))
+    ok((await send(subOf("A"), w, o)) === 400, `13d ${what}: 400`);
+  ok((await send(null, w, { body: " ".repeat(E.MAX_BODY_BYTES + 1) })) === 413 && w.asked.length === 0, "13d too long: 413; and Stripe is asked nothing for any of these");
+  ok(said.some((x) => /stripe_message_refused.*signature/.test(x)), "13d a refused signature is in the log, since a wrong secret of ours looks the same");
+  ok((await send(subOf("A"), world(), { e: env({ STRIPE_SECRETS: `whsec_${"d".repeat(32)}, ${SECRET}` }) })) === 200, "13e two secrets while one is changed");
+  ok((await send(subOf("other"), w = world())) === 200 && w.asked.length === 0 && (await send({ object: "product", id: "prod_1" }, w)) === 200 && w.asked.length === 0, "13f another customer of the same Stripe account, or nobody's: 200, and nothing is asked");
+  ok((await send({ object: "dispute", id: "dp_1", charge: "ch_other" }, w = world())) === 200 && w.asked.join() === "GET charges/ch_other" && (await send({ object: "dispute", id: "dp_1", charge: "ch_none" }, world())) === 200, "13f a dispute about another's charge: asked whose it is, and no more");
+  // a dispute about ours: the plan ends, and the subscription at Stripe with it, at once
+  w = world(); w.has.A.charges[0] = { ...w.has.A.charges[0], disputed: true };
+  ok((await send({ object: "dispute", id: "dp_1", charge: "ch_A" }, w)) === 200 && !(await G.hasPlan(db, A, T)) && w.ended.join() === "sub_A" && (await db.prepare("SELECT COUNT(*) AS n FROM billing_ends").first()).n === 0, "13g a dispute about ours: no plan, and the subscription ends at Stripe in the same go", w.ended);
+  // a closed account's customer, whose month begins
+  await db.prepare("INSERT INTO billing_ends (id, created_at) VALUES ('cus_gone', ?1)").bind(T - 60).run();
+  ok((await send(subOf("gone"), w = world())) === 200 && w.ended.join() === "cus_gone", "13h a closed account's customer that Stripe still writes about: deleted there now", w.asked);
+  for (const [what, answer] of Object.entries({ "is down": () => new Response("", { status: 500 }), "refuses our key": () => new Response("", { status: 403 }), "answers something else": () => new Response("{}", { status: 404 }) }))
+    ok((await send(subOf("B"), world({ answer }))) === 503 && (await grants(B)).length === 0, `13i Stripe ${what}: 503, so that the message comes again`);
+  ok((await send(subOf("B"), world(), { e: env({ SHARE_DB: { prepare: () => { throw new Error("D1"); } } }) })) === 503, "13i the database is down: 503");
+  ok((await send(subOf("B"), world())) === 200 && (await G.hasPlan(db, B, T)), "13i ...and then it's done");
+  ok(said.filter((x) => /cus_|sub_|cardA|aaaaaaaa/.test(x)).length === 0, "13j the log names no customer, card or account", said.filter((x) => /cus_|sub_|cardA|aaaaaaaa/.test(x)));
+
+  // the daily run
+  const daily = async (w, now, o = {}) => { console.log = (x) => said.push(x); try { await W.billingScheduled(env(o), { fetch: w, nowS: () => now }); return true; } catch { return false; } finally { console.log = log; } };
+  const checked = async (a) => (await row(a)).checked_at;
+  await reset();
+  ok((await daily(world(), T, { STRIPE_KEY: undefined })) && (await checked(A)) === null, "14a off: nothing");
+  await db.prepare("INSERT INTO billing_ends (id, created_at) VALUES ('cus_gone', ?1)").bind(T).run();
+  ok((await daily(w = world(), T)) && (await G.hasPlan(db, A, T)) && (await G.hasPlan(db, B, T)) && w.ended.join() === "cus_gone", "14b everybody with a subscription is looked at, and what must end is ended");
+  await daily(w = world(), T + 19 * 3600);
+  ok(w.asked.length === 0, "14c looked at today: not again", w.asked);
+  w = world(); w.has.A.sub = { ...w.has.A.sub, status: "canceled" };
+  ok((await daily(w, T + DAY)) && !(await G.hasPlan(db, A, T + DAY)) && (await G.hasPlan(db, B, T + DAY)), "14d an end whose message never came is seen the next day");
+  await daily(w, T + 2 * DAY);
+  ok((await checked(A)) === T + DAY && (await checked(B)) === T + 2 * DAY, "14e what is over is looked at once a week");
+  await daily(w, T + 8 * DAY + 1);
+  ok((await checked(A)) === T + 8 * DAY + 1, "14e ...then again");
+  w = world({ answer: (kind, id) => (id === "sub_A" ? new Response("", { status: 500 }) : null) });
+  await reset();
+  ok((await daily(w, T)) === false && (await checked(A)) === null && (await G.hasPlan(db, B, T)), "14f one that can't be looked at fails the run, and the others are done");
+  await reset();
+  w = world(); w.has.B.charges[0] = { ...w.has.B.charges[0], amount_refunded: 500 };
+  ok((await daily(w, T)) && w.ended.join() === "sub_B", "14g a refund whose message never came: ended at Stripe in the same run", w.ended);
+  await db.prepare("INSERT INTO billing_trial_cards (fingerprint, account_id, at, closed_at) VALUES ('gone', 'h', 1, ?1)").bind(T - 400 * DAY).run();
+  const card = async () => !!(await db.prepare("SELECT 1 FROM billing_trial_cards WHERE fingerprint = 'gone'").first());
+  for (const kept of [undefined, "", "0", "-1", "365 days", "1e2"]) await daily(world(), T, { CARDS_KEPT_DAYS: kept });
+  ok(await card(), "14h with no time set, or none that is one, a closed account's card stays");
+  await daily(world(), T, { CARDS_KEPT_DAYS: "401" });
+  ok(await card(), "14h ...and until its time");
+  await daily(world(), T, { CARDS_KEPT_DAYS: "365" });
+  ok(!(await card()), "14h ...and then it is forgotten");
 }
 await mf.dispose();
 console.log(failures ? `${failures} of ${count} FAILED` : `${count}/${count} billing checks passed`);

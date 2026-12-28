@@ -22,7 +22,7 @@ export type State =
   | "trial" | "plan" | "late" // (a grant; "late": the last charge failed, and there are some days left)
   | "ended" | "unpaid" | "refunded" | "disputed" | "fraud" | "country" | "card" | "blocked"; // (none, and why)
 /** No plan, whatever is paid from now on: so nothing more may be charged, and the subscription ends at Stripe too. */
-const REFUSED: ReadonlySet<State> = new Set(["refunded", "disputed", "fraud", "country", "card", "blocked"]);
+export const REFUSED: ReadonlySet<State> = new Set(["refunded", "disputed", "fraud", "country", "card", "blocked"]);
 export type Decision = { state: State; until: number; bytes: number } | { state: State; until: null };
 export interface Facts {
   sub: Subscription;

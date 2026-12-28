@@ -117,11 +117,12 @@ export class Stripe {
     if (o.livemode !== this.#c.live) throw invalid("the answer is of the other mode");
     return o;
   }
-  /** Every entry of a list of `object`, page after page: a part of it is no answer. */
+  /** Every entry of a list of `object`, page after page: a part of it is no answer.  Pages of ten, as an invoice with its
+   * charge can be 10 KiB and more, and an answer may have ANSWER_MAX_BYTES; a hundred of them is eighty years of months. */
   async #list(path: string, object: string): Promise<Obj[]> {
     const all: Obj[] = [];
-    for (let page = 0, after = ""; page < 10; page++) {
-      const l = await this.#get(`${path}&limit=100${after}`, "list");
+    for (let page = 0, after = ""; page < 100; page++) {
+      const l = await this.#get(`${path}&limit=10${after}`, "list");
       if (!Array.isArray(l.data)) throw invalid("no list");
       for (const x of l.data) {
         const o = this.#mode(obj(x, "an entry"));
@@ -165,6 +166,12 @@ export class Stripe {
         card: typeof card?.fingerprint === "string" && /^[A-Za-z0-9]{1,100}$/.test(card.fingerprint) ? { fingerprint: card.fingerprint, country: typeof card.country === "string" ? card.country : null } : null,
       };
     }).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  }
+
+  /** Whose charge it is; null: no customer's. */
+  async customerOf(charge: string): Promise<string | null> {
+    const c = await this.#get("charges/" + id(charge, CHARGE, "the charge"), "charge");
+    return this.#mode(c).customer === null ? null : id(c.customer, CUSTOMER, "the charge's customer");
   }
 
   /** Ends a subscription now (sub_...), or deletes a customer (cus_...), which ends its subscriptions and lets nothing new
