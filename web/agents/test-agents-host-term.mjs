@@ -710,6 +710,10 @@ try {
     await sleep(1200);
     again();
     ok("HT-anew", await seen(`${said} === ${JSON.stringify(anew)}`, 25000) && await has(/^\$\s*$/) && kinds() === "folder,shell", "the host is back: a new shell each by itself, and it says so", [await ev(said), await ev(text), kinds()]);
+    cut();
+    await until(`/reconnecting/.test(${said})`);
+    link.down = false;
+    ok("HT-anew-still", await seen(`${said} === ${JSON.stringify(anew)}`, 10000), "the notice stays across a reconnect until the person types", await ev(said));
     await line("pwd");
     ok("HT-anew-folder", await has(/^\/.*\/proj$/m) && await seen(`${said} === ""`, 3000), "…in the folder it was opened for; the words go as the person types", [await ev(text), await ev(said)]);
     await tab(0);
@@ -737,7 +741,8 @@ try {
       for (let i = 0; i < 100 && H.terms.list({ key: "" }).some((t) => t.kind === "shell"); i++) await sleep(20);
       await H.terms.open(other, "main", { cols: 100, rows: 30 });
       link.down = false;
-      const told = await seen(`${said} === ${JSON.stringify(words)}`, 25000);
+      const told = await seen(`${said}.includes(${JSON.stringify(words)})`, 25000);
+      ok(id + "-two", told && await seen(`${said}.includes(${JSON.stringify(words)}) && ${said}.includes("Open in 2 windows")`, 3000), "the notice also says another window has it open", await ev(said));
       H.terms.close(other, "main");
       await sleep(400);
       const still = await ev(said);
@@ -753,8 +758,31 @@ try {
     await press(btn("New shell", D));
     await has(/^\$/m);
     await tab(1);
-    await more("End this shell");
-    await seen(`/^(Ended|The shell ended)/.test(${said})`);
+    // End during automatic reopening, before the folder is known or while the open is on its way.
+    for (const method of ["fs.home", "term.open"]) {
+      const call = VerbTable.prototype.call;
+      let release, held = false, attaching = false;
+      const gate = new Promise((r) => { release = r; });
+      VerbTable.prototype.call = async function (name, raw, ctx) {
+        if (name === "term.attach" && raw.id !== "main") attaching = true;
+        if (attaching && name === method && raw.id !== "main") { held = true; await gate; }
+        return call.call(this, name, raw, ctx);
+      };
+      try {
+        H.stop();
+        await until(`${said} === "restarting…"`);
+        again();
+        for (let i = 0; !held && i < 500; i++) await sleep(40);
+        await sleep(300); // the missing-shell answer has reached the page
+        await more("End this shell");
+        await sleep(500); // any End sent for the old run gets there before the reply
+      } finally { VerbTable.prototype.call = call; release(); }
+      const ended = await seen(`!!${btn("New shell", D)}`, 5000);
+      await sleep(400);
+      ok(method === "fs.home" ? "HT-end-home" : "HT-end-reopening", held && ended && kinds() === "shell", "End while restarting leaves no folder shell and offers a new one", [held, kinds(), await ev(said)]);
+      if (!ended) { await more("End this shell"); await until(`!!${btn("New shell", D)}`); }
+      if (method === "fs.home") { await press(btn("New shell", D)); await until(`/\\$/.test(${text}.trim())`); }
+    }
     await more("Close this one");
     await until(`${D}.querySelectorAll('.ht-tab').length === 1`);
   }
