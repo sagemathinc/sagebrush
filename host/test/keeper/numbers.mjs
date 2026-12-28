@@ -43,18 +43,21 @@ async function one(what, { boot, keeperOff, agentOff, ends, unread }) {
   writeFileSync(join(d, "began"), `keeper 1 ${its[0].pid} ${its[0].at + keeperOff} b\n`); writeFileSync(join(d, "agent"), `${its[1].pid} ${unread ? 0 : its[1].at + agentOff}\n`);
   const [r] = found(k), pid = r.pid;
   ok(pid === (ends ? its[1].pid : 0), `${plat}: ${what}: its process is ${ends ? "that one" : "nobody"}`, pid);
-  let gone = false; void r.gone.then(() => (gone = true));
+  let gone = 0; const t = Date.now(); void r.gone.then(() => (gone = Math.max(1, Date.now() - t)));
   r.discard();
   // (a keeper that's still there writes how its agent ended)
   if (ends) { await until(() => its[1].end !== null, 10_000).catch(() => {}); writeFileSync(join(d, "ended"), "ended 0 9 0 0 0\n"); }
   await until(() => gone, 15_000).catch(() => {}); r.kill(); await nap(300);
   ok(its[1].end === (ends ? 9 : null) && its[0].end === null, `${plat}: ${what}: ${ends ? "it's ended, and no other" : "neither of the two that have the numbers is ended"}`, its.map((x) => x.end));
-  ok(gone && !readdirSync(root).some((f) => f !== "epoch" && f !== ".sagebrush-keepers"), `${plat}: ${what}: nothing of the run is left`, readdirSync(root));
+  ok(gone && !readdirSync(root).some((f) => f !== "epoch" && f !== ".sagebrush-keepers"), `${plat}: ${what}: nothing of the run is left`, { left: readdirSync(root), gone: gone ? `after ${gone} ms` : `not after ${Date.now() - t} ms`, "a look at a number": `${look()} ms` });
   const said = log.filter((l) => /can't be told/.test(l));
   ok(unread ? said.length === 1 && said[0] === `[keepers] chat1: when process ${its[1].pid} began can't be told, so it isn't ended by its number` : !said.length, `${plat}: ${what}: ${unread ? "the host's log says so once, with the chat and the number" : "nothing of that in the host's log"}`, log);
   for (const x of its) await x.over();
   rmSync(host, { recursive: true, force: true });
 }
+/** How long the keeper's program takes to say whose a number is: a Mac's host asks it at each look. */
+const look = () => { const t = Date.now(); for (let i = 0; i < 10; i++) spawnSync(KEEPER, ["is", String(process.pid), "1"], { stdio: "ignore" }); return (Date.now() - t) / 10; };
+console.log(`     ${plat}: a look at a number takes ${look()} ms`);
 await one("the computer was started anew, and both numbers are others' now", { boot: "before", keeperOff: 1, agentOff: 1 });
 await one("…and they began at the very same count", { boot: "before", keeperOff: 0, agentOff: 0 });
 await one("the same start of the computer, and the agent's number is another's", { keeperOff: 0, agentOff: 1 });

@@ -490,11 +490,13 @@ export class Run {
   private async endOne(dir: string): Promise<boolean> {
     // (from before the computer was started anew: its numbers are anybody's now. What has its mark is ended, if there is any)
     if (this.others || this.old) return false;
-    for (let i = 0; i < 500; i++) {
+    // (its keeper lives, and says in a moment how it ended: up to 10 s. On a Mac each look starts a program or two, and this host
+    //  waits for them: so after the first half second there are fewer)
+    for (const t = Date.now(); Date.now() - t < 10_000;) {
       if (existsSync(join(dir, "ended"))) return true;
       // (then by its mark)
       if (!this.endIt(dir) || !living(this.k.keeper, join(dir, "began"))) return false;
-      await Bun.sleep(20);
+      await Bun.sleep(Date.now() - t < 500 ? 20 : 200);
     }
     return false;
   }
