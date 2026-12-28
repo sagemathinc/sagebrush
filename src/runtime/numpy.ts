@@ -4705,7 +4705,7 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   arctan2: { f: CR.atan2, out: "float" },
   hypot: { f: glibcHypot, out: "float" },
   copysign: { f: (x, y) => withSign(x, signBit(y)), out: "float" },
-  logaddexp: { f: (x, y) => { const m = Math.max(x, y); return m === -Infinity ? m : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
+  logaddexp: { f: (x, y) => { const m = Math.max(x, y); return x === y ? m + Math.LN2 : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
   equal: { f: (x, y) => +(x === y), out: "bool", c: (a, b, c, d) => [+(a === c && b === d), 0] },
   not_equal: { f: (x, y) => +(x !== y), out: "bool", c: (a, b, c, d) => [+(a !== c || b !== d), 0] },
   less: { f: (x, y) => +(x < y), out: "bool" },
@@ -6772,7 +6772,7 @@ function unaryC(op: string, x: any, call?: ComplexLoop): any {
     if (g !== undefined && !(safe && r.dt.kind === "i" && op !== "square")) {
       const od = r.data;
       loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = exact64(r.dt, g(BigInt(a.data[p]))) ?? wideRefuse(r.dt)));
-    } else if (g === undefined && (!safe || (r.dt.kind === "u" && !allNonNeg(r)))) wideRefuse(r.dt);
+    } else if (g === undefined && op !== "reciprocal" && (!safe || (r.dt.kind === "u" && !allNonNeg(r)))) wideRefuse(r.dt);
   }
   return r === call?.target ? r : markComputed(r, x);
 }
@@ -6841,8 +6841,10 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
     if (op === "negative" && rt.isInt && rt.ctor === Float64Array) for (let k = 0; k < a.size; k++) od[k] += 0;
     return out;
   }
-  const f = op === "reciprocal" && rt.isInt ? (x: number) => (x === 0 ? 0 : Math.trunc(1 / x)) : spec.f;
-  if (rt.isInt && rt.ctor === Float64Array) loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = castNum(rt, f(ad[p]))));
+  // (NumPy casts C's 1.0 / 0 back: the least int32 or int64, 0 in the other integer types)
+  const pole = rt.name === "int64" ? -(2 ** 63) : rt.name === "int32" ? -(2 ** 31) : 0;
+  const f = op === "reciprocal" && rt.isInt ? (x: number) => (x === 0 ? pole : Math.trunc(1 / x) + 0) : spec.f;
+  if (rt.isInt && rt.ctor === Float64Array && op !== "reciprocal") loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = castNum(rt, f(ad[p]))));
   else loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = f(ad[p])));
   return out;
 }
@@ -13335,6 +13337,18 @@ newBuiltinModule("_numpy", (m) => {
     }
     return { v: r };
   };
+  // (<, <=, > or >= of two scalars, one complex: NumPy's scalar math, not the ufunc's loop; a 0-d array is an array, and
+  // np.bool_'s own operators are its array's)
+  const complexOrder = (op: string, x: any, y: any): boolean => {
+    if (op === "equal" || op === "not_equal") return false;
+    const kinds = [x, y].map((v) => {
+      if (v instanceof NDArray) return v.ndim === 0 && isComputed(v) ? v.dt.kind : undefined;
+      const w = pyScalar(v, true);
+      // (a class made from int, float or complex, an IntEnum's member too, is unknown to it: the ufunc's)
+      return w !== null && (w.dt !== null || [T.bool, T.int, T.float, T.complex].includes(Obj.typeOf(v))) ? w.kind : undefined;
+    });
+    return kinds.includes("c") && !kinds.includes(undefined) && !(typeof x !== "boolean" && pyScalar(x, true)?.dt === D.bool);
+  };
   const compare = (op: string, x: any, y: any, ufunc: boolean, where: NDArray | null = null, inLoop = false): any => {
     // (an Integer of Sage's past int64 beside an array: the object loop, by value)
     if ([[x, y], [y, x]].some(([u, v]) => objectInt(u) && v instanceof NDArray) && sageInts()) return objCompareOut(op, objOperandK(x), y, false, where);
@@ -13367,6 +13381,7 @@ newBuiltinModule("_numpy", (m) => {
     // it for the elements where= selects, the kernel's refusal)
     if (!inLoop && op !== "equal" && op !== "not_equal" && [X, Y].some((s) => (s.v instanceof NDArray ? s.v.dt.cplx : pyScalar(s.v)!.kind === "c"))) {
       const big = (s: CmpSide) => (typeof s.v === "bigint" ? O.mkfloat(Number(s.v)) : s.v);
+      if (!ufunc && complexOrder(op, x, y)) return Obj.callObj(numpyGet("_complex_scalar_order"), [op, big(X), big(Y)]);
       return Obj.callObj(numpyGet("_complex_order"), [op, big(X), big(Y), where ?? true]);
     }
     const r = binaryK(op, X.v, Y.v, ufunc ? { ...mulHint, ufunc } : undefined);
@@ -14383,7 +14398,7 @@ newBuiltinModule("_numpy", (m) => {
     if (op === "divmod") return NotImplemented;
     // (a comparison ufunc, but of two numbers, below)
     if (OBJ_CMP[op] && !(pyScalar(x, true) !== null && pyScalar(y, true) !== null && !wideInexact(x) && !wideInexact(y)
-        && ((!ufunc && !operator && where === null) || op === "equal" || op === "not_equal" || (pyScalar(x, true)!.kind !== "c" && pyScalar(y, true)!.kind !== "c")))) return inOrder(order, () => compare(op, x, y, true, where === true ? null : where, !ufunc && !operator && where === null));
+        && ((!ufunc && !operator && where === null) || op === "equal" || op === "not_equal" || (pyScalar(x, true)!.kind !== "c" && pyScalar(y, true)!.kind !== "c")))) return inOrder(order, () => compare(op, x, y, !(operator && complexOrder(op, x, y)), where === true ? null : where, !ufunc && !operator && where === null));
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if ((isO(x) && !isO(x0)) || (isO(y) && !isO(y0))) return objBinary(op, x, y);
     if (target === null && (where === null || where === true) && ((isO(x) && isRational(y0)) || (isO(y) && isRational(x0)))) {
@@ -15095,11 +15110,11 @@ newBuiltinModule("_numpy", (m) => {
     if (!Number.isSafeInteger(N) || N < 0) raise(T.ValueError, "`bins` must be a positive integer");
     admitArray([N], D.int64, 8 * N);
     const counts = new Float64Array(N);
-    const d = a.data, norm = N / (H - L);
+    const d = a.data, span = H - L; // (N / span can overflow)
     for (let i = 0; i < a.size; i++) {
       const v = d[i];
       if (!(v >= L && v <= H)) continue;
-      let k = Math.trunc((v - L) * norm);
+      let k = Math.trunc((v - L) / span * N);
       if (k >= N) k = N - 1;
       if (v < e[k]) k--;
       else if (k < N - 1 && v >= e[k + 1]) k++;

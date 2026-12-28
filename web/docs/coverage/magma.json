@@ -485,7 +485,7 @@
       "id": "elliptic-curves",
       "title": "Elliptic and hyperelliptic curves",
       "catalog": {
-        "files": [],
+        "files": ["elliptic-curves.json"],
         "tags": []
       },
       "suites": [],

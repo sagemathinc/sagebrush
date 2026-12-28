@@ -939,6 +939,18 @@ is enough). A vertex named `None` is a vertex like another (Sage: a path that ha
 The rows are in `sage-tests/test_graph_live_edges_own.sage`,
 `sage-tests/test_graph_live_edges_more_own.sage` and `sage-tests/test_graph_live_edges_loops_own.sage`.
 
+An edge of weight NaN is as if it weren't there, whatever the order of parallel edges and the algorithm. `periphery` and
+`center` with `algorithm='DHV'` compare rational weights as they are (Sage: their sums as doubles, which tell equal
+distances apart). If an undirected edge of negative weight can be reached there are no shortest walks, and distances by
+weight are a `ValueError` (Sage: in a graph that isn't connected, numbers that aren't distances). `wiener_index` and
+`average_distance` of a graph that isn't connected are `+Infinity`, also with negative weights (Sage: that or a
+`ValueError`, depending on the edges). A loop changes neither a perfect matching nor the connectivity (Sage: it does with
+`algorithm='LP'` and in `vertex_connectivity`).
+
+`plot(color_by_label=True)` gives the colours of the rainbow to the labels in their order, and draws the edges in the
+order of `edges()`; Sage has another order for both, which its manual doesn't give. The rows are in
+`sage-tests/test_graph_weights_searches_own.sage`.
+
 ## `factor` of NaN and of an infinity
 
 A nonzero element of a field has no prime factors: its factorization is itself, as the unit. Sage 10.10 answers so for
@@ -1798,6 +1810,8 @@ A bound given to `set_min` or `set_max` is a real number or None, and is checked
 | GLPK: an integer `n`, `200000.01 + 0.0001*n <= 200000.02` | `100.0` | `99.0`; `100.0` for the same row with `max=200000.02` |
 | HiGHS: an integer `n` with a row of large exact numbers, minimize `n` with `1/3*n >= 55249244110721/3`; `1/49*n == 205155502890/49` | `55249244110722.0`; `MIPSolverException` | `55249244110721.0`; `205155502890.0`: the optimum of the numbers as they are |
 | HiGHS and GLPK: maximize `x` with the row `0.1*x <= 0.3`, or `1/10*x <= 3/10` | `2.9999999999999996`, the quotient of the doubles | `3.0`: the optimum is 3 |
+| integer variables without bounds: PPL, minimize `v + w` with `2*v + 2*w >= 5`; GLPK, `2*v + 2*w == 5` | no answer within 8 seconds | `3`; `MIPSolverException`: no feasible solution. The search ends for every program, by the bounds in `_integer_forms` of `lib/_sage_milp.py` |
+| solver GLPK: integers `x`, `y` with `20000000*x - 19999999*y == 1/2` and 19999900 <= `x` <= 20000010, minimize `x` | `x = 19999900`, `y = 19999901`, where the left side is -99 | `MIPSolverException`: no feasible solution, as with PPL. The left side is an integer |
 | `q = copy(p); q.set_min(x, 1)` with a whole family `x` of `p` | changes the minimum in `p`, and not in `q` | changes it in `q`, and not in `p` |
 | a row multiplied by a small or large double, `3*s*x + 2*s*y + 2*s*z <= 4*s` with binary variables and `s = 1e-8` or `1e12` | GLPK: all three are 1, or all are 0; HiGHS refuses most small rows | the optimum of `s = 1`; HiGHS refuses the same rows |
 | `Graph([(0,1,3*w), (1,2,2*w), (0,2,2*w), (0,3,w)]).minimum_outdegree_orientation(by_weight=True)` with `w = 1e-70` | not optimal, or `MIPSolverException` | the least largest load, computed with the exact values of the doubles |
