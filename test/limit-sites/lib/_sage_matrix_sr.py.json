@@ -173,5 +173,15 @@
   "class": "coverage",
   "owner": "symbolic linear algebra",
   "reason": "a non-unit of one entry's ring may be a unit where the rings meet, and these rings don't add here; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: row_space :: NotImplementedError: the row space of a matrix over Univariate Polynomial Ring in x over Rational Field is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a doctest's expected-exception line; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: row_space :: raise NotImplementedError(\"the row space of a matrix over %s is not available in sagebrush yet\" % (a.base_ring(),)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "vectors of polynomials or fractions in a kernel, and row spaces: rings that are not covered yet, no cap"
  }
 }
