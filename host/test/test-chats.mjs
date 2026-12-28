@@ -1055,7 +1055,9 @@ for (const agent of ["claude", "codex"]) await part(`${agent} not signed in on t
   await ends(a.id, 1); await ends(b.id, 1);
   const errs = evs(a.id).filter((e) => e.type === "turn_error");
   ok(errs.length === 1 && errs[0].code === "host_not_signed_in" && errs[0].message === `${n} isn't signed in on this host.` && errs[0].agent === agent && errs[0].account === "work" && errs[0].waits === true, `${n} not signed in: said once, with the sign-in it needs`, errs);
-  ok(!/login|401/i.test(JSON.stringify(evs(a.id))) && replies(a.id) === "", "…and nothing of the program's own words for it", evs(a.id));
+  // (ids are random, and times count up: only what an event says is looked at)
+  const says = JSON.stringify(evs(a.id), (k, v) => (/(^|_)(id|turn)$/.test(k) ? undefined : v));
+  ok(!/login|(?<![\w.])401(?![\w.])/i.test(says) && replies(a.id) === "", "…and nothing of the program's own words for it", evs(a.id));
   ok(heard.includes(a.id), "…the host asks that sign-in again");
   C3.withdraw(b.id, "b1");
   C3.signedIn(agent === "claude" ? "codex" : "claude");
