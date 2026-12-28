@@ -226,7 +226,7 @@ function showPeek(link: HTMLElement) {
     const x = t && messageAt(t, ref);
     if (!t || !x) { card("", "", all ? GONE : hosted ? "Click to open its chat there." : NO_CHAT, here || hosted ? where : ""); return; }
     const e = x.entry, p = e.kind === "turn" && x.part !== undefined ? e.parts[x.part] : undefined, time = p?.kind === "message" ? p.time : undefined;
-    card(e.kind === "user" ? (e.marker ? "" : "You") : agentOf(t, e), e.kind === "user" ? timeWords(e.time) : time ? timeWords(time) : `${x.part === undefined ? "" : "in the turn of "}${timeWords(e.started)}`, firstWords(saysAt(x), 200) || "(no words)", where);
+    card(e.kind === "user" ? (e.marker ? "" : e.theirs ? "Someone else" : "You") : agentOf(t, e), e.kind === "user" ? timeWords(e.time) : time ? timeWords(time) : `${x.part === undefined ? "" : "in the turn of "}${timeWords(e.started)}`, firstWords(saysAt(x), 200) || "(no words)", where);
   };
   const whole = !hosted || hostAgents!.whole(id), found = !!here && !!messageAt(here, ref);
   say(here, !!here && whole);

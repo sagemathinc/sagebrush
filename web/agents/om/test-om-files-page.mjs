@@ -160,7 +160,7 @@ try {
   // (this browser's location, from the page's one registry: what the Files section and the tools both use)
   const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
   const fileText = (p) => ev(`${REG}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.bytes), () => null)`);
-  const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(KEY)} }));`;
+  const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v2', JSON.stringify({ '': { openrouter: ${JSON.stringify(KEY)} } }));`;
 
   await open("&ui=next", SETUP);
   await until(`!!${REG}`);
@@ -336,7 +336,7 @@ try {
   await send("Input.insertText", { text: "Garden party draft" });
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 2, windowsVirtualKeyCode: 13 });
   await until(`/Garden party draft/.test(document.getElementById('log').innerText)`);
-  const KEYS = "sb-open-model-keys-v1", keys = await ev(`localStorage.getItem('${KEYS}')`);
+  const KEYS = "sb-open-model-keys-v2", keys = await ev(`localStorage.getItem('${KEYS}')`);
   await ev(`(localStorage.removeItem('${KEYS}'), true)`);
   await say("List four colors", `!!document.querySelector('#log .turn button.retry')`);
   await ev(`(localStorage.setItem('${KEYS}', ${JSON.stringify(keys)}), true)`);

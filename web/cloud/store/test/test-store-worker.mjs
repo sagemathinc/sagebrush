@@ -155,7 +155,7 @@ try {
     }
   }
   // ---- tokens ----
-  r = await call(...signRequest({ ...rw, secretAccessKey: rw.secretAccessKey.slice(0, -2) + "AA" }, "GET", P + "HEAD"));
+  r = await call(...signRequest({ ...rw, secretAccessKey: rw.secretAccessKey.replace(/^./, (c) => (c === "A" ? "B" : "A")) }, "GET", P + "HEAD"));
   ok(r.status === 403 && codeOf(r) === "SignatureDoesNotMatch", "a wrong secret: SignatureDoesNotMatch", r.text);
   r = await call(P + "HEAD", { method: "GET" });
   ok(r.status === 403, "an unsigned GET: refused");

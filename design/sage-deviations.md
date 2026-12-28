@@ -936,6 +936,18 @@ is enough). A vertex named `None` is a vertex like another (Sage: a path that ha
 The rows are in `sage-tests/test_graph_live_edges_own.sage`,
 `sage-tests/test_graph_live_edges_more_own.sage` and `sage-tests/test_graph_live_edges_loops_own.sage`.
 
+An edge of weight NaN is as if it weren't there, whatever the order of parallel edges and the algorithm. `periphery` and
+`center` with `algorithm='DHV'` compare rational weights as they are (Sage: their sums as doubles, which tell equal
+distances apart). If an undirected edge of negative weight can be reached there are no shortest walks, and distances by
+weight are a `ValueError` (Sage: in a graph that isn't connected, numbers that aren't distances). `wiener_index` and
+`average_distance` of a graph that isn't connected are `+Infinity`, also with negative weights (Sage: that or a
+`ValueError`, depending on the edges). A loop changes neither a perfect matching nor the connectivity (Sage: it does with
+`algorithm='LP'` and in `vertex_connectivity`).
+
+`plot(color_by_label=True)` gives the colours of the rainbow to the labels in their order, and draws the edges in the
+order of `edges()`; Sage has another order for both, which its manual doesn't give. The rows are in
+`sage-tests/test_graph_weights_searches_own.sage`.
+
 ## `factor` of NaN and of an infinity
 
 A nonzero element of a field has no prime factors: its factorization is itself, as the unit. Sage 10.10 answers so for
@@ -1376,6 +1388,19 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 `R([s + O(s^3), 1]) == R([s, 1])` is `True` in Sagebrush and `False` in Sage 10.10. Both systems compare series to their
 common precision, `s + O(s^3) == s` is `True` in both, and the two series agree in each coefficient by that comparison.
 
+## A series beside an element of ZZ['x']['y'] that lies in its coefficients
+
+With `F = Frac(QQ['x'])`, `S = PowerSeriesRing(F, 't')` and `x` the generator of `ZZ['x']` as an element of `ZZ['x']['y']`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `S(x) - x` | `TypeError` | `0` |
+| `S(x) == x` | `False` | `True` |
+
+Both operands are the variable $x$: `S(F.gen()) == ZZ['x'].gen()` is `True` in Sage too, and so is
+`ZZ['x'].gen() == ZZ['x']['y'](ZZ['x'].gen())`. Sage has no common ring for the two, and `==` is then `False`.
+Pinned by an example of `unmet` in `lib/_sage_series_coerce.py`.
+
 ## Series that Sage refuses and Sagebrush answers
 
 With `R` as above, `T = PowerSeriesRing(ZZ[['s']], 'y')`, `Z.<m> = PowerSeriesRing(Zmod(8))` and
@@ -1423,6 +1448,52 @@ $\log(1 + x) = x - x^2/2 + \cdots$ at $x = v$ and $x = sy$, whose powers start a
 the same: `(1 + s + O(s^3))(y)` is `1 + y + O(y^3)`.
 
 Both sections are pinned by `test/sage-deviations.test.ts`.
+
+## Series over fraction fields beside other rings
+
+`FQ = Frac(QQ['a'])`, `F5 = Frac(GF(5)['x'])`, and `P(A)`, `L(A)` are the generators of `A[['x']]` and `A(('x'))`, or of
+`F5[['t']]` in the row that says so. The common ring is the smallest one that holds both operands *by the names of their
+variables*, with fractions or Laurent series where an operand has them (`lib/_sage_common_ring.py`). If the names leave
+several rings open, or none, the operation is refused with Sage's message and the reason after it.
+
+Where Sage refuses (or says that the two aren't equal) and Sagebrush answers:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `L(QQ) + a*P(FQ)`, `L(QQ) == P(FQ)` | `TypeError`, `False` | `(a + 1)*x`, `True` |
+| `P(FQ) + w`, `w` the `x` of `QQ['a,x']` | `TypeError` | `2*x` |
+| `L(FQ) + P(QQ['a,b'])` | `TypeError` | `2*x`, over `FQ['b']` |
+| `L(QQ['a'])/(1 + x)`, `x` in `Frac(QQ['x'])` | `TypeError` | `x - x^2 + x^3 + O(x^4)` |
+| `P(FQ) + 1/x`, `x` in `Frac(QQ['x'])` | `TypeError` | `x^-1 + x` |
+| `a + i`, `i` in `QuadraticField(-1, 'i')` | `TypeError` | `a + i` |
+| 1 in `ZZ['x']['y'][['t']]` `==` 1 in `Frac(ZZ['y,x'])` | `False` | `True` |
+| `vector(ZZ[['q']], [q, 2]) == vector(SR[['q']], [q, 2])`, as `q == q` for the two series | `False` | `True`: their difference is 0 |
+
+Where the answers differ, or Sagebrush refuses:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `t/T`, `t` in `F5[['t']]`, `T` the `t` of `Frac(GF(5)['t'])` | `1/x*t` | `1` |
+| 2 in `Zmod(6)['x'][['t']]` `==` 2 in `Zmod(4)` | `False` (but `True` for 0 in `Zmod(4)`) | `True` |
+| `t` in `FQ(('t'))` plus `t` in `QQ['t']['a']` | `t + t`, two variables named `t` | `TypeError` |
+| `x` in `Frac(QQ['x'])[['x']]` minus `x` in `QQ[['x']]` | `-x + x` | `TypeError` |
+| `P(GF(5)['a'])/(1 + x)`, `x` in `Frac(QQ['x'])` | an answer (a `TypeError` for `L`) | `TypeError` for both |
+| `P(QQ) + 1/(1 + y)`, `y` in `QQ['x,y']` | `(x*y + 1 + x)/(y + 1)` | `NotImplementedError` |
+
+*Why the answers of the first table are right.* For a domain $A$ and a field $L$, an injective ring map $A \to L$ extends in
+exactly one way to $\operatorname{Frac}(A) \to L$, by $n/d \mapsto i(n)/i(d)$. So $\mathbb{Q}(a)$ maps into every field that
+contains $\mathbb{Q}$ and $a$, and $\mathbb{Q}(x)$ into $\mathbb{Q}((x))$, where a $1/d$ is a Laurent series. Both operands
+therefore have one image each in the common ring, and the values are computed there. All 504 ordered pairs of 25 kinds of
+rings were computed by Sage itself too, with both operands put into that ring first: sums, products and comparisons agree.
+
+*The second table.* $T = t$, so $t/T = 1$. The common ring of $\mathbb{Z}/6$ and $\mathbb{Z}/4$ is $\mathbb{Z}/2$, and there
+2 is 0 on both sides. A ring with two variables of one name can't tell which is meant, so there is none by the names. There is
+no ring map $\mathbb{Q} \to \mathbb{F}_5$; Sage itself refuses that quotient for `L` and for `GF(5)[['x']]`. The last row
+needs a ring with a series variable inside its coefficients, which Sagebrush doesn't have yet. The same holds for sparse
+series beside such fractions.
+
+The rows are pinned by `sage-tests/test_series_common_parent2.sage` and `test/series-foreign-poly.test.ts` where these
+contain them.
 
 ## Radicals and logarithms under assumptions
 
@@ -1490,6 +1561,28 @@ points, listed one after the other in one session. For the other 30 the elements
 Sage's own order isn't fixed: it depends on the groups listed before. The same 400 groups listed in reverse gave
 another order for 107 of them. `sage-tests/test_group_algebra_order.sage` pins 12 groups. The elements, their number
 and the arithmetic don't depend on the order.
+
+## Finite fields: names, prefixes and the maps between them
+
+`GF(q)` has the generator's name `z` + degree, and fields with a prefix (`GF(q)`, `GF(q, prefix='w')`,
+`GF(q, 'a', prefix='z')`) map into each other: for $m \mid n$ the generator of $\mathbb{F}_{p^m}$ goes to
+$g^{(p^n-1)/(p^m-1)}$. That is a ring map exactly when this power is a root of the smaller field's modulus, which holds
+for Conway polynomials, and then all triangles of such maps commute.
+
+| Input | Sage 10.10 | Sagebrush | Why |
+|---|---|---|---|
+| `K = GF(16, 'b', prefix='z', modulus=x^4+x^3+1)`; `K.has_coerce_map_from(GF(4))` | `True` | `False` | The next field up is no longer reached: `GF(256).has_coerce_map_from(K)` is a `ValueError` in Sage, `False` here. Only Conway moduli map, so the answer doesn't depend on the partner. |
+| the same with `modulus=x^4+x^3+x^2+x+1` | `ValueError` | `False` | Whether there is a map is a question with an answer. |
+| `GF(16, 'b')(u + 1)`, `u` in `GF(4, impl='pari_ffelt')` | `b + 1` | `TypeError` | Sage copies the coordinates: `u^2 + u + 1 = 0` and `b^2 + b + 1 != 0`. |
+| `GF(4, 'a')(v)`, `v` in `GF(9, impl='pari_ffelt')` | `a` | `TypeError` | The characteristics differ. |
+| `GF(4, 'a', check_irreducible=False) == GF(4, 'a')`, `proof=False` | `False` | `True` | The field is the same. |
+| `GF(4, 'a', modulus=x^2+1, check_irreducible=False)` | a "field" | `ValueError` | $x^2+1 = (x+1)^2$ over $\mathbb{F}_2$, so the quotient isn't a field. |
+| `GF(7, prefix='w') == GF(7)` | `False` | `True` | A prime field has no generator to name. |
+| `GF(4, 'a', prefix=5)` | the field | `TypeError` | A prefix is text; without the name `a` Sage refuses it too. |
+| `GF(64, 'c').has_coerce_map_from(GF(8, 'd'))` after `GF(64, 'c').subfield(3, 'd')` | `True` | `False`, as before the call | An answer doesn't depend on what was asked earlier; `subfield(3, 'd', map=True)` gives the map. |
+| `GF(64).subfield(3, 'a') is GF(8, 'a')` | `False` | `True` | One field for one name and modulus. |
+
+`sage-tests/test_ff_name_prefix.sage` pins what is as in Sage, among it all pairs of ten fields.
 
 ## The range of a symbolic sum
 
@@ -1667,6 +1760,32 @@ Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage` and `test_inexact_poly_fun
 
 `round(x, n)` of a number of AA is the decimal nearest to `x` itself; one exactly halfway goes where its double goes. Pinned by `sage-tests/test_qqbar_branches.sage` where the two agree.
 
+## Integers beside NumPy that the text doesn't show
+
+Sage's Integer meets a small NumPy type as an `int64` of its own: `np.uint8(250) + 10` is `260`. Python's int takes the
+array's type. On the command line and in the browser both are one type, so the program's text decides (`src/sage-invert.ts`):
+an Integer is a literal, arithmetic with one, a call such as `ZZ(1)`, or a name of the same source whose every value is one,
+so `k = 2; u*k` and `s = 0; for v in u: s = s + v` are as in Sage. Elsewhere the integer takes the array's type, as
+Python's does. With `u = np.array([0, 255], dtype='uint8')`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `f(2)` for `def f(k): return u*k`; a name from an earlier cell or line of a session, or a `global` one | `[0, 510]` | `[0, 254]` |
+| `u*L[0]`, `[u*i for i in L]` for `L = [2, 3]`; `u*max(1, 2)`, `u + sum([1, 2])` | `int64` | `uint8`; `[u*i for i in [2, 3]]` as in Sage |
+| `np.add(u, 1)`, `np.maximum(u, 300)` | `[1, 256]`, `[300, 300]` | `[1, 0]`, an `OverflowError`: the number is handed to a function |
+| `f = np.array([1.5], dtype='float32')`: `f * 2^100` | an array of objects | the same number as a `float64` array |
+| `f == 0.1`, `np.float32(16777216) < 16777217` | compared as `float64` | the number is rounded to `float32` first, as Python's |
+| `u += 1` | an error: an `int64` doesn't go into `uint8` | `[1, 0]`, NumPy's for Python's int |
+| `u + 2^54`, `5^np.array([30], dtype='int8')` | `[18014398509481984, 18014398509482239]`, `[8985370930000934825]` | an error: an `int64` array holds integers up to 2^53 |
+| `5 & u`, `5 << u` | `TypeError` | the array, as for `u & 5` |
+| `1.0 + np.float32(16777216)` | `1.6777216e+07` | `1.67772170000000e7`, the real field's sum |
+| `np.array(vector([AA(1), AA(2)]), dtype=int)` | `TypeError` | `[1, 2]`: the entries are integers |
+
+The CPython package tells an Integer from an int, so the first four rows and `u += 1` are there as in Sage. But an Integer
+before a `float32`, `float16` or `complex64` number, `2 + np.float32(1)`, gives a `float64` or `complex128` there, where Sage
+and the command line keep the smaller type. Pinned by `sage-tests/test_integers_numpy.sage`, `test_integer_names_numpy.sage`,
+`test_integers_numpy_raw.sage` and `test/sage-integer-deviations.test.ts` where they agree with Sage.
+
 ## Bounds of variables in linear programs
 
 A bound given to `set_min` or `set_max` is a real number or None, and is checked when it is set.
@@ -1688,6 +1807,8 @@ A bound given to `set_min` or `set_max` is a real number or None, and is checked
 | GLPK: an integer `n`, `200000.01 + 0.0001*n <= 200000.02` | `100.0` | `99.0`; `100.0` for the same row with `max=200000.02` |
 | HiGHS: an integer `n` with a row of large exact numbers, minimize `n` with `1/3*n >= 55249244110721/3`; `1/49*n == 205155502890/49` | `55249244110722.0`; `MIPSolverException` | `55249244110721.0`; `205155502890.0`: the optimum of the numbers as they are |
 | HiGHS and GLPK: maximize `x` with the row `0.1*x <= 0.3`, or `1/10*x <= 3/10` | `2.9999999999999996`, the quotient of the doubles | `3.0`: the optimum is 3 |
+| integer variables without bounds: PPL, minimize `v + w` with `2*v + 2*w >= 5`; GLPK, `2*v + 2*w == 5` | no answer within 8 seconds | `3`; `MIPSolverException`: no feasible solution. The search ends for every program, by the bounds in `_integer_forms` of `lib/_sage_milp.py` |
+| solver GLPK: integers `x`, `y` with `20000000*x - 19999999*y == 1/2` and 19999900 <= `x` <= 20000010, minimize `x` | `x = 19999900`, `y = 19999901`, where the left side is -99 | `MIPSolverException`: no feasible solution, as with PPL. The left side is an integer |
 | `q = copy(p); q.set_min(x, 1)` with a whole family `x` of `p` | changes the minimum in `p`, and not in `q` | changes it in `q`, and not in `p` |
 | a row multiplied by a small or large double, `3*s*x + 2*s*y + 2*s*z <= 4*s` with binary variables and `s = 1e-8` or `1e12` | GLPK: all three are 1, or all are 0; HiGHS refuses most small rows | the optimum of `s = 1`; HiGHS refuses the same rows |
 | `Graph([(0,1,3*w), (1,2,2*w), (0,2,2*w), (0,3,w)]).minimum_outdegree_orientation(by_weight=True)` with `w = 1e-70` | not optimal, or `MIPSolverException` | the least largest load, computed with the exact values of the doubles |
