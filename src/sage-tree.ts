@@ -34,3 +34,16 @@ export function argumentNames(node: any): Set<string> {
   walk(node);
   return out;
 }
+
+/** The assignments under `node` that `f(x, y) = e` stands for, each with its x and y.  In it they are the definition's own;
+ *  outside it, as in a default of the function around it, x is any other x. */
+export function symbolicDefinitions(node: any): Map<any, Set<string>> {
+  const out = new Map<any, Set<string>>();
+  const walk = (n: any): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach((s, i) => { if (s?.silent) out.set(n[i + 1], argumentNames(s)); else walk(s); });
+    for (const k of ["body", "orelse", "finalbody", "handlers", "cases"]) if (Array.isArray(n[k])) walk(n[k]);
+  };
+  walk(node);
+  return out;
+}

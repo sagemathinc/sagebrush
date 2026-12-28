@@ -1,5 +1,5 @@
 // The tree of Sage code in the front end and the tools (src/sage-tree.ts): what a cell defines and reads (src/dataflow.ts),
-// renaming (src/rename.ts), %time and %timeit (src/magic-syntax.ts), and Sage examples as Python (web/agents/om/search.ts).
+// renaming (src/rename.ts), and %time and %timeit (src/magic-syntax.ts).
 //
 // The answers follow from the language: R.<x> = v binds R and x, f(x) = e binds f, and x by the var("x") it stands for.
 import test from "node:test";
@@ -10,7 +10,7 @@ import { argumentNames, rawParse } from "../src/sage-tree";
 import { analyzeCell } from "../src/dataflow";
 import { endsWithSemicolon, expandMagics, codeParser, magicSyntax } from "../src/magic-syntax";
 import { renameInCell, renameRedefinitions } from "../src/rename";
-import { pyExample } from "../web/agents/om/search";
+import { preparseText } from "../pyparse/src/sage-text";
 
 const nodes = (tree: any, type: string): any[] => {
   const out: any[] = [];
@@ -179,47 +179,47 @@ test("magics: the code of %time and %timeit in Sage's syntax", () => {
   assert.equal(nodes(tree("%%time\nK.<a> = QQ[]\na^2"), "With").length, 1);
 });
 
-test("a Sage example as Python", () => {
-  for (const [sage, python] of [
-    ["factor(2^10 - 1)", "factor(2**10 - 1)"],
-    ["5 ^^ 3", "5 ^ 3"],
-    ["1/2 + 1/3", "QQ(1)/2 + QQ(1)/3"],
-    ["x^(1/2)", "x**(QQ(1)/2)"],
-    ["1/2/3", "QQ(1)/2/3"],
-    ["2*3/4", "QQ(2*3)/4"],
-    ["(1+2)/4", "(QQ(1+2))/4"],
-    ["2^-1", "QQ(2)**-1"],
-    ["n/2 + 6//4", "n/2 + 6//4"],
-    ["1_000 + 0x1F + 042", "1_000 + 0x1F + 42"],
-    ["12.factor()", "Integer(12).factor()"],
-    ["(2^5+1).factor()", "(Integer(2**5+1)).factor()"],
-    ["R.<x> = QQ[]", "R = QQ['x']; (x,) = R._first_ngens(1)"],
-    ["R.<x> = QQ[]; (x^2/3).parent()", "R = QQ['x']; (x,) = R._first_ngens(1); (x**2/3).parent()"],
-    ["N(1.5)", "N(RealNumber('1.5'))"],
-    ["[1..5]", "(ellipsis_range(1,Ellipsis,5))"],
-    ["f(x) = x^2", '__tmp__=var("x"); f = symbolic_expression(x**2).function(x)'],
-    ["f(x) = 1/2", '__tmp__=var("x"); f = symbolic_expression(QQ(1)/2).function(x)'],
-    ["5r/2r", "5/2"],
-    // (not a statement: the signs and numbers alone)
-    ["for n in [1..3]: print(n^2", "for n in (ellipsis_range(1,Ellipsis,3)): print(n**2"],
-    ["print(1/2, 042, 3%1/2", "print(QQ(1)/2, 42, 3%1/2"],
-    ["print('a^b')", "print('a^b')"],
-    // (a power -n of a whole number is exact, whatever n is)
-    ["2^-3, RR(2^-30)", "QQ(2)**-3, RR(QQ(2)**-30)"],
-    ["2^-n", "QQ(2)**-n"],
-    ["2^(-3)", "QQ(2)**(-3)"],
-    ["(1+2)^-n", "(QQ(1+2))**-n"],
-    ["x^2^-1", "x**QQ(2)**-1"],
-    ["1/2^-1", "1/QQ(2)**-1"],
-    ["2^^-1", "2^-1"],
-    ["2r^-1", "2**-1"],
-    ["RR(2^-30", "RR(QQ(2)**-30"],
-    // (with what the text took on since: names in the last part, *a in ranges, 5r.0, line ends as typed)
-    ["R.<x> = S if c else f(1/2)", "R = S if c else f(QQ(1)/2, names=('x',)); (x,) = R._first_ngens(1)"],
-    ["R.<x> = S or 5", "R = S or Integer(5, names=('x',)); (x,) = R._first_ngens(1)"],
-    ["[1..3, *[1/2]]", "(ellipsis_range(1,Ellipsis,3, *[QQ(1)/2]))"],
-    ["5r.0 + 1", "5.0 + 1"],
-    ["1/2\r\n2^-1\r\n", "QQ(1)/2\r\nQQ(2)**-1\r\n"],
-    ["9".repeat(5000), `Integer('${"9".repeat(5000)}')`], // (Python reads no number so long)
-  ]) assert.equal(pyExample(sage), python, sage);
+test("rename: a name is found by its token, not by its letters", () => {
+  // (𝑓 is read as f; the same letters stand in strings, comments and longer words beside it)
+  for (const mode of ["sage", "python"] as const) {
+    for (const [src, want] of [
+      ["𝑓 = 2\nfrom math import pi as 𝑓\nprint(𝑓)", "new = 2\nfrom math import pi as new\nprint(new)"],
+      ["from math import factorial as 𝑓\nprint(𝑓(4))", "from math import factorial as new\nprint(new(4))"],
+      ["from f import (f # f\n, ff as f)", "from f import (f as new # f\n, ff as new)"],
+      ["from m import (a as # f\n 𝑓), b".replace("), b", ", b)"), "from m import (a as # f\n new, b)"],
+      ["from m import a as f, ff, c as ff", "from m import a as new, ff, c as ff"],
+      ["'f'; import 𝑓; 𝑓", "'f'; import f as new; new"],
+      ["import x as f; import f1 as f2", "import x as new; import f1 as f2"],
+      ["import f.g", null],
+      ['def 𝑓(): return "def f()"\nprint(𝑓())', 'def new(): return "def f()"\nprint(new())'],
+      ["𝑓 = 2\ndef 𝑓(): return 1\nprint(𝑓())", "new = 2\ndef new(): return 1\nprint(new())"],
+      ["'def f'; f = 1\ndef 𝑓(): pass # def f", "'def f'; new = 1\ndef new(): pass # def f"],
+      ["def \\\n  f(): pass\nf()", "def \\\n  new(): pass\nnew()"],
+      ["async def 𝑓(): 'def f'", "async def new(): 'def f'"],
+      ["@f\nclass 𝑓: 'class f'\n𝑓()", "@new\nclass new: 'class f'\nnew()"],
+      ["def g():\n    'global f'; global ff, 𝑓; 𝑓 = 3", "def g():\n    'global f'; global ff, new; new = 3"],
+      ["try: pass\nexcept (E) as 𝑓: 'as f:'", "try: pass\nexcept (E) as new: 'as f:'"],
+      ["match v:\n    case {'f': 1, **𝑓 , }: f\n    case [a, *𝑓]: f\n    case (1 as 𝑓): f", "match v:\n    case {'f': 1, **new , }: new\n    case [a, *new]: new\n    case (1 as new): new"],
+      ["'é𝑓'; f\"{𝑓}é{f}\"", "'é𝑓'; f\"{new}é{new}\""],
+      // (Python ends a line at a lone \r, our lines don't: no place is certain)
+      ["1\rdef f(): pass", null],
+      ["%timeit 𝑓\nf = 1", null],
+      ["f = 1\nx: '𝑓' = 3", null],
+    ] as [string, string | null][]) assert.equal(renameInCell(src, "f", "new", { mode }), want, `${mode}: ${src}`);
+  }
+});
+
+test("rename: many names on one line take time in proportion", () => {
+  // (eight times the fields in at most twenty times the time, where a scan of the line for each name takes about sixty; the
+  // best of a few turns, for a busy machine)
+  for (const [what, cell] of [["ASCII", (n: number) => `f"${"{x}".repeat(n)}"`], ["é", (n: number) => `f"é${"{x}".repeat(n)}"`]] as const) {
+    let small = Infinity, large = Infinity, good = false;
+    for (let turn = 0; turn < 3 && !good; turn++) {
+      const time = (n: number) => { const t = performance.now(); assert.equal(renameInCell(cell(n), "x", "x2", { mode: "sage" }), cell(n).replaceAll("x", "x2")); return performance.now() - t; };
+      small = Math.min(small, time(8000));
+      large = Math.min(large, time(64000));
+      good = large < 20 * Math.max(small, 50);
+    }
+    assert.ok(good, `${what}: ${Math.round(small)} ms for 8,000 fields, ${Math.round(large)} ms for 64,000`);
+  }
 });

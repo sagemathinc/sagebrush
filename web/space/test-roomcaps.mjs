@@ -61,6 +61,26 @@ const refused = (f, re) => { try { f(); return null; } catch (e) { return re.tes
   ok(cellNames("V.<a,b> = QQ^2", { sage: true }) === null && cellNames("V.<a,b> = F(QQ, 2)", { sage: true }) !== null, "…and in a cell it isn't read");
 }
 
+// ---- the t of Sage's f(t) = t^2 is that definition's own: it hides no other t, and reads none
+{
+  const file = (s) => pythonRoom("t = 7\n\ndef zz(): pass\n\n" + s + "\n", { path: "own.sage" }).edges.some((e) => e.to === "b:1");
+  const cell = (s) => cellNames(s, { sage: true }).uses.includes("t");
+  for (const [what, src, reads] of [
+    ["a default beside it", "def g(a=t):\n    f(t) = t^2\n    return a", true],
+    ["a read after it", "def g():\n    f(t) = t^2\n    return t", true],
+    ["a definition in a function inside", "def g():\n    def h():\n        f(t) = t\n    return t", true],
+    ["a method's default", "class A:\n    def m(self, a=t):\n        f(t) = t", true],
+    ["a class body", "class A:\n    f(t) = t\n    b = t", true],
+    ["a read before it in a block", "if zz:\n    print(t)\n    f(t) = t", true],
+    ["the definition alone", "def g():\n    f(t) = t.x() + t(3)", false],
+    ["the definition in a block", "if zz:\n    f(t) = t^2", false],
+    ["a function's own t", "def g():\n    t = 1\n    f(t) = t\n    return t", false],
+    ["a default of the same name", "def g(t=t):\n    return t", true],
+    ["a decorator beside a local t", "@d(t)\ndef g():\n    t = 1", true],
+  ]) ok(file(src) === reads && cell(src) === reads, `f(t) = t^2: ${what} ${reads ? "reads the file's t" : "doesn't read the file's t"}`, [file(src), cell(src)]);
+  ok(cellNames("def g():\n    f(t) = t\nh(x) = x", { sage: true }).defs.sort().join() === "g,h,x", "…a function's f(t) = t binds no name of the cell, the cell's own h(x) = x binds x");
+}
+
 // ---- a room is checked whole before it is laid out, and refused ones never are (Python, then JavaScript)
 const langs = {
   python: { room: (t) => pythonRoom(t, { path: "many.py" }), fn: (i, body) => `def f${i}():\n    ${body || "pass"}\n`, call: (j) => `f${j}()` },
