@@ -1,6 +1,5 @@
-// The installed app opened with files of the computer's (.ipynb, .py, .sage) at the site's first page, as a manifest from
-// when that was the notebook page has it (a browser reads the manifest again when it likes): each is a new file here, and the
-// last is shown.
+// The installed app opened with files of the computer's (.ipynb, .py, .sage) at the site's first page (the manifest's
+// file_handlers): each is a new file here, and the last is shown.
 import type { Entry, Workspace } from "../../workspace/api";
 import { browserLocation } from "../../workspace/location-browser";
 import { freePath, safeName, splitExt } from "../../workspace/paths";
