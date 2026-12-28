@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): the chat list.
+import { movePane } from "./pane-tab";
 import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
 import { dropDraft } from "./drafts";
@@ -15,8 +16,11 @@ import { hasDraft } from "./drafts";
 import { filesOnWay } from "./md-composer";
 import { UNTITLED } from "../../workspace/agent-chat/title";
 import { uiNext } from "./ui-flag";
+import { whoWords } from "../dialog-head";
+import { aboutChat } from "./chat-about";
 import { agoNode } from "./questions";
-import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
+import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
+import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { focusBack } from "../../workspace/focus-back";
 import { icon } from "../../workspace/icons";
@@ -63,8 +67,14 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
     menu.addEventListener("keydown", (e) => {
       const bs = [...menu.querySelectorAll<HTMLButtonElement>("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
-      else if (e.key === "Escape") { e.preventDefault(); menu.remove(); focusRow(t.id); }
     });
+    // (wherever the keyboard is by then: Tab may have left the menu)
+    const esc = (e: KeyboardEvent) => {
+      if (menu.isConnected && e.key !== "Escape") return;
+      removeEventListener("keydown", esc, true);
+      if (menu.isConnected) { e.preventDefault(); e.stopPropagation(); menu.remove(); focusRow(t.id); }
+    };
+    addEventListener("keydown", esc, true);
   }
   const off = (e: Event) => { if (!menu.contains(e.target as Node)) { menu.remove(); removeEventListener("pointerdown", off, true); } };
   addEventListener("pointerdown", off, true);
@@ -109,12 +119,13 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
 }
 async function deleteThread(t: Thread) {
   if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
-  if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
+  if (!confirm(`Delete the chat ${whoWords(aboutChat(t.id))}? Its messages are removed from this browser; files it made stay.`)) return;
   // (the next UI: from Home the chat isn't shown, so there is nothing of it to leave, and Home stays as it is)
   // (asked before anything of it is put away: Cancel leaves it as it was)
   if (!(await mayEndThread(t.id))) return;
   if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
   session.remove(t);
+  movePane(t.id);
   dropDraft(t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
   forgetPlacesOf(t.id);
@@ -136,9 +147,8 @@ async function deleteThread(t: Thread) {
 // which is working): a streaming reply asks for a redraw on every chunk, and a redraw replaces every row's buttons, so a
 // press on a chat or its ⋯ would lose its button before the release and the browser would dispatch no click (#18052).
 // And while the pointer is pressed in the list, a redraw waits for the release.
-const SIDE_ORDER = SIDE_ORDER_KEY, SIDE_FOLDED = SIDE_FOLDED_KEY;
+const SIDE_FOLDED = SIDE_FOLDED_KEY;
 const kept = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
-const sideOrder = () => { const v = kept<unknown>(SIDE_ORDER, []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; };
 const folded = () => kept<Record<string, boolean>>(SIDE_FOLDED, {});
 function fold(key: string) { const f = folded(); if (f[key]) delete f[key]; else f[key] = true; try { localStorage.setItem(SIDE_FOLDED, JSON.stringify(f)); } catch {} renderSidebar(); }
 /** A new chat in this browser, from its section's + (page.ts sets it: what ＋ New chat did before there were hosts). */
@@ -247,8 +257,7 @@ export function renderSidebar() {
         body: () => { calm(h.chats).forEach((c) => row({ id: c.id, title: c.title, pinned: c.pinned, entries: [], artifacts: [], applied_seq: 0 } as Thread, c)); if (!h.chats.length) none(); } })),
       { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!all.length) none(); } },
     ];
-    const order = sideOrder(), at = (k: string) => { const i = order.indexOf(k); return i < 0 ? 1e9 : i; };
-    sections.sort((a, b) => at(a.key) - at(b.key));
+    sections.sort((a, b) => bySideOrder(a.key, b.key));
     for (const s of sections) {
       if (s.blank >= 0) { list.append(...blankRows(s.blank, !!shut[s.key])); continue; }
       const closed = !!shut[s.key], head = Object.assign(document.createElement("div"), { className: "tgroup thost", draggable: true });
@@ -277,15 +286,16 @@ export function renderSidebar() {
       head.append(caret, name, ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
-      head.ondragover = (e) => { if (e.dataTransfer?.types.includes("text/sb-section")) { e.preventDefault(); head.classList.add("dropto"); } };
+      const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section");
+      head.ondragover = (e) => { if (!takes(e)) return;
+        e.preventDefault(); head.classList.add("dropto");
+        // (the line on the side it would come to)
+        const from = list.querySelector(".thost.dragging"); head.classList.toggle("up", !!from && !!(head.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING));
+      };
       head.ondragleave = () => head.classList.remove("dropto");
       head.ondrop = (e) => {
         e.preventDefault(); head.classList.remove("dropto");
-        const from = e.dataTransfer?.getData("text/sb-section"), keys = sections.map((x) => x.key), i = keys.indexOf(from ?? ""), j = keys.indexOf(s.key);
-        if (i < 0 || i === j) return;
-        keys.splice(i, 1); keys.splice(j, 0, from!);
-        try { localStorage.setItem(SIDE_ORDER, JSON.stringify(keys)); } catch {}
-        renderSidebar();
+        moveSection(e.dataTransfer?.getData("text/sb-section") ?? "", s.key, sections.map((x) => x.key));
       };
       list.append(head);
       if (!closed) s.body();
@@ -360,6 +370,7 @@ export function renderSidebar() {
   }
 }
 export function watchSidebarPress() {
+  onSideOrder(renderSidebar);
   new ResizeObserver(() => bringUp()).observe($("#threads"));
   // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile
   //  happen, after the click the release makes has been dispatched to the button it was pressed on. A press that never
@@ -369,7 +380,11 @@ export function watchSidebarPress() {
     if (!sidebarPressed) return;
     sidebarPressed = false;
     if (sidebarPending) { sidebarPending = false; setTimeout(renderSidebar, 0); }
-    if (artifactsPending) { setArtifactsPending(false); setTimeout(renderArtifacts, 0); }
+    if (artifactsPending) {
+      const received = artifactsPending === "received";
+      setArtifactsPending(false);
+      setTimeout(() => renderArtifacts(received), 0);
+    }
   };
   addEventListener("pointerdown", (e) => {
     up();

@@ -1,0 +1,155 @@
+[ 1, 3, 5, 9 ]
+[ , Apple, fig, pear ]
+[ -3, 2/7, 1/2 ]
+[ false, true, true ]
+[ <1, "z">, <2, "a">, <2, "b"> ]
+[
+    [ 1 ],
+    [ 1, 5 ],
+    [ 1, 5, 0 ],
+    [ 2, 1 ]
+]
+[ 0, 3, 5, 6 ]
+[ -100000000000000000000000000000000000000000, 0, 
+10000000000000000000000000000000000000000, 
+10000000000000000000000000000000000000001 ]
+[ -2.25000000000000000000000000000, 1.50000000000000000000000000000, 
+1.00000000000000000000000000000E30 ]
+[]
+[]
+Rational Field
+{@ 1, 2, 3 @}
+{@ b, a @}
+[ 1, 3, 5, 9 ]
+(1, 4, 3)
+[ 9, 5, 3, 1 ]
+(1, 3, 2)
+[ 1, 2, 3 ]
+(1, 2, 3)
+[ 1, 2, 3 ]
+(1, 2, 3)
+true
+Symmetric group acting on a set of cardinality 4
+Order = 24 = 2^3 * 3
+(1, 2, 4)
+[ 10, 20, 30, 40 ]
+(1, 2, 4)
+[ 40, 30, 20, 10 ]
+(1, 4)(2, 3)
+[ 40, 30, 20, 10 ]
+[ 10, 20, 30, 40 ]
+{@ 10, 30, 40 @}
+(1, 2, 3)
+{@ 40, 30, 10 @}
+(1, 3)
+[]
+Id($)
+Symmetric group acting on a set of cardinality 1
+Order = 1
+[]
+Id($)
+[ 1 .. 5 ]
+[ 1 .. 9 by 2 ]
+[ 1 .. 5 ]
+Id($)
+[ 5, 4, 3, 2, 1 ]
+(1, 5)(2, 4)
+[ 1 .. 1152921504606846976 ]
+true
+[ 1, 2, 3, 4, 5 ]
+(1, 4)(3, 5)
+[
+    [ 1, 2, 3, 4, 5 ],
+    [ 9, 8 ]
+]
+Id($)
+[ 1, 2, 3 ]
+(1, 2, 3)
+[ 1, 2, 3, 4, 5 ]
+(1, 4)(3, 5)
+[ 1, 2, 3 ]
+[ a, b, c ]
+[ 144115188075855872 .. 576460752303423488 by 144115188075855872 ]
+[ 4 .. 1 by -1 ]
+[]
+[]
+[ <1, 2>, <2, 1> ]
+[
+    [ 2 ],
+    [ 1 ]
+]
+
+>> Sort(3);
+       ^
+Runtime error in 'Sort': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Sort({3, 1});
+       ^
+Runtime error in 'Sort': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+
+>> Sort([3, 1], 5);
+       ^
+Runtime error in 'Sort': Bad argument types
+Argument types given: SeqEnum[RngIntElt], RngIntElt
+
+
+>> Sort([3, 1], func<a, b | a - b>, 1);
+       ^
+Runtime error in 'Sort': Bad argument types
+Argument types given: SeqEnum[RngIntElt], UserProgram, RngIntElt
+
+
+>> S := [{1}, {2}]; Sort(~S);
+                        ^
+Runtime error in 'Sort': No comparison algorithm for sequence elements
+
+
+>> S := [1, 2]; S[4] := 1; Sort(~S);
+                               ^
+Runtime error in 'Sort': All of the sequence elements must be defined
+
+
+>> Sort(~never);
+       ^
+Runtime error in 'Sort': Argument 1 has not been initialized
+Argument types given: *nothing ~
+
+
+>> Sort(~never, ~q);
+       ^
+Runtime error in 'Sort': Argument 1 has not been initialized
+Argument types given: *nothing ~, *nothing ~
+
+
+>> ParallelSort(~never, ~never2);
+               ^
+Runtime error in 'ParallelSort': Argument 1 has not been initialized
+Argument types given: *nothing ~, *nothing ~
+
+
+>> S := [1, 2]; T := [1]; ParallelSort(~S, ~T);
+                                      ^
+Runtime error in 'ParallelSort': Lengths of sequence arguments should be the 
+same
+
+
+>> S := [{1}, {2}]; T := [1, 2]; ParallelSort(~S, ~T);
+                                             ^
+Runtime error in 'ParallelSort': No comparison algorithm for sequence elements
+
+
+>> S := [1, 2]; T := {1, 2}; ParallelSort(~S, ~T);
+                                         ^
+Runtime error in 'ParallelSort': Bad argument types
+Argument types given: SeqEnum[RngIntElt] ~, SetEnum[RngIntElt] ~
+
+
+>> ParallelSort([1, 2], [2, 1]);
+               ^
+Runtime error in 'ParallelSort': Bad argument types
+Argument types given: SeqEnum[RngIntElt], SeqEnum[RngIntElt]
+

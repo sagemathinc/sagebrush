@@ -484,9 +484,10 @@ jobs:
       matrix:
         # (2 shards: the CI capacity ruling, Nov 22 2026, took 4 to 1, but one shard took 28 min, the merge queue's
         # longest job; its second cut, the same day, made it 2.  3 since Dec 5 2026, for make test's 30 min on one
-        # machine: test-name-shard K/3 selects each case exactly once, packed by test/{magma,matlab}.weights.json, about
-        # 9 min each on CI's runners (14 and 13 at 2, unweighted))
-        shard: [1, 2, 3]
+        # machine: test-name-shard K/4 selects each case exactly once, packed by test/{magma,matlab}.weights.json, about
+        # 9 min each on CI's runners (14 and 13 at 2, unweighted).  4 since Dec 28 2026: at 3 each took 22 min and up to 29.8
+        # on a slow machine, and one was cut off at its 30 on master with nothing failed)
+        shard: [1, 2, 3, 4]
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
@@ -515,7 +516,7 @@ jobs:
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: Magma and MATLAB Node tests, case shard ${{ matrix.shard }}/3
+      - name: Magma and MATLAB Node tests, case shard ${{ matrix.shard }}/4
         env:
           # (3 on the engine's full pass, as engine-language had; see node-tests)
           SAGEBRUSH_TIME_SCALE: "2"
@@ -524,12 +525,24 @@ jobs:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
           if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
-          node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/3
-          node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/3
+          node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/4
+          node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/4
 
   checks:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
+    # (five parts side by side since Dec 26 2026, 10 to 13 minutes each by the suites' times of Dec 27: as one job it took 33 minutes,
+    #  the last of a train's to end.  The matrix keeps the job's id: the runners' admission hook knows a job by its id, and ci's
+    #  needs.checks.result is success only when every part's is.  Each part is a fresh checkout with a build of its own, so a
+    #  command that reads what an earlier one made is in that one's part, or its part makes it again.  Every command and
+    #  every suite is in exactly one part: scripts/test-ci-runners.mjs)
+    strategy:
+      fail-fast: false
+      matrix:
+        # (host-1 to host-3: the CLI's and the host's suites, checks.1, by --shard K/3; site-1 and site-2: the built site's,
+        #  checks.3, by --shard K/2.  checks.8, two long suites of a host's drive which need no built site, is host-2's,
+        #  the shortest part's.  The rest is spread by the times of three green runs of Dec 26 2026)
+        part: [host-1, host-2, host-3, site-1, site-2]
     # (GitHub's runners, except a train's pull request (this repository's, head branch batch/*) under SB_CI_Q7_SPOT ==
     #  'on': the PR pool; and this repository's own pull requests under SB_CI_Q7_PR_SPOT == 'on' while SB_CI_RUNNER_PR is
     #  sagebrush-spot-pr: the PR pool too (William, Dec 15 2026).  Either variable, cleared, sends them back.
@@ -542,8 +555,9 @@ jobs:
     # (25: it ran 661-908 s on GitHub's runners on Dec 3 2026, and at 15 a run whose suites had all passed was cancelled,
     #  failing the size gate closed.  35 since Dec 23 2026: it took 20-21 minutes on master, and one slow hosted machine
     #  was cut off at 25, run 51199612914.  50 since Dec 25 2026: up to 34.8 min in that day's green runs, by the machine, and
-    #  one on master was cut off at 35, run 51858715807, with nothing failed)
-    timeout-minutes: 50
+    #  one on master was cut off at 35, run 51858715807, with nothing failed.  35 for each of the five parts: over twice
+    #  the longest one's 13 minutes; at 20, site-1 took 16.5 on Dec 27 2026, run 52159813625)
+    timeout-minutes: 35
     steps:
       # (depth 2: the merge commit's base, for core-api-surface.mjs --verify-stamp)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -574,27 +588,15 @@ jobs:
           bun-version: "1.4.4"
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
-      - name: security, bundles, generated files and web assets
+      - name: CLI and host suites 1/3; notices, packages, the Core API, sizes and generated files
+        if: matrix.part == 'host-1'
         env:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
-          # the long tier; scripts/quarantine.mjs)
-          SAGEBRUSH_HARDENED=0 node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files dist/test/security.test.js
           node scripts/build-cli.mjs
-          node scripts/web-tests.mjs run checks.1
-          node scripts/bench-ff-limits.mjs
+          node scripts/web-tests.mjs run checks.1 --shard 1/3
           bun web/build.ts
-          # (the export's lazy chunk and worker, each within its reviewed ceiling, tightly: E1)
-          node scripts/check-export-size.mjs
-          node scripts/web-tests.mjs run checks.2
-          git diff --exit-code web/js-dependencies.json
           node scripts/build-cli.mjs
-          node build/cli/pyjs.cjs --licenses | grep -q "JavaScript packages in the notebook page"
-          # (the offline catalog's own gate, plan-b8-offline §3: its eight rows on the build above, and their controls)
-          node scripts/web-tests.mjs run checks.3
-          node scripts/offline-size-gate.mjs --check
-          node scripts/web-tests.mjs run checks.4
           node scripts/third-party-notices.mjs --check
           node scripts/packages.mjs --check
           node scripts/web-tests.mjs run checks.5
@@ -607,7 +609,6 @@ jobs:
           node dist/src/cli.js engine/py/test_matrix_checks.py
           node dist/src/cli.js engine/py/test_sage_colors.py
           node scripts/size-budget.mjs --check
-          node scripts/web-tests.mjs run checks.6
           node scripts/heap-budget.mjs --check
           python3 scripts/sage_names.py --check
           python3 test/sage_shim_index.py
@@ -625,7 +626,62 @@ jobs:
           # (the architecture article: its links pinned and present at their commit, its pages current, its board on the built site)
           node scripts/architecture-article.mjs --check
           node scripts/web-tests.mjs run checks.7
+      - name: security; CLI and host suites 2/3; a host's drive
+        if: matrix.part == 'host-2'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          SAGEBRUSH_HARDENED=0 node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files dist/test/security.test.js
+          node scripts/build-cli.mjs
+          node scripts/web-tests.mjs run checks.1 --shard 2/3
+          node scripts/web-tests.mjs run checks.8
+          node scripts/bench-ff-limits.mjs
+      - name: CLI and host suites 3/3; the site, for the steps below
+        if: matrix.part == 'host-3'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          node scripts/build-cli.mjs
+          node scripts/web-tests.mjs run checks.1 --shard 3/3
+          bun web/build.ts
+          node scripts/build-cli.mjs
+      - name: the site's bundles, licenses and offline catalog; web assets and the workflows' tests 1/2
+        if: matrix.part == 'site-1'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          node scripts/build-cli.mjs
+          bun web/build.ts
+          # (the export's lazy chunk and worker, each within its reviewed ceiling, tightly: E1)
+          node scripts/check-export-size.mjs
+          node scripts/web-tests.mjs run checks.2
+          git diff --exit-code web/js-dependencies.json
+          node scripts/build-cli.mjs
+          node build/cli/pyjs.cjs --licenses | grep -q "JavaScript packages in the notebook page"
+          # (app/dist, which test-app-frontend.mjs builds: test-upstream-names.mjs and test-term-bridge-size.mjs check it only where
+          #  it is built, and may be in the other shard)
+          node app/build-frontend.mjs
+          node scripts/web-tests.mjs run checks.3 --shard 1/2
+          # (the offline catalog's own gate, plan-b8-offline §3: its eight rows on the build above, and their controls)
+          node scripts/offline-size-gate.mjs --check
+          node scripts/web-tests.mjs run checks.4
+      - name: web assets and the workflows' tests 2/2; pretest, publishing and size-measure tests
+        if: matrix.part == 'site-2'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          node scripts/build-cli.mjs
+          bun web/build.ts
+          node scripts/build-cli.mjs
+          # (app/dist, which test-app-frontend.mjs builds: test-upstream-names.mjs and test-term-bridge-size.mjs check it only where
+          #  it is built, and may be in the other shard, as in site-1)
+          node app/build-frontend.mjs
+          node scripts/web-tests.mjs run checks.3 --shard 2/2
+          node scripts/web-tests.mjs run checks.6
       - name: Mermaid flowcharts against Mermaid's parser
+        if: matrix.part == 'host-3'
         run: |
           mermaid_src="$(mktemp -d "${RUNNER_TEMP}/sagebrush-mermaid-src.XXXXXX")"
           mermaid_npm="$(mktemp -d "${RUNNER_TEMP}/sagebrush-mermaid-npm.XXXXXX")"
@@ -636,10 +692,12 @@ jobs:
           MIN_SAME=0.97 CHROME=google-chrome node web/board/test-mermaid.mjs "$mermaid_npm" "$mermaid_src/e2e" "$mermaid_src/packages/mermaid/src/docs/syntax/flowchart.md"
       # (the notebook scorer: its census, classes and output comparison, then notebooks run cell by cell through the
       # kernel of the CLI built above, driven by nbclient; last in the job, so the Python it sets up is no other step's)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - if: matrix.part == 'host-3'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14.10"
       - name: the notebook scorer (bench/notebooks/test_score.py)
+        if: matrix.part == 'host-3'
         timeout-minutes: 5
         # (the browser level on the Chrome every web test in this job starts, google-chrome, not the runner image's
         # Chromium snapshot that `chromium` names)
@@ -653,7 +711,7 @@ jobs:
       # job and run whatever the steps above did, so a red alarm never skips another check; master's whole history,
       # so neither an old pin commit nor an idle master runs past a shallow boundary, Codex #18022 r1 2 and 3)
       - name: master's pins aren't pending past 24 h (scripts/wasm-pins.mjs --pending-age)
-        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        if: ${{ !cancelled() && github.event_name == 'schedule' && matrix.part == 'host-3' }}
         run: |
           git fetch --quiet --unshallow origin master || git fetch --quiet origin master
           node scripts/wasm-pins.mjs --pending-age --max-hours 24
@@ -1471,6 +1529,15 @@ jobs:
     needs: [changes, wasm-modules]
     # (the full tier only, as web-runner-sync)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-hosts,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true')) }}
+    # (two parts side by side since Dec 28 2026: as one job its green runs took 17 to 20 minutes of its 20, and 6 of the last
+    #  30 trains' were cut off with nothing failed.  Each part builds the site itself and runs every second suite,
+    #  web-tests.mjs --shard, so a new suite goes to one of them by itself.  The matrix keeps the job's id: ci's
+    #  needs.web-hosts.result is success only when both parts' are.  scripts/test-ci-runners.mjs checks that no suite is
+    #  left out)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
@@ -1508,7 +1575,7 @@ jobs:
           trap 'exit 143' TERM
           node scripts/wait-for-port.mjs 8765
           kill -0 "$server_pid"
-          node scripts/web-tests.mjs run web-hosts.1
+          node scripts/web-tests.mjs run web-hosts.1 --shard ${{ matrix.part }}/2
 
   # The agents chat's artifacts: their own job (split from web-runner-sync on Nov 2: with A14's cases the two steps
   # together passed that job's 20 minutes). The same setup and tier as web-runner-sync.
@@ -1518,6 +1585,13 @@ jobs:
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths; and a pull request changing the
     # LaTeX group's inputs even under PR CI light, latex_budget: the group's caps are checked only here)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-artifacts,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.latex_budget == 'true'))) }}
+    # (two parts side by side since Dec 28 2026: as one job its green runs took up to 17.8 minutes of its 20.  Each part builds
+    #  the site itself and runs every second suite, web-tests.mjs --shard; of the long tier's two builds each part has one.
+    #  The matrix keeps the job's id, as web-hosts' does.  scripts/test-ci-runners.mjs checks that no suite is left out)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (the long tier adds two more builds and test sets, about 13 minutes on a spot runner; the short tier takes
     # about 8 since the page's opening and its files have web-artifacts-files, Dec 27 2026: room for the suites to come)
@@ -1550,15 +1624,18 @@ jobs:
       - name: the agents chat's artifacts
         run: |
           SAGEBRUSH_AGENTS=1 bun web/build.ts
-          node scripts/web-tests.mjs run web-artifacts.1
+          node scripts/web-tests.mjs run web-artifacts.1 --shard ${{ matrix.part }}/2
       # (the long tier: the page built without the LaTeX editor (SAGEBRUSH_LATEX_PREVIEW=0), where A14's reconnect cases
-      # run (AGENTS_LATEX=0 insists on both), then with its test build (SAGEBRUSH_LATEX_PREVIEW=test). Last in this job:
-      # each build changes every bundle)
-      - name: the agents chat's artifacts, without LaTeX and with its test build
-        if: needs.changes.outputs.long == 'true'
+      # run (AGENTS_LATEX=0 insists on both), in part 1; with its test build (SAGEBRUSH_LATEX_PREVIEW=test), in part 2.
+      # Last in this job: each build changes every bundle)
+      - name: the agents chat's artifacts, without LaTeX
+        if: needs.changes.outputs.long == 'true' && matrix.part == '1'
         run: |
           SAGEBRUSH_AGENTS=1 SAGEBRUSH_LATEX_PREVIEW=0 bun web/build.ts
           node scripts/web-tests.mjs run web-artifacts.3
+      - name: the agents chat's artifacts, with LaTeX's test build
+        if: needs.changes.outputs.long == 'true' && matrix.part == '2'
+        run: |
           SAGEBRUSH_AGENTS=1 SAGEBRUSH_LATEX_PREVIEW=test bun web/build.ts
           node scripts/web-tests.mjs run web-artifacts.2
 
@@ -2163,7 +2240,9 @@ jobs:
     needs: changes
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-rust,') && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true') }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 25
+    # (35 since Dec 28 2026: 14 to 16 min in the middle, but 23.7 on a slow machine, and two trains' were cut off at 25 with
+    #  nothing failed)
+    timeout-minutes: 35
     # (line-table debug info only, in CI: the test profile is opt-level 3 with full debuginfo, and the
     # workspace's own crates rebuild on every run (the cache keeps dependencies). Measured on 4 CPUs:
     # the build 185 s against 248 s, the target directory 5.6 GB against 14 GB; backtraces keep file:line)
@@ -2903,7 +2982,10 @@ jobs:
         # (2 parts, Dec 24 2026: the whole took 34 min on the slower machines and was cut off at 35 in five runs that day
         #  with no test failing; there the .sage files take 23 to 25 min, the .m files and the Octave ones about 11)
         # (3 parts, Dec 26 2026: the .sage files alone took 28 to 40 min on master that day; each half has its own runner)
-        part: [sage-1, sage-2, "magma, matlab"]
+        # (4 parts, Dec 28 2026: the .sage files went from 682 to 1,052 in three days, a half took up to 31 min and one was cut
+        #  off at 35 with no file failing; a third takes 12 to 20, by the machine.  Every file is in exactly one part,
+        #  run.py's --shard K/3; the calculus rows are in the second, the lightest: scripts/test-engine-parts.mjs)
+        part: [sage-1, sage-2, sage-3, "magma, matlab"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2929,20 +3011,26 @@ jobs:
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: Sage on the fresh engine, half 1
+      - name: Sage on the fresh engine, part 1 of 3
         if: matrix.part == 'sage-1'
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
-        run: python3 sage-tests/run.py -v --shard 1/2
-      - name: Sage on the fresh engine, half 2, and calculus
+        run: python3 sage-tests/run.py -v --shard 1/3
+      - name: Sage on the fresh engine, part 2 of 3, and calculus
         if: matrix.part == 'sage-2'
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
         run: |
-          python3 sage-tests/run.py -v --shard 2/2
+          python3 sage-tests/run.py -v --shard 2/3
           python3 sage-tests/run_calculus.py
+      - name: Sage on the fresh engine, part 3 of 3
+        if: matrix.part == 'sage-3'
+        env:
+          SAGEBRUSH_TIME_SCALE: "3"
+          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+        run: python3 sage-tests/run.py -v --shard 3/3
       - name: Magma and MATLAB on the fresh engine
         if: matrix.part == 'magma, matlab'
         env:
@@ -3083,6 +3171,7 @@ jobs:
           python3 engine/py/test_pairing.py
           python3 engine/py/test_chat.py
           python3 engine/py/test_sage_names.py
+          python3 engine/py/test_integers.py
           python3 engine/py/test_limits.py
           python3 engine/py/test_engine_errors.py
           python3 engine/py/test_bernoulli.py

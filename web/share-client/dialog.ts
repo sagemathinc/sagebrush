@@ -77,7 +77,7 @@ export function createShareDialog(h: ShareDialogHost) {
   // (its first upload may have been published, no answer came: said until it's known, never "Not published yet")
   let unsure = false;
   const CHECKING = "Checking…";
-  const sayUnsure = () => { unsure = true; state.textContent = "It may have been published: the site's answer didn't arrive. Try again to get its link."; showButton(); };
+  const sayUnsure = () => { unsure = true; state.textContent = "It may have been published: the site's answer didn't arrive. Try again to get its link."; showButton(); draw(); };
   const label = () => (unsure && !link() ? "Try again" : link() ? (count ? `Publish version ${count + 1}` : "Publish new version") : "Publish link");
   // (the button shows unless the share is up to date and nothing in Options was changed)
   const showButton = () => { btn.hidden = !busy && !!link() && upToDate && !optsTouched; btn.textContent = busy ? "Publishing…" : label(); };
@@ -141,6 +141,7 @@ export function createShareDialog(h: ShareDialogHost) {
   tabs.forEach(([t], k) => t.addEventListener("click", () => showTab(k)));
   const picker = createPicker(d, "share", { ...h, notebook: () => { const nb = h.notebook(); return { path: nb.path, size: nb.data.length }; } }, () => busy, (s) => {
     btn.disabled = busy || !!s.over;
+    if (!busy) d.dataset.files = picker?.selection?.state ?? ""; // (the Agents page's shows what the analysis said by it)
     // (under the list, what will be shared: the checked files, not the list's length)
     $(d, "#sharecount").textContent = `Sharing ${s.files} file${s.files === 1 ? "" : "s"}${s.sizesKnown ? ` · ${h.fmtSize(s.bytes)}` : ""}${s.over ? ` — ${s.over}` : ""}`;
     summarize();
@@ -308,6 +309,13 @@ export function createShareDialog(h: ShareDialogHost) {
         // (a link it has already: what the site has now says whether the new version is there)
         if (link()) void showPublished(link()!);
         else sayUnsure();
+      } else if (e?.settled) {
+        // (the site said what became of the try before this, or of the link: what the notebook has now is what's shown)
+        if (stillRunning) status.textContent = "Finding the files stopped.";
+        publishedNow = null; unsure = false; count = 0; upToDate = false; frozenNow = null;
+        const now = link();
+        if (now) void showPublished(now);
+        else { pubOpen++; setCard(null); state.textContent = "Not published yet"; }
       } else if (stillRunning) status.textContent = state.textContent = "Finding the files stopped: nothing was published.";
       // (a message that says what happened and what to do next (`plain`: a share deleted, its link let go) stands alone)
       out.textContent = e?.plain ? String(e.message) : (e?.unsure ? "No answer from the site: " : "Publishing failed: ") + (e?.message ?? e);

@@ -1,0 +1,143 @@
+true
+{
+    [ 1 ]
+}
+true
+false
+[ 1, 2 ]
+[ 1 ]
+[ 1 ]
+[* 1 *]
+[ 1 ]
+[ 1 ]
+[ 1 ]
+[ 1 ]
+[ 1, 2, 3 ]
+[ 1, 2 ]
+[ 1, 2, 3 ]
+[ 1 ]
+[ 1, 2, 3 ]
+
+>> U := [1]; T := [U | 1]; Append(~U, 2); Append(~T, 2);
+                                                ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+[ 1 ]
+[ 1, 2 ]
+1
+1
+[ 1 ]
+[ 1 ]
+[ 1, 2, 3 ]
+[ 1 ]
+[ 1, 2 ]
+{
+    [ 1, 2 ]
+}
+[ 1, 2, 3 ]
+<[ 1 ], 1>
+<[ 1, -1, 2 ], 2>
+<[ 1, -1, 2, -2, 3 ], 3>
+<[ 1, -1, 2, -2, 3, -3, 4 ], 4>
+[ 1, -1, 2, -2, 3, -3, 4, -4 ]
+[
+    [ 1 ],
+    [ 1, 2 ],
+    [ 1, 2, 3 ]
+]
+[ 1, 2 ]
+3
+[ 1, 2 ]
+[ 1, 3 ]
+[ 1, 2, 1, 2 ]
+[ 1, 2, 1, 3 ]
+[ 1, 2, 1, 2, 1, 2, 3 ]
+[ 1 ]
+[ 1, 7 ]
+[ 1, 7 ]
+[ 0, 1 ]
+[ 0, 1, 2 ]
+[ 5 ]
+[ 5 ]
+[ 5 ]
+[ 5, 6, 7 ]
+[ 1 ]
+[ 1, 2 ]
+[ 1 ]
+{ 1 }
+
+>> Append(~V, 3);
+         ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+[* 1 *]
+[* 1, 2 *]
+[* [* 1, 2 *] *]
+[ 1, 9 ]
+8
+[ 1 ]
+3
+1
+4
+0
+100
+true
+false
+40
+[
+    [],
+    []
+]
+[
+    [],
+    [],
+    [ 1 ]
+]
+
+>> S[1] := <1/2,"c">;
+    ^
+Runtime error in :=: Sequence mutation failed
+[ <1, "a">, <2, "b"> ]
+RngIntElt
+8
+4
+
+>> S cat:= [<true,"a">];
+     ^
+Runtime error in 'cat:=': Incompatible sequences
+
+
+>> S cat:= [<1>];
+     ^
+Runtime error in 'cat:=': Incompatible sequences
+
+
+>> S cat:= ["a"];
+     ^
+Runtime error in 'cat:=': Incompatible sequences
+
+
+>> S cat:= [<"a",1>];
+     ^
+Runtime error in 'cat:=': Incompatible sequences
+
+
+>> S cat:= [<1,"a",2>];
+     ^
+Runtime error in 'cat:=': Incompatible sequences
+
+[ <1, "a">, <2, "b">, <3, "c">, <4, "d">, <1, "a">, <2, "b">, <3, "c">, <4, "d">
+]
+[ <true, 1>, <false, 2>, <false, 3> ]
+[ <true, 1>, <false, 2>, <false, 3>, <false, 1/3> ]
+FldRatElt
+FldRatElt
+FldRatElt
+[ <1/2, "a">, <2, "b">, <3, "c"> ]
+FldRatElt
+FldRatElt
+[ 1 ]
+[ 1, 2 ]
+10000 10000 10 <10000, 2> <10000, "a">
+20000
+20000

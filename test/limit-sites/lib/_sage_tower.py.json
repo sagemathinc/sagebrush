@@ -3,15 +3,35 @@
   "class": "none",
   "owner": "Sage polynomials"
  },
+ "lib/_sage_tower.py :: _TowerPolynomial.__rtruediv__ :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "no fraction field over that real ring: a number over a polynomial of an exact ring is the exact quotient; refuses nothing"
+ },
+ "lib/_sage_tower.py :: _TowerPolynomial.__truediv__ :: except (TypeError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials",
+  "reason": "no fraction field over that real ring: the exact quotient is taken where one operand is over an exact ring, else the refusal goes on"
+ },
+ "lib/_sage_tower.py :: _TowerPolynomial.__truediv__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "no fraction field of RDF[x] or CC[x]: the quotient by a number stays in the polynomial's ring; refuses nothing"
+ },
  "lib/_sage_tower.py :: _TowerPolynomial._divide :: raise NotImplementedError(\"exact division over %r\" % self.base_ring()) #0": {
   "class": "coverage",
   "owner": "Sage polynomials",
   "reason": "This coefficient domain or symbolic operation has no implementation."
  },
- "lib/_sage_tower.py :: _TowerPolynomial._pair :: except NotImplementedError: #0": {
+ "lib/_sage_tower.py :: _TowerPolynomial._paired :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet or whether an element is in one is answered 'no'; refuses nothing"
+ },
+ "lib/_sage_tower.py :: _TowerPolynomial._paired :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "where two base rings meet is not known: the number is converted to the base ring; refuses nothing"
  },
  "lib/_sage_tower.py :: _TowerPolynomial.factor :: raise NotImplementedError(\"Cannot factor polynomials over the symbolic ring. Substitute exact values and change the coefficient ring first.\") #0": {
   "class": "coverage",
@@ -31,5 +51,10 @@
   "class": "coverage",
   "owner": "Sage polynomials",
   "reason": "This coefficient domain or symbolic operation has no implementation."
+ },
+ "lib/_sage_tower.py :: _fits :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question whether one ring maps into another is answered 'no'; refuses nothing"
  }
 }

@@ -185,8 +185,8 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
   ok(!/wisp\.pi0\.io|DEFAULT_WISP/.test(fjs) && /const NOWHERE = "wss:\/\/relay\.invalid\/";/.test(fjs) && (fjs.match(/servers:/g) ?? []).length === 1 && /servers: \[NOWHERE\]/.test(fjs), "the guest's network: an address that exists nowhere, which only the frame's own WebSocket turns into Sagebrush's relay; never a public proxy");
   ok(/gpu: false, gl: false/.test(fjs), "no virtio-gpu or GL renderer: the GPU files are never fetched");
   ok(!/lp-stub|lp-test|lp-mem|lp-cpus|localStorage\.getItem\("lp-/.test(fjs), "no test hooks in the frame (stub agents, memory and CPU switches)");
-  // (ch: the relay's channel, a BroadcastChannel: this origin only)
-  const all = [...fjs.matchAll(/(\w+)\??\.postMessage\(([^;]*?)\);/g)].map((m) => [m[1], m[2]]), posts = all.filter(([o]) => o !== "ch").map((m) => m[1]);
+  // (ch: the relay's channel, a BroadcastChannel: this origin only; and the relay's socket's word to itself, a 0)
+  const all = [...fjs.matchAll(/(\w+)\??\.postMessage\(([^;]*?)\);/g)].map((m) => [m[1], m[2]]).filter(([o, m]) => !(o === "port2" && m === "0")), posts = all.filter(([o]) => o !== "ch").map((m) => m[1]);
   ok(posts.length === 2 && posts.includes("{ hello: { v: V } }, APP") && posts.includes("m") && !/postMessage\([^)]*["']\*["']/.test(fjs), "two postMessage calls that leave the frame: hello to the parent at exactly APP, and the port's own; never \"*\"", posts);
   ok(all.length - posts.length === 5 && (fjs.match(/\bch = /g) ?? []).length === 2 && !/\bch = (?!(\(dials = )?new BroadcastChannel\()/.test(fjs) && /const DIAL = `sb-relay-\$\{crypto\.randomUUID\(\)\}`;/.test(fjs), "the others are the relay's channel, a BroadcastChannel of this origin under a name of this page's own", all);
   ok(/e\.source !== window\.parent \|\| e\.origin !== APP/.test(fjs) && /if \(port \|\|/.test(fjs) && /e\.ports\.length !== 1/.test(fjs), "the port: taken once, from the parent window at APP only, exactly one port");

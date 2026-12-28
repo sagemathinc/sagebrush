@@ -1,0 +1,17 @@
+{
+ "engine/algo-quadrature-tanhsinh/src/dequad/estimate.rs ::  :: rows: [[Sum; 4]; MAX_LEVEL as usize + 1], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/src/dequad/estimate.rs ::  :: use super::MAX_LEVEL; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/src/dequad/estimate.rs :: new :: Rows { rows: [[Sum::default(); 4]; MAX_LEVEL as usize + 1], blur: Xf::ZERO } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

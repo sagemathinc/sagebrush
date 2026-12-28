@@ -1,4 +1,49 @@
 {
+ "lib/_matlab_text.py ::  :: \"\"\"Tokenization, splitting at delimiters and conversion from text in an arbitrary base.\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a text-delimiter parameter or an unsupported form of it, not a limit"
+ },
+ "lib/_matlab_text.py :: strsplit_ :: collapse = _flag_arg(v, \"CollapseDelimiters\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a text-delimiter parameter or an unsupported form of it, not a limit"
+ },
+ "lib/_matlab_text.py :: strsplit_ :: elif k == \"delimitertype\" and _istext(v) and _text(v).lower() == \"regularexpression\": #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a text-delimiter parameter or an unsupported form of it, not a limit"
+ },
+ "lib/_matlab_text.py :: strsplit_ :: elif k == \"delimitertype\" and _istext(v) and _text(v).lower() == \"simple\": #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a text-delimiter parameter or an unsupported form of it, not a limit"
+ },
+ "lib/_matlab_text.py :: strsplit_ :: if k == \"collapsedelimiters\": #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a text-delimiter parameter or an unsupported form of it, not a limit"
+ },
+ "lib/_matlab_text.py :: strsplit_ :: if rest and not (_istext(rest[0]) and _text(rest[0]).lower() in (\"collapsedelimiters\", \"delimitertype\")): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a text-delimiter parameter or an unsupported form of it, not a limit"
+ },
+ "lib/_matlab_text.py :: strsplit_ :: raise _err(\"strsplit: 'DelimiterType', 'RegularExpression' is not supported in Sagebrush; use regexp(str, expression, 'split').\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a text-delimiter parameter or an unsupported form of it, not a limit"
+ },
+ "lib/_matlab_text.py :: strsplit_ :: raise _err(\"strsplit: a delimiter must not be a missing string.\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a text-delimiter parameter or an unsupported form of it, not a limit"
+ },
+ "lib/_matlab_text.py :: strsplit_ :: raise _err(\"strsplit: an empty delimiter is not supported.\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a text-delimiter parameter or an unsupported form of it, not a limit"
+ },
  "lib/_matlab_text.py :: strtok_ :: chars = _WSPACE if delimiters is None else \"\".join(_texts(delimiters, \"strtok\", \"delimiters\")[0]) #0": {
   "class": "none",
   "owner": "MATLAB front end",

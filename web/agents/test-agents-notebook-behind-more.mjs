@@ -50,6 +50,23 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   await shutDown("n1.ipynb");
   ok("NM-state", await left(1, 5000) && await seen(`${state}.textContent === "not started"`, 3000), "shut down in Activity: its own line says so", await ev(`${state}?.textContent`));
   await shut();
+  // ---- the kernel's own dialog (its state clicked) has Stop beside Restart: the same as Activity's Shut down
+  const inPop = (what) => `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .hnb-kacts button")].find((b) => b.offsetParent && b.textContent === ${JSON.stringify(what)})`;
+  const pop = `document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-kpop")?.innerText`;
+  await start();
+  await until(`${state}.textContent === "idle"`, 60000);
+  await press(state);
+  ok("NM-stop-there", await ev(`!!${inPop("Restart")} && ${inPop("Restart")}.nextElementSibling === ${inPop("Stop")} && /variables are gone; the next run/.test(${inPop("Stop")}.title)`), "a kernel's dialog: Stop beside Restart, and what it loses", await ev(pop));
+  const key = async (key, vk) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk, text: type === "keyDown" && vk === 13 ? "\r" : "" }); };
+  await ev(`(${inPop("Stop")}.focus(), true)`);
+  await key("Enter", 13);
+  ok("NM-stop", await left(1, 5000) && await seen(`${state}.textContent === "not started" && /next run starts it/.test(${pop}) && !${inPop("Stop")} && !!${inPop("Start")}`, 3000), "…it ends the kernel, and the dialog says so and how it starts again", [await kernels(), await ev(pop)]);
+  const focused = await ev(`document.activeElement === ${inPop("Start")}`);
+  await key("Escape", 27);
+  ok("NM-stop-focus", focused && await ev(`document.activeElement === ${state} && !${inPop("Start")}`), "Stop takes the keyboard to Start and Escape closes details", [focused, await ev("document.activeElement.className")]);
+  await act();
+  ok("NM-stop-activity", await seen(`!!${book("run.ipynb")}`, 5000) && !(await ev(`!!${book("n1.ipynb")}`)), "…and Activity no longer lists it", await ev(`document.querySelector(".act-notebooks")?.innerText`));
+  await shut();
 
   // ---- the first chat again, another notebook shown there: the tab of the one that runs says it
   await toChat(A);
@@ -71,6 +88,7 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   await left(0, 5000);
   await shut();
   await open("run.ipynb"); await first();
+  await open("n2.ipynb"); // (the file this chat shows again: not that notebook, which would be taken back)
   await toChat(A);
   await pick("run.ipynb"); await opened();
   await run("after");

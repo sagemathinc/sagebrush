@@ -59,7 +59,7 @@ try {
     const cdp = new WebSocket(t.webSocketDebuggerUrl);
     await socketOpen(cdp);
     let n = 0;
-    const waiting = new Map(), T = { held: [], hold: false, me: null, meWait: 0, mathWait: 0, exceptions: [] };
+    const waiting = new Map(), T = { held: [], hold: false, me: null, meWait: 0, mathWait: 0, fontWait: 0, noStyle: false, exceptions: [] };
     cdp.onmessage = async (e) => {
       const m = JSON.parse(e.data);
       if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
@@ -67,6 +67,8 @@ try {
         const { requestId, request } = m.params;
         if (/\/agents(-[0-9a-f]+)?\.js/.test(request.url)) { if (T.hold) T.held.push(requestId); else void T.send("Fetch.continueRequest", { requestId }); return; }
         if (/sagebrush-math\.js/.test(request.url)) { await sleep(T.mathWait); void T.send("Fetch.continueRequest", { requestId }); return; }
+        if (/katex\.min\.css/.test(request.url)) { if (!T.noStyle) void T.send("Fetch.continueRequest", { requestId }); return; }
+        if (/KaTeX_/.test(request.url)) { await sleep(T.fontWait); void T.send("Fetch.continueRequest", { requestId }); return; }
         if (m.params.resourceType === "Document") {
           const body = T.page(await (await fetch(request.url)).text());
           return void T.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "text/html; charset=utf-8" }], body: Buffer.from(body).toString("base64") });
@@ -91,7 +93,7 @@ try {
     await T.send("Page.enable"); await plainBox(T.send);
     await T.send("Network.enable");
     await T.send("Network.setCacheDisabled", { cacheDisabled: true });
-    await T.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }] });
+    await T.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/katex.min.css*" }, { urlPattern: "*KaTeX_*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }] });
     await T.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
     return T;
   };
@@ -108,6 +110,9 @@ try {
         at: { side: box(document.querySelector("nav.side")), agents: box(document.querySelector("#side-agents .sec-h")), newChat: box(document.querySelector("#new")), files: box(document.querySelector("#side-files .sec-h")), board: box(document.querySelector("#side-board")), memory: box(document.querySelector("#side-memory")), who: box(document.querySelector("#who")), menu: box(document.querySelector("#menu")), close: [document.querySelector("#chat-close")].filter((e) => e && getComputedStyle(e).visibility === "visible").map(box)[0] ?? null, top: box(document.querySelector("main > .top")), composer: box(document.querySelector(".composer")), send: box(document.querySelector("#send")), start: [...document.querySelectorAll("#home > *, #home .start > *")].map((e) => [(e.id || e.textContent).slice(0, 20), box(e)]).filter((x) => x[1]) },
         rows: [...document.querySelectorAll("#threads > *")].map((e) => [(e.querySelector(".thread, .thost-name") ?? e).textContent.replace("\\u200b", ""), ...box(e) ?? []]),
         msgs: msgs.map((e) => [e.className, e.textContent.replace(/\\s+/g, " ").slice(0, 30), ...box(e)]),
+        // (formulas shown as their TeX; where the words in the last answer's cells are)
+        tex: [...log.querySelectorAll(".math[data-tex]")].filter((e) => !e.querySelector(".katex") && box(e)).length, typeset: !!log.querySelector(".katex"),
+        cells: msgs.slice(-1).flatMap((e) => [...e.querySelectorAll("th, td")].map((x) => { const g = document.createRange(); g.selectNodeContents(x); return [x.textContent, ...box(g) ?? []]; })),
         lines: msgs.slice(-1).flatMap((e) => [...e.querySelectorAll(".msg > *")].map((x) => [x.tagName, ...box(x) ?? []])) }); };
     requestAnimationFrame(look);
     ${SHIFTS}
@@ -156,7 +161,7 @@ try {
   // (a heading's own buttons come beside it: its place and height)
   const spot = (k) => (f) => (/^(agents|files|who)$/.test(k) ? [f.at[k]?.[0], f.at[k]?.[1], f.at[k]?.[3]] : f.at[k]);
   const WRONG = /scripted demo|What should we work on|Ask anything|Use your own|Choose an agent/;
-  const CHATS = [chatOf("alpha", "Alpha <b>chat</b>", 2), chatOf("beta", "Beta chat", 3, { fields: { pinned: true } }), chatOf("gamma", "Gamma chat", 8), chatOf("math", "Formulas", 5, { text: (j) => `Take $x_${j}^2 + \\frac{1}{2}$ in a line, then\n\n$$\\sum_{n=1}^\\infty \\frac{1}{n^2} = \\frac{\\pi^2}{6}$$\n\n${LONG}` })];
+  const CHATS = [chatOf("alpha", "Alpha <b>chat</b>", 2), chatOf("beta", "Beta chat", 3, { fields: { pinned: true } }), chatOf("gamma", "Gamma chat", 8), chatOf("math", "Formulas", 5, { text: (j) => `Take $x_${j}^2 + \\frac{1}{2}$ in a line, then\n\n$$\\sum_{n=1}^\\infty \\frac{1}{n^2} = \\frac{\\pi^2}{6}$$\n\n${LONG}\n\n| A | B |\n| :---: | ---: |\n| Wide Column | Another Wide Column |` })];
   const WIDE = { "sagebrush-files-width": "420", "sb-side-agents-h": "380" };
   const URL_ = (id) => `/agents/?chat=${id}&ui=next&speed=20`;
 
@@ -244,7 +249,17 @@ try {
     ok("FP-math", fr[0].msgs.length && s.same && (await A.ev(`!!document.querySelector("#log .katex")`)), "a chat with formulas: they take their room from the first frame", s.was);
     A.mathWait = 0;
     ok("FP-math-asked", await A.ev(`["/sagebrush-math.js", "/katex/katex.min.css"].every((p) => { const l = performance.getEntriesByType("resource").filter((e) => new URL(e.name).pathname === p); return l.length > 0 && l[0].startTime < performance.getEntriesByType("resource").find((e) => /agents-[0-9a-f]+\\.js/.test(e.name)).responseEnd; })`), "…their script and styles asked for before the page's own script is there", await A.ev(`performance.getEntriesByType("resource").map((e) => [new URL(e.name).pathname, Math.round(e.startTime), Math.round(e.responseEnd)])`));
-    ok("FP-math-raw", !fr.some((f) => /\\frac/.test(f.msgs.map((x) => x[1]).join())), "…and are never seen as TeX");
+    const raw = (l) => l.filter((f) => f.tex).map((f) => [f.t, f.tex]), rawNone = (l) => l.some((f) => f.typeset) && !raw(l).length;
+    ok("FP-math-raw", rawNone(fr), "…and are never seen as TeX", raw(fr).slice(0, 3));
+    { const c = still(fr, (f) => f.cells); ok("FP-cells", fr[0].first && fr[0].cells.length === 4 && c.same, "a table in it: each column's words at its own side from the first frame", c.was); }
+    // (their fonts come 2.9 s after they're asked for; their stylesheet neither comes nor fails)
+    for (const [id, late, what] of [["FP-math-late", { fontWait: 2900 }, "their fonts come late"], ["FP-math-no-style", { noStyle: true }, "their stylesheet doesn't come"]]) {
+      Object.assign(A, late);
+      await reload(A, { wait: 200 }); await A.until(`!!document.querySelector("#log .katex")`, 8000); await sleep(1500);
+      const l = await A.ev("window.__frames");
+      ok(id, rawNone(l), `…${what}: they're drawn all the same, and no frame has their TeX`, { raw: raw(l).slice(0, 2), n: raw(l).length, typeset: l.find((f) => f.typeset)?.t });
+      Object.assign(A, { fontWait: 0, noStyle: false });
+    }
   }
 
   // ---- an agent in this browser: the header says it from the first frame, never a demo or a choice to make
@@ -357,7 +372,7 @@ try {
     const w = await reload(A, { path: "/agents/?ui=next" }), ws = still(w, (f) => f.at.start);
     ok("FP-home-host", w.length > 3 && w[0].at.start.some((x) => x[0] === "sb-hosts-home") && ws.same, "…with Add a host among them, where the page offers it", ws.was);
     // (a build that names this site's installer has it written into the page: web/build.ts)
-    const kept = [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }];
+    const kept = [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/katex.min.css*" }, { urlPattern: "*KaTeX_*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }];
     let built = "";
     A.page = (html) => html.replace(/(id="sb-hosts-home" data-at=")([^"]*)"/, (_, a, sites) => { built = sites; return `${a}example.org ${new URL(origin).hostname}"`; });
     await seed(A, [], {});

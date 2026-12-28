@@ -1,0 +1,199 @@
++ | (x*y + 1)/y
+* | x/y
+r+ | (x*y + 1)/y
+r* | x/y
+r- | True
+/ | 1/(x*y)
+r/ | x*y
+Rational Field 0 0 | [True, True, True, True]
+Rational Field 0 1 | TypeError
+Rational Field 0 2 | TypeError
+Rational Field 1 0 | [True, True, True, True]
+Rational Field 1 1 | TypeError
+Rational Field 1 2 | TypeError
+Rational Field 2 0 | [True, True, True, True]
+Rational Field 2 1 | [True, True, True, True]
+Rational Field 2 2 | TypeError
+Rational Field 3 0 | [True, True, True, True]
+Rational Field 3 1 | [True, True, True, True]
+Rational Field 3 2 | TypeError
++ | (x*y + 1)/y
+* | x/y
+r+ | (x*y + 1)/y
+r* | x/y
+r- | True
+/ | 1/(x*y)
+r/ | x*y
+Integer Ring 0 0 | [True, True, True, True]
+Integer Ring 0 1 | TypeError
+Integer Ring 0 2 | TypeError
+Integer Ring 1 0 | [True, True, True, True]
+Integer Ring 1 1 | TypeError
+Integer Ring 1 2 | TypeError
+Integer Ring 2 0 | [True, True, True, True]
+Integer Ring 2 1 | [True, True, True, True]
+Integer Ring 2 2 | TypeError
+Integer Ring 3 0 | [True, True, True, True]
+Integer Ring 3 1 | [True, True, True, True]
+Integer Ring 3 2 | TypeError
++ | (x*y + 1)/y
+* | x/y
+r+ | (x*y + 1)/y
+r* | x/y
+r- | True
+/ | 1/(x*y)
+r/ | x*y
+Finite Field of size 5 0 0 | [True, True, True, True]
+Finite Field of size 5 0 1 | TypeError
+Finite Field of size 5 0 2 | TypeError
+Finite Field of size 5 1 0 | [True, True, True, True]
+Finite Field of size 5 1 1 | TypeError
+Finite Field of size 5 1 2 | TypeError
+Finite Field of size 5 2 0 | [True, True, True, True]
+Finite Field of size 5 2 1 | [True, True, True, True]
+Finite Field of size 5 2 2 | TypeError
+Finite Field of size 5 3 0 | [True, True, True, True]
+Finite Field of size 5 3 1 | [True, True, True, True]
+Finite Field of size 5 3 2 | TypeError
+QQ(s,x,y)[z] | z + 1/x | x*z + 1 | x | True | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Rational Field
+QQ(s,x,y)[z] | (2*s*x + 1)/x | 2*s*x + 1 | x | True | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Rational Field
+QQ(s,x,y)[z] | z^2 + 1/x*z + 1/(x + 1) | (x^2 + x)*z^2 + (x + 1)*z + x | x^2 + x | True | Univariate Polynomial Ring in z over Fraction Field of Multivariate Polynomial Ring in s, x, y over Rational Field
+QQ(s,x)[y] | y + 2/x | x*y + 2 | x | True | Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in s, x over Rational Field
+QQ(s,x)[y,z] | y + 1/x | x*y + 1 | x | True | Multivariate Polynomial Ring in y, z over Fraction Field of Multivariate Polynomial Ring in s, x over Rational Field
+QQ(s,x)[y,z] | z + 1/x | x*z + 1 | x | True | Multivariate Polynomial Ring in y, z over Fraction Field of Multivariate Polynomial Ring in s, x over Rational Field
+Frac(QQ[s,x][y,z]) | x/z | x | z | True | Multivariate Polynomial Ring in y, z over Multivariate Polynomial Ring in s, x over Rational Field
+QQ(s)[x,y,z] | x + z | x + z | 1 | True | Multivariate Polynomial Ring in x, y, z over Fraction Field of Univariate Polynomial Ring in s over Rational Field
+Frac(QQ(s)[x,y,z]) | x/z | x | z | True | Multivariate Polynomial Ring in x, y, z over Fraction Field of Univariate Polynomial Ring in s over Rational Field
+Frac(QQ[s,x,y,z]) | (-x + z)/(x*z) | -x + z | x*z | True | Multivariate Polynomial Ring in s, x, y, z over Rational Field
+y | y | 1
+2*y + 2 | 2*y + 2 | 1
+0 | 0 | 1
+x*y | x*y | 1
+1/(2*x)*y + 1/(3*x + 3) | (3*x + 3)*y + 2*x | 6*x^2 + 6*x
+y | y | 1
+2*y + 2 | 2*y + 2 | 1
+0 | 0 | 1
+x*y | x*y | 1
+1/2/x*y + 1/3/(x + 1) | (1/2*x + 1/2)*y + 1/3*x | x^2 + x
+y | y | 1
+2*y + 2 | 2*y + 2 | 1
+0 | 0 | 1
+x*y | x*y | 1
+y | y | 1
+2*y + 2 | 2*y + 2 | 1
+0 | 0 | 1
+x*y | x*y | 1
+y | y | 1
+2*y + 2 | 2*y + 2 | 1
+0 | 0 | 1
+x*y | x*y | 1
+3/x*y + 2/(x + 1) | (3*x + 3)*y + 2*x | x^2 + x
+Univariate Polynomial Ring in y over Symbolic Ring | TypeError
+Univariate Polynomial Ring in y over Symbolic Ring | TypeError
+Univariate Polynomial Ring in y over Symbolic Ring | TypeError
+Univariate Polynomial Ring in y over Rational Field | (y*x + 1)/x
+Univariate Polynomial Ring in y over Rational Field | y/x
+Univariate Polynomial Ring in y over Rational Field | True
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+False False True True False False False False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[(True, True), (True, True), (True, True), (True, True)] False
+[(True, True), (True, True), (True, True), (True, True)] False
+[(True, True), (True, True), (True, True), (True, True)] False
+[(True, True), (True, True), (True, True), (True, True)] False
+[(True, True), (True, True), (True, True), (True, True)] False
+[(True, True), (True, True), (True, True), (True, True)] False
+True True
+x | x*y + 1
+y | y*z + 1
+x^2 + x | x*y + x + 1
+x^2 | y + x
+y^2 + y | y*z + y + 1
+y^2 - 1 | (y - 1)*z + 1
+True True False False True True False True True True True
+True True False False True True False True True True True
+True True False False True True False True True True True
+False False True True False False False True True True True
+False False True True False False False True True True True
+False False True True False False False True True True True
+True True False False True True False True True True True
+True True False False True True False True True True True
+True True False False True True False True True True True
+False False True True False False False True True True True
+False False True True False False False True True True True
+False False True True False False False True True True True
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(0.333333333333333*y + 0.100000000000000)/y | (0.333333333333333*y + x)/y | 0.333333333333333*y/(y + 1.00000000000000) | True True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+1/2
+False
+(1.414213562373095?*y + 1)/y | (-1.414213562373095?*y + 1)/y | (1.414213562373095?*y + 1)/y | 1.414213562373095?/y | 1.414213562373095?/y | True | (2.414213562373095?*y + 1.414213562373095?)/(y + 1) | False True
+(I*y + 1)/y | (-I*y + 1)/y | (I*y + 1)/y | I/y | I/y | True | ((I + 1)*y + I)/(y + 1) | False True
+(1.414213562373095?*y + 1)/y | (-1.414213562373095?*y + 1)/y | (1.414213562373095?*y + 1)/y | 1.414213562373095?/y | 1.414213562373095?/y | True | (2.414213562373095?*y + 1.414213562373095?)/(y + 1) | False True
+(I*y + 1)/y | (-I*y + 1)/y | (I*y + 1)/y | I/y | I/y | True | ((I + 1)*y + I)/(y + 1) | False True
+(1.414213562373095?*y + 1)/y | (-1.414213562373095?*y + 1)/y | (1.414213562373095?*y + 1)/y | 1.414213562373095?/y | 1.414213562373095?/y | True | (2.414213562373095?*y + 1.414213562373095?)/(y + 1) | False True
+(I*y + 1)/y | (-I*y + 1)/y | (I*y + 1)/y | I/y | I/y | True | ((I + 1)*y + I)/(y + 1) | False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+True True False True True True False False True
+[(True, True, False, True, True), (True, True, False, True, True), (True, True, False, True, True), (True, True, False, True, True)]
+[(True, True, False, True, True), (True, True, False, True, True), (True, True, False, True, True), (True, True, False, True, True)]
+[(True, True, False, True, True), (True, True, False, True, True), (True, True, False, True, True), (True, True, False, True, True)]
+[(True, True, False), (True, True, False), (True, True, False)]
+TypeError
+TypeError
+3/2/y
+(1/10*y + 1)/y
+True
+1/y 0.500000000000000/y s/y (0.500000000000000*y + 1)/y (1.414213562373095?*y + 1)/y y/(y + 1)
+False True True True True False

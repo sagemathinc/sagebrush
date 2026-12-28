@@ -1,0 +1,256 @@
+[ 1, 2 ]
+[]
+Rational Field
+<1, "a">
+[* 1, a *]
+ab
+0
+[ 1, 2 ]
+[* 1 *]
+<1>
+a
+[ 1 .. 3 ]
+[ 10 .. 4 by -3 ]
+999999
+[ 1 .. 999999 ]
+[ 1, 2 ]
+[ <2, 2> ]
+RngIntEltFact
+[
+    [ 1 ]
+]
+[ 3, 1, 2 ]
+[ 3, 1 ]
+{ 1, 2, 5 }
+{@ 3, 1, 2 @}
+{@ 3, 1 @}
+{* 1^^2, 2 *}
+[ 4 ]
+{ 4 }
+[ 1, 3, 2 ]
+[ 3, 1 ]
+{ 1, 3 }
+{ 1, 2 }
+{* 1, 2 *}
+{* 2 *}
+[ 1 ]
+[ 3, 1, 2 ]
+[ 1, 2 ]
+{ 1, 2, 7 }
+{ 2, 7 }
+{* 1^^2 *}
+{* 1 *}
+[ 1 .. 4 ]
+[ 1, 2, 3, 9 ]
+[ 1 .. 3 ]
+[ 1, 3 ]
+[ 2 .. 5 ]
+[ 1 .. 4 ]
+[ 1, 2, 4, 5 ]
+[ 2 .. 1000000 ]
+[ 1 .. 1000000 ]
+{ 1, 2, 3, 4 }
+{ 1, 2, 3 }
+{ 1, 2 }
+[ 1 .. 999999 ]
+[ 1/2, 3 ]
+[ 1, 2, 3 ]
+[ 1, 2, 3 ]
+{ 1, 3 }
+[ 1, 2 ]
+[ 2 ]
+{ 1/2 }
+[ 2 ]
+[ 1, 2, 3 ]
+{ 1 }
+[ 1, 0 ]
+{ 2 }
+[ 1, 3 ]
+{ 1, 3 }
+{ 1, 2 }
+{ 1, 2, 3 }
+[
+    [ 1 ],
+    [ 2 ],
+    [ 3, 4 ]
+]
+{ <1, 2>, <1, 3> }
+[ 1, 2 ]
+[ 2, 3 ]
+{@ 1 @}
+
+>> Prune([]);
+        ^
+Runtime error in 'Prune': Sequence argument 1 must be non-empty
+
+
+>> Prune([* *]);
+        ^
+Runtime error in 'Prune': Argument 1 is not non-empty
+
+
+>> Prune(<>);
+        ^
+Runtime error in 'Prune': Length of argument 1 must be greater than 0
+
+
+>> Prune({1, 2});
+        ^
+Runtime error in 'Prune': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+
+>> Prune({@ 1, 2 @});
+        ^
+Runtime error in 'Prune': Bad argument types
+Argument types given: SetIndx[RngIntElt]
+
+
+>> Prune(5);
+        ^
+Runtime error in 'Prune': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Prune([1], 2);
+        ^
+Runtime error in 'Prune': Bad argument types
+Argument types given: SeqEnum[RngIntElt], RngIntElt
+
+
+>> S := []; Prune(~S);
+                 ^
+Runtime error in 'Prune': Sequence argument 1 must be non-empty
+
+
+>> Prune(~never);
+        ^
+Runtime error in 'Prune': Argument 1 has not been initialized
+Argument types given: *nothing ~
+
+
+>> Include([1, 2], 1/2);
+          ^
+Runtime error in 'Include': Cannot lift element into sequence
+
+
+>> Include([1, 2], "a");
+          ^
+Runtime error in 'Include': Cannot lift element into sequence
+
+
+>> Include([1, 2], 1.5);
+          ^
+Runtime error in 'Include': Cannot lift element into sequence
+
+
+>> Include({1, 2}, "a");
+          ^
+Runtime error in 'Include': Illegal coercion
+
+>> Include({1, 2}, 1/2);
+          ^
+Runtime error in 'Include': Rational argument is not a whole integer
+
+>> Include({1, 2}, GF(4).1);
+          ^
+Runtime error in 'Include': Element not from a prime field
+
+>> Include({GF(5) | 1}, GF(7)!1);
+          ^
+Runtime error in 'Include': No embedding known into LHS field
+
+>> Include({GF(5) | 1}, 1/5);
+          ^
+Runtime error in 'Include': Division by zero
+
+>> Include({GF(5) | 1}, {1});
+          ^
+Runtime error in 'Include': Illegal coercion
+
+>> Include([GF(5) | 1], <1, 2>);
+          ^
+Runtime error in 'Include': Cannot lift element into sequence
+
+
+>> Include({GF(5) | 1}, [1, 2]);
+          ^
+Runtime error in 'Include': Sequence must have length 1 to lift into this finite
+field
+
+>> Include({Rationals() | }, [1, 2, 3]);
+          ^
+Runtime error in 'Include': Sequence must have length 2 to lift into this field
+
+>> Include({U | 1}, 4);
+          ^
+Runtime error in 'Include': Object is not in the set
+
+>> Include([U | 1], 4);
+          ^
+Runtime error in 'Include': Cannot lift element into sequence
+
+
+>> Include({[1, 2] | 1}, 4);
+          ^
+Runtime error in 'Include': Object is not in the sequence
+
+>> Exclude({1, 2}, "a");
+          ^
+Runtime error in 'Exclude': Illegal coercion
+
+>> Exclude([1, 2], 1/2);
+          ^
+Runtime error in 'Exclude': Cannot lift element into sequence
+
+
+>> Exclude({@ 1, 2 @}, 1);
+          ^
+Runtime error in 'Exclude': Bad argument types
+Argument types given: SetIndx[RngIntElt], RngIntElt
+
+
+>> Include([* 1 *], 2);
+          ^
+Runtime error in 'Include': Bad argument types
+Argument types given: List, RngIntElt
+
+
+>> Include(5, 2);
+          ^
+Runtime error in 'Include': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> Include([1]);
+          ^
+Runtime error in 'Include': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> Include(~never, 1);
+          ^
+Runtime error in 'Include': Argument 1 has not been initialized
+Argument types given: *nothing ~, RngIntElt
+
+
+>> Exclude(~never, 1);
+          ^
+Runtime error in 'Exclude': Argument 1 has not been initialized
+Argument types given: *nothing ~, RngIntElt
+
+
+>> S := {1, 2}; Include(~S, "a");
+                       ^
+Runtime error in 'Include': Illegal coercion
+
+>> Exclude(~S, "a");
+          ^
+Runtime error in 'Exclude': Cannot lift element into sequence
+
+
+>> Include(~S, 1/2);
+          ^
+Runtime error in 'Include': Cannot lift element into sequence
+
+[ 1, 2 ]

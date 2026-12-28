@@ -8,6 +8,7 @@ import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./sta
 import { fitComposer } from "./composer-size";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
 import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
+import { inserting } from "../../workspace/agent-chat/insert";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
@@ -234,8 +235,19 @@ function writeDrafts() {
     doneApart();
   } catch { for (const [id] of puts) if (!refused.has(id)) refused.set(id, "full"); }
 }
+/** Whether the change being told of is typing: a key's, or a few letters of an input method's. Not a paste, a drop, a cut, a
+ *  menu's or a button's, however little of the text it changes, nor what comes later than its event (a file read, say). */
+function typing(): boolean {
+  const e = window.event;
+  if (inserting()) return false;
+  if (e instanceof KeyboardEvent) return !e.ctrlKey && !e.metaKey;
+  if (e instanceof CompositionEvent) return true;
+  return e instanceof InputEvent && /^(insert(Text|LineBreak|Paragraph|CompositionText)|delete(?!By))/.test(e.inputType) && (e.data?.length ?? 0) < 100;
+}
 export function draftChanged(value: string, byPage: boolean) {
-  if (!byPage && draftOf) putDraft(draftOf, value);
+  // (what's pasted is stored before the page lays it out: a long text takes a slow computer seconds, and a browser gives a tab
+  //  that is closed meanwhile half a second to store anything, then ends it)
+  if (!byPage && draftOf) putDraft(draftOf, value, !typing());
   for (const f of hooks.draftChange) f();
 }
 /** What's typed in a host's chat the page opened at, before it's known whose the hosts are: the draft kept for it is

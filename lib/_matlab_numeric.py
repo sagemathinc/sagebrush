@@ -48,18 +48,10 @@ def hilb_(n, *args):
 
 @_bs("invhilb")
 def invhilb_(n, *args):
-    """the exact inverse of hilb(n), entry by entry from the closed form
-    (H_n^-1)_ij = (-1)^(i+j) (i+j-1) C(n+i-1, n-j) C(n+j-1, n-i) C(i+j-2, i-1)^2
-    (Choi, "Tricks or treats with the Hilbert matrix", Amer. Math. Monthly
-    90, 1983), in exact integers, then rounded once to double"""
+    """invhilb(n), invhilb(n, classname): the exact inverse of hilb(n), rounded once (lib/_matlab_matrices.py)"""
+    import _matlab_matrices
     _, cls = _class_arg(args)
-    n = _n_arg(n)
-    H = np.zeros((n, n))
-    for i in range(1, n + 1):
-        for j in range(i, n + 1):
-            v = (i + j - 1) * _math.comb(n + i - 1, n - j) * _math.comb(n + j - 1, n - i) * _math.comb(i + j - 2, i - 1) ** 2
-            H[i - 1, j - 1] = H[j - 1, i - 1] = float(-v if (i + j) % 2 else v)
-    return _as_class(H, cls)
+    return _unmat(_matlab_matrices.invhilb(_n_arg(n), cls))
 
 
 @_bs("pascal")
@@ -520,6 +512,39 @@ def _tridiag_solve(sub, diag, sup, r):
     return z
 
 
+# (from this many data sites times rows of values on, or queries of interp1 times columns (`few`), the slopes, coefficients and
+# values come from a kernel; below it the loops cost less than loading it, about 0.1 s once)
+_CUBIC_KERNEL_FROM = 2000
+
+
+def _cubic_kernel(name, X, V, qs=None, few=False):
+    """the kernels of _packs.interpolate_piecewise_cubic for the method `name` through the columns of V at the data sites X:
+    the coefficients ([power][piece][column]), or the values at qs; None for few sites (unless `few` says that they are
+    worth it), data that aren't all finite, and where the kernels aren't there (no connection): then the loops here do
+    it"""
+    few = few or V.size >= _CUBIC_KERNEL_FROM
+    if name == "spline" and X.size > 3 and not few:
+        # (scipy.interpolate's CubicSpline has the same rule: the loops lose digits with 4 sites and a long first or last
+        # step, and beyond a short one)
+        h = np.diff(X[[0, 1, 2, -3, -2, -1]])
+        first, last = h[0] / h[1], h[-1] / h[-2]
+        few = min(first, last) < 1 / 30 or (X.size == 4 and max(first, last) > 10)
+    if not few or X.size < 2 or not (np.isfinite(X).all() and np.isfinite(V).all()):
+        return None
+    try:
+        from _packs import interpolate_piecewise_cubic as pack
+        return pack.coefficients(X, V, name) if qs is None else pack.values(X, V, name, qs)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
+
+
+def _kernel_rows(name, X, Y):
+    """its coefficients as a pp has them, a row for each piece and row of Y, or None"""
+    # (a spline through 2 or 3 sites is one piece here)
+    c = _cubic_kernel(name, X, Y.T) if X.size > 3 or name != "spline" else None
+    return None if c is None else _m._contig(c.transpose(1, 2, 0).reshape((-1, 4)))
+
+
 def _cubic_admit(name, n, dim, setups, solves):
     """refuse, before any slopes are set up, a spline or pchip whose setup (setups rows of n
     sites) or dense solves (solves systems of n unknowns) would be too much work"""
@@ -534,43 +559,36 @@ def _cubic_admit(name, n, dim, setups, solves):
 def _spline_pp(x, y):
     """spline: the not-a-knot cubic spline, or clamped when y has two values
     more than x (the end slopes), as MATLAB documents; with 2 or 3 points,
-    as it also documents, linear or quadratic interpolation, each one
-    polynomial piece over [x(1), x(end)] (the form Octave's spline gives)"""
+    clamped or not, lib/_matlab_matrices.py's spline_few"""
     X, Y, vec = _xy_data(x, y)
     n = X.size
     dim = Y.shape[0]
     clamped = Y.shape[1] == n + 2
     if not clamped and Y.shape[1] != n:
         raise _err("The number of sites, %d, is incompatible with the number of values, %d." % (n, Y.shape[1]))
+    if n in (2, 3):
+        import _matlab_matrices
+        try:
+            pp = _matlab_matrices.spline_few(X, Y)
+        except _matlab_matrices.MatrixFunctionError as e:
+            raise _err(str(e).replace("spline_few", "spline"))
+        return pp["breaks"].reshape(-1), pp["coefs"], dim, vec
     # (a clamped spline solves once per row, complex or not; a not-a-knot one of more than three
     # sites once per real row, a complex row being two)
     parts = dim * (2 if np.iscomplexobj(Y) else 1)
+    C = None if clamped else _kernel_rows("spline", X, Y)
+    if C is not None:
+        return X, C, dim, vec
     _cubic_admit("spline", n, dim, parts, 0)
     # (the dense solve only when the banded one can't be used: its work, admitted then)
     dense = lambda: _cubic_admit("spline", n, dim, 0, dim if clamped else parts)
     rows = []
-    order = 4
     for di in range(dim):
         yv = Y[di]
         if clamped:
             s0, s1, yv = yv[0], yv[-1], yv[1:-1]
             d = _clamped_slopes(X, yv, s0, s1, dense)
             rows.append(_cubic_coefs(X, yv, d))
-        elif n == 2:
-            order = 2
-            rows.append(np.array([[(yv[1] - yv[0]) / (X[1] - X[0]), yv[0]]]))
-        elif n == 3:
-            # (the parabola through the three points by Newton's divided
-            # differences, in powers of x - x(1): f123 t^2 + (f12 - f123 (x2 - x1)) t + y1)
-            order = 3
-            f12 = (yv[1] - yv[0]) / (X[1] - X[0])
-            f23 = (yv[2] - yv[1]) / (X[2] - X[1])
-            # (a second difference within the rounding of the first is a straight line's: the two parts of a complex
-            # one apart, as either may be far smaller than the other)
-            bend = lambda a, b: b - a if abs(b - a) > 2.0 ** -49 * abs(a) else 0.0
-            f123 = (complex(bend(f12.real, f23.real), bend(f12.imag, f23.imag)) if np.iscomplexobj(yv) else bend(f12, f23)) \
-                / (X[2] - X[0])
-            rows.append(np.array([[f123, f12 - f123 * (X[1] - X[0]), yv[0]]]))
         else:
             d = _m._spline_slopes(list(X), [float(t) for t in yv], dense) if not np.iscomplexobj(yv) else \
                 [complex(a, b) for a, b in zip(_m._spline_slopes(list(X), [float(t) for t in yv.real], dense), _m._spline_slopes(list(X), [float(t) for t in yv.imag], dense))]
@@ -579,8 +597,6 @@ def _spline_pp(x, y):
     C = np.zeros((pieces * dim, rows[0].shape[1]), dtype=np.result_type(*[r.dtype for r in rows]))
     for di in range(dim):
         C[di::dim] = rows[di]
-    if n == 3 and not clamped:
-        X = np.array([X[0], X[-1]])
     return X, C, dim, vec
 
 
@@ -620,6 +636,9 @@ def _pchip_pp(x, y, name="pchip"):
     if Y.shape[1] != X.size:
         raise _err("The number of sites, %d, is incompatible with the number of values, %d." % (X.size, Y.shape[1]))
     dim = Y.shape[0]
+    C = _kernel_rows(name, X, Y)
+    if C is not None:
+        return X, C, dim, vec
     _cubic_admit(name, X.size, dim, dim * (2 if np.iscomplexobj(Y) else 1), 0)
 
     def slopes(yv):
@@ -857,13 +876,9 @@ def interp2_(*args):
         _uniform_step(y, "y")
         res = _interp_axes([y, x], V, [yq, xq], "cubic", None)
     elif method == "spline":
-        # (along x for each row, then along y)
-        res = np.zeros(xq.size, dtype=V.dtype)
-        rowsplines = [_spline_pp(_box(np.array(x.reshape((-1, 1)))), _box(np.array(V[i].reshape((-1, 1)))))[:2] for i in range(y.size)]
-        for q in range(xq.size):
-            col = np.array([_ppval(br, C, 1, np.array([xq[q]]))[0, 0] for br, C in rowsplines])
-            br, C, _, _ = _spline_pp(_box(np.array(y.reshape((-1, 1)))), _box(np.array(col.reshape((-1, 1)))))
-            res[q] = _ppval(br, C, 1, np.array([yq[q]]))[0, 0]
+        if min(V.shape) < 2:
+            raise _err("There must be at least two data sites.")
+        res = _interp_axes([y, x], V, [yq, xq], "spline", None)
     else:
         i = np.clip(np.searchsorted(x, xq, side="right") - 1, 0, max(x.size - 2, 0))
         j = np.clip(np.searchsorted(y, yq, side="right") - 1, 0, max(y.size - 2, 0))
@@ -1025,6 +1040,20 @@ def _spline_at(grids, V, qs, seq):
     return r
 
 
+def _by_kernel(grids, V, qs, method):
+    """the values by the kernel of lib/_packs/interpolate_gridded_nd.py where that saves more than loading it costs; None
+    where it doesn't, for values it doesn't take (NaN, Inf), or without its code (no connection)"""
+    # (queries, times the corners of a cell; whether the kernel is loaded already doesn't count, so that a call gives the
+    # same digits each time)
+    if qs[0].size << len(grids) < 100_000 or not np.isfinite(V).all():
+        return None
+    try:
+        from _packs.interpolate_gridded_nd import tensor
+        return tensor(grids, V, qs, method)
+    except (ImportError, RuntimeError):
+        return None
+
+
 def _parts(V, f):
     """f of a complex V's real and imaginary parts apart, so that an Inf or NaN in one leaves the other"""
     if V.dtype.kind != "c":
@@ -1066,7 +1095,10 @@ def _interp_axes(grids, V, qs, method, extrap, seq=None):
         out[~sel] = np.nan if extrap is None else extrap
         return out
     out = np.full(nq, np.nan)
-    if method == "spline":
+    known = _by_kernel(grids, V, [q[sel] for q in qs], method) if method in ("spline", "cubic") else None
+    if known is not None:
+        out[sel] = known
+    elif method == "spline":
         out[sel] = _spline_at(grids, V, [q[sel] for q in qs], seq)
     elif method == "cubic":
         E = V

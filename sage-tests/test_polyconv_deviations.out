@@ -1,0 +1,15 @@
+I*sqrt(2)*w | a*w
+2*I*sqrt(2)*w | 2*a*w
+w^2 - 3*I*sqrt(2)*w + 1 | w^2 - 3*a*w + 1
+I*sqrt(2)*w is a*w | True
+I*sqrt(6)*w | a*w
+2*I*sqrt(6)*w | 2*a*w
+w^2 - 3*I*sqrt(6)*w + 1 | w^2 - 3*a*w + 1
+I*sqrt(6)*w is a*w | True
+I*sqrt(3)*w | a*w
+2*I*sqrt(3)*w | 2*a*w
+w^2 - 3*I*sqrt(3)*w + 1 | w^2 - 3*a*w + 1
+I*sqrt(3)*w is a*w | True
+t^2 - 14.0*t + 12.0 | (t - 13.08276253029822) * (t - 0.9172374697017803)
+t^2 - 5.0*t + 6.0 | (t - 3.0) * (t - 2.0)
+t^2 - 4.0 | (t - 2.0) * (t + 2.0)

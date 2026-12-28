@@ -5,7 +5,8 @@ import { execFileSync } from "node:child_process";
 // A polynomial over an inexact field with a polynomial over a number field with an
 // embedding: Sage computes, sagebrush refuses rather than answer (L33), but for ==,
 // which compares the coefficients as Sage does; evaluating
-// at an element of that field computes, through its real embedding, as Sage does;
+// at an element of that field computes, through its real embedding, as Sage does,
+// and so does evaluating a polynomial over that field at one over RR;
 // and Zmod(1)[u], outside the class families probed in Sage, gets sagebrush's own
 // refusal (lib/_sage_rpoly.py _refuse_foreign).
 const TEST = __dirname + "/../../test/";
@@ -18,7 +19,8 @@ test("the inexact polynomials refuse an embedded number field and Zmod(1) with s
     "True",
     // (t(w): evaluation at an element of the embedded field goes through its real embedding, as in Sage 10.10)
     "1.41421356237309",
-    `NotImplementedError: arithmetic with ${K} and Univariate Polynomial Ring in t over ${RR} together is not available in sagebrush yet`,
+    // ((t + 1)(t) with the first t over K: in RR[t], as in Sage 10.10)
+    "t + 1.00000000000000",
     `TypeError: sagebrush does not divide polynomials over ${RR} and over Ring of integers modulo 1`,
   ]);
 });

@@ -120,10 +120,12 @@ async function askOurs() {
 // (what the page has of the hosts' files meanwhile, their tabs, isn't shown either: index.html)
 const waiting = (on: boolean) => document.body.classList.toggle("hosts-ask", on);
 
+export const hasHostLinks = () => links.size > 0;
+
 /** Signed out here: every host's connection is closed, and none is opened, nor anything of the hosts shown, till somebody is
  *  signed in again. Whether this page had any of theirs. */
 export function letGoOfHosts(): boolean {
-  const any = links.size > 0;
+  const any = hasHostLinks();
   ourHosts();
   each(onOurs);
   for (const id of [...links.keys()]) dropLink(id);

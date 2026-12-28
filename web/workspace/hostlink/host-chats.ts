@@ -31,6 +31,7 @@
 import { writtenOut } from "./hidden";
 import { unmarked } from "./unmarked";
 import { apply, newThread, runningTurn, type Thread, type Turn, type UserEntry } from "../agent-chat/events";
+import { mergeReader } from "../agent-chat/reader-model";
 import { LATE, type Reply } from "./host-client";
 import { InTurn, type Place, type Till } from "./in-turn";
 import type { Fate } from "./sent-record";
@@ -125,8 +126,8 @@ const LIST = "";
 /** why guidance for a turn isn't sent, once that one isn't running (the host says the same: chats.ts TurnOver) */
 const TURN_OVER = "the turn it was for has ended";
 /** A conversation as this browser keeps it: its thread, and the last event in it. */
-export type KeptChat = { thread: Thread; last: number; turnSeq: number };
-type Conv = { thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
+export type KeptChat = { thread: Thread; last: number; turnSeq: number; /** its messages say which turn they ran in (UserEntry.ran): not in one kept by a page from before they did */ named?: boolean };
+type Conv = { named?: boolean; naming?: boolean; thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
 
 const EVENTS_PAGE = 500;
 /** at most this many messages to a host are without an answer, and so many characters in all (one more isn't sent): each
@@ -242,7 +243,7 @@ export class HostChats {
     let c = this.convs.get(conversation);
     if (!c) {
       const title = this.chats.find((x) => x.id === conversation)?.title ?? "";
-      c = { thread: newThread(conversation, title), last: 0, turnSeq: 0, loading: null };
+      c = { thread: newThread(conversation, title), last: 0, turnSeq: 0, loading: null, named: true };
       this.convs.set(conversation, c);
     }
     this.showDoubts(conversation);
@@ -253,7 +254,7 @@ export class HostChats {
   /** A conversation as this browser kept it, shown before the host has answered; the host's own events come after it. */
   seed(conversation: string, k: KeptChat): Thread {
     let c = this.convs.get(conversation);
-    if (!c) this.convs.set(conversation, (c = { thread: k.thread, last: k.last, turnSeq: k.turnSeq, loading: null }));
+    if (!c) this.convs.set(conversation, (c = { thread: k.thread, last: k.last, turnSeq: k.turnSeq, loading: null, named: k.named }));
     this.showDoubts(conversation);
     return c.thread;
   }
@@ -262,25 +263,31 @@ export class HostChats {
   adopt(conversation: string, k: KeptChat) {
     const c = this.convs.get(conversation);
     if (!c) return;
-    if (c.last) {
-      const t = c.thread, was = k.thread.artifacts, own = t.artifacts.filter((a) => !a.turn_id), at = new Map(was.map((a, i) => [a.id, i]));
-      const files = was.filter((a) => !a.turn_id && !t.artifacts.some((x) => x.id === a.id) && !own.some((x) => x.location === a.location && !!x.path && x.path === a.path));
-      t.artifacts = [...files, ...t.artifacts].sort((a, b) => (at.get(a.id) ?? was.length) - (at.get(b.id) ?? was.length));
-      const shut = [k.thread.closed, t.closed].flatMap((x) => (Array.isArray(x) ? x : [])).filter((id) => !own.some((a) => a.id === id) || t.closed?.includes(id));
-      if (shut.length) t.closed = [...new Set(shut)];
-      return;
-    }
+    // (its Turns view, its stars and unread marks, which its host doesn't have, with what the person has chosen here meanwhile)
+    const marks = k.thread.reader, now = c.thread.reader;
+    if (marks) c.thread.reader = now ? { ...mergeReader(undefined, { ...now, w: undefined }, marks), ...(now.v ? { v: now.v } : {}) } : marks;
+    if (c.last) return this.adoptFiles(conversation, k);
     const mine = c.thread.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id));
     c.thread.entries = [...k.thread.entries, ...mine];
     // (a file opened beside it meanwhile stays)
     const files = c.thread.artifacts.filter((a) => !a.turn_id && !k.thread.artifacts.some((x) => x.id === a.id));
     c.thread.artifacts = [...k.thread.artifacts, ...files]; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked;
-    c.last = k.last; c.turnSeq = k.turnSeq;
+    c.last = k.last; c.turnSeq = k.turnSeq; c.named = k.named;
+  }
+  /** Take the cached file tabs without replaying any earlier messages into a live thread. */
+  adoptFiles(conversation: string, k: KeptChat) {
+    const c = this.convs.get(conversation);
+    if (!c) return;
+    const t = c.thread, was = k.thread.artifacts, own = t.artifacts.filter((a) => !a.turn_id), at = new Map(was.map((a, i) => [a.id, i]));
+    const files = was.filter((a) => !a.turn_id && !t.artifacts.some((x) => x.id === a.id) && !own.some((x) => x.location === a.location && !!x.path && x.path === a.path));
+    t.artifacts = [...files, ...t.artifacts].sort((a, b) => (at.get(a.id) ?? was.length) - (at.get(b.id) ?? was.length));
+    const shut = [k.thread.closed, t.closed].flatMap((x) => (Array.isArray(x) ? x : [])).filter((id) => !own.some((a) => a.id === id) || t.closed?.includes(id));
+    if (shut.length) t.closed = [...new Set(shut)];
   }
   /** What to keep of a conversation: null while a message in it hasn't reached the host. */
   kept(conversation: string): KeptChat | null {
     const c = this.convs.get(conversation);
-    return !c || c.sending?.size ? null : { thread: c.thread, last: c.last, turnSeq: c.turnSeq };
+    return !c || c.sending?.size ? null : { thread: c.thread, last: c.last, turnSeq: c.turnSeq, named: c.named };
   }
   /** The last event in a conversation opened here (0: none yet). */
   lastOf(conversation: string): number { return this.convs.get(conversation)?.last ?? 0; }
@@ -362,7 +369,7 @@ export class HostChats {
             c.problem = undefined;
             // (the host's record is shorter than what's here: it isn't the one this was read from. Read again whole)
             if (typeof res.last === "number" && res.last < c.last) {
-              c.last = 0; c.turnSeq = 0;
+              c.last = 0; c.turnSeq = 0; c.named = true;
               c.thread.entries.splice(0, c.thread.entries.length, ...c.thread.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id)));
               c.thread.artifacts.splice(0, c.thread.artifacts.length, ...c.thread.artifacts.filter((a) => !a.turn_id)); // (the files the person opened beside it stay)
               c.thread.applied_seq = 0; delete c.thread.asked;
@@ -380,8 +387,34 @@ export class HostChats {
       this.endCut(conversation);
       this.on.change?.(conversation);
       this.settle(conversation, whole);
+      if (whole && !c.named) void this.name(conversation, c);
     })();
     return c.loading;
+  }
+  /** A chat kept by a page from before its messages said which turn they ran in: they do once its log is read again, once. */
+  private async name(conversation: string, c: Conv) {
+    if (c.naming) return;
+    c.naming = true;
+    try {
+      const log: LogEvent[] = [];
+      for (let max = EVENTS_PAGE; (log.at(-1)?.seq ?? 0) < c.last; ) {
+        const at = log.at(-1)?.seq ?? 0, r = await this.client.call("chat.events", { conversation, after: at, max });
+        if (this.convs.get(conversation) !== c || c.named) return;
+        if (!r.result && r.error?.code === INTERNAL && max > 1) { max = Math.max(1, Math.floor(max / 8)); continue; }
+        for (const e of ((r.result as { events?: unknown[] } | undefined)?.events ?? []).filter(isEvent)) if (e.seq === (log.at(-1)?.seq ?? 0) + 1) log.push(e);
+        // (not all of it: the next time it's read)
+        if ((log.at(-1)?.seq ?? 0) === at) return;
+      }
+      const its = new Map(new HostChats({ call: async () => ({}) }).fold(newThread(conversation, ""), log).entries.flatMap((x) => (x.kind === "user" ? [[x.id, x] as const] : [])));
+      for (const x of c.thread.entries) {
+        const y = x.kind === "user" ? its.get(x.id) : undefined;
+        if (x.kind !== "user" || !y) continue;
+        if (y.ran) x.ran = y.ran; else delete x.ran;
+        if (y.tried) x.tried = y.tried; else delete x.tried;
+      }
+      c.named = true;
+      this.on.change?.(conversation);
+    } finally { c.naming = false; }
   }
 
   /** After the connection comes back: what was taken back is said first of all, then the list, and each open conversation's
@@ -662,6 +695,17 @@ export class HostChats {
     if (was === "old") this.toldOld(p);
     return { was, text: p.text };
   }
+  /** …and one its host has, that waits there: the words are in the box first, so they're somewhere whatever the host says. */
+  async takeWaiting(conversation: string, id: string): Promise<{ was: Told; text: string } | null> {
+    const e = this.convs.get(conversation)?.thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === id);
+    if (e?.mode !== "queued" || this.sent.has(id)) return null;
+    const p: Sent = { conversation, id, text: e.text };
+    this.sent.set(id, p);
+    this.take(p);
+    const was = await this.tell(p);
+    // (as `next` has it for one that came all the same: told again, once it answers)
+    return { was, text: p.text };
+  }
   private take(p: Sent) { this.settled(p); delete p.at; p.doubt = false; p.taken = true; this.on.shared?.share(p, "taken"); this.unshow(p); this.on.back?.(p.conversation, p.text, p.mark); }
   private toldOld(p: Sent) { p.told = true; this.trim((x) => x.told); }
   /** The host is told that one was taken back, and the person if it turns out otherwise than they know. */
@@ -696,7 +740,10 @@ export class HostChats {
     if (this.client.dated) await Promise.race([read, new Promise((f) => setTimeout(f, 2000))]);
     const t = this.convs.get(p.conversation)?.thread, e = this.logged(p) && this.entry(p);
     if (!t || !e) return !t && this.chats.some((c) => c.id === p.conversation && c.running) ? "begun" : "ran";
-    const runs = runningTurn(t, "agent"), its = p.steer ? runs : t.entries.slice(t.entries.indexOf(e)).find((x) => x.kind === "turn");
+    const runs = runningTurn(t, "agent");
+    // (its host said which turn has it: guidance too, which may have waited for a later one than it was for)
+    if (e.in_turn) return runs?.turn_id === e.in_turn ? "begun" : "ran";
+    const its = p.steer ? runs : t.entries.slice(t.entries.indexOf(e)).find((x) => x.kind === "turn");
     // (none after it yet: about to be)
     return (p.steer ? runs && runs.turn_id === p.turn : !its || its === runs) ? "begun" : "ran";
   }
@@ -850,10 +897,15 @@ export class HostChats {
         if (c.sending?.delete(p.id)) t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
         const steer = p.steer === true && !!runningTurn(t);
         const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t };
+        if (p.theirs === true) entry.theirs = true;
         if (steer) entry.receipt = "steering";
+        // (one that begins a turn names it)
+        else if (typeof p.turn_id === "string") entry.ran = p.turn_id;
         if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? p.answers;
         // (an answer that never reached the agent, sent again: here now, not where it was)
-        if (user(p.id)) {
+        const was = user(p.id);
+        if (was) {
+          if (was.ran && entry.ran) { entry.tried = [...(was.tried ?? []), was.ran]; if (was.ran === entry.ran) entry.tried.pop(); if (!entry.tried.length) delete entry.tried; }
           t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
           for (const x of t.entries) if (x.kind === "turn") x.parts = x.parts.filter((q) => !(q.kind === "steer" && q.id === p.id));
         }
@@ -874,15 +926,24 @@ export class HostChats {
         if (!u || u.marker) break;
         if (p.state === "delivered") {
           u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
+          if (typeof p.turn_id === "string") u.in_turn = p.turn_id;
           // (it went into the running turn: shown there, where it went in, before what the agent says after it)
           const turn = runningTurn(t);
           if (turn && !turn.parts.some((x) => x.kind === "steer" && x.id === u.id)) turn.parts.push({ kind: "steer", id: u.id });
         } else if (p.state === "queued") {
+          delete u.in_turn;
           // (its turn was over before the agent had it: it isn't in that one, and waits below it)
           for (const x of t.entries) if (x.kind === "turn" && x.parts.some((q) => q.kind === "steer" && q.id === u.id)) x.parts = x.parts.filter((q) => !(q.kind === "steer" && q.id === u.id));
-          if (u.mode === "steer") { u.receipt = "queued"; if (typeof p.reason === "string") u.receipt_reason = p.reason; }
+          // (its host is about to update: it begins on it after)
+          if (p.reason === "update") { u.mode = "queued"; u.receipt_reason = "update"; delete u.receipt; delete u.settled; }
+          else if (u.mode === "steer") { u.receipt = "queued"; if (typeof p.reason === "string") u.receipt_reason = p.reason; }
           else u.mode = "queued";
-        } else if (p.state === "dropped") dropped(u); // (Stop dropped it before it ran: the host says which, each one)
+        } else if (p.state === "started") {
+          // (it waited, and its turn begins: the one the host names, with any others that waited)
+          if (u.mode === "queued" || (u.mode === "steer" && u.receipt === "queued")) { u.mode = "sent"; delete u.receipt; delete u.receipt_reason; }
+          // (tried again, after a turn that failed: both are its)
+          if (typeof p.turn_id === "string") { if (u.ran && u.ran !== p.turn_id) (u.tried ??= []).push(u.ran); u.ran = p.turn_id; }
+        } else if (p.state === "dropped") dropped(t, u); // (Stop dropped it before it ran: the host says which, each one)
         break;
       }
       // (its agent knows nothing of what's above)
@@ -910,6 +971,7 @@ export class HostChats {
           // (what waited for this turn runs in it: messages queued behind the last one, and steers it queued. What it doesn't
           //  name goes on waiting: a command has a turn of its own)
           const its = Array.isArray(p.messages) ? p.messages : null;
+          if (its) for (const x of t.entries) if (x.kind === "user" && its.includes(x.id)) x.in_turn = p.turn_id;
           for (const x of t.entries) if (x.kind === "user" && (!its || its.includes(x.id)) && (x.mode === "queued" || (x.mode === "steer" && x.receipt === "queued"))) { x.mode = "sent"; delete x.receipt; delete x.receipt_reason; }
         }
         // (one taken for unfinished that goes on after all)
@@ -946,6 +1008,7 @@ export class HostChats {
 /** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
  *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent. */
 export function wokenBy(text: string, fresh = false): string {
+  if (text.startsWith("[after the host's update]")) return "Went on after the host's update";
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], lines = text.split("\n");
   for (const [i, l] of lines.entries()) {
     const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l);
@@ -983,9 +1046,12 @@ export function foldEvents(conversation: string, title: string, agent: AgentKind
 }
 
 /** A message that waited and was dropped (its turn was stopped): shown as not sent. */
-function dropped(u: UserEntry) {
+function dropped(t: Thread, u: UserEntry) {
+  // (a turn of its that began is its still)
+  while (u.ran && !t.entries.some((x) => x.kind === "turn" && x.turn_id === u.ran)) { const was = u.tried?.pop(); if (was) u.ran = was; else delete u.ran; }
+  if (!u.tried?.length) delete u.tried;
   if (u.mode === "steer") { u.receipt = "rejected"; delete u.receipt_reason; }
-  else u.mode = "note";
+  else { u.mode = "note"; delete u.receipt_reason; }
 }
 /** A turn the host's log never finished: ended, with why. */
 function unfinished(turn: Turn, time: number) {

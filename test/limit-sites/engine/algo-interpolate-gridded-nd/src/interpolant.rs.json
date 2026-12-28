@@ -1,0 +1,17 @@
+{
+ "engine/algo-interpolate-gridded-nd/src/interpolant.rs ::  :: use crate::{poll, Cancel, Error, Grid, NanV, Order, CHUNK, MAX_LEN}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-gridded-nd/src/interpolant.rs :: resume :: let grid = Grid::frame(axes, trailing, Order::C, MAX_LEN, cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-gridded-nd/src/interpolant.rs :: strides :: let total = ax.iter().map(|x| x.len).chain([r]).try_fold(1usize, |p, n| p.checked_mul(n).filter(|&p| p <= MAX_LEN)).ok_or(Error::TooLarge)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

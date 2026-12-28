@@ -32,8 +32,14 @@ export function mountUsage(o: ViewOptions): View {
   const { usage } = o;
   if (!document.getElementById("usage-css")) document.head.append(el("style", "", { id: "usage-css" }, css));
   /** the place shown ("*": all of them); whether every chat is listed; the bar looked at */
-  let only = "*", all = false, at = -1, busy = false, said = "", timer: ReturnType<typeof setInterval> | undefined;
+  let only = "*", all = false, at = -1, busy = false, said = "", timer: ReturnType<typeof setTimeout> | undefined;
 
+  // Refresh every minute, or at the start of the next local day if that's sooner.
+  function refresh(dial = false) {
+    const now = Date.now();
+    timer = setTimeout(() => refresh(), Math.min(EVERY_MS, stretch("today", now).to - now));
+    usage.refresh(dial);
+  }
   const places = () => { const l = usage.places(); return l.some((p) => p.id === only) ? l.filter((p) => p.id === only) : l; };
   function choose(r: Range) { at = -1; all = false; said = ""; usage.set(r); win.draw(); }
   async function save() {
@@ -69,7 +75,7 @@ export function mountUsage(o: ViewOptions): View {
       ...up.map((x) => { const g = el("div", "use-grid", {}, el("span", "", {}, axis(x))); g.style.bottom = `${(x / top) * 100}%`; return g; }), el("div", "use-cols", {}, ...cols));
     plot.onpointermove = plot.onpointerdown = (e) => { const r = cols[0].parentElement!.getBoundingClientRect(), i = Math.floor(((e.clientX - r.left) / r.width) * days.length); if (i >= 0 && i < days.length) look(i); };
     plot.onpointerleave = (e) => { if (e.pointerType === "mouse") look(-1); };
-    plot.onblur = () => look(-1);
+    plot.onblur = () => queueMicrotask(() => { if (plot.isConnected) look(-1); });
     plot.onkeydown = (e) => {
       const i = { ArrowLeft: at < 0 ? days.length - 1 : Math.max(0, at - 1), ArrowRight: at < 0 ? 0 : Math.min(days.length - 1, at + 1), Home: 0, End: days.length - 1 }[e.key];
       if (i !== undefined) { e.preventDefault(); look(i); }
@@ -104,7 +110,11 @@ export function mountUsage(o: ViewOptions): View {
     // (all of it paid one way: that's said without its amount again)
     const how = [...paid].sort((a, b) => b[1] - a[1]).map(([k, usd]) => (paid.size === 1 && usd > sum.usd * 0.999 ? PAID[k] : `${money(usd)} ${PAID[k]}`));
     const big = !total ? (waits ? "…" : "Nothing used") : sum.usd || !sum.none ? sum.usd < 0.01 && !sum.none ? money(sum.usd).replace(/^u/, "U") : `${sum.none ? "At least " : "About "}${usdWords(sum.usd)}` : "Cost not known";
-    const head = el("div", "use-head", {}, el("div", "use-big", {}, big), el("div", "use-sub", {}, el("div", "", {}, total ? `through the API · ${few(total)} tokens` : waits ? "Adding it up" : ""), el("div", "", {}, how.join(", ").replace(/^./, (x) => x.toUpperCase()))));
+    const pending = total && waits ? el("div", "", { role: "status" }, "Partial total. Still waiting for a computer to reply.") : null;
+    const head = el("div", "use-head", {}, el("div", "use-big", {}, big), el("div", "use-sub", {}, el("div", "", {}, total ? `through the API · ${few(total)} tokens` : waits ? "Adding it up" : ""), pending, el("div", "", {}, how.join(", ").replace(/^./, (x) => x.toUpperCase()))));
+
+    // If only a computer has usage, keep the chart's focus here while waiting for the new day's totals.
+    if (!total && waits) { head.dataset.key = "chart"; head.tabIndex = -1; }
 
     // ---- by chat
     const chats = shown.flatMap((p) => (p.answer?.chats ?? []).map((c) => ({ place: p, ...c, sums: summed([c]) }))).sort((a, b) => b.sums.usd - a.sums.usd || tokens(b.sums) - tokens(a.sums)), more = shown.reduce((n, p) => n + (p.answer?.more ?? 0), 0);
@@ -138,10 +148,10 @@ export function mountUsage(o: ViewOptions): View {
     sig: () => JSON.stringify([usage.range, only, all, busy, said, dayOf(Date.now()), usage.places().map((p) => [p.id, p.name, p.asking && !p.answer, p.no, p.answer, p.answer?.chats.slice(0, 200).map((c) => o.title(p.id, c.chat))])]),
     title: () => [el("span", "", {}, "Usage")],
     body, said: () => said,
-    closed: () => { clearInterval(timer); usage.stop(); said = ""; at = -1; all = false; },
+    closed: () => { clearTimeout(timer); usage.stop(); said = ""; at = -1; all = false; },
   });
   return {
-    open() { const was = win.shown; if (!was) { usage.refresh(true); timer = setInterval(() => usage.refresh(), EVERY_MS); } win.open(); },
+    open() { if (!win.shown) refresh(true); win.open(); },
     changed: () => { if (win.shown) win.draw(); },
     gone() { usage.forget(); only = "*"; win.close(); },
   };

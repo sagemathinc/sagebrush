@@ -1,0 +1,563 @@
+Zq9 power (1+z)-(1+t*z): f | O(3^4) + ((2*t + 1) + 2*t*3 + 2*t*3^2 + 2*t*3^3 + O(3^4))*z
+Zq9 power (1+z)-(1+t*z): valuation | 1
+Zq9 power (1+z)-(1+t*z): is_unit | False
+Zq9 power (1+z)-(1+t*z): degree | 1
+Zq9 power (1+z)-(1+t*z): f/f | 1 + O(3^4)
+Zq9 power (1+z)-(1+t*z): z/f | 2*t + 2*3 + t*3^2 + (2*t + 1)*3^3 + O(3^4)
+Zq9 power (1+z)-(1+t*z): 1/f | (2*t + 2*3 + t*3^2 + (2*t + 1)*3^3 + O(3^4))*z^-1
+Zq9 power (1+z)-(1+t*z): f/z | (2*t + 1) + 2*t*3 + 2*t*3^2 + 2*t*3^3 + O(3^4)
+Zq9 power (1+z)-(1+t*z): f^2 | O(3^4)*z + ((2*t + 2) + (t + 2)*3 + (2*t + 2)*3^2 + (2*t + 2)*3^3 + O(3^4))*z^2
+Zq9 power (1+z)-(1+t*z): prec 1/f | +Infinity
+Zq9 power (1+z)-(1+t*z): parent f/z | Power Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq9 power (1+z+z^2)-z^2: f | 1 + O(3^4) + (1 + O(3^4))*z + O(3^4)*z^2
+Zq9 power (1+z+z^2)-z^2: valuation | 0
+Zq9 power (1+z+z^2)-z^2: is_unit | True
+Zq9 power (1+z+z^2)-z^2: degree | 1
+Zq9 power (1+z+z^2)-z^2: f/f | 1 + O(3^4) + O(z^5)
+Zq9 power (1+z+z^2)-z^2: z/f | (1 + O(3^4))*z + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^2 + (1 + O(3^4))*z^3 + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^4 + (1 + O(3^4))*z^5 + O(z^6)
+Zq9 power (1+z+z^2)-z^2: 1/f | 1 + O(3^4) + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z + (1 + O(3^4))*z^2 + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^3 + (1 + O(3^4))*z^4 + O(z^5)
+Zq9 power (1+z+z^2)-z^2: f/z | (1 + O(3^4))*z^-1 + (1 + O(3^4)) + O(3^4)*z
+Zq9 power (1+z+z^2)-z^2: f^2 | 1 + O(3^4) + (2 + O(3^4))*z + (1 + O(3^4))*z^2
+Zq9 power (1+z+z^2)-z^2: prec 1/f | 5
+Zq9 power (1+z+z^2)-z^2: parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Zq9 power 1+z-1: f | O(3^4) + (1 + O(3^4))*z
+Zq9 power 1+z-1: valuation | 1
+Zq9 power 1+z-1: is_unit | False
+Zq9 power 1+z-1: degree | 1
+Zq9 power 1+z-1: f/f | 1 + O(3^4)
+Zq9 power 1+z-1: z/f | 1 + O(3^4)
+Zq9 power 1+z-1: 1/f | (1 + O(3^4))*z^-1
+Zq9 power 1+z-1: f/z | 1 + O(3^4)
+Zq9 power 1+z-1: f^2 | O(3^4)*z + (1 + O(3^4))*z^2
+Zq9 power 1+z-1: prec 1/f | +Infinity
+Zq9 power 1+z-1: parent f/z | Power Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq9 power (1+z)-(1+z): f | O(3^4) + O(3^4)*z
+Zq9 power (1+z)-(1+z): valuation | +Infinity
+Zq9 power (1+z)-(1+z): is_unit | False
+Zq9 power (1+z)-(1+z): degree | -1
+Zq9 power (1+z)-(1+z): f/f | TypeError
+Zq9 power (1+z)-(1+z): z/f | TypeError
+Zq9 power (1+z)-(1+z): 1/f | TypeError
+Zq9 power (1+z)-(1+z): f/z | O(3^4)*z
+Zq9 power (1+z)-(1+z): f^2 | O(3^8)*z + O(3^8)*z^2
+Zq9 power (1+z)-(1+z): prec 1/f | TypeError
+Zq9 power (1+z)-(1+z): parent f/z | Power Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq9 power 1+z-z: f | 1 + O(3^4) + O(3^4)*z
+Zq9 power 1+z-z: valuation | 0
+Zq9 power 1+z-z: is_unit | True
+Zq9 power 1+z-z: degree | 0
+Zq9 power 1+z-z: f/f | 1 + O(3^4) + O(3^4)*z
+Zq9 power 1+z-z: z/f | (1 + O(3^4))*z
+Zq9 power 1+z-z: 1/f | 1 + O(3^4)
+Zq9 power 1+z-z: f/z | (1 + O(3^4))*z^-1 + O(3^4)
+Zq9 power 1+z-z: f^2 | 1 + O(3^4)
+Zq9 power 1+z-z: prec 1/f | +Infinity
+Zq9 power 1+z-z: parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Zq9 Laurent (1+z)-(1+t*z): f | ((2*t + 1) + 2*t*3 + 2*t*3^2 + 2*t*3^3 + O(3^4))*z
+Zq9 Laurent (1+z)-(1+t*z): valuation | 1
+Zq9 Laurent (1+z)-(1+t*z): is_unit | True
+Zq9 Laurent (1+z)-(1+t*z): degree | 1
+Zq9 Laurent (1+z)-(1+t*z): f/f | (1 + O(3^4))
+Zq9 Laurent (1+z)-(1+t*z): z/f | (2*t + 2*3 + t*3^2 + (2*t + 1)*3^3 + O(3^4))
+Zq9 Laurent (1+z)-(1+t*z): 1/f | (2*t + 2*3 + t*3^2 + (2*t + 1)*3^3 + O(3^4))*z^-1
+Zq9 Laurent (1+z)-(1+t*z): f/z | ((2*t + 1) + 2*t*3 + 2*t*3^2 + 2*t*3^3 + O(3^4))
+Zq9 Laurent (1+z)-(1+t*z): f^2 | ((2*t + 2) + (t + 2)*3 + (2*t + 2)*3^2 + (2*t + 2)*3^3 + O(3^4))*z^2
+Zq9 Laurent (1+z)-(1+t*z): prec 1/f | +Infinity
+Zq9 Laurent (1+z)-(1+t*z): parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq9 Laurent (1+z+z^2)-z^2: f | (1 + O(3^4)) + (1 + O(3^4))*z + O(3^4)*z^2
+Zq9 Laurent (1+z+z^2)-z^2: valuation | 0
+Zq9 Laurent (1+z+z^2)-z^2: is_unit | True
+Zq9 Laurent (1+z+z^2)-z^2: degree | 1
+Zq9 Laurent (1+z+z^2)-z^2: f/f | (1 + O(3^4)) + O(z^5)
+Zq9 Laurent (1+z+z^2)-z^2: z/f | (1 + O(3^4))*z + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^2 + (1 + O(3^4))*z^3 + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^4 + (1 + O(3^4))*z^5 + O(z^6)
+Zq9 Laurent (1+z+z^2)-z^2: 1/f | (1 + O(3^4)) + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z + (1 + O(3^4))*z^2 + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^3 + (1 + O(3^4))*z^4 + O(z^5)
+Zq9 Laurent (1+z+z^2)-z^2: f/z | (1 + O(3^4))*z^-1 + (1 + O(3^4)) + O(3^4)*z
+Zq9 Laurent (1+z+z^2)-z^2: f^2 | (1 + O(3^4)) + (2 + O(3^4))*z + (1 + O(3^4))*z^2
+Zq9 Laurent (1+z+z^2)-z^2: prec 1/f | 5
+Zq9 Laurent (1+z+z^2)-z^2: parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq9 Laurent 1+z-1: f | (1 + O(3^4))*z
+Zq9 Laurent 1+z-1: valuation | 1
+Zq9 Laurent 1+z-1: is_unit | True
+Zq9 Laurent 1+z-1: degree | 1
+Zq9 Laurent 1+z-1: f/f | (1 + O(3^4))
+Zq9 Laurent 1+z-1: z/f | (1 + O(3^4))
+Zq9 Laurent 1+z-1: 1/f | (1 + O(3^4))*z^-1
+Zq9 Laurent 1+z-1: f/z | (1 + O(3^4))
+Zq9 Laurent 1+z-1: f^2 | (1 + O(3^4))*z^2
+Zq9 Laurent 1+z-1: prec 1/f | +Infinity
+Zq9 Laurent 1+z-1: parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq9 Laurent (1+z)-(1+z): f | O(3^4) + O(3^4)*z
+Zq9 Laurent (1+z)-(1+z): valuation | 0
+Zq9 Laurent (1+z)-(1+z): is_unit | False
+Zq9 Laurent (1+z)-(1+z): degree | -1
+Zq9 Laurent (1+z)-(1+z): f/f | ArithmeticError
+Zq9 Laurent (1+z)-(1+z): z/f | ArithmeticError
+Zq9 Laurent (1+z)-(1+z): 1/f | ArithmeticError
+Zq9 Laurent (1+z)-(1+z): f/z | O(3^4)*z
+Zq9 Laurent (1+z)-(1+z): f^2 | O(3^8)*z + O(3^8)*z^2
+Zq9 Laurent (1+z)-(1+z): prec 1/f | ArithmeticError
+Zq9 Laurent (1+z)-(1+z): parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq9 Laurent 1+z-z: f | (1 + O(3^4)) + O(3^4)*z
+Zq9 Laurent 1+z-z: valuation | 0
+Zq9 Laurent 1+z-z: is_unit | True
+Zq9 Laurent 1+z-z: degree | 0
+Zq9 Laurent 1+z-z: f/f | (1 + O(3^4)) + O(3^4)*z
+Zq9 Laurent 1+z-z: z/f | (1 + O(3^4))*z
+Zq9 Laurent 1+z-z: 1/f | (1 + O(3^4))
+Zq9 Laurent 1+z-z: f/z | (1 + O(3^4))*z^-1 + O(3^4)
+Zq9 Laurent 1+z-z: f^2 | (1 + O(3^4))
+Zq9 Laurent 1+z-z: prec 1/f | +Infinity
+Zq9 Laurent 1+z-z: parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Qq9 power (1+z)-(1+t*z): f | O(3^3) + ((2*t + 1) + 2*t*3 + 2*t*3^2 + O(3^3))*z
+Qq9 power (1+z)-(1+t*z): valuation | 1
+Qq9 power (1+z)-(1+t*z): is_unit | False
+Qq9 power (1+z)-(1+t*z): degree | 1
+Qq9 power (1+z)-(1+t*z): f/f | 1 + O(3^3)
+Qq9 power (1+z)-(1+t*z): z/f | 2*t + 2*3 + t*3^2 + O(3^3)
+Qq9 power (1+z)-(1+t*z): 1/f | (2*t + 2*3 + t*3^2 + O(3^3))*z^-1
+Qq9 power (1+z)-(1+t*z): f/z | (2*t + 1) + 2*t*3 + 2*t*3^2 + O(3^3)
+Qq9 power (1+z)-(1+t*z): f^2 | O(3^3)*z + ((2*t + 2) + (t + 2)*3 + (2*t + 2)*3^2 + O(3^3))*z^2
+Qq9 power (1+z)-(1+t*z): prec 1/f | +Infinity
+Qq9 power (1+z)-(1+t*z): parent f/z | Power Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq9 power (1+z+z^2)-z^2: f | 1 + O(3^3) + (1 + O(3^3))*z + O(3^3)*z^2
+Qq9 power (1+z+z^2)-z^2: valuation | 0
+Qq9 power (1+z+z^2)-z^2: is_unit | True
+Qq9 power (1+z+z^2)-z^2: degree | 1
+Qq9 power (1+z+z^2)-z^2: f/f | 1 + O(3^3) + O(z^5)
+Qq9 power (1+z+z^2)-z^2: z/f | (1 + O(3^3))*z + (2 + 2*3 + 2*3^2 + O(3^3))*z^2 + (1 + O(3^3))*z^3 + (2 + 2*3 + 2*3^2 + O(3^3))*z^4 + (1 + O(3^3))*z^5 + O(z^6)
+Qq9 power (1+z+z^2)-z^2: 1/f | 1 + O(3^3) + (2 + 2*3 + 2*3^2 + O(3^3))*z + (1 + O(3^3))*z^2 + (2 + 2*3 + 2*3^2 + O(3^3))*z^3 + (1 + O(3^3))*z^4 + O(z^5)
+Qq9 power (1+z+z^2)-z^2: f/z | (1 + O(3^3))*z^-1 + (1 + O(3^3)) + O(3^3)*z
+Qq9 power (1+z+z^2)-z^2: f^2 | 1 + O(3^3) + (2 + O(3^3))*z + (1 + O(3^3))*z^2
+Qq9 power (1+z+z^2)-z^2: prec 1/f | 5
+Qq9 power (1+z+z^2)-z^2: parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq9 power 1+z-1: f | O(3^3) + (1 + O(3^3))*z
+Qq9 power 1+z-1: valuation | 1
+Qq9 power 1+z-1: is_unit | False
+Qq9 power 1+z-1: degree | 1
+Qq9 power 1+z-1: f/f | 1 + O(3^3)
+Qq9 power 1+z-1: z/f | 1 + O(3^3)
+Qq9 power 1+z-1: 1/f | (1 + O(3^3))*z^-1
+Qq9 power 1+z-1: f/z | 1 + O(3^3)
+Qq9 power 1+z-1: f^2 | O(3^3)*z + (1 + O(3^3))*z^2
+Qq9 power 1+z-1: prec 1/f | +Infinity
+Qq9 power 1+z-1: parent f/z | Power Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq9 power (1+z)-(1+z): f | O(3^3) + O(3^3)*z
+Qq9 power (1+z)-(1+z): valuation | +Infinity
+Qq9 power (1+z)-(1+z): is_unit | False
+Qq9 power (1+z)-(1+z): degree | -1
+Qq9 power (1+z)-(1+z): f/f | TypeError
+Qq9 power (1+z)-(1+z): z/f | TypeError
+Qq9 power (1+z)-(1+z): 1/f | TypeError
+Qq9 power (1+z)-(1+z): f/z | O(3^3)*z
+Qq9 power (1+z)-(1+z): f^2 | O(3^6)*z + O(3^6)*z^2
+Qq9 power (1+z)-(1+z): prec 1/f | TypeError
+Qq9 power (1+z)-(1+z): parent f/z | Power Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq9 power 1+z-z: f | 1 + O(3^3) + O(3^3)*z
+Qq9 power 1+z-z: valuation | 0
+Qq9 power 1+z-z: is_unit | True
+Qq9 power 1+z-z: degree | 0
+Qq9 power 1+z-z: f/f | 1 + O(3^3) + O(3^3)*z
+Qq9 power 1+z-z: z/f | (1 + O(3^3))*z
+Qq9 power 1+z-z: 1/f | 1 + O(3^3)
+Qq9 power 1+z-z: f/z | (1 + O(3^3))*z^-1 + O(3^3)
+Qq9 power 1+z-z: f^2 | 1 + O(3^3)
+Qq9 power 1+z-z: prec 1/f | +Infinity
+Qq9 power 1+z-z: parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq9 Laurent (1+z)-(1+t*z): f | ((2*t + 1) + 2*t*3 + 2*t*3^2 + O(3^3))*z
+Qq9 Laurent (1+z)-(1+t*z): valuation | 1
+Qq9 Laurent (1+z)-(1+t*z): is_unit | True
+Qq9 Laurent (1+z)-(1+t*z): degree | 1
+Qq9 Laurent (1+z)-(1+t*z): f/f | (1 + O(3^3))
+Qq9 Laurent (1+z)-(1+t*z): z/f | (2*t + 2*3 + t*3^2 + O(3^3))
+Qq9 Laurent (1+z)-(1+t*z): 1/f | (2*t + 2*3 + t*3^2 + O(3^3))*z^-1
+Qq9 Laurent (1+z)-(1+t*z): f/z | ((2*t + 1) + 2*t*3 + 2*t*3^2 + O(3^3))
+Qq9 Laurent (1+z)-(1+t*z): f^2 | ((2*t + 2) + (t + 2)*3 + (2*t + 2)*3^2 + O(3^3))*z^2
+Qq9 Laurent (1+z)-(1+t*z): prec 1/f | +Infinity
+Qq9 Laurent (1+z)-(1+t*z): parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq9 Laurent (1+z+z^2)-z^2: f | (1 + O(3^3)) + (1 + O(3^3))*z + O(3^3)*z^2
+Qq9 Laurent (1+z+z^2)-z^2: valuation | 0
+Qq9 Laurent (1+z+z^2)-z^2: is_unit | True
+Qq9 Laurent (1+z+z^2)-z^2: degree | 1
+Qq9 Laurent (1+z+z^2)-z^2: f/f | (1 + O(3^3)) + O(z^5)
+Qq9 Laurent (1+z+z^2)-z^2: z/f | (1 + O(3^3))*z + (2 + 2*3 + 2*3^2 + O(3^3))*z^2 + (1 + O(3^3))*z^3 + (2 + 2*3 + 2*3^2 + O(3^3))*z^4 + (1 + O(3^3))*z^5 + O(z^6)
+Qq9 Laurent (1+z+z^2)-z^2: 1/f | (1 + O(3^3)) + (2 + 2*3 + 2*3^2 + O(3^3))*z + (1 + O(3^3))*z^2 + (2 + 2*3 + 2*3^2 + O(3^3))*z^3 + (1 + O(3^3))*z^4 + O(z^5)
+Qq9 Laurent (1+z+z^2)-z^2: f/z | (1 + O(3^3))*z^-1 + (1 + O(3^3)) + O(3^3)*z
+Qq9 Laurent (1+z+z^2)-z^2: f^2 | (1 + O(3^3)) + (2 + O(3^3))*z + (1 + O(3^3))*z^2
+Qq9 Laurent (1+z+z^2)-z^2: prec 1/f | 5
+Qq9 Laurent (1+z+z^2)-z^2: parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq9 Laurent 1+z-1: f | (1 + O(3^3))*z
+Qq9 Laurent 1+z-1: valuation | 1
+Qq9 Laurent 1+z-1: is_unit | True
+Qq9 Laurent 1+z-1: degree | 1
+Qq9 Laurent 1+z-1: f/f | (1 + O(3^3))
+Qq9 Laurent 1+z-1: z/f | (1 + O(3^3))
+Qq9 Laurent 1+z-1: 1/f | (1 + O(3^3))*z^-1
+Qq9 Laurent 1+z-1: f/z | (1 + O(3^3))
+Qq9 Laurent 1+z-1: f^2 | (1 + O(3^3))*z^2
+Qq9 Laurent 1+z-1: prec 1/f | +Infinity
+Qq9 Laurent 1+z-1: parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq9 Laurent (1+z)-(1+z): f | O(3^3) + O(3^3)*z
+Qq9 Laurent (1+z)-(1+z): valuation | 0
+Qq9 Laurent (1+z)-(1+z): is_unit | False
+Qq9 Laurent (1+z)-(1+z): degree | -1
+Qq9 Laurent (1+z)-(1+z): f/f | ArithmeticError
+Qq9 Laurent (1+z)-(1+z): z/f | ArithmeticError
+Qq9 Laurent (1+z)-(1+z): 1/f | ArithmeticError
+Qq9 Laurent (1+z)-(1+z): f/z | O(3^3)*z
+Qq9 Laurent (1+z)-(1+z): f^2 | O(3^6)*z + O(3^6)*z^2
+Qq9 Laurent (1+z)-(1+z): prec 1/f | ArithmeticError
+Qq9 Laurent (1+z)-(1+z): parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq9 Laurent 1+z-z: f | (1 + O(3^3)) + O(3^3)*z
+Qq9 Laurent 1+z-z: valuation | 0
+Qq9 Laurent 1+z-z: is_unit | True
+Qq9 Laurent 1+z-z: degree | 0
+Qq9 Laurent 1+z-z: f/f | (1 + O(3^3)) + O(3^3)*z
+Qq9 Laurent 1+z-z: z/f | (1 + O(3^3))*z
+Qq9 Laurent 1+z-z: 1/f | (1 + O(3^3))
+Qq9 Laurent 1+z-z: f/z | (1 + O(3^3))*z^-1 + O(3^3)
+Qq9 Laurent 1+z-z: f^2 | (1 + O(3^3))
+Qq9 Laurent 1+z-z: prec 1/f | +Infinity
+Qq9 Laurent 1+z-z: parent f/z | Laurent Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Zq4 power (1+z)-(1+t*z): f | O(2^5) + ((t + 1) + t*2 + t*2^2 + t*2^3 + t*2^4 + O(2^5))*z
+Zq4 power (1+z)-(1+t*z): valuation | 1
+Zq4 power (1+z)-(1+t*z): is_unit | False
+Zq4 power (1+z)-(1+t*z): degree | 1
+Zq4 power (1+z)-(1+t*z): f/f | 1 + O(2^5)
+Zq4 power (1+z)-(1+t*z): z/f | t + (t + 1)*2 + 2^2 + t*2^3 + 2^4 + O(2^5)
+Zq4 power (1+z)-(1+t*z): 1/f | (t + (t + 1)*2 + 2^2 + t*2^3 + 2^4 + O(2^5))*z^-1
+Zq4 power (1+z)-(1+t*z): f/z | (t + 1) + t*2 + t*2^2 + t*2^3 + t*2^4 + O(2^5)
+Zq4 power (1+z)-(1+t*z): f^2 | O(2^5)*z + (t + t*2^2 + t*2^3 + t*2^4 + O(2^5))*z^2
+Zq4 power (1+z)-(1+t*z): prec 1/f | +Infinity
+Zq4 power (1+z)-(1+t*z): parent f/z | Power Series Ring in z over 2-adic Unramified Extension Ring in t defined by x^2 + x + 1
+Zq4 power (1+z+z^2)-z^2: f | 1 + O(2^5) + (1 + O(2^5))*z + O(2^5)*z^2
+Zq4 power (1+z+z^2)-z^2: valuation | 0
+Zq4 power (1+z+z^2)-z^2: is_unit | True
+Zq4 power (1+z+z^2)-z^2: degree | 1
+Zq4 power (1+z+z^2)-z^2: f/f | 1 + O(2^5) + O(z^5)
+Zq4 power (1+z+z^2)-z^2: z/f | (1 + O(2^5))*z + (1 + 2 + 2^2 + 2^3 + 2^4 + O(2^5))*z^2 + (1 + O(2^5))*z^3 + (1 + 2 + 2^2 + 2^3 + 2^4 + O(2^5))*z^4 + (1 + O(2^5))*z^5 + O(z^6)
+Zq4 power (1+z+z^2)-z^2: 1/f | 1 + O(2^5) + (1 + 2 + 2^2 + 2^3 + 2^4 + O(2^5))*z + (1 + O(2^5))*z^2 + (1 + 2 + 2^2 + 2^3 + 2^4 + O(2^5))*z^3 + (1 + O(2^5))*z^4 + O(z^5)
+Zq4 power (1+z+z^2)-z^2: f/z | (1 + O(2^5))*z^-1 + (1 + O(2^5)) + O(2^5)*z
+Zq4 power (1+z+z^2)-z^2: f^2 | 1 + O(2^5) + (2 + O(2^6))*z + (1 + O(2^5))*z^2
+Zq4 power (1+z+z^2)-z^2: prec 1/f | 5
+Zq4 power (1+z+z^2)-z^2: parent f/z | Laurent Series Ring in z over 2-adic Unramified Extension Field in t defined by x^2 + x + 1
+Zq4 power 1+z-1: f | O(2^5) + (1 + O(2^5))*z
+Zq4 power 1+z-1: valuation | 1
+Zq4 power 1+z-1: is_unit | False
+Zq4 power 1+z-1: degree | 1
+Zq4 power 1+z-1: f/f | 1 + O(2^5)
+Zq4 power 1+z-1: z/f | 1 + O(2^5)
+Zq4 power 1+z-1: 1/f | (1 + O(2^5))*z^-1
+Zq4 power 1+z-1: f/z | 1 + O(2^5)
+Zq4 power 1+z-1: f^2 | O(2^5)*z + (1 + O(2^5))*z^2
+Zq4 power 1+z-1: prec 1/f | +Infinity
+Zq4 power 1+z-1: parent f/z | Power Series Ring in z over 2-adic Unramified Extension Ring in t defined by x^2 + x + 1
+Zq4 power (1+z)-(1+z): f | O(2^5) + O(2^5)*z
+Zq4 power (1+z)-(1+z): valuation | +Infinity
+Zq4 power (1+z)-(1+z): is_unit | False
+Zq4 power (1+z)-(1+z): degree | -1
+Zq4 power (1+z)-(1+z): f/f | TypeError
+Zq4 power (1+z)-(1+z): z/f | TypeError
+Zq4 power (1+z)-(1+z): 1/f | TypeError
+Zq4 power (1+z)-(1+z): f/z | O(2^5)*z
+Zq4 power (1+z)-(1+z): f^2 | O(2^10)*z + O(2^10)*z^2
+Zq4 power (1+z)-(1+z): prec 1/f | TypeError
+Zq4 power (1+z)-(1+z): parent f/z | Power Series Ring in z over 2-adic Unramified Extension Ring in t defined by x^2 + x + 1
+Zq4 power 1+z-z: f | 1 + O(2^5) + O(2^5)*z
+Zq4 power 1+z-z: valuation | 0
+Zq4 power 1+z-z: is_unit | True
+Zq4 power 1+z-z: degree | 0
+Zq4 power 1+z-z: f/f | 1 + O(2^5) + O(2^5)*z
+Zq4 power 1+z-z: z/f | (1 + O(2^5))*z
+Zq4 power 1+z-z: 1/f | 1 + O(2^5)
+Zq4 power 1+z-z: f/z | (1 + O(2^5))*z^-1 + O(2^5)
+Zq4 power 1+z-z: f^2 | 1 + O(2^5)
+Zq4 power 1+z-z: prec 1/f | +Infinity
+Zq4 power 1+z-z: parent f/z | Laurent Series Ring in z over 2-adic Unramified Extension Field in t defined by x^2 + x + 1
+Zq4 Laurent (1+z)-(1+t*z): f | ((t + 1) + t*2 + t*2^2 + t*2^3 + t*2^4 + O(2^5))*z
+Zq4 Laurent (1+z)-(1+t*z): valuation | 1
+Zq4 Laurent (1+z)-(1+t*z): is_unit | True
+Zq4 Laurent (1+z)-(1+t*z): degree | 1
+Zq4 Laurent (1+z)-(1+t*z): f/f | (1 + O(2^5))
+Zq4 Laurent (1+z)-(1+t*z): z/f | (t + (t + 1)*2 + 2^2 + t*2^3 + 2^4 + O(2^5))
+Zq4 Laurent (1+z)-(1+t*z): 1/f | (t + (t + 1)*2 + 2^2 + t*2^3 + 2^4 + O(2^5))*z^-1
+Zq4 Laurent (1+z)-(1+t*z): f/z | ((t + 1) + t*2 + t*2^2 + t*2^3 + t*2^4 + O(2^5))
+Zq4 Laurent (1+z)-(1+t*z): f^2 | (t + t*2^2 + t*2^3 + t*2^4 + O(2^5))*z^2
+Zq4 Laurent (1+z)-(1+t*z): prec 1/f | +Infinity
+Zq4 Laurent (1+z)-(1+t*z): parent f/z | Laurent Series Ring in z over 2-adic Unramified Extension Ring in t defined by x^2 + x + 1
+Zq4 Laurent (1+z+z^2)-z^2: f | (1 + O(2^5)) + (1 + O(2^5))*z + O(2^5)*z^2
+Zq4 Laurent (1+z+z^2)-z^2: valuation | 0
+Zq4 Laurent (1+z+z^2)-z^2: is_unit | True
+Zq4 Laurent (1+z+z^2)-z^2: degree | 1
+Zq4 Laurent (1+z+z^2)-z^2: f/f | (1 + O(2^5)) + O(z^5)
+Zq4 Laurent (1+z+z^2)-z^2: z/f | (1 + O(2^5))*z + (1 + 2 + 2^2 + 2^3 + 2^4 + O(2^5))*z^2 + (1 + O(2^5))*z^3 + (1 + 2 + 2^2 + 2^3 + 2^4 + O(2^5))*z^4 + (1 + O(2^5))*z^5 + O(z^6)
+Zq4 Laurent (1+z+z^2)-z^2: 1/f | (1 + O(2^5)) + (1 + 2 + 2^2 + 2^3 + 2^4 + O(2^5))*z + (1 + O(2^5))*z^2 + (1 + 2 + 2^2 + 2^3 + 2^4 + O(2^5))*z^3 + (1 + O(2^5))*z^4 + O(z^5)
+Zq4 Laurent (1+z+z^2)-z^2: f/z | (1 + O(2^5))*z^-1 + (1 + O(2^5)) + O(2^5)*z
+Zq4 Laurent (1+z+z^2)-z^2: f^2 | (1 + O(2^5)) + (2 + O(2^6))*z + (1 + O(2^5))*z^2
+Zq4 Laurent (1+z+z^2)-z^2: prec 1/f | 5
+Zq4 Laurent (1+z+z^2)-z^2: parent f/z | Laurent Series Ring in z over 2-adic Unramified Extension Ring in t defined by x^2 + x + 1
+Zq4 Laurent 1+z-1: f | (1 + O(2^5))*z
+Zq4 Laurent 1+z-1: valuation | 1
+Zq4 Laurent 1+z-1: is_unit | True
+Zq4 Laurent 1+z-1: degree | 1
+Zq4 Laurent 1+z-1: f/f | (1 + O(2^5))
+Zq4 Laurent 1+z-1: z/f | (1 + O(2^5))
+Zq4 Laurent 1+z-1: 1/f | (1 + O(2^5))*z^-1
+Zq4 Laurent 1+z-1: f/z | (1 + O(2^5))
+Zq4 Laurent 1+z-1: f^2 | (1 + O(2^5))*z^2
+Zq4 Laurent 1+z-1: prec 1/f | +Infinity
+Zq4 Laurent 1+z-1: parent f/z | Laurent Series Ring in z over 2-adic Unramified Extension Ring in t defined by x^2 + x + 1
+Zq4 Laurent (1+z)-(1+z): f | O(2^5) + O(2^5)*z
+Zq4 Laurent (1+z)-(1+z): valuation | 0
+Zq4 Laurent (1+z)-(1+z): is_unit | False
+Zq4 Laurent (1+z)-(1+z): degree | -1
+Zq4 Laurent (1+z)-(1+z): f/f | ArithmeticError
+Zq4 Laurent (1+z)-(1+z): z/f | ArithmeticError
+Zq4 Laurent (1+z)-(1+z): 1/f | ArithmeticError
+Zq4 Laurent (1+z)-(1+z): f/z | O(2^5)*z
+Zq4 Laurent (1+z)-(1+z): f^2 | O(2^10)*z + O(2^10)*z^2
+Zq4 Laurent (1+z)-(1+z): prec 1/f | ArithmeticError
+Zq4 Laurent (1+z)-(1+z): parent f/z | Laurent Series Ring in z over 2-adic Unramified Extension Ring in t defined by x^2 + x + 1
+Zq4 Laurent 1+z-z: f | (1 + O(2^5)) + O(2^5)*z
+Zq4 Laurent 1+z-z: valuation | 0
+Zq4 Laurent 1+z-z: is_unit | True
+Zq4 Laurent 1+z-z: degree | 0
+Zq4 Laurent 1+z-z: f/f | (1 + O(2^5)) + O(2^5)*z
+Zq4 Laurent 1+z-z: z/f | (1 + O(2^5))*z
+Zq4 Laurent 1+z-z: 1/f | (1 + O(2^5))
+Zq4 Laurent 1+z-z: f/z | (1 + O(2^5))*z^-1 + O(2^5)
+Zq4 Laurent 1+z-z: f^2 | (1 + O(2^5))
+Zq4 Laurent 1+z-z: prec 1/f | +Infinity
+Zq4 Laurent 1+z-z: parent f/z | Laurent Series Ring in z over 2-adic Unramified Extension Ring in t defined by x^2 + x + 1
+Qq25 power (1+z)-(1+t*z): f | O(5^3) + ((4*t + 1) + 4*t*5 + 4*t*5^2 + O(5^3))*z
+Qq25 power (1+z)-(1+t*z): valuation | 1
+Qq25 power (1+z)-(1+t*z): is_unit | False
+Qq25 power (1+z)-(1+t*z): degree | 1
+Qq25 power (1+z)-(1+t*z): f/f | 1 + O(5^3)
+Qq25 power (1+z)-(1+t*z): z/f | 3*t + (3*t + 3)*5 + 3*5^2 + O(5^3)
+Qq25 power (1+z)-(1+t*z): 1/f | (3*t + (3*t + 3)*5 + 3*5^2 + O(5^3))*z^-1
+Qq25 power (1+z)-(1+t*z): f/z | (4*t + 1) + 4*t*5 + 4*t*5^2 + O(5^3)
+Qq25 power (1+z)-(1+t*z): f^2 | O(5^3)*z + ((4*t + 4) + (3*t + 4)*5 + (4*t + 4)*5^2 + O(5^3))*z^2
+Qq25 power (1+z)-(1+t*z): prec 1/f | +Infinity
+Qq25 power (1+z)-(1+t*z): parent f/z | Power Series Ring in z over 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+Qq25 power (1+z+z^2)-z^2: f | 1 + O(5^3) + (1 + O(5^3))*z + O(5^3)*z^2
+Qq25 power (1+z+z^2)-z^2: valuation | 0
+Qq25 power (1+z+z^2)-z^2: is_unit | True
+Qq25 power (1+z+z^2)-z^2: degree | 1
+Qq25 power (1+z+z^2)-z^2: f/f | 1 + O(5^3) + O(z^5)
+Qq25 power (1+z+z^2)-z^2: z/f | (1 + O(5^3))*z + (4 + 4*5 + 4*5^2 + O(5^3))*z^2 + (1 + O(5^3))*z^3 + (4 + 4*5 + 4*5^2 + O(5^3))*z^4 + (1 + O(5^3))*z^5 + O(z^6)
+Qq25 power (1+z+z^2)-z^2: 1/f | 1 + O(5^3) + (4 + 4*5 + 4*5^2 + O(5^3))*z + (1 + O(5^3))*z^2 + (4 + 4*5 + 4*5^2 + O(5^3))*z^3 + (1 + O(5^3))*z^4 + O(z^5)
+Qq25 power (1+z+z^2)-z^2: f/z | (1 + O(5^3))*z^-1 + (1 + O(5^3)) + O(5^3)*z
+Qq25 power (1+z+z^2)-z^2: f^2 | 1 + O(5^3) + (2 + O(5^3))*z + (1 + O(5^3))*z^2
+Qq25 power (1+z+z^2)-z^2: prec 1/f | 5
+Qq25 power (1+z+z^2)-z^2: parent f/z | Laurent Series Ring in z over 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+Qq25 power 1+z-1: f | O(5^3) + (1 + O(5^3))*z
+Qq25 power 1+z-1: valuation | 1
+Qq25 power 1+z-1: is_unit | False
+Qq25 power 1+z-1: degree | 1
+Qq25 power 1+z-1: f/f | 1 + O(5^3)
+Qq25 power 1+z-1: z/f | 1 + O(5^3)
+Qq25 power 1+z-1: 1/f | (1 + O(5^3))*z^-1
+Qq25 power 1+z-1: f/z | 1 + O(5^3)
+Qq25 power 1+z-1: f^2 | O(5^3)*z + (1 + O(5^3))*z^2
+Qq25 power 1+z-1: prec 1/f | +Infinity
+Qq25 power 1+z-1: parent f/z | Power Series Ring in z over 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+Qq25 power (1+z)-(1+z): f | O(5^3) + O(5^3)*z
+Qq25 power (1+z)-(1+z): valuation | +Infinity
+Qq25 power (1+z)-(1+z): is_unit | False
+Qq25 power (1+z)-(1+z): degree | -1
+Qq25 power (1+z)-(1+z): f/f | TypeError
+Qq25 power (1+z)-(1+z): z/f | TypeError
+Qq25 power (1+z)-(1+z): 1/f | TypeError
+Qq25 power (1+z)-(1+z): f/z | O(5^3)*z
+Qq25 power (1+z)-(1+z): f^2 | O(5^6)*z + O(5^6)*z^2
+Qq25 power (1+z)-(1+z): prec 1/f | TypeError
+Qq25 power (1+z)-(1+z): parent f/z | Power Series Ring in z over 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+Qq25 power 1+z-z: f | 1 + O(5^3) + O(5^3)*z
+Qq25 power 1+z-z: valuation | 0
+Qq25 power 1+z-z: is_unit | True
+Qq25 power 1+z-z: degree | 0
+Qq25 power 1+z-z: f/f | 1 + O(5^3) + O(5^3)*z
+Qq25 power 1+z-z: z/f | (1 + O(5^3))*z
+Qq25 power 1+z-z: 1/f | 1 + O(5^3)
+Qq25 power 1+z-z: f/z | (1 + O(5^3))*z^-1 + O(5^3)
+Qq25 power 1+z-z: f^2 | 1 + O(5^3)
+Qq25 power 1+z-z: prec 1/f | +Infinity
+Qq25 power 1+z-z: parent f/z | Laurent Series Ring in z over 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+Qq25 Laurent (1+z)-(1+t*z): f | ((4*t + 1) + 4*t*5 + 4*t*5^2 + O(5^3))*z
+Qq25 Laurent (1+z)-(1+t*z): valuation | 1
+Qq25 Laurent (1+z)-(1+t*z): is_unit | True
+Qq25 Laurent (1+z)-(1+t*z): degree | 1
+Qq25 Laurent (1+z)-(1+t*z): f/f | (1 + O(5^3))
+Qq25 Laurent (1+z)-(1+t*z): z/f | (3*t + (3*t + 3)*5 + 3*5^2 + O(5^3))
+Qq25 Laurent (1+z)-(1+t*z): 1/f | (3*t + (3*t + 3)*5 + 3*5^2 + O(5^3))*z^-1
+Qq25 Laurent (1+z)-(1+t*z): f/z | ((4*t + 1) + 4*t*5 + 4*t*5^2 + O(5^3))
+Qq25 Laurent (1+z)-(1+t*z): f^2 | ((4*t + 4) + (3*t + 4)*5 + (4*t + 4)*5^2 + O(5^3))*z^2
+Qq25 Laurent (1+z)-(1+t*z): prec 1/f | +Infinity
+Qq25 Laurent (1+z)-(1+t*z): parent f/z | Laurent Series Ring in z over 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+Qq25 Laurent (1+z+z^2)-z^2: f | (1 + O(5^3)) + (1 + O(5^3))*z + O(5^3)*z^2
+Qq25 Laurent (1+z+z^2)-z^2: valuation | 0
+Qq25 Laurent (1+z+z^2)-z^2: is_unit | True
+Qq25 Laurent (1+z+z^2)-z^2: degree | 1
+Qq25 Laurent (1+z+z^2)-z^2: f/f | (1 + O(5^3)) + O(z^5)
+Qq25 Laurent (1+z+z^2)-z^2: z/f | (1 + O(5^3))*z + (4 + 4*5 + 4*5^2 + O(5^3))*z^2 + (1 + O(5^3))*z^3 + (4 + 4*5 + 4*5^2 + O(5^3))*z^4 + (1 + O(5^3))*z^5 + O(z^6)
+Qq25 Laurent (1+z+z^2)-z^2: 1/f | (1 + O(5^3)) + (4 + 4*5 + 4*5^2 + O(5^3))*z + (1 + O(5^3))*z^2 + (4 + 4*5 + 4*5^2 + O(5^3))*z^3 + (1 + O(5^3))*z^4 + O(z^5)
+Qq25 Laurent (1+z+z^2)-z^2: f/z | (1 + O(5^3))*z^-1 + (1 + O(5^3)) + O(5^3)*z
+Qq25 Laurent (1+z+z^2)-z^2: f^2 | (1 + O(5^3)) + (2 + O(5^3))*z + (1 + O(5^3))*z^2
+Qq25 Laurent (1+z+z^2)-z^2: prec 1/f | 5
+Qq25 Laurent (1+z+z^2)-z^2: parent f/z | Laurent Series Ring in z over 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+Qq25 Laurent 1+z-1: f | (1 + O(5^3))*z
+Qq25 Laurent 1+z-1: valuation | 1
+Qq25 Laurent 1+z-1: is_unit | True
+Qq25 Laurent 1+z-1: degree | 1
+Qq25 Laurent 1+z-1: f/f | (1 + O(5^3))
+Qq25 Laurent 1+z-1: z/f | (1 + O(5^3))
+Qq25 Laurent 1+z-1: 1/f | (1 + O(5^3))*z^-1
+Qq25 Laurent 1+z-1: f/z | (1 + O(5^3))
+Qq25 Laurent 1+z-1: f^2 | (1 + O(5^3))*z^2
+Qq25 Laurent 1+z-1: prec 1/f | +Infinity
+Qq25 Laurent 1+z-1: parent f/z | Laurent Series Ring in z over 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+Qq25 Laurent (1+z)-(1+z): f | O(5^3) + O(5^3)*z
+Qq25 Laurent (1+z)-(1+z): valuation | 0
+Qq25 Laurent (1+z)-(1+z): is_unit | False
+Qq25 Laurent (1+z)-(1+z): degree | -1
+Qq25 Laurent (1+z)-(1+z): f/f | ArithmeticError
+Qq25 Laurent (1+z)-(1+z): z/f | ArithmeticError
+Qq25 Laurent (1+z)-(1+z): 1/f | ArithmeticError
+Qq25 Laurent (1+z)-(1+z): f/z | O(5^3)*z
+Qq25 Laurent (1+z)-(1+z): f^2 | O(5^6)*z + O(5^6)*z^2
+Qq25 Laurent (1+z)-(1+z): prec 1/f | ArithmeticError
+Qq25 Laurent (1+z)-(1+z): parent f/z | Laurent Series Ring in z over 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+Qq25 Laurent 1+z-z: f | (1 + O(5^3)) + O(5^3)*z
+Qq25 Laurent 1+z-z: valuation | 0
+Qq25 Laurent 1+z-z: is_unit | True
+Qq25 Laurent 1+z-z: degree | 0
+Qq25 Laurent 1+z-z: f/f | (1 + O(5^3)) + O(5^3)*z
+Qq25 Laurent 1+z-z: z/f | (1 + O(5^3))*z
+Qq25 Laurent 1+z-z: 1/f | (1 + O(5^3))
+Qq25 Laurent 1+z-z: f/z | (1 + O(5^3))*z^-1 + O(5^3)
+Qq25 Laurent 1+z-z: f^2 | (1 + O(5^3))
+Qq25 Laurent 1+z-z: prec 1/f | +Infinity
+Qq25 Laurent 1+z-z: parent f/z | Laurent Series Ring in z over 5-adic Unramified Extension Field in t defined by x^2 + 4*x + 2
+power over CC[a], q(I) | (I, True)
+power over CC[a], (q^2+3*q)(I) | (-1.00000000000000 + 3.00000000000000*I, True)
+power over CC[a], q(2*I) | (2.00000000000000*I, True)
+power over CC[a], (q^2+3*q)(2*I) | (-4.00000000000000 + 6.00000000000000*I, True)
+power over CC[a], q(1/3*I + 1/2) | (0.500000000000000 + 0.333333333333333*I, True)
+power over CC[a], (q^2+3*q)(1/3*I + 1/2) | (1.63888888888889 + 1.33333333333333*I, True)
+power over CC[a], q(-1) | (-1.00000000000000, True)
+power over CC[a], (q^2+3*q)(-1) | (-2.00000000000000, True)
+power over CC[a], q(-1/2*I + 1/2) | (0.500000000000000 - 0.500000000000000*I, True)
+power over CC[a], (q^2+3*q)(-1/2*I + 1/2) | (1.50000000000000 - 2.00000000000000*I, True)
+Laurent over CC[a], q(I) | (I, True)
+Laurent over CC[a], (q^2+3*q)(I) | (-1.00000000000000 + 3.00000000000000*I, True)
+Laurent over CC[a], q(2*I) | (2.00000000000000*I, True)
+Laurent over CC[a], (q^2+3*q)(2*I) | (-4.00000000000000 + 6.00000000000000*I, True)
+Laurent over CC[a], q(1/3*I + 1/2) | (0.500000000000000 + 0.333333333333333*I, True)
+Laurent over CC[a], (q^2+3*q)(1/3*I + 1/2) | (1.63888888888889 + 1.33333333333333*I, True)
+Laurent over CC[a], q(-1) | (-1.00000000000000, True)
+Laurent over CC[a], (q^2+3*q)(-1) | (-2.00000000000000, True)
+Laurent over CC[a], q(-1/2*I + 1/2) | (0.500000000000000 - 0.500000000000000*I, True)
+Laurent over CC[a], (q^2+3*q)(-1/2*I + 1/2) | (1.50000000000000 - 2.00000000000000*I, True)
+2*I == O(q^0) over Rational Field | (True, True)
+I + 1 == O(q^0) over Rational Field | (True, True)
+0 == O(q^0) over Rational Field | (True, True)
+2*I == O(q^0) over Fraction Field of Univariate Polynomial Ring in t over Rational Field | (False, False)
+I + 1 == O(q^0) over Fraction Field of Univariate Polynomial Ring in t over Rational Field | (False, False)
+0 == O(q^0) over Fraction Field of Univariate Polynomial Ring in t over Rational Field | (True, True)
+2*I == O(q^0) over Complex Field with 53 bits of precision | (True, True)
+I + 1 == O(q^0) over Complex Field with 53 bits of precision | (True, True)
+0 == O(q^0) over Complex Field with 53 bits of precision | (True, True)
+2*I == O(q^0) over Number Field in i with defining polynomial x^2 + 1 with i = 1*I | (True, True)
+I + 1 == O(q^0) over Number Field in i with defining polynomial x^2 + 1 with i = 1*I | (True, True)
+0 == O(q^0) over Number Field in i with defining polynomial x^2 + 1 with i = 1*I | (True, True)
+Qq9 z* (1+p*x)/(p+x) | (3^-1 + O(3^2))*z + (2*3^-2 + 2*3^-1 + O(3))*z^2 + (3^-3 + 2*3^-1 + O(3^0))*z^3 + (2*3^-4 + 2*3^-3 + O(3^-1))*z^4 + O(z^5)
+Qq9 z/ (1+p*x)/(p+x) | (3 + O(3^4))*z + (1 + 2*3^2 + O(3^3))*z^2 + (2*3 + O(3^2))*z^3 + O(z^5)
+Qq9 z+ (1+p*x)/(p+x) | (3^-1 + O(3^2)) + (2*3^-2 + 2*3^-1 + 1 + O(3))*z + (3^-3 + 2*3^-1 + O(3^0))*z^2 + (2*3^-4 + 2*3^-3 + O(3^-1))*z^3 + O(z^4)
+Qq9 /z (1+p*x)/(p+x) | (3^-1 + O(3^2))*z^-1 + (2*3^-2 + 2*3^-1 + O(3)) + (3^-3 + 2*3^-1 + O(3^0))*z + (2*3^-4 + 2*3^-3 + O(3^-1))*z^2 + O(z^3)
+Qq9 precisions of z/ (1+p*x)/(p+x) | [4, 3, 2]
+Qq9 z* (p+x)/(1+p*x) | (3 + O(3^4))*z + (1 + 2*3^2 + O(3^3))*z^2 + (2*3 + 2*3^2 + O(3^4))*z^3 + (3^2 + 2*3^4 + O(3^5))*z^4 + O(z^5)
+Qq9 z/ (p+x)/(1+p*x) | (3^-1 + O(3^2))*z + (2*3^-2 + 2*3^-1 + O(3))*z^2 + (3^-3 + 2*3^-1 + O(3^0))*z^3 + (2*3^-4 + 2*3^-3 + O(3^-1))*z^4 + O(z^5)
+Qq9 z+ (p+x)/(1+p*x) | (3 + O(3^4)) + (2 + 2*3^2 + O(3^3))*z + (2*3 + 2*3^2 + O(3^4))*z^2 + (3^2 + 2*3^4 + O(3^5))*z^3 + O(z^4)
+Qq9 /z (p+x)/(1+p*x) | (3 + O(3^4))*z^-1 + (1 + 2*3^2 + O(3^3)) + (2*3 + 2*3^2 + O(3^4))*z + (3^2 + 2*3^4 + O(3^5))*z^2 + O(z^3)
+Qq9 precisions of z/ (p+x)/(1+p*x) | [2, 1, 0, -1]
+Qq9 z* 1/(p+x) | (3^-1 + O(3^2))*z + (2*3^-2 + 2*3^-1 + 2 + O(3))*z^2 + (3^-3 + O(3^0))*z^3 + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z^4 + O(z^5)
+Qq9 z/ 1/(p+x) | (3 + O(3^4))*z + (1 + O(3^3))*z^2 + O(z^5)
+Qq9 z+ 1/(p+x) | (3^-1 + O(3^2)) + (2*3^-2 + 2*3^-1 + O(3))*z + (3^-3 + O(3^0))*z^2 + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z^3 + O(z^4)
+Qq9 /z 1/(p+x) | (3^-1 + O(3^2))*z^-1 + (2*3^-2 + 2*3^-1 + 2 + O(3)) + (3^-3 + O(3^0))*z + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z^2 + O(z^3)
+Qq9 precisions of z/ 1/(p+x) | [4, 3]
+Qq9 z* p/(1+x) | (3 + O(3^4))*z + (2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^2 + (3 + O(3^4))*z^3 + (2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^4 + O(z^5)
+Qq9 z/ p/(1+x) | (3^-1 + O(3^2))*z + (3^-1 + O(3^2))*z^2 + O(z^5)
+Qq9 z+ p/(1+x) | (3 + O(3^4)) + (1 + 2*3 + 2*3^2 + O(3^3))*z + (3 + O(3^4))*z^2 + (2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^3 + O(z^4)
+Qq9 /z p/(1+x) | (3 + O(3^4))*z^-1 + (2*3 + 2*3^2 + 2*3^3 + O(3^4)) + (3 + O(3^4))*z + (2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^2 + O(z^3)
+Qq9 precisions of z/ p/(1+x) | [2, 2]
+Qq9 z* x/(p^2+x) | (3^-2 + O(3))*z^2 + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z^3 + (3^-6 + O(3^-3))*z^4 + (2*3^-8 + 2*3^-7 + 2*3^-6 + O(3^-5))*z^5 + O(z^6)
+Qq9 z/ x/(p^2+x) | (3^2 + O(3^5)) + (1 + O(3^3))*z + O(z^4)
+Qq9 z+ x/(p^2+x) | (3^-2 + 1 + O(3))*z + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z^2 + (3^-6 + O(3^-3))*z^3 + (2*3^-8 + 2*3^-7 + 2*3^-6 + O(3^-5))*z^4 + O(z^5)
+Qq9 /z x/(p^2+x) | (3^-2 + O(3)) + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z + (3^-6 + O(3^-3))*z^2 + (2*3^-8 + 2*3^-7 + 2*3^-6 + O(3^-5))*z^3 + O(z^4)
+Qq9 precisions of z/ x/(p^2+x) | [5, 3]
+Zq9 z* (1+p*x)/(p+x) | (3^-1 + O(3^2))*z + (2*3^-2 + 2*3^-1 + O(3))*z^2 + (3^-3 + 2*3^-1 + O(3^0))*z^3 + (2*3^-4 + 2*3^-3 + O(3^-1))*z^4 + O(z^5)
+Zq9 z/ (1+p*x)/(p+x) | (3 + O(3^4))*z + (1 + 2*3^2 + O(3^3))*z^2 + (2*3 + O(3^2))*z^3 + O(z^5)
+Zq9 z+ (1+p*x)/(p+x) | (3^-1 + O(3^2)) + (2*3^-2 + 2*3^-1 + 1 + O(3))*z + (3^-3 + 2*3^-1 + O(3^0))*z^2 + (2*3^-4 + 2*3^-3 + O(3^-1))*z^3 + O(z^4)
+Zq9 /z (1+p*x)/(p+x) | (3^-1 + O(3^2))*z^-1 + (2*3^-2 + 2*3^-1 + O(3)) + (3^-3 + 2*3^-1 + O(3^0))*z + (2*3^-4 + 2*3^-3 + O(3^-1))*z^2 + O(z^3)
+Zq9 precisions of z/ (1+p*x)/(p+x) | [4, 3, 2]
+Zq9 z* (p+x)/(1+p*x) | (3 + O(3^4))*z + (1 + 2*3^2 + O(3^3))*z^2 + (2*3 + 2*3^2 + O(3^4))*z^3 + (3^2 + 2*3^4 + O(3^5))*z^4 + O(z^5)
+Zq9 z/ (p+x)/(1+p*x) | (3^-1 + O(3^2))*z + (2*3^-2 + 2*3^-1 + O(3))*z^2 + (3^-3 + 2*3^-1 + O(3^0))*z^3 + (2*3^-4 + 2*3^-3 + O(3^-1))*z^4 + O(z^5)
+Zq9 z+ (p+x)/(1+p*x) | (3 + O(3^4)) + (2 + 2*3^2 + O(3^3))*z + (2*3 + 2*3^2 + O(3^4))*z^2 + (3^2 + 2*3^4 + O(3^5))*z^3 + O(z^4)
+Zq9 /z (p+x)/(1+p*x) | (3 + O(3^4))*z^-1 + (1 + 2*3^2 + O(3^3)) + (2*3 + 2*3^2 + O(3^4))*z + (3^2 + 2*3^4 + O(3^5))*z^2 + O(z^3)
+Zq9 precisions of z/ (p+x)/(1+p*x) | [2, 1, 0, -1]
+Zq9 z* 1/(p+x) | (3^-1 + O(3^2))*z + (2*3^-2 + 2*3^-1 + 2 + O(3))*z^2 + (3^-3 + O(3^0))*z^3 + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z^4 + O(z^5)
+Zq9 z/ 1/(p+x) | (3 + O(3^4))*z + (1 + O(3^3))*z^2 + O(z^5)
+Zq9 z+ 1/(p+x) | (3^-1 + O(3^2)) + (2*3^-2 + 2*3^-1 + O(3))*z + (3^-3 + O(3^0))*z^2 + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z^3 + O(z^4)
+Zq9 /z 1/(p+x) | (3^-1 + O(3^2))*z^-1 + (2*3^-2 + 2*3^-1 + 2 + O(3)) + (3^-3 + O(3^0))*z + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z^2 + O(z^3)
+Zq9 precisions of z/ 1/(p+x) | [4, 3]
+Zq9 z* p/(1+x) | (3 + O(3^4))*z + (2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^2 + (3 + O(3^4))*z^3 + (2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^4 + O(z^5)
+Zq9 z/ p/(1+x) | (3^-1 + O(3^2))*z + (3^-1 + O(3^2))*z^2 + O(z^5)
+Zq9 z+ p/(1+x) | (3 + O(3^4)) + (1 + 2*3 + 2*3^2 + O(3^3))*z + (3 + O(3^4))*z^2 + (2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^3 + O(z^4)
+Zq9 /z p/(1+x) | (3 + O(3^4))*z^-1 + (2*3 + 2*3^2 + 2*3^3 + O(3^4)) + (3 + O(3^4))*z + (2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^2 + O(z^3)
+Zq9 precisions of z/ p/(1+x) | [2, 2]
+Zq9 z* x/(p^2+x) | (3^-2 + O(3))*z^2 + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z^3 + (3^-6 + O(3^-3))*z^4 + (2*3^-8 + 2*3^-7 + 2*3^-6 + O(3^-5))*z^5 + O(z^6)
+Zq9 z/ x/(p^2+x) | (3^2 + O(3^5)) + (1 + O(3^3))*z + O(z^4)
+Zq9 z+ x/(p^2+x) | (3^-2 + 1 + O(3))*z + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z^2 + (3^-6 + O(3^-3))*z^3 + (2*3^-8 + 2*3^-7 + 2*3^-6 + O(3^-5))*z^4 + O(z^5)
+Zq9 /z x/(p^2+x) | (3^-2 + O(3)) + (2*3^-4 + 2*3^-3 + 2*3^-2 + O(3^-1))*z + (3^-6 + O(3^-3))*z^2 + (2*3^-8 + 2*3^-7 + 2*3^-6 + O(3^-5))*z^3 + O(z^4)
+Zq9 precisions of z/ x/(p^2+x) | [5, 3]
+Qq25 z* (1+p*x)/(p+x) | (5^-1 + O(5^2))*z + (4*5^-2 + 4*5^-1 + O(5))*z^2 + (5^-3 + 4*5^-1 + O(5^0))*z^3 + (4*5^-4 + 4*5^-3 + O(5^-1))*z^4 + O(z^5)
+Qq25 z/ (1+p*x)/(p+x) | (5 + O(5^4))*z + (1 + 4*5^2 + O(5^3))*z^2 + (4*5 + O(5^2))*z^3 + O(z^5)
+Qq25 z+ (1+p*x)/(p+x) | (5^-1 + O(5^2)) + (4*5^-2 + 4*5^-1 + 1 + O(5))*z + (5^-3 + 4*5^-1 + O(5^0))*z^2 + (4*5^-4 + 4*5^-3 + O(5^-1))*z^3 + O(z^4)
+Qq25 /z (1+p*x)/(p+x) | (5^-1 + O(5^2))*z^-1 + (4*5^-2 + 4*5^-1 + O(5)) + (5^-3 + 4*5^-1 + O(5^0))*z + (4*5^-4 + 4*5^-3 + O(5^-1))*z^2 + O(z^3)
+Qq25 precisions of z/ (1+p*x)/(p+x) | [4, 3, 2]
+Qq25 z* (p+x)/(1+p*x) | (5 + O(5^4))*z + (1 + 4*5^2 + O(5^3))*z^2 + (4*5 + 4*5^2 + O(5^4))*z^3 + (5^2 + 4*5^4 + O(5^5))*z^4 + O(z^5)
+Qq25 z/ (p+x)/(1+p*x) | (5^-1 + O(5^2))*z + (4*5^-2 + 4*5^-1 + O(5))*z^2 + (5^-3 + 4*5^-1 + O(5^0))*z^3 + (4*5^-4 + 4*5^-3 + O(5^-1))*z^4 + O(z^5)
+Qq25 z+ (p+x)/(1+p*x) | (5 + O(5^4)) + (2 + 4*5^2 + O(5^3))*z + (4*5 + 4*5^2 + O(5^4))*z^2 + (5^2 + 4*5^4 + O(5^5))*z^3 + O(z^4)
+Qq25 /z (p+x)/(1+p*x) | (5 + O(5^4))*z^-1 + (1 + 4*5^2 + O(5^3)) + (4*5 + 4*5^2 + O(5^4))*z + (5^2 + 4*5^4 + O(5^5))*z^2 + O(z^3)
+Qq25 precisions of z/ (p+x)/(1+p*x) | [2, 1, 0, -1]
+Qq25 z* 1/(p+x) | (5^-1 + O(5^2))*z + (4*5^-2 + 4*5^-1 + 4 + O(5))*z^2 + (5^-3 + O(5^0))*z^3 + (4*5^-4 + 4*5^-3 + 4*5^-2 + O(5^-1))*z^4 + O(z^5)
+Qq25 z/ 1/(p+x) | (5 + O(5^4))*z + (1 + O(5^3))*z^2 + O(z^5)
+Qq25 z+ 1/(p+x) | (5^-1 + O(5^2)) + (4*5^-2 + 4*5^-1 + O(5))*z + (5^-3 + O(5^0))*z^2 + (4*5^-4 + 4*5^-3 + 4*5^-2 + O(5^-1))*z^3 + O(z^4)
+Qq25 /z 1/(p+x) | (5^-1 + O(5^2))*z^-1 + (4*5^-2 + 4*5^-1 + 4 + O(5)) + (5^-3 + O(5^0))*z + (4*5^-4 + 4*5^-3 + 4*5^-2 + O(5^-1))*z^2 + O(z^3)
+Qq25 precisions of z/ 1/(p+x) | [4, 3]
+Qq25 z* p/(1+x) | (5 + O(5^4))*z + (4*5 + 4*5^2 + 4*5^3 + O(5^4))*z^2 + (5 + O(5^4))*z^3 + (4*5 + 4*5^2 + 4*5^3 + O(5^4))*z^4 + O(z^5)
+Qq25 z/ p/(1+x) | (5^-1 + O(5^2))*z + (5^-1 + O(5^2))*z^2 + O(z^5)
+Qq25 z+ p/(1+x) | (5 + O(5^4)) + (1 + 4*5 + 4*5^2 + O(5^3))*z + (5 + O(5^4))*z^2 + (4*5 + 4*5^2 + 4*5^3 + O(5^4))*z^3 + O(z^4)
+Qq25 /z p/(1+x) | (5 + O(5^4))*z^-1 + (4*5 + 4*5^2 + 4*5^3 + O(5^4)) + (5 + O(5^4))*z + (4*5 + 4*5^2 + 4*5^3 + O(5^4))*z^2 + O(z^3)
+Qq25 precisions of z/ p/(1+x) | [2, 2]
+Qq25 z* x/(p^2+x) | (5^-2 + O(5))*z^2 + (4*5^-4 + 4*5^-3 + 4*5^-2 + O(5^-1))*z^3 + (5^-6 + O(5^-3))*z^4 + (4*5^-8 + 4*5^-7 + 4*5^-6 + O(5^-5))*z^5 + O(z^6)
+Qq25 z/ x/(p^2+x) | (5^2 + O(5^5)) + (1 + O(5^3))*z + O(z^4)
+Qq25 z+ x/(p^2+x) | (5^-2 + 1 + O(5))*z + (4*5^-4 + 4*5^-3 + 4*5^-2 + O(5^-1))*z^2 + (5^-6 + O(5^-3))*z^3 + (4*5^-8 + 4*5^-7 + 4*5^-6 + O(5^-5))*z^4 + O(z^5)
+Qq25 /z x/(p^2+x) | (5^-2 + O(5)) + (4*5^-4 + 4*5^-3 + 4*5^-2 + O(5^-1))*z + (5^-6 + O(5^-3))*z^2 + (4*5^-8 + 4*5^-7 + 4*5^-6 + O(5^-5))*z^3 + O(z^4)
+Qq25 precisions of z/ x/(p^2+x) | [5, 3]
+QQ[[z]](1+z+O(z^3), prec=-3) | ValueError
+QQ[[w]](O(z^3), prec=-3) | ValueError
+QQ[[z]](1+z+O(z^3), prec=-1) | ValueError
+QQ[[w]](O(z^3), prec=-1) | ValueError
+QQ[[z]](1+z+O(z^3), prec=0) | O(z^0)
+QQ[[w]](O(z^3), prec=0) | O(w^0)
+QQ[[z]](1+z+O(z^3), prec=1) | 1 + O(z)
+QQ[[w]](O(z^3), prec=1) | O(w^1)
+QQ[[z]](1+z+O(z^3), prec=2) | 1 + z + O(z^2)
+QQ[[w]](O(z^3), prec=2) | O(w^2)
+QQ[[z]](1+z+O(z^3), prec=5) | 1 + z + O(z^3)
+QQ[[w]](O(z^3), prec=5) | O(w^5)
+coefficients cut at 5 into 5 | 1 + z + O(z^3)
+coefficients cut at 5 into 8 | TypeError
+coefficients cut at 8 into 5 | TypeError
+coefficients cut at 8 into 8 | 1 + z + O(z^3)

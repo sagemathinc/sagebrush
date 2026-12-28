@@ -4,94 +4,129 @@
   "owner": "MATLAB front end",
   "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
  },
- "lib/_matlab_funfun.py ::  :: _QUAD_MAX_EVALS = 10001 #0": {
-  "class": "3",
-  "owner": "MATLAB numerical methods",
-  "row": "inv-23"
- },
  "lib/_matlab_funfun.py :: _check_value :: if name in (\"MaxFunEvals\", \"MaxIter\", \"TolFun\", \"TolX\", \"TolCon\"): #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the names of MATLAB's own MaxFunEvals and MaxIter options, whose values are checked to be numbers; not a limit on a computation"
+ },
+ "lib/_matlab_funfun.py :: _double_points :: \"\"\"limits or an array of waypoints as doubles, and whether one of them was single: the integrand gets double points #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: _double_points :: for single limits too (our rule: the pages don't say), so its values near an end or in a far tail keep their digits\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
  "lib/_matlab_funfun.py :: _fzero_brent :: width = lambda p, q: max(-_FMAX, min(_FMAX, R(p - q))) if not F.single else R(p - q) #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
  },
- "lib/_matlab_funfun.py :: _gk_path :: breaks (_graded) and sc 1, or for limits near the largest double a #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "quadgk's changes of variable and its bound on the error, by the quadrature method; no size or feature limit"
- },
- "lib/_matlab_funfun.py :: _integrate :: Q, E = _integrate_panels(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, maxint, solver, solver == \"integral\", #0": {
+ "lib/_matlab_funfun.py :: _integrate :: _quality(solver, r, maxcount, _m.warning_) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
-  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: _integrate_panels :: def _integrate_panels(F, breaks, xmap, atol, rtol, max_panels, solver, name_in_warning, warn=None, extras=(), scale=1.0): #0": {
+ "lib/_matlab_funfun.py :: _integrate :: a, b = _limit_arg(a, solver), _limit_arg(b, solver) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
-  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: _integrate_panels :: if 2 * len(lo) > max_panels: #0": {
+ "lib/_matlab_funfun.py :: _integrate :: atol, rtol, ways, maxcount, arrayvalued) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
-  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: _integrate_panels :: short = abs(v - u) <= 100 * _EPS * np.maximum(abs(u), abs(v)) #0": {
+ "lib/_matlab_funfun.py :: _integrate :: maxcount = _number_opt(o, \"MaxIntervalCount\", 650, solver) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
-  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: _integrate_panels :: text = (\"Reached the limit on the maximum number of intervals in use. \" #0": {
+ "lib/_matlab_funfun.py :: _integrate :: {\"maxintervalcount\": \"MaxIntervalCount\"}) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
-  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: _integrate_panels :: tol = np.maximum(atol, rtol * abs(Q)) #0": {
+ "lib/_matlab_funfun.py :: _limit_arg :: \"\"\"a limit of integration: a double or single scalar\"\"\" #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
-  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: _short_gaps :: out[-1] = w # (the limit stays, not the waypoint beside it) #0": {
+ "lib/_matlab_funfun.py :: _limit_arg :: def _limit_arg(v, solver): #0": {
   "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "quadgk's changes of variable and its bound on the error, by the quadrature method; no size or feature limit"
- },
- "lib/_matlab_funfun.py :: quad_ :: At most 10001 evaluations, the limit of GNU Octave's adaptive Simpson #0": {
-  "class": "3",
   "owner": "MATLAB numerical methods",
-  "row": "inv-23"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: quad_ :: full = count[0] + 2 > _QUAD_MAX_EVALS #0": {
-  "class": "3",
+ "lib/_matlab_funfun.py :: _limit_arg :: raise _err(\"%s: the limits must be double or single scalars.\" % solver) #0": {
+  "class": "none",
   "owner": "MATLAB numerical methods",
-  "row": "inv-23"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: quad_ :: if count[0] + 2 > _QUAD_MAX_EVALS: #0": {
-  "class": "3",
-  "owner": "MATLAB numerical methods",
-  "row": "inv-23"
+ "lib/_matlab_funfun.py :: _multi :: raise _err(\"%s: the \\\"tiled\\\" method needs finite limits; use \\\"iterated\\\".\" % solver) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "lib/_matlab_funfun.py :: quad_ :: raise _err(\"quad: the limits a and b must be double or single scalars.\") #0": {
-  "class": "3",
+ "lib/_matlab_funfun.py :: _quality :: \"integral exists; splitting the interval at hard points can help.\" % (solver, maxcount, bound)) #0": {
+  "class": "none",
   "owner": "MATLAB numerical methods",
-  "row": "inv-23"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: quad_ :: raise _err(\"quad: the limits a and b must be finite.\") #0": {
-  "class": "3",
+ "lib/_matlab_funfun.py :: _quality :: def _quality(solver, r, maxcount, warn): #0": {
+  "class": "none",
   "owner": "MATLAB numerical methods",
-  "row": "inv-23"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: quad_ :: raise _err(\"quad: the limits a and b must be real.\") #0": {
-  "class": "3",
+ "lib/_matlab_funfun.py :: _quality :: warn(\"%s: more than the limit of %g subintervals would be needed. %s Check that the \" #0": {
+  "class": "none",
   "owner": "MATLAB numerical methods",
-  "row": "inv-23"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: quad_ :: warn(\"count\", \"quad: the limit of %d function evaluations was reached; the tolerance may not be met.\" % _QUAD_MAX_EVALS) #0": {
-  "class": "3",
+ "lib/_matlab_funfun.py :: integral2_ :: finite limits and far fewer evaluations of a smooth integrand\"\"\" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_funfun.py :: lsqnonneg_ :: Display ('notify', 'final', 'off' or 'none') and TolX; MaxIter, which the #0": {
+  "class": "none",
   "owner": "MATLAB numerical methods",
-  "row": "inv-23"
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: lsqnonneg_ :: page does not list, limits the iterations if set (exitflag 0). A sparse #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: lsqnonneg_ :: r = _matlab_nnls.nonneg(A, _real_matrix(d, \"d\").reshape(-1), limit(\"TolX\"), limit(\"MaxIter\")) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: lsqnonneg_.limit :: def limit(name): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: quad2d_ :: (100*eps), MaxFunEvals (2000 calls of fun, each with two 14-by-14 matrices) and Singular (true). The method is that #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_funfun.py :: quad_ :: (a, b), single = _double_points(*(_limit_arg(v, \"quad\") for v in args[:2])) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: quad_ :: The method, its sources and its own rules (the first cuts, the limit of #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: quadgk_ :: single), RelTol (1e-6, or 1e-4), Waypoints and MaxIntervalCount (650). #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  }
 }

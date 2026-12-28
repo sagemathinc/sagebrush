@@ -417,6 +417,11 @@ class Root(GObj):
     def defaults(self):
         return {"ShowHiddenHandles": _m.Char("off"), "CurrentFigure": None, "ScreenSize": np.array([[1.0], [1.0], [1920.0], [1080.0]])}
 
+    def mget(self, name):
+        # (no figure: 0-by-0, as groot's page shows it)
+        r = GObj.mget(self, name)
+        return np.zeros((0, 0)) if name.lower() == "children" and type(r) is np.ndarray else r
+
     def get_prop(self, k):
         if k == "CurrentFigure":
             f = _current_figure()
@@ -425,9 +430,10 @@ class Root(GObj):
 
     def set_prop(self, k, value):
         if k == "CurrentFigure":
-            if not isinstance(value, Figure) or not value.valid:
+            f = _objects(value) if isinstance(value, GObj) or _m._isnumlike(value) and not _m._istext(value) else []
+            if len(f) != 1 or not isinstance(f[0], Figure) or not f[0].valid:
                 raise _m._err("CurrentFigure must be a figure.")
-            _select(value)
+            _select(f[0])
             return
         self.props[k] = value
 
@@ -4191,9 +4197,18 @@ def view_(nargout, args):
         raise _m._err("view: one output is not supported; use [caz, cel] = view.")
 
 
+def _objects(v):
+    """_m._handles, and a number for the object it stands for: 0 for the root, n for the open figure whose Number is n"""
+    if _m._isnumlike(v) and not _m._istext(v) and _m._numel(v) and not np.any(np.imag(_m._arr(v))):
+        numbered = {**_numbered(), 0.0: _root}
+        if all(x in numbered for x in _vec(v)):
+            return [numbered[x] for x in _vec(v)]
+    return _m._handles(v)
+
+
 @_fn("set")
 def set_(nargout, args):
-    objs = _m._handles(args[0])
+    objs = _objects(args[0])
     rest = list(args[1:])
     if len(rest) == 1 and type(rest[0]) is _m.Struct:
         d = rest[0].a[0]
@@ -4214,7 +4229,7 @@ def set_(nargout, args):
 
 @_fn("get")
 def get_(nargout, args):
-    objs = _m._handles(args[0])
+    objs = _objects(args[0])
     if not objs:
         return np.zeros((0, 0)) if nargout else _m.NOVAL
     if len(args) == 1:
@@ -4241,7 +4256,7 @@ def get_(nargout, args):
 def _valid(typed):
     def g(nargout, args):
         """whether each element is a graphics object that still exists (of the type given); a number is one when it is
-        an open figure's"""
+        an open figure's, or 0, the root's"""
         if not args:
             raise _m._err("Not enough input arguments.")
         if len(args) > (2 if typed else 1):
@@ -4255,6 +4270,8 @@ def _valid(typed):
             return _m._box(np.array([is_a(x) for x in v.a], dtype=bool).reshape(_m._stored(v.shape)))
         if _m._isnumlike(v) and not _m._istext(v):
             nums = set(f.props["Number"] for f in _state["figs"] if _m._text(f.props["IntegerHandle"]) == "on") if t in (None, "figure") else set()
+            if t in (None, "root"):
+                nums.add(0.0)
             a = _m._farr(v)
             return _m._box(np.array([x in nums for x in a.reshape(-1).tolist()], dtype=bool).reshape(a.shape))
         return False
@@ -4534,7 +4551,7 @@ def findobj_(nargout, args):
     """the objects under the given ones (or the root) whose properties have the given values"""
     roots = []
     if args and not _m._istext(args[0]):
-        roots = list(_m._handles(args[0]))
+        roots = _objects(args[0])
         args = args[1:]
     else:
         roots = [_root] + [f for f in _state["figs"] if f.valid]
@@ -4566,14 +4583,10 @@ def findobj_(nargout, args):
                 break
         if ok:
             out.append(o)
-        for c in reversed(o.children):
+        for c in reversed([f for f in _state["figs"] if f.valid] if o is _root else o.children):
             walk(c)
     for r in roots:
-        if r is _root:
-            for f in reversed([f for f in _state["figs"] if f.valid]):
-                walk(f)
-        else:
-            walk(r)
+        walk(r)
     return _harr(out) if out else np.zeros((0, 1))
 
 
@@ -4597,6 +4610,8 @@ def fplot_(nargout, args):
     """fplot(f, [a b]): f at 200 points of [a, b] (default [-5 5]); fplot(x(t), y(t), [a b])"""
     ax, args = _axes_arg(args)
     fs = [a for a in args if isinstance(a, (_m.Anon, _m.Function, _m.Builtin, _m.Handle))]
+    if not fs:
+        raise _m._err("fplot: the function must be a function handle, such as @cos.")
     rest = [a for a in args if not any(a is f for f in fs)]
     lim = [-5.0, 5.0]
     if rest and not _m._istext(rest[0]):
@@ -4885,6 +4900,8 @@ def render(fig):
         max_._opts["markup"] = _mtex.MARKUP
         # (MATLAB's log axes: its own log-domain rule, not matplotlib's log autoscaling and nonpositive-limit warning)
         max_._opts["log_autoscale"] = "domain"
+        # (MATLAB's order: what is plotted later over what was there, not matplotlib's zorders)
+        max_._opts["as_added"] = True
         if ax.is3d():
             _draw_axes3d(ax, max_, mfig, _MCmap(ax.get_prop("Colormap")), _vec(ax.get_prop("CLim")))
         else:

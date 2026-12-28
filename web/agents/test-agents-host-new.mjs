@@ -17,7 +17,7 @@ import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 35);
+const mine = await inParts(import.meta.url, 4, 43);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -61,6 +61,7 @@ try {
     T.away = async () => { await send("Page.navigate", { url: "about:blank" }); await sleep(400); };
     T.back = async () => { await T.ev(`(history.back(), true)`); await sleep(400); await T.up(); };
     T.reload = async () => { await send("Page.reload"); await sleep(300); await T.up(); };
+    T.front = async () => { await send("Page.bringToFront"); await sleep(100); };
     T.close = async () => { tabs.delete(T); await fetch(`${cdp}/json/close/${t.id}`); w.close(); await sleep(300); };
     // (it takes a moment, longer on a slow machine: a page the tab is sent to before then goes down with it, for good)
     T.crash = async () => { const down = new Promise((r) => (T.crashed = () => r(true))); void send("Page.crash"); if (!(await Promise.race([down, sleep(30000)]))) throw new Error("the tab never crashed"); await sleep(200); };
@@ -331,6 +332,58 @@ try {
     const one = await size(row(17, "a", 16240)), two = await size(row(17, "\u6f22", 6900));
     ok("HN-size", one.bytes <= 262144 && two.bytes <= 262144 && one.bytes > 200000 && two.bytes > 200000, "the new chats kept are 256 KiB at most as they're stored, in any script", [one.bytes, two.bytes]);
     ok("HN-size-ids", one.ids.length === 18 && two.ids.length === 18, "…and whose the others are stays known", [one.ids.length, two.ids.length]);
+  });
+
+  await part("HN-turns-kept", async () => {
+    // (a chat with its reply all in: nothing more comes from its host that would have the page keep it anew)
+    const A = await tab(); await A.fresh("hello there"); await A.enter();
+    await A.until(`!!document.querySelector("#log .turn") && document.querySelector("#stop").hidden`); await sleep(2500);
+    const id = await A.shown(), row = `document.querySelector("#reader-list .rl-row")`;
+    await A.ev(`(document.querySelector('.rd-toggle [data-view=turns]').click(), true)`); await A.until(`!!${row}`);
+    await A.ev(`(${row}.querySelector(".rl-star").click(), ${row}.click(), true)`); await A.until(`!document.querySelector("#reader-bar").hidden`);
+    await A.ev(`(document.querySelector("#reader-bar .rb-mark").click(), true)`); await A.until(`!!${row}`);
+    const look = `(() => { const r = ${row}; return r && document.body.classList.contains("reader-list") ? [r.classList.contains("unread"), !!r.querySelector(".rl-star.on")].join() : "the chat"; })()`, how = (T = A) => T.ev(look);
+    // (at once: it isn't in the page's own copy yet)
+    const was = await how(); await sleep(200);
+    await A.reload(); if ((await A.shown()) !== id) await A.pick(id);
+    await A.seen(`!!${row}`, 5000); await sleep(500);
+    ok("HN-turns-kept", was === "true,true" && (await how()) === "true,true", "a host's chat in Turns, starred and marked unread, the page loaded again at once: all as it was", { was, now: await how() });
+    ok("HN-turns-left", (await A.ev(`localStorage.getItem("sb-host-reader-v1")`)) === null, "…and what the page left as it went is taken in", await A.ev(`localStorage.getItem("sb-host-reader-v1")`));
+    // (another tab that has the chat open: each changes something else, a while apart)
+    const B = await tab(); if ((await B.shown()) !== id) await B.pick(id); await B.until(`!!${row}`); await sleep(1500);
+    await A.ev(`(${row}.click(), true)`); await A.until(`!document.querySelector("#reader-bar").hidden`); await A.ev(`(document.querySelector("#reader-bar .rb-back, #reader-bar button")?.click(), true)`); await A.until(`!!${row}`);
+    const star = (T) => T.ev(`(${row}.querySelector(".rl-star").click(), true)`);
+    await star(A); await sleep(1700); const off = await how();
+    await star(A); await sleep(1700);
+    await B.ev(`(${row}.click(), true)`); await B.until(`!document.querySelector("#reader-bar").hidden`); await B.ev(`(document.querySelector("#reader-bar .rb-mark").click(), true)`); await B.until(`!!${row}`); await sleep(1700);
+    await A.reload(); if ((await A.shown()) !== id) await A.pick(id);
+    await A.seen(`!!${row}`, 5000); await sleep(500);
+    ok("HN-turns-tabs", off.endsWith("false") && (await how()) === "true,true", "starred in one tab, then marked unread in another: both stay", { off, now: await how(), b: await how(B) });
+    // (…and a star taken off stays off, whatever the other tab still has)
+    await star(A); await sleep(1700); await B.ev(`(${row}.click(), true)`); await sleep(1700); await A.reload(); if ((await A.shown()) !== id) await A.pick(id);
+    await A.seen(`!!${row}`, 5000); await sleep(500);
+    ok("HN-turns-unstar", (await how()) === "false,false", "a star taken off in one tab, the turn read in another: both stay so", { now: await how(), b: await how(B) });
+    // (a reply, a star given in the other tab, and at once this one goes, which hasn't heard of the star: the copy has the reply, and the star)
+    await A.front(); await A.ev(`(document.querySelector(".rd-toggle [data-view=log]")?.click(), true)`); await sleep(1700);
+    await A.type("one more thing"); await A.until(`/one more thing/.test(document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").textContent)`); await sleep(100); await A.enter(); await A.until(`document.querySelectorAll("#log > .turn").length > 1 && !!document.querySelector("#log > .turn:last-of-type .status.done")`);
+    await star(B); await sleep(150); await A.away(); await sleep(300);
+    const kept = await K.ev(`new Promise((ok) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => { const t = q.result.transaction(["chats", "seen"]), c = t.objectStore("chats").getAll(), s = t.objectStore("seen").getAll(); t.oncomplete = () => { q.result.close(); const r = c.result.find((x) => x.chat === ${JSON.stringify(id)}), e = JSON.parse(r?.json ?? "{}").entries ?? []; ok({ more: e.some((x) => x.text === "one more thing"), done: e.at(-1)?.outcome ?? e.at(-1)?.kind, stars: s.result.find((x) => x.chat === ${JSON.stringify(id)})?.reader?.s ?? null }); }; }; })`);
+    ok("HN-kept-going", kept?.more && kept.done === "completed", "the page gone a moment after a reply: this browser's copy of the chat has it", kept);
+    ok("HN-kept-going-marks", kept?.stars?.length === 1, "…and the star given in another tab that this one hadn't heard of", kept);
+    await B.close();
+    // (marked in the moment a page goes, not in this browser's copy yet: left for the next page)
+    const D = await tab(); if ((await D.shown()) !== id) await D.pick(id); await D.ev(`(document.querySelector(".rd-toggle [data-view=turns]").click(), true)`); await D.until(`!!${row}`); await sleep(1700);
+    const marks = await D.ev(`(() => { const r = ${row}, on = !r.querySelector(".rl-star.on"); r.querySelector(".rl-star").click(); dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); const x = JSON.parse(localStorage.getItem("sb-host-reader-v1") ?? "[]").findLast((x) => x.chat === ${JSON.stringify(id)}), has = (m) => (m?.s ?? []).includes(r.dataset.id); return x ? has(x.mine) === on && has(x.base) !== on : null; })()`);
+    ok("HN-marks-going", marks === true, "a star given or taken in the moment the page goes is left for the next page", marks);
+    await D.close();
+    // (a page keeps a chat a second after its last word: here not, so that only the leaving does)
+    const C = await tab(); await C.ev(`(window.__later = window.setTimeout, window.setTimeout = (f, ms, ...a) => (ms === 1000 ? 0 : window.__later(f, ms, ...a)), true)`);
+    await C.fresh("asked for its host"); await C.enter(); await C.until(`!!document.querySelector("#log .turn .status.done")`); await sleep(300);
+    const other = await C.shown(), copy = () => K.ev(`new Promise((ok) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => { const c = q.result.transaction("chats").objectStore("chats").getAllKeys(); c.onsuccess = () => { q.result.close(); ok(c.result.some((x) => x[1] === ${JSON.stringify(other)})); }; }; })`);
+    const go = (paired) => C.ev(`(() => { const k = "sb-hosts-v1", was = localStorage.getItem(k); localStorage.setItem(k, JSON.stringify(JSON.parse(was).map((h) => ({ ...h, paired: h.paired + ${paired} })))); dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); localStorage.setItem(k, was); return true; })()`);
+    const first = await copy(); await go(1); await sleep(500);
+    ok("HN-kept-its-host", !!other && !first && !(await copy()), "a page that goes asks for its host first", { other, first, now: await copy() });
+    await C.close();
   });
 
   await part("HN-out", async () => {

@@ -15,6 +15,8 @@
 import { createServer } from "node:http";
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
+// (the site has said that nobody is signed in: a key is kept)
+mem.set("sagebrush-signed-in", ""); mem.set("sagebrush-signed-in-asked", String(Date.now()));
 globalThis.__sbRetryMs = 1;
 const { PY_TOOLS, PY_TOOLS_LEAN, runCells, runPython, setPythonWorker } = await import("./py-tools.ts");
 const { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN } = await import("./file-tools.ts");
@@ -51,6 +53,9 @@ class PyWorker {
       let x;
       if (/^sleep forever/.test(line)) return; // (never done: the limit or Stop interrupts it)
       if ((x = /^print\("(.*)"\)$/.exec(line))) out(x[1] + "\n");
+      else if (/^clear_output\(\)$/.test(line)) this.send({ id, clear: true });
+      // (an exception as the real worker says it: its traceback, tagged with its name and message)
+      else if ((x = /^raise (\w+) (.*)$/.exec(line))) { const evalue = JSON.parse(x[2]); this.send({ id, stream: "stderr", text: `Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\n${x[1]}: ${evalue}\n${evalue === "noted" ? "a note\n" : ""}`, exception: { ename: x[1], evalue } }); error = true; break; }
       else if ((x = /^cat\("(.*)"\)$/.exec(line))) { const f = this.files.get(this.path(x[1])); if (f) out(dec.decode(f)); else { out(`FileNotFoundError: [Errno 2] No such file or directory: '${x[1]}'\n`, "stderr"); error = true; break; } }
       else if ((x = /^savefig\("(.*)"\)$/.exec(line))) this.write(this.path(x[1]), PNG);
       else if ((x = /^write\("(.*)", "(.*)"\)$/.exec(line))) this.write(this.path(x[1]), enc.encode(x[2].replace(/\\n/g, "\n")));
@@ -151,7 +156,14 @@ const sig = () => new AbortController().signal;
   const e = await runPython(folder("/Agents/c 1"), 'fail NameError: name \'prime_count\' is not defined', sig());
   ok(e.isError && /NameError/.test(e.text) && /Try search\("prime_count"\)/.test(e.text), "an error: said, with search as the next step", e.text);
   const f = await runPython(folder("/Agents/c 1"), 'show()', sig());
-  ok(/figure 1: not kept; savefig\("name\.png"\)/.test(f.text), "a figure shown: said how to keep it", f.text);
+  ok(/figure 1: not kept\. To keep one, run it again: plt\.savefig\("name\.png"\) before plt\.show\(\), or for a plot of Sage's G = plot\(\.\.\.\), then G\.save\("name\.png"\)\]/.test(f.text), "a figure shown: said how to keep it (saved after it's shown, it's blank)", f.text);
+  ok([...PY_TOOLS, ...PY_TOOLS_LEAN].every((t) => !/(?<!plt\.)savefig/.test(t.doc)), "…and the tools' own words name plt.savefig, which is there");
+  // (clear_output(): what was shown before it is gone, as in a notebook; the figures are counted anew)
+  const c = await runPython(folder("/Agents/c 1"), 'print("first")\nshow()\nclear_output()\nshow()\nprint("second")', sig());
+  ok(!/first/.test(c.text) && /^\[figure 1: [^\n]*\nsecond$/.test(c.text), "output cleared: the model reads what was shown after it only", c.text);
+  // (spaces are the output's own)
+  const s = [await runPython(folder("/Agents/c 1"), 'print("  x  ")', sig()), await runPython(folder("/Agents/c 1"), 'print(" ")', sig()), await runPython(folder("/Agents/c 1"), "pass", sig())].map((r) => r.text);
+  ok(s[0] === "  x  " && s[1] === " " && /^\(no output/.test(s[2]), "spaces printed are kept, and aren't no output", s);
 }
 {
   // (the limit, and Stop: the interpreter restarted, its folder given again next time)
@@ -210,6 +222,10 @@ const sig = () => new AbortController().signal;
   const before = PyWorker.made;
   const r = await runCells(["x = 1", "fail ZeroDivisionError: division by zero", ""], sig());
   ok(r.length === 3 && r[0].ok && !r[1].ok && /ZeroDivisionError/.test(r[1].error) && r[2].ok && PyWorker.made === before + 1 && PyWorker.all.at(-1).dead && PyWorker.all.at(-1).runs.every((x) => x.cwd === "/check"), "runCells: in order, on an interpreter of its own (in a scratch folder, closed after)", r);
+  const e = await runCells(['print("before")\nraise ValueError "a\\nb"', 'raise KeyError "x"'], sig());
+  ok(e[0].error === "ValueError: a\nb" && e[1].error === "KeyError: x", "runCells: an error's message of several lines, all of them", e);
+  const m = await runCells(['raise ValueError "\\nmissing field\\ntry again"', 'raise ValueError "noted"', 'raise ValueError "a\\nValueError: b"', 'raise ValueError ""'], sig());
+  ok(JSON.stringify(m.map((x) => x.error)) === JSON.stringify(["ValueError: \nmissing field\ntry again", "ValueError: noted\na note", "ValueError: a\nValueError: b", "ValueError:"]), "…its name also with a message that starts on the next line, and its notes", m);
   const NB = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "markdown", metadata: {}, source: "$x$" }, { cell_type: "code", metadata: {}, source: "x = 1", outputs: [], execution_count: null }, { cell_type: "code", metadata: {}, source: "fail NameError: name 'y' is not defined", outputs: [], execution_count: null }] });
   const L = browserLoc({ "/n.ipynb": NB });
   const t = fileTools({ locations: () => [L], author: () => AUTHOR, runCells: (c, s) => runCells(c, s) });
@@ -250,7 +266,30 @@ const sig = () => new AbortController().signal;
   const ex = (doc) => exampleOf({ doc });
   ok(ex("sage: R.<x> = PolynomialRing(QQ); R\nUnivariate Polynomial Ring in x over Rational Field") === "R = PolynomialRing(QQ, names=('x',)); (x,) = R._first_ngens(1); R -> Univariate Polynomial Ring in x over Rational Field", "an example's R.<x> = …: Python, not Sage's syntax", ex("sage: R.<x> = PolynomialRing(QQ); R\nUnivariate Polynomial Ring in x over Rational Field"));
   ok(ex("sage: (6/4).denominator(), x^2/3, 7//2, '2^3 1/2'\n(2, 1/3*x^2, 3, '2^3 1/2')") === "(QQ(6)/4).denominator(), x**2/3, 7//2, '2^3 1/2' -> (2, 1/3*x^2, 3, '2^3 1/2')", "…its ^ is **, a quotient of integers exact; its strings and what it gives as they are", ex("sage: (6/4).denominator(), x^2/3, 7//2, '2^3 1/2'\n(2, 1/3*x^2, 3, '2^3 1/2')"));
-  ok(ex("sage: for i in range(2):\n....:     print(i)\n0\nsage: prime_pi(100)\n25") === "prime_pi(100) -> 25" && ex("sage: f(" + "1, ".repeat(80) + ")\n1") === "", "…never part of a statement: one over several lines, or too long to show, isn't given");
+  ok(ex("sage: for i in range(2):\n....:     print(i)\n0\n1\nsage: prime_pi(100)\n25") === "\nfor i in range(2):\n    print(i)\n-> 0 …" && ex("sage: f(" + "1, ".repeat(80) + ")\n1") === "", "…never part of a statement: one over several lines whole, one too long to show not given", ex("sage: for i in range(2):\n....:     print(i)\n0\n1\nsage: prime_pi(100)\n25"));
+  // (an example whole: what it sets up too, so that it gives what it says; no result said of a random one)
+  ok(ex("sage: a = 2/3\nsage: a^2\n4/9") === "\na = QQ(2)/3\na**2\n-> 4/9", "an example that needs the lines before it: given with them", ex("sage: a = 2/3\nsage: a^2\n4/9"));
+  ok(ex("sage: 1/0\nTraceback (most recent call last):\n...\nZeroDivisionError: x\nsage: factor(12)  # long time\n2^2 * 3") === "factor(12) -> 2^2 * 3" && ex("sage: random()  # random\n0.25") === "random()", "…never one that shows an error; nothing said of what a random one gives");
+  const cat = (code, expected, setup = "import numpy as np") => exampleOf({ doc: ">>> x\n1", examples: [{ code, expected, setup }] });
+  ok(cat("x, res, rank, sv = np.linalg.lstsq([[1, 0], [1, 1], [1, 2]], [1, 2, 4])\nx", "array([0.83333333, 1.5       ])\n") === "\nimport numpy as np\nx, res, rank, sv = np.linalg.lstsq([[1, 0], [1, 1], [1, 2]], [1, 2, 4])\nx\n-> array([0.83333333, 1.5       ])", "a Python function's example: its import and every line, then what it gives");
+  ok(cat("with np.errstate(divide='ignore'):\n    print(np.array([1.0]) / 0)", "[inf]\n") === "\nimport numpy as np\nwith np.errstate(divide='ignore'):\n    print(np.array([1.0]) / 0)\n-> [inf]" && cat("f(" + "1, ".repeat(80) + ")", "1") === "", "…a with statement whole; none if it's too long to show");
+  // (what a cell shows is printed, or its last expression's value: no more is said of an example)
+  ok(ex("sage: with assuming(x > 0):\n....:     abs(x)\nx\nsage: assumptions()\n[]") === "assumptions() -> []", "an example whose value is in a block, which a cell doesn't show: the next one", ex("sage: with assuming(x > 0):\n....:     abs(x)\nx\nsage: assumptions()\n[]"));
+  ok(ex("sage: show(x^2 + 1)  # random\nsage: show(1, 2/3)\n1 2/3") === "show(1, QQ(2)/3) -> 1 2/3", "…nothing shown before it", ex("sage: show(x^2 + 1)  # random\nsage: show(1, 2/3)\n1 2/3"));
+  const milp = ex("sage: p = P(); x = p.new()\nsage: p.solve(); p.whole(x[0]); p.solve()\n2.5\n2.0\nsage: p.value(x[0])\n2.0");
+  ok(milp === "\np = P(); x = p.new()\np.solve(); p.whole(x[0]); p.solve()\np.value(x[0])\n-> 2.0", "…never the first of several values, of which a cell shows the last; what it did stays", milp);
+  ok(ex("sage: A = f(4); A.cut(2); A.at()\n(1,)\n(2,)\nsage: A.rows()\n3") === "\nA = f(4); A.cut(2); A.at()\nA.rows()\n-> 3", "…and what it sets, the next has", ex("sage: A = f(4); A.cut(2); A.at()\n(1,)\n(2,)\nsage: A.rows()\n3"));
+  ok(ex("sage: @interact\n....: def f(n=(1, 5)):\n....:     print(n)\n2") === "" && ex("sage: 2^-3, RR(2^-30)\n1") === "QQ(2)**-3, RR(QQ(2)**-30) -> 1", "…no widget, and a whole number to a negative power exact", [ex("sage: @interact\n....: def f(n=(1, 5)):\n....:     print(n)\n2"), ex("sage: 2^-3, RR(2^-30)\n1")]);
+  setIndexSource(async (f) => (f === "docs-index.json" ? [] : [["numpy.random.normal", "Draw samples, a normal distribution."], ["numpy.random.rand", "Random numbers from a uniform distribution."]].map(([name, summary]) => ({ name, signature: "", kind: "function", summary, doc: "" }))));
+  const rnd = (await search("random numbers from a normal distribution")).text.split("\n");
+  ok(/numpy\.random\.normal/.test(rnd[1]), "search: little words (from, on, over) don't count", rnd);
+  setIndexSource(async (f) => (f === "docs-index.json" ? [["resultant", "The resultant of polynomials f and g."], ["two_squares", "Write n as a sum of squares."], ["xgcd", "The extended gcd of two polynomials, and their resultant's cofactors."], ["sum_of_k_squares", "Write n as a sum of k squares, or of two."]].map(([name, summary]) => ({ name, signature: "", kind: "function", summary, doc: "" })) : []));
+  const two = await Promise.all(["resultant of two polynomials", "two squares"].map(async (q) => (await search(q)).text.split("\n")[1]));
+  ok(/^- resultant\(/.test(two[0]) && /^- two_squares\(/.test(two[1]), "…nor one and two, but in a function's name", two);
+  setIndexSource(async (f) => (f === "docs-index.json" ? [{ name: "Rational", signature: "", kind: "class", summary: "An exact rational number.", doc: "" }, { name: "Rational.N", signature: "(prec=None)", kind: "method", summary: "A floating-point approximation.", doc: "" }] : []));
+  const both = (await search("rational approximation")).text.split("\n");
+  ok(/^- Rational\.N\(/.test(both[1]) && /^- Rational:/.test(both[2]), "search: what matches every word before what matches one of them better", both);
+  setIndexSource(async (f) => (f === "docs-index.json" ? sage : python));
 }
 
 // ---- a turn of an endpoint's model (native tool calls, streamed): run_python, search and turn_meta through the page's wiring

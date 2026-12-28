@@ -12,7 +12,7 @@ import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
 import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
-import { AutoSaver, errorText, type SaveState } from "./autosave";
+import { AutoSaver, type DraftStore, errorText, type SaveState } from "./autosave";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
 import { type Token } from "./gate";
@@ -32,6 +32,7 @@ import { staleWhy } from "./engine/sagetex.mjs";
 import { MADE_CHANNEL } from "../workspace/agent-made-tex";
 import { safePreviewHtml } from "../safe-preview";
 import { noteOffline } from "../keep-offline";
+import { aboutUrl } from "../workspace/about-url";
 // (the embeddable editor, for the questions site: component.ts)
 export { mountEditor, type LatexEditor } from "./component";
 /** latex_build's dependencies (tools.ts latexBuild, build.ts): this module's own styles and input and image rules, so
@@ -133,12 +134,16 @@ type Host = {
   /** No Agent button or pairing, as the hosting notebook page has none (boot.ts latexBoot's opts.agent: a phone app's,
    * whose origin the pairing doesn't accept; the CLI's page) */
   noAgent?: boolean;
+  /** One the pairing's agent made runs once by itself, though no Agent is here (`noAgent`): the page around has it */
+  runs?: boolean;
+  /** The browser's drafts, with those of this file kept under another id than its own (boot-place.ts) */
+  drafts?(s: DraftStore): DraftStore;
   /** Embedded, with its File menu (a file of another place, a Cloud volume's or a machine's, in the Agents page's pane:
    *  place-ws.ts): the menu `fileMenu` draws, under its button, as on this page */
   embedMenu?: boolean;
   /** Embedded: the pane's side of it (boot.ts, so none of it weighs on this page): the view it asks for, what to ask before
    *  leaving another place's document that isn't saved, and its messages, given what answers them */
-  pane?: { view?: View; leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions): void };
+  pane?: { view?: View; leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions, saved: () => Promise<boolean>): void };
   /** The site's address before its own paths: "" on the site, sagebrush.space's in the app (docs-link.ts siteHref) */
   site?: string;
   /** Embedded in the Agents page's pane (boot.ts, ?embed=1, a frame of this site's only): no Files, home, title, File
@@ -388,7 +393,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   life.signal.addEventListener("abort", () => pressedObs.disconnect());
   const title = el("span", "tex-title");
   // (Sagebrush, then the file's name, beside the corner Files button, as on the notebook and board pages)
-  const home = el("a", "tex-home", "Sagebrush") as HTMLAnchorElement; home.href = "/?home"; home.title = "About Sagebrush, and where to start";
+  const home = el("a", "tex-home", "Sagebrush") as HTMLAnchorElement; home.href = aboutUrl(); home.title = "About Sagebrush, and where to start";
   // (a plain click: by the page's way out, the edit written first; a new tab or window as the browser makes it)
   home.onclick = (ev) => { if (ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); leaveBy(home.href); };
   // (the save state, as Google Docs shows it: Saving…, Saved ✓; a failed write stays shown, with its reason)
@@ -643,8 +648,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const opened = openBytes(read.content);
   if (opened.kind === "binary") { gone("This file can't be opened in the LaTeX editor: " + opened.why + "."); setBanner(opened.why); return; }
   // (the whole file only: the bytes read are the file's size, else no Save)
-  let saveable: boolean = opened.saveable && read.content.length === (read.entry.size ?? -1) && !e0.remote;
-  let whyNot = !opened.saveable ? opened.why : e0.remote ? "it is in the cloud; open it on the device that made it" : read.content.length !== (read.entry.size ?? -1) ? "the whole file couldn't be read" : "";
+  let saveable: boolean = opened.saveable && read.content.length === (read.entry.size ?? -1) && !read.entry.remote;
+  let whyNot = !opened.saveable ? opened.why : read.entry.remote ? "it is in the cloud; open it on the device that made it" : read.content.length !== (read.entry.size ?? -1) ? "the whole file couldn't be read" : "";
   if (!saveable) { setBanner(whyNot); saveState.textContent = "Read-only"; saveState.title = whyNot; }
   let eol = opened.eol;
   let savedText = opened.text;
@@ -714,7 +719,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (!alive(tok)) { inputsWanted.clear(); return; }
         let k: Known;
         if (!e || e.kind !== "file" || e.trashed) k = { absent: true };
-        else if (e.remote) k = { why: "it is in the cloud; open it on the device that made it" };
+        else if (e.remote && !e.cloud) k = { why: "it is in the cloud; open it on the device that made it" };
         else {
           let r: { entry: Entry; content: Uint8Array } | null = null;
           try { r = await host.ws.readUpTo(p, EDIT_MAX + 1); } catch {}
@@ -963,7 +968,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // pairing whose agent made it, under the grant it was made under, still in force with May run code and Everything.
   // Then this page's own Run, as the person's, if it still shows that revision unedited. Asked again when the pairing
   // says its agent made the revision shown (a build after this page opened it)
-  const made = typeof BroadcastChannel === "function" && host.sandbox && !host.app && !host.desktop && !host.noAgent ? new BroadcastChannel(MADE_CHANNEL) : null;
+  const made = typeof BroadcastChannel === "function" && host.sandbox && !host.app && !host.desktop && (host.runs || !host.noAgent) ? new BroadcastChannel(MADE_CHANNEL) : null;
   let askedAt = "", asking: { id: string; rev: number; text: string } | null = null;
   // (an item not run yet, as the check counts them (check.ts): not refused, and not ok, failed or blocked)
   const unrun = () => { const c = E.lastCheck(); return hasCode(c) && c.sage.some((x: any) => !x.err && x.s !== "ok" && x.s !== "error" && x.s !== "blocked"); };
@@ -1071,7 +1076,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   setView(keptViewOf(viewKey) ?? (host.embed ? host.pane?.view ?? "pdf" : matchMedia("(max-width: 700px)").matches ? "source" : "both"));
   for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); };
   leaveWords = host.pane?.leave;
-  host.pane?.listen(leaveOk, () => current?.hold(false), on);
+  // (saved: in the file itself, a draft of it doesn't count)
+  host.pane?.listen(leaveOk, () => current?.hold(false), on, async () => { await current?.settle().catch(() => {}); return !isDirty(); });
   // (the browser's own prompt on leaving only when a write has failed: William, Nov 2, "never" otherwise)
   window.addEventListener("beforeunload", (ev) => { if (saver?.failed) { ev.preventDefault(); ev.returnValue = ""; } }, on);
   window.addEventListener("pagehide", dropImages, on);
@@ -1253,19 +1259,23 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       // (a Save or Keep mine done while it read: what it read may be older than that; read again)
       if (docRev !== d0) { keepActor(by); again = true; return; }
       const rev = r.entry.rev ?? 0;
-      if (rev === docRev || rev === conflict?.rev) return;
+      if (rev === (conflict ? conflict.rev : saver?.unread ? -1 : docRev)) return;
       if (r.entry.remote) { onItsWay(by); return; }
       waits = 0;
       const j = judge(r);
-      if (!conflict && edits === e0 && src.value === savedText) {
+      const same = j.o.kind === "text" && j.o.text === src.value;
+      if (same && j.ok || !conflict && edits === e0 && src.value === savedText) {
         // (no unsaved edits, before the read and after it: their text here; one the editor can't show leaves this
-        //  text, and Save off)
+        //  text, and Save off. Or theirs is this very text, as when another tab found the same draft and wrote it first:
+        //  saved, nothing to ask)
         if (j.o.kind !== "text") { setSaveable(false, j.why); say(`${changedBy(by)} into one the editor can't show: ${j.why}`); return; }
-        const same = j.o.text === src.value;
         install(j.o.text, rev, j.o.eol, j.ok, j.why);
         if (!same) say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by);
         return;
       }
+      // (it is as it was when this text was read or saved: nothing to ask, what is typed here goes over it as after any edit.
+      //  Not a draft found on opening that is asked about: that stays so till it's answered)
+      if (j.ok && j.o.kind === "text" && j.o.text === savedText && !saver?.asked) { docRev = rev; eol = j.o.eol; conflict = null; bar.hidden = true; saver?.settled(0); return; }
       showBar({ fid: r.entry.fid!, rev, theirs: j.o.kind === "text", by });
     } finally { checking = false; if (again && live()) void check(); }
   };
@@ -1347,7 +1357,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (made) beside.push(made); // (a place's file: kept beside it, its name)
       },
       shut: () => host.ws.othersWhy,
-    }, browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
+    }, host.drafts?.(browserDrafts()) ?? browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
       text: () => src.value,
       dirty: isDirty,
       rev: () => docRev,

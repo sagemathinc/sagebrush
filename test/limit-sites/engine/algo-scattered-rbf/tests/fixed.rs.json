@@ -1,0 +1,42 @@
+{
+ "engine/algo-scattered-rbf/tests/fixed.rs :: a_residual_above_the_limit_with_a_bound_below_it :: assert!(r.residual > r.bound && r.bound <= MAX_RESIDUAL && r.residual < 2e-6, \"{r:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-rbf/tests/fixed.rs :: a_residual_above_the_limit_with_a_bound_below_it :: fn a_residual_above_the_limit_with_a_bound_below_it() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-rbf/tests/fixed.rs :: limits_on_both_sides :: assert_eq!((MAX_POINTS, MAX_CONDITION, MAX_RESIDUAL), (u32::MAX as usize, 1e15, 1e-6)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-rbf/tests/fixed.rs :: limits_on_both_sides :: fn limits_on_both_sides() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-rbf/tests/fixed.rs :: polynomial_data_with_a_flat_kernel_come_back_within_the_bound :: let error = f.eval(&x, NEVER).unwrap().iter().zip(&y).map(|(f, y)| (f - y).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-rbf/tests/fixed.rs :: the_bound_where_k_is_measured_again :: let exact = (0..8).map(|i| row(i).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-rbf/tests/fixed.rs :: the_report_is_the_worst_of_the_value_columns :: (f.report(), moment.fold(0.0, f64::max)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-rbf/tests/fixed.rs :: the_reported_residual_and_moment :: assert_eq!(r.residual, (0..7).map(|i| row(i).abs()).fold(0.0, f64::max)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -5,8 +5,9 @@
 // strict readwrite transaction, under one lock of the whole origin's, read back before the lock goes.
 export const SENT_MAX = 100;
 const LOCK = "sagebrush-share-sent";
-type Row = { key: string; account: string; notebook: string; attempt: string; at?: number };
-export type Sent = { tag: "none" } | { tag: "attempt"; attempt: string } | { tag: "unreadable" };
+/** `asked` false: its files are on their way, and the request that makes the share hasn't gone. */
+type Row = { key: string; account: string; notebook: string; attempt: string; at?: number; asked?: false };
+export type Sent = { tag: "none" } | { tag: "attempt"; attempt: string; asked: boolean } | { tag: "unreadable" };
 type Op = { del: string } | { put: Row };
 
 export class ShareSent {
@@ -39,7 +40,7 @@ export class ShareSent {
   /** This device's attempt for it; rejects if it can't be read. */
   async get(account: string, notebook: string): Promise<Sent> {
     const k = this.key(account, notebook), row = await this.read<any>(await this.db(), "records", (s) => s.get(k));
-    return row === undefined ? { tag: "none" } : this.sound(row, k) ? { tag: "attempt", attempt: row.attempt } : { tag: "unreadable" };
+    return row === undefined ? { tag: "none" } : this.sound(row, k) ? { tag: "attempt", attempt: row.attempt, asked: row.asked !== false } : { tag: "unreadable" };
   }
   /** One change, under the lock: `before` read first (another database's), then one strict transaction whose rows go to
    *  `plan`, synchronously; then `after`. Resolves to the plan's outcome; rejects if it can't be done so. */
@@ -73,10 +74,11 @@ export class ShareSent {
       } catch (e) { abort(e); }
     });
   }
-  /** "recorded" (then read back, under the lock), "other" (another live attempt of it: never replaced, as it may have made
+  /** Before the first byte goes (`asked` false: its place is taken), and again just before the share request.
+   *  "recorded" (then read back, under the lock), "other" (another live attempt of it: never replaced, as it may have made
    *  a share), "full" (SENT_MAX others) or "unreadable" (its row can't be trusted); rejects if it couldn't be recorded: then
    *  the share request isn't sent. */
-  put(account: string, notebook: string, attempt: string): Promise<string> {
+  put(account: string, notebook: string, attempt: string, asked: boolean): Promise<string> {
     const k = this.key(account, notebook);
     return this.change((rows, seen: { ids: Set<string>; shared: Set<string> } | null) => {
       // (those of notebooks no longer here, or durably shared there, which never send a first upload again; a workspace's
@@ -87,7 +89,7 @@ export class ShareSent {
       if (mine !== undefined && !this.sound(mine, k)) return { outcome: "unreadable", ops: [] };
       if (mine !== undefined && mine.attempt !== attempt) return { outcome: "other", ops: [] };
       if (mine === undefined && live.length >= SENT_MAX) return { outcome: "full", ops: [] };
-      return { outcome: "recorded", ops: [...[...del].map((key) => ({ del: key as string })), { put: { key: k, account, notebook, attempt, at: Date.now() } }] };
+      return { outcome: "recorded", ops: [...[...del].map((key) => ({ del: key as string })), { put: { key: k, account, notebook, attempt, at: Date.now(), ...(asked || (mine !== undefined && mine.asked !== false) ? {} : { asked: false as const }) } }] };
     }, (d) => this.known(d), async (outcome, d) => {
       if (outcome !== "recorded") return;
       const row = await this.read<any>(d, "records", (s) => s.get(k)).catch(() => null);
@@ -105,13 +107,13 @@ export class ShareSent {
     for (const r of rows) if (this.sound(r, r?.key) && ids.has(r.notebook) && (await this.read<any>(main, "notebooks", (s) => s.get(r.notebook)).catch(() => undefined))?.share_id) shared.add(r.notebook);
     return { ids, shared };
   }
-  /** Settled: the record of `attempt` goes, and only that one; a change that fails keeps it (one kept too long costs a
+  /** Settled: the record of `attempt` goes, and only that one (`unasked`: only if its request never went); a change that fails keeps it (one kept too long costs a
    *  place, one dropped could cost a share). */
-  drop(account: string, notebook: string, attempt: string): Promise<string> {
+  drop(account: string, notebook: string, attempt: string, unasked = false): Promise<string> {
     const k = this.key(account, notebook);
     return this.change((rows) => {
       const row = rows.find((r) => r?.key === k);
-      return this.sound(row, k) && row.attempt === attempt ? { outcome: "dropped", ops: [{ del: k }] } : { outcome: "kept", ops: [] };
+      return this.sound(row, k) && row.attempt === attempt && !(unasked && row.asked !== false) ? { outcome: "dropped", ops: [{ del: k }] } : { outcome: "kept", ops: [] };
     }, async () => null).catch(() => "failed");
   }
 }

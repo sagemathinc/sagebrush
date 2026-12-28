@@ -297,7 +297,7 @@ esac
     for (const [where, s] of [["size-totals", ck[iRec]], ["size-base", sb[iPack]], ["size-gate", sg[iRep]]]) check(`contract: the ${where} npm-pack step is continue-on-error`, /\n {8}continue-on-error: true\n/.test(s ?? ""), s);
     // (by their test-discovery target: scripts/web-tests.mjs)
     const mine = targetsOf("scripts/test-npm-pack-metrics.mjs");
-    check("contract: the tests run in checks", steps(job("checks")).some((s) => mine.some((t) => s.includes(`node scripts/web-tests.mjs run ${t}\n`))));
+    check("contract: the tests run in checks", steps(job("checks")).some((s) => mine.some((t) => `${s}\n`.includes(`node scripts/web-tests.mjs run ${t}\n`))));
   }
 } finally {
   rmSync(tmp, { recursive: true, force: true });

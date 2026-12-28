@@ -9,6 +9,7 @@ import { clearDialog } from "../chat-clear";
 import { mountCopyCode } from "../copy-code";
 import { leftWords, tabsOfClone } from "../om/folder";
 import type { OMThread } from "../om/label";
+import { aboutChat } from "./chat-about";
 import { ranHere } from "./connection";
 import { toast } from "./dom";
 import { mountFoldCode } from "./fold-code";
@@ -70,15 +71,14 @@ export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: st
  *  chats' logs: there it's a message like any other, below. */
 export async function retryTurn(t: Thread, turn: Turn, other: boolean) {
   if (hostAgents?.has(t.id) && kept(turn)) return hostAgents.retry(t.id, turn.turn_id);
-  const e = messageOf(t, turn);
-  if (!e || !retryableOf(t, turn)) return;
-  if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, e.text);
-  if (other) {
-    const was = (t as OMThread).openModel;
-    await chooseOpenModel(t);
-    if ((t as OMThread).openModel === was) return;
-  }
-  if (session.retry(t, e)) { turn.retried = true; save(); renderAll(); }
+  const had = messageOf(t, turn);
+  if (!had || !retryableOf(t, turn)) return;
+  if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, had.text);
+  if (other && !(await chooseOpenModel(t))) return;
+  // (the turn and its message as the chat has them now: another tab may have written in it, or deleted it, meanwhile)
+  const now = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === turn.turn_id), e = now && messageOf(t, now);
+  if (!e || session.chat(t.id) !== t || !retryableOf(t, now)) return;
+  if (session.retry(t, e)) { now.retried = true; save(); renderAll(); }
 }
 
 // ---- Clear context (chat-clear.ts): the confirm, then the agent fresh, and the line in the log
@@ -99,8 +99,11 @@ export async function clearContext(t: Thread) {
     toast(session.marked(t) ? `${agentName()} on your computer keeps its own session: start a new chat for a fresh one.` : "This chat has no agent of its own yet: nothing to clear.", 5000);
     return;
   }
-  const got = await clearDialog({ agent: who, host: null, sensors: null, running: isRunning(t) });
-  if (!got) return;
+  // (a turn in another tab goes on, and only that tab can stop it: a line put in now would stand above its answer)
+  const elsewhere = () => session.busyElsewhere(t) && (toast("This chat's agent is working in another tab. Stop it there, or clear once it's done.", 6000), true);
+  if (elsewhere()) return;
+  const got = await clearDialog({ about: aboutChat(t.id), agent: who, host: null, sensors: null, running: isRunning(t) });
+  if (!got || elsewhere()) return;
   const clear = () => {
     // (an open model's context is cut at the line itself (om/open-model.ts historyOf), and a clone's summary not yet
     //  given goes; an agent in browser forgets its session)
@@ -129,6 +132,7 @@ const agentWords = (t: Thread): string =>
 /** A chat's ⋯ ▸ Clone…: the dialog, then the clone shown. */
 export async function cloneChat(t: Thread) {
   const id = await cloneDialog(t, {
+    about: aboutChat(t.id),
     hostOf: () => null,
     agentWords,
     settingsWords,

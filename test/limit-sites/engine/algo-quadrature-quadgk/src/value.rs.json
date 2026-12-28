@@ -1,0 +1,7 @@
+{
+ "engine/algo-quadrature-quadgk/src/value.rs :: along :: x.clamp(-f64::MAX, f64::MAX) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

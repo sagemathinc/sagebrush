@@ -58,6 +58,12 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+  const recovered = await ev(`window.recoverFile(${Number(process.env.SEED ?? 52)})`);
+  for (const v of recovered) {
+    const cycle = v.change === "opening" || v.change === "both";
+    check(v.output.trim() === "2" && J(v.sent) === J(["y = x + 1; print(y)"]) && (cycle ? /cycle/.test(v.cycle) : v.changed && v.stale && v.reader.trim() === "old")
+      && (v.change !== "seed" || v.later === "print(99)"), `file change during recovery (${v.change}): the earlier output stays, no reader runs`, v);
+  }
   const r = await ev("window.run()", 60000);
   check(J(r?.one) === J([true, false]), "one cell run: running true as it starts, false as it settles", r?.one);
   check(r?.peakAll === 3 && r?.endAll === 0 && r?.allEvents.filter((x) => x).length === 3 && r?.allEvents.filter((x) => !x).length === 3, "three cells run at once: each counted once (queued counts), all three under way at once, back to none", r);

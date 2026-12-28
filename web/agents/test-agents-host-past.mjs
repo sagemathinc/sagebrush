@@ -211,7 +211,9 @@ try {
   ok("HP-live-still", stayed(x5, y5) && p5.to === p4.to && p5.last > p4.last && !asked(LONG, n5).length, "a message arriving meanwhile moves nothing, and nothing is loaded for it", { p4, p5, x5, y5 });
   ok("HP-live-runs", runs, "…that its agent works is shown, and that it can be stopped");
   await H.tools.call(LONG, "ask_person", { question: "Which colour?" });
-  ok("HP-question", await seen(`/Which colour\\?/.test(document.querySelector("main").innerText)`, 5000) && stayed(x5, (await places()).filter(([t]) => x5.some((q) => q[0] === t)).length ? await places() : []), "a question asked meanwhile is shown", { x5, now: await places() });
+  // (the card takes room from under the chat: an answer that began below where the chat ends now is out of view)
+  const askedFor = await seen(`/Which colour\\?/.test(document.querySelector("main").innerText)`, 5000), y6 = await places(), low = await ev(`document.querySelector("#log").getBoundingClientRect().bottom`);
+  ok("HP-question", askedFor && stayed(x5.filter(([, y]) => y < low), y6), "a question asked meanwhile is shown, and what is read stays where it is", { x5, y6, low });
 
   // ---- Jump to latest: the end at once, also while the rest is still read
   let free, holding = new Promise((r) => (free = r));
@@ -229,7 +231,8 @@ try {
   const whole = await seen(`window.__sbFind.past() === null`, 60000);
   await sleep(300);
   // (what's above it is drawn while the page is idle)
-  await seen(`document.querySelectorAll("#log > .turn").length >= ${TURNS}`, 60000);
+  // (counted by the answers: the turns that came meanwhile are at the end, and drawn first)
+  await seen(`[...document.querySelectorAll("#log .msg")].filter((m) => /^Answer \\d+:/.test(m.textContent)).length >= ${TURNS - 3}`, 60000);
   const l7 = await answers();
   ok("HP-live-again", whole && l7.length === TURNS - 3 && !(await ev(atEnd)) && stayed(x7, await places()), "then the live chat, whole, in its place: nothing moves, a little above its end too", { n: l7.length, x7, y7: await places() });
   ok("HP-once", await ev(`[...document.querySelectorAll("#log .user .bubble")].filter((b) => /and once more/.test(b.textContent)).length`) === 1, "…each message in it once");
@@ -400,7 +403,8 @@ try {
   ok("HP-end-still", i11.by < 1 && stayed(x11, await places()), "…and what's being read stays where it is", { ...i11, x11, now: await places() });
   await anew();
   const n12 = (await answers()).length;
-  await ev(`(document.querySelector("#log").scrollTop = 900, true)`);
+  // (a person's scroll begins with their wheel or finger: from then on the page doesn't bring the chat back to where it was left)
+  await ev(`(() => { const l = document.querySelector("#log"); l.dispatchEvent(new WheelEvent("wheel", { bubbles: true })); l.scrollTop = 900; return true; })()`);
   const x12 = await places();
   await sleep(200);
   const n13 = (await answers()).length;

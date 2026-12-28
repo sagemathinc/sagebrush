@@ -5,6 +5,7 @@ and numerical linear algebra for matrices over RDF, CDF, RR and CC
 
 import cmath
 import math
+import operator as _operator
 import sys as _sys
 from fractions import Fraction as _Fraction
 
@@ -237,6 +238,10 @@ class RealDoubleElement(float):
     _decline_fraction_comparison = True
 
     __slots__ = ()
+
+    def __round__(self, ndigits=None):
+        # (round(x, 0) is an integer too, as in Sage)
+        return float.__round__(self, ndigits) if ndigits is not None and _operator.index(ndigits) else round(float(self))
 
     def prec(self):
         """Return the precision in bits.
@@ -516,7 +521,16 @@ class RealDoubleElement(float):
             return ComplexDoubleElement._of(_cdiv(z, cmath.log(b)))
         if x == 0:
             return RealDoubleElement(float("-inf"))
-        return RealDoubleElement(math.log(x) if base is None else math.log(x) / math.log(float(base)))
+        if base is None:
+            return RealDoubleElement(math.log(x))
+        b = float(base)
+        if not b > 0 or x != x:
+            return RealDoubleElement(math.nan)  # (GSL's log is NaN there)
+        if b == 1:
+            return RealDoubleElement(math.nan if x == 1 else math.inf if x > 1 else -math.inf)
+        if math.isinf(x) and math.isinf(b):
+            return RealDoubleElement(math.nan)
+        return RealDoubleElement(math.log(x) / math.log(b))
 
     def sin(self):
         """The sine.
@@ -1029,6 +1043,9 @@ class ComplexDoubleElement:
         if type(o).__name__ in ("ComplexNumberMP", "RealNumberMP") and o.prec() < 53:
             # (a coarser field's number: the operation is in that field, its own
             # reflected one, as Sage's coercion: CDF(1) + ComplexField(20)(1))
+            return None
+        if type(o).__name__ == "RealIntervalElement":
+            # (no coercion between CDF and an interval field, as Sage: complex() takes the midpoint)
             return None
         try:
             return complex(o)

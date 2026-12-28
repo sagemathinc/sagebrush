@@ -598,6 +598,9 @@ class _AlgebraicField(_ParentMethods):
             sage: AA[['y']]
             Power Series Ring in y over Algebraic Real Field
         """
+        if isinstance(names, list):
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
@@ -1529,7 +1532,12 @@ class AlgebraicNumber:
         # approximations need not, and overflow at 10^400); conjugates
         # collide.  A rational number's too, not the rational's own hash: 1
         # and AA(1) are equal, and two keys of a dictionary, as in Sage.
-        return hash(("QQbar", tuple(self._minpoly_coeffs())))
+        m = tuple(self._minpoly_coeffs())
+        if len(m) == 3 and (s := 4 * m[0] * m[2] - m[1] ** 2) > 0 and math.isqrt(s) ** 2 == s:
+            # (a + b*I: the sign of b tells it from its conjugate, in the number fields that hold it too)
+            ab = self._gaussian_coords()
+            return hash(("QQbar", m, (ab[1] if ab is not None else self.imag()) > 0))
+        return hash(("QQbar", m))
 
     def _cmp(self, o):
         """-1, 0, 1: by real part, then imaginary part (as Sage orders QQbar)."""

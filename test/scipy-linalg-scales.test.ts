@@ -203,3 +203,78 @@ for s in (1e200, 1e-200):
 print(np.abs(expm(1j * H) @ expm(-1j * H) - np.eye(3)).max() < 1e-14)
 `), "True True (1,)\nTrue True\nTrue True (1,)\nTrue True\nTrue\n");
 });
+
+test("expm of a decay chain whose rates span many powers of ten: every entry right, not only their sums", () => {
+  // [rates up to, order, seed, entries from 420-digit arithmetic: row, column, value] (#26110: column sums off by up to 1.3e-3)
+  const chains: [number, number, number, [number, number, number][]][] = [
+    [1e5, 62, 2, [[61, 0, 3.6295480647087544e-48], [61, 31, 3.812636025468732e-13], [31, 3, 2.762290204011464e-23], [60, 1, 1.306270357664259e-49]]],
+    [1e7, 52, 1, [[51, 0, 1.287979908056925e-36], [51, 26, 1.5360165953563762e-17], [26, 3, 9.377324739959826e-11], [50, 1, 2.798748564180268e-33]]],
+    [1e9, 42, 2, [[41, 0, 1.3625365140210755e-17], [41, 21, 1.6074436873207432e-8], [21, 3, 0.0005015627177099159], [40, 1, 4.774055093560447e-25]]],
+    [1e5, 100, 1, [[99, 0, 1.3415956517217087e-89], [99, 50, 4.60955411586442e-32], [50, 3, 1.5185996982184812e-39], [98, 1, 5.1422122410100104e-85]]],
+  ];
+  assert.equal(py(`
+import json
+import numpy as np
+from scipy.linalg import expm, _expm_wide
+from scipy.sparse.linalg import expm_multiply
+for top, n, seed, want in json.loads('''${JSON.stringify(chains)}'''):
+    k = 10.0 ** np.random.RandomState(seed).uniform(-2, np.log10(top), n)
+    k[-1] = 0
+    A = np.diag(-k) + np.diag(k[:-1], -1)
+    E = expm(A)
+    ok = [all(abs(F[i, j] / x - 1) < 1e-12 for i, j, x in want) for F in (E, expm(A.T).T if n < 60 else E)]
+    ok.append(abs(E.sum(axis=0) - 1).max() < 1e-14)
+    b = np.arange(1.0, n + 1)
+    # (each column's sum is 1, so the product's sum is b's)
+    ok.append(abs(expm_multiply(A, b).sum() / b.sum() - 1) < 1e-13)
+    # (the way for entries out of float64's range by itself, and with the chain closed to a cycle: a full matrix)
+    if n < 60:
+        A[0, -1], A[-1, -1] = 1, -1
+        ok.append(abs(_expm_wide(A, True).sum(axis=0) - 1).max() < 1e-14)
+    print(*ok)
+for seed in range(1, 6):
+    k = 10.0 ** np.random.RandomState(seed).uniform(-2, 7, 16)
+    k[-1] = 0
+    print(abs(_expm_wide(np.diag(-k) + np.diag(k[:-1], 1), False).sum(axis=1) - 1).max() < 1e-14, end=" ")
+`), "True True True True\nTrue True True True True\nTrue True True True True\nTrue True True True\nTrue True True True True ");
+});
+
+test("expm of a heat equation of order 200, where parts of the way are out of float64's range: small entries too", () => {
+  // (from the eigenvectors, sines, in 1500-bit arithmetic; expm took 7 s here, #26117)
+  assert.equal(py(`
+import numpy as np
+from scipy.linalg import expm
+n = 200
+D = n * n * (np.diag(-2 * np.ones(n)) + np.diag(np.ones(n - 1), 1) + np.diag(np.ones(n - 1), -1))
+for t, want in ((0.01, [(0, 0, 3.5245313516317491e-5), (0, 119, 5.2815887861150595e-7), (0, 199, 4.2317026031285066e-14), (99, 119, 0.010984924509540888)]),
+                (0.0005, [(0, 0, 0.0031241114537221029), (0, 119, 1.3227410861454456e-58), (0, 199, 6.2106460608956046e-131), (99, 199, 2.712906879187448e-44)])):
+    E = expm(t * D)
+    print(all(abs(E[i, j] / x - 1) < 1e-9 and abs(E[j, i] / x - 1) < 1e-9 for i, j, x in want), end=" ")
+`), "True True ");
+});
+
+test("expm: a small entry beside large terms that cancel; no parts are made of entries of too many sizes", () => {
+  // (A @ A is 0, so expm(A) is I + A; and a triangular matrix whose exponentials reach from 1 to exp(-8.7e6): its squares
+  // once were split in 3,915 matrices each before the product of the counts was looked at)
+  assert.equal(py(`
+import numpy as np
+from scipy import linalg
+A = np.zeros((9, 9))
+A[:-1, -1] = 2.0 ** 560
+A[0, -1] = A[0, 2] = A[0, 3] = 1
+A[2:4, -1] = [2.0 ** 300, -2.0 ** 300]
+print((linalg.expm(A) == np.eye(9) + A).all())
+parts, part = [], linalg._Wide.part
+linalg._Wide.part = lambda self, p: parts.append(p) or part(self, p)
+times = linalg._Wide.times
+def counted(self, *args):
+    n = len(parts)
+    r = times(self, *args)
+    most.append(len(parts) - n)
+    return r
+most, linalg._Wide.times = [], counted
+n = 88
+R = linalg.expm(np.diag(np.full(n - 1, 1e-200), 1) - np.diag(1e5 * np.arange(n)) + 1e10 * np.outer(np.eye(n)[0], np.eye(n)[1]))
+print(np.allclose(R[0, :3], [1, 1e5, 5e-201], 1e-12, 0), len(most) > 9, max(most) <= n + 1)
+`), "True\nTrue True True\n");
+});

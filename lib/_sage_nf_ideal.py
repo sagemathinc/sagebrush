@@ -1371,7 +1371,7 @@ class _ResidueField:
                 pivot = next((j for j, a in enumerate(v) if a), None)
                 if pivot is None:
                     if i == f:
-                        self._root = g
+                        self._gen_lift = g
                         if f == 1:
                             super().__init__(p, field_repr=True)
                             self._prime = True
@@ -1546,7 +1546,7 @@ class _ResidueField:
         O = self._P._K.maximal_order()
         if self.degree() == 1:
             return O(int(y))
-        return O(sum((int(c) * self._root ** i for i, c in enumerate(y.list())), self._P._K(0)))
+        return O(sum((int(c) * self._gen_lift ** i for i, c in enumerate(y.list())), self._P._K(0)))
 
 
 class _ResidueMap:
@@ -1827,7 +1827,7 @@ def _hilbert_symbol(self, a, b, P):
 def _primes_above(self, p, degree):
     from _sage_nf import NumberFieldElement, _sa
     if not isinstance(p, (NumberFieldElement, NumberFieldIdeal)):
-        q = abs(_F(p))
+        q = abs(_F(p._rational_() if type(p).__name__ == "Expression" else p))
         if q.denominator == 1:
             p = int(q)
     if not isinstance(p, int) or not _sa().is_prime(p):

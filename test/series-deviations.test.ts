@@ -21,6 +21,8 @@ f = (1 + a*R.gen())(z + z^2); print(f, '|', f.parent())
 `), ["1 + a*z + a*z^2 | Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field"]);
 });
 
+// (a series over Frac(QQ['a']) beside one over RR: Sage 10.10 prints the same three values)
+// (and s*x == sqrt(2)*y over AA, by the names of the variables: True, as Sage 10.10; x and y are both named x)
 test("values under an embedding that Sagebrush does not have are refused, not converted", () => {
   assert.deepEqual(sage(`
 K = QuadraticField(2, 's')
@@ -34,7 +36,7 @@ for f in (lambda: x*QQ['x,y'].gen(1), lambda: x + QQ['x,y'].gen(0)):
     try: print(f())
     except NotImplementedError: pass
 print("done")
-`), ["done"]);
+`), ["True", "(a + 1.00000000000000)*x", "(a + 1.00000000000000)*x", "a*x^2", "done"]);
 });
 
 test("a constant with a precision composes into the argument's ring", () => {

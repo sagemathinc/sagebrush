@@ -923,20 +923,21 @@ export const reservedName = (name: string): boolean => name.charCodeAt(0) === 36
  * (a Python-chosen key like "constructor" is not in it), design/security.md rule 6. */
 export const table = <V extends object>(entries: V): V => Object.assign(Object.create(null), entries);
 function reservedAttr(o: any, name: string): never {
-  const why = reservedName(name) ? "names starting with '$' belong to the runtime" : "it is the runtime's own field of this type";
-  raise(T.AttributeError, `'${typeName(o)}' object attribute '${name}' is reserved: ${why}`);
+  raise(T.AttributeError, `'${typeName(o)}' object attribute '${name}' is reserved: names starting with '$' belong to the runtime`);
 }
-// An array's own length and elements are its list's: a Python attribute of such a name, on an instance of a class made
-// from list or tuple, is the property `$a_length` (a `$` key, which no Python name reaches).
-const arraySlot = (o: any, name: string): boolean => Array.isArray(o) && (name === "length" || /^\d+$/.test(name));
-const propOf = (o: any, name: string): string => (arraySlot(o, name) ? `$a_${name}` : name);
-// A JS-backed layout's own implementation field (bytes' `a`), which is the runtime's, not an attribute.
+// Property names that are the object's own business: an array's length and elements are its list's, and the runtime calls
+// its methods (push, slice, filter, ...); a JS-backed layout has fields (bytes' `a`, complex's `im`). A Python attribute
+// of such a name, on an instance of a class made from list, tuple, bytes, ..., is the property `$a_length`, `$a_filter`,
+// `$a_im` (a `$` key, which no Python name reaches). Python never adds to Array.prototype, so a name is one or not for
+// good. The attribute sites' fast paths read and write the property `name`: they never hold one of these.
+const arrayName = (name: string): boolean => name in Array.prototype || /^\d+$/.test(name);
 const implField = (o: any, name: string): boolean => o.$cls !== undefined && o.$cls.$impl !== undefined && o.$cls.$impl.has(name);
-const ownAttr = (o: any, name: string): boolean => hasOwn.call(o, propOf(o, name)) && !implField(o, name);
+const takenName = (o: any, name: string): boolean => (Array.isArray(o) && arrayName(name)) || implField(o, name);
+const propOf = (o: any, name: string): string => (takenName(o, name) ? `$a_${name}` : name);
+const ownAttr = (o: any, name: string): boolean => hasOwn.call(o, propOf(o, name));
 export function putAttr(o: any, name: string, v: any): void {
   // (every Python-named write comes here: setattr, the store cache, an
   // instance's __dict__ and its assignment, import *)
-  if (implField(o, name)) reservedAttr(o, name);
   name = propOf(o, name);
   // Namespace proxies must take their set trap: defining on the proxy would
   // put the name on its empty JavaScript target instead of in the Python
@@ -949,10 +950,11 @@ export function putAttr(o: any, name: string, v: any): void {
 // Instances with an attribute dict: objects created from a Python class or a
 // module, never runtime-internal objects.
 // (a class whose __slots__ give its instances none: $noDict, types.ts)
+// (a built-in type whose own instances have one: $hasDict, staticmethod and classmethod)
 // (nor a bare object(): object's instances have no __dict__, as CPython's, so setting an attribute on one is an
 // AttributeError)
 export function hasInstanceDict(o: any): boolean {
-  return o !== null && typeof o === "object" && o.$cls !== undefined && o.$cls.$ctor !== null && o.$cls.$noDict !== true && o.$cls !== T.object;
+  return o !== null && typeof o === "object" && o.$cls !== undefined && (o.$cls.$ctor !== null || o.$cls.$hasDict === true) && o.$cls.$noDict !== true && o.$cls !== T.object;
 }
 
 // d, found on t for the instance o.  (None is JS null, which a
@@ -1357,7 +1359,6 @@ export { callDescrHook, callDescrGet };
 export function genericSetattr(o: any, name: string, v: any, t: PyType, key: any = name) {
   if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
-  if (o !== null && implField(o, name)) reservedAttr(o, name);
   let d = lookupType(t, name);
   if (plainDictName(o, name, d)) d = undefined;
   if (d !== undefined && d !== null && typeof d === "object") {
@@ -1505,6 +1506,7 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
     return;
   }
   if (unloaded) return;
+  if (typeof o === "function" && o.$attrs?.delete(name)) return;
   // (an object without a __dict__ (a bare object(), None, a slotted instance) says so, as CPython's generic delete)
   // (a builtin function has none either; a Python function has one)
   const noDict = !hasInstanceDict(o) && (typeof o !== "function" || t.$name === "builtin_function_or_method");
@@ -1563,7 +1565,7 @@ function getattrMiss(o: any, name: string, S: any): any {
       const d = lookupType(cls, name);
       if (d === undefined || !isDataDescriptor(d)) {
         if (ownAttr(o, name)) {
-          if (arraySlot(o, name)) return o[propOf(o, name)]; // (never cached: the fast path reads the property `name`)
+          if (takenName(o, name)) return o[propOf(o, name)]; // (never cached: the fast path reads the property `name`)
           // The fast path answers with any property of that name, so a name
           // that is also on the JavaScript prototype chain of the class's
           // instances (a list or dict subclass's `constructor`, `push`) is
@@ -1579,7 +1581,7 @@ function getattrMiss(o: any, name: string, S: any): any {
           }
           return o[name];
         }
-        if (d !== undefined && !(typeof d === "function" && d.$pyfn === true) && (d === null || typeof d !== "object" || lookupType(typeOf(d), "__get__") === undefined)) {
+        if (d !== undefined && !implField(o, name) && !(typeof d === "function" && d.$pyfn === true) && (d === null || typeof d !== "object" || lookupType(typeOf(d), "__get__") === undefined)) {
           S.c = cls;
           S.v = cls.$ver;
           S.k = 1;
@@ -1634,8 +1636,10 @@ function setattrMiss(o: any, name: string, v: any, S: any): void {
     if (!cls.$customSet && cls.$ctor !== null && (cls as any).$noDict !== true && !reservedName(name) && !(cls.$impl !== undefined && cls.$impl.has(name))) {
       const d = lookupType(cls, name);
       if (d === undefined || !isDataDescriptor(d)) {
-        S.c = cls;
-        S.v = cls.$ver;
+        if (!takenName(o, name)) {
+          S.c = cls;
+          S.v = cls.$ver;
+        }
         putAttr(o, name, v);
         return;
       }
@@ -1682,10 +1686,10 @@ function callMethodMiss(o: any, name: string, args: any[], S: any): any {
   }
   if (o !== null && typeof o === "object" && o.$cls !== undefined) {
     const cls: PyType = o.$cls;
-    if (!cls.$customGet && !(cls.$ctor !== null && hasOwn.call(o, name))) {
+    if (!cls.$customGet && !(cls.$ctor !== null && hasOwn.call(o, propOf(o, name)))) {
       const d = lookupType(cls, name);
       if (typeof d === "function" && d.$pyfn === true && d.$static !== true) {
-        fillCallSite(S, cls, d);
+        if (!implField(o, name)) fillCallSite(S, cls, d);
         return d(o, ...args);
       }
     } else if (!cls.$customGet && cls.$ctor !== null && cls.$jsBase === null && (cls as any).$noDict !== true && args.length < BIG_CALL) {
@@ -1735,6 +1739,9 @@ function fillCallSite(S: any, cls: PyType, fn: any) {
   S["f" + i] = fn;
 }
 
+// (for the sites' generated code: also no attribute of an array kept under its `$a_` key, for the names that have one)
+const noArrayAttr = (name: string): string => (arrayName(name) ? ` && o[${JSON.stringify("$a_" + name)}] === undefined` : "");
+
 const jsName = (name: string) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : "attr");
 
 // The attribute-read backstop (design/security.md, SEC-5DE-1): a cached read
@@ -1770,7 +1777,7 @@ export function siteGet(name: string, library?: 1): (o: any) => any {
     make = new Function("S", "miss", "hasOwn", `"use strict"; return function get_${jsName(name)}(o) {
   if (o != null && o.$cls === S.c && S.c.$ver === S.v) {
     if (S.k === 0) { ${own} }
-    else if (o[${p}] === undefined || (S.c.$jsBase !== null && !hasOwn.call(o, ${p}))) return S.val;
+    else if (o[${p}] === undefined || (S.c.$jsBase !== null && !hasOwn.call(o, ${p})${noArrayAttr(name)})) return S.val;
   } else if (o === S.tc && o.$ver === S.tv) return S.tval;
   return miss(o, ${p}, S);
 };`);
@@ -1817,7 +1824,7 @@ export function siteCall(name: string, n: number, library?: 1): (o: any, ...args
     const k = o.$cls;
     if (k !== undefined) {
       const f = o[${p}];
-      if (f === undefined || (k.$jsBase !== null && !hasOwn.call(o, ${p}))) {
+      if (f === undefined || (k.$jsBase !== null && !hasOwn.call(o, ${p})${noArrayAttr(name)})) {
 ${ways}
       } else if (k === S.oc && k.$ver === S.ov && typeof f === "function"${hardened ? ` && hasOwn.call(o, ${p})` : ""}) return f(${ps});
     }
@@ -1987,7 +1994,8 @@ export function toPyExc(e: any): any {
     Object.defineProperty(r, "$tb", { value: e, writable: true, enumerable: false });
     return markRaised(r);
   }
-  if (e instanceof RangeError && /call stack/.test(e.message)) {
+  // (V8 says that the stack is full in two ways: the second is of a regular expression it compiles there)
+  if (e instanceof RangeError && /call stack/.test(e.message) || e instanceof SyntaxError && /^Invalid regular expression: [^]*: Stack overflow$/.test(e.message)) {
     const r = T.RecursionError("maximum recursion depth exceeded");
     Object.defineProperty(r, "$tb", { value: e, writable: true, enumerable: false });
     return markRaised(r);
@@ -2169,12 +2177,12 @@ function numAlias(d: PyDict, k: any, h: Hash): any {
 
 // The live `__dict__` of an instance: a PyDict whose `$m` is this Map-like
 // view of the object's own (non-`$`) properties.
-const isAttrKey = (o: any, k: string) => k[0] !== "$" && !implField(o, k);
+const isAttrKey = (k: string) => k[0] !== "$";
 /** The names in an instance's attribute dict (its `__dict__`, `vars()`, `dir()`). */
 export const attrNames = (o: any): string[] =>
-  Array.isArray(o)
-    ? Object.keys(o).flatMap((k) => (k.startsWith("$a_") ? [k.slice(3)] : isAttrKey(o, k) && !arraySlot(o, k) ? [k] : []))
-    : Object.keys(o).filter((k) => isAttrKey(o, k));
+  Array.isArray(o) || o.$cls?.$impl !== undefined
+    ? Object.keys(o).flatMap((k) => (k.startsWith("$a_") ? [k.slice(3)] : isAttrKey(k) && !takenName(o, k) ? [k] : []))
+    : Object.keys(o).filter(isAttrKey);
 export class AttrMap {
   // (what it held when the instance got another dict: its iterators go on in that, as CPython's on the old dict)
   frozen: Map<string, any> | null = null;
@@ -2183,10 +2191,10 @@ export class AttrMap {
     return attrNames(this.o);
   }
   get(k: any): any {
-    return typeof k === "string" && isAttrKey(this.o, k) && hasOwn.call(this.o, propOf(this.o, k)) ? this.o[propOf(this.o, k)] : undefined;
+    return typeof k === "string" && isAttrKey(k) && hasOwn.call(this.o, propOf(this.o, k)) ? this.o[propOf(this.o, k)] : undefined;
   }
   has(k: any): boolean {
-    return typeof k === "string" && isAttrKey(this.o, k) && hasOwn.call(this.o, propOf(this.o, k));
+    return typeof k === "string" && isAttrKey(k) && hasOwn.call(this.o, propOf(this.o, k));
   }
   set(k: any, v: any): this {
     if (typeof k !== "string") raise(T.TypeError, `instance __dict__ keys must be str here, not '${typeName(k)}'`);
@@ -2301,8 +2309,8 @@ export function adoptInstanceDict(o: any, d: PyDict): string | null {
   // (by the keys it holds now: bucket or original-key records left by keys since deleted don't count)
   for (const k of d.$m.keys()) {
     if (typeof k !== "string" || d.$orig?.get(k) !== undefined) return "it has a key that is not a plain str";
-    // (a key naming the runtime's own field of o's layout, or a "$" name: refused as setattr refuses it)
-    if (!isAttrKey(o, k) || reservedName(k)) reservedAttr(o, k);
+    // (a "$" name: refused as setattr refuses it)
+    if (reservedName(k)) reservedAttr(o, k);
   }
   const items = [...d.$m];
   detachInstanceDict(o);
@@ -2720,9 +2728,7 @@ export class ObjMap extends AttrMap {
   protected names(): string[] {
     // (a module with an attribute made at its first read, sys's: listing its names doesn't read it)
     if (this.o[LAZY_ATTR] === true) return attrNames(this.o);
-    const own = Object.keys(this.o).filter((k) => k[0] !== "$" && this.o[k] !== undefined);
-    // (an instance of a module subclass: no slot of its layout is a name)
-    return this.o.$cls === undefined || this.o.$cls === T.module ? own : own.filter((k) => isAttrKey(this.o, k));
+    return Object.keys(this.o).filter((k) => k[0] !== "$" && this.o[k] !== undefined);
   }
   // (the runtime's own slots, `$...`, are no names: design/security.md rule 6)
   get(k: any): any {

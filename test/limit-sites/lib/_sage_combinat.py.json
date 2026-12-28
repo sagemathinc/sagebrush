@@ -274,6 +274,11 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
+ "lib/_sage_combinat.py :: _SetIntersection :: _word, _sign = \"intersection\", r\"\\cap\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the LaTeX sign of an intersection; refuses nothing"
+ },
  "lib/_sage_combinat.py :: _admit_depth :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -392,6 +397,11 @@
   "owner": "sage",
   "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
  },
+ "lib/_sage_combinat.py :: _endless :: raise NotImplementedError(\"whether the %r is finite is not known\" % (s,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Whether a formal set made of two infinite sets is finite can't be decided from its operands."
+ },
  "lib/_sage_combinat.py :: _integer_lists :: def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=(), #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -446,6 +456,11 @@
   },
   "owner": "Sage kernel",
   "reason": "Admit the size of the exact cardinality against a quarter of the heap before shifting."
+ },
+ "lib/_sage_combinat.py :: _seen_finite :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Not seen to be finite: the caller goes on as with any other formal set."
  },
  "lib/_sage_combinat.py :: _set :: raise NotImplementedError(\"set operations with infinite sets are not implemented\") #0": {
   "class": "coverage",

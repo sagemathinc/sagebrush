@@ -1,0 +1,16 @@
+ValueError variable name "('b',)" is not alphanumeric
+ValueError variable name "('c',)" is not alphanumeric
+ValueError variable name "('foo', 'bar')" is not alphanumeric
+ValueError variable name '("a\'b",)' is not alphanumeric
+ValueError variable name '(\'a"b\',)' is not alphanumeric
+ValueError variable name "('d', 3)" is not alphanumeric
+ValueError variable name "['b']" is not alphanumeric
+ValueError variable name "a'b" is not alphanumeric
+ValueError variable name 'a"b' is not alphanumeric
+ValueError variable name "''''" is not alphanumeric
+ValueError variable name 'a b' is not alphanumeric
+ValueError variable name 'a\tb' is not alphanumeric
+ValueError variable name 'a,b' is not alphanumeric
+ValueError variable name 'a\\b' is not alphanumeric
+ValueError variable name 'a\nb' is not alphanumeric
+ValueError variable name 'b@c' is not alphanumeric

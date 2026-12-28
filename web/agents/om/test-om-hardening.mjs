@@ -129,13 +129,13 @@ try {
     await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
   };
   const store = () => ev(`localStorage.getItem(${JSON.stringify(STORE)}) ?? ''`);
-  const SETUP = `localStorage.setItem('sb-open-model-hf', ${JSON.stringify(STUB)}); localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(KEY)} }));`;
+  const SETUP = `localStorage.setItem('sb-open-model-hf', ${JSON.stringify(STUB)}); localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v2', JSON.stringify({ '': { openrouter: ${JSON.stringify(KEY)} } }));`;
   // (in the page: the picker, a field set as typing sets it, and the dialog's parts)
   const PRE = `const { pickOpenModel, openModels } = await import('/agents/open-models.js');
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const $d = (s) => document.querySelector('.om-dlg ' + s);
     const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
-    const keys = () => localStorage.getItem('sb-open-model-keys-v1') ?? '';`;
+    const keys = () => (localStorage.getItem('sb-open-model-keys-v2') ?? '') + (localStorage.getItem('sb-open-model-keys-v1') ?? '');`;
 
   // ---- 1: a provider's error that repeats the key: shown and kept without it
   await open("&ui=next", SETUP);
@@ -297,7 +297,7 @@ try {
   })()`);
   ok("H3-remember", !r3.afterFirst.includes("sk-fake-tab-only") && !r3.keys.includes("sk-fake-tab-only"), "a key kept for this tab only, its endpoint chosen again: still not written to the browser's storage", r3);
   const r3b = await ev(`(async () => { ${PRE}
-    localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ 'http://10.0.0.3/v1': 'sk-fake-saved-C-888999000111', 'http://10.0.0.4/v1': 'sk-fake-saved-D-222333444555' }));
+    localStorage.setItem('sb-open-model-keys-v2', JSON.stringify({ '': { 'http://10.0.0.3/v1': 'sk-fake-saved-C-888999000111', 'http://10.0.0.4/v1': 'sk-fake-saved-D-222333444555' } }));
     localStorage.setItem('sb-open-model-last-tab', 'endpoint');
     const p = pickOpenModel({ provider: 'endpoint', base: 'http://10.0.0.3/v1', model: 'm3', name: 'm3' });
     await wait(200);
@@ -340,7 +340,7 @@ try {
 
   // ---- 15: Clear opened for endpoint A, the URL changed to B, then Forget it: A forgotten, B kept
   const r15 = await ev(`(async () => { ${PRE}
-    localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ 'http://10.0.0.11/v1': 'sk-fake-saved-A-121212121212', 'http://10.0.0.12/v1': 'sk-fake-saved-B-343434343434' }));
+    localStorage.setItem('sb-open-model-keys-v2', JSON.stringify({ '': { 'http://10.0.0.11/v1': 'sk-fake-saved-A-121212121212', 'http://10.0.0.12/v1': 'sk-fake-saved-B-343434343434' } }));
     localStorage.setItem('sb-open-model-last-tab', 'endpoint');
     const p = pickOpenModel({ provider: 'endpoint', base: 'http://10.0.0.11/v1', model: 'ma', name: 'ma' });
     await wait(200);

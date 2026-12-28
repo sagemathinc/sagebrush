@@ -1,0 +1,417 @@
+{
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: Case { name: \"gm2 Max\", n: 2, m: 3, rule: Auto, s: 0, f: \"peak\", c: &[40.0, 2.0, 3.0], w: &[0.21, 0.64, 0.37], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: Case { name: \"gm2 max_bytes\", n: 2, m: 1, rule: Auto, s: 0, f: \"peak\", c: &[9.0, 5.0, 3.0], w: &[0.21, 0.64, 0.37], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: Case { name: \"triangle max_bytes\", n: 2, m: 1, rule: Auto, s: 3, f: \"peak\", c: &[20.0, 50.0], w: &[0.21, 0.64, 0.37], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 0.0, norm: Individual, max_evals: 255, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 0.0001, norm: Individual, max_evals: 2025, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 0.0001, norm: L2, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 0.0002, norm: L1, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 0.001, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 0.001, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 0.001, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 0.001, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #3": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 0.01, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 0.03, norm: L1, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #10": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #11": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #3": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #4": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #5": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #6": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #7": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #8": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e+300, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #9": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-05, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-05, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-05, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-06, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-06, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-06, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-06, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: Some(16.0), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 153, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 20, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 255, max_bytes: 1073741824, guard: Some(4.0), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 255, max_bytes: 1073741824, guard: Some(f64::INFINITY), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 285, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 3087, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 315, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 340, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 340, max_bytes: 1073741824, guard: None, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 429, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 5000000, max_bytes: 607, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 5000000, max_bytes: 660, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 504, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 504, max_bytes: 1073741824, guard: Some(16.0), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 561, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-08, norm: Individual, max_evals: 84, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-09, norm: Individual, max_evals: 102, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-09, norm: Individual, max_evals: 102, max_bytes: 1073741824, guard: None, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-09, norm: Individual, max_evals: 51, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-09, norm: Individual, max_evals: 51, max_bytes: 1073741824, guard: None, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-09, norm: Individual, max_evals: 51, max_bytes: 1073741824, guard: None, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 1e-17, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0, rel_tol: 3e-05, norm: Max, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0001, rel_tol: 0.0, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.0001, rel_tol: 0.0, norm: L2, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 0.001, rel_tol: 0.0, norm: Individual, max_evals: 408, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 1e-05, rel_tol: 0.0, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: abs_tol: 1e-05, rel_tol: 2e-05, norm: Individual, max_evals: 5000000, max_bytes: 1073741824, guard: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 102, splits: 2, count: 4, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 102, splits: 2, count: 4, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 153, splits: 4, count: 5, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 20, splits: 2, count: 3, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 2025, splits: 4, count: 5, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 255, splits: 7, count: 8, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 255, splits: 7, count: 8, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 255, splits: 7, count: 8, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 285, splits: 2, count: 3, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 3087, splits: 3, count: 4, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 315, splits: 4, count: 5, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 323, splits: 6, count: 13, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 340, splits: 8, count: 9, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 429, splits: 6, count: 7, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 504, splits: 4, count: 5, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 504, splits: 4, count: 5, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 51, splits: 1, count: 2, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 51, splits: 1, count: 2, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 51, splits: 1, count: 2, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 561, splits: 16, count: 17, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxEvals, evals: 84, splits: 10, count: 11, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxRegions, evals: 180, splits: 4, count: 5, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/data/mod.rs ::  :: status: MaxRegions, evals: 221, splits: 6, count: 7, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

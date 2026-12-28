@@ -343,7 +343,9 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
       if (at) for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
       await P.until(`!!${box}`, 2000).catch(() => {});
     }
-    await P.until(`!!${box}`);
+    // (never there: what the page shows instead, and what a click in its place meets)
+    if (!(await P.ev(`!!${box}`))) throw new Error("the message box didn't open for a click in it: " + JSON.stringify(await P.ev(`(() => { const e = document.querySelector('#editor'), r = e?.querySelector('.mb-block')?.getBoundingClientRect(), name = (x) => x && x.tagName + '#' + x.id + '.' + x.className, at = r && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return { box: e?.outerHTML.slice(0, 900), rect: r && [r.x, r.y, r.width, r.height], page: [innerWidth, innerHeight], hit: [name(at), name(at?.parentElement)], open: [...document.querySelectorAll('dialog[open], :popover-open')].map((d) => name(d) + ': ' + d.textContent.slice(0, 200)), body: document.body.className, active: name(document.activeElement), visible: document.visibilityState, focused: document.hasFocus() }; })()`)));
     await P.ev(`(() => { const b = ${box}; b.focus(); if (b.isContentEditable) { const s = getSelection(); s.selectAllChildren(b); s.collapseToEnd(); } })()`);
     await P.send("Input.insertText", { text });
   };
@@ -1953,7 +1955,7 @@ export async function runA14({ site, ok, want = () => true }) {
       const P = await B.tab({ retry: true });
       const chats = structuredClone(THREE);
       chats[0].openModel = { provider: "openrouter", model: "tiny/agent-1b", name: "Agent 1B", tools: false };
-      await seedNext(P, chats, `localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${model.port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" }));`);
+      await seedNext(P, chats, `localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${model.port}/api/v1"); localStorage.setItem("sb-open-model-keys-v2", JSON.stringify({ '': { openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" } }));`);
       const Q = await B.tab({ retry: true });
       await openNext(Q, "ui=next&chat=two");
       await openNext(P, "ui=next&chat=one");
@@ -1996,7 +1998,7 @@ export async function runA14({ site, ok, want = () => true }) {
     try {
       const P = await B.tab({ retry: true }), chats = structuredClone(THREE);
       chats[0].openModel = { provider: "openrouter", model: "tiny/agent-1b", name: "Agent 1B", tools: false };
-      await seedNext(P, chats, `localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${model.port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" }));`);
+      await seedNext(P, chats, `localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${model.port}/api/v1"); localStorage.setItem("sb-open-model-keys-v2", JSON.stringify({ '': { openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" } }));`);
       const Q = await B.tab({ retry: true });
       await openNext(Q, "ui=next&chat=two");
       B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") held.push(m.params.requestId); });
