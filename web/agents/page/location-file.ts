@@ -751,7 +751,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   //  once for its place, as code first runs)
   const runsHere = `Code in this whiteboard runs in this browser, not on ${loc.label}.`, note = Object.assign(document.createElement("span"), { className: "place-note", title: runsHere });
   if (isBoard) saved.before(note);
-  const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => { guardLeave(); if (!gone) paintState(); } }) : null;
+  const bd = isBoard ? boardFrame({ file: loc.id + "\u0000" + path, name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => { guardLeave(); if (!gone) paintState(); } }) : null;
   const doc = new LocationDoc(loc, path, {
     // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
     //  being written stay, so the next key goes where the last one did)

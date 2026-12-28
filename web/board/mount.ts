@@ -155,6 +155,8 @@ export interface BoardHost {
   dropHistory?: (id: string | null) => Promise<void>;
   /** where the page and step shown are kept (#p2-3: the address's hash) */
   address?: { get(): string; set(hash: string): void };
+  /** A board in a frame whose host remembers the page shown in this tab. */
+  page?: { id: string; show(id: string): void };
   /** this board's key for where its reader was: its page, position and zoom, kept in this browser and put back when
    * it opens again (design/view-state.md); none: not kept */
   view?: ViewKey;
@@ -795,6 +797,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     $("tour").hidden = view || (!v.steps?.length && !v.intro && !notice && pageCount(d) < 2);
     if (notice && !view && !v.steps?.length && !v.intro) caption(notice, "");
     pageBar();
+    if (!view) host.page?.show(d.pages?.[pageIx]?.id ?? "");
     // (compared with the original as it is shown: cleaned, so that its keys'
     // order, or the format's name and version added, are no edit)
     if (original && originalKey?.[0] !== original) originalKey = [original, shownKey(cleanDoc(original))];
@@ -1274,6 +1277,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     writtenHere = stored ? host.store?.writtenHere?.() ?? false : host.store?.writtenHere?.(false) ?? false;
     const m = /^#(?:p(\d+)(?:-(\d+))?|(\d+))$/.exec(host.address?.get() ?? "");
     pageIx = m?.[1] ? Number(m[1]) - 1 : 0;
+    if (!m && loads === 1 && host.page?.id && d.pages) pageIx = Math.max(0, d.pages.findIndex(p => p.id === host.page!.id));
     // (a page of the old document still being drawn: not shown over this one)
     pageGen++;
     closeTimeTravel(false);

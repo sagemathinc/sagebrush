@@ -208,6 +208,24 @@ try {
   const change = (js) => inBoard(`sagebrush.board.edit((d) => { ${js} }).then(() => true)`);
   const top = (part) => `document.querySelector('[data-sbb="top"] > [data-sbb="${part}"]')`;
 
+  // The page belongs to this tab. An insertion while it reloads changes
+  // the page number, but the same page of this board is still there.
+  const pair = [{ id: "east", nodes: [{ id: "a", text: "East" }] }, { id: "west", nodes: [{ id: "b", text: "West" }] }];
+  const routes = (pages) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "Routes", pages });
+  files.set("/routes.board.json", { b: routes(pair), v: 1 });
+  await load(true);
+  await dbl("routes.board.json");
+  await editable();
+  const picker = 'document.querySelector("[data-sbb=pgsel]")';
+  await inBoard(`(${picker}.value = "1", ${picker}.dispatchEvent(new Event("change")))`);
+  await need("sagebrush.board.snapshot().page === 1", 10000, inBoard);
+  files.set("/routes.board.json", { b: routes([{ id: "north", nodes: [] }, ...pair]), v: 2 });
+  await load(false);
+  await dbl("routes.board.json");
+  await editable();
+  ok("PB-page", await until('sagebrush.board.snapshot().doc.pages?.[sagebrush.board.snapshot().page]?.id === "west"', 5000, inBoard),
+    "the same page after reload, even with another page inserted before it", await inBoard(`${picker}.value`));
+
   await load(true);
   await dbl("plan.board.json");
   await editable();

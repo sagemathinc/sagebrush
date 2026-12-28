@@ -7,6 +7,7 @@
 // The board is kept twice: as the frame has it (edit-state.ts), and as the file does (lossless.ts), so nothing the
 // frame doesn't know of is lost from the file.  Pictures go to the frame apart from the board, and are in the file.
 
+import { BOARD_PAGES } from "../../workspace/hostlink/sign-out";
 import { editState, type Change, type EditState } from "../../board/edit-state";
 import { bytesAre, editRecords, fromEditRecords, roundTrips, serialize } from "../../board/lossless";
 import { boardMerge3, canon, keyOf, type Rec } from "../../board/merge";
@@ -405,7 +406,24 @@ export function openingOver(frame: HTMLIFrameElement): { el: HTMLElement; done: 
 }
 
 /** The frame.  `edited`: the file's new text, by the person; `say`: what's wrong with the board as it is, or null. */
-export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void; /** what writing() or kept() says has changed */ holds?: () => void }): BoardFrame {
+export function boardFrame(o: { file: string; name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void; /** what writing() or kept() says has changed */ holds?: () => void }): BoardFrame {
+  // Only this tab, by file and page id. An insertion can change the
+  // page's number while the board is closed.
+  const places = (): Record<string, string> => {
+    try { return JSON.parse(sessionStorage.getItem(BOARD_PAGES) ?? "{}") ?? {}; } catch { return {}; }
+  };
+  const saved = places()[o.file];
+  let page = typeof saved === "string" ? saved : "";
+  const remember = (id: string) => {
+    if (page === id) return;
+    page = id;
+    try {
+      const all = places();
+      delete all[o.file];
+      if (id) all[o.file] = id;
+      sessionStorage.setItem(BOARD_PAGES, JSON.stringify(Object.fromEntries(Object.entries(all).slice(-200))));
+    } catch {}
+  };
   const el = Object.assign(document.createElement("div"), { className: "board-host" });
   let cover: ReturnType<typeof openingOver> | null = null;
   let frame: HTMLIFrameElement | null = null, nonce = "", port: MessagePort | null = null, board: BoardFile | null = null;
@@ -449,7 +467,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
       port.onmessage = (e) => { if (f === frame) from(e.data); };
       // (as it is by now: what came while the frame was loading is in it)
       waiting = []; last = Date.now();
-      f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: board.shown(), name: o.name, revision: `r${++rev}`, edit: true, pictures: "by-reference" }, "*", [ch.port2]);
+      f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: board.shown(), name: o.name, page, revision: `r${++rev}`, edit: true, pictures: "by-reference" }, "*", [ch.port2]);
     };
     cover?.done(); cover = openingOver(f);
     el.replaceChildren(f, cover.el);
@@ -476,6 +494,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
 
   async function from(m: any) {
     if (!m || typeof m !== "object" || m.version !== 1) return;
+    if (m.sagebrush === "page" && typeof m.page === "string" && m.page.length <= 512) return remember(m.page);
     const id = typeof m.id === "string" ? m.id.slice(0, 100) : "";
     // (also for a board that can't be edited now: its code still runs)
     if (m.sagebrush === "engineGet") {
