@@ -1027,15 +1027,15 @@ function wideRefuse(d: DType): never {
   return raise(T.NotImplementedError, `${d.name} values beyond 2**53 are not supported yet`);
 }
 const MASK64 = (1n << 64n) - 1n;
-const bdiv = (a: bigint, b: bigint): bigint => {
-  if (b === 0n) return 0n;
-  const q = a / b;
-  return (a % b !== 0n) && ((a < 0n) !== (b < 0n)) ? q - 1n : q;
-};
 const babs = (a: bigint): bigint => (a < 0n ? -a : a);
 const bgcd = (a: bigint, b: bigint): bigint => {
   while (b !== 0n) [a, b] = [b, a % b];
   return babs(a);
+};
+const bdiv = (a: bigint, b: bigint): bigint => {
+  if (b === 0n) return 0n;
+  const q = a / b;
+  return (a % b !== 0n) && ((a < 0n) !== (b < 0n)) ? q - 1n : q;
 };
 const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
   add: (a, b) => a + b,
@@ -2407,8 +2407,8 @@ function bigCompare(op: string, A: { arr: NDArray; weak: Weak | null }, B: { arr
 }
 function checkPyInt(dt: DType, v: number) {
   const rg = RANGE[dt.name];
-  if (rg && (v < rg[0] || v > rg[1])) raise(T.OverflowError, `Python integer ${v} out of bounds for ${dt.name}`);
-  if (dt.kind === "u" && v < 0) raise(T.OverflowError, `Python integer ${v} out of bounds for ${dt.name}`);
+  if (rg && (v < rg[0] || v > rg[1])) raise(T.OverflowError, `Python integer ${BigInt(v)} out of bounds for ${dt.name}`);
+  if (dt.kind === "u" && v < 0) raise(T.OverflowError, `Python integer ${BigInt(v)} out of bounds for ${dt.name}`);
 }
 
 // The one admission of a Python value into int64 or uint64 storage
@@ -2420,13 +2420,13 @@ export function admitWide(v: any, dt: DType): number {
   if (typeof v === "boolean") return +v;
   if (typeof v === "number") {
     if (!Number.isInteger(v)) return castNum(dt, v);
-    if (dt.kind === "u" && v < 0) raise(T.OverflowError, `Python integer ${v} out of bounds for ${dt.name}`);
+    if (dt.kind === "u" && v < 0) raise(T.OverflowError, `Python integer ${BigInt(v)} out of bounds for ${dt.name}`);
     return v + 0;
   }
   if (typeof v === "bigint") {
     cLongRange(dt, v);
     const lo = dt.kind === "u" ? 0n : -(2n ** 63n), hi = dt.kind === "u" ? 2n ** 64n - 1n : 2n ** 63n - 1n;
-    if (v < lo || v > hi) raise(T.OverflowError, `Python integer ${v} out of bounds for ${dt.name}`);
+    if (v < lo || v > hi) raise(T.OverflowError, `Python integer ${BigInt(v)} out of bounds for ${dt.name}`);
     const n = Number(v);
     return BigInt(n) === v ? n : wideRefuse(dt);
   }

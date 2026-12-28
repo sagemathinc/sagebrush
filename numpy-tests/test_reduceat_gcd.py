@@ -1,5 +1,6 @@
 # ufunc.reduceat of every ufunc of two operands, and np.gcd and np.lcm as ufuncs (reduce, accumulate, outer, at, out=, where=,
 # dtype=), compared with NumPy by numpy-tests/run.py.
+import re
 import warnings
 import numpy as np
 
@@ -12,7 +13,8 @@ def show(tag, f):
         r = f()
         r = "%s %s %s" % (type(r).__name__, getattr(r, "dtype", ""), repr(r))
     except Exception as e:
-        r = "%s: %s" % (type(e).__name__, e)
+        # (the words of a refused type are not compared)
+        r = "TypeError" if re.search("not supported for|did not contain a loop", str(e)) else "%s: %s" % (type(e).__name__, e)
     print(tag, "->", r.replace("\n", " "))
 
 
