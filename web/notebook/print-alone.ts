@@ -26,7 +26,8 @@ const CSS = `#sb-printhead { display: none; }
   html.sb-printing .sb-printed .sb-printfit :is(td, th) { white-space: normal !important; overflow-wrap: anywhere; }
   html.sb-printing .sb-printed .sb-printbreak .katex { white-space: normal !important; }
   /* (a text's block of code: its long lines go on in the next one) */
-  html.sb-printing .sb-printed :is(.mdout, .mb, .me, .md-out) pre, html.sb-printing .sb-printed :is(.mdout, .mb, .me, .md-out) pre code { white-space: pre-wrap !important; overflow-wrap: anywhere; overflow: visible !important; max-height: none !important; }
+  html.sb-printing .sb-printed :is(.mdout, .mb, .me, .md-out) pre, html.sb-printing .sb-printed :is(.mdout, .mb, .me, .md-out) pre code { white-space: pre-wrap !important; overflow-wrap: anywhere; overflow: visible !important; max-height: none !important;
+    width: auto !important; min-width: 0 !important; max-width: 100% !important; box-sizing: border-box !important; }
   /* (what is there to edit with, and an empty text's hint) */
   html.sb-printing .sb-printed :is(.me-corner, .me-ch, .me-foldb, .mdout > p.hc, .fixes button, .upstream button) { display: none !important; }
 }`;

@@ -97,7 +97,7 @@ try {
   // ---- long formulas, a long line of code in a text, a text's wide table, a text being written in, an empty one
   const last = "12345", sum = Array.from({ length: 35 }, (_, i) => `x_{${i + 1}}`).join(" + ") + `= ${last}`, long = Array.from({ length: 160 }, (_, i) => `y_{${i + 1}}`).join(" + ") + `= ${last}`;
   const mdc = (id, source) => ({ cell_type: "markdown", id, metadata: {}, source: [source] });
-  const textDoc = J({ cells: [mdc("t1", `$$${sum}$$`), mdc("t2", `$$${long}$$`), mdc("t3", "```python\nprint(\"" + "7".repeat(140) + "CHECKEND\")\n```\n\nAfter it"), mdc("t4", "|" + Array.from({ length: 30 }, (_, i) => `column${i}`).join("|") + "|\n|" + "-|".repeat(30) + "\n|" + Array.from({ length: 30 }, (_, i) => 1000 + i).join("|") + "|"), mdc("t5", "Being written"), mdc("t6", ""),
+  const textDoc = J({ cells: [mdc("t1", `$$${sum}$$`), mdc("t2", `$$${long}$$`), mdc("t3", "```python\nprint(\"" + "7".repeat(140) + "CHECKEND\")\n```\n\nAfter it"), mdc("t4", "|" + Array.from({ length: 30 }, (_, i) => `column${i}`).join("|") + "|\n|" + "-|".repeat(30) + "\n|" + Array.from({ length: 30 }, (_, i) => 1000 + i).join("|") + "|"), mdc("t5", "Being written\n\n```python\nmodel = f(" + "n_estimators=200, ".repeat(12) + "random_state=42)\n```\n\nAfter that"), mdc("t6", ""),
     { cell_type: "code", id: "t7", metadata: {}, execution_count: 1, source: ["show(s)"], outputs: [{ output_type: "display_data", metadata: {}, data: { "text/latex": `$$${sum}$$`, "text/plain": "s" } }] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
   await P.ev(`${REG}.createByPerson("/Texts.ipynb", new TextEncoder().encode(${J(textDoc)})).then(() => true)`);
   const file = (name) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === ${J(name)})`;
@@ -118,13 +118,14 @@ try {
     const px = (el) => { const k = el.querySelector(".katex-html .mord"); let z = 1; for (let e = k; e; e = e.parentElement) z *= parseFloat(getComputedStyle(e).zoom) || 1; return parseFloat(getComputedStyle(k).fontSize) * z; };
     const box = (el, sel) => [...el.querySelectorAll(sel)].filter((e) => e.getClientRects().length);
     return { sum: words(cells[0], "12345") && all(cells[0]), long: words(cells[1], "12345") && all(cells[1]), longPx: px(cells[1]), code: words(cells[2], "CHECKEND"), after: words(cells[2], "After it"), table: words(cells[3], "1029"), out: words(cells[6], "12345") && all(cells[6]),
-      written: words(cells[4], "Being written"), tools: box(root, "button, select, .me-corner, .me-ch").filter((e) => getComputedStyle(e).visibility !== "hidden").map((e) => e.className + ":" + e.textContent), empty: cells[5].innerText.trim() };
+      written: words(cells[4], "Being written"), writtenCode: words(cells[4], "random_state=42)"), writtenAfter: words(cells[4], "After that"), tools: box(root, "button, select, .me-corner, .me-ch").filter((e) => getComputedStyle(e).visibility !== "hidden").map((e) => e.className + ":" + e.textContent), empty: cells[5].innerText.trim() };
   })()`);
   await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await end();
   ok("PR-math", t.sum === true && t.out === true, "a formula wider than the page: all its terms, in a text and in an output", t);
   ok("PR-math-long", t.long === true && t.longPx > 5, "a far longer one too, on several lines and still to be read", t);
   ok("PR-code", t.code === true && t.after === true && t.table === true, "a text's long line of code and its wide table: to their ends", t);
+  ok("PR-editing-code", t.writtenCode === true && t.writtenAfter === true, "a long line of code in a text being written in: to its end too", t);
   ok("PR-editing", t.written === true && !t.tools.length && !/Empty|double-click/.test(t.empty), "a text being written in, and an empty one: no buttons and no hints", t);
   ok("PR-math-back", (await P.ev(`${ART}.querySelector(".mdout").outerHTML`)) === before2, "…and on the page they are as they were after");
 
@@ -161,6 +162,9 @@ try {
   // ---- its program not there yet: not the page around it
   const held = [];
   B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") held.push(m.params.requestId); });
+  // (not from the browser's cache, which nothing here holds)
+  await P.send("Network.enable");
+  await P.send("Network.setCacheDisabled", { cacheDisabled: true });
   await P.send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-notebook*" }] });
   await P.send("Page.navigate", { url: `${site}/agents/?ui=next&chat&speed=20&setup=0&again` });
   await P.until(`document.readyState === "complete" && !!${REG}`, 40000);
