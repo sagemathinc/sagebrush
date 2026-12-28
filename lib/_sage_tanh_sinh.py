@@ -246,7 +246,7 @@ def _dies_fast(f, x, a, b, kind):
 def _definite(f, x, a, b, bits, near=None, others=()):
     """The integral of f over x from a to b, an element of RealField(bits), or of ComplexField(bits) if it isn't real; _NoValue
     if the digits can't be had. Its value in double precision, near or one of others, has to be
-    the same to 11 digits; without any, a third run has to agree."""
+    the same to 12 digits; without any, a third run has to agree."""
     from _sage_real import ComplexField, ComplexNumberMP, RealField, RealNumberMP, _round_int
     ends = float(a), float(b)
     if ends == (-_INF, _INF):
@@ -288,7 +288,7 @@ def _definite(f, x, a, b, bits, near=None, others=()):
     value = ComplexField(bits)(re, im) if im else re
     # A peak that no node meets shows in none of the runs, but double precision's rule may have met it. Doubles are right to
     # 12 digits as a rule, of the size of the terms.
-    allowed = (3e-12 + 1e-14 * 2.0 ** min(lost, 900)) * abs(complex(value))
+    allowed = (3e-13 + 1e-14 * 2.0 ** min(lost, 900)) * abs(complex(value))
     if near is not None and abs(complex(value) - near) > allowed and not any(abs(complex(value) - d) <= allowed for d in others):
         raise _NoValue("the value in double precision is another one")
     return value
