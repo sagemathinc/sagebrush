@@ -270,7 +270,9 @@ try {
       const g = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`);
       await S.ev(`(document.querySelector("#brand").click(), true)`); await sleep(700); await front(D);
       await D.until(`!!document.querySelector('#threads [data-thread="${g}"]')`);
-      await D.ev(`(window.confirm = () => true, document.querySelector('#threads .trow:has([data-thread="${g}"]) .thread-more').click(), [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`); await sleep(500);
+      await D.ev(`(window.confirm = () => true, document.querySelector('#threads .trow:has([data-thread="${g}"]) .thread-more').click(), [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`);
+      // (stored before the tab is closed: a deletion still waiting then is told to the next page that loads, not to one open)
+      await D.until(`!document.querySelector('#threads [data-thread="${g}"]')`); await D.until(`window.__sbChatStore.read().then((r) => r.deleted.includes("${g}"))`);
       await shut(D); await front(S); await S.until(`!document.querySelector('#threads [data-thread="${g}"]')`);
       await S.ev(`(document.querySelector("#threads [data-thread]").click(), true)`); await sleep(500);
       ok((await S.ev(`dispatchEvent(new Event("beforeunload", { cancelable: true }))`)) === true, "a chat deleted with words in its box: the page can be left without a question", await stored());

@@ -24,6 +24,10 @@
   "owner": "series rings",
   "reason": "a method that polynomials over a ring of series don't have here: a missing feature, no size bound"
  },
+ "lib/_sage_series_poly.py :: _SeriesPolynomial.subs :: raise TypeError(\"unsupported mix of keyword and positional arguments\") #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_series_poly.py :: _SeriesPolynomialRing.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "series rings",

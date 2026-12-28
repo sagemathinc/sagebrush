@@ -11,6 +11,8 @@
 import { AGENT_NAMES, why, type AgentKind } from "../../workspace/hostlink/host-chats";
 import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { Reply } from "../../workspace/hostlink/host-client";
+import { headFor } from "../dialog-head";
+import { aboutChat } from "./chat-about";
 import { toast } from "./dom";
 import { hooks } from "./hooks";
 import type { HostLink } from "./host-live";
@@ -275,14 +277,15 @@ async function clone(chat: string) {
   const p = A?.of(chat), h = p && hosts.get(p.record.id);
   if (!A || !p || !h) return;
   const host = p.record.name;
-  const d = A.dialog("host-chat-dlg", "Clone this agent"), body = el("div", { className: "hcs" });
+  const d = A.dialog("host-chat-dlg", "Clone"), body = el("div", { className: "hcs" });
+  headFor(d.querySelector("h3")!, "Clone", aboutChat(chat));
   const field = (label: string, x: HTMLInputElement) => el("label", { className: "hcs-row" }, el("span", { textContent: label }), x);
   const name = el("input", { type: "text", maxLength: 200, placeholder: `${p.title} (clone)` }), handle = el("input", { type: "text", maxLength: 41, placeholder: "the next free one", spellcheck: false });
   const sum = tick("Start it with the end of this chat", false, "Its last three exchanges, given with the first message."), sens = tick("Copy its sensors, if it has any", false, "Each asks for your approval again.");
   const note = el("p", { className: "clq-note" }), go = el("button", { type: "button", className: "primary", textContent: "Clone", disabled: true });
   note.setAttribute("role", "status");
   let tags: { t: string; box: HTMLInputElement; row: HTMLElement }[] = [];
-  body.append(field("Name", name), sum.row, sens.row);
+  body.append(field("Title", name), sum.row, sens.row);
   d.append(el("p", { className: "muted", textContent: `A new chat on ${host} with the same agent, model and folder, and none of the messages.` }), body, note, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), go));
   d.showModal();
   name.focus();
@@ -294,7 +297,7 @@ async function clone(chat: string) {
   const mine = (Array.isArray((a.result as any).agents) ? (a.result as any).agents : []).find((x: any) => x?.conversation === chat);
   if (mine) {
     tags = list(mine.tags).map((t) => ({ t, ...tick(`Tag ${t}`, true) }));
-    name.closest("label")!.after(field("Handle", handle), ...tags.map((x) => x.row));
+    name.closest("label")!.after(field("Name for messages", handle), ...tags.map((x) => x.row));
   }
   go.disabled = false;
   // (its tags always named: with none shown, none, though it was given some meanwhile)
