@@ -1,0 +1,16 @@
+1.41421356237310*x
+Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1.41421356237310*x + y
+True
+False
+True
+True
+Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+True
+(zeta6 - 1)*x
+1.41421356237310*x
+True
+True
+True

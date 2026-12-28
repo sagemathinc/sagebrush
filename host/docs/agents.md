@@ -127,7 +127,17 @@ line from the host that says who it was, once; never before a command. The perso
 ended or dropped, and counts for its turn also when that was cut off, or over, just before; never for a later turn. It
 stands until they write again: it's said with every message from another agent, and every wake, before that. A turn
 with no end in the log is one the host was killed in: the host never says that the person didn't press Stop, only that
-it had received none. Another agent's message, a watch and a schedule never end a running turn: they wait for its end.
+it had received none. Another agent's message, a watch and a schedule never end a running turn: the message goes into it,
+the others wait for its end.
+
+**Another agent's message** goes into the turn its recipient runs, at once: its agent has it at its next step (Claude
+Code, Codex, open models), quoted as ever and said to be that agent's, not the person's words. It's written down as on its
+way before it's given. Several can be on their way, in the order they were sent, up to 56,000 characters; the rest wait,
+and go in as those are read. None goes in while the agent waits for the person's permission, or before the turn takes
+words: they go in once it does. What still waits as the turn ends begins the next. A turn that ends before its agent is
+known to have read one marks it `unread` and gives it to the next, which says that it may have come already; so does a host
+that stopped, or was killed, meanwhile. The person's Stop drops it, as it drops what waits. It's the same for one from
+another host.
 
 **Isolation:** agents run as the person's own user, so any of them can end every other agent's program, and the host
 itself (one careless `pkill` is enough). Only an isolation profile (agents as separate users, in containers, or in

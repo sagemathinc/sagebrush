@@ -26,7 +26,8 @@ def _clean(doc):
 
 def _builtins():
     import _matlab
-    for modname in MODULES:
+    import _matlab_fn
+    for modname in MODULES + ["_matlab_fn." + a for a in _matlab_fn.TABLE]:
         try:
             __import__(modname)
         except Exception:

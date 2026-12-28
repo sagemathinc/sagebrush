@@ -132,8 +132,9 @@ for (const agent of ["claude", "codex"]) {
     ok(had === true && (HELD("your last turn")(first) || agent === "claude" && l.includes(LATE_STOP)) && (agent === "claude" || early === k), `${agent}: Stop, just before the next turn's agent is given its message: the message says so`, [had, early === k, l]);
     await next("thanks"); }
   { // (its turn completed, and what waited has begun as they pressed)
-    const T = await running(); C.send(id, { id: `m${++n}`, text: "slow question", from: "helper" });
-    await until(() => C.running.get(id)?.id !== T && C.isRunning(id), 8000, 2);
+    // (a message that this turn takes no more, so it waits for the next)
+    const T = await running(), takes = C.takesTold; C.takesTold = () => false; C.send(id, { id: `m${++n}`, text: "slow question", from: "helper" });
+    await until(() => C.running.get(id)?.id !== T && C.isRunning(id), 8000, 2); C.takesTold = takes;
     const T2 = C.running.get(id)?.id, had = C.interrupt(id, T), on = !!T2 && C.running.get(id)?.id === T2; await idle();
     const end = ends().at(-1); t = await woken("it's six");
     ok(had && on && end.outcome === "completed" && HELD("an earlier turn of yours")(t), `${agent}: Stop, its turn just completed and another agent's message begun: it counts for that turn, the new one goes on, and it stands`, [had, on, end, t]);
@@ -299,11 +300,11 @@ for (const agent of ["claude", "codex"]) {
   // ---- another agent's message and a wake while a tool runs: neither ends the turn, nor its tool
   await running();
   const from = evs().length, q = C.send(id, { id: `m${++n}`, text: "a question", from: "helper" }), w = C.wake(id, { id: `w${++n}`, text: "it's five" });
-  ok(q === "queued" && w === "busy" && C.isRunning(id), `${agent}: another agent's message while its tool runs waits; a wake is held`, [q, w]);
-  await until(() => !C.isRunning(id) && given(agent).at(-1).includes("a question"), 15_000);
+  ok(q === "delivered" && w === "busy" && C.isRunning(id), `${agent}: another agent's message while its tool runs goes into its turn; a wake is held`, [q, w]);
+  await idle();
   const after = evs().slice(from).filter((e) => e.method === "turn.event").map((e) => e.params.event);
   const tool = after.findIndex((e) => e.type === "tool_call_finished"), end = after.findIndex((e) => e.type === "turn_finished");
-  ok(tool >= 0 && after[tool].status === "ok" && /made/.test(after[tool].body) && tool < end && after[end].outcome === "completed" && !given(agent).at(-1).includes(FROM), `${agent}: …the tool ran to its end, its turn completed, and the message is the next turn`, after.map((e) => [e.type, e.outcome ?? e.status]));
+  ok(tool >= 0 && after[tool].status === "ok" && /made/.test(after[tool].body) && tool < end && after[end].outcome === "completed" && after.filter((e) => e.type === "turn_finished").length === 1 && evs().some((e) => e.method === "chat.receipt" && e.params.id === `m${n - 1}` && e.params.state === "read"), `${agent}: …the tool ran to its end, and its turn, which read the message, completed`, after.map((e) => [e.type, e.outcome ?? e.status]));
   C.stopAll();
 }
 

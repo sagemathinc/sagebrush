@@ -25,7 +25,7 @@ import { isQuiet, onQuiet } from "./host-live";
 import { openShellIn } from "./host-term";
 import { driveHas, driveHere, driveKept, driveLine, driveOn, onDrive, openDriveDialog } from "./host-drive";
 import { hooks } from "./hooks";
-import { type OpenInto, openInto, stillThere, type TabHow } from "./tabs";
+import { type OpenInto, openInto, stillThere, type TabHow, threadOfKey } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace, sizeText } from "../../workspace/files-tree";
 import { placeIOOf } from "../../workspace/place-io";
@@ -35,6 +35,7 @@ import { locations, onLocations, registerLocation, type FileLocation, type Locat
 import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
 import { openVersions } from "./host-versions";
+import { downloadAll } from "./download-all";
 import { agoWords } from "../../workspace/copied";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { openGallery } from "../../examples/open";
@@ -71,7 +72,7 @@ async function keepFileCopy(path: string, text: string, signal?: AbortSignal): P
   }
 }
 export type Released = { ok: true } | { ok: false; why: string };
-type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; saved?: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
 export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
@@ -488,17 +489,17 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
   };
 }
 
-// A .tex in the pane: the LaTeX editor's own page, /?tex=<fid>&latex=1&embed=1, in a frame of this site (its page's
-// frame-ancestors 'self'): no header, Agent or pairing of its own there, the document alone by default. Made only when
-// its tab is opened (mountHost), dropped with it. The pane asks it before closing, {t: "may-close", id}, and the
-// editor's leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only from that frame,
-// of this very origin. The file is the editor's to write: nothing here writes it.
+// The LaTeX editor and a board are pages of their own, in a frame in the pane. The pane asks one before closing,
+// {t: "may-close", id}, and its leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only
+// from that frame, of this very origin.
 const TEX_CLOSE_MS = 30_000;
+export const TEX_READY = ".tex-page[data-view] .tex-main";
 /** Whether the page in `frame` (the LaTeX editor's, a board's) has everything kept, asked of it once `ready` is there
  * (before that there is nothing in it to keep: nor in a page that never loaded, the network gone, say, whose document is
  * the browser's own, null here); no answer within 30 seconds counts as no, and so does another page of this site there
- * than the one it was given: nothing says what that one has. */
-export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promise<boolean> => new Promise((done) => {
+ * than the one it was given: nothing says what that one has. `t`: the question; "saved": only whether its file has all of
+ * it (a .tex's; a board's own answer is that). */
+export const askFrame = (frame: HTMLIFrameElement | null, ready: string, t: "may-close" | "saved" = "may-close"): Promise<boolean> => new Promise((done) => {
   const w = frame?.contentWindow;
   if (!w) return done(true);
   const d = frame!.contentDocument;
@@ -506,65 +507,16 @@ export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promis
   const at = d.location.href;
   if (!d.querySelector(ready)) return done(at === "about:blank" || new URL(at).searchParams.get("embed") === "1");
   const id = crypto.randomUUID();
-  const t = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
+  const late = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
   const on = (e: MessageEvent) => {
-    if (e.source !== w || e.origin !== location.origin || e.data?.t !== "may-close" || e.data.id !== id) return;
-    clearTimeout(t);
+    if (e.source !== w || e.origin !== location.origin || e.data?.t !== t || e.data.id !== id) return;
+    clearTimeout(late);
     removeEventListener("message", on);
     done(e.data.ok === true);
   };
   addEventListener("message", on);
-  w.postMessage({ t: "may-close", id }, location.origin);
+  w.postMessage({ t, id }, location.origin);
 });
-export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost & { settle: () => Promise<void>; stay: () => void } {
-  let alive = true;
-  let frame: HTMLIFrameElement | null = null;
-  let text = "";
-  const host = document.createElement("div");
-  host.className = "tex-host";
-  box.append(host);
-  void workspace!.stat(path).then(
-    (e) => {
-      if (!alive) return;
-      if (!e || e.kind !== "file" || !e.fid) return void (host.textContent = "(not in this browser's workspace)");
-      frame = document.createElement("iframe");
-      frame.className = "tex-frame";
-      frame.title = path.split("/").pop()!;
-      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
-      // (wide: in Home, at full width, the source and the PDF side by side, as on its own page)
-      frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1" + (wide ? "&view=both" : "");
-      host.append(frame);
-    },
-    () => alive && (host.textContent = "(not in this browser's workspace)"),
-  );
-  // (Copy: the file as read at open; the editor in the frame has the latest)
-  void workspace!.read(path).then((r) => { if (typeof r.content === "string") text = r.content; else if (r.content instanceof Uint8Array) text = new TextDecoder().decode(r.content); }, () => {});
-  // (no editor in the frame yet: nothing typed there to keep. Its parts are there before it has read the file; it can
-  //  be typed in, and hears this question, from when its view is set (data-view), in one step with both)
-  const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
-  const dispose = async () => {
-    alive = false;
-    frame?.remove();
-    frame = null;
-  };
-  let releasing: Promise<Released> | null = null;
-  return {
-    text: () => (frame?.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? text),
-    flush: async () => {},
-    // (asked as before a close: its edit written, or the person asked in the frame)
-    leave: mayClose,
-    // (renamed next: its last edit written first)
-    settle: async () => { if (!(await mayClose())) throw new Error(`${path.split("/").pop()}'s last edit isn't written yet`); },
-    stay: () => frame?.contentWindow?.postMessage({ t: "stay" }, location.origin),
-    release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
-      if (!ok) return { ok: false, why: `${path}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
-      await dispose();
-      return { ok: true };
-    }).finally(() => (releasing = null))),
-    dispose,
-    download: () => null,
-  };
-}
 
 // ---- the next UI's Files tree (?ui=next, page landing N3): the prototype's tree (web/workspace/files-tree.ts) over every
 //      registered Files location (locations.ts: This browser, a Cloud volume, a machine), each seen through
@@ -614,14 +566,15 @@ const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
   await h.dispose?.();
 };
 /** What has a file or folder open that was moved, in a chat (or Home): its tabs go with it. True: one did. `shut`: a copy
- *  of the chat that nothing is open of. */
-export function following(from: TreeAddr, to: TreeAddr): (t: Thread, shut?: true) => boolean {
+ *  of the chat that nothing is open of. `only`: the tab of this view alone. */
+export function following(from: TreeAddr, to: TreeAddr, only?: Host): (t: Thread, shut?: true) => boolean {
   const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
   return (t: Thread, shut?: true) => {
     let changed = false;
     for (const art of [...t.artifacts]) {
       if (!t.artifacts.includes(art) || !art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
       const now = to.path + art.path.slice(from.path.length), was = art.id;
+      if (only && hosts.get(hostKey(t.id, was)) !== only) continue;
       // (in another place, or named as another kind of file (.txt to .md): the tab that file has there)
       const next = placeArtifact(to.place, now);
       const there = from.place !== to.place || next.kind !== art.kind || !next.location !== !art.location ? next : null;
@@ -656,6 +609,20 @@ export function following(from: TreeAddr, to: TreeAddr): (t: Thread, shut?: true
     }
     return changed;
   };
+}
+/** The file in `h` (its editor has it by its id) was renamed or moved elsewhere: another tab, the sync, an agent. Its tab goes
+ *  with it, the editor as it is, so another file put at the name it had is opened in a tab of its own. (Moved in Files here:
+ *  that sees to its tabs itself.) */
+export function renamedElsewhere(h: Host, from: string, to: string) {
+  const go = () => {
+    const t = threadOfKey(h.key);
+    if (!t || h.el.inert || hosts.get(h.key) !== h || !following({ place: "browser", path: from }, { place: "browser", path: to }, h)(t)) return;
+    if (t === FILES) saveHome(); else save();
+    setHeadKey("");
+    renderArtifacts();
+  };
+  // (another kind of file by its name now, so in another editor: what's typed written first)
+  if (/\.tex$/i.test(to)) go(); else void h.settle!().then(go, () => h.stay?.());
 }
 
 /** The Files tree in `container`, over this browser's workspace and the other registered locations. */
@@ -739,9 +706,13 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     // (a folder of one of the person's hosts: a shell there, page/host-term.ts)
     terminalIn: (place) => place.startsWith("machine:"),
     terminal: (a) => openShellIn(a.place, a.path),
-    // (a host, or a folder of one while none is saved: its saving in Cloud, page/host-drive.ts; a file in the saved
-    //  folder: as it was before, page/host-versions.ts)
+    // (this browser's files: all of them as one .zip, page/download-all.ts; a host, or a folder of one while none is
+    //  saved: its saving in Cloud, page/host-drive.ts; a file in the saved folder: as it was before, page/host-versions.ts)
     acts: (a, kind) => {
+      if (a.place === "browser") return kind !== "place" ? [] : [{ label: "Download everything…", ext: ".zip", run: () => downloadAll(ws, async () => {
+        const open = [...hosts.entries()].flatMap(([key, h]) => { const f = fileOfHost(key); return f?.place === "browser" && f.path ? [{ h, path: f.path }] : []; });
+        return (await Promise.all(open.map(async ({ h, path }) => { try { return (await (h.saved ?? h.leave)?.()) === false ? path : ""; } catch { return path; } }))).filter(Boolean);
+      }) }];
       const id = a.place.startsWith("machine:") ? a.place.slice("machine:".length) : "", rec = id && hostRecords().find((r) => r.id === id);
       if (rec && kind === "file") { const abs = driveHas(id, a.path); return abs ? [{ label: "Earlier versions…", run: () => openVersions(id, abs) }] : []; }
       if (!rec || !driveHere(id) || (kind === "folder" && (driveOn(id) || locations().some((l) => l.id === a.place && l.status() !== "online")))) return [];

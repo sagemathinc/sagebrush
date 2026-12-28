@@ -1,0 +1,219 @@
+plot | none given: 2 attribute: 2 None: 2 7: 7 set None: 2 level=4: 4 assigned 1.5: 1.5
+markers | none given: 2 attribute: 2 None: 2 7: 7 set None: 2 level=4: 4 assigned 1.5: 1.5
+step | none given: 2 attribute: 2 None: 2 7: 7 set None: 2 level=4: 4 assigned 1.5: 1.5
+axhline | none given: 2 attribute: 2 None: 2 7: 7 set None: 2 level=4: 4 assigned 1.5: 1.5
+axvline | none given: 2 attribute: 2 None: 2 7: 7 set None: 2 level=4: 4 assigned 1.5: 1.5
+errorbar line | none given: 2.1 attribute: 2.1 None: 2.1 7: 7.1 set None: 2 level=4: 4 assigned 1.5: 1.5
+errorbar bars | none given: 2 attribute: 2 None: 2 7: 7 set None: 0 level=4: 4 assigned 1.5: 1.5
+scatter | none given: 1 attribute: 1 None: 0 7: 7 set None: 0 level=4: 4 assigned 1.5: 1.5
+imshow | none given: 0 attribute: 0 None: 0 7: 7 set None: 0 level=4: 4 assigned 1.5: 1.5
+contourf | none given: 1 attribute: 1 None: 0 7: 7 set None: 0 level=4: 4 assigned 1.5: 1.5
+fill_between | none given: 1 attribute: 1 None: 0 7: 7 set None: 0 level=4: 4 assigned 1.5: 1.5
+hlines | none given: 2 attribute: 2 None: 0 7: 7 set None: 0 level=4: 4 assigned 1.5: 1.5
+vlines | none given: 2 attribute: 2 None: 0 7: 7 set None: 0 level=4: 4 assigned 1.5: 1.5
+LineCollection | none given: 2 attribute: 2 None: 0 7: 7 set None: 0 level=4: 4 assigned 1.5: 1.5
+fill | none given: 1 attribute: 1 None: 1 7: 7 set None: 1 level=4: 4 assigned 1.5: 1.5
+bar's Rectangle | none given: 1 attribute: 1 None: 1 7: 7 set None: 1 level=4: 4 assigned 1.5: 1.5
+hist's Rectangle | none given: 1 attribute: 1 None: 1 7: 7 set None: 1 level=4: 4 assigned 1.5: 1.5
+Rectangle | none given: 1 attribute: 1 None: 1 7: 7 set None: 1 level=4: 4 assigned 1.5: 1.5
+Circle | none given: 1 attribute: 1 None: 1 7: 7 set None: 1 level=4: 4 assigned 1.5: 1.5
+FancyArrowPatch | none given: 1 attribute: 1 None: 1 7: 7 set None: 1 level=4: 4 assigned 1.5: 1.5
+text | none given: 3 attribute: 3 None: 3 7: 7 set None: 3 level=4: 4 assigned 1.5: 1.5
+annotate | none given: 3 attribute: 3 None: 3 7: 7 set None: 3 level=4: 4 assigned 1.5: 1.5
+Text | none given: 3 attribute: 3 None: 3 7: 7 set None: 3 level=4: 4 assigned 1.5: 1.5
+quiver | none given: 1 attribute: 1 set None: 0 level=4: 4 assigned 1.5: 1.5
+pie's Wedge | none given: 1 attribute: 1 set None: 1 level=4: 4 assigned 1.5: 1.5
+table | none given: 0 attribute: 0 set None: 0 level=4: 4 assigned 1.5: 1.5
+legend | none given: 5 attribute: 5 set None: 5 level=4: 4 assigned 1.5: 1.5
+title | none given: 3 attribute: 3 None: 3 7: 7 set None: 3 level=4: 4 assigned 1.5: 1.5
+suptitle | none given: 3 attribute: 3 None: 3 7: 7 set None: 3 level=4: 4 assigned 1.5: 1.5
+figure legend | none given: 5 attribute: 5 set None: 5 level=4: 4 assigned 1.5: 1.5
+x label | none given: 3 attribute: 3 None: 3 7: 7 set None: 3 level=4: 4 assigned 1.5: 1.5
+None given
+contourf given None + imshow -> imshow
+scatter given None + imshow -> imshow
+fill_between given None + imshow -> imshow
+LineCollection given None + imshow -> imshow
+hlines given None + imshow -> imshow
+vlines given None + imshow -> imshow
+plot given None + imshow -> plot
+fill given None + imshow -> fill
+bar's Rectangle given None + imshow -> bar's Rectangle
+text given None + imshow -> text
+assigned
+plot assigned -1 + imshow -> imshow
+plot assigned 7 + legend -> plot
+markers assigned -1 + imshow -> imshow
+markers assigned 7 + legend -> markers
+step assigned -1 + imshow -> imshow
+step assigned 7 + legend -> step
+axhline assigned -1 + imshow -> imshow
+axhline assigned 7 + legend -> axhline
+axvline assigned -1 + imshow -> imshow
+axvline assigned 7 + legend -> axvline
+errorbar line assigned -1 + imshow -> imshow
+errorbar line assigned 7 + legend -> errorbar line
+errorbar bars assigned -1 + imshow -> imshow
+errorbar bars assigned 7 + legend -> errorbar bars
+scatter assigned -1 + imshow -> imshow
+scatter assigned 7 + legend -> scatter
+imshow assigned 7 + legend -> imshow
+contourf assigned -1 + imshow -> imshow
+contourf assigned 7 + legend -> contourf
+fill_between assigned -1 + imshow -> imshow
+fill_between assigned 7 + legend -> fill_between
+hlines assigned -1 + imshow -> imshow
+hlines assigned 7 + legend -> hlines
+vlines assigned -1 + imshow -> imshow
+vlines assigned 7 + legend -> vlines
+LineCollection assigned -1 + imshow -> imshow
+LineCollection assigned 7 + legend -> LineCollection
+fill assigned -1 + imshow -> imshow
+fill assigned 7 + legend -> fill
+bar's Rectangle assigned -1 + imshow -> imshow
+bar's Rectangle assigned 7 + legend -> bar's Rectangle
+hist's Rectangle assigned -1 + imshow -> imshow
+hist's Rectangle assigned 7 + legend -> hist's Rectangle
+Rectangle assigned -1 + imshow -> imshow
+Rectangle assigned 7 + legend -> Rectangle
+Circle assigned -1 + imshow -> imshow
+Circle assigned 7 + legend -> Circle
+FancyArrowPatch assigned -1 + imshow -> imshow
+FancyArrowPatch assigned 7 + legend -> FancyArrowPatch
+text assigned -1 + imshow -> imshow
+text assigned 7 + legend -> text
+annotate assigned -1 + imshow -> imshow
+annotate assigned 7 + legend -> annotate
+Text assigned -1 + imshow -> imshow
+Text assigned 7 + legend -> Text
+quiver assigned -1 + imshow -> imshow
+quiver assigned 7 + legend -> quiver
+pie's Wedge assigned -1 + imshow -> imshow
+pie's Wedge assigned 7 + legend -> pie's Wedge
+table assigned -1 + imshow -> imshow
+table assigned 7 + legend -> table
+legend assigned -1 + imshow -> imshow
+legend assigned 7 + text -> legend
+titles and legends
+title + plot given 3 -> title
+title + plot given 4 -> plot
+title + plot given 6 -> plot
+plot given 6 + legend + title -> plot
+title + imshow given 3 -> title
+title + imshow given 4 -> imshow
+title + imshow given 6 -> imshow
+imshow given 6 + legend + title -> imshow
+title + contourf given 3 -> title
+title + contourf given 4 -> contourf
+title + contourf given 6 -> contourf
+contourf given 6 + legend + title -> contourf
+title + bar's Rectangle given 3 -> title
+title + bar's Rectangle given 4 -> bar's Rectangle
+title + bar's Rectangle given 6 -> bar's Rectangle
+bar's Rectangle given 6 + legend + title -> bar's Rectangle
+title + text given 3 -> title
+title + text given 4 -> text
+title + text given 6 -> text
+text given 6 + legend + title -> text
+title + legend -> legend
+plot given 6 + title + legend -> plot
+title set 6 + legend -> title
+title assigned 1.5 + plot -> plot
+title given 6 + legend -> title
+title left + title + plot given 2.5 -> title left
+title left assigned 4 + title -> title left
+legend assigned 1.5 + plot -> plot
+legend set 1.5 + plot + title -> title
+legend set 2.5 + plot + title -> title
+suptitle + plot given 9 -> suptitle
+suptitle + legend -> suptitle
+suptitle + figure legend -> figure legend
+suptitle set 6 + figure legend -> suptitle
+title + legend and a line at 6 elsewhere -> legend
+title + legend and a line at -1 elsewhere -> legend
+title + legend title and a line at 6 elsewhere -> legend title
+title + legend title and a line at -1 elsewhere -> legend title
+text + title and a line at 6 elsewhere -> title
+text + title and a line at -1 elsewhere -> title
+table + tick labels and a line at 6 elsewhere -> tick labels
+table + tick labels and a line at -1 elsewhere -> tick labels
+x label + text and a line at 6 elsewhere -> text
+x label + text and a line at -1 elsewhere -> text
+text + legend and a line at 6 elsewhere -> legend
+text + legend and a line at -1 elsewhere -> legend
+title + figure legend and a line at 6 elsewhere -> figure legend
+title + figure legend and a line at -1 elsewhere -> figure legend
+grid + scatter and a line at 6 elsewhere -> grid
+grid + scatter and a line at -1 elsewhere -> grid
+bar's Rectangle + ticks and a line at 6 elsewhere -> ticks
+bar's Rectangle + ticks and a line at -1 elsewhere -> ticks
+axis labels, ticks, grid, frame
+x label + imshow -> x label
+x label + scatter -> x label
+x label + plot -> plot
+x label + text -> text
+x label + table -> x label
+x label + legend -> legend
+x label + title -> title
+x label + plot given 1.2 -> x label
+x label + scatter axisbelow=False -> x label
+x label + plot axisbelow=False -> x label
+x label + scatter axisbelow=True -> scatter
+ticks + imshow -> ticks
+ticks + scatter -> ticks
+ticks + plot -> plot
+ticks + text -> text
+ticks + table -> ticks
+ticks + legend -> legend
+ticks + title -> title
+ticks + plot given 1.2 -> ticks
+ticks + scatter axisbelow=False -> ticks
+ticks + plot axisbelow=False -> ticks
+ticks + scatter axisbelow=True -> scatter
+tick labels + imshow -> tick labels
+tick labels + scatter -> tick labels
+tick labels + plot -> plot
+tick labels + text -> text
+tick labels + table -> tick labels
+tick labels + legend -> legend
+tick labels + title -> title
+tick labels + plot given 1.2 -> tick labels
+tick labels + scatter axisbelow=False -> tick labels
+tick labels + plot axisbelow=False -> tick labels
+tick labels + scatter axisbelow=True -> scatter
+grid + imshow -> grid
+grid + scatter -> grid
+grid + plot -> plot
+grid + text -> text
+grid + table -> grid
+grid + legend -> legend
+grid + title -> title
+grid + plot given 1.2 -> grid
+grid + scatter axisbelow=False -> grid
+grid + plot axisbelow=False -> grid
+grid + scatter axisbelow=True -> scatter
+x label + scatter unclipped -> x label
+x label + plot unclipped -> plot
+ticks + Rectangle unclipped -> ticks
+ticks + Rectangle unclipped, given 6 + title -> Rectangle
+tick labels + table + plot given 6 -> plot
+axhline + frame -> frame
+grid + frame -> frame
+grid + frame axisbelow=False -> grid
+axhline given 4 + frame -> axhline
+axhline assigned 2.5 + frame + grid -> frame
+3-D: none given, attribute, set None, level=4, assigned 1.5, drawn by the place computed, by its own
+plot | 2 2 2 4 1.5 9 9 2 7
+scatter | 1 1 0 4 1.5 2.5 9 0 7
+plot_surface | 1 1 0 4 1.5 2.5 9
+plot_wireframe | 2 2 0 4 1.5 2.5 9
+x tick labels placed inside the plot area (va=, rotation_mode=, a pad below 0; major, minor, on the far side) and an artist
+va=bottom | not: fill True, bar True, contourf True, scatter True, plot line, plot True, fill, zorder 1.5 True, fill, zorder 1.6 line, fill, zorder 1.6 True | seen: nothing line, nothing True, nothing False, imshow line, imshow True, imshow False, fill line, fill False, bar line, bar False, contourf line, contourf False, scatter line, scatter False, plot False, fill, zorder 1.5 line, fill, zorder 1.5 False, fill, zorder 1.6 False
+va=center | not: nothing line, nothing True, nothing False, imshow line, imshow True, imshow False, fill line, fill True, fill False, bar line, bar True, bar False, contourf line, contourf True, contourf False, scatter line, scatter True, scatter False, plot line, plot True, plot False, fill, zorder 1.5 line, fill, zorder 1.5 True, fill, zorder 1.5 False, fill, zorder 1.6 line, fill, zorder 1.6 True, fill, zorder 1.6 False
+va=baseline | not: fill True, bar True, contourf True, scatter True, plot line, plot True, fill, zorder 1.5 True, fill, zorder 1.6 line, fill, zorder 1.6 True | seen: nothing line, nothing True, nothing False, imshow line, imshow True, imshow False, fill line, fill False, bar line, bar False, contourf line, contourf False, scatter line, scatter False, plot False, fill, zorder 1.5 line, fill, zorder 1.5 False, fill, zorder 1.6 False
+minor, va=bottom | not: fill True, bar True, contourf True, scatter True, plot line, plot True, fill, zorder 1.5 True, fill, zorder 1.6 line, fill, zorder 1.6 True | seen: nothing line, nothing True, nothing False, imshow line, imshow True, imshow False, fill line, fill False, bar line, bar False, contourf line, contourf False, scatter line, scatter False, plot False, fill, zorder 1.5 line, fill, zorder 1.5 False, fill, zorder 1.6 False
+anchor, turned 90 | not: fill True, bar True, contourf True, scatter True, plot line, plot True, fill, zorder 1.5 True, fill, zorder 1.6 line, fill, zorder 1.6 True | seen: nothing line, nothing True, nothing False, imshow line, imshow True, imshow False, fill line, fill False, bar line, bar False, contourf line, contourf False, scatter line, scatter False, plot False, fill, zorder 1.5 line, fill, zorder 1.5 False, fill, zorder 1.6 False
+set_xticklabels, va=bottom | not: fill True, bar True, contourf True, scatter True, plot line, plot True, fill, zorder 1.5 True, fill, zorder 1.6 line, fill, zorder 1.6 True | seen: nothing line, nothing True, nothing False, imshow line, imshow True, imshow False, fill line, fill False, bar line, bar False, contourf line, contourf False, scatter line, scatter False, plot False, fill, zorder 1.5 line, fill, zorder 1.5 False, fill, zorder 1.6 False
+labeltop, pad=-40 | not: fill True, bar True, contourf True, scatter True, plot line, plot True, fill, zorder 1.5 True, fill, zorder 1.6 line, fill, zorder 1.6 True | seen: nothing line, nothing True, nothing False, imshow line, imshow True, imshow False, fill line, fill False, bar line, bar False, contourf line, contourf False, scatter line, scatter False, plot False, fill, zorder 1.5 line, fill, zorder 1.5 False, fill, zorder 1.6 False
+labelright, pad=-40 | not: fill True, bar True, contourf True, scatter True, plot line, plot True, fill, zorder 1.5 True, fill, zorder 1.6 line, fill, zorder 1.6 True | seen: nothing line, nothing True, nothing False, imshow line, imshow True, imshow False, fill line, fill False, bar line, bar False, contourf line, contourf False, scatter line, scatter False, plot False, fill, zorder 1.5 line, fill, zorder 1.5 False, fill, zorder 1.6 False
+va=top | not: nothing line, nothing True, nothing False, imshow line, imshow True, imshow False, fill line, fill True, fill False, bar line, bar True, bar False, contourf line, contourf True, contourf False, scatter line, scatter True, scatter False, plot line, plot True, plot False, fill, zorder 1.5 line, fill, zorder 1.5 True, fill, zorder 1.5 False, fill, zorder 1.6 line, fill, zorder 1.6 True, fill, zorder 1.6 False
