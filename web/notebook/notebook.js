@@ -4317,8 +4317,12 @@ export function createNotebook(root, opts = {}) {
     }
     return out;
   };
-  const outputKey = (outs = [], numbered = reactive()) => sortedJSON(numbered ? outs.map((o) =>
-    o.output_type === "execute_result" ? { ...o, execution_count: null } : o) : outs);
+  // A notebook can store one stream as a string or a list of lines.
+  // Reading our own output back in the other form doesn't replace it.
+  const outputKey = (outs = [], numbered = reactive()) => sortedJSON(outs.map((o) => {
+    if (o.output_type === "stream" && Array.isArray(o.text)) return { ...o, text: joinText(o.text) };
+    return numbered && o.output_type === "execute_result" ? { ...o, execution_count: null } : o;
+  }));
   // (the numbers JSON doesn't keep marked in the attachments and the metadata (src/exact-json.ts), so that they are
   //  compared and merged exactly, and an attachment's never as a change of the metadata, where its notes are)
   const cellKey = (c) => ({ code: c.code ?? "", attachments: markedAttachments(c), outputs: outputKey(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(exactMetadata(c.metadata)), ms: c.ms ?? null });
@@ -5186,6 +5190,7 @@ export function createNotebook(root, opts = {}) {
     // store without it (a page's local store before the journal, the embed's memory store: no sync), which keeps the
     // older rule: theirs, and this one in a copy)
     const merge = keepLocal ? store?.mergeText : undefined;
+    const replacedOutputs = [];
     shown.remoteSeen++;
     loading = true;
     const base = keepLocal ? shown.synced?.cells ?? null : null;
@@ -5346,6 +5351,7 @@ export function createNotebook(root, opts = {}) {
             setHostOutputs(c, remoteMark); // (theirs, with their mark, set before they are drawn)
             c.excluded = false;
             loadOutputs(c.out, rc.outputs);
+            replacedOutputs.push(c.id);
             c.ranText = rc.code ?? "";
             markEdited(c);
             if (opts.staleOnLoad) { markStale(c); kernel?.reactive?.staleFromElsewhere(c.id); }
@@ -5423,7 +5429,7 @@ export function createNotebook(root, opts = {}) {
     // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
     if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync(!!opts.holdRemote?.());
     seedTimes(); // (cells new from there)
-    emit("remote", doc);
+    emit("remote", doc, replacedOutputs);
     return !dirty;
   }
   // Replace the cells with a document's (TimeTravel's revert): matched by id

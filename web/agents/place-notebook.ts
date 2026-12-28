@@ -577,6 +577,17 @@ export function mountPlaceNotebook(o: {
     comp.on("change", (dd: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd); });
     chrome.startHistory(!!o.kept);
     comp.on("saved", (t: unknown) => { if (!away() && typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
+    // Another page's result is stale here even if the source later
+    // matches our last run. Forget that run before a reload can reclaim it.
+    if (host) comp.on("remote", (_doc: unknown, replaced: string[]) => {
+      if (!onHost) return;
+      let changed = false;
+      for (const id of replaced) {
+        k.ran?.delete(id);
+        if (ran.delete(id)) changed = true;
+      }
+      if (changed) saveRan();
+    });
     if (host) comp.on("running", (on: boolean) => {
       if (!on) setTimeout(saveRan);
     });

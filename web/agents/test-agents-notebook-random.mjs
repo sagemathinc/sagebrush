@@ -4,6 +4,7 @@
 // word may be lost unless someone deliberately gave up that edit after the page showed the conflict.
 //   pnpm run build && node scripts/build-cli.mjs && SAGEBRUSH_AGENTS=1 bun web/build.ts
 //   CHROME=google-chrome bun web/agents/test-agents-notebook-random.mjs    (SEED=... ROUNDS=...)
+import { join, dirname } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
 import { H, file, hostAgain, notebook, ok, openPage, sleep, suite } from "./notebook-behind-rig.mjs";
 
@@ -30,6 +31,12 @@ doc.cells = ["a", "b", "c", "d", "slow"].map((id) => ({ ...doc.cells[0], id, sou
 // paint, before the analyzer's reply, must say that it is stale.
 doc.cells.push({ ...doc.cells[0], id: "older", source: code("new"),
   outputs: [{ output_type: "stream", name: "stdout", text: "saw-old\n" }], execution_count: 1 });
+// Leave these cells out of the random edits. Running the writer twice
+// has a visible side effect even when both runs give the same answer.
+for (const [id, source] of Object.entries({
+  writer: "with open('count.txt', 'a') as f:\n    f.write('x')\nx = 42\nprint('made')",
+  reader: "print(x)", other: "print('first')", again: code("newer"),
+})) doc.cells.push({ ...doc.cells[0], id, source });
 writeFileSync(file, J(doc));
 
 // Observe the code at the instant the page sends it, before a later edit can change the comparison.
@@ -97,10 +104,11 @@ const show = async (p) => {
     "a result from the file is stale before even the first analysis comes back", { held, c });
 };
 const run = (p, id) => at(p, id, 'el.querySelector(".runb").click()');
-const type = async (p, id, tag) => {
+const type = (p, id, tag) => replace(p, id, code(tag));
+const replace = async (p, id, text) => {
   await at(p, id, "el.cell.ta.focus(); el.cell.ta.select()");
-  await p.send("Input.insertText", { text: code(tag) });
-  await p.until(`${cell(p, id)}?.cell.ta.value === ${J(code(tag))}`, 3000);
+  await p.send("Input.insertText", { text });
+  await p.until(`${cell(p, id)}?.cell.ta.value === ${J(text)}`, 3000);
 };
 const agent = async (old_string, tag) => {
   const path = "lab-box:~/proj/run.ipynb";
@@ -197,6 +205,42 @@ async function reload(p) {
   await show(p);
 }
 
+async function returningResults(a, b) {
+  const output = (p, id, text) => p.until(`${cell(p, id)}.cell.out.innerText.includes(${J(text)}) && !${cell(p, id)}.classList.contains("running")`, 45000);
+  const shows = (p, id, text) => p.until(`${cell(p, id)}.cell.ta.value === ${J(text)}`, 30000);
+  await run(a, "writer");
+  await output(b, "writer", "made");
+  await type(b, "other", "changed");
+  await shows(a, "other", code("changed"));
+  // Auto may have run the reader already. Wait for this Run.
+  await checkRuns(a);
+  await run(a, "reader");
+  await a.until('sent.some(s => s.cell === "reader")', 30000);
+  await output(a, "reader", "42");
+  const count = readFileSync(join(dirname(file), "count.txt"), "utf8");
+  ok("NR-once", count === "x", "an unrelated edit in the other browser does not run a dependency twice", count);
+
+  await run(a, "again");
+  await output(b, "again", "saw-newer");
+  await type(b, "again", "other");
+  await run(b, "again");
+  await output(a, "again", "saw-other");
+  await type(b, "again", "newer");
+  await shows(a, "again", code("newer"));
+  await reload(a);
+  const again = (await snapshot(a)).find((c) => c.id === "again");
+  ok("NR-replaced", again.out.includes("saw-other") && /stale/.test(again.state),
+    "another browser's result stays stale across reload even when the code is back to what ran here", again);
+
+  const changed = "x = 2\nprint(x)";
+  await replace(a, "writer", changed);
+  await shows(b, "writer", changed);
+  await reload(a);
+  const stale = await a.seen(`${cell(a, "reader")}.classList.contains("stale")`);
+  const reader = (await snapshot(a)).find((c) => c.id === "reader");
+  ok("NR-reader", stale && reader.out.includes("42"), "a reader of an edited cell is stale after reloading", reader);
+}
+
 await suite(async (a) => {
   const b = await openPage(true, observe), pages = [a, b];
   for (const p of pages) await show(p);
@@ -286,6 +330,7 @@ await suite(async (a) => {
   }
   await Promise.all(pages.map(reload));
   await settle(pages, true);
+  await returningResults(a, b);
   ok("NR-runs", runs > 0, "the page sent cell runs", runs);
   ok("NR-errors", pages.every((p) => !p.exceptions.length), "neither page threw", pages.map((p) => p.exceptions));
 }, observe);

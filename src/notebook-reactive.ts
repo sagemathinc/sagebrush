@@ -465,7 +465,15 @@ export class Reactive {
       await this.registerAll(new Map(cells.map((c) => [c.id, c.code])), cells, undefined, new Map(cells.map((c) => [c.id, c.version])));
       this.setErrors(new Map(this.graph.errors));
       for (const [id, errors] of this.errors) this.host.status(id, { state: "error", errors });
-      if (opts.stale ?? true) for (const c of cells) if (!this.errors.has(c.id) && !opts.fresh?.has(c.id)) this.markStale(c.id, "loaded");
+      if (opts.stale ?? true) {
+        // A match with the last run covers only this cell's own text. On
+        // every reload, follow the inputs that no longer match to their readers.
+        const missing = cells.filter((c) => !this.errors.has(c.id) && !opts.fresh?.has(c.id)).map((c) => c.id);
+        for (const id of missing) this.markStale(id, "loaded");
+        if (missing.length && missing.length < cells.length) {
+          for (const id of this.graph.closure(missing, { inclusive: false })) if (!this.errors.has(id)) this.markStale(id, "ancestor");
+        }
+      }
       return this.report([], [], [], []);
     }
   }
