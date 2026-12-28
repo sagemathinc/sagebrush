@@ -608,9 +608,12 @@ export function notebookChrome(o: {
           aside = some;
           h = hh;
           h.on(() => { void keep(hh, n); if (!sec.hidden) draw(false); });
-          await keep(hh, n);
-          if (h !== hh) return;
+          const kept = keep(hh, n);
+          // (its versions can be looked at from here on: the one chosen meanwhile stays shown)
           if (!sec.hidden) draw(true);
+          await kept;
+          if (h !== hh) return;
+          if (!sec.hidden) draw(false);
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
       },
       /** its file has another name now: its history goes on under that */
