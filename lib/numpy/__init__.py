@@ -2643,7 +2643,7 @@ _CASTINGS = ("no", "equiv", "safe", "same_kind", "unsafe")
 # (ufuncs whose only output type is bool, a float, or an int or bool)
 _BOOL_OUT = frozenset(["equal", "not_equal", "less", "less_equal", "greater", "greater_equal", "logical_and",
                        "logical_or", "logical_xor", "isnan", "isinf", "isfinite", "signbit", "logical_not"])
-_FLOAT_OUT = frozenset(["true_divide", "arctan2", "hypot", "copysign", "logaddexp", "sqrt", "cbrt", "exp", "exp2",
+_FLOAT_OUT = frozenset(["true_divide", "arctan2", "hypot", "copysign", "logaddexp", "logaddexp2", "sqrt", "cbrt", "exp", "exp2",
                         "expm1", "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan",
                         "sinh", "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "rint", "fabs"])
 _BITWISE = frozenset(["bitwise_and", "bitwise_or", "bitwise_xor", "invert", "left_shift", "right_shift", "gcd", "lcm"])
@@ -4320,7 +4320,7 @@ class ufunc:
 
 
 _BINARY = ["add", "subtract", "multiply", "true_divide", "floor_divide", "remainder", "fmod", "power",
-           "maximum", "minimum", "fmax", "fmin", "arctan2", "hypot", "copysign", "logaddexp",
+           "maximum", "minimum", "fmax", "fmin", "arctan2", "hypot", "copysign", "logaddexp", "logaddexp2",
            "equal", "not_equal", "less", "less_equal", "greater", "greater_equal",
            "logical_and", "logical_or", "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor",
            "left_shift", "right_shift", "gcd", "lcm"]
@@ -4330,11 +4330,12 @@ _UNARY = ["negative", "positive", "absolute", "sign", "square", "sqrt", "cbrt", 
           "trunc", "rint", "reciprocal", "isnan", "isinf", "isfinite", "signbit", "logical_not", "invert"]
 # (the reductions whose order NumPy may change: several axes at once; any other's, one axis at most)
 _REORDERABLE = frozenset(["add", "multiply", "maximum", "minimum", "fmax", "fmin", "logical_and", "logical_or",
-                          "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor", "hypot", "logaddexp", "gcd"])
+                          "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor", "hypot", "logaddexp",
+                          "logaddexp2", "gcd"])
 # (NumPy's identities: a reduction starts from its identity, in the loop's dtype, where no initial is given (hypot's
 # of [-3.] is 3.0), and an empty one gives it)
 _IDENTITY = {"add": 0, "multiply": 1, "logical_or": False, "logical_and": True, "logical_xor": False, "bitwise_or": 0,
-             "bitwise_and": -1, "bitwise_xor": 0, "hypot": 0, "logaddexp": -inf, "gcd": 0}
+             "bitwise_and": -1, "bitwise_xor": 0, "hypot": 0, "logaddexp": -inf, "logaddexp2": -inf, "gcd": 0}
 # NumPy's __array_ufunc__ override protocol (NEP 13), for ufunc calls and their methods: an operand or output whose type
 # defines __array_ufunc__ takes the operation, (ufunc, method, *inputs, **kwargs), the inputs positional and every other
 # argument given as a keyword (out= always a tuple). Overriding types are asked in order of appearance, inputs then
@@ -12110,6 +12111,7 @@ _ON_DEMAND = {
               "mask_indices", "matrix_transpose", "may_share_memory", "min_scalar_type", "packbits", "permute_dims",
               "place", "putmask", "require", "rollaxis", "setxor1d", "trim_zeros", "typename", "unpackbits",
               "unstack", "unwrap"),
+    "_more_ufuncs": ("bitwise_count", "frexp", "ldexp", "matvec", "modf", "vecdot", "vecmat"),
     "_npyio": ("fromfile", "fromstring", "load", "loadtxt", "save", "savetxt", "savez", "savez_compressed"),
     "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
                       "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),

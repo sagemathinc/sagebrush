@@ -998,6 +998,29 @@ function storage(dt: DType, n: number) {
   const data = new dt.ctor(dt.cplx ? 2 * n : n);
   return dt.order === ">" || (moving && isWide(dt)) ? byteStorage(dt, new Uint8Array(data.buffer)) : data;
 }
+// (x as m * 2 ** e with 0.5 <= |m| < 1, as C's frexp; a zero, an infinity and a NaN with e = 0)
+const EXP_F = new Float64Array(1), EXP_U = new Uint32Array(EXP_F.buffer);
+function splitExp(x: number): [number, number] {
+  if (x === 0 || x - x !== 0) return [x, 0];
+  EXP_F[0] = x;
+  let e = (EXP_U[1] >>> 20) & 2047, by = 1022;
+  if (!e) EXP_F[0] = x * 18014398509481984, e = (EXP_U[1] >>> 20) & 2047, by = 1076; // (a subnormal: times 2 ** 54)
+  EXP_U[1] = (EXP_U[1] & 0x800fffff) | 0x3fe00000;
+  return [EXP_F[0], e - by];
+}
+// (x * 2 ** e rounded once, as C's ldexp)
+function scaleExp(x: number, e: number): number {
+  const [m, k] = splitExp(x), n = k + e;
+  if (n > 1024) return m < 0 ? -Infinity : Infinity;
+  if (n < -1080) return m < 0 ? -0 : 0;
+  return n > 1000 ? m * 2 ** 100 * 2 ** (n - 100) : n < -1000 ? m * 2 ** (n + 100) * 2 ** -100 : m * 2 ** n;
+}
+// (how many bits of a 32-bit integer are 1)
+function bitsOf(v: number): number {
+  v -= (v >>> 1) & 0x55555555;
+  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+  return Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
+}
 export function empty(shape: number[], dt: DType): NDArray {
   admitArray(shape, dt);
   // (a 1-D array, the common small one: its strides made directly)
@@ -4724,6 +4747,7 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   hypot: { f: glibcHypot, out: "float" },
   copysign: { f: (x, y) => withSign(x, signBit(y)), out: "float" },
   logaddexp: { f: (x, y) => { const m = Math.max(x, y); return x === y ? m + Math.LN2 : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
+  logaddexp2: { f: (x, y) => { const m = Math.max(x, y); return x === y ? m + 1 : m + Math.LOG2E * glibcLog1p(glibcExp2(-Math.abs(x - y))); }, out: "float" },
   equal: { f: (x, y) => +(x === y), out: "bool", c: (a, b, c, d) => [+(a === c && b === d), 0] },
   not_equal: { f: (x, y) => +(x !== y), out: "bool", c: (a, b, c, d) => [+(a !== c || b !== d), 0] },
   less: { f: (x, y) => +(x < y), out: "bool" },
@@ -5628,6 +5652,11 @@ function powerExponent(ct: DType, b: NDArray): string {
 // x^y of float32 operands (a Python float exponent is cast to float32 first,
 // as NumPy casts it to the loop's type), as glibc's powf
 const powf32 = (x: number, y: number): number => glibcPowf(Math.fround(x), Math.fround(y));
+// (logaddexp2 of float32 operands, each step in float32)
+const logaddexp2f = (x: number, y: number): number => {
+  const a = Math.fround(x), b = Math.fround(y), m = Math.max(a, b), d = Math.fround(-Math.abs(Math.fround(a - b)));
+  return a === b ? m + 1 : m + Math.fround(Math.fround(Math.LOG2E) * Math.fround(glibcLog1p(Math.fround(glibcExp2(d)))));
+};
 const kernels = new Map<string, any>();
 function fastKernel(op: string, kind: string): any {
   const key = op + kind;
@@ -5863,6 +5892,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const f0 = kop !== op ? POW_ONE[kop] : op === "power" && ct.isInt && ct.ctor !== Float64Array ? ipow32
     : op === "left_shift" || op === "right_shift" ? shiftKernel(op, 8 * ct.itemsize)
     : op === "lcm" && ct.itemsize <= 4 ? lcm32
+    : op === "logaddexp2" && ct === D.float32 ? logaddexp2f
     : ct.isInt || ct.kind === "b" ? (spec.int ?? spec.f) : spec.f;
   const f = wide ? (x: number, y: number) => wideExact(rt, op, f0(x, y), x, y) : f0;
   const store = rt.kind === "f" || (rt.isInt && rt.ctor !== Float64Array) ? null : rt;
@@ -6149,13 +6179,13 @@ type FpFlags = { divide: boolean; over: boolean; under: boolean; invalid: boolea
 // (x op y = r in a loop whose smallest normal number is tiny: the flags the operation raises, as IEEE 754 has them; a
 // quiet NaN operand raises none)
 function fpFlags(op: string, x: number, y: number, r: number, tiny: number, f: FpFlags): void {
-  if (op === "logaddexp") {
+  if (op === "logaddexp" || op === "logaddexp2") {
     // (the larger plus log1p(exp(-|x - y|)), after an ordered comparison)
     const d = Math.abs(tiny === FP_TINY ? x - y : f32(x - y));
     if (x !== x || y !== y) f.invalid = true;
     else if (Number.isFinite(x) && Number.isFinite(y)) {
       if (d === Infinity || !Number.isFinite(r)) f.over = true;
-      else if (d > (tiny === FP_TINY ? 708.3964185322641 : 87.33654475055310)) f.under = true;
+      else if (d > (op === "logaddexp2" ? (tiny === FP_TINY ? 1022 : 126) : tiny === FP_TINY ? 708.3964185322641 : 87.33654475055310)) f.under = true;
     }
     return;
   }
@@ -14419,6 +14449,42 @@ newBuiltinModule("_numpy", (m) => {
     }
     return out;
   });
+  // (modf, frexp, ldexp and bitwise_count, of arrays in C order)
+  fn("modf", (a: NDArray) => {
+    const f = empty(a.shape, a.dt), t = empty(a.shape, a.dt), d = a.data, o = a.offset, n = a.size;
+    for (let i = 0; i < n; i++) {
+      const x = d[o + i], w = (t.data[i] = Math.trunc(x));
+      // (the fraction has the number's sign, a zero one too; an infinity's is zero)
+      f.data[i] = x !== x ? x : withSign(w === x ? 0 : x - w, signBit(x));
+    }
+    return tuple([f, t]);
+  });
+  fn("frexp", (a: NDArray) => {
+    const m = empty(a.shape, a.dt), e = empty(a.shape, D.int32), d = a.data, o = a.offset, n = a.size;
+    for (let i = 0; i < n; i++) [m.data[i], e.data[i]] = splitExp(d[o + i]);
+    return tuple([m, e]);
+  });
+  fn("ldexp", (a: NDArray, b: NDArray) => {
+    const r = empty(a.shape, a.dt), d = a.data, o = a.offset, bd = b.data, bo = b.offset, n = a.size, tiny = a.dt === D.float32 ? FP_TINY32 : FP_TINY;
+    let over = false, under = false;
+    for (let i = 0; i < n; i++) {
+      const x = d[o + i], e = Number(bd[bo + i]);
+      if (x === 0 || x - x !== 0) { r.data[i] = x; continue; }
+      const exact = scaleExp(x, e), v = (r.data[i] = exact, r.data[i]);
+      if (v - v !== 0) over = true;
+      // (rounded up to the smallest normal number, it was below it)
+      else if (Math.abs(v) <= tiny && scaleExp(v, -e) !== x) under = true;
+    }
+    return tuple([r, over, under]);
+  });
+  fn("bit_count", (a: NDArray) => {
+    const r = empty(a.shape, D.uint8), d = a.data, o = a.offset, n = a.size;
+    for (let i = 0; i < n; i++) {
+      const v = Math.abs(Number(d[o + i])), low = v % 4294967296;
+      r.data[i] = bitsOf(low | 0) + (v > low ? bitsOf(((v - low) / 4294967296) | 0) : 0);
+    }
+    return r;
+  });
   fn("shares_memory", (a: any, b: any) => {
     // (strings and objects, in a plain list: places in the same one)
     const listed = (x: any): x is StrArray | ObjArray => x instanceof StrArray || x instanceof ObjArray;
@@ -14886,7 +14952,7 @@ newBuiltinModule("_numpy", (m) => {
         // hypot needs the original NaN bits even for two scalars.
         if (ct.kind === "f" && !spec.noBool && !bitwise && op !== "hypot") {
           const rt = spec.out === "bool" ? D.bool : ct;
-          const f = spec.f;
+          const f = op === "logaddexp2" && ct === D.float32 ? logaddexp2f : spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
           const v = ct === D.float32 ? castNum(rt, f(Math.fround(wa.v), Math.fround(wb.v))) : castNum(rt, f(wa.v, wb.v));
           // (a NaN not in a new array, which can lose its sign: ffloordiv)

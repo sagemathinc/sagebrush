@@ -5157,5 +5157,152 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.bitwise_count",
+    "kind": "function",
+    "signature": "(x, /, out=None, *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "How many bits are 1 in the absolute value of each integer.",
+    "examples": [
+      {
+        "code": "np.bitwise_count([0, 1023, -7])",
+        "expected": "array([ 0, 10,  3], dtype=uint8)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.frexp",
+    "kind": "function",
+    "signature": "(x, /, out=(None, None), *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "Each number as a mantissa from 0.5 up to 1 and a power of two: x = m * 2**e.",
+    "examples": [
+      {
+        "code": "m, e = np.frexp([1.0, 10.0, -0.3])\nm, e, np.ldexp(m, e)",
+        "expected": "(array([ 0.5  ,  0.625, -0.6  ]), array([ 1,  4, -1], dtype=int32), array([ 1. , 10. , -0.3]))\n"
+      }
+    ],
+    "differs": [
+      "Half precision, which NumPy uses for bool, int8 and uint8 operands, is refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ldexp",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "x1 * 2**x2, the inverse of frexp, rounded once.",
+    "examples": [
+      {
+        "code": "np.ldexp(5.0, [0, 1, 2])",
+        "expected": "array([ 5., 10., 20.])\n"
+      }
+    ],
+    "differs": [
+      "Half precision, which NumPy uses for bool, int8 and uint8 operands, is refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.logaddexp2",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "log2(2**x1 + 2**x2), without overflow.",
+    "examples": [
+      {
+        "code": "np.logaddexp2(-1000.0, [-1000.0, -1001.0]).round(4)",
+        "expected": "array([-999.   , -999.415])\n"
+      }
+    ],
+    "differs": [
+      "Half precision, which NumPy uses for bool, int8 and uint8 operands, is refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.matvec",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, casting='same_kind', order='K', dtype=None, subok=True, axes=None)",
+    "summary": "The products of matrices and vectors, over the axes before.",
+    "examples": [
+      {
+        "code": "np.matvec([[0, -1], [1, 0]], [[1, 2], [3, 4]])",
+        "expected": "array([[-2,  1],\n       [-4,  3]])\n"
+      }
+    ],
+    "differs": [
+      "order= and signature= are refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.modf",
+    "kind": "function",
+    "signature": "(x, /, out=(None, None), *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "The fractional and the whole part of each number, both with its sign.",
+    "examples": [
+      {
+        "code": "np.modf([3.5, -0.25])",
+        "expected": "(array([ 0.5 , -0.25]), array([ 3., -0.]))\n"
+      }
+    ],
+    "differs": [
+      "Half precision, which NumPy uses for bool, int8 and uint8 operands, is refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.vecdot",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, casting='same_kind', order='K', dtype=None, subok=True, axes=None, axis=-1, keepdims=False)",
+    "summary": "The dot products of vectors along the last axis, the first one conjugated.",
+    "examples": [
+      {
+        "code": "np.vecdot([[1, 2], [3, 4]], [10, 1])",
+        "expected": "array([12, 34])\n"
+      },
+      {
+        "code": "np.vecdot([1j, 2], [1j, 2])",
+        "expected": "np.complex128(5+0j)\n"
+      }
+    ],
+    "differs": [
+      "order= and signature= are refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.vecmat",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, casting='same_kind', order='K', dtype=None, subok=True, axes=None)",
+    "summary": "The products of vectors, conjugated, and matrices, over the axes before.",
+    "examples": [
+      {
+        "code": "np.vecmat([[1, 2], [3, 4]], [[0, -1], [1, 0]])",
+        "expected": "array([[ 2, -1],\n       [ 4, -3]])\n"
+      }
+    ],
+    "differs": [
+      "order= and signature= are refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
   }
 ]
