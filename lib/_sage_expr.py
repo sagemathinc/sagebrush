@@ -2899,8 +2899,8 @@ class Expression:
             sage: erf(1).n(prec=53, digits=3)
             0.842700792949715
             sage: m = integrate(exp(-x^2)*log(x), x, 4, 5)
-            sage: m.n()
-            1.93316631591500e-8
+            sage: m.n()  # sagebrush only
+            1.9331663603428458e-08
             sage: m.n(100)  # sagebrush only
             Traceback (most recent call last):
             ...
@@ -2914,19 +2914,23 @@ class Expression:
             return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n(prec, digits))._s, _expr(self.rhs().n(prec, digits))._s)
         if _atom(self._s) is not None:
             return _atom(self._s).n(prec, digits)
+        if _has_closed_sum(self):
+            raise TypeError("cannot evaluate symbolic expression numerically")
         if "F9:integrate4{" in self._s:
             from _sage_real import _asked_prec
             bits = _asked_prec(prec, digits)
+            if bits == 54 and not _free_names(self):
+                # (15 digits are 54 bits by Sage's count, and a double has them)
+                v = self.n()
+                return float(v) if isinstance(v, float) else v
             if self._s.startswith("F9:integrate4{"):
-                if _closed(self):
+                if _same(*self.operands()[2:]) or _closed(self):
                     return _integral_value(*self.operands(), bits)
             else:
                 reduced = _evaluate_integrals(self, bits)
                 if reduced._s != self._s:
                     return reduced.n(prec, digits)
         if self._names():
-            if _has_closed_sum(self):
-                raise TypeError("cannot evaluate symbolic expression numerically")
             return self._n_partial(prec, digits)
         if _is_directed(self._s):
             raise TypeError("Python infinity cannot have complex phase.")
@@ -3030,6 +3034,8 @@ class Expression:
             head = self._s[:len(self._s) - sum(len(t) + 2 for t in ops[1:])]
             return Expression(head + "".join("{%s}" % k._s for k in kids))
         if tag.startswith("fun:"):
+            if tag == "fun:integrate":
+                return _integral_again(kids)
             return _one("fun", tag[4:], *[k._s for k in kids])
         return self
 
@@ -8951,6 +8957,8 @@ class NewSymbolicFunction:
         if self._nargs and len(args) != self._nargs:
             raise TypeError("Symbolic function %s takes exactly %d arguments (%d given)" % (self, self._nargs, len(args)))
         r = _lifted(self, args)
+        if r is None and self._key == "integrate" and len(args) in (2, 4):
+            return _integral_again(args)
         return _one("fun", self._key, *[_argument(a)._s for a in args]) if r is None else r
 
     def name(self):
@@ -11943,7 +11951,7 @@ def _evaluate_integrals(expr, bits):
     # Reduce closed definite integrals before looking for free variables.
     # The integration variable is bound only inside the integral.
     if expr._s.startswith("F9:integrate4{"):
-        return _expr(_integral_value(*expr.operands(), bits)) if _closed(expr) else expr
+        return _expr(_integral_value(*expr.operands(), bits)) if _same(*expr.operands()[2:]) or _closed(expr) else expr
     rules = []
     for t in expr.operands():
         if "F9:integrate4{" in t._s:
@@ -11951,10 +11959,42 @@ def _evaluate_integrals(expr, bits):
     return _one("subs", expr._s, *rules) if rules else expr
 
 
+def _integral_again(args):
+    # (rebuilt from its operands: by its name it would be an unknown function to the engine)
+    return Expression("F9:integrate%d%s" % (len(args), "".join("{%s}" % _argument(a)._s for a in args)))
+
+
+def _free_names(expr):
+    """The names of expr's free variables: an unevaluated integral or sum binds its own."""
+    if "F9:integrate4{" not in expr._s and "F4:@sum4{" not in expr._s:
+        return set(expr._names())
+    parts = [_free_names(t) for t in expr.operands()]
+    if expr._s.startswith(("F9:integrate4{", "F4:@sum4{")):
+        parts[0].discard(str(expr.operands()[1]))
+        del parts[1]
+    return set().union(*parts)
+
+
 def _closed(expr):
-    """Whether an unevaluated integral or sum has no free variables: its own variable is bound."""
-    f, x, a, b = expr.operands()
-    return not (set(f._names()) - {str(x)} or a._names() or b._names())
+    """Whether an unevaluated integral or sum has no free variables."""
+    return not _free_names(expr)
+
+
+def _same(a, b):
+    """Whether the ends of an integral are one number, also 2 and 2.0: its value is 0 then for any integrand."""
+    if isinstance(a, float) or a._s == b._s:
+        return a == b if isinstance(a, float) else True
+
+    def exact(v):
+        v = _py_number(v._s)
+        if hasattr(v, "exact_rational"):
+            return v.exact_rational() if _m.isfinite(v) else None
+        return None if v is None or isinstance(v, float) and not _m.isfinite(v) else _Fraction(v)
+    try:
+        a = exact(a)
+        return a is not None and a == exact(b)
+    except (TypeError, ValueError, ArithmeticError):
+        return False
 
 
 def _has_closed_sum(expr):
@@ -11965,15 +12005,15 @@ def _has_closed_sum(expr):
 def _integral_value(f, x, a, b, bits):
     """Machine evaluation of a held definite integral.
 
-    Two quadratic kernels have special-function primitives. Evaluate
-    these before the quadrature fallback, since a rapidly oscillating
-    transformed tail can require many subdivisions.
+    The tail of sin or cos of a square over x^2 has a special-function
+    primitive. Evaluate it before the quadrature fallback, since a rapidly
+    oscillating transformed tail can require many subdivisions.
     """
+    if _same(a, b):
+        from _sage_real import RealField
+        return RealField(bits)(0) if bits is not None and bits > 54 else _real(0.0)
     # (15 digits are 54 bits by Sage's count, and a double has them)
     if bits is not None and bits > 54:
-        if a._s == b._s:
-            from _sage_real import RealField
-            return RealField(bits)(0)
         # Everything below is in doubles: not the digits asked for (#26675).
         raise NotImplementedError(
             "cannot evaluate integrate(%s, %s, %s, %s) at %s bits: an unevaluated integral is computed in double precision "
@@ -11993,10 +12033,6 @@ def _integral_value(f, x, a, b, bits):
                 scale *= float(c)
             for term, weight in (terms, terms[::-1]):
                 op = term._op()
-                if op[:2] == ["pow", "ce"] and weight._s == log(x)._s and _m.isfinite(b):
-                    rate = -Expression(op[2]) / x**2
-                    if not rate._names() and float(rate) > 0:
-                        return _real(scale * _log_gaussian(float(rate), a, b))
                 if op[0] in ("fun:sin", "fun:cos") and weight._s == (x**-2)._s:
                     rate = Expression(op[1]) / x**2
                     if not rate._names() and float(rate) > 0:
@@ -12489,28 +12525,6 @@ def _quadratic_tail(rate, a, b, sine):
         return ((1+1j) * root * z + (1-1j) * z.conjugate() * root) / 8
 
     return tail(a) - tail(b)
-
-
-def _log_gaussian(rate, a, b):
-    # Integration by parts gives sqrt(pi)/2 erf(u) log(x) - u H(u),
-    # divided by sqrt(rate), with u = sqrt(rate)*x and H a 2F2.
-    import mpmath as mp
-    root, half_gamma = _m.sqrt(rate), _m.sqrt(_m.pi) / 2
-
-    def primitive(t):
-        u = root * t
-        erf_u = _m.erf(u)
-        if erf_u == 1:
-            # The complementary tail is below roundoff. Use the limiting
-            # logarithmic moment, psi(1/2) = -EulerGamma - 2 log(2).
-            h = (half_gamma / u) * (_m.log(u) + float(mp.euler) / 2 + _m.log(2))
-        else:
-            h = float(mp.hyper([0.5, 0.5], [1.5, 1.5], -u*u))
-        return half_gamma * erf_u * _m.log(t) - u * h
-
-    with mp.workprec(53):
-        left, right = primitive(a), primitive(b)
-        return (right - left) / root
 
 
 class _IntegrationPoint(float):

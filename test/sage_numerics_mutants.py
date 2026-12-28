@@ -54,12 +54,12 @@ def check(topic, mutants):
 
 if __name__ == "__main__":
     check("quadrature", [
-        ("moment machine", fault("expr._log_gaussian", "right - left", "left - right")),
-        ("moment bits", fault("expr._integral_value", "bits > 54", "bits > 100")),
+        ("moment machine", "import _sage_expr as e\ne._held_quadrature = lambda *args: 0"),
+        ("moment bits", fault("expr._integral_value", "bits > 54:", "bits > 100:")),
         ("moment digits", fault("expr._integral_value", "a, b, bits))", "a, b, 53))")),
-        ("moment bounds", fault("expr._integral_value", "if bits is not None", "if float(a) != float(b) and bits is not None")),
-        ("gamma moment", fault("expr._integral_value", "bits > 54", "bits > 64")),
-        ("tail cancellation", fault("expr._integral_value", "bits > 54", "False")),
+        ("moment bounds", fault("expr._integral_value", "if bits is not None and bits > 54:", "if float(a) != float(b) and bits is not None and bits > 54:")),
+        ("gamma moment", fault("expr._integral_value", "bits > 54:", "bits > 64:")),
+        ("tail cancellation", fault("expr._integral_value", "bits > 54:", "False:")),
         ("Fresnel", fault("expr._integral_of", "8 * rate", "4 * rate")),
         ("argument order", fault("expr._integrand", "[str(v) for v in f.arguments()]", "f.expression()._names()")),
         ("unused argument", fault("expr._integrand", "[str(v) for v in f.arguments()]", "f.expression()._names()")),
@@ -83,7 +83,7 @@ if __name__ == "__main__":
         ("smooth", "import _sage_quadrature as q\nq._GK21 = q._GK15"),
         ("held", "import _sage_expr as e\ne._integral_value = lambda *args: 0"),
         ("oscillation", "import _sage_expr as e\ne._quadratic_tail = lambda *args: 0j"),
-        ("moment", "import _sage_expr as e\ne._log_gaussian = lambda *args: 0"),
+        ("moment", "import _sage_expr as e\ne._held_quadrature = lambda *args: 0"),
         ("unmet tolerance", fault("quadrature._integrate", "return result[:2]",
                                   "if result[3]:\n        import warnings\n        warnings.warn('tolerance was not met')\n    return result[:2]")),
         ("parameters", fault("expr._integrand", "f(t, params)", "f(t, *params)")),
