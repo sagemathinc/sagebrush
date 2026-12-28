@@ -46,19 +46,27 @@ def _write(out, r, where, name):
             np._store(out, r, name)
 
 
+def operands(name, inputs, args, casting):
+    """a call's operands as arrays, for a loop of objects"""
+    xs = [np.array(x, dtype=object) if type(x) in _WEAK or x is None else asarray(x) for x in args]
+    if casting in ("no", "equiv"):
+        for i, (x, a) in enumerate(zip(args, xs)):
+            # (a Python number is weak, made an object under any rule,
+            # beside another operand)
+            dt = asarray(x).dtype if len(xs) == 1 and type(x) in _WEAK else a.dtype
+            if dt.kind != "O":
+                raise np._UFuncTypeError("Cannot cast ufunc '%s' input %sfrom %r to dtype('O') with casting rule '%s'"
+                                         % (name, "" if len(xs) == 1 else "%d " % i, dt, casting))
+    return xs
+
+
 def call(uf, inputs, args, out, where, casting, order="K", subok=True, scalar=True, given=False, op=None, name=None):
     """A ufunc's call in its object loop: args the operands (inputs before their conversion), out an array of any dtype
     or None, where True or a bool array; given where dtype= or signature= chose the loop"""
     op, name = op or uf._op, name or uf.__name__
     if op in _NO_LOOP:
         (_no_loop if given else unsupported)(name)
-    xs = [np.array(x, dtype=object) if type(x) in _WEAK or x is None else asarray(x) for x in args]
-    if casting in ("no", "equiv"):
-        for i, (x, a) in enumerate(zip(args, xs)):
-            # (a Python number is weak: made an object under any rule)
-            if a.dtype.kind != "O":
-                raise np._UFuncTypeError("Cannot cast ufunc '%s' input %sfrom %r to dtype('O') with casting rule '%s'"
-                                         % (name, "" if len(xs) == 1 else "%d " % i, a.dtype, casting))
+    xs = operands(name, inputs, args, casting)
     np._out_cast(name, np._dtype_of(_builtins.object), out, casting)
     m = None if where is True else asarray(where)
     np._float_out_shape([x.shape for x in xs], out, m)

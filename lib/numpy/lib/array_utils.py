@@ -16,7 +16,7 @@ def normalize_axis_index(axis, ndim, msg_prefix=None):
 def normalize_axis_tuple(axis, ndim, argname=None, allow_duplicate=False):
     if type(axis) not in (tuple, list):
         try:
-            axis = [np._builtins.int(axis.__index__())]
+            axis = [np._operator.index(axis)]
         except (AttributeError, TypeError):
             pass
     axis = tuple(np._normalize_axis_index(ax, ndim, argname) for ax in axis)

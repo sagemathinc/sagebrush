@@ -416,7 +416,7 @@ def _reduceat(uf, a, indices, axis, dtype, out):
     a = a.astype(loop) if a.dtype != loop else a
 
     def compute():
-        res = _sections(uf, a, ind, ends, loop)
+        res = _sections(uf, a, ind, ends, loop, [k - (k > axis) for k in order if k != axis])
         if not (isinstance(res, np.ndarray) and res.ndim > 1):
             return res
         return np.ascontiguousarray(np.moveaxis(res, 0, axis).transpose(order)).transpose(np.argsort(order))
@@ -439,8 +439,11 @@ def _reduceat(uf, a, indices, axis, dtype, out):
     return res
 
 
-def _sections(uf, a, ind, ends, loop):
-    # (reduceat along a's first axis, in the loop's type)
+def _sections(uf, a, ind, ends, loop, order=()):
+    # (reduceat along a's first axis, in the loop's type; order the axes in the iterator's order, for the calls of a
+    # loop of objects)
+    if loop.kind == "O":
+        return np.moveaxis(np._np.obj_sections(uf._op, np.moveaxis(a, 0, -1), ind, ends, order), -1, 0)
     if uf._op == "add" and loop.kind in "fc":
         return np.moveaxis(np._np.sum_sections(np.ascontiguousarray(np.moveaxis(a, 0, -1)), ind, ends), -1, 0)
     res = a[ind]

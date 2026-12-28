@@ -13,31 +13,50 @@ def _base(x, subok):
     return _np.asarray(x)
 
 
+def _sizes(x):
+    # (as NumPy's C code reads a shape or strides)
+    sizes = []
+    for n in tuple(x):
+        if isinstance(n, (bool, _np.bool_)):
+            raise TypeError("an integer is required")
+        n = _operator.index(n)
+        if not -2 ** 63 <= n < 2 ** 63:
+            raise OverflowError("Python int too large to convert to C long")
+        sizes.append(n)
+    return tuple(sizes)
+
+
+class _View:
+    """the base of a view that as_strided made: the array it is a view of is this object's own base"""
+
+    def __init__(self, base):
+        self.base = base
+
+    @property
+    def __array_interface__(self):
+        return self.base.__array_interface__
+
+
+_View.__name__ = _View.__qualname__ = "DummyArray"
+
+
 def as_strided(x, shape=None, strides=None, subok=False, writeable=True, *, check_bounds=None):
     x = _base(x, subok)
-    shape = x.shape if shape is None else tuple([_operator.index(n) for n in tuple(shape)])
+    shape = x.shape if shape is None else _sizes(shape)
     if strides is not None:
         strides = tuple(strides)
     elif x.flags.c_contiguous:
         strides, step = [], x.dtype.itemsize
         for n in reversed(shape):
             strides.append(step)
-            step *= n
+            step *= n or 1
         strides.reverse()
     else:
         strides = x.strides
-    if _np._builtins.any(n < 0 for n in shape):
-        raise ValueError("negative dimensions are not allowed")
     if len(strides) != len(shape):
         raise ValueError("mismatch in length of strides and shape")
-    size, steps = x.dtype.itemsize, []
-    for n, s in zip(shape, strides):
-        s = _operator.index(s)
-        if size and s % size and n > 1:
-            raise NotImplementedError("as_strided: a stride that isn't a multiple of the element's size is not supported yet")
-        steps.append(s // size if size else 0)
     # (one that would leave the array's memory is always an error here: NumPy, without check_bounds, reads what lies there)
-    view = _np._np.strided(x, shape, tuple(steps))
+    view = _np._np.strided(x, shape, _sizes(strides), _View(x))
     if not writeable and view.flags.writeable:
         view.flags.writeable = False
     return view

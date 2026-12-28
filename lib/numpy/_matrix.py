@@ -462,6 +462,8 @@ def _rows_of(text, gdict, ldict):
 
 def bmat(obj, ldict=None, gdict=None):
     if isinstance(obj, str):
+        if gdict is not None and ldict is None:
+            raise TypeError("'NoneType' object is not subscriptable")
         if gdict is None:
             import sys
             frame = sys._getframe().f_back
@@ -470,8 +472,6 @@ def bmat(obj, ldict=None, gdict=None):
                 raise NotImplementedError("np.bmat of a string can't see the variables of the function that calls it here: give them, "
                                           "np.bmat(%r, locals(), globals()), or the matrices, np.bmat([[A, B], [C, D]])" % obj)
             gdict = ldict = frame.f_globals
-        elif ldict is None:
-            ldict = {}
         return matrix(_rows_of(obj, gdict, ldict))
     if isinstance(obj, (tuple, list)):
         rows = []
