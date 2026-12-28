@@ -1,0 +1,27 @@
+# Quotients of what functions and methods return are exact rational numbers, not floats (outputs from Sage 10.10)
+import functools, pickle
+print(gcd(4, 6)/lcm(4, 6), fibonacci(45)/fibonacci(46), euler_phi(36)/sigma(36), number_of_divisors(12)/prime_pi(100), moebius(30)/3)
+print(divisors(12)[1]/divisors(12)[2], xgcd(12, 18)[1]/xgcd(12, 18)[0], factor(360)[0][1]/factor(360)[1][0], isqrt(10)/isqrt(50), sqrt(16)/3)
+print(floor(7/2)/ceil(7/2), round(7/2)/3, (7/2).floor()/2, 7 % (4/2) / 2, prod([])/3, prod(map(euler_phi, [5, 7]))/5, log(8, 2)/2)
+M = matrix([[1, 2], [3, 4]]); v = vector([1, 2, 3]); p = ZZ['x']([6, -4, 2, 8])
+print(M[0, 1]/M[1, 0], M.det()/3, M.trace()/2, M.list()[0]/M.list()[2], M.diagonal()[0]/M.diagonal()[1], M.dict()[1, 0]/2)
+print(v[0]/v[1], v*v/4, v.dot_product(v)/3, list(v)[1]/3, [a/2 for a in v], sum(v)/4, max(v)/2, v.list()[0]/2)
+print(p.degree()/2, p[0]/p[1], p.list()[2]/4, p(1)/5, p.content()/3, p.leading_coefficient()/3, [a/4 for a in p])
+K = QuadraticField(-23, 'a'); a = K.gen(); I = K.ideal(2); P = K.primes_above(2)[0]
+print(K.class_number()/2, K.degree()/3, K.discriminant()/2, K.signature()[1]/2, K.class_group().order()/2, K.zeta_order()/3)
+print(a.norm()/2, a.trace()/2, a.list()[1]/2, I.norm()/3, P.norm()/3, P.residue_class_degree()/2, P.smallest_integer()/4, norm(a)/2)
+E = EllipticCurve('11a1')
+print(E.conductor()/2, E.ap(2)/3, E.an(4)/3, E.anlist(4)[2]/3, E.aplist(5)[1]/2, E.rank()/2, E.torsion_order()/2, E.root_number()/2)
+S, D = CuspForms(23), DirichletGroup(13)
+print(S.dimension()/3, S.weight()/3, S.level()/2, S.sturm_bound()/3, Gamma0(12).dimension_cusp_forms(4)/2, D.order()/5, D.gen().order()/5, D.gen().conductor()/2)
+G = SymmetricGroup(4)
+print(G.order()/5, G.cardinality()/7, G.degree()/3, G('(1,2,3)').order()/2, AlternatingGroup(5).order()/7, (QQ^3).dimension()/2, (ZZ^3).rank()/2)
+print(Qp(5).prime()/2, Qp(5)(75).valuation()/3, continued_fraction(415/93)[0]/3, RR(5/2).prec()/2, QQ.degree()/2, CartanMatrix(['A', 3]).det()/3)
+# a function or method that is passed on, whoever calls it
+f, g, h = M.det, p.degree, functools.partial(gcd, 12)
+print(f()/3, g()/2, h(18)/4, [n/2 for n in map(euler_phi, [5, 7])], sum(map(euler_phi, [5, 7]))/4, functools.reduce(gcd, [12, 18])/4, functools.reduce(lcm, [4, 6])/5)
+print(sorted([12, 7, 9], key=euler_phi), sorted([M, M^2], key=lambda A: 1/A.trace())[0] == M^2, max([p, p^2], key=lambda q: q.degree()/2) == p^2)
+print(matrix(QQ, 2, 2, lambda i, j: euler_phi(4 + i + j)/3), matrix(ZZ, 2, 2, lambda i, j: gcd(4*i + 6, 9*j + 12))[1, 1]/4, [type(n) is type(1) for n in srange(euler_phi(7))][:1])
+print([type(n) is type(1) for n in [f(), g(), h(18), next(map(gcd, [4], [6]))]], [pickle.loads(pickle.dumps(q))(12, 18)/4 for q in [gcd, lcm]], pickle.loads(pickle.dumps(gcd(4, 6)))/4)
+# what Sage has as Python's int stays one
+print(type(M.nrows()) is type(int(1)), type(prod(range(1, 5))) is type(int(1)), type(factor(9/10)[0][1]) is type(int(1)), type(K.ngens()) is type(int(1)))

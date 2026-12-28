@@ -474,15 +474,11 @@ def _qq_entry(x):
 
 
 def _zz_entry(x):
-    """x as an element of ZZ: in CPython a plain int isn't one (1/2 is 0.5)."""
+    """x as an element of ZZ, for a user's function or in an array: in CPython
+    a plain int isn't one (1/2 is 0.5). What a method returns, the package
+    converts by itself (sagebrush/_integers.py)."""
     I = _sa()._Integer
     return int.__new__(I, x) if type(x) is int and I is not None else x
-
-
-def _zz_entries(xs):
-    """The ints xs as elements of ZZ (_zz_entry)."""
-    I = _sa()._Integer
-    return xs if I is None else map(_ft.partial(int.__new__, I), xs)
 
 
 def _sr_out(x):
@@ -688,7 +684,7 @@ def _numpy_array(v, dtype=None):
     elif kind == "O":
         a = numpy.empty(len(xs), dtype=object)
         for i, x in enumerate(xs):
-            a[i] = x
+            a[i] = _zz_entry(x)
     else:
         real = _FLOATING.get(type(R).__name__) if getattr(R, "precision", int)() <= 53 else None
         if xs and (real == "c" or R is _sa().QQ):
@@ -1256,15 +1252,28 @@ class Vector(_FixedLength, _ToNumPy):
         # (an integral entry of a QQ vector is stored as an int: Sage hands
         # it out with parent QQ)
         sa, R = _sa(), self._ring
-        return x if R is None else _qq_entry(x) if R is sa.QQ else _zz_entry(x) if R is sa.ZZ else _sr_out(x) if R is sa.SR else x
+        return x if R is None else _qq_entry(x) if R is sa.QQ else _sr_out(x) if R is sa.SR else x
 
     def __iter__(self):
         if self._ring is _sa().QQ:
             return map(_qq_entry, list.__iter__(self))
         if self._ring is not None and self._ring is _sa().SR:
             return map(_sr_out, list.__iter__(self))
-        xs = list.__iter__(self)
-        return _zz_entries(xs) if self._ring is not None and self._ring is _sa().ZZ else xs
+        return list.__iter__(self)
+
+    def __reversed__(self):
+        """The entries of the loop forward, backwards.
+
+        TESTS::
+
+            sage: [c.parent() for c in reversed(vector([pi, 2]))]
+            [Symbolic Ring, Symbolic Ring]
+        """
+        if self._ring is _sa().QQ:
+            return map(_qq_entry, list.__reversed__(self))
+        if self._ring is not None and self._ring is _sa().SR:
+            return map(_sr_out, list.__reversed__(self))
+        return list.__reversed__(self)
 
     def dict(self):
         """The nonzero entries, by position.
@@ -2122,7 +2131,7 @@ def _qq_scalar(x, *operands):
         x = _in_one_series_ring([[x]], *operands)[0][0]
     if (isinstance(x, int) or type(x).__name__ == "Rational") and any(_qq_operand(o) for o in operands if isinstance(o, Vector)):
         return _sa().QQ(x)
-    return _zz_entry(x)
+    return x
 
 
 # (a power's entries and all of them together, in bits: HARD-CA8-1)
@@ -2791,7 +2800,7 @@ class Matrix(_ToNumPy):
     def _out(self, x):
         """An entry as handed out: over QQ an element of QQ, over SR one of SR."""
         sa, B = _sa(), self._base
-        return _qq_entry(x) if B is sa.QQ else _zz_entry(x) if B is sa.ZZ else _sr_out(x) if B is sa.SR and type(x).__name__ != "Expression" and self._poly is None else x
+        return _qq_entry(x) if B is sa.QQ else _sr_out(x) if B is sa.SR and type(x).__name__ != "Expression" and self._poly is None else x
 
     def row(self, i):
         """The row i, as a vector.
@@ -2854,8 +2863,6 @@ class Matrix(_ToNumPy):
         """
         if self._base is _sa().QQ:
             return [_qq_entry(x) for r in self._rows for x in r]
-        if self._base is _sa().ZZ:
-            return list(_zz_entries([x for r in self._rows for x in r]))
         if self._base is _sa().SR and self._poly is None:
             types = set()
             for r in self._rows:
@@ -6930,12 +6937,27 @@ def _is_parent(R):
 
 
 def _int_dims(args):
-    """args with each integral Rational among the first three (a ring and
+    """args with each integral Rational and symbolic integer among the first three (a ring and
     two dimensions) as an int; a scalar entry there keeps its value (the
     third of matrix(2, 2, QQ(2)) is its entry, in QQ, no dimension)."""
-    ring = 1 if args and not (isinstance(args[0], int) or type(args[0]).__name__ == "Rational") else 0
+    ring = 1 if args and not (isinstance(args[0], int) or type(args[0]).__name__ in ("Rational", "Expression")) else 0
     last = ring + 2 if len(args) - ring >= 3 else 3
-    return tuple(int(a) if k < last and type(a).__name__ == "Rational" and a.denominator == 1 else a for k, a in enumerate(args))
+    if ring and len(args) == 4 and type(args[3]).__name__ == "Expression" and args[0] is not _sa().SR and _is_parent(args[0]):
+        args = args[:3] + (args[0](args[3]),)  # (the scalar in the ring)
+    return tuple(_int_dim(a) if k < last else a for k, a in enumerate(args))
+
+
+def _int_dim(a):
+    """a, a whole number of QQ or SR as an int."""
+    name = type(a).__name__
+    if name == "Rational" and a.denominator == 1:
+        return int(a)
+    if name == "Expression":
+        try:
+            return a.__index__()
+        except TypeError:
+            pass
+    return a
 
 
 def _dict_index(v):
@@ -7194,7 +7216,7 @@ def matrix(*args, **kwds):
             inferred = _inferred_field([[ent]])
             if _sage_ffmat._is_ff(inferred):
                 return _sage_ffmat.matrix(inferred, r, c, ent)
-        if isinstance(ent, (int, _F)) or type(ent).__name__ == "Rational" or _kind_of(ent) or _is_one_entry(ent) or isinstance(ent, str) and base is not None or _is_symbolic_function(ent) and not ent._vec:
+        if isinstance(ent, (int, _F)) or type(ent).__name__ in ("Rational", "Expression") or _kind_of(ent) or _is_one_entry(ent) or isinstance(ent, str) and base is not None or _is_symbolic_function(ent) and not ent._vec:
             if ent != 0 and r != c:
                 # (matrix(QQ, 2, 3, 1) was a 2 x 3 "diagonal" matrix)
                 raise TypeError("nonzero scalar matrix must be square")
@@ -8183,6 +8205,8 @@ def diagonal_matrix(*args):
     if len(args) != 1:
         raise NotImplementedError("diagonal_matrix with these arguments is not available in sagebrush yet")
     d = _bounded_list(args[0])
+    if base is not None:
+        d = [base(a) if _parents.in_no_ring(a) else a for a in d]  # (a cusp converts where that is asked for)
     _shape(len(d), len(d))
     rows = [[d[i] if i == j else 0 for j in range(len(d))] for i in range(len(d))]
     if base is None:

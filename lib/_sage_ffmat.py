@@ -1197,7 +1197,9 @@ def _poly_meet(R, S):
     if any(not _poly_ring(X) and _ring_class(X) is None and not _tower(X) and B != base
            for X, B in zip(rings, reversed(bases))):
         return None
-    P = base[names.pop()]
+    # (sparse polynomials meet one another and numbers in sparse ones)
+    thin = all(getattr(X, "_sparse", False) for X in rings if _poly_ring(X))
+    P = _sa().PolynomialRing(base, names.pop(), sparse=True) if thin else base[names.pop()]
     if not any(isinstance(X, _FractionField) for X in (R, S)):
         return P
     if type(base).__name__ == "IntegerModRing_" and not base.is_field():
@@ -1298,6 +1300,27 @@ def _tower(R):
     return m is not None and isinstance(R, m.NumberField_relative)
 
 
+def _keeps_reals(P, M):
+    """The ring P of the products of polynomials of M and a series over fractions, for matrices over M: over RR and CC
+    they keep these numbers beside a series over RDF and CDF, where the polynomials themselves take the latter.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: x, z = RR['x,z'].gens(); t = PowerSeriesRing(Frac(RDF['x,z']), 't').gen()
+        sage: (x*t).parent().base_ring().base_ring(), (matrix([[x, z]])*t).base_ring().base_ring().base_ring()
+        (Real Double Field, Real Field with 53 bits of precision)
+    """
+    B, sa = getattr(P, "_base", None), _sa()
+    if type(P).__name__ != "SeriesRing_" or type(B).__name__ != "_FractionField" or type(B.ring()).__name__ != "MPolynomialRing_":
+        return P
+    if (M.base_ring(), B.ring().base_ring()) not in ((sa.RR, sa.RDF), (sa.CC, sa.CDF)):
+        return P
+    ring = sa.LaurentSeriesRing if P._laurent else sa.PowerSeriesRing
+    return ring(B.ring().change_ring(M.base_ring()).fraction_field(), P._name, P._dp, sparse=P._sparse)
+
+
 def _meet_ring(R, S):
     """The ring where R and S meet, as _vector_pushout, towers of number
     fields included; None when there is none."""
@@ -1350,7 +1373,7 @@ def _meet_ring(R, S):
                 B = _meet_ring(M.base_ring(), K)
                 return None if B is None else M.change_ring(B)
             try:
-                return (R.gen(0) * S.gen(0)).parent()
+                return _keeps_reals((R.gen(0) * S.gen(0)).parent(), M)
             except TypeError:
                 return None  # (GF(7) and QQ['g, h'])
             except AttributeError:

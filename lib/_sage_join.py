@@ -271,7 +271,22 @@ def _converter(S, T):
             return lambda x: T(line(x))
     if type(T).__name__ == "RealIntervalField_" and ff._ring_class(S) == "nf":
         return lambda x: T(_rational_or_self(x))
+    if type(T).__name__ == "SeriesRing_" and type(S).__name__ == "_FractionField":
+        return lambda x: _added(x, T)
     return T
+
+
+def _added(x, T):
+    """The fraction x of polynomials in the ring T of series, as a sum in T
+    takes it: T(1/x) itself is refused for x of ZZ['x'] and T over QQ, as in Sage.
+
+    TESTS::
+
+        sage: matrix([[1/ZZ['x'].gen()]]).stack(matrix([[QQ[['x']].gen()]])).list()  # sagebrush only
+        [x^-1, x]
+    """
+    y = T(0) + x
+    return y if y.parent() is T else T(y)
 
 
 def _rational_or_self(x):

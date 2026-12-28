@@ -1606,6 +1606,8 @@ def _as_constant(K, x):
         [(2,), (1/2,), None, None, None, (3,), (), ()]
         sage: R.<x> = ZZ[]; [_as_constant(GF(7), a) for a in [9, 1/2, R(9), x, QQ['x'](2), 7*x + 1, matrix([[1, 7], [0, 8]])]]
         [(2,), None, (2,), (None,), None, (1,), (1,)]
+        sage: q = ZZ[['q']].gen(); [_as_constant(GF(5), a) for a in [1 + 5*q, ZZ[['q']]['x,y'](1 + 5*q), matrix([[1 + 5*q]]), 1 + 5*LaurentSeriesRing(ZZ, 'q').gen()]]
+        [(1,), (1,), (1,), (1,)]
     """
     from sage_all import QQ, ZZ, Rational, parent
     import _parents
@@ -1624,11 +1626,9 @@ def _as_constant(K, x):
                 c for i, c in enumerate(x._c) if v + i]
         if _parents._is_a(x, _parents._POLYNOMIALS):
             R = x.base_ring()
-            if hasattr(x, "constant_coefficient"):
-                c = x.constant_coefficient()
-                y = x - c
-                return R, [c], y.coefficients() if y else []
-            return R, [x[0]], [c for c in x.list()[1:]]
+            terms = x.dict().items() if type(x).__name__ == "MPolynomial" else enumerate(x.list())
+            terms = [(any(e) if isinstance(e, tuple) else e, c) for e, c in terms]
+            return R, [c for e, c in terms if not e] or [R(0)], [c for e, c in terms if e]
         s = _shape(x)
         if s is None or s[0] != "matrix":
             return None
@@ -1636,6 +1636,8 @@ def _as_constant(K, x):
         if len(rows) != n:
             return R, None, None
         rows = [list(list.__iter__(r)) for r in rows]
+        if any(_parents._is_a(a, _parents._SERIES) for r in rows for a in r):
+            R = next(parent(a) for r in rows for a in r if _parents._is_a(a, _parents._SERIES))  # (the matrix itself says SR)
         return R, [R(r[i]) for i, r in enumerate(rows)], [R(a) for i, r in enumerate(rows) for j, a in enumerate(r) if i != j]
 
     def constant(x, R):

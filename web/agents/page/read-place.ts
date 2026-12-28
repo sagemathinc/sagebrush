@@ -119,6 +119,8 @@ export function mountReadPlaces() {
   const log = $("#log");
   for (const x of [log, ...log.children]) watchSize(x);
   for (const t of ["wheel", "touchmove", "pointerdown", "keydown"]) log.addEventListener(t, letGo, { passive: true });
+  // A disclosure can be opened without a pointer or key event, including by assistive technology.
+  log.addEventListener("click", (e) => { if (e.target instanceof Element && e.target.closest("summary")) letGo(); });
   // (a press elsewhere by the chat, as on what goes to a question, or a key that moves it from the box or finds in it)
   document.querySelector("main")?.addEventListener("pointerdown", () => { held = null; }, { capture: true, passive: true });
   addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.key === "PageUp" || e.key === "PageDown") held = null; }, { capture: true, passive: true });
@@ -126,7 +128,7 @@ export function mountReadPlaces() {
   log.addEventListener("scroll", () => {
     // (moved by something else than the hold, nothing in it having changed its height: a message found, a question gone to)
     if (held && log.clientHeight && held.id === drawnChat()) {
-      if (log.scrollHeight !== held.high) put(); else if (Math.abs(log.scrollTop - held.top) > 2) held = null;
+      if (log.scrollHeight !== held.high) put(); else if (Math.abs(log.scrollTop - held.top) > 0.5) held = null;
     }
     clearTimeout(timer);
     timer = window.setTimeout(keepPlace, 150);

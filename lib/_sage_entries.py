@@ -59,7 +59,13 @@ def _symbolic_intervals(rows):
 
 def into(P, x):
     """The entry x in P, where its ring maps (the entries met there)."""
-    return x if hasattr(x, "parent") and x.parent() is P else P(x)
+    if hasattr(x, "parent"):
+        if x.parent() is P:
+            return x
+        if type(P).__name__ == "SeriesRing_" and type(x.parent()).__name__ == "_FractionField":
+            from _sage_join import _added
+            return _added(x, P)
+    return P(x)
 
 
 def assigned(P, x):
@@ -149,7 +155,9 @@ def _series_quotient(P, R, x, ff):
     import _sage_series
     if not (d.valuation() == 0 or P._laurent) or not _sage_series._is_unit(d[d.valuation()], P.base_ring()):
         return None
-    return P(P(N(x.numerator())) / d)
+    y = P(P(N(x.numerator())) / d)
+    # (a pole only from polynomials over P's own coefficients: P(1/x) is refused for x of ZZ['x'] and P over QQ)
+    return y if y.valuation() >= 0 or N.base_ring() == P.base_ring() else None
 
 
 def common(R, S):

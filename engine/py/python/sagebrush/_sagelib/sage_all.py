@@ -859,6 +859,10 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
     # (the copy keeps Sage mode's names this module hasn't loaded yet: they load on first use there too)
     import _sage_lazy
     _sage_lazy.session(g)
+    import sys as _s
+    package = _s.modules.get("sagebrush._integers")
+    if package is not None:  # (CPython: the expression is the user's, and so are the names in it)
+        package.session(g)
     if locals is None:
         locals = {}
     if not cmds.strip():
@@ -1375,7 +1379,9 @@ class Rational(_Fraction):
             return NotImplemented
         return Rational._pow(self, e)
 
-    def __rpow__(self, b):
+    def __rpow__(self, b, mod=None):
+        if mod is not None and isinstance(b, int):
+            return _power_of_index(b, self, mod)
         if isinstance(b, (int, _Fraction)) and not isinstance(b, bool) and self._denominator != 1:
             return _rational_power(_Fraction(b), self)
         if isinstance(b, int) and not isinstance(b, bool):
@@ -4613,6 +4619,13 @@ def digits(n, base=10, digits=None, padto=0):
         ['7', 'D', '3', 'A']
     """
     n, base = int(n), _int_value(base)
+    if _is_expression(padto):
+        try:
+            padto = padto.__index__()
+        except TypeError:  # (no matter if n has that many digits, as in Sage)
+            if base < 2 or not padto <= Integer(n).ndigits(base):
+                raise
+            padto = 0
     if not isinstance(padto, Rational) and hasattr(padto, "__index__"):
         import operator
         padto = operator.index(padto)
@@ -4687,6 +4700,39 @@ def _own_constant(a):
     if a.is_constant() if hasattr(a, "is_constant") else a.degree() <= 0:
         return a.constant_coefficient() if hasattr(a, "constant_coefficient") else a[0]
     raise TypeError("%s is not a constant" % (a,))
+
+
+def _power_of_index(b, k, m):
+    """Python's pow(b, k, m) for an exponent k of QQ or SR that is a whole number."""
+    return Integer(pow(int(b), k.__index__(), abs(_operator.index(m))))
+
+
+def _symbolic_gcd(args, least=False):
+    """gcd, or lcm, of numbers one of which is symbolic, in SR, as Sage: a decimal and another number, neither of them 0,
+    have the gcd 1, and the lcm of two numbers is their product divided by the gcd (0, a Python int, if one is 0).
+    In the browser, where the degree of an expression is an integer, a decimal beside a symbolic number is refused."""
+    def value(a):
+        if not _is_expression(a):
+            return a
+        try:
+            return a.pyobject()
+        except TypeError:
+            return a._integer_()  # (log(8)/log(2); a TypeError for x and sqrt(2))
+
+    def exact(a):
+        return isinstance(a, (int, _Fraction))
+    args = [value(a) for a in args]
+    for a in args:
+        if not (exact(a) or not _PYJS and (isinstance(a, float) or _real_kind(a))):
+            raise TypeError("the %s of a symbolic number and %s is not available in sagebrush yet" % ("lcm" if least else "gcd", a))
+    r = args[0]
+    for a in args[1:]:
+        if not r or not a:
+            r = 0 if least else r or a
+            continue
+        g = QQ(r).gcd(a) if exact(r) and exact(a) and abs(r) != 1 and abs(a) != 1 else 1
+        r = QQ(r)*a/g if least and exact(r) else r*a if least else g
+    return _ex().SR(abs(r)) if not least else _ex().SR(r) if r else 0
 
 
 def _no_other_ring(args):
@@ -4921,7 +4967,9 @@ def gcd(*args):
         r = _rounded_gcd(args, listed, "gcd")
     if r is not None:
         return r
-    if any(isinstance(a, _Fraction) for a in args):
+    if any(isinstance(a, _Fraction) or _is_expression(a) for a in args):
+        if any(_is_expression(a) for a in args):
+            return _symbolic_gcd(args)
         _no_other_ring(args)
         r = _Fraction(0)
         for a in args:
@@ -4985,7 +5033,9 @@ def lcm(*args):
         r = _rounded_gcd(args, listed, "lcm")
     if r is not None:
         return r
-    if any(isinstance(a, _Fraction) for a in args):
+    if any(isinstance(a, _Fraction) or _is_expression(a) for a in args):
+        if any(_is_expression(a) for a in args):
+            return _symbolic_gcd(args, True)
         _no_other_ring(args)
         r = QQ(1) if listed else abs(QQ(args[0]))  # (lcm([7/2]) is lcm(1, 7/2) = 7, as Sage)
         for a in args if listed else args[1:]:
@@ -5164,6 +5214,12 @@ def xgcd(a, b=None):
     if any(type(x).__name__ in _ALGEBRAIC or _inexact_number(x) for x in (a, b)) and all(
             type(x).__name__ in _ALGEBRAIC or isinstance(x, (int, _Fraction)) or _inexact_number(x) or _parents._numpy_kind(type(x)) for x in (a, b)):
         return _field_xgcd(_in_real_field(a), _in_real_field(b))
+    if type(a).__name__ == "PolynomialInexact":
+        return a.xgcd(b)
+    if type(b).__name__ == "PolynomialInexact" and not hasattr(a, "_is_rational"):
+        # (what b takes as an operand, and no string or symbol)
+        b, a = b._meeting(a, "xgcd")
+        return a.xgcd(b)
     if hasattr(a, "_is_rational") or hasattr(b, "_is_rational"):
         return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
@@ -5171,10 +5227,7 @@ def xgcd(a, b=None):
             if isinstance(c, _Polynomial) and _other_ring(d) and not (_poly_like(d) or type(d).__name__ == "FractionFieldElement" and not d.parent().characteristic()):
                 # (6.0, 2 + O(5^20) and the fraction 3 over GF(7) are units of their rings, not the integers 6, 2 and 3)
                 _no_other_ring((d,))
-        if type(b).__name__ == "PolynomialInexact" and type(a) is not type(b):
-            # (what b takes as an operand, and no string or symbol)
-            b, a = b._meeting(a, "xgcd")
-        elif not _poly_like(a):
+        if not _poly_like(a):
             R = b.parent()
             if isinstance(a, _Fraction):
                 # (a rational, QQ(3) too, meets a polynomial over ZZ over QQ, and one over GF(7) in no ring)
@@ -5606,6 +5659,8 @@ def inverse_mod(a, m):
             except ValueError:
                 pass
         raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
+    if _is_expression(a):
+        return inverse_mod(a._integer_(), m)
     if type(a).__name__ in _UNIVARIATE:
         # ([m], one polynomial in a list, is m)
         return a.inverse_mod(m[0] if isinstance(m, (list, tuple)) and len(m) == 1 and type(m[0]).__name__ in _UNIVARIATE else m)
@@ -5665,6 +5720,10 @@ def power_mod(a, k, m):
         sage: power_mod(2, 0, -5), power_mod(2, -1, -5), power_mod(2, 3, -5)
         (1, 3, -2)
     """
+    if (isinstance(k, _Fraction) or _is_expression(k)) and _exact_int(a) and _exact_int(m) and m:
+        k = Integer(_int_value(k))
+        if type(a) is int and type(m) is int:
+            k = int(k)
     if _exact_int(a) and _exact_int(k) and _exact_int(m) and (k > 0 and m or k and m > 1):
         try:
             r = _pow(int(a), int(k), int(m))

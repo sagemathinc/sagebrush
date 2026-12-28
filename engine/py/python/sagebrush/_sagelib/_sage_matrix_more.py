@@ -836,8 +836,8 @@ def apply_map(A, phi, R):
     if not A.nrows() or not A.ncols():
         # (as Sage: nothing to map, whatever R is)
         return A.change_ring(A.base_ring())
-    out = A._out
-    rows = [[phi(out(e)) for e in r] for r in A._rows]
+    out, whole = A._out, _sage_matrix._zz_entry
+    rows = [[phi(whole(out(e))) for e in r] for r in A._rows]
     M = _sage_matrix._sa().matrix(rows) if R is None else _sage_matrix._sa().matrix(R, rows)
     if A._subdiv is not None:
         M.subdivide(*[list(p) for p in A._subdiv])
