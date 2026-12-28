@@ -4,6 +4,7 @@ import warnings
 import numpy as np
 from scipy import special
 from scipy.integrate import quad
+from _check import check
 
 
 class IndexOnly:
@@ -49,7 +50,12 @@ def run():
         print("half order", float(special.jv(2.5, 3.9)))
     except Exception as e:
         print(type(e).__name__, str(e))
-    row("Bessel integral", lambda x: special.jv(2.5, x), b=21)
+    # (its half orders use the length of two numbers, whose last bit differs from glibc's hypot (NUMPY.md): SciPy 1.18.1 has
+    # 0.8871608212456349 and 1.4255834213929552e-08, the integral is 0.8871608212634263)
+    r = quad(lambda x: special.jv(2.5, x), 0, 21)
+    check("Bessel integral", r[0], 4e-16)
+    check("Bessel integral's error estimate", r[1], 1e-9)
+    print("Bessel integral", type(r[0]).__name__, type(r[1]).__name__)
     # (near a pole, with a large exponent or a NaN at a node Sagebrush gives the integral, SciPy NaN:
     # test/packs/transforms_oscillatory_weighted.py)
     row("range", weight="alg", wvar=range(2))

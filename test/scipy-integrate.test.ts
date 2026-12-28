@@ -836,7 +836,8 @@ half orders [0.4155384329347903, 0.3660617636318584, 0.017834536686258166]
 });
 
 // CPython 3.14.10, NumPy 2.5.1 (X86_V3), SciPy 1.18.1. test_quad.py runs
-// the same inputs, including complete warnings, against the live oracle.
+// the same inputs, including complete warnings, against the live oracle. The Bessel integral's digits are Sagebrush's
+// (SciPy's: 0.8871608212456349, 1.4255834213929552e-08; scipy-tests/_quad_checks.py has the reason).
 test("quad: moment workspace, half orders, nonfinite samples and weight arguments", () => {
   assert.equal(py(`
 import sys
@@ -850,7 +851,9 @@ no full_output True
 converted False 0.0 True
 converted False 0.0 True
 half order 0.44867797200534043
-Bessel integral (0.8871608212456349, 1.4255834213929552e-08) float float
+CHECK {"name": "Bessel integral", "rtol": 4e-16, "atol": 0.0, "values": [0.887160821245635]}
+CHECK {"name": "Bessel integral's error estimate", "rtol": 1e-09, "atol": 0.0, "values": [1.4255834215013754e-08]}
+Bessel integral float float
 range (0.5, 4.163336342344337e-15) float float
 index (0.8414709848078964, 9.342204618877319e-15) float float
 float maxp1 TypeError 'float' object cannot be interpreted as an integer
