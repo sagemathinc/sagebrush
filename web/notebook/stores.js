@@ -841,6 +841,7 @@ export function onHistoryCleared(f) {
 // {nb: UNSAVED + id, time, owner: {project, account}}. Sign-out reads only the marks, which are few, to know what it
 // would delete (#22262). A mark left behind costs a look at the project, never a version.
 const UNSAVED = "unsaved:";
+const FILE = "file:";
 /** The histories in `db` with a marked version, all their versions with them: [{id, marks: [{time, owner}], envs}]. */
 export function unsavedHistories(db) {
   return new Promise((ok, no) => {
@@ -1002,6 +1003,13 @@ export class IdbPatchStore {
   async has(time) {
     if (!this.db) return false;
     return (await idb(this.db, "history", "readonly", (st) => st.getKey([this.id, time])).catch(() => undefined)) !== undefined;
+  }
+  /** What this browser knows of the file this notebook is (history.js: which of its versions, no text of them), or that kept
+   * now (a caller's: in its turn, one page at a time). Apart from the versions: a Clear leaves it. */
+  async file(now = undefined) {
+    if (!this.db) return undefined;
+    const row = await idb(this.db, "history", now ? "readwrite" : "readonly", (st) => (now ? st.put({ nb: FILE + this.id, time: "", file: now }) : st.get([FILE + this.id, ""])));
+    return row?.file;
   }
   async loadInitial() {
     // (the rows and the fence they belong with, in one transaction)

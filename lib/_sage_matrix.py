@@ -968,7 +968,8 @@ class Vector(_FixedLength):
         return r
 
     def __neg__(self):
-        return self._linear(-a for a in self)
+        r = self._hazy_multiple(-1)
+        return self._linear(-a for a in self) if r is None else r
 
     def _scalar_lift(self, other, op="*"):
         """Extend a rational matrix or vector to the scalar's field.
@@ -998,9 +999,20 @@ class Vector(_FixedLength):
         from _sage_series import _series_multiple
         return _series_multiple(self, s, left)
 
+    def _hazy_multiple(self, c, left=False, divide=False):
+        # (series over unramified extensions of Qp)
+        if len(self) and type(self[0]).__name__ == "Series":
+            s = _sys.modules["_sage_series"]
+            if s._padic_extension(self.base_ring()._base):
+                return s._hazy_vector(self, c, left, divide)
+        return None
+
     def __mul__(self, other):
         if type(other).__name__ == "Series" and not isinstance(self, SeriesVector):
             return self._series_multiple(other, False)
+        r = self._hazy_multiple(other)
+        if r is not None:
+            return r
         if _is_symbolic_function(other):
             return NotImplemented  # (a callable vector, by its __rmul__)
         # A vector times a linear function gives a componentwise MILP
@@ -1068,6 +1080,9 @@ class Vector(_FixedLength):
     def __rmul__(self, other):
         if type(other).__name__ == "Series" and not isinstance(self, SeriesVector):
             return self._series_multiple(other, True)
+        r = self._hazy_multiple(other, True)
+        if r is not None:
+            return r
         # A subclass on the right can receive the product first.
         if isinstance(other, Vector) or _is_ffvector(other):
             return other.__mul__(self)
@@ -1094,6 +1109,9 @@ class Vector(_FixedLength):
         if type(other).__name__ == "Series":
             # (times the inverse, over the Laurent series ring when it is no power series, as Sage)
             return self._series_multiple(~other, False)
+        r = self._hazy_multiple(other, divide=True)
+        if r is not None:
+            return r
         if type(other).__name__ == "ndarray":
             raise TypeError("unsupported operand parent(s) for /: '%s' and '%s'" % (self.parent(), type(other)))
         r = _ffmat()._nf_divide(self, other)
@@ -5510,7 +5528,8 @@ class SeriesVector(Vector):
         return _series_op(other, self, "-") if _is_vector(other) else _FixedLength.__rsub__(self, other)
 
     def __neg__(self):
-        return SeriesVector(self._ring, [-a for a in self])
+        r = self._hazy_multiple(-1)
+        return SeriesVector(self._ring, [-a for a in self]) if r is None else r
 
     def __mul__(self, other):
         if _is_vector(other):
@@ -5538,7 +5557,9 @@ class SeriesVector(Vector):
 
     def _scaled(self, c, left, divide=False):
         from _sage_series import _vector_scaled
-        r = _vector_scaled(self, c, left, divide)
+        r = self._hazy_multiple(c, left, divide)
+        if r is None:
+            r = _vector_scaled(self, c, left, divide)
         if r is None:
             self = self._beside(c)
             c = _series_entry(self._ring, 1 / c if divide else c)
