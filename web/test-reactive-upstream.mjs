@@ -10,6 +10,8 @@
 //   - one left unrun all the same (edited while the cell ran): said under the cell, with "Run it too", which runs it,
 //     none asked, then the cell; the line goes once nothing it needs is unrun;
 //     a remote kernel's Run (which runs only the cell): the line, with no button;
+//   - a cell pressed while another runs, then typed in: not run, said in the cell and to a screen reader, gone once it is
+//     run again, not before; its first text back by its turn: it runs;
 //   - where the dependencies the analyzer sees miss the definition (exec): the NameError offers a cell that may define
 //     the name, and its button runs that cell and this one again; a name defined only below the cell isn't run
 //     first (a run from the top hasn't reached it), and the NameError offers the cell that defines it;
@@ -193,6 +195,39 @@ try {
   await until(`!!${skip}`, 10000).catch(() => {}).finally(() => ev("(delete sagebrush.notebook.kernel.remote, 1)"));
   const rline = await ev(`${skip}?.textContent ?? null`), rbtn = await ev(`!!${skip}?.querySelector('button')`);
   ok((await out(1)) === "17" && /^Ran without re-running 1 earlier cell it needs \(took [\d.]+ ms last time\)\.$/.test(rline) && !rbtn, `a remote kernel's Run: the line, no button (${JSON.stringify([await out(1), rline, rbtn])})`);
+
+  // pressed while another cell runs, then typed in: a line half typed never runs
+  await fresh("python", ["import time\ntime.sleep(1.5)\n1", "b = 1\nb", "b + 100"]);
+  await run([0, 1, 2]);
+  const press = (i) => ev(`(sagebrush.notebook.cells()[${i}].el.querySelector('.runb').click(), 1)`);
+  const type = async (i, text) => { await ev(`(() => { const t = sagebrush.notebook.cells()[${i}].ta; t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`); await send("Input.insertText", { text }); };
+  const back = () => send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }).then(() => send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }));
+  const time = (i) => ev(`sagebrush.notebook.cells()[${i}].time.textContent`), aloud = () => ev(`[...document.querySelectorAll('[aria-live="polite"]')].map((e) => e.textContent).filter((t) => /not run/.test(t))`);
+  const during = async (f) => { await press(0); await until("sagebrush.notebook.cells()[0].el.classList.contains('running')", 10000); await press(1); await f(); const still = await has(0, "running"); await until("!sagebrush.notebook.reactive.busy", 20000); return still; };
+  const inTime = await during(() => type(1, " +"));
+  const left = [await out(1), await time(1), await aloud(), await out(2), await ev("sagebrush.notebook.cells()[1].ta.value")];
+  ok(inTime && JSON.stringify(left) === JSON.stringify(["1", "not run: changed after you pressed Run", ["Cell 2 not run: changed after you pressed Run"], "101", "b = 1\nb +"]), `a waiting cell typed in: not run, said there and aloud, what was typed kept (${JSON.stringify([inTime, left])})`);
+  await type(1, " 4");
+  await press(1);
+  await until("sagebrush.notebook.cells()[1].out.textContent.trim() === '5'", 15000).catch(() => {});
+  ok((await out(1)) === "5" && !/not run/.test(await time(1)), `pressed again: it runs as it is now, the line gone (${JSON.stringify([await out(1), await time(1)])})`);
+  await set([null, "b = 2\nb"]);
+  const inTime2 = await during(async () => { await type(1, "+"); await back(); });
+  ok(inTime2 && (await out(1)) === "2" && (await out(2)) === "102" && !/not run/.test(await time(1)), `a letter typed and taken away again: it runs (${JSON.stringify([inTime2, await out(1), await out(2), await time(1)])})`);
+
+  // …and it stays said while other cells run, until this one does; each Run that leaves it is heard
+  await fresh("python", ["import time\ntime.sleep(1.5)\n1", "x = 1", "y = x\ny"]);
+  await run([0, 1, 2]);
+  await ev(`(() => { window.__said = []; for (const e of document.querySelectorAll('[aria-live="polite"]')) new MutationObserver(() => { if (/not run/.test(e.textContent)) window.__said.push(e.textContent); }).observe(e, { childList: true, characterData: true, subtree: true }); return 1; })()`);
+  const pressTyped = async (text) => { await press(0); await until("sagebrush.notebook.cells()[0].el.classList.contains('running')", 10000); await press(2); await type(2, text); const still = await has(0, "running"); await until("!sagebrush.notebook.reactive.busy", 20000); return still; };
+  const t1 = await pressTyped(" + 1"), note1 = await time(2);
+  await run([1]);
+  const note2 = await time(2), t2 = await pressTyped(" + 2"), heard = await ev("window.__said");
+  const notRunLine = "not run: changed after you pressed Run";
+  ok(t1 && t2 && note1 === notRunLine && note2 === notRunLine && JSON.stringify(heard) === JSON.stringify([`Cell 3 ${notRunLine}`, `Cell 3 ${notRunLine}`]), `why it wasn't run stays while a cell it needs runs, and a second Run left is heard too (${JSON.stringify([t1, t2, note1, note2, heard])})`);
+  await press(2);
+  await until("sagebrush.notebook.cells()[2].out.textContent.trim() === '4'", 15000).catch(() => {});
+  ok((await out(2)) === "4" && !/not run/.test(await time(2)), `run again: the line is gone (${JSON.stringify([await out(2), await time(2)])})`);
 
   // the analyzer can't see exec's definition: the NameError offers the cell that defines it
   await fresh("python", ["exec('q = 5')", "print(q)"]);

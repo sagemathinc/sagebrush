@@ -303,8 +303,9 @@ export async function folderRefusal(dir: string, waitMs = 30_000, pauseMs = 100)
 }
 
 /** One install or uninstall at a time on a folder: `f` run with <dir>/state/install.lock held (it names this process; one
- *  whose process is gone is taken over). A folder made only for the lock goes with it. (Exported for its test.) */
-export async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000): Promise<T> {
+ *  whose process is gone is taken over). A folder made only for the lock goes with it. `there`: asked while another holds
+ *  it; true: there's nothing to wait for, and `f` isn't run. (Exported for its test.) */
+export async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_000, there?: () => Promise<boolean>): Promise<T | undefined> {
   const state = join(dir, "state"), file = join(state, "install.lock"), claimed = `${file}.over`, made = [state, dir].filter((d) => !existsSync(d));
   let said = false;
   let pid = NaN;
@@ -339,6 +340,7 @@ export async function locked<T>(dir: string, f: () => Promise<T>, waitMs = 30_00
       await sleep(20);
       continue;
     }
+    if (await there?.()) return undefined;
     if (!said) { said = true; say(`Waiting for another install on ${dir} to end${Number.isNaN(pid) ? "" : ` (process ${pid})`}.`); }
     await sleep(300);
   }
@@ -418,7 +420,40 @@ export async function install(argv: string[]) {
   await locked(dir, async () => {
     const old: Replaced = {};
     try { await installLocked(dir, got, multi, old); } finally { if (old.keep) rmSync(old.keep, { force: true }); }
-  });
+  }, undefined, () => waitsAlready(dir, got, multi));
+}
+/** Another install is at work on `dir`, and its host waits to restart into what that one put there: said, with what this
+ *  one can still do. False: it doesn't (yet), or no longer. */
+async function waitsAlready(dir: string, got: Record<string, string | true>, multi: Record<string, string[]>): Promise<boolean> {
+  const s = await adminCall(dir, "status"), d = s?.draining;
+  if (!s || !d) return false;
+  // (the same program, options and choices as that one put there: else this one has more to do)
+  let same = d.to === VERSION && !got["--no-start"];
+  try {
+    const c = readConfig(dir), args = c.service?.args ?? [], token = process.env.SB_RELAY_TOKEN?.trim();
+    same &&= readFileSync(exeOf(dir, VERSION)).equals(readFileSync(process.execPath)) && (!token || textOf(relayTokenFile(dir))?.trim() === token) && PASS_ENV.every((k) => /^(PATH|LANG)$/.test(k) && !got["--new-path"] || !process.env[k] || process.env[k] === c.service?.env?.[k]);
+    same &&= JSON.stringify(serviceArgs(dir, multi, args).args) === JSON.stringify(args) && (got["--name"] === undefined || got["--name"] === c.service?.name)
+      && (got["--update-url"] === undefined || (String(got["--update-url"]).replace(/\/+$/, "") || undefined) === c.update_url) && (got["--channel"] === undefined || got["--channel"] === (c.channel ?? DEFAULT_CHANNEL));
+  } catch { same = false; }
+  const what = d.to === s.version ? `restart sagebrush-host ${s.version}` : `go over from sagebrush-host ${s.version} to ${d.to}`;
+  if (!same) {
+    say(`Another install is at work on ${dir}: its host waits for ${waitsFor(s)} to ${what}. This one asks for something else, so it changed nothing: run it again once that's done, or cancel that first:${lines(command(dir, "upgrade", "--cancel"))}`);
+    process.exitCode = 1;
+    return true;
+  }
+  if (got["--now"] && d.when !== "now") {
+    const r = await adminCall(dir, "restart", { to: VERSION, when: "now" });
+    if (!r) return false;
+    if (!r.ok) { fail(`NOT RESTARTED: ${r.error}. The install before this one still waits for ${waitsFor(s)}.`); return true; }
+    say(`sagebrush-host ${VERSION} was in place already, and waited for ${waitsFor(s)}. It doesn't wait any more: the host restarts now. The install that's still running says how it went.`);
+    return true;
+  }
+  say([
+    d.when === "now" ? `sagebrush-host ${VERSION} is in place already, and the host is restarting. There's nothing more to do.`
+      : `sagebrush-host ${VERSION} is in place already. The host is waiting for ${waitsFor(s)}, and then restarts by itself: there's nothing more to do.${s.keeps ? " What's sent to it meanwhile is kept, and goes after that." : ""}`,
+    ...(d.when === "now" ? [] : [`To restart it now${s.keeps && d.waiting ? " (the turns are stopped, and go on after)" : ""}:${lines(command(dir, "upgrade", "--now"))}`, `To leave it as it is:${lines(command(dir, "upgrade", "--cancel"))}`]),
+  ].join("\n"));
+  return true;
 }
 
 async function installLocked(dir: string, got: Record<string, string | true>, multi: Record<string, string[]>, old1: Replaced) {
@@ -600,13 +635,14 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
       say(`Restarting the running host${s0!.version === VERSION ? "" : `, ${s0!.version} → ${VERSION}`}.`);
       if (when === "now") { const ends = [r.waiting ? `stopping ${r.waiting} running turn(s)` : "", r.notebooks ? `ending ${r.notebooks} notebook(s) with their variables` : ""].filter(Boolean).join(" and "); if (ends) say(`${ends[0].toUpperCase()}${ends.slice(1)} first.`); }
       else if (r.notebooks) say([
-        `It's waiting for ${r.notebooks} notebook(s) on this host that hold variables a restart would lose: until they're closed, at most a day, and it takes messages meanwhile. From another terminal, this restarts now, and those variables are lost:`,
+        `It's waiting for ${r.notebooks} notebook(s) on this host that hold variables a restart would lose: until they're closed, at most a day, and turns still begin meanwhile. From another terminal, this restarts now, and those variables are lost:`,
         `  ${command(dir, "upgrade", "--now")}`,
         `and this leaves the host as it is, with the options it had:`,
         `  ${command(dir, "upgrade", "--cancel")}`,
       ].join("\n"));
       else if (r.waiting) say([
-        `It's waiting for ${r.waiting} running turn(s) to end, and takes no new messages until then. From another terminal, this stops the turn(s) and restarts now:`,
+        s0!.keeps ? `It's waiting for ${r.waiting} running turn(s) to end. What's sent to it meanwhile is kept, and goes after that. From another terminal, this restarts now (the turns are stopped, and go on after):`
+          : `It's waiting for ${r.waiting} running turn(s) to end, and takes no new messages until then. From another terminal, this stops the turn(s) and restarts now:`,
         `  ${command(dir, "upgrade", "--now")}`,
         `and this leaves the host as it is, with the options it had:`,
         `  ${command(dir, "upgrade", "--cancel")}`,
@@ -767,8 +803,8 @@ async function uninstallLocked(dir: string, got: Record<string, string | true>) 
 
 // ---- upgrade and rollback, through the running host's admin endpoint (ask.ts)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** What a restart waits for: first notebooks with variables (while messages are still taken), then running turns. */
-const waitsFor = (s: HostStatus) => (s.draining?.when === "idle" && !s.draining.paused && s.notebooks ? `${s.notebooks} notebook(s) that hold variables` : `${s.draining?.waiting ?? 0} turn(s)`);
+/** What a restart waits for: first notebooks with variables (while turns still begin), then running turns. */
+const waitsFor = (s: HostStatus): string => (s.draining?.when === "idle" && !s.draining.paused && s.notebooks ? `${s.notebooks} notebook(s) that hold variables` : `${s.draining?.waiting ?? 0} turn(s)`);
 const showStatus = (s: HostStatus) => `sagebrush-host ${s.version} on ${s.dir}: ${s.waiting ? `not up yet: ${s.waiting.why}` : s.status}${s.service ? ", under its service" : ", not under a service"}${s.draining ? `; restarting for ${s.draining.to} (${s.draining.when}, waiting for ${waitsFor(s)})` : ""}${s.note ? `\n${s.note.text}` : ""}`;
 
 export const notRunning = (dir: string) => `no sagebrush-host is running on ${dir}${inContainer() ? "" : isInstalled(dir) ? `. To start its service, or see why it isn't up:${lines(command(dir, "install"))}` : ""}`;
@@ -905,7 +941,7 @@ export async function upgradeCli(argv: string[], rollback = false) {
   const r = await adminCall(dir, "upgrade", { when: got["--now"] ? "now" : "idle", ...(rollback ? { rollback: true } : {}), ...(got["--cancel"] ? { cancel: true } : {}) });
   if (!r) throw new Error("the host didn't answer");
   if (!r.ok) { console.error(r.error); process.exitCode = 1; return; }
-  if (got["--cancel"]) { say("Upgrade cancelled: messages are taken again."); return; }
+  if (got["--cancel"]) { say("Upgrade cancelled: what waited for it goes on."); return; }
   const what = rollback ? "rollback" : "upgrade", to = r.to ?? "";
   // (when idle, it waits first for the notebooks that hold variables, then for the turns)
   const waits = got["--now"] ? "" : r.notebooks ? `waiting, at most a day, for ${r.notebooks} notebook(s) that hold variables to be closed. To restart now, and lose those variables` : r.waiting ? `waiting for ${r.waiting} running turn(s) to end. To stop them` : "";

@@ -233,7 +233,7 @@ Laurent Series Ring in q over Integer Ring | [False, False, False, False, False,
 matrices | [False, False, False, False, False, False, False, False, False, False, False, False, False, False]
 Power Series Ring in t over Power Series Ring in q over Integer Ring | [False, False, False, False, False, False, False, False, False]
 matrices | [False, False, False, False, False, False, False, False, False, False, False, False, False, False]
-Power Series Ring in q over Symbolic Ring | [True, True, True, True, True, True, True, True, True]
+Power Series Ring in q over Symbolic Ring | [True, True, True, True, True, True, True, True]
 matrices | [True, True, True, True, True, True, True, True, True, True, True, True, True, True]
 Rational Field | [True, True, True]
 Real Field with 53 bits of precision | NotImplementedError

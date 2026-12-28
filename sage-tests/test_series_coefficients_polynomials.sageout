@@ -1,0 +1,1568 @@
+QQ[[y]][z] PS y][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS y][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS y][x s==g -> True | <class 'bool'>
+QQ[[y]][z] PS y][x g==s -> True | <class 'bool'>
+QQ[[y]][z] PS y][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS y][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS y][x s==h -> False | <class 'bool'>
+QQ[[y]][z] PS x][y s+g -> TypeError
+QQ[[y]][z] PS x][y g*s -> TypeError
+QQ[[y]][z] PS x][y s==g -> False | <class 'bool'>
+QQ[[y]][z] PS x][y g==s -> False | <class 'bool'>
+QQ[[y]][z] PS x][y S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS x][y s-3 -> TypeError
+QQ[[y]][z] PS x][y s==h -> False | <class 'bool'>
+QQ[[y]][z] PS y][y s+g -> TypeError
+QQ[[y]][z] PS y][y g*s -> TypeError
+QQ[[y]][z] PS y][y s==g -> False | <class 'bool'>
+QQ[[y]][z] PS y][y g==s -> False | <class 'bool'>
+QQ[[y]][z] PS y][y S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS y][y s-3 -> TypeError
+QQ[[y]][z] PS y][y s==h -> False | <class 'bool'>
+QQ[[y]][z] PS x][x s+g -> x + x | Univariate Polynomial Ring in x over Power Series Ring in x over Univariate Polynomial Ring in z over Power Se
+QQ[[y]][z] PS x][x g*s -> x*x | Univariate Polynomial Ring in x over Power Series Ring in x over Univariate Polynomial Ring in z over Power Se
+QQ[[y]][z] PS x][x s==g -> False | <class 'bool'>
+QQ[[y]][z] PS x][x g==s -> False | <class 'bool'>
+QQ[[y]][z] PS x][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS x][x s-3 -> -3 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Univariate Polynomial Ring in z over Power Se
+QQ[[y]][z] PS x][x s==h -> True | <class 'bool'>
+QQ[[y]][z] PS (y)[x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+QQ[[y]][z] PS (y)[x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+QQ[[y]][z] PS (y)[x s==g -> True | <class 'bool'>
+QQ[[y]][z] PS (y)[x g==s -> True | <class 'bool'>
+QQ[[y]][z] PS (y)[x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS (y)[x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+QQ[[y]][z] PS (y)[x s==h -> False | <class 'bool'>
+QQ[[y]][z] PS (y)[y s+g -> TypeError
+QQ[[y]][z] PS (y)[y g*s -> TypeError
+QQ[[y]][z] PS (y)[y s==g -> False | <class 'bool'>
+QQ[[y]][z] PS (y)[y g==s -> False | <class 'bool'>
+QQ[[y]][z] PS (y)[y S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS (y)[y s-3 -> TypeError
+QQ[[y]][z] PS (y)[y s==h -> False | <class 'bool'>
+QQ[[y]][z] PS z][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS z][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS z][x s==g -> True | <class 'bool'>
+QQ[[y]][z] PS z][x g==s -> True | <class 'bool'>
+QQ[[y]][z] PS z][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS z][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS z][x s==h -> False | <class 'bool'>
+QQ[[y]][z] PS Zy][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS Zy][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS Zy][x s==g -> True | <class 'bool'>
+QQ[[y]][z] PS Zy][x g==s -> True | <class 'bool'>
+QQ[[y]][z] PS Zy][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS Zy][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] PS Zy][x s==h -> False | <class 'bool'>
+QQ[[y]][z] LS y][x s+g -> 2*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS y][x g*s -> x^2 | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS y][x s==g -> True | <class 'bool'>
+QQ[[y]][z] LS y][x g==s -> True | <class 'bool'>
+QQ[[y]][z] LS y][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS y][x s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS y][x s==h -> False | <class 'bool'>
+QQ[[y]][z] LS x][y s+g -> y + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Univariate Poly
+QQ[[y]][z] LS x][y g*s -> y*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Univariate Poly
+QQ[[y]][z] LS x][y s==g -> False | <class 'bool'>
+QQ[[y]][z] LS x][y g==s -> False | <class 'bool'>
+QQ[[y]][z] LS x][y S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS x][y s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Univariate Poly
+QQ[[y]][z] LS x][y s==h -> False | <class 'bool'>
+QQ[[y]][z] LS y][y s+g -> TypeError
+QQ[[y]][z] LS y][y g*s -> TypeError
+QQ[[y]][z] LS y][y s==g -> False | <class 'bool'>
+QQ[[y]][z] LS y][y g==s -> False | <class 'bool'>
+QQ[[y]][z] LS y][y S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS y][y s-3 -> TypeError
+QQ[[y]][z] LS y][y s==h -> False | <class 'bool'>
+QQ[[y]][z] LS x][x s+g -> TypeError
+QQ[[y]][z] LS x][x g*s -> TypeError
+QQ[[y]][z] LS x][x s==g -> False | <class 'bool'>
+QQ[[y]][z] LS x][x g==s -> False | <class 'bool'>
+QQ[[y]][z] LS x][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS x][x s-3 -> TypeError
+QQ[[y]][z] LS x][x s==h -> False | <class 'bool'>
+QQ[[y]][z] LS (y)[x s+g -> TypeError
+QQ[[y]][z] LS (y)[x g*s -> TypeError
+QQ[[y]][z] LS (y)[x s==g -> False | <class 'bool'>
+QQ[[y]][z] LS (y)[x g==s -> False | <class 'bool'>
+QQ[[y]][z] LS (y)[x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS (y)[x s-3 -> TypeError
+QQ[[y]][z] LS (y)[x s==h -> False | <class 'bool'>
+QQ[[y]][z] LS (y)[y s+g -> TypeError
+QQ[[y]][z] LS (y)[y g*s -> TypeError
+QQ[[y]][z] LS (y)[y s==g -> False | <class 'bool'>
+QQ[[y]][z] LS (y)[y g==s -> False | <class 'bool'>
+QQ[[y]][z] LS (y)[y S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS (y)[y s-3 -> TypeError
+QQ[[y]][z] LS (y)[y s==h -> False | <class 'bool'>
+QQ[[y]][z] LS z][x s+g -> 2*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS z][x g*s -> x^2 | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS z][x s==g -> True | <class 'bool'>
+QQ[[y]][z] LS z][x g==s -> True | <class 'bool'>
+QQ[[y]][z] LS z][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS z][x s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS z][x s==h -> False | <class 'bool'>
+QQ[[y]][z] LS Zy][x s+g -> 2*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS Zy][x g*s -> x^2 | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS Zy][x s==g -> True | <class 'bool'>
+QQ[[y]][z] LS Zy][x g==s -> True | <class 'bool'>
+QQ[[y]][z] LS Zy][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS Zy][x s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in y over Rational Field
+QQ[[y]][z] LS Zy][x s==h -> False | <class 'bool'>
+QQ[[y]][z,w] PS y][x s+g -> 2*x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS y][x g*s -> x^2 | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS y][x s==g -> True | <class 'bool'>
+QQ[[y]][z,w] PS y][x g==s -> True | <class 'bool'>
+QQ[[y]][z,w] PS y][x S(g) -> x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS y][x s-3 -> -3 + x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS y][x s==h -> False | <class 'bool'>
+QQ[[y]][z,w] PS x][y s+g -> TypeError
+QQ[[y]][z,w] PS x][y g*s -> TypeError
+QQ[[y]][z,w] PS x][y s==g -> False | <class 'bool'>
+QQ[[y]][z,w] PS x][y g==s -> False | <class 'bool'>
+QQ[[y]][z,w] PS x][y S(g) -> x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS x][y s-3 -> TypeError
+QQ[[y]][z,w] PS x][y s==h -> False | <class 'bool'>
+QQ[[y]][z,w] PS y][y s+g -> TypeError
+QQ[[y]][z,w] PS y][y g*s -> TypeError
+QQ[[y]][z,w] PS y][y s==g -> False | <class 'bool'>
+QQ[[y]][z,w] PS y][y g==s -> False | <class 'bool'>
+QQ[[y]][z,w] PS y][y S(g) -> x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS y][y s-3 -> TypeError
+QQ[[y]][z,w] PS y][y s==h -> False | <class 'bool'>
+QQ[[y]][z,w] PS x][x s+g -> x + x | Univariate Polynomial Ring in x over Power Series Ring in x over Multivariate Polynomial Ring in z, w over Pow
+QQ[[y]][z,w] PS x][x g*s -> x*x | Univariate Polynomial Ring in x over Power Series Ring in x over Multivariate Polynomial Ring in z, w over Pow
+QQ[[y]][z,w] PS x][x s==g -> False | <class 'bool'>
+QQ[[y]][z,w] PS x][x g==s -> False | <class 'bool'>
+QQ[[y]][z,w] PS x][x S(g) -> x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS x][x s-3 -> -3 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Multivariate Polynomial Ring in z, w over Pow
+QQ[[y]][z,w] PS x][x s==h -> True | <class 'bool'>
+QQ[[y]][z,w] PS (y)[x s+g -> 2*x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Laurent Series Ring in y over Rational F
+QQ[[y]][z,w] PS (y)[x g*s -> x^2 | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Laurent Series Ring in y over Rational F
+QQ[[y]][z,w] PS (y)[x s==g -> True | <class 'bool'>
+QQ[[y]][z,w] PS (y)[x g==s -> True | <class 'bool'>
+QQ[[y]][z,w] PS (y)[x S(g) -> x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS (y)[x s-3 -> -3 + x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Laurent Series Ring in y over Rational F
+QQ[[y]][z,w] PS (y)[x s==h -> False | <class 'bool'>
+QQ[[y]][z,w] PS (y)[y s+g -> TypeError
+QQ[[y]][z,w] PS (y)[y g*s -> TypeError
+QQ[[y]][z,w] PS (y)[y s==g -> False | <class 'bool'>
+QQ[[y]][z,w] PS (y)[y g==s -> False | <class 'bool'>
+QQ[[y]][z,w] PS (y)[y S(g) -> x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS (y)[y s-3 -> TypeError
+QQ[[y]][z,w] PS (y)[y s==h -> False | <class 'bool'>
+QQ[[y]][z,w] PS z][x s+g -> 2*x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS z][x g*s -> x^2 | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS z][x s==g -> True | <class 'bool'>
+QQ[[y]][z,w] PS z][x g==s -> True | <class 'bool'>
+QQ[[y]][z,w] PS z][x S(g) -> x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS z][x s-3 -> -3 + x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS z][x s==h -> False | <class 'bool'>
+QQ[[y]][z,w] PS Zy][x s+g -> 2*x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS Zy][x g*s -> x^2 | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS Zy][x s==g -> True | <class 'bool'>
+QQ[[y]][z,w] PS Zy][x g==s -> True | <class 'bool'>
+QQ[[y]][z,w] PS Zy][x S(g) -> x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS Zy][x s-3 -> -3 + x | Power Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational Fie
+QQ[[y]][z,w] PS Zy][x s==h -> False | <class 'bool'>
+QQ[[y]][z,w] LS y][x s+g -> 2*x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS y][x g*s -> x^2 | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS y][x s==g -> True | <class 'bool'>
+QQ[[y]][z,w] LS y][x g==s -> True | <class 'bool'>
+QQ[[y]][z,w] LS y][x S(g) -> x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS y][x s-3 -> -3 + x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS y][x s==h -> False | <class 'bool'>
+QQ[[y]][z,w] LS x][y s+g -> y + x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Univariate
+QQ[[y]][z,w] LS x][y g*s -> y*x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Univariate
+QQ[[y]][z,w] LS x][y s==g -> False | <class 'bool'>
+QQ[[y]][z,w] LS x][y g==s -> False | <class 'bool'>
+QQ[[y]][z,w] LS x][y S(g) -> x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS x][y s-3 -> -3 + x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Univariate
+QQ[[y]][z,w] LS x][y s==h -> False | <class 'bool'>
+QQ[[y]][z,w] LS y][y s+g -> TypeError
+QQ[[y]][z,w] LS y][y g*s -> TypeError
+QQ[[y]][z,w] LS y][y s==g -> False | <class 'bool'>
+QQ[[y]][z,w] LS y][y g==s -> False | <class 'bool'>
+QQ[[y]][z,w] LS y][y S(g) -> x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS y][y s-3 -> TypeError
+QQ[[y]][z,w] LS y][y s==h -> False | <class 'bool'>
+QQ[[y]][z,w] LS x][x s+g -> TypeError
+QQ[[y]][z,w] LS x][x g*s -> TypeError
+QQ[[y]][z,w] LS x][x s==g -> False | <class 'bool'>
+QQ[[y]][z,w] LS x][x g==s -> False | <class 'bool'>
+QQ[[y]][z,w] LS x][x S(g) -> x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS x][x s-3 -> TypeError
+QQ[[y]][z,w] LS x][x s==h -> False | <class 'bool'>
+QQ[[y]][z,w] LS (y)[x s+g -> TypeError
+QQ[[y]][z,w] LS (y)[x g*s -> TypeError
+QQ[[y]][z,w] LS (y)[x s==g -> False | <class 'bool'>
+QQ[[y]][z,w] LS (y)[x g==s -> False | <class 'bool'>
+QQ[[y]][z,w] LS (y)[x S(g) -> x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS (y)[x s-3 -> TypeError
+QQ[[y]][z,w] LS (y)[x s==h -> False | <class 'bool'>
+QQ[[y]][z,w] LS (y)[y s+g -> TypeError
+QQ[[y]][z,w] LS (y)[y g*s -> TypeError
+QQ[[y]][z,w] LS (y)[y s==g -> False | <class 'bool'>
+QQ[[y]][z,w] LS (y)[y g==s -> False | <class 'bool'>
+QQ[[y]][z,w] LS (y)[y S(g) -> x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS (y)[y s-3 -> TypeError
+QQ[[y]][z,w] LS (y)[y s==h -> False | <class 'bool'>
+QQ[[y]][z,w] LS z][x s+g -> 2*x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS z][x g*s -> x^2 | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS z][x s==g -> True | <class 'bool'>
+QQ[[y]][z,w] LS z][x g==s -> True | <class 'bool'>
+QQ[[y]][z,w] LS z][x S(g) -> x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS z][x s-3 -> -3 + x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS z][x s==h -> False | <class 'bool'>
+QQ[[y]][z,w] LS Zy][x s+g -> 2*x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS Zy][x g*s -> x^2 | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS Zy][x s==g -> True | <class 'bool'>
+QQ[[y]][z,w] LS Zy][x g==s -> True | <class 'bool'>
+QQ[[y]][z,w] LS Zy][x S(g) -> x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS Zy][x s-3 -> -3 + x | Laurent Series Ring in x over Multivariate Polynomial Ring in z, w over Power Series Ring in y over Rational F
+QQ[[y]][z,w] LS Zy][x s==h -> False | <class 'bool'>
+LS(y)[z] PS y][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS y][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS y][x s==g -> True | <class 'bool'>
+LS(y)[z] PS y][x g==s -> True | <class 'bool'>
+LS(y)[z] PS y][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS y][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS y][x s==h -> False | <class 'bool'>
+LS(y)[z] PS x][y s+g -> y + x | Univariate Polynomial Ring in y over Power Series Ring in x over Univariate Polynomial Ring in z over Laurent 
+LS(y)[z] PS x][y g*s -> x*y | Univariate Polynomial Ring in y over Power Series Ring in x over Univariate Polynomial Ring in z over Laurent 
+LS(y)[z] PS x][y s==g -> False | <class 'bool'>
+LS(y)[z] PS x][y g==s -> False | <class 'bool'>
+LS(y)[z] PS x][y S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS x][y s-3 -> -3 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Univariate Polynomial Ring in z over Laurent 
+LS(y)[z] PS x][y s==h -> True | <class 'bool'>
+LS(y)[z] PS y][y s+g -> TypeError
+LS(y)[z] PS y][y g*s -> TypeError
+LS(y)[z] PS y][y s==g -> False | <class 'bool'>
+LS(y)[z] PS y][y g==s -> False | <class 'bool'>
+LS(y)[z] PS y][y S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS y][y s-3 -> TypeError
+LS(y)[z] PS y][y s==h -> False | <class 'bool'>
+LS(y)[z] PS x][x s+g -> x + x | Univariate Polynomial Ring in x over Power Series Ring in x over Univariate Polynomial Ring in z over Laurent 
+LS(y)[z] PS x][x g*s -> x*x | Univariate Polynomial Ring in x over Power Series Ring in x over Univariate Polynomial Ring in z over Laurent 
+LS(y)[z] PS x][x s==g -> False | <class 'bool'>
+LS(y)[z] PS x][x g==s -> False | <class 'bool'>
+LS(y)[z] PS x][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS x][x s-3 -> -3 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Univariate Polynomial Ring in z over Laurent 
+LS(y)[z] PS x][x s==h -> True | <class 'bool'>
+LS(y)[z] PS (y)[x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS (y)[x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS (y)[x s==g -> True | <class 'bool'>
+LS(y)[z] PS (y)[x g==s -> True | <class 'bool'>
+LS(y)[z] PS (y)[x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS (y)[x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS (y)[x s==h -> False | <class 'bool'>
+LS(y)[z] PS (y)[y s+g -> TypeError
+LS(y)[z] PS (y)[y g*s -> TypeError
+LS(y)[z] PS (y)[y s==g -> False | <class 'bool'>
+LS(y)[z] PS (y)[y g==s -> False | <class 'bool'>
+LS(y)[z] PS (y)[y S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS (y)[y s-3 -> TypeError
+LS(y)[z] PS (y)[y s==h -> False | <class 'bool'>
+LS(y)[z] PS z][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS z][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS z][x s==g -> True | <class 'bool'>
+LS(y)[z] PS z][x g==s -> True | <class 'bool'>
+LS(y)[z] PS z][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS z][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS z][x s==h -> False | <class 'bool'>
+LS(y)[z] PS Zy][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS Zy][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS Zy][x s==g -> True | <class 'bool'>
+LS(y)[z] PS Zy][x g==s -> True | <class 'bool'>
+LS(y)[z] PS Zy][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS Zy][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Field
+LS(y)[z] PS Zy][x s==h -> False | <class 'bool'>
+LS(y)[z] LS y][x s+g -> 2*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS y][x g*s -> x^2 | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS y][x s==g -> True | <class 'bool'>
+LS(y)[z] LS y][x g==s -> True | <class 'bool'>
+LS(y)[z] LS y][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS y][x s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS y][x s==h -> False | <class 'bool'>
+LS(y)[z] LS x][y s+g -> TypeError
+LS(y)[z] LS x][y g*s -> TypeError
+LS(y)[z] LS x][y s==g -> False | <class 'bool'>
+LS(y)[z] LS x][y g==s -> False | <class 'bool'>
+LS(y)[z] LS x][y S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS x][y s-3 -> TypeError
+LS(y)[z] LS x][y s==h -> False | <class 'bool'>
+LS(y)[z] LS y][y s+g -> TypeError
+LS(y)[z] LS y][y g*s -> TypeError
+LS(y)[z] LS y][y s==g -> False | <class 'bool'>
+LS(y)[z] LS y][y g==s -> False | <class 'bool'>
+LS(y)[z] LS y][y S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS y][y s-3 -> TypeError
+LS(y)[z] LS y][y s==h -> False | <class 'bool'>
+LS(y)[z] LS x][x s+g -> TypeError
+LS(y)[z] LS x][x g*s -> TypeError
+LS(y)[z] LS x][x s==g -> False | <class 'bool'>
+LS(y)[z] LS x][x g==s -> False | <class 'bool'>
+LS(y)[z] LS x][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS x][x s-3 -> TypeError
+LS(y)[z] LS x][x s==h -> False | <class 'bool'>
+LS(y)[z] LS (y)[x s+g -> 2*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS (y)[x g*s -> x^2 | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS (y)[x s==g -> True | <class 'bool'>
+LS(y)[z] LS (y)[x g==s -> True | <class 'bool'>
+LS(y)[z] LS (y)[x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS (y)[x s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS (y)[x s==h -> False | <class 'bool'>
+LS(y)[z] LS (y)[y s+g -> TypeError
+LS(y)[z] LS (y)[y g*s -> TypeError
+LS(y)[z] LS (y)[y s==g -> False | <class 'bool'>
+LS(y)[z] LS (y)[y g==s -> False | <class 'bool'>
+LS(y)[z] LS (y)[y S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS (y)[y s-3 -> TypeError
+LS(y)[z] LS (y)[y s==h -> False | <class 'bool'>
+LS(y)[z] LS z][x s+g -> 2*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS z][x g*s -> x^2 | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS z][x s==g -> True | <class 'bool'>
+LS(y)[z] LS z][x g==s -> True | <class 'bool'>
+LS(y)[z] LS z][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS z][x s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS z][x s==h -> False | <class 'bool'>
+LS(y)[z] LS Zy][x s+g -> 2*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS Zy][x g*s -> x^2 | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS Zy][x s==g -> True | <class 'bool'>
+LS(y)[z] LS Zy][x g==s -> True | <class 'bool'>
+LS(y)[z] LS Zy][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS Zy][x s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Laurent Series Ring in y over Rational Fiel
+LS(y)[z] LS Zy][x s==h -> False | <class 'bool'>
+QQ[y][[t]][z] PS y][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS y][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS y][x s==g -> True | <class 'bool'>
+QQ[y][[t]][z] PS y][x g==s -> True | <class 'bool'>
+QQ[y][[t]][z] PS y][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS y][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS y][x s==h -> False | <class 'bool'>
+QQ[y][[t]][z] PS x][y s+g -> TypeError
+QQ[y][[t]][z] PS x][y g*s -> TypeError
+QQ[y][[t]][z] PS x][y s==g -> False | <class 'bool'>
+QQ[y][[t]][z] PS x][y g==s -> False | <class 'bool'>
+QQ[y][[t]][z] PS x][y S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS x][y s-3 -> TypeError
+QQ[y][[t]][z] PS x][y s==h -> False | <class 'bool'>
+QQ[y][[t]][z] PS y][y s+g -> TypeError
+QQ[y][[t]][z] PS y][y g*s -> TypeError
+QQ[y][[t]][z] PS y][y s==g -> False | <class 'bool'>
+QQ[y][[t]][z] PS y][y g==s -> False | <class 'bool'>
+QQ[y][[t]][z] PS y][y S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS y][y s-3 -> TypeError
+QQ[y][[t]][z] PS y][y s==h -> False | <class 'bool'>
+QQ[y][[t]][z] PS x][x s+g -> x + x | Univariate Polynomial Ring in x over Power Series Ring in x over Univariate Polynomial Ring in z over Power Se
+QQ[y][[t]][z] PS x][x g*s -> x*x | Univariate Polynomial Ring in x over Power Series Ring in x over Univariate Polynomial Ring in z over Power Se
+QQ[y][[t]][z] PS x][x s==g -> False | <class 'bool'>
+QQ[y][[t]][z] PS x][x g==s -> False | <class 'bool'>
+QQ[y][[t]][z] PS x][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS x][x s-3 -> -3 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Univariate Polynomial Ring in z over Power Se
+QQ[y][[t]][z] PS x][x s==h -> True | <class 'bool'>
+QQ[y][[t]][z] PS (y)[x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Fraction Field of
+QQ[y][[t]][z] PS (y)[x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Fraction Field of
+QQ[y][[t]][z] PS (y)[x s==g -> True | <class 'bool'>
+QQ[y][[t]][z] PS (y)[x g==s -> True | <class 'bool'>
+QQ[y][[t]][z] PS (y)[x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS (y)[x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Fraction Field of
+QQ[y][[t]][z] PS (y)[x s==h -> False | <class 'bool'>
+QQ[y][[t]][z] PS (y)[y s+g -> TypeError
+QQ[y][[t]][z] PS (y)[y g*s -> TypeError
+QQ[y][[t]][z] PS (y)[y s==g -> False | <class 'bool'>
+QQ[y][[t]][z] PS (y)[y g==s -> False | <class 'bool'>
+QQ[y][[t]][z] PS (y)[y S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS (y)[y s-3 -> TypeError
+QQ[y][[t]][z] PS (y)[y s==h -> False | <class 'bool'>
+QQ[y][[t]][z] PS z][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS z][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS z][x s==g -> True | <class 'bool'>
+QQ[y][[t]][z] PS z][x g==s -> True | <class 'bool'>
+QQ[y][[t]][z] PS z][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS z][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS z][x s==h -> False | <class 'bool'>
+QQ[y][[t]][z] PS Zy][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS Zy][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS Zy][x s==g -> True | <class 'bool'>
+QQ[y][[t]][z] PS Zy][x g==s -> True | <class 'bool'>
+QQ[y][[t]][z] PS Zy][x S(g) -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS Zy][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Polyno
+QQ[y][[t]][z] PS Zy][x s==h -> False | <class 'bool'>
+QQ[y][[t]][z] LS y][x s+g -> 2*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS y][x g*s -> x^2 | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS y][x s==g -> True | <class 'bool'>
+QQ[y][[t]][z] LS y][x g==s -> True | <class 'bool'>
+QQ[y][[t]][z] LS y][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS y][x s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS y][x s==h -> False | <class 'bool'>
+QQ[y][[t]][z] LS x][y s+g -> y + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS x][y g*s -> y*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS x][y s==g -> False | <class 'bool'>
+QQ[y][[t]][z] LS x][y g==s -> False | <class 'bool'>
+QQ[y][[t]][z] LS x][y S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS x][y s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS x][y s==h -> False | <class 'bool'>
+QQ[y][[t]][z] LS y][y s+g -> TypeError
+QQ[y][[t]][z] LS y][y g*s -> TypeError
+QQ[y][[t]][z] LS y][y s==g -> False | <class 'bool'>
+QQ[y][[t]][z] LS y][y g==s -> False | <class 'bool'>
+QQ[y][[t]][z] LS y][y S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS y][y s-3 -> TypeError
+QQ[y][[t]][z] LS y][y s==h -> False | <class 'bool'>
+QQ[y][[t]][z] LS x][x s+g -> TypeError
+QQ[y][[t]][z] LS x][x g*s -> TypeError
+QQ[y][[t]][z] LS x][x s==g -> False | <class 'bool'>
+QQ[y][[t]][z] LS x][x g==s -> False | <class 'bool'>
+QQ[y][[t]][z] LS x][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS x][x s-3 -> TypeError
+QQ[y][[t]][z] LS x][x s==h -> False | <class 'bool'>
+QQ[y][[t]][z] LS (y)[x s+g -> TypeError
+QQ[y][[t]][z] LS (y)[x g*s -> TypeError
+QQ[y][[t]][z] LS (y)[x s==g -> False | <class 'bool'>
+QQ[y][[t]][z] LS (y)[x g==s -> False | <class 'bool'>
+QQ[y][[t]][z] LS (y)[x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS (y)[x s-3 -> TypeError
+QQ[y][[t]][z] LS (y)[x s==h -> False | <class 'bool'>
+QQ[y][[t]][z] LS (y)[y s+g -> TypeError
+QQ[y][[t]][z] LS (y)[y g*s -> TypeError
+QQ[y][[t]][z] LS (y)[y s==g -> False | <class 'bool'>
+QQ[y][[t]][z] LS (y)[y g==s -> False | <class 'bool'>
+QQ[y][[t]][z] LS (y)[y S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS (y)[y s-3 -> TypeError
+QQ[y][[t]][z] LS (y)[y s==h -> False | <class 'bool'>
+QQ[y][[t]][z] LS z][x s+g -> 2*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS z][x g*s -> x^2 | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS z][x s==g -> True | <class 'bool'>
+QQ[y][[t]][z] LS z][x g==s -> True | <class 'bool'>
+QQ[y][[t]][z] LS z][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS z][x s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS z][x s==h -> False | <class 'bool'>
+QQ[y][[t]][z] LS Zy][x s+g -> 2*x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS Zy][x g*s -> x^2 | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS Zy][x s==g -> True | <class 'bool'>
+QQ[y][[t]][z] LS Zy][x g==s -> True | <class 'bool'>
+QQ[y][[t]][z] LS Zy][x S(g) -> x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS Zy][x s-3 -> -3 + x | Laurent Series Ring in x over Univariate Polynomial Ring in z over Power Series Ring in t over Univariate Poly
+QQ[y][[t]][z] LS Zy][x s==h -> False | <class 'bool'>
+Frac(QQ[y]) PS y][x s+g -> 2*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS y][x g*s -> x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS y][x s==g -> True | <class 'bool'>
+Frac(QQ[y]) PS y][x g==s -> True | <class 'bool'>
+Frac(QQ[y]) PS y][x S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS y][x s-3 -> -3 + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS y][x s==h -> False | <class 'bool'>
+Frac(QQ[y]) PS x][y s+g -> TypeError
+Frac(QQ[y]) PS x][y g*s -> TypeError
+Frac(QQ[y]) PS x][y s==g -> False | <class 'bool'>
+Frac(QQ[y]) PS x][y g==s -> False | <class 'bool'>
+Frac(QQ[y]) PS x][y S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS x][y s-3 -> TypeError
+Frac(QQ[y]) PS x][y s==h -> False | <class 'bool'>
+Frac(QQ[y]) PS y][y s+g -> TypeError
+Frac(QQ[y]) PS y][y g*s -> TypeError
+Frac(QQ[y]) PS y][y s==g -> False | <class 'bool'>
+Frac(QQ[y]) PS y][y g==s -> False | <class 'bool'>
+Frac(QQ[y]) PS y][y S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS y][y s-3 -> TypeError
+Frac(QQ[y]) PS y][y s==h -> False | <class 'bool'>
+Frac(QQ[y]) PS x][x s+g -> x + x | Univariate Polynomial Ring in x over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring 
+Frac(QQ[y]) PS x][x g*s -> x*x | Univariate Polynomial Ring in x over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring 
+Frac(QQ[y]) PS x][x s==g -> False | <class 'bool'>
+Frac(QQ[y]) PS x][x g==s -> False | <class 'bool'>
+Frac(QQ[y]) PS x][x S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS x][x s-3 -> -3 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Fraction Field of Univariate Polynomial Ring 
+Frac(QQ[y]) PS x][x s==h -> True | <class 'bool'>
+Frac(QQ[y]) PS (y)[x s+g -> 2*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS (y)[x g*s -> x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS (y)[x s==g -> True | <class 'bool'>
+Frac(QQ[y]) PS (y)[x g==s -> True | <class 'bool'>
+Frac(QQ[y]) PS (y)[x S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS (y)[x s-3 -> -3 + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS (y)[x s==h -> False | <class 'bool'>
+Frac(QQ[y]) PS (y)[y s+g -> TypeError
+Frac(QQ[y]) PS (y)[y g*s -> TypeError
+Frac(QQ[y]) PS (y)[y s==g -> False | <class 'bool'>
+Frac(QQ[y]) PS (y)[y g==s -> False | <class 'bool'>
+Frac(QQ[y]) PS (y)[y S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS (y)[y s-3 -> TypeError
+Frac(QQ[y]) PS (y)[y s==h -> False | <class 'bool'>
+Frac(QQ[y]) PS z][x s+g -> TypeError
+Frac(QQ[y]) PS z][x g*s -> TypeError
+Frac(QQ[y]) PS z][x s==g -> False | <class 'bool'>
+Frac(QQ[y]) PS z][x g==s -> False | <class 'bool'>
+Frac(QQ[y]) PS z][x S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS z][x s-3 -> TypeError
+Frac(QQ[y]) PS z][x s==h -> False | <class 'bool'>
+Frac(QQ[y]) PS Zy][x s+g -> 2*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS Zy][x g*s -> x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS Zy][x s==g -> True | <class 'bool'>
+Frac(QQ[y]) PS Zy][x g==s -> True | <class 'bool'>
+Frac(QQ[y]) PS Zy][x S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS Zy][x s-3 -> -3 + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) PS Zy][x s==h -> False | <class 'bool'>
+Frac(QQ[y]) LS y][x s+g -> 2*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS y][x g*s -> x^2 | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS y][x s==g -> True | <class 'bool'>
+Frac(QQ[y]) LS y][x g==s -> True | <class 'bool'>
+Frac(QQ[y]) LS y][x S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS y][x s-3 -> -3 + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS y][x s==h -> False | <class 'bool'>
+Frac(QQ[y]) LS x][y s+g -> y + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Rin
+Frac(QQ[y]) LS x][y g*s -> y*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Rin
+Frac(QQ[y]) LS x][y s==g -> False | <class 'bool'>
+Frac(QQ[y]) LS x][y g==s -> False | <class 'bool'>
+Frac(QQ[y]) LS x][y S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS x][y s-3 -> -3 + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Rin
+Frac(QQ[y]) LS x][y s==h -> False | <class 'bool'>
+Frac(QQ[y]) LS y][y s+g -> TypeError
+Frac(QQ[y]) LS y][y g*s -> TypeError
+Frac(QQ[y]) LS y][y s==g -> False | <class 'bool'>
+Frac(QQ[y]) LS y][y g==s -> False | <class 'bool'>
+Frac(QQ[y]) LS y][y S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS y][y s-3 -> TypeError
+Frac(QQ[y]) LS y][y s==h -> False | <class 'bool'>
+Frac(QQ[y]) LS x][x s+g -> TypeError
+Frac(QQ[y]) LS x][x g*s -> TypeError
+Frac(QQ[y]) LS x][x s==g -> False | <class 'bool'>
+Frac(QQ[y]) LS x][x g==s -> False | <class 'bool'>
+Frac(QQ[y]) LS x][x S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS x][x s-3 -> TypeError
+Frac(QQ[y]) LS x][x s==h -> False | <class 'bool'>
+Frac(QQ[y]) LS (y)[x s+g -> 2*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS (y)[x g*s -> x^2 | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS (y)[x s==g -> True | <class 'bool'>
+Frac(QQ[y]) LS (y)[x g==s -> True | <class 'bool'>
+Frac(QQ[y]) LS (y)[x S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS (y)[x s-3 -> -3 + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS (y)[x s==h -> False | <class 'bool'>
+Frac(QQ[y]) LS (y)[y s+g -> TypeError
+Frac(QQ[y]) LS (y)[y g*s -> TypeError
+Frac(QQ[y]) LS (y)[y s==g -> False | <class 'bool'>
+Frac(QQ[y]) LS (y)[y g==s -> False | <class 'bool'>
+Frac(QQ[y]) LS (y)[y S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS (y)[y s-3 -> TypeError
+Frac(QQ[y]) LS (y)[y s==h -> False | <class 'bool'>
+Frac(QQ[y]) LS z][x s+g -> TypeError
+Frac(QQ[y]) LS z][x g*s -> TypeError
+Frac(QQ[y]) LS z][x s==g -> False | <class 'bool'>
+Frac(QQ[y]) LS z][x g==s -> False | <class 'bool'>
+Frac(QQ[y]) LS z][x S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS z][x s-3 -> TypeError
+Frac(QQ[y]) LS z][x s==h -> False | <class 'bool'>
+Frac(QQ[y]) LS Zy][x s+g -> 2*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS Zy][x g*s -> x^2 | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS Zy][x s==g -> True | <class 'bool'>
+Frac(QQ[y]) LS Zy][x g==s -> True | <class 'bool'>
+Frac(QQ[y]) LS Zy][x S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS Zy][x s-3 -> -3 + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+Frac(QQ[y]) LS Zy][x s==h -> False | <class 'bool'>
+Frac(QQ[x]) PS y][x s+g -> x + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Ring 
+Frac(QQ[x]) PS y][x g*s -> x*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Ring 
+Frac(QQ[x]) PS y][x s==g -> False | <class 'bool'>
+Frac(QQ[x]) PS y][x g==s -> False | <class 'bool'>
+Frac(QQ[x]) PS y][x S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) PS y][x s-3 -> -3 + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Ring 
+Frac(QQ[x]) PS y][x s==h -> False | <class 'bool'>
+Frac(QQ[x]) PS x][y s+g -> TypeError
+Frac(QQ[x]) PS x][y g*s -> TypeError
+Frac(QQ[x]) PS x][y s==g -> False | <class 'bool'>
+Frac(QQ[x]) PS x][y g==s -> False | <class 'bool'>
+Frac(QQ[x]) PS x][y S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) PS x][y s-3 -> TypeError
+Frac(QQ[x]) PS x][y s==h -> False | <class 'bool'>
+Frac(QQ[x]) PS y][y s+g -> TypeError
+Frac(QQ[x]) PS y][y g*s -> TypeError
+Frac(QQ[x]) PS y][y s==g -> False | <class 'bool'>
+Frac(QQ[x]) PS y][y g==s -> False | <class 'bool'>
+Frac(QQ[x]) PS y][y S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) PS y][y s-3 -> TypeError
+Frac(QQ[x]) PS y][y s==h -> False | <class 'bool'>
+Frac(QQ[x]) PS x][x s+g -> 2*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) PS x][x g*s -> x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) PS x][x s==g -> True | <class 'bool'>
+Frac(QQ[x]) PS x][x g==s -> True | <class 'bool'>
+Frac(QQ[x]) PS x][x S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) PS x][x s-3 -> -3 + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) PS x][x s==h -> False | <class 'bool'>
+Frac(QQ[x]) PS (y)[x s+g -> x + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Fraction Field of Univariat
+Frac(QQ[x]) PS (y)[x g*s -> x*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Fraction Field of Univariat
+Frac(QQ[x]) PS (y)[x s==g -> False | <class 'bool'>
+Frac(QQ[x]) PS (y)[x g==s -> False | <class 'bool'>
+Frac(QQ[x]) PS (y)[x S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) PS (y)[x s-3 -> -3 + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Fraction Field of Univariat
+Frac(QQ[x]) PS (y)[x s==h -> False | <class 'bool'>
+Frac(QQ[x]) PS (y)[y s+g -> TypeError
+Frac(QQ[x]) PS (y)[y g*s -> TypeError
+Frac(QQ[x]) PS (y)[y s==g -> False | <class 'bool'>
+Frac(QQ[x]) PS (y)[y g==s -> False | <class 'bool'>
+Frac(QQ[x]) PS (y)[y S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) PS (y)[y s-3 -> TypeError
+Frac(QQ[x]) PS (y)[y s==h -> False | <class 'bool'>
+Frac(QQ[x]) PS z][x s+g -> x + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Ring 
+Frac(QQ[x]) PS z][x g*s -> x*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Ring 
+Frac(QQ[x]) PS z][x s==g -> False | <class 'bool'>
+Frac(QQ[x]) PS z][x g==s -> False | <class 'bool'>
+Frac(QQ[x]) PS z][x S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) PS z][x s-3 -> -3 + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Ring 
+Frac(QQ[x]) PS z][x s==h -> False | <class 'bool'>
+Frac(QQ[x]) PS Zy][x s+g -> x + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Ring 
+Frac(QQ[x]) PS Zy][x g*s -> x*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Ring 
+Frac(QQ[x]) PS Zy][x s==g -> False | <class 'bool'>
+Frac(QQ[x]) PS Zy][x g==s -> False | <class 'bool'>
+Frac(QQ[x]) PS Zy][x S(g) -> x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) PS Zy][x s-3 -> -3 + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Ring 
+Frac(QQ[x]) PS Zy][x s==h -> False | <class 'bool'>
+Frac(QQ[x]) LS y][x s+g -> x + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Rin
+Frac(QQ[x]) LS y][x g*s -> x*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Rin
+Frac(QQ[x]) LS y][x s==g -> False | <class 'bool'>
+Frac(QQ[x]) LS y][x g==s -> False | <class 'bool'>
+Frac(QQ[x]) LS y][x S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) LS y][x s-3 -> -3 + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Rin
+Frac(QQ[x]) LS y][x s==h -> False | <class 'bool'>
+Frac(QQ[x]) LS x][y s+g -> TypeError
+Frac(QQ[x]) LS x][y g*s -> TypeError
+Frac(QQ[x]) LS x][y s==g -> False | <class 'bool'>
+Frac(QQ[x]) LS x][y g==s -> False | <class 'bool'>
+Frac(QQ[x]) LS x][y S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) LS x][y s-3 -> TypeError
+Frac(QQ[x]) LS x][y s==h -> False | <class 'bool'>
+Frac(QQ[x]) LS y][y s+g -> TypeError
+Frac(QQ[x]) LS y][y g*s -> TypeError
+Frac(QQ[x]) LS y][y s==g -> False | <class 'bool'>
+Frac(QQ[x]) LS y][y g==s -> False | <class 'bool'>
+Frac(QQ[x]) LS y][y S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) LS y][y s-3 -> TypeError
+Frac(QQ[x]) LS y][y s==h -> False | <class 'bool'>
+Frac(QQ[x]) LS x][x s+g -> 2*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) LS x][x g*s -> x^2 | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) LS x][x s==g -> True | <class 'bool'>
+Frac(QQ[x]) LS x][x g==s -> True | <class 'bool'>
+Frac(QQ[x]) LS x][x S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) LS x][x s-3 -> -3 + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) LS x][x s==h -> False | <class 'bool'>
+Frac(QQ[x]) LS (y)[x s+g -> x + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Fraction Field of Univari
+Frac(QQ[x]) LS (y)[x g*s -> x*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Fraction Field of Univari
+Frac(QQ[x]) LS (y)[x s==g -> False | <class 'bool'>
+Frac(QQ[x]) LS (y)[x g==s -> False | <class 'bool'>
+Frac(QQ[x]) LS (y)[x S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) LS (y)[x s-3 -> -3 + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Fraction Field of Univari
+Frac(QQ[x]) LS (y)[x s==h -> False | <class 'bool'>
+Frac(QQ[x]) LS (y)[y s+g -> TypeError
+Frac(QQ[x]) LS (y)[y g*s -> TypeError
+Frac(QQ[x]) LS (y)[y s==g -> False | <class 'bool'>
+Frac(QQ[x]) LS (y)[y g==s -> False | <class 'bool'>
+Frac(QQ[x]) LS (y)[y S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) LS (y)[y s-3 -> TypeError
+Frac(QQ[x]) LS (y)[y s==h -> False | <class 'bool'>
+Frac(QQ[x]) LS z][x s+g -> x + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Rin
+Frac(QQ[x]) LS z][x g*s -> x*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Rin
+Frac(QQ[x]) LS z][x s==g -> False | <class 'bool'>
+Frac(QQ[x]) LS z][x g==s -> False | <class 'bool'>
+Frac(QQ[x]) LS z][x S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) LS z][x s-3 -> -3 + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Rin
+Frac(QQ[x]) LS z][x s==h -> False | <class 'bool'>
+Frac(QQ[x]) LS Zy][x s+g -> x + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Rin
+Frac(QQ[x]) LS Zy][x g*s -> x*x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Rin
+Frac(QQ[x]) LS Zy][x s==g -> False | <class 'bool'>
+Frac(QQ[x]) LS Zy][x g==s -> False | <class 'bool'>
+Frac(QQ[x]) LS Zy][x S(g) -> x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Frac(QQ[x]) LS Zy][x s-3 -> -3 + x | Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in x over Univariate Polynomial Rin
+Frac(QQ[x]) LS Zy][x s==h -> False | <class 'bool'>
+SR PS y][x s+g -> x + x | Power Series Ring in x over Symbolic Ring
+SR PS y][x g*s -> x*x | Power Series Ring in x over Symbolic Ring
+SR PS y][x s==g -> False | <class 'bool'>
+SR PS y][x g==s -> False | <class 'bool'>
+SR PS y][x S(g) -> x | Power Series Ring in x over Symbolic Ring
+SR PS y][x s-3 -> -3 + x | Power Series Ring in x over Symbolic Ring
+SR PS y][x s==h -> False | <class 'bool'>
+SR PS x][y s+g -> y + x | Power Series Ring in x over Symbolic Ring
+SR PS x][y g*s -> y*x | Power Series Ring in x over Symbolic Ring
+SR PS x][y s==g -> False | <class 'bool'>
+SR PS x][y g==s -> False | <class 'bool'>
+SR PS x][y S(g) -> y | Power Series Ring in x over Symbolic Ring
+SR PS x][y s-3 -> -3 + x | Power Series Ring in x over Symbolic Ring
+SR PS x][y s==h -> False | <class 'bool'>
+SR PS y][y s+g -> y + x | Power Series Ring in x over Symbolic Ring
+SR PS y][y g*s -> y*x | Power Series Ring in x over Symbolic Ring
+SR PS y][y s==g -> False | <class 'bool'>
+SR PS y][y g==s -> False | <class 'bool'>
+SR PS y][y S(g) -> y | Power Series Ring in x over Symbolic Ring
+SR PS y][y s-3 -> -3 + x | Power Series Ring in x over Symbolic Ring
+SR PS y][y s==h -> False | <class 'bool'>
+SR PS x][x s+g -> x + x | Power Series Ring in x over Symbolic Ring
+SR PS x][x g*s -> x*x | Power Series Ring in x over Symbolic Ring
+SR PS x][x s==g -> False | <class 'bool'>
+SR PS x][x g==s -> False | <class 'bool'>
+SR PS x][x S(g) -> x | Power Series Ring in x over Symbolic Ring
+SR PS x][x s-3 -> -3 + x | Power Series Ring in x over Symbolic Ring
+SR PS x][x s==h -> False | <class 'bool'>
+SR PS (y)[x s+g -> x + x | Power Series Ring in x over Symbolic Ring
+SR PS (y)[x g*s -> x*x | Power Series Ring in x over Symbolic Ring
+SR PS (y)[x s==g -> False | <class 'bool'>
+SR PS (y)[x g==s -> False | <class 'bool'>
+SR PS (y)[x S(g) -> x | Power Series Ring in x over Symbolic Ring
+SR PS (y)[x s-3 -> -3 + x | Power Series Ring in x over Symbolic Ring
+SR PS (y)[x s==h -> False | <class 'bool'>
+SR PS (y)[y s+g -> y + x | Power Series Ring in x over Symbolic Ring
+SR PS (y)[y g*s -> y*x | Power Series Ring in x over Symbolic Ring
+SR PS (y)[y s==g -> False | <class 'bool'>
+SR PS (y)[y g==s -> False | <class 'bool'>
+SR PS (y)[y S(g) -> y | Power Series Ring in x over Symbolic Ring
+SR PS (y)[y s-3 -> -3 + x | Power Series Ring in x over Symbolic Ring
+SR PS (y)[y s==h -> False | <class 'bool'>
+SR PS z][x s+g -> x + x | Power Series Ring in x over Symbolic Ring
+SR PS z][x g*s -> x*x | Power Series Ring in x over Symbolic Ring
+SR PS z][x s==g -> False | <class 'bool'>
+SR PS z][x g==s -> False | <class 'bool'>
+SR PS z][x S(g) -> x | Power Series Ring in x over Symbolic Ring
+SR PS z][x s-3 -> -3 + x | Power Series Ring in x over Symbolic Ring
+SR PS z][x s==h -> False | <class 'bool'>
+SR PS Zy][x s+g -> x + x | Power Series Ring in x over Symbolic Ring
+SR PS Zy][x g*s -> x*x | Power Series Ring in x over Symbolic Ring
+SR PS Zy][x s==g -> False | <class 'bool'>
+SR PS Zy][x g==s -> False | <class 'bool'>
+SR PS Zy][x S(g) -> x | Power Series Ring in x over Symbolic Ring
+SR PS Zy][x s-3 -> -3 + x | Power Series Ring in x over Symbolic Ring
+SR PS Zy][x s==h -> False | <class 'bool'>
+SR LS y][x s+g -> x + x | Laurent Series Ring in x over Symbolic Ring
+SR LS y][x g*s -> x*x | Laurent Series Ring in x over Symbolic Ring
+SR LS y][x s==g -> False | <class 'bool'>
+SR LS y][x g==s -> False | <class 'bool'>
+SR LS y][x S(g) -> x | Laurent Series Ring in x over Symbolic Ring
+SR LS y][x s-3 -> -3 + x | Laurent Series Ring in x over Symbolic Ring
+SR LS y][x s==h -> False | <class 'bool'>
+SR LS x][y s+g -> y + x | Laurent Series Ring in x over Symbolic Ring
+SR LS x][y g*s -> y*x | Laurent Series Ring in x over Symbolic Ring
+SR LS x][y s==g -> False | <class 'bool'>
+SR LS x][y g==s -> False | <class 'bool'>
+SR LS x][y S(g) -> y | Laurent Series Ring in x over Symbolic Ring
+SR LS x][y s-3 -> -3 + x | Laurent Series Ring in x over Symbolic Ring
+SR LS x][y s==h -> False | <class 'bool'>
+SR LS y][y s+g -> y + x | Laurent Series Ring in x over Symbolic Ring
+SR LS y][y g*s -> y*x | Laurent Series Ring in x over Symbolic Ring
+SR LS y][y s==g -> False | <class 'bool'>
+SR LS y][y g==s -> False | <class 'bool'>
+SR LS y][y S(g) -> y | Laurent Series Ring in x over Symbolic Ring
+SR LS y][y s-3 -> -3 + x | Laurent Series Ring in x over Symbolic Ring
+SR LS y][y s==h -> False | <class 'bool'>
+SR LS x][x s+g -> x + x | Laurent Series Ring in x over Symbolic Ring
+SR LS x][x g*s -> x*x | Laurent Series Ring in x over Symbolic Ring
+SR LS x][x s==g -> False | <class 'bool'>
+SR LS x][x g==s -> False | <class 'bool'>
+SR LS x][x S(g) -> x | Laurent Series Ring in x over Symbolic Ring
+SR LS x][x s-3 -> -3 + x | Laurent Series Ring in x over Symbolic Ring
+SR LS x][x s==h -> False | <class 'bool'>
+SR LS (y)[x s+g -> x + x | Laurent Series Ring in x over Symbolic Ring
+SR LS (y)[x g*s -> x*x | Laurent Series Ring in x over Symbolic Ring
+SR LS (y)[x s==g -> False | <class 'bool'>
+SR LS (y)[x g==s -> False | <class 'bool'>
+SR LS (y)[x S(g) -> x | Laurent Series Ring in x over Symbolic Ring
+SR LS (y)[x s-3 -> -3 + x | Laurent Series Ring in x over Symbolic Ring
+SR LS (y)[x s==h -> False | <class 'bool'>
+SR LS (y)[y s+g -> y + x | Laurent Series Ring in x over Symbolic Ring
+SR LS (y)[y g*s -> y*x | Laurent Series Ring in x over Symbolic Ring
+SR LS (y)[y s==g -> False | <class 'bool'>
+SR LS (y)[y g==s -> False | <class 'bool'>
+SR LS (y)[y S(g) -> y | Laurent Series Ring in x over Symbolic Ring
+SR LS (y)[y s-3 -> -3 + x | Laurent Series Ring in x over Symbolic Ring
+SR LS (y)[y s==h -> False | <class 'bool'>
+SR LS z][x s+g -> x + x | Laurent Series Ring in x over Symbolic Ring
+SR LS z][x g*s -> x*x | Laurent Series Ring in x over Symbolic Ring
+SR LS z][x s==g -> False | <class 'bool'>
+SR LS z][x g==s -> False | <class 'bool'>
+SR LS z][x S(g) -> x | Laurent Series Ring in x over Symbolic Ring
+SR LS z][x s-3 -> -3 + x | Laurent Series Ring in x over Symbolic Ring
+SR LS z][x s==h -> False | <class 'bool'>
+SR LS Zy][x s+g -> x + x | Laurent Series Ring in x over Symbolic Ring
+SR LS Zy][x g*s -> x*x | Laurent Series Ring in x over Symbolic Ring
+SR LS Zy][x s==g -> False | <class 'bool'>
+SR LS Zy][x g==s -> False | <class 'bool'>
+SR LS Zy][x S(g) -> x | Laurent Series Ring in x over Symbolic Ring
+SR LS Zy][x s-3 -> -3 + x | Laurent Series Ring in x over Symbolic Ring
+SR LS Zy][x s==h -> False | <class 'bool'>
+RR PS y][x s+g -> 2.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+RR PS y][x g*s -> 1.00000000000000*x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+RR PS y][x s==g -> True | <class 'bool'>
+RR PS y][x g==s -> True | <class 'bool'>
+RR PS y][x S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Real Field with 53 bits of precision
+RR PS y][x s-3 -> -3.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+RR PS y][x s==h -> False | <class 'bool'>
+RR PS x][y s+g -> y + 0.000000000000000 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Field with 53 bits of precision
+RR PS x][y g*s -> (0.000000000000000 + x)*y | Univariate Polynomial Ring in y over Power Series Ring in x over Real Field with 53 bits of precision
+RR PS x][y s==g -> False | <class 'bool'>
+RR PS x][y g==s -> False | <class 'bool'>
+RR PS x][y S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Real Field with 53 bits of precision
+RR PS x][y s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Field with 53 bits of precision
+RR PS x][y s==h -> True | <class 'bool'>
+RR PS y][y s+g -> TypeError
+RR PS y][y g*s -> TypeError
+RR PS y][y s==g -> False | <class 'bool'>
+RR PS y][y g==s -> False | <class 'bool'>
+RR PS y][y S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Real Field with 53 bits of precision
+RR PS y][y s-3 -> TypeError
+RR PS y][y s==h -> False | <class 'bool'>
+RR PS x][x s+g -> x + 0.000000000000000 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Real Field with 53 bits of precision
+RR PS x][x g*s -> (0.000000000000000 + x)*x | Univariate Polynomial Ring in x over Power Series Ring in x over Real Field with 53 bits of precision
+RR PS x][x s==g -> False | <class 'bool'>
+RR PS x][x g==s -> False | <class 'bool'>
+RR PS x][x S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Real Field with 53 bits of precision
+RR PS x][x s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Real Field with 53 bits of precision
+RR PS x][x s==h -> True | <class 'bool'>
+RR PS (y)[x s+g -> 2.00000000000000*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of 
+RR PS (y)[x g*s -> 1.00000000000000*x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of 
+RR PS (y)[x s==g -> True | <class 'bool'>
+RR PS (y)[x g==s -> True | <class 'bool'>
+RR PS (y)[x S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Real Field with 53 bits of precision
+RR PS (y)[x s-3 -> -3.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of 
+RR PS (y)[x s==h -> False | <class 'bool'>
+RR PS (y)[y s+g -> TypeError
+RR PS (y)[y g*s -> TypeError
+RR PS (y)[y s==g -> False | <class 'bool'>
+RR PS (y)[y g==s -> False | <class 'bool'>
+RR PS (y)[y S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Real Field with 53 bits of precision
+RR PS (y)[y s-3 -> TypeError
+RR PS (y)[y s==h -> False | <class 'bool'>
+RR PS z][x s+g -> 2.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in z over Real Field with 53 bits of precision
+RR PS z][x g*s -> 1.00000000000000*x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Real Field with 53 bits of precision
+RR PS z][x s==g -> True | <class 'bool'>
+RR PS z][x g==s -> True | <class 'bool'>
+RR PS z][x S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Real Field with 53 bits of precision
+RR PS z][x s-3 -> -3.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in z over Real Field with 53 bits of precision
+RR PS z][x s==h -> False | <class 'bool'>
+RR PS Zy][x s+g -> 2.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+RR PS Zy][x g*s -> 1.00000000000000*x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+RR PS Zy][x s==g -> True | <class 'bool'>
+RR PS Zy][x g==s -> True | <class 'bool'>
+RR PS Zy][x S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Real Field with 53 bits of precision
+RR PS Zy][x s-3 -> -3.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+RR PS Zy][x s==h -> False | <class 'bool'>
+RR LS y][x s+g -> TypeError
+RR LS y][x g*s -> TypeError
+RR LS y][x s==g -> False | <class 'bool'>
+RR LS y][x g==s -> False | <class 'bool'>
+RR LS y][x S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS y][x s-3 -> TypeError
+RR LS y][x s==h -> False | <class 'bool'>
+RR LS x][y s+g -> y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS x][y g*s -> x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS x][y s==g -> False | <class 'bool'>
+RR LS x][y g==s -> False | <class 'bool'>
+RR LS x][y S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS x][y s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS x][y s==h -> True | <class 'bool'>
+RR LS y][y s+g -> TypeError
+RR LS y][y g*s -> TypeError
+RR LS y][y s==g -> False | <class 'bool'>
+RR LS y][y g==s -> False | <class 'bool'>
+RR LS y][y S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS y][y s-3 -> TypeError
+RR LS y][y s==h -> False | <class 'bool'>
+RR LS x][x s+g -> x + x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS x][x g*s -> x*x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS x][x s==g -> False | <class 'bool'>
+RR LS x][x g==s -> False | <class 'bool'>
+RR LS x][x S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS x][x s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS x][x s==h -> True | <class 'bool'>
+RR LS (y)[x s+g -> TypeError
+RR LS (y)[x g*s -> TypeError
+RR LS (y)[x s==g -> False | <class 'bool'>
+RR LS (y)[x g==s -> False | <class 'bool'>
+RR LS (y)[x S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS (y)[x s-3 -> TypeError
+RR LS (y)[x s==h -> False | <class 'bool'>
+RR LS (y)[y s+g -> TypeError
+RR LS (y)[y g*s -> TypeError
+RR LS (y)[y s==g -> False | <class 'bool'>
+RR LS (y)[y g==s -> False | <class 'bool'>
+RR LS (y)[y S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS (y)[y s-3 -> TypeError
+RR LS (y)[y s==h -> False | <class 'bool'>
+RR LS z][x s+g -> TypeError
+RR LS z][x g*s -> TypeError
+RR LS z][x s==g -> False | <class 'bool'>
+RR LS z][x g==s -> False | <class 'bool'>
+RR LS z][x S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS z][x s-3 -> TypeError
+RR LS z][x s==h -> False | <class 'bool'>
+RR LS Zy][x s+g -> TypeError
+RR LS Zy][x g*s -> TypeError
+RR LS Zy][x s==g -> False | <class 'bool'>
+RR LS Zy][x g==s -> False | <class 'bool'>
+RR LS Zy][x S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Real Field with 53 bits of precision
+RR LS Zy][x s-3 -> TypeError
+RR LS Zy][x s==h -> False | <class 'bool'>
+CC PS y][x s+g -> 2.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+CC PS y][x g*s -> 1.00000000000000*x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+CC PS y][x s==g -> True | <class 'bool'>
+CC PS y][x g==s -> True | <class 'bool'>
+CC PS y][x S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS y][x s-3 -> -3.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+CC PS y][x s==h -> False | <class 'bool'>
+CC PS x][y s+g -> y + 0.000000000000000 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS x][y g*s -> (0.000000000000000 + x)*y | Univariate Polynomial Ring in y over Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS x][y s==g -> False | <class 'bool'>
+CC PS x][y g==s -> False | <class 'bool'>
+CC PS x][y S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS x][y s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS x][y s==h -> True | <class 'bool'>
+CC PS y][y s+g -> TypeError
+CC PS y][y g*s -> TypeError
+CC PS y][y s==g -> False | <class 'bool'>
+CC PS y][y g==s -> False | <class 'bool'>
+CC PS y][y S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS y][y s-3 -> TypeError
+CC PS y][y s==h -> False | <class 'bool'>
+CC PS x][x s+g -> x + 0.000000000000000 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS x][x g*s -> (0.000000000000000 + x)*x | Univariate Polynomial Ring in x over Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS x][x s==g -> False | <class 'bool'>
+CC PS x][x g==s -> False | <class 'bool'>
+CC PS x][x S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS x][x s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS x][x s==h -> True | <class 'bool'>
+CC PS (y)[x s+g -> 2.00000000000000*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits 
+CC PS (y)[x g*s -> 1.00000000000000*x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits 
+CC PS (y)[x s==g -> True | <class 'bool'>
+CC PS (y)[x g==s -> True | <class 'bool'>
+CC PS (y)[x S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS (y)[x s-3 -> -3.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Complex Field with 53 bits 
+CC PS (y)[x s==h -> False | <class 'bool'>
+CC PS (y)[y s+g -> TypeError
+CC PS (y)[y g*s -> TypeError
+CC PS (y)[y s==g -> False | <class 'bool'>
+CC PS (y)[y g==s -> False | <class 'bool'>
+CC PS (y)[y S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS (y)[y s-3 -> TypeError
+CC PS (y)[y s==h -> False | <class 'bool'>
+CC PS z][x s+g -> 2.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in z over Complex Field with 53 bits of precision
+CC PS z][x g*s -> 1.00000000000000*x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Complex Field with 53 bits of precision
+CC PS z][x s==g -> True | <class 'bool'>
+CC PS z][x g==s -> True | <class 'bool'>
+CC PS z][x S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS z][x s-3 -> -3.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in z over Complex Field with 53 bits of precision
+CC PS z][x s==h -> False | <class 'bool'>
+CC PS Zy][x s+g -> 2.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+CC PS Zy][x g*s -> 1.00000000000000*x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+CC PS Zy][x s==g -> True | <class 'bool'>
+CC PS Zy][x g==s -> True | <class 'bool'>
+CC PS Zy][x S(g) -> 0.000000000000000 + 1.00000000000000*x | Power Series Ring in x over Complex Field with 53 bits of precision
+CC PS Zy][x s-3 -> -3.00000000000000 + 1.00000000000000*x | Power Series Ring in x over Univariate Polynomial Ring in y over Complex Field with 53 bits of precision
+CC PS Zy][x s==h -> False | <class 'bool'>
+CC LS y][x s+g -> TypeError
+CC LS y][x g*s -> TypeError
+CC LS y][x s==g -> False | <class 'bool'>
+CC LS y][x g==s -> False | <class 'bool'>
+CC LS y][x S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS y][x s-3 -> TypeError
+CC LS y][x s==h -> False | <class 'bool'>
+CC LS x][y s+g -> y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS x][y g*s -> x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS x][y s==g -> False | <class 'bool'>
+CC LS x][y g==s -> False | <class 'bool'>
+CC LS x][y S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS x][y s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS x][y s==h -> True | <class 'bool'>
+CC LS y][y s+g -> TypeError
+CC LS y][y g*s -> TypeError
+CC LS y][y s==g -> False | <class 'bool'>
+CC LS y][y g==s -> False | <class 'bool'>
+CC LS y][y S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS y][y s-3 -> TypeError
+CC LS y][y s==h -> False | <class 'bool'>
+CC LS x][x s+g -> x + x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS x][x g*s -> x*x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS x][x s==g -> False | <class 'bool'>
+CC LS x][x g==s -> False | <class 'bool'>
+CC LS x][x S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS x][x s-3 -> -3.00000000000000 + x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS x][x s==h -> True | <class 'bool'>
+CC LS (y)[x s+g -> TypeError
+CC LS (y)[x g*s -> TypeError
+CC LS (y)[x s==g -> False | <class 'bool'>
+CC LS (y)[x g==s -> False | <class 'bool'>
+CC LS (y)[x S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS (y)[x s-3 -> TypeError
+CC LS (y)[x s==h -> False | <class 'bool'>
+CC LS (y)[y s+g -> TypeError
+CC LS (y)[y g*s -> TypeError
+CC LS (y)[y s==g -> False | <class 'bool'>
+CC LS (y)[y g==s -> False | <class 'bool'>
+CC LS (y)[y S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS (y)[y s-3 -> TypeError
+CC LS (y)[y s==h -> False | <class 'bool'>
+CC LS z][x s+g -> TypeError
+CC LS z][x g*s -> TypeError
+CC LS z][x s==g -> False | <class 'bool'>
+CC LS z][x g==s -> False | <class 'bool'>
+CC LS z][x S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS z][x s-3 -> TypeError
+CC LS z][x s==h -> False | <class 'bool'>
+CC LS Zy][x s+g -> TypeError
+CC LS Zy][x g*s -> TypeError
+CC LS Zy][x s==g -> False | <class 'bool'>
+CC LS Zy][x g==s -> False | <class 'bool'>
+CC LS Zy][x S(g) -> 1.00000000000000*x | Laurent Series Ring in x over Complex Field with 53 bits of precision
+CC LS Zy][x s-3 -> TypeError
+CC LS Zy][x s==h -> False | <class 'bool'>
+QQbar PS y][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in y over Algebraic Field
+QQbar PS y][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Algebraic Field
+QQbar PS y][x s==g -> True | <class 'bool'>
+QQbar PS y][x g==s -> True | <class 'bool'>
+QQbar PS y][x S(g) -> x | Power Series Ring in x over Algebraic Field
+QQbar PS y][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in y over Algebraic Field
+QQbar PS y][x s==h -> False | <class 'bool'>
+QQbar PS x][y s+g -> y + x | Univariate Polynomial Ring in y over Power Series Ring in x over Algebraic Field
+QQbar PS x][y g*s -> x*y | Univariate Polynomial Ring in y over Power Series Ring in x over Algebraic Field
+QQbar PS x][y s==g -> False | <class 'bool'>
+QQbar PS x][y g==s -> False | <class 'bool'>
+QQbar PS x][y S(g) -> x | Power Series Ring in x over Algebraic Field
+QQbar PS x][y s-3 -> -3 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Algebraic Field
+QQbar PS x][y s==h -> True | <class 'bool'>
+QQbar PS y][y s+g -> TypeError
+QQbar PS y][y g*s -> TypeError
+QQbar PS y][y s==g -> False | <class 'bool'>
+QQbar PS y][y g==s -> False | <class 'bool'>
+QQbar PS y][y S(g) -> x | Power Series Ring in x over Algebraic Field
+QQbar PS y][y s-3 -> TypeError
+QQbar PS y][y s==h -> False | <class 'bool'>
+QQbar PS x][x s+g -> x + x | Univariate Polynomial Ring in x over Power Series Ring in x over Algebraic Field
+QQbar PS x][x g*s -> x*x | Univariate Polynomial Ring in x over Power Series Ring in x over Algebraic Field
+QQbar PS x][x s==g -> False | <class 'bool'>
+QQbar PS x][x g==s -> False | <class 'bool'>
+QQbar PS x][x S(g) -> x | Power Series Ring in x over Algebraic Field
+QQbar PS x][x s-3 -> -3 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Algebraic Field
+QQbar PS x][x s==h -> True | <class 'bool'>
+QQbar PS (y)[x s+g -> 2*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Algebraic Field
+QQbar PS (y)[x g*s -> x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Algebraic Field
+QQbar PS (y)[x s==g -> True | <class 'bool'>
+QQbar PS (y)[x g==s -> True | <class 'bool'>
+QQbar PS (y)[x S(g) -> x | Power Series Ring in x over Algebraic Field
+QQbar PS (y)[x s-3 -> -3 + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Algebraic Field
+QQbar PS (y)[x s==h -> False | <class 'bool'>
+QQbar PS (y)[y s+g -> TypeError
+QQbar PS (y)[y g*s -> TypeError
+QQbar PS (y)[y s==g -> False | <class 'bool'>
+QQbar PS (y)[y g==s -> False | <class 'bool'>
+QQbar PS (y)[y S(g) -> x | Power Series Ring in x over Algebraic Field
+QQbar PS (y)[y s-3 -> TypeError
+QQbar PS (y)[y s==h -> False | <class 'bool'>
+QQbar PS z][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Algebraic Field
+QQbar PS z][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Algebraic Field
+QQbar PS z][x s==g -> True | <class 'bool'>
+QQbar PS z][x g==s -> True | <class 'bool'>
+QQbar PS z][x S(g) -> x | Power Series Ring in x over Algebraic Field
+QQbar PS z][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Algebraic Field
+QQbar PS z][x s==h -> False | <class 'bool'>
+QQbar PS Zy][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in y over Algebraic Field
+QQbar PS Zy][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Algebraic Field
+QQbar PS Zy][x s==g -> True | <class 'bool'>
+QQbar PS Zy][x g==s -> True | <class 'bool'>
+QQbar PS Zy][x S(g) -> x | Power Series Ring in x over Algebraic Field
+QQbar PS Zy][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in y over Algebraic Field
+QQbar PS Zy][x s==h -> False | <class 'bool'>
+QQbar LS y][x s+g -> TypeError
+QQbar LS y][x g*s -> TypeError
+QQbar LS y][x s==g -> False | <class 'bool'>
+QQbar LS y][x g==s -> False | <class 'bool'>
+QQbar LS y][x S(g) -> x | Laurent Series Ring in x over Algebraic Field
+QQbar LS y][x s-3 -> TypeError
+QQbar LS y][x s==h -> False | <class 'bool'>
+QQbar LS x][y s+g -> y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Algebraic Field
+QQbar LS x][y g*s -> x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Algebraic Field
+QQbar LS x][y s==g -> False | <class 'bool'>
+QQbar LS x][y g==s -> False | <class 'bool'>
+QQbar LS x][y S(g) -> x | Laurent Series Ring in x over Algebraic Field
+QQbar LS x][y s-3 -> -3 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Algebraic Field
+QQbar LS x][y s==h -> True | <class 'bool'>
+QQbar LS y][y s+g -> TypeError
+QQbar LS y][y g*s -> TypeError
+QQbar LS y][y s==g -> False | <class 'bool'>
+QQbar LS y][y g==s -> False | <class 'bool'>
+QQbar LS y][y S(g) -> x | Laurent Series Ring in x over Algebraic Field
+QQbar LS y][y s-3 -> TypeError
+QQbar LS y][y s==h -> False | <class 'bool'>
+QQbar LS x][x s+g -> x + x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Algebraic Field
+QQbar LS x][x g*s -> x*x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Algebraic Field
+QQbar LS x][x s==g -> False | <class 'bool'>
+QQbar LS x][x g==s -> False | <class 'bool'>
+QQbar LS x][x S(g) -> x | Laurent Series Ring in x over Algebraic Field
+QQbar LS x][x s-3 -> -3 + x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Algebraic Field
+QQbar LS x][x s==h -> True | <class 'bool'>
+QQbar LS (y)[x s+g -> TypeError
+QQbar LS (y)[x g*s -> TypeError
+QQbar LS (y)[x s==g -> False | <class 'bool'>
+QQbar LS (y)[x g==s -> False | <class 'bool'>
+QQbar LS (y)[x S(g) -> x | Laurent Series Ring in x over Algebraic Field
+QQbar LS (y)[x s-3 -> TypeError
+QQbar LS (y)[x s==h -> False | <class 'bool'>
+QQbar LS (y)[y s+g -> TypeError
+QQbar LS (y)[y g*s -> TypeError
+QQbar LS (y)[y s==g -> False | <class 'bool'>
+QQbar LS (y)[y g==s -> False | <class 'bool'>
+QQbar LS (y)[y S(g) -> x | Laurent Series Ring in x over Algebraic Field
+QQbar LS (y)[y s-3 -> TypeError
+QQbar LS (y)[y s==h -> False | <class 'bool'>
+QQbar LS z][x s+g -> TypeError
+QQbar LS z][x g*s -> TypeError
+QQbar LS z][x s==g -> False | <class 'bool'>
+QQbar LS z][x g==s -> False | <class 'bool'>
+QQbar LS z][x S(g) -> x | Laurent Series Ring in x over Algebraic Field
+QQbar LS z][x s-3 -> TypeError
+QQbar LS z][x s==h -> False | <class 'bool'>
+QQbar LS Zy][x s+g -> TypeError
+QQbar LS Zy][x g*s -> TypeError
+QQbar LS Zy][x s==g -> False | <class 'bool'>
+QQbar LS Zy][x g==s -> False | <class 'bool'>
+QQbar LS Zy][x S(g) -> x | Laurent Series Ring in x over Algebraic Field
+QQbar LS Zy][x s-3 -> TypeError
+QQbar LS Zy][x s==h -> False | <class 'bool'>
+Zmod6 PS y][x s+g -> TypeError
+Zmod6 PS y][x g*s -> TypeError
+Zmod6 PS y][x s==g -> False | <class 'bool'>
+Zmod6 PS y][x g==s -> False | <class 'bool'>
+Zmod6 PS y][x S(g) -> x | Power Series Ring in x over Ring of integers modulo 6
+Zmod6 PS y][x s-3 -> TypeError
+Zmod6 PS y][x s==h -> False | <class 'bool'>
+Zmod6 PS x][y s+g -> TypeError
+Zmod6 PS x][y g*s -> TypeError
+Zmod6 PS x][y s==g -> False | <class 'bool'>
+Zmod6 PS x][y g==s -> False | <class 'bool'>
+Zmod6 PS x][y S(g) -> x | Power Series Ring in x over Ring of integers modulo 6
+Zmod6 PS x][y s-3 -> TypeError
+Zmod6 PS x][y s==h -> False | <class 'bool'>
+Zmod6 PS y][y s+g -> TypeError
+Zmod6 PS y][y g*s -> TypeError
+Zmod6 PS y][y s==g -> False | <class 'bool'>
+Zmod6 PS y][y g==s -> False | <class 'bool'>
+Zmod6 PS y][y S(g) -> x | Power Series Ring in x over Ring of integers modulo 6
+Zmod6 PS y][y s-3 -> TypeError
+Zmod6 PS y][y s==h -> False | <class 'bool'>
+Zmod6 PS x][x s+g -> TypeError
+Zmod6 PS x][x g*s -> TypeError
+Zmod6 PS x][x s==g -> False | <class 'bool'>
+Zmod6 PS x][x g==s -> False | <class 'bool'>
+Zmod6 PS x][x S(g) -> x | Power Series Ring in x over Ring of integers modulo 6
+Zmod6 PS x][x s-3 -> TypeError
+Zmod6 PS x][x s==h -> False | <class 'bool'>
+Zmod6 PS (y)[x s+g -> TypeError
+Zmod6 PS (y)[x g*s -> TypeError
+Zmod6 PS (y)[x s==g -> False | <class 'bool'>
+Zmod6 PS (y)[x g==s -> False | <class 'bool'>
+Zmod6 PS (y)[x S(g) -> x | Power Series Ring in x over Ring of integers modulo 6
+Zmod6 PS (y)[x s-3 -> TypeError
+Zmod6 PS (y)[x s==h -> False | <class 'bool'>
+Zmod6 PS (y)[y s+g -> TypeError
+Zmod6 PS (y)[y g*s -> TypeError
+Zmod6 PS (y)[y s==g -> False | <class 'bool'>
+Zmod6 PS (y)[y g==s -> False | <class 'bool'>
+Zmod6 PS (y)[y S(g) -> x | Power Series Ring in x over Ring of integers modulo 6
+Zmod6 PS (y)[y s-3 -> TypeError
+Zmod6 PS (y)[y s==h -> False | <class 'bool'>
+Zmod6 PS z][x s+g -> TypeError
+Zmod6 PS z][x g*s -> TypeError
+Zmod6 PS z][x s==g -> False | <class 'bool'>
+Zmod6 PS z][x g==s -> False | <class 'bool'>
+Zmod6 PS z][x S(g) -> x | Power Series Ring in x over Ring of integers modulo 6
+Zmod6 PS z][x s-3 -> TypeError
+Zmod6 PS z][x s==h -> False | <class 'bool'>
+Zmod6 PS Zy][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in y over Ring of integers modulo 6
+Zmod6 PS Zy][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Ring of integers modulo 6
+Zmod6 PS Zy][x s==g -> True | <class 'bool'>
+Zmod6 PS Zy][x g==s -> True | <class 'bool'>
+Zmod6 PS Zy][x S(g) -> x | Power Series Ring in x over Ring of integers modulo 6
+Zmod6 PS Zy][x s-3 -> 3 + x | Power Series Ring in x over Univariate Polynomial Ring in y over Ring of integers modulo 6
+Zmod6 PS Zy][x s==h -> False | <class 'bool'>
+Zmod6 LS y][x s+g -> TypeError
+Zmod6 LS y][x g*s -> TypeError
+Zmod6 LS y][x s==g -> False | <class 'bool'>
+Zmod6 LS y][x g==s -> False | <class 'bool'>
+Zmod6 LS y][x S(g) -> x | Laurent Series Ring in x over Ring of integers modulo 6
+Zmod6 LS y][x s-3 -> TypeError
+Zmod6 LS y][x s==h -> False | <class 'bool'>
+Zmod6 LS x][y s+g -> TypeError
+Zmod6 LS x][y g*s -> TypeError
+Zmod6 LS x][y s==g -> False | <class 'bool'>
+Zmod6 LS x][y g==s -> False | <class 'bool'>
+Zmod6 LS x][y S(g) -> x | Laurent Series Ring in x over Ring of integers modulo 6
+Zmod6 LS x][y s-3 -> TypeError
+Zmod6 LS x][y s==h -> False | <class 'bool'>
+Zmod6 LS y][y s+g -> TypeError
+Zmod6 LS y][y g*s -> TypeError
+Zmod6 LS y][y s==g -> False | <class 'bool'>
+Zmod6 LS y][y g==s -> False | <class 'bool'>
+Zmod6 LS y][y S(g) -> x | Laurent Series Ring in x over Ring of integers modulo 6
+Zmod6 LS y][y s-3 -> TypeError
+Zmod6 LS y][y s==h -> False | <class 'bool'>
+Zmod6 LS x][x s+g -> TypeError
+Zmod6 LS x][x g*s -> TypeError
+Zmod6 LS x][x s==g -> False | <class 'bool'>
+Zmod6 LS x][x g==s -> False | <class 'bool'>
+Zmod6 LS x][x S(g) -> x | Laurent Series Ring in x over Ring of integers modulo 6
+Zmod6 LS x][x s-3 -> TypeError
+Zmod6 LS x][x s==h -> False | <class 'bool'>
+Zmod6 LS (y)[x s+g -> TypeError
+Zmod6 LS (y)[x g*s -> TypeError
+Zmod6 LS (y)[x s==g -> False | <class 'bool'>
+Zmod6 LS (y)[x g==s -> False | <class 'bool'>
+Zmod6 LS (y)[x S(g) -> x | Laurent Series Ring in x over Ring of integers modulo 6
+Zmod6 LS (y)[x s-3 -> TypeError
+Zmod6 LS (y)[x s==h -> False | <class 'bool'>
+Zmod6 LS (y)[y s+g -> TypeError
+Zmod6 LS (y)[y g*s -> TypeError
+Zmod6 LS (y)[y s==g -> False | <class 'bool'>
+Zmod6 LS (y)[y g==s -> False | <class 'bool'>
+Zmod6 LS (y)[y S(g) -> x | Laurent Series Ring in x over Ring of integers modulo 6
+Zmod6 LS (y)[y s-3 -> TypeError
+Zmod6 LS (y)[y s==h -> False | <class 'bool'>
+Zmod6 LS z][x s+g -> TypeError
+Zmod6 LS z][x g*s -> TypeError
+Zmod6 LS z][x s==g -> False | <class 'bool'>
+Zmod6 LS z][x g==s -> False | <class 'bool'>
+Zmod6 LS z][x S(g) -> x | Laurent Series Ring in x over Ring of integers modulo 6
+Zmod6 LS z][x s-3 -> TypeError
+Zmod6 LS z][x s==h -> False | <class 'bool'>
+Zmod6 LS Zy][x s+g -> TypeError
+Zmod6 LS Zy][x g*s -> TypeError
+Zmod6 LS Zy][x s==g -> False | <class 'bool'>
+Zmod6 LS Zy][x g==s -> False | <class 'bool'>
+Zmod6 LS Zy][x S(g) -> x | Laurent Series Ring in x over Ring of integers modulo 6
+Zmod6 LS Zy][x s-3 -> TypeError
+Zmod6 LS Zy][x s==h -> False | <class 'bool'>
+Qp PS y][x s+g -> (2 + O(5^6))*x | Power Series Ring in x over Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 6
+Qp PS y][x g*s -> (1 + O(5^6))*x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 6
+Qp PS y][x s==g -> True | <class 'bool'>
+Qp PS y][x g==s -> True | <class 'bool'>
+Qp PS y][x S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS y][x s-3 -> 2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6) + (1 + O(5^6))*x | Power Series Ring in x over Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 6
+Qp PS y][x s==h -> False | <class 'bool'>
+Qp PS x][y s+g -> (1 + O(5^6))*y + (1 + O(5^6))*x | Univariate Polynomial Ring in y over Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS x][y g*s -> ((1 + O(5^6))*x)*y | Univariate Polynomial Ring in y over Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS x][y s==g -> False | <class 'bool'>
+Qp PS x][y g==s -> False | <class 'bool'>
+Qp PS x][y S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS x][y s-3 -> 2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6) + (1 + O(5^6))*x | Univariate Polynomial Ring in y over Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS x][y s==h -> True | <class 'bool'>
+Qp PS y][y s+g -> TypeError
+Qp PS y][y g*s -> TypeError
+Qp PS y][y s==g -> False | <class 'bool'>
+Qp PS y][y g==s -> False | <class 'bool'>
+Qp PS y][y S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS y][y s-3 -> TypeError
+Qp PS y][y s==h -> False | <class 'bool'>
+Qp PS x][x s+g -> (1 + O(5^6))*x + (1 + O(5^6))*x | Univariate Polynomial Ring in x over Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS x][x g*s -> ((1 + O(5^6))*x)*x | Univariate Polynomial Ring in x over Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS x][x s==g -> False | <class 'bool'>
+Qp PS x][x g==s -> False | <class 'bool'>
+Qp PS x][x S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS x][x s-3 -> 2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6) + (1 + O(5^6))*x | Univariate Polynomial Ring in x over Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS x][x s==h -> True | <class 'bool'>
+Qp PS (y)[x s+g -> (2 + O(5^6))*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over 5-adic Field with capped re
+Qp PS (y)[x g*s -> (1 + O(5^6))*x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over 5-adic Field with capped re
+Qp PS (y)[x s==g -> True | <class 'bool'>
+Qp PS (y)[x g==s -> True | <class 'bool'>
+Qp PS (y)[x S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS (y)[x s-3 -> 2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6) + (1 + O(5^6))*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over 5-adic Field with capped re
+Qp PS (y)[x s==h -> False | <class 'bool'>
+Qp PS (y)[y s+g -> TypeError
+Qp PS (y)[y g*s -> TypeError
+Qp PS (y)[y s==g -> False | <class 'bool'>
+Qp PS (y)[y g==s -> False | <class 'bool'>
+Qp PS (y)[y S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS (y)[y s-3 -> TypeError
+Qp PS (y)[y s==h -> False | <class 'bool'>
+Qp PS z][x s+g -> (2 + O(5^6))*x | Power Series Ring in x over Univariate Polynomial Ring in z over 5-adic Field with capped relative precision 6
+Qp PS z][x g*s -> (1 + O(5^6))*x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over 5-adic Field with capped relative precision 6
+Qp PS z][x s==g -> True | <class 'bool'>
+Qp PS z][x g==s -> True | <class 'bool'>
+Qp PS z][x S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS z][x s-3 -> 2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6) + (1 + O(5^6))*x | Power Series Ring in x over Univariate Polynomial Ring in z over 5-adic Field with capped relative precision 6
+Qp PS z][x s==h -> False | <class 'bool'>
+Qp PS Zy][x s+g -> (2 + O(5^6))*x | Power Series Ring in x over Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 6
+Qp PS Zy][x g*s -> (1 + O(5^6))*x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 6
+Qp PS Zy][x s==g -> True | <class 'bool'>
+Qp PS Zy][x g==s -> True | <class 'bool'>
+Qp PS Zy][x S(g) -> (1 + O(5^6))*x | Power Series Ring in x over 5-adic Field with capped relative precision 6
+Qp PS Zy][x s-3 -> 2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6) + (1 + O(5^6))*x | Power Series Ring in x over Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 6
+Qp PS Zy][x s==h -> False | <class 'bool'>
+Qp LS y][x s+g -> TypeError
+Qp LS y][x g*s -> TypeError
+Qp LS y][x s==g -> False | <class 'bool'>
+Qp LS y][x g==s -> False | <class 'bool'>
+Qp LS y][x S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
+Qp LS y][x s-3 -> TypeError
+Qp LS y][x s==h -> False | <class 'bool'>
+Qp LS x][y s+g -> ((1 + O(5^6)))*y + (1 + O(5^6))*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over 5-adic Field with capped relative precision
+Qp LS x][y g*s -> ((1 + O(5^6))*x)*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over 5-adic Field with capped relative precision
+Qp LS x][y s==g -> False | <class 'bool'>
+Qp LS x][y g==s -> False | <class 'bool'>
+Qp LS x][y S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
+Qp LS x][y s-3 -> (2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6)) + (1 + O(5^6))*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over 5-adic Field with capped relative precision
+Qp LS x][y s==h -> True | <class 'bool'>
+Qp LS y][y s+g -> TypeError
+Qp LS y][y g*s -> TypeError
+Qp LS y][y s==g -> False | <class 'bool'>
+Qp LS y][y g==s -> False | <class 'bool'>
+Qp LS y][y S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
+Qp LS y][y s-3 -> TypeError
+Qp LS y][y s==h -> False | <class 'bool'>
+Qp LS x][x s+g -> ((1 + O(5^6)))*x + (1 + O(5^6))*x | Univariate Polynomial Ring in x over Laurent Series Ring in x over 5-adic Field with capped relative precision
+Qp LS x][x g*s -> ((1 + O(5^6))*x)*x | Univariate Polynomial Ring in x over Laurent Series Ring in x over 5-adic Field with capped relative precision
+Qp LS x][x s==g -> False | <class 'bool'>
+Qp LS x][x g==s -> False | <class 'bool'>
+Qp LS x][x S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
+Qp LS x][x s-3 -> (2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + O(5^6)) + (1 + O(5^6))*x | Univariate Polynomial Ring in x over Laurent Series Ring in x over 5-adic Field with capped relative precision
+Qp LS x][x s==h -> True | <class 'bool'>
+Qp LS (y)[x s+g -> TypeError
+Qp LS (y)[x g*s -> TypeError
+Qp LS (y)[x s==g -> False | <class 'bool'>
+Qp LS (y)[x g==s -> False | <class 'bool'>
+Qp LS (y)[x S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
+Qp LS (y)[x s-3 -> TypeError
+Qp LS (y)[x s==h -> False | <class 'bool'>
+Qp LS (y)[y s+g -> TypeError
+Qp LS (y)[y g*s -> TypeError
+Qp LS (y)[y s==g -> False | <class 'bool'>
+Qp LS (y)[y g==s -> False | <class 'bool'>
+Qp LS (y)[y S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
+Qp LS (y)[y s-3 -> TypeError
+Qp LS (y)[y s==h -> False | <class 'bool'>
+Qp LS z][x s+g -> TypeError
+Qp LS z][x g*s -> TypeError
+Qp LS z][x s==g -> False | <class 'bool'>
+Qp LS z][x g==s -> False | <class 'bool'>
+Qp LS z][x S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
+Qp LS z][x s-3 -> TypeError
+Qp LS z][x s==h -> False | <class 'bool'>
+Qp LS Zy][x s+g -> TypeError
+Qp LS Zy][x g*s -> TypeError
+Qp LS Zy][x s==g -> False | <class 'bool'>
+Qp LS Zy][x g==s -> False | <class 'bool'>
+Qp LS Zy][x S(g) -> (1 + O(5^6))*x | Laurent Series Ring in x over 5-adic Field with capped relative precision 6
+Qp LS Zy][x s-3 -> TypeError
+Qp LS Zy][x s==h -> False | <class 'bool'>
+RDF PS y][x s+g -> 2.0*x | Power Series Ring in x over Univariate Polynomial Ring in y over Real Double Field
+RDF PS y][x g*s -> 1.0*x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Real Double Field
+RDF PS y][x s==g -> True | <class 'bool'>
+RDF PS y][x g==s -> True | <class 'bool'>
+RDF PS y][x S(g) -> 0.0 + 1.0*x | Power Series Ring in x over Real Double Field
+RDF PS y][x s-3 -> -3.0 + 1.0*x | Power Series Ring in x over Univariate Polynomial Ring in y over Real Double Field
+RDF PS y][x s==h -> False | <class 'bool'>
+RDF PS x][y s+g -> y + 0.0 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Double Field
+RDF PS x][y g*s -> (0.0 + x)*y | Univariate Polynomial Ring in y over Power Series Ring in x over Real Double Field
+RDF PS x][y s==g -> False | <class 'bool'>
+RDF PS x][y g==s -> False | <class 'bool'>
+RDF PS x][y S(g) -> 0.0 + 1.0*x | Power Series Ring in x over Real Double Field
+RDF PS x][y s-3 -> -3.0 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Real Double Field
+RDF PS x][y s==h -> True | <class 'bool'>
+RDF PS y][y s+g -> TypeError
+RDF PS y][y g*s -> TypeError
+RDF PS y][y s==g -> False | <class 'bool'>
+RDF PS y][y g==s -> False | <class 'bool'>
+RDF PS y][y S(g) -> 0.0 + 1.0*x | Power Series Ring in x over Real Double Field
+RDF PS y][y s-3 -> TypeError
+RDF PS y][y s==h -> False | <class 'bool'>
+RDF PS x][x s+g -> x + 0.0 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Real Double Field
+RDF PS x][x g*s -> (0.0 + x)*x | Univariate Polynomial Ring in x over Power Series Ring in x over Real Double Field
+RDF PS x][x s==g -> False | <class 'bool'>
+RDF PS x][x g==s -> False | <class 'bool'>
+RDF PS x][x S(g) -> 0.0 + 1.0*x | Power Series Ring in x over Real Double Field
+RDF PS x][x s-3 -> -3.0 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Real Double Field
+RDF PS x][x s==h -> True | <class 'bool'>
+RDF PS (y)[x s+g -> 2.0*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+RDF PS (y)[x g*s -> 1.0*x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+RDF PS (y)[x s==g -> True | <class 'bool'>
+RDF PS (y)[x g==s -> True | <class 'bool'>
+RDF PS (y)[x S(g) -> 0.0 + 1.0*x | Power Series Ring in x over Real Double Field
+RDF PS (y)[x s-3 -> -3.0 + 1.0*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Real Double Field
+RDF PS (y)[x s==h -> False | <class 'bool'>
+RDF PS (y)[y s+g -> TypeError
+RDF PS (y)[y g*s -> TypeError
+RDF PS (y)[y s==g -> False | <class 'bool'>
+RDF PS (y)[y g==s -> False | <class 'bool'>
+RDF PS (y)[y S(g) -> 0.0 + 1.0*x | Power Series Ring in x over Real Double Field
+RDF PS (y)[y s-3 -> TypeError
+RDF PS (y)[y s==h -> False | <class 'bool'>
+RDF PS z][x s+g -> 2.0*x | Power Series Ring in x over Univariate Polynomial Ring in z over Real Double Field
+RDF PS z][x g*s -> 1.0*x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Real Double Field
+RDF PS z][x s==g -> True | <class 'bool'>
+RDF PS z][x g==s -> True | <class 'bool'>
+RDF PS z][x S(g) -> 0.0 + 1.0*x | Power Series Ring in x over Real Double Field
+RDF PS z][x s-3 -> -3.0 + 1.0*x | Power Series Ring in x over Univariate Polynomial Ring in z over Real Double Field
+RDF PS z][x s==h -> False | <class 'bool'>
+RDF PS Zy][x s+g -> 2.0*x | Power Series Ring in x over Univariate Polynomial Ring in y over Real Double Field
+RDF PS Zy][x g*s -> 1.0*x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Real Double Field
+RDF PS Zy][x s==g -> True | <class 'bool'>
+RDF PS Zy][x g==s -> True | <class 'bool'>
+RDF PS Zy][x S(g) -> 0.0 + 1.0*x | Power Series Ring in x over Real Double Field
+RDF PS Zy][x s-3 -> -3.0 + 1.0*x | Power Series Ring in x over Univariate Polynomial Ring in y over Real Double Field
+RDF PS Zy][x s==h -> False | <class 'bool'>
+RDF LS y][x s+g -> TypeError
+RDF LS y][x g*s -> TypeError
+RDF LS y][x s==g -> False | <class 'bool'>
+RDF LS y][x g==s -> False | <class 'bool'>
+RDF LS y][x S(g) -> 1.0*x | Laurent Series Ring in x over Real Double Field
+RDF LS y][x s-3 -> TypeError
+RDF LS y][x s==h -> False | <class 'bool'>
+RDF LS x][y s+g -> y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Double Field
+RDF LS x][y g*s -> x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Double Field
+RDF LS x][y s==g -> False | <class 'bool'>
+RDF LS x][y g==s -> False | <class 'bool'>
+RDF LS x][y S(g) -> 1.0*x | Laurent Series Ring in x over Real Double Field
+RDF LS x][y s-3 -> -3.0 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Real Double Field
+RDF LS x][y s==h -> True | <class 'bool'>
+RDF LS y][y s+g -> TypeError
+RDF LS y][y g*s -> TypeError
+RDF LS y][y s==g -> False | <class 'bool'>
+RDF LS y][y g==s -> False | <class 'bool'>
+RDF LS y][y S(g) -> 1.0*x | Laurent Series Ring in x over Real Double Field
+RDF LS y][y s-3 -> TypeError
+RDF LS y][y s==h -> False | <class 'bool'>
+RDF LS x][x s+g -> x + x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Real Double Field
+RDF LS x][x g*s -> x*x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Real Double Field
+RDF LS x][x s==g -> False | <class 'bool'>
+RDF LS x][x g==s -> False | <class 'bool'>
+RDF LS x][x S(g) -> 1.0*x | Laurent Series Ring in x over Real Double Field
+RDF LS x][x s-3 -> -3.0 + x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Real Double Field
+RDF LS x][x s==h -> True | <class 'bool'>
+RDF LS (y)[x s+g -> TypeError
+RDF LS (y)[x g*s -> TypeError
+RDF LS (y)[x s==g -> False | <class 'bool'>
+RDF LS (y)[x g==s -> False | <class 'bool'>
+RDF LS (y)[x S(g) -> 1.0*x | Laurent Series Ring in x over Real Double Field
+RDF LS (y)[x s-3 -> TypeError
+RDF LS (y)[x s==h -> False | <class 'bool'>
+RDF LS (y)[y s+g -> TypeError
+RDF LS (y)[y g*s -> TypeError
+RDF LS (y)[y s==g -> False | <class 'bool'>
+RDF LS (y)[y g==s -> False | <class 'bool'>
+RDF LS (y)[y S(g) -> 1.0*x | Laurent Series Ring in x over Real Double Field
+RDF LS (y)[y s-3 -> TypeError
+RDF LS (y)[y s==h -> False | <class 'bool'>
+RDF LS z][x s+g -> TypeError
+RDF LS z][x g*s -> TypeError
+RDF LS z][x s==g -> False | <class 'bool'>
+RDF LS z][x g==s -> False | <class 'bool'>
+RDF LS z][x S(g) -> 1.0*x | Laurent Series Ring in x over Real Double Field
+RDF LS z][x s-3 -> TypeError
+RDF LS z][x s==h -> False | <class 'bool'>
+RDF LS Zy][x s+g -> TypeError
+RDF LS Zy][x g*s -> TypeError
+RDF LS Zy][x s==g -> False | <class 'bool'>
+RDF LS Zy][x g==s -> False | <class 'bool'>
+RDF LS Zy][x S(g) -> 1.0*x | Laurent Series Ring in x over Real Double Field
+RDF LS Zy][x s-3 -> TypeError
+RDF LS Zy][x s==h -> False | <class 'bool'>
+NF PS y][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in y over Number Field in s with defining polynomial x^
+NF PS y][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Number Field in s with defining polynomial x^
+NF PS y][x s==g -> True | <class 'bool'>
+NF PS y][x g==s -> True | <class 'bool'>
+NF PS y][x S(g) -> x | Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF PS y][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in y over Number Field in s with defining polynomial x^
+NF PS y][x s==h -> False | <class 'bool'>
+NF PS x][y s+g -> y + x | Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in s with defining polynomial x^
+NF PS x][y g*s -> x*y | Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in s with defining polynomial x^
+NF PS x][y s==g -> False | <class 'bool'>
+NF PS x][y g==s -> False | <class 'bool'>
+NF PS x][y S(g) -> x | Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF PS x][y s-3 -> -3 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in s with defining polynomial x^
+NF PS x][y s==h -> True | <class 'bool'>
+NF PS y][y s+g -> TypeError
+NF PS y][y g*s -> TypeError
+NF PS y][y s==g -> False | <class 'bool'>
+NF PS y][y g==s -> False | <class 'bool'>
+NF PS y][y S(g) -> x | Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF PS y][y s-3 -> TypeError
+NF PS y][y s==h -> False | <class 'bool'>
+NF PS x][x s+g -> x + x | Univariate Polynomial Ring in x over Power Series Ring in x over Number Field in s with defining polynomial x^
+NF PS x][x g*s -> x*x | Univariate Polynomial Ring in x over Power Series Ring in x over Number Field in s with defining polynomial x^
+NF PS x][x s==g -> False | <class 'bool'>
+NF PS x][x g==s -> False | <class 'bool'>
+NF PS x][x S(g) -> x | Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF PS x][x s-3 -> -3 + x | Univariate Polynomial Ring in x over Power Series Ring in x over Number Field in s with defining polynomial x^
+NF PS x][x s==h -> True | <class 'bool'>
+NF PS (y)[x s+g -> 2*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Number Field in s with defi
+NF PS (y)[x g*s -> x^2 | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Number Field in s with defi
+NF PS (y)[x s==g -> True | <class 'bool'>
+NF PS (y)[x g==s -> True | <class 'bool'>
+NF PS (y)[x S(g) -> x | Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF PS (y)[x s-3 -> -3 + x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Number Field in s with defi
+NF PS (y)[x s==h -> False | <class 'bool'>
+NF PS (y)[y s+g -> TypeError
+NF PS (y)[y g*s -> TypeError
+NF PS (y)[y s==g -> False | <class 'bool'>
+NF PS (y)[y g==s -> False | <class 'bool'>
+NF PS (y)[y S(g) -> x | Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF PS (y)[y s-3 -> TypeError
+NF PS (y)[y s==h -> False | <class 'bool'>
+NF PS z][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Number Field in s with defining polynomial x^
+NF PS z][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Number Field in s with defining polynomial x^
+NF PS z][x s==g -> True | <class 'bool'>
+NF PS z][x g==s -> True | <class 'bool'>
+NF PS z][x S(g) -> x | Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF PS z][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Number Field in s with defining polynomial x^
+NF PS z][x s==h -> False | <class 'bool'>
+NF PS Zy][x s+g -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in y over Number Field in s with defining polynomial x^
+NF PS Zy][x g*s -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Number Field in s with defining polynomial x^
+NF PS Zy][x s==g -> True | <class 'bool'>
+NF PS Zy][x g==s -> True | <class 'bool'>
+NF PS Zy][x S(g) -> x | Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF PS Zy][x s-3 -> -3 + x | Power Series Ring in x over Univariate Polynomial Ring in y over Number Field in s with defining polynomial x^
+NF PS Zy][x s==h -> False | <class 'bool'>
+NF LS y][x s+g -> TypeError
+NF LS y][x g*s -> TypeError
+NF LS y][x s==g -> False | <class 'bool'>
+NF LS y][x g==s -> False | <class 'bool'>
+NF LS y][x S(g) -> x | Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF LS y][x s-3 -> TypeError
+NF LS y][x s==h -> False | <class 'bool'>
+NF LS x][y s+g -> y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in s with defining polynomial 
+NF LS x][y g*s -> x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in s with defining polynomial 
+NF LS x][y s==g -> False | <class 'bool'>
+NF LS x][y g==s -> False | <class 'bool'>
+NF LS x][y S(g) -> x | Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF LS x][y s-3 -> -3 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in s with defining polynomial 
+NF LS x][y s==h -> True | <class 'bool'>
+NF LS y][y s+g -> TypeError
+NF LS y][y g*s -> TypeError
+NF LS y][y s==g -> False | <class 'bool'>
+NF LS y][y g==s -> False | <class 'bool'>
+NF LS y][y S(g) -> x | Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF LS y][y s-3 -> TypeError
+NF LS y][y s==h -> False | <class 'bool'>
+NF LS x][x s+g -> x + x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Number Field in s with defining polynomial 
+NF LS x][x g*s -> x*x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Number Field in s with defining polynomial 
+NF LS x][x s==g -> False | <class 'bool'>
+NF LS x][x g==s -> False | <class 'bool'>
+NF LS x][x S(g) -> x | Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF LS x][x s-3 -> -3 + x | Univariate Polynomial Ring in x over Laurent Series Ring in x over Number Field in s with defining polynomial 
+NF LS x][x s==h -> True | <class 'bool'>
+NF LS (y)[x s+g -> TypeError
+NF LS (y)[x g*s -> TypeError
+NF LS (y)[x s==g -> False | <class 'bool'>
+NF LS (y)[x g==s -> False | <class 'bool'>
+NF LS (y)[x S(g) -> x | Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF LS (y)[x s-3 -> TypeError
+NF LS (y)[x s==h -> False | <class 'bool'>
+NF LS (y)[y s+g -> TypeError
+NF LS (y)[y g*s -> TypeError
+NF LS (y)[y s==g -> False | <class 'bool'>
+NF LS (y)[y g==s -> False | <class 'bool'>
+NF LS (y)[y S(g) -> x | Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF LS (y)[y s-3 -> TypeError
+NF LS (y)[y s==h -> False | <class 'bool'>
+NF LS z][x s+g -> TypeError
+NF LS z][x g*s -> TypeError
+NF LS z][x s==g -> False | <class 'bool'>
+NF LS z][x g==s -> False | <class 'bool'>
+NF LS z][x S(g) -> x | Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF LS z][x s-3 -> TypeError
+NF LS z][x s==h -> False | <class 'bool'>
+NF LS Zy][x s+g -> TypeError
+NF LS Zy][x g*s -> TypeError
+NF LS Zy][x s==g -> False | <class 'bool'>
+NF LS Zy][x g==s -> False | <class 'bool'>
+NF LS Zy][x S(g) -> x | Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+NF LS Zy][x s-3 -> TypeError
+NF LS Zy][x s==h -> False | <class 'bool'>

@@ -42,7 +42,7 @@ import { spaceOffered } from "../../workspace/space-gate";
 import { joinTexts } from "../../workspace/merge-both";
 import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { uiNext } from "./ui-flag";
-import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
+import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, mySpace, onMyFiles } from "./my-files";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -663,7 +663,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (tree || !workspace) return;
   const ws = workspace;
   // (This browser as a location: the classic file browser registers it while it's mounted; here the tree does)
-  if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
+  if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser", () => !!myFilesView()?.recent));
   const ios = new WeakMap<FileLocation, PlaceIO>();
   // (a file shown, read only, in the Trash or among its earlier versions: Markdown drawn, a picture, else its text)
   const previewIn = (box: HTMLElement, name: string, bytes: Uint8Array) => {
@@ -735,6 +735,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     earlier: (a) => (a.place === "browser" ? earlierVersions(a.path, { toast: (t, o) => treeToast(t, o), preview: previewIn }) : null),
     // (Examples…: the gallery's, copied into this browser and opened beside the chat)
     examples: () => void openGallery(ws, (e) => how.openEntry(e, "here")).then((shown) => { if (!shown) treeToast("The examples aren't available here.", { ms: 4000 }); }),
+    space: (place) => (place === "browser" ? mySpace() : null),
     // (a folder of one of the person's hosts: a shell there, page/host-term.ts)
     terminalIn: (place) => place.startsWith("machine:"),
     terminal: (a) => openShellIn(a.place, a.path),
