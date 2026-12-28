@@ -540,8 +540,7 @@ rotations too (`src/runtime/jacobi_svd.ts`). They are taken only where they are 
 $\|A v_j - \sigma_j u_j\| \le 2^{-42} \sigma_j$ for all $j$ together (or the same of $A^T$, for a square matrix), computed with
 twice the digits, and orthonormal $u_j$ and $v_j$, each $\sigma_j$ is right to a relative $10^{-12}$ (Ostrowski's theorem). For
 any other matrix, and for every one with more than 50 rows and more than 50 columns, where this would take 10 times as long and
-more, the usual result stays, so a small value can still be lost, mostly as NumPy loses it. (Not always: with
-`A = np.eye(51); A[0, 0], A[0, 1] = 1e-20, 1` NumPy's smallest value is `7.07e-21`, and Sagebrush's is `0`.)
+more, the usual result stays (that of LAPACK's dbdsqr), so a small value can still be lost, as NumPy loses it.
 
 `svdvals`, `cond` and `matrix_rank` with a `tol` of 0 use this. `svd` with its vectors, and `pinv`, need the proof for $A$ and
 $A^T$ both, because a vector's tiny entries count there: for the first matrix above, `np.linalg.svd` still gives NumPy's `0.0`.
