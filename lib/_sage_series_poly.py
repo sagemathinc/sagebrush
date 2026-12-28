@@ -809,10 +809,24 @@ class _SeriesPolynomial(_TowerPolynomial):
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def subs(self, *args, **kwds):
+        """Substitute by position, dictionary or name; a keyword that is None is no value, nor is a zero beside it.
+
+        EXAMPLES::
+
+            sage: t = QQ[['x']].gen(); y = QQ[['x']]['y'].gen(); f = t*y + 1
+            sage: f.subs(2, y=None), f.subs(0, y=None, x=1), f.subs(y=None), f.subs(in_dict={y: 2}), f.subs(0, y=3), f.subs({0: 2}, x=None), f.subs(2, 3)
+            (1 + 2*x, y + 1, x*y + 1, 1 + 2*x, 1 + 3*x, 1 + 2*x, 7)
+        """
+        args, kwds = _poly._subs_arguments(self._ring._name, args, kwds)
+        if args and isinstance(args[0], dict) and self._ring._name in kwds:
+            raise TypeError("unsupported mix of keyword and positional arguments")
+        kwds = {k: v for k, v in kwds.items() if v is not None}
+        if len(args) > 1 and not isinstance(args[0], dict) and (args[1] or len(args) > 2):
+            return self(*args, **kwds)  # (a zero in the second place is no value, as in Sage)
         for d in args:
             if not isinstance(d, dict):
                 return self(d, **kwds)
-            kwds.update((str(k), v) for k, v in d.items())
+            kwds.update((str(k) if k else self._ring._name, v) for k, v in d.items())
         return self(**{k: v for k, v in kwds.items() if k in (self._ring._name, self._ring._base._name)})
 
     substitute = subs
@@ -832,7 +846,7 @@ class _SeriesPolynomial(_TowerPolynomial):
             (x^2, x + O(x^3))
         """
         R, y = self._ring, self._ring._name
-        kwds = _values((y, R._base._name), args, kwds)
+        kwds = _values((y, R._base._name), args, {k: v for k, v in kwds.items() if v is not None})
         x = kwds.pop(y, None)
         if x is None:
             if not kwds:
