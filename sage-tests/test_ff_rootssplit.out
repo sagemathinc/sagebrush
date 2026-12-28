@@ -25,7 +25,7 @@ sf F4 map (Finite Field in d of size 2^4, Ring morphism:
   From: Finite Field in a of size 2^2
   To:   Finite Field in d of size 2^4
   Defn: a |--> d^2 + d)
-roots F4 in GF16 ERR TypeError unable to coerce from a finite field other than the prime subfield
+roots F4 in GF16 ERR TypeError no natural map from Finite Field in a of size 2^2 to Finite Field in e of size 2^4
 prefix roots [(z4, 1), (z4 + 1, 1)]
 roots GF2 in GF16 [(g, 1), (g + 1, 1), (g^2, 1), (g^2 + 1, 1)]
 roots GF2 in GF8 []

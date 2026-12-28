@@ -154,16 +154,20 @@ browser on that same computer. For a server, or any computer you use over ssh, e
   must be the same on both sides, since the page looks for the host at that port of its own computer. The page reaches
   the host while that ssh is open; or
 - **use a relay** both computers can reach: `install --relay wss://RELAY`, with `SB_RELAY_TOKEN` set.
+  If the relay refuses the host (no token, or one it doesn't take) or can't be reached, `install` and `pair` say so with
+  the link.
 
 ## Installing again, over a host already there
 
 Run the same command again, with or without options at its end. What it had stays unless you give it again: `--relay`, `--site`,
 `--origin` (new ones replace all the old), `--port`, `--work`, `--name-host`, `--direct`, `--name` and the update URL. An empty value
 drops one: `--relay=`. If nothing changed, the running host isn't restarted; a new update URL is used from its next check
-on, without one either. Otherwise it restarts as for an upgrade (below): it takes no new messages and its running turns
-end first. While it waits, `install` says for how many turns, and how to stop them (`upgrade --now`) or leave the host as
+on, without one either. Otherwise it restarts as for an upgrade (below): its running turns
+end first, and what's sent to it meanwhile goes after. While it waits, `install` says for how many turns, and how to stop them (`upgrade --now`) or leave the host as
 it was (`upgrade --cancel`: `install`, if it's still waiting, puts the options back too); Ctrl-C only stops the waiting, and
-the host still restarts (on a Mac, new options then need the same install again). `install --now` stops running turns at
+the host still restarts (on a Mac, new options then need the same install again). The same install run once more meanwhile
+says what the host waits for, and ends well (with `--new-path` too, where the PATH is the one it has): there's nothing more to do (with `--now`, it stops the waiting). One that asks
+for something else changes nothing, and says to run it again after. `install --now` stops running turns at
 once. It exits 0 only if the version installed is the one running.
 
 If the host doesn't come up as asked, the options from before are put back: a new version that won't start is rolled
@@ -209,7 +213,7 @@ wss://RELAY` after the image's name, where every host option goes. For updates, 
 `--channel stable` where `$B` is stable's folder (without it a host follows dev).
 
 The host's folder is in the volume, with its port, chats and paired devices. The entrypoint adopts the image's executable
-only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`, and runs it again after exit 75.
+only when it's newer than the volume's (`adopt --if-newer`), runs `bin/start`, and runs it again after exit 75.
 
 ## Upgrades
 
@@ -239,20 +243,34 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
   anything not newer than itself (never a downgrade), and downloads its platform's executable into `versions/<v>/`,
   checking its size and sha256 while it comes and at the end. Nothing is installed by a download.
 - **Installing:** `sagebrush-host upgrade` installs the version downloaded; right after an install, or to not wait for the
-  hourly check, run `sagebrush-host upgrade --check` first, which looks for one and downloads it. `upgrade` (or the page's "Update", on the host's page there and in "Your hosts"; its "Check now" is `host.check`) drains: no new messages
-  are taken, and the running turns end (or, with `--now`, are interrupted). Then `bin/current` switches to the new
+  hourly check, run `sagebrush-host upgrade --check` first, which looks for one and downloads it. `upgrade` (or the page's "Update", on the host's page there and in "Your hosts"; its "Check now" is `host.check`) drains: no other turn
+  begins, and the running ones end (or, with `--now`, are cut off, and go on once the host is back: each agent is told that
+  the host did it, and to check what its commands did; not one the person had stopped). What's sent meanwhile, by the
+  person, an agent or a watch, is kept on disk and begins once the host is back, in its order (chats.md); the person can
+  take a message back until then. `host.status` says so (`keeps`). Before an older version is put back nothing is taken:
+  that one may not know what waited. Then `bin/current` switches to the new
   version (`bin/previous` keeps the old one), the pending upgrade is written (first: if it can't be, nothing is
   switched), and the host exits with 75 for its service to start the new one. Only under a service: otherwise nothing
   would start it again. While it drains, the version it's going to isn't pruned; an upgrade and a rollback never turn
   into each other (cancel one first: `upgrade --cancel`); `upgrade` waiting for the restart says so at once if the
   upgrade is cancelled. A version `bin/current` or `bin/previous` runs is never replaced in place by a download.
-- **Health and rollback:** each start of the new version counts as an attempt until it's up, counted before the host
-  even reads its options (but not while it only waits for its port, or for the disk to have room to record it). A third
-  start that never got there switches back to the previous version, with a note that says why the last start failed when
-  the host could tell; every version rolled back this way is remembered (`state/failed-versions.json`, with
+- **Health and rollback:** a new version is on trial until it has been up for 30 seconds. The service doesn't run it
+  directly but through `bin/start`, a few lines of sh written by `install` and never changed by an upgrade, so a version
+  that can't run at all, or that hangs, is gone back from too. (A `bin/start` that isn't the host's own is never replaced
+  nor run: the service then runs `bin/current`, and a new version counts its own starts.) It counts each start before it runs the program (a start
+  that only waits for its port, or that was stopped when asked to, isn't counted), ends one that isn't up after 2 minutes,
+  and after two failed starts the third runs the previous version, which writes a note that says why the last start failed
+  when the new one could tell; every version rolled back this way is remembered (`state/failed-versions.json`, with
   no cap) and isn't offered again (a newer one is, and running `install.sh` again installs it anyway). A failed-versions file this host can't read (malformed, or a newer
   host's) is left as it is: the rollback still happens, and its note says the failure wasn't recorded. `sagebrush-host rollback` goes back by hand; with no host running it switches
-  the links only (`rollback --status` just says what's there).
+  the links only (`rollback --status` just says what's there). A service installed before `bin/start` is made to run it by
+  the first version that has it, once its own trial is over (on a Mac from the next login, or `install`, on).
+- **State files:** a version may keep a state file in a newer format, which the one before can't read. While it's on trial, a
+  copy of each is kept first (`state/before-<version>`), and if it's gone back from they're put back as they were, by the new
+  version itself before it switches (the one before may be from before there were copies); what the new version had written
+  is kept in `state/newer-<version>` (`newer-<version>+2` and so on if there's one already: each trial's stays). After the
+  trial the copies go, so a rollback by hand later doesn't change the files. The host writes down each file it keeps there
+  (`state/kept-files`) before it makes it, and only ever deletes those: anything else with such a name stays. Removing a device ends the trial at once: no older copy may bring one back.
 - **The admin endpoint** the command line uses (`upgrade`, `rollback`, `pair`, and `install` over a running host) is a Unix
   socket in `state/`, a folder only the user can enter; its name and a token new at each start are in `state/admin.json`
   (0600). It's never a TCP port, which another user of the computer could take while the host restarts, to answer in
@@ -268,8 +286,14 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
 
 `.github/workflows/host-release.yml` makes a release: started by hand, on master only. The channel says which way.
 **dev** builds one. **stable** never builds: it takes the release dev has now, once people have tried it there, the same
-files byte for byte. Three jobs either way, so the signing key, the bucket's credential and the build's dependencies are
-never in one:
+files byte for byte. The signing key, the bucket's credential and the build's dependencies are never in one job.
+A dev release is built from the commit of master that the person starting it names, in full, so what was tried is what is
+built, whatever has landed since. A job of its own (`release/commit.mjs`; no secret, nothing installed) refuses it first
+unless it's on master's first-parent line, master's own ci run for it succeeded, and it has master's release keys. The
+run's name says the commit to the person who approves the signing. The signer and the publisher are always master's own.
+The manifest names the commit too, and a commit older than the one of dev's present release is refused unless the person
+starting it says that's meant (`older`): what was repaired since would come back. For stable no commit is named. Then
+three jobs:
 1. for dev, **build** (no secret): the four executables (`host/build.ts`, the production keys built in), each named by its version
    (`sagebrush-host-<version>-<platform>`), the release's `install.sh` (`release/install-sh.ts`), and the UNSIGNED
    manifest (`release/manifest.ts`: channel, version, created, valid_until, each executable's sha256 and size, `install.sh`'s
@@ -290,7 +314,8 @@ never in one:
 3. **publish** (the `wasm-publish` environment, which holds the bucket's credential): `release/publish.mjs`, with plain
    Node and nothing installed, checks the signature and every sha256 again, for stable also that dev's folder has these
    same files, then writes `host/<channel>/`, reading each object back. A run that stopped half way is finished by running this
-   job again: for stable too, whatever dev has by then, once the first executable is written.
+   job again: for stable too, whatever dev has by then, once the first executable is written. For dev it's refused if
+   another release was published there since: the commit was checked against the one before, so a new run is started.
 
 A release's folder, `https://get.sagebrush.space/host/<channel>/` (`dev` or `stable`), is the `$B` of "Installing":
 

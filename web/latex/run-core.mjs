@@ -218,6 +218,8 @@ finally:
 
 /** The items the session is given: each one the preview can read ({mode, code}), in order, up to the first refused one
  * (which fails, so nothing after it runs). */
+// (items whose code wasn't read, the chunk that reads it not loaded (engine/sagearg.mjs): nothing runs, and what is saved stays)
+const unread = (items) => items.some((it) => it.err === "unread"), UNREAD = "Not run: the part of the preview that reads the code could not be loaded; reload the page to try again";
 export const runnable = (items) => { const k = items.findIndex((it) => it.err || typeof it.code !== "string"); return (k < 0 ? items : items.slice(0, k)).map((it) => ({ mode: it.mode, code: it.code })); };
 export { BLOCKED };
 
@@ -347,7 +349,8 @@ export const SANDBOX_START_MS = 60_000;
  * the runner: `classes` {WorkerKernel, RunnerWorker}), the runner page beside it at `base`, with no fallback. */
 export function sandboxEngine(classes, base) {
   return {
-    module: async () => classes,
+    // (or how to load them, `load`: the editor's own page, frame.ts, which fetches them at the first Run)
+    module: async () => (classes.load ? classes.load() : classes),
     worker: (mod) => new mod.RunnerWorker(new URL("runner/", base).href, {}),
   };
 }
@@ -486,6 +489,7 @@ export const runIn = (k, code, max) => new Promise((resolve) => {
  * folder? () => folderFiles(...), store?, serial? (the session: sessionOf's get, and its get.serial), stop? (this Run's
  * own Stop: waiting, it runs nothing; running, its script is interrupted and what ran is written) } */
 export async function runAndSave(o) {
+  if (unread(o.items)) return { msg: UNREAD };
   const stale = () => !o.current() || !!o.signal?.aborted;
   const t0 = o.now();
   // (the .tex's folder, read first: one too large says so before Sage starts)
@@ -542,6 +546,7 @@ const idsOf = (states, ran) => Object.assign(new Set(states.flatMap((x) => (x.in
  * session, exec, current, signal, stop?, serial?, max, now, prev? (the results shown before it), dir? (the code's
  * working folder: the .tex's, where the session mounted the shared files), interacts? */
 export async function runInMemory(o) {
+  if (unread(o.items)) return { msg: UNREAD };
   const stale = () => !o.current() || !!o.signal?.aborted;
   const t0 = o.now();
   const k = await o.session();

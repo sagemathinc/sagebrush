@@ -1,0 +1,84 @@
+s == X | False | <class 'bool'>
+X != s | True | <class 'bool'>
+s + X | x + x | Power Series Ring in x over Symbolic Ring
+s*Y | y*x | Power Series Ring in x over Symbolic Ring
+parent(s)(X) | x | Power Series Ring in x over Symbolic Ring
+s == q | False | <class 'bool'>
+s == fx | False | <class 'bool'>
+w == X | True | <class 'bool'>
+w != X | False | <class 'bool'>
+X == w | True | <class 'bool'>
+w == Y | False | <class 'bool'>
+w == xx | False | <class 'bool'>
+lc == fx | True | <class 'bool'>
+fx != lc | False | <class 'bool'>
+lp == fx | False | <class 'bool'>
+ld == fx | True | <class 'bool'>
+P(CC, "x").gen() == fx | True | <class 'bool'>
+P(RDF, "x").gen() == fx | True | <class 'bool'>
+P(Frac(QQ["y"]), "x").gen() == xx | False | <class 'bool'>
+r == Y | False | <class 'bool'>
+Y != r | True | <class 'bool'>
+v + y1 | y + x | Power Series Ring in x over Univariate Polynomial Ring in y over Symbolic Ring
+y1*v | y*x | Power Series Ring in x over Univariate Polynomial Ring in y over Symbolic Ring
+v == y1 | False | <class 'bool'>
+v == q | False | <class 'bool'>
+v + X | x + x | Power Series Ring in x over Univariate Polynomial Ring in y over Symbolic Ring
+X == v | False | <class 'bool'>
+v + QQ["w"].gen() | w + x | Power Series Ring in x over Univariate Polynomial Ring in y over Symbolic Ring
+parent(v)(y1) | y | Power Series Ring in x over Univariate Polynomial Ring in y over Symbolic Ring
+parent(v)(X) | x | Power Series Ring in x over Univariate Polynomial Ring in y over Symbolic Ring
+vv + y1 | y + x | Power Series Ring in x over Power Series Ring in y over Symbolic Ring
+parent(vv)(y1^2) | y^2 | Power Series Ring in x over Power Series Ring in y over Symbolic Ring
+v == GF(5)["y"]["x"].gen() | False | <class 'bool'>
+u == xz[0] | True | <class 'bool'>
+xz[0] == u | True | <class 'bool'>
+u != xz[0] | False | <class 'bool'>
+u == xz[1] | False | <class 'bool'>
+ul != xz[0] | True | <class 'bool'>
+ul == xz[1] | False | <class 'bool'>
+s == SR["z"].gen() | False | <class 'bool'>
+P(QQ["y"], "x").gen() == SR["y"].gen() | False | <class 'bool'>
+P(GF(5), "x").gen() != SR["y"].gen() | True | <class 'bool'>
+A(h) | x | Power Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+A(O(h^3)) | O(z^3) | Power Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+A(1 + h + O(h^3)) | x + 1 + O(z^3) | Power Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+A(1 + h + O(h^3)).precision_absolute() | 3 | Integer Ring
+A2(O(h^3)) | O(z^3) | Power Series Ring in z over Multivariate Polynomial Ring in x, y over Rational Field
+A2(h) | x | Power Series Ring in z over Multivariate Polynomial Ring in x, y over Rational Field
+A5(h) | z | Power Series Ring in z over Univariate Polynomial Ring in x over Finite Field of size 5
+A5(1 + h + O(h^3)) | 1 + z + O(z^3) | Power Series Ring in z over Univariate Polynomial Ring in x over Finite Field of size 5
+AL(1/h) | z^-1 | Laurent Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+AL(1/h + O(h^2)) | z^-1 + O(z^2) | Laurent Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+C(h) | x | Power Series Ring in z over Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+B9(a5/b5) | TypeError
+B9(3*a5/b5) | TypeError
+B9(5*a5/b5) | TypeError
+P(Frac(QQ["y"]), "x")(F9["x,y"].gen(0)) | TypeError
+P(QQbar, "x")(q5) | TypeError
+P(Frac(QQ["y"]), "x")(1/q5) | 1/y | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+C(1/q5) | 1/x | Power Series Ring in z over Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+C(q) | x | Power Series Ring in z over Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+C(1/q) | 1/x | Power Series Ring in z over Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+C(y/q) | 1/x*y | Power Series Ring in z over Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+C(y) | y | Power Series Ring in z over Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+C(q) == q | True | <class 'bool'>
+D(b) | y | Power Series Ring in y over Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field
+(D(b)[0], D(b)[1]) | (y, 0) | <class 'tuple'>
+D(b) == D(y) | True | <class 'bool'>
+D.gen() - 1/q | -1/x + y | Power Series Ring in y over Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+P(P(QQ, "z"), "x")(5*a + b) | z + 5*x | Power Series Ring in x over Power Series Ring in z over Rational Field
+P(QQ["y"], "y")(a) | y | Power Series Ring in y over Univariate Polynomial Ring in y over Rational Field
+U - E | z - x | Laurent Series Ring in x over Power Series Ring in y over Laurent Series Ring in z over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+U/E | z*x^-1 | Laurent Series Ring in x over Power Series Ring in y over Laurent Series Ring in z over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+E*U | z*x | Laurent Series Ring in x over Power Series Ring in y over Laurent Series Ring in z over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+V.gen() - E | z - x | Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+1/U - E | TypeError
+F2(1/(1 - a*b), prec=4) | 1 + y*x + y^2*x^2 + y^3*x^3 + O(x^4) | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+F2(1/(1 - a*b)) | 1 + y*x + O(x^2) | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+K(c + e) | x + z | Power Series Ring in z over Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+K(c + d + e) | y + x + z | Power Series Ring in z over Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+G(a*b + 1) | 1 + y*x | Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+P(QQ["z"]["y"], "x")(P(QQ["z"], "y").gen()) | y | Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field
+P(ZZ, "y").gen() + L(Frac(QQ["y"]), "y").gen() | TypeError
+P(SR, "t")(SR["t"](0)/SR["t"].gen()) | 0 | Power Series Ring in t over Symbolic Ring

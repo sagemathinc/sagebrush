@@ -287,7 +287,7 @@ test("a coercion map's collection arguments are bounded before any element is ma
   const r = spawnSync(process.execPath, ["--max-old-space-size=256", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stderr.slice(-400));
   const out = r.stdout.replace(/\s+/g, " ");
-  assert.equal(out.match(/a sequence of more than \d+ elements is not supported yet/g)?.length, 5, out.slice(0, 2000));
+  assert.equal(out.match(/Not enough memory for this computation\. A sequence of more than \d+ elements needs about/g)?.length, 5, out.slice(0, 2000));
   assert.ok(out.includes("70000") && out.includes("continued"), out.slice(-400));
 });
 
@@ -315,7 +315,7 @@ test("matrix maps admit elements and reject the wrong shape; a map on a maximal 
     "3\n" +
     "\n" +
     ">> f(B);\n" +
-    "   ^\n" +
+    "    ^\n" +
     "Runtime error in map application: Element is not in the domain of the map\n" +
     "\n" +
     "true\n" +
@@ -419,7 +419,7 @@ test("maximal order membership and matrix coercion into map domains and codomain
     "2\n" +
     "\n" +
     ">> g(D);\n" +
-    "   ^\n" +
+    "    ^\n" +
     "Runtime error in map application: Element is not in the domain of the map\n" +
     "\n" +
     "3\n" +
@@ -427,14 +427,14 @@ test("maximal order membership and matrix coercion into map domains and codomain
     "1\n" +
     "\n" +
     ">> m(Matrix(GF(5),1,2,[3,4]));\n" +
-    "   ^\n" +
+    "    ^\n" +
     "Runtime error in map application: Element is not in the domain of the map\n" +
     "\n" +
     "4\n" +
     "-1\n" +
     "\n" +
     ">> k(a/2);\n" +
-    "   ^\n" +
+    "    ^\n" +
     "Runtime error in map application: Element is not in the domain of the map\n" +
     "\n" +
     "4\n" +
@@ -453,12 +453,12 @@ test("maximal order membership and matrix coercion into map domains and codomain
     "[0 3]\n" +
     "\n" +
     ">> N := Parent(Matrix(Q,1,2,[1,2])); f := map<N -> N | x :-> x>; f(2);\n" +
-    "                                                                 ^\n" +
+    "                                                                  ^\n" +
     "Runtime error in map application: Element is not in the domain of the map\n" +
     "\n" +
     "\n" +
     ">> L := Parent(Matrix(Integers(),2,2,[1,2,3,4])); g := map<L -> Integers() | x :-> Determinant(x)>; g(1/2);\n" +
-    "                                                                                                    ^\n" +
+    "                                                                                                     ^\n" +
     "Runtime error in map application: Element is not in the domain of the map\n" +
     "\n" +
     "9\n" +
@@ -468,7 +468,7 @@ test("maximal order membership and matrix coercion into map domains and codomain
     "true\n" +
     "\n" +
     ">> Inverse(g2)(Matrix(Q,2,2,[1,2,3,4]));\n" +
-    "   ^\n" +
+    "              ^\n" +
     "Runtime error in map application: Element is not in the codomain of the map\n" +
     "\n");
 });
@@ -526,12 +526,12 @@ test("map rules and inverse rules return matrices and elements of maximal orders
     "[2 3]\n" +
     "\n" +
     ">> d(3);\n" +
-    "   ^\n" +
+    "    ^\n" +
     "Runtime error in map application: Element is not in the codomain of the map\n" +
     "\n" +
     "\n" +
     ">> Inverse(b)(M!1);\n" +
-    "   ^\n" +
+    "             ^\n" +
     "Runtime error in map application: Element is not in the codomain of the map\n" +
     "\n");
 });

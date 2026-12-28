@@ -108,3 +108,13 @@ test("an empty row of a cat with polynomials is over their ring, and what goes i
     ["S := [x]; Append(~S,<1,2>);", "Runtime error in 'Append': Cannot coerce element into the universe"],
   ]);
 });
+
+test("a polynomial in a row or a tuple is looked up among others by its value, also beside an empty row and a number", () => {
+  rows([
+    ["K<b> := QuadraticField(5); Q<y> := PolynomialRing(K); P<x> := PolynomialRing(Rationals());", ""],
+    ["S := [[]] cat [[x]]; [y] in S; [y] in Reverse(S);", "true true"],
+    ["S := [[y]]; S[1] := [Q![b,1]]; S;", "[ [ y + b ] ]"],
+    ["<x,1> in [<y,1>]; Index([<y,1>],<x,1>); <Q!1,1> in {<1,1>}; <y,1> in {<1,1>};", "true 1 true false"],
+    ['<"a",1> in [<y,1>];', "Runtime error in 'in': No valid universe containing all elements"],
+  ]);
+});

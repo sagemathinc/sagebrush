@@ -3,7 +3,8 @@
 //!
 //! * S_k(N) = sum over M | N of d(N/M) copies of S_k^new(M) as modules for
 //!   the T_p, p not dividing N (Atkin-Lehner theory for Hilbert modular
-//!   forms: Shemanske-Walling; as cited in newspace.rs), M = (1) included
+//!   forms: Shemanske-Walling, "Twists of Hilbert modular forms", section
+//!   3, Proposition 3.2 with Theorems 3.5 and 3.6), M = (1) included
 //!   (there are forms of level one in higher weight). There is no
 //!   Eisenstein part.
 //! * The Hecke operators are matrices over F with characteristic
@@ -38,8 +39,11 @@
 //! * The eigenvalues themselves, exactly: a_p = h(theta)/g'(theta) with h in
 //!   O_F[x] of degree < d. Since a_p is an algebraic integer, g'(theta) a_p
 //!   lies in O_F[theta]: by Euler's lemma the trace dual of O_F[theta] is
-//!   g'(theta)^-1 O_F[theta] (Serre, "Local Fields", III.6, Lemma 2), and
-//!   it contains the integers of K = F(theta), whose traces are integral;
+//!   g'(theta)^-1 O_F[theta] (Serre, "Local Fields", III.6, Lemma 2;
+//!   Conrad, "The different ideal", Theorem 3.7, proves it over Z, and that
+//!   proof uses only that g is monic with integral coefficients, so it holds
+//!   over O_F), and it contains the integers of K = F(theta), whose traces
+//!   are integral;
 //!   and by Lagrange interpolation h = sum_i a_p(f_i) prod_(j != i)
 //!   (x - theta_j), so under every embedding the coefficients of h are at
 //!   most d B (1 + R)^(d - 1), with B the bound for a_p and R that for the

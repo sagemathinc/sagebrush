@@ -1,9 +1,9 @@
 """Magma matrix constructors, block operations and linear algebra, loaded on first use."""
 
 from _magma import (Determinant, MRange, MSeq, MagmaError, _COLLECT_MAX, _FF_POWERS_MAX, _Fraction, _MFFMat,
-                    _MFFMatSpace, _MFFVecSpace, _MFinField, _MMatrix, _MSubspace, _MVectorSpace, _NOVAL, _QQ,
-                    _ZZ, _arg_error, _base_ring, _coefficient_ring, _collect_refusal, _coords_denominator,
-                    _ffm_elim, _ffsub, _ffwrap, _infer_from, _int, _is_ff, _itertools, _math, _matrix_admit,
+                    _MFFMatSpace, _MFFVec, _MFFVecSpace, _MFinField, _MMatrix, _MModMat, _MSubspace, _MVector, _MVectorSpace, _NOVAL, _QQ,
+                    _ZZ, _arg_error, _bad_types, _base_ring, _coefficient_ring, _collect_refusal, _coords_denominator,
+                    _ff_into, _ffm_elim, _ffsub, _ffwrap, _heap_admit, _infer_from, _int, _is_ff, _is_ring, _itertools, _math, _matrix_admit,
                     _matrix_coerce, _matrix_scalar, _matrix_space_data, _multi, _qelt, _sa, _sffmat, _smat,
                     _vector_base)
 
@@ -277,3 +277,80 @@ def IsConsistent(A, B):
     # Full row rank already tells us the entire kernel.
     V = _MFFVecSpace(base, m) if isinstance(base, _MFinField) else _MVectorSpace(base, m)
     return _multi([True, _matrix_rows(base, X._rows, m), _MSubspace(V, [])])
+
+
+# ------------------------------------------------------------------ a matrix over another ring
+
+def rows_of(name, A):
+    """The base ring, the rows and the number of columns of a matrix, or of a vector as a matrix of one row."""
+    if isinstance(A, _MVector):
+        base, rows, n = A._base, [list(A)], len(A)
+    elif isinstance(A, _MFFVec):
+        return A.F, [list(A.v)], len(A.v)
+    else:
+        base, M = _matrix_data(name, A)
+        rows, n = M._rows, A.ncols()
+        if base is not _sa.ZZ and base is not _sa.QQ:
+            return base, rows, n
+    if base not in (_sa.ZZ, _sa.QQ) or any(not isinstance(x, (int, _Fraction)) for r in rows for x in r):
+        raise MagmaError("%s of a matrix over this ring is not supported yet" % name, "'%s'" % name)
+    return base, rows, n
+
+
+def made(base, rows, n, module=False):
+    """The matrix of n columns with these rows, their entries in base; a square one in the module of matrices instead
+    of the algebra if module."""
+    if isinstance(base, _MFinField):
+        return _MFFMat(base, _sffmat.FFMatrix(base.K, rows, n), module)
+    return (_MModMat if module and len(rows) == n else _MMatrix)(base, rows, n)
+
+
+def change_ring(name, A, R, module=False):
+    """The matrix A with its entries in R, the integers, the rationals or a finite field: an integer or a fraction by
+    its value, or modulo the characteristic; a prime field's element as its least nonnegative lift into the integers,
+    and not into the rationals; between two finite fields as R!x.  Magma's error if an entry doesn't go."""
+    if not (R is _ZZ or R is _QQ or isinstance(R, _MFinField)):
+        raise MagmaError("%s of a matrix into this ring is not supported yet" % name, "'%s'" % name)
+    if isinstance(R, _MFinField) and R.n > 1 and R.q > _FF_POWERS_MAX:
+        raise MagmaError("%s into a finite field of more than %d elements, not a prime field, is not supported yet" % (name, _FF_POWERS_MAX), "'%s'" % name)
+    base, rows, n = rows_of(name, A)
+    if len(rows) * n >= 4096:
+        _heap_admit(64 * len(rows) * n, "%s of a matrix of %d entries" % (name, len(rows) * n))
+    paid = [_ffsub.WORK]
+    if isinstance(base, _MFinField):
+        if R is base:
+            into = lambda x: x
+        elif R is _ZZ:
+            into = _ffsub.prime_value
+        elif R is _QQ:
+            into = lambda x: None
+        else:
+            into = lambda x: _ff_into(R, x, paid, "'%s'" % name)
+    elif R is _ZZ:
+        into = lambda x: int(x) if x.denominator == 1 else None
+    elif R is _QQ:
+        into = _qelt
+    else:
+        into = lambda x: _ff_into(R, x)
+    out = [[into(x) for x in r] for r in rows]
+    if any(x is None for r in out for x in r):
+        raise _arg_error(name, "Cannot coerce element from source coefficent ring into the destination coefficient ring")
+    return made(R if isinstance(R, _MFinField) else _vector_base(R), out, n, module)
+
+
+def matrix_from(args):
+    """Matrix(A) and Matrix(R, A), A a matrix, or a vector, which is a matrix of one row: always the matrix algebra's
+    when square."""
+    if len(args) == 1:
+        return made(*rows_of("Matrix", args[0]))
+    if not _is_ring(args[0]):
+        raise _bad_types("Matrix", args)
+    return change_ring("Matrix", args[1], args[0])
+
+
+def change_ring_of(A, R):
+    """ChangeRing(A, R): a vector stays one, a matrix of a module of matrices stays in one."""
+    M = change_ring("ChangeRing", A, R, isinstance(A, _MModMat) or isinstance(A, _MFFMat) and A.mod)
+    if isinstance(A, (_MVector, _MFFVec)):
+        return _MFFVec(M.F, M.M._rows[0]) if isinstance(M, _MFFMat) else _MVector(M._rows[0], M._base)
+    return M

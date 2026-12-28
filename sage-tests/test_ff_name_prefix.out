@@ -1,0 +1,150 @@
+--- the name
+GF(4) -> Finite Field in z2 of size 2^2
+GF(4,'a') -> Finite Field in a of size 2^2
+GF(4,name='a') -> Finite Field in a of size 2^2
+GF(4,names='a') -> Finite Field in a of size 2^2
+GF(4,names=('a',)) -> Finite Field in a of size 2^2
+GF(4,'a',names='b') -> Finite Field in b of size 2^2
+GF(4,names=('a','b')) -> IndexError
+GF(4,'1a') -> ValueError
+GF(4,prefix='w') -> Finite Field in w2 of size 2^2
+GF(4,'a',prefix='w') -> Finite Field in a of size 2^2
+GF(4,prefix='') -> ValueError
+GF(4,prefix=5) -> TypeError
+GF(2,2) -> Finite Field in z2 of size 2^2
+GF(3,2,'c') -> ValueError
+GF(6) -> ValueError
+GF(6,'a') -> ValueError
+GF(7,'a') -> Finite Field of size 7
+--- the modulus needs a name
+GF(4,modulus=x**2+x+1) -> ValueError
+GF(4,modulus='conway') -> ValueError
+GF(8,prefix='w',modulus=x**3+x+1) -> ValueError
+GF(8,'a',modulus=x**3+x**2+1).modulus() -> x^3 + x^2 + 1
+GF(8,'a',modulus='conway').modulus() -> x^3 + x + 1
+GF(8,'a',modulus=[1,0,1,1]).modulus() -> x^3 + x^2 + 1
+GF(8,'a',modulus=x**3+1) -> ValueError
+--- one object
+GF(4) is GF(4) -> True
+GF(4) is GF(4,'z2') -> False
+GF(4) == GF(4,'z2') -> False
+GF(4) is GF(4,prefix='z') -> True
+GF(4) is GF(4,'z2',prefix='z') -> False
+GF(4,'a') is GF(4,'a',modulus=x**2+x+1) -> True
+GF(8,'a') is GF(8,'a',modulus='conway') -> True
+GF(8,'a') is GF(8,'a',modulus=x**3+x**2+1) -> False
+GF(8,'a') == GF(8,'a',modulus=x**3+x**2+1) -> False
+GF(4,'a') is GF(4,'a',impl='givaro') -> True
+GF(4,'a') == GF(4,'a',impl='pari_ffelt') -> False
+pickles True True True False
+--- maps
+GF(2) => GF(2) : True ; 1 ; (0, Finite Field of size 2)
+GF(2) => GF(4) : True ; 1 ; (z2 + 1, Finite Field in z2 of size 2^2)
+GF(2) => GF(4,'z2') : True ; 1 ; (z2 + 1, Finite Field in z2 of size 2^2)
+GF(2) => GF(4,prefix='w') : True ; 1 ; (w2 + 1, Finite Field in w2 of size 2^2)
+GF(2) => GF(4,'a',prefix='z') : True ; 1 ; (a + 1, Finite Field in a of size 2^2)
+GF(2) => GF(16) : True ; 1 ; (z4 + 1, Finite Field in z4 of size 2^4)
+GF(2) => GF(16,'b') : True ; 1 ; (b + 1, Finite Field in b of size 2^4)
+GF(2) => GF(16,'b',prefix='z') : True ; 1 ; (b + 1, Finite Field in b of size 2^4)
+GF(2) => GF(8) : True ; 1 ; (z3 + 1, Finite Field in z3 of size 2^3)
+GF(2) => GF(9) : False ; TypeError ; TypeError
+GF(4) => GF(2) : False ; ValueError ; (z2 + 1, Finite Field in z2 of size 2^2)
+GF(4) => GF(4) : True ; z2 ; (0, Finite Field in z2 of size 2^2)
+GF(4) => GF(4,'z2') : False ; TypeError ; TypeError
+GF(4) => GF(4,prefix='w') : True ; w2 ; (0, Finite Field in z2 of size 2^2)
+GF(4) => GF(4,'a',prefix='z') : True ; a ; (0, Finite Field in z2 of size 2^2)
+GF(4) => GF(16) : True ; z4^2 + z4 ; (z4^2, Finite Field in z4 of size 2^4)
+GF(4) => GF(16,'b') : False ; TypeError ; TypeError
+GF(4) => GF(16,'b',prefix='z') : True ; b^2 + b ; (b^2, Finite Field in b of size 2^4)
+GF(4) => GF(8) : False ; TypeError ; (z6^5 + z6^4 + z6^3 + z6 + 1, Finite Field in z6 of size 2^6)
+GF(4) => GF(9) : False ; TypeError ; TypeError
+GF(4,'z2') => GF(2) : False ; ValueError ; (z2 + 1, Finite Field in z2 of size 2^2)
+GF(4,'z2') => GF(4) : False ; TypeError ; TypeError
+GF(4,'z2') => GF(4,'z2') : True ; z2 ; (0, Finite Field in z2 of size 2^2)
+GF(4,'z2') => GF(4,prefix='w') : False ; TypeError ; TypeError
+GF(4,'z2') => GF(4,'a',prefix='z') : False ; TypeError ; TypeError
+GF(4,'z2') => GF(16) : False ; TypeError ; TypeError
+GF(4,'z2') => GF(16,'b') : False ; TypeError ; TypeError
+GF(4,'z2') => GF(16,'b',prefix='z') : False ; TypeError ; TypeError
+GF(4,'z2') => GF(8) : False ; TypeError ; TypeError
+GF(4,'z2') => GF(9) : False ; TypeError ; TypeError
+GF(4,prefix='w') => GF(2) : False ; ValueError ; (w2 + 1, Finite Field in w2 of size 2^2)
+GF(4,prefix='w') => GF(4) : True ; z2 ; (0, Finite Field in w2 of size 2^2)
+GF(4,prefix='w') => GF(4,'z2') : False ; TypeError ; TypeError
+GF(4,prefix='w') => GF(4,prefix='w') : True ; w2 ; (0, Finite Field in w2 of size 2^2)
+GF(4,prefix='w') => GF(4,'a',prefix='z') : True ; a ; (0, Finite Field in w2 of size 2^2)
+GF(4,prefix='w') => GF(16) : True ; z4^2 + z4 ; (z4^2, Finite Field in z4 of size 2^4)
+GF(4,prefix='w') => GF(16,'b') : False ; TypeError ; TypeError
+GF(4,prefix='w') => GF(16,'b',prefix='z') : True ; b^2 + b ; (b^2, Finite Field in b of size 2^4)
+GF(4,prefix='w') => GF(8) : False ; TypeError ; TypeError
+GF(4,prefix='w') => GF(9) : False ; TypeError ; TypeError
+GF(4,'a',prefix='z') => GF(2) : False ; ValueError ; (a + 1, Finite Field in a of size 2^2)
+GF(4,'a',prefix='z') => GF(4) : True ; z2 ; (0, Finite Field in a of size 2^2)
+GF(4,'a',prefix='z') => GF(4,'z2') : False ; TypeError ; TypeError
+GF(4,'a',prefix='z') => GF(4,prefix='w') : True ; w2 ; (0, Finite Field in a of size 2^2)
+GF(4,'a',prefix='z') => GF(4,'a',prefix='z') : True ; a ; (0, Finite Field in a of size 2^2)
+GF(4,'a',prefix='z') => GF(16) : True ; z4^2 + z4 ; (z4^2, Finite Field in z4 of size 2^4)
+GF(4,'a',prefix='z') => GF(16,'b') : False ; TypeError ; TypeError
+GF(4,'a',prefix='z') => GF(16,'b',prefix='z') : True ; b^2 + b ; (b^2, Finite Field in b of size 2^4)
+GF(4,'a',prefix='z') => GF(8) : False ; TypeError ; (z6^5 + z6^4 + z6^3 + z6 + 1, Finite Field in z6 of size 2^6)
+GF(4,'a',prefix='z') => GF(9) : False ; TypeError ; TypeError
+GF(16) => GF(2) : False ; ValueError ; (z4 + 1, Finite Field in z4 of size 2^4)
+GF(16) => GF(4) : False ; ValueError ; (z4^2, Finite Field in z4 of size 2^4)
+GF(16) => GF(4,'z2') : False ; TypeError ; TypeError
+GF(16) => GF(4,prefix='w') : False ; ValueError ; (z4^2, Finite Field in z4 of size 2^4)
+GF(16) => GF(4,'a',prefix='z') : False ; ValueError ; (z4^2, Finite Field in z4 of size 2^4)
+GF(16) => GF(16) : True ; z4 ; (0, Finite Field in z4 of size 2^4)
+GF(16) => GF(16,'b') : False ; TypeError ; TypeError
+GF(16) => GF(16,'b',prefix='z') : True ; b ; (0, Finite Field in z4 of size 2^4)
+GF(16) => GF(8) : False ; TypeError ; (z12^11 + z12^10 + z12^8 + z12^6 + z12^5 + z12^3 + 1, Finite Field in z12 of size 2^12)
+GF(16) => GF(9) : False ; TypeError ; TypeError
+GF(16,'b') => GF(2) : False ; ValueError ; (b + 1, Finite Field in b of size 2^4)
+GF(16,'b') => GF(4) : False ; TypeError ; TypeError
+GF(16,'b') => GF(4,'z2') : False ; TypeError ; TypeError
+GF(16,'b') => GF(4,prefix='w') : False ; TypeError ; TypeError
+GF(16,'b') => GF(4,'a',prefix='z') : False ; TypeError ; TypeError
+GF(16,'b') => GF(16) : False ; TypeError ; TypeError
+GF(16,'b') => GF(16,'b') : True ; b ; (0, Finite Field in b of size 2^4)
+GF(16,'b') => GF(16,'b',prefix='z') : False ; TypeError ; TypeError
+GF(16,'b') => GF(8) : False ; TypeError ; TypeError
+GF(16,'b') => GF(9) : False ; TypeError ; TypeError
+GF(16,'b',prefix='z') => GF(2) : False ; ValueError ; (b + 1, Finite Field in b of size 2^4)
+GF(16,'b',prefix='z') => GF(4) : False ; ValueError ; (b^2, Finite Field in b of size 2^4)
+GF(16,'b',prefix='z') => GF(4,'z2') : False ; TypeError ; TypeError
+GF(16,'b',prefix='z') => GF(4,prefix='w') : False ; ValueError ; (b^2, Finite Field in b of size 2^4)
+GF(16,'b',prefix='z') => GF(4,'a',prefix='z') : False ; ValueError ; (b^2, Finite Field in b of size 2^4)
+GF(16,'b',prefix='z') => GF(16) : True ; z4 ; (0, Finite Field in b of size 2^4)
+GF(16,'b',prefix='z') => GF(16,'b') : False ; TypeError ; TypeError
+GF(16,'b',prefix='z') => GF(16,'b',prefix='z') : True ; b ; (0, Finite Field in b of size 2^4)
+GF(16,'b',prefix='z') => GF(8) : False ; TypeError ; (z12^11 + z12^10 + z12^8 + z12^6 + z12^5 + z12^3 + 1, Finite Field in z12 of size 2^12)
+GF(16,'b',prefix='z') => GF(9) : False ; TypeError ; TypeError
+GF(8) => GF(2) : False ; ValueError ; (z3 + 1, Finite Field in z3 of size 2^3)
+GF(8) => GF(4) : False ; TypeError ; (z6^5 + z6^4 + z6^3 + z6 + 1, Finite Field in z6 of size 2^6)
+GF(8) => GF(4,'z2') : False ; TypeError ; TypeError
+GF(8) => GF(4,prefix='w') : False ; TypeError ; TypeError
+GF(8) => GF(4,'a',prefix='z') : False ; TypeError ; (z6^5 + z6^4 + z6^3 + z6 + 1, Finite Field in z6 of size 2^6)
+GF(8) => GF(16) : False ; TypeError ; (z12^11 + z12^10 + z12^8 + z12^6 + z12^5 + z12^3 + 1, Finite Field in z12 of size 2^12)
+GF(8) => GF(16,'b') : False ; TypeError ; TypeError
+GF(8) => GF(16,'b',prefix='z') : False ; TypeError ; (z12^11 + z12^10 + z12^8 + z12^6 + z12^5 + z12^3 + 1, Finite Field in z12 of size 2^12)
+GF(8) => GF(8) : True ; z3 ; (0, Finite Field in z3 of size 2^3)
+GF(8) => GF(9) : False ; TypeError ; TypeError
+GF(9) => GF(2) : False ; TypeError ; TypeError
+GF(9) => GF(4) : False ; TypeError ; TypeError
+GF(9) => GF(4,'z2') : False ; TypeError ; TypeError
+GF(9) => GF(4,prefix='w') : False ; TypeError ; TypeError
+GF(9) => GF(4,'a',prefix='z') : False ; TypeError ; TypeError
+GF(9) => GF(16) : False ; TypeError ; TypeError
+GF(9) => GF(16,'b') : False ; TypeError ; TypeError
+GF(9) => GF(16,'b',prefix='z') : False ; TypeError ; TypeError
+GF(9) => GF(8) : False ; TypeError ; TypeError
+GF(9) => GF(9) : True ; z2 ; (2*z2, Finite Field in z2 of size 3^2)
+--- down
+GF(8)(z**9) -> z3
+GF(8)(z) -> ValueError
+GF(4)(z**21) == GF(4).gen() -> True
+GF(8)(z**9) == GF(8).gen() -> True
+GF(8,'c')(z**9) -> TypeError
+GF(64).coerce_map_from(GF(8))(GF(8).gen()) == z**9 -> True
+--- triangles
+2 True
+3 True

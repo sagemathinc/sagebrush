@@ -1,0 +1,677 @@
+GF(5)['x']('1/x==1/x') => 1
+GF(5)['x']('1/x==2/x') => 0
+GF(5)['x']('1/x<1/x') => 0
+GF(5)['x']('1/(x+1)==1/(1+x)') => 1
+GF(5)['x']('x/x==1') => 1
+GF(9,'a')['x']('x^2.0==x*x') => 1
+GF(5)['x']('x^-1*x==1') => 1
+GF(5)['x']('x^-1==1/x') => 1
+GF(9,'a')['x']('x^-1*x==1') => 1
+GF(9,'a')['x']('a/x==a/x') => 1
+GF(9,'a')['x']('a^-1*a==1') => 1
+GF(9,'a')('a<a') => 0
+AA['x']('x^2==x*x') => 1
+QQbar['x']('x^2==x*x') => 1
+AA['x']('x^2==x') => 0
+AA['x']('x<x^2') => 1
+QQbar['x']('1/x==1/x') => 1
+QQ['x']('1<2') => 1
+G.gen().parent() is F => True
+G.gen().parent() is G => False
+G.gen().parent() == G => False
+G.gens()[0].parent() is F => True
+G.0.parent() is F => True
+G.prime_subfield() is F => True
+G.prime_subfield() is G => False
+V.prime_subfield() is F => True
+V.prime_subfield() is V => False
+G.primitive_element() => 3
+G.hom([G.gen()],G)(G(1)) => 1
+G.hom([G.gen()],G)(G(3)) => 3
+G.hom([G.gen()],G) => Ring endomorphism of Finite Field of size 7 |   Defn: 3 |--> 3
+G.hom([G(1)],G) => ValueError
+G.hom([G(1)],G)(G(3)) => ValueError
+G.hom([1],G) => ValueError
+G.hom([3],G)(G(2)) => 2
+G.hom([F.gen()],F) => ValueError
+G.hom([G.gen()],F)(G(2)) => 2
+G.hom(GF(49,'b')) => Ring morphism: |   From: Finite Field of size 7 |   To:   Finite Field in b of size 7^2 |   Defn: 3 |--> 3
+G.hom([GF(49,'b')(3)],GF(49,'b'))(G(3)) => 3
+G.hom([GF(49,'b')(1)],GF(49,'b'))(G(3)) => ValueError
+G.coerce_map_from(G) => Identity endomorphism of Finite Field of size 7
+(G.gen()+G(1)).parent() is G => False
+(G.gen()+G(1)).parent() is F => True
+(G.gen()*G(2)).parent() is F => True
+(G['x'].gen()+G.gen()).parent() is G['x'] => True
+GF(7,modulus=[-1,1]) is F => True
+matrix([[G.gen()]]).base_ring() is F => True
+vector([G.gen()]).base_ring() is F => True
+vector(GF(2),[]) in GF(3)^0 => False
+vector(Zmod(3),[]) in GF(2)^0 => False
+vector(QQ,[]) in GF(2)^0 => False
+vector(Zmod(1),[]) in GF(2)^0 => False
+(v in Zmod(1)^1,D.is_field(),v in Zmod(1)^1) => (True, True, True)
+O(t4^2) in GF(16,prefix='w')['x'] => False
+O(t4^2) in GF(8)['x'] => True
+1+O(t4^2) in GF(16,prefix='w')['x'] => False
+O(t5^2) in Zmod(1)['x'] => False
+1+O(t5^2) in Zmod(1)['x'] => False
+MatrixSpace(GF(5),1,2)({(0,0):None}).list() => [0, 0]
+MatrixSpace(GF(5),1,2)({(0,1):None,(0,0):2}).list() => [2, 0]
+MatrixSpace(GF(4),1,2)({(0,0):None}).list() => [0, 0]
+MatrixSpace(Zmod(6),1,2)({(0,0):None}).list() => [0, 0]
+MatrixSpace(QQ,1,2)({(0,0):None}).list() => [0, 0]
+vector(GF(5),[1]).outer_product(vector(T,[])).dimensions() => (1, 0)
+vector(GF(5),[]).outer_product(vector(T,[])).dimensions() => (0, 0)
+vector(GF(5),[]).outer_product(vector(SR,[1])).dimensions() => (0, 1)
+vector(GF(5),[1]).outer_product(vector(ZZ['x'],[])).dimensions() => (1, 0)
+vector(GF(5),[1]).outer_product(vector(T.fraction_field(),[])).dimensions() => (1, 0)
+vector(GF(5),[1]).outer_product(vector(GF(5)['x,y'],[])).dimensions() => (1, 0)
+GF(4)['x'](0).divides(GF(16,prefix='w')(0)) => TypeError
+GF(4)['x'](1).divides(GF(16,prefix='w')(0)) => TypeError
+GF(4)['x'].gen().divides(GF(16,prefix='w')(0)) => TypeError
+GF(4)['x'].gen().divides(GF(16,prefix='w')(1)) => TypeError
+GF(2)['x'](1)(matrix(GF(4),[[1]])).base_ring() => Finite Field in z2 of size 2^2
+GF(7).coerce_map_from(int).is_injective() => False
+GF(9).coerce_map_from(Zmod(6))(1/2) => ZeroDivisionError
+Zmod(3).coerce_map_from(Zmod(6))(1/2) => ZeroDivisionError
+(v in Zmod(1)^1, D.is_field(), v in Zmod(1)^1) => (True, True, True)
+(Zmod(7).coerce_map_from(GF(7)) is None, Zmod(7).is_field(), Zmod(7).coerce_map_from(GF(7)) is None) => (True, True, True)
+(GF(49).coerce_map_from(Zmod(7)) is None, Zmod(7).is_field(), GF(49).coerce_map_from(Zmod(7)) is None) => (False, True, False)
+(Zmod(1).coerce_map_from(Zmod(7)) is None, Zmod(1).coerce_map_from(GF(7)) is None, Zmod(7).is_field(), Zmod(1).coerce_map_from(Zmod(7)) is None) => (False, True, True, False)
+cm(Zmod(1),QQ) => None
+cm(Zmod(1),Zmod(1)) => ('Identity endomorphism of Ring of integers modulo 1', True, True, True)
+cm(Zmod(1),GF(2)) => None
+cm(Zmod(1),GF(3)) => None
+cm(Zmod(1),GF(7)) => None
+cm(Zmod(1),GF(7,impl='givaro')) => None
+cm(Zmod(1),GF(7,modulus='primitive')) => None
+cm(Zmod(2),Zmod(2)) => ('Identity endomorphism of Ring of integers modulo 2', True, True, True)
+cm(Zmod(2),GF(2)) => None
+cm(Zmod(4),Zmod(4)) => ('Identity endomorphism of Ring of integers modulo 4', True, True, True)
+cm(Zmod(6),Zmod(6)) => ('Identity endomorphism of Ring of integers modulo 6', True, True, True)
+cm(Zmod(7),Zmod(7)) => ('Identity endomorphism of Ring of integers modulo 7', True, True, True)
+cm(Zmod(7),GF(7)) => None
+cm(Zmod(7),GF(7,impl='givaro')) => None
+cm(Zmod(7),GF(7,modulus='primitive')) => None
+cm(Zmod(14),Zmod(14)) => ('Identity endomorphism of Ring of integers modulo 14', True, True, True)
+cm(Zmod(14),GF(16,prefix='w')) => None
+cm(GF(7),GF(7,impl='givaro')) => None
+cm(GF(7,modulus='primitive'),GF(7,impl='givaro')) => None
+cm(GF(4),GF(7,impl='givaro')) => None
+cm(GF(49),Zmod(1)) => None
+ij(Zmod(1),GF(2)) => None
+ij(Zmod(1),GF(3)) => None
+ij(Zmod(1),GF(7)) => None
+ij(Zmod(1),GF(7,impl='givaro')) => None
+ij(Zmod(1),GF(7,modulus='primitive')) => None
+ij(Zmod(2),GF(2)) => None
+ij(Zmod(7),GF(7)) => None
+ij(Zmod(7),GF(7,impl='givaro')) => None
+ij(Zmod(7),GF(7,modulus='primitive')) => None
+ij(Zmod(14),QQ) => None
+ij(GF(7),GF(7,impl='givaro')) => None
+ij(GF(7,modulus='primitive'),GF(7,impl='givaro')) => None
+ij(GF(7,modulus='primitive'),GF(16,prefix='w')) => None
+ij(GF(49),GF(4)) => None
+Zmod(7).has_coerce_map_from(Zmod(1)) => False
+GF(7).has_coerce_map_from(GF(3)) => False
+GF(8).has_coerce_map_from(int) => True
+[vector(ZZ,[]) in Zmod(1)^0, vector(ZZ,[0]) in Zmod(1)^1, vector(ZZ,[1]) in Zmod(1)^1] => [True, True, True]
+[vector(Zmod(3),[]) in Zmod(2)^0, vector(Zmod(3),[0]) in Zmod(2)^1, vector(Zmod(3),[1]) in Zmod(2)^1] => [False, False, False]
+[vector(Zmod(7),[]) in Zmod(2)^0, vector(Zmod(7),[0]) in Zmod(2)^1, vector(Zmod(7),[1]) in Zmod(2)^1] => [False, False, False]
+[vector(GF(2),[]) in Zmod(2)^0, vector(GF(2),[0]) in Zmod(2)^1, vector(GF(2),[1]) in Zmod(2)^1] => [True, True, True]
+[vector(GF(3),[]) in Zmod(2)^0, vector(GF(3),[0]) in Zmod(2)^1, vector(GF(3),[1]) in Zmod(2)^1] => [False, False, False]
+[vector(GF(7),[]) in Zmod(2)^0, vector(GF(7),[0]) in Zmod(2)^1, vector(GF(7),[1]) in Zmod(2)^1] => [False, False, False]
+[vector(GF(7,impl='givaro'),[]) in Zmod(2)^0, vector(GF(7,impl='givaro'),[0]) in Zmod(2)^1, vector(GF(7,impl='givaro'),[1]) in Zmod(2)^1] => [False, False, False]
+[vector(GF(7,modulus='primitive'),[]) in Zmod(2)^0, vector(GF(7,modulus='primitive'),[0]) in Zmod(2)^1, vector(GF(7,modulus='primitive'),[1]) in Zmod(2)^1] => [False, False, False]
+[vector(GF(9),[]) in Zmod(2)^0, vector(GF(9),[0]) in Zmod(2)^1, vector(GF(9),[1]) in Zmod(2)^1] => [False, False, False]
+[vector(Zmod(2),[]) in Zmod(3)^0, vector(Zmod(2),[0]) in Zmod(3)^1, vector(Zmod(2),[1]) in Zmod(3)^1] => [False, False, False]
+[vector(Zmod(7),[]) in Zmod(3)^0, vector(Zmod(7),[0]) in Zmod(3)^1, vector(Zmod(7),[1]) in Zmod(3)^1] => [False, False, False]
+[vector(GF(2),[]) in Zmod(3)^0, vector(GF(2),[0]) in Zmod(3)^1, vector(GF(2),[1]) in Zmod(3)^1] => [False, False, False]
+[vector(GF(7),[]) in Zmod(3)^0, vector(GF(7),[0]) in Zmod(3)^1, vector(GF(7),[1]) in Zmod(3)^1] => [False, False, False]
+[vector(GF(7,impl='givaro'),[]) in Zmod(3)^0, vector(GF(7,impl='givaro'),[0]) in Zmod(3)^1, vector(GF(7,impl='givaro'),[1]) in Zmod(3)^1] => [False, False, False]
+[vector(GF(7,modulus='primitive'),[]) in Zmod(3)^0, vector(GF(7,modulus='primitive'),[0]) in Zmod(3)^1, vector(GF(7,modulus='primitive'),[1]) in Zmod(3)^1] => [False, False, False]
+[vector(GF(4),[]) in Zmod(3)^0, vector(GF(4),[0]) in Zmod(3)^1, vector(GF(4),[1]) in Zmod(3)^1] => [False, False, False]
+[vector(GF(4,'a'),[]) in Zmod(3)^0, vector(GF(4,'a'),[0]) in Zmod(3)^1, vector(GF(4,'a'),[1]) in Zmod(3)^1] => [False, False, False]
+[vector(GF(16),[]) in Zmod(3)^0, vector(GF(16),[0]) in Zmod(3)^1, vector(GF(16),[1]) in Zmod(3)^1] => [False, False, False]
+[vector(GF(16,prefix='w'),[]) in Zmod(3)^0, vector(GF(16,prefix='w'),[0]) in Zmod(3)^1, vector(GF(16,prefix='w'),[1]) in Zmod(3)^1] => [False, False, False]
+[vector(Zmod(3),[]) in Zmod(4)^0, vector(Zmod(3),[0]) in Zmod(4)^1, vector(Zmod(3),[1]) in Zmod(4)^1] => [False, False, False]
+[vector(Zmod(7),[]) in Zmod(4)^0, vector(Zmod(7),[0]) in Zmod(4)^1, vector(Zmod(7),[1]) in Zmod(4)^1] => [False, False, False]
+[vector(GF(3),[]) in Zmod(4)^0, vector(GF(3),[0]) in Zmod(4)^1, vector(GF(3),[1]) in Zmod(4)^1] => [False, False, False]
+[vector(GF(7),[]) in Zmod(4)^0, vector(GF(7),[0]) in Zmod(4)^1, vector(GF(7),[1]) in Zmod(4)^1] => [False, False, False]
+[vector(GF(7,impl='givaro'),[]) in Zmod(4)^0, vector(GF(7,impl='givaro'),[0]) in Zmod(4)^1, vector(GF(7,impl='givaro'),[1]) in Zmod(4)^1] => [False, False, False]
+[vector(GF(7,modulus='primitive'),[]) in Zmod(4)^0, vector(GF(7,modulus='primitive'),[0]) in Zmod(4)^1, vector(GF(7,modulus='primitive'),[1]) in Zmod(4)^1] => [False, False, False]
+[vector(Zmod(7),[]) in Zmod(6)^0, vector(Zmod(7),[0]) in Zmod(6)^1, vector(Zmod(7),[1]) in Zmod(6)^1] => [False, False, False]
+[vector(GF(2),[]) in Zmod(6)^0, vector(GF(2),[0]) in Zmod(6)^1, vector(GF(2),[1]) in Zmod(6)^1] => [True, True, True]
+[vector(GF(7),[]) in Zmod(6)^0, vector(GF(7),[0]) in Zmod(6)^1, vector(GF(7),[1]) in Zmod(6)^1] => [False, False, False]
+[vector(GF(7,impl='givaro'),[]) in Zmod(6)^0, vector(GF(7,impl='givaro'),[0]) in Zmod(6)^1, vector(GF(7,impl='givaro'),[1]) in Zmod(6)^1] => [False, False, False]
+[vector(GF(7,modulus='primitive'),[]) in Zmod(6)^0, vector(GF(7,modulus='primitive'),[0]) in Zmod(6)^1, vector(GF(7,modulus='primitive'),[1]) in Zmod(6)^1] => [False, False, False]
+[vector(Zmod(2),[]) in Zmod(7)^0, vector(Zmod(2),[0]) in Zmod(7)^1, vector(Zmod(2),[1]) in Zmod(7)^1] => [False, False, False]
+[vector(Zmod(3),[]) in Zmod(7)^0, vector(Zmod(3),[0]) in Zmod(7)^1, vector(Zmod(3),[1]) in Zmod(7)^1] => [False, False, False]
+[vector(Zmod(4),[]) in Zmod(7)^0, vector(Zmod(4),[0]) in Zmod(7)^1, vector(Zmod(4),[1]) in Zmod(7)^1] => [False, False, False]
+[vector(GF(2),[]) in Zmod(7)^0, vector(GF(2),[0]) in Zmod(7)^1, vector(GF(2),[1]) in Zmod(7)^1] => [False, False, False]
+[vector(GF(3),[]) in Zmod(7)^0, vector(GF(3),[0]) in Zmod(7)^1, vector(GF(3),[1]) in Zmod(7)^1] => [False, False, False]
+[vector(GF(4),[]) in Zmod(7)^0, vector(GF(4),[0]) in Zmod(7)^1, vector(GF(4),[1]) in Zmod(7)^1] => [False, False, False]
+[vector(GF(4,'a'),[]) in Zmod(7)^0, vector(GF(4,'a'),[0]) in Zmod(7)^1, vector(GF(4,'a'),[1]) in Zmod(7)^1] => [False, False, False]
+[vector(GF(8),[]) in Zmod(7)^0, vector(GF(8),[0]) in Zmod(7)^1, vector(GF(8),[1]) in Zmod(7)^1] => [False, False, False]
+[vector(GF(16),[]) in Zmod(7)^0, vector(GF(16),[0]) in Zmod(7)^1, vector(GF(16),[1]) in Zmod(7)^1] => [False, False, False]
+[vector(GF(16,prefix='w'),[]) in Zmod(7)^0, vector(GF(16,prefix='w'),[0]) in Zmod(7)^1, vector(GF(16,prefix='w'),[1]) in Zmod(7)^1] => [False, False, False]
+[vector(GF(9),[]) in Zmod(7)^0, vector(GF(9),[0]) in Zmod(7)^1, vector(GF(9),[1]) in Zmod(7)^1] => [False, False, False]
+[vector(Zmod(3),[]) in GF(2)^0, vector(Zmod(3),[0]) in GF(2)^1, vector(Zmod(3),[1]) in GF(2)^1] => [False, False, False]
+[vector(Zmod(7),[]) in GF(2)^0, vector(Zmod(7),[0]) in GF(2)^1, vector(Zmod(7),[1]) in GF(2)^1] => [False, False, False]
+[vector(GF(3),[]) in GF(2)^0, vector(GF(3),[0]) in GF(2)^1, vector(GF(3),[1]) in GF(2)^1] => [False, False, False]
+[vector(GF(7),[]) in GF(2)^0, vector(GF(7),[0]) in GF(2)^1, vector(GF(7),[1]) in GF(2)^1] => [False, False, False]
+[vector(GF(7,impl='givaro'),[]) in GF(2)^0, vector(GF(7,impl='givaro'),[0]) in GF(2)^1, vector(GF(7,impl='givaro'),[1]) in GF(2)^1] => [False, False, False]
+[vector(GF(7,modulus='primitive'),[]) in GF(2)^0, vector(GF(7,modulus='primitive'),[0]) in GF(2)^1, vector(GF(7,modulus='primitive'),[1]) in GF(2)^1] => [False, False, False]
+[vector(GF(16,prefix='w'),[]) in GF(2)^0, vector(GF(16,prefix='w'),[0]) in GF(2)^1, vector(GF(16,prefix='w'),[1]) in GF(2)^1] => [True, True, True]
+[vector(GF(9),[]) in GF(2)^0, vector(GF(9),[0]) in GF(2)^1, vector(GF(9),[1]) in GF(2)^1] => [False, False, False]
+[vector(Zmod(2),[]) in GF(3)^0, vector(Zmod(2),[0]) in GF(3)^1, vector(Zmod(2),[1]) in GF(3)^1] => [False, False, False]
+[vector(Zmod(4),[]) in GF(3)^0, vector(Zmod(4),[0]) in GF(3)^1, vector(Zmod(4),[1]) in GF(3)^1] => [False, False, False]
+[vector(Zmod(7),[]) in GF(3)^0, vector(Zmod(7),[0]) in GF(3)^1, vector(Zmod(7),[1]) in GF(3)^1] => [False, False, False]
+[vector(GF(2),[]) in GF(3)^0, vector(GF(2),[0]) in GF(3)^1, vector(GF(2),[1]) in GF(3)^1] => [False, False, False]
+[vector(GF(7),[]) in GF(3)^0, vector(GF(7),[0]) in GF(3)^1, vector(GF(7),[1]) in GF(3)^1] => [False, False, False]
+[vector(GF(7,impl='givaro'),[]) in GF(3)^0, vector(GF(7,impl='givaro'),[0]) in GF(3)^1, vector(GF(7,impl='givaro'),[1]) in GF(3)^1] => [False, False, False]
+[vector(GF(7,modulus='primitive'),[]) in GF(3)^0, vector(GF(7,modulus='primitive'),[0]) in GF(3)^1, vector(GF(7,modulus='primitive'),[1]) in GF(3)^1] => [False, False, False]
+[vector(GF(4),[]) in GF(3)^0, vector(GF(4),[0]) in GF(3)^1, vector(GF(4),[1]) in GF(3)^1] => [False, False, False]
+[vector(GF(8),[]) in GF(3)^0, vector(GF(8),[0]) in GF(3)^1, vector(GF(8),[1]) in GF(3)^1] => [False, False, False]
+[vector(GF(16),[]) in GF(3)^0, vector(GF(16),[0]) in GF(3)^1, vector(GF(16),[1]) in GF(3)^1] => [False, False, False]
+[vector(GF(16,prefix='w'),[]) in GF(3)^0, vector(GF(16,prefix='w'),[0]) in GF(3)^1, vector(GF(16,prefix='w'),[1]) in GF(3)^1] => [False, False, False]
+[vector(Zmod(1),[]) in GF(7)^0, vector(Zmod(1),[0]) in GF(7)^1, vector(Zmod(1),[1]) in GF(7)^1] => [False, False, False]
+[vector(Zmod(2),[]) in GF(7)^0, vector(Zmod(2),[0]) in GF(7)^1, vector(Zmod(2),[1]) in GF(7)^1] => [False, False, False]
+[vector(Zmod(3),[]) in GF(7)^0, vector(Zmod(3),[0]) in GF(7)^1, vector(Zmod(3),[1]) in GF(7)^1] => [False, False, False]
+[vector(Zmod(4),[]) in GF(7)^0, vector(Zmod(4),[0]) in GF(7)^1, vector(Zmod(4),[1]) in GF(7)^1] => [False, False, False]
+[vector(GF(2),[]) in GF(7)^0, vector(GF(2),[0]) in GF(7)^1, vector(GF(2),[1]) in GF(7)^1] => [False, False, False]
+[vector(GF(3),[]) in GF(7)^0, vector(GF(3),[0]) in GF(7)^1, vector(GF(3),[1]) in GF(7)^1] => [False, False, False]
+[vector(GF(4),[]) in GF(7)^0, vector(GF(4),[0]) in GF(7)^1, vector(GF(4),[1]) in GF(7)^1] => [False, False, False]
+[vector(GF(4,'a'),[]) in GF(7)^0, vector(GF(4,'a'),[0]) in GF(7)^1, vector(GF(4,'a'),[1]) in GF(7)^1] => [False, False, False]
+[vector(GF(8),[]) in GF(7)^0, vector(GF(8),[0]) in GF(7)^1, vector(GF(8),[1]) in GF(7)^1] => [False, False, False]
+[vector(GF(16),[]) in GF(7)^0, vector(GF(16),[0]) in GF(7)^1, vector(GF(16),[1]) in GF(7)^1] => [False, False, False]
+[vector(GF(16,prefix='w'),[]) in GF(7)^0, vector(GF(16,prefix='w'),[0]) in GF(7)^1, vector(GF(16,prefix='w'),[1]) in GF(7)^1] => [False, False, False]
+[vector(GF(9),[]) in GF(7)^0, vector(GF(9),[0]) in GF(7)^1, vector(GF(9),[1]) in GF(7)^1] => [False, False, False]
+[vector(Zmod(2),[]) in GF(7,impl='givaro')^0, vector(Zmod(2),[0]) in GF(7,impl='givaro')^1, vector(Zmod(2),[1]) in GF(7,impl='givaro')^1] => [False, False, False]
+[vector(Zmod(3),[]) in GF(7,impl='givaro')^0, vector(Zmod(3),[0]) in GF(7,impl='givaro')^1, vector(Zmod(3),[1]) in GF(7,impl='givaro')^1] => [False, False, False]
+[vector(Zmod(4),[]) in GF(7,impl='givaro')^0, vector(Zmod(4),[0]) in GF(7,impl='givaro')^1, vector(Zmod(4),[1]) in GF(7,impl='givaro')^1] => [False, False, False]
+[vector(Zmod(6),[]) in GF(7,impl='givaro')^0, vector(Zmod(6),[0]) in GF(7,impl='givaro')^1, vector(Zmod(6),[1]) in GF(7,impl='givaro')^1] => [False, False, False]
+[vector(GF(2),[]) in GF(7,impl='givaro')^0, vector(GF(2),[0]) in GF(7,impl='givaro')^1, vector(GF(2),[1]) in GF(7,impl='givaro')^1] => [False, False, False]
+[vector(GF(3),[]) in GF(7,impl='givaro')^0, vector(GF(3),[0]) in GF(7,impl='givaro')^1, vector(GF(3),[1]) in GF(7,impl='givaro')^1] => [False, False, False]
+[vector(GF(4),[]) in GF(7,impl='givaro')^0, vector(GF(4),[0]) in GF(7,impl='givaro')^1, vector(GF(4),[1]) in GF(7,impl='givaro')^1] => [False, False, False]
+[vector(GF(8),[]) in GF(7,impl='givaro')^0, vector(GF(8),[0]) in GF(7,impl='givaro')^1, vector(GF(8),[1]) in GF(7,impl='givaro')^1] => [False, False, False]
+[vector(GF(16),[]) in GF(7,impl='givaro')^0, vector(GF(16),[0]) in GF(7,impl='givaro')^1, vector(GF(16),[1]) in GF(7,impl='givaro')^1] => [False, False, False]
+[vector(GF(16,prefix='w'),[]) in GF(7,impl='givaro')^0, vector(GF(16,prefix='w'),[0]) in GF(7,impl='givaro')^1, vector(GF(16,prefix='w'),[1]) in GF(7,impl='givaro')^1] => [False, False, False]
+[vector(GF(9),[]) in GF(7,impl='givaro')^0, vector(GF(9),[0]) in GF(7,impl='givaro')^1, vector(GF(9),[1]) in GF(7,impl='givaro')^1] => [False, False, False]
+[vector(ZZ,[]) in GF(7,modulus='primitive')^0, vector(ZZ,[0]) in GF(7,modulus='primitive')^1, vector(ZZ,[1]) in GF(7,modulus='primitive')^1] => [True, True, True]
+[vector(Zmod(1),[]) in GF(7,modulus='primitive')^0, vector(Zmod(1),[0]) in GF(7,modulus='primitive')^1, vector(Zmod(1),[1]) in GF(7,modulus='primitive')^1] => [False, False, False]
+[vector(Zmod(2),[]) in GF(7,modulus='primitive')^0, vector(Zmod(2),[0]) in GF(7,modulus='primitive')^1, vector(Zmod(2),[1]) in GF(7,modulus='primitive')^1] => [False, False, False]
+[vector(Zmod(3),[]) in GF(7,modulus='primitive')^0, vector(Zmod(3),[0]) in GF(7,modulus='primitive')^1, vector(Zmod(3),[1]) in GF(7,modulus='primitive')^1] => [False, False, False]
+[vector(Zmod(4),[]) in GF(7,modulus='primitive')^0, vector(Zmod(4),[0]) in GF(7,modulus='primitive')^1, vector(Zmod(4),[1]) in GF(7,modulus='primitive')^1] => [False, False, False]
+[vector(GF(2),[]) in GF(7,modulus='primitive')^0, vector(GF(2),[0]) in GF(7,modulus='primitive')^1, vector(GF(2),[1]) in GF(7,modulus='primitive')^1] => [False, False, False]
+[vector(GF(3),[]) in GF(7,modulus='primitive')^0, vector(GF(3),[0]) in GF(7,modulus='primitive')^1, vector(GF(3),[1]) in GF(7,modulus='primitive')^1] => [False, False, False]
+[vector(GF(4),[]) in GF(7,modulus='primitive')^0, vector(GF(4),[0]) in GF(7,modulus='primitive')^1, vector(GF(4),[1]) in GF(7,modulus='primitive')^1] => [False, False, False]
+[vector(GF(4,'a'),[]) in GF(7,modulus='primitive')^0, vector(GF(4,'a'),[0]) in GF(7,modulus='primitive')^1, vector(GF(4,'a'),[1]) in GF(7,modulus='primitive')^1] => [False, False, False]
+[vector(GF(8),[]) in GF(7,modulus='primitive')^0, vector(GF(8),[0]) in GF(7,modulus='primitive')^1, vector(GF(8),[1]) in GF(7,modulus='primitive')^1] => [False, False, False]
+[vector(GF(16),[]) in GF(7,modulus='primitive')^0, vector(GF(16),[0]) in GF(7,modulus='primitive')^1, vector(GF(16),[1]) in GF(7,modulus='primitive')^1] => [False, False, False]
+[vector(GF(16,prefix='w'),[]) in GF(7,modulus='primitive')^0, vector(GF(16,prefix='w'),[0]) in GF(7,modulus='primitive')^1, vector(GF(16,prefix='w'),[1]) in GF(7,modulus='primitive')^1] => [False, False, False]
+[vector(GF(4,'a'),[]) in GF(4)^0, vector(GF(4,'a'),[0]) in GF(4)^1, vector(GF(4,'a'),[1]) in GF(4)^1] => [False, False, False]
+[vector(GF(8),[]) in GF(4,'a')^0, vector(GF(8),[0]) in GF(4,'a')^1, vector(GF(8),[1]) in GF(4,'a')^1] => [False, False, False]
+[vector(GF(16,prefix='w'),[]) in GF(8)^0, vector(GF(16,prefix='w'),[0]) in GF(8)^1, vector(GF(16,prefix='w'),[1]) in GF(8)^1] => [False, False, False]
+[vector(GF(9),[]) in GF(16)^0, vector(GF(9),[0]) in GF(16)^1, vector(GF(9),[1]) in GF(16)^1] => [False, False, False]
+[vector(GF(9),[]) in GF(16,prefix='w')^0, vector(GF(9),[0]) in GF(16,prefix='w')^1, vector(GF(9),[1]) in GF(16,prefix='w')^1] => [False, False, False]
+s(((GF(2)^4).subspace([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])).gen(0),((GF(2)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (4, 4, Finite Field of size 2, (0, 1, 0, 0), True, True)
+s(((GF(2)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(4)^4).subspace([[1, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in z2 of size 2^2, (0, 1, 0, 0), True, False)
+s(((GF(2)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(4)^4).subspace([[1, 0, 1, 1]])).gen(0)) => (2, 4, Finite Field in z2 of size 2^2, (1, 1, 1, 1), True, False)
+s(((GF(2)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(4)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in z2 of size 2^2, (1, 1, 0, 0), True, False)
+s(((GF(2)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(4)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (3, 4, Finite Field in z2 of size 2^2, (0, 1, 0, 0), True, False)
+s(((GF(2)^4).subspace([[1, 1, 0, 0]])).gen(0),((GF(8)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in z3 of size 2^3, (1, 0, 0, 0), True, False)
+s(((GF(2)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(8)^4).subspace([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])).gen(0)) => (4, 4, Finite Field in z3 of size 2^3, (0, 0, 0, 0), True, True)
+s(((GF(2)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(8)^4).subspace([[1, 0, 0, 0]])).gen(0)) => (2, 4, Finite Field in z3 of size 2^3, (1, 1, 0, 0), True, False)
+s(((GF(2)^4).subspace([[1, 0, 1, 1]])).gen(0),((GF(16)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in z4 of size 2^4, (1, 1, 1, 1), True, False)
+s(((GF(2)^4).subspace([[1, 1, 0, 0]])).gen(0),((GF(16)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (2, 4, Finite Field in z4 of size 2^4, (0, 0, 0, 0), True, False)
+s(((GF(2)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(16)^4).subspace([[1, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in z4 of size 2^4, (1, 0, 0, 0), True, False)
+s(((GF(2)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(16)^4).subspace([[1, 0, 0, 0]])).gen(0)) => (2, 4, Finite Field in z4 of size 2^4, (1, 1, 0, 0), True, False)
+s(((GF(2)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(4,'a')^4).subspace([[0, 1, 0, 0]])).gen(0)) => (1, 4, Finite Field in a of size 2^2, (0, 0, 0, 0), True, False)
+s(((GF(2)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(4,'a')^4).subspace([[1, 0, 0, 0]])).gen(0)) => (1, 4, Finite Field in a of size 2^2, (0, 0, 0, 0), True, False)
+s(((GF(4)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(2)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (1, 4, Finite Field in z2 of size 2^2, (0, 0, 0, 0), True, False)
+s(((GF(4)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(2)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (1, 4, Finite Field in z2 of size 2^2, (0, 0, 0, 0), True, False)
+s(((GF(4)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0),((GF(2)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (2, 4, Finite Field in z2 of size 2^2, (0, 0, 0, 0), True, False)
+s(((GF(4)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(4)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (1, 4, Finite Field in z2 of size 2^2, (0, 0, 0, 0), True, False)
+s(((GF(4)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(8)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (3, 4, Finite Field in z6 of size 2^6, (0, 1, 0, 0), True, False)
+s(((GF(4)^4).subspace([[1, 1, 0, 0]])).gen(0),((GF(8)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in z6 of size 2^6, (1, 0, 0, 0), True, False)
+s(((GF(4)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(8)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (3, 4, Finite Field in z6 of size 2^6, (1, 0, 0, 0), True, False)
+s(((GF(4)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(8)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (3, 4, Finite Field in z6 of size 2^6, (0, 1, 0, 0), True, False)
+s(((GF(4)^4).subspace([[1, 0, 1, 1]])).gen(0),((GF(16)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (3, 4, Finite Field in z4 of size 2^4, (0, 1, 1, 1), True, False)
+s(((GF(4)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0),((GF(4,'a')^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => TypeError
+s(((GF(8)^4).subspace([[1, 1, 0, 0]])).gen(0),((GF(2)^4).subspace([[1, 1, 0, 0]])).gen(0)) => (1, 4, Finite Field in z3 of size 2^3, (0, 0, 0, 0), True, False)
+s(((GF(8)^4).subspace([[1, 0, 1, 1]])).gen(0),((GF(2)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in z3 of size 2^3, (1, 1, 1, 1), True, False)
+s(((GF(8)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(2)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (3, 4, Finite Field in z3 of size 2^3, (0, 1, 0, 0), True, False)
+s(((GF(8)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(2)^4).subspace([[1, 0, 1, 1]])).gen(0)) => (2, 4, Finite Field in z3 of size 2^3, (0, 0, 1, 1), True, False)
+s(((GF(8)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0),((GF(4)^4).subspace([[1, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in z6 of size 2^6, (0, 0, 0, 0), True, False)
+s(((GF(8)^4).subspace([[1, 1, 0, 0]])).gen(0),((GF(4)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (2, 4, Finite Field in z6 of size 2^6, (0, 0, 0, 0), True, False)
+s(((GF(8)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(16)^4).subspace([[1, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in z12 of size 2^12, (1, 0, 0, 0), True, False)
+s(((GF(8)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0),((GF(16)^4).subspace([[1, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in z12 of size 2^12, (0, 0, 0, 0), True, False)
+s(((GF(8)^4).subspace([[1, 0, 1, 1]])).gen(0),((GF(4,'a')^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => TypeError
+s(((GF(16)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(2)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (3, 4, Finite Field in z4 of size 2^4, (1, 0, 0, 0), True, False)
+s(((GF(16)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0),((GF(2)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (3, 4, Finite Field in z4 of size 2^4, (1, 0, 0, 0), True, False)
+s(((GF(16)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0),((GF(2)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (2, 4, Finite Field in z4 of size 2^4, (0, 0, 0, 0), True, False)
+s(((GF(16)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(4)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (3, 4, Finite Field in z4 of size 2^4, (0, 1, 0, 0), True, False)
+s(((GF(16)^4).subspace([[1, 0, 1, 1]])).gen(0),((GF(4)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (3, 4, Finite Field in z4 of size 2^4, (0, 1, 1, 1), True, False)
+s(((GF(16)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0),((GF(4)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (3, 4, Finite Field in z4 of size 2^4, (1, 0, 0, 0), True, False)
+s(((GF(16)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(8)^4).subspace([[1, 0, 1, 1]])).gen(0)) => (2, 4, Finite Field in z12 of size 2^12, (0, 0, 1, 1), True, False)
+s(((GF(16)^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(8)^4).subspace([[1, 0, 1, 1]])).gen(0)) => (2, 4, Finite Field in z12 of size 2^12, (1, 1, 1, 1), True, False)
+s(((GF(16)^4).subspace([[1, 0, 1, 1]])).gen(0),((GF(8)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => (3, 4, Finite Field in z12 of size 2^12, (0, 1, 1, 1), True, False)
+s(((GF(16)^4).subspace([[1, 1, 0, 0]])).gen(0),((GF(8)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in z12 of size 2^12, (1, 0, 0, 0), True, False)
+s(((GF(16)^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(16)^4).subspace([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])).gen(0)) => (4, 4, Finite Field in z4 of size 2^4, (0, 0, 0, 0), True, True)
+s(((GF(16)^4).subspace([[1, 1, 0, 0]])).gen(0),((GF(4,'a')^4).subspace([[1, 0, 1, 1]])).gen(0)) => TypeError
+s(((GF(4,'a')^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(2)^4).subspace([[1, 0, 1, 1]])).gen(0)) => (2, 4, Finite Field in a of size 2^2, (0, 0, 1, 1), True, False)
+s(((GF(4,'a')^4).subspace([[1, 0, 0, 0]])).gen(0),((GF(2)^4).subspace([[1, 1, 0, 0]])).gen(0)) => (2, 4, Finite Field in a of size 2^2, (0, 1, 0, 0), True, False)
+s(((GF(4,'a')^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0),((GF(2)^4).subspace([[0, 1, 0, 0]])).gen(0)) => (3, 4, Finite Field in a of size 2^2, (1, 0, 0, 0), True, False)
+s(((GF(4,'a')^4).subspace([[0, 1, 0, 0]])).gen(0),((GF(2)^4).subspace([[1, 0, 1, 1]])).gen(0)) => (2, 4, Finite Field in a of size 2^2, (1, 1, 1, 1), True, False)
+s(((GF(4,'a')^4).subspace([[1, 1, 0, 0]])).gen(0),((GF(4)^4).subspace([[1, 1, 0, 0], [0, 0, 1, 0]])).gen(0)) => TypeError
+s(((GF(4,'a')^4).subspace([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])).gen(0),((GF(16)^4).subspace([[1, 1, 0, 0]])).gen(0)) => TypeError
+s(((GF(3)^3).subspace([[1,1,0]])).gen(0),((GF(9)^3).subspace([[1,2,0]])).gen(0)) => (2, 3, Finite Field in z2 of size 3^2, (2, 0, 0), True, False)
+s(((GF(9)^3).subspace([[1,GF(9).gen(),0]])).gen(0),((GF(27)^3).subspace([[1,GF(27).gen(),1]])).gen(0)) => (2, 3, Finite Field in z6 of size 3^6, (2, z6^5 + 2*z6^4 + 2*z6^3 + z6^2 + 2*z6 + 1, 1), True, False)
+s(((GF(4)^3).subspace([[1,GF(4).gen(),0]])).gen(0),((GF(8)^3).subspace([[1,GF(8).gen(),1]])).gen(0)) => (2, 3, Finite Field in z6 of size 2^6, (0, z6^5 + z6^4 + z6^3 + z6 + 1, 1), True, False)
+s(((GF(4)^3).subspace([[1,1,0]])).gen(0),vector(ZZ,[1,2,3])) => (3, 3, Finite Field in z2 of size 2^2, (0, 1, 1), True, True)
+s(((GF(4)^4).subspace([[1,0,0,0]])).gen(0),-((GF(8)^4).subspace([[0,1,0,0]])).gen(0)) => (2, 4, Finite Field in z6 of size 2^6, (1, 1, 0, 0), True, False)
+(((GF(4)^4).subspace([[1,0,0,0]])).gen(0)-((GF(8)^4).subspace([[0,1,0,0]])).gen(0)).parent().dimension() => 2
+sum([((GF(4)^4).subspace([[1,0,0,0]])).gen(0),((GF(8)^4).subspace([[0,1,0,0]])).gen(0),((GF(2)^4).subspace([[0,0,1,0]])).gen(0)]).parent().dimension() => 3
+GF(2)['x']('x/1/x>1/(x+1)+1/x') => 1
+GF(2)['x']('x/1/x==x/1/x') => 1
+GF(2)['x']('x^2/5/(x+1)=x^-1') => 0
+GF(2)['x']('x^-1<1/x') => 0
+GF(2)['x']('x<=1/x') => 0
+GF(2)['x']('x+1/(x+1)==x^-1') => 0
+GF(2)['x']('x+x==1/(x+1)+(x+1)') => 0
+GF(2)['x']('0/x!=0/x') => 0
+GF(2)['x']('1/x==5') => 0
+GF(2)['x']('1/(x+1)+x^2==x') => 0
+GF(2)['x']('x^-1==x^-1') => 1
+GF(2)['x']('5*1/(x+1)==5*1/(x+1)') => 1
+GF(2)['x']('x^-1/(x+1)+x==x^-1/2') => ZeroDivisionError
+GF(5)['x']('1/x*1-5==x') => 0
+GF(5)['x']('x<x') => 0
+GF(5)['x']('x/3-x!=x^-1') => 1
+GF(5)['x']('x^-1+2/3!=x^-1+2/3') => 0
+GF(5)['x']('1/(x+1)-1/(x+1)>(x+1)') => 0
+GF(5)['x']('x^-1>x^-1') => 0
+GF(5)['x']('x^-1*x^2==x^-1/2') => 0
+GF(5)['x']('(x+1)-x^2+(x+1)==(x+1)-(x+1)+x^2') => 0
+GF(5)['x']('1/x>1/x') => 0
+GF(5)['x']('2/3-1/(x+1)=x/x/x') => 0
+GF(5)['x']('x^2+0=(x+1)-x^2+1/x') => 0
+GF(5)['x']('1/x+2/3=x^2*1/x') => 0
+GF(5)['x']('1=x^-1*x^-1') => 0
+GF(7)['x']('1/(x+1)==1/(x+1)') => 1
+GF(7)['x']('2/3<1/x*x+x^2') => 1
+GF(7)['x']('1/x/3!=1/(x+1)/x^2') => 1
+GF(7)['x']('(x+1)/1/(x+1)!=6') => 1
+GF(7)['x']('1/(x+1)+(x+1)==1/(x+1)+(x+1)') => 1
+GF(7)['x']('1/2==1/(x+1)+1/(x+1)') => 0
+GF(7)['x']('1/(x+1)/2>1/(x+1)/2') => 0
+GF(7)['x']('x^2*1/x/1/(x+1)<=x^2*1/x/1/(x+1)') => 1
+GF(7)['x']('1/x/x+2==x/1/(x+1)') => 0
+GF(7)['x']('1-1/x=1/x') => 0
+GF(4,'a')['x']('1/(x+1)=a^2') => 0
+GF(4,'a')['x']('x^2.0!=x^2.0') => 0
+GF(4,'a')['x']('a^2+1/x<a^2+1/x') => 0
+GF(4,'a')['x']('x<x^2.0*x/a^2') => 1
+GF(4,'a')['x']('x+x<x^2') => 1
+GF(4,'a')['x']('1/x*x*(x+1)<2') => 0
+GF(4,'a')['x']('a^2*1/a+x^-1<=x') => 1
+GF(4,'a')['x']('x^2.0/a^2==1/x') => 0
+GF(4,'a')['x']('x^2-x^2.0==x^2.0') => 0
+GF(4,'a')['x']('1/(x+1)>1/(x+1)') => 0
+GF(4,'a')['x']('1/(x+1)<a^2') => 1
+GF(4,'a')['x']('(x+1)*1/x+1/a==5-x^2') => 0
+GF(9,'a')['x']('a^2==x^-1-a-(x+1)') => 0
+GF(9,'a')['x']('5+x+1/x<5+x+1/x') => 0
+GF(9,'a')['x']('a/x+(x+1)=x') => 0
+GF(9,'a')['x']('(x+1)/0==1/x*x') => ZeroDivisionError
+GF(9,'a')['x']('(x+1)+1/(x+1)*x^-1==3') => 0
+GF(9,'a')['x']('x^-1>x^-1') => 0
+GF(9,'a')['x']('x-a^2+x==1/(x+1)') => 0
+GF(9,'a')['x']('x/x==x/1/(x+1)*1') => 0
+GF(9,'a')['x']('5-(x+1)==a^2/1/(x+1)') => 0
+GF(9,'a')['x']('x^2==1/(x+1)/1*(x+1)') => 0
+GF(4)['x']('x^2*x==x^-1+1/x*x') => 0
+GF(4)['x']('1/(x+1)+1/2=1/(x+1)+1/2') => ZeroDivisionError
+GF(4)['x']('x-x>x^-1*2') => 0
+GF(4)['x']('6*x<=1/(x+1)+x^2') => 1
+GF(4)['x']('(x+1)>x+x') => 1
+GF(4)['x']('1*1/x-x!=x+x-1/(x+1)') => 1
+GF(4)['x']('1/(x+1)/1/x>x^2') => 0
+GF(4)['x']('x=x/x^-1') => 0
+GF(4)['x']('x==x+x^-1') => 0
+GF(4)['x']('1/x-x==(x+1)-x') => 0
+GF(4)['x']('x*1/(x+1)+x^2!=1/(x+1)-(x+1)') => 1
+GF(4)['x']('3<x^-1/x^-1-x') => 1
+GF(4)['x']('x-1/(x+1)+2/3==0') => 0
+AA['x']('1/x<x^2-(x+1)') => 1
+AA['x']('(x+1)-(x+1)>(x+1)-(x+1)') => 0
+AA['x']('x^2+0-2==x+x/x^2') => 0
+AA['x']('x^-1>4/2/1/x') => 0
+AA['x']('(x+1)=x*1/(x+1)') => 0
+AA['x']('1/(x+1)!=1/(x+1)') => 0
+AA['x']('1/x*2==2-1/(x+1)') => 0
+AA['x']('1/x*1/(x+1)/x^-1>3*x') => 0
+AA['x']('x-x-1/(x+1)<=1') => 1
+AA['x']('0/x^-1/(x+1)<=x^-1-1/(x+1)') => 1
+AA['x']('1!=1/(x+1)*6') => 1
+AA['x']('6-1/(x+1)+x^2>0') => 1
+AA['x']('x-(x+1)+2/3!=x') => 1
+AA['x']('1/(x+1)*x*x<x-x*(x+1)') => 1
+AA['x']('1/2==1/(x+1)*x+x^-1') => 0
+AA['x']('1/x/6-4/2<=1/(x+1)') => 0
+QQbar['x']('x<=6') => 0
+QQbar['x']('1/a-a^2=a^2/x') => TypeError
+QQbar['x']('(x+1)-1/a==2.0') => TypeError
+QQbar['x']('x==2/x^2') => 0
+QQbar['x']('4/2-x^-1=(x+1)/x') => 0
+QQbar['x']('a^2-1/x=x') => TypeError
+QQbar['x']('1/x=1/x') => 1
+QQbar['x']('(x+1)/x==(x+1)/x') => 1
+QQbar['x']('(x+1)*1/x==(x+1)-x') => 0
+QQbar['x']('5+4/2==x^2') => 0
+QQbar['x']('a-2/3<=1/(x+1)') => TypeError
+QQbar['x']('x*x<=a*x^-1*1/(x+1)') => TypeError
+QQbar['x']('x^2+a+x==4/2*x') => TypeError
+GF(7)['x']('(x+1)/(2*x+2)==1/2') => 1
+GF(7)['x']('x/x==1/2') => 0
+GF(7)['x']('(4*x)/x==1/2') => 1
+GF(7)['x']('1/x<1/2') => 1
+GF(7)['x']('1/x+1/2==1/x+4') => 1
+GF(7)['x']('1/2*(1/x)==4/x') => 1
+GF(7)['x']('1/x*1/2==4/x') => 1
+GF(7)['x']('1/x/(1/2)==2/x') => 1
+GF(7)['x']('(1/2)/(1/x)==4*x') => 1
+GF(7)['x']('b==1') => TypeError
+GF(7)['x']('y==x') => TypeError
+GF(9,'a')['x']('b==1') => TypeError
+AA['x']('b==1') => TypeError
+QQbar['x']('b==x') => TypeError
+QQbar['x']('I==x') => TypeError
+Zmod(6)['x']('b==1') => TypeError
+GF(5)['x']('x/(x-x)==1') => ZeroDivisionError
+GF(5)['x']('(x+1)^3==x^3+3*x^2+3*x+1') => 1
+GF(5)['x']('(x+1)^-2==1/(x+1)^2') => 1
+AA['x']('sqrt(2)==1') => TypeError
+AA['x']('x^-1*x==1') => 1
+AA['x']('1/2*x==x/2') => 1
+AA['x']('x<1/2') => 0
+AA['x']('1/x<1/2') => 1
+b(A+g) => True
+b(A+F(1)) => True
+b(A*matrix(F,2,2,1)) => True
+(G['x'].gen()*g).parent() is G['x'] => True
+(F['x'].gen()*G(3)).parent() is F['x'] => True
+(G(3)*F['x'].gen()).parent() is F['x'] => True
+(G['x'].gen()-F(3)).parent() is G['x'] => True
+(G['x'].gen()+F['x'].gen()).parent() is G['x'] => True
+(F['x'].gen()+G['x'].gen()).parent() is F['x'] => True
+G['x'].gen() % g => 0
+(vector(G,[1,2])*g).base_ring() is G => True
+g in F => True
+GF(5)['x']('(x-x)^-1==1') => 0
+GF(5)['x']('(x-x)^-2==0') => 1
+GF(4)['x']('(x-x)^-1==0') => 1
+AA['x']('(x-x)^-1==0') => ZeroDivisionError
+QQbar['x']('(x-x)^-1==0') => ZeroDivisionError
+GF(5)['x']('x/2==3*x') => 1
+GF(9,'a')['x']('x^2.0==x^2') => 1
+GF(9,'a')['x']('x^2.0') => x^2
+GF(9,'a')['x']('2^2.0==4') => 1
+Zmod(6)['x']('x==x') => 1
+Zmod(6)['x']('x/5==5*x') => 1
+Zmod(6)['x']('x^2.0==1') => TypeError
+(GF(7)['x'].gen()+GF(7,impl='givaro')['x'].gen()).parent().base_ring() is GF(7) => False
+G['x'].gen()==GF(7)['x'].gen() => True
+gcd(G['x']([6,0,1]),GF(7)['x']([6,1])).parent() is G['x'] => True
+m(GF(2),GF(5)) => [False, False, False, False, False]
+m(GF(2),Zmod(1)) => [False, False, False, False, False]
+m(GF(5),GF(16)) => [False, False, False, False, False]
+m(GF(5),Zmod(1)) => [False, False, False, False, False]
+m(GF(4),GF(4,'a')) => [False, False, False, False, False]
+m(GF(4),GF(8)) => [True, False, False, True, False]
+m(GF(4),GF(16,prefix='w')) => [False, False, False, False, False]
+m(GF(4,'a'),GF(16,prefix='w')) => [False, False, False, False, False]
+m(GF(8),GF(4)) => [True, False, False, True, False]
+m(GF(8),GF(16)) => [True, False, False, True, False]
+m(GF(8),GF(9)) => [False, False, False, False, False]
+m(GF(16),GF(8)) => [True, False, False, True, False]
+m(GF(16),GF(64)) => [True, False, False, True, False]
+m(GF(16),Zmod(1)) => [False, False, False, False, False]
+m(GF(16,prefix='w'),Zmod(1)) => [False, False, False, False, False]
+m(GF(9),QQ) => [False, False, False, False, False]
+m(Zmod(4),Zmod(1)) => [False, False, False, False, False]
+m(Zmod(4),GF(5,impl='givaro')) => [False, False, False, False, False]
+m(Zmod(6),Zmod(1)) => [False, False, False, False, False]
+m(QQ,GF(16,prefix='w')) => [False, False, False, False, False]
+o(GF(5),[],GF(5),[1]) => ((0, 1), [], Finite Field of size 5)
+o(GF(2),[],Zmod(4),[]) => ((0, 0), [], Finite Field of size 2)
+o(Zmod(4),[],ZZ,[1]) => ((0, 1), [], Ring of integers modulo 4)
+o(Zmod(1),[],Zmod(1),[]) => ((0, 0), [], Ring of integers modulo 1)
+o(GF(4),[],GF(2),[]) => ((0, 0), [], Finite Field in z2 of size 2^2)
+o(GF(4),[1],ZZ,[]) => ((1, 0), [], Finite Field in z2 of size 2^2)
+o(GF(4),[],GF(5)['x'].fraction_field(),[1]) => TypeError
+o(GF(8),[],Zmod(4),[]) => ((0, 0), [], Finite Field in z3 of size 2^3)
+o(GF(8),[],RR,[1]) => TypeError
+o(GF(8),[1,1],AA,[1]) => TypeError
+(x^-1).parent() => Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(1/x).parent() => Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(x^-1)==1/x => True
+x^-1<x => True
+1/x<x => True
+x^-1>1/x => False
+(x^-1).numerator() => 1
+(x^-1/3).numerator() => 2
+(x^-1/3).denominator() => x
+(1/x/3).numerator() => 2
+GF(5)['x']('x^-1<x') => 1
+GF(5)['x']('x^-1>1/x') => 0
+GF(5)['x']('x^-1>=1/x') => 1
+GF(5)['x']('1/x<=x^-1') => 1
+GF(5)['x']('2*x^-1>x') => 0
+GF(9,'a')['x']('2>x^-1/2') => 1
+GF(9,'a')['x']('x^-1<x') => 1
+AA['x']('x^-1<x') => 1
+AA['x']('2>x^-1/3') => 1
+cm(GF(8),GF(64)) => None
+AA['x']('x^2-x==(x-x)/6') => 0
+GF(7)['x']('0==x^-1') => 0
+MatrixSpace(GF(16),1,2)({(0,1):None}).list() => [0, 0]
+s((GF(8)^4).subspace([[1,GF(8).gen()^2,1,1],[2,2,0,1]]).gen(0),(GF(64)^4).subspace([[1,1,2,1]]).gen(0),'+') => (3, Finite Field in z6 of size 2^6, (0, z6^4 + z6^2 + z6, 1, 1), True)
+s((GF(8)^4).subspace([[GF(8)(6),1,1,2]]).gen(0),(GF(4)^4).subspace([[1,GF(4).gen()^2,GF(4)(0),1],[2,1,0,1]]).gen(0),'-') => (3, Finite Field in z6 of size 2^6, (1, 1, 1, z6^3 + z6^2 + z6), True)
+s((GF(3)^3).subspace([[0,1,2]]).gen(0),(GF(9)^3).subspace([[1,2,2]]).gen(0),'-') => (2, Finite Field in z2 of size 3^2, (2, 2, 0), True)
+AA['x']('x^-1==0') => 0
+QQbar['x']('1/x/4/2==1/x/4/2') => 1
+s((GF(8)^4).subspace([[1,0,0,2],[1,1,1,2]]).gen(0),(GF(4)^4).subspace([[1,1,1,0]]).gen(0),'-') => (2, Finite Field in z6 of size 2^6, (0, 1, 1, 0), True)
+o(GF(64)['x'].gen()(matrix(GF(8),1,1,[0]))) => ([0], Finite Field in z6 of size 2^6)
+s((GF(8)^4).subspace([[1,0,1,1]]).gen(0),(GF(64)^4).subspace([[GF(64)(1),0,1,1],[2,GF(64).gen(),1,1]]).gen(0),'+') => (2, Finite Field in z6 of size 2^6, (0, 0, 0, 0), True)
+GF(4)['x']('(x+1)*x^-1==2') => 0
+GF(2)['x']('3==x+x^-1') => 0
+MatrixSpace(GF(7),1,2)({(0,0):None}).list() => [0, 0]
+QQbar['x']('1/2+(x-x)+1!=0*1/x') => 1
+MatrixSpace(GF(64),1,2)({(0,1):None}).list() => [0, 0]
+GF(4)['x']('2-x^-1==2-x^-1') => 1
+s((GF(27)^3).subspace([[2,1,2]]).gen(0),(GF(9)^3).subspace([[1,1,0]]).gen(0),'+') => (2, Finite Field in z6 of size 3^6, (2, 0, 1), True)
+s((GF(4,'a')^4).subspace([[GF(4,'a').gen()^2,2,2,GF(4,'a')(1)],[1,2,0,1]]).gen(0),(GF(2)^4).subspace([[0,0,1,2]]).gen(0),'-') => (3, Finite Field in a of size 2^2, (1, 0, 1, 0), True)
+QQbar['x']('1/2+1/2=x^2*(x+1)') => 0
+GF(7,modulus='primitive')==GF(7,modulus='primitive') => True
+s((GF(16)^3).subspace([[2,1,2],[2,2,0],[2,1,1]]).gen(0),(GF(2)^3).subspace([[2,2,1]]).gen(0),'+') => (2, Finite Field in z4 of size 2^4, (0, 1, 1), True)
+MatrixSpace(GF(9),1,2)({(0,0):None}).list() => [0, 0]
+GF(4)['x']('0-1/x==5-5') => 0
+s((GF(4,'a')^4).subspace([[1,1,1,GF(4,'a')(4)],[1,1,0,0],[0,2,GF(4,'a').gen()+1,0],[1,1,1,1]]).gen(0),(GF(2)^4).subspace([[2,2,1,1]]).gen(0),'-') => (3, Finite Field in a of size 2^2, (1, 1, 1, 1), True)
+QQbar['x']('(x+1)/(x+1)+5==x+x^-1') => 0
+GF(7)['x']('1/x-1/2-(x+1)==1/x-1/2-(x+1)') => 1
+GF(5)['x']('4/2-1/x+6==4/2-1/x+6') => 1
+GF(7)['x']('3/(x+1)==1/x-x^-1') => 0
+GF(4,'a')['x']('5+a-(x+1)<=1/2+(x-x)/(x+1)') => ZeroDivisionError
+vector(Zmod(4),[]) in GF(7,impl='givaro')^0 => False
+GF(2)['x']('(x-x)*x^-1/(x+1)<=0') => 1
+GF(5)['x']('x!=6') => 1
+s((GF(9)^4).subspace([[1,0,2,1]]).gen(0),(GF(27)^4).subspace([[2,GF(27)(5),1,1]]).gen(0),'-') => (2, Finite Field in z6 of size 3^6, (0, 2, 0, 2), True)
+s((GF(64)^4).subspace([[GF(64).gen()^2,GF(64)(1),0,1]]).gen(0),(GF(4)^4).subspace([[0,1,2,1]]).gen(0),'-') => (2, Finite Field in z6 of size 2^6, (1, z6^5 + z6^4 + z6^3 + z6, 0, z6^5 + z6^4 + z6^3 + z6), True)
+s((GF(3)^4).subspace([[1,1,1,1]]).gen(0),(GF(9)^4).subspace([[2,1,1,1]]).gen(0),'+') => (2, Finite Field in z2 of size 3^2, (2, 0, 0, 0), True)
+s((GF(4)^3).subspace([[2,2,GF(4).gen()]]).gen(0),(GF(8)^3).subspace([[1,0,1],[GF(8)(4),0,2],[1,2,0]]).gen(0),'-') => (2, Finite Field in z6 of size 2^6, (1, 0, 1), True)
+s((GF(4)^4).subspace([[1,1,1,2]]).gen(0),(GF(8)^4).subspace([[GF(8)(5),1,2,1],[2,1,1,GF(8).gen()]]).gen(0),'+') => (3, Finite Field in z6 of size 2^6, (0, 1, 0, z6^5 + z6^4 + z6^2), True)
+GF(4,'a')['x']('a^2-1/a<2/x^-1/(x+1)') => 0
+AA['x']('x==1/x*1/x') => 0
+s((GF(3)^2).subspace([[0,2]]).gen(0),(GF(27)^2).subspace([[0,2]]).gen(0),'+') => (1, Finite Field in z3 of size 3^3, (0, 2), True)
+GF(4,'a')['x']('a*a^2+(x+1)==x^-1') => 0
+s((GF(4,'a')^4).subspace([[1,1,1,1]]).gen(0),(GF(2)^4).subspace([[1,GF(2)(0),0,GF(2)(1)],[1,1,2,0]]).gen(0),'+') => (3, Finite Field in a of size 2^2, (0, 1, 1, 0), True)
+GF(2)['x'](0) in GF(16)['x'] => True
+AA['x']('1/x/0<=x^-1/0') => ZeroDivisionError
+QQbar['x']('x^2<x^2') => 0
+MatrixSpace(Zmod(3),1,2)({(0,0):None}).list() => [0, 0]
+s((GF(4)^4).subspace([[0,GF(4)(2),GF(4).gen(),0]]).gen(0),(GF(64)^4).subspace([[GF(64).gen()^2,GF(64)(4),0,0],[2,GF(64)(3),2,GF(64).gen()^2]]).gen(0),'-') => (3, Finite Field in z6 of size 2^6, (1, 0, 1, 0), True)
+GF(4,'a')['x']('1/x/5+a^2==1/x/5+a^2') => 1
+s((GF(16)^4).subspace([[1,2,2,1]]).gen(0),(GF(2)^4).subspace([[0,1,1,0],[0,GF(2)(3),2,0]]).gen(0),'-') => (3, Finite Field in z4 of size 2^4, (1, 1, 0, 1), True)
+GF(2).coerce_map_from(Zmod(6))(3/2) => ZeroDivisionError
+AA['x']('x^-1+5==x^-1*2') => 0
+s((GF(9)^2).subspace([[0,1],[1,1]]).gen(0),(GF(9,'a')^2).subspace([[1,GF(9,'a')(3)]]).gen(0),'+') => TypeError
+s((GF(9,'a')^4).subspace([[1,2,1,2]]).gen(0),(GF(3)^4).subspace([[1,1,1,0]]).gen(0),'+') => (2, Finite Field in a of size 3^2, (2, 0, 2, 2), True)
+s((GF(2)^2).subspace([[2,1]]).gen(0),(GF(4)^2).subspace([[0,GF(4).gen()+1]]).gen(0),'-') => (1, Finite Field in z2 of size 2^2, (0, 0), True)
+s((GF(64)^3).subspace([[1,1,0]]).gen(0),(GF(2)^3).subspace([[0,1,0]]).gen(0),'-') => (2, Finite Field in z6 of size 2^6, (1, 0, 0), True)
+GF(3)['x']('0+4/2+3==x^-1/3') => ZeroDivisionError
+s((GF(64)^4).subspace([[GF(64).gen()^2,2,0,1]]).gen(0),(GF(8)^4).subspace([[GF(8)(0),2,1,1],[2,1,1,2]]).gen(0),'+') => (3, Finite Field in z6 of size 2^6, (1, 1, 0, z6^5 + z6^4 + z6^3 + z6), True)
+s((GF(64)^3).subspace([[0,GF(64).gen()+1,1]]).gen(0),(GF(4)^3).subspace([[0,0,2],[GF(4)(4),1,1]]).gen(0),'-') => (2, Finite Field in z6 of size 2^6, (0, 0, z6^5 + z6^4 + z6^2 + z6 + 1), True)
+matrix(Zmod(1),1,2,[2,3]) in MatrixSpace(Zmod(2),1,2) => True
+AA['x']('1/2*x+0<1/2*x+0') => 0
+QQbar['x']('(x-x)*2==(x+1)+x^-1+x') => 0
+s((GF(2)^3).subspace([[1,GF(2)(1),GF(2)(0)]]).gen(0),(GF(16)^3).subspace([[0,GF(16).gen(),2]]).gen(0),'-') => (2, Finite Field in z4 of size 2^4, (1, 0, 0), True)
+GF(9,'a')['x']('2-1/x^2<x/1/2') => 1
+s((GF(9,'a')^2).subspace([[2,1],[1,2]]).gen(0),(GF(3)^2).subspace([[1,2],[1,2]]).gen(0),'+') => (1, Finite Field in a of size 3^2, (2, 1), True)
+QQbar['x']('4/2/x^2-2!=x^2') => 1
+GF(3)['x']('x^-1*x-2==3+(x-x)') => 0
+GF(5)['x']('x^2*x^-1>x^2*x^-1') => 0
+s((GF(64)^4).subspace([[1,0,GF(64)(5),2]]).gen(0),(GF(4)^4).subspace([[GF(4).gen()^2,GF(4)(4),1,2]]).gen(0),'+') => (2, Finite Field in z6 of size 2^6, (0, 0, z6^3 + z6^2 + z6 + 1, 0), True)
+s((GF(4,'a')^4).subspace([[0,1,0,1],[1,2,0,GF(4,'a')(0)]]).gen(0),(GF(2)^4).subspace([[GF(2)(1),2,GF(2)(0),1]]).gen(0),'-') => (3, Finite Field in a of size 2^2, (0, 0, 0, 1), True)
+Zmod(9).has_coerce_map_from(GF(64)) => False
+MatrixSpace(Zmod(5),1,2)({(0,0):None}).list() => [0, 0]
+s((GF(27)^4).subspace([[2,2,0,0],[1,1,2,2]]).gen(0),(GF(3)^4).subspace([[GF(3)(1),1,1,0],[1,1,GF(3)(1),1]]).gen(0),'+') => (3, Finite Field in z3 of size 3^3, (2, 2, 1, 0), True)
+s((GF(4)^2).subspace([[1,1]]).gen(0),(GF(2)^2).subspace([[1,1],[GF(2)(6),2]]).gen(0),'+') => (1, Finite Field in z2 of size 2^2, (0, 0), True)
+GF(3)['x']('6/x^-1<=(x+1)*2/4/2') => 1
+GF(4,'a')['x']('x^-1>x^2') => 0
+QQbar['x']('x^2-x^2>x^2+x') => 0
+QQbar['x']('6==x-x^-1') => 0
+s((GF(9)^4).subspace([[0,2,1,0]]).gen(0),(GF(27)^4).subspace([[0,1,0,2]]).gen(0),'-') => (2, Finite Field in z6 of size 3^6, (0, 0, 2, 1), True)
+MatrixSpace(GF(2),1,2)({(0,0):None}).list() => [0, 0]
+QQbar['x']('5+1/2==1/x/(x-x)') => ZeroDivisionError
+GF(5)['x']('1-1/x=1') => 0
+o(GF(25)['x'](1)*Zmod(6)(5)) => TypeError
+s((GF(16)^3).subspace([[2,1,1]]).gen(0),(GF(64)^3).subspace([[1,1,1],[2,2,2]]).gen(0),'-') => (2, Finite Field in z12 of size 2^12, (1, 0, 0), True)
+s((GF(8)^4).subspace([[GF(8).gen()+1,1,GF(8).gen()+1,0]]).gen(0),(GF(16)^4).subspace([[1,GF(16).gen(),0,GF(16).gen()+1],[1,2,1,0]]).gen(0),'-') => (3, Finite Field in z12 of size 2^12, (0, z12^11 + z12^10 + z12^8 + z12^7 + z12^6 + z12^2 + z12 + 1, 0, 0), True)
+AA['x']('6+x*(x-x)==5+1/x/x') => 0
+AA['x']('(x+1)*2<=x^-1/1/x/3') => 0
+AA['x']('(x+1)<4/2/x') => 0
+AA['x']('1/x/x^-1!=x') => 1
+AA['x']('4/2-(x-x)>6') => 0
+GF(4)['x']('6<1/x-2') => 1
+matrix(GF(3),1,2,[3,2])==(GF(9,'a')['x'].gen()-GF(9,'a')['x'].gen()) => False
+s((GF(3)^3).subspace([[1,1,2],[1,1,GF(3)(2)]]).gen(0),(GF(9)^3).subspace([[1,2,0]]).gen(0),'-') => (2, Finite Field in z2 of size 3^2, (0, 2, 2), True)
+GF(4,'a')['x']('x>(x+1)*x^-1') => 1
+s((GF(16)^4).subspace([[2,1,1,1]]).gen(0),(GF(4)^4).subspace([[1,1,0,GF(4).gen()^2]]).gen(0),'-') => (2, Finite Field in z4 of size 2^4, (1, 0, 1, z4^2 + z4), True)
+GF(5)['x']('x^-1>4/2') => 0
+AA['x']('6+3<=x^-1/0') => ZeroDivisionError
+s((GF(9)^4).subspace([[1,GF(9)(2),GF(9).gen(),1]]).gen(0),(GF(3)^4).subspace([[0,2,2,GF(3)(2)],[GF(3)(1),2,0,1]]).gen(0),'+') => (3, Finite Field in z2 of size 3^2, (2, 2, z2 + 1, 0), True)
+QQbar['x']('2*6-(x+1)=1/x/0/1') => ZeroDivisionError
+GF(25)['x']([1,0,2]) in Zmod(3)['x'] => False
+GF(9,'a')['x']('x^-1<=x/x/6') => ZeroDivisionError
+GF(9,'a')['x']('x^-1==x^-1/x^2') => 0
+GF(2)['x']('x/1/x>1/2+1/x+(x+1)') => ZeroDivisionError
+GF(2)['x']('1/2<=1/x+1/0') => ZeroDivisionError
+s((GF(9,'a')^3).subspace([[2,0,GF(9,'a')(3)],[0,1,2],[1,GF(9,'a')(2),1]]).gen(0),(GF(3)^3).subspace([[GF(3)(2),1,2]]).gen(0),'+') => (2, Finite Field in a of size 3^2, (2, 2, 1), True)
+s((GF(64)^4).subspace([[1,1,0,1],[2,2,0,1]]).gen(0),(GF(4)^4).subspace([[0,GF(4)(2),2,1],[1,2,2,1]]).gen(0),'+') => (3, Finite Field in z6 of size 2^6, (0, 1, 0, 0), True)
+s((GF(2)^2).subspace([[2,1]]).gen(0),(GF(8)^2).subspace([[0,2],[GF(8)(0),GF(8).gen()^2]]).gen(0),'-') => (1, Finite Field in z3 of size 2^3, (0, 0), True)
+s((GF(64)^2).subspace([[GF(64)(5),1]]).gen(0),(GF(2)^2).subspace([[GF(2)(5),1]]).gen(0),'-') => (1, Finite Field in z6 of size 2^6, (0, 0), True)
+o(matrix(Zmod(9),1,2,[1,2])*GF(3)(1)) => ([1, 2], Finite Field of size 3)
+s((GF(27)^3).subspace([[1,GF(27)(0),1]]).gen(0),(GF(3)^3).subspace([[2,2,GF(3)(6)],[1,2,2]]).gen(0),'-') => (2, Finite Field in z3 of size 3^3, (0, 0, 0), True)
+GF(3)['x']('(x-x)*x^2*1/x<4/2') => 1
+s((GF(4)^4).subspace([[GF(4)(1),1,GF(4).gen(),GF(4)(6)]]).gen(0),(GF(64)^4).subspace([[2,2,0,GF(64)(5)]]).gen(0),'-') => (2, Finite Field in z6 of size 2^6, (1, 1, z6^3 + z6^2 + z6, 1), True)
+GF(7)['x']('0*x^-1>x-2') => 0
+GF(7)['x']('(x+1)*x!=x^-1*3') => 1
+GF(9,'a')['x']('1/x*a==1/a/x*x^-1') => 0
+GF(4,'a')['x']('1/x+x==1/x+x') => 1
+s((GF(16)^4).subspace([[2,1,2,GF(16).gen()+1],[1,GF(16).gen()^2,0,2]]).gen(0),(GF(8)^4).subspace([[1,2,0,2]]).gen(0),'+') => (3, Finite Field in z12 of size 2^12, (0, 0, 0, z12^11 + z12^9 + z12^8 + z12^6 + z12^3 + z12), True)
+GF(5)['x']('x^-1*3/5==x^-1*3/5') => ZeroDivisionError
+vector(Zmod(12),[3])==Zmod(12)['x']([1,0,2]) => False
+s((GF(16)^3).subspace([[2,0,1],[GF(16)(4),GF(16).gen(),GF(16)(0)],[GF(16)(6),1,2]]).gen(0),(GF(2)^3).subspace([[0,1,1]]).gen(0),'-') => (2, Finite Field in z4 of size 2^4, (0, 0, 1), True)
+GF(7)['x']('3+x^-1*(x+1)==6') => 0
+s((GF(3)^3).subspace([[0,1,0]]).gen(0),(GF(9,'a')^3).subspace([[0,2,0],[0,0,GF(9,'a')(1)]]).gen(0),'+') => (2, Finite Field in a of size 3^2, (0, 2, 0), True)
+s((GF(64)^3).subspace([[GF(64)(5),2,1]]).gen(0),(GF(2)^3).subspace([[0,1,GF(2)(4)]]).gen(0),'-') => (2, Finite Field in z6 of size 2^6, (1, 1, 1), True)
+s((GF(4)^3).subspace([[2,GF(4)(3),1]]).gen(0),(GF(8)^3).subspace([[2,1,2]]).gen(0),'+') => (2, Finite Field in z6 of size 2^6, (0, 0, 1), True)
+s((GF(3)^4).subspace([[1,1,0,GF(3)(6)]]).gen(0),(GF(9)^4).subspace([[1,1,2,1]]).gen(0),'-') => (2, Finite Field in z2 of size 3^2, (0, 0, 1, 2), True)
+GF(3)['x']('x^-1<=1+(x+1)') => 1
+GF(4,'a')['x']('x^-1-1/x-(x+1)==a^2') => 0
+GF(5)['x']('1/x-4/2==1/x-4/2') => 1
+GF(2)['x']('3+1/x/2<=2-1') => ZeroDivisionError
+matrix(GF(4,'a'),2,2,[0,3,1,0])==matrix(Zmod(12),2,2,[2,0,1,3]) => False
+QQbar['x']('1/x>1/2+4/2') => 0
+cm(Zmod(5),GF(5)) => None
+GF(7)['x']('2/x^2=4/2-x^-1') => 0
+GF(4)['x']('6*x^-1==6*x^-1') => 1
+s((GF(27)^4).subspace([[GF(27).gen()+1,2,1,0]]).gen(0),(GF(9)^4).subspace([[2,1,2,0]]).gen(0),'+') => (2, Finite Field in z6 of size 3^6, (2, z6^5 + 2*z6^4 + 2*z6^3 + 2, 2*z6^5 + z6^4 + z6^3 + 1, 0), True)
+GF(7)['x']('1/x/6=1/x/6') => 1
+QQbar['x']('0<x^-1/(x+1)') => 1
+GF(27)^2 in GF(7,impl='givaro')^2 => False
+AA['x']('x/x^2/(x-x)==x/x^2/(x-x)') => ZeroDivisionError
+GF(9,'a')['x']('x^2*(x-x)/x^-1==x^2*(x-x)/x^-1') => 1
+GF(4,'a')['x']('1/a/5==x^-1') => 0
+QQbar['x']('1/x/(x+1)==1/x/(x+1)') => 1
+GF(25).coerce_map_from(Zmod(5)).is_surjective() => False
+MatrixSpace(Zmod(12),1,2)({(0,1):None}).list() => [0, 0]
+AA['x']('(x-x)+1/x==x') => 0
+AA['x']('1<x/x^2') => 0
+GF(2)['x']('1/x>5-x') => 0
+s((GF(8)^3).subspace([[2,1,1],[1,0,1]]).gen(0),(GF(2)^3).subspace([[1,2,0]]).gen(0),'+') => (3, Finite Field in z3 of size 2^3, (0, 0, 1), True)
+s((GF(2)^2).subspace([[2,0],[1,GF(2)(0)]]).gen(0),(GF(4,'a')^2).subspace([[1,2]]).gen(0),'+') => (1, Finite Field in a of size 2^2, (0, 0), True)
+GF(2)['x']('4/2<=x^-1') => 1
+AA['x']('(x+1)==x^-1/x') => 0
+AA['x']('x*x>1/2') => 1
+AA['x']('1/2-x^2<1/2-x^2') => 0
+AA['x']('5+2==x^-1') => 0
+GF(7)['x']('1/x^2!=6-3') => 1
+GF(2)['x']('1/x+3==6*1-x^-1') => 0
+GF(9,'a')['x']('1/a/x^-1==1/a') => 0
+cm(Zmod(12),GF(27)) => None
+MatrixSpace(GF(7),1,2)({(0,1):None}).list() => [0, 0]
+s((GF(16)^3).subspace([[GF(16).gen()+1,GF(16).gen()+1,1]]).gen(0),(GF(4)^3).subspace([[0,1,1]]).gen(0),'+') => (2, Finite Field in z4 of size 2^4, (1, 0, z4^3 + z4^2 + z4 + 1), True)
+GF(5)['x']('1/x==4/2*6-3') => 0
+GF(5)['x']('1/2<=1/2/x^-1*x^2') => 1
+GF(5)['x']('6*3/x==x^2-3+2') => 0
+s((GF(27)^4).subspace([[2,0,1,GF(27)(1)]]).gen(0),(GF(3)^4).subspace([[1,GF(3)(4),2,2],[GF(3)(5),GF(3)(1),GF(3)(1),GF(3)(1)]]).gen(0),'+') => (2, Finite Field in z3 of size 3^3, (2, 0, 1, 1), True)
+s((GF(2)^3).subspace([[1,1,1],[GF(2)(4),0,2],[GF(2)(3),0,GF(2)(5)]]).gen(0),(GF(8)^3).subspace([[GF(8)(3),1,GF(8)(3)]]).gen(0),'+') => (2, Finite Field in z3 of size 2^3, (0, 1, 0), True)
+s((GF(16)^2).subspace([[2,1]]).gen(0),(GF(2)^2).subspace([[2,1],[0,2]]).gen(0),'-') => (1, Finite Field in z4 of size 2^4, (0, 0), True)
+GF(7).coerce_map_from(GF(7,impl='givaro')).is_surjective() => AttributeError
+GF(3)['x']('5==x^-1+(x+1)') => 0
+GF(2)['x']('5=1/x-x') => 0
+o(vector(GF(4,'a'),[1,2]).outer_product(vector(GF(4),[2,0]))) => TypeError
+GF(3)['x']('5=x^-1/3*x^2') => ZeroDivisionError
+MatrixSpace(GF(25),1,2)({(0,0):None}).list() => [0, 0]
+GF(4)['x']('x>x+3-x^-1') => 0
+AA['x']('1/2/1/x>x') => 0
+GF(7)['x']('(x-x)/x^-1<3') => 1
+GF(4)['x']('0==x^-1*(x-x)/1/x') => 1
+GF(4,'a')['x']('1/a*a^2+x^-1<=1/x*6') => 0
+s((GF(4,'a')^3).subspace([[GF(4,'a').gen()+1,1,2],[0,1,2]]).gen(0),(GF(2)^3).subspace([[1,GF(2)(1),GF(2)(0)]]).gen(0),'-') => (2, Finite Field in a of size 2^2, (0, 1, 0), True)
+cm(Zmod(4),GF(5)) => None
+QQbar['x']('x^-1>x^-1') => 0
+GF(5)['x']('5-4/2/x^-1==1-1/x') => 0
+QQbar['x']('x-0+1/x<=x-0+1/x') => 1
+s((GF(2)^3).subspace([[2,1,2]]).gen(0),(GF(4,'a')^3).subspace([[1,0,1]]).gen(0),'-') => (2, Finite Field in a of size 2^2, (1, 1, 1), True)
+GF(5)['x']('1/2+1/x<=4/2') => 0
+AA['x']('x^-1==3') => 0
+s((GF(9)^4).subspace([[2,0,GF(9)(2),2],[GF(9)(0),2,1,2]]).gen(0),(GF(3)^4).subspace([[0,1,1,1]]).gen(0),'+') => (3, Finite Field in z2 of size 3^2, (1, 1, 2, 2), True)
+GF(4)['x']('1<1/x+3') => 1
+s((GF(27)^3).subspace([[GF(27)(2),1,0]]).gen(0),(GF(27)^3).subspace([[GF(27)(4),0,2],[1,0,0]]).gen(0),'-') => (3, Finite Field in z3 of size 3^3, (0, 2, 0), True)
+s((GF(64)^3).subspace([[GF(64)(3),2,1],[GF(64)(3),GF(64)(6),1]]).gen(0),(GF(4)^3).subspace([[0,1,GF(4)(4)],[2,1,0]]).gen(0),'-') => (2, Finite Field in z6 of size 2^6, (1, 1, 1), True)
+GF(5)['x']('(x+1)+x^2/x^-1<1') => 0
+GF(9,'a')['x']('x^-1==a') => 0
+AA['x']('2-1/2==1/x') => 0
+GF(7)['x']('6!=x^-1-0') => 1
+GF(4,'a')['x']('(x-x)+0/x==1/x*(x-x)') => 1
+s((GF(27)^3).subspace([[2,1,1]]).gen(0),(GF(3)^3).subspace([[1,GF(3)(4),2],[1,0,2]]).gen(0),'+') => (2, Finite Field in z3 of size 3^3, (2, 2, 1), True)
+GF(2)['x']('1/x-x=(x+1)/x') => 0
+QQbar['x']('6*1/2=x^2') => 0
+GF(2)['x']('1/x==4/2-3') => 0
+GF(2)['x']('1/x>1/x') => 0

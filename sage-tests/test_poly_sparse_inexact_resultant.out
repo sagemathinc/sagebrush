@@ -1,0 +1,30 @@
+Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-5.00000000000000 16.5000000000000 Real Field with 53 bits of precision
+-1.80000000000000 1.14000000000000 Real Field with 53 bits of precision
+1.00000000000000 4.00000000000000 Real Field with 53 bits of precision
+TypeError
+Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-5.00000000000000 16.5000000000000 Real Field with 53 bits of precision
+-1.80000000000000 1.14000000000000 Real Field with 53 bits of precision
+1.00000000000000 4.00000000000000 Real Field with 53 bits of precision
+TypeError
+Sparse Univariate Polynomial Ring in t over Real Double Field
+-5.0 16.5 Real Double Field
+-1.8 1.1400000000000001 Real Double Field
+1.0 4.0 Real Double Field
+TypeError
+Univariate Polynomial Ring in t over Real Double Field
+-5.0 16.5 Real Double Field
+-1.8 1.1400000000000001 Real Double Field
+1.0 4.0 Real Double Field
+TypeError
+Sparse Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-5.0000000000000000000000000000 16.500000000000000000000000000 Real Field with 100 bits of precision
+-1.8000000000000000000000000000 1.1400000000000000000000000000 Real Field with 100 bits of precision
+1.0000000000000000000000000000 4.0000000000000000000000000000 Real Field with 100 bits of precision
+TypeError
+Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-5.0000000000000000000000000000 16.500000000000000000000000000 Real Field with 100 bits of precision
+-1.8000000000000000000000000000 1.1400000000000000000000000000 Real Field with 100 bits of precision
+1.0000000000000000000000000000 4.0000000000000000000000000000 Real Field with 100 bits of precision
+TypeError

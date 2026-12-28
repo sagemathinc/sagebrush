@@ -1,0 +1,22 @@
+{
+ "lib/_matlab_matrices.py :: _laplacian :: size = np.maximum(size, np.abs(u.imag)) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "elementwise maxima in a method; no size limit"
+ },
+ "lib/_matlab_matrices.py :: _near_one :: out[at] = p[at] * (1 - np.maximum(G[a, a] + G[b, b] - 2 * G[a, b], 0) / 2) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "corrcoef: a rounded square is at least 0; nothing refused"
+ },
+ "lib/_matlab_matrices.py :: _wide_sum :: e = np.maximum(a[1], b[1]) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "elementwise maxima in a method; no size limit"
+ },
+ "lib/_matlab_matrices.py :: correlation_bounds :: high[w] = np.maximum(r[w], np.tanh(z + half)) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "elementwise maxima in a method; no size limit"
+ }
+}

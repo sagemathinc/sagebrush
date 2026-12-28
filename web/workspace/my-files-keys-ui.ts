@@ -11,7 +11,8 @@
 //   A dot on the account's button says when to look (needsLook); nothing opens by itself for it.
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
-import { canSayYes, type Shown } from "./my-files-other";
+import { ROOM, type Setting } from "./my-files-room";
+import { canSayYes, takes, type Shown } from "./my-files-other";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
 import { download, leftWords, saveBlob } from "./place-download";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
@@ -164,6 +165,9 @@ function wrong(e: unknown): string {
   }
 }
 
+/** What the questions need of My files; a page that runs none gives a stand-in (cloud-boot.ts bootAsker). */
+export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & Partial<Pick<MyFiles, "space" | "setSpace">> & { readonly view: Pick<MyFilesView, "state" | "need" | "vid" | "pending" | "other"> };
+
 /** Why a dialog opens: the person chose it, nobody did, or it is this tab's whatever another one asks. */
 type How = "chosen" | "auto" | "here";
 
@@ -176,6 +180,7 @@ export class KeysUI {
   private readonly subs = new Set<() => void>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private asking = false;
+  private stopped = false;
   /** the browsers that wait, answered or put off here */
   private readonly answered = new Set<string>();
   private code: { has: string[]; left: string[] } | null = null;
@@ -184,12 +189,14 @@ export class KeysUI {
   private sheet = false;
   private seen: Device | null = null;
 
-  constructor(private readonly mf: MyFiles, private readonly keys: DriveKeys, private readonly email = "") {
+  /** `busy`: the page has something of its own open, and isn't asked about a new browser over it. */
+  constructor(private readonly mf: KeysHost, private readonly keys: DriveKeys, private readonly email = "", private readonly busy: () => boolean = () => false) {
     keys.onChange(() => { void this.known(); this.changed(); });
     mf.onChange((v) => { this.changed(); this.offer(v); });
     this.timer = setInterval(() => void this.look(), KEYS_UI.askMs);
-    document.addEventListener("visibilitychange", () => { void this.look(); if (mf.view.need === "others") this.offer(mf.view); });
+    document.addEventListener("visibilitychange", this.looked);
   }
+  private readonly looked = () => { void this.look(); if (this.mf.view.need === "others") this.offer(this.mf.view); };
   onChange(f: () => void): () => void { this.subs.add(f); return () => this.subs.delete(f); }
   private changed() { for (const f of this.subs) try { f(); } catch (e) { console.warn("my files:", e); } }
 
@@ -233,7 +240,7 @@ export class KeysUI {
       this.changed();
       // (an approval that was under way as a page closed)
       await d.resumeEnrollments();
-      await this.held(d);
+      if (!this.stopped && !this.busy()) await this.held(d);
     } catch (e) { console.warn("my files: keys", e); }
   }
 
@@ -253,7 +260,7 @@ export class KeysUI {
   }
   private async run(title: string, f: (b: Box) => Promise<void>, how: How): Promise<void> {
     const run = async (f: (b: Box) => Promise<void>) => {
-      if (this.box) return;
+      if (this.box || this.stopped) return;
       const b = this.shown(new Box(title));
       try { await f(b); } catch (e) {
         if (codeOf(e) !== "cancelled") {
@@ -269,7 +276,7 @@ export class KeysUI {
 
   /** The first time My files can't open here, asked at once; after Not now, the notice keeps it. (Which other browsers
    *  stay, whenever it isn't said: it has no Not now) */
-  private offer(v: MyFilesView) {
+  private offer(v: KeysHost["view"]) {
     if (v.need === "others" && v.state === "locked" && document.visibilityState === "visible") return void this.choose("auto");
     if (this.offered || v.state !== "locked" || !v.need || document.visibilityState !== "visible") return;
     const f = { setup: () => this.setUp("auto"), approve: () => this.approve("auto") }[v.need as "setup"];
@@ -298,10 +305,13 @@ export class KeysUI {
             p(o.half === "stuck" ? `A folder's move isn't finished in this browser, and doesn't get on. Reload ${o.on ? "the notebook page" : "this page"}, then try again.`
               : !o.coming ? "The notebook page is still moving your files here. Open it until that's done, then try again." : `${files(o.coming, "isn't", "aren't")} in this browser yet. Open the notebook page until ${o.coming === 1 ? "it is" : "they are"}, then try again.`),
           ] : [
-            p("Your files here stay in this browser, and only here until you move them to Cloud."),
+            p(takes(o) ? "Your files here go into My files, encrypted. Every browser where you use it has them." : "Your files here stay in this browser, and only here until you move them to Cloud."),
+            ...(takes(o) && o.older ? [p(`${files(o.older, "has", "have")} a newer version that isn't in this browser. The older ${o.older === 1 ? "one stays" : "ones stay"} in this browser until you move ${o.older === 1 ? "it" : "them"} to Cloud.`)] : []),
+            ...(takes(o) && o.others ? [p(`${files(o.others, "was", "were")} made here while another account was signed in, or may have been. ${o.others === 1 ? "It stays" : "They stay"} in this browser until you move ${o.others === 1 ? "it" : "them"} to Cloud.`)] : []),
             ...(o.on ? [p(`The notebook page stops syncing them in this browser${o.otherAccount ? " (to another account)" : ""}.`)] : []),
             p("Nothing on the server is deleted."),
-            ...(o.away ? [p(`${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
+            ...(o.away ? [p(takes(o) ? `${files(o.away, "is", "are")} only listed here. ${o.away === 1 ? "It comes once a browser that has it" : "They come once a browser that has them"} uses My files too.`
+              : `${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
           ], !canSayYes(o) ? [{ label: "Close", run: () => choose(null) }] : [{ label: no, run: () => choose(null) }, { label: yes, primary: true, run: () => choose(shown) }]);
         };
         draw(await this.mf.lookOther());
@@ -636,7 +646,7 @@ export class KeysUI {
   // ---- a new browser, answered from this one
   /** Whether a browser waits to be answered: looked at while the page is seen, and asked about in one tab. */
   private async look() {
-    if (this.asking || this.box || document.visibilityState !== "visible" || navigator.onLine === false) return;
+    if (this.asking || this.box || this.busy() || document.visibilityState !== "visible" || navigator.onLine === false) return;
     this.asking = true;
     try {
       // (a tab that opened offline, or doesn't sync, may not have looked for its keys yet)
@@ -645,8 +655,16 @@ export class KeysUI {
       // (in with the recovery code: which of the others stay is said first)
       if (!d || (await this.keys.undecided())) return;
       const s = this.newest(await this.waiting(d));
-      if (s) await this.answer(d, s);
-    } catch (e) { console.warn("my files: keys", e); } finally { this.asking = false; }
+      if (!s) return;
+      // (the server's chain is still this account's: a page that hasn't heard yet that another account is signed in now would
+      //  ask about that one's browser)
+      await d.chain(true);
+      if (!this.stopped && !this.box && !this.busy()) await this.answer(d, s);
+    } catch (e) {
+      console.warn("my files: keys", e);
+      // (reset here, and perhaps approved again since: the keys this browser has now are taken)
+      if (codeOf(e) === "no_device") await this.mf.recheck().catch((x) => console.warn("my files: keys", x));
+    } finally { this.asking = false; }
   }
   /** The browsers that wait; and when the account's browsers changed since this one read them, whether it is still one. */
   private async waiting(d: Device): Promise<string[]> {
@@ -685,7 +703,7 @@ export class KeysUI {
           if (input.value.replace(/\D/g, "") === code) break;
           if (tries >= 2) throw Object.assign(new Error("the digits differ"), { code: "mismatch" });
         }
-        b.say([p("They match. Now choose They match in the other browser.")], [{ label: "Cancel", run: () => b.close() }]);
+        b.say([p("They match. Now click \"They match\" in the other browser.")], [{ label: "Cancel", run: () => b.close() }]);
         await a.approve();
         try {
           await a.complete({ ...opts, onCommit: () => { sent = true; b.say([p("Adding it…")]); } });
@@ -721,6 +739,19 @@ export class KeysUI {
       if (yes === "Add it") return add(b);
       await d.dropEnrollment(x);
     }, "auto");
+  }
+
+  // ---- how much of the files this device holds (my-files-room.ts)
+  space(): Promise<void> {
+    return this.flow("Files on this device", async (b) => {
+      const s = await this.mf.space?.();
+      if (!s) return;
+      const size = (n: number) => (n >= 2 ** 30 ? `${+(n / 2 ** 30).toFixed(1)} GB` : `${Math.round(n / 2 ** 20)} MB`);
+      const all: [string, Setting][] = [[`Automatic (${size(s.auto)})`, null], ...[...new Set([...ROOM.choices, ...(typeof s.chosen === "number" ? [s.chosen] : [])])].sort((x, y) => x - y).map((n): [string, Setting] => [size(n), n]), ["Everything", "all"]];
+      const pick = h("select", { ariaLabel: "Space for files" }, ...all.map(([label, v], i) => h("option", { value: String(i), textContent: label, selected: v === s.chosen }))) as HTMLSelectElement;
+      const row = h("label", { className: "mfk-tick" }, "Space for files", pick);
+      if ((await b.ask([p("Files you haven't used for a while stay in Cloud, and come back when you open them."), row, p(`${size(s.taken)} here now.`, "mfk-small")], [{ label: "Cancel" }, { label: "Save", primary: true }])) === "Save") this.mf.setSpace?.(all[Number(pick.value)][1]);
+    });
   }
 
   // ---- the account's browsers, and its recovery code
@@ -897,15 +928,15 @@ export class KeysUI {
   /** Whether something begun here may still make this browser one of the account's (a sign-out doesn't wait long for it). */
   begun(): Promise<boolean> { return Promise.race([this.keys.begun().catch(() => false), new Promise<false>((r) => setTimeout(() => r(false), 2000))]); }
   /** Before a sign-out, `unsent` changes still only here: whether to, and this browser's copies of what is in Cloud deleted
-   *  if so. `leave`: what the page has open let go of first, or not (then nothing is done). */
-  async signOut(unsent: number | null, leave?: () => Promise<boolean>): Promise<boolean> {
+   *  if so. `leave`: what the page has open let go of first, or not (then nothing is done). `more`: what else is told. */
+  async signOut(unsent: number | null, leave?: () => Promise<boolean>, more = ""): Promise<boolean> {
     let out = false;
     await this.flow("Sign out?", async (b) => {
       const forget = h("input", { type: "checkbox" }) as HTMLInputElement;
       const begun = await this.begun();
       const waits = unsent === null ? [p("It isn't known whether all your changes in My files have reached Cloud yet. Any that haven't stay in this browser and go up the next time you're signed in here.")]
         : unsent ? [p(`${unsent} change${unsent === 1 ? "" : "s"} in My files ${unsent === 1 ? "hasn't" : "haven't"} reached Cloud yet. ${unsent === 1 ? "It stays" : "They stay"} in this browser and ${unsent === 1 ? "goes" : "go"} up the next time you're signed in here.`)] : [];
-      if ((await b.ask([...waits, p("This browser's copies of files that are in Cloud are deleted. What is only here stays."),
+      if ((await b.ask([...waits, p("This browser's copies of files that are in Cloud are deleted. What is only here stays."), ...(more ? [p(more)] : []),
         ...(begun ? [p("Setting up My files, begun here, may still finish. Look at your list of browsers later.")] : []),
         ...(this.has ? [h("label", { className: "mfk-tick" }, forget, h("span", { textContent: "Forget this browser too, if others use it: it has to be approved again." }))] : []),
         p("A sign-in that only runs out deletes nothing.", "mfk-small")], [{ label: "Stay" }, { label: "Sign out", primary: true }])) === "Stay") return;
@@ -954,7 +985,14 @@ export class KeysUI {
     return did === yes;
   }
 
-  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; this.box?.end(); }
+  /** Nothing is asked any more, and what is being asked is over. */
+  stop() {
+    this.stopped = true;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    document.removeEventListener("visibilitychange", this.looked);
+    this.box?.end();
+  }
 }
 
 type Sheet = { code: string; site: string; account: string; date: string };
@@ -964,7 +1002,7 @@ export const sheetPage = (s: Sheet) => `<!doctype html><html lang="en"><meta cha
 <style>body { font: 16px/1.5 system-ui, sans-serif; max-width: 34em; margin: 3em auto; padding: 0 1em; } h1 { font-size: 24px; } dt { font-size: 13px; opacity: .7; } dd { margin: 0 0 1em; overflow-wrap: anywhere; } .code { font: 600 19px/1.7 ui-monospace, monospace; border: 1px solid; border-radius: 8px; padding: .5em .8em; }</style>
 <h1>Sagebrush recovery sheet</h1>
 <dl><dt>Recovery code</dt><dd class="code">${esc(s.code)}</dd>${s.account ? `<dt>Account</dt><dd>${esc(s.account)}</dd>` : ""}<dt>Site</dt><dd>${esc(s.site)}</dd><dt>Made on</dt><dd>${esc(s.date)}</dd></dl>
-<p>Lost all your browsers? Sign in at ${esc(s.site)} and choose Use my recovery code.</p>
+<p>Lost all your browsers? Sign in at ${esc(s.site)} and click &ldquo;Use my recovery code&rdquo;.</p>
 <p>Keep this sheet safe. Whoever has it and can sign in as you can open your files.</p></html>`;
 function printSheet(s: Sheet) {
   document.querySelector("iframe.mfk-print")?.remove();

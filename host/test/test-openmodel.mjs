@@ -10,7 +10,7 @@ import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, 
 import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
-import { STEER_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
+import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
 import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
@@ -51,6 +51,8 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   ok(h.includes("Do not delete the original.") && !h.includes("From this host"), "a handover carries all of a message that came after the host's line, without the line", h.slice(0, 200));
   const late = handoverOf([{ role: "user", content: "a wake" }, { role: "user", content: STEER_PREFIX + LATE_STOP }, { role: "user", content: `${LATE_STOP}\n\nand look at this` }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
   ok(late.includes("Person: a wake") && late.includes("Person: and look at this") && !late.includes("From this host"), "nor does it have the host's word of a late Stop", late);
+  const told = handoverOf([{ role: "user", content: "go" }, { role: "user", content: `${TOLD_PREFIX}[A message from @alpha]\n> look here` }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
+  ok(told.includes("Not the person: [A message from @alpha]\n> look here") && !/Person: [^\n]*alpha/.test(told), "…and says of another agent's message that it isn't the person's", told);
 }
 
 // ================= the model store: keys stay here
@@ -357,11 +359,16 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(L).length === 1), "(a strict model asking for another chat)");
   const o1 = offered(seen.at(-1).body);
   ok(o1.includes("ask_person") && o1.includes("local_note") && !o1.includes("untagged_peek") && !o1.includes("chat_peek") && !o1.includes("gh_peek") && !o1.includes("odd_peek") && !called.length && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error"), "a strict model: the host's tools that reach nothing beyond its conversation (ask_person) only; a chats or gh tool isn't offered, and a direct call to one is refused", o1);
+  const elsewhere = newChat("someone else's"); elsewhere.L.append("chat.message", { id: "e1", author: "person", text: "the numbat plan" });
+  const far = `message:${elsewhere.id}/e1`, seek = () => H.tools.call(id, "find_message", { link: far });
+  const no = await seek(), mine = await H.tools.call(id, "find_message", { link: `message:${id}/re1` });
+  ok(o1.includes("find_message") && !mine.isError && mine.text.includes("> peek") && no.isError && !no.text.includes("numbat"), "…find_message, for its own chat: a link to another chat's message is refused, and shows none of it", { mine, no });
   const on = H.models.set(m.id, { readChats: true });
   H.chats.send(id, { id: "re2", text: "peek now" });
   ok(await until(() => finished(L).length === 2), "(readChats on)");
   const o2 = offered(seen.at(-1).body);
   ok(on.readChats === true && on.warnings.includes(CHATS_WARNING) && o2.includes("chat_peek") && !o2.includes("gh_peek") && called.includes("chat_peek"), "readChats on: the chats tools offered and run (its warning in the model's settings); gh still not", o2);
+  ok((await seek()).text.includes("> the numbat plan"), "…find_message reads another chat's message then");
   const on2 = H.models.set(m.id, { ghReads: true, run: true });
   H.chats.send(id, { id: "re3", text: "and gh" });
   ok(await until(() => finished(L).length === 3), "(every switch on)");
@@ -392,6 +399,8 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok([free, said].every((n) => lastUser(seen.at(-1).body).includes(n)) && !body.includes("gateway is internal"), "a conversation switched to an open model: the matching notes come again (the person's decisions too, which it has nowhere else), without the private ones", lastUser(seen.at(-1).body));
   ok(asOpen[0].includes(free) && !/gateway is internal|wombat care|secret-care/.test(asOpen.join()) && !asOpen[1].includes(priv), "…nor do its memory tools give them", asOpen);
   ok(/rollout-plan/.test(checked) && /acme\/quiet/.test(checked) && !/rollout-plan|acme\/quiet/.test(body + await use("memory_read", { id: said })), "…nor what a note's checks found, of a file or a PR it may not read", checked);
+  const back = [await use("find_message", { words: "wombat", max: 20 }), await use("find_message", { max: 20 }), await use("find_message", { link: `message:${c.id}/w1` })];
+  ok(back[0].includes(`message:${c.id}/w2`) && !back.join().includes(priv) && !back.join().includes(`${c.id}/w1,`) && !/where is/.test(back[2]), "…nor does it find what was said in the chat while it was Claude Code's", back);
   const wrote = [];
   for (const path of ["~/no-such.txt", "/etc/no-such"]) wrote.push(await use("memory_write", { kind: "fact", description: `a file ${path}`, checks: [{ kind: "file-exists", path }] }));
   ok(!/test-host:|There's no file now/.test(wrote.join()), "…nor of this computer's folders, when a note it writes has a file's check", wrote);
@@ -507,6 +516,18 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(!leftover, "a conversation removed while its turn runs: its folder isn't made again (its session not kept)", leftover);
 }
 {
+  // (what comes during a turn's last step begins its next run: beside another agent's words, the person's say whose they are)
+  const was = H.chats.openModels.o.maxSteps, { id, L } = newChat("after the last step"), n0 = seen.length, other = H.chats.create("claude", "other").id;
+  let release; gate = new Promise((r) => (release = r)); H.chats.openModels.o.maxSteps = 1; script = () => ({ text: "done" });
+  H.chats.send(id, { id: "w1", text: "begin" });
+  await until(() => seen.length > n0);
+  H.chats.send(id, { id: "w2", text: "news of the build", from: "docs", fromConversation: other }); H.chats.send(id, { id: "w3", text: "stop after this", steer: true });
+  gate = null; release();
+  await until(() => finished(L).length === 1); H.chats.openModels.o.maxSteps = was;
+  const l = JSON.stringify(seen.at(-1)?.body?.messages ?? seen.at(-1)), at = l.indexOf("stop after this"), mark = JSON.stringify(STEER_PREFIX).slice(1, -1);
+  ok(l.includes("news of the build") && at > 0 && l.slice(0, at).endsWith(mark), "the person's words after a turn's last step, beside another agent's: said to be the person's", l.slice(-900));
+}
+{
   // (a free model's Retry-After of a millisecond: still at least a pause between tries, and only so many)
   const free2 = H.models.add({ provider: "openrouter", model: "x/flood:free", name: "Flood", key: KEY });
   const n0 = seen.length;
@@ -553,6 +574,12 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(c.id, { id: "x2b", text: "next" });
   ok(await until(() => finished(c.L).length === 2), "(2b)");
   ok(!readFileSync(sessFile, "utf8").includes(KEY) && !JSON.stringify(seen.at(-1).body).includes(KEY), "(2) a key in a reply is scrubbed from the kept session too, so a switch's handover never carries it");
+  // (2c) cleared: the model's next request has nothing of before
+  await H.chats.clear(c.id);
+  const gone = !existsSync(sessFile);
+  H.chats.send(c.id, { id: "x2c", text: "who are you" });
+  ok(await until(() => finished(c.L).length === 3), "(2c)");
+  ok(gone && !/say it|next/.test(JSON.stringify(seen.at(-1).body.messages.filter((m) => m.role !== "system"))) && JSON.stringify(seen.at(-1).body.messages).includes("who are you"), "(2c) cleared: its kept session is gone, and the model gets the new message alone", seen.at(-1).body.messages.map((m) => m.role));
   // (3) a steer accepted near the step cap reaches the model
   // (4) a steer's continuation doesn't get a fresh web search allowance
   let release; gate = new Promise((r) => (release = r));
@@ -613,6 +640,17 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     H.chats.interrupt(c.id);
     await until(() => finished(c.L).length === 1);
     ok(H.chats.openQuestions(c.id).length === 1, "stopped before it replied: the question is open again");
+  }
+  // (…and another agent's message as the model gives an empty reply, or writes a tool call as text: with its next request)
+  for (const [what, first, nudge] of [["an empty reply", { text: "" }, "Your last reply was empty"], ["a tool call written as text", { text: '{"name": "ls", "arguments": {"path": "."}}' }, TEXT_CALL_NUDGE]]) {
+    const n1 = seen.length; let more; const holds = new Promise((r) => (more = r));
+    script = () => (seen.length === n1 + 1 ? { ...first, holds: [holds] } : { text: "thanks" });
+    c = newChat(`meanwhile ${what}`);
+    H.chats.send(c.id, { id: "g1", text: "look around" }); await until(() => seen.length === n1 + 1);
+    const got = H.chats.send(c.id, { id: "am-w1", text: "from another agent", from: "alpha" });
+    more(); await until(() => finished(c.L).length === 1);
+    const next = seen[n1 + 1]?.body.messages.filter((x) => x.role === "user").map((x) => textOf(x.content)) ?? [];
+    ok(got === "delivered" && seen.length === n1 + 2 && next.at(-1).startsWith(TOLD_PREFIX) && next.at(-1).includes("from another agent") && next.at(-2).startsWith(nudge), `${what}: what came meanwhile is in the model's next request`, { got, n: seen.length - n1, next });
   }
   // (5) the failure guard stops the rest of the same reply's calls
   script = (b) => (b.messages.at(-1)?.role === "tool" ? { text: "done" } : { calls: [{ name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "write", args: { path: "after-guard.txt", content: "x" } }] });
@@ -703,6 +741,54 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   client.close?.();
 }
 H.stop();
+});
+
+// ================= the host's end cuts a turn off before its session is written
+await part("a turn that the host's end cuts off", async () => {
+  const opts = { name: "ends", work, origins: [], site: "https://sagebrush.space", port: 0, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {} };
+  for (const how of ["an update now", "killed", "killed in a call"]) {
+    const dir = join(home, `ends-${how.replaceAll(" ", "-")}`), S = startHost({ ...opts, dir }), m1 = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
+    const { id } = S.chats.create("open", "e"), L = S.chats.get(id); S.chats.set(id, { model: m1.id });
+    script = () => ({ text: "hello" }); S.chats.send(id, { id: "e0", text: "an earlier word" }); await until(() => finished(L).length === 1);
+    const n1 = seen.length;
+    script = () => (seen.length === n1 + 1 ? { text: "", calls: [{ name: "write", args: { path: "counted.txt", content: "forty-one" } }] } : { text: "x", holds: [new Promise(() => {})] });
+    if (how === "killed in a call") { const append = L.append; L.append = function (...a) { const r = append.apply(this, a); if (a[1]?.event?.type === "tool_call_started" && !existsSync(`${dir}-after`)) cpSync(dir, `${dir}-after`, { recursive: true }); return r; }; }
+    S.chats.send(id, { id: "e1", text: "count the quokkas" });
+    await until(() => seen.length === n1 + 2);
+    // (the host dies just as the turn is ended, or with no word)
+    if (how === "an update now") { S.chats.paused = "restarting"; S.chats.interruptAll(); }
+    if (how !== "killed in a call") cpSync(dir, `${dir}-after`, { recursive: true });
+    S.stop();
+    script = () => ({ text: "gone on" }); const n2 = seen.length;
+    const T = startHost({ ...opts, dir: `${dir}-after` });
+    if (how !== "an update now") T.chats.send(id, { id: "e2", text: "where were you?" });
+    await until(() => seen.length > n2 && !T.chats.busy(), 15_000);
+    const ms = seen[n2]?.body.messages ?? [], asked = ms.filter((x) => x.role === "user").map((x) => textOf(x.content)), result = ms.filter((x) => x.role === "tool").map((x) => textOf(x.content));
+    const well = asked.length === 3 && asked[0].includes("an earlier word") && asked[1].includes("count the quokkas") && ms.filter((x) => x.tool_calls?.[0]?.function?.name === "write").length === 1 && result.length === 1;
+    ok(well && asked[2].includes(how === "an update now" ? "[after the host's update] Go on" : "where were you?") && /not known: the host stopped while this ran/.test(result[0]) === (how === "killed in a call"), `${how}: the model has its task and what it did, once${how === "killed in a call" ? ", and that it isn't known what became of the call that ran" : ""}`, ms.map((x) => [x.role, textOf(x.content).slice(0, 90)]));
+    ok(!existsSync(join(`${dir}-after`, "chats", id, "agent", "openmodel-steps.jsonl")), "…and its session, once that turn is over, is one file", readdirSync(join(`${dir}-after`, "chats", id, "agent")));
+    T.stop();
+  }
+  // (before the model said a word: what it was asked is there, once, after as many turns as there were before; also where the
+  //  host gives it again itself, after an update)
+  for (const n of [1, 2]) for (const how of ["stopped", "killed", "an update now", "an update now, killed", "an update now, given up", "killed as it asks again", "an update now as it asks again, killed"]) {
+    const dir = join(home, `asked-${n}-${how.replace(/\W+/g, "-")}`), S = startHost({ ...opts, dir }), m1 = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
+    const { id } = S.chats.create("open", "a"), L = S.chats.get(id), before = ["June", "July"].slice(-n); S.chats.set(id, { model: m1.id });
+    for (const [i, w] of before.entries()) { script = () => ({ text: `${w}: ${i + 7}` }); S.chats.send(id, { id: `b${i}`, text: `Count orders in ${w}.` }); await until(() => finished(L).length === i + 1 && !S.chats.busy()); }
+    const empty = /asks again/.test(how), n1 = seen.length, at = n1 + (empty ? 2 : 1);
+    script = () => (empty && seen.length === n1 + 1 ? { text: "" } : { text: "x", holds: [new Promise(() => {})] });
+    S.chats.send(id, { id: "c", text: "Count orders in August." }); await until(() => seen.length === at);
+    script = () => ({ text: "August: 9" });
+    if (/killed/.test(how)) cpSync(dir, `${dir}-after`, { recursive: true });
+    if (/update/.test(how)) { S.chats.paused = "restarting"; S.chats.interruptAll(); if (/killed/.test(how)) cpSync(dir, `${dir}-after`, { recursive: true, force: true }); }
+    let T = S;
+    if (/given up/.test(how)) { await until(() => !S.chats.busy()); S.chats.paused = null; } else { S.stop(); T = startHost({ ...opts, dir: /killed/.test(how) ? `${dir}-after` : dir }); }
+    if (!/update/.test(how)) T.chats.send(id, { id: "d", text: "Continue." });
+    await until(() => seen.length > at && !T.chats.busy(), 15_000);
+    const asked = (seen[at]?.body.messages ?? []).filter((x) => x.role === "user").map((x) => textOf(x.content)), all = asked.join("\n"), where = [...before, "August"].map((w) => all.indexOf(`Count orders in ${w}.`));
+    ok(where.every((x, i) => x >= 0 && x > (where[i - 1] ?? -1)) && all.split("orders in August").length === 2 && (/update/.test(how) ? asked.at(-1).includes("[after the host's update] Go on") : asked.at(-1).includes("Continue.")) && seen.length === at + 1, `${how}, before the model said anything, ${n === 1 ? "a turn" : `${n} turns`} before it: the next request has what it was asked, once, in its place`, asked.map((x) => x.slice(-160)));
+    T.stop();
+  }
 });
 
 // ================= strict mode on a host

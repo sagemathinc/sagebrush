@@ -1,0 +1,117 @@
+{
+ "engine/algo-optimize-global-direct/tests/direct.rs :: a_failed_point_ties_with_a_good_one :: let o = DirectOptions { max_iters: 2, keep_partition: true, ..DirectOptions::locally_biased() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: errors :: (DirectOptions { max_evals: 0, ..o }, \"max_evals\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: fixed_variables_and_large_boxes :: let m = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: fixed_variables_and_large_boxes :: let o = DirectOptions { max_evals: 500, ..DirectOptions::original() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: hidden_constraints :: assert_eq!(direct(&mut |_| f64::INFINITY, &[0.0], &[1.0], &DirectOptions { max_evals: 99, ..o }, &mut never()), Err(Error::NoFeasiblePoint(99))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: hidden_constraints :: let o = DirectOptions { max_evals: 3000, ..DirectOptions::original() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: no_limits :: assert_eq!((run(1.0), run(f64::MAX)), (run(2.0), run(f64::INFINITY))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: no_limits :: fn no_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: no_limits :: let o = DirectOptions { max_evals: usize::MAX, max_iters: 1, volume_tol: 0.0, keep_partition: true, ..DirectOptions::original() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: no_limits :: let run = |eps| direct(&mut |x| (x[0] - 0.3).powi(2) + 1.0, &[0.0], &[1.0], &DirectOptions { eps, max_evals: 99, side_tol: 0.0, ..o }, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: no_volume_stop_when_switched_off :: let o = DirectOptions { volume_tol: 0.0, max_iters: 100_000, ..DirectOptions::locally_biased() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: partitions_equal_the_exact_replay :: let o = DirectOptions { max_iters: iters, keep_partition: true, volume_tol: 0.0, side_tol: 0.0, ..base }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: polishing :: let o = DirectOptions { max_evals: 700, ..DirectOptions::locally_biased() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: polishing_never_loses_the_best_point :: let o = DirectOptions { max_evals: 9, ..DirectOptions::original() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: stopping_rules :: assert!(r.stop == DirectStop::Evaluations && r.evals <= cap && r.evals + 4 > cap); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: stopping_rules :: for cap in [1, 4, 5, 6, 100, 101, 102, 1000] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: stopping_rules :: let c = direct(&mut |x| (x[0] - 0.5).abs(), &[0.0], &[1.0], &DirectOptions { max_iters: 60, keep_partition: true, max_evals: 20_000, ..o }, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: stopping_rules :: let o = DirectOptions { volume_tol: 0.0, side_tol: 0.0, max_evals: 100_000, max_iters: 100_000, eps: 0.0, ties: Ties::First, ..base }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: stopping_rules :: let r = run(DirectOptions { max_evals: cap, volume_tol: 0.0, side_tol: 0.0, ..base }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: stopping_rules :: let r = run(DirectOptions { max_iters: 0, ..base }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: ties_and_the_locally_biased_form :: let run = |b: DirectOptions, it| direct(&mut |x| x[0] + x[1], &[0.0; 2], &[1.0; 2], &DirectOptions { max_iters: it, ..b }, &mut never()).unwrap().evals; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: to :: let o = DirectOptions { eps, f_star: Some(p.min), f_rtol: tol, side_tol: 0.0, volume_tol: 0.0, max_evals: 10_000, ..b }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/direct.rs :: watched :: let r = direct(&mut f, &lo, &hi, &DirectOptions { max_iters: k, ..o }, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

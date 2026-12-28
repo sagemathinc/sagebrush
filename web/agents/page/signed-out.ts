@@ -101,7 +101,7 @@ async function ask(ms: number, behind = false) {
  *  just opened, which is for whoever is here, signed in or not. */
 function closeAll(link = false) {
   for (const d of document.querySelectorAll("dialog")) { if (link && d.querySelector("#sb-pair-t")) continue; if (d.open) d.close(); if (!d.id) d.remove(); }
-  for (const m of document.querySelectorAll(".tmenu, .ft-menu, .ht-menu, .new-menu")) m.remove();
+  for (const m of document.querySelectorAll(".tmenu, .ft-menu, .ft-trash, .ht-menu, .new-menu")) m.remove();
   dispatchEvent(new Event(CLOSE_MENUS));
   hushToasts(HUSH_MS);
 }
@@ -164,7 +164,7 @@ function draw() {
   const n = el("div", { id: "signed-out" },
     el("p", {}, el("b", { textContent: "You are signed out." }), chats ? " Your computers' chats are hidden here until you sign in again." : " Your notes and board posts are still in this browser, hidden until you sign in again."), ...kids,
     el("div", { className: "row" },
-      el("button", { type: "button", className: "primary", textContent: "Sign in", onclick: () => location.assign(signInUrl(location.pathname + location.search + location.hash)) }),
+      el("button", { type: "button", className: "primary", textContent: "Sign in", onclick: () => location.assign(signInUrl(location.pathname + location.search)) }),
       ...(typed ? [el("button", { type: "button", textContent: "Copy what you typed", onclick: () => void copyText(() => typed, "Copied what you typed") })] : []), gone));
   n.dataset.why = why; n.setAttribute("role", "status");
   main.prepend(n);

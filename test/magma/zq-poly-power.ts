@@ -13,21 +13,20 @@ function session(rows: string[], heap = 2048, timeout = 5000) {
 }
 
 test("polynomial powers over the integers check the degree before squaring, including ^:=", () => {
-  const out = session(["x^(2^20);", "x^(2^30);", "f := x+1;", "f ^:= 2^40;", "print f;"]);
-  const words = "a polynomial of degree more than 1000000 is not supported yet";
-  assert.equal(out.split(`Runtime error in '^': ${words}`).length - 1, 2, out);
-  assert.ok(out.endsWith(`Runtime error in '^:=': ${words} x + 1 continued`), out);
+  const out = session(["x^(2^23);", "x^(2^30);", "f := x+1;", "f ^:= 2^40;", "print f;"]);
+  assert.equal(out.match(/Not enough memory for this computation\. A polynomial of degree more than \d+ needs about/g)?.length, 3, out);
+  assert.ok(out.endsWith(" x + 1 continued"), out);
 });
 
 test("dense polynomial powers check the coefficient sizes before squaring", () => {
   const out = session(["(x+1)^(2^14);", "Q<y> := PolynomialRing(Rationals());", "(y+1)^(2^14);"]);
-  const words = "This computation is larger than Sagebrush allows. A polynomial power of degree 16384 needs about 3.3 GB";
+  const words = "Not enough memory for this computation. A polynomial power of degree 16384 needs about 3.3 GB";
   assert.equal(out.split(words).length - 1, 2, out);
 });
 
 test("rational polynomial power admission counts the common denominator and preserves the assignment target", () => {
   // The bound uses 1 numerator bit plus 16 bits for 251*257. Counting only the larger denominator (9 bits) would admit this.
-  const out = session(["Q<y> := PolynomialRing(Rationals());", "g := y/251 + 1/257;", "g ^:= 4000;", "print g;"]);
+  const out = session(["Q<y> := PolynomialRing(Rationals());", "g := y/251 + 1/257;", "g ^:= 4000;", "print g;"], 1024);
   assert.match(out, /A polynomial power of degree 4000 needs about 1\.3 GB/);
   assert.match(out, /1\/251\*y \+ 1\/257 continued$/);
 });
@@ -87,13 +86,13 @@ test("a constant's negative assignment power is admitted as the positive power i
   assert.match(out, /1\/2 continued$/);
 });
 
-test("a square root over GF(p) or its extensions is found by the engine's products or refused by its work, never a loop without end", () => {
+test("square roots over GF(p), its extensions and the integers: large answers", () => {
   const out = session([
     "P<x> := PolynomialRing(GF(7)); f := (x^16000 + x^3 + x + 5)^2; b, r := IsSquare(f); b; r^2 eq f; IsSquare(f + x);",
     "IsSquare(x^100000 + 2*x^50000 + 1 + x);",
     "R<v> := PolynomialRing(GF(9)); f := (v^100 + v + 1)^2; b, r := IsSquare(f); b; r^2 eq f;",
+    "G<g> := PolynomialRing(GF(101)); f := G![(i^3 + 7*i + 1) mod 101 : i in [0..700]]; b, r := IsSquare(f*f); b; r^2 eq f^2; IsSquare(f*f + g);",
     "Z<w> := PolynomialRing(Integers()); f := w^40000 - 3*w^2 + w - 7; g := f*f; b, r := IsSquare(g); b; r eq f; IsSquare(g + 1);",
   ], 2048, 60000);
-  assert.match(out, /^true true false .*a square root of polynomials over a finite field of more than 1000000 coefficient products is not supported yet/);
-  assert.match(out, /true true true true false continued$/);
+  assert.equal(out, "true true false false true true true true false true true false continued");
 });
