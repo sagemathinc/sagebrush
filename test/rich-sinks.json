@@ -120,6 +120,10 @@
    "owner": "phase-2",
    "role": "host"
   },
+  "web/notebook/notebook.js :: reactiveLoad :: const pending = as ? cells().filter((c) => ran.has(c.id) && c.out.firstChild) : []; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/notebook/notebook.js :: whole :: const after = outputText(c.out), [beforeText, beforeWhole, beforeShort, beforeFull] = before.get(c.id) ?? [\"\", \"\", \"\", \"\"]; #0": {
    "owner": "phase-2",
    "role": "agent-text"
@@ -1059,6 +1063,10 @@
    "owner": "host"
   },
   "web/notebook-console.ts :: consolePanelMarkup :: el.innerHTML = `<div class=\"grip\" role=\"separator\" aria-orientation=\"horizontal\" aria-label=\"Resize console\" tabindex=\"0\"></div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/view.ts :: again :: if (!line.matches(\":active\") && nowShown(scope, now).shown !== was) { const on = line.contains(document.activeElement); line.innerHTML = `<span class=\"spinner\"></span>${nowWords(turn, s, !!h.redraw)}`; press(); if (on) line.querySelector<HTMLElement>(\"[data-now]\")?.focus({ preventScroll: true }); } #0": {
    "kind": "host",
    "owner": "host"
   },

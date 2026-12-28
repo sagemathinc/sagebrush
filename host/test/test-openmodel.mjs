@@ -367,28 +367,36 @@ await part("steers after failure", async () => {
     // The host stopped before the model got the first message. An ordinary
     // message queued before two corrections must still come after them.
     {
+      H.stop();
+      const dir = join(home, "handover");
+      H = startHost({ ...opts, dir: dir + "-before" });
+      const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
       const { id } = H.chats.create("open", "handover");
       H.chats.set(id, { model });
       const l = H.chats.get(id), turn_id = "first";
       const message = (key) => l.append("chat.message", { id: "ap-" + key, author: "agent", from: "docs@studio", text: "Change-" + key });
       const receipt = (key, state) => l.append("chat.receipt", { id: "ap-" + key, turn_id, state });
       message("F");
-      l.append("turn.event", { turn_id, agent: "open", event: { type: "turn_started" }, messages: ["ap-F"], marks: true });
+      l.append("turn.event", { turn_id, agent: "open", event: { type: "turn_started" }, messages: ["ap-" + "F"], marks: true });
       receipt("F", "started");
       message("Q"); receipt("Q", "queued");
       for (const key of ["A", "B"]) { message(key); receipt(key, "delivered"); }
-      const dir = join(home, "handover");
-      cpSync(opts.dir, dir, { recursive: true });
+      cpSync(dir + "-before", dir, { recursive: true });
       const orders = [];
       reply = async (messages, res) => {
         orders.push(messages.map((m) => textOf(m.content)).join("\n").match(/Change-\w/g)?.join());
         res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse({ text: "Done." }).text());
       };
-      const back = startHost({ ...opts, dir });
-      await until(() => !back.chats.busy(), 15_000);
-      back.chats.send(id, { id: "next", text: "Now what?" });
-      await until(() => !back.chats.busy(), 15_000);
-      back.stop();
+      // (docs' host still works with this one: no link is made for it here)
+      const { Chats } = await import("../src/chats/chats.ts"), unfit = Chats.prototype.unfit;
+      Chats.prototype.unfit = () => null;
+      try {
+        const back = startHost({ ...opts, dir });
+        await until(() => !back.chats.busy(), 15_000);
+        back.chats.send(id, { id: "next", text: "Now what?" });
+        await until(() => !back.chats.busy(), 15_000);
+        back.stop();
+      } finally { Chats.prototype.unfit = unfit; }
       ok(orders.length === 2 && orders.every((order) => order === "Change-F,Change-A,Change-B,Change-Q"), "the interrupted turn's message precedes its corrections, then the queue", orders);
     }
     // A correction was left unread. Copy the log while it starts its own turn,

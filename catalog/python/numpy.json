@@ -2276,8 +2276,7 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments out, where, casting, order, dtype, subok, signature, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2294,8 +2293,7 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments out, where, casting, order, dtype, subok, signature, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"

@@ -338,7 +338,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       for (let p = holder; p && p !== o.log; p = p.parentElement) {
         if (p instanceof HTMLDetailsElement) {
           const sum = p.querySelector(":scope > summary");
-          if (sum && holder && sum.contains(holder)) continue;
+          if (sum && holder && sum.contains(holder) && !p.hasAttribute("data-live")) continue;
           keep.add(p);
           if (!p.open) { p.open = true; opened.add(p); }
         }

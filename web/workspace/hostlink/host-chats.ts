@@ -266,20 +266,23 @@ export class HostChats {
     // (its Turns view, its stars and unread marks, which its host doesn't have, with what the person has chosen here meanwhile)
     const marks = k.thread.reader, now = c.thread.reader;
     if (marks) c.thread.reader = now ? { ...mergeReader(undefined, { ...now, w: undefined }, marks), ...(now.v ? { v: now.v } : {}) } : marks;
-    if (c.last) {
-      const t = c.thread, was = k.thread.artifacts, own = t.artifacts.filter((a) => !a.turn_id), at = new Map(was.map((a, i) => [a.id, i]));
-      const files = was.filter((a) => !a.turn_id && !t.artifacts.some((x) => x.id === a.id) && !own.some((x) => x.location === a.location && !!x.path && x.path === a.path));
-      t.artifacts = [...files, ...t.artifacts].sort((a, b) => (at.get(a.id) ?? was.length) - (at.get(b.id) ?? was.length));
-      const shut = [k.thread.closed, t.closed].flatMap((x) => (Array.isArray(x) ? x : [])).filter((id) => !own.some((a) => a.id === id) || t.closed?.includes(id));
-      if (shut.length) t.closed = [...new Set(shut)];
-      return;
-    }
+    if (c.last) return this.adoptFiles(conversation, k);
     const mine = c.thread.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id));
     c.thread.entries = [...k.thread.entries, ...mine];
     // (a file opened beside it meanwhile stays)
     const files = c.thread.artifacts.filter((a) => !a.turn_id && !k.thread.artifacts.some((x) => x.id === a.id));
     c.thread.artifacts = [...k.thread.artifacts, ...files]; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked;
     c.last = k.last; c.turnSeq = k.turnSeq; c.named = k.named;
+  }
+  /** Take the cached file tabs without replaying any earlier messages into a live thread. */
+  adoptFiles(conversation: string, k: KeptChat) {
+    const c = this.convs.get(conversation);
+    if (!c) return;
+    const t = c.thread, was = k.thread.artifacts, own = t.artifacts.filter((a) => !a.turn_id), at = new Map(was.map((a, i) => [a.id, i]));
+    const files = was.filter((a) => !a.turn_id && !t.artifacts.some((x) => x.id === a.id) && !own.some((x) => x.location === a.location && !!x.path && x.path === a.path));
+    t.artifacts = [...files, ...t.artifacts].sort((a, b) => (at.get(a.id) ?? was.length) - (at.get(b.id) ?? was.length));
+    const shut = [k.thread.closed, t.closed].flatMap((x) => (Array.isArray(x) ? x : [])).filter((id) => !own.some((a) => a.id === id) || t.closed?.includes(id));
+    if (shut.length) t.closed = [...new Set(shut)];
   }
   /** What to keep of a conversation: null while a message in it hasn't reached the host. */
   kept(conversation: string): KeptChat | null {
@@ -737,7 +740,10 @@ export class HostChats {
     if (this.client.dated) await Promise.race([read, new Promise((f) => setTimeout(f, 2000))]);
     const t = this.convs.get(p.conversation)?.thread, e = this.logged(p) && this.entry(p);
     if (!t || !e) return !t && this.chats.some((c) => c.id === p.conversation && c.running) ? "begun" : "ran";
-    const runs = runningTurn(t, "agent"), its = p.steer ? runs : t.entries.slice(t.entries.indexOf(e)).find((x) => x.kind === "turn");
+    const runs = runningTurn(t, "agent");
+    // (its host said which turn has it: guidance too, which may have waited for a later one than it was for)
+    if (e.in_turn) return runs?.turn_id === e.in_turn ? "begun" : "ran";
+    const its = p.steer ? runs : t.entries.slice(t.entries.indexOf(e)).find((x) => x.kind === "turn");
     // (none after it yet: about to be)
     return (p.steer ? runs && runs.turn_id === p.turn : !its || its === runs) ? "begun" : "ran";
   }
@@ -920,10 +926,12 @@ export class HostChats {
         if (!u || u.marker) break;
         if (p.state === "delivered") {
           u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
+          if (typeof p.turn_id === "string") u.in_turn = p.turn_id;
           // (it went into the running turn: shown there, where it went in, before what the agent says after it)
           const turn = runningTurn(t);
           if (turn && !turn.parts.some((x) => x.kind === "steer" && x.id === u.id)) turn.parts.push({ kind: "steer", id: u.id });
         } else if (p.state === "queued") {
+          delete u.in_turn;
           // (its turn was over before the agent had it: it isn't in that one, and waits below it)
           for (const x of t.entries) if (x.kind === "turn" && x.parts.some((q) => q.kind === "steer" && q.id === u.id)) x.parts = x.parts.filter((q) => !(q.kind === "steer" && q.id === u.id));
           // (its host is about to update: it begins on it after)
@@ -963,6 +971,7 @@ export class HostChats {
           // (what waited for this turn runs in it: messages queued behind the last one, and steers it queued. What it doesn't
           //  name goes on waiting: a command has a turn of its own)
           const its = Array.isArray(p.messages) ? p.messages : null;
+          if (its) for (const x of t.entries) if (x.kind === "user" && its.includes(x.id)) x.in_turn = p.turn_id;
           for (const x of t.entries) if (x.kind === "user" && (!its || its.includes(x.id)) && (x.mode === "queued" || (x.mode === "steer" && x.receipt === "queued"))) { x.mode = "sent"; delete x.receipt; delete x.receipt_reason; }
         }
         // (one taken for unfinished that goes on after all)
