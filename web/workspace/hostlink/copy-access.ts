@@ -105,4 +105,4 @@ export function accessStore(name = HOST_COPIES_DB): AccessStore {
   };
 }
 /** The paired hosts; null: the list can't be read. */
-const paired = (): Set<string> | null => { try { return new Set((JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]") as { id: string }[]).map((x) => x.id)); } catch { return null; } };
+const paired = (): Set<string> | null => { try { return new Set((JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]") as ({ id: string } | null)[]).flatMap((x) => (x ? [x.id] : []))); } catch { return null; } };

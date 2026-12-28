@@ -91,14 +91,15 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     //  may not allow them across origins, and a browser's preflight would then fail the request; nothing needs them)
     const headers = new Headers(init?.headers);
     for (const k of [...headers.keys()]) if (/^x-stainless/i.test(k)) headers.delete(k);
-    // (no key: no Authorization header at all (the SDK's stand-in "none" never sent): an endpoint without keys)
-    if (keyless?.()) headers.delete("authorization");
     init = { ...init, headers };
     // (a provider's error words never carry the request's key, nor anything like one: some echo the headers back)
-    const own = (headers.get("authorization") ?? "").replace(/^\s*bearer\s+/i, "");
+    const own = keyless?.() ? "" : (headers.get("authorization") ?? "").replace(/^\s*bearer\s+/i, "");
     const clean = (x: string) => scrubSecrets(x, [own]);
     for (;;) {
       attempts++;
+      // (no key: no Authorization header at all (the SDK's stand-in "none" never sent): an endpoint without keys. Asked at
+      //  each try, which ends here once the key isn't theirs to use any more)
+      if (keyless?.()) headers.delete("authorization");
       const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}), credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
       if (r.ok) {
         // (a request with web search: its stream also read here, for the searches and their pages)

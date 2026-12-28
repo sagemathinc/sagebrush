@@ -1083,7 +1083,7 @@ await part("a wake over a restart", async () => {
     const t0 = at; let from = "loop-0", id, given = 0, gave = 0;
     for (let i = 1; i <= 7; i++) {
       let cut = false; const to = `loop-${i}`;
-      const h = open(from, { daily: 1, gaveUp: () => gave++, event: (root, e) => { if (e.params.event?.type === "turn_started") { given++; if (!cut) { cut = true; copy(root, to); } } } });
+      const h = open(from, { daily: 1, gaveUp: () => gave++, event: (root, e) => { if (e.params.event?.type === "turn_started") { given++; if (!cut) { cut = true; copy(root, to); if (i === 2) copy(root, "second"); } } } });
       if (i === 1) { id = h.C.create("claude", "k").id; h.W.wake(id, "wake A"); }
       await settle(); h.W.tick(); await settle(); h.stop();
       if (i === 1) at = t0 + 23 * 3_600_000;
@@ -1091,7 +1091,7 @@ await part("a wake over a restart", async () => {
       from = to;
     }
     ok(given === 4 && gave === 1 && from === null, "a wake whose turn ends the host each time it begins: given 4 times, then given up, said", { given, gave });
-    const b = open("loop-2"); // (killed as it went the second time, at 23 h)
+    const b = open("second"); // (killed as it went the second time, at 23 h: a copy of its own, as the loop went on with the other)
     await free(b, id, 1);
     at = t0 + 24 * 3_600_000 + 1; b.W.wake(id, "wake B"); await settle(); b.W.tick(); await settle(); const early = ran(b.C, id).join();
     at = t0 + 47 * 3_600_000 + 1; await free(b, id, 2);
