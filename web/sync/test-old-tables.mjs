@@ -79,6 +79,19 @@ async function until(f, ms = 15_000) {
   return false;
 }
 
+await section("without SYNC_LAPSED_DELETES no clock deletes an account's data after its plan ends", async () => {
+  await enabled(WK);
+  const o = await objectOf(WK), t = Date.now(), lapsed = { ...plan, sync: { ...plan.sync, enabled: false, retention_days: 1 } };
+  // (a day is a second in tests: the deadline passes, and the alarm with it)
+  const a = await o.planAt({ limits: lapsed, issued: t, now: t });
+  await o.testWake({ alarmIn: null, wake: 1500 });
+  await new Promise((r) => setTimeout(r, 3000));
+  const far = await o.retainAt({ at: t + 1e9 });
+  ok(a.state === "readonly" && a.purge_after > t && far !== "purge" && (await o.lifecycle()).state === "readonly", `past the deadline: read-only, nothing deleted (${far})`);
+  const b = await o.planAt({ limits: plan, issued: t + 1, now: t + 1e9 });
+  ok(b.state === "active" && b.purge_after === null, "a plan with sync again, long after the deadline: active again: " + J(b));
+});
+
 await section("an alarm already due is never postponed by a later wake", async () => {
   await enabled(WK);
   const wake = async (v) => (await objectOf(WK)).testWake(v);

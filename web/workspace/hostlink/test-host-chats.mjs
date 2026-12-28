@@ -20,6 +20,8 @@ import { steerTag } from "../agent-chat/view.ts";
 import { modelsFrom } from "../../agents/page/runs-on.ts";
 
 const { ok, done } = check("host-chats");
+// (what's compared here has no time in it, wherever this runs: UTC says nothing. The row on zones sets its own)
+process.env.TZ = "UTC";
 // ---- what a browser keeps of a host's answers: only so much
 {
   const row = (i, title = "A chat") => ({ id: `c${i}`, title, agent: "claude", created: i, updated: i });
@@ -76,6 +78,10 @@ try {
     ok(sent.length === 2 && sent.every((x) => x === JSON.stringify(context)), "…sent once more after no answer: with the same", sent);
     const made = went.length; await quiet.answer(c.id, "q1", "that one", "m1", context);
     ok(went.slice(made).some(([m, p]) => m === "chat.answer" && p.context === context), "…and with an answer to its question");
+    // (where the person is goes with both, for the time their agent is told: as this browser says it at that moment, UTC too)
+    const zones = async (tz) => { process.env.TZ = tz; const at = went.length; await quiet.send(c.id, `from ${tz}`); await quiet.answer(c.id, "q1", "so", `m-${tz}`); return went.slice(at).filter(([m]) => m === "chat.send" || m === "chat.answer").map(([m, p]) => `${m} ${p.tz}`).join(", "); };
+    const said = []; try { for (const tz of ["Asia/Tokyo", "America/Los_Angeles", "UTC"]) said.push([tz, await zones(tz)]); } finally { process.env.TZ = "UTC"; }
+    ok(said.every(([tz, s]) => s === `chat.send ${tz}, chat.answer ${tz}`), "a message and an answer say this browser's time zone, as it is then", said);
   }
   ok(turns(t)[0].agent === "Claude Code", "the turn names the agent that ran it (Claude Code), never a demo's", turns(t)[0].agent);
 
