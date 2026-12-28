@@ -125,15 +125,16 @@ function listed() {
   return SITE ? { has: (id) => why === "read" && !set.has("everybody") && !set.has(id) } : set;
 }
 
-// (the site's own answer: true, false, or null when there is none.  One question at a time for an account, and its answer
-//  good for ASK.keepMs, so that dialling again and again asks the site no more often than that)
+// (the site's own answer: {may: true, false, or null when there is none, at: when it came}.  One question at a time for an
+//  account, and its answer good for ASK.keepMs, so that dialling again and again asks the site no more often than that.
+//  Whoever asked, a new answer counts for all of the account's connections: learn below)
 const ASK = SITE ? { url: env.ASK_URL ?? "", timeoutMs: 3000, keepMs: test("TEST_KEEP_MS", "10000"), againMs: test("TEST_AGAIN_MS", "300000"), trustMs: test("TEST_TRUST_MS", "3600000") } : null;
 if (SITE) {
   if (!/^https:\/\/[^/\s]+$/.test(ASK.url) && !(TEST && /^http:\/\/127\.0\.0\.1:\d+$/.test(ASK.url))) throw new Error("ACCOUNTS=site needs ASK_URL, the site's https origin");
   for (const k of ["ASK_KEY_FILE", "BLOCKED_FILE"]) if (!env[k]) throw new Error(`ACCOUNTS=site needs ${k}`);
   if (!int("MIB_PER_DAY", 0, 0, 2 ** 30)) throw new Error("ACCOUNTS=site needs MIB_PER_DAY, a limit for all accounts together");
   ASK.key = Buffer.from(readFileSync(env.ASK_KEY_FILE, "utf8").trim(), "base64");
-  if (ASK.key.length < 32) throw new Error("the key in ASK_KEY_FILE must be 32 bytes or more (base64)");
+  if (ASK.key.length < 32 || ASK.key.length > 1024) throw new Error("the key in ASK_KEY_FILE must be 32 to 1,024 bytes (base64)");
   if (ASK.key.equals(KEY)) throw new Error("the key in ASK_KEY_FILE must differ from the tokens' key");
 }
 const asked = new Map();
@@ -156,7 +157,12 @@ function ask(account) {
   const now = Date.now(), a = asked.get(account);
   if (a && (!a.at || now - a.at < ASK.keepMs)) return a.answer;
   for (const [k, v] of asked) if (v.at && now - v.at >= ASK.keepMs) asked.delete(k);
-  const entry = { at: 0, answer: askSite(account).then((may) => { if (may === null) asked.delete(account); else entry.at = Date.now(); return may; }) };
+  const entry = { at: 0, answer: askSite(account).then((may) => {
+    const at = Date.now();
+    if (may === null) asked.delete(account); else entry.at = at;
+    learn(account, may, at);
+    return { may, at };
+  }) };
   asked.set(account, entry);
   return entry.answer;
 }
@@ -272,9 +278,6 @@ const usage = env.USAGE_FILE ? counts.file(env.USAGE_FILE, { failed: (why) => lo
 let draining = false;
 const RESTARTING = 4503;
 
-// (the day on which half of the limit for all accounts together was last passed: one line in the log each day)
-let halfOn = null;
-
 // (switched off: this account, or everybody)
 const OFF = 4403;
 // (the site says this account may not, or no longer: a plan that ended, not somebody switched off here)
@@ -284,16 +287,13 @@ if (env.ACCOUNTS_FILE || SITE) setInterval(() => {
   const on = listed();
   for (const c of [...conns]) if (c.allow === ALLOW && !on.has(c.acct)) c.end("switched off", false, OFF);
 }, 2000).unref();
-// (an account that may no longer: its open connections end.  Without an answer they go on, until the last yes is ASK.trustMs old)
+// (an account that may no longer: its open connections end.  Without an answer they go on, until the last yes is
+//  ASK.trustMs old: relay's trust)
+function learn(acct, may, at) {
+  if (may !== null) for (const c of [...conns]) if (c.allow === ALLOW && c.acct === acct) may ? c.trust(at) : c.end("the site says no longer", false, NO_PLAN);
+}
 if (SITE) setInterval(() => {
-  for (const acct of new Set([...conns].filter((c) => c.allow === ALLOW).map((c) => c.acct))) ask(acct).then((may) => {
-    const now = Date.now();
-    for (const c of [...conns]) if (c.allow === ALLOW && c.acct === acct) {
-      if (may) c.yes = now;
-      else if (may === false) c.end("the site says no longer", false, NO_PLAN);
-      else if (now - c.yes > ASK.trustMs) c.end("no answer from the site for too long", false, RESTARTING);
-    }
-  });
+  for (const acct of new Set([...conns].filter((c) => c.allow === ALLOW).map((c) => c.acct))) ask(acct);
 }, ASK.againMs).unref();
 
 const server = createServer((req, res) => {
@@ -345,27 +345,27 @@ server.on("upgrade", (req, socket, head) => {
   open.set(acct, (open.get(acct) ?? 0) + 1);
   live++;
   socket.once("close", () => { open.set(acct, Math.max(0, (open.get(acct) ?? 1) - 1)); live--; });
-  const letIn = () => wss.handleUpgrade(req, socket, head, (ws) => {
+  const letIn = (yes) => wss.handleUpgrade(req, socket, head, (ws) => {
     // (a prototype connection ends when its key expires, even if it opened just before)
     if (allow === PROTO_ALLOW) {
       const t = setTimeout(() => { log({ closed: "proto key expired" }); ws.terminate(); }, Math.max(0, PROTO.expiresMs - Date.now()));
       ws.once("close", () => clearTimeout(t));
     }
-    relay(ws, acct, allow);
+    relay(ws, acct, allow, yes);
   });
   if (!SITE || allow !== ALLOW) return letIn();
   // (the slots are held meanwhile, so what waits for the site is bounded too)
-  ask(acct).then((may) => {
+  ask(acct).then(({ may, at }) => {
     if (socket.destroyed) return;
     if (may === null) return refuse(503, "no answer from the site");
     if (!listed().has(acct)) return turnAway(OFF, "off for this account");
     if (may !== true) return turnAway(NO_PLAN, "the site says no");
     if (draining) return turnAway(RESTARTING, "the relay is restarting");
-    letIn();
+    letIn(at);
   });
 });
 
-function relay(ws, acct, allow) {
+function relay(ws, acct, allow, yes) {
   const t0 = Date.now(), use = { account: acct, up: 0, down: 0, streams: 0, blocked: 0, hosts: {} };
   const streams = new Map(), names = LOG_BLOCKED ? new Set() : null;
   let ended = false, last = Date.now(), unsent = 0, full = false, lookups = 0;
@@ -406,7 +406,8 @@ function relay(ws, acct, allow) {
   const count = (n, dir) => {
     use[dir] += n; usage.add(acct, n); last = Date.now();
     const day = usage.read(acct);
-    if (day.all > LIMITS.bytesPerDay / 2 && halfOn !== (halfOn = new Date().toISOString().slice(0, 10))) log({ halfOfTheDaysBytes: day.all });
+    // (these bytes passed half of the day's limit: one line, and none again after a restart, as the counts are kept)
+    if (day.all > LIMITS.bytesPerDay / 2 && day.all - n <= LIMITS.bytesPerDay / 2) log({ halfOfTheDaysBytes: day.all });
     if (use.up + use.down > LIMITS.bytes) end("over the connection's byte limit", true);
     else if (day.account > LIMITS.bytesPerAccountPerDay) end("over the account's daily byte limit", true);
     else if (day.all > LIMITS.bytesPerDay) end("over the daily byte limit of all accounts", true);
@@ -420,6 +421,7 @@ function relay(ws, acct, allow) {
     ended = true;
     if (full) ws.resume();
     clearInterval(timer);
+    clearTimeout(trusted);
     if (hard) ws.terminate();
     else {
       try { ws.close(code, why.slice(0, 100)); } catch {}
@@ -427,7 +429,14 @@ function relay(ws, acct, allow) {
     }
     log({ relay: "use", ...use, ...(names ? { blockedNames: [...names] } : {}), seconds: Math.round((Date.now() - t0) / 1000), why });
   };
-  const conn = { acct, allow, end, yes: t0 };
+  // (with ACCOUNTS=site: the site said yes at `at`, and without another yes this ends ASK.trustMs later)
+  let trusted;
+  const trust = (at) => {
+    clearTimeout(trusted);
+    trusted = setTimeout(() => end("no answer from the site for too long", false, RESTARTING), Math.max(0, at + ASK.trustMs - Date.now()));
+  };
+  if (yes !== undefined) trust(yes);
+  const conn = { acct, allow, end, trust };
   conns.add(conn);
   const timer = setInterval(() => {
     if (Date.now() - t0 > LIMITS.seconds * 1000) end("open too long");

@@ -618,7 +618,7 @@ if (!remote) {
       res.end(down === "odd" ? '{"may":1}' : down === "long" ? '{"may":true}' + " ".repeat(2000) : JSON.stringify({ may: may.has(account) }));
     }); });
     await new Promise((res) => site.listen(0, "127.0.0.1", res));
-    writeFileSync(join(dir, "ask"), askKey); writeFileSync(blocked, "");
+    writeFileSync(join(dir, "ask"), askKey); writeFileSync(join(dir, "long"), randomBytes(1025).toString("base64")); writeFileSync(blocked, "");
     const by = { ...base, ACCOUNTS: "site", RELAY_TEST: "1", ASK_URL: `http://127.0.0.1:${site.address().port}`, ASK_KEY_FILE: join(dir, "ask"), BLOCKED_FILE: blocked, MIB_PER_DAY: "10", TEST_KEEP_MS: "200", TEST_AGAIN_MS: "400", TEST_TRUST_MS: "1500" };
     const s = await start(by);
     await at(s.url, async () => {
@@ -666,7 +666,47 @@ if (!remote) {
     });
     s.child.kill("SIGKILL");
     writeFileSync(blocked, "");
-    for (const [name, bad] of Object.entries({ "no ASK_URL": { ASK_URL: undefined }, "an http site": { ASK_URL: "http://site.example.com" }, "an http site on this machine outside a test": { RELAY_TEST: undefined }, "a path in ASK_URL": { ASK_URL: "https://site.example.com/x" }, "no ASK_KEY_FILE": { ASK_KEY_FILE: undefined }, "the tokens' own key": { ASK_KEY_FILE: join(dir, "key") }, "no BLOCKED_FILE": { BLOCKED_FILE: undefined }, "no MIB_PER_DAY": { MIB_PER_DAY: undefined }, "MIB_PER_DAY=0": { MIB_PER_DAY: "0" }, "ACCOUNTS_FILE too": { ACCOUNTS_FILE: file } })) {
+    // the site is asked again only by who dials (TEST_AGAIN_MS a minute), so that what a dial learns is seen alone
+    const slow = await start({ ...by, TEST_KEEP_MS: "50", TEST_AGAIN_MS: "60000", TEST_TRUST_MS: "2000" });
+    await at(slow.url, async () => {
+      const t = Date.now(), first = await raw(mint("bob"));
+      const ended = first.closed.then((code) => ({ code, ms: Date.now() - t }));
+      await sleep(1200);
+      const second = await raw(mint("bob"));
+      await sleep(1200);
+      ok(first.ws.readyState === 1 && second.ws.readyState === 1, "a new connection's yes counts for the open one too");
+      const e = await within(ended, 3000);
+      ok(e.code === 4503 && e.ms >= 3000 && e.ms < 3900, "  ...and without another, it ends when that yes is as old as it may be (3.2 s here), though the site isn't asked again before", e);
+      const third = await raw(mint("ann"));
+      await sleep(100);
+      may.delete("ann");
+      ok((await off("ann")) === 4402, "a new connection's no");
+      down = true;
+      ok((await within(third.closed, 1000)) === 4402, "  ...ends the open one with 4402 as well, though the site is down since");
+      down = false;
+      may.add("ann");
+    });
+    slow.child.kill("SIGKILL");
+    // half of the day's bytes: one line, a restart in between or not
+    const half = join(dir, "half.json"), MIB = 2 ** 20;
+    writeFileSync(half, JSON.stringify({ day: new Date().toISOString().slice(0, 10), bytes: { zoe: 5 * MIB - 10 } }));
+    let lines = 0;
+    for (const go of [1, 2]) {
+      const h = await start({ ...base, RELAY_TEST: "1", TEST_RESOLVE: '{"sink.test":"127.0.0.1"}', ALLOW_EXTRA: JSON.stringify({ "sink.test": [sink.address().port] }), MIB_PER_DAY: "10", USAGE_FILE: half });
+      await at(h.url, async () => {
+        const c = await raw(mint("ann"));
+        c.ws.send(connectPkt(1, "sink.test", sink.address().port));
+        c.ws.send(packet(2, 1, new Uint8Array(64)));
+        await sleep(300);
+        c.ws.close();
+      });
+      h.child.kill("SIGTERM");
+      await until(() => h.exit !== undefined);
+      lines += (h.logs.match(/halfOfTheDaysBytes/g) ?? []).length;
+      if (go === 1) ok(lines === 1, "half of the day's bytes: the log says so", h.logs.slice(-300));
+    }
+    ok(lines === 1, "  ...once a day, after a restart too", lines);
+    for (const [name, bad] of Object.entries({ "no ASK_URL": { ASK_URL: undefined }, "an http site": { ASK_URL: "http://site.example.com" }, "an http site on this machine outside a test": { RELAY_TEST: undefined }, "a path in ASK_URL": { ASK_URL: "https://site.example.com/x" }, "no ASK_KEY_FILE": { ASK_KEY_FILE: undefined }, "the tokens' own key": { ASK_KEY_FILE: join(dir, "key") }, "a key of 1,025 bytes": { ASK_KEY_FILE: join(dir, "long") }, "no BLOCKED_FILE": { BLOCKED_FILE: undefined }, "no MIB_PER_DAY": { MIB_PER_DAY: undefined }, "MIB_PER_DAY=0": { MIB_PER_DAY: "0" }, "ACCOUNTS_FILE too": { ACCOUNTS_FILE: file } })) {
       const x = await start(Object.fromEntries(Object.entries({ ...by, ...bad }).filter(([, v]) => v !== undefined)));
       ok(!x.url && x.exit === 1, `ACCOUNTS=site with ${name}: no start`, { exit: x.exit });
     }
