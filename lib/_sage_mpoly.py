@@ -2006,7 +2006,11 @@ def _floor(f, g):
 
         sage: A.<s> = QQ[]; B.<x,y> = A[]; f = (s^2 + 1)*x + s*y*x; f//(s*x), f.quo_rem(s*x)
         (y, (y + s, x))
+        sage: (15/4*x^2 + s*y)//1.1, (7*x)//CC(1, 1)
+        (3.40909090909091*x^2 + 0.909090909090909*s*y, (3.50000000000000 - 3.50000000000000*I)*x)
     """
+    if isinstance(f, MPolynomial) and not f and g:
+        return f
     if isinstance(g, MPolynomial) and len(g._d) == 1 and _is_poly_ring(g._ring._base):
         # (as Sage: by a single term only the terms it divides exactly count)
         return _quotient_term(f, g)
@@ -5338,11 +5342,26 @@ def _divide_coefficients(f, g, exact=False):
     return f._new(q)
 
 
+def _real_number(c, B):
+    """The number that c is in the ring B of polynomials over real or complex numbers, or None."""
+    while _is_poly_ring(B):
+        if not c.is_constant():
+            return None
+        c, B = c.constant_coefficient(), B.base_ring()
+    return c if _ring_kind(B) in ("real", "complex", "float") else None
+
+
 def _quotient_term(f, g):
     """The quotient of f by the single term g: its terms g divides."""
     dom = f._ring._dom
     m, c = g._leading()
     if _is_poly_ring(f._ring._base):
+        k = _real_number(c, f._ring._base)
+        if k is not None:
+            # (by a real or complex number every coefficient is divided, as in Sage: whether its product with the
+            # rounded quotient is the coefficient again says nothing)
+            d = {tuple(a - b for a, b in zip(e, m)): v * (1 / k) for e, v in f._d.items() if _divides_e(m, e)}
+            return f._new({e: v for e, v in d.items() if v})
         d = {tuple(a - b for a, b in zip(e, m)): _exact_coefficient(v, c) for e, v in f._d.items() if _divides_e(m, e)}
         return f._new({e: v for e, v in d.items() if v})
     c = None if c == dom.one else dom._inv(c)

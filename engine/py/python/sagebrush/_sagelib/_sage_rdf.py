@@ -369,9 +369,25 @@ class RealDoubleElement(float):
     def __floordiv__(self, o):
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") and o.parent().precision() < 53:
             return NotImplemented
+        import _parents
         if type(o).__name__ in ("MPolynomial", "PolynomialInexact"):
             # (the polynomials' quotient, 0: self / o is a fraction)
             return NotImplemented
+        if _parents._is_a(o, _parents._POLYNOMIALS):
+            if not o:
+                raise ZeroDivisionError("division by zero polynomial")
+            if type(o.base_ring()).__name__ == "_FractionField":
+                return NotImplemented
+            c = o
+            while _parents._is_a(c, _parents._POLYNOMIALS) and c.degree() <= 0:
+                c = c.constant_coefficient()
+                if not _parents._is_a(c, _parents._OF_POLYNOMIALS + _parents._SERIES):
+                    try:
+                        c = RDF(c)
+                    except (TypeError, ValueError):
+                        pass  # (a complex number)
+                    return o * RDF(0) + self * (1 / c)
+            return o * RDF(0) if o.degree() > 0 else NotImplemented
         return self / o
 
     def __rfloordiv__(self, o):
