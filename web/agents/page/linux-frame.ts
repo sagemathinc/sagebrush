@@ -128,7 +128,7 @@ const css = `.lp-dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2
 .lp-carry{display:flex;gap:8px;align-items:flex-start;margin:10px 2px 4px;font-size:13px;color:#4a5246;cursor:pointer}.lp-carry input{margin-top:2px}.lp-link{text-decoration:none;color:inherit;background:#fff}.lp-opt span{color:#5b6656;font-size:13px}
 .lp-row{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}.lp-row button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}
 .lp-panel{width:100%;height:100%;display:flex;flex-direction:column}.lp-panel iframe{border:0;width:100%;flex:1;min-height:0;display:block}.lp-panel.waits iframe{visibility:hidden}
-.lp-trust{flex:none;margin:0;padding:8px 12px;font:13px/1.45 system-ui,sans-serif;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border-bottom:1px solid var(--t-line,#cfd6cb)}.lp-trust[hidden]{display:none}
+.lp-trust{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0;padding:8px 12px;font:13px/1.45 system-ui,sans-serif;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border-bottom:1px solid var(--t-line,#cfd6cb)}.lp-trust[hidden]{display:none}.lp-trust:not([hidden])+iframe{min-height:120px}
 body:not(.ui-next) #lp-term-btn{font:600 12px ui-monospace,monospace;border:1px solid #cfd6cb;background:transparent;color:#4a5546;border-radius:7px;padding:3px 7px;margin-left:6px;cursor:pointer}body:not(.ui-next) #lp-term-btn:hover,body:not(.ui-next) #lp-term-btn[aria-pressed="true"]{background:#1d241a;color:#fff;border-color:#1d241a}
 #lp-reload{border:0;border-radius:12px;padding:18px 20px;max-width:440px;box-shadow:0 12px 40px rgba(0,0,0,.25);font:14px system-ui,sans-serif}#lp-reload p{margin:0 0 14px}#lp-reload form{display:flex;gap:10px;justify-content:flex-end}#lp-reload button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}`;
 // (an element with its properties and children; any, as each use knows its own tag)
@@ -197,7 +197,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     // (until it's drawn as the panel is, only the panel's own colour shows)
     const trust: HTMLElement = el("p", { className: "lp-trust", hidden: true }), box: HTMLElement = el("div", { className: "lp-panel waits" }, trust, frame);
     let late: ReturnType<typeof setTimeout> | undefined, asking = "";
-    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose); trust.hidden = !whose; };
+    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose); trust.hidden = !whose; own.placed(); };
     const seen = () => {
       clearTimeout(late);
       if (!box.classList.contains("waits")) return;
@@ -212,6 +212,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       focus: () => frame.focus(),
       shown: (on) => { termBtn.setAttribute("aria-pressed", String(on)); if (!on) unasked = false; },
       again: () => host?.terminal(),
+      // (the words, and under them the sign-in itself, with what the smallest panel gives it alone; in a window too low for
+      //  both, the words scroll)
+      least: () => (asking ? trust.scrollHeight + 121 : 0),
     });
     own.say("Loading…");
     d.begun?.();

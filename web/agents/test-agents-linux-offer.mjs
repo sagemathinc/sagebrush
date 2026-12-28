@@ -18,7 +18,8 @@
 //     here after it, however long it takes, also where it fails; nor by an error of the site's once a yes was taken back;
 //   - a word to a running turn is said to be delivered once its agent has it, and not sent where it hasn't, also after a reload;
 //   - while Claude Code or Codex asks for its sign-in: what the person trusts with it, above the terminal, all of it in
-//     sight, on a phone's width too, whatever is said of the other one meanwhile; gone once signed in;
+//     sight, on a phone's width too, in a terminal once made as small as it may be (it grows for the while), whatever is
+//     said of the other one meanwhile; gone once signed in;
 //   - the classic page neither asks nor offers.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-offer.mjs
 import { spawn } from "node:child_process";
@@ -598,12 +599,19 @@ try {
   for (const [agent, product, account, to] of [["claude", "Claude Code", "Claude", "Anthropic"], ["codex", "Codex", "ChatGPT", "OpenAI"]]) {
     site.may = () => ({ may: true }); let signed; site.signed = new Promise((r) => (signed = r)); site.others = [];
     await fresh(); await ev(`(localStorage.setItem("lp-agent", "${agent}"), true)`); await newChat();
+    // (first in a terminal kept at its least size, at the window's bottom)
+    const SMALL = JSON.stringify({ x: 900, y: 740, w: 320, h: 160 }), kept = () => ev(`localStorage.getItem("sb-host-term-place")`), high = () => ev(`document.getElementById("host-term").offsetHeight`);
+    await ev(`(localStorage.setItem("sb-host-term-place", ${JSON.stringify(SMALL)}), true)`);
     await say(`sign in ${product}`);
     const WORDS = `The agent can't see your computer or your other tabs, only your Sagebrush files, unless you allow more in a chat. Your ${account} sign-in is kept in this browser, apart from the rest of the site, and this page sends it only to ${to}. You're trusting this page and the agent with it.`;
     const seen = () => ev(`(() => { const p = document.querySelector(".lp-trust"), f = document.querySelector(".lp-panel iframe"); if (!p || !f) return null; const r = p.getBoundingClientRect(), i = f.getBoundingClientRect(), at = (x, y) => document.elementFromPoint(x, y) === p;
       return { words: p.innerText, all: r.height > 10 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight + 1 && at(r.left + 14, r.top + 12) && at(r.left + 14, r.bottom - 12), above: i.top >= r.bottom - 1, room: Math.round(i.height), high: Math.round(r.height) }; })()`);
-    const shown = (o) => o?.words === WORDS && o.all && o.above && o.room >= 90;
+    const shown = (o) => o?.words === WORDS && o.all && o.above && o.room >= 120;
     await until(`!!document.querySelector(".lp-trust:not([hidden])")`, 5000); await sleep(300);
+    const small = await seen(), tall = await high();
+    ok("LO-trust-small", shown(small) && await ev(`(() => { const r = document.getElementById("host-term").getBoundingClientRect(); return r.width === 320 && r.bottom <= innerHeight; })()`) && await kept() === SMALL, `${product} asks for its sign-in in a terminal once made as small as it may be: it grows for the words and the sign-in, and its size is kept`, { small, tall, kept: await kept() });
+    if (process.env.SHOTS) { const { writeFileSync } = await import("node:fs"); writeFileSync(`${process.env.SHOTS}/${agent}-small.png`, Buffer.from((await send("Page.captureScreenshot")).data, "base64")); }
+    await ev(`(localStorage.removeItem("sb-host-term-place"), dispatchEvent(new Event("resize")), true)`); await sleep(300);
     const wide = await seen();
     ok("LO-trust", shown(wide), `${product} asks for its sign-in: what the person trusts with it stands above the terminal, all of it in sight`, wide);
     await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 667, deviceScaleFactor: 2, mobile: true }); await sleep(600);
@@ -612,6 +620,11 @@ try {
     ok("LO-trust-phone", shown(phone), "  ...on a phone's width too, with room for the terminal under it", phone);
     await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
     if (process.env.SHOTS) { const { writeFileSync } = await import("node:fs"); writeFileSync(`${process.env.SHOTS}/${agent}-wide.png`, Buffer.from((await send("Page.captureScreenshot")).data, "base64")); }
+    // (a window lower than both need, a phone's with its keyboard say: the words scroll, the sign-in keeps its room)
+    await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 230, deviceScaleFactor: 2, mobile: true }); await sleep(400);
+    const low = await seen(), scrolls = await ev(`(() => { const p = document.querySelector(".lp-trust"), i = document.querySelector(".lp-panel iframe").getBoundingClientRect(); return p.clientHeight >= 20 && p.scrollHeight > p.clientHeight && getComputedStyle(p).overflowY === "auto" && i.bottom <= innerHeight; })()`);
+    ok("LO-trust-low", low?.words === WORDS && low.above && low.room >= 120 && scrolls, "  ...in a window too low for both the words scroll, and the sign-in keeps its room", { low, scrolls });
+    await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
     // (a message to the other one meanwhile, in another chat: what the frame says of it takes nothing away)
     const other = agent === "claude" ? "Codex" : "Claude Code";
     await ev(`(window.__trust = [], new MutationObserver(() => window.__trust.push(document.querySelector(".lp-trust").innerText)).observe(document.querySelector(".lp-trust"), { attributes: true, childList: true }), true)`);
@@ -620,6 +633,9 @@ try {
     ok("LO-trust-other", shown(await seen()) && await ev(`__trust.every((w) => w === ${JSON.stringify(WORDS)})`), `  ...it stays through whatever is said of ${other} meanwhile`, { now: await seen(), was: await ev("__trust") });
     signed();
     ok("LO-trust-gone", await until(`document.querySelector(".lp-trust").hidden && document.querySelector(".lp-trust").textContent === ""`, 5000), "  ...and it goes once they are signed in");
+    await ev(`(localStorage.setItem("sb-host-term-place", ${JSON.stringify(SMALL)}), document.getElementById("lp-term-btn").click(), true)`); await sleep(300);
+    ok("LO-trust-size", await high() === 160 && !(await ev(`document.getElementById("host-term").hidden`)), "  ...then the terminal is as small as it was made", await high());
+    await ev(`(localStorage.removeItem("sb-host-term-place"), document.getElementById("lp-term-btn").click(), true)`);
   }
   await ev(`(localStorage.removeItem("lp-agent"), true)`);
   // ---- an agent chosen, and nothing sent yet, as the no comes
