@@ -50,6 +50,7 @@ const SCRIPTS = {
   VBOPEN: [{ open: { path: "browser:/v.board.json" } }],
   VBSHOWN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("third"), expected_revision: "@REV@" } }],
   VBAGAIN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("fourth"), expected_revision: "@REV@" } }],
+  VBLATE: [{ read: { path: "browser:/w.board.json" } }, { write: { path: "browser:/w.board.json", content: vBoard("late"), expected_revision: "@REV@" } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
@@ -279,6 +280,13 @@ try {
     await say("VBCLOSED", did("VBCLOSED", 2));
     const one = await kept();
     ok("F-boardtt-closed", (await text()) === "second" && one.length === 2 && one[0].step === "before" && one[1].step === "after" && one.every((v) => /Agent 1B/.test(v.label ?? "") && v.place === "this browser" && /^board:local:[0-9a-f]{12}:[0-9a-f]{32}$/.test(v.nb)), "a board that isn't open: the board before and the result, each with the chat's model", { r: results.at(-1), one });
+    // (the write made, its result's version not stored: the agent is told, and the board before is kept)
+    await ev(`${REG}.create('/w.board.json', new TextEncoder().encode(${JSON.stringify(vBoard("early"))})).then(() => true)`);
+    await ev(`(() => { const P = IDBObjectStore.prototype; globalThis.__idbPut = [P.put, P.add]; for (const k of ["put", "add"]) { const was = P[k]; P[k] = function (v, ...a) { if (this.transaction.db.name === "sagebrush-board-history" && v?.env?.meta?.step === "after") throw new DOMException("no room", "QuotaExceededError"); return was.call(this, v, ...a); }; } return true; })()`);
+    await say("VBLATE", did("VBLATE", 2));
+    await ev(`([IDBObjectStore.prototype.put, IDBObjectStore.prototype.add] = globalThis.__idbPut, true)`);
+    const late = (await kept()).filter((v) => v.nb !== one[0].nb);
+    ok("F-boardtt-late", JSON.parse(await fileText("/w.board.json")).nodes[0].text === "late" && /^Wrote [\s\S]*Note: TimeTravel didn't keep this change as its own version/.test(results.at(-1) ?? "") && late.length === 1 && late[0].step === "before", "the result's version not stored: written, the agent told, the board before kept", { r: results.at(-1), late });
     await say("VBOPEN", did("VBOPEN", 1));
     const frame = `[...document.querySelectorAll('iframe.board-frame')].at(-1).contentDocument`, bb = (n) => `${frame}.querySelector('[data-sbb="${n}"]')`;
     await until(`/second/.test(${frame}?.body?.innerText ?? '')`);
@@ -286,7 +294,7 @@ try {
     await until(`/third/.test(${frame}.body.innerText)`);
     // (the open board's own version of it, if it made one, would be here by now)
     await sleep(2500);
-    const two = await kept();
+    const two = (await kept()).filter((v) => v.nb === one[0].nb);
     ok("F-boardtt-open", two.length === 3 && two[2].step === "after" && /Agent 1B/.test(two[2].label ?? "") && new Set(two.map((v) => v.nb)).size === 1, "an open board: the result kept once, as the agent's, in the same history", { r: results.at(-1), two });
     await ev(`(${bb("timetravel")}.click(), true)`);
     await until(`!${bb("tt")}.hidden && /^Version 3 of 3/.test(${bb("ttwhen")}.textContent)`);
@@ -304,7 +312,7 @@ try {
     await say("VBAGAIN", did("VBAGAIN", 2));
     await until(`/fourth/.test(${frame}.body.innerText)`);
     await sleep(2500);
-    const all = await kept();
+    const all = (await kept()).filter((v) => v.nb === one[0].nb);
     ok("F-boardtt-person", (await text()) === "fourth" && all.length === 5 && all[3].step === null && all[3].label === null && all[4].step === "after" && /Agent 1B/.test(all[4].label ?? ""), "the person's own change is a version without an agent, the agent's next one the agent's, nothing twice", { r: results.at(-1), all: all.map((v) => [v.step, v.label]) });
     await ev(`([...document.querySelectorAll('#artifacts [data-close]')].find((b) => /v\\.board\\.json$/.test(b.dataset.close)).click(), true)`);
   }
