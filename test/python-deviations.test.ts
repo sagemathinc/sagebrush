@@ -203,6 +203,13 @@ test("scipy.linalg.lu of an integer matrix in Fortran order: P L U is the matrix
   assert.equal(run("import numpy as np\nfrom scipy.linalg import lu\nA = np.asfortranarray([[20, 3], [7, 25]])\np, l, u = lu(A)\nprint(abs(p @ l @ u - A).max().round(9))"), "0.0");
 });
 
+test("np.log1p of a small complex number keeps its digits", () => {
+  // (NumPy 2.5.1: 0.0, 1.5000001239980566e-10, 4.5099998051649104e-08; the power series gives the values here)
+  const [a, b, c] = run("import numpy as np\nfor z in (1e-20+0j, 1e-10+1e-5j, 1e-10-3e-4j): print(np.log1p(z).real)").split("\n").map(Number);
+  assert.equal(a, 1e-20);
+  assert.ok(Math.abs(b / 1.499999999825e-10 - 1) < 1e-15 && Math.abs(c / 4.5099997965995114e-8 - 1) < 1e-15);
+});
+
 test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's value", () => {
   const of = (e: string) => run(`import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.asarray(${e}).tolist())`);
   assert.equal(of("np.median(m)"), "2.5"); // (NumPy 2.5.1: [[1.0, 2.0, 3.0, 4.0]])

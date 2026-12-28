@@ -915,6 +915,18 @@ function mathError(): never {
   raise(T.OverflowError, "math range error");
 }
 
+// (the functions that numpy's ufuncs share with cmath, without its errors: numpy.ts. Where C leaves the sign of a zero or
+// of an infinity open, for an infinite real part with a NaN, NumPy's)
+type Pair = (re: number, im: number) => [number, number];
+const pair = (f: (z: PyComplex) => PyComplex, open?: number): Pair => (re, im) => {
+  const w = f(new PyComplex(re, im));
+  return [w.re, open !== undefined && isinf(re) && isnan(im) ? open : w.im];
+};
+export const complexFunctions = {
+  sin: pair(csin), cos: pair(ccos), tan: pair(ctan), sinh: pair(csinh), cosh: pair(ccosh), tanh: pair(ctanh),
+  arcsin: pair(casin, Infinity), arccos: pair(cacos, -Infinity), arctan: pair(catan, 0), arcsinh: pair(casinh), arccosh: pair(cacosh),
+  arctanh: pair(catanh),
+};
 newBuiltinModule("cmath", (m) => {
   const fn = (name: string, f: any) => {
     f.__name__ = name;

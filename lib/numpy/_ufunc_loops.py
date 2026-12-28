@@ -552,7 +552,7 @@ def compute_loop(self, pairs, where=True):
     try:
         return self._apply_cast(pairs)
     except TypeError as e:
-        if "not supported for complex input" not in str(e):
+        if "not supported for the input types" not in str(e):
             raise
         if boolean:
             r, bad = _complex_bool_loop(op, *[asarray(x).astype(t) for x, t in pairs])

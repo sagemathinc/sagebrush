@@ -384,6 +384,19 @@ if it had one dimension.  Sagebrush gives the value the function has for the sam
 Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
 ruling on this item.  The check is the value for `np.asarray(m)`.  Pinned by `test/python-deviations.test.ts`.
 
+## np.log1p of a small complex number keeps its digits
+
+NumPy 2.5.1 computes the real part of a complex `log1p(z)` as `log(hypot(1 + x, y))`, which loses a small `z`: the digits that
+`1 + x` rounds away, which `log1p` is there to keep.  Its real `log1p` keeps them, and so does Sagebrush's complex one.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.log1p(1e-20 + 0j)` | `0j` | `(1e-20+0j)` |
+| `np.log1p(1e-10 + 1e-5j)` | `(1.5000001239980566e-10+9.999999998666668e-06j)` | `(1.4999999998249999e-10+9.999999998666668e-06j)` |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The check is the power series, z - z^2/2 + z^3/3 - z^4/4.  Pinned by `test/python-deviations.test.ts`.
+
 ## scipy.spatial.distance: integer vectors do not wrap around
 
 SciPy's scalar metrics subtract and multiply integer vectors in the vectors' own type, so `uint8`, `int8` and the
