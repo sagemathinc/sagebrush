@@ -9,6 +9,8 @@
 //   "sh CMD"   a command that runs CMD, and is waited for; "shbg CMD": left running. Each has a session of its own, and an
 //              interrupt leaves it running, as Codex does
 //   "quiet …"  once two steers came it says which it took in (the first only, for "quiet one …"), runs a command, then waits
+//   "mute …"   in the person's message, or another agent's (quoted): it says that this is in the conversation, and nothing of its own;
+//              one of the person's waits for a steer, which it says too
 //   "ratelimited"  the subscription is full (100% of the 5-hour window) and the turn fails as Codex's rate limit
 //   "ask C"    it wants to run the command C ("touch P" makes the file P), as its approval policy and sandbox have it:
 //              does it, asks for it and waits for the answer, or doesn't; "patch P" the same with a change to the file P,
@@ -186,6 +188,14 @@ async function runTurn(id, given) {
     const c = { type: "commandExecution", id: `${id}-c`, command: "true" };
     item("item/started", c); item("item/completed", { ...c, aggregatedOutput: "", exitCode: 0, status: "completed" });
     await sleep(1000);
+  }
+  if (/(?:^|\n> )mute\b/.test(text)) {
+    const say = (s, i) => note("item/completed", { turnId: id, item: { type: "userMessage", id: `${id}-u${i}`, content: [{ type: "text", text: s }] } });
+    say(text, 0);
+    for (let i = 0; text.startsWith("mute") && i < 400 && !t.steers.length && !t.interrupted; i++) await sleep(25);
+    if (t.interrupted) return;
+    await sleep(100); t.steers.forEach((s, i) => say(s.text, i + 1));
+    t.done = true; note("turn/completed", { turn: { id, status: "completed" } }); return;
   }
   if (t.interrupted) return;
   if (text === "ratelimited") {

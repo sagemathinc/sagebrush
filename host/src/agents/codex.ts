@@ -486,11 +486,13 @@ export class CodexDriver {
           if (it.type === "agentMessage" || it.type === "reasoning") { reads.request(); reads.work(); }
           // (not a web search: that runs within one answer of the model's)
           else if (it.type === "userMessage") {
-            // (what the person sent, as it goes into the conversation: the turn's own first, then each steer)
+            // (what the person sent, as it goes into the conversation: the turn's own first, then each steer. It's there for
+            //  good, so it's read, whether or not Codex says anything after it)
             const said = textOf(it.content);
             if (!prompted && said === asked) prompted = true;
             else if (!said) { reads.step(); reads.request(); }
             else if (!reads.took(said)) reads.step();
+            if (said) reads.work();
           }
           else if (TOOLISH.has(it.type)) { if (!calls.has(it.id)) reads.work(); if (it.type !== "webSearch") reads.step(); }
           if (it.type === "agentMessage" && it.text) text(`codex:${mine?.thread ?? "t"}:${it.id}`, it.text);

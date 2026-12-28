@@ -55,6 +55,18 @@ function open(name, event, more = {}) {
   return h;
 }
 
+// ---- Codex has it in the conversation, by its own word, and its turn ends with none of its own: read, and not given again
+for (const [what, refused] of [["took it into its turn", false], ["refused it, that turn just over, and began the next with it", true]]) await part(`codex ${what}, and says nothing`, async () => {
+  const h = open(`mute-${refused}`), [id, a] = h.three("codex"), n = (text) => given().filter((x) => x.includes(text)).length;
+  if (refused) process.env.STUB_STEER_HOLD = "1";
+  const mine = refused ? "slow" : "mute";
+  h.C.send(id, { id: "m1", text: mine }); await h.takes(id); h.M.send(a, "kay", `mute one ${refused}`);
+  await h.idle(id); delete process.env.STUB_STEER_HOLD;
+  const m = h.of(id, `mute one ${refused}`);
+  ok(h.turns(id) === 1 && h.states(id, m) === "dispatching,delivered,read" && n(`mute one ${refused}`) === 1, "another agent's message: read, and it begins no other turn", [h.turns(id), h.states(id, m), n(`mute one ${refused}`)]);
+  h.stop();
+});
+
 for (const agent of ["claude", "codex"]) {
   await part(`${agent}: into its turn`, async () => {
     const h = open(`into-${agent}`), [id, a, b] = h.three(agent);
