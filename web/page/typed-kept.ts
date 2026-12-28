@@ -21,8 +21,9 @@ export const written = (doc: any) => JSON.stringify([doc.name ?? "", (doc.cells 
 
 /** `doc()`: the document shown, if what is written in it can't be saved from this page; else null.  Kept as the page goes
  * away; taken back if it is shown again as it was (the back button), its text still in it.  With more written by the time it
- * goes away again, it is another one: the next page may have made a notebook of the first already. */
-export function keepTyped(doc: () => any) {
+ * goes away again, it is another one: the next page may have made a notebook of the first already.  `kept(true)`: it is kept
+ * here, so nothing else need keep it; `kept(false)`: taken back. */
+export function keepTyped(doc: () => any, tell: (kept: boolean) => void = () => {}) {
   const at = storage();
   if (!at) return;
   const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -39,9 +40,10 @@ export function keepTyped(doc: () => any) {
       // (too large: without any's outputs and pictures.  Too large even so: what is kept already stays as it is, and for
       // this one the browser has asked before leaving)
       try { write(at, kept); } catch { write(at, kept.map(texts)); }
+      tell(true);
     } catch (e) { console.warn("typed text:", e); }
   });
-  addEventListener("pageshow", (ev) => { if (ev.persisted) try { write(at, others()); } catch {} });
+  addEventListener("pageshow", (ev) => { if (ev.persisted) try { write(at, others()); tell(false); } catch {} });
 }
 
 /** Each kept document given to `make`, the oldest first, and let go once that has resolved; one that can't be made stays
