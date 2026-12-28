@@ -71,6 +71,58 @@ const refused = (message, data, code = -32004) => ({ error: { code, message, dat
   ok(h.called("kernel.stop")[1]?.id === "nbleft" && !JSON.parse(store.get("sb-host-kernels-v1"))[`${h.place.id}\0`], "one a closed page left: stopped by the next page that opens a notebook there");
 }
 
+// Two pages with their own connections to the same host, sharing only the browser's storage.
+{
+  const { stopThere: stopInOther } = await import("./page/host-kernel.ts?other");
+  for (const first of [true, false]) {
+    const a = fakeHost(), b = fakeHost();
+    b.place.id = a.place.id;
+    a.set(false); b.set(false);
+    await stopThere(a.place, "one");
+    await stopInOther(b.place, "two");
+    // Only one tab reconnects. The other either stays closed or comes back later.
+    (first ? a : b).set(true);
+    await sleep(20);
+    const sent = (h) => h.called("kernel.stop").map((x) => x.id).join();
+    const left = JSON.parse(store.get("sb-host-kernels-v1"))[`${a.place.id}\0`]?.stop;
+    if (first) ok(sent(a) === "one,two" && !left?.length, "offline Stops in two tabs, the second closed: the first sends both on reconnect", [sent(a), left]);
+    else {
+      a.set(true); await sleep(20);
+      ok(sent(b) === "one,two" && !sent(a), "…the second reconnected first: neither Stop is sent again by the first", [sent(b), sent(a)]);
+    }
+  }
+}
+
+// The host is still reachable when storage is full. An offline Stop waits in this page too.
+{
+  const h = fakeHost(), save = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error("full"); };
+  try {
+    await stopThere(h.place, "now");
+    ok(h.called("kernel.stop")[0]?.id === "now", "an online Stop gets through when storage is full");
+    h.set(false);
+    await stopThere(h.place, "later");
+    h.set(true);
+    await sleep(20);
+    ok(h.called("kernel.stop")[1]?.id === "later", "an offline Stop is remembered here when storage is full");
+  } finally { localStorage.setItem = save; }
+}
+
+// Removing an answered Stop can fail too. The next look at the stored list mustn't send it again.
+{
+  const h = fakeHost(), save = localStorage.setItem;
+  h.set(false);
+  await stopThere(h.place, "kept");
+  localStorage.setItem = () => { throw new Error("full"); };
+  try {
+    await stopThere(h.place, "memory");
+    h.set(true); await sleep(20);
+  } finally { localStorage.setItem = save; }
+  await stopThere(h.place);
+  const left = JSON.parse(store.get("sb-host-kernels-v1"))[`${h.place.id}\0`]?.stop;
+  ok(h.called("kernel.stop").map((x) => x.id).join() === "kept,memory" && !left?.length, "after a failed write the next page check removes the answered Stops without sending them twice", h.calls);
+}
+
 // two tabs: each its own kernel and its own record
 {
   const h = fakeHost(), a = worker(h);

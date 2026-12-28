@@ -1360,6 +1360,20 @@
    "new": "(self, level)",
    "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
    "pr": 25303
+  },
+  {
+   "name": "numpy.hsplit",
+   "old": "(ary, n)",
+   "new": "(ary, indices_or_sections)",
+   "reason": "NumPy's own name for the argument (NumPy 2.5.1): numpy.hsplit(a, indices_or_sections=2) was a TypeError, and n was never a parameter of NumPy's.",
+   "pr": 2699
+  },
+  {
+   "name": "numpy.vsplit",
+   "old": "(ary, n)",
+   "new": "(ary, indices_or_sections)",
+   "reason": "NumPy's own name for the argument (NumPy 2.5.1): numpy.vsplit(a, indices_or_sections=2) was a TypeError, and n was never a parameter of NumPy's.",
+   "pr": 2699
   }
  ]
 }
