@@ -16,7 +16,7 @@ import {
   parseMessage, PERSON_ONLY, attempt, attemptAsync, randomHex, TICKET_MS, LIMITS_TTL_MS, isSha, enc, isKeyedAddress, isSealedSlice, type Batch, type DocKind, type Head, type Result,
 } from "../sync-protocol/protocol.ts";
 import { patchRef, unwrap, type BatchOut, type SessionIn } from "./doc.ts";
-import { allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "./env.ts";
+import { allowed, e2eOn, gate, gateOn, lapsedDeletes, testMode, tieredOn, type SyncEnv } from "./env.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud } from "./e2e-chain.ts";
 import { TIERED, canonical, checkManifest, sha256Hex, type Manifest } from "./manifest.ts";
 import { Sha256, type ShaState } from "./sha256.ts";
@@ -1082,8 +1082,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   // A plan without sync makes the account read-only and starts a clock, once: readonly_since, the time
   // CoCalc says the plan changed (never later than now).  A plan with sync again, before the deadline,
   // ends it.  At readonly_since + sync.retention_days (90 if CoCalc says nothing), the alarm runs the
-  // same purge as "Delete my synced data".  Limits apply only if newer than those held (`issued`), so a
-  // late or repeated notice can neither reset the clock nor end it.
+  // same purge as "Delete my synced data", where that is turned on (lapsedDeletes; off everywhere now): else the
+  // clock deletes nothing, and a plan with sync again ends it whenever it comes.
+  // Limits apply only if newer than those held (`issued`), so a late or repeated notice can neither reset the clock nor end it.
 
   private dayMs(): number {
     return testMode(this.env) ? 1000 : 86_400_000;
@@ -1119,9 +1120,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       }
       if (st === "active") this.set("state", "readonly");
       for (const ws of this.ctx.getWebSockets()) send(ws, { t: "error", code: "readonly", detail: { message: "this account's plan doesn't include sync: read-only", purge_after: this.deadline() } });
-      this.wakeBy(this.purgeAt()!);
-    } else if (since !== undefined && now < this.deadline()!) {
-      // (renewed in time: the clock ends, and the account takes writes again; past the deadline, the purge stands)
+      const p = this.purgeAt();
+      if (p !== null) this.wakeBy(p);
+    } else if (since !== undefined && (now < this.deadline()! || !lapsedDeletes(this.env))) {
+      // (renewed in time: the clock ends, and the account takes writes again; past the deadline, the purge stands, if one
+      // comes at all)
       this.sql.exec("DELETE FROM meta WHERE k IN ('readonly_since', 'readonly_received', 'purge_after')");
       if (st === "readonly") this.set("state", "active");
     }
@@ -1130,11 +1133,12 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * When the purge runs: the deadline plus a delay from 0 to an hour (a
    * twenty-fourth of a day), fixed per account by its hash, never before it.
    * So a mass lapse doesn't purge everyone at once; purge_after stays the
-   * deadline the person is told.
+   * deadline the person is told.  Null: not read-only, or nothing is deleted
+   * by this clock here (lapsedDeletes), so no alarm is set for it either.
    */
   private purgeAt(): number | null {
     const d = this.deadline();
-    if (d === null) return null;
+    if (d === null || !lapsedDeletes(this.env)) return null;
     const h = parseInt(String(this.get("account_hash") ?? "0").slice(0, 8), 16) || 0;
     return d + Math.floor(((h % 1_000_000) / 1_000_000) * (this.dayMs() / 24));
   }

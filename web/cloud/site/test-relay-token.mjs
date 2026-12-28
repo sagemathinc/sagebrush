@@ -219,7 +219,7 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   ok((await handleRelayAccounts(req({}, "/api/relay/stay"), on, undefined, as(ALICE))) === null, "no other relay route");
 }
 
-// ---- DEV's route is DEV's; production has its own, and nothing bound yet
+// ---- DEV's route is DEV's; production has its own
 const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 ok(/handleRelayToken/.test(src("./src/dev.ts")), "the DEV entry (src/dev.ts) answers the route");
 ok(!/relay-token/.test(src("./src/index.ts")), "index.ts never imports it");
@@ -227,13 +227,16 @@ ok(!/handleRelayToken/.test(src("./src/prod.ts")) && /handleRelayAccounts/.test(
 ok(/\n    const relay = await handleRelayAccounts\(request, env [^\n]*, ctx\);\n    if \(relay\) return relay;\n/.test(src("./src/prod.ts")), "prod.ts asks it and answers with what it says");
 const config = src("./cloudflare.config.ts");
 // (production's bindings: the other arm of the config's `dev ? {...} : {...}`, the line that starts with ": {")
-const prodAt = config.search(/\n\s+: \{\n/), prodPart = config.slice(prodAt);
+const prodAt = config.search(/\n\s+: \{\n/), devPart = config.slice(0, prodAt), prodPart = config.slice(prodAt);
 ok(prodAt > config.indexOf("RELAY_EMAIL_DOMAIN"), "the production arm is found after the DEV one");
-ok(/RELAY_HMAC: bindings\.secret\(\)/.test(config) && /RELAY_EMAIL_DOMAIN: bindings\.text\(/.test(config), "the DEV config binds RELAY_HMAC (a secret) and RELAY_EMAIL_DOMAIN (reviewed text)");
-ok(!/\bRELAY_(HMAC|EMAIL_DOMAIN|ACCOUNTS|URL|LIMIT)\b/.test(prodPart), "the production config binds none of the relay\'s settings: it is off");
+ok(/^\s+RELAY_HMAC: bindings\.secret\(\)/m.test(devPart) && /^\s+RELAY_EMAIL_DOMAIN: bindings\.text\(/m.test(devPart), "the DEV config binds RELAY_HMAC (a secret) and RELAY_EMAIL_DOMAIN (reviewed text)");
+ok(!/\bRELAY_EMAIL_DOMAIN\b|relay-dev|linux-dev/.test(prodPart), "production has nothing of DEV's rule, relay or Linux origin");
+for (const line of ['RELAY_URL: bindings.text("wss://relay.sagebrush.space")', "RELAY_HMAC: bindings.secret()", "RELAY_ACCOUNTS: bindings.secret()", 'LINUX_ORIGIN: bindings.text("https://linux.sagebrush.space")', "LINUX_ASSET_HMAC: bindings.secret()"]) ok(prodPart.split(line).length === 2, "production binds, once: " + line);
+const spaces = [...config.matchAll(/namespace: "(\d+)"/g)].map((m) => m[1]);
+ok(prodPart.split('RELAY_LIMIT: bindings.rateLimit({ namespace: "4212", simple: { limit: 10, period: 60 } })').length === 2, "production binds, once, the token limit: 10 a minute for one account, namespace 4212");
+ok(new Set(spaces).size === spaces.length, "no two limits here share a namespace", spaces.join());
 
-ok(config.slice(0, prodAt).includes(`LINUX_ORIGIN: bindings.text("${LINUX}")`) && config.slice(0, prodAt).includes("LINUX_ASSET_HMAC: bindings.secret()"), "DEV binds the exact Linux origin and the asset secret");
-ok(!/LINUX_/.test(prodPart), "production binds no Linux settings");
+ok(devPart.includes(`LINUX_ORIGIN: bindings.text("${LINUX}")`) && /^\s+LINUX_ASSET_HMAC: bindings\.secret\(\)/m.test(devPart), "DEV binds the exact Linux origin and the asset secret");
 
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
 process.exit(failures ? 1 : 0);
