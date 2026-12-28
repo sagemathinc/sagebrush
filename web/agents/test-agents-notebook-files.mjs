@@ -553,6 +553,16 @@ try {
     await esc();
   }
 
+  // ---- a file over the size this browser keeps: not saved (its name may be there, empty), said, and Python has it (the limit made small here)
+  await go();
+  await put("/ol/large.ipynb", nb(`open("large.bin", "w").write("x" * 3000)\nopen("small.txt", "w").write("small\\n")\nprint("wrote")`, `print(len(open("large.bin").read()))`));
+  await allow("/ol/large.ipynb");
+  await P.ev(`(() => { const w = window.__pageFiles.w; w.limits = { ...w.limits, maxFileBytes: 2000 }; return true; })()`);
+  const wrote = await run(0), saidLarge = await said("/large\\.bin isn't saved in this browser: a file is at most 2000 bytes\\. It's only in Python's memory: gone when Python stops or the page is loaded again/");
+  await settled("/ol/small.txt", "small\n"); await sleep(500); await esc();
+  const large = await run(1);
+  ok("NF-only-large", wrote === "wrote" && saidLarge && !(await text("/ol/large.bin")) && (await text("/ol/small.txt")) === "small\n" && large === "3000", "a file larger than this browser keeps: said, the others saved, and Python has it", [wrote, saidLarge, await text("/ol/large.bin"), await text("/ol/small.txt"), large]);
+
   // ---- what couldn't be saved is only in its Python: a rename of its folder takes it along, and nothing takes its place
   await go();
   await put("/uk/old.tmp/log.bin", "older\n");
@@ -560,7 +570,7 @@ try {
   await allow("/uk/keeps.ipynb", 4);
   // (no room for these two)
   await P.ev(`(() => { const w = window.__pageFiles.w; for (const m of ["create", "write", "putFile"]) { const f = w[m]; w[m] = function (p, ...a) { return /^\\/uk\\/.*\\.bin$/.test(p) ? Promise.reject(new DOMException("no room", "QuotaExceededError")) : f.call(this, p, ...a); }; } return true; })()`);
-  const kept0 = await run(0), saidBig = await said("/big\\.bin isn't saved in this browser/");
+  const kept0 = await run(0), saidBig = await said("/big\\.bin isn't saved in this browser: no room\\. It's only in Python's memory: gone when Python stops or the page is loaded again/");
   await settled("/uk/new/small.txt", "small\n"); await sleep(500); await esc();
   const has0 = await run(1);
   ok("NF-only-new", kept0 === "moved" && saidBig && (await text("/uk/new/big.bin")) === null && /^only here\s+small$/.test(has0), "a new file that couldn't be saved, its folder renamed: said, and Python has it under the new name", [kept0, saidBig, has0]);

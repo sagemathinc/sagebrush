@@ -474,6 +474,26 @@ export function mountPlaceNotebook(o: {
       const w = k.worker, code = new Set(comp?.cells().filter((c: any) => c.type === "code").map((c: any) => c.id));
       if (alive && w instanceof HostKernelWorker) w.setRan(new Map([...ran].filter(([id]) => code.has(id) && !k.reactive?.stale?.has(id))));
     };
+    // (run here, what its code writes is in this page alone (⋯, Python's files), not beside the notebook: said under the
+    //  cell, outside what is saved. A file it has deleted or renamed since isn't there to name)
+    const withFiles = (at: HTMLElement | undefined, sink: any) => !at || !sink || onHost ? sink : {
+      ...sink,
+      start() { at.querySelector(":scope > .nb-written")?.remove(); sink.start?.(); },
+      done(ms: number, info: any) {
+        const result = sink.done?.(ms, info), has = new Set(chrome.pyFilesNow().map(([path]) => path));
+        const files: string[] = (info?.files?.writes ?? []).filter((path: string) => has.has(path));
+        if (!files.length || !alive || onHost || !at.isConnected) return result;
+        const line = el("div", "nb-written"), more = files.length > 4 ? files.length - 3 : 0;
+        line.setAttribute("role", "status");
+        line.textContent = files.slice(0, more ? 3 : 4).map((path) => path.replace(/^\//, "")).join(", ") + (more ? ` and ${more.toLocaleString("en-US")} more` : "") +
+          (files.length === 1 ? " is only in this page, not in " : " are only in this page, not in ") + `${loc.label}: ${files.length === 1 ? "it's" : "they're"} gone when the notebook is closed or the page is loaded again. To keep files, download them from ⋯, Python's files.`;
+        at.querySelector(":scope > .nb-written")?.remove();
+        at.append(line);
+        return result;
+      },
+    };
+    const interact = k.interact.bind(k);
+    k.interact = (id: string, values: unknown, sink: any, opts: unknown) => interact(id, values, withFiles(comp?.cells().find((c: any) => c.interactRun?.iid === id)?.el, sink), opts);
     const execute = k.execute.bind(k);
     k.execute = (code: string, opts: unknown, sink: any) => {
       if (!alive || closing) return sink?.stopped?.("\nNot run: this notebook was closed.\n");
@@ -506,7 +526,7 @@ export function mountPlaceNotebook(o: {
         about.set(k.nextId, { text: textMark(mode ?? "", c?.ranText ?? c?.ta.value ?? code), book: pressed ? (pressedBook ||= book(mode ?? "", pressed)) : book(mode ?? "", comp.seenNow()) });
         for (const kept of [cellOf, about]) if (kept.size > 500) kept.delete(kept.keys().next().value!);
       }
-      return execute(code, opts, sink);
+      return execute(code, opts, withFiles(cell ? comp?.cells().find((c: any) => c.id === cell)?.el : undefined, sink));
     };
     const there = () => (k.worker instanceof HostKernelWorker && !k.worker.dead && !k.worker.asleep ? k.worker : null);
     // (what runs there is the page before's, its cell here not there yet, or none: that alone is stopped)
