@@ -17,10 +17,12 @@
 //   - from a click on Sign out on, in this tab or another, nothing begins and nothing is sent till the site has said who is
 //     here after it, however long it takes, also where it fails; nor by an error of the site's once a yes was taken back;
 //   - a word to a running turn is said to be delivered once its agent has it, and not sent where it hasn't, also after a reload;
+//   - while Claude Code or Codex asks for its sign-in: what the person trusts with it, above the terminal, all of it in
+//     sight, on a phone's width too, in the words the real frame says it with; gone once signed in;
 //   - the classic page neither asks nor offers.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-offer.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,6 +51,14 @@ addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.pos
     const offs = (text, told) => { const off = /say off (\\w+)/.exec(text); if (off) void told.then(() => p.postMessage({ off: { why: off[1], text: "Said by the frame: " + off[1] } })); return !!off; };
     if (s) { const told = heard(s.text); if (!offs(s.text, told) && !s.text.startsWith("no answer")) setTimeout(() => p.postMessage({ steered: { turn: s.turn, n: s.n, ok: true } }), 300); return; }
     if (!t) return; const told = heard(t.prompt);
+    // ("sign in Codex": as the real frame asks for it, until the test lets it be done)
+    const asks = /^sign in (.+)/.exec(t.prompt)?.[1];
+    if (asks) {
+      const says = (text, short, on) => { p.postMessage({ show: { on } }); p.postMessage({ status: { text, frac: null, short } }); };
+      says("Sign in to " + asks, asks + ": sign in", true);
+      fetch("/signed").then(() => { says(asks + " is signed in", asks + " 1.0 · signed in", false); p.postMessage({ event: { turn: t.id, draft: { type: "turn_finished", outcome: "completed" } } }); });
+      return p.postMessage({ event: { turn: t.id, draft: { type: "turn_started" } } });
+    }
     const say = (draft) => p.postMessage({ event: { turn: t.id, draft } });
     say({ type: "turn_started" });
     if (t.prompt.startsWith("wait steer")) p.postMessage({ steerable: { turn: t.id, on: true } });
@@ -75,6 +85,7 @@ try {
     const json = (status, v) => give(status, "application/json", JSON.stringify(v), { "cache-control": "no-store" });
     if (u.origin === "https://linux.sagebrush.space" || u.origin === "https://linux-dev.sagebrush.space") {
       site.asked.push(u.href);
+      if (u.pathname === "/signed") await site.signed;
       return give(200, "text/html", site.frame, { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" });
     }
     if (u.origin !== PROD && u.origin !== DEV) return send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
@@ -579,6 +590,29 @@ try {
       ok("LO-late-asks", await until(`document.querySelectorAll('.lp-dlg .lp-agent').length === 3`, 3000) && !said().length, "...Send asks which agent", await chat());
       await ev(`([...document.querySelectorAll('.lp-dlg button')].find((b) => b.textContent === 'Cancel')?.click(), true)`);
     }
+  }
+  // ---- a sign-in: what the person trusts with it stands above the terminal, whole, on a wide page and on a phone
+  const real = readFileSync(join(here, "../cloud/linux/src/frame-client.js"), "utf8");
+  ok("LO-trust-frame", real.includes("status(agent.signIn, null, `${agent.product}: sign in`, true)") && ["Claude Code", "Codex"].every((x) => real.includes(`product: "${x}"`)), "the real frame asks for a sign-in with the words the page knows it by");
+  for (const [agent, product, account, to] of [["claude", "Claude Code", "Claude", "Anthropic"], ["codex", "Codex", "ChatGPT", "OpenAI"]]) {
+    site.may = () => ({ may: true }); let signed; site.signed = new Promise((r) => (signed = r));
+    await fresh(); await ev(`(localStorage.setItem("lp-agent", "${agent}"), true)`); await newChat();
+    await say(`sign in ${product}`);
+    const WORDS = `The agent can't see your computer or your other tabs, only your Sagebrush files, unless you allow more in a chat. Your ${account} sign-in is kept in this browser, apart from the rest of the site, and this page sends it only to ${to}. You're trusting this page and the agent with it.`;
+    const seen = () => ev(`(() => { const p = document.querySelector(".lp-trust"), f = document.querySelector(".lp-panel iframe"); if (!p || !f) return null; const r = p.getBoundingClientRect(), i = f.getBoundingClientRect(), at = (x, y) => document.elementFromPoint(x, y) === p;
+      return { words: p.innerText, all: r.height > 10 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight + 1 && at(r.left + 14, r.top + 12) && at(r.left + 14, r.bottom - 12), above: i.top >= r.bottom - 1, room: Math.round(i.height), high: Math.round(r.height) }; })()`);
+    const shown = (o) => o?.words === WORDS && o.all && o.above && o.room >= 90;
+    await until(`!!document.querySelector(".lp-trust:not([hidden])")`, 5000); await sleep(300);
+    const wide = await seen();
+    ok("LO-trust", shown(wide), `${product} asks for its sign-in: what the person trusts with it stands above the terminal, all of it in sight`, wide);
+    await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 667, deviceScaleFactor: 2, mobile: true }); await sleep(600);
+    const phone = await seen();
+    if (process.env.SHOTS) { const { writeFileSync } = await import("node:fs"); writeFileSync(`${process.env.SHOTS}/${agent}-phone.png`, Buffer.from((await send("Page.captureScreenshot")).data, "base64")); }
+    ok("LO-trust-phone", shown(phone), "  ...on a phone's width too, with room for the terminal under it", phone);
+    await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    if (process.env.SHOTS) { const { writeFileSync } = await import("node:fs"); writeFileSync(`${process.env.SHOTS}/${agent}-wide.png`, Buffer.from((await send("Page.captureScreenshot")).data, "base64")); }
+    signed();
+    ok("LO-trust-gone", await until(`document.querySelector(".lp-trust").hidden && document.querySelector(".lp-trust").textContent === ""`, 5000), "  ...and it goes once they are signed in");
   }
   await ev(`(localStorage.removeItem("lp-agent"), true)`);
   // ---- an agent chosen, and nothing sent yet, as the no comes
