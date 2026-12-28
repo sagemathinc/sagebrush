@@ -69,7 +69,6 @@ import { setSaveGate, IdbPatchStore, openBoardHistoryDb, openHistoryDb, openBlob
 // (each from its own module, never the workspace barrel: the barrel re-exports the sync client by value, which
 // would keep it in the frame's and exports' build without sync)
 import { Workspace, LIMITS, registerJournalWriter, stripBoard, type Entry } from "../workspace/api";
-import { agentWriting, boardWriting } from "../workspace/agent-history";
 import { migrate } from "../workspace/migrate";
 import { filesLocked, LOCKED_WHY, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { filesToggle } from "../workspace/files-toggle";
@@ -96,6 +95,7 @@ import { pairLink } from "../workspace/pair-link";
 import { handOver } from "../workspace/pair-handoff";
 import * as gitBranches from "../workspace/git-branch";
 import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dialog";
+import { agentWriting, boardWriting } from "../workspace/agent-history";
 import { SyncOwner } from "../workspace/sync-owner";
 import { DocSync } from "../workspace/doc-sync";
 import { pageDocKeys } from "../workspace/doc-keys";
