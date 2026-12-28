@@ -200,10 +200,11 @@ async function letGoOf(how) {
     await a.until(`!!${row}`, 20000); await a.ev(`(${row}.click(), true)`);
     await a.until(`!!${CELL}?.checkVisibility({ visibilityProperty: true })`, 40000);
     await sleep(1500);
-    await a.ev(`(() => { const c = ${CELL}; c.focus(); c.setSelectionRange(c.value.length, c.value.length); return true; })()`);
-    for (const k of " KEEP THESE") { await a.send("Input.dispatchKeyEvent", { type: "keyDown", text: k, key: k, unmodifiedText: k }); await a.send("Input.dispatchKeyEvent", { type: "keyUp", key: k }); }
-    if (how !== "saved here") {
-      await a.ev(`${W}.remove("/mine.ipynb").then(() => true)`);
+    // (typed and the file removed at once: a save that came between the two would have the words, and they'd go with the file)
+    const gone = how !== "saved here";
+    await a.ev(`(async () => { const c = ${CELL}; c.focus(); c.setRangeText(" KEEP THESE", c.value.length, c.value.length, "end"); c.dispatchEvent(new InputEvent("input", { bubbles: true, data: "E", inputType: "insertText" }));
+      ${gone ? `await ${W}.remove("/mine.ipynb");` : ""} return true; })()`);
+    if (gone) {
       await a.until(`document.querySelector("#artifacts").innerText.includes("isn't saved anymore")`, 10000);
       if (how === "nowhere to keep it" || how === "a close that couldn't keep it before") await a.ev(`(window.make = ${W}.create, ${W}.create = () => Promise.reject(new Error("no room")), true)`);
     }
