@@ -40,7 +40,7 @@ import threading
 import time
 
 from sagebrush._sagelib._erh import unproven
-from sagebrush._start import OWN
+from sagebrush._start import OWN, environment
 from sagebrush import chat as CH
 from sagebrush import workspace_tools as WS
 from sagebrush import latex_comments_tools as LT
@@ -1389,7 +1389,7 @@ class _WarmUp:
                 if self._stopped:
                     return
                 self._proc = self._popen([sys.executable, "-c", WARM_UP_CODE], stdin=subprocess.DEVNULL,
-                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=environment())
             try:
                 self._proc.wait(timeout=WARM_UP_S)
             except subprocess.TimeoutExpired:

@@ -500,11 +500,13 @@ def warm_up():
             self.signals.append("KILL")
             self.ended = True
 
+    from sagebrush._start import environment
     calls = []
     w = m._warm_up(env={}, popen=lambda argv, **kw: calls.append((argv, kw)) or Proc())
     w.thread.join(10)
     assert not w.thread.is_alive() and w.thread.daemon, w
-    assert calls == [([sys.executable, "-c", m.WARM_UP_CODE], {"stdin": sp.DEVNULL, "stdout": sp.DEVNULL, "stderr": sp.DEVNULL})], calls
+    assert calls == [([sys.executable, "-c", m.WARM_UP_CODE], {"stdin": sp.DEVNULL, "stdout": sp.DEVNULL, "stderr": sp.DEVNULL,
+                      "env": environment()})], calls
     w.stop()  # (after the child ended: nothing to do)
     for off in ("0", " 0 "):
         assert m._warm_up(env={"SAGEBRUSH_MCP_WARM_UP": off}, popen=lambda *a, **k: calls.append(a)) is None and len(calls) == 1, calls

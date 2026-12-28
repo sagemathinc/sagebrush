@@ -215,7 +215,8 @@ class _ChildHandle:
     async def _run(self, port):
         try:
             self.proc = await asyncio.create_subprocess_exec(
-                port.python, *_start.module(port.module, *port.args), cwd=port.cwd, stdin=asyncio.subprocess.PIPE,
+                port.python, *_start.module(port.module, *port.args), cwd=port.cwd, env=_start.environment(),
+                stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True, limit=4 * MiB)
             for m in self.queue:
                 self._write(m)
