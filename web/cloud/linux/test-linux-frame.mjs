@@ -69,6 +69,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEY = randomBytes(32);
 
 // ---- the stand-ins under /linux/assets/: the SDK (a fake kernel and guest), xterm and its web links addon
+const SURFACE = JSON.parse(readFileSync(new URL("./sdk-surface.json", import.meta.url), "utf8"));
 const FAKE_SDK = String.raw`
 const enc = new TextEncoder(), dec = new TextDecoder();
 const commands = new Map();
@@ -140,7 +141,7 @@ function fakeClaude(args, idx) {
     send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: m.request.subtype === "get_settings" ? { applied: { model: args[args.indexOf("--model") + 1], effort } } : { session: { model_usage: {} } } } });
   };
   const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onLine(JSON.parse(l)); } });
-  return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } };
+  return held("process", { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } });
 }
 /** Codex's app-server for a chat: JSON-RPC lines; "wait" runs until the test ends it; a steer refused on request. */
 function fakeCodex(chat) {
@@ -174,7 +175,7 @@ function fakeCodex(chat) {
     else send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "no" } });
   }
   const stdin = new WritableStream({ write(chunk) { buf += dec.decode(chunk); let i; while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) onMsg(JSON.parse(l)); } } });
-  return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; try { out.c.close(); } catch {} } };
+  return held("process", { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; try { out.c.close(); } catch {} } });
 }
 // (an agent signed in unless the test lists it in globalThis.__signedOut)
 const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id) ? 1 : 0, stdout: "", stderr: "" });
@@ -198,6 +199,12 @@ async function openDisk({ name, mode, backend }) {
   }
   return new Promise((r) => { const q = indexedDB.open("kwdisk:" + name + "-v1", 1); q.onupgradeneeded = () => q.result.createObjectStore("blocks"); q.onsuccess = () => { const db = q.result; db.onversionchange = () => db.close(); r(db); }; });
 }
+// (nothing the SDK itself doesn't have, by sdk-surface.json: asked for, also with "?.", it's an error, and kept for the test)
+const SURFACE = ${JSON.stringify(SURFACE)};
+const held = (what, has) => new Proxy(has, { get(t, k) {
+  if (typeof k === "string" && k !== "then" && !(SURFACE[what].includes(k) && k in t)) { const w = what + "." + k; localStorage.setItem("test-missing", (localStorage.getItem("test-missing") ?? "") + " " + w); throw new Error("the SDK has no " + w); }
+  return t[k];
+} });
 export async function createKernel(opts) {
   F.kernels = (F.kernels ?? 0) + 1;
   // (a start the test holds back until it says)
@@ -210,7 +217,7 @@ export async function createKernel(opts) {
     F.dial = (to, at) => { w.postMessage({ n: ++F.dials, url: to ?? opts.net.backend.servers[0], at }); return F.dials; };
     F.tell = (m) => w.postMessage(m);
   }
-  return {
+  return held("kernel", {
     memoryMiB: globalThis.__gives ?? opts.memoryMiB,
     async exec(cmd, args = []) {
       const s = [cmd, ...args].join(" ");
@@ -245,13 +252,13 @@ export async function createKernel(opts) {
       if (o?.pty === false && cmd === "bash" && String(args[1]).includes("app-server")) { if (globalThis.__holdSpawn) await globalThis.__holdSpawn; return fakeCodex(o.env.SB_CHAT); }
       const rec = { cmd: String(args[1] ?? ""), killed: false };
       F.ptys.push(rec);
-      return { output: new ReadableStream(), write() {}, resize() {}, kill() { rec.killed = true; } };
+      return held("pty", { output: new ReadableStream(), async write() {}, resize() {}, kill() { rec.killed = true; } });
     },
     async addCommand(name, h) { commands.set(name, h); },
-    async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return { unmount: async () => {} }; },
+    async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return held("mount", { unmount: async () => {} }); },
     async sync() { F.syncs = (F.syncs ?? 0) + 1; if (globalThis.__holdSync) await globalThis.__holdSync; return F.syncs !== globalThis.__noSync; },
-    close() { F.closed = true; db?.close(); },
-  };
+    async stop() { F.stops = (F.stops ?? 0) + 1; if (globalThis.__noStop) throw new Error("no answer"); if (globalThis.__holdStop) await globalThis.__holdStop; F.stopped = true; db?.close(); return { code: 0 }; },
+  });
 }
 `;
 const FAKE_XTERM = `export class Terminal { cols = 80; rows = 24; open() {} resize() {} onData() {} onResize() {} focus() {} write() {} loadAddon() {} attachCustomKeyEventHandler() {} hasSelection() { return false; } dispose() {} }`;
@@ -973,7 +980,7 @@ try {
     const back = await has(N.X);
     // (in the page that was the first one's: nothing more there, whatever comes)
     const OUT_IN = "You're signed out here now. Sign in again to use Claude and Codex in the browser.";
-    const got = (X) => evalIn(X, "JSON.stringify({ spawns: __fake.spawns.length, prompts: __fake.prompts.length + __fake.codexPrompts.length, closed: !!__fake.closed, term: document.getElementById('term').childElementCount, seen: getComputedStyle(document.getElementById('term')).visibility })").then(JSON.parse);
+    const got = (X) => evalIn(X, "JSON.stringify({ spawns: __fake.spawns.length, prompts: __fake.prompts.length + __fake.codexPrompts.length, closed: !!__fake.stopped, term: document.getElementById('term').childElementCount, seen: getComputedStyle(document.getElementById('term')).visibility })").then(JSON.parse);
     const offs = () => ev("JSON.stringify(__h.log.filter((m) => m.off).map((m) => m.off.why))").then(JSON.parse);
     const ends = async (i, words) => (await until(() => finished(i, "error"), 4000)) && JSON.stringify(await outcome(i)).includes(words);
     N = await started(960, HOLD);
@@ -1071,6 +1078,10 @@ try {
     as("acct_2"); await refresh(N.X);
     await evalIn(N.X, "__goKernel(); true");
     ok(await ends(980, OTHER_IN) && await until(async () => (await got(N.X)).closed, 3000) && (await got(N.X)).prompts === 0, "another account signed in while Linux starts: ended as it's there, and nothing runs in it", await got(N.X));
+    N = await started(981); await until(() => steerOn(981));
+    await evalIn(N.X, "(globalThis.__noStop = true)"); as(2);
+    await turn(982, "n1", "", "hello");
+    ok(await ends(982, OTHER_IN) && await until(() => ev("__h.log.some((m) => m.status?.text === 'Linux in this tab couldn\\'t be ended. Close this tab to end it.')"), 5000), "a Linux that can't be ended for another account: said, never passed over");
     as("acct_1");
     ok(back.disk === one.disk && back.how === "--session-id", "the first account again: its own disk as it was, and not the other's session", { one, back });
     site.answer = (t) => t;
@@ -1098,7 +1109,7 @@ try {
   }
   site.answer = (t) => t;
   N = await started(96, "globalThis.__noWorker = true");
-  ok(await until(() => finished(96, "error")) && /Linux's network couldn't be set up/.test(JSON.stringify(await outcome(96))) && await evalIn(N.X, "__fake.closed === true"), "a kernel that starts its worker some other way: stopped and said, never one with no network", await outcome(96));
+  ok(await until(() => finished(96, "error")) && /Linux's network couldn't be set up/.test(JSON.stringify(await outcome(96))) && await evalIn(N.X, "__fake.stopped === true"), "a kernel that starts its worker some other way: stopped and said, never one with no network", await outcome(96));
   // (production's frame, whole: its Worker with the settings its deployment gives it, and the site's good answer)
   const flags = (d) => ({ ...(d.relayByQuery ? { RELAY_BY_QUERY: "1" } : {}), ...(d.relayInstalls ? { RELAY_INSTALLS: "1" } : {}) });
   serving = production;
@@ -1198,6 +1209,10 @@ try {
   await until(() => finished(201));
   await turn(202, "f1", "", "hello"); await until(() => finished(202, "completed"));
   await evalIn(X, "(__fake.forgot = [], __fake.syncs = 0, globalThis.__forgetFails = true)");
+  await evalIn(X, "(__fake.syncs = 0, globalThis.__forgetFails = false, globalThis.__noSync = 1)");
+  ok(await forget("claude") === not("failed"), "Claude's sign-in removed, but the disk couldn't be written: failed, for it's on the disk still");
+  await evalIn(X, "(__fake.forgot = [], globalThis.__noSync = 0, globalThis.__signedOut = [], globalThis.__forgetFails = true)");
+  await turn(204, "f1", "", "hello"); await until(() => finished(204, "completed"));
   ok(await fake(X, "live") === "1" && await forget("claude") === not("failed"), "Claude Code idle, and its sign-in can't be removed: said to have failed");
   await evalIn(X, "(__fake.syncs = 0, globalThis.__forgetFails = false, true)");
   ok(await forget("claude") === OK && await fake(X, "forgot") === `["claude"]` && await fake(X, "live") === "0" && +(await fake(X, "syncs")) > 0, "  ...asked again: its process is ended first, the sign-in gone, and the disk written", await fake(X, "forgot"));
@@ -1230,26 +1245,39 @@ try {
   // (Linux goes to the other tab)
   await turn(213, "f1", "", "wait"); await until(() => steerOn(213));
   await evalIn(X, "(__fake.syncs = 0, globalThis.__noSync = 1, true)");
-  ok(await leave("__h") === "[false]" && !(await finished(213)) && await fake(X, "closed") === "null" && await fake(X, "live") === "1", "another tab is to have Linux, and the disk can't be written: said, and nothing is ended, the agent works on");
+  ok(await leave("__h") === "[false]" && !(await finished(213)) && await fake(X, "stopped") === "null" && await fake(X, "live") === "1", "another tab is to have Linux, and the disk can't be written: said, and nothing is ended, the agent works on");
   await turnIn("__o", 214, "f2", "hello");
   ok(await endIn("__o", 214, "error") && await fake(Y, "kernels") === "null", "  ...and the other tab doesn't get the disk");
   await evalIn(X, "(__fake.syncs = 0, globalThis.__noSync = 0, globalThis.__holdSync = new Promise((r) => { globalThis.__synced = r; }), true)");
   const going1 = leave("__h");
   await until(async () => await fake(X, "syncs") === "1"); await sleep(300);
   await turnIn("__o", 215, "f2", "hello");
-  ok(!(await finished(213)) && await fake(X, "closed") === "null" && await endIn("__o", 215, "error"), "while its disk is written, nothing is ended yet and no other tab has it");
+  ok(!(await finished(213)) && await fake(X, "stopped") === "null" && await endIn("__o", 215, "error"), "while its disk is written, nothing is ended yet and no other tab has it");
   await evalIn(X, "(__synced(), globalThis.__holdSync = null, true)");
-  ok(await going1 === "[true]" && await finished(213, "interrupted") && await fake(X, "closed") === "true" && +(await fake(X, "syncs")) >= 2, "written: the agent's turn is ended, what it did last written too, Linux ended, and that said", await fake(X, "syncs"));
+  ok(await going1 === "[true]" && await finished(213, "interrupted") && await fake(X, "stopped") === "true" && +(await fake(X, "syncs")) >= 2, "written: the agent's turn is ended, what it did last written too, Linux ended, and that said", await fake(X, "syncs"));
   await turnIn("__o", 216, "f2", "hello");
   ok(await endIn("__o", 216, "completed") && await fake(Y, "opts.disks[0].mode") === `"persistent"` && await fake(Y, "opts.disks[0].name") === await fake(X, "opts.disks[0].name"), "  ...the other tab's next message starts Linux there, on that same disk");
   await turn(217, "f1", "", "hello");
   ok(await until(() => finished(217, "error"), 9000) && await fake(X, "kernels") === "1", "  ...and the first tab has none now");
   ok(await leave("__h") === "[true]" && await leave("__o") === "[true]", "asked of a tab with no Linux: nothing to do; and of the other, idle: done");
+  // (a Linux that can't be ended keeps the disk, whatever asked)
+  X = await page(); Y = await second();
+  await turn(230, "f1", "", "hello"); await until(() => finished(230, "completed"));
+  await evalIn(X, "(globalThis.__noStop = true)");
+  const said = [await leave("__h"), await forget("disk"), await forget("disk", "__o")];
+  await turnIn("__o", 231, "f2", "hello");
+  ok(JSON.stringify(said) === JSON.stringify(["[false]", not("failed"), not("failed")]) && await endIn("__o", 231, "error") && await fake(Y, "kernels") === "null" && await disks(X) === 1, "a Linux that can't be ended: said, to another tab and for all of it taken out; its disk isn't given to another, nor deleted", [said, await disks(X)]);
+  let ended; await evalIn(X, "(globalThis.__noStop = false, globalThis.__holdStop = new Promise((r) => { globalThis.__end = r; }), true)");
+  const going0 = leave("__h"); await until(async () => +(await fake(X, "stops")) === 4); await sleep(200);
+  await turnIn("__o", 232, "f2", "hello");
+  ended = [await endIn("__o", 232, "error"), await ev("!__h.log.some((m) => m.left)")];
+  await evalIn(X, "(__end(), true)");
+  ok(ended.every(Boolean) && await going0 === "[true]", "while it is being ended, the disk isn't let go of yet", [ended, await fake(X, "stops")]);
   // (both at the same moment; then one that is still starting)
-  await Promise.all([evalIn(X, "(__fake.kernels = 0, true)"), evalIn(Y, "(__fake.kernels = 0, true)")]);
+  await Promise.all([evalIn(X, "(__fake.kernels = 0, true)"), evalIn(Y, "(globalThis.__fake && (__fake.kernels = 0), true)")]);
   await Promise.all([turn(218, "f1", "", "hello"), turnIn("__o", 218, "f2", "hello")]);
   await until(() => finished(218)); await endIn("__o", 218);
-  const both = [await fake(X, "kernels"), await fake(Y, "kernels")].sort(), ends = [!!(await finished(218, "completed")), await ev(`__o.log.some((m) => m.event?.turn === 218 && m.event.draft.outcome === "completed")`)];
+  const both = [await fake(X, "kernels"), await fake(Y, "kernels")].map((n) => n === "null" ? "0" : n).sort(), ends = [!!(await finished(218, "completed")), await ev(`__o.log.some((m) => m.event?.turn === 218 && m.event.draft.outcome === "completed")`)];
   ok(both.join() === "0,1" && ends[0] !== ends[1], "a message in two tabs at the same moment: exactly one of them gets the disk and answers", [both, ends]);
   X = await page("globalThis.__holdKernel = new Promise((r) => { globalThis.__goOn = r; })"); Y = await second();
   await turn(219, "f1", "", "hello"); await until(async () => await fake(X, "kernels") === "1");
@@ -1257,7 +1285,7 @@ try {
   await turnIn("__o", 219, "f2", "hello");
   ok(await endIn("__o", 219, "error") && await ev("!__h.log.some((m) => m.left)"), "asked while Linux starts: the disk isn't let go of before that start has ended itself");
   await evalIn(X, "(__goOn(), true)");
-  ok(await going2 === "[true]" && await fake(X, "closed") === "true", "  ...then it is");
+  ok(await going2 === "[true]" && await fake(X, "stopped") === "true", "  ...then it is");
   await turnIn("__o", 220, "f2", "wait");
   ok(await steerIn("__o", 220), "  ...and the other tab starts it");
 
@@ -1265,7 +1293,7 @@ try {
   await evalIn(X, `new Promise((r) => { const q = indexedDB.open("kwdisk:sb-agents-00ff-v1"); q.onsuccess = () => { q.result.close(); r(true); }; })`);
   await evalIn(X, `(navigator.locks.request("sagebrush-linux-disk:sb-agents-00ff", () => new Promise((r) => { globalThis.__free = r; })), true)`);
   ok(await disks(X) === 2 && await forget("disk") === not("elsewhere") && await disks(X) === 2, "all of Linux, and a tab has a disk and doesn't let go of it: said, and no disk removed", await disks(X));
-  ok(await endIn("__o", 220, "error") && await fake(Y, "closed") === "true", "  ...the Linux of the other tab is ended, its turn with it");
+  ok(await endIn("__o", 220, "error") && await fake(Y, "stopped") === "true", "  ...the Linux of the other tab is ended, its turn with it");
   await evalIn(X, "(__free(), true)");
   site.answer = () => 401;
   ok(await forget("disk", "__o") === OK && await disks(X) === 0 && await evalIn(X, `Object.keys(localStorage).filter((k) => k.startsWith("lf-")).length`) === 0, "asked again, with nobody signed in: every account's disk is gone, and which conversation each chat had there");
@@ -1277,7 +1305,7 @@ try {
   await until(async () => await fake(X, "kernels") === "1");
   const going = forget("disk");
   await sleep(500); await evalIn(X, "(__goOn(), true)");
-  ok(await going === OK && await finished(222, "error") && await fake(X, "closed") === "true" && await disks(X) === 0, "taken out while Linux starts: it ends as it's there, and leaves no disk", [await going, await disks(X)]);
+  ok(await going === OK && await finished(222, "error") && await fake(X, "stopped") === "true" && await disks(X) === 0, "taken out while Linux starts: it ends as it's there, and leaves no disk", [await going, await disks(X)]);
 
   // ---- the script that takes a sign-in off, in a real shell
   {
@@ -1381,6 +1409,8 @@ try {
     await until(() => ev("__o.log.some((m) => m.event?.draft.type === 'turn_finished')"));
     ok(await ev("__o.log.find((m) => m.event?.draft.type === 'turn_error')?.event.draft.message") === "Linux is open in another tab of this browser." && await evalIn(Y, "globalThis.__fake?.kernels ?? 0") === 0, "a second tab: it says where Linux is, and never starts one on an empty disk or a copy");
   }
+  // (every page of this test: what the frame asked of a Linux, its terminals, programs and mounts, the SDK has)
+  ok(await evalIn(await frameOf("/linux/frame"), 'localStorage.getItem("test-missing")') === null, "nothing was asked of the SDK that it doesn't have", await evalIn(await frameOf("/linux/frame"), 'localStorage.getItem("test-missing")'));
   code = failures ? 1 : 0;
 } catch (e) {
   console.log("FAIL " + (e?.stack ?? e));

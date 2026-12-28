@@ -523,10 +523,13 @@ function endLinux() {
   const vm = machine;
   machine = null;
   if (!vm) return;
-  try { pty?.kill?.("SIGKILL"); } catch {}
+  try { pty?.kill("SIGKILL"); } catch {}
   pty = null;
   $("term").replaceChildren();
-  void Promise.resolve(vm.sync({ timeout: 10000 })).catch(() => {}).then(() => vm.close?.()).catch(() => {});
+  void vm.sync({ timeout: 10000 }).catch(() => {}).then(() => vm.stop()).catch((e) => {
+    console.warn("Linux wasn't ended:", e);
+    status(STUCK, null, "close this tab", true);
+  });
 }
 /**
  * Runs in the SDK's worker, before the SDK: a WebSocket for the address `nowhere` (every other one is the browser's own)
@@ -623,7 +626,10 @@ async function withRelaySocket(make) {
   let vm;
   try { vm = await make(); } finally { URL.createObjectURL = real; }
   // (a worker started some other way would have no network, and no word of it)
-  if (!put) { try { await vm.close?.(); } catch {} throw new Error("Linux's network couldn't be set up."); }
+  if (!put) {
+    try { await vm.stop(); } catch { throw new Error("Linux's network couldn't be set up, and that Linux couldn't be ended: close this tab."); }
+    throw new Error("Linux's network couldn't be set up.");
+  }
   return vm;
 }
 function terminalStyles() {
@@ -751,7 +757,7 @@ function startLinux() {
     mark("boot");
     // (less than asked for where the browser wouldn't give that: the SDK tries smaller ones)
     post({ memory: { sizes: SIZES, asked, runs: vm.memoryMiB } });
-    const save = () => vm.sync({ timeout: 10000 }).catch(() => {});
+    const save = () => { if (machine === vm) void vm.sync({ timeout: 10000 }).catch(() => {}); };
     setInterval(save, 15000);
     addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
     addEventListener("pagehide", save);
@@ -762,12 +768,14 @@ function startLinux() {
     await terminal(vm, "exec bash -l", {});
     status(`Linux is running (in ${T.boot} s).`, null, "Linux running");
     return vm;
-  })().catch((e) => { linux = null; if (!machine && !over) letDiskGo(); throw e; }));
+  // (one that is there still, for it couldn't be ended, has the disk: no other is started here)
+  })().catch((e) => { if (!machine) linux = null; if (!machine && !over) letDiskGo(); throw e; }));
 }
 const letDiskGo = () => { letGo?.(); held = letGo = null; };
 
 // ---- a sign-in, or all of Linux, taken out of this browser (the page asks: "Sign out of Claude in this browser")
 const REMOVED = "Linux was removed from this browser. The next message starts it anew.";
+const STUCK = "Linux in this tab couldn't be ended. Close this tab to end it.";
 const LET_GO_MS = 5000;
 /** While something is being taken out nothing starts here: a turn, or a Linux. */
 let removing = null;
@@ -801,24 +809,22 @@ async function signOutOf(vm, id) {
   ready.delete(id);
   const r = await vm.exec("bash", ["-c", forgetScript(SIGN_IN[id])]);
   if (r.exitCode !== 0) throw new Error(`${agent.product}'s sign-in wasn't removed: ${(r.stderr || r.stdout).trim().slice(-300)}`);
-  await vm.sync({ timeout: 10000 });
+  if (!(await vm.sync({ timeout: 10000 }))) throw new Error("the disk wasn't written");
   status(`${agent.product} is signed out in this browser.`, null, `${agent.product}: not signed in`);
 }
-/** This tab's Linux ended, nothing more written, its disk let go of. */
+/** This tab's Linux ended, nothing more written, its disk let go of. Where it can't be ended this fails, and it keeps the disk: no
+ *  other may write there. */
 async function quit() {
   quits++;
   for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", REMOVED);
   const vm = machine;
-  machine = null;
-  try { pty?.kill?.("SIGKILL"); } catch {}
-  pty = null;
+  // (one that is starting has the disk: it's let go of once that has ended itself, startLinux)
+  if (!vm && linux) return;
+  if (vm) await vm.stop().catch((e) => { console.warn("Linux wasn't ended:", e); throw new Error(STUCK); });
+  machine = linux = pty = null;
   $("term").replaceChildren();
   ready.clear(); procs.clear(); live.clear(); codexProcs.clear();
   signing = broken = null;
-  // (one that is starting has the disk: it's let go of once that has ended itself, startLinux)
-  if (!vm && linux) return;
-  linux = null;
-  if (vm) await Promise.resolve(vm.close?.()).catch(() => {});
   letDiskGo();
 }
 const stopAll = () => { for (const t of [...turns.values()]) handles.get(t.id)?.interrupt(); };
@@ -850,7 +856,7 @@ tabs.onmessage = async ({ data: m }) => {
   const me = crypto.randomUUID();
   tabs.postMessage({ to: m.ask, me, got: true });
   const say = (why, held) => tabs.postMessage({ to: m.ask, me, why, held });
-  if (all) return alone(async () => { const had = !!linux; await quit(); if (had) gone(); say(""); });
+  if (all) return alone(async () => { const had = !!linux; try { await quit(); if (had) gone(); say(""); } catch { say("failed"); } });
   if (working(m.what)) return say("busy");
   await alone(async () => {
     try { await signOutOf(await its, m.what); say("", true); } catch (e) { console.warn("not removed:", e); say("failed"); }
@@ -972,7 +978,7 @@ function mountCloud(vm) {
 }
 /** The terminal's shell: `cmd` in a new pty (the one before ended). */
 async function terminal(vm, cmd, env) {
-  try { pty?.kill?.("SIGKILL"); } catch {}
+  try { pty?.kill("SIGKILL"); } catch {}
   // (on a line of its own, not after the last shell's prompt)
   if (xt.buffer?.active.cursorX) xt.write("\r\n");
   const me = pty = await vm.spawn("bash", ["-lc", cmd], { env, cols: xt.cols, rows: xt.rows });
@@ -1255,7 +1261,7 @@ async function startClaude(vm, t, id, model, effort) {
     live.add(me);
     if (c.claudeStarted) query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => me.meter.totals(r?.session?.model_usage));
     readLines(p.stdout, (x) => claudeLine(me, x), () => { live.delete(me); if (procs.get(id) === me) procs.delete(id); me.owner?.end("error", "Claude Code stopped."); wake(); });
-    void p.stderr?.cancel?.().catch?.(() => {});
+    void p.stderr.cancel().catch(() => {});
     if ((clears.get(id) ?? 0) === t.cleared) { procs.set(id, me); continue; }
     // (the chat was cleared since t was sent, perhaps while this started: it serves t only (release ends it, as the chat
     //  doesn't have it), and the chat's next turn starts a new session)

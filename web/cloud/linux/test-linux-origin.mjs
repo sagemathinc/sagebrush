@@ -207,6 +207,15 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
     rmSync(home, { recursive: true, force: true });
   }
   ok(/\n  sync\nfi\nln -sfn "\$d\/bin\/codex"/.test(/const codexInstall = \(\) => (`set -eu[\s\S]*?\n`);/.exec(fjs)[1]), "Codex's install is written to the disk before anybody is asked to sign in");
+  // (the SDK's own names, of the very file that is served: a call of one it doesn't have, with "?.", does nothing and says nothing)
+  {
+    const sdk = JSON.parse(readFileSync(new URL("./sdk-surface.json", import.meta.url), "utf8")), code = fjs.replace(/^\s*\/\/.*$/gm, "");
+    const asks = (of) => [...new Set([...code.matchAll(new RegExp(`(?<![\\w.$])(?:${of})\\??\\.([A-Za-z]\\w*)`, "g"))].map((m) => m[1]))].sort(), not = (of, has) => asks(of).filter((k) => !has.includes(k));
+    ok(sdk.sha256 === ASSETS[`${UK3}/web.mjs`].sha256 && UK3 === `unkernel-${sdk.version}`, "sdk-surface.json is the served SDK's (else: gen-sdk-surface.mjs)", [sdk.version, sdk.sha256]);
+    ok(["exec", "spawn", "mount", "addCommand", "sync", "stop"].every((k) => asks("vm").includes(k)) && !not("vm|machine", sdk.kernel).length && !not("uk", sdk.module).length && !not("pty", sdk.pty).length && !not("me\\.p|cx\\.p|mine\\.p", sdk.process).length,
+      "what the frame asks of Linux, its terminals and programs is there in the SDK", [not("vm|machine", sdk.kernel), not("uk", sdk.module), not("pty", sdk.pty), not("me\\.p|cx\\.p|mine\\.p", sdk.process)]);
+    ok(!/\b(vm|machine|pty|p)\??\.\w+\?\.\(/.test(code), "  ...and asked plainly, not with \"?.\"", /\b(vm|machine|pty|p)\??\.\w+\?\.\(.{20}/.exec(code)?.[0]);
+  }
   ok(/gpu: false, gl: false/.test(fjs), "no virtio-gpu or GL renderer: the GPU files are never fetched");
   ok(!/lp-stub|lp-test|lp-mem|lp-cpus|localStorage\.getItem\("lp-/.test(fjs), "no test hooks in the frame (stub agents, memory and CPU switches)");
   // (ch: the relay's channel, a BroadcastChannel: this origin only; and the relay's socket's word to itself, a 0)
