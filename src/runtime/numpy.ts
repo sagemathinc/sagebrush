@@ -9437,9 +9437,9 @@ function einsumSop(ops: NDArray[], specs: string[], outSpec: string, ct: DType, 
   };
   const re = (o: number, k: number): number => {
     const x = ops[o], p = pos(o, k);
-    return x.dt.cplx ? x.data[2 * p] : conv[o] ? castv(x.data[p]) : x.data[p];
+    return x.dt.cplx ? R(x.data[2 * p]) : conv[o] ? castv(x.data[p]) : x.data[p];
   };
-  const im = (o: number, k: number): number => (ops[o].dt.cplx ? ops[o].data[2 * pos(o, k) + 1] : 0);
+  const im = (o: number, k: number): number => (ops[o].dt.cplx ? R(ops[o].data[2 * pos(o, k) + 1]) : 0);
   const re0 = (k: number) => re(0, k), re1 = (k: number) => re(1, k);
   // (two operands of the result's own float type, over one axis: the same operations in the same order, in plain loops)
   const direct = nop === 2 && !cplx && !conv[0] && !conv[1], F32 = ct === D.float32;
@@ -14740,6 +14740,12 @@ newBuiltinModule("_numpy", (m) => {
     const [ins, outSpec] = String(spec).split("->");
     const r = einsumSop(xs, ins.split(","), outSpec, toDtype(dt), einsumHow(order, into));
     return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : r;
+  });
+  // (the axes of a result, outermost first, in the order in which NumPy's einsum lays them out: for objects)
+  fn("einsum_axes", (ops: any, spec: any, order: any = "K", into: any = null) => {
+    const [ins, outSpec] = String(spec).split("->"), any = (x: any): NDArray => (anyArray(x) ? (x as any) : asarray(x));
+    const { perm } = einsumOrder(O.toArray(ops).map(any), ins.split(","), outSpec, { order: String(order), into: into === null ? null : any(into) });
+    return tuple(perm.filter((ax) => ax < outSpec.length).reverse());
   });
   fn("einsum_laid", (r: any, ops: any, spec: any, order: any = "K", into: any = null) => {
     const [ins, outSpec] = String(spec).split("->");

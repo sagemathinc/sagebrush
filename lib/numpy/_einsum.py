@@ -1,7 +1,7 @@
 """np.einsum and np.einsum_path, loaded at the first use of one of them.
 
 The parsers, the search for a path and the contraction of two operands are NumPy 2.5.1's (numpy/_core/einsumfunc.py and
-numpy/_core/src/multiarray/einsum.cpp, BSD-3-Clause, see NOTICE.md; the contraction after jcmgray/einsum_bmm)."""
+numpy/_core/src/multiarray/einsum.cpp, BSD-3-Clause, see NOTICE.md)."""
 import itertools
 import operator
 
@@ -25,9 +25,11 @@ def _axis_letters(item):
             out.append("...")
             continue
         try:
-            s = operator.index(s)
+            s = None if isinstance(s, (_builtins.bool, np.bool_)) else operator.index(s)
         except TypeError:
-            raise TypeError("each subscript must be either an integer or an ellipsis") from None
+            s = None
+        if s is None or not -2 ** 63 <= s < 2 ** 63:
+            raise TypeError("each subscript must be either an integer or an ellipsis")
         if not 0 <= s < 52:
             raise ValueError("subscript is not within the valid range [0, 52)")
         out.append(_SYMBOLS[s])
@@ -136,25 +138,38 @@ def _remapped(ins, out, ops, target):
         to = [str(op.shape[spec.index(c)]) if c in spec else "newaxis" for c in axes]
         while to and to[0] == "newaxis":
             del to[0]
-        text += "%s->(%s) " % (np._shape_text(op.shape), ",".join(to) + ("," if len(to) == 1 else ""))
+        text += "%s->(%s) " % (np._shape_text(op.shape), ",".join(to) + ("," if len(axes) == 1 else ""))
     return text
 
 
-def _plain(args, out=None, dtype=None, order="K", casting="safe", paired=False):
-    """einsum(*args) as one sum over all the letters; paired where an optimized einsum asks for it, whose products and
-    sums NumPy takes from its matmul"""
+def _flipped(ins, res, ops, out):
+    # (into a given array, NumPy's iterator runs an axis whose strides are all negative the other way: the operands and the
+    # array reversed over it)
+    for c in sorted(set("".join(ins))):
+        over = [(k, spec.index(c)) for k, spec in enumerate(ins + [res]) if c in spec]
+        steps = [a.strides[i] for a, i in ((([*ops, out])[k], i) for k, i in over) if a.shape[i] != 1]
+        if steps and _builtins.max(steps) <= 0 and _builtins.min(steps) < 0:
+            for k, i in over:
+                turned = (slice(None),) * i + (slice(None, None, -1),)
+                if k < len(ops):
+                    ops[k] = ops[k][turned]
+                else:
+                    out = out[turned]
+    return ops, out
+
+
+def _plain(args, out=None, dtype=None, order="K", casting="safe"):
+    """einsum(*args) as one sum over all the letters"""
     text, ops = _given(args)
     if out is not None and not isinstance(out, np.ndarray):
         raise TypeError("keyword parameter out must be an array for einsum")
     dtype = None if dtype is None else np.dtype(dtype)
-    order = _order(order)
-    if casting not in np._CASTINGS:
-        raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
+    order, casting = _order(order), _casting(casting)
     ins, res = _parse(text, ops)
     if out is not None and out.ndim != len(res):
         raise ValueError("out parameter does not have the correct number of dimensions, has %d but should have %d"
                          % (out.ndim, len(res)))
-    # (a repeated index in one operand, 'ii->i' or 'iij->j': that operand's diagonal over it, its axis last, as
+    # (a repeated index in one operand, 'ii->i' or 'iij->j': that operand's diagonal over it, as
     # NumPy's.  The lengths are checked first, axis by axis, each repeat against the index's first axis, with NumPy's
     # message, which names a lone operand that is only viewed)
     lone_view = len(ops) == 1 and out is None and set(res) == set(ins[0])
@@ -172,11 +187,12 @@ def _plain(args, out=None, dtype=None, order="K", casting="safe", paired=False):
             # (a view of the diagonal, as NumPy's, for every dtype: a lone operand's result left a view of it, writes
             # going through, read-only where it is; where letters are summed or operands multiplied, the sums run
             # over the view's strides, as NumPy's)
-            op = _np.diagonal_view(op, i, j)
-            spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
+            op = np.moveaxis(_np.diagonal_view(op, i, j), -1, i)
+            spec = spec[:j] + spec[j + 1:]
         ins[k], ops[k] = spec, op
     if lone_view:
-        return np.transpose(ops[0], [ins[0].index(c) for c in res])
+        r = np.transpose(ops[0], [ins[0].index(c) for c in res])
+        return r if res else r[()]
     # (each index's length across the operands, a length 1 broadcasting, as NumPy's; else its error)
     dims = {}
     for spec, op in zip(ins, ops):
@@ -188,7 +204,7 @@ def _plain(args, out=None, dtype=None, order="K", casting="safe", paired=False):
                                  "[original->remapped]: %s" % _remapped(ins, res, ops, out))
     shape = tuple(dims[c] for c in res)
     if out is not None:
-        for k, (n, m) in enumerate(zip(shape, out.shape)):
+        for k, (n, m) in reversed(list(enumerate(zip(shape, out.shape)))):
             if m == 1 != n and _builtins.all(a == b or 1 in (a, b) for a, b in zip(shape, out.shape)):
                 raise ValueError("output operand requires a reduction along dimension %d, but the reduction is not enabled. "
                                  "The dimension size of 1 does not match the expected output shape." % k)
@@ -198,32 +214,37 @@ def _plain(args, out=None, dtype=None, order="K", casting="safe", paired=False):
         if not out.flags.writeable:
             raise ValueError("operand array with iterator write flag set is read-only")
     # (the products and sums in the operands' common dtype, out's too, as NumPy's: a bool or narrow integer is not
-    # widened; strings are not numbers)
+    # widened; strings are not numbers. An array given for the result is read too, though it starts at zeros)
     read = ops if out is None else ops + [out]
-    numeric = _builtins.all(op.dtype.kind in "biufc" for op in read) and (dtype is None or dtype.kind in "biufc")
     common = dtype if dtype is not None else np.result_type(*read)
-    for k, op in enumerate(ops):
+    for k, op in enumerate(read):
         if op.dtype != common and not np._can_cast_rule(op.dtype, common, casting):
             raise TypeError("Iterator operand %d dtype could not be cast from %r to %r according to the rule '%s'"
                             % (k, op.dtype, common, casting))
     if out is not None and not np._can_cast_rule(common, out.dtype, casting):
         raise TypeError("Iterator requested dtype could not be cast from %r to %r, the operand %d dtype, according to "
                         "the rule '%s'" % (common, out.dtype, len(ops), casting))
-    if not numeric:
-        kinds = "".join(op.dtype.kind for op in read) + ("" if dtype is None else dtype.kind)
-        if "O" not in kinds or not set(kinds) <= set("biufcO"):
-            raise TypeError("invalid data type for einsum")
+    if common.kind not in "biufcO":
+        raise TypeError("invalid data type for einsum")
+    numeric = common.kind != "O"
+    if numeric and not common.isnative:
+        common = np.dtype(common.char)  # (NumPy adds the numbers with their bytes in the wrong order)
+    # (objects and strings, and complex numbers for a real sum, are converted first; the other numbers as they are read)
+    ops = [op if op.dtype.kind in ("biufc" if common.kind == "c" else "biuf") and numeric or op.dtype == common else op.astype(common)
+           for op in ops]
+    target = out
+    if out is not None and order == "K":
+        ops, target = _flipped(ins, res, ops, out)
     letters = sorted(dims)
     eq = ",".join(ins) + "->" + res
     if numeric and _builtins.any(op.size == 0 for op in ops):
         # (an operand with no elements: the result is empty, or zeros where the empty letters are summed, made at its
         # size, laid out as NumPy's einsum allocates its output; nothing is cast or multiplied)
-        return _into(out, _np.einsum_zeros(ops, eq, common, order, out))
+        return _into(out, target, _np.einsum_zeros(ops, eq, common, order, target))
     # (float and complex: NumPy's sums of products, in its iterator's order and its kernels' (einsum_sop); the result
-    # laid out as NumPy allocates it. Not an optimized einsum of complex numbers, whose steps are zgemv's or cgemv's:
-    # those are summed below, the result left as it comes out)
-    if numeric and common.kind in "fc" and not paired:
-        return _into(out, _np.einsum_sop(ops, eq, common, order, out))
+    # laid out as NumPy allocates it)
+    if common.kind in "fc":
+        return _into(out, target, _np.einsum_sop(ops, eq, common, order, target))
     acc = None
     for spec, op in zip(ins, ops):
         if numeric and op.dtype != common:
@@ -240,32 +261,57 @@ def _plain(args, out=None, dtype=None, order="K", casting="safe", paired=False):
         # (objects are added to the number 0)
         r = np.add.reduce(acc, axis=summed, initial=0) if summed else 0 + acc
     if not numeric and not isinstance(r, np.ndarray):
-        return _into(out, r)  # (one object: itself)
+        return _into(out, target, r)  # (one object: itself)
     r = np.asarray(r)
     remaining = [c for c in letters if c in res]
     if remaining:
         r = np.transpose(r, [remaining.index(c) for c in res])
     # (a fresh array owning its data, laid out as NumPy's einsum allocates it)
-    if not paired and numeric:
-        r = _np.einsum_laid(r, ops, eq, order, out)
-    if r.base is not None and not paired:
+    r = _np.einsum_laid(r, ops, eq, order, target) if numeric else _laid(r, ops, eq, order, target)
+    if r.base is not None and numeric:
         r = _np.copy_k(r)
-    return _into(out, r if r.ndim else r[()])
+    return _into(out, target, r if r.ndim else r[()])
 
 
-def _into(out, r):
+def _laid(r, ops, eq, order="K", out=None):
+    # (_np.einsum_laid of objects)
+    if r.ndim < 2:
+        return r
+    axes = _np.einsum_axes(ops, eq, order, out)
+    return np.transpose(np.array(np.transpose(r, axes), order="C"), [axes.index(k) for k in range(r.ndim)])
+
+
+def _into(out, target, r):
+    # (target: out, some of its axes perhaps reversed)
     if out is None:
         return r
-    out[...] = r if out.dtype.kind == "O" or not hasattr(r, "astype") else r.astype(out.dtype)
+    target[...] = r if out.dtype.kind == "O" or not hasattr(r, "astype") else r.astype(out.dtype)
     return out
+
+
+def _word(name, x):
+    # (a keyword's word, a str or bytes)
+    if isinstance(x, bytes):
+        return x.decode("latin-1")
+    if not isinstance(x, str):
+        raise TypeError("%s must be str, not %s" % (name, type(x).__name__))
+    return x
+
+
+def _casting(casting):
+    word = _word("casting", casting)
+    if word not in np._CASTINGS:
+        raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
+    return word
 
 
 def _order(order):
     if order is None:
         return "K"
-    if not isinstance(order, str) or order.upper() not in ("C", "F", "A", "K"):
+    word = _word("order", order)
+    if word.upper() not in ("C", "F", "A", "K"):
         raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (order,))
-    return order.upper()
+    return word.upper()
 
 
 # ------------------------------------------------------------------ the path of contractions
@@ -440,7 +486,7 @@ def einsum_path(*operands, optimize="greedy", einsum_call=False):
         pass
     elif len(how) and how[0] == "einsum_path":
         explicit = True
-    elif len(how) == 2 and isinstance(how[0], str) and isinstance(how[1], (int, float)):
+    elif len(how) == 2 and isinstance(how[0], str) and isinstance(how[1], (int, float)) and not isinstance(how[1], np.integer):
         limit, how = int(how[1]), how[0]
     else:
         raise TypeError(f"Did not understand the path: {how}")
@@ -505,23 +551,28 @@ def einsum(*operands, out=None, optimize=False, **kwargs):
     if optimize is False:
         return _plain(operands, out, **kwargs)
     ops, steps = einsum_path(*operands, optimize=optimize, einsum_call=True)
-    # (complex numbers: NumPy's matmul runs OpenBLAS's zgemv and cgemv for them, which the complex matmul here does not
-    # follow: one sum over all the letters, as in the plain einsum)
-    if len(ops) > 1 and not _builtins.all(op.dtype.kind in "biufO" for op in ops):
-        ins, res, ops = _path_input(operands)
-        return _plain((ins + "->" + res, *ops), out, **{"casting": "same_kind", **kwargs}, paired=out is None and not kwargs)
+    # (a numpy.matrix is computed with as its array: NumPy's steps reshape it, which a matrix doesn't let them. mats: whether
+    # the result of a step is a matrix in NumPy)
+    mats = [isinstance(op, np._matrix_type) for op in ops]
+    ops = [np.asarray(op) for op in ops]
     for num, (positions, eq, _) in enumerate(steps):
-        taken = [ops.pop(x) for x in positions]
+        taken, kept = [ops.pop(x) for x in positions], [mats.pop(x) for x in positions]
         if out is not None and num == len(steps) - 1:
             kwargs["out"] = out
-        ops.append(_contract(eq, *taken, **kwargs) if len(taken) == 2 else _plain((eq, *taken), **kwargs))
-    return ops[0] if out is None else out
+        if len(taken) == 2:
+            r, mat = _contract(eq, *taken, kept, **kwargs)
+        else:
+            r, mat = _plain((eq, *taken), **kwargs), False
+        ops.append(r if isinstance(r, np.ndarray) else np.asarray(r) if isinstance(r, np.generic) else np._object0(r))
+        mats.append(mat)
+    return out if out is not None else np.asmatrix(r) if mat and np.ndim(r) <= 2 else r
 
 
-def _contract(eq, a, b, out=None, order="K", **kwargs):
+def _contract(eq, a, b, mats, out=None, order="K", dtype=None, casting="same_kind"):
     # (NumPy's bmm_einsum and _parse_eq_to_batch_matmul: a two-operand contraction as a matmul of the operands each made
     # 3-D or 2-D (each first given its diagonals, sums and transpose by a one-operand einsum), the product reshaped and
-    # transposed to the output; with no letter contracted, a broadcast multiply)
+    # transposed to the output; with no letter contracted, a broadcast multiply. The result, and whether NumPy's is a
+    # numpy.matrix)
     lhs, res = eq.split("->")
     a_term, b_term = lhs.split(",")
     sizes, singletons, left, right = {}, set(), {}, {}
@@ -548,29 +599,42 @@ def _contract(eq, a, b, out=None, order="K", **kwargs):
         elif c in res:
             a_keep.append(c)
     b_keep = [c for c in right if c in res]
-    try:
-        order = _order(order)
-    except ValueError as e:
-        raise ValueError(f"ValueError: {e}") from None
+    order = "K" if order is None else order.upper()
+    if order != "K" and order != "A" and order not in "CF":
+        raise ValueError(f"ValueError: order must be one of 'C', 'F', 'A', or 'K' (got '{order}')")
     layout = None if order == "K" else order if order != "A" else "F" if a.flags.f_contiguous and b.flags.f_contiguous else "C"
+    casting = _casting(casting)
+    # (objects: the operands made objects, then the ordinary product)
+    if "O" in (a.dtype.kind, b.dtype.kind) if dtype is None else np.dtype(dtype).kind == "O":
+        a, b, dtype = a.astype(object), b.astype(object), None
+    objects = a.dtype.kind == b.dtype.kind == "O" and dtype is None
 
-    def arranged(x, term, wanted):
-        return x if term == wanted else _plain((term + "->" + wanted, x))
+    def arranged(x, term, wanted, mat):
+        # (a step of its own, of one operand, gives an array)
+        return (x, mat) if term == wanted else (_plain((term + "->" + wanted, x)), False)
 
     if not con:
         shape_a = [a.shape[a_term.index(c)] if c in a_term else 1 for c in res]
         shape_b = [b.shape[b_term.index(c)] if c in b_term else 1 for c in res]
-        a = np.reshape(arranged(a, a_term, "".join(c for c in res if c in a_term)), shape_a)
-        b = np.reshape(arranged(b, b_term, "".join(c for c in res if c in b_term)), shape_b)
+        a, ma = arranged(a, a_term, "".join(c for c in res if c in a_term), mats[0])
+        b, mb = arranged(b, b_term, "".join(c for c in res if c in b_term), mats[1])
+        a, b = np.reshape(a, shape_a), np.reshape(b, shape_b)
         # (a ufunc's 0-d result is a scalar; the product laid out as NumPy's multiply allocates it, order 'K': its axes
         # in the iterator's order over the two operands' strides)
-        r = np.multiply(a, b, out=out, **({} if layout is None else {"order": layout}), **kwargs)
-        if out is not None or layout is not None or r.ndim < 2:
-            return r
-        return _np.einsum_laid(r, [a, b], res + "," + res + "->" + res)
+        how = {} if dtype is None else {"dtype": dtype}
+        if layout is not None:
+            how["order"] = layout
+        if casting != "same_kind":
+            how["casting"] = casting
+        r = np.multiply(a, b, out=out, **how)
+        if out is not None or np.ndim(r) < 2:
+            return r, ma or mb
+        eq = res + "," + res + "->" + res
+        return (_laid(r, [a, b], eq, layout or "K") if objects else r if layout is not None else _np.einsum_laid(r, [a, b], eq)), ma or mb
     singletons = [c for c in res if c in singletons]
-    a = arranged(a, a_term, "".join(bat + a_keep + con))
-    b = arranged(b, b_term, "".join(bat + con + b_keep))
+    a, ma = arranged(a, a_term, "".join(bat + a_keep + con), mats[0])
+    b, mb = arranged(b, b_term, "".join(bat + con + b_keep), mats[1])
+    mat = ma or mb
     lgroups, rgroups, ogroups = ((bat, a_keep, con), (bat, con, b_keep), (bat, a_keep, b_keep)) if bat else \
         ((a_keep, con), (con, b_keep), (a_keep, b_keep))
     if _builtins.any(len(g) != 1 for g in lgroups):
@@ -580,17 +644,32 @@ def _contract(eq, a, b, out=None, order="K", **kwargs):
     reshaped = _builtins.any(len(g) != 1 for g in ogroups) or singletons
     produced = "".join(singletons + bat + a_keep + b_keep)
     direct = not reshaped and produced == res
-    if direct and out is not None:
-        return np.matmul(a, b, out=out, **kwargs)
-    ab = np.matmul(a, b, **kwargs) if kwargs else _np.matmul(a, b)
+    if dtype is None and casting == "same_kind" and "c" in (a.dtype.kind, b.dtype.kind) and not objects and \
+            (a.shape[-2] == 1) != (b.shape[-1] == 1) and a.shape[-1] == b.shape[-2] and \
+            (out is None or not direct or out.shape == (*a.shape[:-1], b.shape[-1])):
+        # (complex numbers, a matrix times a vector: OpenBLAS's zgemv and cgemv, which matmul doesn't follow yet, add
+        # whole products, not the real products apart; so do these sums)
+        with np.errstate(all="ignore"):
+            ab = np._sum0(a * np.swapaxes(b, -1, -2), axis=(-1,), dtype=np.result_type(a, b))
+        ab = ab[..., None, :] if a.shape[-2] == 1 else ab[..., None]
+        if np._fp_watch:
+            np._np._fp_products("matmul", a, b)
+    elif objects or dtype is None and casting == "same_kind":
+        if direct and out is not None and not objects:
+            return np.matmul(a, b, out=out), mat
+        ab = np.matmul(a, b)
+    else:
+        ab = np.matmul(a, b, dtype=dtype, casting=casting)
     if reshaped:
         ab = np.reshape(ab, (1,) * len(singletons) + tuple(sizes[c] for g in ogroups for c in g))
     if produced != res:
         ab = np.asarray(ab).transpose(tuple(produced.index(c) for c in res))
     if out is not None:
+        if direct and not np._can_cast_rule(ab.dtype, out.dtype, casting):
+            raise np._UFuncTypeError(f"Cannot cast ufunc 'matmul' output from {ab.dtype!r} to {out.dtype!r} with casting rule '{casting}'")
         out[...] = ab
-        return out
-    return ab if layout is None else np.asanyarray(ab, order=layout)
+        return out, mat
+    return (ab if layout is None else np.asanyarray(ab, order=layout)), mat
 
 
 for _f in (einsum, einsum_path):

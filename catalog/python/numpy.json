@@ -3832,7 +3832,7 @@
     ],
     "differs": [
       "Does not ask an operand's __array_function__ (NEP 18).",
-      "With optimize=, products of complex numbers are summed in another order than NumPy's: the last digits can differ."
+      "With optimize=, the sums are matmul's: for complex numbers, and for vectors that skip elements in memory, the last digits can differ."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
