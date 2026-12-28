@@ -130,7 +130,12 @@ export class Everywhere<D> {
     const sig = (x: Opened) => JSON.stringify([x.parts, x.snaps]), was = this.opened, to = this.theirs.size ? this.before : undefined;
     this.opened = o;
     // (nothing new: what was read of it stays. A place that gives no tags can't say so)
-    if (was && this.worker && to !== undefined && this.words === "" && o.parts.every((p) => p.tag) && sig(was) === sig(o)) return;
+    if (was && this.worker && to !== undefined && this.words === "" && o.parts.every((p) => p.tag) && sig(was) === sig(o)) {
+      // The place may have evicted this listing mid-seek. Its new handle
+      // can now answer the worker even if the list itself hasn't changed.
+      this.onward();
+      return;
+    }
     // Two hidden prefixes have no common numbering. Read the local one if needed, then ask the worker
     // to include any shared versions that might also be among the local ones.
     const local = this.o.local();
@@ -214,7 +219,12 @@ export class Everywhere<D> {
   // Snapshots count edits by id. Different browsers can record the same edit
   // under different ids. Only the merged list can turn an absolute position
   // into a stable id in that case. Opening at the end needs no such lookup.
-  private seekFrom(n: number) { return this.uncounted ? 0 : n; }
+  private seekFrom(n: number) {
+    // Unsent versions can be copies too, even with a single shared log.
+    // A long snapshot interval skips comparisons until the prefix is read.
+    if (this.before && this.o.local()?.versions().some(v => !this.theirs.has(v.time))) return 0;
+    return this.uncounted ? 0 : n;
+  }
   /** The person went to version number `n` of all: it, or null, and it is read (`changed` is called). */
   goTo(n: number): Shown | null {
     this.wanted = n;

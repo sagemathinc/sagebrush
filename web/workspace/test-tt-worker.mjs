@@ -5,7 +5,7 @@ import "./tt-on-suites.mjs";
 import assert from "node:assert/strict";
 import { createImmerDbCodec } from "patchflow";
 import { Everywhere, sliderAt } from "../timetravel/everywhere";
-import { answer } from "./tt-ask";
+import { answer, askOpen } from "./tt-ask";
 import { envLine } from "./tt-history";
 import { addTo, newId } from "./tt-logs";
 import { Reader } from "./tt-reader";
@@ -53,6 +53,16 @@ await check("the worker reads the list and a document", { read: async () => file
   await loaded(p);
   assert.deepEqual(p.versions().map((v) => v.time), versions.map((v) => v.time));
   assert.equal(await text(p, id(19)), "state 19");
+});
+await check("a seek resumes after the place evicts an unchanged listing", { open: async () => opened(files, snaps) }, async (p) => {
+  await loaded(p);
+  assert.equal(p.earlier, 19);
+  for (let i = 0; i < 20; i++) await askOpen("other-" + i);
+  assert.equal(p.goTo(3), null);
+  let v;
+  await until(() => (v = p.arrived()));
+  assert.equal(v.time, id(3));
+  assert.equal(await text(p, v.time), "state 3");
 });
 await check("an offline edit between 10 and 11 keeps 18 at position 19, before and after reading it",
   { open: async () => opened(new Map([...files, ...late]), snaps) }, async (p) => {
@@ -114,6 +124,29 @@ await check("an offline edit between 10 and 11 keeps 18 at position 19, before a
       assert.equal(await text(p, id(600)), "state 600");
     }, null, draw);
   }
+}
+{
+  const many = Array.from({ length: 2600 }, (_, i) => line(i)), snapshots = new Map();
+  let parts;
+  for (const count of [400, 2600]) {
+    parts = (await addTo(new Map(), log, many.slice(0, count))).write;
+    const reader = await Reader.open(opened(parts), codec), snapshot = await reader.snapshot();
+    reader.close();
+    snapshots.set(snapshot.name, snapshot.bytes);
+  }
+  const copies = [450, 451, 452].map((i, index) => ({ time: id(i + .5), ms: ms(i), index }));
+  const own = { versions: () => copies, metaOf: () => ({ elsewhere: true }),
+    docAt: (t) => "state " + (450 + copies.findIndex(v => v.time === t)) };
+  await check("unsent local copies in a long snapshot interval do not shift a seek", {
+    open: async () => opened(parts, snapshots),
+  }, async (p) => {
+    await loaded(p);
+    let v = p.goTo(800);
+    if (!v) await until(() => (v = p.arrived()));
+    assert.equal(await text(p, v.time), "state 800");
+    assert.equal(p.earlier + p.versions().length, 2600);
+    assert.equal(p.goTo(800)?.time, id(800));
+  }, own);
 }
 {
   // The read to position 10 is still in flight when opening shared history asks for all of it.
