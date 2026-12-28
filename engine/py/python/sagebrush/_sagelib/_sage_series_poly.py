@@ -174,7 +174,7 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
     def _constant(self, x):
         """The constant x, by itself 0 when it is O(x^n) (as Sage; R([O(x^n)]) keeps it)."""
         x = self._coefficient(x)
-        return _SeriesPolynomial(self, [x] if x or x._c else [])  # (O(s^2) + 0*t over QQ[['s']] stays, as Sage's)
+        return _SeriesPolynomial(self, [x] if x or x._c or x._unsaid else [])  # (O(s^2) + 0*t over QQ[['s']] stays, as Sage's)
 
     def _into(self, x, times=False):
         """x, which meets this ring, in it: by the names of the variables (a factor O(x^n) stays)."""
@@ -424,7 +424,7 @@ def involved(R, S):
 
 def _nil(c):
     """Whether c is exactly 0 (O(x^3) isn't)."""
-    return not c._c and c._prec is None if isinstance(c, _series.Series) else not c
+    return not c._c and c._prec is None and not c._unsaid if isinstance(c, _series.Series) else not c
 
 
 def _dot(u, v):
@@ -460,8 +460,8 @@ def _det(M, S):
     # (row i over x^low[i], to the precision that is wanted at the end: then nothing below it is lost)
     low = [min(c._v for c in row if not _nil(c)) for row in M]
     Q = None if P is None else P - sum(low)
-    d = S(_berkowitz([[c if _nil(c) else _series.Series(S, c._v - k, c._c, Q) for c in row] for row, k in zip(M, low)]))
-    return _series.Series(S, d._v + sum(low), d._c, P)
+    d = S(_berkowitz([[c if _nil(c) else _series.Series(S, c._v - k, c._c, Q, c._unsaid and {e - k: x for e, x in c._unsaid.items()}) for c in row] for row, k in zip(M, low)]))
+    return _series.Series(S, d._v + sum(low), d._c, P, d._unsaid and {e + sum(low): x for e, x in d._unsaid.items()})
 
 
 _MINORS = 1 << 12  # (sets of columns)

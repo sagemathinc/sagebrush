@@ -118,6 +118,11 @@
   "owner": "Sage arithmetic",
   "reason": "Sage's type error for an exact zero series."
  },
+ "lib/_sage_series.py :: Series._value :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "an argument that isn't a number of the coefficient field (a matrix, a variable): the value is the sum of the terms instead; refuses nothing for size"
+ },
  "lib/_sage_series.py :: Series.inverse :: raise NotImplementedError(\"the fraction field of %r is not available in sagebrush yet\" % (B,)) #0": {
   "class": "coverage",
   "owner": "series rings",
