@@ -65,6 +65,10 @@ export const LABELS = Object.freeze({
   cliJoinPrev: "sagebrush.e2e.cli-join-prev.v1",
   // ---- a device's fingerprint, as the devices list and the approval card show it (page-keys.ts)
   deviceFingerprint: "sagebrush.e2e.device-fp.v1",
+  // ---- what a browser signs for one of the person's hosts: that a channel key there is its own, and that another browser
+  // of the account may come in (spelled in host/src/link/vouch.ts, the host's and the page's)
+  hostChannel: "sagebrush.e2e.host-channel.v1",
+  hostVoucher: "sagebrush.e2e.host-voucher.v1",
   // ---- the site's one recovery derivation (site-recovery.mjs, beside e2e/): registered here so that the one collision
   // check covers it
   siteRecovery: "sagebrush.site-recovery.v1",

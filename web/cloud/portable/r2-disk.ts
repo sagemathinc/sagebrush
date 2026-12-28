@@ -293,7 +293,8 @@ export class PortableDiskBucket implements PortableR2Bucket {
     let truncated = false;
     // (keys in byte order from the cursor; a delimiter folds a key's rest into one prefix)
     // (a development backend: the rows after the cursor, read whole, then cut at the prefix's end and the limit)
-    const rows = this.db.query(`SELECT * FROM objects WHERE key ${after === undefined ? ">=" : ">"} ? ORDER BY key`).all(from) as Row[];
+    // (without a delimiter no more than one page and the one that says there is another)
+    const rows = this.db.query(`SELECT * FROM objects WHERE key ${after === undefined ? ">=" : ">"} ? ORDER BY key LIMIT ?`).all(from, opts.delimiter ? -1 : limit + 1) as Row[];
     for (const r of rows) {
       const key = new TextDecoder().decode(r.key as unknown as Uint8Array);
       if (!key.startsWith(opts.prefix ?? "")) break;

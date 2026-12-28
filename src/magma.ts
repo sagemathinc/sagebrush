@@ -274,6 +274,7 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
 export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose Random " +
+  "AbelianInvariants BaseChange BaseExtend aInvariants bInvariants cInvariants jInvariant Curve EllipticCurve Id Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing " +
   "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
   "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
@@ -284,7 +285,10 @@ export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose Random " +
   "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin " +
   "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent " +
   "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup NumberOfClasses Nclasses Evaluate NumberField IsSquare IsUnit Sqrt" +
-  " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split(" "));
+  " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition " +
+  "Sort ParallelSort Prune Exclude SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn RemoveRow RemoveColumn " +
+  "LeadingMonomial Content PrimitivePart ContentAndPrimitivePart Contpp HasRoot IsMonic Reductum TrailingTerm TrailingCoefficient Exponents Support SquarefreePart IsDivisibleBy " +
+  "Interpolation ChebyshevT ChebyshevFirst ChebyshevU ChebyshevSecond HermitePolynomial LegendrePolynomial LaguerrePolynomial GegenbauerPolynomial BernoulliPolynomial DicksonFirst DicksonSecond CyclotomicPolynomial SwinnertonDyerPolynomial BaseRing CoefficientRing Denominator Terms Monomials Degree").split(" "));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
 
@@ -3897,7 +3901,7 @@ interface ChainMark {
 
 // Intrinsics that change their first argument, P(~S, ...), so that it has a value before the call (Magma's own error
 // otherwise); any other procedure may be the one that gives its reference argument one
-const IN_PLACE = new Set("Append AssignNames ChangeUniverse Exclude ExtractRep Include Insert Prune Remove Reverse Rotate Sort Undefine".split(" "));
+const IN_PLACE = new Set("Append AssignNames ChangeUniverse ExtractRep Insert Remove Reverse Rotate Undefine".split(" "));
 
 interface Target {
   kind: "name" | "path" | "gens";

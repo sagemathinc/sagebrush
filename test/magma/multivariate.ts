@@ -116,9 +116,11 @@ x^(10^8);
 (x+y+1)^100000;
 Rank(P);
 `).replace(/\s+/g, " ");
-  assert.equal(out.match(/not supported yet/g)?.length, 8, out);
+  assert.equal(out.match(/not supported yet/g)?.length, 7, out);
   assert.equal(out.match(/A multivariate polynomial computation needs/g)?.length, 3, out);
   assert.match(out, / 2 $/);
+  // (Evaluate(x, [1]) in two variables: Magma's own error)
+  assert.match(out, /Argument 2 must have length 2/);
 });
 
 test("multivariate membership and equality use the same constants inside collections", () => {
