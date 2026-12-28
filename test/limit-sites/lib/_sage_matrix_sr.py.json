@@ -193,5 +193,15 @@
   "class": "none",
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: row_space :: NotImplementedError: the row space of a matrix over Univariate Polynomial Ring in x over Rational Field is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a doctest's expected-exception line; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: row_space :: raise NotImplementedError(\"the row space of a matrix over %s is not available in sagebrush yet\" % (a.base_ring(),)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "vectors of polynomials or fractions in a kernel, and row spaces: rings that are not covered yet, no cap"
  }
 }

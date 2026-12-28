@@ -23,6 +23,21 @@
   "class": "coverage",
   "owner": "Sage kernel"
  },
+ "lib/_sage_free_module.py :: FreeModule_._over_ring :: NotImplementedError: whether a vector over Real Field with 53 bits of precision is in a space over Univariate Polynomial Ring in x over Rational Field isn't known in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a doctest's expected-exception line; not a cap"
+ },
+ "lib/_sage_free_module.py :: FreeModule_._over_ring :: raise NotImplementedError(\"the basis of polynomials of a kernel over %r is not available in sagebrush yet\" % (R,)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "vectors of polynomials or fractions in a kernel, and row spaces: rings that are not covered yet, no cap"
+ },
+ "lib/_sage_free_module.py :: FreeModule_._over_ring :: raise NotImplementedError(\"whether a vector over %r is in a space over %r isn't known in sagebrush yet\" % (S, R)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "vectors of polynomials or fractions in a kernel, and row spaces: rings that are not covered yet, no cap"
+ },
  "lib/_sage_free_module.py :: VectorSpace :: raise NotImplementedError(\"VectorSpace over %r is not available in sagebrush yet\" % (base,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel"
