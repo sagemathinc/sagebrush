@@ -164,10 +164,10 @@ JavaScript define exactly:
 
 | Functions | Source | Check |
 |---|---|---|
-| `exp`, `log` | Arm's Optimized Routines, which glibc ships too | the same bits as Arm's files built with fused multiply-adds, on $10^7$ inputs or more |
-| `log1p` | Sun's fdlibm | the same bits as Sun's file built with fused multiply-adds, on $7 \times 10^6$ inputs |
-| `pow` | Arm's Optimized Routines | the same bits as Arm's file built with fused multiply-adds, on $7 \times 10^7$ inputs; Chrome's `Math.pow` is the platform's, so it varies by OS |
-| `cosh`, `sinh`, `tanh`, `expm1`, `log10` | Sun's fdlibm, over Arm's `exp` and `log` | the same bits as Sun's files built with fused multiply-adds, on $4 \times 10^6$ inputs or more each |
+| `exp`, `log` | Arm's Optimized Routines, which glibc ships too | the same bits as Arm's files built with fused multiply-adds, on $6 \times 10^7$ inputs |
+| `log1p` | Sun's fdlibm | the same bits as Sun's file built with fused multiply-adds, on $6 \times 10^7$ inputs |
+| `pow` | Arm's Optimized Routines | the same bits as Arm's file built with fused multiply-adds, on $6 \times 10^7$ inputs; Chrome's `Math.pow` is the platform's, so it varies by OS |
+| `cosh`, `sinh`, `tanh`, `expm1`, `log10` | Sun's fdlibm, over Arm's `exp` and `log` | the same bits as Sun's files built with fused multiply-adds, on $6 \times 10^7$ inputs each |
 | `hypot` in the linear-algebra kernels | V8's own algorithm (Chrome's bits) | — |
 | `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `asinh`, `acosh`, `atanh`, `log2`, `hypot` of `math`, `cmath` and numpy | [crmath.ts](../src/runtime/crmath.ts): correctly rounded, in double-double arithmetic (a fast table-based pass, and an accurate one where the fast pass cannot decide the rounding) | [test/crmath.test.ts](../test/crmath.test.ts) against mpmath; [scripts/libm-sweep.py](../scripts/libm-sweep.py) against CPython |
 | the rest | the Rust `libm` crate (musl, fdlibm, CORE-MATH's `cbrt`), ported line by line | bit for bit against that crate compiled to WebAssembly ([bench/libm-oracle](../bench/libm-oracle)) |

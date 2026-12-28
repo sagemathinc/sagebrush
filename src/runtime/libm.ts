@@ -171,6 +171,7 @@ export function glibcExp(x: number): number {
   const tmp = TAIL[i] + r + r2 * (C2 + r * C3) + r2 * r2 * (C4 + r * C5);
   // scale + scale tmp, the product exactly (Dekker).  |r| and |tmp| are below 2^-8, so the plain steps leave r within
   // 2^-61 of the fused one and tmp within 2^-58 (a few roundings of 2^-62); near a rounding boundary, the fused steps
+  // decide (glibcExpSlow).
   const p = scale * tmp;
   const ca = 134217729 * scale, ah = ca - (ca - scale), al = scale - ah;
   const cb = 134217729 * tmp, bh = cb - (cb - tmp), bl = tmp - bh;
@@ -774,7 +775,7 @@ export function glibcPowf(x: number, y: number): number {
       ix = (ix - (23 << 23)) >>> 0;
     }
   }
-  // The plain steps first.  They and the fused ones give log2 x within 2^-46 of itself (z invc rounds by up to 2^-53, and
+  // The plain steps first.  They and the fused ones give log2 x with a relative error below 2^-46 (z invc rounds by up to 2^-53, and
   // |log2 x| > 0.028 where invc is not 1), so y log2 x within 2^-39 and the double result within 2^-39 of itself; they
   // choose another table entry only where y log2 x is within 2^-39 of the middle between two.
   const t = y * powfLog2(ix, false);
