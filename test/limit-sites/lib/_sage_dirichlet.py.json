@@ -1,7 +1,8 @@
 {
- "lib/_sage_dirichlet.py :: DirichletCharacter.__pow__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s %d over Ring of integers modulo %d'\" #0": {
+ "lib/_sage_dirichlet.py :: DirichletCharacter.__pow__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (sa.parent(n), module)) #0": {
   "class": "none",
-  "owner": "sage"
+  "owner": "Sage mode",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
  "lib/_sage_dirichlet.py :: DirichletCharacter._sagebrush_chi :: raise NotImplementedError(\"modular forms with finite-field-valued Dirichlet characters\") #0": {
   "class": "coverage",

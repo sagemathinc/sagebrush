@@ -580,6 +580,7 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 | `plt.hist([0, 0], bins=1, weights=[True, True])[0]` | `[1.]` | `[2.]` | A bin's height is the sum of its weights; the reference adds them as Booleans |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
 | `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
+| `np.unique_values(['b', 'a', 'c'])` | `['b', 'c', 'a']` or another order: that of its hash table | `['a', 'b', 'c']` | NumPy documents no order, and one that depends on nothing can be relied on; sorted, as `np.unique` gives |
 
 The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
 than the other; Sagebrush's doesn't depend on the CPU.
@@ -691,6 +692,22 @@ list there is stays and new categories come after it.
 
 Where bars or points were drawn by strings on both axes before they are joined, the places are as Matplotlib's.
 Where a line moves, automatic limits are computed again, also after a layout or a draw; limits set by hand stay.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy: text that is no number, and the converter of a column
+
+| Input | NumPy 2.5.1 | Sagebrush | Why |
+|---|---|---|---|
+| `np.fromstring('1,2,\n', sep=',')` | `[1., 2., -1.]`, for integers `[1, 2, 0]`; `np.fromfile` refuses the same text | `[1., 2.]` in both | There is no third number: `'1,2,'` gives two in NumPy too |
+| `np.fromstring(' ', sep=' ')`, `np.fromstring('- 1', dtype=int, sep=' ')` | `[-1.]`, `[-1]` | `[]`, `ValueError` | Nothing there is a number |
+| `np.fromstring('1+2', dtype=complex, sep=' ')` | `[1.+0.j]` | `ValueError` | The 2 is dropped without a word |
+| `np.fromfile` of `1e,3` and `infin` | `[1., 3.]`, `[inf]`; `np.fromstring` refuses both | `ValueError` | `1e` and `infin` are not numbers |
+| `np.loadtxt(['1 2'], usecols=[1, 1], converters={1: f})` with `f = lambda s: 10*float(s)` | `[20., 2.]` | `[20., 20.]` | The converter is that of column 1 |
+| `np.loadtxt(['1 2'], usecols=-1, converters={1: f})` | `2.0` | `20.0` | Column -1 is column 1, whose converter NumPy leaves out |
+| `np.loadtxt(['300'], dtype='u1', converters=np.float32)`, and with `'-1'` and `np.int16` | `44`, `255` | `ValueError` | An unsigned integer of 8 bits holds neither, and `np.loadtxt(['300'], dtype='u1')` refuses it |
+| `np.savetxt(f, [1, 2], fmt='%d', encoding='utf-8-sig')` with an `io.BytesIO` | a byte order mark before each line | one, at the beginning | `np.loadtxt` can't read NumPy's file |
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
