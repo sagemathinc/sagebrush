@@ -1,4 +1,4 @@
-// The numeric code few programs use, together, loaded at the first call of one of them (special-load.ts): SciPy's hyp2f1,
+// Numeric code that only NumPy programs use, together, loaded when NumPy is imported (special-load.ts): SciPy's hyp2f1,
 // hyp1f1 and hyperu, the generalized Schur form, the general eigenproblem where WebAssembly doesn't do it, and the
 // ODE solvers' cores.
 export { hyp2f1Array } from "./hyp2f1";

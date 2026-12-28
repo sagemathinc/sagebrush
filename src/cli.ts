@@ -33,23 +33,25 @@ import { isRFile, rillBanner, rillRefusal, rillShowsFigures, rillSource } from "
 import { sprigRefusal, sprigSource } from "./sprig";
 import type { ReplMode } from "./modes";
 import type { StepResult } from "./repl-step";
+import { hostLiveData } from "./live-data-node";
 import { PressGate, PRESS_GRACE } from "./prompt-press";
 import { readSource } from "./runtime/source-coding";
 import { setStdioEncoding } from "./runtime/stdio-encoding";
 
-// __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
-// (what only some runs need, loaded when one does: src/late.ts)
+// (what only some runs need, loaded when one does, before its program runs: src/late.ts)
 const kernelPart = late(() => require("./kernel") as typeof import("./kernel"));
 const gatewayPart = late(() => require("./gateway-fd") as typeof import("./gateway-fd"));
 const notebookPart = late(() => require("./notebook") as typeof import("./notebook"));
 const interactivePart = late(() => require("./interactive") as typeof import("./interactive"));
 const promptPart = late(() => require("./repl-step") as typeof import("./repl-step"));
-const liveDataPart = late(() => require("./live-data-node") as typeof import("./live-data-node"));
 const magmaPart = late(() => require("./magma") as typeof import("./magma"));
 const magmaBuiltinPart = late(() => require("./magma-builtin") as typeof import("./magma-builtin"));
 const matlabPart = late(() => require("./matlab") as typeof import("./matlab"));
 const matlabTabPart = late(() => require("./matlab-complete") as typeof import("./matlab-complete"));
+// __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
 R.builtins.__pyjs_compile_magma__ = builtin((src: any, filename: any, mode: any) => magmaBuiltinPart().compileMagma(R, src, filename, mode), "__pyjs_compile_magma__");
+// (loaded when a program that names it is compiled: a call may be deep in a recursion, without room for a load)
+R.sourceSeen = (source: string) => { if (source.includes("__pyjs_compile_magma__")) magmaBuiltinPart(); };
 
 const VERSION = `sagebrush ${(globalThis as any).__SAGEBRUSH_VERSION__ ?? "dev"} (Python 3.14 language on a JavaScript runtime)`;
 const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
@@ -380,7 +382,7 @@ function figurePath(): string {
 }
 R.host = {
   // (live data with this computer's network: seaborn's example datasets, src/live-data-node.ts)
-  live_data: (op: unknown, params: unknown) => liveDataPart().hostLiveData(op, params),
+  live_data: (op: unknown, params: unknown) => hostLiveData(op, params),
   display(bundle: Record<string, string>): boolean {
     const svg = bundle["image/svg+xml"];
     if (svg === undefined) return false;

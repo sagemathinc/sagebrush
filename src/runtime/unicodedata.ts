@@ -5,7 +5,7 @@
 import { allocStr } from "./argconv";
 import { admitHeap } from "./heap";
 import { pollInterrupt } from "./ops";
-import { unicodeTables } from "./special-load";
+import { CATEGORY, EAST_ASIAN_WIDTH, COMBINING, NFD, NFKD, COMPOSE } from "./unicodedata-tables";
 
 const CODE_POINT_RADIX = 0x110000;
 const hex = (s: string) => parseInt(s, 16);
@@ -32,16 +32,16 @@ function property(data: string): (cp: number) => string {
 
 let categories: ((cp: number) => string) | undefined;
 let widths: ((cp: number) => string) | undefined;
-export const category = (cp: number): string => (categories ??= property(unicodeTables().CATEGORY))(cp);
-export const eastAsianWidth = (cp: number): string => (widths ??= property(unicodeTables().EAST_ASIAN_WIDTH))(cp);
+export const category = (cp: number): string => (categories ??= property(CATEGORY))(cp);
+export const eastAsianWidth = (cp: number): string => (widths ??= property(EAST_ASIAN_WIDTH))(cp);
 
 const pairKey = (a: number, b: number) => a * CODE_POINT_RADIX + b;
 const points = (value: string) => value.split(",").map(hex);
 const normalizationTables = () => ({
-  classes: new Map(records(unicodeTables().COMBINING, (key, value) => [hex(key), hex(value)] as const)),
-  canonical: new Map(records(unicodeTables().NFD, (key, value) => [hex(key), points(value)] as const)),
-  compatibility: new Map(records(unicodeTables().NFKD, (key, value) => [hex(key), points(value)] as const)),
-  pairs: new Map(records(unicodeTables().COMPOSE, (key, value) => {
+  classes: new Map(records(COMBINING, (key, value) => [hex(key), hex(value)] as const)),
+  canonical: new Map(records(NFD, (key, value) => [hex(key), points(value)] as const)),
+  compatibility: new Map(records(NFKD, (key, value) => [hex(key), points(value)] as const)),
+  pairs: new Map(records(COMPOSE, (key, value) => {
     const [a, b] = points(key);
     return [pairKey(a, b), hex(value)] as const;
   })),
