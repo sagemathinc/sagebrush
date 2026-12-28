@@ -211,7 +211,7 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   for (let i = 0; i < 500 && !card("open"); i++) await new Promise((r) => setTimeout(r, 10));
   paid.answer(card("open")?.id, true); await paid.done;
   const sent = s.bodies.slice(n).filter((b) => b.includes('"messages"')).map((b) => JSON.parse(b)).map((b) => `${b.model} ${b.provider?.data_collection}`), m = t.openModel;
-  ok(sent[0] === "a/b:free allow" && sent.at(-1) === "a/b deny" && m.model === "a/b" && !["allowCollection", "allowBy", "refusedBy"].some((k) => k in m), "…taken: the paid version is asked for providers that don't train on the prompts, and nobody's answer is kept for it", { sent, m });
+  ok(sent[0] === "a/b:free deny" && sent.at(-1) === "a/b deny" && m.model === "a/b" && !["allowCollection", "allowBy", "refusedBy"].some((k) => k in m), "…the free version respects the refusal, and the paid version starts with training off and no answers", { sent, m });
   s.close();
 }
 

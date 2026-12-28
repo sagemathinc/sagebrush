@@ -371,7 +371,8 @@ try {
 
   // ---- a key typed signed out, then somebody signs in: asked once whether their account uses it; and it's theirs alone then
   {
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch.bind(window); window.fetch = (u, ...a) => { if (String(u) === "/api/share/delete-account") { if (JSON.parse(a[0].body).account !== localStorage.getItem("test-me")) return Promise.resolve(Response.json({ error: "another account" }, { status: 409 })); localStorage.setItem("test-me", ""); return Promise.resolve(Response.json({ ok: true, request_id: "r" })); } const id = String(u?.url ?? u).endsWith("/api/share/me") ? localStorage.getItem("test-me") : null; const say = (id) => (id ? new Response(JSON.stringify({ account_id: id, name: id, email: id + "@example.com", delete_account: true }), { headers: { "content-type": "application/json" } }) : new Response("", { status: 401 })); return id === null ? f(u, ...a) : id === "?" ? new Promise((r) => { (window.__asked ??= []).push((id) => r(say(id))); }) : Promise.resolve(say(id)); }; }` });
+  const accountStub = `{ const f = window.fetch.bind(window); window.fetch = (u, ...a) => { if (String(u) === "/api/share/delete-account") { if (JSON.parse(a[0].body).account !== localStorage.getItem("test-me")) return Promise.resolve(Response.json({ error: "another account" }, { status: 409 })); localStorage.setItem("test-me", ""); return Promise.resolve(Response.json({ ok: true, request_id: "r" })); } const id = String(u?.url ?? u).endsWith("/api/share/me") ? localStorage.getItem("test-me") : null; const say = (id) => (id ? new Response(JSON.stringify({ account_id: id, name: id, email: id + "@example.com", delete_account: true }), { headers: { "content-type": "application/json" } }) : new Response("", { status: 401 })); return id === null ? f(u, ...a) : id === "?" ? new Promise((r) => { (window.__asked ??= []).push((id) => r(say(id))); }) : Promise.resolve(say(id)); }; }`;
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: accountStub });
   const mark = async (id) => { await ev(`(localStorage.setItem('test-me', ${JSON.stringify(id)}), true)`); await open("&ui=next", null); await sleep(1500); };
   const press = async (sel) => { const [x, y] = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
   const ASKS = `!!document.querySelector('dialog.sb-mkeys[open]')`, paid = () => seen.filter((s) => s.method === "POST" && s.auth.includes(KEY)).length, paidBy = (id) => seen.filter((s) => s.method === "POST" && s.auth.includes(`sk-fake-${id}-`)).length;
@@ -461,25 +462,105 @@ try {
 
   // (leave to train on the prompts: "always", with no room to keep that; then one chat, two accounts, each its own answer)
   const FREE = "tiny/gift-1b:free", ALWAYS = "sb-open-model-allow-always-v2", trains = () => seen.filter((x) => x.method === "POST" && x.url.endsWith("/chat/completions")).map((x) => JSON.parse(x.body).provider?.data_collection).at(-1);
-  await mark("ada"); await ev(`(() => { ${two} return true; })()`); await mark("ada"); await popover(); await click(".om-dlg .om-free-only"); await until(`!!document.querySelector('.om-dlg .om-item[data-id="${FREE}"]')`); await click(`.om-dlg .om-item[data-id="${FREE}"]`);
+  await open("&ui=next", `localStorage.setItem("test-me","ada"); ${SETUP} ${two}`); await popover(); await click(".om-dlg .om-free-only"); await until(`!!document.querySelector('.om-dlg .om-item[data-id="${FREE}"]')`); await click(`.om-dlg .om-item[data-id="${FREE}"]`);
   await full(true); await click(".om-dlg .om-train-model"); await sleep(200); const noRoom = [await ev(`document.querySelector('.om-dlg .om-train-full')?.innerText ?? ''`), await shows(".om-dlg .om-train-full"), await ev(`document.querySelector('.om-dlg .om-chosen')?.textContent ?? ''`), await ev(`localStorage.getItem('${ALWAYS}')`)];
   await ev(`(document.querySelector('.om-dlg .om-use')?.click(), true)`); await until(`!document.querySelector('.om-dlg')`); await full(false);
   ok("OM-train-room", noRoom[0] === "This browser's storage is full, so this model is allowed for this chat only." && noRoom[1] && /allowed for this chat\)$/.test(noRoom[2]) && noRoom[3] === null, "\"Always allow this model\" with no room to keep it: said, and then used, for this chat", noRoom);
   let nth = 0; const BTN = (t) => `[...document.querySelectorAll('#log button')].find((b) => b.textContent.trim() === ${JSON.stringify(t)} && b.getClientRects().length)`;
   const turn = async (answer) => { const words = `message ${++nth}.`, over = `document.querySelector('#stop').hidden && document.getElementById('log').innerText.includes('hello: ${words}')`; await say(words); await until(`!!(${BTN("Don't allow")}) || (${over})`); const asked = await ev(`!!(${BTN("Don't allow")})`); if (asked) await ev(`(${BTN(answer ?? "Don't allow")}.click(), true)`); await until(over); await sleep(500); return `${asked ? "asked " : ""}${trains()}`; };
   const tick = async () => { await click("#agent-opts .om-line"); await until(`!!document.querySelector('.om-set-dlg .om-train-toggle')`); const was = await ev(`document.querySelector('.om-set-dlg .om-train-toggle').checked`); await click(".om-set-dlg .om-train-toggle"); await sleep(500); await ev(`(document.querySelector('.om-set-dlg').close(), true)`); return was; };
-  const train = [await turn()]; await mark("ben"); train.push(await turn("Don't allow")); await mark("ada"); train.push(await turn()); await mark("ben"); train.push(await turn(), await tick(), await turn()); await mark("ada"); train.push(await tick(), await turn()); await mark("ben"); train.push(await turn()); await mark("ada"); train.push(await tick(), await turn());
-  ok("OM-train-each", train.join() === "allow,asked deny,allow,deny,false,allow,true,deny,allow,false,allow", "one chat, two accounts: each says for itself whether the providers may train on its prompts, asked or in the settings, and that stays so when the other one answers", train);
+  const train = [await turn()]; await mark("ben"); train.push(await turn("Don't allow")); await mark("ada"); train.push(await turn());
+  const sharedBody = seen.findLast(x => x.method === "POST" && x.url.endsWith("/chat/completions")).body;
+  ok("OM-train-all", train[2] === "deny" && [1, 2, 3].every(i => sharedBody.includes(`message ${i}.`)), "a request with all three messages respects the other writer's refusal", train);
+  await mark("ben"); train.push(await turn(), await tick(), await turn()); await mark("ada"); train.push(await tick(), await turn()); await mark("ben"); train.push(await turn()); await mark("ada"); train.push(await tick(), await turn());
+  ok("OM-train-each", train.join() === "allow,asked deny,deny,deny,false,allow,true,deny,deny,false,allow", "one chat, two accounts: each answers once, either can refuse and both can change their answer in settings", train);
+  await mark("ben"); await tick(); await mark("ada");
   // (an account is deleted, on this page, with a chat open: what it has here for open models goes with it)
   const MINE = "sk-fake-ada-only-in-this-tab-0123"; await popover(); await click(".om-dlg .om-key-replace"); await ev(`(() => { const r = document.querySelector('.om-dlg .om-key-row input[type=checkbox]'); if (r.checked) r.click(); return true; })()`); await fill(".om-key", MINE); await ev(`(() => { const f = document.querySelector('.om-dlg .om-free-only'); if (!f.checked) f.click(); return true; })()`); await click(`.om-dlg .om-item[data-id="${FREE}"]`); await click(".om-dlg .om-train-chat"); await until(`!document.querySelector('.om-dlg')`);
   const again = [await turn()], used = withKey(MINE); await other("ben"); await sleep(300); again.push(await turn("Don't allow")); await other("ada"); await until(`document.querySelector('#acctslot .sbacct-nm')?.textContent === 'ada'`); again.push(await turn());
+  ok("OM-train-same", again.join() === "deny,deny,deny", "replacing a key and choosing the same model keeps the other writer's refusal without asking again", again);
   const models = async () => JSON.parse(await store()).threads.flatMap((t) => (t.openModel ? [[t.openModel.allowBy ?? [], t.openModel.refusedBy ?? []]] : [])), ours = await models();
   await click("#acctslot .sbacct-btn"); await ev(`([...document.querySelectorAll('#acctslot button')].find((b) => b.textContent === 'Delete account…').click(), true)`); await until(`!!document.querySelector('.sbacct-delete[open]')`);
   await ev(`(() => { const d = document.querySelector('.sbacct-delete'), i = d.querySelector('input'); i.value = 'delete my account'; i.dispatchEvent(new Event('input', { bubbles: true })); d.querySelector('.sbacct-danger').click(); return true; })()`); await until(`/Your account is closed/.test(document.querySelector('.sbacct-delete')?.innerText ?? '')`);
   const left = [await models(), await ev(`Object.keys(JSON.parse(localStorage.getItem('${KEYS}') ?? '{}'))`), await ev(`Object.keys(localStorage).filter((k) => k.startsWith('sb-open-model') && localStorage.getItem(k).includes('${hashOf("ada")}'))`)];
   await other("ada"); await sleep(300); await picker(); await until(`!!document.querySelector('.om-dlg .om-key-block')`); left.push(await shows(".om-dlg .om-key-saved"));
   const A = hashOf("ada"), N = hashOf("ben"), S2 = JSON.stringify;
-  ok("OM-account-gone", used > 0 && again.join() === "allow,asked deny,allow" && S2(ours.at(-1)) === S2([[A], [N]]) && S2(left) === S2([ours.map((l) => l.map((w) => w.filter((x) => x !== A))), [N], [], false]), "an account is deleted with a chat open: its keys go, also this tab's, and its answers in the chats, as they are stored; the other account's stay", { again, used, ours, left });
+  ok("OM-account-gone", used > 0 && S2(ours.at(-1)) === S2([[A], [N]]) && S2(left) === S2([ours.map((l) => l.map((w) => w.filter((x) => x !== A))), [N], [], false]), "an account is deleted with a chat open: its keys go, also this tab's, and its answers in the chats, as they are stored; the other account's stay", { again, used, ours, left });
+
+  // Another tab can replace the chat's model object without changing the model.
+  await open("&ui=next", `localStorage.setItem("test-me","ada"); ${SETUP} ${two}`);
+  const chooseFree = async () => {
+    await popover();
+    await ev(`(() => { const f = document.querySelector('.om-dlg .om-free-only'); if (!f.checked) f.click(); })()`);
+    await until(`!!document.querySelector('.om-dlg .om-item[data-id="${FREE}"]')`);
+    await click(`.om-dlg .om-item[data-id="${FREE}"]`); await click(".om-dlg .om-train-chat");
+    await until(`!document.querySelector('.om-dlg')`);
+  };
+  await chooseFree(); await turn(); await store();
+  const second = async () => {
+    const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    const call = (method, params) => browserCall(method, params, (r) => {
+      const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, sessionId })); return () => waiting.delete(id);
+    });
+    const on = async (expression) => {
+      const r = await call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300));
+      return r.result?.value;
+    };
+    const there = async (expr) => { for (let i = 0; i < 400; i++) { if (await on(expr).catch(notYet)) return; await sleep(50); } throw new Error("timeout in the other tab: " + expr); };
+    await call("Page.enable", {});
+    await call("Page.addScriptToEvaluateOnNewDocument", { source: accountStub });
+    await call("Page.navigate", { url: await ev("location.href") });
+    await there(`document.querySelector('#acctslot .sbacct-nm')?.textContent === 'ada' && !!document.querySelector('#agent-opts .om-line')`);
+    return { on, there, close: () => send("Target.closeTarget", { targetId }) };
+  };
+  const remote = await second();
+  await send("Page.bringToFront");
+  await click("#agent-opts .om-line"); await until(`!!document.querySelector('.om-set-dlg .om-train-toggle:checked')`);
+  await remote.on(`(() => { document.querySelector('#editor .mb-block')?.click(); })()`);
+  await remote.there(`!!document.querySelector('#editor textarea')`);
+  await remote.on(`(() => {
+    const e = document.querySelector('#editor textarea'); e.focus(); e.value = 'elsewhere'; e.dispatchEvent(new Event('input', { bubbles: true }));
+    e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', shiftKey: true, bubbles: true, cancelable: true }));
+  })()`);
+  await until(`document.getElementById('log').innerText.includes('hello: elsewhere')`);
+  await click(".om-set-dlg .om-train-toggle"); await ev(`document.querySelector('.om-set-dlg').close()`);
+  await store(); await remote.close(); await mark("ada");
+  const after = await turn();
+  ok("OM-train-elsewhere", after === "deny", "turning training off after a message in another tab applies to the next request", after);
+  // Start the clone from a known opt-in, independently of the other-tab check.
+  await chooseFree();
+  await ev(`document.querySelector('#threads .thread.on').closest('.trow').querySelector('.thread-more').click()`);
+  await ev(`[...document.querySelectorAll('.tmenu button')].find(b => b.textContent === 'Clone…').click()`);
+  await until(`!!document.querySelector('.cl-dlg .cl-go')`);
+  await click(".cl-dlg .cl-go"); await until(`!document.querySelector('.cl-dlg')`);
+  const cloned = await turn();
+  ok("OM-train-clone", cloned.endsWith("deny"), "a clone has no permission to train from the original chat", cloned);
+
+  // The other page deletes the account. This page stays open, including its in-memory copy of the key.
+  await open("&ui=next", `localStorage.setItem("test-me","ada"); ${SETUP} ${two}`);
+  await popover(); await click(".om-dlg .om-key-replace");
+  await ev(`(() => { const r = document.querySelector('.om-dlg .om-key-row input[type=checkbox]'); if (r.checked) r.click(); })()`);
+  await fill(".om-key", MINE);
+  await ev(`(() => { const f = document.querySelector('.om-dlg .om-free-only'); if (f.checked) f.click(); })()`);
+  await click('.om-dlg .om-item[data-id="tiny/agent-1b"]'); await click(".om-dlg .om-use"); await until(`!document.querySelector('.om-dlg')`);
+  await turn(); await store();
+  // Miss the marker's notification as a suspended tab could. Reading the marker must suffice.
+  await ev(`window.addEventListener("storage", e => { if (e.key?.startsWith("sagebrush-account-deleted-")) e.stopImmediatePropagation(); }, true)`);
+  const del = await second();
+  await del.on(`document.querySelector('#acctslot .sbacct-btn').click()`);
+  await del.on(`[...document.querySelectorAll('#acctslot button')].find(b => b.textContent === 'Delete account…').click()`);
+  await del.there(`!!document.querySelector('.sbacct-delete[open]')`);
+  // Signing out can redraw the account slot and detach the dialog while it finishes.
+  await del.on(`(() => { const d = document.querySelector('.sbacct-delete'), i = d.querySelector('input'); window.__deletion = d.querySelector('.sbacct-said'); i.value = 'delete my account'; i.dispatchEvent(new Event('input', { bubbles: true })); d.querySelector('.sbacct-danger').click(); })()`);
+  await del.there(`/Your account is closed/.test(window.__deletion.textContent)`);
+  await del.close(); await send("Page.bringToFront"); await other("ada");
+  await until(`document.querySelector('#acctslot .sbacct-nm')?.textContent === 'ada'`);
+  const beforeDelete = withKey(MINE);
+  await say("after deletion", `document.querySelector('#stop').hidden && /needs your key|hello: after deletion/.test(document.getElementById('log').innerText)`);
+  const shownAfter = await row();
+  ok("OM-tab-gone", shownAfter.startsWith("false,") && withKey(MINE) === beforeDelete, "another tab deleted this account, its tab-only key is neither offered nor used", [shownAfter, withKey(MINE) - beforeDelete]);
   }
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint

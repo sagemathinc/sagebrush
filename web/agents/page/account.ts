@@ -25,7 +25,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   let shows: string | null | undefined;
   const read = () => {
     shows = undefined;
-    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, deleteAccount: (o) => void openDeleteAccount(o, { models: () => state.threads.flatMap((t) => (t as OMThread).openModel ?? []), save }) }));
+    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, deleteAccount: (o) => void openDeleteAccount(o, { threads: () => state.threads, models: () => state.threads.flatMap((t) => (t as OMThread).openModel ?? []), save }) }));
     m.look(browsersLook());
     void m.ready.then((a) => {
       signedInName = a.state === "in" ? a.name : null;

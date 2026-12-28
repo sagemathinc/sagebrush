@@ -13,6 +13,7 @@ import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { fileMode } from "./home";
 import { closedElsewhere } from "./pane";
+import { recordWriter } from "../om/kept-for";
 import { chatStoreNow, keepsNothing, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
 // ---------------------------------------------------------------------------
@@ -109,7 +110,14 @@ export const session = new ChatSession({
   inPage: (t) => !!pageAgent?.has(t.id),
   elsewhere: () => chatStore?.liveElsewhere() ?? new Set(),
   opened: (chat) => (pageAgent?.has(chat) ? pageAgent.opened(chat) : undefined),
-  sender: (chat) => (pageAgent?.has(chat) ? pageAgent.sender() : undefined),
+  sender: (chat) => {
+    if (!pageAgent?.has(chat)) return;
+    const by = pageAgent.sender(), t = session.chat(chat), who = by();
+    // Also cover messages queued or steered into a turn. If the account is still unknown,
+    // the model records it when starting the request.
+    if (t && who !== null) recordWriter(t, who);
+    return by;
+  },
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
   mayDemo: (t) => !!pageAgent?.has(t.id) || (linuxFor(t.id) ? !!linuxOf(t.id) && linuxOpen() : mayDemo(t)),
   localAgent: (threadId) => pageAgent?.name(threadId) ?? linuxOf(threadId)?.name ?? null,

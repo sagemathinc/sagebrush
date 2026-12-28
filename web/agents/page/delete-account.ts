@@ -6,6 +6,7 @@
 // posts that are in this browser only go with the account: the person is asked about them before the site is.
 import type { DeleteHost } from "../../workspace/account";
 import { accountHash } from "../../sync-protocol/protocol";
+import type { OMThread } from "../om/label";
 import { forgetAccount, type Leave } from "../om/kept-for";
 
 export const DELETE_URL = "/api/share/delete-account";
@@ -66,7 +67,7 @@ async function ask(account: string): Promise<Answer> {
 const SAID = { kept: KEPT, sign_in: SIGN_IN, signed_out: SIGNED_OUT, other: OTHER, refused: REFUSED, unknown: UNKNOWN };
 
 /** `chats`: the open models of this browser's chats, which say who allowed what in them, and their save. */
-export function openDeleteAccount(host: DeleteHost, chats: { models(): Leave[]; save(): void }): HTMLDialogElement {
+export function openDeleteAccount(host: DeleteHost, chats: { threads?(): OMThread[]; models(): Leave[]; save(): void }): HTMLDialogElement {
   let busy = false, gone = false;
   const dlg = host.dialog(TITLE, () => !busy);
   const list = (items: string[]) => el("ul", { className: "sbacct-list" }, ...items.map((text) => el("li", { textContent: text })));
@@ -105,7 +106,7 @@ export function openDeleteAccount(host: DeleteHost, chats: { models(): Leave[]; 
         if (a !== "done") return false;
         gone = true;
         await host.forget().catch(() => {});
-        if (forgetAccount(await accountHash(host.account), chats.models())) chats.save();
+        if (forgetAccount(await accountHash(host.account), chats.models(), chats.threads?.())) chats.save();
         return true;
       });
     } catch {

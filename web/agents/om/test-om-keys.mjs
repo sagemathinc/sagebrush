@@ -95,6 +95,17 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   ok(out[1] === null && same(ada0, [KEY("ada"), KEY("ada-tab")]) && same(did, [true, false, false]) && !left && nobody === KEY("nobodys") && same(ada, [["", ""], 0, false, false, false, AT]) && same(ben, [[KEY("ben"), KEY("ben-tab")], 1, true, false, true]) && same([m.allowBy, m.refusedBy, m2.allowBy, m2.refusedBy], [undefined, [hash.ben], [hash.ben], undefined]),
     "an account is deleted: its keys, also the tab's, what it allowed and that it was asked are gone; signed out of, it has them still; nobody else's change", [ada0, did, left, nobody, ada, ben, m, m2]);
 }
+// Another tab missed the deletion notification, even with the same id signed in again.
+{
+  await afresh(); await as("ada"); O.setKey(OR, KEY("sleeping"), false);
+  const who = S.signedInHere(), sleeping = new Map(K.tabKeys());
+  const t = { omWriters: [who] };
+  room = size(); await as(null); K.forgetAccount(who, [], [t]); room = Infinity;
+  await as("ada"); K.shareTabKeys(sleeping);
+  const stale = O.keyFor(OR);
+  O.setKey(OR, KEY("fresh"), false);
+  ok(!stale && O.keyFor(OR) === KEY("fresh") && same(t.omWriters, ["?"]), "a sleeping tab drops the key after deletion, including with full storage, and accepts a fresh key", [!!stale, t]);
+}
 // ---- told of a change, once each
 {
   await afresh(); await as("ada"); let n = 0; const off = S.onWhose(() => n++); await as("ada"); const same0 = n; await as("ben"); const one = n; await as(null); off();
@@ -112,7 +123,7 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   const END = { provider: "endpoint", base, model: "m" }, ROUTER = { provider: "openrouter", model: "a/b" }, auths = () => seen.map((x) => x.auth), clean = () => { seen.length = 0; then = reply = null; };
   const seed = async () => { await afresh(); clean(); L.set("sb-open-model-openrouter", base); for (const w of ["ben", "ada"]) { await as(w); O.setKey(base, KEY(w), true); O.setKey(OR, KEY(w), true); } };
   /** A turn begun now. `who`: the page asking the site; `by`: who sent it, else whoever is here. */
-  const start = (m, who, by) => { const t = { id: "c", entries: [{ kind: "user", text: "Hi", at: 1 }], openModel: { name: "M", tools: false, ...m } }, out = [], om = O.openModels({ thread: () => t, save() {}, ...(who ? { who } : {}) }), run = om.turn("Hi", (e) => out.push(e), "c", undefined, by); return { run, t, out, errors: () => out.filter((e) => e.type === "turn_error").map((e) => e.message).join(), end: () => out.at(-1)?.outcome }; };
+  const start = (m, who, by, writers) => { const t = { omWriters: writers, id: "c", entries: [{ kind: "user", text: "Hi", at: 1 }], openModel: { name: "M", tools: false, ...m } }, out = [], om = O.openModels({ thread: () => t, save() {}, ...(who ? { who } : {}) }), run = om.turn("Hi", (e) => out.push(e), "c", undefined, by); return { run, t, out, errors: () => out.filter((e) => e.type === "turn_error").map((e) => e.message).join(), end: () => out.at(-1)?.outcome }; };
   let say; const answer = () => new Promise((r) => { say = async (id) => { await as(id); r(); }; });
 
   await seed(); then = () => as("ben"); const a = start(END); await a.run.done;
@@ -158,11 +169,11 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   // (one chat, kept as it is from turn to turn: each account's answer is its own, for this chat and with "always")
   const each = [];
   for (const how of ["chat", "always"]) {
-    await seed(); let m = { ...leave }; if (how === "always") K.allowAlways(m.model); else K.allowTraining(m, true);
+    await seed(); let writers, m = { ...leave }; if (how === "always") K.allowAlways(m.model); else K.allowTraining(m, true);
     const turn = async (who, answer) => {
-      await as(who); O.setKey(OR, KEY(who), true); clean(); reply = "ok"; const p = start(m); let asked = null;
+      await as(who); O.setKey(OR, KEY(who), true); clean(); reply = "ok"; const p = start(m, undefined, undefined, writers); let asked = null;
       await Promise.race([p.run.done, card(p).then((c) => { asked = c ?? null; if (c) p.run.answer(c.id, answer); })]); await p.run.done;
-      m = JSON.parse(JSON.stringify(p.t.openModel)); return `${who} ${asked ? "asked " : ""}${sent()}`;
+      writers = p.t.omWriters; m = JSON.parse(JSON.stringify(p.t.openModel)); return `${who} ${asked ? "asked " : ""}${sent()}`;
     };
     const tick = async (who, v) => { await as(who); K.allowTraining(m, v); };
     const got = [await turn("ada"), await turn("ben", false), await turn("ada"), await turn("ben"), await turn("cy", true), await turn("cy")];
@@ -170,11 +181,52 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
     unknown(); K.allowTraining(m, false); got.push(K.mayTrain(m)); got.push(await turn("ada"));
     each.push(got);
   }
-  ok(each.every((g) => same(g, ["ada allow", "ben asked deny", "ada allow", "ben deny", "cy asked allow", "cy allow", "ada deny", "cy allow", "ben deny", "ada allow", "ben allow", "dee asked deny", "dee deny", false, "ada allow"])), "…in one chat each account is asked once, and its answer changes nobody else's; the settings' tick is that account's too", each);
+  ok(each.every((g) => same(g, ["ada allow", "ben asked deny", "ada deny", "ben deny", "cy asked deny", "cy deny", "ada deny", "cy deny", "ben deny", "ada allow", "ben allow", "dee asked deny", "dee deny", false, "ada deny"])), "…each account answers once, and the request needs permission from every writer", each);
   {
     // (a free model that is rate-limited, and the chat goes on with its paid version: nobody has allowed that one anything)
     const m = { ...leave }; await seed(); K.allowTraining(m, true); await as("ben"); K.allowTraining(m, false); const two = [m.allowBy?.length, m.refusedBy?.length]; K.forgetTraining?.(m);
     ok(same([two, m], [[1, 1], { ...ROUTER, model: "tiny/a:free" }]), "…another model in its place: no answer is left", [two, m]);
+  }
+
+  {
+    // A clone from before writers were recorded still sends its summary on its very first request.
+    await seed(); reply = "ok"; K.allowAlways(ROUTER.model);
+    const p = start({ ...ROUTER, allowCollection: true, preamble: "earlier words" });
+    await p.run.done;
+    ok(same(sent(), ["deny"]) && seen.some(x => x.body?.includes("earlier words")), "a summary with unknown writers cannot be opted in by the next writer", sent());
+  }
+
+  {
+    // Nobody was asked when the chat began with training off. The next writer turning it on cannot opt in the first.
+    await seed(); reply = "ok";
+    const first = start(ROUTER); await first.run.done;
+    await as("ben"); const t = first.t, om = O.openModels({ thread: () => t, save() {} });
+    K.allowTraining(t.openModel, true);
+    await om.turn("second", () => {}, "c").done;
+    await as("ada"); K.allowAlways(ROUTER.model); await as("ben");
+    await om.turn("third", () => {}, "c").done;
+    ok(same(sent(), ["deny", "deny", "allow"]), "a writer who never opted in, then allowed it for that model", sent());
+    await as("ada"); K.allowTraining(t.openModel, false);
+    await as("ben"); om.set(t, { ...ROUTER, name: "M", tools: false });
+    await om.turn("fourth", () => {}, "c").done;
+    const before = [t.openModel.allowBy?.length, t.openModel.refusedBy?.length, sent()[3]];
+    om.set(t, { ...ROUTER, model: "another" });
+    ok(same(before, [1, 1, "deny"]) && !t.openModel.allowBy && !t.openModel.refusedBy, "a fresh pick of the same paid model keeps both answers until the model changes", before);
+  }
+
+  {
+    await seed(); reply = "ok";
+    const { mergeThread } = await import("../../workspace/agent-chat/thread-merge.ts");
+    const t = { id: "t", title: "t", entries: [], artifacts: [], applied_seq: 0, openModel: { ...ROUTER, name: "M", tools: false } };
+    K.allowTraining(t.openModel, true);
+    const mine = { ...t, omWriters: [S.signedInHere()] };
+    await as("ben"); const theirs = { ...t, omWriters: [S.signedInHere()] };
+    await as("ada");
+    for (const chat of [mergeThread(t, mine, theirs), mergeThread(t, theirs, mine)]) {
+      const om = O.openModels({ thread: () => chat, save() {} });
+      await om.turn("both", () => {}, chat.id).done;
+    }
+    ok(same(sent(), ["deny", "deny"]), "one writer in each tab, neither merge order drops the other writer", sent());
   }
 
   // ---- what is left of a key: asked with it and shown for whoever is here, and no one after them
