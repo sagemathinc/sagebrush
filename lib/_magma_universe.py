@@ -475,6 +475,10 @@ def ring_into(R, x):
 
 def member_of(S, x):
     """x as the element of the set or sequence S it is (in S's universe), or _NOCOERCE."""
+    points = _m._points_space(S)
+    if points is not None:  # (a point of S's curve, also when given by coordinates or as another curve's)
+        x = points._map_element(x)
+        return x if x is not None and _in(x, S) else _NOCOERCE
     w = _universe(S, True)
     u = None if w is None else w[1] if w[0] == "struct" else _ZZ if type(w[1]) is int else _QQ if isinstance(w[1], _Fraction) else None
     numbers = u is _ZZ or u is _QQ
