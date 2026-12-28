@@ -1550,10 +1550,14 @@ class _TwoOutputs(np.ufunc):
                 raise ValueError(f"a type-tuple must be specified of length 4 for ufunc '{name}'")
         else:
             s = kw.pop("dtype", None)
-            if not isinstance(s, tuple):
-                s = (s,)
-            elif len(s) != 2:
-                raise TypeError(f"Tuple must have size 2, but has size {len(s)}")
+            if isinstance(s, tuple):
+                # (a pair is one dtype to NumPy too, np.dtype's (dtype, new dtype), whose None is float64)
+                if len(s) != 2:
+                    raise TypeError(f"Tuple must have size 2, but has size {len(s)}")
+                s, new = np.dtype(s[0]), s[1]
+                if new is not None and np.dtype(new) != s:
+                    raise ValueError("mismatch in size of old and new data-descriptor")
+            s = (s,)
         named = {np.dtype(c) for c in s if c is not None}
         if not named:
             return None
@@ -1599,24 +1603,30 @@ def fix(x, out=None):
 
 
 def copyto(dst, src, casting="same_kind", where=True):
+    if isinstance(dst, np.matrix):
+        dst = np.asarray(dst)
     if not isinstance(dst, np.ndarray):
         raise TypeError("copyto() argument 1 must be numpy.ndarray, not %s" % type(dst).__name__)
     if casting not in np._CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
-    # (a Python number is weak: its kind alone has to fit)
-    weak = type(src) in (int, float, complex, bool)
+    # (a Python int, float or complex is weak: its kind alone has to fit, but for 'equiv' its own type)
+    weak, to = type(src) in (int, float, complex), dst.dtype
     v = np.asarray(src)
-    if weak:
-        fits = np.can_cast(np.result_type(dst.dtype, src), dst.dtype, casting) if dst.dtype.kind in "biufc" else True
+    if weak and to.kind in "biufcO" and casting != "unsafe":
+        fits = to.kind == "O" or (to == v.dtype if casting == "equiv" else np._can_cast_rule(v.dtype, to, "same_kind")
+                                  or v.dtype.kind == "i" and to.kind == "u")
     else:
-        fits = np._can_cast_rule(v.dtype, dst.dtype, casting)
+        fits = np._can_cast_rule(v.dtype, to, casting)
     if not fits:
         raise TypeError("Cannot cast %s from %r to %r according to the rule '%s'" % (
             "scalar" if v.ndim == 0 else "array data", v.dtype, dst.dtype, casting))
+    # (one value is converted first: an error of its conversion leaves dst as it was)
+    if type(src) is int and to.kind in "iufc":
+        v = np.asarray(src, dtype=to)
+    elif v.ndim == 0 and v.dtype != to and to.kind != "O":
+        v = v.astype(to)
     if not dst.flags.writeable:
         raise ValueError("assignment destination is read-only")
-    if weak and dst.dtype.kind in "biufc":
-        v = np.asarray(src, dtype=dst.dtype)
     while v.ndim > dst.ndim and v.shape[0] == 1:
         v = v[0]  # (assignment drops the value's leading dimensions of 1)
     if v.ndim > dst.ndim or np.broadcast_shapes(v.shape, dst.shape) != dst.shape:

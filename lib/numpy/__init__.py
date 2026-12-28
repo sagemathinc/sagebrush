@@ -6153,7 +6153,7 @@ def _cumsum0(a, axis=None, dtype=None, out=None):
         if not isinstance(out, ndarray):
             raise TypeError("output must be an array")
         a = asarray(a)
-        return add.accumulate(a.ravel() if axis is None else a, 0 if axis is None else axis, dtype, out)
+        return add.accumulate(a if a.ndim and axis is not None else a.ravel(), 0 if axis is None else axis, dtype, out)
     return _np.cumsum(a, axis, dtype)
 
 
@@ -6173,7 +6173,7 @@ def _cumprod0(a, axis=None, dtype=None, out=None):
         if not isinstance(out, ndarray):
             raise TypeError("output must be an array")  # (NumPy's, out untouched)
         a = asarray(a)
-        return multiply.accumulate(a.ravel() if axis is None else a, 0 if axis is None else axis, dtype, out)
+        return multiply.accumulate(a if a.ndim and axis is not None else a.ravel(), 0 if axis is None else axis, dtype, out)
     return _np.cumprod(a, axis, dtype)
 
 
