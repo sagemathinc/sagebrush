@@ -3223,10 +3223,9 @@ def _own(v, name=None, depth=0, cat=False):
         # declared field's elements and holes are immutable.
         if cat:
             return v
-        if name is None:
-            _saved_field_seq(len(v))
-    elif name is None and type(v) is MSeq and v.universe is None and _is_ff(_stands_for(v)):
-        _saved_field_seq(len(v))
+        _saved_field_seq(len(v), name)
+    elif type(v) is MSeq and v.universe is None and _is_ff(_stands_for(v)):
+        _saved_field_seq(len(v), name)
     if _cat_credit is not None and type(v) is MSeq and (field_seq or v.universe is None and _is_ff(_stands_for(v))):
         # (a field that is only inferred, [F.1], counts as a declared one)
         twice, left, last, saved = _cat_credit
@@ -8062,6 +8061,8 @@ _cat_credit = None
 _cat_small = _HEAP_CHECK_BYTES
 # What the last such reading that was not refused found free, and whether that was less than at the one before.
 _cat_free, _cat_grew = None, False
+# The length of the last small cat's result, until a copy of it is made.
+_cat_fresh = None
 # What a saved sequence takes beside its slots: 250 to 420 bytes measured.
 _SAVED_SEQ_BYTES = 320
 
@@ -8074,17 +8075,20 @@ def _live_reserve():
     return max(2 * _cat_reserve(), min(_capacity.heap_figure() // 5, 32 << 20))
 
 
-def _saved_field_seq(n):
-    """Count a copy of n finite field entries that goes into a container, for the next small cat's reading."""
-    global _cat_small
-    _cat_small -= n * _FIELD_REF_BYTES + _SAVED_SEQ_BYTES
+def _saved_field_seq(n, name=None):
+    """Count a copy of n finite field entries, for the next small cat's reading, unless it is the copy a variable takes of
+    the cat's result counted just before."""
+    global _cat_small, _cat_fresh
+    if name is None or _cat_fresh != n:
+        _cat_small -= n * _FIELD_REF_BYTES + _SAVED_SEQ_BYTES
+    _cat_fresh = None
 
 
 # A cat of n entries. made: the bytes of the elements it converts. replacing: the length
 # of the sequence that a cat:= grows (0 for an empty one or a range), None
 # for an ordinary cat.
 def _admit_field_cat(n, replacing=None, made=0):
-    global _cat_credit, _cat_small, _cat_free, _cat_grew
+    global _cat_credit, _cat_small, _cat_free, _cat_grew, _cat_fresh
     need = n * _CAT_SLOT_BYTES
     allow = _COLLECT_MAX * _COLLECT_COST
     what = "A concatenation of %d finite field entries" % n
@@ -8095,7 +8099,8 @@ def _admit_field_cat(n, replacing=None, made=0):
         raise e
     if need + made < _HEAP_CHECK_BYTES:
         # (a growing cat:= replaces its slots: the copies saved of them are counted by _own)
-        _cat_small -= made + (n if replacing is None else 1) * _FIELD_REF_BYTES
+        _cat_small -= made + (n * _FIELD_REF_BYTES + _SAVED_SEQ_BYTES if replacing is None else _FIELD_REF_BYTES)
+        _cat_fresh = n if replacing is None else None
         if _cat_small < 0:
             credit = _cat_credit
             # (this reading is of what is live, without the garbage that others near the limit count: _live_reserve)
