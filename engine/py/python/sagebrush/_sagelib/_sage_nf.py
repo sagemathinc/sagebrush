@@ -147,6 +147,8 @@ def _residue_operand(x):
         return False
     if isinstance(x, (ff.IntegerMod, ff.FiniteFieldElement)):
         return True
+    if _is_vector(x) or isinstance(x, (list, tuple)):
+        return any(_residue_operand(c) for c in x)
     from _parents import _characteristic, _SERIES
     return (_is_a(x, _SERIES) or _is_polynomial(x) or _is_a(x, _FRACTIONS)) and bool(_characteristic(x))
 
@@ -609,7 +611,7 @@ class NumberField_absolute(_ParentMethods):
                     raise TypeError("unable to convert %s to %s" % (x, self))
             elif len(x) != self._n:
                 raise ValueError("Length must be equal to the degree of this number field")
-            return self._from_model(self._from_user([int(c) if isinstance(c, IntegerMod) else _real_to_q(c) for c in x]))
+            return self._from_model(self._from_user([_coordinate(c) for c in x]))
         convert = _sys.modules.get("_sage_nf_convert")
         if convert is not None and isinstance(x, convert._PolynomialMod):
             if x.modulus.list() != self.polynomial().list():
@@ -2050,7 +2052,8 @@ def _read_element(K, text):
     """Read arithmetic expressions without evaluating arbitrary Python."""
     import ast
     import operator
-    src = text.strip().replace("^", "**")
+    import re
+    src = re.sub(r"(?<![\w.])0+(?=\d)", "", text.strip().replace("^", "**"))  # (007 is 7)
     ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
            ast.Div: operator.truediv}
 
@@ -2064,8 +2067,10 @@ def _read_element(K, text):
             if node.id == F.variable_name() and F.degree() > 1:
                 return K(F.gen())
             raise NameError("unknown field generator %s" % node.id)
-        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        if isinstance(node, ast.Constant) and type(node.value) is int:
             return K(node.value)
+        if isinstance(node, ast.Constant) and type(node.value) is float:
+            return K(_exact_decimal(ast.get_source_segment(src, node)))
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
             x = read(node.operand)
             return -x if isinstance(node.op, ast.USub) else x
@@ -2077,6 +2082,32 @@ def _read_element(K, text):
         raise SyntaxError("expected arithmetic in the field generator")
 
     return read(ast.parse(src, mode="eval").body)
+
+
+def _exact_decimal(text):
+    """The rational number that a decimal without a sign writes."""
+    from _sage_ff import _eval_str
+    return _eval_str(text.replace("_", ""), "", None, _sa().QQ, decimals="exact")
+
+
+def _coordinate(c):
+    """A rational coordinate; a string is read as by QQ, or is a decimal.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ, 'x'); K.<a> = NumberField(x^2 - 2)
+        sage: K(['1/2', '2/3']), K('9007199254740993.0'), K('1e-400') == 0
+        (2/3*a + 1/2, 9007199254740993, False)
+        sage: K(['-0.1', '9007199254740993.0'])  # sagebrush only (Sage: TypeError)
+        9007199254740993*a - 1/10
+    """
+    if isinstance(c, str):
+        import re
+        m = re.fullmatch(r"\s*([+-]?)((?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)\s*", c)
+        if m is None:
+            return _F(_sa().QQ(c))
+        return _F(_exact_decimal(m[2])) * (-1 if m[1] == "-" else 1)
+    return _residue_lift(c) if _is_residue(c) else _real_to_q(c)
 
 
 def _real_to_q(a):
@@ -2456,6 +2487,8 @@ class NumberFieldElement(_RationalValue):
         if self._c[1:] == other._c[1:]:
             # Every embedding preserves rational differences.
             return (self._c[0] > other._c[0]) - (self._c[0] < other._c[0])
+        if _cyclo_order(self._K) and not _nf_embedded(self._K):
+            raise TypeError("ordering requires a specified cyclotomic embedding")
         if self._K._n == 2:
             from _sage_nfpoly import _element_key
             return _element_key(self._K)(self, other)
@@ -2466,8 +2499,6 @@ class NumberFieldElement(_RationalValue):
             return q._embed_nf(c, self._K._chosen_root())._cmp(0)
         if _nf_embedded(self._K):
             return _more()._algebraic(self)._cmp(_more()._algebraic(other))
-        if _cyclo_order(self._K):
-            raise TypeError("ordering requires a specified cyclotomic embedding")
         from _sage_nf_embed import _ordered_roots
         from _sage_qqbar import _embed_nf
         root = _ordered_roots(self._K)[0]
@@ -2654,7 +2685,12 @@ class NumberFieldElement(_RationalValue):
         # wrong precedence; the Sage preparser (and pyjs) make it a power
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
+    def __mod__(self, other):
+        return _more()._with_inexact(self, other, "%") if _inexact_number(other) else NotImplemented
+
     def __rmod__(self, other):
+        if _inexact_number(other):
+            return _more()._with_inexact(self, other, "%", True)
         # QQ vectors and matrices reduce entries modulo an integer,
         # including an integer represented in a number field.
         mat = _sys.modules.get("_sage_matrix")

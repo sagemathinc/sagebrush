@@ -2211,6 +2211,13 @@ def _symbolic(f, o):
     if R._base is SR:
         c = MPolynomial(R, {(0,) * R._n: o})
         return f, c if isinstance(f, MPolynomial) else MFraction(c, R.one(), False)
+    if getattr(o, "_gaussian", False) and type(R._base).__name__ == "NumberField_absolute":
+        # (I is the field's square root of -1 where it has one, as Sage)
+        from _sage_ffmat_nf import _i_scalar
+        o = _i_scalar(R._base, o)
+        if type(o).__name__ == "NumberFieldElement":
+            c = MPolynomial(R, {(0,) * R._n: o} if o else {})
+            return f, c if isinstance(f, MPolynomial) else MFraction(c, R.one(), False)
     try:
         if isinstance(f, MFraction):
             return (None if f._num._ring.characteristic() else (SR(f._num) / SR(f._den), o))

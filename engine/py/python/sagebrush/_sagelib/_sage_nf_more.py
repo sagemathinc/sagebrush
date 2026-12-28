@@ -72,30 +72,27 @@ def _module_residue_action(K, scalar, divide, matrix):
 
 
 def _with_inexact(a, b, op, rev=False):
-    from _sage_qqbar import _apply, _exact_of_inexact
+    # rewritten from public sources: Sage 10.10 printed answers, IEEE 754-2019 §4.3
+    import operator
     from _sage_matrix import _inexact_parent
-    from _sage_nf_numeric import meeting_field, _native
+    from _sage_nf_numeric import meeting_field
+    from _sage_ffmat import _complexified
     B = _inexact_parent(b)
     if B is None:
         return NotImplemented
     P = meeting_field(a._K, B)
     if P is None:
         return _refuse_inexact(a, b, op, rev)
-    x, y = _algebraic(a), _exact_of_inexact(b)
-    if y is False or op == "/" and not (x if rev else y):
-        result = _apply(op, P(x), P(b), rev)
-    else:
-        result = P(_apply(op, x, y, rev))
-    if type(b) is complex:
-        z = complex(result)
-        if op == "*" and a._is_rational() and (not z.real or not z.imag):
-            # rewritten from public sources: IEEE 754-2019 §6.3
-            q = a._rational_()
-            signs = complex((q > 0) - (q < 0)) * b
-            return complex(signs.real if not q or not b.real else z.real,
-                           signs.imag if not q or not b.imag else z.imag)
-        return z
-    return _native(result, b, P)
+    # (the element is rounded once, then the operation is P's, or Python's for its own numbers)
+    if type(b) is complex or type(b) is float and P is _sa().RDF:
+        P = type(b)
+    x, y = P(_algebraic(a)), P(b)
+    if rev:
+        x, y = y, x
+    if op == "//" and not isinstance(P, type) and _complexified(P) is P:
+        op = "/"  # (a complex field's quotient is its floor too, as in Sage)
+    return {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv,
+            "//": operator.floordiv, "%": operator.mod}[op](x, y)
 
 
 def _value_beside(a, b):
@@ -293,7 +290,7 @@ def _imaginary_unit(K):
     """
     n = _cyclo_order(K)
     if n is not None:
-        return K.gen() ** (n // 4) if n % 4 == 0 else None
+        return K.gen() ** (n // 4 * (_cyclo_power(K) % 4)) if n % 4 == 0 else None
     if not _nf_embedded(K) or K._n % 2 or _nf_real(K):
         return None
     r = K(-1).is_square(root=True)[1]
@@ -991,6 +988,8 @@ class RationalValueMethods:
 
     def __floordiv__(self, other):
         # (in a field the quotient itself, as Sage)
+        if isinstance(self, NumberFieldElement) and _inexact_number(other):
+            return _with_inexact(self, other, "//")
         if _is_algebraic(other) and isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
             return self / other
         try:
@@ -1000,6 +999,8 @@ class RationalValueMethods:
         return a / b
 
     def __rfloordiv__(self, other):
+        if isinstance(self, NumberFieldElement) and _inexact_number(other):
+            return _with_inexact(self, other, "//", True)
         if _is_algebraic(other) and isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
             return other / self
         try:

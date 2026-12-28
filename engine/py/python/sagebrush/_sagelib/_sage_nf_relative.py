@@ -79,6 +79,13 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
             x = _sa().QQ(x)
         if type(x).__name__ == "MPolynomial" and x.is_constant():
             return self(x.constant_coefficient())
+        if type(x).__name__ == "FractionFieldElement" and x._num.variable_name() != self._name:
+            # (a foreign variable is never replaced by the generator)
+            from _sage_nf import _layer, _residue_operand
+            kind, c = _layer(x)
+            if kind != "constant" or _residue_operand(x):
+                raise TypeError("%s is not a constant fraction" % x)
+            return self(c)
         if type(x).__name__ == "_TowerPolynomial" and _tower_over(x, self):
             c = _tower_constant(x)
             if c is None:

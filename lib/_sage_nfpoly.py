@@ -336,7 +336,7 @@ class PolynomialRing_nf_:
             # generator when they share a name, as in Sage)
             import _sage_ff
             K = self._base
-            return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
+            return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals="exact"))
         from _sage_poly import _symbolic_poly
         p = _symbolic_poly(x, self)
         if p is not None:

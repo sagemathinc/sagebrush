@@ -5721,7 +5721,9 @@ class PolynomialRing_ff_(_ParentMethods):
             r = _comparison_modn(x, self)
             if r is not None:
                 return Polynomial_ff(self, [B(r)])
-            r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
+            nf = _sys.modules.get("_sage_nf")
+            r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]),
+                          decimals="exact" if nf is not None and nf._is_tower_field(B) else False)
             if isinstance(r, Polynomial_ff) and r._ring is self:
                 return r
             if isinstance(r, (list, tuple, set, dict)):

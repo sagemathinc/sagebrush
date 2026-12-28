@@ -50,7 +50,7 @@ def _find_i(K):
         return None
     n = _sage_nf._cyclo_order(K)
     if n is not None:
-        return None if n % 4 else K.gen() ** (n // 4)
+        return None if n % 4 else K.gen() ** (n // 4 * (_sage_nf._cyclo_power(K) % 4))
     if K.degree() == 2:
         p, q, D = _sage_nf._more()._quadratic_parts(K.gen())
         if D >= 0 or not _sa().QQ(-D).is_square():
@@ -80,13 +80,26 @@ def _find_i(K):
 
 
 def _i_scalar(K, o):
-    """The scalar o beside a vector or matrix over the number field K. The built-in I is an element of its own field,
-    Q(I): it is K's own square root of -1 where K has one, as in Sage, else the symbolic I (Sage has no product there)."""
+    """The scalar o beside a vector, matrix or polynomial over the number field K. The built-in I is an element of its
+    own field, Q(I): it is K's own square root of -1 where K has one, as in Sage, else the symbolic I (Sage has no
+    product there); 1 + 2*I likewise.
+
+    EXAMPLES::
+
+        sage: F.<f> = CyclotomicField(4, embedding=CC(0, -1)); R.<t> = F[]
+        sage: f == I, f == -I, F(I) == I, f*I, vector([f])*I, I*matrix([[f]]), t*I, (1 + 2*I)*t
+        (False, True, True, 1, (1), [1], -f*t, (-2*f + 1)*t)
+    """
     import _sage_nf
-    if o is not _sa().I or not (_rel_base(K) or _sage_nf._nf_embedded(K)):
+    if not getattr(o, "_gaussian", False) or not (_rel_base(K) or _sage_nf._nf_embedded(K)):
         return o
     i = _i_of(K)
-    return _sa().SR(o) if i is None else i
+    if i is None:
+        return _sa().SR(o) if o is _sa().I else o
+    if o is _sa().I:
+        return i
+    a, b = o._gaussian_value()._c
+    return K(a) + K(b) * i
 
 
 def _nf_pushout(R, S):

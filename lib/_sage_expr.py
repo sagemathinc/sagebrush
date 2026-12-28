@@ -1539,6 +1539,16 @@ class Expression:
                         return a * b
                     if op == "div":
                         return a / b
+            if getattr(self, "_gaussian", False) and op in ("add", "sub", "mul", "div") and type(other).__name__ in (
+                    "Polynomial_nf", "MPolynomial", "FractionFieldElement", "MFraction"):
+                # (over a number field with a square root of -1, I is that one, as Sage)
+                K = other.parent().base_ring()
+                if type(K).__name__ == "NumberField_absolute":
+                    from _sage_ffmat_nf import _i_scalar
+                    c = _i_scalar(K, self)
+                    if type(c).__name__ == "NumberFieldElement":
+                        a, b = (other, c) if rev else (c, other)
+                        return a + b if op == "add" else a - b if op == "sub" else a * b if op == "mul" else a / b
         if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent or type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
             # (over SR[x] this expression is a constant)
             return NotImplemented

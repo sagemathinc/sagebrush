@@ -1,7 +1,7 @@
 # Number fields, their elements and their maps: differences from Sage 10.10
 
 **Numbers of an embedded field beside real and complex numbers**
-- An element is rounded once, to the nearest number of the other parent, so the last digit can differ: with $a^2 = 2$, $a > 0$, `RR(a)` is 1.41421356237310 (Sage 1.41421356237309).
+- An element is rounded once, to the nearest number of the other parent, so the last digit can differ: with $a^2 = 2$, $a > 0$, `RR(a)` is 1.41421356237310 (Sage 1.41421356237309). In mixed arithmetic the element is rounded first and the operation is the other parent's: `a - RR(a)` is 0.
 - Comparison uses that same rounded value. `a == RR(2).sqrt()` is True and `a < RR(2).sqrt()` is False; in Sage the other way round.
 - `w + w^4` with a fifth root of unity `w` is real: `QQbar(w + w^4)` prints 0.618033988749895? without an imaginary rest, and `RR`, `RDF`, `float` and `AA` take it. Sage raises TypeError for some of these.
 - A power with exponent 0.5, 0.1 and the like is rounded once from the exact root. A principal square root of a negative number has real part zero.
@@ -11,10 +11,10 @@
 **Conversions between fields**
 - A rational number lies in every number field: `CyclotomicField(8)(CyclotomicField(5)(3))` is 3 (Sage: TypeError), and `in` agrees.
 - In a tower an element goes down again, at every depth, when its upper coordinates are constant: with `L = D.extension(...)`, `D(L(d) + 1)` is `d + 1` and `L(d) in D` is True. Sage does it for some equations only and otherwise raises ValueError, TypeError or NotImplementedError. A coordinate that isn't constant is a ValueError, and `in` is False.
-- Residues are never lifted by arithmetic: `a^GF(5)(2)`, `divmod(a, GF(5)(2))` and `K['y'].gen() // GF(5)(2)` are TypeErrors.
+- Residues are never lifted by arithmetic: `a^GF(5)(2)`, `divmod(a, GF(5)(2))`, `divmod(a, vector(GF(7), [2, 0]))` and `K['y'].gen() // GF(5)(2)` are TypeErrors.
 - Over an embedded field that doesn't contain it, a symbolic number is a ValueError. With an embedding given as a symbolic expression, or for `x^2 + 1` without one, the kind of error can differ from Sage's, and nothing is guessed.
 
-- A fraction in another variable is never evaluated at the generator of the field: `K(1/(z + 1))` is a TypeError (Sage puts the generator in for `z`).
+- A fraction in another variable is never evaluated at the generator of the field: `K(1/(z + 1))` is a TypeError (Sage puts the generator in for `z`). So over relative fields: `T((z^2 + 1)/2)` with `z` in `Frac(K['z'])`. A polynomial in `z` is converted, as in Sage.
 - `in` is False for an expression with a variable the ring doesn't have (Sage: NotImplementedError).
 - `None`, text, lists and tuples are operands of nothing: `K['x,y'](0) == None` is False also over a relative field.
 
@@ -28,6 +28,8 @@
 - Sagebrush has no lazy fields: `gen_embedding()`, `coerce_embedding()` and `specified_complex_embedding()` go to `AA` or `QQbar`, with the exact number.
 - `places(all_complex=True)` rounds the exact root: the roots of `x^2 - 2` print 1.41421356237310 (Sage 1.41421356237309). `CC.zeta(4)` has real part zero (Sage about 6.12e-17).
 - Numbers of a cyclotomic field with a chosen place are ordered by real part, then imaginary part, so never both `f > w` and `w > f`, as Sage prints for `f` at $-i$ and `w` at $i$. Without a place there is no order: TypeError (Sage calls `u > 0` and `0 > u` both True).
+- Decimals in strings are exact: `K('1e23')` is $10^{23}$ (Sage: the nearest double), and `K(['0.5', '1'])` is read (Sage: TypeError).
+- A real element of a cyclotomic field meets a real interval: with `w = CyclotomicField(8).gen()` and `r = w + w^7`, `RIF(r)` is 1.414213562373095? (Sage: TypeError) and `r*RIF(1)` is a real interval (Sage: a complex one).
 - A conversion keeps the number: with `f` at $-i$, `f.parent()(w)` is `-f` (Sage: `f`), and with a fifth root `b` at exponent 2 and a fifteenth root `v` at exponent 7, `b.parent()(v^3)` is `b` (Sage: `b^2`). So the numerical Gauss sum over such a field agrees with the exact one; Sage's doesn't.
 - For the equation `x - 1` the map of the generator goes to `QQ`, so that it takes fractions (Sage: `ZZ`).
 

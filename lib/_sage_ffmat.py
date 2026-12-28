@@ -2480,7 +2480,7 @@ class FFVector:
         return P is not None and _ring_class(P) is None
 
     def __mul__(self, o):
-        if o is _sa().I and _nf_ring(self._base):
+        if getattr(o, "_gaussian", False) and _nf_ring(self._base):
             o = _nf()._i_scalar(self._base, o)
         if type(o).__name__ == "Series":
             from _sage_matrix import Vector
@@ -2533,7 +2533,7 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5'
         """
-        if o is _sa().I and _nf_ring(self._base):
+        if getattr(o, "_gaussian", False) and _nf_ring(self._base):
             o = _nf()._i_scalar(self._base, o)
         if type(o).__name__ == "Series":
             from _sage_matrix import Vector
@@ -2580,7 +2580,7 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 2 over Finite Field of size 5' and 'Rational Field'
         """
-        if o is _sa().I and _nf_ring(self._base):
+        if getattr(o, "_gaussian", False) and _nf_ring(self._base):
             o = _nf()._i_scalar(self._base, o)
         if type(o).__name__ == "Series":
             from _sage_matrix import Vector
@@ -3401,7 +3401,7 @@ class FFMatrix:
     _is_ffmatrix = True
 
     def _scalar(self, c):
-        if c is _sa().I and _nf_ring(self._base):
+        if getattr(c, "_gaussian", False) and _nf_ring(self._base):
             c = _nf()._i_scalar(self._base, c)
         return _admit(self._base, c)
 

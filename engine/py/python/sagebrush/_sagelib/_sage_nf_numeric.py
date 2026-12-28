@@ -88,6 +88,8 @@ def interval_value(x):
     if x._is_rational():
         return x._rational_()
     if not interval_map(x._K):
+        if _nf_embedded(x._K) and _algebraic(x)._is_real():
+            return _algebraic(x)  # (w + 1/w, for a root of unity w)
         if x._K._n == 2:
             raise ValueError("an imaginary quadratic element has no real interval")
         raise TypeError("a real embedding is required for this interval")
@@ -99,21 +101,12 @@ def interval_value(x):
 
 
 def evaluate(f, x, P):
-    """Evaluate with exact dyadic coordinates before rounding the value."""
+    """f(x) in P, for a polynomial and an argument of which one is over a number field: the coefficients or the argument
+    are rounded once, then the operations are P's."""
     from _sage_nf import NumberFieldElement
     from _sage_nf_more import _algebraic
-    from _sage_qqbar import _exact_of_inexact
+    from _sage_rpoly import PolynomialRing_inexact
     if isinstance(x, NumberFieldElement):
-        z = _algebraic(x)
-        coefficients = map(_exact_of_inexact, reversed(f._c))
-    else:
-        z = _exact_of_inexact(x)
-        coefficients = map(_algebraic, reversed(f._c))
-    if z is False:
-        raise NotImplementedError("a finite numerical argument is required")
-    value = None
-    for c in coefficients:
-        if c is False:
-            raise NotImplementedError("finite numerical coefficients are required")
-        value = c if value is None else value * z + c
-    return _native(P(0 if value is None else value), x, P)
+        return f(P(_algebraic(x)))
+    g = PolynomialRing_inexact(P, f.variable_name())([_algebraic(c) for c in f._c])
+    return _native(g(P(x)), x, P)
