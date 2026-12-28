@@ -2241,6 +2241,9 @@ class Matrix:
     """
     # (_poly: the ring of the entries of a matrix of polynomials, whose _base is SR)
     __slots__ = ("_base", "_rows", "_subdiv", "_nc", "_immutable", "_poly")
+    # (the ring that a matrix made by a join records, _sage_join.Matrix; None
+    # for every other one, Magma's subclasses too)
+    _over = None
 
     def __init__(self, base, rows, ncols=None):
         # read boundedly and check the shape before converting anything
@@ -5822,7 +5825,7 @@ def _typed(A):
         [1], [q^-1], False
         )
     """
-    return A._typed() if isinstance(A, Matrix) and type(A) is not Matrix else A
+    return A._typed() if isinstance(A, Matrix) and A._over is not None else A
 
 
 def _as_held(A, M):
@@ -5838,7 +5841,7 @@ def _over_one(f, op, left=False):
     @_ft.wraps(f)
     def g(self, *args, **kw):
         o = args[0] if args else None
-        if isinstance(o, Matrix) and type(o) is not Matrix:
+        if isinstance(o, Matrix) and o._over is not None:
             return o._beside(g, self, op, args[1:], kw)
         if _polynomials_ring(self) is None and type(o).__name__ not in _POLYNOMIALS and not (
                 (isinstance(o, (Vector, Matrix)) or _is_ffvector(o) or getattr(o, "_is_ffmatrix", False)) and _polynomials_ring(o) is not None):
