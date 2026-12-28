@@ -136,6 +136,6 @@ export function wordText(w: Word, from?: string): string {
   else if (!w.asked) out.push("[That chat's agent had said nothing before it.]");
   if (w.since) out.push(`[Since then, up to ${utc(w.now)}, the person has written ${w.since === 1 ? "one more message" : `${w.since} more messages`} there, which may change this: ${w.since > w.later.length ? "the last ones are " : ""}${w.later.join(", ")} (find_message shows them).]`);
   else out.push(`[Up to ${utc(w.now)} the person had written nothing more there.]`);
-  out.push(`[It holds for what these words${w.asked ? " and that question" : ""} say and no more; whether any of it was pasted isn't recorded.]`);
+  out.push(`[It holds for what these words${w.asked ? " and that question" : ""} say and no more; whether any of it was pasted isn't recorded${w.before ? ", nor whether the person's page had shown that agent's text yet" : ""}.]`);
   return out.join("\n");
 }
