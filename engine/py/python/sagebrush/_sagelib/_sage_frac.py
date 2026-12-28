@@ -101,6 +101,8 @@ class _FractionField(_ParentMethods):
             TypeError: w is not a variable of Univariate Polynomial Ring in x over Rational Field
             sage: F(3)*w  # sagebrush only (Sage reads w in F, and refuses it)
             3*w
+            sage: F('x(x+1)'), F('2x/3'), F('1/(x+1)'), Frac(GF(5)['x'])('1/2*x')
+            (x + 1, 2/3*x, 1/(x + 1), 3*x)
         """
         R = self._R
         if den is not None and hasattr(den, "_num") and hasattr(den, "_den") and not hasattr(num, "_num"):
@@ -139,6 +141,24 @@ class _FractionField(_ParentMethods):
             # (F(1/2) is 1/2 in Frac(ZZ[x]))
             q = _F(num)
             return FractionFieldElement(R(q.numerator), R(q.denominator))
+        if type(num) is str and den is None:
+            try:
+                return self._quotient(R(num), R(1))
+            except (TypeError, ValueError, SyntaxError):
+                import re
+                if re.search(r"[\d)]\s*\(", num) or type(R).__name__ == "_SeriesPolynomialRing":
+                    raise
+                # (what isn't in the ring is read in the field, where a value is a function: as Sage's x(x + 1), and
+                # 1/2*x over GF(5))
+                from _sage_ff import _eval_str
+                names, B = {}, R.base_ring()
+                while not getattr(R, "_symbolic", False) and hasattr(B, "variable_names") and hasattr(B, "gens"):
+                    names = {**dict(zip(B.variable_names(), [self(R(g)) for g in B.gens()])), **names}
+                    B = B.base_ring()
+                r = _eval_str(num, R.variable_name(), self(R.gen()), self, names, fractions=True)
+                if r is None or isinstance(r, (list, tuple, dict, set)):
+                    raise
+                return self(r)
         if type(num).__name__ == "Expression" and den is None and R.base_ring() is not _sa().SR:
             # (by the ring's own conversion, where it is a polynomial: 1.5*t, t == 1; else as a quotient)
             try:

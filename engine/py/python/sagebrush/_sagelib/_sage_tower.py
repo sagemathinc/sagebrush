@@ -93,11 +93,14 @@ class _TowerRing(_poly.PolynomialRing_):
         """
         B = self._base
         if isinstance(x, str):
-            from _sage_ff import _eval_str
+            from _sage_ff import _eval_str, _eval_str_field
             names = {} if self._symbolic else dict(zip(self._inner.variable_names(), B.gens()))
             k = None if self._symbolic else self._inner.base_ring()
             if _multi._ring_kind(k) in ("nf", "ff"):
                 names = {k.variable_name(): B(k.gen()), **names}
+            if not self._symbolic and x.strip() != "None" and (
+                    _multi._ring_kind(k) == "ff" or _multi._ring_kind(k) == "mod" and k.is_field()):
+                return _eval_str_field(x, self, names)
             return self(_eval_str(x, self._name, self.gen(), B, names, implied=True))
         if isinstance(x, _frac.FractionFieldElement) and (type(x._num).__name__ == "_SeriesPolynomial" or x.parent().ring() == self):
             if x.denominator() != 1:

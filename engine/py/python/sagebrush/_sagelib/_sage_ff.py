@@ -2161,7 +2161,7 @@ def _implied_products(x, toks, known):
     return out
 
 
-def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False, python=False, implied=False):
+def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False, python=False, implied=False, fractions=False):
     """Evaluate a string in the generator `name`, with its integer literals
     made constants of the target ring by `const` (exponents excepted): plain
     eval returned Python ints and floats for '5' and '1/2' (the second
@@ -2170,7 +2170,8 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False, pytho
     base field's generator); `name` wins over them when they share one.
     With `modn` the values are _ModnTerm's, exponents too; with `python`
     1_000 and 0x10 are numbers too, as Python writes them.  With `implied` a
-    number before a name multiplies it, and no value is called.
+    number before a name multiplies it, and no value is called; with
+    `fractions` a quotient stays one.
 
     EXAMPLES::
 
@@ -2424,7 +2425,7 @@ def _eval_str(x, name, gen, const, names=None, decimals=False, modn=False, pytho
     r = eval("".join(out), env)
     if type(r) is _Whole:
         r = r._out()
-    if type(r).__name__ == "FractionFieldElement":
+    if type(r).__name__ == "FractionFieldElement" and not fractions:
         # (an exact quotient is the polynomial, as Sage reads it:
         # '(x^2-1)/(x-1)' is x + 1; another quotient is refused (Codex's
         # review of #11295))
@@ -2687,6 +2688,71 @@ class _FieldExact(_ModnExact):
         if n < 0 and not a and _is_ff_base(self._R._base):
             return self  # (as Sage: 0^-1 is 0 for a polynomial over GF(q))
         return type(self)(self._R, a ** n if n >= 0 else self._R.one() / a ** -n)
+
+
+class _FieldTerm(_FieldExact):
+    """A value met while a string is read over a finite field, or over
+    polynomials with coefficients in one: as Sage, a rational number (1/2,
+    4/2, 2^-1) is no factor and no term beside a polynomial, and a
+    polynomial is divided by an integer.
+
+    EXAMPLES::
+
+        sage: R = GF(5)['x']; R('x/2'), R('1/2'), R('x/2x'), R('x^-1*x'), GF(5)['s']['x']('s*x/2')
+        (3*x, 3, 3*x^2, 1, 3*s*x)
+        sage: for t in ('1/2x', '(1/2)*x', '4/2x', '2^-1x', 'x + 1/2'):
+        ....:     try: R(t)
+        ....:     except TypeError as e: print(type(e).__name__)
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+    """
+
+    __slots__ = ()
+    _exact = False
+
+    def __truediv__(self, o):
+        if isinstance(o, _ModnTerm) and type(o._v) is int and not isinstance(self._v, (int, _F)):
+            return type(self)(self._R, self._v * _residue(_F(1, o._v), self._R))
+        return _FieldExact.__truediv__(self, o)
+
+
+def _residue(q, R):
+    """The integer that the rational number q is modulo R's characteristic, or q itself in characteristic 0."""
+    p = int(R.characteristic())
+    if not p:
+        return _sa().QQ(q)
+    if q.denominator % p == 0:
+        raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % p)
+    return q.numerator * pow(q.denominator, -1, p) % p
+
+
+def _eval_str_field(x, R, names):
+    """The string x in the polynomial ring R over a finite field, or over
+    polynomials with coefficients in one (examples: _FieldTerm)."""
+    def const(n, exponent=False):
+        if not exponent and not isinstance(n, int):
+            raise TypeError("unable to convert %r to an element of %r" % (x, R))
+        return _FieldTerm(R, int(n) if isinstance(n, int) else _F(n))
+    B = R.base_ring()
+    while hasattr(B, "ngens") and not isinstance(B, (FiniteField_ext, IntegerModRing_)) and B.base_ring() is not B:
+        B = B.base_ring()
+    r = _eval_str(x, R._name, _FieldTerm(R, R.gen()), const, {k: _FieldTerm(R, R(v)) for k, v in (names or {}).items()},
+                  decimals=isinstance(B, FiniteField_ext), modn=True, implied=True)  # (x^2.0 is x^2 over GF(p^n))
+    if isinstance(r, bool):
+        return R(int(r))
+    if not isinstance(r, _ModnTerm):
+        raise (TypeError if r is None else SyntaxError)("unable to convert %r to an element of %r" % (x, R))
+    if isinstance(r._v, (int, _F)):
+        return R(_residue(_F(r._v), R))
+    try:
+        return R(r._v)
+    except ValueError:
+        if isinstance(R._base, IntegerModRing_):
+            raise
+        raise TypeError("unable to convert %r to an element of %r" % (x, R)) from None
 
 
 def _python_words(x):
@@ -5757,15 +5823,10 @@ class PolynomialRing_ff_(_ParentMethods):
             r = _comparison_modn(x, self)
             if r is not None:
                 return Polynomial_ff(self, [B(r)])
+            if x.strip() == "None":
+                return self(None)
             names = {B.variable_name(): Polynomial_ff(self, [B.gen()])} if type(B).__name__ == "FiniteField_ext" else None
-            r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]), names, implied=True)
-            if isinstance(r, Polynomial_ff) and r._ring is self:
-                return r
-            if isinstance(r, (list, tuple, set, dict)):
-                raise SyntaxError("unable to convert %r to an element of %r" % (x, self))
-            if r is None and isinstance(B, IntegerModRing_):
-                raise TypeError("unable to convert %r to an element of %r" % (x, self))
-            return self(r)
+            return _eval_str_field(x, self, names)
         from _sage_poly import _symbolic_poly
         p = _symbolic_poly(x, self)
         if p is not None:
