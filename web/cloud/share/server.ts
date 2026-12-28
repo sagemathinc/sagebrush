@@ -1855,6 +1855,9 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
             WHERE true ON CONFLICT (id) DO UPDATE SET how = 'now', created_at = excluded.created_at, tried_at = NULL, why = excluded.why WHERE how = 'end'`).bind(account, t, h),
           db.prepare("UPDATE billing_ends SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
           db.prepare("UPDATE billing_owed SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          // (without a look yet nobody knows what was paid before: then its credit says what is owed)
+          db.prepare("INSERT INTO billing_over (subscription_id, customer_id, account_id, paid_n, at) SELECT subscription_id, customer_id, account_id, paid_n, ?2 FROM billing_accounts WHERE account_id = ?1 AND subscription_id IS NOT NULL AND paid_n IS NOT NULL ON CONFLICT DO NOTHING").bind(account, t),
+          db.prepare("UPDATE billing_over SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
           db.prepare("DELETE FROM billing_accounts WHERE account_id = ?1").bind(account),
           db.prepare("DELETE FROM billing_checkouts WHERE account_id = ?1").bind(account),
           db.prepare("UPDATE billing_trial_cards SET account_id = ?2, subscription_id = NULL, closed_at = ?3 WHERE account_id = ?1").bind(account, h, t),

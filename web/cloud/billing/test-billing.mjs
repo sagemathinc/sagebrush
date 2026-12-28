@@ -60,7 +60,7 @@ const list = (data, more = false) => ({ object: "list", data, has_more: more });
 const invoices = (w, q) => {
   if (q.has("customer")) return (w.unpaid ?? []).filter((x) => x.status === q.get("status"));
   if (q.get("status") !== "paid" || q.get("expand[]") !== "data.charge") return [];
-  const one = (c, i) => ({ object: "invoice", id: "in_" + i, livemode: false, status: "paid", subscription: q.get("subscription"), charge: c });
+  const one = (c, i) => ({ object: "invoice", id: "in_" + i, livemode: false, status: "paid", currency: "usd", starting_balance: -(c?.credit ?? 0), ending_balance: 0, subscription: q.get("subscription"), charge: c });
   return [...(w.charges ?? []).filter((c) => (c.of ?? w.sub?.id ?? "sub_A") === q.get("subscription")), null].map(one).reverse();
 };
 const fake = (w) => { const f = async (url, init) => {
@@ -89,7 +89,7 @@ const stripe = (w, f = fake(w)) => Object.assign(new S.Stripe({ key: KEY, live: 
   ok((await stripe({ charges: [charge({ status: "failed" }), charge({ status: "pending" }), charge({ captured: false })] }).charges("sub_A", "cus_A")).length === 0, "2f failed, pending or only held: nothing was taken");
   {
     // 250 invoices, ten a page, the newest first
-    const all = Array.from({ length: 250 }, (_, i) => ({ object: "invoice", id: "in_" + i, livemode: false, status: "paid", subscription: "sub_A", charge: charge({ id: "ch_" + i, created: T + 250 - i }) }));
+    const all = Array.from({ length: 250 }, (_, i) => ({ object: "invoice", id: "in_" + i, livemode: false, status: "paid", starting_balance: 0, ending_balance: 0, subscription: "sub_A", charge: charge({ id: "ch_" + i, created: T + 250 - i }) }));
     const paged = (more) => (p, q) => { const i = q.get("starting_after") ? all.findIndex((x) => x.id === q.get("starting_after")) + 1 : 0; return list(all.slice(i, i + Number(q.get("limit"))), more ?? i + Number(q.get("limit")) < 250); };
     const s = stripe({ answer: paged() }), c = await s.charges("sub_A", "cus_A");
     ok(c.length === 250 && c[0].id === "ch_249" && s.f.asked.length === 25, "2g a long list is read to its end", [c.length, s.f.asked]);
@@ -366,7 +366,7 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   for (const c of ["cus_X", "cus_Y", "cus_Z", "cus_W", "sub_X", "sub_Y", "sub_Z", "sub_W"]) await put(c);
   const done = new Set(["cus_Y", "sub_Y"]), calls = [], said = [], log = console.log;
   const s = new S.Stripe({ key: KEY, live: false }, async (u, { method }) => {
-    if (u.includes("/subscriptions?customer=")) return Response.json(list([]));
+    if (/\/(subscriptions|invoices)\?customer=/.test(u)) return Response.json(list([]));
     const [kind, c] = u.split("/").slice(-2), is = c.slice(0, 3) === "cus"; calls.push(method + " " + c);
     if (kind !== (is ? "customers" : "subscriptions")) return new Response("{}", { status: 404 });
     if (c.endsWith("_Z")) return new Response("", { status: 500 });
@@ -405,7 +405,7 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   // the address for Stripe's messages, and the daily run
   const SECRET = "whsec_" + "c".repeat(32), said = [], log = console.log;
   const reset = async () => {
-    for (const t of ["grants", "billing_accounts", "billing_ends", "billing_trial_cards"]) await db.prepare("DELETE FROM " + t).run();
+    for (const t of ["grants", "billing_accounts", "billing_ends", "billing_over", "billing_owed", "billing_trial_cards"]) await db.prepare("DELETE FROM " + t).run();
     await db.prepare("UPDATE accounts SET disabled = NULL, deleting = NULL").run();
     for (const [a, x] of [[A, "A"], [B, "B"]]) await db.prepare("INSERT INTO billing_accounts (account_id, customer_id, subscription_id, created_at, fence) VALUES (?1, ?2, ?3, ?4, ?5)").bind(a, "cus_" + x, "sub_" + x, T, F0).run();
   };
@@ -466,6 +466,12 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   ok((await send(subOf("B"), world())) === 200 && (await G.hasPlan(db, B, T)), "13i ...and then it's done");
   ok(said.filter((x) => /cus_|sub_|cardA|aaaaaaaa/.test(x)).length === 0, "13j the log names no customer, card or account", said.filter((x) => /cus_|sub_|cardA|aaaaaaaa/.test(x)));
 
+  // a payment for a subscription that is over, of an account that is closed: found by its customer
+  await db.prepare("INSERT INTO billing_over (subscription_id, customer_id, account_id, paid_n, at) VALUES ('sub_gone', 'cus_gone', 'hash', 0, ?1)").bind(T).run();
+  const lately = async (type) => { const o = { object: "invoice", id: "in_9", customer: "cus_gone" }; return send(o, world({ has: { gone: of("gone") } }), { body: JSON.stringify({ object: "event", id: "evt_9", type, livemode: false, data: { object: o } }) }); };
+  const owes = async () => (await db.prepare("SELECT ref, account_id, cents FROM billing_owed").all()).results.map((r) => Object.values(r).join()).join(";");
+  ok((await lately("invoice.payment_failed")) === 200 && (await owes()) === "" && (await lately("invoice.paid")) === 200 && (await owes()) === "ch_gone,hash,500", "13k paid after the end, by a closed account's customer: listed", await owes());
+
   // the daily run
   const daily = async (w, now, o = {}) => { console.log = (x) => said.push(x); try { await W.billingScheduled(env(o), { fetch: w, nowS: () => now }); return true; } catch { return false; } finally { console.log = log; } };
   const checked = async (a) => (await row(a)).checked_at;
@@ -496,6 +502,11 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   await daily(w = world(), T + 30 * DAY);
   ok(!w.asked.some((x) => /sub_B/.test(x)) && w.asked.some((x) => /sub_A/.test(x)), "14g ...and one that is over for good isn't asked about again", w.asked);
   ok(/"looked":1,/.test(said.filter((x) => /billing_daily/.test(x)).at(-1)), "14g ...nor takes the place of another in the run", said.at(-1));
+  for (const [id, at] of [["cus_long", T - 14 * DAY - 1], ["cus_short", T - 14 * DAY]]) await db.prepare("INSERT INTO billing_ends (id, created_at, held_at, held_why) VALUES (?1, 1, ?2, 'owed')").bind(id, at).run();
+  for (const c of ["cus_long", "cus_short"]) await db.prepare("INSERT INTO billing_owed (ref, customer_id, account_id, cents, why, at) VALUES (?1, ?1, 'h', 500, 'closed', 1)").bind(c).run();
+  said.length = 0; await daily(world(), T + 60 - 60);
+  ok(said.filter((x) => /billing_customer_held/.test(x)).join() === `{"code":"billing_customer_held","id":"cus_long","since":${T - 14 * DAY - 1},"why":"owed"}`, "14i a closed account's customer that is held for more than 14 days is named every day", said);
+  await db.prepare("DELETE FROM billing_ends").run();
   await db.prepare("INSERT INTO billing_trial_cards (fingerprint, account_id, at, closed_at) VALUES ('gone', 'h', 1, ?1)").bind(T - 400 * DAY).run();
   const card = async () => !!(await db.prepare("SELECT 1 FROM billing_trial_cards WHERE fingerprint = 'gone'").first());
   for (const kept of [undefined, "", "0", "-1", "365 days", "1e2"]) await daily(world(), T, { CARDS_KEPT_DAYS: kept });
@@ -526,7 +537,7 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
 
   // then the list.  A stand-in that ends things, and remembers what it was asked
   const EU = { payment_method_details: { card: { fingerprint: "cardB", country: "FR" } } };
-  const clear = async () => { for (const t of ["grants", "billing_accounts", "billing_ends", "billing_owed", "billing_trial_cards"]) await db.prepare("DELETE FROM " + t).run(); await db.prepare("UPDATE accounts SET disabled = NULL, deleting = NULL").run();
+  const clear = async () => { for (const t of ["grants", "billing_accounts", "billing_ends", "billing_over", "billing_owed", "billing_trial_cards"]) await db.prepare("DELETE FROM " + t).run(); await db.prepare("UPDATE accounts SET disabled = NULL, deleting = NULL").run();
     await db.prepare("INSERT INTO billing_accounts (account_id, customer_id, subscription_id, created_at, fence) VALUES (?1, 'cus_B', 'sub_B', ?2, ?3)").bind(B, T, F0).run(); };
   const paid = (o = {}, more = {}) => { const w = of("B"); return { ...w, balance: -500, ...more, charges: [{ ...w.charges[0], ...o }] }; };
   const does = (w) => { w.did = []; return stripe(w, Object.assign(async (u, init) => {
@@ -633,6 +644,46 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   await db.prepare("UPDATE billing_ends SET account_id = 'hash'").run(); await close();
   await P.endAtStripe(db, s, T);
   ok((await short()) === "ch_B,cus_B,ch_B,hash,500,country" || (await short()) === "ch_B,cus_B,ch_B,hash,500,closed in the trial", "15h closed while its $5 was being listed: once, by hash", await short());
+  // a payment that comes as we end it: Stripe's try succeeds between the look and the end, with the $5 in the same invoice
+  const failing = (o = {}) => { const w = paid({}, { balance: 0, unpaid: [unpaid({ customer: "cus_B" })], ...o }); w.sub = { ...w.sub, status: "past_due", trial_end: T, current_period_start: T, current_period_end: T + 31 * DAY }; return w; };
+  const pays = (w, o = {}) => { w.unpaid = []; w.charges.push({ ...charge({ id: "ch_B2", customer: "cus_B", created: T + 8 * DAY, amount_captured: 500, ...o }), credit: 500 }); };
+  const BOTH = "ch_B,cus_B,ch_B,B,500,paid after the end;ch_B2,cus_B,ch_B2,B,500,paid after the end";
+  await clear();
+  s = does(w = failing()); await P.look(db, s, B, () => T + 7 * DAY); pays(w);
+  ok((await P.endAtStripe(db, s, T + 8 * DAY)) === 0 && w.sub.status === "canceled" && (await short()) === BOTH, "15k paid between the look and the end: both the payment and the $5 in its invoice are listed", await short());
+  // ...by the link in Stripe's mail, a day after: a message says it, though the subscription is over
+  await clear();
+  s = does(w = failing()); await P.look(db, s, B, () => T + 7 * DAY); await P.endAtStripe(db, s, T + 7 * DAY);
+  const day0 = await short(); await P.paidLate(db, s, "cus_B", T + 8 * DAY); const day1 = await short(); pays(w); await P.paidLate(db, s, "cus_B", T + 9 * DAY); const day2 = await short(); await P.paidLate(db, s, "cus_B", T + 10 * DAY);
+  ok(day0 === "ch_B,cus_B,ch_B,B,500,first charge failed" && day1 === day0 && day2 === day0 + ";ch_B2,cus_B,ch_B2,B,500,paid after the end" && (await short()) === day2, "15k paid by the link a day after: listed, once, and the $5 not twice", [day0, day1, day2]);
+  // ...given back or disputed by then: not owed
+  for (const o of [{ amount_refunded: 500 }, { disputed: true }]) {
+    await clear();
+    s = does(w = failing()); await P.look(db, s, B, () => T + 7 * DAY); await P.endAtStripe(db, s, T + 7 * DAY); pays(w, o); await P.paidLate(db, s, "cus_B", T + 9 * DAY);
+    ok((await short()) === day0, "15k a late payment that went back already isn't owed", [o, await short()]);
+  }
+  // the payments can't be read after the end: it has ended, and stays on the list until they can
+  await clear();
+  let deaf = false;
+  s = does(w = failing({ answer: (p, q) => (deaf && p === "invoices" && q.get("status") === "paid" ? new Response("", { status: 500 }) : undefined) }));
+  await P.look(db, s, B, () => T + 7 * DAY); deaf = true;
+  const d1 = await P.endAtStripe(db, s, T + 7 * DAY), over = w.sub.status; pays(w); deaf = false;
+  ok(d1 === 1 && over === "canceled" && (await P.endAtStripe(db, s, T + 8 * DAY)) === 0 && /ch_B2/.test(await short()), "15k the payments can't be read: ended all the same, and read again", [d1, over, await short()]);
+  // a closed account whose invoice can still be paid: its customer stays until a person has voided it
+  const over1 = () => db.prepare("INSERT INTO billing_over (subscription_id, customer_id, account_id, paid_n, at) VALUES ('sub_B', 'cus_B', 'hash', 1, ?1)").bind(T).run();
+  await clear(); await close("cus_B", "closed"); await over1();
+  s = does(w = failing());
+  await P.endAtStripe(db, s, T + DAY); await settle(); await P.endAtStripe(db, s, T + 2 * DAY);
+  const [e1] = await ends(), stays = w.gone;
+  ok(!stays && e1?.held_why === "open invoice" && e1.held_at === T + DAY, "15l an invoice that can still be paid: the customer stays, settled or not, and the list says why and since when", e1);
+  pays(w); await P.paidLate(db, s, "cus_B", T + 3 * DAY); await P.endAtStripe(db, s, T + 3 * DAY);
+  ok(/ch_B2,cus_B,ch_B2,hash,500,paid after the end/.test(await short()) && !w.gone && (await ends())[0]?.held_why === "owed", "15l ...paid after the account was closed: listed by its hash, and the customer stays for that", await short());
+  await settle(); await P.endAtStripe(db, s, T + 4 * DAY);
+  ok(w.gone === true && (await ends()).length === 0 && (await db.prepare("SELECT 1 FROM billing_over").all()).results.length === 0, "15l ...settled, and nothing left to pay: deleted, and forgotten");
+  // the reason "country" is about that subscription only: a later one with another card, cancelled in the trial, isn't
+  await clear(); await db.prepare("UPDATE billing_accounts SET eu_at = 5, eu_id = 'sub_old'").run();
+  s = does(w = paid()); await P.look(db, s, B, () => T); w.sub = { ...w.sub, status: "canceled" };
+  ok((await both(T + DAY)) === "ended,0" && /cancelled in the trial$/.test(await short()) && (await row(B)).eu_at === 5, "15m an earlier subscription's card from the EU isn't this one's reason", await short());
   // the database can't write it down: the customer isn't deleted
   await clear(); await close();
   s = does(w = paid());

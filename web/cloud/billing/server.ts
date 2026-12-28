@@ -16,7 +16,7 @@
 // Both keep on when nothing can be bought any more: who has paid keeps the plan, and who has cancelled isn't charged.
 import type { D1 } from "../share/server.ts";
 import { MAX_BODY_BYTES, verifyEvent } from "./events.ts";
-import { endAtStripe, forgetCards, look } from "./plan.ts";
+import { endAtStripe, forgetCards, look, paidLate } from "./plan.ts";
 import { Stripe, type Fetch } from "./stripe.ts";
 
 export interface BillingEnv {
@@ -33,6 +33,8 @@ const HOUR = 3600, DAY = 24 * HOUR;
 const PATH = "/api/billing/stripe";
 /** The accounts one daily run looks at, and how many at a time: Stripe answers 100 requests a second, CoCalc's too. */
 export const LOOKS_MAX = 1000, AT_ONCE = 4;
+/** After how long a closed account's customer that is still at Stripe is named in the log, every day (seconds). */
+const HELD_LATE_S = 14 * DAY;
 
 const say = (code: string, more: object = {}) => console.log(JSON.stringify({ code, ...more }));
 /** What a failure was, without what it was about. */
@@ -88,6 +90,8 @@ export async function handleBilling(req: Request, env: BillingEnv, ctx: Ctx, dep
     if (customer === null) return no(200);
     const ours = await s.db.prepare("SELECT account_id FROM billing_accounts WHERE customer_id = ?1").bind(customer).first<{ account_id: string }>();
     if (ours) await look(s.db, s.stripe, ours.account_id, s.nowS);
+    // (a payment for what is over, of an account that may be closed by now: written down, to be given back)
+    if (m.event.type === "invoice.paid") await paidLate(s.db, s.stripe, customer, s.nowS());
     // (what must end there ends now, not at the next daily run: Stripe says that a month begins about an hour before it charges it)
     const due = await s.db.prepare("SELECT 1 AS x FROM billing_ends WHERE id = ?1 OR id = (SELECT subscription_id FROM billing_accounts WHERE customer_id = ?1)").bind(customer).first();
     if (due) ctx.waitUntil(endAtStripe(s.db, s.stripe, s.nowS()).catch((e) => say("billing_ends_failed", { why: why(e) })));
@@ -117,6 +121,8 @@ export async function billingScheduled(env: BillingEnv, deps: Deps = {}): Promis
   }));
   // (after the looks, which may have added to it)
   const left = await endAtStripe(s.db, s.stripe, s.nowS());
+  for (const h of (await s.db.prepare("SELECT id, held_at, held_why FROM billing_ends WHERE held_at < ?1 ORDER BY held_at, id LIMIT 50").bind(t - HELD_LATE_S).all<{ id: string; held_at: number; held_why: string }>()).results)
+    say("billing_customer_held", { id: h.id, since: h.held_at, why: h.held_why });
   const kept = env.CARDS_KEPT_DAYS ?? "";
   if (/^[1-9][0-9]{0,4}$/.test(kept)) await forgetCards(s.db, t, Number(kept) * DAY);
   say("billing_daily", { looked: all.length, failed, left });
