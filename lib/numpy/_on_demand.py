@@ -1250,7 +1250,7 @@ class _TwoOutputs(np.ufunc):
                 args = tuple(x.astype(loop) if isinstance(x, (np.ndarray, np.generic)) and x.dtype.kind in "OcU"
                              else np.array(x).astype(loop) if type(x) is np._builtins.complex else x for x in args)
             for k, x in enumerate(args):
-                have = np.asarray(x).dtype
+                have = np.dtype("F") if type(x) is np._builtins.complex and loop.char == "f" else np.asarray(x).dtype
                 if have.kind in "Oc":
                     raise np._UFuncTypeError(f"Cannot cast ufunc '{name}' input {k} from {have!r} to {loop!r} with casting rule '{casting}'")
         kw.update(casting=casting, subok=False, out=Ellipsis)
@@ -1377,14 +1377,10 @@ class _TwoOutputs(np.ufunc):
         return dt
 
     def outer(self, a, b, /, *, out=np._omitted, **kw):
-        self._keywords("outer", kw)
+        self._keywords(self.__name__, kw)
         r = self._ask("outer", (a, b), self._pair(out), kw)
         if r is not np._NOOVR:
             return r
-        for x, which in ((a, "first"), (b, "second")):
-            if isinstance(x, np.matrix):
-                raise TypeError(f"{self.__name__}.outer() was passed a numpy matrix as {which} argument. Special handling of "
-                                "matrix is removed. Convert to a ndarray via 'matrix.A' ")
         a, b = np.asarray(a), np.asarray(b)
         return self(a.reshape(a.shape + (1,) * b.ndim), b, out=out, **kw)
 
