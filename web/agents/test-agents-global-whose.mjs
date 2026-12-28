@@ -83,7 +83,9 @@ const fill = async (m) => {
   let go; const busy = P.copy.turn(() => new Promise((r) => { go = r; })); await sleep(0);
   await as("ben"); const queued = [post(P, "Drums", "Ben's own"), P.call("memory.write", { kind: "fact", description: "Ben's note" }), P.tools.call("chat1", "board_post", { title: "Drums", text: "for Ben" }).catch((e) => ({ isError: true, text: e.message }))]; L.set(OWNER_KEY, "ada"); await as("ada"); let ran = false; const turned = fails(P.copy.turn(async () => { ran = true; })); go(); await busy; await turned;
   const now = await post(P, "Drums", "Ben's too"), said1 = await Promise.all(queued); await P.carry.flush(); await sleep(400);
-  ok(m.rows.size === n && m.signs === signs && !/Ben/.test(text(m)) && !/Ben/.test(JSON.stringify(h.got)) && said1.every((r) => r.error || r.isError) && !!now.error && !ran, "another one was in for a moment, and wrote here: none of it is kept, signed as the first one's or sent to a host, though the first one is in again", [m.rows.size - n, m.signs - signs, said1, now, ran]);
+  // (what they wrote, by its words: three letters of a name are in a key or a signature now and then, by chance)
+  const theirs = /Ben's|for Ben/, wrong = Object.entries({ "kept": m.rows.size !== n, "signed": m.signs !== signs, "their words are here": theirs.test(text(m)), "their words are at the host": theirs.test(JSON.stringify(h.got)), "one that waited was taken": !said1.every((r) => r.error || r.isError), "the next one was taken": !now.error, "a turn ran": ran }).filter(([, x]) => x).map(([k]) => k);
+  ok(!wrong.length, "another one was in for a moment, and wrote here: none of it is kept, signed as the first one's or sent to a host, though the first one is in again", [wrong, said1.map((r) => !!(r.error || r.isError)), now]);
   const N = await open(m); ok(N.board.list().map((t) => t.title).join() === "Cello" && (await post(N, "Viola", "Ada again")).result, "…opened anew, it has all that was the first one's, and takes what they write", N.board.list().map((t) => t.title));
   P.stop(); N.stop();
 }
