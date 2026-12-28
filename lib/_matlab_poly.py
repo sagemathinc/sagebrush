@@ -72,9 +72,7 @@ def rat_(nargout, x, tol=None):
     """[N, D] = rat(X) as its page describes: each element as N./D by continued fraction
     expansion (each term rounded to the nearest integer), stopped once abs(X - N./D) is
     within tol, by default 1e-6*norm(X(:), 1); D is positive; Inf is 1/0 (or -1/0) and
-    NaN 0/0. The one-output form, the expansion as text, is refused"""
-    if nargout < 2:
-        raise _err("rat with one output (the continued fraction as text) is not supported in Sagebrush; use [N, D] = rat(X), which gives X as N./D.")
+    NaN 0/0. With one output, the expansions as text, a row for each element"""
     cls = class_(x)
     if cls not in ("double", "single"):
         raise _err("rat: X must be double or single.")
@@ -88,6 +86,9 @@ def rat_(nargout, x, tol=None):
     t = 1e-6 * float(np.sum(np.abs(fin))) if tol is None else float(_scalar(tol))
     N = np.zeros(flat.size)
     D = np.zeros(flat.size)
+    texts = []
+    if nargout < 2 and (cls != "double" or not flat.size or fin.size < flat.size):
+        raise _err("rat with one output (the continued fraction as text) takes finite double values in Sagebrush, at least one.")
     for i, v in enumerate(flat):
         v = float(v)
         if v != v:
@@ -95,13 +96,17 @@ def rat_(nargout, x, tol=None):
         if v in (_math.inf, -_math.inf):
             N[i], D[i] = (1.0 if v > 0 else -1.0), 0.0
             continue
-        n, d = float(round(v)), 1.0
+        n, d = float(_m._round_away(v)), 1.0
         ln, ld = 1.0, 0.0
-        frac = v - round(v)
+        frac = v - n
+        terms = [n]
         k = 0
         while abs(v - n / d) >= t and frac != 0 and k < 64:
             flip = 1.0 / frac
-            step = float(round(flip))
+            if flip in (_math.inf, -_math.inf):
+                break
+            step = float(_m._round_away(flip))
+            terms.append(step)
             frac = flip - step
             n, ln = n * step + ln, n
             d, ld = d * step + ld, d
@@ -112,6 +117,11 @@ def rat_(nargout, x, tol=None):
         if abs(v - n / d) > t:
             raise _err("rat: the tolerance %g cannot be reached for %.17g (the closest ratio found is %.17g/%.17g)." % (t, v, n, d))
         N[i], D[i] = n, d
+        texts.append(" + 1/(".join(["%d" % s for s in terms]) + ")" * (len(terms) - 1))
+    if nargout < 2:
+        if len(set(map(len, texts))) > 1:
+            raise _err("rat with one output is not supported in Sagebrush for elements whose texts differ in length: how the rows are padded is not documented. Take the elements one by one, or [N, D] = rat(X).")
+        return _m._rows_char(texts)
     shape = A.shape
     return [_finish(N.reshape(shape), cls), _finish(D.reshape(shape), cls)] + [_m.NOVAL] * (nargout - 2)
 

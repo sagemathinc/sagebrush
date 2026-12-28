@@ -2023,6 +2023,9 @@ test("asind, acosd, atand, asecd, acscd, acotd, secd, cscd and cotd: the radian 
     "ref = [4031832051015931.8601 1007958012753982.965 572947570131.58048318 57.289961630759424687 5.671281819617709531];",
     "disp(mat2str(abs(r - ref) ./ abs(ref) < 4e-16))",
     "fprintf('%.17g ', [tand(60) tand(-45) tand(0)]); fprintf('\\n')",
+    // (exact where the value is: halves at 30 and 60 degrees, 1 at 45)
+    "disp(isequal(sind([30 150 -30 210 390 -330]), [.5 .5 -.5 -.5 .5 .5]) && isequal(cosd([60 120 -60 240 300 420]), [.5 -.5 .5 -.5 .5 .5]))",
+    "disp(isequal(tand([45 -45 135 225 -135 405]), [1 -1 -1 1 1 1]) && isequal(cotd([45 -45 135 225]), [1 -1 -1 1]) && isequal(secd([60 120]), [2 -2]) && isequal(cscd([30 -30]), [2 -2]) && sind(45) == cosd(45))",
   ].join("\n")), [
     "30.0000 60.0000 45.0000 60.0000 30.0000 45.0000 2.0000 2.0000 1.0000",
     "[90 180 90 90 Inf Inf 0 Inf]",
@@ -2033,7 +2036,9 @@ test("asind, acosd, atand, asecd, acscd, acotd, secd, cscd and cotd: the radian 
     "5.7588 -1.0154 -0.1763 -0.9848 0.5000 0.5000",
     "[0.5 0.5 1 0 0 -Inf]",
     "[true true true true true]",
-    "1.7320508075688767 -0.99999999999999989 0",
+    "1.7320508075688767 -1 0",
+    "   1",
+    "   1",
   ]);
 });
 
@@ -2332,12 +2337,12 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trim()).filter((s: string) => s !== "");
   const msg = (e: string) => `try, ${e}; disp('ran'), catch err, disp(err.message), end`;
-  const out = run([msg("s = sym(1/4)"), msg("g = graph([1 2], [2 3])"), msg("d = readtable('a.csv')"), msg("y = rats"), msg("z = not_a_function_at_all(2)")].join("\n"));
+  const out = run([msg("s = sym(1/4)"), msg("g = graph([1 2], [2 3])"), msg("d = readtable('a.csv')"), msg("y = minspantree"), msg("z = not_a_function_at_all(2)")].join("\n"));
   assert.match(out[0], /^Unrecognized function or variable 'sym'\. sym is not in Sagebrush; instead: Sage mode .*rat\(X\)/);
   assert.match(out[1], /^Unrecognized function or variable 'graph'\. graph is not in Sagebrush; instead: Sage mode's Graph/);
   // (containers.Map was the example of a dotted name; Sagebrush has it now)
   assert.match(out[2], /^Unrecognized function or variable 'readtable'\. readtable is not in Sagebrush; instead: load reads a n/);
-  assert.match(out[3], /^Unrecognized function or variable 'rats'\. rats is not in Sagebrush; instead: \[N, D\] = rat\(X\)/);
+  assert.match(out[3], /^Unrecognized function or variable 'minspantree'\. minspantree is not in Sagebrush; instead: No graph objects/);
   assert.equal(out[4], "Unrecognized function or variable 'not_a_function_at_all'.");
   const show = (e: string) => `x = ${e}; disp([class(x) ' ' mat2str(x, 6)])`;
   assert.deepEqual(run([
@@ -2345,7 +2350,7 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
     "[r, l] = xcorr([1 2 3], [0 1 2]); disp(mat2str([r; l]))", "[r, l] = xcorr([1 0 0], [0 1 0]); [~, k] = max(r); disp(l(k))",
     "disp(mat2str(xcorr([1 2 3], 'unbiased'), 5))", "r = xcorr([1i 2], [1 1i]); disp(mat2str([real(r); imag(r)]))", "[r, l] = xcorr([1 2], 3); disp(mat2str([r; l]))",
     "r = xcorr([1 2 3]', [1 1 1]'); disp(mat2str(size(r)))", msg("xcorr([1 2; 3 4])"), msg("xcorr([1 2 3], [1 2], 'biased')"), msg("xcorr(int8([1 2]))"), "try, xcorr([1 2], 1e12); disp('ran'), catch err, disp(err.identifier), end", "r = xcorr([1 2], 600000); disp(mat2str([numel(r) sum(r) r(600001)]))", "disp(xcorr(ones(1, 1e6), 0))", "disp(xcorr([1 0 2^53 -2^53 0 0 0 0], ones(1, 8), 0))", "disp(sum(xcorr(ones(1, 6000))))", msg("xcorr([], [], 5)"),
-    "[n, d] = rat(pi); disp([n d])", "[n, d] = rat([0.75 -0.5 Inf NaN 2]); disp(mat2str([n; d]))", "[n, d] = rat(0.333, 0.01); disp([n d])", msg("rat(0.5)"),
+    "[n, d] = rat(pi); disp([n d])", "[n, d] = rat([0.75 -0.5 Inf NaN 2]); disp(mat2str([n; d]))", "[n, d] = rat(0.333, 0.01); disp([n d])", "disp(rat(0.5))",
     msg("[n, d] = rat(pi, [1 2])"), msg("[n, d] = rat(pi, -1)"), "try, [n, d] = rat(pi, 0); disp('ran'), catch err, disp(err.message(1:31)), end", "[n, d] = rat(0.5, 0); disp([n d])",
     "disp(mat2str(xcorr(1e80 * [1 2 3], 'normalized') * 14, 12))", "disp(mat2str(xcorr(1e-100 * [1 2 3], 'normalized') * 14, 12))", msg("xcorr([0 0], 'normalized')"),
   ].join("\n")), [
@@ -2358,7 +2363,7 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
     "xcorr: with scaleopt 'biased', x and y must have the same length.", "xcorr of int8 input is not supported; it takes double or single vectors.",
     "MATLAB:nomem", "[1200001 9 5]", "1000000", "1", "36000000", "xcorr of empty vectors is not supported in Sagebrush.",
     "355   113", "[3 -1 1 0 2;4 2 0 0 1]", "1     3",
-    "rat with one output (the continued fraction as text) is not supported in Sagebrush; use [N, D] = rat(X), which gives X as N./D.",
+    "1 + 1/(-2)",
     "rat: tol must be a real nonnegative scalar.", "rat: tol must be a real nonnegative scalar.", "rat: the tolerance 0 cannot be", "1     2",
     "[3 8 14 8 3]", "[3 8 14 8 3]", "xcorr: 'normalized' needs vectors that are finite and not all zero."]);
 });

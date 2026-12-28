@@ -1,6 +1,6 @@
 """Integer sums and products that saturate at each step, and complex quotients and whole powers at the ends of the double
 range: loaded on first use, an integer class's sum(..., 'native'), prod(..., 'native'), cumsum or cumprod, a complex
-division that may have lost a part of an element, sec and csc of a complex number, or movprod with a complex fill value."""
+division that may have lost a part of an element, sec and csc of a complex number, sind and the other degree functions of one, or movprod with a complex fill value."""
 
 import math as _math
 
@@ -114,6 +114,55 @@ def sec_csc(A, sine):
         re_, im = (d, -s * c) if sine else (c, s * d)
         r = np.where(far, _m._cplx(2 * h * re_ * h, 2 * h * im * h), r)
     return r
+
+
+def complex_deg(name, A, real):
+    """sind, cosd, tand, secd, cscd or cotd of a complex A = x + iy, by the addition formulas (DLMF 4.21.37-4.21.40):
+    sin z = sin x cosh y + i cos x sinh y, and so on. The angle x is reduced exactly in degrees, as for a real one, so the
+    parts that are 0 at the quarter turns are exact zeros (+0, as for the real functions). An element whose imaginary part
+    is 0 has the value of `real`, the function of a real array."""
+    s, c = _m._sincosd(A.real)
+    y = A.imag * (_math.pi / 180)
+    a = np.abs(y)
+    if name in ("sind", "cosd"):
+        # (from 700 on the factor e^|y| in two halves: it passes the largest double before its product with a small s or c)
+        far = a > 700
+        half = np.exp(np.where(far, a, 0.0) / 2)
+        # (next to 0 the sine is below the normal doubles, and e^|y|/2 may be past the largest: x 2^200, whose sine is
+        # x 2^200 pi/180, and e^|y| in four parts)
+        low = far & (A.real != 0) & (np.abs(A.real) < 2.0 ** -900)
+        quarter = np.exp(np.where(low, a, 0.0) / 4)
+
+        def times(p, f):
+            r = np.where(far, p * (half / 2) * half * (np.sign(y) if f is np.sinh else 1.0), p * f(np.where(far, 0.0, y)))
+            r = np.where(p == 0, 0.0, r)
+            if p is s and np.any(low):
+                u = np.where(low, A.real, 0.0) * 2.0 ** 200 * (_math.pi / 180)
+                u = u * (quarter / 2) * quarter * 2.0 ** -200 * quarter * quarter * (np.sign(y) if f is np.sinh else 1.0)
+                r = np.where(low, u, r)
+            return r
+        re_, im = (times(s, np.cosh), times(c, np.sinh)) if name == "sind" else (times(c, np.cosh), -times(s, np.sinh))
+    else:
+        # (the numerator and the denominator divided by cosh(y)^2, so that nothing overflows: with t = tanh y, q = 1/cosh y,
+        # |cos z|^2 / cosh(y)^2 = t^2 + (q cos x)^2, a sum without cancellation; sin z likewise with sin x)
+        # (at a zero of the denominator's cosine or sine a y that underflowed to 0 still has its sign)
+        pole = ((c if name in ("tand", "secd") else s) == 0) & (A.imag != 0)
+        y = np.where(pole & (y == 0), np.copysign(5e-324, A.imag), y)
+        t = np.tanh(y)
+        q = np.where(a > 20, 2 * np.exp(-a), 1 / np.cosh(np.where(a > 20, 0.0, y)))
+        p = q * (c if name in ("tand", "secd") else s)
+        h = np.hypot(t, p)
+        if name in ("tand", "cotd"):
+            re_ = p / h * (q * (s if name == "tand" else c) / h)
+            re_ = np.where(pole, 0.0, re_)
+            im = t / h / h if name == "tand" else -t / h / h
+        else:
+            re_ = p / h / h
+            im = t / h * (s if name == "secd" else -c) * q / h
+    on = A.imag == 0
+    if np.any(on):
+        re_, im = np.where(on, real(np.array(A.real)), re_), np.where(on, 0.0, im)
+    return _m._cplx(re_ + 0.0, im + 0.0)
 
 
 # ---- whole powers without a range: a real number as (m, e), the integers of m 2^e, m of at most 300 bits

@@ -33,7 +33,7 @@
     {
       "id": "linear-algebra",
       "title": "Linear algebra",
-      "catalog": { "files": ["linalg.json"], "tags": [] },
+      "catalog": { "files": ["linalg.json", "pages.json"], "tags": [] },
       "suites": ["matlab-tests/test_linalg.m", "matlab-tests/test_eig.m", "matlab-tests/test_eigs.m", "matlab-tests/test_solve.m", "matlab-tests/test_solve_matlab.m", "matlab-tests/test_matfuns.m", "matlab-tests/test_chol_nan.m", "matlab-tests/test_chol_nan_sites.m", "matlab-tests/test_cross.m", "test/matlab-lu.test.ts", "test/matlab-band.test.ts"],
       "search": "matrix decomposition"
     },

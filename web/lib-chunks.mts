@@ -19,7 +19,7 @@
 //           uses stays in theirs (design/rill.md §6.1)
 //   sprig   Sprig's start, checked last (design/sprig-mvp.md §6.1)
 // that it is in; files no start uses are grouped by family (sage-more,
-// matlab-more, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
+// matlab-more, or the area of MATLAB_AREAS it is in, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
 // is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
 // "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse are mod-scipy-special,
@@ -108,7 +108,8 @@ export function partGroup(folder: string): string {
 }
 
 /** the group of a file of lib/_matlab_fn/, matlab-fn-<subject>, by the first word of its name.  The subjects are these
- * few, so that a new file adds nothing to the manifest every page loads but its own name. */
+ * few, so that a new small file adds nothing to the manifest every page loads but its own name.  The files of an area in
+ * MATLAB_AREAS are apart from their subject. */
 const MATLAB_SUBJECTS = ["arrays", "data", "files", "geometry", "graphics", "graphs", "interp", "language", "linalg", "numeric", "sparse", "system", "tables", "text", "time"];
 function matlabFnGroup(path: string): string {
   const file = path.slice("_matlab_fn/".length);
@@ -116,6 +117,46 @@ function matlabFnGroup(path: string): string {
   const subject = /^([a-z]+)_[a-z0-9_]+\.py$/.exec(file)?.[1];
   if (subject === undefined || !MATLAB_SUBJECTS.includes(subject)) throw new Error(`library chunks: lib/_matlab_fn/${file}: the name must be <subject>_<area>.py, the subject one of ${MATLAB_SUBJECTS.join(", ")}`);
   return "matlab-fn-" + subject;
+}
+
+/** the areas of MATLAB whose files are a group of their own, matlab-<area>, in place of matlab-more or their subject's:
+ * files used together, so that the first call of a function fetches its area and not a megabyte of others.  A pattern is
+ * for the whole path without "_matlab_" and ".py", and a file is in the first area that has it; an area may name files
+ * that are not there yet.  Few areas rather than one group for each file: every group has an entry in the manifest each
+ * page loads and in the offline inventory (web/offline-inventory.mts, inventoryRaw). */
+const MATLAB_AREAS: [area: string, files: RegExp][] = [
+  ["hdf5", /^((fn\/)?_?hdf5|fn\/files_(hdf5|netcdf)\w*)$/],
+  ["fits", /^fn\/files_fits$/],
+  ["datastore", /^fn\/files_(datastore|dsfileset|archives)$/],
+  ["images", /^fn\/(_image_files|_tiff_files|files_(images|tiff))$/],
+  ["xml", /^fn\/(_xml_\w+|files_xml)$/],
+  ["sheets", /^fn\/(_|files_)spreadsheet$/],
+  ["textfiles", /^fn\/files_(readtable|writetable|lines)$/],
+  ["delimited", /^fn\/files_(delimited|savescript)$/],
+  ["dates", /^(datetime|dates_num|fn\/_zones|fn\/time_\w+)$/],
+  ["tables", /^fn\/(_table\w*|_timetable\w*|tables_\w+|data_group)$/],
+  ["classdef", /^classdef$/],
+  ["classes", /^fn\/language_(classes|abstract|names)$/],
+  ["unittest", /^fn\/language_unittest$/],
+  ["eval", /^fn\/language_eval$/],
+  ["publish", /^fn\/language_(publish|python|checkcode|memoize|inputparser)$/],
+  ["background", /^fn\/system_(background|session)$/],
+  ["odeobj", /^fn\/numeric_odeobj$/],
+  ["gallery", /^fn\/arrays_gallery$/],
+  ["graphs", /^fn\/_?graphs_\w+$/],
+  ["polyshape", /^fn\/(geometry_polyshape|_polyclip|_polyplot)$/],
+  ["tex", /^(tex|latexrun|textopts)$/],
+  ["polar", /^fn\/graphics_polar$/],
+  ["charts3d", /^fn\/graphics_(charts3d|surfaces|funplots|annotation)$/],
+  ["objects", /^fn\/graphics_(objects|interactions|regions|colors|animation)$/],
+  ["charts", /^fn\/graphics_(piechart|heatmap|bubble\w*|geo|binscatter|yyaxis|optimplot|histogram2|savefig)$/],
+  ["fields", /^fn\/graphics_(vector_fields|camera|contour3|fill3|alpha|fonts|tiles)$/],
+  ["print", /^fn\/_(print|paper|graphics_props)$/],
+];
+export function matlabAreaGroup(path: string): string | null {
+  const name = path.slice("_matlab_".length, -".py".length);
+  const area = MATLAB_AREAS.find(([, files]) => files.test(name))?.[0];
+  return area === undefined ? null : "matlab-" + area;
 }
 
 export function groupOf(path: string, sets: Record<string, Set<string>>): string {
@@ -188,8 +229,12 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (magic, invhilb, del2, corrcoef, sprand, normest and the few-point spline, used by several families: their own group)
   if (top === "_matlab_matrices") return "matlab-matrices";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
-  if (top === "_matlab_fn") return matlabFnGroup(path);
-  if (/^_matlab/.test(top)) return "matlab-more";
+  // (the files of one area, used together: matlab-<area>, MATLAB_AREAS; the name of a file of _matlab_fn is checked first)
+  if (top === "_matlab_fn") {
+    const subject = matlabFnGroup(path);
+    return matlabAreaGroup(path) ?? subject;
+  }
+  if (/^_matlab/.test(top)) return matlabAreaGroup(path) ?? "matlab-more";
   if (top === "_magma_curves") return "magma-curves";
   // (rational functions with the parts and families of polynomials; and Sort with the row and column operations: a
   // group each, so that magma-more's other users don't fetch them)

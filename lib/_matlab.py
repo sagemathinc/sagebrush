@@ -7481,8 +7481,6 @@ def _sincosd(A):
     to the nearest multiple of 90 and a remainder of at most 45) before it is converted to
     radians, so a quarter turn's multiples are exact zeros and nearby angles keep their
     digits (cotd(180 - eps(180)) is -2.0159e15); -0 results are 0"""
-    if A.dtype.kind == "c":
-        raise _err("Complex arguments to sind, cosd and the other degree functions are not supported in Sagebrush.")
     r = np.array(A, dtype=np.float64)
     big = (np.abs(r) >= 360) & np.isfinite(r)
     if np.any(big):
@@ -7490,9 +7488,12 @@ def _sincosd(A):
         idx = np.flatnonzero(big)
         r.flat[idx] = [_math.fmod(float(r.flat[i]), 360.0) for i in idx]
     q = np.round(r / 90.0)
-    d = (r - 90.0 * q) * (_math.pi / 180)
+    e = r - 90.0 * q
+    d = e * (_math.pi / 180)
     q = np.mod(q, 4)
-    sd, cd = np.sin(d), np.cos(d)
+    # (sind(30) is 0.5, cosd(60) too, and sind(45) is cosd(45): the angle in radians is rounded)
+    cd = np.cos(d)
+    sd = np.where(np.abs(e) == 30, np.sign(e) / 2, np.where(np.abs(e) == 45, np.sign(e) * cd, np.sin(d)))
     s = np.select([q == 0, q == 1, q == 2], [sd, cd, -sd], -cd)
     c = np.select([q == 0, q == 1, q == 2], [cd, -sd, -cd], sd)
     return np.where(s == 0, 0.0, s), np.where(c == 0, 0.0, c)
@@ -7503,8 +7504,6 @@ def _tand(A):
     multiple of 180), within 15 degrees of a pole by the reciprocal of its exact complement;
     0 and ±Inf exactly at the multiples of 90 (tand(60) is tan(60*pi/180), as Octave's;
     near 180 and near 90 the angle's distance keeps its digits)"""
-    if A.dtype.kind == "c":
-        raise _err("Complex arguments to sind, cosd and the other degree functions are not supported in Sagebrush.")
     r = np.array(A, dtype=np.float64)
     big = (np.abs(r) >= 180) & np.isfinite(r)
     if np.any(big):
@@ -7518,7 +7517,7 @@ def _tand(A):
     if np.any(near):
         with np.errstate(divide="ignore"):
             out = np.where(near, np.sign(t) / np.tan((90.0 - np.abs(t)) * (_math.pi / 180)), out)
-    out = np.where(t == 0, 0.0, out)
+    out = np.where((t == 0) | (np.abs(t) == 45), np.sign(t) + 0.0, out)
     out = np.where(t == 90, _math.inf, out)
     return np.where(t == -90, -_math.inf, out)
 
@@ -7568,13 +7567,23 @@ _unary("atanh", np.arctanh, lambda A: np.abs(A) > 1, real_fix=lambda A, r: np.wh
 _unary("sec", lambda A: _sec_csc(A, False))
 _unary("csc", lambda A: _sec_csc(A, True))
 _unary("cot", lambda A: 1 / np.tan(A))
-_unary("sind", _sind)
-_unary("cosd", _cosd)
-_unary("tand", lambda A: _tand(A))
+def _deg(name, f):
+    """a function of degrees: f for a real array, a complex one by _matlab_extremes"""
+    def g(A):
+        if A.dtype.kind != "c":
+            return f(A)
+        from _matlab_extremes import complex_deg
+        return complex_deg(name, A, f)
+    _unary(name, g)
+
+
+_deg("sind", _sind)
+_deg("cosd", _cosd)
+_deg("tand", _tand)
 # (from sind and cosd, which are exactly 0 at their zeros: secd(90) and cscd(180) are Inf, cotd(90) 0)
-_unary("secd", lambda A: 1 / _cosd(A))
-_unary("cscd", lambda A: 1 / _sind(A))
-_unary("cotd", lambda A: np.divide(*reversed(_sincosd(A))))
+_deg("secd", lambda A: 1 / _cosd(A))
+_deg("cscd", lambda A: 1 / _sind(A))
+_deg("cotd", lambda A: np.divide(*reversed(_sincosd(A))))
 
 
 def _recip_inverse(name, base):
