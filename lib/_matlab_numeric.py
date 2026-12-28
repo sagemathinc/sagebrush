@@ -48,18 +48,10 @@ def hilb_(n, *args):
 
 @_bs("invhilb")
 def invhilb_(n, *args):
-    """the exact inverse of hilb(n), entry by entry from the closed form
-    (H_n^-1)_ij = (-1)^(i+j) (i+j-1) C(n+i-1, n-j) C(n+j-1, n-i) C(i+j-2, i-1)^2
-    (Choi, "Tricks or treats with the Hilbert matrix", Amer. Math. Monthly
-    90, 1983), in exact integers, then rounded once to double"""
+    """invhilb(n), invhilb(n, classname): the exact inverse of hilb(n), rounded once (lib/_matlab_matrices.py)"""
+    import _matlab_matrices
     _, cls = _class_arg(args)
-    n = _n_arg(n)
-    H = np.zeros((n, n))
-    for i in range(1, n + 1):
-        for j in range(i, n + 1):
-            v = (i + j - 1) * _math.comb(n + i - 1, n - j) * _math.comb(n + j - 1, n - i) * _math.comb(i + j - 2, i - 1) ** 2
-            H[i - 1, j - 1] = H[j - 1, i - 1] = float(-v if (i + j) % 2 else v)
-    return _as_class(H, cls)
+    return _unmat(_matlab_matrices.invhilb(_n_arg(n), cls))
 
 
 @_bs("pascal")
@@ -534,14 +526,20 @@ def _cubic_admit(name, n, dim, setups, solves):
 def _spline_pp(x, y):
     """spline: the not-a-knot cubic spline, or clamped when y has two values
     more than x (the end slopes), as MATLAB documents; with 2 or 3 points,
-    as it also documents, linear or quadratic interpolation, each one
-    polynomial piece over [x(1), x(end)] (the form Octave's spline gives)"""
+    clamped or not, lib/_matlab_matrices.py's spline_few"""
     X, Y, vec = _xy_data(x, y)
     n = X.size
     dim = Y.shape[0]
     clamped = Y.shape[1] == n + 2
     if not clamped and Y.shape[1] != n:
         raise _err("The number of sites, %d, is incompatible with the number of values, %d." % (n, Y.shape[1]))
+    if n in (2, 3):
+        import _matlab_matrices
+        try:
+            pp = _matlab_matrices.spline_few(X, Y)
+        except _matlab_matrices.MatrixFunctionError as e:
+            raise _err(str(e).replace("spline_few", "spline"))
+        return pp["breaks"].reshape(-1), pp["coefs"], dim, vec
     # (a clamped spline solves once per row, complex or not; a not-a-knot one of more than three
     # sites once per real row, a complex row being two)
     parts = dim * (2 if np.iscomplexobj(Y) else 1)
@@ -549,28 +547,12 @@ def _spline_pp(x, y):
     # (the dense solve only when the banded one can't be used: its work, admitted then)
     dense = lambda: _cubic_admit("spline", n, dim, 0, dim if clamped else parts)
     rows = []
-    order = 4
     for di in range(dim):
         yv = Y[di]
         if clamped:
             s0, s1, yv = yv[0], yv[-1], yv[1:-1]
             d = _clamped_slopes(X, yv, s0, s1, dense)
             rows.append(_cubic_coefs(X, yv, d))
-        elif n == 2:
-            order = 2
-            rows.append(np.array([[(yv[1] - yv[0]) / (X[1] - X[0]), yv[0]]]))
-        elif n == 3:
-            # (the parabola through the three points by Newton's divided
-            # differences, in powers of x - x(1): f123 t^2 + (f12 - f123 (x2 - x1)) t + y1)
-            order = 3
-            f12 = (yv[1] - yv[0]) / (X[1] - X[0])
-            f23 = (yv[2] - yv[1]) / (X[2] - X[1])
-            # (a second difference within the rounding of the first is a straight line's: the two parts of a complex
-            # one apart, as either may be far smaller than the other)
-            bend = lambda a, b: b - a if abs(b - a) > 2.0 ** -49 * abs(a) else 0.0
-            f123 = (complex(bend(f12.real, f23.real), bend(f12.imag, f23.imag)) if np.iscomplexobj(yv) else bend(f12, f23)) \
-                / (X[2] - X[0])
-            rows.append(np.array([[f123, f12 - f123 * (X[1] - X[0]), yv[0]]]))
         else:
             d = _m._spline_slopes(list(X), [float(t) for t in yv], dense) if not np.iscomplexobj(yv) else \
                 [complex(a, b) for a, b in zip(_m._spline_slopes(list(X), [float(t) for t in yv.real], dense), _m._spline_slopes(list(X), [float(t) for t in yv.imag], dense))]
@@ -579,8 +561,6 @@ def _spline_pp(x, y):
     C = np.zeros((pieces * dim, rows[0].shape[1]), dtype=np.result_type(*[r.dtype for r in rows]))
     for di in range(dim):
         C[di::dim] = rows[di]
-    if n == 3 and not clamped:
-        X = np.array([X[0], X[-1]])
     return X, C, dim, vec
 
 

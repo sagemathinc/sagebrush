@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { withoutPlotlyNotice } from "./plotly-notices.mjs";
+import { plotlyNotice } from "./plotly-notices.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dir = join(root, "web/vendor/plotly");
 const read = (f) => readFileSync(join(dir,f));
@@ -32,12 +32,10 @@ test("the pinned strict Plotly bundle has complete source and permissive closure
   assert.ok(p.dependencies.length>100);
   for(const file of ["provenance.json","THIRD-PARTY-NOTICES.txt","plotly-sagebrush.min.js"]) assert.doesNotMatch(read(file).toString(),/\/scratch\/|\/home\/user\//);
 });
-test("optional Plotly notices remain complete in the package without entering browser startup metadata", () => {
+test("optional Plotly notices are complete in the package's notices", () => {
   const full=readFileSync(join(root,"packages/sagebrush/THIRD-PARTY-NOTICES.txt"),"utf8");
-  assert.ok(full.includes("Plotly Technologies"));
-  const core=withoutPlotlyNotice(full,root);
-  assert.ok(!core.includes("Plotly Technologies"));
-  assert.ok(!core.includes("abs-svg-path"));
-  assert.ok(core.includes("JavaScript packages in the notebook page"));
-  assert.throws(()=>withoutPlotlyNotice(full.replace("### Plotly.js","### Other"),root),/exact Plotly block once/);
+  // (as the generator writes them: scripts/third-party-notices.mjs)
+  const block=plotlyNotice(root).replace(/[ \t]+$/gm,"").replace(/\n{3,}/g,"\n\n").trimEnd();
+  assert.ok(block.includes("Plotly Technologies")&&block.includes("abs-svg-path"));
+  assert.equal(full.split(block).length,2,"the whole block, once");
 });

@@ -62,6 +62,8 @@
     "web/workspace/tt-history.ts",
     "web/workspace/tt-board.ts",
     "web/workspace/tt-records.ts",
-    "web/workspace/tt-lines.ts"
+    "web/workspace/tt-lines.ts",
+    "web/workspace/tt-reader.ts",
+    "web/workspace/tt-ask.ts"
   ]
 }

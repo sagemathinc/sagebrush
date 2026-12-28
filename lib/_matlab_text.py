@@ -1,7 +1,10 @@
-"""Tokenization and conversion from text in an arbitrary base."""
+"""Tokenization, splitting at delimiters and conversion from text in an arbitrary base."""
+
+import re as _re
 
 import _matlab as _m
-from _matlab import Cell, Char, Str, StrArr, _bi, _bs, _err
+from _matlab import (Cell, Char, Str, StrArr, _bi, _bs, _err, _escapes, _flag_arg, _istext, _one_row, _strarr,
+    _strings_of, _text)
 from _matlab_more import _WSPACE, _as, _from_base, _texts
 
 
@@ -84,6 +87,66 @@ def convertcharstostrings_(nargout, *args):
             return _m._strarr([e.text() for e in a.a], a.shape)
         return _m.cp(a)
     return _converted(nargout, args, one)
+
+
+@_bi("strsplit")
+def strsplit_(nargout, s, *args):
+    t = _one_row(s, "strsplit")
+    if t is None:
+        raise _err("strsplit of a missing string is not supported in Sagebrush.")
+    delims = None
+    collapse = True
+    rest = list(args)
+    if rest and _istext(rest[0]) and _text(rest[0]) is None:
+        raise _err("strsplit: the text to split at must not be a missing string.")
+    if rest and not (_istext(rest[0]) and _text(rest[0]).lower() in ("collapsedelimiters", "delimitertype")):
+        d = rest.pop(0)
+        delims = [_one_row(e, "strsplit") for e in d.a] if type(d) is Cell else _strings_of(d) if type(d) is StrArr else [_one_row(d, "strsplit")]
+        if not delims:
+            raise _err("strsplit: an empty cell array names no place to split at.")
+        if any(e is None for e in delims):
+            raise _err("strsplit: a delimiter must not be a missing string.")
+    # (its page's options, CollapseDelimiters and DelimiterType; another is refused)
+    if len(rest) % 2:
+        raise _err("strsplit: options must come in name-value pairs.")
+    while rest:
+        name = rest.pop(0)
+        k = _text(name).lower() if _istext(name) else None
+        v = rest.pop(0)
+        if k == "collapsedelimiters":
+            collapse = _flag_arg(v, "CollapseDelimiters")
+        elif k == "delimitertype" and _istext(v) and _text(v).lower() == "simple":
+            pass
+        elif k == "delimitertype" and _istext(v) and _text(v).lower() == "regularexpression":
+            # (a regular expression's matching has no bound on its work in Sagebrush: refused,
+            # with regexp's 'split' for the cases a caller accepts that for)
+            raise _err("strsplit: 'DelimiterType', 'RegularExpression' is not supported in Sagebrush; use regexp(str, expression, 'split').")
+        else:
+            raise _err("strsplit: the option '%s' is not supported." % (k if k is not None else "?"))
+    if delims is None:
+        delims = [" ", "\f", "\n", "\r", "\t", "\v"]
+    else:
+        delims = [_escapes(e) for e in delims]
+        if any(d == "" for d in delims):
+            raise _err("strsplit: an empty delimiter is not supported.")
+    # (the delimiters tried in the order given: where two match at one place, the first listed wins, as the page's
+    # overlapping-delimiters example shows: {', ', ', and '} leaves 'and tomato')
+    pat = "|".join(_re.escape(d) for d in delims)
+    if collapse:
+        pat = "(?:%s)+" % pat
+    parts = _re.split(pat, t)
+    # (the matches only when asked for: a second list as long as the parts doubles the memory of a long split, which
+    # the 128 MiB heap of a 70000-piece split does not have room for (Codex round 2 on #8400))
+    found = [m.group(0) for m in _re.finditer(pat, t)] if nargout >= 2 else []
+    if type(s) is Str:
+        # (a string scalar's parts and matches are string arrays, as the page says for string input)
+        C = _strarr(parts, (1, len(parts)))
+        M = _strarr(found, (1, len(found))) if found else StrArr([], (1, 0))
+    else:
+        C = Cell([Char(p) for p in parts], (1, len(parts)))
+        # ([C, matches] = strsplit(...): the delimiters as they appear, one fewer than C, collapsed runs as one)
+        M = Cell([Char(m) for m in found], (1, len(found)))
+    return C if nargout < 2 else [C, M]
 
 
 _m._lazy_loaded("_matlab_text")
