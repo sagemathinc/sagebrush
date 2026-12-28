@@ -207,7 +207,8 @@ export async function round(seed, count) {
         if (w) for (const id of b.read) { const x = trees.get(id).get(c.path); if (x && root(x) !== root(w) && x.text === w.text) root(w).either = true; }
       }
       // (renamed, and the volume still has it under the name before too: that one's removal comes later. Deleted by another person
-      //  at the one name and taken off at the other, it would be at neither, which nobody meant: it's kept)
+      //  at the one name and taken off at the other, it would be at neither, which nobody meant: it's kept, for a file
+      //  that is back can be deleted again, and a text that is gone can't be had again)
       const has = new Set([...tree.values()].map(root));
       for (const v of has) for (let w = v.from; w; w = w.from) if (has.has(root(w))) v.either = true;
       const staged = await edit(from, changes, ...rest);
