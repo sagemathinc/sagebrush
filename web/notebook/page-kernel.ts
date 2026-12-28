@@ -30,6 +30,8 @@ type Files = {
   rename(from: string, to: string, o: object): Promise<unknown>;
   remove(p: string, expect: object | undefined, signal: undefined, o: object): Promise<unknown>;
   watch(f: (c: any) => void): () => void;
+  /** once no large folder's move is being applied (`stuck`: it can't be) */
+  rewriteSettled?(ms?: number): Promise<{ stuck?: unknown } | undefined>;
 };
 
 export type PageKernelOptions = {
@@ -63,7 +65,7 @@ const perms = () => (record ??= watched(createPermissions()));
 const SCRATCH = /^\/(tmp|\$pyjs)(\/|$)/;
 const RESTARTED = "\nThis notebook's permissions changed, so its interpreter was restarted; variables are gone.\n";
 const ROTATED = "\nRestarted so the new permission applies (variables are gone).\n";
-const RENAME_MAX = 10_000, QUEUE_MAX = 256 * 2 ** 20;
+const RENAME_MAX = 10_000, QUEUE_MAX = 256 * 2 ** 20, BUSY_MS = 600_000;
 /** A path as an interpreter must name it: a grant's canonical form, and the workspace's own; not "/". */
 const canon = (p: unknown): p is string => { try { return typeof p === "string" && p !== "/" && canonicalScope("write", p) === p && normPath(p) === p; } catch { return false; } };
 const isBytes = (d: unknown): d is Uint8Array | null => d === null || d instanceof Uint8Array;
@@ -171,8 +173,15 @@ type Did = { changes: Change[]; rename?: { from: string; to: string; dirs: strin
 type Has = { all: boolean; given: Tree; made: Map<string, Made>; lacks: Set<string> };
 type Queued = Did & { bytes: number; has: Has; may(): boolean; from: Interp; /** whether it may read there, or below, now */ reach(path: string): boolean; refused(): void; unread(path: string, move: boolean): void; say(t: string): void };
 class NotAdmitted extends Error {}
-/** A file is there that the interpreter was never given: not written over. */
-class Unread extends Error { constructor(readonly path: string, readonly move = false) { super(move ? "there is a file in it that this notebook can't read" : "a file is there already that this notebook can't read"); } }
+/** A file is there that the interpreter was never given, or not as it is now: not written over, nor deleted. */
+class Unread extends Error { constructor(readonly path: string, readonly move = false, why = move ? "there is a file in it that this notebook can't read" : "a file is there already that this notebook can't read") { super(why); } }
+const CHANGED = "the file there isn't the one this notebook has", LATE = "its contents haven't come from Cloud yet";
+/** One change being kept: `begun`, once its first part is. */
+type Op = { admit(): void; collect: number[]; begun: boolean };
+/** What a folder's rename gives its own interpreter: `had`, the files as that one has them; `dirs`, its folders; `other`, what
+ *  of `had` it was given anew. */
+type By = { k: Interp; had: Map<string, Uint8Array | null>; dirs: Set<string>; other: string[] };
+const equal = (a: Uint8Array | null | undefined, b: Uint8Array | null) => a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
 const told = (h: Has, p: string) => !h.lacks.has(p) && (h.all || h.given.some((t) => covers(t, p)));
 const same = (m: Made | undefined, e: any) => !!m && !!e && !e.remote && m.fid === e.fid && (m.rev ?? 0) === (e.rev ?? 0);
 /** Whether it has the file at `p`, which is `e` there now. */
@@ -191,8 +200,9 @@ class Shared {
   private bytes = 0;
   private batches = 0;
   private draining: Promise<void> | null = null;
-  private pending = new Map<string, { remove?: boolean; dir?: boolean; skip?: Set<string> }>();
+  private pending = new Map<string, { remove?: boolean; dir?: boolean; skip?: Set<string>; by?: By }>();
   private updating = false;
+  private updated: Promise<void> = Promise.resolve();
   constructor(private readonly ws: Files) { ws.watch((c) => this.watch(c)); }
   /** Given to an interpreter as it starts: every file it sees. */
   async all(sees: (p: string) => boolean): Promise<{ files: [string, Uint8Array][]; folders: string[] }> {
@@ -238,14 +248,12 @@ class Shared {
         const collect: number[] = [];
         this.own.set(collect, q.from);
         // (asked again as it's kept, holding the workspace's lock, at its first change; from then on the rest of a rename follows)
-        let begun = false;
-        const admit = () => { if (!begun && !q.may()) throw new NotAdmitted("not allowed"); begun = true; };
-        const o = { admit, collect };
+        const o: Op = { collect, begun: false, admit() { if (!o.begun && !q.may()) throw new NotAdmitted("not allowed"); o.begun = true; } };
         try {
           if (!q.may()) throw new NotAdmitted("not allowed");
           if (q.rename) await this.rename(q, q.rename, o);
           else if (!q.folder) await this.file(q, q.changes[0], o);
-          else if (q.folder.present) { await this.ws.mkdir(q.folder.path, o); this.tellDir(q, q.folder.path, true); }
+          else if (q.folder.present) { const { path } = q.folder; await this.free(o, () => this.ws.mkdir(path, o)); this.tellDir(q, q.folder.path, true); }
           else if (await this.emptied(q.folder.path, o)) this.tellDir(q, q.folder.path, false);
           else {
             q.from.post({ fsDir: q.folder.path, present: true });
@@ -255,76 +263,120 @@ class Shared {
       }
     } finally { this.draining = null; }
   }
-  /** One file written or deleted. One that Python doesn't have is neither. */
-  private async file(q: Queued, c: Change, o: { admit(): void; collect: number[] }) {
-    const { ws } = this, h = q.has, { path, data } = c, e = await ws.stat(path), all = told(h, path), ours = all || has(h, path, e);
+  /** `f`; where the workspace says `busy`, a large folder's move being applied there, once that is done. */
+  private async free<T>(o: Op, f: () => Promise<T>): Promise<T> {
+    for (const end = Date.now() + BUSY_MS; ; ) {
+      const { begun } = o;
+      try { return await f(); } catch (e) {
+        if ((e as { code?: string })?.code !== "busy" || Date.now() > end) throw e;
+        // (not kept yet: whether it may be is asked again)
+        o.begun = begun;
+        if ((await this.ws.rewriteSettled?.(end - Date.now()))?.stuck) throw e;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+  }
+  /** One file written or deleted. One that Python doesn't have, or not as it is now, is neither: the others hear only of
+   *  what was done. */
+  private async file(q: Queued, c: Change, o: Op) {
+    const { ws } = this, h = q.has, { path, data } = c, e = await ws.stat(path);
+    // (one of which only the name is here, its contents still to come, is nobody's yet)
+    const late = e?.kind === "file" && !!e.remote, all = !late && told(h, path), ours = !late && has(h, path, e);
     // (its own by the revision it made: asked again under the workspace's lock)
     const since = (err: any) => { throw err?.code === "conflict" || err?.code === "exists" || err?.code === "missing" ? new Unread(path) : err; };
     if (data === null) {
       // (a notebook of that name isn't a file of Python's; what a rename leaves there is another's)
-      if (e?.kind === "file" && ours) await ws.remove(path, all ? undefined : e, undefined, o).catch(all ? (err) => { throw err; } : since);
-      else if (e?.kind === "file" && h.made.has(path) && !q.rename) throw new Unread(path);
+      if (e && e.kind !== "file") { if (q.rename) return; throw new Error(`there is a ${e.kind} of that name`); }
+      if (e && !ours) throw new Unread(path, false, late ? LATE : CHANGED);
+      if (e) await this.free(o, () => ws.remove(path, all ? undefined : e, undefined, o)).catch(all ? (err) => { throw err; } : since);
       h.made.delete(path);
       this.known.delete(path);
     } else {
-      const is = all ? await ws.putFile(path, data, { keepEmpty: false, ...o })
-        : e && ours ? (await ws.write(path, data, { keepEmpty: false, base: e.rev ?? 0, fid: e.fid, ...o }).catch(since)).entry
-        : await ws.create(path, { content: data, ...o }).catch(since);
+      if (late) throw new Unread(path, false, LATE);
+      const is = await this.free(o, async () => (all ? await ws.putFile(path, data, { keepEmpty: false, ...o })
+        : e && ours ? (await ws.write(path, data, { keepEmpty: false, base: e.rev ?? 0, fid: e.fid, ...o })).entry
+        : await ws.create(path, { content: data, ...o }))).catch(all ? (err) => { throw err; } : since);
       h.lacks.delete(path);
       h.made.set(path, { fid: is.fid, rev: is.rev });
       this.known.add(path);
     }
     this.tellFile(q, c);
   }
-  private async rename(q: Queued, { from, to, dirs }: { from: string; to: string; dirs: string[] }, o: { admit(): void; collect: number[] }) {
-    const { ws } = this, there = SCRATCH.test(to) ? null : await ws.stat(to), news = q.changes.filter((c) => c.data !== null), olds = q.changes.filter((c) => c.data === null);
+  private async rename(q: Queued, { from, to, dirs }: { from: string; to: string; dirs: string[] }, o: Op) {
+    const { ws } = this, h = q.has, there = SCRATCH.test(to) ? null : await ws.stat(to), news = q.changes.filter((c) => c.data !== null), olds = q.changes.filter((c) => c.data === null);
     const taken = () => new Error(`${to} is there already, with something in it`);
     if (dirs.length && !SCRATCH.test(from) && !SCRATCH.test(to) && (await ws.stat(from))?.kind === "folder") {
       // (a folder: as it is there, with what Python doesn't see in it, a notebook too)
       // (but nothing it can't read comes to where it reads by that: then it isn't renamed)
-      const h = q.has, below = new Map<string, any>();
-      if (!h.all) for (const e of await ws.list(from, { recursive: true })) if (e.kind === "file") below.set(e.path, e);
+      const files = async (at: string) => new Map<string, any>(h.all ? [] : (await ws.list(at, { recursive: true })).filter((e) => e.kind === "file").map((e) => [e.path, e])), below = await files(from);
       const unread = q.reach(to) ? [...below.values()].find((e) => !has(h, e.path, e)) : undefined;
       if (unread) throw new Unread(unread.path, true);
       if (there && !(await this.emptied(to, o))) throw taken();
-      await ws.rename(from, to, o);
+      await this.free(o, () => ws.rename(from, to, o));
       // (Python has under the new name what it had under the old one, and nothing else that moved)
-      const was = (c: Change) => from + c.path.slice(to.length), had = new Set(news.filter((c) => has(h, was(c), below.get(was(c)))));
+      const now = await files(to), was = (c: Change) => from + c.path.slice(to.length), had = new Map<string, Uint8Array | null>();
+      for (const c of news) if (has(h, was(c), below.get(was(c)))) had.set(c.path, c.data);
       for (const s of [h.made, h.lacks]) for (const p of [...s.keys()]) if (within(p, from)) s.delete(p);
-      for (const c of olds) this.known.delete(c.path);
       for (const c of news) {
-        if (had.has(c)) { const e = below.get(was(c)); h.lacks.delete(c.path); if (e) h.made.set(c.path, { fid: e.fid, rev: e.rev }); }
-        else { h.made.delete(c.path); h.lacks.add(c.path); }
-        this.known.add(c.path);
+        h.made.delete(c.path);
+        if (!had.has(c.path)) { h.lacks.add(c.path); continue; }
+        const e = below.get(was(c));
+        h.lacks.delete(c.path);
+        if (e && same(e, now.get(c.path))) h.made.set(c.path, { fid: e.fid, rev: e.rev });
       }
-      for (const d of dirs) this.tellDir(q, to + d, true);
-      for (const c of olds) this.tellFile(q, c);
-      // (the others are given what is there now)
-      for (const c of news) if (had.has(c)) this.tellFile(q, c); else { const r = await ws.read(c.path).catch(() => null); if (r?.entry.kind === "file") this.tellFile(q, { path: c.path, data: r.content }); }
-      for (const d of [...dirs].reverse()) this.tellDir(q, from + d, false);
+      // (what is there now, not only what this one's Python knew of: all that was below the old name goes, and each, this one
+      //  too, is given what is below the new one)
+      const moved = new Set([...olds.map((c) => c.path), ...dirs.map((d) => from + d)]);
+      const gone = [...this.known].filter((p) => within(p, from)), left = [...this.folders].filter((p) => within(p, from)).sort((a, b) => b.length - a.length);
+      for (const p of gone) this.known.delete(p);
+      for (const p of left) this.folders.delete(p);
+      for (const k of [...this.interps]) {
+        const mine = k === q.from, its = (p: string) => k.sees(p) && !(mine && (moved.has(p) || this.waits(k, p))), told = [...gone.filter(its), ...left.filter(its)];
+        if (!mine) k.touched(from);
+        for (const p of gone) if (its(p)) k.post({ fsPut: p, data: null });
+        for (const p of left) if (its(p)) k.post({ fsDir: p, present: false });
+        if (told.length) k.changed(told);
+      }
+      const change = { skip: new Set<string>(), by: { k: q.from, had, dirs: new Set(dirs.map((d) => to + d)), other: [] as string[] } };
+      this.supersede(to);
+      for (const p of [...this.pending.keys()]) if (within(p, to)) this.pending.delete(p);
+      this.pending.set(to, change);
+      do await this.refresh(); while (this.pending.get(to) === change);
+      // (changed by another as its code ran: that was on its way to it, under the old name)
+      for (const p of change.by.other) { const old = from + p.slice(to.length); if (!this.known.has(old) && !this.waits(q.from, old)) q.from.post({ fsPut: old, data: null }); }
       return;
     }
-    // (first whether each can be there, then all of them made; only then are the old ones deleted, so nothing is ever in neither place)
+    // (first whether each can be there, and each old one is as Python has it; then all of them made; only then are the old
+    //  ones deleted, so nothing is ever in neither place)
     if (dirs.length && there && there.kind !== "folder") throw taken();
     for (const c of news) {
       const e = await ws.stat(c.path);
       if (e && e.kind !== "file") throw new Error(`${c.path} is a ${e.kind}`);
-      if (e && !has(q.has, c.path, e)) throw new Unread(c.path);
+      if (e && (e.remote || !has(h, c.path, e))) throw new Unread(c.path, false, e.remote ? LATE : undefined);
     }
-    if (!SCRATCH.test(to)) for (const d of dirs) await ws.mkdir(to + d, o);
+    for (const c of olds) {
+      const e = await ws.stat(c.path);
+      if (e?.kind === "file" && (e.remote || !has(h, c.path, e))) throw new Unread(c.path, true, e.remote ? LATE : CHANGED);
+    }
+    if (!SCRATCH.test(to)) for (const d of dirs) await this.free(o, () => ws.mkdir(to + d, o));
     for (const c of news) await this.file(q, c, o);
     for (const c of olds) await this.file(q, c, o);
     if (!SCRATCH.test(to)) for (const d of dirs) this.tellDir(q, to + d, true);
     if (!SCRATCH.test(from)) for (const d of [...dirs].reverse()) if (await this.emptied(from + d, o)) this.tellDir(q, from + d, false);
   }
+  /** Whether something `k`'s code did there is still to be kept: its Python has that, not what is there now. */
+  private waits(k: Interp, path: string) {
+    for (const q of this.queue.values()) if (q.from === k && (q.changes.some((c) => c.path === path) || (q.rename && (within(path, q.rename.from) || within(path, q.rename.to))) || (q.folder && within(path, q.folder.path)))) return true;
+    return false;
+  }
   /** A folder deleted if nothing is in it; whether it's gone. */
-  private async emptied(path: string, o: object): Promise<boolean> {
+  private async emptied(path: string, o: Op): Promise<boolean> {
     const e = await this.ws.stat(path);
     if (!e) return true;
     if (e.kind !== "folder") return false;
     let full = false;
     const still = async () => !(full = (await this.ws.list(path)).length > 0);
-    try { await this.ws.remove(path, undefined, undefined, { ...o, still }); } catch (err) { if (!full) throw err; }
+    try { await this.free(o, () => this.ws.remove(path, undefined, undefined, { ...o, still })); } catch (err) { if (!full) throw err; }
     return !full;
   }
   private tellFile(q: Queued, c: Change) {
@@ -336,44 +388,56 @@ class Shared {
     if (!present) for (const k of this.interps) if (k !== q.from) k.touched(path);
     for (const k of [...this.interps]) if (k !== q.from && k.sees(path)) { k.post({ fsDir: path, present }); k.changed([path]); }
   }
-  private put(path: string, data: Uint8Array | null, changed: Set<string>) {
+  /** Given to each that sees it (`by`: to the one whose rename it is only what that hasn't), and who was. */
+  private give(m: { fsPut: string; data: Uint8Array | null } | { fsDir: string; present: boolean }, changed: Map<Interp, Set<string>>, by?: By) {
+    const path = "fsPut" in m ? m.fsPut : m.fsDir;
+    for (const k of this.interps) {
+      if (!k.sees(path) || (k === by?.k && (("fsPut" in m ? by.had.has(path) && equal(by.had.get(path), m.data) : by.dirs.has(path)) || this.waits(k, path)))) continue;
+      k.post(m);
+      if (k === by?.k && by.had.has(path)) by.other.push(path);
+      (changed.get(k) ?? changed.set(k, new Set()).get(k)!).add(path);
+    }
+  }
+  private put(path: string, data: Uint8Array | null, changed: Map<Interp, Set<string>>, by?: By) {
     if (data === null) this.known.delete(path);
     else this.known.add(path);
-    for (const k of this.interps) if (k.sees(path)) k.post({ fsPut: path, data });
-    changed.add(path);
+    this.give({ fsPut: path, data }, changed, by);
   }
-  private folder(path: string, present: boolean, changed: Set<string>) {
+  private folder(path: string, present: boolean, changed: Map<Interp, Set<string>>, by?: By) {
     if (present) this.folders.add(path);
     else this.folders.delete(path);
-    for (const k of this.interps) if (k.sees(path)) k.post({ fsDir: path, present });
-    changed.add(path);
+    this.give({ fsDir: path, present }, changed, by);
   }
-  private async moved(path: string, change: { skip?: Set<string> }, changed: Set<string>) {
+  private async moved(path: string, change: { skip?: Set<string>; by?: By }, changed: Map<Interp, Set<string>>) {
     const entries = await this.ws.list(path, { recursive: true });
     const current = () => this.pending.get(path) === change;
     if (!current()) return;
-    this.folder(path, true, changed);
+    this.folder(path, true, changed, change.by);
     // (a later change below this folder counts, a whole folder moved again too)
     const skipped = (p: string) => { for (; p !== path && p !== "/"; p = parentOf(p)) if (change.skip!.has(p)) return true; return false; };
     let batch: any[] = [], bytes = 0;
     const send = async () => {
-      for (const [p, data] of await this.ws.readDataFiles(batch)) if (current() && !skipped(p)) this.put(p, data, changed);
+      for (const [p, data] of await this.ws.readDataFiles(batch)) if (current() && !skipped(p)) this.put(p, data, changed, change.by);
       batch = [];
       bytes = 0;
     };
     for (const e of entries) {
       if (skipped(e.path)) continue;
-      if (e.kind === "folder") this.folder(e.path, true, changed);
+      if (e.kind === "folder") this.folder(e.path, true, changed, change.by);
       if (e.kind !== "file" || e.remote) continue;
       if (batch.length && (batch.length >= 64 || bytes + e.size > this.ws.limits.maxFileBytes)) { await send(); if (!current()) return; }
       batch.push(e);
       bytes += e.size;
     }
     if (batch.length) await send();
+    // (what the one that renamed it brought along, and is there no more: deleted meanwhile)
+    if (change.by && current()) { const is = new Set(entries.map((e) => e.path)); for (const p of change.by.had.keys()) if (!is.has(p) && !skipped(p)) this.put(p, null, changed, change.by); }
   }
+  /** What waits to be given is, once this resolves. */
+  private refresh() { if (!this.updating) this.updated = this.update(); return this.updated; }
   private async update() {
     this.updating = true;
-    const changed = new Set<string>(), { ws, pending } = this;
+    const changed = new Map<Interp, Set<string>>(), { ws, pending } = this;
     try {
       while (pending.size) {
         const [path, change] = pending.entries().next().value!;
@@ -394,21 +458,22 @@ class Shared {
         finally { if (pending.get(path) === change) pending.delete(path); }
       }
     } finally { this.updating = false; }
-    if (changed.size) for (const k of this.interps) { const its = [...changed].filter((p) => k.sees(p)); if (its.length) k.changed(its); }
+    for (const [k, its] of changed) if (this.interps.has(k)) k.changed([...its]);
   }
+  /** Changed since: a folder moved above it isn't to give what was there. */
+  private supersede(path: string) { for (let p = parentOf(path); p !== "/"; p = parentOf(p)) this.pending.get(p)?.skip?.add(path); }
   private watch({ ops = [], installed }: { ops?: any[]; installed?: string }) {
     // (no interpreter: the next is given the files as they are then)
     if (!this.interps.size) return;
     const { pending } = this;
     // (moves are told by identity (a swap: a to b, b to a): in one batch, what's gone from its place first, then what came)
     const came = new Map<string, { skip?: Set<string> }>();
-    const supersede = (path: string) => { for (let p = parentOf(path); p !== "/"; p = parentOf(p)) pending.get(p)?.skip?.add(path); };
     if (installed) for (const k of this.interps) k.touched(installed);
-    if (installed && !within(installed, TRASH)) { supersede(installed); pending.set(installed, {}); }
+    if (installed && !within(installed, TRASH)) { this.supersede(installed); pending.set(installed, {}); }
     for (const { op, kind, path, to, seq } of ops) {
       if (kind !== "file" && kind !== "folder") continue;
       if (!["mkdir", "create", "write", "rename", "remove", "discard", "forget", "restore"].includes(op)) continue;
-      supersede(path);
+      this.supersede(path);
       const own = [...this.own.keys()].some((a) => a.includes(seq));
       // (one made on the way to a file is kept in mind; the others make it with the file)
       if (own && kind === "folder" && op === "mkdir" && !within(path, TRASH)) this.folders.add(path);
@@ -423,10 +488,10 @@ class Shared {
           for (const p of this.folders) if (within(p, path)) pending.set(p, { dir: true, remove: true });
         }
       }
-      if (to && !within(to, TRASH)) { supersede(to); came.set(to, kind === "folder" ? { skip: new Set() } : {}); }
+      if (to && !within(to, TRASH)) { this.supersede(to); came.set(to, kind === "folder" ? { skip: new Set() } : {}); }
     }
     for (const [path, change] of came) { pending.delete(path); pending.set(path, change); }
-    if (!this.updating && pending.size) void this.update();
+    if (pending.size) void this.refresh();
   }
 }
 const shared = new WeakMap<object, Shared>();

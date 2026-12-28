@@ -384,6 +384,49 @@ try {
   ok("NF-made-let", (await settled("/mk/log.txt", "person\nmine\n")) === "person\nmine\n", "let it read there: it adds to what the person wrote", [await out(0), await text("/mk/log.txt")]);
   await esc();
 
+  // ---- what others changed as a cell ran: the other interpreters, and its own, have what is there, not what the code took it for
+  await go();
+  for (const [p, t] of [["/mv/d/x.txt", "x\n"], ["/mv/d/y.txt", "y\n"], ["/dl/start.txt", "s"], ["/lt/late.txt", "in Cloud\n"]]) await put(p, t);
+  await put("/mv/looks.ipynb", nb(`print(open("/mv/d/y.txt").read())`, `with open("/mv/e/x.txt", "a") as b1: b1.write("other\\n")`, `with open("/dl/log.txt", "a") as b2: b2.write("other\\n")`, `with open("/lt/late.txt", "a") as b3: b3.write("mine\\n")`));
+  await put("/mv/moves.ipynb", nb(`import os as v0, time as v1\nopen("/mv/begun.txt", "w").write("1")\nv1.sleep(4)\nv0.rename("/mv/d", "/mv/e")\nprint("renamed")`, `with open("/mv/e/new.csv", "a") as v2: v2.write("row\\n")`));
+  await put("/dl/deletes.ipynb", nb(`with open("log.txt", "w") as w0: w0.write("mine\\n")`, `import os as w1, time as w2\nopen("begun.txt", "w").write("1")\nw2.sleep(4)\nw1.remove("log.txt")\nprint("removed")`), "create");
+  const allow = async (path) => { await open(path, path.includes("looks") ? 4 : 2); await P.ev(`([...document.querySelectorAll('[data-f="permissions"]')].at(-1).click(), true)`); await ask(3000); await press("Allow file changes anywhere"); await sleep(100); await press("Close"); };
+  await allow("/mv/looks.ipynb");
+  const y = await run(0);
+  await allow("/mv/moves.ipynb");
+  await begin(0);
+  await settled("/mv/begun.txt", "1", 30000);
+  await put("/mv/d/new.csv", "uploaded\n"); await edit("/mv/d/x.txt", "edited\n");
+  await idle(); await settled("/mv/e/new.csv", "uploaded\n"); await sleep(500);
+  const renamed = await out(0);
+  await run(1);
+  await open("/mv/looks.ipynb", 4); await run(1);
+  ok("NF-now-moved", y === "y" && renamed === "renamed" && (await settled("/mv/e/new.csv", "uploaded\nrow\n")) === "uploaded\nrow\n" && (await settled("/mv/e/x.txt", "edited\nother\n")) === "edited\nother\n" && (await kind("/mv/d")) === null, "a folder renamed as a file came into it and another was edited: both Pythons have them as they are, and add to them", [y, renamed, await text("/mv/e/new.csv"), await text("/mv/e/x.txt"), await kind("/mv/d")]);
+  await allow("/dl/deletes.ipynb");
+  await run(0); await settled("/dl/log.txt", "mine\n");
+  await begin(1);
+  await settled("/dl/begun.txt", "1", 30000);
+  await edit("/dl/log.txt", "person\n");
+  await idle();
+  const saidDel = await said("/log\\.txt isn't deleted/"); await esc();
+  const left = await text("/dl/log.txt");
+  await open("/mv/looks.ipynb", 4); await run(2);
+  ok("NF-now-deleted", saidDel && left === "person\n" && (await settled("/dl/log.txt", "person\nother\n")) === "person\nother\n", "deleted by its code as the person changed it: it stays, that is said, and the others have it still", [saidDel, left, await text("/dl/log.txt")]);
+  await P.ev(`(async () => { const d = await new Promise((r) => { const q = indexedDB.open("sagebrush-workspace"); q.onsuccess = () => r(q.result); }), t = d.transaction("entries", "readwrite"), s = t.objectStore("entries"), g = s.get("/lt/late.txt"); g.onsuccess = () => s.put({ ...g.result, remote: true }); await new Promise((r) => (t.oncomplete = r)); d.close(); return true; })()`);
+  await run(3);
+  ok("NF-now-late", (await said("/late\\.txt isn't saved in this browser: its contents haven't come/")) && (await P.ev(`window.__pageFiles.w.stat("/lt/late.txt").then((e) => e.remote === true && e.size === 9)`)), "a file whose contents are still to come from Cloud: the person's own notebook doesn't write over it either, and says so", await P.ev(`window.__pageFiles.w.stat("/lt/late.txt")`));
+
+  // ---- a large folder renamed and made again at once: the workspace is busy with it for a while, and what is written then is kept
+  await P.ev(`(async () => { const w = window.__pageFiles.w; await w.mkdir("/big/frames"); for (let i = 0; i < 1100; i += 100) await Promise.all(Array.from({ length: 100 }, (_, k) => w.create("/big/frames/" + (i + k) + ".txt", { content: new TextEncoder().encode("old") }))); return true; })()`);
+  await go();
+  await put("/big/again.ipynb", nb(`import os as g0\ng0.rename("/big/frames", "/big/before")\ng0.makedirs("/big/frames")\nfor i in range(3): open(f"/big/frames/{i}.txt", "w").write("new")\ng0.remove("/big/before/5.txt")\nprint(len(g0.listdir("/big/before")))`, `1`));
+  await allow("/big/again.ipynb");
+  // (another tab applying it, for some seconds more)
+  await P.ev(`(navigator.locks.request("sagebrush-workspace-rewrite", async () => { while (!(await window.__pageFiles.w.stat("/big/before"))) await new Promise((r) => setTimeout(r, 20)); await new Promise((r) => setTimeout(r, 2500)); }), true)`);
+  const many = await run(0);
+  ok("NF-now-large", many === "1099" && (await settled("/big/frames/2.txt", "new", 60000)) === "new" && (await text("/big/frames/0.txt")) === "new" && (await text("/big/before/0.txt")) === "old" && (await settled("/big/before/5.txt", null, 60000)) === null && !(await said("/isn't (saved|made|renamed|deleted) in this browser/", 500)), "more than a thousand files renamed, and new ones written at the old name at once: all are kept", [many, await text("/big/frames/0.txt"), await text("/big/frames/2.txt"), await text("/big/before/0.txt"), await text("/big/before/5.txt")]);
+  await esc();
+
   // ---- a finger: down and up on the button counts; not one from before the question could be read, nor one that slid off it
   await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   await go();
