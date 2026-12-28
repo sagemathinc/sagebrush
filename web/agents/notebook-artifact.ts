@@ -207,7 +207,7 @@ export type NotebookExtras = {
   /** the versions My files has of the notebook at `path` (null: it isn't in My files, or that isn't open) */
   cloud?: (path: string) => CloudPast | null;
 };
-export const NOTICE = "Runs here when you click Run, in a sealed frame without the network. Its code can read this browser's files, not only the folders you gave the agent, and you are asked before it changes one (File > Permissions…). A notebook that came from elsewhere is asked about before it reads one too. An agent allowed to read this folder can read the outputs.";
+export const NOTICE = "Runs here when you click Run, in a sealed frame without the network. Its code can read this browser's files, and asks before it changes one; a notebook from elsewhere asks before it reads one too. An agent that may read this folder can read the outputs.";
 /**
  * A notebook artifact, mounted into `box`. The handle is returned at once and owns everything the mount makes, so it
  * can be disposed at any point, even while the mount is still reading or loading (ART-C2); `ready` settles when the
