@@ -298,6 +298,75 @@ const work = join(home, "work");
 const logs = [];
 const events = (L) => L.after(0, 1e9).map((e) => e.params.event ?? e.params).filter(Boolean);
 const finished = (L) => events(L).filter((e) => e.type === "turn_finished");
+await part("steers after failure", async () => {
+  // Send one correction before the tool's result goes back, one while that request is in flight.
+  // Only the first is in the failing request. A partial answer to it is no receipt.
+  const { createServer } = await import("node:http");
+  let reply;
+  const endpoint = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    await reply(JSON.parse(body).messages, res);
+  });
+  await new Promise((resolve) => endpoint.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${endpoint.address().port}/api/v1`;
+  const opts = { dir: join(home, "steers"), work, name: "host", port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: base }, log: () => {} };
+  let H = startHost(opts);
+  try {
+    const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
+    const other = H.chats.create("claude", "other").id;
+    for (const agent of [false, true]) for (const restart of [false, true]) for (const how of ["no finish", "arguments", "reset", "502", "retry"]) {
+      const name = `${agent ? "another agent" : "the person"}, ${how}${restart ? ", restart" : ""}`;
+      const { id } = H.chats.create("open", name);
+      H.chats.set(id, { model });
+      const log = () => H.chats.get(id);
+      const send = (key, text) => H.chats.send(id, { id: key, text, ...(agent ? { from: "docs", fromConversation: other } : { steer: true }) });
+      const requests = [], sent = [];
+      const retry = how === "retry";
+      let failed = 0;
+      reply = async (messages, res) => {
+        const n = requests.push(messages.map((m) => textOf(m.content)).join("\n"));
+        const stream = (data) => res.writeHead(200, { "Content-Type": "text/event-stream" }).end(data);
+        if (n === 1) {
+          H.chats.send(id, { id: "waiting", text: "Ordinary message." });
+          sent.push(send("early", "First correction."));
+          const call = { name: "ls", args: { path: "." } };
+          return stream(await sse(how === "arguments" ? { text: '{"name":"ls","arguments":{"path":"."}}' } : { call }).text());
+        }
+        if (n === 2) {
+          sent.push(send("late", "Second correction."));
+          if (restart) H.chats.paused = "restarting";
+        }
+        if (finished(log()).length) return stream(await sse({ text: "Done." }).text());
+        // The retry succeeds with the first correction. Only the second still needs an answer.
+        if (retry && n === 3) return stream(await sse({ call: { name: "ls", args: { path: "." } } }).text());
+        failed++;
+        if (how === "reset") return res.destroy();
+        if (how === "502" || retry && n === 2) return res.writeHead(502, { "Content-Type": "application/json" }).end('{"error":{"message":"Busy"}}');
+        const delta = { role: "assistant", content: "Part of an answer" };
+        if (how === "arguments") delta.tool_calls = [{ index: 0, id: "cut", type: "function", function: { name: "read", arguments: '{"path":"' } }];
+        stream(`data: ${JSON.stringify({ id: "cut", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`);
+      };
+      H.chats.send(id, { id: "first", text: "List the files." });
+      await until(() => !H.chats.busy(), 15_000);
+      const end = finished(log())[0]?.outcome;
+      const read = events(log()).filter((e) => e.state === "read" && ["early", "late"].includes(e.id)).map((e) => e.id);
+      if (restart) { H.stop(); H = startHost(opts); await until(() => !H.chats.busy(), 15_000); }
+      H.chats.send(id, { id: "next", text: "Now what?" });
+      await until(() => !H.chats.busy(), 15_000);
+      const order = (s) => s?.match(/First correction\.|Second correction\.|Ordinary message\./g)?.join(" ");
+      const expected = "First correction. Second correction. Ordinary message.";
+      const next = requests[failed + (retry ? 2 : 1)];
+      ok(sent.join() === "delivered,delivered" && requests[1]?.includes("First correction.") && !requests[1].includes("Second correction.") &&
+        end === "error" && read.join() === (retry ? "early" : "") && order(next) === expected && order(requests.at(-1)) === expected &&
+        (how !== "arguments" || next.includes(TEXT_CALL_NUDGE)) &&
+        finished(log()).at(-1)?.outcome === "completed" && events(log()).filter((e) => e.type === "tool_call_started").length === (retry ? 2 : 1),
+        `${name}: both corrections go first, once, and only an answer counts as read`,
+        { sent, end, read, failed, order: requests.map(order) });
+    }
+  } finally { H.stop(); endpoint.close(); }
+});
+
 await part("turns on the host", async () => {
 const H = startHost({ dir: join(home, "state"), name: "test host", work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: (s) => logs.push(s) });
 ok(logs.some((l) => /\[open models\] strict by default[\s\S]*run is the person's per-model choice[\s\S]*can read this host's keys/.test(l)), "every start says the isolation plainly: strict by default, run a per-model choice that can read the keys");

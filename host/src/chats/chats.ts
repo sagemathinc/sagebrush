@@ -250,6 +250,8 @@ export class Chats {
   private ungiven = new Map<string, { turn: string; program: string; msgs: Msg[]; failed: boolean; opts?: { model?: string; effort?: string }; out?: true; go?: true }>();
   /** what was steered into each conversation's running turn: a restart may give it again */
   private steered = new Map<string, Msg[]>();
+  /** A correction taken by a running open model, until it answers the request that includes it. */
+  private pendingOpen = new WeakSet<Msg>();
   /** other agents' messages put into each conversation's running turn that its agent isn't known to have read yet, in the
    *  order they went: those of one entry were given as one */
   private onWay = new Map<string, Msg[][]>();
@@ -351,7 +353,7 @@ export class Chats {
     const on = l.waits?.on;
     let onFor: string[] = [], onWorked = false;
     const said = new Map<string, { p: Record<string, unknown>; at: number; turn?: string }>();
-    const seen = new Set<string>(), state = new Map<string, { s: "ran" | "waiting" | "unsettled" | "dropped" | "dispatching"; at: number; turn?: string; host?: boolean; /** another host's agent's; given: its agent was given it (noted just before) */ away?: boolean; given?: boolean; why?: unknown; told?: boolean; unsaid?: boolean; unread?: string; into?: string; /** another agent's: it went into a turn, and wasn't known to be read there */ maybe?: boolean; off?: boolean; update?: boolean }>(), turns = new Map<string, string[]>();
+    const seen = new Set<string>(), state = new Map<string, { s: "ran" | "waiting" | "unsettled" | "dropped" | "dispatching"; at: number; turn?: string; host?: boolean; /** another host's agent's; given: its agent was given it (noted just before) */ away?: boolean; given?: boolean; why?: unknown; told?: boolean; unsaid?: boolean; unread?: string; front?: true; into?: string; /** another agent's: it went into a turn, and wasn't known to be read there */ maybe?: boolean; off?: boolean; update?: boolean }>(), turns = new Map<string, string[]>();
     // (the last turn, while its log has no end: the host stopped while it ran; `why`: it says why it ended; `more`: it says
     //  more than that it began; `stopped`: the person had pressed Stop)
     let cut: { turn: string; agent: unknown; why?: boolean; more?: boolean; stopped?: boolean } | null = null;
@@ -446,6 +448,12 @@ export class Chats {
           // (one the turn didn't take after all: its agent never had it)
           if (st === "read" || st === "queued" && r.s === "dispatching") delete r.maybe;
           if (st === "unread" && r.maybe) r.s = "ran";
+          // A failed open-model request returns its unread corrections to the front.
+          // A later "queued" receipt for the update must keep their place.
+          if (st === "unread" && r.unread && r.unread === e.params.turn_id && !r.host && l.meta.agent === "open") {
+            r.front = true;
+            r.s = "waiting";
+          } else if (st === "started" || st === "read") delete r.front;
           r.s = st === "queued" ? "waiting" : st === "dropped" ? "dropped" : st === "dispatching" ? "dispatching"
             : st === "started" || st === "delivered" || st === "possibly_delivered" ? "ran" : r.s;
           if (st === "started") r.unsaid = false;
@@ -502,6 +510,8 @@ export class Chats {
     const steers = again.filter(([, r]) => missed(r));
     // (another host's, whose turn had begun: said too, so every later start reads it so, however that turn's end is written)
     const theirs = again.filter(([, r]) => r.away && r.s === "unsettled");
+    // Keep the order sent within each group, as in the live queue.
+    if (again.some(([, r]) => r.front)) again.sort(([, a], [, b]) => Number(!!b.front) - Number(!!a.front));
     for (const [id, r] of again) { r.s = "ran"; r.unsaid = false; kept.add(id); }
     if (again.length) this.queued.set(l.meta.id, again.map(([id]) => msg(id)));
     // (a turn that an update cut off goes on, unless it has: the message that says so is in the log, and its agent may have it)
@@ -986,9 +996,16 @@ export class Chats {
       this.accept(l, { id: m.id, state: "dispatching", turn_id: t.id }, m.context);
       // (a steer carries its context too: the note, after its text; memory comes with the next turn)
       const given = m.command ? text : this.withNote(l, text, m.context) + dismissedNote(this.questions.get(chat)!.toTell([m.id]));
-      const read = () => { if (this.logs.get(chat) === l) this.receipt(l, { id: m.id, state: "read", turn_id: t.id }); };
+      const read = () => {
+        this.pendingOpen.delete(m);
+        if (this.logs.get(chat) === l) this.receipt(l, { id: m.id, state: "read", turn_id: t.id });
+      };
       this.steered.set(chat, [...(this.steered.get(chat) ?? []), m]);
-      if (t.steer(given, read)) { this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id }); return "delivered"; }
+      if (t.steer(given, read)) {
+        if (l.meta.agent === "open") this.pendingOpen.add(m);
+        this.receipt(l, { id: m.id, state: "delivered", turn_id: t.id });
+        return "delivered";
+      }
     }
     // (another agent's, into the turn too, unless others wait to go first)
     if (m.agent && this.takesTold(chat, text.length) && !this.queued.get(chat)?.some((x) => x.agent)) {
@@ -1325,6 +1342,19 @@ export class Chats {
       const untold = this.untold(chat);
       this.onWay.delete(chat);
       if (!live()) return; // (removed while it ran: its folder is aside, nothing more is written)
+      // The open model has left unanswered corrections out of its saved session. Give them
+      // with the other unread messages in the order sent, even if a restart comes first.
+      if (agent === "open" && outcome === "error" && !stopped) {
+        const pending = (this.steered.get(chat) ?? []).filter((m) => this.pendingOpen.has(m));
+        if (pending.length) {
+          const fromBoth = untold.length > 0;
+          untold.push(...pending);
+          if (fromBoth) {
+            const order = new Map([...this.seenIds(l)].map((id, i) => [id, i]));
+            untold.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+          }
+        }
+      }
       // (other agents' messages it isn't known to have read: the person's Stop drops them, as it does what waits; else they
       //  go first in the next turn, which says that they may have come already)
       if (untold.length && stopped) this.drop(l, untold);

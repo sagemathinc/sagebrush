@@ -287,6 +287,9 @@ export class OpenModelDriver {
     // (steers taken into the next request: the model has them once it answers that one. The person's words that begin it are as
     //  any message of theirs, but beside another agent's they say whose they are)
     let went: Steer[] = [];
+    // The requests can be retried inside Pi. Only a completed assistant message
+    // acknowledges these words. An error leaves them for the chat to give again.
+    const unanswered: AgentMessage[] = [];
     const take = (between = true) => { const l = steers.splice(0); went.push(...l); const marked = between || l.some((x) => !x.person); return l.map((x) => (!x.person ? TOLD_PREFIX : marked ? STEER_PREFIX : "") + x.text); };
     // (its steps, kept as they come. asked: the model was given something since it last answered)
     let write: (x: StepLine) => void = () => {}, asked = false;
@@ -295,10 +298,22 @@ export class OpenModelDriver {
       if (x.role === "system" || x.stopReason === "error" || x.stopReason === "aborted") return;
       asked = x.role === "user" || asked && x.role !== "assistant";
       write({ m, ...(x.role === "user" && textOfMsg(x).startsWith(TEXT_CALL_RESULT) ? { result: true as const } : {}) });
+      if (x.role === "user" && went.length) {
+        // Pi puts any nudge or result of a text call before the corrections, also
+        // as a user message. Keep that result, even when the request fails.
+        unanswered.push(m);
+        if (unanswered.length > went.length) unanswered.shift();
+      }
+      if (x.role === "assistant" && !t.ended) {
+        unanswered.length = 0;
+        const answered = went;
+        went = [];
+        for (const w of answered) w.read?.();
+      }
     };
     // (before anything of its answer is shown: whoever sees that it worked can count on what it had being kept)
     let did = false;
-    const heard = () => { did = true; if (asked) { asked = false; write({ heard: true }); } if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
+    const heard = () => { did = true; if (asked && !went.length) { asked = false; write({ heard: true }); } };
     const m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
@@ -411,13 +426,17 @@ export class OpenModelDriver {
         flush();
         session = r.session;
         if (r.stop === "final" && r.truncated) { say(`om${runs}-cut-${turnId.slice(-6)}`, "\n\n_(The answer was cut off: the model reached its output limit.)_"); flush(); }
+        if (r.stop === "error" && unanswered.length) {
+          const pending = new Set(unanswered);
+          session = session.filter((m) => !pending.has(m));
+        }
         // (the person's words after the model's last step: answered in this turn too, the session going on; also after
         //  a step cap, or the guard that stops a model going in circles, so a message said "delivered" is never dropped)
         if ((r.stop === "final" || r.stop === "cap" || r.stop === "stuck") && steers.length && !t.ac.signal.aborted) { text = take(false).join("\n\n"); continue; }
         // (the session is kept whatever the outcome (what the model did is the next turn's to know), but never for a
         //  conversation dropped or removed meanwhile, nor once the host is stopping)
         if (!t.dropped) {
-          try { this.keepSession(chat, model, r.session, r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined, history.chars ? history : undefined); }
+          try { this.keepSession(chat, model, session, r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined, history.chars ? history : undefined); }
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
