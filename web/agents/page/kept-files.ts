@@ -211,13 +211,14 @@ export function keepInTab(k: string, v: Kept, at = typedAt(k, v)): number {
   // (no room for the write on its way beside the text: the text alone)
   // (`from`: the host it was typed on, for a file in this browser now: a sign-out takes it, sign-out.ts)
   for (const x of [v, withoutSent]) try { sessionStorage.setItem(k, JSON.stringify({ ...x, old: Number(v.old ?? 0), ...(from ? { from } : {}), ...its, page: id, was, at })); return at; } catch {}
-  markOld(sessionStorage, k, v);
+  markOld(() => sessionStorage, k, v);
   missedInTab.set(k, { v, at });
   return at;
 }
 /** `v` doesn't fit: what is kept at `key` is an earlier text then, said there, unless it's the very same (typed, and undone). */
-function markOld(storage: Storage, key: string, v: Kept) {
+function markOld(at: () => Storage, key: string, v: Kept) {
   try {
+    const storage = at(); // (blocked: it throws)
     const row = JSON.parse(storage.getItem(key) ?? "null") as Row | null;
     if (typeof row?.text !== "string") return;
     const old = row.text === v.text ? Number(v.old ?? 0) : 1;
@@ -246,7 +247,8 @@ export function flush() {
     if (!its) { say(k, "Another account was signed in here since this page was opened, so this text can't be kept if the page is closed: copy what you need."); continue; }
     hold(id, key);
     // (the record of the text it was typed on from, till it has one itself)
-    const before = localStorage.getItem(key) === null ? was?.map((x) => keyOf(place, path, x.id)).find((x) => localStorage.getItem(x) !== null) : undefined;
+    let before: string | undefined;
+    try { before = localStorage.getItem(key) === null ? was?.map((x) => keyOf(place, path, x.id)).find((x) => localStorage.getItem(x) !== null) : undefined; } catch {} // (blocked)
     const row = { text: v.text, base: v.base, ...(v.as ? { as: v.as } : {}), old: Number(v.old ?? 0), ...(v.place ? { place: v.place } : {}), ...(v.name ? { name: v.name } : {}), ...(v.fid ? { fid: v.fid } : {}), ...(from ? { from } : {}), ...its, ...(locks ? {} : { on: Date.now() }), ...(was ? { was } : {}), at };
     const room = ALL - rows().reduce((n, r) => n + (r.key === key || r.key === before ? 0 : r.size), 0);
     let kept = false;
@@ -262,7 +264,7 @@ export function flush() {
     };
     // (no room for the write on its way beside the text: the text alone)
     for (const s of [...(v.sent ? [JSON.stringify({ ...row, sent: v.sent })] : []), JSON.stringify(row)]) if (!kept && bytes(s) + MARKS <= Math.min(ONE, room)) try { put(s); kept = true; } catch {}
-    if (!kept) { markOld(localStorage, before ?? key, v); missed.set(k, { v: now, at }); }
+    if (!kept) { markOld(() => localStorage, before ?? key, v); missed.set(k, { v: now, at }); }
     else if (was) { const l = was.filter((x) => !settle(x.id, keyOf(place, path, x.id), x.at)); d.from = l.length ? l : undefined; }
     // (a notebook's, or the Code page's, which the tab's own storage hasn't: there while there is no room here)
     if (w.at === undefined && !FRAME) if (kept) { missedInTab.delete(k); try { if ([id, ...(was ?? []).map((x) => x.id)].includes(JSON.parse(sessionStorage.getItem(k) ?? "null")?.page)) sessionStorage.removeItem(k); } catch {} } else keepInTab(k, v, at);
