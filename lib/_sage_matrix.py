@@ -4469,6 +4469,15 @@ class Matrix(_ToNumPy):
         return Matrix(QQ, P, m), Matrix(QQ, L, m), Matrix(QQ, M, n)
 
     def elementary_divisors(self):
+        """The diagonal of the Smith normal form; over the polynomials in one variable over a field, up to constants.
+
+        EXAMPLES::
+
+            sage: matrix(ZZ, [[2, 4], [6, 8]]).elementary_divisors(), matrix(ZZ, [[1, 2], [2, 4]]).elementary_divisors(), matrix(ZZ, 2, 3).elementary_divisors()
+            ([2, 4], [1, 0], [0, 0])
+            sage: t = QQ['t'].gen(); matrix([[t, 0], [0, t^2 - t]]).elementary_divisors(), matrix([[t, 1], [0, t]]).elementary_divisors()
+            ([t, t^2 - t], [1, t^2])
+        """
         m, n = self.dimensions()
         if not m or not n:
             return []
@@ -5128,6 +5137,13 @@ class _EigenSpace:
             self.degree(), self.dimension(), self.base_ring(), self.basis_matrix())
 
     def basis(self):
+        """The basis, in echelon form.
+
+        EXAMPLES::
+
+            sage: E = matrix(QQ, [[2, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenspaces_right()[1][1]; len(E.basis()), E.basis()[0], E.gens()
+            (1, (1, 0, 0), ((1, 0, 0),))
+        """
         return _ffmat()._Basis(self.gens(), self)
 
     def _element(self, entries):
@@ -5164,12 +5180,33 @@ class _EigenSpace:
         return self._space
 
     def coordinate_vector(self, v):
+        """The coordinates of v in the basis; an ArithmeticError when v is not in the space.
+
+        EXAMPLES::
+
+            sage: E = matrix(QQ, [[2, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenspaces_right()[1][1]; E.coordinate_vector([5, 0, 0])
+            (5)
+        """
         return self._space.coordinate_vector(v)
 
     def coordinates(self, v):
+        """coordinate_vector as a list.
+
+        EXAMPLES::
+
+            sage: E = matrix(QQ, [[2, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenspaces_right()[1][1]; E.coordinates([5, 0, 0])
+            [5]
+        """
         return list(self.coordinate_vector(v))
 
     def subspace(self, gens):
+        """The subspace that vectors of the space span.
+
+        EXAMPLES::
+
+            sage: E = matrix(QQ, [[2, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenspaces_right()[1][1]; E.subspace([[4, 0, 0]]) == E, E.subspace([]).dimension()
+            (True, 0)
+        """
         from _sage_free_module import _module_rows
         rows = _bounded_rows(_module_rows(gens, self.degree()))
         if self._over_qq():
@@ -5199,17 +5236,45 @@ class _EigenSpace:
         return hash(self._space)
 
     def dimension(self):
+        """The dimension of the space.
+
+        EXAMPLES::
+
+            sage: E = matrix(QQ, [[2, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenspaces_right()[1][1]; E.dimension(), E.degree()
+            (1, 3)
+        """
         return self._space.dimension()
 
     rank = dimension
 
     def degree(self):
+        """The length of its vectors.
+
+        EXAMPLES::
+
+            sage: E = matrix(QQ, [[2, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenspaces_right()[1][1]; E.degree()
+            3
+        """
         return self._degree
 
     def base_ring(self):
+        """The field of the space.
+
+        EXAMPLES::
+
+            sage: E = matrix(QQ, [[2, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenspaces_right()[1][1]; E.base_ring()
+            Rational Field
+        """
         return self._base
 
     def basis_matrix(self):
+        """The matrix whose rows are the basis; it is immutable.
+
+        EXAMPLES::
+
+            sage: E = matrix(QQ, [[2, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenspaces_right()[1][1]; E.basis_matrix(), E.basis_matrix().is_immutable()
+            ([1 0 0], True)
+        """
         M = self._space.basis_matrix()
         M.set_immutable()
         return M
