@@ -76,3 +76,22 @@ test("a module of matrices over Integers(m) as a declared universe, and beside a
     ["U eq B;", "Runtime error in 'eq': Arguments are not compatible Argument types given: ModMatRng, ModMatRng"],
   ]);
 });
+
+test("a matrix over Integers(m) in a collection of matrices over Integers(n), one of m and n dividing the other, as Magma", () => {
+  rows([
+    ["A := Matrix(1,2,[Integers(6)|1,5]); B := Matrix(1,2,[Integers(3)|1,2]); D := Matrix(1,2,[Integers(4)|1,1]);", ""],
+    ["A in {B}; A in [B]; B in {A}; B in [A]; A notin [B];", "true true false false false"],
+    ["Matrix(1,1,[Integers(5)|0]) in {Matrix(1,1,[Integers(30)|10])}; Matrix(1,1,[Integers(30)|10]) in [Matrix(1,1,[Integers(5)|0])];", "false true"],
+    ["A in {D};", "Runtime error in 'in': No valid universe containing all elements"],
+  ]);
+});
+
+test("3000 matrices over Integers(m) appended to a sequence of their like stay as they are, in far under a minute", () => {
+  // (each entry coerced again, it took 23 ms a matrix: over a minute)
+  const start = performance.now();
+  rows([
+    ["R := Integers(12); A := Matrix(20,20,[R|(i*j) mod 5 : i, j in [1..20]]); L := [A]; for i in [1..3000] do Append(~L, A); end for; #L; IsOne(A);", "3001 false"],
+    ["L[2] := A; L[2] in L; IsOne(A^0); M := [Parent(A)|A : i in [1..100]]; M[7] eq A;", "true true true"],
+  ]);
+  assert.ok(performance.now() - start < WALL(40000));
+});

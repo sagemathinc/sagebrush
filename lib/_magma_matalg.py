@@ -502,6 +502,9 @@ def contains(x, s, U, op="in", pos=None):
             return False
         # (the integer 0 alone goes into a module of matrices, as Magma's)
         y = c - c if _int(x) and not x else _beside_residues(c, K[1], x)
+        S = _residue_ring(x) if y is None and isinstance(x, _smat.Matrix) and (x.nrows(), x.ncols()) == (c.nrows(), c.ncols()) else None
+        if S is not None and (S.m % K[1].m == 0 or K[1].m % S.m == 0):
+            y = into_ring(Parent(c), lifted(x))  # (where one modulus divides the other, by the integers 0 .. m - 1: Magma's)
         if y is None:
             if isinstance(x, _smat.Matrix) and x._base is _sa.QQ and (x.nrows(), x.ncols()) == (c.nrows(), c.ncols()):
                 return False  # (its algebra and this one meet nowhere: not there, as Magma's)
