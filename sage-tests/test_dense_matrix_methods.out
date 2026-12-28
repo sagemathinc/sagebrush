@@ -165,7 +165,7 @@ NotImplementedError
 [] (0, 10000000000)
 True True
 ('TypeError', True) ('ValueError', True)
-('TypeError', True)
+None
 [True]
 Symbolic Ring Symbolic Ring
 [(0, 2)]

@@ -1,6 +1,7 @@
 """Matrix work loaded on first use rather than at Sage's start: the
 refusals of the generalized eigenproblem A v = lambda B v, exact LLL, the
 solves over another ring or over ZZ itself, and Smith reduction."""
+import math
 from fractions import Fraction
 from operator import mul as _mul
 
@@ -492,78 +493,137 @@ def solve_in_polynomials(M, B, R):
     return answer([[c[i] for c in cols] for i in range(n)], len(cols))
 
 
-def _clear_pair(a, b, k):
-    # rewritten from public sources: Dummit and Foote, Abstract Algebra §12.1
-    p, q = a[k], b[k]
-    if not q:
-        return a, b
+def _clearing(p, q, sign=1):
+    """((a, b), (c, d)) of determinant 1 with a p + b q = g and c p + d q = 0,
+    g the greatest common divisor of the polynomials p and q != 0: p itself
+    when it divides q, sign*q for p = 0."""
+    one, zero = p.parent()(1), p.parent()(0)
     if not p:
-        return b, [-x for x in a]
+        return (zero, sign * one), (-sign * one, zero)
     z, rem = q.quo_rem(p)
     if not rem:
-        return a, [y - z*x for x, y in zip(a, b)]
+        return (one, zero), (-z, one)
+    if not p.parent().base_ring().is_field():
+        z, rem = p.quo_rem(q)
+        if rem:
+            raise NotImplementedError("no Smith form over %r is known here: neither %s nor %s divides the other" % (p.parent(), p, q))
+        return (zero, one), (-one, z)
     g, s, t = p.xgcd(q)
-    u, v = -(q // g), p // g
-    return ([s*x + t*y for x, y in zip(a, b)],
-            [u*x + v*y for x, y in zip(a, b)])
+    return (s, t), (-(q // g), p // g)
 
 
-def _constant(f):
-    # (GF(p)[x] polynomials have degree() but no is_constant())
-    return f.degree() <= 0
+def polynomial_smith(M, R, n, transforms=False, budget=None):
+    """(d, U, V) for the rows M of a matrix over a ring R of polynomials in one
+    variable over a field: U M V is diagonal with the entries d, each dividing
+    the next, the units among them 1; U and V, lists of rows of determinant a
+    unit, are None unless asked for.  Over ZZ[t], which has matrices without a
+    Smith form, it takes only the steps where one entry divides another.
 
-
-def polynomial_divisors(M, R, n, budget=None):
+    Row and column operations of determinant 1 clear the row and the column of
+    each diagonal entry; its degree falls whenever it changes, so that this
+    ends.  Then diag(a, b) with g = x a + y b becomes diag(g, a b/g) by the rows
+    (x, y), (-b/g, a/g) and the columns (1, 1), (-y b/g, x a/g), for the last
+    diagonal entries first (Dummit and Foote, Abstract Algebra, 12.1)."""
     from _sage_matrix import _shape, _allocation_allowance, _check_allocation
     m = len(M)
     _shape(m, n)
-    if type(R).__name__ not in ("PolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_") or not R.base_ring().is_field():
+    if type(R).__name__ not in ("PolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_") or not (
+            R.base_ring().is_field() or R.base_ring() is _ZZ()):
         raise NotImplementedError("polynomial Smith reduction requires a univariate polynomial ring over a field")
     limit = _allocation_allowance() if budget is None else budget
-    A = [row[:] for row in M]
+    A = [[R(x) for x in row] for row in M]
+    U = V = None
+    if transforms:
+        _shape(m, m)
+        _shape(n, n)
+        # (V by its columns)
+        U, V = ([[R(int(i == j)) for j in range(k)] for i in range(k)] for k in (m, n))
 
     def admit():
-        terms = sum(max(1, int(f.degree()) + 1) for row in A for f in row)
+        terms = sum(max(1, int(f.degree()) + 1) for X in (A, U or (), V or ()) for row in X for f in row)
         _check_allocation("Polynomial Smith reduction", 128 * terms, limit, "one matrix")
 
+    def combine(X, i, j, T):
+        (a, b), (c, d) = T
+        X[i], X[j] = [a * x + b * y for x, y in zip(X[i], X[j])], [c * x + d * y for x, y in zip(X[i], X[j])]
+
+    def rows(i, j, T):
+        combine(A, i, j, T)
+        if U:
+            combine(U, i, j, T)
+
+    def columns(i, j, T):
+        (a, b), (c, d) = T
+        for r in A:
+            if r[i] or r[j]:
+                r[i], r[j] = a * r[i] + b * r[j], c * r[i] + d * r[j]
+        if V:
+            combine(V, i, j, T)
+
     admit()
-    for k in range(min(m, n)):
-        # The first column with an entry comes to k, with a sign, so that the
-        # pivots are nonzero as far as the rank goes.
-        j = next((j for j in range(k, n) if any(r[j] for r in A[k:])), k)
-        if j > k:
-            for r in A:
-                r[k], r[j] = -r[j], r[k]
+    size, one = min(m, n), R(1)
+    for k in range(size):
+        if not A[k][k] and not any(A[k][k:]) and not any(r[k] for r in A[k:]):
+            # (the next entry that isn't 0 comes to the diagonal)
+            i, j = next(((i, j) for i in range(k, m) for j in range(k, n) if A[i][j]), (k, k))
+            if i == k:
+                break
+            rows(k, i, _clearing(A[k][k], one))
+            columns(k, j, _clearing(A[k][k], one, -1))
         while True:
             for i in range(k + 1, m):
                 if A[i][k]:
-                    A[k], A[i] = _clear_pair(A[k], A[i], k)
+                    rows(k, i, _clearing(A[k][k], A[i][k]))
             for j in range(k + 1, n):
                 if A[k][j]:
-                    a, b = _clear_pair([r[k] for r in A], [r[j] for r in A], k)
-                    for i in range(m):
-                        A[i][k], A[i][j] = a[i], b[i]
+                    columns(k, j, _clearing(A[k][k], A[k][j], -1))
             admit()
-            # A column operation may have put entries below the pivot.
+            # (a column operation may have put entries below the diagonal)
             if not any(A[i][k] for i in range(k + 1, m)):
                 break
-    # The diagonal (a, b) has the divisors (g, a*b/g), g = gcd(a, b): put the
-    # entries from the last to the first before the chain of those below.
-    # A unit says nothing about the matrix: it is 1, unless it is alone.
-    one, chain = R(1), []
-    for k in reversed(range(min(m, n))):
-        a, out = A[k][k], []
-        if a and _constant(a) and (m, n) != (k + 1, k + 1):
-            a = one
-        for b in chain:
-            if b and b.quo_rem(a)[1]:
-                g = a.gcd(b)
-                a, b = g, a * b.quo_rem(g)[0]
-            out.append(one if a and _constant(a) else a)
-            a = b
-        out.append(one if a and chain and _constant(a) else a)
-        chain = out
-    return chain
+
+    def unit(k):
+        c = A[k][k]
+        if c and c.degree() == 0 and c != one and R.base_ring().is_field():
+            q = one.quo_rem(c)[0]
+            A[k][k] = one
+            if U:
+                U[k] = [q * x for x in U[k]]
+
+    # (a unit as the last entry of a square matrix is scaled with the one
+    # before it, as the constant factors in Sage's printed answers are)
+    for start in reversed(range(size)):
+        if start < max(m, n) - 1:
+            unit(start)
+        for j in range(start + 1, size):
+            k = j - 1
+            a, b = A[k][k], A[j][j]
+            if not b:
+                break
+            (x, y), (c, d) = T = _clearing(a, b)
+            if not y:
+                break
+            # (c = -b/g, d = a/g)
+            A[k][k], A[j][j] = x * a + y * b, d * b
+            if U:
+                combine(U, k, j, T)
+                combine(V, k, j, ((one, one), (y * c, x * d)))
+        for k in range(start, size if start < max(m, n) - 1 else start):
+            unit(k)
+        admit()
+    return [A[i][i] for i in range(size)], U, [list(r) for r in zip(*V)] if V else V
+
+
+def _ZZ():
+    from _sage_matrix import _sa
+    return _sa().ZZ
+
+
+def polynomial_divisors(M, R, n, budget=None):
+    """The elementary divisors of the rows M of a matrix over a ring R of
+    polynomials in one variable over a field, each dividing the next: units
+    are 1, the others Sage's up to a constant factor."""
+    return polynomial_smith(M, R, n, budget=budget)[0]
 
 
 def _wide_row_order(A):
@@ -668,8 +728,9 @@ def _sr_entry(x, keep=True):
     finite float stays one, another is SR's NaN, +infinity or -infinity, and
     a complex is SR's complex number (1.0 + 2.0*I). An element of a quadratic
     field with its standard embedding is c + d*sqrt(D); an element of AA or
-    QQbar is _symbolic_entry's; an element of a number field that SR has no
-    exact form for here is NotImplementedError."""
+    QQbar is _symbolic_entry's; an element of a number field without an
+    embedding is a TypeError, as in Sage; one that SR has no exact form for
+    here is NotImplementedError."""
     from _sage_matrix import _F, _is_symbolic_function, _sa, _symbolic_entry
     sa = _sa()
     if _is_symbolic_function(x):
@@ -697,6 +758,8 @@ def _sr_entry(x, keep=True):
             return sa.SR(x)
         except (TypeError, NotImplementedError):
             pass
+    else:
+        raise TypeError("%r has no place in the symbolic ring: an embedding of %r must be specified" % (x, K))
     raise NotImplementedError("%r in the symbolic ring is not available in sagebrush yet" % (x,))
 
 
@@ -734,3 +797,277 @@ def _sqrt_content(e):
         return sq * sa.sqrt((e / c).expand())
     except Exception:
         return sa.sqrt(e)
+
+
+# ---- maxspin: the span of the vectors v, v A, v A^2, ... so far
+
+def _span_for(A, v, w):
+    """An empty span for the vectors v, w = v A, v A^2, ...: over the field of fractions of w's ring, where the matrix
+    and the vector meet; with rounded numbers there, over the exact values of these."""
+    from _sage_matrix import _ffmat, _sa
+    sa, ff = _sa(), _ffmat()
+    S, P = v.base_ring(), w.base_ring()
+    B = P.ring() if type(P).__name__ == "_FractionField" else P
+    B = B.base_ring() if type(B).__name__ in ("PolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact", "MPolynomialRing_") else B
+    if P is sa.SR:
+        return _SymbolicSpan(A, v)
+    if ff._mod_ring(S) and not S.is_field():
+        raise TypeError("%r is no integral domain: its vectors span no vector space" % (S,))
+    if (S is sa.ZZ or S is sa.QQ) and (P is S or P is sa.QQ or ff._mod_ring(P)):
+        # (residues count by their representatives, as in Sage)
+        return _RationalSpan(sa.QQ) if not ff._mod_ring(P) else _Span(sa.QQ)
+    if getattr(B, "_numeric", False):
+        return _RoundedSpan(P, A, v) if B is P else _RoundedPolynomialSpan(P, A, v)
+    if B is not P and (B is sa.ZZ or B.is_field()):
+        K = P if B is not P and type(P).__name__ == "_FractionField" else P.fraction_field()
+    elif ff._field(P):
+        K = S if ff._field(S) and ff._mod_ring(S) else P
+    else:
+        raise NotImplementedError("maxspin for vectors over %r is not available in sagebrush yet" % (P,))
+    ff._admit_size(K, len(v), len(v), 2)
+    return _Span(K)
+
+
+def _into(K, x):
+    """x converted into the field K as in Sage: a residue into QQ by its representative from 0 on, an element of a
+    larger finite field only from the prime field, a polynomial only if it is constant."""
+    from _sage_matrix import _ffmat, _sa
+    ff, QQ = _ffmat(), _sa().QQ
+    if ff._is_residue(x):
+        P = x.parent()
+        if P is not K and (K is QQ or isinstance(K, ff._ff.IntegerModRing_)):
+            c = list(x.polynomial().list()) if isinstance(P, ff._ff.FiniteField_ext) else [x]
+            if any(c[1:]):
+                raise (TypeError if K is QQ else ValueError)("%s does not convert into %r" % (x, K))
+            x = int(c[0]) if c else 0
+    elif "Polynomial" in type(x).__name__ and type(K).__name__ != "_FractionField" and hasattr(x, "degree"):
+        if x.degree() > 0:
+            raise TypeError("%s does not convert into %r" % (x, K))
+        x = x.constant_coefficient() if hasattr(x, "constant_coefficient") else x[0]
+    return K(x)
+
+
+class _Span:
+    """The span over the exact field K of the vectors added so far, by Gaussian elimination."""
+
+    def __init__(self, K):
+        self.K, self.rows = K, []
+
+    def add(self, v):
+        """Take v into the span: whether it was independent of the vectors there."""
+        row = [_into(self.K, x) for x in v]
+        for j, b in self.rows:
+            if row[j]:
+                c = row[j] / b[j]
+                row = [x - c * y if y else x for x, y in zip(row, b)]
+        j = next((j for j, x in enumerate(row) if x), None)
+        if j is not None:
+            self.rows.append((j, row))
+        return j is not None
+
+
+class _RationalSpan(_Span):
+    """The same over QQ, on primitive integer rows: a rational factor changes no dependence.  With a prime p on their
+    residues: vectors that are independent there are independent over QQ."""
+
+    def __init__(self, K, p=None):
+        self.K, self.p, self.rows = K, p, []
+
+    def add(self, v):
+        row, p = [x if isinstance(x, int) else Fraction(x) for x in v], self.p
+        d = math.lcm(*(x.denominator for x in row))
+        row = [int(d * x) for x in row]
+        if p:
+            row = [x % p for x in row]
+        for j, b in self.rows:
+            if row[j] and p:
+                c = row[j]
+                row = [(x - c * y) % p for x, y in zip(row, b)]
+            elif row[j]:
+                g = math.gcd(b[j], row[j])
+                a, c = b[j] // g, row[j] // g
+                row = [a * x - c * y for x, y in zip(row, b)]
+                g = math.gcd(*row)
+                if g > 1:
+                    row = [x // g for x in row]
+        j = next((j for j, x in enumerate(row) if x), None)
+        if j is None:
+            return False
+        if p:
+            c = pow(row[j], -1, p)
+            row = [c * x % p for x in row]
+        self.rows.append((j, row))
+        return True
+
+
+def _exact_parts(x):
+    """The real and the imaginary part of a number of a finite precision, or of a rational number, as exact
+    rational numbers."""
+    if isinstance(x, (int, Fraction)):
+        return Fraction(x), 0
+    parts = (x.real(), x.imag()) if callable(getattr(x, "imag", None)) else (x, 0)
+    try:
+        return tuple(Fraction(t) if isinstance(t, (int, float)) else Fraction(t.exact_rational()) for t in parts)
+    except (OverflowError, ValueError, ArithmeticError):
+        raise NotImplementedError("maxspin of a matrix or vector with an infinite or undefined entry") from None
+
+
+class _RoundedSpan:
+    """The span of v, v A, v A^2, ... for real or complex numbers of a finite precision.
+
+    Our rule: such a number is a rational number with a power of 2 as its denominator, and the dependence asked for
+    is that of the exact products of these numbers.  The rounding of the products listed (0.1*3 = 0.30000000000000004)
+    makes no vector independent, and no tolerance has to be chosen.  Sage eliminates with the rounded products, so
+    that its answer for 0.1 times the identity depends on the last digits.
+
+    Complex vectors x + i y are counted by the real ones (x, y) and (-y, x).  Independence is proved modulo a
+    prime, a dependence by exact elimination."""
+
+    def __init__(self, K, A, v):
+        from _sage_matrix import _ffmat, _sa
+        self.K, sa, ff = K, _sa(), _ffmat()
+        N = next((R for R in (A.base_ring(), v.base_ring()) if getattr(R, "_numeric", False)), None)
+        C = sa.CC if N is None or not ff._num_kind(N) else ff._complexified(N)
+        def exact(x):
+            if "Polynomial" in type(x).__name__:
+                x = _into(C, x)
+            return _exact_parts(x if isinstance(x, (int, Fraction)) or getattr(x.parent(), "_numeric", False) else C(x))
+        def entry(x):
+            try:
+                return exact(x)
+            except TypeError:
+                return None  # (a symbol: refused if a product needs it)
+        rows = [[entry(x) for x in r] for r in A._rows]
+        self.x = [exact(x) for x in v]
+        self.complex = any(t and t[1] for r in (*rows, self.x) for t in r)
+        d = math.lcm(*(t.denominator for r in rows for z in r if z for t in z))
+        self.columns = [[z and (int(d * z[0]), int(d * z[1])) for z in c] for c in zip(*rows)]
+        d = math.lcm(*(t.denominator for z in self.x for t in z))
+        self.x = [(int(d * a), int(d * b)) for a, b in self.x]
+        self.vectors, self.fast = [], _RationalSpan(None, 2 ** 61 - 1)
+
+    def _take(self, span, x):
+        new = span.add([a for a, _ in x] + ([b for _, b in x] if self.complex else []))
+        if new and self.complex:
+            span.add([-b for _, b in x] + [a for a, _ in x])
+        return new
+
+    def add(self, v):
+        for t in v:
+            _into(self.K, t)
+        if self.vectors:
+            x = [(i, a, b) for i, (a, b) in enumerate(self.vectors[-1]) if a or b]
+            if any(col[i] is None for col in self.columns for i, _, _ in x):
+                raise TypeError("the entries don't convert into %r" % (self.K,))
+            self.x = [(sum(a * col[i][0] - b * col[i][1] for i, a, b in x), sum(a * col[i][1] + b * col[i][0] for i, a, b in x) if self.complex else 0)
+                      for col in self.columns]
+        self.vectors.append(self.x)
+        if len(self.vectors) > len(self.x):
+            return False
+        if self._take(self.fast, self.x):
+            return True
+        span = _RationalSpan(None)
+        new = [self._take(span, x) for x in self.vectors][-1]
+        if new:  # (the prime divides a minor: from here on without it)
+            self.fast = span
+        return new
+
+
+class _RoundedPolynomialSpan:
+    """_RoundedSpan for polynomials in one variable whose coefficients are rounded numbers: the exact products are
+    polynomials with rational or Gaussian rational coefficients."""
+
+    def __init__(self, P, A, v):
+        from _sage_matrix import _ffmat, _sa
+        sa, ff = _sa(), _ffmat()
+        if type(P).__name__ != "PolynomialRingInexact":
+            raise NotImplementedError("maxspin for vectors over %r is not available in sagebrush yet" % (P,))
+        C = P.base_ring()
+        exact = lambda x: _exact_parts(x if isinstance(x, (int, Fraction)) or getattr(x.parent(), "_numeric", False) else C(x))
+        rows = [[[exact(c) for c in (x.list() if "Polynomial" in type(x).__name__ else [x])] for x in r] for r in (*A._rows, v)]
+        E = sa.QuadraticField(-1, "I") if any(z[1] for r in rows for x in r for z in x) else sa.QQ
+        one = E.gen() if E is not sa.QQ else 0
+        R = sa.PolynomialRing(E, P.variable_name())
+        rows = [[R([E(sa.QQ(a)) + E(sa.QQ(b)) * one if b else E(sa.QQ(a)) for a, b in x]) for x in r] for r in rows]
+        self.x, self.columns, self.zero = rows.pop(), list(zip(*rows)), R(0)
+        self.span, self.count = _Span(R.fraction_field()), 0
+
+    def add(self, v):
+        if self.count:
+            self.x = [sum((a * b for a, b in zip(self.x, c)), self.zero) for c in self.columns]
+        self.count += 1
+        return self.count <= len(self.x) and self.span.add(self.x)
+
+
+def _exact_symbol(x):
+    """x in SR with its decimal numbers as the rational numbers they store and its quadratic algebraic numbers as
+    square roots."""
+    from _sage_matrix import _sa
+    sa = _sa()
+    SR = sa.SR
+    number = lambda t: isinstance(t, (float, complex)) or getattr(getattr(t, "parent", lambda: None)(), "_numeric", False)
+    if number(x):
+        a, b = _exact_parts(x)
+        return SR(sa.QQ(a)) + (SR(sa.QQ(b)) * sa.I if b else 0)
+    if type(x).__name__ == "AlgebraicNumber" or getattr(x, "parent", lambda: None)() in (sa.AA, sa.QQbar):
+        z = sa.QQbar(x)
+        c = [sa.QQ(t) for t in z.minpoly().list()]
+        if len(c) == 2:
+            return SR(-c[0])
+        if len(c) == 3:
+            d = c[1] ** 2 / 4 - c[0]
+            root = SR(d).sqrt()
+            return SR(-c[1] / 2) + (root if sa.QQbar(d).sqrt() == z + c[1] / 2 else -root)
+        raise NotImplementedError("maxspin of a matrix with symbols and algebraic numbers of degree %d is not available in sagebrush yet" % (len(c) - 1))
+    e = _sr_entry(x)
+    e = e if hasattr(e, "_op") else SR(e)
+    if not any(m in str(e) for m in ".?"):
+        return e
+    ops = e.operands()
+    if not ops:
+        return _exact_symbol(e.pyobject())
+    ops, kind = [_exact_symbol(t) for t in ops], e._op()[0]
+    if kind == "add":
+        return sum(ops, SR(0))
+    if kind == "mul":
+        return math.prod(ops, start=SR(1))
+    return ops[0] ** ops[1] if kind == "pow" else e.operator()(*ops)
+
+
+class _SymbolicSpan:
+    """The same over SR: algebraic numbers are compared in QQbar, decimal numbers as rounded ones; other entries
+    go to the symbolic elimination, which refuses in words where it can't tell whether an entry is 0."""
+
+    def __init__(self, A, v):
+        from _sage_matrix import _sa
+        sa = _sa()
+        self.span, self.vectors, self.x = None, [], None
+        entries = [x for r in (*A._rows, v) for x in r]
+        try:
+            for x in entries:
+                sa.QQbar(x)
+            self.span = _Span(sa.QQbar)
+        except (TypeError, ValueError, NotImplementedError):
+            if any("." in str(x) for x in entries):
+                try:
+                    self.span = _RoundedSpan(sa.SR, A, v)
+                    if any(z is None for c in self.span.columns for z in c):
+                        raise TypeError
+                except (TypeError, ValueError):
+                    self.span = None
+                    # (symbols beside decimal or algebraic numbers: all vectors again with the exact values)
+                    self.x = [_exact_symbol(x) for x in v]
+                    self.columns = [[_exact_symbol(x) for x in c] for c in zip(*A._rows)]
+
+    def add(self, v):
+        from _sage_matrix import Matrix, _sa
+        if self.span is not None:
+            return self.span.add(v)
+        if self.x is None:
+            self.vectors.append([_sr_entry(x) for x in v])
+        else:
+            if self.vectors:
+                self.x = [sum((a * b for a, b in zip(self.x, c)), _sa().SR(0)).expand() for c in self.columns]
+            self.vectors.append(self.x)
+        k = len(self.vectors)
+        return k <= len(v) and Matrix(_sa().SR, self.vectors, len(v)).rank() == k

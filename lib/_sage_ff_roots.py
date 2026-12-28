@@ -721,7 +721,7 @@ def _Polynomial_ff_factor(self, **kwds):
 
 # (Polynomial_ff.roots, moved from _sage_ff: its docstring is there)
 def _algebraic_roots(f, R):
-    """[(root, multiplicity)] in R of a polynomial f over AA or QQbar: a linear one, or one with rational coefficients."""
+    """[(root, multiplicity)] in R of a polynomial f over AA or QQbar: a linear one, or one of any degree."""
     sa = _sa()
     c = f._c
     if len(c) == 2:
@@ -730,7 +730,8 @@ def _algebraic_roots(f, R):
         return [] if R is _sage_qqbar.AA and not r._is_real() else [(R(r), 1)]
     if all(a._is_rational() for a in c):
         return sa.PolynomialRing(sa.QQ, f._ring._name, _internal=True)([sa.QQ(a) for a in c]).roots(R)
-    raise NotImplementedError("roots of a polynomial over %r with irrational coefficients" % f._ring._base)
+    import _sage_eigen
+    return [(R(r), e) for r, e in _sage_eigen.closed_roots(c) if R is not _sage_eigen._aa() or r._is_real()]
 
 
 def _Polynomial_ff_roots(self, ring=None, multiplicities=True, algorithm=None):

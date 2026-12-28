@@ -1,7 +1,32 @@
 {
+ "lib/_sage_matrix_more.py :: _RoundedPolynomialSpan.__init__ :: raise NotImplementedError(\"maxspin for vectors over %r is not available in sagebrush yet\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
+ "lib/_sage_matrix_more.py :: _SymbolicSpan.__init__ :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
  "lib/_sage_matrix_more.py :: _bracket :: raise NotImplementedError(\"Cannot bound this LLL parameter exactly. Use a real algebraic value.\") #0": {
   "class": "coverage",
   "owner": "Sage order and equality"
+ },
+ "lib/_sage_matrix_more.py :: _clearing :: raise NotImplementedError(\"no Smith form over %r is known here: neither %s nor %s divides the other\" % (p.parent(), p, q)) #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
+ "lib/_sage_matrix_more.py :: _exact_parts :: raise NotImplementedError(\"maxspin of a matrix or vector with an infinite or undefined entry\") from None #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
+ "lib/_sage_matrix_more.py :: _exact_symbol :: raise NotImplementedError(\"maxspin of a matrix with symbols and algebraic numbers of degree %d is not available in sagebrush yet\" % (len(c) - 1)) #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
  },
  "lib/_sage_matrix_more.py :: _kwd_dims :: raise NotImplementedError(\"matrix(..., nrows=, ncols=) with these entries is not available in sagebrush yet\") #0": {
   "class": "coverage",
@@ -22,15 +47,20 @@
   "class": "coverage",
   "owner": "Sage order and equality"
  },
- "lib/_sage_matrix_more.py :: _sr_entry :: exact form for here is NotImplementedError.\"\"\" #0": {
-  "class": "none",
-  "owner": "Sage-mode matrices (ring inference)",
-  "reason": "the docstring of a symbolic conversion's refusal: refuses nothing"
+ "lib/_sage_matrix_more.py :: _span_for :: raise NotImplementedError(\"maxspin for vectors over %r is not available in sagebrush yet\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
  },
  "lib/_sage_matrix_more.py :: _sr_entry :: except (TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage-mode matrices (ring inference)",
   "reason": "an algebraic number SR does not take is refused below, never kept: refuses nothing itself"
+ },
+ "lib/_sage_matrix_more.py :: _sr_entry :: here is NotImplementedError.\"\"\" #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
  },
  "lib/_sage_matrix_more.py :: _sr_entry :: raise NotImplementedError(\"%r in the symbolic ring is not available in sagebrush yet\" % (x,)) #0": {
   "class": "coverage",
@@ -46,7 +76,25 @@
   },
   "owner": "Sage kernel"
  },
- "lib/_sage_matrix_more.py :: polynomial_divisors :: limit = _allocation_allowance() if budget is None else budget #0": {
+ "lib/_sage_matrix_more.py :: polynomial_divisors :: return polynomial_smith(M, R, n, budget=budget)[0] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_matrix_more.py :: polynomial_smith :: def polynomial_smith(M, R, n, transforms=False, budget=None): #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_matrix_more.py :: polynomial_smith :: limit = _allocation_allowance() if budget is None else budget #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -56,12 +104,12 @@
   "owner": "Sage kernel",
   "reason": "polynomial elementary divisors admitted against the memory that is there, no fixed cap"
  },
- "lib/_sage_matrix_more.py :: polynomial_divisors :: raise NotImplementedError(\"polynomial Smith reduction requires a univariate polynomial ring over a field\") #0": {
+ "lib/_sage_matrix_more.py :: polynomial_smith :: raise NotImplementedError(\"polynomial Smith reduction requires a univariate polynomial ring over a field\") #0": {
   "class": "coverage",
   "owner": "Sage matrices",
-  "reason": "elementary divisors over other polynomial rings: a kind of ring, no size"
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
  },
- "lib/_sage_matrix_more.py :: polynomial_divisors.admit :: _check_allocation(\"Polynomial Smith reduction\", 128 * terms, limit, \"one matrix\") #0": {
+ "lib/_sage_matrix_more.py :: polynomial_smith.admit :: _check_allocation(\"Polynomial Smith reduction\", 128 * terms, limit, \"one matrix\") #0": {
   "class": "2",
   "disposition": {
    "2": {

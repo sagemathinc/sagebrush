@@ -1715,26 +1715,85 @@ def _is_positive_definite(M):
         return False
 
 
-def _reflector_dot(x, v):
-    # (a plain dot product: LAPACK builds differ in their summation order,
-    # so the last bits of a QR are not reproducible across machines anyway)
-    return math.fsum(a * b for a, b in zip(x, v))
+def _shifted(z, e):
+    """z*2^e, exact unless it leaves the doubles; OverflowError when it is too large."""
+    if type(z) is complex:
+        return complex(math.ldexp(z.real, e), math.ldexp(z.imag, e))
+    return math.ldexp(z, e)
 
 
-def _real_qr(M):
-    # The real array kernel already implements scaled Householder QR.
-    np = _np()
-    a = _array(M)
-    if not np.isfinite(a).all():
-        raise ValueError("array must not contain infs or NaNs")
-    q, r = np.linalg.qr(a, mode="complete")
-    if not np.isfinite(r).all() or not np.isfinite(q).all():
-        raise OverflowError("QR factors exceed the double precision range")
-    return _from_array(M._base, q), _from_array(M._base, r)
+def _exponent(x):
+    """e with 2^(e-1) <= max |entry| < 2^e, for real and imaginary parts; 0 for zeros."""
+    return math.frexp(max(max(abs(z.real), abs(z.imag)) for z in x))[1]
+
+
+def _householder_qr(a, n):
+    """(Q, R), lists of rows, with Q R = a for the m x n rows a of finite
+    floats or complex numbers: Householder reflections I - tau v v^* (Golub
+    and Van Loan 5.1, 5.2), the diagonal of R with the sign opposite to the
+    entry it replaces, no reflection where the column is already 0 below, the
+    conventions of LAPACK and so of Sage's printed answers.  Each column, and
+    the part of it that a reflection comes from, is scaled by a power of 2, so
+    that no square leaves the doubles."""
+    m = len(a)
+    scales = [_exponent([r[j] for r in a]) for j in range(n)]
+    a = [[_shifted(z, -e) for z, e in zip(r, scales)] for r in a]
+    reflections = []
+    for k in range(min(m, n)):
+        x = [a[i][k] for i in range(k, m)]
+        if not x[0].imag and not any(x[1:]):
+            reflections.append((k, 0.0, None))
+            continue
+        s = _exponent(x)
+        x = [_shifted(z, -s) for z in x]
+        beta = -math.copysign(math.sqrt(math.fsum([z.real * z.real + z.imag * z.imag for z in x])), x[0].real)
+        tau, d = (beta - x[0]) / beta, x[0] - beta
+        v = [(i + k, z / d) for i, z in enumerate(x) if i and z]
+        reflections.append((k, tau, v))
+        for i, _ in v:
+            a[i][k] = 0.0
+        a[k][k] = _shifted(beta, s)
+        _reflect(a, k, k + 1, tau.conjugate(), v)
+    q = [[float(i == j) for j in range(m)] for i in range(m)]
+    for k, tau, v in reversed(reflections):
+        if v is not None:
+            _reflect(q, k, k, tau, v)
+        elif type(a[0][0]) is float:
+            for i in range(k + 1, m):
+                q[i][k] = -0.0  # (-tau v_i, as LAPACK writes the column)
+    try:
+        return q, [[_shifted(z, e) for z, e in zip(r, scales)] for r in a]
+    except OverflowError:
+        raise OverflowError("QR factors exceed the double precision range") from None
+
+
+def _reflect(a, k, j, tau, v):
+    """The rows a from column j on become (I - tau v v^*) a, v = 1 in row k
+    and as listed below it."""
+    w = a[k][j:]
+    for i, z in v:
+        z = z.conjugate()
+        w = [p + z * q for p, q in zip(w, a[i][j:])]
+    w = [tau * p for p in w]
+    a[k][j:] = [p - q for p, q in zip(a[k][j:], w)]
+    for i, z in v:
+        a[i][j:] = [p - z * q for p, q in zip(a[i][j:], w)]
 
 
 def _QR(M):
-    # rewritten from public sources: Golub and Van Loan §§5.1–5.2, Sage 10.10 printed answers
+    """(Q, R) with M = Q R, Q orthogonal (unitary) and R upper triangular, both
+    immutable.
+
+    EXAMPLES::
+
+        sage: Q, R = matrix(RDF, [[3, 1], [4, 2]]).QR(); R  # abs tol 1e-14
+        [-5.0 -2.2]
+        [ 0.0  0.4]
+        sage: matrix(RDF, [[1.e308], [1.e308]]).QR()[1][0, 0]
+        -1.4142135623730951e+308
+        sage: Q, R = matrix(CDF, [[I, 1], [1, 2]]).QR(); (Q*R - matrix(CDF, [[I, 1], [1, 2]])).norm() < 1e-14
+        True
+    """
     from _sage_ffmat import FFMatrix, _admit_size, identity_matrix
     m, n = M.dimensions()
     R = M._base
@@ -1742,46 +1801,12 @@ def _QR(M):
     _admit_size(R, m, n)
     if not m or not n:
         return identity_matrix(R, m), M.__copy__()
-    if not _is_complex_base(R):
-        Q, T = _real_qr(M)
-    else:
-        a = [[complex(x) for x in row] for row in M._rows]
-        if any(not cmath.isfinite(x) for row in a for x in row):
-            raise ValueError("array must not contain infs or NaNs")
-        q = [[complex(i == j) for j in range(m)] for i in range(m)]
-        for k in range(min(m, n)):
-            x = [a[i][k] for i in range(k, m)]
-            if not x[0].imag and not any(x[1:]):
-                continue
-            scale = max(max(abs(z.real), abs(z.imag)) for z in x)
-            u = [complex(z.real / scale, z.imag / scale) for z in x]
-            beta = -math.copysign(math.sqrt(math.fsum(abs(z)**2 for z in u)), u[0].real)
-            alpha = u[0]
-            tau = (beta - alpha) / beta
-            v = [1.0] + [z / (alpha - beta) for z in u[1:]]
-            w = [z.conjugate() for z in v]
-            a[k][k] = beta * scale
-            if not math.isfinite(a[k][k]):
-                raise OverflowError("QR factors exceed the double precision range")
-            for i in range(k + 1, m):
-                a[i][k] = 0.0
-            # R <- H* R, independently scaling each active column.
-            for j in range(k + 1, n):
-                col = [a[i][j] for i in range(k, m)]
-                s = max(max(abs(z.real), abs(z.imag)) for z in col)
-                if not s:
-                    continue
-                y = [complex(z.real / s, z.imag / s) for z in col]
-                t = tau.conjugate() * sum(b*z for b, z in zip(w, y))
-                for i, z in enumerate(y):
-                    a[k + i][j] = (z - v[i]*t) * s
-            # Q <- Q H.
-            for row in q:
-                t = tau * sum(z*b for z, b in zip(row[k:], v))
-                row[k:] = [z - t*b for z, b in zip(row[k:], w)]
-        if any(not cmath.isfinite(x) for row in a for x in row):
-            raise OverflowError("QR factors exceed the double precision range")
-        Q, T = FFMatrix(R, q, m), FFMatrix(R, a, n)
+    number = complex if _is_complex_base(R) else float
+    a = [[number(x) for x in row] for row in M._rows]
+    if any(not cmath.isfinite(x) for row in a for x in row):
+        raise ValueError("array must not contain infs or NaNs")
+    q, r = _householder_qr(a, n)
+    Q, T = FFMatrix(R, q, m), FFMatrix(R, r, n)
     Q.set_immutable()
     T.set_immutable()
     return Q, T

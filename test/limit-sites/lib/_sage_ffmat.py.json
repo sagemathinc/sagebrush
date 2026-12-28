@@ -276,9 +276,14 @@
   "reason": "two rings without a common ring here, or one that sagebrush doesn't have: an unsupported feature, not a limit"
  },
  "lib/_sage_ffmat.py :: _check_field_work :: _check_allocation(what, 3 * _entry_cost(R), _heap_limit() // _HEAP_SHARE, \"field arithmetic\") #0": {
-  "class": "none",
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
   "owner": "Sage matrices",
-  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+  "reason": "Asks for the memory of an elimination's field arithmetic against a share of the heap that is there; no fixed cap."
  },
  "lib/_sage_ffmat.py :: _coerced_eq :: except NotImplementedError: #0": {
   "class": "coverage",

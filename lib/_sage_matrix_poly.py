@@ -413,7 +413,7 @@ def _over_one(f, op, left=False):
         if S is sa.SR and not whole and not inside and _polynomials_ring(self) is not None:
             # (over SR, as Sage)
             try:
-                self = _symbolic(self)
+                return getattr(_symbolic(self), f.__name__)(o)
             except TypeError:
                 pass
             return f(self, o)
@@ -989,6 +989,12 @@ def _normal_form(f, A, args, kw):
     if any(x is None for r in rows for x in r):
         if name in ("elementary_divisors", "echelon_form", "eigenvectors_right", "eigenvectors_left"):
             return f(A, *args, **kw)
+        if name == "smith_form" and one and not field and B.is_field():
+            from _sage_matrix_more import polynomial_smith
+            m, n = A.dimensions()
+            d, U, V = polynomial_smith(A._rows, P, n, True)
+            D = [[d[i] if i == j else P(0) for j in range(n)] for i in range(m)]
+            return tuple(_in_ring(P, _loose_matrix(X, k)) for X, k in ((D, n), (U, m), (V, n)))
         raise _not_available(name, P)
     exact = _exact_ring(P)
     if not exact and name != "minpoly":

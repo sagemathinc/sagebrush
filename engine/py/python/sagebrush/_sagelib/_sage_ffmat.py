@@ -421,6 +421,28 @@ def _int_heap(v):
     return 32 + v.bit_length() // 7
 
 
+def _nf_texts():
+    """A function that gives the text of a number field's element, each of the
+    first few thousand different ones written out once: matrices repeat theirs."""
+    same, known = {}, {}
+
+    def text(x):
+        s = same.get(id(x))
+        if s is not None:
+            return s[1]
+        # (the slots of a Fraction: its properties take three times as long)
+        cs = x._c
+        key, d = tuple([c._numerator for c in cs]), [c._denominator for c in cs]
+        old = known.get(key)
+        s = old[1] if old is not None and old[0] == d else repr(x)
+        if old is None and len(known) < 4096:
+            known[key] = d, s
+        if len(same) < 4096:
+            same[id(x)] = x, s  # (with x, so that no other object gets its id)
+        return s
+    return text
+
+
 class _NFCharge:
     """The running charge of a matrix's entries over a number field: each
     entry's share by degree (_entry_cost), and the numerators and
@@ -2800,6 +2822,11 @@ def _echelon(rows, base, ncols, want_rows=True, lim=None):
     p = _engine_echelon_route(base, len(rows), ncols)
     if p:
         return _engine_echelon(rows, base, ncols, p, want_rows)
+    if type(base).__name__ in ("_AlgebraicField", "_AlgebraicRealField") and lim is None:
+        import _sage_eigen
+        box = _sage_eigen.closed_echelon(rows, base, ncols)
+        if box is not None:
+            return box
     m = [list(r) for r in rows]
     one = base.one()
     pivots = []
@@ -3079,32 +3106,50 @@ class FFMatrix(_ToNumPy):
     def __repr__(self):
         return self.str()
 
-    def str(self, rep_mapping=None):
+    def str(self, rep_mapping=None, zero=None, plus_one=None, minus_one=None):
+        """The entries, as the matrix is printed, also of a large matrix.  The
+        text of an element is its value in the dictionary rep_mapping, or that
+        of the function rep_mapping; zero, plus_one and minus_one are the texts
+        of 0, 1 and -1.
+
+        EXAMPLES::
+
+            sage: A = matrix(GF(5), [[0, 1], [4, 3]]); print(A.str(lambda x: '<%s>' % x))
+            [<0> <1>]
+            [<4> <3>]
+            sage: print(A.str({3: 'three'}, zero='.', minus_one='-'))
+            [    .     1]
+            [    - three]
+        """
         m, n = self.nrows(), self.ncols()
         if not m or not n:
             return "[]"
         from _sage_matrix import _shape, _check_allocation, _allocation_allowance
         _shape(m, n)
 
-        written = {}
+        R, sa = self._base, _sa()
+        # (the entries of a Matrix over ZZ and QQ are Python's numbers)
+        own = getattr(self, "_poly", None) or (R if R is sa.ZZ or R is sa.QQ else lambda x: x)
+        marks = [(c, t) for c, t in ((-1, minus_one), (0, zero), (1, plus_one)) if t is not None]
+        if marks and not callable(rep_mapping):
+            rep_mapping = {**(rep_mapping or {}), **{self._entry(c): t for c, t in marks}}
+        if rep_mapping is None:
+            render = _nf_texts() if _nf_base(R) else repr
+        elif callable(rep_mapping):
+            render = lambda x: rep_mapping(own(x))
+        else:
+            render = lambda x: rep_mapping[x] if x in rep_mapping else repr(x)
 
-        def render(x):
-            if rep_mapping is None:
-                # An object that stands at many places (a character table) is written once.
-                # Two objects can share an id here, so the one that was written is kept and compared.
-                known = written.get(id(x))
-                if known is None or known[0] is not x:
-                    known = written[id(x)] = (x, repr(x))
-                return known[1]
-            if callable(rep_mapping):
-                return rep_mapping(x)
-            return rep_mapping[x] if x in rep_mapping else repr(x)
-
-        cells = [[render(x) for x in row] for row in self._rows]
-        width = max(len(x) for row in cells for x in row)
         horizontal, vertical = self._subdiv or ([], [])
+        allowance, width, cells = _allocation_allowance(), 1, []
+        for row in self._rows:
+            # (the text has at least this size: asked before a row more is written)
+            size = (m + len(horizontal)) * (n * (width + 1) + len(vertical) + 3)
+            _check_allocation("Matrix text", 4 * size, allowance, "one matrix")
+            cells.append([render(x) for x in row])
+            width = max(width, max(map(len, cells[-1])))
         size = (m + len(horizontal)) * (n * (width + 1) + len(vertical) + 3)
-        _check_allocation("Matrix text", 4 * size, _allocation_allowance(), "one matrix")
+        _check_allocation("Matrix text", 4 * size, allowance, "one matrix")
         cuts = [0] * (n + 1)
         breaks = [0] * (m + 1)
         for j in vertical:
@@ -3191,8 +3236,22 @@ class FFMatrix(_ToNumPy):
         R = self._base
         if x is None and (isinstance(R, _ff.IntegerModRing_) or _nf_ring(R) or
                           isinstance(R, _ff.FiniteField_ext) and R.order() < 2**16 or
-                          _rdf_loaded() is not None and R is _rdf_loaded().CDF):
+                          getattr(R, "_numeric", False) and (_num_kind(R) or (False,))[0]):
             return R(0)
+        if type(x).__name__ in ("Polynomial", "MPolynomial", "Polynomial_ff") and (
+                getattr(R, "_numeric", False) or _alg_base(R) or type(x).__name__ == "MPolynomial" and isinstance(R, _ff.IntegerModRing_)):
+            if x.degree() > 0:
+                raise TypeError("cannot convert nonconstant polynomial")
+            return R(x[0] if type(x).__name__ == "Polynomial_ff" else x.constant_coefficient())
+        if type(x) is str and _num_kind(R) == (True, True, 53):
+            try:
+                return R(x)
+            except ValueError as e:
+                # (an expression, as Sage reads it: '2/3', '1 + 2*I')
+                try:
+                    return R(_sa().SR(x))
+                except (TypeError, ValueError, SyntaxError, NameError):
+                    raise e from None
         return R(x)
 
     def set_immutable(self):
@@ -3319,10 +3378,17 @@ class FFMatrix(_ToNumPy):
         return _matrix_hash(self._rows, self._ncols)
 
     def __copy__(self):
+        """A copy whose entries can be set, also of an immutable matrix.
+
+        EXAMPLES::
+
+            sage: A = matrix(GF(7), [[1, 2]]); A.set_immutable(); B = copy(A); B[0, 0] = 5; A, B
+            ([1 2], [5 2])
+        """
         # (the subdivisions kept or not as by Sage's matrix class for the
         # base: dropped over Z/n, n != 2 (GF(p), p odd, among them) and over
         # GF(2^k), 1 < k <= 16; kept over GF(2) and the other fields)
-        m = self._own_rows()
+        m = self._unshared()
         sd = getattr(self, "_subdiv", None)
         B = self._base
         drop = (isinstance(B, _ff.IntegerModRing_) and B._n != 2) or _binary_extension(B)
@@ -3331,14 +3397,23 @@ class FFMatrix(_ToNumPy):
         return m
 
     def __deepcopy__(self, memo):
-        # (never the subdivisions, as Sage's deepcopy over every field; an
-        # immutable matrix stays immutable, which copy() doesn't keep; over
-        # GF(2^k), 1 < k <= 16, the copy is mutable there)
-        m = self._own_rows()
-        m._immutable = self.is_immutable() and not _binary_extension(self._base)
+        """A copy without subdivisions, immutable when self is, but over a
+        field with 2^k elements, k > 1 (both as Sage).
+
+        EXAMPLES::
+
+            sage: A = matrix(GF(7), [[1, 2]]); A.set_immutable(); deepcopy(A).is_immutable()
+            True
+            sage: A = matrix(GF(4), [[1, 0]]); A.set_immutable(); deepcopy(A).is_immutable()
+            False
+        """
+        m = self._unshared()
+        if self.is_immutable() and not _binary_extension(self._base):
+            m.set_immutable()
+        memo[id(self)] = m
         return m
 
-    def _own_rows(self):
+    def _unshared(self):
         w = self._w
         if type(w) is _BitRows:
             # Both copies materialize their own rows before a write.
@@ -4269,33 +4344,7 @@ class FFMatrix(_ToNumPy):
     def __rtruediv__(self, o):
         return self._rdivide(o)
 
-    def eigenmatrix_right(self, other=None):
-        """(D, P) with self*P = P*D and D diagonal: the columns of P are
-        eigenvectors, or zero where there are too few.
-
-        EXAMPLES::
-
-            sage: A = matrix(GF(7), [[1, 2], [0, 3]]); D, P = A.eigenmatrix_right(); A*P == P*D, D.trace()
-            (True, 4)
-        """
-        return self._eigenmatrix_of("right", other)
-
-    right_eigenmatrix = eigenmatrix_right
-
-    def eigenmatrix_left(self, other=None):
-        """(D, P) with P*self = D*P and D diagonal: the rows of P are
-        eigenvectors, or zero where there are too few.
-
-        EXAMPLES::
-
-            sage: A = matrix(QQbar, [[1, 1], [1, 0]]); D, P = A.eigenmatrix_left(); P*A == D*P, D.det()
-            (True, -1.000000000000000?)
-        """
-        return self._eigenmatrix_of("left", other)
-
-    left_eigenmatrix = eigenmatrix_left
-
-    def _eigenmatrix_of(self, side, other):
+    def _eigenmatrix(self, side, other):
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenmatrix_" + side, (other,), {})
         from _sage_matrix import Matrix, _no_generalized
@@ -4303,16 +4352,65 @@ class FFMatrix(_ToNumPy):
         _admit_size(self._base, self.nrows(), self.nrows())
         return Matrix._eigenmatrix(self, side)
 
-    def elementary_divisors(self):
+    def eigenmatrix_right(self, other=None):
+        """(D, P) with D diagonal, the eigenvalues, and self P = P D: the
+        columns of P are eigenvectors (zero columns where there are too few).
+        A second matrix, for a generalized problem, is refused.
+
+        EXAMPLES::
+
+            sage: A = matrix(GF(7), [[1, 2], [0, 3]]); D, P = A.eigenmatrix_right(); D, P
+            (
+            [3 0]  [1 1]
+            [0 1], [1 0]
+            )
+            sage: A*P == P*D
+            True
+        """
+        return self._eigenmatrix("right", other)
+
+    right_eigenmatrix = eigenmatrix_right
+
+    def eigenmatrix_left(self, other=None):
+        """(D, P) with D diagonal, the eigenvalues, and P self = D P: the
+        rows of P are left eigenvectors (zero rows where there are too few).
+
+        EXAMPLES::
+
+            sage: A = matrix(GF(5), [[1, 2], [0, 3]]); D, P = A.eigenmatrix_left(); D, P
+            (
+            [3 0]  [0 1]
+            [0 1], [1 4]
+            )
+            sage: P*A == D*P
+            True
+        """
+        return self._eigenmatrix("left", other)
+
+    left_eigenmatrix = eigenmatrix_left
+
+    def elementary_divisors(self, algorithm=None):
+        """The elementary divisors, each dividing the next: over a field a 1
+        for each unit of the rank, then zeros.  Real and complex matrices with
+        an entry other than 0 have none, for rounding hides the rank, and over
+        Z/n, n composite, they are refused as in Sage.
+
+        EXAMPLES::
+
+            sage: matrix(GF(5), [[1, 2, 3], [2, 4, 1]]).elementary_divisors()
+            [1, 0]
+            sage: matrix(Zmod(6), 2).elementary_divisors(), matrix(RDF, 2, 3).elementary_divisors()
+            ([0, 0], [0.0, 0.0])
+        """
         m, n = self.dimensions()
         R = self._base
         if not m or not n:
             return []
         if m == n == 1:
             return [self[0, 0]]
+        if not any(map(any, self._rows)):
+            return [R(0)] * min(m, n)
         if getattr(R, "_numeric", False):
-            if self.is_zero():
-                return [R(0)] * min(m, n)
             raise NotImplementedError("Smith form over non-exact rings not implemented at present")
         if not _field(R):
             raise TypeError("Smith form only defined over Noetherian integral domains")
@@ -4454,7 +4552,16 @@ class FFMatrix(_ToNumPy):
         from _sage_matrix import _maxspin
         return _maxspin(self, v)
 
-    def integer_kernel(self):
+    def integer_kernel(self, ring=None):
+        """Refused: it is for matrices over ZZ and QQ.
+
+        EXAMPLES::
+
+            sage: matrix(GF(5), [[1]]).integer_kernel()
+            Traceback (most recent call last):
+            ...
+            TypeError: denominator not defined for elements of the base ring
+        """
         raise TypeError("denominator not defined for elements of the base ring")
 
     def change_ring(self, R):
@@ -6002,11 +6109,11 @@ _MORE_MATRIX = frozenset([
     "nonpivots", "pivot_rows", "nonzero_positions", "nonzero_positions_in_row", "nonzero_positions_in_column", "density",
     "left_kernel_matrix", "adjugate", "permanent", "pfaffian",
     "minimal_polynomial", "eigenvalues", "eigenvectors_right", "eigenvectors_left", "right_eigenvectors", "left_eigenvectors",
-    "eigenspaces_right", "eigenspaces_left", "LU", "fcp", "jordan_form", "rational_form",
+    "eigenspaces_right", "eigenspaces_left", "right_eigenspaces", "left_eigenspaces", "LU", "fcp", "jordan_form", "rational_form",
     "_row_index", "_col_index", "_with", "_checked_indices", "_numeric_route", "_split_eigenvalues", "_eigenvectors",
     "_uncoerced", "_eigen_roots", "is_diagonalizable", "diagonalization", "_pivot_kernel",
     "_solve_right_complex", "solve_left", "minpoly", "multiplicative_order", "_rdivide",
-    "_eigenspaces", "_jordan_chains", "_invariant_factors", "_square_for",
+    "_jordan_chains", "_invariant_factors", "_square_for",
     "apply_map", "dense_matrix", "dict", "is_mutable",
 ])
 _MORE_SPACE = frozenset([

@@ -823,8 +823,6 @@ class FFMatrixMethods:
         """
         if getattr(self._base, "_numeric", False) and not _own_eigen(self._base):
             return self._numeric_route("eigenvectors_right", args, kwds)
-        from _sage_matrix import _no_generalized
-        _no_generalized(self, args[0] if args else kwds.get("other"))
         import _sage_eigen
         return _sage_eigen.eigenvectors(self, "right", *args, **kwds)
 
@@ -838,47 +836,8 @@ class FFMatrixMethods:
         """
         if getattr(self._base, "_numeric", False) and not _own_eigen(self._base):
             return self._numeric_route("eigenvectors_left", args, kwds)
-        from _sage_matrix import _no_generalized
-        _no_generalized(self, args[0] if args else kwds.get("other"))
         import _sage_eigen
         return _sage_eigen.eigenvectors(self, "left", *args, **kwds)
-
-    def _eigenspaces(self, side, format, multiplicity):
-        if format not in (None, "all", "galois"):
-            raise ValueError("format keyword must be None, 'all' or 'galois', not %s" % format)
-        self._square_for(side)
-        numeric = getattr(self._base, "_numeric", False)
-        if numeric and side == "right":
-            # (Sage has only the left ones over rounded numbers)
-            raise NotImplementedError("eigenspaces require exact kernels")
-        if isinstance(self._base, _ff.IntegerModRing_) and not self._base.is_field():
-            raise NotImplementedError("eigenspaces over %r, which is not a field, are not available" % self._base)
-        out = _Sequence()
-        R, n = self._base, self.nrows()
-        if format == "galois" and _ff._is_finite_field(R) and R.is_prime_field():
-            A = self if side == "right" else self.transpose()
-            for f, e in self.charpoly().factor():
-                d = int(f.degree())
-                if d == 1:
-                    K, root = R, -f[0] / f[1]
-                else:
-                    K = _ff.GF(int(R.order()) ** d, "a%d" % len(out), modulus=f)
-                    root = K.gen()
-                B = A if K is R else A.change_ring(K)
-                basis = (B - root * identity_matrix(K, n))._kernel_basis()
-                space = _UserSubspace(K, n, basis)
-                out.append((root, space, e) if multiplicity else (root, space))
-        elif numeric:
-            A = self.transpose()
-            for root, e in self._split_eigenvalues("eigenspaces for eigenvalues outside %r are not available" % R):
-                space = _UserSubspace(R, n, (A - root * identity_matrix(R, n))._kernel_basis())
-                out.append((root, space, _sa().Integer(e)) if multiplicity else (root, space))
-        else:
-            for root, basis, e in self._eigenvectors(side):
-                # (an eigenvalue outside R has its vectors over QQbar)
-                space = _UserSubspace(basis[0].base_ring() if basis else R, n, basis)
-                out.append((root, space, e) if multiplicity else (root, space))
-        return out
 
     def eigenspaces_right(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, right eigenspace)], each space with its echelon basis
@@ -898,7 +857,10 @@ class FFMatrixMethods:
             sage: len(matrix(GF(5), [[1]]).eigenspaces_right(algebraic_multiplicity=True)[0])
             3
         """
-        return self._eigenspaces("right", format, algebraic_multiplicity)
+        import _sage_eigen
+        return _sage_eigen.eigenspaces(self, "right", format, var, algebraic_multiplicity)
+
+    right_eigenspaces = eigenspaces_right
 
     def eigenspaces_left(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, left eigenspace)].
@@ -915,7 +877,10 @@ class FFMatrixMethods:
             [  1 100])
             ]
         """
-        return self._eigenspaces("left", format, algebraic_multiplicity)
+        import _sage_eigen
+        return _sage_eigen.eigenspaces(self, "left", format, var, algebraic_multiplicity)
+
+    left_eigenspaces = eigenspaces_left
 
     def LU(self, *args, **kwds):
         """(P, L, U) with self = P L U: L unit lower triangular, U in echelon

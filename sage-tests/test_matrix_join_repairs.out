@@ -4,7 +4,7 @@ left triangular Complex Field with 53 bits of precision | [ / (3.00000000000000,
 left scalar RR | [ / (1.00000000000000, Vector space of degree 2 and dimension 2 over Real Field with 53 bits of precision / User basis matrix: / [ 1.00000000000000 0.000000000000000] / [0.000000000000000  1.00000000000000]) / ]
 left multiplicity RR | [ / (3.00000000000000, Vector space of degree 2 and dimension 1 over Real Field with 53 bits of precision / User basis matrix: / [0.000000000000000  1.00000000000000], 1), / (1.00000000000000, Vector space of degree 2 and dimension 1 over Real Field with 53 bits of precision / User basis matrix: / [ 1.00000000000000 -1.00000000000000], 1) / ]
 left RDF | [ / (1.0, Vector space of degree 2 and dimension 2 over Real Double Field / User basis matrix: / [1.0 0.0] / [0.0 1.0]) / ]
-right RR | NotImplementedError
+right RR | [ / (3.00000000000000, Vector space of degree 2 and dimension 1 over Real Field with 53 bits of precision / User basis matrix: / [1.00000000000000 1.00000000000000]), / (1.00000000000000, Vector space of degree 2 and dimension 1 over Real Field with 53 bits of precision / User basis matrix: / [ 1.00000000000000 0.000000000000000]) / ]
 rotation Integer Ring | [ / (-1*I, Vector space of degree 2 and dimension 1 over Algebraic Field / User basis matrix: / [   1 -1*I]), / (1*I, Vector space of degree 2 and dimension 1 over Algebraic Field / User basis matrix: / [  1 1*I]) / ]
 galois Integer Ring | [ / (w0, Vector space of degree 2 and dimension 1 over Number Field in w0 with defining polynomial x^2 + 1 / User basis matrix: / [  1 -w0]) / ]
 rotation Rational Field | [ / (-1*I, Vector space of degree 2 and dimension 1 over Algebraic Field / User basis matrix: / [   1 -1*I]), / (1*I, Vector space of degree 2 and dimension 1 over Algebraic Field / User basis matrix: / [  1 1*I]) / ]
@@ -52,11 +52,11 @@ QQ keeps factors | [-t, -2*t^2]
 ZZ | [2, 6]
 ZZ wide | [2]
 ZZ tall | [2, 0, 0]
-maxspin QQ vector | TypeError
+maxspin QQ vector | [(1, 1), (a, 1)]
 maxspin ZZ vector | TypeError
 maxspin K vector | [(1, 1), (2, 1)]
 maxspin GF3 vector | ValueError
-maxspin ZZ in SR | TypeError
+maxspin ZZ in SR | [(1, 1), (X, 1)]
 maxspin QQ in RR | [(1, 1), (1.50000000000000, 1.00000000000000)]
 maxspin RR vector | [(1.00000000000000, 1.00000000000000), (0.500000000000000, 1.00000000000000)]
 maxspin rings K vector | ['Number Field in a with defining polynomial x^2 - 2', 'Number Field in a with defining polynomial x^2 - 2']

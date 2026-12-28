@@ -1,14 +1,4 @@
 {
- "lib/_sage_ffmat_more.py :: FFMatrixMethods._eigenspaces :: raise NotImplementedError(\"eigenspaces over %r, which is not a field, are not available\" % self._base) #0": {
-  "class": "coverage",
-  "owner": "Sage matrices",
-  "reason": "Eigenspaces over a ring that is not a field aren't written: a kind of ring, no size."
- },
- "lib/_sage_ffmat_more.py :: FFMatrixMethods._eigenspaces :: raise NotImplementedError(\"eigenspaces require exact kernels\") #0": {
-  "class": "coverage",
-  "owner": "Sage matrices",
-  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
- },
  "lib/_sage_ffmat_more.py :: FFMatrixMethods._rdivide :: raise TypeError(\"unsupported operand parent(s) for /: '%s' and '%s'\" % (_sa().parent(o), self.parent())) #0": {
   "class": "none",
   "owner": "sage kernel",
