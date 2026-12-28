@@ -29,7 +29,7 @@
 // there and malformed gives nobody a token either; its GET is a 503, for that is no answer about the account.
 //   GET /api/relay/token    {"may": true or false}: may this account use it?  No token is made
 //   POST /api/relay/may     {"account": id} -> {"may": true or false}: the same question, asked by the relay itself with
-//                           a key of its own, RELAY_ASK_KEY (base64, 32 bytes or more; without it there is no such
+//                           a key of its own, RELAY_ASK_KEY (base64, 32 to 1,024 bytes; without it there is no such
 //                           route).  So whoever has only the tokens' key gets in only as an account that may
 // The token is signed for that one relay: HMAC-SHA256(key, host of RELAY_URL + "\n" + "account.expiry").
 
@@ -44,7 +44,7 @@ export interface RelayTokenEnv extends ShareEnv {
   RELAY_EMAIL_DOMAIN?: string;
   /** production's rule: the accounts that may have a token, a comma-separated secret; or "plan" */
   RELAY_ACCOUNTS?: string;
-  /** base64 of the key the relay asks with (32 bytes or more), a secret; never the tokens' key */
+  /** base64 of the key the relay asks with (32 to 1,024 bytes), a secret; never the tokens' key */
   RELAY_ASK_KEY?: string;
   /** production's relay, wss://host */
   RELAY_URL?: string;
@@ -201,14 +201,16 @@ const same = async (a: Uint8Array, b: Uint8Array) => {
   return d === 0;
 };
 const MAY = "/api/relay/may";
+/** the most bytes of the relay's own key; the relay takes no longer one either */
+const ASK_KEY_MAX = 1024;
 /** The relay's own question (above).  No page asks it, so a request that says where it comes from is refused. */
 async function relayAsks(req: Request, env: RelayTokenEnv, nowS: number): Promise<Response | null> {
   const key = relayKey(env, "RELAY_ASK_KEY"), tokens = relayKey(env);
   // (the tokens' key again would make the question worth nothing: as good as not set)
-  if (!key || (tokens && (await same(key, tokens)))) return null;
+  if (!key || key.length > ASK_KEY_MAX || (tokens && (await same(key, tokens)))) return null;
   if (req.method !== "POST") return no(405, { allow: "POST" });
   if (req.headers.has("origin") || req.headers.has("sec-fetch-site")) return no(403);
-  const said = relayKey({ RELAY_ASK_KEY: /^Bearer ([A-Za-z0-9+/=]{1,200})$/.exec(req.headers.get("authorization") ?? "")?.[1] } as RelayTokenEnv, "RELAY_ASK_KEY");
+  const said = relayKey({ RELAY_ASK_KEY: /^Bearer ([A-Za-z0-9+/=]{1,1368})$/.exec(req.headers.get("authorization") ?? "")?.[1] } as RelayTokenEnv, "RELAY_ASK_KEY");
   if (!said || !(await same(said, key))) return no(401);
   if (!(Number(req.headers.get("content-length")) <= 200)) return no(413);
   let account: unknown;
@@ -219,6 +221,14 @@ async function relayAsks(req: Request, env: RelayTokenEnv, nowS: number): Promis
   const may = await mayUse(env, account, nowS);
   return may === null ? no(503) : Response.json({ may }, { headers: { "cache-control": "no-store" } });
 }
+
+/** The site's own session, or null: signed out.  Throws when that can't be read now, which is no answer about anybody. */
+const readSession: SessionOf = async (req, env, ctx) => {
+  if (!env.SHARE_DB) throw new Error("no database");
+  const r = await (await import("../../share/server.ts")).sessionResult(req, env, ctx);
+  if (r.kind === "unavailable") throw new Error("sign-in can't be checked now");
+  return r.kind === "ok" ? { id: r.id, session: r.session } : null;
+};
 
 /** Production's /api/relay/token and /api/relay/may (above), or null for another path. */
 export async function handleRelayAccounts(req: Request, env: RelayTokenEnv, ctx?: Ctx, deps: Deps = {}): Promise<Response | null> {
@@ -241,8 +251,12 @@ export async function handleRelayAccounts(req: Request, env: RelayTokenEnv, ctx?
   //  says nothing of who may: for GET it's an error, and the page keeps the answer it had)
   if (!someone(env) || !key || !host || typeof env.RELAY_LIMIT?.limit !== "function") return get && set(env) ? no(503, cors) : say(get ? { may: false } : { relay: null });
   if (get && !(await passReady(env))) return no(503, cors);
-  const sessionOf = deps.sessionOf ?? ((await import("../../share/server.ts")).sessionOf as SessionOf);
-  const who = await sessionOf(req, env, ctx);
+  let who: Who;
+  try {
+    who = await (deps.sessionOf ?? readSession)(req, env, ctx);
+  } catch {
+    return no(503, cors);
+  }
   const may = who ? await mayUse(env, who.id, nowS()) : false;
   // (not to be read: no answer about the account, and no token)
   if (may === null) return no(503, cors);

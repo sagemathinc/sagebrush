@@ -27,7 +27,7 @@ Nothing here is deployed by a workflow.
 | `USAGE_FILE` | none | keeps the day's counts over a restart; its folder must be writable |
 | `DRAIN_S` | 0 | how long a stopping relay waits for its open connections |
 | `ACCOUNTS_FILE`, `ACCOUNTS=site` or `ACCOUNTS=any` | none: one is required | who may connect: account ids, one a line, `#` for remarks; or whoever the site says (below). `any` is DEV's: whoever has a token |
-| `ASK_URL`, `ASK_KEY_FILE`, `BLOCKED_FILE` | none: `ACCOUNTS=site` needs all three, and `MIB_PER_DAY` | the site's https origin; the key the relay asks it with, 32 bytes or more, base64, never the tokens' key; the accounts shut out. Both files 0400, the relay's own |
+| `ASK_URL`, `ASK_KEY_FILE`, `BLOCKED_FILE` | none: `ACCOUNTS=site` needs all three, and `MIB_PER_DAY` | the site's https origin; the key the relay asks it with, 32 to 1,024 bytes, base64, never the tokens' key; the accounts shut out. Both files 0400, the relay's own |
 | `RELAY_NAME` | none | this relay's host name, which its tokens are signed for. Always set in production |
 | `TOKEN_IN_URL` | 0 | 1 also takes the token as `?t=`, for DEV's older page. Never in production |
 | `LOG_BLOCKED` | 0 | 1 logs the names of refused hosts, for tests: they say where a person's programs wanted to go. Off in production |
@@ -53,7 +53,8 @@ With `ACCOUNTS=site` the relay asks the site instead: `POST /api/relay/may` with
 `ASK_KEY_FILE`. So the tokens' key alone lets nobody in whom the site wouldn't. An answer is good for 10 seconds. While
 connections are open it asks again every 5 minutes, and an account that may no longer is let go with **4402**:
 "no plan, or it ended"; so is one that dials without. Without an answer
-nobody new gets in (503); an open connection goes on until the last yes is an hour old, and then ends with 4503.
+nobody new gets in (503); an open connection goes on until the last yes is an hour old, and then ends with 4503. Every
+answer counts for all of the account's open connections, whichever of them it was asked for.
 
 Refusals: 401 (token), 403 (origin), 429 (the account's connections or bytes), 503 (the relay's own limits).
 

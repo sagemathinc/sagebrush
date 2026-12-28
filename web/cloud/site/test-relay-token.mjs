@@ -224,6 +224,14 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   t = await json(await p("POST", plan([ALICE])));
   ok(relayAccepts(t.token, KEY, NOW * 1000, "relay.example.com") === ALICE && (await p("POST", plan([BOB]))).status === 403 && (await p("POST", plan([ALICE]), as(null))).status === 401, "plan, POST: a token with a plan, 403 without, 401 signed out");
   for (const [what, e] of [["fails", plan("down")], ["has no row", plan("none")], ["isn't bound", { ...on, RELAY_ACCOUNTS: "plan" }]]) ok((await p("GET", e)).status === 503 && (await p("POST", e)).status === 503, `plan, and the database ${what}: 503, never a yes or a no`);
+  // (the session itself can't be read: the site's own lookup, with a session's cookie and without)
+  const own = { nowS: () => NOW }, signedIn = { cookie: "__Host-sb_session=" + "a".repeat(43) }, down = { prepare: () => { throw new Error("D1"); } };
+  for (const accounts of ["plan", ALICE]) {
+    for (const [what, e] of [["fails", { ...on, RELAY_ACCOUNTS: accounts, SHARE_DB: down }], ["isn't bound", { ...on, RELAY_ACCOUNTS: accounts }]])
+      ok((await p("GET", e, own, signedIn)).status === 503 && (await p("POST", e, own, signedIn)).status === 503, `${accounts === "plan" ? "plan" : "a list"}, signed in, and the database ${what} for the session: 503`);
+    const e = { ...on, RELAY_ACCOUNTS: accounts, SHARE_DB: down };
+    ok((await json(await p("GET", e, own))).may === false && (await p("POST", e, own)).status === 401, "  ...and without a session's cookie there's nothing to read: signed out");
+  }
   for (const word of [`plan,${ALICE}`, "Plan", "plans"]) ok((await json(await p("GET", { ...plan([ALICE, BOB]), RELAY_ACCOUNTS: word }, as(BOB)))).may === false, `"${word}" is a list, not the word plan`);
 
   // the relay's own question
@@ -236,6 +244,10 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   ok((await json(await asks({ RELAY_ASK_KEY: ASKS }))).may === false, "  ...with nobody listed, no");
   for (const e of [plan([ALICE]), { ...both, RELAY_ASK_KEY: "short" }, { ...both, RELAY_ASK_KEY: on.RELAY_HMAC }]) ok((await asks(e, ALICE, { key: e.RELAY_ASK_KEY ?? ASKS })) === null, "no key, a short one, or the tokens' own: no such route");
   for (const key of [null, "", "x", randomBytes(32).toString("base64"), on.RELAY_HMAC]) ok((await asks(both, ALICE, { key })).status === 401, "another key, the tokens' too: 401");
+  for (const [n, want] of [[32, true], [150, true], [151, true], [1024, true], [1025, false]]) {
+    const key = randomBytes(n).toString("base64"), r = await asks({ ...both, RELAY_ASK_KEY: key }, ALICE, { key });
+    ok(want ? r?.status === 200 && (await r.json()).may === true : r === null, `a key of ${n} bytes: ${want ? "answered" : "no such route"}`);
+  }
   ok((await asks({ ...plan("down"), RELAY_ASK_KEY: ASKS })).status === 503, "the database fails: 503");
   for (const body of ["", "null", "[]", "{}", '{"account":1}', '{"account":"a b"}']) ok((await asks(both, ALICE, { body })).status === 400, `a body of ${body || "nothing"}: 400`);
   ok((await asks(both, ALICE, { body: " ".repeat(201) })).status === 413, "a long body: 413");
