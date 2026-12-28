@@ -187,8 +187,9 @@ export async function openInHome(a: Artifact) {
 //  is over that chat; other parameters (a test's) kept. A new place is a new history entry, so Back goes to the place
 //  before; a file within Home replaces it)
 /** The message board (board.ts), a place that lies over the others: whether it's shown; `pop`: Back or Forward went to
- *  another entry (true: it was the board's); `moved`: the place under it was drawn. */
-export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void } = { on: startQ.has("board") && uiNext(), pop: () => false, moved: () => {} };
+ *  another entry (true: it was the board's); `moved`: the place under it was drawn; `leave`: board.ts's leaveBoard, for
+ *  what it imports itself. */
+export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void; leave: (same?: boolean) => void } = { on: startQ.has("board") && uiNext(), pop: () => false, moved: () => {}, leave: () => {} };
 /** The task the address names over the chat shown, while the agent hasn't listed its tasks (a page just loaded, Tasks
  *  turned off, the agent away): shown once it's listed (taskListed), unless the person goes on in the chat meanwhile. */
 let awaited: { chat: string; task: string } | null = null;

@@ -104,6 +104,14 @@ export function titled(t: Thread, title: string): void {
 }
 /** The chat titled by what's said in it by now, unless the person named it. */
 export function retitle(t: Thread): void { if (!isNamed(t)) titled(t, titleOf(t)); }
+/** The titles a message gives its chat: by what it says, and as an older page made one. */
+export const titlesFrom = (text: string): string[] => [titleFrom(text).title, before(text)];
+/** Every title the page may have given a chat from what's said in it: what tells a name the person gave where the title has
+ *  no mark (a host's chat). */
+export function madeTitles(t: Thread): string[] {
+  const first = said(t)[0];
+  return [UNTITLED, titleOf(t), ...(first ? titlesFrom(first.text) : [])];
+}
 /** A chat kept elsewhere (a host's), which has a title and no mark: the title its messages give it by now, if the one it
  *  has is only what its first message gave; else null. */
 export function betterTitle(t: Thread, title: string): string | null {
