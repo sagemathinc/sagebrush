@@ -48,6 +48,8 @@ export type PageKernelOptions = {
   /** whether it's in view: only then the person is asked anything about it */
   shown(): boolean;
   say(text: string): void;
+  /** the files that a cell wrote and that aren't saved, a line for each reason; none (any more): no line */
+  unsaved?(cell: string, lines: string[]): void;
   /** files changed that its cells may have read (its own changes too are said to the others only) */
   changed?(paths: string[]): void;
   /** the notebook's component, for its package set (its metadata) */
@@ -176,7 +178,7 @@ type Has = { all: boolean; given: Tree; made: Map<string, Made>; lacks: Set<stri
  *  since; else it's the cell's own (another notebook may have been shown it), one it makes for itself: of its rounds, made and deleted, only the last is
  *  in Trash (`trash`: that one). `gone`: its last change there leaves no file. */
 type Touched = { theirs: boolean; gone: boolean; trash?: any };
-type Queued = Did & { bytes: number; /** of a file: what its cell has done there, as it was then */ cell?: Touched; /** …nobody had the file then but that cell's code */ alone?: boolean; /** of a deletion: the write right before it (`at`), its own */ before?: number; /** of a write: no file was there */ anew?: boolean; /** its Python's own number for it */ told?: number; /** which of all changes it is; `n`: the same, once begun or failed */ at: number; n?: number; /** of a rename: the files that are kept */ kept?: Set<string>; /** what its Python had been given and hadn't read yet as its code did this */ crossed?: Map<string, Sent>; has: Has; may(): boolean; from: Interp; /** whether it may read there, or below, now */ reach(path: string): boolean; refused(): void; unread(path: string, move: boolean): void; say(t: string): void };
+type Queued = Did & { bytes: number; /** of a file: what its cell has done there, as it was then */ cell?: Touched; /** …nobody had the file then but that cell's code */ alone?: boolean; /** of a deletion: the write right before it (`at`), its own */ before?: number; /** of a write: no file was there */ anew?: boolean; /** its Python's own number for it */ told?: number; /** which of all changes it is; `n`: the same, once begun or failed */ at: number; n?: number; /** of a rename: the files that are kept */ kept?: Set<string>; /** what its Python had been given and hadn't read yet as its code did this */ crossed?: Map<string, Sent>; has: Has; may(): boolean; from: Interp; /** whether it may read there, or below, now */ reach(path: string): boolean; refused(): void; unread(path: string, move: boolean): void; say(t: string): void; /** a file it wrote isn't saved, and why */ unsaved?(path: string, why: string): void; /** one that only its Python has goes by another name */ moved?(from: string, to: string): void; /** it's done with: which files are saved */ over?(kept?: Set<string>): void };
 /** A file's contents on their way to a Python, which reads them once its code pauses; `theirs`: changed by another; `after`:
  *  the last of its code's changes heard of by then: with a later one at that path, it passes these over (web/worker.ts). */
 type Sent = { n: number; /** the first of others' changes there that it hasn't read */ first?: number; theirs: boolean; data: Uint8Array | null; /** renamed to that, if so */ to?: string; after: number };
@@ -256,7 +258,7 @@ class Shared {
     const n = (q.n = q.at), u = this.unkeptOf(q.has), was = (p: string) => (u.get(p) ?? Infinity) <= n;
     if (q.rename) {
       const { from, to } = q.rename;
-      for (const c of q.changes) if (c.data !== null) { if (was(from + c.path.slice(to.length))) u.set(c.path, Math.max(n, u.get(c.path) ?? 0)); }
+      for (const c of q.changes) if (c.data !== null) { const old = from + c.path.slice(to.length); if (was(old)) { u.set(c.path, Math.max(n, u.get(c.path) ?? 0)); q.moved?.(old, c.path); } }
     } else for (const c of q.changes) if (c.data !== null) u.set(c.path, Math.max(n, u.get(c.path) ?? 0));
     for (const c of q.changes) if (c.data === null && was(c.path)) u.delete(c.path);
   }
@@ -289,6 +291,8 @@ class Shared {
       if (x.n <= n) u!.delete(p);
     }
   }
+  /** Whether `path`, as `h`'s code last wrote it, is nowhere but in its Python. */
+  only(h: Has, path: string) { return !!this.unkept.get(h)?.has(path); }
   /** `path` is kept as `q` has it. */
   private made(q: Queued, path: string) { const u = this.unkeptOf(q.has); if ((u.get(path) ?? Infinity) <= q.n!) u.delete(path); }
   /** A cell of `h`'s has ended: what is there now was there before the next one. */
@@ -336,7 +340,7 @@ class Shared {
     }
   }
   /** What `from`'s code did, to be kept: after all it did before. */
-  keep(did: Did, o: Pick<Queued, "has" | "may" | "from" | "reach" | "refused" | "unread" | "say">) {
+  keep(did: Did, o: Pick<Queued, "has" | "may" | "from" | "reach" | "refused" | "unread" | "say" | "unsaved" | "moved" | "over">) {
     const n = did.changes.reduce((t, c) => t + (c.data?.length ?? 0), 0), file = !did.rename && !did.folder, { path, data } = did.changes[0] ?? { path: "", data: null };
     const cell = file ? this.touchedBy(o.has, path) : undefined;
     const q: Queued = { ...did, bytes: n, cell, alone: !!cell && !cell.theirs, at: ++this.count, told: this.heard(o.has), ...o }, unread = this.unread.get(q.has);
@@ -417,13 +421,15 @@ class Shared {
     }
     // (what was on its way there took it out of Python: given back)
     if (q.crossed) for (const c of q.changes) if (c.data !== null && this.over(q, c.path) && !q.kept?.has(c.path) && !this.waits(q.from, c.path)) this.send(q.from, c.path, c.data, false);
+    const why = String((e as Error)?.message ?? e).slice(0, 200).replace(/\.$/, ""), at = nameIt(q);
+    for (const c of q.changes) if (c.data !== null && !q.kept?.has(c.path)) q.unsaved?.(c.path, e instanceof NotAdmitted ? "this notebook isn't allowed to change files there" : why);
+    q.over?.(q.kept);
     if (e instanceof NotAdmitted) return q.refused();
     if (e instanceof Unread) q.has.made.delete(e.path);
     if (e instanceof Unread) q.unread(e.path, e.move); // (asked about, where it can be, and said)
-    const why = String((e as Error)?.message ?? e).slice(0, 200), at = nameIt(q);
     q.say(q.rename ? `${at} isn't renamed in this browser: ${why}. It's still there as it was${q.has.all ? ": restart Python to see it" : ""}`
       : q.folder ? `${at} isn't ${q.folder.present ? "made" : "deleted"} in this browser: ${why}`
-      : q.changes[0].data === null ? `${at} isn't deleted in this browser: ${why}` : `${at} isn't saved in this browser: ${why.replace(/\.$/, "")}. It's only in Python's memory: gone when Python stops or the page is loaded again`);
+      : q.changes[0].data === null ? `${at} isn't deleted in this browser: ${why}` : `${at} isn't saved in this browser: ${why}. It's only in Python's memory: gone when Python stops or the page is loaded again`);
   }
   /** Once nothing waits to be kept. */
   async settled() { while (this.draining) await this.draining; }
@@ -448,6 +454,7 @@ class Shared {
             q.from.post({ fsDir: q.folder.path, present: true });
             throw new Error("there is something in it that Python doesn't see, such as a notebook");
           }
+          q.over?.(q.kept);
         } catch (e) { this.failed(q, e); } finally { this.own.delete(collect); this.now = null; }
       }
     } finally { this.draining = null; this.dropped.clear(); this.many = CHANGES_MAX; }
@@ -929,6 +936,34 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
     touched: (path) => { for (const p of [...mine.made.keys()]) if (within(p, path)) { mine.made.delete(p); if (!interp.sees(p)) k.post({ fsStale: p }); } },
     post: (m) => k.post(m), has: () => mine, sees: (p) => !!k.worker && sees(p), changed: (paths) => { if (!disposed) o.changed?.(paths); },
   };
+  type Wrote = { cell: string; /** why each isn't saved, and whose Python has it */ files: Map<string, { why: string; has: Has; w: object }>; going: boolean; said: string };
+  /** The run that what an interpreter writes now is of; and the last one of each cell. */
+  let wrote: Wrote | null = null;
+  const unsavedOf = new Map<string, Wrote>();
+  function tellUnsaved(r: Wrote) {
+    if (r.going || unsavedOf.get(r.cell) !== r) return;
+    const by = new Map<string, string[]>();
+    for (const [p, f] of r.files) {
+      if (!hub!.only(f.has, p)) { r.files.delete(p); continue; }
+      const key = `${f.why}.${f.w === k.worker ? "\0" : ""}`;
+      by.set(key, [...(by.get(key) ?? []), p]);
+    }
+    const lines = [...by].map(([key, all]) => {
+      const n = all.length, more = n > 4 ? n - 3 : 0, there = key.endsWith("\0");
+      return all.slice(0, more ? 3 : 4).join(", ") + (more ? ` and ${more.toLocaleString("en-US")} more` : "") + `${n === 1 ? " isn't" : " aren't"} saved in this browser: ${there ? key.slice(0, -1) : key}` +
+        (there ? ` ${n === 1 ? "It's" : "They're"} only in Python's memory: gone when Python stops or the page is loaded again.` : "");
+    });
+    if (lines.join("\n") === r.said) return;
+    r.said = lines.join("\n");
+    o.unsaved!(r.cell, lines);
+  }
+  /** What the hub tells of a change that `r` made. */
+  const unsavedBy = (r: Wrote, has: Has, w: object) => ({
+    unsaved: (path: string, why: string) => { r.files.set(path, { why, has, w }); },
+    moved: (from: string, to: string) => { for (const { files } of unsavedOf.values()) { const f = files.get(from); if (f?.has === has) { files.delete(from); files.set(to, f); } } },
+    // (one that a Python before this one had, and this one's code has saved now)
+    over: (kept?: Set<string>) => { for (const x of unsavedOf.values()) { if (!x.files.size) continue; for (const p of kept ?? []) if (x.files.get(p) && x.files.get(p)!.has !== has) x.files.delete(p); tellUnsaved(x); } },
+  });
   const k: any = new WorkerKernel({
     createWorker: () => {
       hub?.interps.add(interp);
@@ -1019,7 +1054,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
         const may = () => paths.every((p) => admit(w, p));
         const out = paths.find((p) => !admit(w, p));
         const refused = () => { const p = paths.find((x) => !admit(w, x)) ?? paths[0]; if (k.worker === w && !SCRATCH.test(p)) askChange(w, p, false, undefined, null); };
-        const o2 = { has: mine, may, from: interp, reach: sees, refused, unread: (p: string, move: boolean) => void askRead(w, [p], move ? "move" : "write"), say: o.say };
+        const o2 = { has: mine, may, from: interp, reach: sees, refused, unread: (p: string, move: boolean) => void askRead(w, [p], move ? "move" : "write"), say: o.say, ...(o.unsaved && wrote ? unsavedBy(wrote, mine, w) : {}) };
         if (out !== undefined) hub.failed({ ...did, bytes: 0, ...o2 }, new NotAdmitted("not allowed"));
         else hub.keep(did, o2);
       };
@@ -1038,6 +1073,34 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
       return true;
     },
   });
+  // ---- what a cell wrote that isn't saved: said under it once its run is over, till it runs again. A file saved after all, or
+  //      deleted since, isn't named; one renamed is, by its name now
+  if (o.unsaved && hub) {
+    const cellOf = (id: string | undefined, iid?: string) => id ?? (iid === undefined ? undefined : o.comp?.()?.cells().find((c: any) => c.interactRun?.iid === iid)?.id);
+    // (a control's run adds to what its cell said: the cell's own files are as they were)
+    const follow = (cell: string | undefined, sink: any, anew: boolean) => {
+      if (cell === undefined || !sink) { return !sink ? sink : { ...sink, start() { wrote = null; sink.start?.(); } }; }
+      let r: Wrote | undefined;
+      const over = () => { if (r) { r.going = false; tellUnsaved(r); } };
+      return {
+        ...sink,
+        start() {
+          r = anew ? undefined : unsavedOf.get(cell);
+          if (!r) unsavedOf.set(cell, (r = { cell, files: new Map(), going: true, said: "" }));
+          r.going = true;
+          if (anew) o.unsaved!(cell, []);
+          wrote = r;
+          sink.start?.();
+        },
+        done(...a: any[]) { const x = sink.done?.(...a); over(); return x; },
+        stopped(...a: any[]) { const x = sink.stopped?.(...a); over(); return x; },
+      };
+    };
+    const execute = k.execute.bind(k), interact = k.interact.bind(k);
+    k.execute = (code: string, opts: any, sink: any) => execute(code, opts, follow(opts?.cell, sink, true));
+    k.interact = (iid: string, values: unknown, sink: any, opts: unknown) => interact(iid, values, follow(cellOf(undefined, iid), sink, false), opts);
+    k.on("restart", () => { for (const r of unsavedOf.values()) tellUnsaved(r); });
+  }
   const closeMine = () => { if (asked?.kernel === k) asked.close(); };
   k.on("interrupt", closeMine);
   k.on("ask-retired", closeMine);
