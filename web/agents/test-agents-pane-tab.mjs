@@ -9,7 +9,7 @@ import { hostPage } from "./host-page-kit.mjs";
 
 await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   const { ev, ok, until, press, seen } = K;
-  for (const name of ["one.py", "two.py", "three.py", "rename.py", "trash.py"]) writeFileSync(join(K.home, name), "print(42)");
+  for (const name of ["one.py", "two.py", "three.py", "rename.py", "trash.py", "last.py"]) writeFileSync(join(K.home, name), "print(42)");
   const H = K.host("lab", { work: K.home }), b = H.chats.create("claude", "Other chat").id;
   const c = H.chats.create("claude", "Before the list").id;
   await K.pair(H);
@@ -209,4 +209,13 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   const keptOther = await ev(second);
   await load(deleted);
   ok("PT-deleted", await seen(second, 4000) && keptOther, "the surviving file is in front after deleting the selected file from another chat");
+  const last = await K.chat(H);
+  await open("two.py"); await open("last.py");
+  await show(b);
+  await action("Delete", "last.py");
+  await until(`!document.querySelector('#side-files-body .ft-row[data-path="/last.py"]')`);
+  await show(last);
+  const back = await ev(second);
+  await load(last);
+  ok("PT-deleted-last", await seen(second, 4000) && back, "deleting the last tab from another chat also brings the surviving file to the front");
 });

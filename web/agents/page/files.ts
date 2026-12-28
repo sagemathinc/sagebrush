@@ -636,8 +636,28 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // Each tab owns its selection. Tell the others only which file moved.
   // Update their live chats too, so a save on reload cannot put the old path back.
   const moves = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("sb-pane-files");
+  // Clearing the choice alone would still open a deleted file if it was
+  // the last tab. Leave the current editor and any work in progress alone.
+  const trashed = (from: TreeAddr, liveOnly: boolean) => {
+    const close = (t: Thread) => {
+      const closed = closedOf(t), count = closed.size;
+      for (const a of t.artifacts) {
+        if (!a.path || (a.location ?? "browser") !== from.place || !(a.path === from.path || a.path.startsWith(from.path + "/"))) continue;
+        if (paneOf() === t && openArtifact === a.id) continue;
+        const h = hosts.get(hostKey(t.id, a.id));
+        if (h && (h.unsaved?.() || goesOn(h))) continue;
+        closed.add(a.id);
+      }
+      if (closed.size === count) return false;
+      t.closed = [...closed];
+      return true;
+    };
+    if (state.threads.map(t => close(t)).some(Boolean)) save();
+    void hostAgents?.follow(from.path, close, liveOnly).catch(e => console.warn("closing deleted tabs:", e));
+  };
   const paneFileChanged = (from: TreeAddr, to?: TreeAddr) => {
     followChoice(from, to);
+    if (!to) trashed(from, false);
     moves?.postMessage({ from, to, owner: tabOwner() });
   };
   if (moves) moves.onmessage = ({ data }) => {
@@ -645,7 +665,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     if (data?.owner !== tabOwner() || !address(data.from) || (data.to && !address(data.to))) return;
     const { from, to } = data;
     followChoice(from, to);
-    if (!to) return;
+    if (!to) return trashed(from, true);
     const move = following(from, to, undefined, true);
     let redraw = false;
     const follow = (t: Thread) => {
