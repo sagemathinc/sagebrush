@@ -244,6 +244,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   };
   // (`f`, false if it was refused for the file is another, or another revision, now)
   const unless = (f: Promise<unknown>) => f.then(() => true, (x) => { if (changed(x)) return false; throw x; });
+  const version = async (rel: string) => { const e = await statFile(rel); return e && versionIn(ws, e); };
   return {
     scope: JSON.stringify(["my-files", workspace, generation, o.scope]),
     async list(skipped, _others, apart, idents, marks, empty) {
@@ -446,11 +447,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       save("aliases", a);
       return true;
     },
-    async version(rel) {
-      const e = await statFile(rel);
-      return e && versionIn(ws, e, "/");
-    },
-    async remove(rel, expect) {
+    version,
+    async remove(rel, expect, is) {
       here();
       const e = await statFile(rel);
       if (!e) return expect === undefined;
@@ -459,7 +457,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const was = await still(rel, e, expect), c = away(e);
       // (one that was moved or put back here, and waits to be sent, is no copy of what the volume has at its path)
       if (c) return !!was && c.at === rel.normalize("NFC") && !c.out && (await (await ws.cloudFiles()).unlist(ws, o.scope, [{ path: e.path, now: tokenOf(c) }]))[0];
-      return !!was && unless(ws.remove(at(rel), was));
+      return !!was && unless(ws.remove(at(rel), was, undefined, is === undefined ? {} : { still: async () => (await version(rel)) === is }));
     },
     async renameEmpty(from, to) {
       here();
@@ -474,7 +472,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         throw x;
       }
     },
-    async removeFolder(folder, files) {
+    async removeFolder(folder, files, is) {
       here();
       const f = await ws.stat(at(folder));
       if (f?.kind !== "folder") return false;
@@ -496,11 +494,12 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       // (asked again as it goes, holding the lock that every change of them waits for)
       const same = async () => {
-        const now = await inIt();
+        const now = await inIt(), folders = new Map<string, number>();
         if (now?.length !== was.size) return false;
         for (const e of now) {
           const w = was.get(e.path);
           if (!w || e.kind !== w.kind || e.ref !== w.ref || e.fid !== w.fid || e.created !== w.created || (e.kind === "file" ? e.rev ?? 0 : ((await ws.contents(e)) as { rev?: number } | undefined)?.rev ?? 0) !== w.rev) return false;
+          if (is && (await versionIn(ws, e, folders)) !== is.get(relOf(e.path)!)) return false;
         }
         return true;
       };

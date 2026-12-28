@@ -10,12 +10,16 @@ import { kindOf, parentOf } from "./paths.ts";
 export const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 /** An entry as the workspace's changes are told it: this very one, or refused. */
 export const asRead = (e: Entry) => ({ kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
-/** Files.version: which entry it is, how often it was written, and when it was last changed or moved (into Trash and out of it
- *  too, which leaves the rest as it was), or a folder it is in was, below `root`: what is in one goes with it, and its own
- *  entry says nothing of that. */
-export async function versionIn(ws: Pick<Workspace, "stat">, e: Entry, root: string): Promise<string> {
-  const is = [e.ident ?? e.fid ?? e.ref, e.rev ?? 0, e.updated ?? 0];
-  for (let d = parentOf(e.path); d !== root && d !== "/"; d = parentOf(d)) is.push((await ws.stat(d))?.updated ?? 0);
+/** Files.version: which entry it is, how often it was written (a document says that itself: a page saves it more often than it
+ *  moves its entry's time), and when it was last changed or moved (into Trash and out of it too, which leaves the rest as it
+ *  was), or any folder it is in was: what is in one goes with it, and its own entry says nothing of that. `folders`: those
+ *  looked at already. */
+export async function versionIn(ws: Pick<Workspace, "stat" | "contents">, e: Entry, folders = new Map<string, number>()): Promise<string> {
+  const { rev } = e.kind === "file" || e.remote ? e : ((await ws.contents(e)) as { rev?: number } | undefined) ?? {}, is = [e.ident ?? e.fid ?? e.ref, rev ?? 0, e.updated ?? 0];
+  for (let d = parentOf(e.path); d !== "/"; d = parentOf(d)) {
+    if (!folders.has(d)) folders.set(d, (await ws.stat(d))?.updated ?? 0);
+    is.push(folders.get(d)!);
+  }
   return is.join(" ");
 }
 /** Whether a change was refused for the entry isn't, or isn't as, it was. */
@@ -96,6 +100,11 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
     await here();
     return e && e.kind === "file" && (await shaOf(e)) === sha ? e : null;
   };
+  const version = async (rel: string) => {
+    await here();
+    const e = await ws.stat(join(root, rel));
+    return e && e.kind !== "folder" ? versionIn(ws, e) : null;
+  };
   return {
     scope: JSON.stringify([workspace, generation, root, fid]),
     lookalikes: true,
@@ -158,12 +167,8 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
       }
       return true;
     },
-    async version(rel) {
-      await here();
-      const e = await ws.stat(join(root, rel));
-      return e && e.kind !== "folder" ? versionIn(ws, e, root) : null;
-    },
-    async remove(rel, expect) {
+    version,
+    async remove(rel, expect, is) {
       const p = join(root, rel);
       if (expect === undefined) {
         await here();
@@ -173,7 +178,8 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
       }
       const e = await still(rel, expect);
       if (!e) return false;
-      return ws.remove(p, { ...asRead(e), rev: e.rev ?? 0 }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
+      // (…and that it is the very file `is`, asked holding that lock)
+      return ws.remove(p, { ...asRead(e), rev: e.rev ?? 0 }, undefined, is === undefined ? {} : { still: async () => (await version(rel)) === is }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
     },
     async rename(from, to, expect) {
       const e = await still(from, expect);
