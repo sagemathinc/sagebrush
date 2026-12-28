@@ -1986,10 +1986,8 @@ export class VolumeSync {
       /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one, and `mine`, if that is to be kept
        *  beside it; null: not to be had. */
       const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<{ bytes: Bytes; mine: Bytes | null } | "later" | null> => {
-        // (contents that aren't here, of a file moved to this name: nothing to put together, both are kept)
-        if (isToken(now)) return null;
-        // (nor one the volume has under another name)
-        if (await movedHere(p, now, true)) return null;
+        // (contents that aren't here, or a file the volume has under another name: nothing to put together, both are kept)
+        if (isToken(now) || (await movedHere(p, now, true))) return null;
         const was = baseFiles[p];
         // (what both were made from has to be sure)
         const from = joined[p] ? await repo.snapshot(joined[p].snapshot, this.fetch).catch(noLonger) : baseSnap;
