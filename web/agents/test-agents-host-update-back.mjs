@@ -30,7 +30,8 @@ try {
   const say = async (t) => { await P.draft(t); await sleep(80); await enter(); };
   const events = (chat) => (chat ? [chat] : H.chats.list().map((c) => c.id)).flatMap((id) => H.chats.get(id).after(0, 1e6));
   /** the ids it ran with */
-  const ran = (t) => events().filter((e) => e.method === "chat.message" && e.params.text === t).map((e) => e.params.id);
+  // (those a turn has begun with: one the host only keeps till it has updated hasn't run)
+  const ran = (t) => { const began = new Set(events().flatMap((e) => e.params.event?.type === "turn_started" ? e.params.messages ?? [] : [])); return events().filter((e) => e.method === "chat.message" && e.params.text === t && began.has(e.params.id)).map((e) => e.params.id); };
   const running = (n) => until(() => H.chats.busy() === n, 10_000);
   const newThere = async () => { await click(`${heading} .tnew-host`); await P.until(`/^host-/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "") && !${box}`); await sleep(150); };
   const show = (chat) => click(`#threads .thread[data-thread="${chat}"]`);

@@ -148,3 +148,14 @@ for off in (False,True):
     def tt():
         f,a=G(); b=a.twinx(); b.set_yticks([.5],['ABC']); b.tick_params(labelright=not off); c=b.twinx(); c.set_yticks([.7],['QQ']); b.tick_params(axis='y',labelcolor='red',color='red',width=3); return red(f),svg(f)
     show('twin of a twin %s'%off,tt)
+def cb(s,side='',minor=False,how='ticks',**k):
+    # (va='center_baseline': the tick at half the ascent below the top of the label's box, the turned box's too)
+    f=plt.figure(figsize=(6,5)); a=f.add_axes([.3,.35,.4,.3]); a.set_xlim(0,1); a.set_yticks([]); k=dict(va='center_baseline',fontsize=12 if '\n' in s else 24,color='red',**k)
+    if how=='labels': a.set_xticks([.5]); a.set_xticklabels([s],**k)
+    elif how=='plt': plt.xticks([.5],[s],**k)
+    else: a.set_xticks([]); a.set_xticks([.5],[s],minor=minor,**k)
+    if side: a.tick_params(axis='x',which='minor' if minor else 'major',labeltop=True,labelbottom=side=='both')
+    return s,side,minor,how,sorted((n,v) for n,v in k.items() if n in ('ha','rotation','rotation_mode')),px(f)
+for s,mode,rot in itertools.product(('AAA','HHHHH','AA\nBB'),('default','anchor'),(0,30,90,135,180,270)): show('cb',lambda:cb(s,rotation=rot,rotation_mode=mode))
+for ha,side,mode,rot in itertools.product(('left','right'),('','top','both'),('default','anchor'),(45,-60,90)): show('cb',lambda:cb('HHHH',side,ha=ha,rotation=rot,rotation_mode=mode))
+for k in (dict(minor=True),dict(how='labels'),dict(how='plt'),dict(minor=True,side='top')): show('cb',lambda:cb('HHHH',rotation=90,**k))

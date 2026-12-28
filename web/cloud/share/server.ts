@@ -146,6 +146,9 @@ export interface ShareEnv {
    * bytes sync has claimed, and asks sync to give back what it doesn't use.
    */
   SYNC_ACCOUNT?: { idFromName(name: string): unknown; get(id: unknown): SyncClaims };
+  /** a self-hosted server's only (web/cloud/portable/store-age.ts): while `held` (since when, in ms), the daily jobs delete
+   *  no file for the reason that no row names it: the database may be older than the files.  Asked at each run */
+  INVENTORY?: { held(): number | null };
 }
 /** What sharing asks of a sync account object (web/sync/account.ts). */
 export interface SyncClaims {
@@ -1941,6 +1944,17 @@ async function runPurge(env: ShareEnv, rid: string): Promise<void> {
 }
 
 /**
+ * With a database that may be older than the files (INVENTORY): the time (ms) before which a file must have come to go
+ * with the account's own "delete everything I shared"; null: whenever it came (an account deleted for good, or a request
+ * made since the database is `held`: nobody can share until that has ended).  A request from before may have ended long
+ * ago, and the account have shared again since; one without its record says nothing, so its files stay.
+ */
+async function askedBefore(db: D1, account: string | null, held: number): Promise<number | null> {
+  const p = await db.prepare("SELECT MAX(created) AS t, MAX(kind = 'admin') AS admin FROM purges WHERE account_id = ?1 AND kind <> 'collection' AND status <> 'done'").bind(account).first<{ t: number | null; admin: number | null }>();
+  return p?.admin || (p?.t ?? 0) >= Math.floor(held / 1000) ? null : ((p?.t ?? 0) + 1) * 1000;
+}
+
+/**
  * Empty the outbox: delete each R2 object (or everything under a prefix,
  * a page at a time), and only then its row.  A prefix is done when it is
  * empty and its account has no upload still running; then its purge is
@@ -1957,14 +1971,35 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         await db.prepare("DELETE FROM r2_deletes WHERE key = ?1").bind(r.key).run();
         continue;
       }
-      for (let page = 0; page < 10; page++) {
-        const l = await bucket.list({ prefix: r.key, limit: 1000 });
-        if (l.objects.length) await bucket.delete(l.objects.map((o) => o.key));
-        if (!l.truncated && !l.objects.length) break;
+      const held = env.INVENTORY?.held(), until = held ? await askedBefore(db, r.account_id, held) : null;
+      let more: boolean;
+      if (until === null) {
+        for (let page = 0; page < 10; page++) {
+          const l = await bucket.list({ prefix: r.key, limit: 1000 });
+          if (l.objects.length) await bucket.delete(l.objects.map((o) => o.key));
+          if (!l.truncated && !l.objects.length) break;
+        }
+        more = (await bucket.list({ prefix: r.key, limit: 1 })).objects.length > 0;
+      } else {
+        // (what came later stays, and doesn't hold up the end)
+        let cursor: string | undefined;
+        do {
+          const l = await bucket.list({ prefix: r.key, limit: 1000, ...(cursor ? { cursor } : {}) });
+          const old = l.objects.filter((o) => new Date(o.uploaded).valueOf() < until);
+          if (old.length) await bucket.delete(old.map((o) => o.key));
+          cursor = l.truncated ? l.cursor : undefined;
+        } while (cursor);
+        more = false;
       }
-      const left = await bucket.list({ prefix: r.key, limit: 1 });
       const uploading = r.account_id ? await db.prepare("SELECT 1 AS x FROM reservations WHERE account_id = ?1 AND expires > ?2 LIMIT 1").bind(r.account_id, now()).first() : null;
-      if (left.objects.length || uploading) continue; // (again next time)
+      if (more || uploading) continue; // (again next time)
+      // (with INVENTORY: nobody can upload until this ends, and it ends in a later second than it was asked for, the
+      // unit it is recorded in: whatever came in that second is then from before the request, askedBefore)
+      if (env.INVENTORY && r.account_id) {
+        const p = await db.prepare("SELECT MAX(created) AS t FROM purges WHERE account_id = ?1 AND kind = 'self' AND status <> 'done'").bind(r.account_id).first<{ t: number | null }>();
+        const wait = ((p?.t ?? 0) + 1) * 1000 - Date.now();
+        if (wait > 0) await new Promise((done) => setTimeout(done, Math.min(wait, 3000)));
+      }
       // done: every purge of this account (they coalesce) is, but for an account deletion's (kind 'admin') whose sync
       // part isn't: one that hasn't got to its files (its sync part not called yet, or failed: it keeps its lease and is
       // retried when that ends), or, with sync bound, one whose synced data is still being deleted (scheduled runs it
@@ -2081,16 +2116,18 @@ export async function scheduled(env: ShareEnv): Promise<void> {
     // (one purge failing (D1) leaves it running, retried when its lease ends; the others still run)
     await runPurge(env, p.request_id).catch(() => {});
   }
-  // reservations whose upload ended without its D1 write: the object, if any, is unreferenced
-  for (const r of (await db.prepare("SELECT id, key FROM reservations WHERE expires < ?1 LIMIT 200").bind(t).all<{ id: string; key: string }>()).results) {
+  const held = !!env.INVENTORY?.held();
+  // reservations whose upload ended without its D1 write: the object, if any, is unreferenced.  (With INVENTORY a day
+  // later: an upload that outlives its reservation puts its file after it, and that file must have its row meanwhile)
+  for (const r of (await db.prepare("SELECT id, key FROM reservations WHERE expires < ?1 LIMIT 200").bind(env.INVENTORY ? t - DAY : t).all<{ id: string; key: string }>()).results) {
     await db.batch([
-      db.prepare("INSERT OR IGNORE INTO r2_deletes (key, created) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM holdings WHERE key = ?1) AND NOT EXISTS (SELECT 1 FROM versions WHERE manifest_key = ?1)").bind(r.key, t),
+      ...(held ? [] : [db.prepare("INSERT OR IGNORE INTO r2_deletes (key, created) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM holdings WHERE key = ?1) AND NOT EXISTS (SELECT 1 FROM versions WHERE manifest_key = ?1)").bind(r.key, t)]),
       db.prepare("DELETE FROM reservations WHERE id = ?1").bind(r.id),
     ]);
   }
   // uploads no version uses, a day after: into the outbox, in the same statement's terms
   const idle = `SELECT rowid FROM holdings h WHERE h.created < ?1 AND NOT EXISTS (SELECT 1 FROM version_blobs vb JOIN versions v ON v.hash = vb.version WHERE vb.sha256 = h.sha256 AND v.owner = h.account_id) LIMIT 500`;
-  await db.batch([
+  if (!held) await db.batch([
     db.prepare(`INSERT OR IGNORE INTO r2_deletes (key, created) SELECT key, ?2 FROM holdings WHERE rowid IN (${idle})`).bind(t - DAY, t),
     db.prepare(`DELETE FROM holdings WHERE rowid IN (${idle})`).bind(t - DAY),
   ]);
@@ -2107,7 +2144,7 @@ export async function scheduled(env: ShareEnv): Promise<void> {
     if (!r || Number((r[0] as { meta?: { changes?: number } })?.meta?.changes ?? 0) < 50) break;
   }
   await drain(env, 500);
-  await reconcile(env);
+  if (!held) await reconcile(env);
   if (workosMode(env)) {
     // (a WorkOS session isn't removed when its hour passes: it may be refreshed at its next use.  It goes at its
     // absolute end, its revocation queued in the same batch, so it holds its slot until then; a pending exchange that

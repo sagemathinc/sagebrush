@@ -1,0 +1,328 @@
+[
+  {
+    "name": "categorical",
+    "kind": "function",
+    "signature": "C = categorical(A, valueset, catnames, Ordinal=tf, Protected=tf)",
+    "summary": "An array of values from a finite set of categories.",
+    "doc": "A is a numeric, logical or string array, a cell array of character vectors, or a categorical array; datetime and duration arrays need a value set and names. The categories are the sorted unique values of A, or the values of valueset in their order, named by catnames; values with the same name are one category. NaN, missing and empty text, and values that aren't in valueset, are undefined. Elements are compared with == and ~=, those of an ordinal array also with <, <=, > and >=. sort, unique, ismember, max, min, histcounts, histogram, bar and barh take categorical arrays; A.*B combines the categories of two.",
+    "examples": [
+      {
+        "code": "c = categorical([\"elm\" \"oak\" \"elm\"])",
+        "expected": "\nc = \n\n  1×3 categorical array\n\n     elm      oak      elm \n\n"
+      },
+      {
+        "code": "s = categorical([2 3 1 2], 1:3, [\"cold\" \"warm\" \"hot\"], Ordinal=true); disp(s >= \"warm\")",
+        "expected": "   1   1   0   1\n"
+      }
+    ],
+    "differs": [
+      "The default names of numbers for which five significant digits and num2str differ, such as 123456, are refused: give the names.",
+      "The default names of datetime and duration values, and character arrays as input, are refused.",
+      "pie, scatter and patch refuse categorical arrays; bar and barh take each category once, and a bar's XData is its category's number.",
+      "isequal of a categorical array and text is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "categories",
+      "unique"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "categories",
+    "kind": "function",
+    "signature": "names = categories(C, OutputType=type)",
+    "summary": "The names of a categorical array's categories, in their order.",
+    "doc": "A column cell array of character vectors, or with OutputType a string or categorical array.",
+    "examples": [
+      {
+        "code": "disp(categories(categorical([\"b\" \"a\" \"b\"])))",
+        "expected": "    {'a'}\n    {'b'}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "categorical",
+      "countcats"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "countcats",
+    "kind": "function",
+    "signature": "n = countcats(C, dim)",
+    "summary": "The number of elements in each category.",
+    "doc": "The counts are in the order of categories(C), along the first dimension whose size isn't 1 or along dim. Undefined elements aren't counted.",
+    "examples": [
+      {
+        "code": "disp(countcats(categorical([\"b\" \"a\" \"b\"])))",
+        "expected": "     1     2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "categories",
+      "histcounts"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "iscategorical",
+    "kind": "function",
+    "signature": "tf = iscategorical(A)",
+    "summary": "Whether an array is categorical.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "disp(iscategorical(\"a\"))",
+        "expected": "   0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "categorical"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "iscategory",
+    "kind": "function",
+    "signature": "tf = iscategory(C, names)",
+    "summary": "Whether names are categories of a categorical array.",
+    "doc": "A logical array of the size of names.",
+    "examples": [
+      {
+        "code": "disp(iscategory(categorical([\"b\" \"a\"]), [\"a\" \"z\"]))",
+        "expected": "   1   0\n"
+      }
+    ],
+    "differs": [
+      "Patterns as names are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "categories"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "isordinal",
+    "kind": "function",
+    "signature": "tf = isordinal(C)",
+    "summary": "Whether a categorical array is ordinal.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "disp(isordinal(categorical([1 2], Ordinal=true)))",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "categorical"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "isprotected",
+    "kind": "function",
+    "signature": "tf = isprotected(C)",
+    "summary": "Whether the categories of a categorical array are protected.",
+    "doc": "Assignment adds no category to a protected array. Ordinal arrays are always protected.",
+    "examples": [
+      {
+        "code": "disp(isprotected(categorical([1 2])))",
+        "expected": "   0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "categorical",
+      "addcats"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "isundefined",
+    "kind": "function",
+    "signature": "tf = isundefined(C)",
+    "summary": "Where a categorical array has no category.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "disp(isundefined(categorical([\"a\" \"\" \"b\"])))",
+        "expected": "   0   1   0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "categorical",
+      "ismissing"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "addcats",
+    "kind": "function",
+    "signature": "B = addcats(C, names, Before=name)",
+    "summary": "Adds categories to a categorical array.",
+    "doc": "The new ones go to the end, or before or after a category. An ordinal array needs Before or After.",
+    "examples": [
+      {
+        "code": "disp(categories(addcats(categorical([\"b\" \"d\"]), \"c\", After=\"b\")))",
+        "expected": "    {'b'}\n    {'c'}\n    {'d'}\n"
+      }
+    ],
+    "differs": [
+      "A name that is a category already is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "removecats",
+      "setcats"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "removecats",
+    "kind": "function",
+    "signature": "B = removecats(C, names)",
+    "summary": "Removes categories from a categorical array.",
+    "doc": "Without names, those without elements. Elements of a removed category become undefined.",
+    "examples": [
+      {
+        "code": "disp(isundefined(removecats(categorical([\"b\" \"d\"]), \"d\")))",
+        "expected": "   0   1\n"
+      }
+    ],
+    "differs": [
+      "Patterns, and names that aren't categories, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addcats",
+      "mergecats"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "mergecats",
+    "kind": "function",
+    "signature": "B = mergecats(C, names, newname)",
+    "summary": "Makes several categories one.",
+    "doc": "It is called as the first of names, or newname. Those of an ordinal array must be consecutive.",
+    "examples": [
+      {
+        "code": "disp(mergecats(categorical([\"ash\" \"elm\" \"fern\"]), [\"ash\" \"elm\"], \"tree\"))",
+        "expected": "     tree      tree      fern \n"
+      }
+    ],
+    "differs": [
+      "Patterns are refused, and an order of names for which the place of the new category isn't documented."
+    ],
+    "status": "partial",
+    "see_also": [
+      "renamecats",
+      "reordercats"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "renamecats",
+    "kind": "function",
+    "signature": "B = renamecats(C, oldnames, newnames)",
+    "summary": "Renames categories.",
+    "doc": "renamecats(C, newnames) renames all. The order stays.",
+    "examples": [
+      {
+        "code": "disp(renamecats(categorical([\"ash\" \"elm\"]), \"ash\", \"yew\"))",
+        "expected": "     yew      elm \n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "mergecats",
+      "reordercats"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "reordercats",
+    "kind": "function",
+    "signature": "B = reordercats(C, order)",
+    "summary": "Changes the order of the categories.",
+    "doc": "Alphabetical, or the order of the names or of the permutation given.",
+    "examples": [
+      {
+        "code": "disp(categories(reordercats(categorical([\"a\" \"b\"]), [2 1])))",
+        "expected": "    {'b'}\n    {'a'}\n"
+      }
+    ],
+    "differs": [
+      "Patterns are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "setcats",
+      "categories"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "setcats",
+    "kind": "function",
+    "signature": "B = setcats(C, names)",
+    "summary": "Gives a categorical array exactly the categories named.",
+    "doc": "Elements of other categories become undefined.",
+    "examples": [
+      {
+        "code": "disp(isundefined(setcats(categorical([\"a\" \"b\"]), [\"b\" \"c\"])))",
+        "expected": "   1   0\n"
+      }
+    ],
+    "differs": [
+      "Another order of an ordinal array's categories is refused: use reordercats first."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addcats",
+      "removecats"
+    ],
+    "tags": [
+      "data types"
+    ]
+  }
+]

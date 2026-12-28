@@ -220,6 +220,18 @@ try {
     await stage(x.vid, push_id, "late");
     ok(kept(await x.sweep(), "staged") && await whole(x, 4), "staged objects: kept");
 
+    // (a push given up, and what it uploaded deleted an hour later: still a push)
+    x = await make(false);
+    const gone = (await x.v.push({ ...own, base_generation: 0 })).ok.push_id;
+    await stage(x.vid, gone, "given up");
+    await x.v.testLeaseUntil({ push_id: gone, expires: Date.now() - 2 * HOUR });
+    await x.v.testAlarm();
+    ok((await under(x.vid)).length === 3 && !(await x.v.testPushes()).length, "a push that was given up: its uploads are deleted");
+    await x.v.testAhead({ ms: 2 * DAY - HOUR });
+    ok(kept(await x.sweep(), "push") && await whole(x), "…47 hours after it began: kept");
+    await x.v.testAhead({ ms: 2 * DAY + HOUR });
+    ok((await x.sweep()).ok?.state === "deleted", "…and after 49 deleted");
+
     x = await make();
     ok((await (await commit(x)).run()).ok?.generation === 1, "a first commit");
     ok(kept(await x.sweep(), "committed") && await whole(x, 4), "committed: never swept, whatever the registry says");

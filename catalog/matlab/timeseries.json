@@ -1,0 +1,733 @@
+[
+  {
+    "name": "timeseries",
+    "kind": "function",
+    "signature": "ts = timeseries(data)\nts = timeseries(data, times)\nts = timeseries(data, times, quality)\nts = timeseries(___, 'Name', name)\nts = timeseries()",
+    "summary": "An object that holds samples with their times, units, quality codes and events.",
+    "doc": "The rows of a matrix are the samples; in an array of three or more dimensions the last one is time. The times are 0, 1, 2, ... seconds by default, are sorted with their samples, and may be a cell array of dates. The properties are Name, Data, Time, TimeInfo (Units, Start, End, Increment, Length, Format, StartDate, UserData), DataInfo (Units, Interpolation, UserData), Quality, QualityInfo (Code, Description, UserData), Events, Length, IsTimeFirst, TreatNaNasMissing and UserData. max, min, sum, mean, median, std, var and iqr give the statistics over time, with 'Quality' (codes that count as missing), 'MissingData' ('remove' or 'interpolate') and, for mean and sum, 'Weighting' ('time'). detrend(ts, 'constant' or 'linear', columns) works too.",
+    "examples": [
+      {
+        "code": "t = timeseries([2;4;9;5], 0:3); disp(t.Time'); disp(mean(t)); disp(t.Length)",
+        "expected": "     0     1     2     3\n     5\n     4\n"
+      },
+      {
+        "code": "t = timeseries([5 1; 6 2], [4 3]); disp([t.Time t.Data])",
+        "expected": "     3     6     2\n     4     5     1\n"
+      }
+    ],
+    "differs": [
+      "Refused, as the documentation leaves them open: reading the Data of a series made from a row vector; Time and TimeInfo.Units of a series whose times were given as dates (getabstime gives the dates); statistics of data with NaN while TreatNaNasMissing is true; std, var and median with unequal time weights; arithmetic, indexing, joining, size and length of a series; showing TimeInfo, DataInfo or QualityInfo whole.",
+      "Not supported yet: append, filter, idealfilter, synchronize, setinterpmethod and plot of a timeseries, and an interpolation function of your own.",
+      "Not confirmed against MATLAB: Events is [] before the first event, StartDate reads back as it was set, Time stays numeric once a StartDate is set, class(ts.QualityInfo), and the display of a series with one sample."
+    ],
+    "status": "partial",
+    "see_also": [
+      "tscollection",
+      "addsample",
+      "resample"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "tscollection",
+    "kind": "function",
+    "signature": "tsc = tscollection(ts)\ntsc = tscollection({ts1, ts2, ...})\ntsc = tscollection(times)\ntsc = tscollection(___, 'Name', name)",
+    "summary": "A collection of timeseries that share their times.",
+    "doc": "The members are read and changed by their names, tsc.name. All must have the same times in the same units.",
+    "examples": [
+      {
+        "code": "c = tscollection({timeseries([2;4], 'Name', 'flow'), timeseries([7;1], 'Name', 'level')}); disp(c.level.Data'); c",
+        "expected": "     7     1\nTime Series Collection Object: unnamed\n\nTime vector characteristics\n\n      Start time            0 seconds\n      End time              1 seconds\n\nMember Time Series Objects:\n\n      flow\n      level\n\n"
+      },
+      {
+        "code": "c = tscollection(0:2); c = addts(c, [3;1;2], 'k'); disp(sum(c.k))",
+        "expected": "     6\n"
+      }
+    ],
+    "differs": [
+      "A timeseries without a Name, 'isDatenum', and the display of a collection with dates are refused.",
+      "Not confirmed against MATLAB: the display of a collection without members."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timeseries",
+      "addts",
+      "addsampletocollection"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "tsdata.event",
+    "kind": "function",
+    "signature": "e = tsdata.event(name, time)",
+    "summary": "An event to add to a timeseries: a name and a time in seconds.",
+    "doc": "The properties are EventData, Name, Time, Units and StartDate; set Units for another unit. Events join to arrays, [e1 e2].",
+    "examples": [
+      {
+        "code": "e = tsdata.event('start', 3)",
+        "expected": "    EventData: []\n         Name: 'start'\n         Time: 3\n        Units: 'seconds'\n    StartDate: ''\n\n"
+      }
+    ],
+    "differs": [
+      "The 'Datenum' form is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addevent",
+      "findEvent",
+      "getTimeStr"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "tsdata.interpolation",
+    "kind": "function",
+    "signature": "m = tsdata.interpolation(method)",
+    "summary": "The interpolation method that a timeseries' DataInfo.Interpolation holds.",
+    "doc": "The method is 'linear', the default of a timeseries, or 'zoh', which holds the last value.",
+    "examples": [
+      {
+        "code": "t = timeseries([2;4;9;5], 0:3); t.DataInfo.Interpolation = tsdata.interpolation('zoh'); r = resample(t, 1.5); disp(r.Data)",
+        "expected": "     4\n"
+      }
+    ],
+    "differs": [
+      "A function handle is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "resample"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "addevent",
+    "kind": "function",
+    "signature": "ts = addevent(ts, event)\nts = addevent(ts, name, time)",
+    "summary": "Adds events to a timeseries.",
+    "doc": "event is a tsdata.event or an array of them; name and time may be cell arrays of the same length. New events go after those that are there.",
+    "examples": [
+      {
+        "code": "t = timeseries([2;4;9;5], 0:3); t = addevent(t, {'on', 'off'}, {1, 2}); disp(t.Events(2).Name)",
+        "expected": "off\n"
+      }
+    ],
+    "differs": [
+      "By name only for times in seconds: give a tsdata.event with its Units for others."
+    ],
+    "status": "partial",
+    "see_also": [
+      "delevent",
+      "tsdata.event"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "delevent",
+    "kind": "function",
+    "signature": "ts = delevent(ts, name)\nts = delevent(ts, name, n)",
+    "summary": "Removes an event of a timeseries by its name, or the nth of that name.",
+    "doc": "name may be a cell array of names. An error where no event has the name.",
+    "examples": [
+      {
+        "code": "t = timeseries([2;4;9;5], 0:3); t = addevent(t, {'on', 'off'}, {1, 2}); t = delevent(t, 'on'); disp(t.Events.Name)",
+        "expected": "off\n"
+      }
+    ],
+    "differs": [
+      "Without n, a name that several events have is refused: which of them go isn't documented."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addevent"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "findEvent",
+    "kind": "function",
+    "signature": "[event, k] = findEvent(events, name)\n[event, k] = findEvent(events, name, n)",
+    "summary": "The first event of a name, or the nth, in an array of tsdata.event, and its place.",
+    "doc": "An error where there is no such event.",
+    "examples": [
+      {
+        "code": "e = [tsdata.event('a', 1), tsdata.event('b', 2), tsdata.event('b', 5)]; [f, k] = findEvent(e, 'b', 2); disp([f.Time k])",
+        "expected": "     5     3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "tsdata.event",
+      "getTimeStr"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "getTimeStr",
+    "kind": "function",
+    "signature": "c = getTimeStr(events, units)",
+    "summary": "The times of events in the given units, as a cell array of text.",
+    "doc": "Each has three decimals. units is 'weeks', 'days', 'hours', 'minutes', 'seconds', 'milliseconds', 'microseconds' or 'nanoseconds'.",
+    "examples": [
+      {
+        "code": "e = tsdata.event('a', 90); disp(getTimeStr(e, 'minutes'))",
+        "expected": "    {'1.500'}\n"
+      }
+    ],
+    "differs": [
+      "Events with a StartDate are refused.",
+      "The three decimals are what MATLAB prints for whole numbers; its page gives no rule."
+    ],
+    "status": "partial",
+    "see_also": [
+      "tsdata.event",
+      "findEvent"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "addsample",
+    "kind": "function",
+    "signature": "ts = addsample(ts, 'Data', data, 'Time', times)\nts = addsample(___, 'Quality', codes, 'OverwriteFlag', tf)\nts = addsample(ts, s)",
+    "summary": "Adds samples to a timeseries, in their places by time.",
+    "doc": "With 'OverwriteFlag' true a new sample replaces the one at the same time; otherwise both stay. s is a structure with the fields data, time, quality and overwriteflag.",
+    "examples": [
+      {
+        "code": "t = timeseries([2;4;9;5], 0:3); t = addsample(t, 'Data', 7, 'Time', 1.5); disp(t.Data')",
+        "expected": "     2     4     7     9     5\n"
+      }
+    ],
+    "differs": [
+      "Codes must be given if and only if the series has some.",
+      "At the same time new samples follow old ones; MATLAB's order isn't documented."
+    ],
+    "status": "partial",
+    "see_also": [
+      "delsample",
+      "timeseries"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "delsample",
+    "kind": "function",
+    "signature": "ts = delsample(ts, 'Index', k)\nts = delsample(ts, 'Value', times)",
+    "summary": "Removes samples of a timeseries, by number or by time.",
+    "doc": "An error for a number or a time without a sample.",
+    "examples": [
+      {
+        "code": "t = timeseries([2;4;9;5], 0:3); t = delsample(t, 'Value', [0 2]); disp(t.Time')",
+        "expected": "     1     3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "addsample",
+      "getsamples"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "getdatasamples",
+    "kind": "function",
+    "signature": "d = getdatasamples(ts, k)",
+    "summary": "The data of the samples of a timeseries numbered k.",
+    "doc": "The rows of a matrix, or the pages of an array whose last dimension is time.",
+    "examples": [
+      {
+        "code": "t = timeseries([2;4;9;5], 0:3); disp(getdatasamples(t, [1 3])')",
+        "expected": "     2     9\n"
+      }
+    ],
+    "differs": [
+      "Refused for a series made from a row vector."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getsamples",
+      "getdatasamplesize"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "getdatasamplesize",
+    "kind": "function",
+    "signature": "s = getdatasamplesize(ts)",
+    "summary": "The size of one sample of a timeseries.",
+    "examples": [
+      {
+        "code": "disp(getdatasamplesize(timeseries([1 2 3; 4 5 6])))",
+        "expected": "     1     3\n"
+      }
+    ],
+    "differs": [
+      "Refused for a series made from a row vector."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getdatasamples"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "getsamples",
+    "kind": "function",
+    "signature": "ts = getsamples(ts, k)",
+    "summary": "The timeseries of the samples numbered k.",
+    "doc": "k must be increasing.",
+    "examples": [
+      {
+        "code": "t = timeseries([2;4;9;5], 0:3); r = getsamples(t, 2:3); disp([r.Time r.Data])",
+        "expected": "     1     4\n     2     9\n"
+      }
+    ],
+    "differs": [
+      "The result keeps the Name and the Events of the input; MATLAB's pages don't say whether it does."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getdatasamples",
+      "getsampleusingtime"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "getsampleusingtime",
+    "kind": "function",
+    "signature": "ts = getsampleusingtime(ts, t)\nts = getsampleusingtime(ts, t, 'AllowDuplicateTimes', true)\nts = getsampleusingtime(ts, from, to)",
+    "summary": "The samples of a timeseries or tscollection at a time, or from one time to another.",
+    "doc": "Both ends are included. For a series with dates the times are dates or date numbers.",
+    "examples": [
+      {
+        "code": "t = timeseries([2;4;9;5], 0:3); r = getsampleusingtime(t, 0.5, 2); disp(r.Data')",
+        "expected": "     4     9\n"
+      }
+    ],
+    "differs": [
+      "One time without a sample, or with several unless 'AllowDuplicateTimes' is true, is an error.",
+      "The result keeps the Name and the Events of the input; MATLAB's pages don't say whether it does."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getsamples"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "getqualitydesc",
+    "kind": "function",
+    "signature": "c = getqualitydesc(ts)",
+    "summary": "What the quality code of each sample stands for, a cell array of text.",
+    "doc": "QualityInfo.Code holds the codes and QualityInfo.Description their meanings.",
+    "examples": [
+      {
+        "code": "t = timeseries([8;6;7], 0:2, [5;5;9]); t.QualityInfo.Code = [5 9]; t.QualityInfo.Description = {'ok', 'late'}; disp(getqualitydesc(t))",
+        "expected": "    {'ok'  }\n    {'ok'  }\n    {'late'}\n"
+      }
+    ],
+    "differs": [
+      "Codes for each element of a sample are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "timeseries"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "getabstime",
+    "kind": "function",
+    "signature": "c = getabstime(ts)",
+    "summary": "The times of a timeseries or tscollection as dates, a cell array of text.",
+    "doc": "The dates count from TimeInfo.StartDate, in TimeInfo.Units, and are written in TimeInfo.Format where it is set.",
+    "examples": [
+      {
+        "code": "t = timeseries([1;2]); t.TimeInfo.StartDate = '02/28/2024'; t.TimeInfo.Units = 'days'; disp(getabstime(t))",
+        "expected": "    {'28-Feb-2024 00:00:00'}\n    {'29-Feb-2024 00:00:00'}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "setabstime"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "setabstime",
+    "kind": "function",
+    "signature": "ts = setabstime(ts, dates)\nts = setabstime(ts, dates, format)",
+    "summary": "Gives the samples of a timeseries or tscollection dates as their times.",
+    "doc": "dates is a cell array of text, one for each sample, in increasing order; format is one that datestr knows.",
+    "examples": [
+      {
+        "code": "t = setabstime(timeseries([1;2]), {'2023-05-01', '2023-05-04'}, 'yyyy-mm-dd'); disp(getabstime(t))",
+        "expected": "    {'01-May-2023 00:00:00'}\n    {'04-May-2023 00:00:00'}\n"
+      }
+    ],
+    "differs": [
+      "Which Units and StartDate the times then have isn't documented, so reading these and Time is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getabstime"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "setuniformtime",
+    "kind": "function",
+    "signature": "ts = setuniformtime(ts, 'StartTime', a)\nts = setuniformtime(ts, 'Interval', h)\nts = setuniformtime(ts, 'EndTime', b)\nts = setuniformtime(ts, ___, ___)",
+    "summary": "Gives a timeseries equally spaced times.",
+    "doc": "One or two of the three. The start is 0 and the interval 1 where the others don't fix them.",
+    "examples": [
+      {
+        "code": "t = timeseries([2;4;9;5], 0:3); t = setuniformtime(t, 'Interval', 0.5, 'EndTime', 4); disp(t.Time')",
+        "expected": "    2.5000    3.0000    3.5000    4.0000\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "timeseries"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "resample",
+    "kind": "function",
+    "signature": "ts = resample(ts, times)\nts = resample(ts, times, method)\nts = resample(ts, times, method, code)",
+    "summary": "A timeseries or tscollection at other times, by interpolation.",
+    "doc": "method is 'linear' or 'zoh' (the last value held); by default each series' own, DataInfo.Interpolation. code gives the quality codes.",
+    "examples": [
+      {
+        "code": "t = timeseries([2;4;9;5], 0:3); r = resample(t, [0.5 1.25]); disp(r.Data')",
+        "expected": "    3.0000    5.2500\n"
+      }
+    ],
+    "differs": [
+      "Refused, as the documentation leaves them open: times outside those of the series, repeated times, data with NaN, linear interpolation of integers, a series with quality codes without a new code, and times given as dates.",
+      "The Signal Processing Toolbox's resample of an array is not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "tsdata.interpolation",
+      "interp1"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "addts",
+    "kind": "function",
+    "signature": "tsc = addts(tsc, ts)\ntsc = addts(tsc, ts, name)\ntsc = addts(tsc, data, name)",
+    "summary": "Adds a timeseries, or data at the collection's times, to a tscollection.",
+    "doc": "Several go in a cell array, with a cell array of their names. The times and their units must be the collection's.",
+    "examples": [
+      {
+        "code": "c = tscollection({timeseries([2;4], 'Name', 'flow'), timeseries([7;1], 'Name', 'level')}); c = addts(c, [6;8], 'heat'); disp(c.heat.Data')",
+        "expected": "     6     8\n"
+      }
+    ],
+    "differs": [
+      "A name that is a member already, or isn't a MATLAB name, is an error."
+    ],
+    "status": "full",
+    "see_also": [
+      "removets",
+      "tscollection"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "removets",
+    "kind": "function",
+    "signature": "tsc = removets(tsc, name)",
+    "summary": "Removes members of a tscollection by name.",
+    "doc": "name is text, or a cell array of names. An error for a name that isn't there.",
+    "examples": [
+      {
+        "code": "c = tscollection({timeseries([2;4], 'Name', 'flow'), timeseries([7;1], 'Name', 'level')}); c = removets(c, 'flow'); disp(gettimeseriesnames(c))",
+        "expected": "    {'level'}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "addts"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "gettimeseriesnames",
+    "kind": "function",
+    "signature": "names = gettimeseriesnames(tsc)",
+    "summary": "The names of the members of a tscollection, a cell array.",
+    "examples": [
+      {
+        "code": "c = tscollection({timeseries([2;4], 'Name', 'flow'), timeseries([7;1], 'Name', 'level')}); disp(gettimeseriesnames(c))",
+        "expected": "    {'flow'}    {'level'}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "settimeseriesnames"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "settimeseriesnames",
+    "kind": "function",
+    "signature": "tsc = settimeseriesnames(tsc, old, new)",
+    "summary": "Renames a member of a tscollection.",
+    "examples": [
+      {
+        "code": "c = tscollection({timeseries([2;4], 'Name', 'flow'), timeseries([7;1], 'Name', 'level')}); c = settimeseriesnames(c, 'flow', 'rate'); disp(c.rate.Data')",
+        "expected": "     2     4\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "gettimeseriesnames"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "addsampletocollection",
+    "kind": "function",
+    "signature": "tsc = addsampletocollection(tsc, 'Time', times, name, data, ...)",
+    "summary": "Adds samples at new times to the members of a tscollection.",
+    "doc": "A member that isn't named gets NaN, or false if it is logical. For a member with quality codes the data may be a cell array {data, codes}; without codes they are 0.",
+    "examples": [
+      {
+        "code": "c = tscollection({timeseries([2;4], 'Name', 'flow'), timeseries([7;1], 'Name', 'level')}); c = addsampletocollection(c, 'Time', 0.5, 'flow', 3); disp(c.flow.Data'); disp(c.level.Data')",
+        "expected": "     2     3     4\n     7   NaN     1\n"
+      }
+    ],
+    "differs": [
+      "A time that is there already is refused, and so is a member of an integer class without its data."
+    ],
+    "status": "partial",
+    "see_also": [
+      "delsamplefromcollection",
+      "addsample"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "delsamplefromcollection",
+    "kind": "function",
+    "signature": "tsc = delsamplefromcollection(tsc, 'Index', k)\ntsc = delsamplefromcollection(tsc, 'Value', times)",
+    "summary": "Removes samples from all members of a tscollection, by number or by time.",
+    "examples": [
+      {
+        "code": "c = tscollection({timeseries([2;4], 'Name', 'flow'), timeseries([7;1], 'Name', 'level')}); c = delsamplefromcollection(c, 'Index', 1); disp(c.level.Data)",
+        "expected": "     1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "addsampletocollection"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "gettsatevent",
+    "kind": "function",
+    "signature": "ts = gettsatevent(ts, event)\nts = gettsatevent(ts, name)\nts = gettsatevent(ts, name, n)",
+    "summary": "The samples of a timeseries at an event.",
+    "doc": "The event is a tsdata.event, or the name of one of the series' events: the first of that name, or the nth. An event in other time units is converted. An error where no event has the name.",
+    "examples": [
+      {
+        "code": "t = addevent(timeseries([2;4;9;5]), 'peak', 2); r = gettsatevent(t, 'peak'); disp(r.Data')",
+        "expected": "     9\n"
+      }
+    ],
+    "differs": [
+      "An event at whose time there is no sample is refused.",
+      "The result keeps the Name and the Events of the input; MATLAB's pages don't say whether it does."
+    ],
+    "status": "partial",
+    "see_also": [
+      "gettsbetweenevents",
+      "addevent"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "gettsafterevent",
+    "kind": "function",
+    "signature": "ts = gettsafterevent(ts, event)\nts = gettsafterevent(ts, name)\nts = gettsafterevent(ts, name, n)",
+    "summary": "The samples of a timeseries after an event.",
+    "doc": "The event is a tsdata.event, or the name of one of the series' events: the first of that name, or the nth. An event in other time units is converted. An error where no event has the name.",
+    "examples": [
+      {
+        "code": "t = addevent(timeseries([2;4;9;5]), 'peak', 2); r = gettsafterevent(t, 'peak'); disp(r.Data')",
+        "expected": "     5\n"
+      }
+    ],
+    "differs": [
+      "The result keeps the Name and the Events of the input; MATLAB's pages don't say whether it does."
+    ],
+    "status": "partial",
+    "see_also": [
+      "gettsbetweenevents",
+      "addevent"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "gettsafteratevent",
+    "kind": "function",
+    "signature": "ts = gettsafteratevent(ts, event)\nts = gettsafteratevent(ts, name)\nts = gettsafteratevent(ts, name, n)",
+    "summary": "The samples of a timeseries at and after an event.",
+    "doc": "The event is a tsdata.event, or the name of one of the series' events: the first of that name, or the nth. An event in other time units is converted. An error where no event has the name.",
+    "examples": [
+      {
+        "code": "t = addevent(timeseries([2;4;9;5]), 'peak', 2); r = gettsafteratevent(t, 'peak'); disp(r.Data')",
+        "expected": "     9     5\n"
+      }
+    ],
+    "differs": [
+      "The result keeps the Name and the Events of the input; MATLAB's pages don't say whether it does."
+    ],
+    "status": "partial",
+    "see_also": [
+      "gettsbetweenevents",
+      "addevent"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "gettsbeforeevent",
+    "kind": "function",
+    "signature": "ts = gettsbeforeevent(ts, event)\nts = gettsbeforeevent(ts, name)\nts = gettsbeforeevent(ts, name, n)",
+    "summary": "The samples of a timeseries before an event.",
+    "doc": "The event is a tsdata.event, or the name of one of the series' events: the first of that name, or the nth. An event in other time units is converted. An error where no event has the name.",
+    "examples": [
+      {
+        "code": "t = addevent(timeseries([2;4;9;5]), 'peak', 2); r = gettsbeforeevent(t, 'peak'); disp(r.Data')",
+        "expected": "     2     4\n"
+      }
+    ],
+    "differs": [
+      "The result keeps the Name and the Events of the input; MATLAB's pages don't say whether it does."
+    ],
+    "status": "partial",
+    "see_also": [
+      "gettsbetweenevents",
+      "addevent"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "gettsbeforeatevent",
+    "kind": "function",
+    "signature": "ts = gettsbeforeatevent(ts, event)\nts = gettsbeforeatevent(ts, name)\nts = gettsbeforeatevent(ts, name, n)",
+    "summary": "The samples of a timeseries before and at an event.",
+    "doc": "The event is a tsdata.event, or the name of one of the series' events: the first of that name, or the nth. An event in other time units is converted. An error where no event has the name.",
+    "examples": [
+      {
+        "code": "t = addevent(timeseries([2;4;9;5]), 'peak', 2); r = gettsbeforeatevent(t, 'peak'); disp(r.Data')",
+        "expected": "     2     4     9\n"
+      }
+    ],
+    "differs": [
+      "The result keeps the Name and the Events of the input; MATLAB's pages don't say whether it does."
+    ],
+    "status": "partial",
+    "see_also": [
+      "gettsbetweenevents",
+      "addevent"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "gettsbetweenevents",
+    "kind": "function",
+    "signature": "ts = gettsbetweenevents(ts, event1, event2)\nts = gettsbetweenevents(ts, name1, name2, n1, n2)",
+    "summary": "The samples of a timeseries from one event to another, both included.",
+    "doc": "Each event is a tsdata.event, or the name of one of the series' events: the first of that name, or the n1th and n2th. An event in other time units is converted. An error where no event has the name.",
+    "examples": [
+      {
+        "code": "t = addevent(timeseries([2;4;9;5]), {'on', 'off'}, {1, 2.5}); r = gettsbetweenevents(t, 'on', 'off'); disp(r.Time')",
+        "expected": "     1     2\n"
+      }
+    ],
+    "differs": [
+      "The result keeps the Name and the Events of the input; MATLAB's pages don't say whether it does."
+    ],
+    "status": "partial",
+    "see_also": [
+      "gettsafterevent",
+      "gettsbeforeevent"
+    ],
+    "tags": [
+      "data types"
+    ]
+  }
+]
