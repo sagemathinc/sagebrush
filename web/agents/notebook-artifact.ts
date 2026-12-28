@@ -100,6 +100,8 @@ export type NotebookHost = {
   /** Whether an agent's run of `ref` could run here now (pageRun's own condition), decided synchronously: null while the
    * notebook is still being mounted (not known yet). */
   canRun(ref: string): boolean | null;
+  /** The file actually attached, while it can still be opened by reference. */
+  reference(): string | null;
   copyText(): string;
 };
 
@@ -667,6 +669,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         close: () => { told = true; pageRuns.delete(tell); },
       };
     },
+    reference: () => alive && attached && bound && !frozen ? docRef : null,
     copyText: () => (nb ? nb.cells().map((c: any) => c.ta.value).join("\n\n") : ""),
   };
   // A label on a cell (the agent wrote it, or changed it since its output): text, for assistive technology too, until the
@@ -884,7 +887,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       // (the one in view recomputes what read them, as far as Auto goes; another's cells are marked stale)
       changed: (paths: string[]) => { if (attached && !frozen) void (el.offsetParent ? nb.filesChanged(paths) : kernel.reactive?.filesChanged(paths, true)); },
     });
-    const k = (kernel = lazyKernel(mod, python!.kernel, () => frozen));
+    const k = (kernel = lazyKernel(mod, python!.kernel, () => frozen || !alive));
     k.on?.("status", (t: string) => { chrome?.kernelStatus(String(t)); ui.kernel?.(); });
     // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
     //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)
