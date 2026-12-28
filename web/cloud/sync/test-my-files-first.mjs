@@ -151,7 +151,16 @@ try {
     for (const P of [a, a2]) await P.ev(`mf.flush()`); await both(b);
     const two = { ...after, ...inside(FOLDER(4)) };
     ok(sorted(await a.ev(`files()`)) === sorted(two) && sorted(await b.ev(`files()`)) === sorted(two), "4: two tabs at once: each once", [await a.ev(`files()`), await b.ev(`files()`)]);
-    await shut(a, a2, b);
+    await shut(a, a2);
+    // (what there is in Cloud can't be read: nothing is moved by a guess, nor made the account's, until it can)
+    a = await fresh(0, "first-4f"); await a.ev(MAKE); const made = await a.ev(`files()`);
+    await a.ev(`(() => { const C = m.CloudClient.prototype, read = C.read; window.fails = 0; C.read = function (vid, kind, ...x) { if (kind === "snapshots" && !window.reads) { window.fails++; return Promise.reject(new TypeError("Failed to fetch")); } return read.call(this, vid, kind, ...x); }; void boot("dev 8", ${J(D)}).catch(() => {}); return true; })()`);
+    await a.until(`window.fails > 0 && mf.view.state === "offline"`, 20000);
+    const blind = { bound: await a.ev(`bound()`), files: await a.ev(`files()`) };
+    await a.ev(`(window.reads = true, mf.unlock())`); await a.until(`settled()`, 20000); await both(a, b);
+    const last = { ...two, ...inside(FOLDER(5)) };
+    ok(blind.bound === null && J(blind.files) === J(made) && sorted(await a.ev(`files()`)) === sorted(last) && sorted(await b.ev(`files()`)) === sorted(last), "4: what is in Cloud can't be read: every file stays where it is and nobody's, until it can", { blind, files: await a.ev(`files()`) });
+    await shut(a, b);
   }
 
   // ---- 5.
