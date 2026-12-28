@@ -9,10 +9,11 @@
 import type { D1, D1Stmt } from "../share/server.ts";
 
 const FLEET = "(SELECT fleet FROM fleet_accounts WHERE account = ?1)";
-/** the pairings that are its own: those made into its fleet, and those this account claimed that led into no fleet, their
- *  host in none either. (A claim says only that the account asked: a host of another fleet, and its pairing, are that one's.
- *  "IS NOT": an account without a fleet has NULL here, and every fleet is another's) */
-const OWN = `(p.fleet = ${FLEET} OR (p.claim_account = ?1 AND p.fleet IS NULL AND NOT EXISTS (SELECT 1 FROM fleet_hosts h WHERE h.host = p.host AND h.fleet IS NOT ${FLEET})))`;
+/** the pairings that are its own: those made into its fleet, those of a host in it, whoever claimed them, and those this
+ *  account claimed that led into no fleet, their host in none either. (A claim says only that the account asked: a host of
+ *  another fleet, and its pairing, are that one's. "IS NOT": an account without a fleet has NULL here, and every fleet is
+ *  another's) */
+const OWN = `(p.fleet = ${FLEET} OR p.host IN (SELECT host FROM fleet_hosts WHERE fleet = ${FLEET}) OR (p.claim_account = ?1 AND p.fleet IS NULL AND NOT EXISTS (SELECT 1 FROM fleet_hosts h WHERE h.host = p.host AND h.fleet IS NOT ${FLEET})))`;
 /** the fleet's hosts: those it has certified, and those of its own pairings */
 const HOSTS = `SELECT host FROM fleet_hosts WHERE fleet = ${FLEET} UNION SELECT p.host FROM fleet_pairings p WHERE ${OWN} AND NOT EXISTS (SELECT 1 FROM fleet_hosts h WHERE h.host = p.host AND h.fleet IS NOT ${FLEET})`;
 /** the agents it has, and had */
