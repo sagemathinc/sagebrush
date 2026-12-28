@@ -1,0 +1,14 @@
+(0, 1, 1/2*x, Univariate Polynomial Ring in x over Rational Field)
+TypeError
+ZeroDivisionError
+(1, 1/2/x, 1/x, 2/x, x)
+(1/x, x^3/(x + 1))
+(0, 1/2*y + 1/2)
+TypeError
+(10*y + 10, 2/3*y + 2/3, 1/2*y + 1/2, 1/2*y)
+True
+TypeError
+TypeError
+(x^2, 0.500000000000000*x)
+((-I)*x, 0, 0, 0)
+(0, 0, 1/x^2)

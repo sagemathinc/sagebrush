@@ -40,8 +40,9 @@ on:
         default: false
 
 concurrency:
-  # (a push to a track/* branch gets a group of its own, as in ci.yml: one pending run per group would cancel the rest)
-  group: app-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || github.event.pull_request.number || github.ref }}
+  # (a push to a track/* branch gets a group of its own, as in ci.yml: one pending run per group would cancel the rest;
+  #  so does the nightly run: beside master's pushes the next landing cancelled it while it waited)
+  group: app-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
 jobs:
@@ -130,7 +131,7 @@ jobs:
           node-version-file: .node-version
           cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
       - name: the signer page and its judge (node only)
-        run: node app/selftest/test-signer-page.mjs && node app/selftest/test-signer-judge.mjs
+        run: node app/selftest/test-signer-page.mjs && node app/selftest/test-signer-judge.mjs && bash app/selftest/test-bounded.sh
       # (the WebAssembly modules wasm/pins.json names: this run's build on a track ref or an engine-changing pull
       # request, else the published ones: design/wasm-artifacts.md sections 4 and 6.  For a run that may sign,
       # mac-release's app-v tag or a dispatch with sign, only the published modules of pins that record this commit's
@@ -370,14 +371,15 @@ jobs:
           sha256sum -c --strict /tmp/appimage-tools-after.sha256
       # (each self-test step bounded: the job's 40 min let a hung self-test hold its runner and the merge queue's entry
       # 32 min, Nov 23 2026.  Linux: 25 green runs took at most 7.9 min and failing ones ended by themselves within 12.4
-      # (run.mjs bounds its main run at 6 min): 15.  macOS and Windows: at most 3.8 min green: 10)
+      # (run.mjs bounds its main run at 6 min): 15.  macOS and Windows: at most 3.8 min green: 10.  Linux since Dec 28 2026:
+      # green runs take 13.5 to 14.2 min, so bounded.sh ends a hung one at 20 and says what was running; 22 is behind it)
       # (the unstripped AppImage's self-test only on master and track pushes, a dispatch and the schedule: on a pull request
       # and in the merge queue the stripped AppImage's below, which is what ships, is the one Linux self-test.  6.6 min
       # each; CI job cuts, cut 2, William Nov 24 2026)
       - name: self-test (Linux, in a virtual display)
         if: runner.os == 'Linux' && github.event_name != 'pull_request' && github.event_name != 'merge_group'
-        timeout-minutes: 15
-        run: xvfb-run -a node app/selftest/run.mjs ${{ matrix.exe }}
+        timeout-minutes: 22
+        run: bash app/selftest/bounded.sh 1200 xvfb-run -a node app/selftest/run.mjs ${{ matrix.exe }}
       # GTK's TIFF loader brings libtiff and libjbig (GPL-2+): removed, and
       # the stripped AppImage itself self-tested (DIST-F1)
       - name: strip the TIFF loader from the AppImage
@@ -391,10 +393,10 @@ jobs:
           APPIMAGETOOL=/tmp/appimagetool sh app/strip-appimage.sh app/src-tauri/target/release/bundle/appimage/*.AppImage
       - name: self-test the stripped AppImage
         if: runner.os == 'Linux'
-        timeout-minutes: 15
+        timeout-minutes: 22
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
-        run: xvfb-run -a node app/selftest/run.mjs $(ls app/src-tauri/target/release/bundle/appimage/*.AppImage)
+        run: bash app/selftest/bounded.sh 1200 xvfb-run -a node app/selftest/run.mjs $(ls app/src-tauri/target/release/bundle/appimage/*.AppImage)
       - name: self-test
         if: runner.os != 'Linux'
         timeout-minutes: 10

@@ -117,3 +117,23 @@ test("a complex zero as the fill value: no warning", () => {
   assert.equal(r.stdout.replace(/\s/g, ""), "11");
   assert.equal(r.stderr, "");
 });
+
+test("interp2, interp3 and interpn of many queries (engine/algo-interpolate-gridded-nd) give what a few of them do", () => {
+  checks([
+    "V = sin((1:40)' * (1:50)); x = cumsum(1 + mod(1:50, 3)); y = (40:-1:1) / 7; [Xq, Yq] = meshgrid(linspace(-2, 106, 200), linspace(0, 6, 200));",
+    "U = reshape(V(1:1000), [10 10 10]); r = mod((1:20000) * 0.6180339887498949, 1) * 10 + 0.7; s = r(end:-1:1); t = mod((1:20000) * 0.7548776662466927, 1) * 10 + 0.7;",
+    "few = 1:199:20000; same = @(a, b) isequal(isnan(a(few)), isnan(b)) && any(~isnan(b)) && max(abs(a(few) - b)) < 1e-9 * max(abs(b));",
+    "a = interp2(x, y, V, Xq, Yq, 'spline'); b = interp2(V, Xq / 2, Yq * 6, 'cubic'); c = interp2(V, Xq / 2, Yq * 6, 'spline', -7);",
+    "W = V; W(3, 4) = NaN; d = interp2(W, Xq / 2, Yq * 6, 'spline'); Z = V + 2i * V.^2; e = interp2(x, y, Z, Xq, Yq, 'spline');",
+    "f = interp3(U, r, s, t, 'cubic'); g = interp3(U, r, s, t, 'spline'); h = interpn(U, s, r, t, 'spline');",
+  ], [
+    "same(a, interp2(x, y, V, Xq(few), Yq(few), 'spline'))",
+    "same(b, interp2(V, Xq(few) / 2, Yq(few) * 6, 'cubic'))",
+    "same(c, interp2(V, Xq(few) / 2, Yq(few) * 6, 'spline', -7)) && any(c(:) == -7)",
+    "isequal(isnan(d(few)), isnan(interp2(W, Xq(few) / 2, Yq(few) * 6, 'spline'))) && any(isnan(d(:)))",
+    "same(e, interp2(x, y, Z, Xq(few), Yq(few), 'spline'))",
+    "same(f, interp3(U, r(few), s(few), t(few), 'cubic')) && any(isnan(f))",
+    "same(g, interp3(U, r(few), s(few), t(few), 'spline'))",
+    "isequal(size(a), [200 200]) && max(abs(g - h)) < 1e-9",
+  ]);
+});

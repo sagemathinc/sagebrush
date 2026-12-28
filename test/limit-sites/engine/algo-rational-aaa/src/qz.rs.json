@@ -1,0 +1,7 @@
+{
+ "engine/algo-rational-aaa/src/qz.rs :: counted :: (infinite..n).map(|k| found.iter().map(|f| (*f - eig[k]).abs()).fold(f64::INFINITY, f64::min)).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
