@@ -505,6 +505,37 @@ try {
     ok(`NF-waiting-${k}`, waited && there === want && py === J(want.trim().split("\n")).replaceAll('"', "'").replaceAll(",", ", ") && told && were.includes("person\n") && were.includes("0\n1\n"), `the file changed ${k === "during" ? "as the first cell runs" : "once the first cell has ended"}, before what that wrote is saved, and the next writes it too: said, and both are earlier versions`, [waited, there, py, told, were]);
     await esc();
   }
+  // (and deleted by a third cell while all of it waits: what the second wrote is in Trash. The rule itself, at random:
+  //  web/notebook/test-page-files-random.mjs)
+  {
+    const at = "/wt/gone/log.txt";
+    await put(at, "0\n");
+    await put("/wt/gone.ipynb", nb(`import os\nopen("gone/slow.txt", "w").write("s")\nopen("gone/log.txt", "a").write("1\\n")`, `open("gone/log.txt", "a").write("2\\n")`, `os.remove("gone/log.txt")`));
+    await allow("/wt/gone.ipynb", 3);
+    await run(0);
+    await edit(at, "person\n");
+    await idle();
+    await run(1);
+    await run(2);
+    const waited = (await text("/wt/gone/slow.txt")) === null, gone = await settled(at, null, 10000);
+    const trash = () => P.ev(`(async () => { const w = window.__pageFiles.w; for (const e of await w.list("/Trash", { recursive: true })) if (e.kind === "file" && /\\/log[^/]*\\.txt$/.test(e.path)) return new TextDecoder().decode((await w.read(e.path)).content); return null; })()`);
+    // (the first runs once more, as its file was changed: its line may be there again)
+    let was; for (let i = 0; i < 100 && !(was = await trash())?.startsWith("person\n2\n"); i++) await sleep(100);
+    ok("NF-waiting-deleted", waited && gone === null && !!was?.startsWith("person\n2\n"), "the file deleted by a third cell while what the first two wrote waits: in Trash with what the second wrote after the person's change", [waited, gone, was]);
+    await esc();
+  }
+  // (deleted by the person in the very moment that what the code wrote is saved)
+  {
+    const at = "/wt/then/log.txt";
+    await put(at, "0\n");
+    await put("/wt/then.ipynb", nb(`open("then/log.txt", "a").write("1\\n")`));
+    await allow("/wt/then.ipynb", 1);
+    await P.ev(`(() => { const w = window.__pageFiles.w, f = w.putFile; w.putFile = async function (p, ...a) { if (p !== ${J(at)}) return f.call(this, p, ...a); w.putFile = f; const s = w.stat; w.stat = async function (q) { const e = await s.call(this, q); if (q === p) { w.stat = s; await w.remove(p); } return e; }; return f.call(this, p, ...a); }; return true; })()`);
+    await run(0);
+    const there = await settled(at, "0\n1\n", 10000), told = await said("/log\\.txt was deleted while this notebook's code ran, and the code has written it again/"), wrong = await P.ev(`/isn't saved in this browser/.test(document.body.innerText)`);
+    ok("NF-deleted-then", there === "0\n1\n" && told && !wrong, "deleted by the person as what the code wrote is being saved: there again with it, and said", [there, told, wrong]);
+    await esc();
+  }
 
   // ---- what couldn't be saved is only in its Python: a rename of its folder takes it along, and nothing takes its place
   await go();

@@ -171,10 +171,10 @@ type Did = { changes: Change[]; rename?: { from: string; to: string; dirs: strin
  *  nobody else has changed it (`made`: the file as its last write left it); never what is in
  *  `lacks` (a rename that wasn't kept: it's there still, and Python has it no more). */
 type Has = { all: boolean; given: Tree; made: Map<string, Made>; lacks: Set<string> };
-type Queued = Did & { bytes: number; /** its Python's own number for it */ told?: number; /** which of all changes it is; `n`: the same, once begun or failed */ at: number; n?: number; /** of a rename: the files that are kept */ kept?: Set<string>; /** what its Python had been given and hadn't read yet as its code did this */ crossed?: Map<string, Sent>; has: Has; may(): boolean; from: Interp; /** whether it may read there, or below, now */ reach(path: string): boolean; refused(): void; unread(path: string, move: boolean): void; say(t: string): void };
+type Queued = Did & { bytes: number; /** of what others changed there, the last that its Python had read as its code did this (`Sent.n`) */ base: number; /** of a deletion: the write it came after, that one its own and waiting too */ before?: Queued; /** its Python's own number for it */ told?: number; /** which of all changes it is; `n`: the same, once begun or failed */ at: number; n?: number; /** of a rename: the files that are kept */ kept?: Set<string>; /** what its Python had been given and hadn't read yet as its code did this */ crossed?: Map<string, Sent>; has: Has; may(): boolean; from: Interp; /** whether it may read there, or below, now */ reach(path: string): boolean; refused(): void; unread(path: string, move: boolean): void; say(t: string): void };
 /** A file's contents on their way to a Python, which reads them once its code pauses; `theirs`: changed by another; `after`:
  *  the last of its code's changes heard of by then: with a later one at that path, it passes these over (web/worker.ts). */
-type Sent = { n: number; theirs: boolean; data: Uint8Array | null; after: number; /** a change it crossed is kept for itself */ apart?: boolean };
+type Sent = { n: number; theirs: boolean; data: Uint8Array | null; after: number };
 class NotAdmitted extends Error {}
 /** A file is there that the interpreter was never given, or not as it is now: not written over, nor deleted. */
 class Unread extends Error { constructor(readonly path: string, readonly move = false, why = move ? "there is a file in it that this notebook can't read" : "a file is there already that this notebook can't read") { super(why); } }
@@ -199,9 +199,12 @@ class Shared {
   private readonly known = new Set<string>();
   private readonly folders = new Set<string>();
   private readonly own = new Map<number[], Interp>();
-  private queue = new Map<string, Queued>();
+  private queue = new Map<number, Queued>();
+  /** Of each path, the last change that waits, since the last rename or folder's change. */
+  private latest = new Map<string, Queued>();
+  /** Written and deleted again before it could be saved, and let go for want of room: said, once for each. */
+  private readonly dropped = new Set<string>();
   private bytes = 0;
-  private batches = 0;
   private draining: Promise<void> | null = null;
   private pending = new Map<string, { remove?: boolean; dir?: boolean; skip?: Set<string>; by?: By }>();
   private updating = false;
@@ -210,6 +213,8 @@ class Shared {
   private readonly unkept = new WeakMap<Has, Map<string, number>>();
   /** What each interpreter has been given and hasn't said that it read. */
   private readonly unread = new WeakMap<Has, Map<string, Sent>>();
+  /** What each has been given of others' changes, by path (`Sent.n`), and up to which it has read. */
+  private readonly others = new WeakMap<Has, { read: number; asked: boolean; by: Map<string, number[]> }>();
   private count = 0;
   /** The last of its code's changes that each has told of, as its worker counts them. */
   private readonly last = new WeakMap<Has, number>();
@@ -238,14 +243,22 @@ class Shared {
   /** An interpreter is given a file as it is there: no longer one that only its Python has. */
   private hand(k: Interp, path: string, data: Uint8Array | null, theirs = true) { this.unkept.get(k.has())?.delete(path); this.send(k, path, data, theirs); }
   private send(k: Interp, path: string, data: Uint8Array | null, theirs: boolean) {
-    const h = k.has(), u = this.unread.get(h) ?? this.unread.set(h, new Map()).get(h)!, last = !u.size, n = ++this.count, after = this.heard(h), x = { n, theirs, data, after };
+    const h = k.has(), u = this.unread.get(h) ?? this.unread.set(h, new Map()).get(h)!, o = this.othersOf(h), n = ++this.count, after = this.heard(h), x = { n, theirs, data, after };
     u.set(path, x);
     // (and what its code did there already is still to be kept)
+    if (theirs) {
+      const ns = o.by.get(path) ?? [];
+      while (ns.length > 1 && ns[1] <= o.read) ns.shift();
+      o.by.set(path, [...ns, n]);
+    }
     if (theirs) for (const q of [this.now, ...this.queue.values()]) if (q?.from === k) (q.crossed ??= new Map()).set(path, x);
     k.post({ fsPut: path, data, after });
     // (it answers in turn: what its code did before that, it did without having read this)
-    if (last) queueMicrotask(() => this.receipt(k, h));
+    if (!o.asked) { o.asked = true; queueMicrotask(() => { o.asked = false; this.receipt(k, h); }); }
   }
+  private othersOf(h: Has) { return this.others.get(h) ?? this.others.set(h, { read: 0, asked: false, by: new Map() }).get(h)!; }
+  /** Of what others changed at `path`, the last that `h` has read. */
+  private base(h: Has, path: string) { const o = this.othersOf(h); return o.by.get(path)?.findLast((n) => n <= o.read) ?? 0; }
   /** The last change that `h`'s code has told of; `n`: this one now. */
   heard(h: Has, n?: unknown): number { if (typeof n === "number") this.last.set(h, n); return this.last.get(h) ?? 0; }
   /** Whether what was on its way to `q`'s Python, as that made its change at `path`, took it from there again. */
@@ -254,31 +267,50 @@ class Shared {
   /** An interpreter's answer: it has read all that it was given till then. */
   read(k: Interp, given: unknown) {
     const n = typeof given === "string" && given.startsWith("read ") ? Number(given.slice(5)) : NaN, h = k.has(), u = this.unread.get(h);
-    if (!u?.size || !(n <= this.count)) return;
-    for (const [p, x] of u) if (x.n <= n) u.delete(p);
-    if (u.size) this.receipt(k, h);
+    if (!(n <= this.count)) return;
+    const o = this.othersOf(h);
+    o.read = Math.max(o.read, n);
+    for (const [p, x] of u ?? []) if (x.n <= n) u!.delete(p);
   }
   /** `path` is kept as `q` has it. */
   private made(q: Queued, path: string) { const u = this.unkeptOf(q.has); if ((u.get(path) ?? Infinity) <= q.n!) u.delete(path); }
   /** What `from`'s code did, to be kept: after all it did before. */
   keep(did: Did, o: Pick<Queued, "has" | "may" | "from" | "reach" | "refused" | "unread" | "say">) {
-    const n = did.changes.reduce((t, c) => t + (c.data?.length ?? 0), 0), file = !did.rename && !did.folder;
-    // (a file's place is its latest change, but never past a rename or a folder's change: what those move is what was there)
-    if (!file) this.batches++;
-    const key = `${this.batches}\0${file ? did.changes[0].path : ""}`;
-    if (!file) this.batches++;
-    // (one that waits and that another's change crossed is kept for itself, before this one, as it would be had nothing kept it
-    //  waiting: so that is said, and what each of the two wrote is there. Once for each such change)
-    const old = this.queue.get(key), x = old?.crossed?.get(did.changes[0]?.path), apart = !!old && !!x?.theirs && !x.apart;
-    const before = apart ? 0 : old?.bytes ?? 0;
-    const q: Queued = { ...did, bytes: n, at: ++this.count, told: this.heard(o.has), ...o }, unread = this.unread.get(q.has);
+    const n = did.changes.reduce((t, c) => t + (c.data?.length ?? 0), 0), file = !did.rename && !did.folder, { path, data } = did.changes[0] ?? { path: "", data: null };
+    // (what a rename or a folder's change moves is what was there: nothing after it takes the place of what waits before it)
+    if (!file) this.latest.clear();
+    const q: Queued = { ...did, bytes: n, base: file ? this.base(o.has, path) : 0, at: ++this.count, told: this.heard(o.has), ...o }, unread = this.unread.get(q.has);
     if (unread?.size) q.crossed = new Map(unread);
-    if (this.bytes - before + n > QUEUE_MAX) return this.failed(q, new Error("too much is waiting to be saved"));
-    this.queue.delete(key);
-    if (apart) { x!.apart = true; this.queue.set(`${key}\0${old!.at}`, old!); }
-    this.queue.set(key, q);
-    this.bytes += n - before;
+    // (one that waits is replaced only by a later write of the same Python to the same file, if nobody else's change of it waits
+    //  after it, or was read in between. All else is kept in turn, as it would be had nothing kept it waiting: a deletion comes
+    //  after what was written, so that is in Trash; and what each of two wrote is there)
+    const old = file ? this.latest.get(path) : undefined, own = old && old.has === q.has && old.from === q.from && old.base === q.base ? old : undefined;
+    // (a temporary file made and deleted over and over, and never there yet: only its last round is kept)
+    if (data === null && own?.bytes && !this.known.has(path) && ![...this.pending.keys()].some((p) => within(path, p))) q.before = own;
+    const over = data === null || !own ? [] : [own, ...(own.before && this.queue.has(own.before.at) ? [own.before] : [])];
+    const more = n - over.reduce((t, x) => t + x.bytes, 0);
+    if (this.bytes + more > QUEUE_MAX) this.room(this.bytes + more - QUEUE_MAX, over);
+    if (this.bytes + more > QUEUE_MAX) return this.failed(q, new Error("too much is waiting to be saved"));
+    for (const x of over) this.queue.delete(x.at);
+    this.queue.set(q.at, q);
+    if (file) this.latest.set(path, q);
+    this.bytes += more;
     this.draining ??= this.drain();
+  }
+  /** Room made for `need` bytes: what waits and its own code has deleted since goes, the oldest first, and that is said. */
+  private room(need: number, but: Queued[]) {
+    const at = new Map<string, Queued>();
+    for (const q of [...this.queue.values()]) {
+      if (need <= 0) return;
+      if (q.rename || q.folder) { at.clear(); continue; }
+      const { path, data } = q.changes[0], w = at.get(path);
+      at.set(path, q);
+      if (data !== null || !w?.bytes || but.includes(w) || w.has !== q.has || w.base !== q.base) continue;
+      this.queue.delete(w.at);
+      this.bytes -= w.bytes;
+      need -= w.bytes;
+      if (!this.dropped.has(path)) { this.dropped.add(path); q.say(`${path} was written and deleted again faster than it can be saved: not all of what was in it is in Trash`); }
+    }
   }
   /** Not kept: said, and what a rename left where it was is no longer Python's to write over. */
   failed(q: Omit<Queued, "at"> & { at?: number }, e: unknown) {
@@ -305,6 +337,7 @@ class Shared {
       while (this.queue.size) {
         const [key, q] = this.queue.entries().next().value!;
         this.queue.delete(key);
+        for (const c of q.changes) if (this.latest.get(c.path) === q) this.latest.delete(c.path);
         this.bytes -= q.bytes;
         const collect: number[] = [];
         this.own.set(collect, q.from);
@@ -323,7 +356,7 @@ class Shared {
           }
         } catch (e) { this.failed(q, e); } finally { this.own.delete(collect); this.now = null; }
       }
-    } finally { this.draining = null; }
+    } finally { this.draining = null; this.dropped.clear(); }
   }
   /** `f`; where the workspace says `busy`, a large folder's move being applied there, once that is done. */
   private async free<T>(o: Op, f: () => Promise<T>): Promise<T> {
@@ -338,10 +371,15 @@ class Shared {
       }
     }
   }
+  /** Written there, whether another makes or deletes it in that moment. */
+  private async putAnyway(path: string, data: Uint8Array, o: Op) {
+    for (let n = 4; ; n--) try { return await this.ws.putFile(path, data, { keepEmpty: false, ...o }); } catch (e) { if (!n || !["missing", "exists"].includes((e as { code?: string })?.code ?? "") || !["file", undefined].includes((await this.ws.stat(path))?.kind)) throw e; }
+  }
   /** One file written or deleted. One that Python doesn't have, or not as it is now, is neither: the others hear only of
    *  what was done. */
   private async file(q: Queued, c: Change, o: Op) {
-    const { ws } = this, h = q.has, { path, data } = c, e = await ws.stat(path);
+    const { ws } = this, h = q.has, { path, data } = c, e = await ws.stat(path), known = this.known.has(path);
+    let anew = !e && known;
     // (one of which only the name is here, its contents still to come, is nobody's yet)
     const late = e?.kind === "file" && !!e.remote, all = !late && told(h, path), ours = !late && has(h, path, e);
     // (its own by the revision it made: asked again under the workspace's lock)
@@ -350,14 +388,15 @@ class Shared {
       // (a notebook of that name isn't a file of Python's; what a rename leaves there is another's)
       if (e && e.kind !== "file") { if (q.rename) return; throw new Error(`there is a ${e.kind} of that name`); }
       if (e && !ours) throw new Unread(path, false, late ? LATE : CHANGED);
-      if (e) await this.free(o, () => ws.remove(path, all ? undefined : e, undefined, o)).catch(all ? (err) => { throw err; } : since);
+      if (e) await this.free(o, () => ws.remove(path, all ? undefined : e, undefined, o)).catch(all ? (err) => { if (err?.code !== "missing") throw err; } : since); // (another has deleted it: so be it)
       h.made.delete(path);
       this.known.delete(path);
     } else {
       if (late) throw new Unread(path, false, LATE);
-      const is = await this.free(o, async () => (all ? await ws.putFile(path, data, { keepEmpty: false, ...o })
+      const is = await this.free(o, async () => (all ? await this.putAnyway(path, data, o)
         : e && ours ? (await ws.write(path, data, { keepEmpty: false, base: e.rev ?? 0, fid: e.fid, ...o })).entry
         : await ws.create(path, { content: data, ...o }))).catch(all ? (err) => { throw err; } : since);
+      if (e && is.fid !== e.fid) anew = true;
       h.lacks.delete(path);
       h.made.set(path, { fid: is.fid, rev: is.rev });
       this.known.add(path);
@@ -366,7 +405,9 @@ class Shared {
     }
     this.tellFile(q, c);
     const x = q.crossed?.get(path);
-    if (e && x?.theirs && x.data && !equal(x.data, data)) { x.theirs = false; q.say(`${path} was changed while this notebook's code ran, and the code has ${data === null ? "deleted it: it's in Trash, with that change" : "written over that: what was there is kept as an earlier version"}`); }
+    // (deleted by another before it heard of that)
+    if (data !== null && !q.rename && (anew || (x?.theirs && x.data === null))) { if (x) x.theirs = false; q.say(`${path} was deleted while this notebook's code ran, and the code has written it again: what was in it before is in Trash`); }
+    else if (e && x?.theirs && x.data && !equal(x.data, data)) { x.theirs = false; q.say(`${path} was changed while this notebook's code ran, and the code has ${data === null ? "deleted it: it's in Trash, with that change" : "written over that: what was there is kept as an earlier version"}`); }
   }
   private async rename(q: Queued, { from, to, dirs }: { from: string; to: string; dirs: string[] }, o: Op) {
     const { ws } = this, h = q.has, there = SCRATCH.test(to) ? null : await ws.stat(to), news = q.changes.filter((c) => c.data !== null), olds = q.changes.filter((c) => c.data === null);
