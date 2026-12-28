@@ -137,7 +137,7 @@ export function fenceMoved(f: Fence, seen: Fence): boolean {
 /** The interpreter, started on the first Run, not before: its worker is made when the component first asks it to
  * execute (the code was taken from the cell at the person's click, before this). Until then nothing else starts it
  * (a completion waits for the first Run). */
-function lazyKernel(mod: any, closing: () => boolean, cellOf: (id: string) => HTMLElement | undefined) {
+function lazyKernel(mod: any, closing: () => boolean, cells: () => any[]) {
   // writes includes removals (also the old name of a renamed file). Only name the files left.
   const removed = new Set<string>();
   const k: any = new mod.WorkerKernel({
@@ -151,17 +151,11 @@ function lazyKernel(mod: any, closing: () => boolean, cellOf: (id: string) => HT
       }
     },
   });
-  const execute = k.execute.bind(k);
-  k.execute = (code: string, o: any, sink: any) => {
-    // (a notebook closing runs nothing, by whatever path a Run came: ART-C2b r4)
-    if (closing()) return sink?.stopped?.("\nNot run: this notebook is closing.\n");
-    // (a language this pane's interpreter doesn't run is refused by execute: no worker is started for it)
-    if (!k.worker && !mod.WorkerKernel.cantRun(o?.mode)) k.start();
-    // The worker names the files of each run. Show the warning under that cell only,
-    // outside its output (never saved with the notebook or sent as a result).
-    const cell = o?.cell && cellOf(o.cell);
-    if (!cell) return execute(code, o, sink);
-    return execute(code, o, {
+  // A cell and its @interact controls both run Python. The notice belongs to the cell,
+  // outside the saved output. The notebook marks the control's owner before asking the kernel.
+  const withFiles = (cell: HTMLElement | undefined, sink: any) => {
+    if (!cell) return sink;
+    return {
       ...sink,
       start() {
         cell.querySelector(":scope > .nb-written")?.remove();
@@ -179,7 +173,21 @@ function lazyKernel(mod: any, closing: () => boolean, cellOf: (id: string) => HT
           " gone when Python stops or the page is loaded again. To keep files, open this notebook with Open ↗.";
         cell.append(line);
       },
-    });
+    };
+  };
+  const execute = k.execute.bind(k);
+  k.execute = (code: string, o: any, sink: any) => {
+    // (a notebook closing runs nothing, by whatever path a Run came: ART-C2b r4)
+    if (closing()) return sink?.stopped?.("\nNot run: this notebook is closing.\n");
+    // (a language this pane's interpreter doesn't run is refused by execute: no worker is started for it)
+    if (!k.worker && !mod.WorkerKernel.cantRun(o?.mode)) k.start();
+    const cell = o?.cell && cells().find(c => c.id === o.cell);
+    return execute(code, o, withFiles(cell?.el, sink));
+  };
+  const interact = k.interact.bind(k);
+  k.interact = (id: string, values: any, sink: any, opts: any) => {
+    const cell = cells().find(c => c.interactRun?.iid === id);
+    return interact(id, values, withFiles(cell?.el, sink), opts);
   };
   return k;
 }
@@ -916,7 +924,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (!alive) return;
     if (hist) void docTell.then((t) => Object.assign(hist.DOC_SYNC, t));
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
-    const k = (kernel = lazyKernel(mod, () => frozen || !alive, id => nb?.cells().find((c: any) => c.id === id)?.el));
+    const k = (kernel = lazyKernel(mod, () => frozen || !alive, () => nb?.cells() ?? []));
     k.on?.("status", (t: string) => { chrome?.kernelStatus(String(t)); ui.kernel?.(); });
     // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
     //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)

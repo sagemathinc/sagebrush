@@ -43,6 +43,24 @@ await suite(async () => {
   await run("again");
   ok(first.length === 1 && !(await messages()).length, "the warning disappears when that cell runs without writing a file");
 
+  const interactive = `from ipywidgets import interact
+@interact(n=(1, 5))
+def change(n=1):
+    if n in (1, 2):
+        with open("one.csv" if n == 1 else "two.csv", "w") as f:
+            f.write("ok")
+    print("slider", n)`;
+  await ev(`(() => { const t = ${cellJs(0)}.querySelector('textarea'); t.value = ${JSON.stringify(interactive)}; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await run("slider 1");
+  const slide = async n => {
+    await ev(`(() => { const w = ${cellJs(0)}.querySelector('.interact input[type=range]'); w.value = ${n}; w.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await until(`${cellJs(0)}.querySelector(".out").innerText.includes("slider ${n}") && !${cellJs(0)}.matches(".queued,.running")`);
+    return messages();
+  };
+  const changed = await slide(2), empty = await slide(3);
+  ok(changed.length === 1 && changed[0] === written.replace("out.csv", "two.csv"), "a slider run names the file it just wrote", changed);
+  ok(!empty.length, "a slider run without a write clears the earlier name", empty);
+
   const before = await pages();
   await until(`!!document.querySelector('#open-main:not([hidden])')`);
   await lockWorkspace();
