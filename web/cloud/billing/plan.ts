@@ -6,7 +6,7 @@ import type { D1 } from "../share/server.ts";
 import { newGrantId } from "../share/grants.ts";
 import type { Charge, Stripe, Subscription } from "./stripe.ts";
 
-const GB = 1e9, DAY = 86400;
+const GB = 1e9, HOUR = 3600, DAY = 24 * HOUR;
 /** The first payment (cents), all of it credited to the first month. */
 export const FIRST_CENTS = 500;
 export const TRIAL_BYTES = 20 * GB;
@@ -20,10 +20,12 @@ const EU = new Set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL 
 
 export type State =
   | "trial" | "plan" | "late" // (a grant; "late": the last charge failed, and there are some days left)
-  | "ended" | "unpaid" | "refunded" | "disputed" | "fraud" | "country" | "card" | "blocked"; // (none, and why)
-/** No plan, whatever is paid from now on: so nothing more may be charged, and the subscription ends at Stripe too. */
-export const REFUSED: ReadonlySet<State> = new Set(["refunded", "disputed", "fraud", "country", "card", "blocked"]);
-export type Decision = { state: State; until: number; bytes: number } | { state: State; until: null };
+  | "ended" | "unpaid" | "short" | "refunded" | "disputed" | "fraud" | "country" | "card" | "blocked"; // (none, and why)
+/** No plan with this subscription ever again, whatever is paid from now on or put right: so nothing more may be charged,
+ * and it ends at Stripe too.  Who comes back starts a new one. */
+const REFUSED: ReadonlySet<State> = new Set(["short", "refunded", "disputed", "fraud", "country", "card", "blocked"]);
+/** `stop`: it's a plan to the end of what is paid, and nothing may be taken for a next month. */
+export type Decision = { state: State; until: number; bytes: number; stop: boolean } | { state: State; until: null };
 export interface Facts {
   sub: Subscription;
   /** what was paid for this subscription, never for an earlier one of the same customer: oldest first */
@@ -32,60 +34,80 @@ export interface Facts {
   warned: boolean;
 }
 
+const inEU = (country: string | null | undefined) => !!country && EU.has(country);
+/** Whether a card from the EU has paid, or would pay next. */
+const sawEU = ({ sub, charges }: Facts) => inEU(sub.country) || charges.some((c) => inEU(c.card?.country));
+
 /** What the account may use at `now` (seconds), from what Stripe says alone. */
-export function decide({ sub, charges, warned }: Facts, now: number): Decision {
+export function decide(f: Facts, now: number): Decision {
+  const { sub, charges, warned } = f;
   const none = (state: State): Decision => ({ state, until: null });
   const first = charges[0];
-  if (!first || first.captured < FIRST_CENTS) return none("unpaid");
+  if (!first) return none("unpaid");
+  if (first.captured < FIRST_CENTS) return none("short");
   if (warned) return none("fraud");
   if (charges.some((c) => c.disputed)) return none("disputed");
+  // (the first payment, given back in whole or in part.  A later one given back is goodwill of ours: the plan goes on, and
+  // who wants to end it cancels)
   if (first.refunded > 0) return none("refunded");
-  if (first.card?.country && EU.has(first.card.country)) return none("country");
-  const give = (state: State, until: number, bytes: number): Decision => (until > now ? { state, until, bytes } : none("ended"));
-  // (one that is ending ends on its day; one that goes on has the slack)
-  const slack = sub.ending ? 0 : SLACK_S;
-  if (sub.status === "trialing") return sub.trialEnd === null ? none("ended") : give("trial", sub.trialEnd + slack, TRIAL_BYTES);
-  if (sub.status === "active") return give("plan", sub.periodEnd + slack, PLAN_BYTES);
+  if (inEU(first.card?.country)) return none("country");
+  // (a card from the EU later on, one that has paid or the one that would pay next: what is paid is kept to its end, and
+  // nothing more is taken.  Where this month isn't paid yet, its end has come)
+  const stop = sawEU(f);
+  // (an hour: a first payment may be made a moment before its month is said to begin)
+  const month = sub.status === "active" || sub.status === "past_due";
+  if (stop && month && !charges.some((c) => c.at >= sub.periodStart - HOUR)) return none("country");
+  // (one that has its end set ends then; one that goes on has the slack)
+  const end = Math.min(sub.endsAt ?? Infinity, stop ? sub.periodEnd : Infinity);
+  const give = (state: State, to: number, bytes: number): Decision => {
+    const until = Math.min(to, end);
+    return until > now ? { state, until, bytes, stop } : none("ended");
+  };
+  if (sub.status === "trialing") return sub.trialEnd === null ? none("ended") : give("trial", stop ? sub.trialEnd : sub.trialEnd + SLACK_S, TRIAL_BYTES);
+  if (sub.status === "active") return give("plan", sub.periodEnd + SLACK_S, PLAN_BYTES);
   if (sub.status === "past_due") {
     // (the room of what was paid for: after a trial that no month followed, the trial's)
-    const month = sub.trialEnd === null || charges.some((c) => c.at >= sub.trialEnd!);
-    return give("late", sub.periodStart + FAILED_CARD_S, month ? PLAN_BYTES : TRIAL_BYTES);
+    const paid = sub.trialEnd === null || charges.some((c) => c.at >= sub.trialEnd!);
+    return give("late", sub.periodStart + FAILED_CARD_S, paid ? PLAN_BYTES : TRIAL_BYTES);
   }
   return none("ended");
 }
 
+/** How long after a charge its bank may still warn of it, with room to spare (seconds): disputes have 120 days. */
+export const WARN_S = 180 * DAY;
 /** Everything decide() needs, from Stripe. */
-export async function facts(stripe: Stripe, customer: string, subscription: string): Promise<Facts> {
+export async function facts(stripe: Stripe, customer: string, subscription: string, now: number): Promise<Facts> {
   const [sub, charges] = await Promise.all([stripe.subscription(subscription), stripe.charges(subscription, customer)]);
   if (sub.customer !== customer) throw new Error("the subscription is another customer's");
-  // (the first charge, which opened the plan, and the last two: a warning comes within weeks of its charge)
-  const ask = [...new Set([charges[0], ...charges.slice(-2)].filter(Boolean).map((c) => c.id))];
-  return { sub, charges, warned: (await Promise.all(ask.map((c) => stripe.warned(c)))).includes(true) };
+  // (the first charge, which opened the plan, and every one that a warning may still come for; one seen before has ended
+  // the subscription for good, so it needn't be found again)
+  const ask = charges.filter((c, i) => i === 0 || c.at > now - WARN_S);
+  return { sub, charges, warned: (await Promise.all(ask.map((c) => stripe.warned(c.id)))).includes(true) };
 }
 
-type Row = { customer_id: string; subscription_id: string | null; fence: string; blocked: number };
+type Row = { customer_id: string; subscription_id: string | null; state: State; over_id: string | null; fence: string; blocked: number };
+const BLOCKED = "EXISTS (SELECT 1 FROM accounts a WHERE a.account_id = ?1 AND a.disabled IS NOT NULL)";
 /**
  * Reads what `account` has at Stripe and makes its grant say so.  null: it has no subscription.  Throws when Stripe or the
- * database can't be read, and then nothing was changed: a plan never ends because we couldn't ask.
+ * database can't be read, before anything is written: a plan never ends because we couldn't ask.
  */
 export async function look(db: D1, stripe: Stripe, account: string, nowS: () => number): Promise<State | null> {
   for (let i = 0; i < 5; i++) {
     // (the fence is read before Stripe is: whoever writes in between has asked later than we have, and we ask again)
-    const row = await db.prepare("SELECT customer_id, subscription_id, fence, EXISTS (SELECT 1 FROM accounts a WHERE a.account_id = ?1 AND a.disabled IS NOT NULL) AS blocked FROM billing_accounts WHERE account_id = ?1").bind(account).first<Row>();
+    const row = await db.prepare(`SELECT customer_id, subscription_id, state, over_id, fence, ${BLOCKED} AS blocked FROM billing_accounts WHERE account_id = ?1`).bind(account).first<Row>();
     if (!row?.subscription_id) return null;
-    const f = await facts(stripe, row.customer_id, row.subscription_id), now = nowS();
+    // (over for good: what Stripe says of it now changes nothing)
+    if (row.over_id === row.subscription_id) return row.state;
+    const f = await facts(stripe, row.customer_id, row.subscription_id, nowS()), now = nowS();
     let d = decide(f, now);
-    const card = f.charges[0]?.card?.fingerprint ?? null;
-    // (one trial a card: a way to pay without a fingerprint gets none)
-    const whose = async () => (card === null ? "?" : ((await db.prepare("SELECT account_id FROM billing_trial_cards WHERE fingerprint = ?1").bind(card).first<{ account_id: string }>())?.account_id ?? null));
     // (an account that an admin shut out can't use a plan, so it isn't charged for one)
     if (row.blocked === 1) d = { state: "blocked", until: null };
-    if (d.state === "trial" && ![null, account].includes(await whose())) d = { state: "card", until: null };
-    const over = f.sub.status === "canceled" || f.sub.status === "incomplete_expired";
-    if (!(await write(db, account, row, d, card, now, REFUSED.has(d.state) && !over))) continue;
-    // (another account took this card's trial between the question and the write, which then gave no grant: once more)
-    if (d.state === "trial" && (await whose()) !== account) continue;
-    return d.state;
+    // (one trial a card and one an account, each with one subscription; a way to pay without a fingerprint gets none)
+    const card = f.charges[0]?.card?.fingerprint ?? null;
+    if (d.state === "trial" && (card === null || (await db.prepare("SELECT 1 AS x FROM billing_trial_cards WHERE (fingerprint = ?2 OR account_id = ?1) AND NOT (fingerprint = ?2 AND account_id = ?1 AND subscription_id IS ?3)").bind(account, card, row.subscription_id).first()))) d = { state: "card", until: null };
+    // (false too when, since the row and the card were read, an admin shut the account out or let it in, or another
+    // account took the card's trial)
+    if (await write(db, account, row, f, d, card, now)) return d.state;
   }
   throw new Error("others kept writing");
 }
@@ -93,15 +115,16 @@ export async function look(db: D1, stripe: Stripe, account: string, nowS: () => 
 /** How many of them one run ends, and after how long one that won't end is said in the log (seconds). */
 const END_MAX = 50, END_LATE_S = DAY;
 /**
- * Ends at Stripe what must end there (migration 0027).  One that Stripe doesn't end now stays on the list, behind those
+ * Ends at Stripe what must end there, or stop with its period (migration 0027).  One that Stripe doesn't end now stays on the list, behind those
  * that weren't tried for longer, so none keeps another from its turn.  How many are left.
  */
 export async function endAtStripe(db: D1, stripe: Stripe, now: number): Promise<number> {
-  const l = (await db.prepare("SELECT id, created_at FROM billing_ends ORDER BY COALESCE(tried_at, 0), created_at, id LIMIT ?1").bind(END_MAX).all<{ id: string; created_at: number }>()).results;
+  const l = (await db.prepare("SELECT id, how, created_at FROM billing_ends ORDER BY COALESCE(tried_at, 0), created_at, id LIMIT ?1").bind(END_MAX).all<{ id: string; how: string; created_at: number }>()).results;
   for (const e of l) {
     try {
-      await stripe.end(e.id);
-      await db.prepare("DELETE FROM billing_ends WHERE id = ?1").bind(e.id).run();
+      await (e.how === "end" ? stripe.endWithPeriod(e.id) : stripe.end(e.id));
+      // (`how`: meanwhile it may have become one that must end now)
+      await db.prepare("DELETE FROM billing_ends WHERE id = ?1 AND how = ?2").bind(e.id, e.how).run();
     } catch {
       await db.prepare("UPDATE billing_ends SET tried_at = ?2 WHERE id = ?1").bind(e.id, now).run();
       // (a person has to look: somebody may still be charged for nothing)
@@ -119,22 +142,30 @@ export async function forgetCards(db: D1, now: number, keepS: number | null): Pr
   return Number((r as { meta?: { changes?: number } })?.meta?.changes ?? 0);
 }
 
-/** Writes the decision in one transaction; false: somebody wrote since `row` was read, and nothing was written. */
-async function write(db: D1, account: string, row: Row, d: Decision, card: string | null, now: number, end: boolean): Promise<boolean> {
+/** Writes the decision in one transaction; false: what it was made from has changed since, and nothing was written. */
+async function write(db: D1, account: string, row: Row, f: Facts, d: Decision, card: string | null, now: number): Promise<boolean> {
   const fence = newGrantId(), grant = newGrantId();
   // (the grant this account should have now: its own, of this end and this room; none where there is no plan)
-  const until = d.until ?? -1, bytes = d.until === null ? -1 : d.bytes, trial = d.state === "trial" ? 1 : 0;
+  const until = d.until ?? -1, bytes = d.until === null ? -1 : d.bytes, trial = d.state === "trial" ? 1 : 0, refused = REFUSED.has(d.state);
+  const over = f.sub.status === "canceled" || f.sub.status === "incomplete_expired", stop = d.until !== null && d.stop;
+  const eu = sawEU(f) ? 1 : 0;
+  // (what must happen at Stripe: it ends now, or it stops with its period where that isn't set yet)
+  const how = over ? null : refused ? "now" : stop && (f.sub.endsAt === null || f.sub.endsAt > f.sub.periodEnd) ? "end" : null;
+  const SAME = `account_id = ?1 AND fence = ?2 AND subscription_id = ?3 AND ${BLOCKED} = ?4`;
   const OURS = "EXISTS (SELECT 1 FROM billing_accounts WHERE account_id = ?1 AND fence = ?2)";
   const RIGHT = "source = 'stripe' AND account_id = ?1 AND revoked_at IS NULL AND valid_until = ?3 AND storage_bytes = ?4";
   const WRONG = "source = 'stripe' AND account_id = ?1 AND revoked_at IS NULL AND NOT (valid_until = ?3 AND storage_bytes = ?4)";
-  const r = await db.batch([
-    db.prepare("UPDATE billing_accounts SET fence = ?2, state = ?3, checked_at = ?4 WHERE account_id = ?1 AND fence = ?5 AND subscription_id = ?6")
-      .bind(account, fence, d.state, now, row.fence, row.subscription_id),
-    ...(end ? [db.prepare(`INSERT INTO billing_ends (id, created_at) SELECT ?3, ?4 WHERE ${OURS} ON CONFLICT DO NOTHING`).bind(account, fence, row.subscription_id, now)] : []),
-    ...(trial ? [
-      db.prepare(`INSERT INTO billing_trial_cards (fingerprint, account_id, at) SELECT ?3, ?1, ?4 WHERE ${OURS} ON CONFLICT (fingerprint) DO NOTHING`).bind(account, fence, card, now),
-      db.prepare("UPDATE billing_accounts SET trial_at = COALESCE(trial_at, ?4) WHERE account_id = ?1 AND fence = ?2 AND EXISTS (SELECT 1 FROM billing_trial_cards WHERE fingerprint = ?3 AND account_id = ?1)").bind(account, fence, card, now),
-    ] : []),
+  // (the card first, then the row: a trial whose card is somebody else's changes no row, and then nothing else either)
+  const l = [
+    ...(trial ? [db.prepare(`INSERT INTO billing_trial_cards (fingerprint, account_id, subscription_id, at) SELECT ?5, ?1, ?3, ?6 WHERE EXISTS (SELECT 1 FROM billing_accounts WHERE ${SAME}) ON CONFLICT DO NOTHING`)
+      .bind(account, row.fence, row.subscription_id, row.blocked, card, now)] : []),
+    db.prepare(`UPDATE billing_accounts SET fence = ?5, state = ?6, checked_at = ?7, over_id = CASE WHEN ?8 = 1 THEN subscription_id ELSE over_id END,
+      eu_at = CASE WHEN ?9 = 1 THEN COALESCE(eu_at, ?7) ELSE eu_at END, trial_at = CASE WHEN ?10 = 1 THEN COALESCE(trial_at, ?7) ELSE trial_at END
+      WHERE ${SAME} AND (?10 = 0 OR EXISTS (SELECT 1 FROM billing_trial_cards c WHERE c.fingerprint = ?11 AND c.account_id = ?1 AND c.subscription_id = ?3))`)
+      .bind(account, row.fence, row.subscription_id, row.blocked, fence, d.state, now, refused ? 1 : 0, eu, trial, card),
+    // (one that was only to stop with its period may have to end now; never the reverse)
+    ...(how ? [db.prepare(`INSERT INTO billing_ends (id, how, created_at) SELECT ?3, ?4, ?5 WHERE ${OURS} ON CONFLICT (id) DO UPDATE SET how = 'now', created_at = excluded.created_at, tried_at = NULL WHERE how = 'end' AND excluded.how = 'now'`)
+      .bind(account, fence, row.subscription_id, how, now)] : []),
     db.prepare(`INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT id, ?5, 'stripe', 'revoke', ?6 FROM grants WHERE ${WRONG} AND ${OURS}`).bind(account, fence, until, bytes, now, d.state),
     db.prepare(`UPDATE grants SET revoked_at = ?5, revoked_by = 'stripe', revoke_reason = ?6 WHERE ${WRONG} AND ${OURS}`).bind(account, fence, until, bytes, now, d.state),
     ...(d.until === null ? [] : [
@@ -142,11 +173,11 @@ async function write(db: D1, account: string, row: Row, d: Decision, card: strin
       db.prepare(`INSERT INTO grants (id, account_id, storage_bytes, remote, valid_from, valid_until, source, source_ref, created_at, created_by)
         SELECT ?5, ?1, ?4, 1, ?6, ?3, 'stripe', ?7 || ':' || ?5, ?6, 'stripe'
         WHERE ${OURS} AND NOT EXISTS (SELECT 1 FROM grants WHERE ${RIGHT})
-        AND EXISTS (SELECT 1 FROM accounts WHERE account_id = ?1 AND deleting IS NULL)
-        AND (?8 = 0 OR EXISTS (SELECT 1 FROM billing_trial_cards WHERE fingerprint = ?9 AND account_id = ?1))`)
-        .bind(account, fence, until, bytes, grant, now, row.subscription_id, trial, card),
+        AND EXISTS (SELECT 1 FROM accounts WHERE account_id = ?1 AND deleting IS NULL)`)
+        .bind(account, fence, until, bytes, grant, now, row.subscription_id),
       db.prepare("INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT ?1, ?2, 'stripe', 'create', ?3 WHERE EXISTS (SELECT 1 FROM grants WHERE id = ?1)").bind(grant, now, d.state),
     ]),
-  ]);
-  return Number((r[0] as { meta?: { changes?: number } })?.meta?.changes ?? 0) === 1;
+  ];
+  const r = await db.batch(l);
+  return Number((r[trial] as { meta?: { changes?: number } })?.meta?.changes ?? 0) === 1;
 }

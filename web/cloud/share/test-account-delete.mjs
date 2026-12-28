@@ -118,7 +118,7 @@ function rows(p, other) {
     ["host_drives", { volume: `${p.tag}-volume`, account_id: p.id, host: p.relay, grant_hash: hash("drive"), ...common }],
     ["billing_accounts", { account_id: p.id, customer_id: `cus_${p.tag}`, subscription_id: `sub_${p.tag}`, created_at: s0, trial_at: s0, fence: g26(p, "fence") }],
     ["billing_checkouts", { session_id: `cs_test_${p.tag}`, account_id: p.id, created_at: s0, expires_at: s0 + 1800 }],
-    ["billing_trial_cards", { fingerprint: `card${p.tag}`, account_id: p.id, at: s0 }],
+    ["billing_trial_cards", { fingerprint: `card${p.tag}`, account_id: p.id, subscription_id: `sub_${p.tag}`, at: s0 }],
     // (a plan of theirs; a class they hold and teach; their address and their hand in a class of the other's)
     ["grants", grant("plan", { valid_from: from, valid_until: until })], ["grants", grant("class", { seats: 5, valid_from: from, valid_until: until })],
     ["grant_classes", { grant_id: g26(p, "class"), term_ends_at: until, created_at: s0 }],
@@ -251,7 +251,7 @@ function complete(what, days) {
   // (its customer is to be deleted at Stripe, and nobody else's; its card stays known, by hash)
   const pays = (t) => world.env.SHARE_DB.db.query(`SELECT * FROM ${t}`).all();
   ok(same(pays("billing_ends").map((r) => r.id), [`cus_${A.tag}`]) && same(pays("billing_accounts").map((r) => r.customer_id), [`cus_${B.tag}`]), `${what}: its customer at Stripe is on the list to be deleted, the other's isn't`, pays("billing_ends"));
-  ok(pays("billing_trial_cards").some((r) => r.fingerprint === `card${A.tag}` && r.account_id === A.hash && r.closed_at > 0) && pays("billing_trial_cards").some((r) => r.fingerprint === `card${B.tag}` && r.account_id === B.id && r.closed_at === null), `${what}: its card had its trial, and since when it's closed`, pays("billing_trial_cards"));
+  ok(pays("billing_trial_cards").some((r) => r.fingerprint === `card${A.tag}` && r.account_id === A.hash && r.subscription_id === null && r.closed_at > 0) && pays("billing_trial_cards").some((r) => r.fingerprint === `card${B.tag}` && r.account_id === B.id && r.closed_at === null), `${what}: its card had its trial, and since when it's closed`, pays("billing_trial_cards"));
   // (its visit to the admin page stays in that log, under its hash)
   const visit = world.env.SHARE_DB.db.query("SELECT at, admin_id, view, detail FROM admin_views WHERE id = 12").all();
   ok(same(visit, [{ at: s0, admin_id: A.hash, view: "denied", detail: "not-admin" }]), `${what}: the admin page's log keeps its visit, by hash`, visit);

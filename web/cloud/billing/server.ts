@@ -9,14 +9,14 @@
 //                              answered 200 and nothing is done.  When Stripe or the database can't be read the answer is
 //                              503, and Stripe sends the message again, for up to three days.
 //     The kinds to send there: customer.subscription.created, .updated and .deleted, invoice.paid,
-//     invoice.payment_failed, charge.refunded, charge.dispute.created and .closed, radar.early_fraud_warning.created.
+//     invoice.payment_failed, customer.updated (a new card), charge.refunded, charge.dispute.created and .closed, radar.early_fraud_warning.created.
 //     NEVER invoice.created: Stripe holds back every invoice of its account, CoCalc's too, for up to three days while one
 //     address doesn't answer that kind with a 200 (docs.stripe.com/billing/subscriptions/webhooks).
 //
 // Both keep on when nothing can be bought any more: who has paid keeps the plan, and who has cancelled isn't charged.
 import type { D1 } from "../share/server.ts";
 import { MAX_BODY_BYTES, verifyEvent } from "./events.ts";
-import { endAtStripe, forgetCards, look, REFUSED } from "./plan.ts";
+import { endAtStripe, forgetCards, look } from "./plan.ts";
 import { Stripe, type Fetch } from "./stripe.ts";
 
 export interface BillingEnv {
@@ -86,10 +86,11 @@ export async function handleBilling(req: Request, env: BillingEnv, ctx: Ctx, dep
     // (a dispute or a bank's warning names only the charge)
     const customer = m.event.customer ?? (m.event.charge ? await s.stripe.customerOf(m.event.charge) : null);
     if (customer === null) return no(200);
-    const ours = await s.db.prepare("SELECT (SELECT account_id FROM billing_accounts WHERE customer_id = ?1) AS account, EXISTS (SELECT 1 FROM billing_ends WHERE id = ?1) AS ends").bind(customer).first<{ account: string | null; ends: number }>();
-    const state = ours?.account ? await look(s.db, s.stripe, ours.account, s.nowS) : null;
+    const ours = await s.db.prepare("SELECT account_id FROM billing_accounts WHERE customer_id = ?1").bind(customer).first<{ account_id: string }>();
+    if (ours) await look(s.db, s.stripe, ours.account_id, s.nowS);
     // (what must end there ends now, not at the next daily run: Stripe says that a month begins about an hour before it charges it)
-    if (ours?.ends === 1 || (state && REFUSED.has(state))) ctx.waitUntil(endAtStripe(s.db, s.stripe, s.nowS()).catch((e) => say("billing_ends_failed", { why: why(e) })));
+    const due = await s.db.prepare("SELECT 1 AS x FROM billing_ends WHERE id = ?1 OR id = (SELECT subscription_id FROM billing_accounts WHERE customer_id = ?1)").bind(customer).first();
+    if (due) ctx.waitUntil(endAtStripe(s.db, s.stripe, s.nowS()).catch((e) => say("billing_ends_failed", { why: why(e) })));
     return no(200);
   } catch (e) {
     say("stripe_message_failed", { id: m.event.id, type: m.event.type, why: why(e) });
@@ -99,14 +100,14 @@ export async function handleBilling(req: Request, env: BillingEnv, ctx: Ctx, dep
 
 /**
  * The daily look, for the messages that never came: what must end at Stripe, then each account with a subscription, the
- * one looked at longest ago first; one whose plan is over, for good as far as we know, once a week.
+ * one looked at longest ago first.  One that has ended is looked at once a week, and one that is over for good never.
  */
 export async function billingScheduled(env: BillingEnv, deps: Deps = {}): Promise<void> {
   const s = settings(env, deps);
   if (!s) return;
   const t = s.nowS();
   let failed = 0;
-  const all = (await s.db.prepare(`SELECT account_id FROM billing_accounts WHERE subscription_id IS NOT NULL
+  const all = (await s.db.prepare(`SELECT account_id FROM billing_accounts WHERE subscription_id IS NOT NULL AND over_id IS NOT subscription_id
     AND COALESCE(checked_at, 0) < CASE WHEN state IN ('none', 'unpaid', 'trial', 'plan', 'late') THEN ?1 ELSE ?2 END
     ORDER BY COALESCE(checked_at, 0), account_id LIMIT ?3`).bind(t - 20 * HOUR, t - 7 * DAY, LOOKS_MAX + 1).all<{ account_id: string }>()).results.map((r) => r.account_id);
   if (all.length > LOOKS_MAX) say("billing_looks_left"), all.pop();
