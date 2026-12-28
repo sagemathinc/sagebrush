@@ -769,7 +769,20 @@ const read = new Set<string>();
 async function loadIt(l: Live, id: string) {
   if (!looked.has(id)) {
     looked.add(id);
-    const k = await cache.get(l.record.id, id);
+    const waiting = l.chats.thread(id), epoch = linkEpoch();
+    const k = await cache.get(l.record.id, id, (kept) => {
+      // The host went ahead. Only restore the files of this same chat, never its old messages.
+      if (!waiting || linkEpoch() !== epoch || live.get(l.record.id) !== l || l.link.removed || l.chats.thread(id) !== waiting) return;
+      if (!kept.thread.artifacts.some(a => !a.turn_id)) return;
+      const chose = waiting.artifacts.some(a => !a.turn_id) || !!waiting.closed?.length;
+      l.chats.adoptFiles(id, kept);
+      placed(l, waiting);
+      keep(l, id);
+      if (up && id === state.current && !fileMode) {
+        if (!chose && openArtifact === null) setOpenArtifact(lastOpen(waiting));
+        renderAll();
+      }
+    });
     if (k && live.get(l.record.id) === l) {
       // (into the thread already shown, if it is; the host may have answered first: then only the files open beside it)
       const t = l.chats.thread(id);

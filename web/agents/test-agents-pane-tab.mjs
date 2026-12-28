@@ -59,4 +59,38 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   }
   await load(c);
   ok("PT-early", asked && await seen(`${tab}?.endsWith("/two.py")`), "a file opened before the host lists the empty chat is there on reload");
+
+  // Let the host answer, then release the cached files after the one-second wait.
+  const { identifier } = await K.send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      const q = get.call(this, key), tx = this.transaction;
+      if (this.name === "chats" && tx.db.name === "sagebrush-host-chats-v1" && tx.mode === "readonly") {
+        const setter = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete").set;
+        Object.defineProperty(tx, "oncomplete", { set(f) {
+          setter.call(tx, () => {
+            window.kept = JSON.parse(q.result?.json ?? "null")?.artifacts.length;
+            window.releaseRead = () => f.call(tx);
+          });
+        } });
+      }
+      return q;
+    };` });
+  try {
+    for (const [id, count] of [[a, 2], [b, 1]]) {
+      await load(id);
+      await until(`window.kept === ${count}`);
+      await K.sleep(1200);
+      const replied = id === b || await seen('document.querySelector("#log").innerText.includes("stub reply")');
+      await ev("window.releaseRead()");
+      ok(id === a ? "PT-late" : "PT-late-empty", replied && await seen(first, 5000), "the file comes back when the delayed copy arrives");
+    }
+    await load(b);
+    await until("window.kept === 1");
+    await K.sleep(1200);
+    await open("two.py");
+    await ev("window.releaseRead()");
+    const both = await seen('document.querySelectorAll("#artifacts .tab").length === 2', 5000);
+    ok("PT-late-choice", both && await ev(`${tab}?.endsWith("/two.py")`), "the late copy leaves a newer choice in front");
+  } finally { await K.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
 });
