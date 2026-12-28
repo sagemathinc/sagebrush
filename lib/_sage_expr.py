@@ -12040,7 +12040,7 @@ def _integral_value(f, x, a, b, bits):
                 if op[:2] == ["pow", "ce"] and weight._s == log(x)._s and _m.isfinite(b):
                     rate = -Expression(op[2]) / x**2
                     if not rate._names() and float(rate) > 0:
-                        return _real(_log_gaussian(float(rate), a, b, scale, float(_expr(ends[1]) - _expr(ends[0]))))
+                        return _real(_log_gaussian(float(rate), a, b, scale, float(_expr(ends[1]) - _expr(ends[0])), (rate, _expr(ends[0]))))
                 if op[0] in ("fun:sin", "fun:cos") and weight._s == (x**-2)._s:
                     rate = Expression(op[1]) / x**2
                     if not rate._names() and float(rate) > 0:
@@ -12535,8 +12535,8 @@ def _quadratic_tail(rate, a, b, sine):
     return tail(a) - tail(b)
 
 
-def _log_gaussian(rate, a, b, scale, width):
-    # scale times the integral of exp(-rate*x^2)*log(x) from a to b = a + width.
+def _log_gaussian(rate, a, b, scale, width, exact):
+    # scale times the integral of exp(-rate*x^2)*log(x) from a to b = a + width; exact = (rate, a) unrounded.
     # Integration by parts gives sqrt(pi)/2 erf(u) log(x) - u H(u),
     # divided by sqrt(rate), with u = sqrt(rate)*x and H a 2F2.
     import mpmath as mp
@@ -12567,7 +12567,9 @@ def _log_gaussian(rate, a, b, scale, width):
         log = (lambda h, c=c: _m.log1p(c - 1 + h)) if 0.5 <= c <= 2 else lambda h, c=c: _m.log(c + h)
         v = _integrate(lambda u: _m.exp(-u * (2 * low + u)) * log(u / root), 0.0, end, 0.0, 5e-14, 87, 6, "qag")[0]
         with mp.workprec(80):
-            total += mp.exp(-mp.mpf(rate) * c * c) * v
+            # (an exponent of -10^6 needs more digits than a double has)
+            power = exact[0] if c == 1 else exact[0] * exact[1]**2
+            total += mp.exp(-mp.mpf(str(power.n(90)))) * v
     with mp.workprec(80):
         return scale * total / root
 
