@@ -3913,7 +3913,8 @@ class ufunc:
             # (a masked fmax or fmin: nanmax's or nanmin's, a NaN skipped as fmax skips it, from initial, which a mask
             # needs, fmax having no identity (nanmax's ValueError, as NumPy's); an unmasked lane of NaN only gives
             # initial)
-            return (nanmax if self._op == "fmax" else nanmin)(a, axis=axis, keepdims=keepdims, where=where, initial=initial)
+            from numpy import _nanfunctions as m
+            return (m.nanmax if self._op == "fmax" else m.nanmin)(a, axis=axis, keepdims=keepdims, where=where, initial=initial)
         if self._op in ("fmax", "fmin") and a.dtype.kind in "biuf" and (a.dtype.kind != "f" or _FOLD[-1:] != ["binary"] and not _backwards(a)
                                                                 and _builtins.all(a.strides[i] or a.shape[i] < 2 for i in _reduce_axes(a, axis))):
             # (fmax and fmin: the runtime's fold, nanmax's and nanmin's, a NaN skipped, the signed zeros of a tie as
@@ -4854,17 +4855,6 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
             # (without out= NumPy leaves the masked-out elements uninitialized: here clipped too)
             r = broadcast_to(asarray(r), shape).copy()
     return _method_result(a, _out(r, out, name))
-
-
-def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
-    x = asarray(x).copy()
-    if x.dtype.kind != "f":
-        return x
-    big = finfo(x.dtype).max
-    x[isnan(x)] = nan
-    x[isposinf(x)] = big if posinf is None else posinf
-    x[isneginf(x)] = -big if neginf is None else neginf
-    return x
 
 
 def isposinf(x):
@@ -6184,7 +6174,7 @@ def _cumsum0(a, axis=None, dtype=None, out=None):
         if not isinstance(out, ndarray):
             raise TypeError("output must be an array")
         a = asarray(a)
-        return add.accumulate(a.ravel() if axis is None else a, 0 if axis is None else axis, dtype, out)
+        return add.accumulate(a if a.ndim and axis is not None else a.ravel(), 0 if axis is None else axis, dtype, out)
     return _np.cumsum(a, axis, dtype)
 
 
@@ -6204,7 +6194,7 @@ def _cumprod0(a, axis=None, dtype=None, out=None):
         if not isinstance(out, ndarray):
             raise TypeError("output must be an array")  # (NumPy's, out untouched)
         a = asarray(a)
-        return multiply.accumulate(a.ravel() if axis is None else a, 0 if axis is None else axis, dtype, out)
+        return multiply.accumulate(a if a.ndim and axis is not None else a.ravel(), 0 if axis is None else axis, dtype, out)
     return _np.cumprod(a, axis, dtype)
 
 
@@ -6249,176 +6239,6 @@ def count_nonzero(a, axis=None, *, keepdims=False):
         if n is not None:
             return n
     return _sum0(a != 0, axis=axis, keepdims=keepdims)
-
-
-def _nanfill(a, value):
-    a = asarray(a)
-    if a.dtype.kind not in "fc":
-        return a
-    return where(isnan(a), value, a)
-
-
-def _replace_nan(a, value):
-    # (NumPy's: a float or complex array copied with value at each NaN, and where its NaNs were; any other as it is,
-    # with no mask)
-    a = asarray(a)
-    if a.dtype.kind not in "fc":
-        return a, None
-    mask = isnan(a)
-    # (the copy keeps the operand's layout (order K), which the masked sums over it walk)
-    order = _iter_order(a.ndim, [a.strides])[::-1]
-    back = [order.index(i) for i in range(a.ndim)]
-    return where(mask.transpose(order), value, a.transpose(order)).astype(a.dtype).transpose(back), mask
-
-
-def _inexact_args(dtype, out):
-    # (NumPy's nanmean/nanvar refusals for a float or complex operand)
-    if dtype is not None and _np_dtype(dtype).kind not in "fc":
-        raise TypeError("If a is inexact, then dtype must be inexact")
-    if out is not None and out.dtype.kind not in "fc":
-        raise TypeError("If a is inexact, then out must be inexact")
-
-
-def nansum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
-    _high_out(out)
-    if out is not None:
-        # (NumPy's np.sum into out is add.reduce's: in the loop the input's and out's dtypes convert to)
-        return add.reduce(_replace_nan(a, 0)[0], axis, dtype, out, keepdims, initial, where)
-    return _sum0(_replace_nan(a, 0)[0], axis, dtype, out, keepdims, initial, where)
-
-
-def nanprod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
-    return _prod0(_replace_nan(a, 1)[0], axis, dtype, out, keepdims, initial, where)
-
-
-def _nan_minmax(a, axis, out, keepdims, initial, where, is_max):
-    # (NumPy's nanmax/nanmin reduce with fmax/fmin, the names in their errors; a where mask needs initial first)
-    # (the runtime's first-wins fold skips a NaN element itself; only a complex array is filled first)
-    name = "fmax" if is_max else "fmin"
-    given_array = isinstance(a, ndarray)
-    if given_array:
-        where = _where_once(where)
-    if given_array and a.dtype.kind != "O":
-        out = None if out is None else _one_out(out)  # (fmax's reduce takes out= by keyword: a tuple of one too)
-    else:
-        _high_out(out)  # (anything else goes to amax's, which refuses a tuple, B74)
-    a = asarray(a)  # (converted once, after the branch on what was given, as sum's)
-    if not given_array:
-        where = _where_once(where)  # (anything but an array converted before its mask, as NumPy's, #3941)
-    if out is not None and initial is not None and not _backwards(a):
-        # (into out from initial: fmax's or fmin's reduce, its loop resolved from out's dtype, B74)
-        _FOLD.append("fold")
-        try:
-            return (fmax if is_max else fmin).reduce(a, axis, None, out, keepdims, initial, where)
-        finally:
-            _FOLD.pop()
-    out = _reduction_out(name, a, axis, keepdims, out, where)
-    if where is not True:
-        _where_mask(a, where, axis)  # (checked first, as NumPy's reductions check it, #2088)
-    if initial is None and where is not True:
-        raise ValueError("reduction operation '%s' does not have an identity, so to use a where mask one has to "
-                         "specify 'initial'" % name)
-    a = asarray(a)
-    # (a complex array's NaNs are skipped by the runtime's complex fold too, so an all-NaN slice stays NaN)
-    if initial is None:
-        if a.size == 0 and _count(a, axis) == 0:
-            raise ValueError("zero-size array to reduction operation %s which has no identity" % name)
-        if out is not None:
-            r = _into_two_steps(a, axis, out, keepdims, is_max, True)
-            if r is not None:
-                return r
-        r = (_np.amax if is_max else _np.amin)(_in_loop(a, out), axis, keepdims, None, True, _out_like(a, axis, keepdims, out))
-        return r if out is None else _out(r, out, "reduce")
-    return _out(_minmax(a, axis, keepdims, initial, where, is_max, True, model=_out_like(a, axis, keepdims, out)), out, "reduce")
-
-
-def nanmax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
-    return _nan_minmax(a, axis, out, keepdims, initial, where, True)
-
-
-def nanmin(a, axis=None, out=None, keepdims=False, initial=None, where=True):
-    return _nan_minmax(a, axis, out, keepdims, initial, where, False)
-
-
-def nanmean(a, axis=None, dtype=None, out=None, keepdims=False, *, where=True):
-    # (as NumPy's: no NaN to skip in another dtype, its mean; otherwise the NaNs as 0, the others (kept by where=,
-    # #2088) counted (intp) and summed (into out if given), and the sum divided there)
-    arr, isn = _replace_nan(a, 0)
-    if isn is None:
-        return _mean0(arr, axis, dtype, out, keepdims, where=where)
-    _inexact_args(dtype, out)
-    n = _sum0(~isn, axis, intp, None, keepdims, where=where)
-    # (into out as NumPy's sum into out, add.reduce: in the loop the input's and out's dtypes convert to)
-    tot = add.reduce(arr, axis, dtype, out, keepdims, where=where) if out is not None else \
-        _sum0(arr, axis, dtype, None, keepdims, where=where)
-    return (_divided_quietly if _fp_watch else _divided)(tot, n)
-
-
-def nanvar(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=True, mean=_NoValue,
-           correction=_NoValue):
-    # (as NumPy's: no NaN to skip in another dtype, its var; otherwise the NaNs as 0, the others (kept by where=,
-    # #2088) counted, their mean (unless given), each deviation from it in the operand's dtype (a NaN's 0), the kept
-    # ones' squares summed (into out if given) and divided by the count less ddof: NaN where that is not above 0)
-    a = asarray(a)  # (converted once: an array-like's __array__ called once, as by NumPy; its layout read below)
-    arr, isn = _replace_nan(a, 0)
-    if isn is None:
-        return _var0(arr, axis, dtype, out, ddof, keepdims, where=where, mean=None if mean is _NoValue else mean,
-                   correction=None if correction is _NoValue else correction)
-    _inexact_args(dtype, out)
-    if correction is not _NoValue:
-        if ddof != 0:
-            raise ValueError("ddof and correction can't be provided simultaneously.")
-        ddof = correction
-    n = _sum0(~isn, axis, intp, None, True, where=where)
-    divided = _divided_quietly if _fp_watch else _divided
-    avg = divided(_sum0(arr, axis, dtype, None, True, where=where), n) if mean is _NoValue else mean
-    # (NumPy's copy of the operand keeps its layout (order K), and the deviations and squares are made in it: computed
-    # here in that order, so that the masked sum walks them as NumPy's does)
-    order = _iter_order(arr.ndim, [asarray(a).strides])[::-1]
-    back = [order.index(i) for i in range(arr.ndim)]
-    # (a given Python number stays a weak scalar in the subtraction)
-    weak = type(avg) in (int, float, complex)
-    x = asarray(arr.transpose(order) - (avg if weak else broadcast_to(avg, arr.shape).transpose(order))).astype(arr.dtype)
-    x = _np.where3(isn.transpose(order), zeros((), x.dtype), x)  # (the parameter where hides the function)
-    # Keep the component dtype and axes when the product is a complex scalar.
-    x = (asarray(x * x.conj()).real if x.dtype.kind == "c" else x * x).transpose(back)
-    r = add.reduce(x, axis, dtype, out, keepdims, where=where) if out is not None else \
-        _sum0(x, axis, dtype, None, keepdims, where=where)
-    if ndim(r) < n.ndim:
-        n = n.squeeze(axis)
-        n = n[()] if n.ndim == 0 else n
-    dof = n - ddof
-    r = divided(r, dof)
-    bad = dof <= 0
-    if _builtins.bool(_any0(bad)):
-        if isinstance(r, ndarray):
-            r[...] = _np.where3(bad, nan, r)  # (a 0-d out too, which a boolean index doesn't take)
-        else:
-            r = r.dtype.type(nan)
-    return r
-
-
-def nanstd(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=True, mean=_NoValue,
-           correction=_NoValue):
-    # (the variance (into out if given), then its root there, as NumPy's)
-    return _root(nanvar(a, axis, dtype, out, ddof, keepdims, where=where, mean=mean, correction=correction))
-
-
-def _all_nan_refused(a, axis):
-    # (as NumPy's: a slice of NaNs alone has no position to give)
-    a = asarray(a)
-    if a.dtype.kind in "fc" and a.size and _any0(_all0(isnan(a), axis=axis)):
-        raise ValueError("All-NaN slice encountered")
-
-
-def nanargmax(a, axis=None):
-    _all_nan_refused(a, axis)
-    return _argmax0(_nanfill(a, -inf), axis)
-
-
-def nanargmin(a, axis=None):
-    _all_nan_refused(a, axis)
-    return _argmin0(_nanfill(a, inf), axis)
 
 
 # (from this many floats on, in rows of a thousand or more, median and quantile ask a compiled selection for the few
@@ -6540,40 +6360,6 @@ def _median_out(a, axis, out, keepdims):
     if ix is not Ellipsis:
         out[ix] = tgt
     return out
-
-
-def nanmedian(a, axis=None, out=None, overwrite_input=False, keepdims=False):
-    a = asarray(a)
-    if a.size == 0:
-        # (NumPy's: an empty array's is nanmean's, given the axis argument as it came)
-        return nanmean(a, axis, out=out, keepdims=keepdims)
-    # (the axes as NumPy's _ureduce reads them, once (an iterator is used up), as median's: one or several, moved last
-    # and taken as one)
-    axes = axis = None if axis is None else _normalize_axis_tuple(axis, a.ndim)
-    ix = Ellipsis if out is None else _keepdims_out_index(out, a.ndim, axis, keepdims)
-    if axis is None:
-        r = median(a.ravel()[~isnan(a.ravel())])
-    else:
-        r = apply_along_axis(lambda v: median(v[~isnan(v)]), -1, _axes_last(a, axes))
-    if out is not None:
-        # (as NumPy writes it, out[...] = result, refused by assignment's own rule and words when the result doesn't
-        # broadcast to out's shape)
-        r, t = asarray(r), asarray(out[ix]).shape
-        rs = r.shape
-        while len(rs) > len(t) and rs[0] == 1:
-            rs = rs[1:]  # (assignment drops the value's leading dimensions of 1)
-        try:
-            fits = len(rs) <= len(t) and broadcast_shapes(rs, t) == t
-        except ValueError:
-            fits = False
-        if not fits:
-            raise ValueError("could not broadcast input array from shape %s into shape %s" % (_shape_text(r.shape), _shape_text(t)))
-        out[ix] = r.reshape(rs)
-        return out
-    if keepdims:
-        r = asarray(r).reshape((1,) * a.ndim) if axis is None else expand_dims(r, axes)
-    r = asarray(r)
-    return r if r.ndim else r[()]
 
 
 def quantile(a, q, axis=None, out=None, overwrite_input=False, method="linear", keepdims=False):
@@ -12217,9 +12003,13 @@ class poly1d:
         return poly1d(polyint(self.coeffs, m, k))
 
 
-# (functions few programs call, in numpy._on_demand: imported at the first use of one)
-_ON_DEMAND = ("block", "divmod", "einsum", "fix", "genfromtxt", "load", "loadtxt", "save", "savetxt")
-_unbound = _ON_DEMAND  # (until the first use of one)
+# (functions few programs call, by the module of numpy they are in: it is imported at the first use of one)
+_ON_DEMAND = {
+    "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt", "load", "loadtxt", "save", "savetxt"),
+    "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
+                      "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),
+}
+_unbound = {_n: _m for _m, _ns in _ON_DEMAND.items() for _n in _ns}  # (until the first use of one of its module)
 
 
 def __getattr__(name):
@@ -12233,14 +12023,14 @@ def __getattr__(name):
         return numpy.dtypes
     if name == "matrix":
         return _load_matrix().matrix
-    global _unbound
-    if name in _unbound:
-        import numpy._on_demand as m
-        # (all of them bound, once: one deleted afterwards stays deleted, as in NumPy)
-        g = globals()
-        for n in _ON_DEMAND:
-            g.setdefault(n, getattr(m, n))
-        _unbound = ()
+    where = _unbound.get(name)
+    if where:
+        from importlib import import_module
+        m, g = import_module("numpy." + where), globals()
+        # (all of the module's bound, once: one deleted afterwards stays deleted, as in NumPy)
+        for n in _ON_DEMAND[where]:
+            if _unbound.pop(n, None):
+                g.setdefault(n, getattr(m, n))
         return g[name]
     msg = f"module 'numpy' has no attribute {name!r}"
     raise _missing(msg, name, __name__)
@@ -12256,7 +12046,7 @@ for _n in ("apply_along_axis", "clip", "conjugate", "dot", "float_power", "gcd",
     globals()[_n] = _keeps_matrix(globals()[_n])
 for _n in ("angle", "argsort", "array_split", "cumprod", "cumsum", "cumulative_prod", "cumulative_sum", "delete",
            "ediff1d", "empty_like", "flip", "fliplr", "flipud", "full_like", "gradient", "hsplit", "imag", "insert",
-           "isneginf", "isposinf", "moveaxis", "nan_to_num", "ones_like", "piecewise", "real", "real_if_close",
+           "isneginf", "isposinf", "moveaxis", "ones_like", "piecewise", "real", "real_if_close",
            "repeat", "reshape", "roll", "rot90", "sort", "spacing", "split", "squeeze", "swapaxes", "take_along_axis",
            "tile", "transpose", "vsplit", "zeros_like"):
     globals()[_n] = _keeps_matrix(globals()[_n], first=True)
@@ -12273,8 +12063,7 @@ stack = _keeps_matrix(stack, _stack_matrices, nested="rows")
 for _n in ("column_stack", "concatenate", "dstack", "hstack", "vstack"):
     globals()[_n] = _keeps_matrix(globals()[_n], nested="rows")
 concat, conj = concatenate, conjugate
-for _n in ("average", "median", "nanargmax", "nanargmin", "nanmax", "nanmean", "nanmedian", "nanmin", "nanprod",
-           "nanstd", "nansum", "nanvar"):
+for _n in ("average", "median"):
     globals()[_n] = _keeps_matrix(globals()[_n], _along(1, None))
 for _n in ("atleast_1d", "atleast_2d", "meshgrid"):
     globals()[_n] = _keeps_matrix(globals()[_n], _each)
@@ -12311,7 +12100,7 @@ del _n
 
 # (so that `from numpy import *` gives polynomial, dtypes and matrix too, as NumPy's does: the public names, and the
 # lazy ones)
-__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes", "matrix", *_ON_DEMAND]
+__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes", "matrix", *_unbound]
 
 
 # (C functions in NumPy, written here in Python: the scalar types' methods, ndarray's (_m_*, marked as installed above),
