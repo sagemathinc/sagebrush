@@ -1,5 +1,5 @@
 # Generated from ../test_matrix_numpy_numbers.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_2j = ComplexNumber(0, '2'); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_70 = Integer(70); _sage_const_11 = Integer(11); _sage_const_4 = Integer(4); _sage_const_3p5 = RealNumber('3.5'); _sage_const_6 = Integer(6); _sage_const_200 = Integer(200); _sage_const_5p5 = RealNumber('5.5'); _sage_const_100 = Integer(100); _sage_const_1p25 = RealNumber('1.25'); _sage_const_9 = Integer(9); _sage_const_10 = Integer(10); _sage_const_0p5 = RealNumber('0.5')# Matrices and vectors beside NumPy's numbers: remainders, comparisons, zeros, strings and arrays without entries.
+_sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_2j = ComplexNumber(0, '2'); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_70 = Integer(70); _sage_const_11 = Integer(11); _sage_const_4 = Integer(4); _sage_const_3p5 = RealNumber('3.5'); _sage_const_6 = Integer(6); _sage_const_200 = Integer(200); _sage_const_5p5 = RealNumber('5.5'); _sage_const_100 = Integer(100); _sage_const_1p25 = RealNumber('1.25'); _sage_const_9 = Integer(9); _sage_const_10 = Integer(10); _sage_const_0p5 = RealNumber('0.5'); _sage_const_20 = Integer(20); _sage_const_1p5 = RealNumber('1.5'); _sage_const_15 = Integer(15); _sage_const_3p7 = RealNumber('3.7')# Matrices and vectors beside NumPy's numbers: remainders, comparisons, zeros, strings and arrays without entries.
 import operator, warnings
 import numpy as np
 warnings.filterwarnings("ignore")
@@ -75,3 +75,10 @@ for A in (vector(R, [_sage_const_3 , _sage_const_5 ]), vector(R, [-_sage_const_1
         print(ask(operator.floordiv, A, k), ask(operator.floordiv, k, A), ask(operator.mod, k, A))
 A = vector(NumberField(polygen(QQ)**_sage_const_3  - _sage_const_2 , "d"), [_sage_const_3 , _sage_const_5 ])
 print(ask(operator.floordiv, A, np.float64(_sage_const_2 )), ask(operator.floordiv, np.float64(_sage_const_2 ), A))
+
+print("remainders of a real vector by a float")
+for R in (RR, RealField(_sage_const_100 ), RealField(_sage_const_20 ), RDF):
+    for x in (np.float64(_sage_const_2 ), np.float64(-_sage_const_1p5 ), np.float32(_sage_const_0p5 ), np.float64(_sage_const_0 ), np.float64("inf"), np.bool_(True), np.array(_sage_const_2p0 ), np.array(_sage_const_3 )):
+        v = vector(R, [_sage_const_5 /_sage_const_2 , -_sage_const_15 /_sage_const_4 , _sage_const_4 ]) % x
+        print(v.base_ring() == R, [float(e) for e in v])
+print([float(e) for e in vector(RR, [_sage_const_2p5 , -_sage_const_3p7 , _sage_const_4 ]) % np.float64(_sage_const_2 )], vector(RR, []) % np.float64(_sage_const_2 ))

@@ -74,3 +74,10 @@ for A in (vector(R, [3, 5]), vector(R, [-1.25, 7]), matrix(R, [[3, 5], [7, 9]]),
         print(ask(operator.floordiv, A, k), ask(operator.floordiv, k, A), ask(operator.mod, k, A))
 A = vector(NumberField(polygen(QQ)^3 - 2, "d"), [3, 5])
 print(ask(operator.floordiv, A, np.float64(2)), ask(operator.floordiv, np.float64(2), A))
+
+print("remainders of a real vector by a float")
+for R in (RR, RealField(100), RealField(20), RDF):
+    for x in (np.float64(2), np.float64(-1.5), np.float32(0.5), np.float64(0), np.float64("inf"), np.bool_(True), np.array(2.0), np.array(3)):
+        v = vector(R, [5/2, -15/4, 4]) % x
+        print(v.base_ring() == R, [float(e) for e in v])
+print([float(e) for e in vector(RR, [2.5, -3.7, 4]) % np.float64(2)], vector(RR, []) % np.float64(2))

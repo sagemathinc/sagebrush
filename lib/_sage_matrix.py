@@ -690,6 +690,8 @@ class _ToNumPy:
             array = True
             if _no_dimensions(x):
                 y, kind = x.item(), {"i": "int", "u": "int", "f": "float", "b": "bool"}.get(x.dtype.kind)
+            elif name == "longdouble" and R is not sa.ZZ and (float(x) == x or x != x):
+                y, kind, array = float(x), "float", False
         c = sa.Integer(int(y)) if kind == "int" else None
         real = kind in ("int", "float", "bool")
         r = None
@@ -713,16 +715,17 @@ class _ToNumPy:
                     raise ArithmeticError("reduction modulo %s not defined" % c)
                 r = [R(R(e) % sa.Integer(c)) for e in xs]
         elif R is sa.RDF:
-            if real and (array or _of_numpy(x)):
+            if real and (array or name == "longdouble" or _of_numpy(x)):
                 r = [_float_remainder(e, float(y)) for e in xs]
         elif _FLOATING.get(type(R).__name__) == "f":
             if c is not None and not array:
                 r = [e % c for e in xs]
             elif name.startswith("float") and grid and R.precision() < 53:
                 r = [e % R(float(y)) for e in xs]
-            elif real and grid and R.precision() == 53 and (array or name in ("float64", "bool", "bool_")):
-                # (a vector over RR has NumPy's numbers as entries then, in Sage)
-                r = [_float_remainder(e, float(y)) for e in xs]
+            elif real and (not grid or R.precision() == 53 and (array or name in ("float64", "longdouble", "bool", "bool_"))):
+                # (a vector has NumPy's numbers as entries then, in Sage: the same numbers, in R here)
+                own = not array and R.precision() < 53 if kind == "float" else R.precision() > 53
+                r = [e % R(float(y)) for e in xs] if own else [_float_remainder(e, float(y)) for e in xs]
         if r is None:
             self._no_operation("%", x)
         return self.parent()([R(e) for e in r])
