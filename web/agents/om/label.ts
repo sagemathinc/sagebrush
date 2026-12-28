@@ -32,6 +32,8 @@ export type OpenModel = {
   /** OpenRouter's privacy routing: allow providers that may store or train on the prompts (off: data_collection deny);
    *  zero-data-retention endpoints only */
   allowCollection?: boolean;
+  /** who allowed that for this chat (kept-for.ts mayTrain): it's of no one else */
+  allowBy?: string[];
   zdr?: boolean;
   /** OpenRouter's web search (the openrouter:web_search server tool): unset, the browser's last choice (on at first);
    *  false off (to save money, for privacy, or to benchmark) */
