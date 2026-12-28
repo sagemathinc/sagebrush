@@ -2420,8 +2420,8 @@ class NumberFieldElement(_RationalValue):
             return self._c == other._c
         if type(other).__name__ == "ndarray" or getattr(type(other), "_no_scalar", False):
             return NotImplemented  # (the array answers for each of its values)
-        if type(other).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
-            return NotImplemented  # (compared in QQbar, through the field's embedding; without one, unequal)
+        if type(other).__name__ in ("AlgebraicNumber", "AlgebraicReal") or type(other).__name__ == "Series" and _is_tower_field(other.base_ring()):
+            return NotImplemented  # (compared in QQbar, through the field's embedding; without one, unequal; or in the series' ring)
         ideals = _sys.modules.get("_sage_nf_ideal")
         if ideals is not None and isinstance(other, ideals.NumberFieldIdeal):
             return NotImplemented

@@ -194,6 +194,17 @@ def field_pair(a, b):
     return None
 
 
+def _apart(a, b):
+    """Whether enclosures prove that the elements a and b of two embedded fields are different numbers::
+
+        sage: QuadraticField(1009).gen() == CyclotomicField(1009).gen(), QuadraticField(5).gen() == CyclotomicField(5)(QuadraticField(5).gen())
+        (False, True)
+    """
+    from _sage_nf_more import _algebraic
+    (p, q, d), (u, v, e) = _algebraic(a)._ball(20), _algebraic(b)._ball(20)
+    return max(abs(p - u), abs(q - v)) > d + e
+
+
 def field_order(a, b, op):
     """Order at a common place, preserving quadratic reflected dispatch."""
     from _sage_nf import NumberField_absolute, NumberFieldElement, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression
@@ -219,6 +230,8 @@ def field_order(a, b, op):
                     return incompatible(a, b, op)
                 from _sage_nf_more import _cyclo_normalized
                 return op(_cyclo_normalized(a), _cyclo_normalized(b))
+            if not (m and n) and model._has_embedding(a._K) and model._has_embedding(b._K) and _apart(a, b):
+                return op is operator.ne
         pair = field_pair(a, b)
         if pair is None:
             if model._has_embedding(a._K) and model._has_embedding(b._K):

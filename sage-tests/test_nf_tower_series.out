@@ -1,0 +1,347 @@
+-- a number beside a series over QQ, ZZ and the lower fields
+c + 1 + t | c + 1 + t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+1 + t + c | c + 1 + t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c - 1 + t | c - 1 - t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+1 + t - c | -c + 1 + t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c * 1 + t | c + c*t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+1 + t * c | c + c*t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c / 1 + t | c - c*t + c*t^2 - c*t^3 + O(t^4) | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+1 + t / c | 1/2*a*c^2 + 1/2*a*c^2*t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c == 1 + t | False | <class 'bool'>
+1 + t == c | False | <class 'bool'>
+c + t + O(t^3) | c + t + O(t^3) | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+t + O(t^3) + c | c + t + O(t^3) | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c - t + O(t^3) | c - t + O(t^3) | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+t + O(t^3) - c | -c + t + O(t^3) | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c * t + O(t^3) | c*t + O(t^3) | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+t + O(t^3) * c | c*t + O(t^3) | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c / t + O(t^3) | c*t^-1 + O(t) | Laurent Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+t + O(t^3) / c | 1/2*a*c^2*t + O(t^3) | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c == t + O(t^3) | False | <class 'bool'>
+t + O(t^3) == c | False | <class 'bool'>
+b + 1/l + O(l) | t^-1 + b + O(t) | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+1/l + O(l) + b | t^-1 + b + O(t) | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b - 1/l + O(l) | -t^-1 + b + O(t) | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+1/l + O(l) - b | t^-1 - b + O(t) | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b * 1/l + O(l) | b*t^-1 + O(t) | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+1/l + O(l) * b | b*t^-1 + O(t) | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b / 1/l + O(l) | b*t + O(t^3) | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+1/l + O(l) / b | 1/3*b*t^-1 + O(t) | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b == 1/l + O(l) | False | <class 'bool'>
+1/l + O(l) == b | False | <class 'bool'>
+c + tz | c + t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+tz + c | c + t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c - tz | c - t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+tz - c | -c + t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c * tz | c*t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+tz * c | c*t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c / tz | c*t^-1 | Laurent Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+tz / c | 1/2*a*c^2*t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+c == tz | False | <class 'bool'>
+tz == c | False | <class 'bool'>
+b + a + tn | b + a + t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+a + tn + b | b + a + t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b - a + tn | b - a - t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+a + tn - b | -b + a + t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b * a + tn | a*b + b*t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+a + tn * b | a*b + b*t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b / a + tn | 1/2*a*b - 1/2*b*t + 1/4*a*b*t^2 - 1/4*b*t^3 + O(t^4) | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+a + tn / b | 1/3*a*b + 1/3*b*t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b == a + tn | False | <class 'bool'>
+a + tn == b | False | <class 'bool'>
+d + t | d + t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+t + d | d + t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+d - t | d - t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+t - d | -d + t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+d * t | d*t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+t * d | d*t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+d / t | d*t^-1 | Laurent Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+t / d | ((b - a)*d)*t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+d == t | False | <class 'bool'>
+t == d | False | <class 'bool'>
+d + b + tp | d + b + t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+b + tp + d | d + b + t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+d - b + tp | d - b - t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+b + tp - d | -d + b + t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+d * b + tp | b*d + d*t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+b + tp * d | b*d + d*t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+d / b + tp | 1/3*b*d - 1/3*d*t + 1/9*b*d*t^2 - 1/9*d*t^3 + O(t^4) | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+b + tp / d | (-a*b + 3)*d + ((b - a)*d)*t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+d == b + tp | False | <class 'bool'>
+b + tp == d | False | <class 'bool'>
+d + a/ln | a*t^-1 + d | Laurent Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+a/ln + d | a*t^-1 + d | Laurent Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+d * a/ln | a*d*t^-1 | Laurent Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+a/ln * d | a*d*t^-1 | Laurent Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+R(3) + t | 3 + t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+t + R(3) | 3 + t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+R(3) - t | 3 - t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+t - R(3) | -3 + t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+R(3) * t | 3*t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+t * R(3) | 3*t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+R(3) / t | 3*t^-1 | Laurent Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+t / R(3) | 1/3*t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+R(3) == t | False | <class 'bool'>
+t == R(3) | False | <class 'bool'>
+P(2) == 2 + 0*t | True | <class 'bool'>
+2 + 0*t == P(2) | True | <class 'bool'>
+P(a) == a + 0*tn | True | <class 'bool'>
+a + 0*tn == P(a) | True | <class 'bool'>
+a + b + tp | b + a + t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + tp + a | b + a + t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+a - b + tp | -b + a - t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + tp - a | b - a + t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+a * b + tp | a*b + a*t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + tp * a | a*b + a*t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+a / b + tp | 1/3*a*b - 1/3*a*t + 1/9*a*b*t^2 - 1/9*a*t^3 + O(t^4) | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + tp / a | 1/2*a*b + 1/2*a*t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+a == b + tp | False | <class 'bool'>
+b + tp == a | False | <class 'bool'>
+tn + b + tp | b + 2*t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + tp + tn | b + 2*t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+tn * b + tp | b*t + t^2 | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + tp * tn | b*t + t^2 | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+tn == b + tp | False | <class 'bool'>
+b + tp == tn | False | <class 'bool'>
+1/l + b + tp | t^-1 + b + t | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + tp + 1/l | t^-1 + b + t | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+1/l * b + tp | b*t^-1 + 1 | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + tp * 1/l | b*t^-1 + 1 | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+P[t] + l | b + 2*t | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+l + P[t] | b + 2*t | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+P[t] * l | b*t + t^2 | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+l * P[t] | b*t + t^2 | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + QQ[y][[t]] | b + t | Power Series Ring in t over Univariate Polynomial Ring in y over Number Field in b with defining polynomial z^2 - 3 over its base field
+QQ[y][[t]] + b | b + t | Power Series Ring in t over Univariate Polynomial Ring in y over Number Field in b with defining polynomial z^2 - 3 over its base field
+-- no common ring
+b + O | TypeError
+O + b | TypeError
+b * O | TypeError
+O * b | TypeError
+b == O | False | <class 'bool'>
+O == b | False | <class 'bool'>
+b + M | TypeError
+M + b | TypeError
+b * M | TypeError
+M * b | TypeError
+b == M | False | <class 'bool'>
+M == b | False | <class 'bool'>
+b + R | TypeError
+R + b | TypeError
+b * R | TypeError
+R * b | TypeError
+b == R | False | <class 'bool'>
+R == b | False | <class 'bool'>
+b + RR | TypeError
+RR + b | TypeError
+b * RR | TypeError
+RR * b | TypeError
+b == RR | False | <class 'bool'>
+RR == b | False | <class 'bool'>
+b + QQbar | TypeError
+QQbar + b | TypeError
+b * QQbar | TypeError
+QQbar * b | TypeError
+b == QQbar | False | <class 'bool'>
+QQbar == b | False | <class 'bool'>
+b + GF | TypeError
+GF + b | TypeError
+b * GF | TypeError
+GF * b | TypeError
+b == GF | False | <class 'bool'>
+GF == b | False | <class 'bool'>
+b + Qp | TypeError
+Qp + b | TypeError
+b * Qp | TypeError
+Qp * b | TypeError
+b == Qp | False | <class 'bool'>
+Qp == b | False | <class 'bool'>
+b + SR | TypeError
+SR + b | TypeError
+b * SR | TypeError
+SR * b | TypeError
+b == SR | False | <class 'bool'>
+SR == b | False | <class 'bool'>
+w + b + tp | TypeError
+b + tp + w | TypeError
+w * b + tp | TypeError
+b + tp * w | TypeError
+w == b + tp | False | <class 'bool'>
+b + tp == w | False | <class 'bool'>
+tp + w-series | TypeError
+w-series + tp | TypeError
+tp == w-series | False | <class 'bool'>
+w-series == tp | False | <class 'bool'>
+tp + tr | TypeError
+-- embedded fields
+u + h + t | h + 2*s + t | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+h + t + u | h + 2*s + t | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+u - h + t | -h + 2*s - t | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+h + t - u | h - 2*s + t | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+u * h + t | 2*s*h + 2*s*t | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+h + t * u | 2*s*h + 2*s*t | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+u / h + t | 2/3*s*h - 2/3*s*t + 2/9*s*h*t^2 - 2/9*s*t^3 + O(t^4) | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+h + t / u | 1/4*s*h + 1/4*s*t | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+u == h + t | False | <class 'bool'>
+h + t == u | False | <class 'bool'>
+u + t + h + t | h + 2*s + 2*t | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+h + t + u + t | h + 2*s + 2*t | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+u + t * h + t | 2*s*h + (h + 2*s)*t + t^2 | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+h + t * u + t | 2*s*h + (h + 2*s)*t + t^2 | Power Series Ring in t over Number Field in h with defining polynomial x^2 - 3 over its base field
+u + t == h + t | False | <class 'bool'>
+h + t == u + t | False | <class 'bool'>
+h + u + t | TypeError
+u + t + h | TypeError
+h * u + t | TypeError
+u + t * h | TypeError
+h == u + t | False | <class 'bool'>
+u + t == h | False | <class 'bool'>
+u == 2*s | True | <class 'bool'>
+2*s == u | True | <class 'bool'>
+z8 + h + t | TypeError
+h + t + z8 | TypeError
+z8 == h + t | False | <class 'bool'>
+h + t == z8 | False | <class 'bool'>
+v + t | TypeError
+t + v | TypeError
+v * t | TypeError
+t * v | TypeError
+v == t | False | <class 'bool'>
+t == v | False | <class 'bool'>
+v + V[[t]] | 2*v + t | Power Series Ring in t over Number Field in v with defining polynomial x^2 - 3 over its base field
+V[[t]] + v | 2*v + t | Power Series Ring in t over Number Field in v with defining polynomial x^2 - 3 over its base field
+v == V[[t]] | False | <class 'bool'>
+V[[t]] == v | False | <class 'bool'>
+e + t | e + t | Power Series Ring in t over Number Field in e with defining polynomial x^2 - 3 over its base field
+t + e | e + t | Power Series Ring in t over Number Field in e with defining polynomial x^2 - 3 over its base field
+e * t | e*t | Power Series Ring in t over Number Field in e with defining polynomial x^2 - 3 over its base field
+t * e | e*t | Power Series Ring in t over Number Field in e with defining polynomial x^2 - 3 over its base field
+e + b + tp | TypeError
+b + tp + e | TypeError
+e == b + tp | False | <class 'bool'>
+b + tp == e | False | <class 'bool'>
+j + b + tp | b + a + 1 + t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + tp + j | b + a + 1 + t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+j * b + tp | (a + 1)*b + (a + 1)*t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + tp * j | (a + 1)*b + (a + 1)*t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+b + j + t | TypeError
+j + t + b | TypeError
+b == j + t | False | <class 'bool'>
+j + t == b | False | <class 'bool'>
+-- sums, vectors, matrices
+sum c, t | c + t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+vector c, t | (c, t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+sum t, c | c + t | Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+vector t, c | (t, c) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Number Field in c with defining polynomial z^3 - a over its base field
+sum b, l | b + t | Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+vector b, l | (b, t) | Vector space of dimension 2 over Laurent Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+sum d, b, t | d + b + t | Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+vector d, b, t | (d, b, t) | Ambient free module of rank 3 over the principal ideal domain Power Series Ring in t over Number Field in d with defining polynomial x^2 - b - a over its base field
+sum a, t, b | b + a + t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+vector a, t, b | (a, t, b) | Ambient free module of rank 3 over the principal ideal domain Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+sum b, c, t | TypeError
+vector b, c, t | TypeError
+sum b, tr | TypeError
+vector b, tr | TypeError
+sum v, t | TypeError
+vector v, t | TypeError
+sum b, c | TypeError
+vector b, c | TypeError
+b*vector | (b*t, b) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+t*vector | (b*t, t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+dot | a + b*t | Power Series Ring in t over Number Field in b with defining polynomial z^2 - 3 over its base field
+equal | True
+matrix c | [c] | Full MatrixSpace of 1 by 1 dense matrices over Number Field in c with defining polynomial z^3 - a over its base field
+matrix b, d | [b d] | Full MatrixSpace of 1 by 2 dense matrices over Number Field in d with defining polynomial x^2 - b - a over its base field
+c*ZZ | [2*c] | Full MatrixSpace of 1 by 1 dense matrices over Number Field in c with defining polynomial z^3 - a over its base field
+c^-1 | [1/2*a*c^2] | Full MatrixSpace of 1 by 1 dense matrices over Number Field in c with defining polynomial z^3 - a over its base field
+matrix b, c | TypeError
+M*t | [c*t]
+square | (True, True)
+-- membership
+in 1 | [True, True, False, False]
+in 2 | [True, False, True, True, False, False, False, False]
+-- one number in two fields
+large | [False, True]
+5 | [True, True, True, False]
+8 | [True, True, True, False]
+12 | [True, True, True, False]
+-3 | [True, True, True, False]
+-7 | [True, True, True, False]
+21 | [True, True, True, False]
+-- matrices over cyclotomic fields, some without an embedding
+z3 z4 | Cyclotomic Field of order 12 and degree 4
+z3 z4 matrix | Cyclotomic Field of order 12 and degree 4
+y3 z4 | TypeError
+y3 z4 matrix | TypeError
+z3 y4 | TypeError
+z3 y4 matrix | TypeError
+y3 y4 | TypeError
+y3 y4 matrix | TypeError
+y3 y3 | Cyclotomic Field of order 3 and degree 2
+y3 y3 matrix | Cyclotomic Field of order 3 and degree 2
+-- symbolic and real numbers in a field
+in | [False, True, False, True, False, True, False]
+U(CC) | TypeError
+Q(i)(CC) | TypeError
+Q(i) | 2*a + 1 | Number Field in a with defining polynomial x^2 + 1 with a = 1*I
+N(CC) | TypeError
+N(SR(3)) | 3 | Number Field in a with defining polynomial x^2 - 2
+N(sqrt(4)) | 2 | Number Field in a with defining polynomial x^2 - 2
+N(pi) | TypeError
+-- characters with values in two fields
+G H4 | [False, False]
+G H4 * | TypeError
+H4 G | [False, False]
+H4 G * | TypeError
+G G8 | [True, True]
+G G8 * | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1
+G8 G | [True, True]
+G8 G * | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1
+H4 H8 | [False, False]
+H4 H8 * | TypeError
+H4 H4 | [True, True]
+H4 H4 * | Dirichlet character modulo 5 of conductor 5 mapping 2 |--> -1
+G8 H8 | [False, False]
+G8 H8 * | TypeError
+-- extensions and base maps
+ext | 5 | Number Field in g with defining polynomial x^2 - 5 over its base field
+ext y | 5 | Number Field in g with defining polynomial y^2 - 5 over its base field
+ext b | b | Number Field in g with defining polynomial x^2 - b over its base field
+own | b - a | Number Field in b with defining polynomial z^2 - 3 over its base field
+into P | b - a | Number Field in b with defining polynomial z^2 - 3 over its base field
+above | b - a | Number Field in d with defining polynomial x^2 - b - a over its base field
+of N | ValueError
+-- series over residues
+r + b | TypeError
+b*r | TypeError
+0 | False | <class 'bool'>
+r + P[t] | TypeError
+r + tp | TypeError
+tp*r | TypeError
+r == tp | False | <class 'bool'>
+r9*b | TypeError
+r + 3 | 3 + t | Power Series Ring in t over Finite Field of size 5
+r9 + g | g + t | Power Series Ring in t over Finite Field in g of size 3^2
+tp + GF | TypeError
+r + a | TypeError
+t*GF | 2*t | Power Series Ring in t over Finite Field of size 5
+r/2 | 3*t | Power Series Ring in t over Finite Field of size 5
+k + 0 | x | Power Series Ring in x over Symbolic Ring
+k + GF(0) | x | Power Series Ring in x over Symbolic Ring
+k + GF(1) | TypeError
+k + y | TypeError
+0*k | True | <class 'bool'>
+k + Frac | x | Power Series Ring in x over Symbolic Ring
+k + Frac 9 | TypeError
+k/GF | TypeError
+k*GF | TypeError
+k + QQ | x + x | Power Series Ring in x over Symbolic Ring
+-- negative powers
+p1 | 0.707106781186548 | Real Field with 53 bits of precision
+p2 | 0.840896415253715 | Complex Field with 53 bits of precision
+p3 | 0.227544930281114 - 0.549342056733905*I | Complex Field with 53 bits of precision
+p4 | 1.00000000000000e30 | Real Field with 53 bits of precision
+p5 | 0.111111111111111 | Real Field with 53 bits of precision
+p6 | 0.643594252905583 + 1.55377397403004*I | Complex Field with 53 bits of precision
+p7 | 1.00000000000000e300 | Real Field with 53 bits of precision

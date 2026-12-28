@@ -55,6 +55,8 @@ def _kind(B):
         return "algebraic"
     if _s._number_field(B):
         return "nf"
+    if _s._over_number_field(B):
+        return "tower"
     if _s._is_padic(B):
         return "padic"
     if _s._finite(B):
@@ -151,9 +153,6 @@ def _generator_image(A, T):
         if m:
             from _sage_nf import _cyclo_maps
             return T(A.gen()) if _cyclo_maps(A, T) else None
-        from _sage_nf import _cyclo_power
-        t = T.gen() ** pow(_cyclo_power(T), -1, n)
-        zeta = lambda k: (t if w == n else -t ** ((n + 1) // 2)) ** (w // k)
     if not m and not n and A._uf == T._uf and A._n > 2 and A._chosen_root() == T._chosen_root():
         return T.gen()
     p, q = _quadratic(A), _quadratic(T)
@@ -172,8 +171,12 @@ def _generator_image(A, T):
         d = int(A.discriminant())
         if w % d:
             return None
-        z = zeta(abs(d))
-        root = sum((T(int(_s._sa().kronecker(d, k))) * z ** k for k in range(abs(d))), T(0)) * isqrt(D // d)
+        from _sage_nf import _cyclo_power
+        from _sage_nf_more import _cyclo_fold
+        m = w // abs(d)
+        step, sign = (m, 1) if w == n else (m * (n + 1) // 2, (-1) ** m)
+        step = step * pow(_cyclo_power(T), -1, n) % n
+        root = T._from_model(_cyclo_fold([(k * step % n, int(_s._sa().kronecker(d, k)) * sign ** k) for k in range(abs(d))], n)) * isqrt(D // d)
     return (root * e - b) / (2 * a)
 
 
@@ -218,6 +221,39 @@ def _number_fields(A, B):
             return A
         return None
     return B if _generator_image(A, B) is not None else None
+
+
+def _tower_field(A, B):
+    """The one of the coefficient rings A and B that contains the other, where one is a relative number field: it
+    contains QQ, the fields below it, and what coerces into them.  Else None.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ, 'x'); K.<a> = QuadraticField(2); T.<b> = K.extension(x^2 - 3); L.<c> = T.extension(x^2 - 5)
+        sage: t = QQ[['t']].gen(); s = K[['t']].gen(); u = QuadraticField(8, 'u').gen()
+        sage: c + t, (b/s + a).parent(), c*(b + T[['t']].gen()), u + (b + s)
+        (c + t, Laurent Series Ring in t over Number Field in b with defining polynomial x^2 - 3 over its base field, b*c + c*t, b + 2*a + t)
+        sage: try: b + u.parent()[['t']].gen()  # (into K only, and no field over both is made)
+        ....: except TypeError: print("TypeError")
+        TypeError
+    """
+    for S, T in ((A, B), (B, A)):
+        if _kind(T) == "tower" and (_kind(S) == "rational" or _kind(S) in ("nf", "tower") and T.has_coerce_map_from(S)):
+            return T
+    return None
+
+
+def beside_tower(R, P):
+    """False where one of R and P is a relative field, or polynomials over one, that takes no series of the other: as
+    Sage, a number of T extends the coefficients of series only from QQ and the fields below T, not from another field
+    that is embedded there, and from none if a field above T's absolute base has a root chosen by embedding=."""
+    for R, P in ((R, P), (P, R)):
+        F, K = _bottom(R), _bottom(P)
+        if _kind(K) == "tower" and F is not K and _s._series_base(R) and not _s._series_base(P):
+            from _sage_nf_relative import _below, _placed
+            if not _below(F, K) and (_placed(K) or _kind(F) == "nf" and not _below(K, F)):
+                return False
+    return True
 
 
 def embeds(T):
@@ -332,6 +368,8 @@ def common_ring(A, B):
     a, b = _kind(A), _kind(B)
     if a is None or b is None:
         raise Undecided
+    if "tower" in (a, b):
+        return _tower_field(A, B)
     if "padic" in (a, b):
         return _padic_ring(A, B) if a == "padic" else _padic_ring(B, A)
     if "finite" in (a, b):
@@ -541,6 +579,8 @@ def target(R, o):
     B, P = R._base, _r._parent(o)
     if P is None:
         raise Undecided
+    if not beside_tower(R, P):
+        return None
     symbols = _bottom(P) is _s._sa().SR
     if symbols and _bottom(B) is not _s._sa().SR and not _s._series_base(P):
         return None  # (a symbolic expression, 3 too, is no element beside other coefficients, as Sage)

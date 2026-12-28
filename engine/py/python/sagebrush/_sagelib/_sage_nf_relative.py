@@ -50,6 +50,8 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
             S = x._K if isinstance(x, NumberFieldElement) else x.parent()
             if S is self or _below(self, S):
                 return True
+            if isinstance(x, NumberFieldElement) and (self.has_coerce_map_from(S) or x._is_rational() and x in self.base_field()):
+                return True
             from _sage_nf_convert import _descends
             return isinstance(x, _RelativeElement) and _descends(x, self)
         from _sage_nf import _layer, _is_a, _FRACTIONS
@@ -147,6 +149,8 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
     def is_field(self, proof=True):
         return True
 
+    is_integral_domain = is_field
+
     def degree(self):
         raise NotImplementedError("For a relative number field you must use relative_degree or absolute_degree as appropriate")
 
@@ -234,6 +238,15 @@ def _below(L, F):
     return False
 
 
+def _placed(K):
+    """Whether embedding= chose a root for the relative field K or for one below it."""
+    while isinstance(K, NumberField_relative):
+        if K._place is not None:
+            return True
+        K = K.base_field()
+    return False
+
+
 def _between(S, x):
     """x in S by the structure maps, where one of S and x's field is the other renamed; else None."""
     F = x._K if isinstance(x, NumberFieldElement) else x.parent()
@@ -313,7 +326,7 @@ class _RelativeElement(_RationalValue, QuotientElement):
         return super()._coerce(other)
 
     def __eq__(self, other):
-        if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Polynomial_ff":
+        if getattr(other, "_is_ffmatrix", False) or type(other).__name__ in ("Polynomial_ff", "Series"):
             return NotImplemented
         if _is_expression(other):
             other = _own_i(self, other)

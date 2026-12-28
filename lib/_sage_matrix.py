@@ -6033,7 +6033,7 @@ def _inferred_field(rows, extra=(), adapt=True):
 
     if not any(isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float, complex))
                or (not isinstance(x, (int, _F)) and _inexact_parent(x) is not None)
-               or _algebraic_element(x)
+               or _algebraic_element(x) or type(x).__name__ == "_TowerElement"
                for x in chain.from_iterable(rows)):
         return None
 
@@ -6951,7 +6951,7 @@ def matrix(*args, **kwds):
         return _sage_padic.padic_matrix(pb, rows)
     if base is None:
         base = _inferred_field(rows, _row_rings(args[-1]) if args else ())
-        if base is None and _beside_polynomials(rows):
+        if base is None and _beside_polynomials(rows) or type(base).__name__ == "SeriesRing_":
             return _loose_matrix(rows, ncols)
         if _sage_ffmat._is_ff(base):
             return _sage_ffmat.FFMatrix(base, _inferred_rows(base, rows), ncols)

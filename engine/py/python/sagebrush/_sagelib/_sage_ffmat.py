@@ -1027,6 +1027,11 @@ def _vector_pushout(R, S):
     if a is None or b is None:
         if _never_meet(R, S):
             return None
+        series = _sys.modules.get("_sage_series")
+        if series is not None and (series._series_base(R) or series._series_base(S)):
+            from _sage_series_coerce import _bottom_kind, beside_tower, common_ring
+            if {_bottom_kind(R), _bottom_kind(S)} <= {"rational", "nf", "tower"}:
+                return common_ring(R, S) if beside_tower(R, S) else None
         raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
     if a == "ZZ":
         return S
@@ -3441,7 +3446,7 @@ class FFMatrix(_ToNumPy):
         for any shape, as in Sage)."""
         F = _pushout(self._base, o)
         if F is None:
-            A = _nf()._beside_scalar(self, o) if _ring_class(self._base) in ("nf", "AA", "QQbar") else None
+            A = _nf()._beside_scalar(self, o) if _ring_class(self._base) in ("nf", "rel", "AA", "QQbar") else None
             if A is None:
                 return None
             if left:

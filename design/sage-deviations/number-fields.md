@@ -9,8 +9,9 @@
 - A field without a chosen embedding has no numbers beside `RR`, `CC` and the like: refused in words.
 
 **Conversions between fields**
-- A rational number lies in every number field: `CyclotomicField(8)(CyclotomicField(5)(3))` is 3 (Sage: TypeError), and `in` agrees.
+- A rational number lies in every number field: `CyclotomicField(8)(CyclotomicField(5)(3))` is 3 (Sage: TypeError), and `in` agrees, also for relative fields.
 - In a tower an element goes down again, at every depth, when its upper coordinates are constant: with `L = D.extension(...)`, `D(L(d) + 1)` is `d + 1` and `L(d) in D` is True. Sage does it for some equations only and otherwise raises ValueError, TypeError or NotImplementedError. A coordinate that isn't constant is a ValueError, and `in` is False.
+- A fraction of power series beside a number of a relative field is computed over that field; Sage raises TypeError in some of these cases. A matrix with numbers and series as entries has the right entries, but its ring is printed as the Symbolic Ring.
 - Residues are never lifted by arithmetic: `a^GF(5)(2)`, `divmod(a, GF(5)(2))`, `divmod(a, vector(GF(7), [2, 0]))` and `K['y'].gen() // GF(5)(2)` are TypeErrors.
 - Over an embedded field that doesn't contain it, a symbolic number is a ValueError. With an embedding given as a symbolic expression, or for `x^2 + 1` without one, the kind of error can differ from Sage's, and nothing is guessed.
 
