@@ -332,9 +332,29 @@ try {
   await ev(`(document.getElementById('lp-term-btn').click(), true)`);
   await sleep(200);
   ok("LF-terminal", await ev(`!document.querySelector('#host-term').hidden && !document.querySelector('.lp-panel').closest('[inert]') && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'true'`) && await fe(`__f.seen.some((m) => m.terminal)`), ">_ shows the frame's panel and asks it for the terminal");
+  // (the memory of that Linux: a line under its terminal, with a frame that knows of sizes)
+  const memNow = () => ev(`(() => { const m = document.querySelector('.lp-mem'), s = m.querySelector('select'), f = document.querySelector('.lp-panel iframe').getBoundingClientRect(), p = document.querySelector('.lp-panel').getBoundingClientRect(); return { there: m.checkVisibility(), offers: s && [...s.options].map((o) => o.text), on: s?.value, says: m.querySelector('[role=status]')?.textContent, bar: Math.round(m.getBoundingClientRect().height), left: Math.round(p.height - f.height), kept: localStorage.getItem('lp-linux-memory') }; })()`);
+  const pickMem = async (v) => { await ev(`(() => { const s = document.querySelector('.lp-mem select'); s.value = '${v}'; s.dispatchEvent(new Event('change')); })()`); await sleep(150); };
+  const memSent = () => fe(`JSON.stringify(__f.seen.filter((m) => m.memory).map((m) => m.memory.mib))`);
+  let mm = await memNow();
+  ok("LF-mem-older", !mm.there && mm.left === 0, "a frame that says nothing of sizes: no line about Linux's memory, the terminal has the whole panel", mm);
+  await fe(`(__f.send({ memory: { sizes: [512, 1024, 2048], asked: 0, runs: null } }), true)`); await sleep(200);
+  mm = await memNow();
+  ok("LF-mem", mm.there && JSON.stringify(mm.offers) === JSON.stringify(["Right for this device", "512 MB", "1,024 MB", "2,048 MB"]) && mm.on === "0" && mm.says === "" && mm.left === mm.bar && mm.bar < 40, "one that does: the sizes, the device's own chosen, in a low line under the terminal", mm);
+  await fe(`(__f.send({ memory: { sizes: [512, 1024, 2048], asked: 0, runs: 2048 } }), true)`); await sleep(200);
+  const ran = (await memNow()).says;
+  await pickMem("1024"); mm = await memNow();
+  ok("LF-mem-chosen", ran === "Linux runs with 2,048 MB." && mm.says === "Linux runs with 2,048 MB. To use the new size, reload this page." && mm.kept === "1024" && (await memSent()) === "[1024]" && await ev(`document.activeElement === document.querySelector('.lp-mem select')`), "a size chosen: kept, told to the frame, and that it takes a reload; the keyboard stays there", [ran, mm, await memSent()]);
+  await fe(`(__f.send({ memory: { sizes: [512, 1024, 2048], asked: 1024, runs: 512 } }), true)`); await sleep(200);
+  ok("LF-mem-less", (await memNow()).says === "Linux runs with 512 MB: this browser didn't give it more.", "less than was asked for: said", await memNow());
+  await pickMem("0"); mm = await memNow();
+  ok("LF-mem-auto", mm.kept === null && (await memSent()) === "[1024,0]", "back to the device's own: nothing kept", [mm, await memSent()]);
   await fe(`(__f.send({ show: { on: false } }), true)`);
   await sleep(200);
   ok("LF-hide", await ev(`document.querySelector('#host-term').hidden && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'false'`), "the frame's Hide hides the panel");
+  await fe(`(__f.send({ show: { on: true } }), true)`); await sleep(200);
+  ok("LF-mem-sign-in", await ev(`!document.querySelector('#host-term').hidden`) && !(await memNow()).there, "shown by itself, for a sign-in: the terminal has all the room, no line about memory", await memNow());
+  await fe(`(__f.send({ show: { on: false } }), true)`); await sleep(200);
 
   // ---- handoff: the chat switched to Codex, given the conversation so far; Codex's menus from its catalog
   await fe(`(__f.send({ catalog: { codex: [{ slug: "gpt-5.6-codex", name: "GPT-5.6 Codex", efforts: ["low", "medium", "high"], isDefault: true, defaultEffort: "medium" }] } }), true)`);

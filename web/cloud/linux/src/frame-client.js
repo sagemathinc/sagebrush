@@ -30,6 +30,8 @@
 //     terminal   { }                     >_ : boot Linux if needed and show the terminal
 //     mount      { on }                  whether the person's My files are offered at /cloud (only to a frame that can)
 //     filed      { id, value } | { id, bytes } | { id, code, message }   an operation's answer (code: an errno's name)
+//     memory     { mib }                 how much memory Linux gets when it starts next: one of the sizes offered, or 0:
+//                                        a size for this device (what it has without this message)
 //     look       { light, colors }       how the page's terminals look: this one is drawn so, with no head of its own
 //                                        (colors: xterm's names for them, each #rrggbb)
 //   frame -> page:
@@ -37,6 +39,8 @@
 //                                        doesn't know it, refuses it and sends none)
 //     tells      { steers: true }        this frame says of each steer that has a number whether its agent was given it, and
 //                                        knows hold (said before ready, as takes)
+//     memory     { sizes, asked, runs }  the sizes offered, in MiB, and what the Linux that runs was asked for (0: a size for
+//                                        the device) and has (null: none runs yet). Said before ready, and as Linux starts
 //     ready      { v, claude, codex }    the port is taken; the pinned versions
 //     status     { text, frac, short }   the panel's status line
 //     show       { on }                  show or hide the frame's panel (sign-in, Hide)
@@ -67,6 +71,11 @@ const APP = document.documentElement.dataset.app ?? "";
 //  takes its token in the address, RELAY_BY_QUERY)
 const RELAY = document.documentElement.dataset.relay ?? "", BY_QUERY = document.documentElement.dataset.relayBy === "query";
 const V = 1;
+// (Linux's memory. What it has once touched stays the page's until the page goes, its file cache too: so on a phone, whose
+//  browser ends a page that takes much, 512, enough for either agent at work; not less, whatever a device says of itself)
+const SIZES = [512, 1024, 2048];
+/** The size asked for (0: a size for this device). */
+let mib = 0;
 const $ = (id) => document.getElementById(id);
 
 // ---- the pinned agents (William, Dec 21: served from our storage, each the publisher's release, unmodified,
@@ -261,6 +270,7 @@ const IN = {
   mount: (c) => keysAre(c, ["on"]) && typeof c.on === "boolean",
   filed: (r) => isObj(r) && int(r.id) && (keysAre(r, ["id", "value"]) || (keysAre(r, ["id", "bytes"]) && r.bytes instanceof Uint8Array && r.bytes.length <= FILE_PART) ||
     (keysAre(r, ["id", "code", "message"]) && typeof r.code === "string" && /^E[A-Z0-9]{1,20}$/.test(r.code) && str(r.message, 2000))),
+  memory: (m) => keysAre(m, ["mib"]) && (m.mib === 0 || SIZES.includes(m.mib)),
   look: (l) => keysAre(l, ["light", "colors"]) && typeof l.light === "boolean" && keysAre(l.colors, ["background", "foreground", "cursor", "selectionBackground"], ANSI) && Object.values(l.colors).every((c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)),
 };
 const ON = {
@@ -280,6 +290,7 @@ const ON = {
   filed: (r) => { const w = asked.get(r.id); if (w) { asked.delete(r.id); w(r); } },
   // (a page with a look for it shows it itself as it asks: the person may have hidden it again meanwhile)
   terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); }, (e) => failed(e)); },
+  memory: (m) => { mib = m.mib; },
   look: (l) => {
     look = { light: l.light, colors: { ...l.colors } };
     const st = document.documentElement.style;
@@ -306,6 +317,7 @@ function listen() {
     post({ takes: { pictures: true } });
     post({ tells: { steers: true } });
     post({ mount: { can: true } });
+    post({ memory: { sizes: SIZES, asked: 0, runs: null } });
     post({ ready: { v: V, claude: CLAUDE_VERSION, codex: CODEX_VERSION } });
   });
   window.parent.postMessage({ hello: { v: V } }, APP);
@@ -607,9 +619,10 @@ function bootLinux() {
     const disk = await diskName(), mine = await holdDisk(disk);
     navigator.storage?.persist?.().catch(() => {});
     let vm;
+    const asked = mib;
     try {
       vm = await withRelaySocket(() => uk.createKernel({
-        worker: true, distro: DEBIAN, memoryMiB: 2048, gpu: false, gl: false,
+        worker: true, distro: DEBIAN, memoryMiB: asked || Math.max(SIZES[0], uk.autoMemoryMiB().mib), gpu: false, gl: false,
         disks: [{ kind: "data", template: "bundled", mode: mine ? "persistent" : "snapshot", name: disk }],
         net: { kind: "net", backend: { kind: "wisp", servers: [NOWHERE] } },
       }));
@@ -621,6 +634,8 @@ function bootLinux() {
     // (somebody else signed in while it started)
     if (over) { endLinux(); throw new Error(over); }
     mark("boot");
+    // (less than asked for where the browser wouldn't give that: the SDK tries smaller ones)
+    post({ memory: { sizes: SIZES, asked, runs: vm.memoryMiB } });
     const save = () => vm.sync({ timeout: 10000 }).catch(() => {});
     setInterval(save, 15000);
     addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });

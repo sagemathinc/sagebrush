@@ -60,6 +60,10 @@ export type FrameTurn = { interrupt(): void; answer(): void; /** false: it can't
  *  head or colours of its own; an older one refuses it, and looks as it always has. */
 export type FrameLook = { light: boolean; /** xterm's names for them, each #rrggbb */ colors: Record<string, string> };
 
+/** Linux's memory there, in MiB: the sizes offered; what the Linux that runs was asked for (0: a size for the device) and
+ *  has (null: none runs yet). */
+export type FrameMemory = { sizes: number[]; asked: number; runs: number | null };
+
 type PortLike = { postMessage(m: unknown): void; onmessage: ((e: { data: unknown; ports?: readonly unknown[] }) => void) | null; close?(): void };
 type ChannelLike = { port1: PortLike; port2: unknown };
 type WindowLike = { postMessage(m: unknown, targetOrigin: string, transfer?: unknown[]): void };
@@ -79,6 +83,10 @@ export interface FrameHostOptions {
   grant(): ToolGrant;
   /** the look for its terminal, if the page has one for it */
   look?(): FrameLook | null;
+  /** the memory the person chose for Linux, in MiB (0: a size for the device); an older frame refuses it */
+  memory?(): number;
+  /** what the frame says of it (an older one never does) */
+  sized?(m: FrameMemory): void;
   /** it draws itself so now */
   dressed?(): void;
   /** a checked call's answer (never throws for a refusal: an isError result) */
@@ -125,6 +133,8 @@ export interface FrameHost {
   regrant(): void;
   /** send the look again (it changed) */
   relook(): void;
+  /** send the memory chosen again (it changed): it's for the next start */
+  resize(): void;
   /** whether the frame took the port */
   connected(): boolean;
   /** the chats with a turn running in the frame now */
@@ -195,6 +205,7 @@ const refusal = (text: string): ToolResult => ({ content: [{ type: "text", text 
 export const MAX_FILE_PART = 4 << 20;
 /** Operations asked and not yet answered, at most (Linux itself asks far fewer at once). */
 export const MAX_FILE_OPS = 512;
+const okMiB = (n: unknown): n is number => int(n) && n >= 1 && n <= 65536;
 const okPath = (p: unknown): p is string => str(p, 4096) && !p.includes("\0") && (p === CLOUD_ROOT || (p.startsWith(`${CLOUD_ROOT}/`) && p.slice(1).split("/").every((x) => x !== "" && x !== "." && x !== "..")));
 const okHandle = (h: unknown): h is number => int(h) && h > 0;
 const okPos = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
@@ -229,6 +240,7 @@ const IN: Record<string, (v: any) => boolean> = {
   mount: (c) => keysAre(c, ["can"]) && c.can === true,
   file: okFile,
   refused: (r) => keysAre(r, ["why"]) && str(r.why, 200),
+  memory: (m) => keysAre(m, ["sizes", "asked", "runs"]) && Array.isArray(m.sizes) && m.sizes.length >= 1 && m.sizes.length <= 8 && (m.sizes as unknown[]).every(okMiB) && (m.asked === 0 || okMiB(m.asked)) && (m.runs === null || okMiB(m.runs)),
   dressed: (d) => keysAre(d, []),
 };
 
@@ -267,6 +279,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   }
   const stop = (id: number) => { port?.postMessage({ interrupt: { turn: id } }); };
   const relook = () => { const l = o.look?.(); if (port && l) port.postMessage({ look: { light: l.light, colors: { ...l.colors } } }); };
+  const resize = () => { const mib = o.memory?.(); if (port && mib !== undefined) port.postMessage({ memory: { mib } }); };
   const drop = (why: string) => { o.dropped?.(why); if (port) port.postMessage({ refused: { why } }); };
   /** The frame took this turn's prompt: said once. */
   const took = (t: Running) => { const f = t.accepted; t.accepted = undefined; f?.(t.more === true); };
@@ -324,6 +337,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     tellGrant(port);
     // (before what was asked for: it's drawn so from the start)
     relook();
+    if (o.memory?.()) resize();
     release();
   };
   o.win.addEventListener("message", onHello);
@@ -374,6 +388,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       case "status": return o.status?.({ text: v.text, frac: v.frac, short: v.short });
       case "show": return o.show?.(v.on);
       case "catalog": return o.catalog?.(v.codex.map((x: CodexModel) => ({ slug: x.slug, name: x.name, efforts: [...x.efforts], isDefault: x.isDefault, defaultEffort: x.defaultEffort })));
+      case "memory": return o.sized?.({ sizes: [...v.sizes], asked: v.asked, runs: v.runs });
       case "dressed": return o.dressed?.();
       case "refused": return o.refused?.(v.why);
       case "steerable": { const t = turns.get(v.turn); if (t) { t.steerable = v.on; if (v.on) took(t); } return; }
@@ -463,6 +478,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     terminal() { send({ terminal: {} }); },
     release,
     relook,
+    resize,
     regrant() { if (port) tellGrant(port); },
     connected: () => !!port,
     running: () => [...turns.values()].filter((t) => !t.stopping).map((t) => t.chat),
