@@ -127,7 +127,7 @@ try {
   await until(turns(2), 15000);
   await ev(`(${summary}.click(), true)`);
   const c = (await ev(`${useBox}?.innerText`)) ?? "";
-  ok("HU-box-claude", /Opus 5\.6, medium/.test(c) && /stub-small\n49 tokens/.test(c) && c.indexOf("Opus 5.6, medium") < c.indexOf("stub-small") && /About \$0\.0007 through the API, included in your subscription\./.test(c), "Claude Code with a subagent: each model's part, and the cost, on a subscription", c);
+  ok("HU-box-claude", /Opus 5\.6, medium/.test(c) && /stub-small\n49 tokens/.test(c) && c.indexOf("Opus 5.6, medium") < c.indexOf("stub-small") && /Paid\s+in your subscription\s+API price\s+about \$0\.0007/.test(c), "Claude Code with a subagent: each model's part, and the cost, on a subscription", c);
   await sleep(150);
   ok("HU-in-view", await ev(`(() => { const r = ${useBox}.getBoundingClientRect(); return r.bottom <= document.querySelector("#log").getBoundingClientRect().bottom + 1; })()`), "the last message's box opens in view");
   await shot("box-claude");

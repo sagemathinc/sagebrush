@@ -44,6 +44,7 @@ import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "
 import { messageKey } from "../../workspace/agent-chat/preface";
 import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
 import type { ModelUse } from "../../workspace/agent-chat/usage";
+import { atOpenPrice, keepOpenPrices, openPriceOf, type OpenPrice } from "../../workspace/agent-chat/prices";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { allowTraining, everyKey, keepKey, mayTrain, offered, onKept, sender, takesKey, theirKey, type Sender } from "./kept-for";
 import { onWhose, whoseNow } from "../../workspace/signed-in";
@@ -733,7 +734,9 @@ export function openModels(d: OMDeps) {
       };
       used = () => {
         tidyStreamed();
-        const e = usageEvent(sum.list(), { duration_ms: Date.now() - began }), cost = sum.list().reduce((n: number, x: ModelUse) => n + (x.cost_usd ?? 0), 0);
+        // (what OpenRouter didn't say the cost of: an estimate by its prices, kept with the turn as they are now)
+        const est = (x: ModelUse): ModelUse => { const p = x.cost_usd !== undefined || x.from !== "openrouter" ? undefined : x.model === m.model && m.price ? m.price : openPriceOf(x.model); return p ? { ...x, est_usd: atOpenPrice(x, p), prices: p.at } : x; };
+        const e = usageEvent(sum.list().map(est), { duration_ms: Date.now() - began }), cost = sum.list().reduce((n: number, x: ModelUse) => n + (x.cost_usd ?? 0), 0);
         if (e) emit({ ...e, type: "turn_usage", usage: { ...e.usage, ...(cost ? { cost_usd: cost } : {}), ...speeds() } });
       };
       try {
@@ -743,6 +746,15 @@ export function openModels(d: OMDeps) {
           if (ac.signal.aborted) return finish("interrupted");
           if (whoseNow() !== by()) return finish("error", { code: "account", message: CHANGED });
           allowTraining(m, go); d.save();
+        }
+        // A chat chosen before prices were kept, or on an earlier day. Never delay the request for a price.
+        // A rate-limited free model looks up its paid version separately, with Stop tied to that lookup.
+        if (m.provider === "openrouter" && !m.model.endsWith(":free") && m.price?.at !== new Date().toISOString().slice(0, 10)) {
+          const id = m.model;
+          void knownCatalogue().then((list) => {
+            const price = list.find((x) => x.id === id)?.price;
+            if (price && m.model === id) m.price = price;
+          }, () => {});
         }
         let r = await run(text, own, mine.pictures);
         // (the person's words that came after the model's last step: answered too, in this turn)
@@ -761,7 +773,7 @@ export function openModels(d: OMDeps) {
             const words = step < 0.00001 ? "<$0.00001" : `$${step >= 0.01 ? step.toFixed(3) : Number(step.toPrecision(2))}`;
             const go = await ask(`paid-${++asks}`, FREE_LIMITED(labelOf(m).split(" · ")[0]), `Its paid version, ${base}, isn't rate-limited this way: about ${words} a step, from your key. Allow: use it for this chat.`);
             if (go && !ac.signal.aborted) {
-              m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; allowTraining(m, false); m.caps = paid.caps; m.tools = paid.tools;
+              m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; allowTraining(m, false); m.caps = paid.caps; m.tools = paid.tools; if (paid.price) m.price = paid.price; else delete m.price;
               d.save();
               try { spec = piSpecOf(m, by); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
               spec.webTurn?.(); spec.onWeb = onWeb;
@@ -920,7 +932,7 @@ export function askCredit(key: string, show: (i: KeyInfo | null) => void): void 
 /** A key's info if it has already come (askCredit), else null. */
 export const keyInfoKnown = (key: string): KeyInfo | null => (key ? keyInfosGot.get(key) ?? null : null);
 /** OpenRouter's catalogue (public: no key), from `base`: each model's id, name, context, prices and Caps, open weights. */
-export type CatModel = { id: string; name: string; context: number; inPerM: number; outPerM: number; /** $ a picture costs beside its tokens, where the catalogue says */ perPicture?: number; caps: Caps; tools: boolean; open: boolean; hf?: string; created?: number;
+export type CatModel = { id: string; name: string; context: number; inPerM: number; outPerM: number; /** $ a picture costs beside its tokens, where the catalogue says */ perPicture?: number; caps: Caps; tools: boolean; open: boolean; hf?: string; created?: number; /** (none: the list has no fixed one, as for a router that picks the model) */ price?: OpenPrice;
   /** the catalogue's own row, trimmed to what the picker's "Best for agents" order (model-rank.ts) reads */
   raw?: RawModel };
 /** A catalogue row as model-rank.ts reads it: only those fields, strings and lists bounded. */
@@ -940,15 +952,31 @@ const rawOf = (m: any): RawModel => {
 export async function catalogue(base = openRouterBase(), signal?: AbortSignal): Promise<CatModel[]> {
   const r = await fetch(`${base}/models`, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
   if (!r.ok) throw new Error(`OpenRouter's models: HTTP ${r.status}`);
-  const data = (await r.json())?.data;
+  const data = (await r.json())?.data, at = new Date().toISOString().slice(0, 10);
   // (an entry the Batch API alone serves (":batch", or no chat in its endpoints) can't answer a chat: not listed)
-  return (Array.isArray(data) ? data : []).filter((m: any) => m && typeof m.id === "string" && !batchOnly(m)).slice(0, 2000).map((m: any) => ({
+  const list = (Array.isArray(data) ? data : []).filter((m: any) => m && typeof m.id === "string" && !batchOnly(m)).slice(0, 2000).map((m: any): CatModel => ({
     id: String(m.id).slice(0, 128), name: String(m.name ?? m.id).slice(0, 120), context: Number(m.context_length) || 0,
     inPerM: Number(m.pricing?.prompt ?? 0) * 1e6, outPerM: Number(m.pricing?.completion ?? 0) * 1e6,
     ...(Number(m.pricing?.image) > 0 ? { perPicture: Number(m.pricing.image) } : {}),
     caps: capsOf(m), tools: (m.supported_parameters ?? []).includes("tools"), open: !!m.is_open_weight, ...(typeof m.hugging_face_id === "string" && m.hugging_face_id ? { hf: m.hugging_face_id } : {}),
     ...(Number.isFinite(Number(m.created)) && Number(m.created) > 0 ? { created: Number(m.created) } : {}),
-    raw: rawOf(m),
+    ...priceIn(m, at), raw: rawOf(m),
   }));
+  // (kept: what an old turn is estimated by, and the Usage window without asking again)
+  keepOpenPrices(list.flatMap((m) => (m.price ? [[m.id, m.price] as [string, OpenPrice]] : [])), at);
+  return list;
+}
+/** A catalogue row's prices, a million tokens (-1 there: none that's fixed). */
+const priceIn = (m: any, at: string): { price?: OpenPrice } => {
+  const of = (x: unknown) => { const n = Number(x); return x === undefined || x === null || x === "" || !Number.isFinite(n) || n < 0 ? undefined : Math.round(n * 1e12) / 1e6; };
+  const p = m.pricing ?? {}, i = of(p.prompt), o = of(p.completion), read = of(p.input_cache_read), write = of(p.input_cache_write);
+  return i === undefined || o === undefined ? {} : { price: { in: i, out: o, ...(read !== undefined ? { read } : {}), ...(write !== undefined ? { write } : {}), at } };
+};
+/** The catalogue as last read in this page (an hour at most), its base with it. */
+let known: { base: string; at: number; list: Promise<CatModel[]> } | null = null;
+const HOUR = 3_600_000;
+export function knownCatalogue(base = openRouterBase()): Promise<CatModel[]> {
+  if (!known || known.base !== base || Date.now() - known.at > HOUR) { const k = { base, at: Date.now(), list: catalogue(base) }; known = k; k.list.catch(() => { if (known === k) known = null; }); }
+  return known.list;
 }
 export type { UserEntry };
