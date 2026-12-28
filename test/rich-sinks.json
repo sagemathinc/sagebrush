@@ -1057,6 +1057,10 @@
    "kind": "host",
    "owner": "host"
   },
+  "web/workspace/agent-chat/view.ts :: again :: if (!line.matches(\":active\") && nowShown(scope, now).shown !== was) { const on = line.contains(document.activeElement); line.innerHTML = `<span class=\"spinner\"></span>${nowWords(turn, s, !!h.redraw)}`; press(); if (on) line.querySelector<HTMLElement>(\"[data-now]\")?.focus({ preventScroll: true }); } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
   "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${beside}${tag ? \" \" + tag : \"\"}</div>${under}${parts.join(\"\")}${status}${retryLine}`; #0": {
    "kind": "host",
    "owner": "host"
