@@ -38,8 +38,57 @@ test("fzero: from one start; flags, single values, and what is refused", () => {
     "abs(fzero(@(x) x^2 - 2, single(1)) - sqrt(single(2))) < 5e-7", "abs(fzero(@cos, [2 1]) - pi/2) < 1e-15"]);
   assert.deepEqual(run(["for c = {@(x) 1/(x-3), @(x) atan(x)^2 + 1, @(x) sqrt(x) + 1, @(x) x^2 + 1}, [x, ~, f] = fzero(c{1}, 2.5, optimset('Display', 'off')); fprintf('%.4f %d\\n', x, f); end"]),
     ["3.0000 -5", "NaN -6", "NaN -4", "NaN -3"]);
-  refuses([["fzero(@cos, [0 1])", /must differ in sign/], ["fzero(@cos, NaN)", /finite/], ["fzero(@(x) NaN, 1)", /real and finite/],
-    ["fzero(@cos, [1 2], optimset('TolX', 0))", /positive/]]);
+  refuses([["fzero(@cos, [0 1])", /must differ in sign/], ["fzero(@cos, NaN)", /finite/], ["fzero(@(x) NaN, 1)", /real and finite/]]);
+});
+
+test("a tolerance of 0 leaves only rounding; negative, NaN and complex ones are refused", () => {
+  // (Sagebrush's own rule: the solvers' pages say "positive scalar", optimset's page "nonnegative scalar", none says what 0 does)
+  const s = run(["t = struct('TolX', 0, 'TolFun', 0, 'Display', 'final');", "[x, f, g] = fzero(@cos, [1 2], t); fprintf('%d %d\\n', abs(x - pi/2) < 1e-15, g);",
+    "[x, f, g, o] = fminbnd(@(x) (x-1)^2, 0, 3, t); fprintf('%d %d\\n', abs(x - 1) < 1e-7, g);", "[x, f, g, o] = fminsearch(@(x) (x-1)^2 + 3, 0, t); fprintf('%d %d\\n', abs(x - 1) < 1e-7, g);"]);
+  assert.deepEqual(s.map((l) => l.trim()), ["Zero found in the interval [1, 2]", "1 1", "Optimization terminated:", "with OPTIONS.TolX of 0, the current x is as exact as rounding allows", "1 1",
+    "Optimization terminated:", "with OPTIONS.TolX of 0, the current x is as exact as rounding allows",
+    "and, with OPTIONS.TolFun of 0, the last points or their values are as close together as rounding allows", "1 1"]);
+  refuses(["-1", "NaN", "1i"].flatMap((t): [string, RegExp][] => [["fzero(@cos, [1 2], struct('TolX', T))", /^fzero: TolX must be a nonneg/], ["fminbnd(@cos, 1, 2, struct('TolX', T))", /^fminbnd: TolX must be a nonneg/],
+    ["fminsearch(@cos, 1, struct('TolX', T))", /^fminsearch: TolX must be a nonneg/], ["fminsearch(@cos, 1, struct('TolFun', T))", /^fminsearch: TolFun must be a nonneg/]].map(([c, r]) => [(c as string).replace("T))", t + "))"), r as RegExp])));
+});
+
+test("fzero from one start: the zero near x0 on either side, also behind an overflow or a pole", () => {
+  const cases = [
+    ["x+exp(x)", ".1", "-0.56714329040978384"], ["exp(-x)-x", "-.2", "0.56714329040978384"], ["sinh(x)-10", "[-1 -5:.5:-.5]", "asinh(10)"], ["exp(-x)-.5", "-.2", "log(2)"],
+    ["log(1+x)-.1", "-.2", "exp(.1)-1"], ["exp(x)-2", "100", "log(2)"], ["tan(x)", ".5", "0"], ["tan(x)-1", "-.2", "pi/4"], ["exp(x)-.1", ".5:.5:5", "log(.1)"],
+    ["exp(-x)-.1", "-5:.5:-.5", "log(10)"], ["sqrt(x)-20", "1", "400"], ["exp(x)-1e-3", "3", "log(1e-3)"], ["1/x-1", ".1", "1"]];
+  assert.deepEqual(run([...cases.map(([f, x0, z]) => `k = 0; for s = ${x0}, [x, ~, g] = fzero(@(x) ${f}, s); k = k + (g == 1 && abs(x - (${z})) <= 1e-13*max(1, abs(x))); end, fprintf('%d of %d\\n', k, numel(${x0}));`)]),
+    cases.map(([, x0]) => (x0 === ".5:.5:5" || x0 === "-5:.5:-.5" ? "10 of 10" : x0[0] === "[" ? "11 of 11" : "1 of 1")));
+});
+
+test("fzero: calls, the interval named, states and the display after a pole", () => {
+  // (tan(x)-1 from -.2 and 1/x-1 from .1 meet a pole before their zero; pos raises an error across 0 from the start)
+  assert.deepEqual(run(["global n", "o = optimset('Display', 'off');", "for c = {{@(x) 1/x-1, .1}, {@(x) tan(x)-1, -.2}, {@(x) exp(x)-2, 100}, {@(x) 1/(x-1)+2, 2.2}, {@(x) pos(x)-100, 1}}",
+    "f = c{1}{1}; n = 0; [x, ~, g, q] = fzero(@(x) counted(f, x), c{1}{2}, o); w = sscanf(regexprep(q.message, '^.*\\[|\\].*$', ''), '%g, %g');",
+    // (the interval named holds the zero, and the function has two signs at its ends)
+    "fprintf('%d%d%d%d ', g == 1, n == q.funcCount, w(1) <= x && x <= w(2), f(w(1))*f(w(2)) < 0); end, fprintf('\\n');",
+    "function y = counted(f, x), global n, n = n + 1; y = f(x); end", "function y = pos(x), if x <= 0, error('only x > 0'); end, y = x + 1; end"]), ["1111 1111 1111 1111 1111 "]);
+  const s = run(["fzero(@(x) 1/x - 1, .1, optimset('Display', 'iter'));"]);
+  const heads = s.map((l) => (/^(Search for a zero|The sign changes|Search for an|Zero found| Func-count +[ax])/.exec(l) ?? [""])[0].trim().replace(/  +/, " ")).filter((l) => l);
+  assert.deepEqual(heads, ["Search for an", "Func-count a", "Search for a zero", "Func-count x", "The sign changes", "Func-count a", "Search for a zero", "Func-count x", "Zero found"]);
+  assert.equal(s[s.length - 1].replace("Zero found", "Search for a zero") + ":", s.filter((l) => l.startsWith("Search for a zero")).pop());
+  const counts = steps(s, 0).map((l) => Number(l.split(" ")[0]));
+  assert.ok(counts.every((c, i) => !i || c >= counts[i - 1]), counts.join(" "));
+  // (one init, one done, and iterations that go on through both phases)
+  assert.deepEqual(run(["global S", "S = {}; [~, ~, ~, q] = fzero(@(x) 1/x - 1, .1, optimset('OutputFcn', @rec)); k = cellfun(@(s) s{1}, S, 'UniformOutput', false); t = cellfun(@(s) s{2}, S);",
+    "fprintf('%d', [sum(strcmp(k, 'init')) strcmp(k{1}, 'init') sum(strcmp(k, 'done')) strcmp(k{end}, 'done') all(ismember(diff(t(2:end)), [0 1])) t(end) == q.iterations + q.intervaliterations]); fprintf('\\n');",
+    "function s = rec(x, v, st), global S; S{end+1} = {st, v.iteration}; s = false; end"]), ["111111"]);
+});
+
+test("fzero: an error of the function, FunValCheck's, and the messages without a zero", () => {
+  assert.deepEqual(run(["o = optimset('Display', 'off');", "try, fzero(@pos, 1, o); catch e, disp(e.message), end", "try, fzero(@far, 1, o); catch e, disp(e.message), end",
+    // (fzero's page: 'on' "displays an error when the objective function returns a value that is complex, Inf, or NaN")
+    "try, fzero(@(x) sqrt(x)-20, 1, optimset('FunValCheck', 'on')); catch e, disp(e.message), end",
+    // (the point named is the first where the function has no finite real value)
+    "for c = {@(x) sqrt(x) + 1, @(x) exp(x), @(x) exp(-x^2)}, [x, ~, g, q] = fzero(c{1}, 1, o); w = sscanf(regexprep(q.message, '^.* x = ', ''), '%g');",
+    "if isempty(w), w = 0; end, fprintf('%d %d %d\\n', isnan(x), g, isfinite(c{1}(w(1))) && isreal(c{1}(w(1)))); end",
+    "function y = pos(x), if x <= 0, error('only x > 0'); end, y = x + 1; end", "function y = far(x), if x > 3, error('too far'); end, y = x^2 + 1; end"]),
+    ["only x > 0", "too far", "fzero: the function returned a complex value at x = -0.0625 (FunValCheck is on).", "1 -4 0", "1 -3 0", "1 -6 1"]);
 });
 
 test("fzero: a 0 that is only an underflow, close zeros, short intervals and infinite ends", () => {
@@ -105,6 +154,15 @@ test("fminsearch: the published display's 35 steps, and known minima", () => {
   // (fval is what the function returned at x, and no finite value is no success)
   holds(["[x, f, g] = fminsearch(@(x) (x<=1)/max(1-x, 0), 1, optimset('MaxIter', 1, 'Display', 'off')); [y, f2, g2, o2] = fminsearch(@(x) NaN, 1, optimset('Display', 'off'));"], [
     "x == 1 && f == Inf && g == 0", "y == 1 && isnan(f2) && g2 == 0 && contains(o2.message, 'no finite function value')"]);
+});
+
+test("fminsearch: the first simplex from 0 and the shrink, by the points asked for", () => {
+  // (fminsearch's algorithm in "Optimizing Nonlinear Functions": 0.00025 for a component that is 0; a shrink takes v(i) to
+  // x(1) + (x(i) - x(1))/2. The function is 0 at [1 1] and 1 elsewhere: the simplex [1 1], [1.05 1], [1 1.05] reflects its last
+  // point to [1.05 .95], contracts it to [1.0125 1.025], and gains nothing)
+  const asked = (x0: string, n: number) => run([`fminsearch(@say, ${x0}, optimset('MaxIter', ${n}, 'Display', 'off'));`, "function y = say(x), fprintf('%.10g %.10g\\n', x); y = 1 - isequal(x, [1 1]); end"]).slice(0, 7);
+  assert.deepEqual(asked("[0 0]", 1).slice(0, 3), ["0 0", "0.00025 0", "0 0.00025"]);
+  assert.deepEqual(asked("[1 1]", 2), ["1 1", "1.05 1", "1 1.05", "1.05 0.95", "1.0125 1.025", "1.025 1", "1 1.025"]);
 });
 
 test("the output function: init, iter and done, and a stop", () => {

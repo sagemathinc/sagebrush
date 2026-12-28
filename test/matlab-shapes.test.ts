@@ -37,6 +37,16 @@ test("bar: groups centred at x, stacked values up and down from the base, equal 
 });
 
 /** the bars (fill, stroke, stroke-width, stroke-dasharray) of the exported picture */
+/** the bars and texts drawn: [x, y, width, height] and {text: [x, y]} */
+const places = (code: string) => {
+  const dir = mkdtempSync(join(tmpdir(), "matlab-bars-"));
+  try {
+    run(["figure;", code, `print('-dsvg', '${join(dir, "a.svg")}')`]);
+    const svg = readFileSync(join(dir, "a.svg"), "utf8");
+    return { bars: [...svg.matchAll(/<rect x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)" fill="#/g)].map((m) => m.slice(1, 5).map(Number)),
+      texts: Object.fromEntries([...svg.matchAll(/<text x="([^"]*)" y="([^"]*)"[^>]*>([^<]*)/g)].map((m) => [m[3], [Number(m[1]), Number(m[2])]])) };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+};
 const drawn = (code: string) => {
   const dir = mkdtempSync(join(tmpdir(), "matlab-bars-"));
   try {
@@ -148,6 +158,49 @@ test("bar: limits and end points follow every change made after a limits query o
     "near(s7(1:4), [-20 60 side(.4*w, o, [1 4])])", "near(s8(1:4), [-10 70 side(.4, 0, [1 4])]) && near(s8(11:16), [1 3 5 3 -4 65])",
     "near(m1, [-10 60 side(.4, 0, [1 4])]) && near(m2, [0 5 side(.4, 0, [1 4])]) && near(e1, [1 3 5]) && near(e2, [2 -4 60])",
     "near(m3, [-10 70 side(.4, 0, [1 4])]) && near(e4, [2 -4 60])", "near(m4, [-10 60 side(.4, 0, [1 4])])"]);
+});
+
+test("the picture: negative bars hang from the base, uneven x sets one width, and pie turns counterclockwise from the top", () => {
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.05, `${a} ${b}`);
+  // [1 -2; 3 -4] stacked: 1 and 3 up from 0, -2 and -4 down from 0, not from the ends of the others (y counts downward)
+  const [a, b, c, d] = places("bar([1 -2; 3 -4], 'stacked');").bars, unit = a[3];
+  near(b[3], 3 * unit); near(c[3], 2 * unit); near(d[3], 4 * unit);
+  near(a[1] + a[3], c[1]); near(b[1] + b[3], d[1]); near(c[1], d[1]); near(a[0], c[0]);
+  // x = 1, 2, 5: the smallest distance is 1, and a bar 0.8 of it
+  const [p, q, r] = places("bar([1 2 5], [1 2 3]);").bars, one = q[0] - p[0];
+  near(p[2], 0.8 * one); near(q[2], 0.8 * one); near(r[2], 0.8 * one); near(r[0] - q[0], 3 * one);
+  // pie([1 2 3]): the slices' middles at 1/12, 1/3 and 3/4 of a turn from the top: upper left, lower left, right
+  const t = places("pie([1 2 3]);").texts;
+  assert.ok(t["17%"][0] < 286 && t["33%"][0] < 286 && t["50%"][0] > 286, JSON.stringify(t)); // (the picture is 560 wide, the pie in its middle)
+  assert.ok(t["17%"][1] < t["50%"][1] && t["50%"][1] < t["33%"][1], JSON.stringify(t));
+  // a range of 9.5 has steps of 2 (a fifth, 1.9, is between the geometric means of 1, 2 and 5)
+  holds(["bar([-3 6.5]); l = ylim;"], ["isequal(l, [-4 8])"]);
+});
+
+test("bar: set with cell arrays changes every bar or none", () => {
+  holds(["b = bar([1 2; 3 4]); c = {b.FaceColor}; n = 0;",
+    "try, set(b(1), {'FaceColor', 'BarWidth'}, {'r', -1}); catch, n = n + 1; end, k1 = isequal(b(1).FaceColor, c{1});",
+    "try, set(b, {'FaceColor', 'BarWidth'}, {'r', .5; 'g', -1}); catch, n = n + 1; end, k2 = isequal({b.FaceColor}, c) && b(1).BarWidth == .8;",
+    // (values refused only together: a base value for one series and a stacked layout from the other)
+    "try, set(b, {'FaceColor', 'BaseValue', 'BarLayout'}, {'k', -1, 'grouped'; 'k', 0, 'stacked'}); catch, n = n + 1; end",
+    "k3 = isequal({b.FaceColor}, c) && b(1).BaseValue == 0 && strcmp(b(2).BarLayout, 'grouped');",
+    "set(b, {'FaceColor', 'BarWidth'}, {'r', .5; 'g', .6});"], [
+    "n == 3", "k1", "k2", "k3", "isequal([b.FaceColor], [1 0 0 0 1 0]) && b(1).BarWidth == .6"]);
+});
+
+test("bar: XData that wasn't given follows YData's length; given XData needs as many values", () => {
+  // Bar Properties, XDataMode: "auto", "The indices of the values in YData"; "manual", "does not update automatically"
+  holds(["b = bar([1 2 3]); b.YData = [2 3 4 5]; e1 = b.YEndPoints(:)'; x1 = b.XData(:)'; l1 = xlim; b.YData = [7 8]; e2 = b.YEndPoints(:)'; x2 = b.XData(:)'; m = b.XDataMode;",
+    "c = bar([1 2 4], [1 2 3]); w = ''; try, c.YData = [2 3 4 5]; catch e, w = e.message; end, y3 = c.YData(:)';",
+    "set(c, 'YData', [2 3 4 5], 'XData', 1:4); e4 = c.YEndPoints(:)';",
+    // (in two steps, XData first: no bars in between)
+    "c.XData = 1:5; e5 = c.YEndPoints; lastwarn(''); print([tempname '.svg'], '-dsvg'); s5 = lastwarn; c.YData = 5:-1:1; e6 = c.YEndPoints(:)';",
+    "c.XDataMode = 'auto'; c.YData = [3 4]; x7 = c.XData(:)';",
+    // (a stack: the place a shorter series doesn't have counts as 0)
+    "s = bar([1 2; 3 4; 5 6], 'stacked'); s(1).YData = 1:4; s(2).YData = 1:5; e8 = s(2).YEndPoints(:)';"], [
+    "isequal(e1, [2 3 4 5]) && isequal(x1, 1:4) && l1(2) > 4.4", "isequal(e2, [7 8]) && isequal(x2, [1 2]) && strcmp(m, 'auto')",
+    "contains(w, 'as many values as XData, 3') && isequal(y3, [1 2 3])", "isequal(e4, [2 3 4 5])",
+    "isempty(e5) && contains(s5, 'not drawn')", "isequal(e6, 5:-1:1)", "isequal(x7, [1 2])", "isequal(e8, [2 4 6 8 5])"]);
 });
 
 test("sphere and cylinder: sizes, exact poles and seams, rows upwards, columns from the positive x axis", () => {

@@ -857,7 +857,8 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5
     "x = fzero(@(x) x.^2 + 1, 1);",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[NaN NaN -4]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite fzero: the function's value at the start x = 0 must be real and finite.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 -5]", "[0 0 1 1]",
+    // (sqrt(x) - 10 is complex below 0, and its zero is on the other side)
+    "[100 0 1]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite fzero: the function's value at the start x = 0 must be real and finite.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 -5]", "[0 0 1 1]",
     "fzero: the function values at the interval endpoints must differ in sign.",
     "fzero: the interval x0 must be finite.",
     "fzero: x0 must be a real scalar or a two-element real vector.",
@@ -868,7 +869,7 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5
     "fzero: the function must return a numeric scalar.",
     "fzero: the problem structure needs the field 'solver'.",
     "fzero: the function returned NaN at 0.5.",
-    "fzero stopped searching for an interval containing a sign change: the function value at x = 4.49891e+161 is Inf.",
+    "fzero found no interval containing a sign change: the function value at x = 4.49891e+161 is Inf.",
   ]);
 });
 

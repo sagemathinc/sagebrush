@@ -18,7 +18,7 @@
     "differs": [
       "From one starting point it searches at places of Sagebrush's own, so the iterations and counts differ from MATLAB's.",
       "Where the function has only run out of the range of doubles, as exp does far to the left, the 0 isn't given as a zero.",
-      "An end of the interval where the function is infinite is refused.",
+      "An end of the interval where the function is infinite is refused, unless the other end is a zero.",
       "The 'PlotFcns' option is refused.",
       "Its last iterate can differ from MATLAB's in the final digits."
     ],

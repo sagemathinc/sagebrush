@@ -11,7 +11,7 @@ Written from public sources:
               Display", "Output Functions", "Setting Options" and "Roots of Scalar Functions"
   Not consulted: the Fortran fmin and zeroin of Forsythe, Malcolm and Moler.
 "Own rule" marks a choice of Sagebrush that no page or paper prescribes (design/matlab.md lists them): the points of the
-search and the parabola's point, what a 0 on a stretch means, the growth test of exitflag -5, single precision, the floor
+search and the parabola's point, how it goes on after an undefined value or a pole, what a 0 on a stretch means, the growth test of exitflag -5, single precision, the floor
 of a tolerance, and the order finite, Inf, NaN of the two minimizers.
 
 Callback: out(state, info) with state 'init', 'iter' or 'done' [outfun].  info is a dict
@@ -92,9 +92,10 @@ def _finite(value, name):
 
 
 def _tolerance(value, name):
+    """A tolerance; 0 is allowed and means that none is asked for beyond rounding (own rule)."""
     v = _finite(value, name)
-    if v <= 0:
-        raise Refusal('%s must be a positive scalar' % name)
+    if v < 0:
+        raise Refusal('%s must be a positive scalar or 0' % name)
     return v
 
 
@@ -192,29 +193,33 @@ def _scaled(x, e):
         return math.copysign(math.inf, x)
 
 
-def _outward(x0):
-    """Points beyond x0, away from zero: x0 + 2**e |x0|."""
-    for e in _growth():
-        yield x0 + _scaled(x0, e)
+def _search_steps(x0):
+    """The points of each step of the search, as [(side, point), ...].  Own rule.
 
-
-def _inward(x0):
-    """From x0 toward zero, x0 / (1 + 2**e) up to x0/17, then the other sign."""
-    for e in range(-4, 5):
-        yield x0 / (1.0 + 2.0 ** e)
-    for e in _growth():
-        yield _scaled(-x0, e)
-
-
-def _from_zero(sign):
-    for e in _growth():
-        yield _scaled(sign, e)
-
-
-def _search_sides(x0):
+    Step r tries x0 + r|x0| away from zero (side 0) and then, on the side of zero (side 1), the
+    points of its own sequence up to about that distance that weren't tried yet. That sequence is
+    x0/(1 + r) down to x0/17, then -r|x0| through the other sign. So neither side is searched far
+    out while the other is still close to x0.
+    x0 = 0: r and -r.
+    """
     if x0 == 0:
-        return _from_zero(1.0), _from_zero(-1.0)
-    return _outward(x0), _inward(x0)
+        for e in _growth():
+            yield [(0, _scaled(1.0, e)), (1, _scaled(-1.0, e))]
+        return
+    before = None
+    for e in _growth():
+        points = [(0, x0 + _scaled(x0, e))]
+        if e < 0:                                   # x0/(1 + r) is r/(1 + r) |x0| away
+            points.append((1, x0 / (1.0 + 2.0 ** e)))
+        elif e == 0:                                # up to |x0| away: all the rest before 0
+            points += [(1, x0 / (1.0 + 2.0 ** k)) for k in range(5)]
+        elif e == 1:                                # up to 2|x0| away: across 0 to -x0
+            points += [(1, _scaled(-x0, k)) for k in range(-4, 1)]
+        else:                                       # -r|x0| is (1 + r)|x0| away
+            points.append((1, _scaled(-x0, before)))
+        before = e
+        yield points
+    yield [(1, _scaled(-x0, before))]
 
 
 def _foreseen(x0, f0, one, other, eps):
@@ -269,12 +274,21 @@ class _End(Exception):
 def find_bracket(f, x0, maxfev=None, out=None, single=False):
     """Search on both sides of x0 for a sign change.  The sequence is our own rule.
 
-    Each step tries one point on each side: x0(1 + r), and x0/(1 + r) down to x0/17 and
-    then through the other sign, -r|x0|; r = 1/16, 1/8, ..., 1024 and then ever faster to
-    the largest number of the format.  x0 = 0: r and -r.  After the first step up to two
-    single points are tried where a parabola through the values foresees a change of sign
-    (_foreseen), so that a pair of zeros nearer than the first step isn't passed over.  f may
-    be undefined at these two.  The bracket is a pair of neighbours among the points tried.
+    Each step takes both sides to about the same distance from x0 (_search_steps): x0(1 + r) on one,
+    x0/(1 + r) down to x0/17 and then through the other sign, -r|x0|, on the other; r = 1/16, 1/8,
+    ..., 1024 and then ever faster to the largest number of the format. x0 = 0: r and -r. After the
+    first step up to two single points are tried where a parabola through the values foresees a
+    change of sign (_foreseen), so that a pair of zeros nearer than the first step isn't passed
+    over. f may be undefined at these two. The bracket is a pair of neighbours among the points
+    tried.
+
+    A value that is NaN, infinite or complex ends the search on its side only: exp(x)-2 from
+    100 overflows on one side and has its zero on the other.  If the other side shows no
+    change of sign either, the first such value gives the flag (own rule).
+
+    An error raised by f is raised to the caller.  Only if it comes from a point across 0 from
+    x0 the other side goes on for eight steps first, as a function for x > 0 may refuse other
+    x and have its zero further out (own rule).
 
     A value 0 (own rules).  At x0 it is a zero: the caller gave the point.  Elsewhere it is
     one if f isn't 0 any more just beside it.  Else f is 0 on a stretch, or has only died
@@ -284,25 +298,46 @@ def find_bracket(f, x0, maxfev=None, out=None, single=False):
     single: to be set if x0 or the values of f are single.  The points are rounded to single
     precision and stay finite in it, and its smallest numbers are the bottom of the values.
 
-    Flags [fzero]: -3 NaN or Inf met, -4 complex met, -6 no sign change up to the largest
-    number, -1 stopped by out.  0 for maxfev is our own (the page has no such limit).
+    Flags [fzero], all without a change of sign: -3 NaN or Inf met, -4 complex met, -6 no sign
+    change up to the largest number. -1 stopped by out. 0 for maxfev is our own (the page has no
+    such limit).
+    """
+    return next(_brackets(f, x0, maxfev, out, single))
+
+
+def _brackets(f, x0, maxfev, out, single):
+    """The search of find_bracket as a generator: every change of sign it meets.
+
+    Whoever finds a pole in a bracket asks for the next one, and the search goes on where it
+    was; evaluations the caller adds to history count for maxfev.  The last Bracket is the
+    one whose exitflag isn't 1.
     """
     fmt = _Format(single)
     x0 = fmt.start(x0, 'x0')
     maxfev = _limit(maxfev, 'maxfev')
     history = []
     steps = 0
-    sides = _search_sides(x0)
     way = (1.0, -1.0) if x0 >= 0 else (-1.0, 1.0)   # direction of each side
     tried = ([], [])                                # (x, f(x)) of each side, outward
     start = None
     dead = [None, None]                             # last nonzero point before a died-out 0
+    closed = [None, None]                           # the _End of a side where f is undefined
+    trouble = []                                    # the same, in the order met
+    error = None                                    # raised by f across 0; when to raise it
+    until = math.inf
 
     def look(p, s, optional=False):
         """f(p), kept in order of distance; None if f is undefined at an optional point."""
         if len(history) >= maxfev:
             raise _End(0, 'evaluation limit reached during the search')
-        v = _scalar(f(p))
+        try:
+            v = f(p)
+        except Exception as err:
+            if not (p < 0 < x0 or x0 < 0 < p) or closed[1 - s]:
+                raise
+            history.append((p, math.nan))
+            raise _End(None, err)
+        v = _scalar(v)
         history.append((p, v))
         bad = isinstance(v, complex) or not math.isfinite(v)
         if bad and optional:
@@ -345,7 +380,7 @@ def find_bracket(f, x0, maxfev=None, out=None, single=False):
                 raise _End(1, 'sign change found', edge, (q, u))
             else:
                 low, edge = mid, (q, u)
-        seen = [abs(u) for q, u in history if not isinstance(u, complex) and math.isfinite(u)]
+        seen = [abs(u) for q, u in [start] + tried[0] + tried[1]]
 
         def off(k):
             """|f| at k numbers from the edge, away from the stretch."""
@@ -366,13 +401,19 @@ def find_bracket(f, x0, maxfev=None, out=None, single=False):
                 fa=ends[0][1], b=ends[1][0], fb=ends[1][1], intervaliteration=steps):
             raise _End(-1, 'stopped by the output function')
 
+    def bracket(flag, reason, a=None, b=None):
+        ends = [side[-1] if side else start for side in tried]
+        a, b = a or ends[0] or start, b or ends[1] or start
+        return Bracket(a[0], b[0], a[1], b[1], flag, steps, len(history), reason, history)
+
     def step(points):
-        """One step of the search: [(side, point, optional), ...]."""
-        nonlocal steps
+        """One step of the search: [(side, point, optional), ...]; yields changes of sign."""
+        nonlocal steps, error, until
         steps += 1
         last = start
-        end = None
-        for s, p, optional in points:
+        for i, (s, p, optional) in enumerate(points):
+            if closed[s]:
+                continue
             try:
                 v = look(p, s, optional)
                 if v is None:
@@ -380,13 +421,29 @@ def find_bracket(f, x0, maxfev=None, out=None, single=False):
                 last = (p, v)
                 judge(p, v, s)
             except _End as stop:
+                if stop.args[0] is None:
+                    closed[s], error, until = stop, stop.args[1], steps + 8
+                    continue
+                if stop.args[0] in (-3, -4):        # f is undefined there: this side is done
+                    closed[s] = stop
+                    trouble.append(stop)
+                    if all(closed):
+                        raise error or trouble[0]
+                    continue
                 if stop.args[0] != 1:
                     raise
-                end = stop
-                break
+                report(*last)
+                yield bracket(*stop.args)
+                # That was a pole.  Between b and a point tried before beyond it?
+                b = stop.args[3]
+                beyond = [q for q in tried[s] if way[s] * q[0] > way[s] * b[0]]
+                if beyond and _differ(b[1], beyond[0][1]):
+                    yield bracket(1, 'sign change found', b, beyond[0])
+                rest = [q for q in points[i + 1:] if not closed[q[0]]]
+                if rest:
+                    yield from step(rest)
+                return
         report(*last)
-        if end:
-            raise end
 
     try:
         v = _scalar(f(x0))
@@ -402,18 +459,18 @@ def find_bracket(f, x0, maxfev=None, out=None, single=False):
         if v == 0:
             raise _End(1, 'x0 is a zero', start, start)
         first = True
-        while True:
-            points = []
-            for s in (0, 1):
-                known = [q[0] for q in tried[s]]
-                for p in sides[s]:
-                    p = fmt.point(p)
-                    if way[s] * p > way[s] * x0 and p not in known:
-                        points.append((s, p, False))
-                        break
+        for planned in _search_steps(x0):
+            points, known = [], {q[0] for side in tried for q in side}
+            for s, p in planned:
+                p = fmt.point(p)
+                if not closed[s] and way[s] * p > way[s] * x0 and p not in known:
+                    points.append((s, p, False))
+                    known.add(p)
             if not points:
-                break
-            step(points)
+                continue
+            if steps >= until:
+                raise error
+            yield from step(points)
             if first and len(points) == 2 and tried[0] and tried[1]:
                 one, other = tried[0][0], tried[1][0]
                 for _ in range(2):
@@ -422,19 +479,18 @@ def find_bracket(f, x0, maxfev=None, out=None, single=False):
                     s = 0 if way[0] * p > way[0] * x0 else 1
                     if p == x0 or p in (one[0], other[0]):
                         break
-                    step([(s, p, True)])
+                    yield from step([(s, p, True)])
                     found = [q for q in tried[s] if q[0] == p]
                     if not found:                   # undefined there
                         break
                     other = min(one, other, key=lambda q: abs(q[0] - p))
                     one = found[0]
             first = False
+        if error or trouble:
+            raise error or trouble[0]
         raise _End(-6, 'no sign change detected')
     except _End as end:
-        flag, reason, a, b = end.args
-        ends = [side[-1] if side else start for side in tried]
-        a, b = a or ends[0] or start, b or ends[1] or start
-        return Bracket(a[0], b[0], a[1], b[1], flag, steps, len(history), reason, history)
+        yield bracket(*end.args)
 
 
 def _died_out(edge, off, top, fmt):
@@ -511,18 +567,68 @@ def _looks_singular(look, seen, low, high, limits, fmt):
     return growth >= 2
 
 
+def _grew(seen, x):
+    """Own rule for one start: the points the method tried show a pole at x.
+
+    seen are these points, (x, f(x)); the ends the method was given say nothing here.  On both
+    sides |f| is largest at the point nearest to x, and on one it grew 2^10 times from the
+    furthest.  This finds the poles at which the last few numbers all give the same value,
+    as in 1/(x - 1000) or tan(x/w - z), so that _looks_singular meets no growth there.
+    """
+    growth = 0.0
+    order = sorted(seen, key=lambda q: abs(q[0] - x))
+    for positive in (True, False):                  # the sign tells the side of the bracket
+        values = [abs(v) for p, v in order if (v > 0) == positive]
+        if not values or not values[0] == max(values) > 0:
+            return False
+        growth = max(growth, values[0] / values[-1] if values[-1] else math.inf)
+    return growth >= 2.0 ** 10
+
+
+def _resolved(look, x, fx, fmt):
+    """Own rule for a zero found after a pole: the numbers near x are close enough to show f.
+
+    Far out they lie wider apart than the waves of 1/sin(x), and two neighbours differ in sign
+    where there is neither a zero nor a pole.  Asked for is that f only rises or only falls
+    over nine points around x, some thousand numbers (hundred in single) apart, where rounding
+    no longer hides its course.  Their distances are primes, without a common step: equal steps
+    may see a fast wave as a slow one.
+    """
+    if fx == 0:
+        return True
+    d = fmt.spacing(x)
+    ahead = (257, 599, 947, 1511) if fmt.single else (4099, 9437, 15013, 24107)
+    last, turn = None, 0
+    for k in [-n for n in reversed(ahead)] + [0] + list(ahead):
+        v = look(fmt.point(x + k * d)) if k else fx
+        if not math.isfinite(v):
+            return False
+        if last is not None and v != last:
+            if turn and turn != (v > last) - (v < last):
+                return False
+            turn = (v > last) - (v < last)
+        last = v
+    return True
+
+
 def zero(f, x0, tolx=EPS, maxiter=None, maxfev=None, out=None, single=False):
     """A zero of f by Brent's procedure `zero` [B4, sections 2 and 6].
 
     x0 is a start or a pair (a, b) with f(a), f(b) of opposite sign.  The final bracket
     is no longer than tolx + 2 eps|x| (2 delta, [B4] (2.9), with t = tolx/2), or than two
-    or three neighbouring numbers if that is longer.
+    or three neighbouring numbers if that is longer.  tolx = 0: only rounding (own rule).
     Flags [fzero]: 1, -1, -3, -4, -5, -6; 0 for maxiter/maxfev is our own.
     One iteration is one evaluation after the two of the bracket; where the change of sign
     may be a pole, up to four more are made (_looks_singular).
     x0 or an interval end where f returns 0 is a zero of f, whatever f does elsewhere: the
     caller gave the point (own rule).  Otherwise an interval end where f is NaN, infinite
     or complex is refused.
+    From one start, a change of sign that looks like a pole doesn't end the search: it goes on
+    for a zero, and only without one is the first pole the answer, flag -5 (own rule).  out
+    then sees phase 'search' again after 'zero'.  A zero found after a pole is looked at with
+    up to eight evaluations more (_resolved); if the numbers there are too far apart to show f,
+    the search ends, since both sides are equally far out.  If f raises an error after a pole was found,
+    the pole is the answer too.
     single: to be set if x0 or the values of f are single; the points are rounded to single
     precision and eps is 2^-23.
     """
@@ -542,110 +648,153 @@ def zero(f, x0, tolx=EPS, maxiter=None, maxfev=None, out=None, single=False):
         return Result(x, fx, flag, iterations, len(history), reason, intervaliterations,
                       'bisection, interpolation')
 
-    if start.size == 1:
-        br = find_bracket(f, start[0], None if maxfev == math.inf else maxfev, out, single)
-        history = br.history
-        intervaliterations = br.intervaliterations
-        if br.exitflag in (-1, 0):
-            x, fx = min((h for h in history if not isinstance(h[1], complex)
-                         and h[1] == h[1]), key=lambda h: abs(h[1]))
-            return finish(x, fx, br.exitflag, br.reason, 'search')
-        if br.exitflag != 1:
-            return finish(math.nan, math.nan, br.exitflag, br.reason, 'search')
-        a, b, fa, fb = br.a, br.b, br.fa, br.fb
-        if a == b:
-            return finish(a, fa, 1, br.reason, 'search')
-    else:
-        a = fmt.start(start[0], 'the interval end')
-        b = fmt.start(start[1], 'the interval end')
-        ends = []
-        for p in (a, b):
-            v = _scalar(f(p))
-            history.append((p, v))
-            ends.append(v)
-        fa, fb = ends
-        given = next(((p, v) for p, v in history if v == 0), None)
-        if not given:
-            for p, v in history:
-                if not math.isfinite(_ordered(v, p)):
-                    raise Refusal('the function is infinite at the interval end %r, so it '
-                                  'has no sign there that tells of a zero' % p)
-            if not _differ(fa, fb):
-                raise Refusal('the function values at the interval endpoints must differ in '
-                              'sign')
-        x, fx = given or ((a, fa) if abs(fa) < abs(fb) else (b, fb))
-        if _say(out, 'init', x, fx, 0, 2, 'initial', phase='zero', intervaliteration=0):
-            return finish(x, fx, -1, 'stopped by the output function', 'initial')
-        if given:
-            return finish(x, fx, 1, 'an interval end is a zero', 'initial')
-
     def look(p):
         v = _scalar(f(p))
         history.append((p, v))
         return math.nan if isinstance(v, complex) else v
 
-    limits = (min(a, b), max(a, b))
-    known = len(history)
-    procedure = 'initial'
-    c, fc = a, fa
-    d = e = b - a
-    while True:
-        if (fb > 0) == (fc > 0) and fb != 0:        # label int: the zero is in [a, b]
-            c, fc = a, fa
-            d = e = b - a
-        if abs(fc) < abs(fb):                       # label ext: b is the best point
-            a, b, c = b, c, b
-            fa, fb, fc = fb, fc, fb
-        delta = max(fmt.eps * abs(b) + 0.5 * tolx, fmt.spacing(b))
-        m = 0.5 * (c - b)
-        if not math.isfinite(m):
-            m = 0.5 * c - 0.5 * b
-        if fb == 0:
-            return finish(b, fb, 1, 'exact zero', procedure)
-        if abs(m) <= delta:
-            low, high = sorted(((b, fb), (c, fc)))
-            if _looks_singular(look, history[known:], low, high, limits, fmt):
-                return finish(b, fb, -5, 'the values grow toward the sign change', procedure)
-            return finish(b, fb, 1, 'the bracket meets the tolerance', procedure)
-        if iterations >= maxiter or len(history) >= maxfev:
-            return finish(b, fb, 0, 'iteration or evaluation limit reached', procedure)
+    def solve(a, b, fa, fb, after_pole=False):
+        """Brent's iteration in the bracket (a, b): x, f(x), flag, reason, procedure."""
+        nonlocal iterations
+        limits = (min(a, b), max(a, b))
+        known = len(history)
+        procedure = 'initial'
+        c, fc = a, fa
+        d = e = b - a
+        while True:
+            if (fb > 0) == (fc > 0) and fb != 0:        # label int: the zero is in [a, b]
+                c, fc = a, fa
+                d = e = b - a
+            if abs(fc) < abs(fb):                       # label ext: b is the best point
+                a, b, c = b, c, b
+                fa, fb, fc = fb, fc, fb
+            delta = max(fmt.eps * abs(b) + 0.5 * tolx, fmt.spacing(b))
+            m = 0.5 * (c - b)
+            if not math.isfinite(m):
+                m = 0.5 * c - 0.5 * b
+            if fb == 0:
+                return (b, fb, 1, 'exact zero', procedure)
+            if abs(m) <= delta:
+                low, high = sorted(((b, fb), (c, fc)))
+                if _looks_singular(look, history[known:], low, high, limits, fmt):
+                    return (b, fb, -5, 'the values grow toward the sign change', procedure)
+                return (b, fb, 1, 'the bracket meets the tolerance', procedure)
+            if iterations >= maxiter or len(history) >= maxfev:
+                return (b, fb, 0, 'iteration or evaluation limit reached', procedure)
 
-        procedure = 'bisection'
-        if abs(e) < delta or abs(fa) <= abs(fb):
-            d = e = m
-        else:
-            s = fb / fa
-            if a == c:                              # linear interpolation
-                p = 2 * m * s
-                q = 1 - s
-            else:                                   # inverse quadratic interpolation
-                q = fa / fc
-                r = fb / fc
-                p = s * (2 * m * q * (q - r) - (b - a) * (r - 1))
-                q = (q - 1) * (r - 1) * (s - 1)
-            if p > 0:
-                q = -q
-            else:
-                p = -p
-            s, e = e, d
-            # Comparisons with a NaN (from infinite values) are false: bisection.
-            if 2 * p < 3 * m * q - abs(delta * q) and p < abs(0.5 * s * q):
-                d = p / q
-                procedure = 'interpolation'
-            else:
+            procedure = 'bisection'
+            if abs(e) < delta or abs(fa) <= abs(fb):
                 d = e = m
-        a, fa = b, fb
-        b = fmt.point(b + (d if abs(d) > delta else math.copysign(delta, m)))
-        fb = _ordered(f(b), b)
-        history.append((b, fb))
-        iterations += 1
-        # The end across the sign change from b is c, or a once b has passed to c's side.
-        x, fx = (a, fa) if (fb > 0) == (fc > 0) else (c, fc)
-        if abs(fb) <= abs(fx):
-            x, fx = b, fb
-        if _say(out, 'iter', x, fx, iterations, len(history), procedure, phase='zero',
-                intervaliteration=intervaliterations):
-            return finish(x, fx, -1, 'stopped by the output function', procedure)
+            else:
+                s = fb / fa
+                if a == c:                              # linear interpolation
+                    p = 2 * m * s
+                    q = 1 - s
+                else:                                   # inverse quadratic interpolation
+                    q = fa / fc
+                    r = fb / fc
+                    p = s * (2 * m * q * (q - r) - (b - a) * (r - 1))
+                    q = (q - 1) * (r - 1) * (s - 1)
+                if p > 0:
+                    q = -q
+                else:
+                    p = -p
+                s, e = e, d
+                # Comparisons with a NaN (from infinite values) are false: bisection.
+                if 2 * p < 3 * m * q - abs(delta * q) and p < abs(0.5 * s * q):
+                    d = p / q
+                    procedure = 'interpolation'
+                else:
+                    d = e = m
+            a, fa = b, fb
+            b = fmt.point(b + (d if abs(d) > delta else math.copysign(delta, m)))
+            fb = _scalar(f(b))
+            history.append((b, fb))
+            if after_pole and (isinstance(fb, complex) or fb != fb):
+                return b, fb, -3, 'no value inside the bracket', procedure
+            fb = _ordered(fb, b)
+            iterations += 1
+            # The end across the sign change from b is c, or a once b has passed to c's side.
+            x, fx = (a, fa) if (fb > 0) == (fc > 0) else (c, fc)
+            if abs(fb) <= abs(fx):
+                x, fx = b, fb
+            if _say(out, 'iter', x, fx, iterations, len(history), procedure, phase='zero',
+                    intervaliteration=intervaliterations):
+                return (x, fx, -1, 'stopped by the output function', procedure)
+
+    def from_one_start():
+        nonlocal history, intervaliterations, pole
+        def told(state, info):                      # the search knows nothing of iterations
+            return out(state, dict(info, iteration=iterations))
+
+        for br in _brackets(watched, start[0], maxfev, out and told, single):
+            history = br.history
+            intervaliterations = br.intervaliterations
+            if br.exitflag == -1 or br.exitflag == 0 and not pole:
+                x, fx = min((h for h in history if not isinstance(h[1], complex)
+                             and h[1] == h[1]), key=lambda h: abs(h[1]))
+                return x, fx, br.exitflag, br.reason, 'search'
+            if br.exitflag != 1:
+                return pole or (math.nan, math.nan, br.exitflag, br.reason, 'search')
+            if br.a == br.b:
+                return br.a, br.fa, 1, br.reason, 'search'
+            known = len(history)
+            x, fx, flag, reason, procedure = solve(br.a, br.b, br.fa, br.fb, pole is not None)
+            if flag == 1 and fx != 0 and _grew(history[known:], x):
+                flag, reason = -5, 'the values grow toward the sign change'
+            if flag == -1 or not pole and flag != -5:
+                return x, fx, flag, reason, procedure
+            if pole and flag == 1:                  # unresolved: further out it only gets worse
+                return (x, fx, flag, reason, procedure) if _resolved(look, x, fx, fmt) else pole
+            pole = pole or (x, fx, flag, reason, procedure)
+            if iterations >= maxiter:
+                return pole
+
+    if start.size == 1:
+        g, pole, calls, raised = f, None, 0, None
+
+        def watched(x):
+            nonlocal calls, raised
+            calls += 1
+            try:
+                return g(x)
+            except Exception as err:
+                raised = err
+                raise
+
+        f = watched
+        try:
+            end = from_one_start()
+        except Exception as err:
+            if not pole or err is not raised:       # an error of out isn't ours to hold back
+                raise
+            history += [(math.nan, math.nan)] * (calls - len(history))
+            end = pole
+        return finish(*end)
+
+    a = fmt.start(start[0], 'the interval end')
+    b = fmt.start(start[1], 'the interval end')
+    ends = []
+    for p in (a, b):
+        v = _scalar(f(p))
+        history.append((p, v))
+        ends.append(v)
+    fa, fb = ends
+    given = next(((p, v) for p, v in history if v == 0), None)
+    if not given:
+        for p, v in history:
+            if not math.isfinite(_ordered(v, p)):
+                raise Refusal('the function is infinite at the interval end %r, so it '
+                              'has no sign there that tells of a zero' % p)
+        if not _differ(fa, fb):
+            raise Refusal('the function values at the interval endpoints must differ in '
+                          'sign')
+    x, fx = given or ((a, fa) if abs(fa) < abs(fb) else (b, fb))
+    if _say(out, 'init', x, fx, 0, 2, 'initial', phase='zero', intervaliteration=0):
+        return finish(x, fx, -1, 'stopped by the output function', 'initial')
+    if given:
+        return finish(x, fx, 1, 'an interval end is a zero', 'initial')
+    return finish(*solve(a, b, fa, fb))
 
 
 # ---------------------------------------------------------------- 2. minimum in an interval
@@ -655,6 +804,7 @@ def minimum_in(f, a, b, tolx=1e-4, maxiter=500, maxfev=500, out=None):
 
     tol = sqrt(eps)|x| + tolx/3, so Brent's error bound 3 tol is tolx + 3 sqrt(eps)|x|,
     the quantity [fminbnd] prints.  It is never below the spacing of the doubles at x.
+    tolx = 0: only these two terms, the rounding, are left (own rule).
     Flags [fminbnd]: 1, 0, -1, -2 (a > b).
 
     Inf and NaN (own rule): they are worse than every finite value.  Where only such values
@@ -806,6 +956,9 @@ def simplex(f, x0, tolx=1e-4, tolfun=1e-4, maxiter=None, maxfev=None, out=None,
     page [nonlin] ('page', "<", the default), and is accepted by the paper ('paper', "<=").
     Stops when both the diameter of the simplex is <= tolx and the spread of its values
     is <= tolfun (both measures defined in [LRWW]; both required by [fminsearch]).
+    A tolerance 0 asks for nothing beyond rounding (own rule; [options] allows 0): the diameter
+    within 2 eps|x|, the spread within 2 eps|f|.  With tolfun = 0 a diameter within
+    2 eps|x| is enough, whatever the spread.
     Iteration 1 is the evaluation of the initial simplex, as in [fminsearch]'s table.
     Inf and NaN (own rule): every finite value is better than Inf, Inf better than NaN; the
     value given back is what f returned at x.  Where the best value isn't finite, the
@@ -866,10 +1019,13 @@ def simplex(f, x0, tolx=1e-4, tolfun=1e-4, maxiter=None, maxfev=None, out=None,
             return finish(-1, 'stopped by the output function')
         # Own rule: a tolerance below the rounding of x or f means that rounding.
         spread = fs[-1] - fs[0]                     # NaN or Inf: not converged
-        if spread <= max(tolfun, 2 * EPS * abs(fs[0])) and math.isfinite(spread):
+        # tolfun = 0: neighbouring points may differ in f by more, and can't come closer.
+        close = spread <= max(tolfun, 2 * EPS * abs(fs[0]))
+        if (close or tolfun == 0) and math.isfinite(spread):
             # hypot neither under- nor overflows
             size = max(math.hypot(*(p - q)) for i, p in enumerate(xs) for q in xs[:i])
-            if size <= max(tolx, 2 * EPS * math.hypot(*xs[0])):
+            rounding = 2 * EPS * math.hypot(*xs[0])
+            if size <= (max(tolx, rounding) if close else rounding):
                 return finish(1, 'both tolerances are met')
         if iterations >= maxiter or count >= maxfev:
             return finish(0, 'iteration or evaluation limit reached')

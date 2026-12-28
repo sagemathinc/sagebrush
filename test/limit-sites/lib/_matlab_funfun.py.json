@@ -89,6 +89,11 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
+ "lib/_matlab_funfun.py :: _tolerance :: and none what 0 does: here only rounding limits the result then, our rule)\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
  "lib/_matlab_funfun.py :: fminbnd_ :: The options are Display, FunValCheck, MaxFunEvals and MaxIter (500 #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",

@@ -1332,7 +1332,8 @@ class Bar(GObj):
                 "BaseValue": 0.0, "FaceAlpha": 1.0, "GroupIndex": 1.0, "GroupCount": 1.0, "XEndPoints": None, "YEndPoints": None,
                 "Labels": _m.Cell([], (0, 0)), "Interpreter": _m.Char("tex"),
                 # (Bar Properties: "1 (default)", "'-' (default)", "0.5 (default)", "'grouped' (default)")
-                "EdgeAlpha": 1.0, "LineStyle": _m.Char("-"), "LineWidth": 0.5, "BarLayout": None, "CData": None}
+                "EdgeAlpha": 1.0, "LineStyle": _m.Char("-"), "LineWidth": 0.5, "BarLayout": None, "CData": None,
+                "XDataMode": _m.Char("manual")}
 
     def group(self):
         """the bars of one call, this one's series and the others"""
@@ -1341,19 +1342,30 @@ class Bar(GObj):
             o for o in self.parent.children if isinstance(o, Bar) and o.valid and getattr(o, "series", None) is s]
 
     def check(self, props):
-        """the properties {name: value} as they are kept, all of them checked before one is set"""
+        """the properties {name: value} as they are kept, all of them checked before one is set, with the XData that follows
+        from them"""
         out = {}
+        n = _m._numel(next((v for k, v in props.items() if k.lower() == "ydata"), self.props["YData"]))
         for name, v in props.items():
             k, v = _bar_property(name, v)
-            if k in ("XData", "YData", "Labels"):
-                n = _m._numel(self.props["YData"])
-                if k == "Labels" and _m._numel(v) and len(_ticklabels(v)) != n:
-                    raise _m._err("Labels: there must be as many labels as bars.")
-            elif k == "CData" and _m._mat(v).shape[0] not in (1, _m._numel(self.props["YData"])):
+            if k == "Labels" and _m._numel(v) and len(_ticklabels(v)) != n:
+                raise _m._err("Labels: there must be as many labels as bars.")
+            if k == "CData" and _m._mat(v).shape[0] not in (1, n):
                 raise _m._err("CData must be one RGB triplet, or a matrix with a row [r g b] for each bar.")
             if getattr(self, "histogram_style", False) and k in _BAR_STYLED:
                 raise _m._err("%s can be set only on bars of the 'grouped' and 'stacked' styles." % k)
             out[k] = v
+        if "XData" in out or "YData" in out or "XDataMode" in out:
+            # (XDataMode "auto": XData is "The indices of the values in YData"; "manual": "The XData property is set directly
+            # and does not update automatically."  "XData and YData must have equal lengths."  An XData of another length
+            # waits for its YData, and until then the series has no bars: our rule)
+            mode = out["XDataMode"] if "XDataMode" in out else _m.Char("manual") if "XData" in out else self.props["XDataMode"]
+            if _m._text(mode) == "auto":
+                out["XData"] = _colvec(list(range(1, n + 1)))
+            elif "YData" in out and n != _m._numel(out.get("XData", self.props["XData"])):
+                raise _m._err("YData must have as many values as XData, %d. For another number of bars set both in one call, or XData first."
+                              % _m._numel(out.get("XData", self.props["XData"])))
+            out["XDataMode"] = mode
         all_ = self.group()
         stacked = _m._text(out["BarLayout"]) == "stacked" if "BarLayout" in out else getattr(self, "style", "grouped") == "stacked"
         if stacked and len(all_) > 1 and ("BarLayout" in out or "BaseValue" in out):
@@ -1366,7 +1378,8 @@ class Bar(GObj):
             GObj.mset(self, name, value)
             return
         self.check_valid()
-        (k, v), = self.check({name: value}).items()
+        new = self.check({name: value})
+        k, v = next(iter(new.items()))
         if k in _BAR_UNDRAWN:
             _m.warning_("%s of a bar graph is kept, but not drawn in Sagebrush." % k, "Sagebrush:bar:notDrawn")
         if k == "BarLayout":
@@ -1377,7 +1390,7 @@ class Bar(GObj):
             for o in self.group():
                 o.props[k] = v
         else:
-            self.props[k] = v
+            self.props.update(new)
         if k == "FaceColor":
             # (FaceColorMode: a color set by hand stays when the axes' color order changes)
             self.fixed_color = True
@@ -1406,7 +1419,7 @@ class Bar(GObj):
         edges = _bar_edges(self)
         v = edges[:2] if axis == self.location_axis() else edges[2:] + [[_f(self.props["BaseValue"])]]
         v = [u for e in v for u in e]
-        return (min(v), max(v)) if v else None
+        return (min(v), max(v)) if edges[0] else None
 
 
 class Histogram(Bar):
@@ -1415,7 +1428,7 @@ class Histogram(Bar):
 
     def defaults(self):
         d = Bar.defaults(self)
-        for k in ("EdgeAlpha", "LineStyle", "LineWidth", "BarLayout", "CData"):
+        for k in ("EdgeAlpha", "LineStyle", "LineWidth", "BarLayout", "CData", "XDataMode"):
             del d[k]
         d.update({"Data": np.zeros((0, 1)), "BinEdges": np.zeros((0, 1)), "Values": np.zeros((0, 1)), "NumBins": 0.0,
                   "BinWidth": 0.0, "Normalization": _m.Char("count"), "FaceAlpha": 0.6})
@@ -1814,7 +1827,12 @@ def _split_props(args, start=0):
 
 
 def _apply(obj, props):
-    for k, v in props.items():
+    items = list(props.items())
+    if type(obj) is Bar:
+        # (the numbers of places and of values first: the other properties are checked against them)
+        first = ("xdata", "xdatamode", "ydata")
+        items.sort(key=lambda p: first.index(p[0].lower()) if p[0].lower() in first else 3)
+    for k, v in items:
         if k.lower() == "color" and not (_m._istext(v) and _m._text(v).strip().lower() in _COLOR_WORDS):
             v = _rgb_value(_color(v))
         obj.mset(k, v)
@@ -2534,7 +2552,8 @@ def _bar(args, horizontal):
         _bar_limits(name, g.left, g.right, horizontal)
         xs, series = at.tolist(), Y.T.tolist()
     # (every property is checked on bars that are in no axes, before the axes change)
-    trial = Bar(None, YData=_colvec(series[0]) if series else np.zeros((0, 1)))
+    mode = _m.Char("auto" if x is None else "manual")
+    trial = Bar(None, XData=_colvec(xs), YData=_colvec(series[0]) if series else np.zeros((0, 1)), XDataMode=mode)
     props = trial.check(given)
     layout = _m._text(props.pop("BarLayout")) if "BarLayout" in props else None
     histogram = style in ("hist", "histc")
@@ -2555,7 +2574,7 @@ def _bar(args, horizontal):
     group = object()
     for k, ys in enumerate(series):
         c = ax.next_color()
-        b = Bar(ax, XData=_colvec(xs), YData=_colvec(ys), FaceColor=_rgb_value(c) if color is None else color,
+        b = Bar(ax, XData=_colvec(xs), YData=_colvec(ys), XDataMode=mode, FaceColor=_rgb_value(c) if color is None else color,
                 Horizontal=_m.Char("on" if horizontal else "off"), GroupIndex=float(k + 1), GroupCount=float(len(series)))
         if len(ys) > 150:
             # (EdgeColor: "If there are more than 150 adjacent bars, the default value is "none".")
@@ -2579,7 +2598,7 @@ def _bar(args, horizontal):
 # (the properties of a Bar, from the headings of MathWorks' Bar Properties page. Those that change the picture, and that
 # Sagebrush doesn't draw: kept, with a warning; those that change nothing in a picture: kept)
 _BAR_UNDRAWN = ("SeriesIndex", "LabelLocation", "LabelColor", "FontName", "FontSize", "FontWeight", "FontAngle", "GroupWidth", "ShowBaseLine")
-_BAR_KEPT = ("FaceColorMode", "LabelsMode", "LabelLocationMode", "LabelColorMode", "GroupWidthMode", "CDataMode", "XDataMode", "YDataMode",
+_BAR_KEPT = ("FaceColorMode", "LabelsMode", "LabelLocationMode", "LabelColorMode", "GroupWidthMode", "CDataMode", "YDataMode",
              "XDataSource", "YDataSource", "Annotation", "DataTipTemplate", "ContextMenu", "UIContextMenu", "Selected", "SelectionHighlight", "Clipping",
              "ButtonDownFcn", "Interruptible", "BusyAction", "PickableParts", "HitTest")
 _BAR_FIXED = ("XEndPoints", "YEndPoints", "BaseLine", "BeingDeleted", "Type", "Children")
@@ -2620,8 +2639,8 @@ def _bar_property(name, value, called=None):
         if c is None or len(c) != 1 or not math.isfinite(c[0]) or k == "LineWidth" and c[0] <= 0 or k not in ("LineWidth", "BaseValue") and not 0 <= c[0] <= 1:
             raise _m._err("%s must be a %s." % (called, "positive number" if k == "LineWidth" else "finite number" if k == "BaseValue" else "number from 0 to 1"))
         return k, c[0]
-    if k in ("LineStyle", "BarLayout"):
-        words = ("-", "--", ":", "-.", "none") if k == "LineStyle" else ("grouped", "stacked")
+    if k in ("LineStyle", "BarLayout", "XDataMode"):
+        words = ("-", "--", ":", "-.", "none") if k == "LineStyle" else ("grouped", "stacked") if k == "BarLayout" else ("auto", "manual")
         t = _m._text(value).lower() if _m._istext(value) else ""
         if t not in words:
             raise _m._err("%s must be %s." % (called, ", ".join("'%s'" % w for w in words[:-1]) + " or '%s'" % words[-1]))
@@ -4361,31 +4380,28 @@ def set_(nargout, args):
     objs = _objects(args[0])
     rest = list(args[1:])
     if len(rest) == 1 and type(rest[0]) is _m.Struct:
-        d = rest[0].a[0]
-        _check_bars(objs, d)
-        for o in objs:
-            for k, v in d.items():
-                _apply(o, {k: v})
-        return None
-    if len(rest) == 2 and type(rest[0]) is _m.Cell:
-        names = [_m._text(e) for e in rest[0].a]
-        vals = rest[1]
-        for i, o in enumerate(objs):
-            for j, n in enumerate(names):
-                _apply(o, {n: vals.a[i + j * len(objs)] if type(vals) is _m.Cell else vals})
-        return None
-    d = {_m._text(rest[i]): rest[i + 1] for i in range(0, len(rest) - 1, 2)}
-    _check_bars(objs, d)
-    for o in objs:
-        _apply(o, d)
-
-
-def _check_bars(objs, props):
-    """set's properties {name: value} for the bars among objs, refused before any of them changes"""
-    d = {k: v for k, v in props.items() if k.lower() not in ("parent", "children") and not k.lower().startswith("default")}
-    for o in objs:
+        rows = [rest[0].a[0]] * len(objs)
+    elif len(rest) == 2 and type(rest[0]) is _m.Cell:
+        # (a row of values for each object)
+        names, vals = [_m._text(e) for e in rest[0].a], rest[1]
+        rows = [{n: vals.a[i + j * len(objs)] if type(vals) is _m.Cell else vals for j, n in enumerate(names)} for i in range(len(objs))]
+    else:
+        rows = [{_m._text(rest[i]): rest[i + 1] for i in range(0, len(rest) - 1, 2)}] * len(objs)
+    # (bars: every value is checked before any object changes; and where only two objects' values together are refused, as a
+    # base value and a stacked layout, the bars get their old ones back)
+    old = {}
+    for o, d in zip(objs, rows):
         if type(o) is Bar and o.valid:
-            o.check(d)
+            o.check({k: v for k, v in d.items() if k.lower() not in ("parent", "children") and not k.lower().startswith("default")})
+            if id(o) not in old:
+                old.update((id(b), (b, dict(b.props), b.style, getattr(b, "fixed_color", False))) for b in o.group())
+    try:
+        for o, d in zip(objs, rows):
+            _apply(o, d)
+    except _m.MatlabError:
+        for b, b.props, b.style, b.fixed_color in old.values():
+            pass
+        raise
 
 
 @_fn("get")
@@ -5545,12 +5561,12 @@ def _bar_limits(name, left, right, horizontal):
 
 def _bar_edges(c):
     """[left, right, low, high] of a Bar's bars, by bar_geometry in lib/_matlab_shapes.py, together with the other series
-    drawn with it.  A value that isn't finite counts as 0.  Series at the same places with the same layout, width and base
+    drawn with it.  A value that isn't finite counts as 0, and so does the place a shorter series of a stack doesn't have.  Series at the same places with the same layout, width and base
     share one call of bar_geometry within a query (_one_geometry)."""
     xs = _vec(c.props["XData"])
     k, n = int(_f(c.props["GroupIndex"])) - 1, max(1, int(_f(c.props["GroupCount"])))
-    m = min(len(xs), _m._numel(c.props["YData"]))
-    if not m:
+    m = len(xs)
+    if not m or m != _m._numel(c.props["YData"]):
         return [[], [], [], []]
     name = "barh" if _m._text(c.props["Horizontal"]) == "on" else "bar"
     width, style, base = _f(c.props["BarWidth"]), getattr(c, "style", "grouped"), _f(c.props["BaseValue"])
@@ -5560,7 +5576,7 @@ def _bar_edges(c):
     if g is None:
         Y = np.zeros((m, n))
         for o in c.group():
-            v = _vec(o.props["YData"])[:m]
+            v = _vec(o.props["YData"])[:m] if _m._numel(o.props["XData"]) == _m._numel(o.props["YData"]) else []
             Y[:len(v), int(_f(o.props["GroupIndex"])) - 1] = v
         Y[~np.isfinite(Y)] = 0.0
         g = known[key] = _shape(name, "bar_geometry", np.array(xs[:m]), Y, width, style, base)
@@ -5653,6 +5669,10 @@ def _bar_paint(c, part, n):
 
 
 def _draw_bar(c, mx, label):
+    sizes = _m._numel(c.props["XData"]), _m._numel(c.props["YData"])
+    if sizes[0] != sizes[1]:
+        _m.warning_("Bars with %d values in XData and %d in YData are not drawn: the two must have equal lengths." % sizes, "Sagebrush:bar:lengths")
+        return
     offs, widths, bottoms, tops = _bar_geometry(c)
     kw = {"color": _bar_paint(c, "Face", len(offs)), "edgecolor": "none"}
     if _m._text(c.props["LineStyle"]) != "none":

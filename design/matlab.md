@@ -844,7 +844,13 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
     `CData`'s RGB rows. `CData` as places in the colormap is refused. A property
     that Sagebrush doesn't draw (`GroupWidth`, `LabelLocation`, `LabelColor`, the
     fonts, `ShowBaseLine`, `SeriesIndex`) is kept with a warning; an unknown one
-    is refused. All of a call's values are checked before anything changes;
+    is refused. All of a call's values are checked before anything changes, for
+    `set` with cell arrays too;
+  - `XData` that wasn't given follows `YData`'s length (`XDataMode` is `'auto'`).
+    Given `XData` stays, and a `YData` of another length is refused, unless the
+    same call sets both or `XData` was set first; in between, the series isn't
+    drawn, with a warning. In a stack, a place that a shorter series doesn't
+    have counts as 0;
   - the automatic limits along the locations are Sagebrush's rule, as the pages
     give none (bar_limits, lib/_matlab_shapes.py): from the first bar's side to
     the last's and 1/20 of that on each side, and out to any other object that
@@ -1271,6 +1277,18 @@ The rest:
     from the page's table; the interval is the last pair of neighbors; after
     the first step up to two points are tried where a parabola through the
     values foresees a change of sign, so that two close zeros are parted;
+  - both sides advance to about the same distance, r |x0|, so the side of 0
+    takes several points in the steps r = 1 and 2.  A NaN, infinite or complex
+    value ends the search on its side only; without a change of sign the first
+    one gives exitflag -3 or -4 and is named in the message;
+  - after a pole the search goes on, and only without a zero is the first pole
+    the answer (-5).  A zero found after a pole is looked at with up to 8
+    evaluations more; where the numbers are too far apart to show the function,
+    the answer is the pole.  With Display 'iter' the search's heading is printed
+    again, and iterations keep their count;
+  - an error the function raises comes out at once, but from a point across 0
+    from x0 only after up to 8 more steps on the other side, and not when they
+    find a zero or a pole was found; FunValCheck's error always comes at once;
   - a point of x0 where the function is 0 is a zero.  A 0 the search meets is
     one if the function isn't 0 just beside it, or if it is 0 on a stretch, as
     max(x - 1, 0) is: then x is the stretch's edge.  A function that has only
@@ -1283,7 +1301,8 @@ The rest:
   - where x0 or the function's value there is single, the points are rounded to
     single precision and stay finite in it; x has the class of x0;
   - a NaN or complex value inside the interval is an error, and so is a NaN,
-    complex or infinite one at an end of the interval given;
+    complex or infinite one at an end of the interval given, unless the other
+    end is a zero;
 - fminbnd's likewise: its tolerance is sqrt(eps) |x| + TolX/3, whose bound is
   the page's; x1 > x2 returns NaN (exitflag -2) without calling fun;
 - fminsearch's likewise: TolX is compared with the simplex's diameter and
@@ -1293,8 +1312,11 @@ The rest:
   than every finite value and NaN worse than Inf, and fval is what the function
   returned at x.  Until fminbnd meets a finite value it cuts the longest gap
   between its points, until MaxIter or MaxFunEvals.  Where no finite value is found the
-  exitflag is 0 and the message says so.  TolX and TolFun must be positive;
-  the messages other than the converged ones are Sagebrush's own;
+  exitflag is 0 and the message says so; -Inf counts as a value, the lowest;
+- for all three, a tolerance of 0 is accepted and means that no tolerance of the
+  person's own applies, only rounding: Sagebrush's own rule, since the solvers'
+  pages say positive scalar, optimset's nonnegative scalar, and none what 0 does.  Negative, NaN and complex ones are refused.
+  The messages other than the converged ones are Sagebrush's own;
 - PlotFcns is refused by all three;
 - lsqnonneg's likewise: a variable enters when its multiplier exceeds TolX,
   which must be positive; without TolX the bound for column j is the page's
