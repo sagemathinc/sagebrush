@@ -12030,9 +12030,11 @@ def _exact_floats(expr):
         t = todo.pop()
         op = t._op()
         if op[0] in ("float", "mp", "mpc"):
-            v = _py_number(t._s) if op[0] != "mpc" else None
-            if v is not None and _m.isfinite(v):
-                rules[t._s] = _expr(_Fraction(v.exact_rational() if hasattr(v, "exact_rational") else float(v)))._s
+            v = _any_number(t._s)
+            parts = [v.real(), v.imag()] if t._s[0] in "ghw" else [v]
+            if all(map(_m.isfinite, parts)):
+                parts = [_expr(_Fraction(u.exact_rational() if hasattr(u, "exact_rational") else float(u))) for u in parts]
+                rules[t._s] = (parts[0] if len(parts) == 1 else parts[0] + I * parts[1])._s
         elif op[0] not in ("symbol", "rational", "complex", "constant"):
             todo.extend(Expression(s) for s in op[1:])
     return _one("subs", expr._s, *[u for rule in rules.items() for u in rule]) if rules else expr
@@ -12125,7 +12127,7 @@ def _integrals_inside(expr, bits):
     """The value of an expression with unevaluated integrals in it, to more digits than a double has.
 
     The integrals are put in as rational numbers, right to w bits, and the rest is certified. The answer is given if it stays
-    the same when the last bits of the integrals change: what the operations around them lose shows there."""
+    the same when the last bits of each integral change: what the operations around them lose shows there."""
     from _sage_real import ComplexField, ComplexNumberMP, RealField, _certified_n, evaluate
     expr = _exact_floats(expr)
     held = {t: Expression(t).operands() for t in _closed_integrals(expr)}
@@ -12145,10 +12147,12 @@ def _integrals_inside(expr, bits):
             size = max(map(abs, parts))
             values[t] = [(p, (size if k in unsure else p) / (1 << (w - 8))) for k, p in enumerate(parts)]
         found = []
-        for nudge in (0, 1, -1):
+        # (one part of one integral at a time: together, their changes may cancel as in 2*A - 3*B = 0)
+        nudges = [(None, 0, 0)] + [(t, k, sign) for t, parts in values.items() for k in (0, 1) if parts[k][1] for sign in (1, -1)]
+        for one, which, sign in nudges:
             rules = []
             for t, parts in values.items():
-                re, im = (p + nudge * off for p, off in parts)
+                re, im = (p + (sign * off if t == one and k == which else 0) for k, (p, off) in enumerate(parts))
                 rules.extend((t, (_expr(re) + (I * _expr(im) if im else 0))._s))
             e = _one("subs", expr._s, *rules)
             try:
@@ -12156,7 +12160,7 @@ def _integrals_inside(expr, bits):
             except NotImplementedError:
                 break  # (0, or as good as 0)
             found.append(evaluate(e, w) if v is None else v)
-        if len(found) == 3 and found[0] and all(abs(v - found[0]) <= abs(found[0]) >> (bits + 6) for v in found[1:]):
+        if len(found) == len(nudges) and found[0] and all(abs(v - found[0]) <= abs(found[0]) >> (bits + 6) for v in found[1:]):
             v = found[0]
             return (ComplexField if isinstance(v, ComplexNumberMP) else RealField)(bits)(v)
         extra *= 3

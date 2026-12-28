@@ -343,13 +343,14 @@ def _narrow(f, x, point, scale, first, room, enough, bits):
     return False
 
 
-def _definite(f, x, a, b, bits, near=None, points=(), unsure=None, more=False):
+def _definite(f, x, a, b, bits, near=None, points=(), unsure=None, asked=None):
     """The integral of f over x from a to b, an element of RealField(bits), or of ComplexField(bits) if it isn't real; _NoValue
     if the digits can't be had. Its value in double precision, near, has to be the same to 12 digits; without one, a third run
     has to agree. At the points, the integrand must not have a peak that is too narrow for the nodes. A part that may
-    be 0 or not is given as 0, and its number, 0 or 1, is put into unsure."""
+    be 0 or not is given as 0, and its number, 0 or 1, is put into unsure. asked: the bits that a small part needs, if
+    bits is more than that for its sake."""
     from _sage_real import ComplexField, ComplexNumberMP, RealField, RealNumberMP, _round_int
-    ends = float(a), float(b)
+    whole, ends = (a, b), (float(a), float(b))
     if ends == (-_INF, _INF):
         kind, a, b = "line", None, None
     elif ends[0] == -_INF or ends[1] == _INF:
@@ -381,9 +382,9 @@ def _definite(f, x, a, b, bits, near=None, points=(), unsure=None, more=False):
         raise _NoValue("two runs with different nodes don't agree")
     # Each part by its own size: a small one is right too, or it is asked for with more bits, or it may be 0.
     for i, d in enumerate(worst):
-        if d is not None and (not last[i][0] or d > _size(last[i]) - bits - 2):
-            if last[i][0] and _size(last[i]) > top - bits - 4 and not more:
-                v = _definite(f, x, a, b, bits + top - _size(last[i]) + 8, near, points, unsure, True)
+        if d is not None and (not last[i][0] or d > _size(last[i]) - (asked or bits) - 2):
+            if last[i][0] and _size(last[i]) > top - bits - 4 and not asked:
+                v = _definite(f, x, *whole, bits + top - _size(last[i]) + 8, near, points, unsure, bits)
                 return ComplexField(bits)(v)
             if last[i][0] and _size(last[i]) > top - bits - 4:
                 raise _NoValue("its %s part is 0 or too close to it for a number of correct digits" % ("real", "imaginary")[i])

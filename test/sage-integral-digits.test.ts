@@ -54,6 +54,17 @@ test("the digits of an unevaluated integral: what lies between or beyond the nod
     ["(II(x^(-9/10), 0, 1) + 1).n(100)", "11.000000000000000000000000000"],
     // decimals in the integral are the numbers that they are, too (mpmath: 0.861212206241381209824754710496931...)
     ["II(sin(sin(0.5*x)), 0, 2).n(100)", "0.86121220624138120982475471050"],
+    // and complex ones
+    ["(II(x^2, 0, 1) + 1.0*I).n(100)", "0.33333333333333333333333333333 + 1.0000000000000000000000000000*I"],
+    ["(0.5*I*II(sin(sin(x)), 0, 2)).n(100)", "0.62352802912200146244194606704*I"],
+    ["(II(x^2, 0, 1) + CC(1, 2)).n(100)", "1.3333333333333333333333333333 + 2.0000000000000000000000000000*I"],
+    ["(II(x^2, 0, 1) + ComplexField(100)(1/2, 2)).n(100)", "0.83333333333333333333333333333 + 2.0000000000000000000000000000*I"],
+    ["ComplexField(100)(II(x^2, 0, 1) + CDF(1, 2))", "1.3333333333333333333333333333 + 2.0000000000000000000000000000*I"],
+    ["II(x^2 + 1.0*I, 0, 1).n(100)", "0.33333333333333333333333333333 + 1.0000000000000000000000000000*I"],
+    // the imaginary part is exactly 0, which no digits show: the side of the logarithm's cut isn't known
+    ["log(-1 + I*(2*II(x, 0, 1) - 3*II(x^2, 0, 1))).n(100)", "the value is 0 or too close to it for a number of correct digits"],
+    // a small part on an infinite range (mpmath: 2.05562358636423804926288765847...e-16 + 0.0845426889745438522390709293988...*I)
+    ["II(exp(-x^2 + 12*I*x), 0, oo).n(100)", "2.0556235863642380492628876585e-16 + 0.084542688974543852239070929399*I"],
     // peaks that add 2*10^-13 and 2*10^-16 of the integral: no double shows them
     ["II(exp(sin(x)) + 10^-9*exp(-10^8*(x - 3/10)^2), 0, 1).n(100)", "the integrand has a very narrow peak or a pole at about 0.3"],
     ["II(exp(sin(x)) + 10^-9*exp(-10^14*(x - 3/10)^2), 0, 1).n(100)", "the integrand has a very narrow peak or a pole at about 0.3"],
