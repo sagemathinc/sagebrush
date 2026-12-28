@@ -396,6 +396,22 @@ C.stopAll();
   };
   const seqs = (l) => l.after(0, 1e9).map((e) => e.seq).join();
 
+  await part("a cut line in a read-only live log", async () => {
+    const { ld, L } = mk("aaaaaaaaaaaaaaay"), file = join(ld, "live.jsonl");
+    L.append("chat.message", { id: "one", text: "π ≈ 3" }, true);
+    L.append("chat.receipt", { id: "one", state: "queued" }, true);
+    const whole = readFileSync(file);
+    appendFileSync(file, '{"seq":3,');
+    chmodSync(file, 0o400);
+    let error, intact = false;
+    try {
+      const opened = new ConversationLog(ld);
+      intact = readFileSync(file).equals(whole) && seqs(opened) === "1,2" &&
+        opened.append("chat.message", { id: "two" }, true).seq === 3 && seqs(new ConversationLog(ld)) === "1,2,3";
+    } catch (e) { error = e.message; }
+    ok(intact, "a read-only cut line in a writable folder leaves the complete bytes and can be followed by a new message", error);
+  });
+
   await part("sync before retiring the live log", async () => {
     const { mock } = await import("bun:test");
     const fs = { ...await import("node:fs") };
@@ -403,6 +419,7 @@ C.stopAll();
     const chunks = join(ld, "chunks"), live = join(ld, "live.jsonl");
     const one = L.append("chat.message", { id: "first", text: "π ≈ 3" }, true);
     const two = L.append("chat.receipt", { id: "first", state: "queued" }, true);
+    const partial = ld + "-partial", folder = join(partial, "chunks");
     const order = [], files = new Map();
     let fail = "";
     const step = (what) => {
@@ -418,10 +435,10 @@ C.stopAll();
       },
       fsyncSync(fd) {
         const path = files.get(fd);
-        const which = path === chunks ? "folder" : path?.startsWith(chunks) ? "file" : "";
+        const which = (path === chunks || path === folder) ? "folder" : path?.startsWith(chunks) ? "file" : "";
         if (which && fail === which) throw Object.assign(new Error("sync failed"), { code: "EIO" });
         fs.fsyncSync(fd);
-        if (which) step(which);
+        if (which && path !== folder) step(which);
       },
       renameSync(from, to) {
         fs.renameSync(from, to);
@@ -447,9 +464,29 @@ C.stopAll();
     rmSync(join(copy, "chunks"), { recursive: true });
     ok(JSON.stringify(new ConversationLog(copy).after(0, 10)) === JSON.stringify([one, two]), "repairing a cut line after the rename keeps the live copy until the folder syncs");
 
+    // Two failed directory syncs. A power cut can leave only the later name.
+    cpSync(ld, partial, { recursive: true });
+    const second = new ConversationLog(partial);
+    const third = second.append("chat.message", { id: "second", text: "three" }, true);
+    let error;
+    try { second.close(); } catch (e) { error = e; }
+    const names = readdirSync(folder).sort();
+    rmSync(join(folder, names[0]));
+    const recovered = new ConversationLog(partial);
+    const all = JSON.stringify([one, two, third]);
+    let picked;
+    try { picked = JSON.stringify(recovered.pick([1, 2, 3])); } catch (e) { picked = e.message; }
+    const before = JSON.stringify(recovered.after(0));
+    fail = "";
+    const fourth = recovered.append("chat.message", { id: "third" }, true);
+    recovered.close();
+    const after = new ConversationLog(partial);
+    ok(error?.code === "EIO" && names.length === 2 && before === all && picked === all && fourth.seq === 4 &&
+      JSON.stringify(after.after(0)) === JSON.stringify([one, two, third, fourth]) && seqs(after) === "1,2,3,4",
+      "only the second chunk survived, the first is recovered from the live copy and survives the next close", { before, picked, after: seqs(after) });
+
     // The name was published despite the folder error. A later close must not cover those events twice.
     const three = L.append("chat.message", { id: "second", text: "two" }, true);
-    fail = "";
     L.close();
     ok(order.join() === "file,rename,folder,empty", "the chunk and its name reach disk before the live log is emptied", order);
     const expected = JSON.stringify([one, two, three]);

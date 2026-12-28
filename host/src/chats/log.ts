@@ -153,7 +153,11 @@ export class ConversationLog {
       //  emptied leaves its events there, and every whole event after them stands)
       const committed = this.last;
       const text = readFileSync(lf);
-      let kept = 0;
+      // Several renames can be visible without a successful directory sync.
+      // A power cut can spare a later name and lose an earlier one. Keep the
+      // exact ranges present only in live.jsonl, even below the highest number.
+      const gaps: { a: number; b: number; start: number; end: number }[] = [];
+      let kept = 0, k = 0, checked = 0;
       for (let at = 0; at < text.length;) {
         const nl = text.indexOf(10, at);
         if (nl < 0) break;
@@ -165,13 +169,36 @@ export class ConversationLog {
           if (e.seq > committed) {
             if (e.seq !== this.last + 1) break;
             this.live.push(e); this.last = e.seq;
+          } else if (e.seq > checked) {
+            checked = e.seq;
+            while (this.chunks[k].b < e.seq) k++;
+            if (e.seq < this.chunks[k].a) {
+              const gap = gaps.at(-1);
+              if (gap && gap.b + 1 === e.seq) { gap.b = e.seq; gap.end = nl + 1; }
+              else gaps.push({ a: e.seq, b: e.seq, start: at, end: nl + 1 });
+            }
           }
         }
         at = kept = nl + 1;
       }
+      // Restore missing ranges as disjoint chunks for every reader, including
+      // export. The next close syncs their directory before retiring the live copy.
+      for (const { a, b, start, end } of gaps) {
+        const file = join(dir, "chunks", `${pad(a)}-${pad(b)}.jsonl`);
+        writeFileAtomic(file, text.toString("utf8", start, end));
+        this.chunks.push({ a, b, file });
+      }
+      if (gaps.length) this.chunks.sort((x, y) => x.a - y.a);
       // A rename may be visible before its folder has synced. Leave the duplicate prefix on disk until
       // the next chunk syncs that folder. Only cut off an incomplete tail, at the original byte offset.
-      if (kept < text.length) truncateSync(lf, kept);
+      if (kept < text.length) {
+        try { truncateSync(lf, kept); }
+        catch (e) {
+          // A read-only live file can still be replaced in a writable folder.
+          if (!["EACCES", "EPERM"].includes(String((e as NodeJS.ErrnoException).code))) throw e;
+          writeFileAtomic(lf, text.toString("utf8", 0, kept));
+        }
+      }
       // (the list's order: the last event counts, even one whose meta wasn't written after it)
       const t = this.live.at(-1)?.t;
       if (Number.isSafeInteger(t) && t! > this.meta.updated) this.meta.updated = t!;
