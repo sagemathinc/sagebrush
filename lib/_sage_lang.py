@@ -2118,14 +2118,14 @@ class SymbolicFunction:
 
     def _wrap(self, r, args=None):
         """r, computed from expressions, with the arguments."""
-        from _sage_expr import Expression
+        from _parents import _is_expression
         from _sage_matrix import Matrix, Vector
         args = args or self._args
         if isinstance(r, Matrix) and getattr(r.base_ring(), "_symbolic_ring", False):
             M = Matrix(r.base_ring(), [[SymbolicFunction(e, args) for e in row] for row in r._rows], r.ncols())
             M._subdiv = r._subdiv
             return M
-        if isinstance(r, Expression) or isinstance(r, Vector) and all(isinstance(e, Expression) for e in r):
+        if _is_expression(r) or isinstance(r, Vector) and all(_is_expression(e) for e in r):
             return SymbolicFunction(r, args)
         return r
 
@@ -2337,8 +2337,8 @@ class _Text:
 
 def _evaluate(e, subs):
     """e with the variables named in subs replaced (Sage evaluates)."""
-    from _sage_expr import Expression
-    if not isinstance(e, Expression):
+    from _parents import _is_expression
+    if not _is_expression(e):
         return e
     return e.subs(**subs)
 
