@@ -1491,10 +1491,14 @@ export class VolumeSync {
     const stands = (q: string, p: string) => q === as(p) || inWay(q, as(p), lookalikes) !== null;
     const isTaken = (p: string) => [...others].some((q) => stands(q, p));
 
+    /** A sync itself took these contents from p, where they were till then: that they aren't there says nothing of a file moved. */
+    const noMore = (p: string, was: string | null) => { if (!this.files.which && was !== null) this.homes.get(was)?.delete(p); };
     /** p has these contents of the volume's (or of both) by this pull, found there or put there: the one place that notes it,
      *  whatever way it was. `ids`: which file that is, asked before anything was written, for it may be moved as soon as it is;
-     *  in a folder whose files have no identity it goes by the contents. `from`: moved there by this pull itself */
-    const isHome = (p: string, sha: string, ids: string[], from?: string) => {
+     *  in a folder whose files have no identity it goes by the contents. `from`: moved there by this pull itself. `was`: what it
+     *  wrote these over */
+    const isHome = (p: string, sha: string, ids: string[], from?: string, was: string | null = null) => {
+      if (was !== sha) noMore(p, was);
       for (const key of this.files.which ? ids : [sha]) {
         const at = this.homes.get(key) ?? new Set();
         if (from !== undefined) at.delete(from);
@@ -1651,6 +1655,7 @@ export class VolumeSync {
     const takeAway = async (p: string, sha: string) => {
       const went = await this.files.remove(p, sha);
       if (went && isToken(sha)) this.moved(ofToken(sha).at, sha, null);
+      if (went) noMore(p, sha);
       return went;
     };
     const remove = (p: string, sha: string) => journal.change(p, known(p), null, () => takeAway(p, sha), (r) => r);
@@ -1743,7 +1748,7 @@ export class VolumeSync {
       this.noted([copy]);
       const ident = was === null ? this.files.ident?.(copy) : undefined;
       if ((await (this.files.put ? this.files.put(copy, bytes, was, ident) : this.files.write(copy, bytes, was, ident))) !== true) return false;
-      isHome(copy, sha, ident === undefined ? [] : [ident]);
+      isHome(copy, sha, ident === undefined ? [] : [ident], undefined, was);
       listed(copy, sha);
       ours.set(copy, sha);
       this.noted([copy]); // (as for `aside`)
@@ -2186,7 +2191,7 @@ export class VolumeSync {
               if (put === true) {
                 this.isJoined(base, p, note);
                 if (is !== sha) merged.set(p, is);
-                isHome(p, is, ids);
+                isHome(p, is, ids, undefined, now);
                 await stays(p, sha);
                 break;
               }
@@ -2231,7 +2236,7 @@ export class VolumeSync {
             if (put === "unread" && now === null && Object.keys(unread).some(forRoom)) this.again = true;
           }
           if (put === true) {
-            isHome(p, sha, ident === undefined ? ids : [ident]);
+            isHome(p, sha, ident === undefined ? ids : [ident], undefined, now);
             if (ident === undefined) await stays(p, sha); else whose.set(p, [sha, ident]);
           }
           if (put) break;
