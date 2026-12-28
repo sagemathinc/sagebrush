@@ -1,0 +1,52 @@
+{
+ "engine/algo-scattered-scattered/tests/interp.rs :: coincident_points :: for x in [0.1, f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/interp.rs :: columns_rescaling_and_limits :: assert_eq!(Interp2::new(&p, &a, 1, &Options { max_cells: 50, ..Options::default() }, GO).unwrap_err(), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/interp.rs :: columns_rescaling_and_limits :: fn columns_rescaling_and_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/interp.rs :: means_of_many_values :: assert_eq!(run(&|i| if i % 2 == 0 { f64::MAX } else { -f64::MAX }), 0.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/interp.rs :: often :: assert_eq!(after(usize::MAX), None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/interp.rs :: results_are_limited :: fn results_are_limited() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/interp.rs :: results_are_limited :: let opt = Options { max_results: 1000, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/interp.rs :: thin_error :: (z.iter().zip(&q).filter(|z| !z.0.is_nan()).map(|(z, q)| (z - q[0]).abs()).fold(0.0, f64::max) / (hi - lo), g) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/interp.rs :: what_max_cells_counts :: fn what_max_cells_counts() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-scattered/tests/interp.rs :: what_max_cells_counts :: let make = |max_cells| Interp2::new(&p, &[0.0; 1000], 1, &Options { max_cells, ..Options::default() }, GO); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "engine/algo-quadrature-tanhsinh/tests/integrals.rs :: tolerances :: assert_eq!(with(f, -1.0, 1.0, Options { split: vec![], ..o }).status, Status::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/integrals.rs :: tolerances :: let mut last = u64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/integrals.rs :: tolerances :: let o = Options { max_level: 5, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/integrals.rs :: x_may_be_the_limit_but_no_offset_is_zero :: fn x_may_be_the_limit_but_no_offset_is_zero() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
