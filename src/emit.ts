@@ -137,10 +137,10 @@ export class Emitter {
     /** A module of the library or of a package: its sites' functions are shared (src/runtime/object.ts siteMaker). */
     private library = false,
     // Code recorded for other engines must choose its read at run time too.
-    private portablePoll = false
+    private poll: "plain" | "atomic" | "portable" = "plain"
   ) {}
 
-  private get intrCheck() { return this.portablePoll ? POLL_CHECK : INTR_CHECK; }
+  private get intrCheck() { return this.poll === "atomic" ? ATOMIC_CHECK : this.poll === "portable" ? POLL_CHECK : INTR_CHECK; }
 
   // ------------------------------------------------------------ output
 
@@ -1810,7 +1810,7 @@ export class Emitter {
     const head = [
       `(function $module$$${live ? LIVE_MARK : ""}($g, R${this.stamped ? ", $S" : ""}) {`,
       '"use strict";',
-      `const {${this.portablePoll ? POLL_NAMES : DIRECT_NAMES}} = R;`,
+      `const {${this.poll === "portable" ? POLL_NAMES : DIRECT_NAMES}} = R;`,
       "const $G = R.realGlobals($g);",
       "const $GL = R.globalLoads($G);",
       "const $B = R.builtinsOf($G);",
@@ -1882,6 +1882,7 @@ function* allScopes(s: Scope): Generator<Scope> {
 // a frame request or a persistent armed allowance, never take a loop to
 // interrupted(); src/runtime/interrupt.ts)
 const INTR_CHECK = "if (INTR[0] & 17) interrupted();";
+const ATOMIC_CHECK = "if (Atomics.load(INTR, 0) & 17) interrupted();";
 const POLL_CHECK = "if (POLL() & 17) interrupted();";
 
 // Runtime helpers referenced by generated code.

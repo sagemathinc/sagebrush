@@ -69,12 +69,15 @@ export function census() {
   // bit (among any others) and call interrupted(), and the lines that emit it (a dropped or bypassed site changes them)
   const emit = read("src/emit.ts");
   const direct = (emit.match(/^const INTR_CHECK = "([^"]*)";/m) ?? [])[1] ?? "";
+  const atomic = (emit.match(/^const ATOMIC_CHECK = "([^"]*)";/m) ?? [])[1] ?? "";
   const portable = (emit.match(/^const POLL_CHECK = "([^"]*)";/m) ?? [])[1] ?? "";
   const emitSites = emit.split("\n").map((l) => l.trim()).filter((l) => /\bthis\.intrCheck\b/.test(l));
   const valid = (s, read) => (Number(read.exec(s)?.[1]) & 1) === 1 && /\binterrupted\(\)/.test(s);
   const backedges = {
-    check: [direct, portable].join("\n"),
-    valid: valid(direct, /INTR\[0\]\s*&\s*(\d+)\b/) && valid(portable, /POLL\(\)\s*&\s*(\d+)\b/),
+    check: [direct, atomic, portable].join("\n"),
+    valid: valid(direct, /INTR\[0\]\s*&\s*(\d+)\b/) &&
+      valid(atomic, /Atomics\.load\(INTR, 0\)\s*&\s*(\d+)\b/) &&
+      valid(portable, /POLL\(\)\s*&\s*(\d+)\b/),
     sites: emitSites.length, sha: sha(emitSites),
   };
   return {

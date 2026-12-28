@@ -123,7 +123,8 @@ export function compile(source: string, filename: string, moduleName: string, ev
     }
   }
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library, atomicPoll || recording !== null).module(mod.body, evalMode, mod.future);
+    const poll = recording !== null ? "portable" : atomicPoll ? "atomic" : "plain";
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library, poll).module(mod.body, evalMode, mod.future);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
