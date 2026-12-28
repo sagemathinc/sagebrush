@@ -45,6 +45,7 @@ export type Shown = { time: string; ms: number; index: number; meta: unknown; ba
 export const isAt = (v: { time: string; same?: string[] }, time: string | null | undefined): boolean => v.time === time || (typeof time === "string" && !!v.same?.includes(time));
 
 export const EVERYWHERE = { againMs: 30_000, kept: 30, signMs: 400, hereMs: 40 };
+const elsewhere = (meta: unknown) => (meta as { elsewhere?: boolean } | null)?.elsewhere === true;
 const AWAY = "Versions made in other browsers aren't shown now.", PART = "Some versions made in other browsers couldn't be read.";
 const NOT_NOW = "Earlier versions couldn't be read now.";
 
@@ -71,7 +72,7 @@ export class Everywhere<D> {
   /** what versions' documents are, in short, as far as that was needed; and whether the worker is at it */
   private signs = new Map<string, string>();
   private signingHere = false;
-  private signing: { done(): void } | null = null;
+  private signing: { done(): void; unsent: boolean } | null = null;
   private want: string | null = null;
   private asking: string | null = null;
   private looking = false;
@@ -119,7 +120,11 @@ export class Everywhere<D> {
         if (a.opened) await this.readAll(a.opened); else this.words = "";
         // (which are the same is mostly known in a moment: they aren't shown twice first)
         this.versions();
-        if (this.signing) await Promise.race([new Promise<void>((ok) => { this.signing!.done = ok; }), new Promise((ok) => setTimeout(ok, EVERYWHERE.signMs))]);
+        if (this.signing) {
+          const ready = new Promise<void>((ok) => { this.signing!.done = ok; });
+          // Showing a local copy under its own number makes a step back skip an edit when it merges.
+          await (this.signing.unsent ? ready : Promise.race([ready, new Promise((ok) => setTimeout(ok, EVERYWHERE.signMs))]));
+        }
       }
     } catch (e) { console.warn("history:", e); this.words = this.theirs.size ? PART : AWAY; } finally {
       this.looked = true;
@@ -133,7 +138,12 @@ export class Everywhere<D> {
     const sig = (x: Opened) => JSON.stringify([x.parts, x.snaps]), was = this.opened, to = this.theirs.size ? this.before : undefined;
     this.opened = o;
     // (nothing new: what was read of it stays. A place that gives no tags can't say so)
-    if (was && this.worker && to !== undefined && this.words === "" && o.parts.every((p) => p.tag) && sig(was) === sig(o)) return;
+    if (was && this.worker && to !== undefined && this.words === "" && o.parts.every((p) => p.tag) && sig(was) === sig(o)) {
+      // The place may have evicted this listing mid-seek. Its new handle
+      // can now answer the worker even if the list itself hasn't changed.
+      this.onward();
+      return;
+    }
     // Two hidden prefixes have no common numbering. Read the local one if needed, then ask the worker
     // to include any shared versions that might also be among the local ones.
     const local = this.o.local();
@@ -149,8 +159,10 @@ export class Everywhere<D> {
       }
     }
     if (this.opened !== o) return;
-    const first = local?.versions()[0]?.time;
-    await this.read({ open: { parts: o.parts, snaps: o.snaps }, kind: this.o.kind, first, ...(to !== undefined ? { to } : {}) });
+    const own = local?.versions() ?? [], first = own[0]?.time;
+    // A run of copies at the start of local history may match edits just before the snapshot.
+    const copies = own.slice(0, 2).some(v => elsewhere(local?.metaOf?.(v.time)));
+    await this.read({ open: { parts: o.parts, snaps: o.snaps }, kind: this.o.kind, first, copies, ...(to !== undefined ? { to } : {}) });
   }
   private async give(n: number, names: string[]) {
     const w = this.worker, o = this.opened;
@@ -187,7 +199,7 @@ export class Everywhere<D> {
       this.rev++;
       this.versions(); // (asks for more, if more are needed)
       if (this.signing && was) (this.signing as { done(): void }).done = was.done; else was?.done();
-      this.o.changed();
+      if (!this.looking || !was?.unsent) this.o.changed();
     } else if ("list" in m) {
       this.theirs = new Map(m.list.map((x) => [x.time, x]));
       for (const [t, s] of this.signs) if (s.startsWith("?")) this.signs.delete(t);
@@ -299,8 +311,10 @@ export class Everywhere<D> {
     }
     for (const v of all) v.sign = this.signs.get(v.time);
     if (!ask.length || this.signing || !this.worker) return;
-    this.signing = { done() {} };
-    this.worker.postMessage({ signs: ask } satisfies ToWorker);
+    // Match unsent copies before numbering the visible edits, even in a long snapshot interval.
+    const unsent = all.some(v => !this.theirs.has(v.time) && elsewhere(v.meta));
+    this.signing = { done() {}, unsent };
+    this.worker.postMessage({ signs: ask, unsent } satisfies ToWorker);
   }
   /** The document at a version; undefined: on its way (`changed` is called); null: it can't be read. */
   docAt(time: string): D | null | undefined {
