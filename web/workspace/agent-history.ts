@@ -25,6 +25,22 @@ export function takeMissed(ref: string, key: string): { author: Author; step: "a
   return author && typeof note?.key === "string" && note.key === key ? { author, step: "after" } : null;
 }
 
+// (an agent's change of a notebook, from before its versions are kept till after: a lock of the browser's, shared, so every
+//  tab can tell that what is stored now may be its result, whose version it is about to keep as the agent's)
+const WRITING = "sagebrush-agent-write:";
+async function begun(ref: string): Promise<() => void> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return () => {};
+  return new Promise((ready) => { void locks.request(WRITING + ref, { mode: "shared" }, () => new Promise<void>((end) => ready(end))).catch(() => ready(() => {})); });
+}
+/** Whether an agent is changing the notebook `ref` now, in any tab: null, or `ended`, which resolves once it has. (In an
+ *  object: who asks may hold what the agent waits for, so asking never waits for the agent.) */
+export async function agentWriting(ref: string): Promise<{ ended: Promise<void> } | null> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks || !(await locks.query()).held?.some((l) => l.name === WRITING + ref)) return null;
+  return { ended: locks.request(WRITING + ref, () => {}).then(() => {}) };
+}
+
 /** A notebook's TimeTravel as this needs it: history.js NotebookHistory (init, keep, close). */
 type History = { init(): Promise<unknown>; keep(doc: unknown, meta: unknown, main: IDBDatabase): Promise<unknown>; fits(from: unknown, doc: unknown, meta: unknown): boolean; versionKey(doc: unknown): string; missedKey(doc: unknown): string; close(): void };
 export type AgentHistoryDeps = {
@@ -48,6 +64,13 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
   // draining autosaves. Wait for it too before reopening the same notebook.
   const keeping = new Map<string, Promise<void>>();
   NB_HISTORY_HOOK.open = async (ref: string, main: IDBDatabase): Promise<AuthoredHistory | null> => {
+    const ended = await begun(ref);
+    try {
+      const h = await openFor(ref, main), close = h.close;
+      return { ...h, close() { try { close(); } finally { ended(); } } };
+    } catch (e) { ended(); throw e; }
+  };
+  const openFor = async (ref: string, main: IDBDatabase): Promise<AuthoredHistory> => {
     const own = d.shown?.(ref) ?? null;
     if (own) return { keep: async (doc, meta) => {
       const result = own.keep(doc, meta, main);
