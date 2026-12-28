@@ -2,10 +2,9 @@
 // conversation's level, "high" when none is chosen), its longest reply, its context. A stand-in OpenRouter on loopback.
 //   bun host/test/test-openmodel-facts.mjs
 // ci: checks.1 order=102 runner=bun
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { factsFrom, factsIn, levelsOf, replyRoom, sessionRoom, thinkingOf, usualLevel } from "../src/agents/openmodel/facts.ts";
+import { factsFrom, factsIn, levelsOf, replyRoom, thinkingOf, usualLevel } from "../src/agents/openmodel/facts.ts";
 import { ModelStore } from "../src/agents/openmodel/models.ts";
 import { startHost } from "../src/main.ts";
 import { check, tempHome, until } from "./kit.mjs";
@@ -32,18 +31,17 @@ const LIST = [
   ok(same(ask("levels"), { effort: "high" }) && same(ask("levels", "none"), { effort: "none" }) && same(ask("nohigh", "none"), { enabled: false }) && same(ask("onoff"), { enabled: true }) && same(ask("onoff", "none"), { enabled: false }) && ask("plain", "high") === null, "what the request says of it");
   ok(same(ask("must", "none"), { effort: "low" }) && same(ask("levels", "medium"), { effort: "high" }) && same(ask("nohigh", "max"), { effort: "xhigh" }) && same(ask("onoff", "low"), { enabled: true }), "a level it hasn't: the nearest, and never off unless that was chosen", [ask("must", "none"), ask("levels", "medium")]);
   ok(thinkingOf(undefined, undefined) === null && same(thinkingOf(undefined, "low").reasoning, { effort: "low" }) && thinkingOf(undefined, "bogus") === null, "a model nothing is known of: only what was chosen");
-  ok(replyRoom(F.levels, 32_000) === 131_072 && replyRoom(F.small, 32_000) === 32_000 && replyRoom(undefined, 32_000) === 32_000, "the longest reply: the model's own; no more than usual in a small context");
-  ok(sessionRoom(undefined) === 240_000 && sessionRoom(F.small) === 240_000 && sessionRoom(F.nohigh) === 524_288 && sessionRoom(F.levels) === 1_000_000, "the conversation kept grows with the context, up to a million characters");
+  ok(replyRoom(F.levels, 32_000) === 65_536 && replyRoom({ ...F.levels, reply: 40_000 }, 32_000) === 40_000 && replyRoom(F.small, 32_000) === 32_000 && replyRoom(undefined, 32_000) === 32_000, "the longest reply: the model's own, up to what nearly every provider of it allows; no more than usual in a small context");
   ok(factsFrom({ at: "x" }) === null && same(factsFrom({ at: 1, context: -5, reply: "9", efforts: ["high", 3, "odd"], must: "yes" }), { at: 1, efforts: ["high"] }), "facts of another shape are left out");
 }
 
 let up = true, lists = 0, script = () => ({}), hold = null;
-const seen = [], auths = [];
+const seen = [], auths = [], names = [];
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const path = new URL(req.url).pathname;
   if (path.endsWith("/models")) { lists++; auths.push(req.headers.get("authorization")); if (hold) await hold; return up ? Response.json({ data: LIST }) : new Response("no", { status: 503 }); }
   if (req.method === "GET") return Response.json({ data: {} });
-  const body = await req.json(); seen.push(body);
+  const body = await req.json(); seen.push(body); names.push(req.headers.get("x-session-id"));
   const no = script(body);
   if (no?.status) return Response.json({ error: no.error }, { status: no.status });
   const ch = (delta, finish = null) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
@@ -81,8 +79,11 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
 {
   const id = add("a/levels"), c = chat(id);
   let [b] = await turn(c);
-  ok(b.reasoning?.effort === "high" && !("temperature" in b) && b.max_tokens === 131_072, "a model's first turn already has the catalogue's word: it thinks at \"high\", with its own temperature and its own longest reply", { r: b.reasoning, t: b.temperature, m: b.max_tokens });
+  ok(b.reasoning?.effort === "high" && !("temperature" in b) && b.max_tokens === 65_536, "a model's first turn already has the catalogue's word: it thinks at \"high\", with its own temperature and a long reply", { r: b.reasoning, t: b.temperature, m: b.max_tokens });
   ok(events(c).find((e) => e.type === "turn_info")?.effort === "high", "the turn says at which level it runs", events(c).find((e) => e.type === "turn_info"));
+  const other = chat(id); await turn(other);
+  const [first, second] = names.slice(-2); await turn(c);
+  ok(/^[0-9a-f]{32}$/.test(first) && names.at(-1) === first && second !== first && !first.includes(c), "each conversation has a name of its own for OpenRouter, the same at every request, and not its address", names.slice(-3));
   H.chats.set(c, { effort: "low" }); [b] = await turn(c);
   ok(b.reasoning.effort === "low" && b.messages.length > 2, "a level chosen for the conversation holds from its next turn, the conversation going on", b.reasoning);
   H.chats.set(c, { effort: "none" }); [b] = await turn(c);
@@ -93,22 +94,13 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   ok(!("reasoning" in b) && b.temperature === 0, "a model that can't think isn't asked to");
 }
 {
-  // (a conversation longer than a small context's share, also when the host's end cut its last turn off)
-  const c = chat(add("a/levels")), dir = join(home, "state", "chats", c, "agent"), f = join(dir, "openmodel-session.json");
-  await turn(c, "the first words " + "x".repeat(60_000)); for (let i = 0; i < 5; i++) await turn(c, "y".repeat(60_000));
-  const kept = readFileSync(f), session = JSON.parse(kept);
-  writeFileSync(join(dir, "openmodel-steps.jsonl"), [{ model: session.model, on: createHash("sha256").update(kept).digest("hex").slice(0, 16), follows: true }, { m: { role: "user", content: "cut off here", timestamp: 1 } }, { heard: true }].map((x) => JSON.stringify(x) + "\n").join(""));
-  const [b] = await turn(c, "and now?"), all = JSON.stringify(b.messages);
-  ok(all.length > 300_000 && all.includes("the first words") && all.includes("cut off here"), "a bigger context keeps a longer conversation, also over a turn that the host's end cut off", all.length);
-}
-{
   const c = chat(add("a/must"));
   script = (b) => (b.max_tokens > 32_000 ? { status: 402, error: { code: 402, message: "Too many requests are running for this key's limit", metadata: { limit_source: "openrouter_in_flight_budget" } } } : null);
   let bs = await turn(c);
-  ok(bs.map((b) => b.max_tokens).join() === "131072,32000" && events(c).at(-1)?.outcome === "completed", "the key's limit has no room for so long a reply beside what runs already: a shorter one is asked for at once", bs.map((b) => b.max_tokens));
+  ok(bs.map((b) => b.max_tokens).join() === "65536,32000" && events(c).at(-1)?.outcome === "completed", "the key's limit has no room for so long a reply beside what runs already: a shorter one is asked for at once", bs.map((b) => b.max_tokens));
   script = (b) => (b.max_tokens > 40_000 ? { status: 400, error: { message: "max_tokens is too large for this model" } } : null);
   bs = await turn(chat(add("a/must")));
-  ok(bs.map((b) => b.max_tokens).join() === "131072,32000", "a provider that gives less than the catalogue says: then 32,000", bs.map((b) => b.max_tokens));
+  ok(bs.map((b) => b.max_tokens).join() === "65536,32000", "a provider that gives less than the catalogue says: then 32,000", bs.map((b) => b.max_tokens));
   script = (b) => (b.reasoning ? { status: 400, error: { message: "Reasoning not supported" } } : null);
   bs = await turn(chat(add("a/onoff")));
   ok(bs.length === 2 && bs[0].reasoning.enabled === true && !bs[1].reasoning, "a provider that refuses the setting: asked without it", bs.map((b) => b.reasoning));

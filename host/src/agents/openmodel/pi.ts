@@ -310,7 +310,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
 export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; onWeb?: (w: WebUse) => void; webTurn(): void };
 
 /** An OpenAI-compatible model (OpenRouter, an endpoint of the person's) as a PiSpec. */
-export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; history?: History; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
+export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; /** the conversation's name for OpenRouter, which then keeps to one provider for it: another has none of it in its cache, and reads it all again at the full price */ session?: string; history?: History; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
   const base = o.base.replace(/\/+$/, ""), isOR = o.openrouter ?? base === OPENROUTER;
   const model = {
     id: o.model, name: o.name ?? o.model, api: "openai-completions", provider: isOR ? "openrouter" : "endpoint", baseUrl: base,
@@ -327,7 +327,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
     stream: ({ maxTokens, temperature }) => (m, ctx, opts) => {
       last = null;
       return api.streamSimple(m, ctx, {
-        ...opts, apiKey: o.key() || "none", temperature, maxTokens: o.caps?.maxTokens ?? maxTokens, maxRetries: 0, fetch: f, identity: null as any,
+        ...opts, ...(isOR && o.session ? { sessionId: o.session } : {}), apiKey: o.key() || "none", temperature, maxTokens: o.caps?.maxTokens ?? maxTokens, maxRetries: 0, fetch: f, identity: null as any,
         onPayload: (p: any) => ({
           ...p, ...(o.caps?.reasoning ? { reasoning: o.caps.reasoning } : {}), ...(isOR ? { usage: { include: true } } : {}), ...(o.privacy ? { provider: providerOf(o.privacy()) } : {}),
           ...(webNow() ? { tools: [...(Array.isArray(p.tools) ? p.tools : []), WEB_TOOL], max_tool_calls: WEB_TURN_MAX - turnSearches } : {}),

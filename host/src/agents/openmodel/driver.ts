@@ -21,7 +21,7 @@ import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, TOLD_PREFIX, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
-import { replyRoom, sessionRoom, thinkingOf } from "./facts.ts";
+import { replyRoom, thinkingOf } from "./facts.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
 import { BATCH_ONLY, errText, isBatchId, scrub, WordsError } from "./words.ts";
@@ -188,7 +188,7 @@ export class OpenModelDriver {
   private stepsFile(chat: string) { return join(this.o.dir(chat), "agent", "openmodel-steps.jsonl"); }
   private sessionSum(chat: string) { try { return createHash("sha256").update(readFileSync(this.file(chat))).digest("hex").slice(0, 16); } catch { return ""; } }
   /** The steps of a turn that ended before its session was written (its host's end cut it off) are put into that. */
-  private takeSteps(chat: string, room: number) {
+  private takeSteps(chat: string) {
     let all: string[];
     try { all = readFileSync(this.stepsFile(chat), "utf8").split("\n"); } catch { return; }
     const l: StepLine[] = [];
@@ -197,7 +197,7 @@ export class OpenModelDriver {
     // (written since: they're in it. Or the whole turn is given again)
     if (!head || !("on" in head) || head.on !== this.sessionSum(chat) || head.turn && this.o.again?.(chat, head.turn)) return;
     const its = stepsOf(l);
-    if (its.length) this.keepSession(chat, head.model, [...(head.follows ? this.readSession(chat)?.messages ?? [] : []), ...its], room);
+    if (its.length) this.keepSession(chat, head.model, [...(head.follows ? this.readSession(chat)?.messages ?? [] : []), ...its]);
   }
   /** Notes a turn's steps from its beginning on. One that can't be written: the file is broken from there on, never short of
    *  a line that nobody misses. */
@@ -215,14 +215,14 @@ export class OpenModelDriver {
       try { appendFileSync(f, (torn ? "\n{torn\n" : "") + line(x)); torn = false; } catch { torn = true; }
     };
   }
-  private keepSession(chat: string, model: string, messages: AgentMessage[], room: number, its?: Session["its"], history?: Session["history"]) {
+  private keepSession(chat: string, model: string, messages: AgentMessage[], its?: Session["its"], history?: Session["history"]) {
     const f = this.file(chat), tmp = `${f}.${process.pid}.part`;
     mkdirSync(join(this.o.dir(chat), "agent"), { recursive: true, mode: 0o700 });
     // Scrub whole strings before shortening them: a cut through a key could leave part of it behind.
     const keys = [...this.o.models.keys(), ...(this.o.secrets?.() ?? [])];
     messages = JSON.parse(JSON.stringify(messages, (_, v) => typeof v === "string" ? scrub(v, keys) : v));
     // Leave room for a long reply and its prompt, including continuations.
-    const kept = trimSession(messages, room);
+    const kept = trimSession(messages, 240_000);
     writeFileSync(tmp, this.scrub(JSON.stringify({ v: SESSION_FORMAT, model, history, messages: kept, ...(its && kept === messages ? { its } : {}) })), { mode: 0o600 });
     renameSync(tmp, f);
     // (its steps are in it now)
@@ -329,11 +329,13 @@ export class OpenModelDriver {
     const spec = this.o.spec?.(m, web) ?? piOpenAI({
       history,
       base: m.base, key: () => this.o.models.get(m.id)?.key ?? "", model: m.model, name: m.name, openrouter: m.provider === "openrouter", caps: { reasoning: m.reasoning ?? thinking?.reasoning, maxTokens: m.maxTokens }, context: m.facts?.context,
+      // (its own name for the conversation, that says nothing of it)
+      session: createHash("sha256").update(`${this.o.hostName}\n${chat}`).digest("hex").slice(0, 32),
       ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: !!m.allowCollection, zdr: !!m.zdr }) } : {}), web,
     });
     const model = sessionModel(m);
     let stored: Session | null = null;
-    try { this.takeSteps(chat, sessionRoom(m.facts)); stored = this.readSession(chat); }
+    try { this.takeSteps(chat); stored = this.readSession(chat); }
     catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's earlier session couldn't be read (${errText(e)}): this turn starts afresh.` }); }
     // (what never came to anything there, and is given again)
     if (stored?.its && this.o.again?.(chat, stored.its.turn)) stored = { ...stored, messages: stored.messages.slice(0, stored.its.at) };
@@ -436,7 +438,7 @@ export class OpenModelDriver {
         // (the session is kept whatever the outcome (what the model did is the next turn's to know), but never for a
         //  conversation dropped or removed meanwhile, nor once the host is stopping)
         if (!t.dropped) {
-          try { this.keepSession(chat, model, r.session, sessionRoom(m.facts), r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined, history.chars ? history : undefined); }
+          try { this.keepSession(chat, model, r.session, r.stop === "aborted" && !did && !handover ? { turn: turnId, at: before } : undefined, history.chars ? history : undefined); }
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");

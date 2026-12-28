@@ -61,10 +61,8 @@ export function thinkingOf(f: Facts | null | undefined, chosen: string | undefin
   return { level, reasoning };
 }
 
-/** The longest reply a request may ask for: the model's own, but where the context is small (a reply and the conversation
- *  share it) no more than `usual`. */
-export const replyRoom = (f: Facts | null | undefined, usual: number) => (f?.reply ? ((f.context ?? 0) > BIG ? f.reply : Math.min(f.reply, usual)) : usual);
-const BIG = 131_072;
-/** The characters of a conversation kept for the next turn: more for a bigger context, and up to a million (about the
- *  context Claude Code and Codex work in): each step is paid for with all of it. */
-export const sessionRoom = (f: Facts | null | undefined) => Math.min(1_000_000, Math.max(240_000, (f?.context ?? 0) * 2));
+/** The longest reply a request asks for: the model's own, up to MOST; where the context is small (a reply and the
+ *  conversation share it), no more than `usual`. A request goes only to providers that allow a reply as long as it asks
+ *  for, and few of a model's providers allow its longest: MOST is what nearly all do. */
+export const replyRoom = (f: Facts | null | undefined, usual: number) => (f?.reply ? Math.min(f.reply, (f.context ?? 0) > BIG ? MOST : usual) : usual);
+const BIG = 131_072, MOST = 65_536;
