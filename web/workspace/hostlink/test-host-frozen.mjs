@@ -19,7 +19,7 @@ import { startHost } from "../../../host/src/main.ts";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
 import { deviceKey } from "./device-key.ts";
 import { b64u, clocks, connectHost, hello, LATE, OLD_MS } from "./host-client.ts";
-import { claim, fates, keepAsked, keepStay, readSent, sentHere, shareFate, staying, writeSent } from "./sent-record.ts";
+import { asKept, claim, fates, keepAsked, keepFailed, keepStay, readSent, sentHere, shareFate, staying, writeSent } from "./sent-record.ts";
 import { cameBack } from "./came-back.ts";
 import { HostChats, RESEND_MS, toldWords, UNSURE_CHARS, UNSURE_MAX } from "./host-chats.ts";
 
@@ -671,6 +671,80 @@ try {
       await until(() => A.boxed.length, 4000); await sleep(200);
       ok(r.id === "m-box" && "unsure" in r && A.boxed.join() === "once more" && !B.boxed.length && !said(c).includes("once more"), "words sent again from a box and lost on their way, with a page beside that knows them as in a box: they're in the box again", [r, A.boxed, B.boxed, said(c), readSent()]);
       A.drop(); B.drop(); store2.clear();
+    }
+    // (pages that go, as page/host-agents.ts writes the record then; `box`: the chat's one box, for all of them)
+    {
+      let box = "", marks = 0;
+      const load = async () => {
+        const T = await page({ kept: [], on: { shared: { fates, claim, stay: keepStay, stays: staying, failed: (p) => keepFailed({ host: "h", chat: p.conversation, id: p.id, text: p.text, sent: p.sent }), asks: (p) => keepAsked({ host: "h", chat: p.conversation, id: p.id, text: p.text, at: p.at, passed: p.passed }), share: (p, how) => shareFate({ host: "h", chat: p.conversation, id: p.id, text: p.text, sent: p.sent, gave: p.gave }, how) } } }), push = T.chats.on.back;
+        let l = []; T.chats.on.back = (chat, text, mark, sent) => { push(chat, text); const now = cameBack(chat, box, l, { at: ++marks, text, sent }); if (now) { l = now.l; box = box.slice(0, now.at) + now.words + box.slice(now.at); } };
+        const known = new Set(); for (const x of sentHere()) if (!x.done) { known.add(x.id); T.chats.unanswered(x.chat, x.text, x.id, x.doubt, x.steer, x.passed, x.turn); }
+        T.leave = () => { T.chats.hear(); const at = Date.now(), { its, others } = asKept(T.chats.unansweredAll().map((x) => ({ host: "h", chat: x.conversation, id: x.id, text: x.text, at, ...(x.boxed ? { boxed: true } : {}), ...(x.at === undefined ? {} : { doubt: x.at }), ...(x.sent === undefined ? {} : { sent: x.sent }), ...(x.passed ? { passed: true } : {}) })), known); writeSent([...others, ...its]); T.drop(); };
+        return T;
+      };
+      const loses = (T) => { const call = T.client.call; T.client = { ...T.client, call: async (m, p, ...a) => (m === "chat.send" ? { timeout: true } : call(m, p, ...a)) }; };
+      // (words in the box, known to two pages; sent again from one, and lost; then both are closed)
+      for (const order of ["the one that sent them first", "the other first"]) {
+        const M = await page(), c = (await M.chats.create("claude")).id; M.drop(); box = "";
+        writeSent([{ host: "h", chat: c, id: "m-again", text: "once more", at: Date.now() }]);
+        const A = await load(), B = await load(); await up(A, c); await up(B, c); loses(A);
+        const r = await A.chats.send(c, "once more");
+        for (const x of order === "the other first" ? [B, A] : [A, B]) x.leave();
+        ok("unsure" in r && sentHere().some((x) => x.id === "m-again" && x.doubt !== undefined), `sent again from a page and lost, and that page and one beside it closed (${order}): it's still known as without an answer`, [r, readSent()]);
+        await locksGone("m-again"); const T = await load(); await up(T, c); await until(() => said(c).length || box, 4000); await sleep(200);
+        ok(said(c).filter((x) => x === "once more").length + (box === "once more" ? 1 : 0) === 1, `…opened again: it's in the chat or in the box, once (${order})`, [said(c), box, readSent()]);
+        T.drop(); store2.clear();
+      }
+      // (two pages know the first; one sends a later one; neither has an answer; the first is given back on the other page)
+      for (const then of ["connected again", "loaded again"]) {
+        const M = await page(), c = (await M.chats.create("claude")).id, t = Date.now(); M.drop(); box = "";
+        writeSent([{ host: "h", chat: c, id: "m-one", text: "the first", at: t, doubt: t - 118_500 }]);
+        const A = await load(), B = await load(); await B.open(); loses(B); await B.chats.open(c); await B.chats.resume();
+        const r = await B.chats.send(c, "the later"); B.drop();
+        await sleep(Math.max(0, t + 2500 - Date.now())); await locksGone("m-one"); await up(A, c); await until(() => box, 4000); await sleep(100);
+        ok("unsure" in r && box === "the first" && !said(c).length, `the first too old to go by itself: given back on the one page; the later one, sent on the other, has no answer (${then})`, [r, box, said(c)]);
+        let T = B; if (then === "loaded again") { B.leave(); T = await load(); }
+        await locksGone(r.id); await up(T, c); await until(() => said(c).length || box !== "the first", 6000); await sleep(200);
+        ok(!said(c).length && box === "the first\n\nthe later", `…that page ${then}: the later one doesn't go without the first; it's in the box, after it`, [said(c), box, readSent()]);
+        for (const x of [A, B, T]) x.drop(); store2.clear();
+      }
+      // (one sent on another way in while the one before it is on its way once more, whose answer `first` says; meanwhile `then`)
+      const between = async (then, first) => {
+        const M = await page(), c = (await M.chats.create("claude")).id, t = Date.now(); M.drop(); box = ""; await locksGone("m-one");
+        writeSent([{ host: "h", chat: c, id: "m-one", text: "the first", at: t, doubt: t - 60_000 }]);
+        const B = await load(); await B.open(); const call = B.client.call; let go, asked = false, way = "one"; Object.defineProperty(B.caller, "way", { get: () => way }); const gate = new Promise((f) => (go = f));
+        B.client = { ...B.client, call: async (m, p, ...a) => { if (m !== "chat.send" || p.id !== "m-one" || asked) return call(m, p, ...a); asked = true; await gate; return first(() => call(m, p, ...a)); } };
+        await B.chats.open(c); void B.chats.resume(); await until(() => asked, 4000); way = "another";
+        const r = B.chats.send(c, "the later", { id: "m-later" }); await sleep(50); await then?.(B, c, t); go();
+        const out = await r; await sleep(300); const l = { r: out, said: said(c), box, record: readSent() };
+        B.drop(); store2.clear(); return l;
+      };
+      const a = await between((B, c, t) => { shareFate({ host: "h", chat: c, id: "m-one", text: "the first", sent: t - 60_000, gave: true }, "back"); B.chats.hear(); }, () => ({ timeout: true }));
+      ok("failed" in a.r && !a.said.length, "sent while the one before it was on its way, which another page gave back meanwhile: it doesn't go", a);
+      const b = await between(null, () => ({ result: { state: "withdrawn" } }));
+      ok(!b.said.length && b.box.startsWith("the first"), "…or which its host says was taken back, though no page has its words: it doesn't go, and they're in the box", b);
+      const d = await between((B, c) => { shareFate({ host: "h", chat: c, id: "m-later", text: "the later" }, "taken"); }, (real) => real());
+      ok(d.r.state === "withdrawn" && d.said.join() === "the first", "…itself taken back on another page while it waited: it doesn't go, though this one hasn't heard", d);
+      // (one's receipt says it was taken back elsewhere, and it takes a while till this page may give its words back)
+      {
+        const M = await page(), c = (await M.chats.create("claude")).id, t = Date.now(); M.drop(); box = "";
+        writeSent(["the first", "the later"].map((text, i) => ({ host: "h", chat: c, id: `m-of${i}`, text, at: t, doubt: t - 60_000 + i })));
+        const B = await load(); await B.open(); const call = B.client.call, claims = B.chats.on.shared.claim; let lost = true;
+        B.client = { ...B.client, call: async (m, p, ...a) => (m === "chat.send" && lost ? { timeout: true } : call(m, p, ...a)) };
+        B.chats.on.shared.claim = async (id) => { await sleep(400); return claims(id); };
+        await B.chats.open(c); await B.chats.resume(); await sleep(100); lost = false;
+        H.chats.withdraw(c, "m-of0"); await sleep(100); await B.chats.catchUp(c);
+        await until(() => box.includes("later") || said(c).length, 5000); await sleep(200);
+        ok(!said(c).length && box === "the first\n\nthe later", "a receipt says one was taken back elsewhere: the one after it doesn't go before its words are back in the box, nor then", [said(c), box, readSent()]);
+        B.drop(); store2.clear();
+      }
+      // (an older page leaves only the second copy of one in doubt)
+      {
+        const m = { host: "h", chat: "c", id: "m-later", text: "the later" };
+        writeSent([{ ...m, at: Date.now(), doubt: 5 }]); keepAsked({ ...m, at: 5 }); keepStay(["m-later"], "c", 5);
+        writeSent(readSent().filter((x) => x.id !== "m-later"));
+        ok(sentHere().length === 1 && sentHere()[0].passed === true, "one that no longer goes by itself, and an older page left only the second copy of it: it still doesn't", readSent()); store2.clear();
+      }
     }
     // (two without an answer: the first too old to go by itself, the second not; the line goes once the first is given back,
     //  before the host is asked for the second. Then the same page is connected again, or loaded again, or another page is)
