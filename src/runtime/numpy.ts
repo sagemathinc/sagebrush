@@ -4447,6 +4447,8 @@ function setitem(a: NDArray, key: any, value: any) {
     if (flat instanceof FlatIter) return assign(r.view, fillValue(a.dt, flat));
     value = elementValue(a.dt, value);
   }
+  // (an Ellipsis' view of no dimensions takes an array of one element, but no sequence, as NumPy's)
+  else if ("view" in r && r.view.ndim === 0 && Array.isArray(value)) tooDeep(0);
   const put = fpWatch && fpStored(a.dt, value) ? assignRaw : assign;
   if (skip) return;
   // (an object or string array is cast to the target dtype only for a nonempty assignment, after the index
@@ -10802,6 +10804,7 @@ function strSetitem(a: StrArray, key: any, value: any) {
   const r = resolveIndex(N(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv))));
   if (skip || ("view" in r && r.view.size === 0 && isRational(value))) return;
   const part = "view" in r ? r.view.shape : null;
+  if (part !== null && part.length === 0 && hasEllipsis(key) && Array.isArray(value)) tooDeep(0);
   src = part === null ? conv() : part.length === 0 && !hasEllipsis(key) ? strItem(value)
     : isRational(value) ? conv() : intoPart(part, value, a.dt, (value) => viewValueCheck(part, src ?? (part.length > 0 && !(value instanceof StrArray) ? (strFromPy(value, strDtype(0)) as StrArray) : conv())));
   // (overlapping: read from a copy)

@@ -383,16 +383,16 @@ def _reduceat(uf, a, indices, axis, dtype, out):
         # (step by step for all sections at once; so a longer sum of floats would be rounded otherwise)
         at, end = np.array(ind, dtype=np.int64), np.array(ends, dtype=np.int64)
         if split and longest > 1:
-            first, at, k0 = res, np.minimum(at + 1, n - 1), 2
-            res, more = a[at], np.flatnonzero(at < end)
-            at = np.where(at < end, at, n)
+            first, more, k0 = res, np.flatnonzero(at + 1 < end), 2
+            at, end = at[more] + 1, end[more]
+            res = a[at]
         else:
             k0 = 1
         for k in range(1, longest + 1 - k0):
             here = np.flatnonzero(at + k < end)
             res[here] = uf(res[here], a[at[here] + k])
         if k0 == 2:
-            first[more] = uf(first[more], res[more])
+            first[more] = uf(first[more], res)
             res = first
     elif split:
         for k, (i, j) in enumerate(zip(ind, ends)):
