@@ -89,6 +89,11 @@
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
  },
+ "lib/_sage_padic.py :: PadicMatrix._over_numbers :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self.parent(), o.parent())) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "a TypeError for operands whose parents have no common one, as in Sage: refuses no size"
+ },
  "lib/_sage_padic.py :: Qp :: NotImplementedError: ... #0": {
   "class": "none",
   "owner": "p-adics",

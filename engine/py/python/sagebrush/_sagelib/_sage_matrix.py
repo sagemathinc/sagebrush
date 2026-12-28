@@ -925,7 +925,7 @@ def _exact_in(base, x):
     if type(x).__name__ == "pAdicCappedRelativeElement":
         return _norm(base(x))  # (the number its digits give: -1 in Zp(5, 6) is 15624 in ZZ)
     refused = lambda: TypeError("unable to convert %r to %s" % (x, "a rational" if base is sa.QQ else "an integer"))
-    if isinstance(x, sa._Expr):
+    if _is_expression(x):
         # Recover the real before QQ chooses a rational or ZZ checks integrality.
         try:
             x = x.pyobject()
@@ -1586,8 +1586,7 @@ class Vector(_FixedLength, _ToNumPy):
 
     # ---- symbolic entries
     def _is_symbolic(self):
-        from _sage_expr import Expression
-        return any(isinstance(a, Expression) for a in self)
+        return any(_is_expression(a) for a in self)
 
     def __call__(self, *args, **kw):
         """Substitute in the (symbolic) entries.
@@ -3623,6 +3622,8 @@ class Matrix(_ToNumPy):
         return _as_held(self, Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols()))
 
     def __mul__(self, other):
+        if type(other).__name__ == "PadicMatrix":
+            return NotImplemented  # (its product: over the p-adics)
         if _is_symbolic_function(other) and other._vec:
             return NotImplemented
         other = self._sr_number(other)
@@ -8594,7 +8595,7 @@ _cc_predicates()
 
 
 
-from _parents import ParentMethods as _ParentMethods, matrix_member as _matrix_member  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, matrix_member as _matrix_member, _is_expression  # Sage's generic parent methods (defaults)
 class ComplexField_(_ParentMethods):
     """The complex field CC (53 bits).
 

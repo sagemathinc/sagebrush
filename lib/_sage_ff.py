@@ -19,7 +19,7 @@ import array as _array
 import math as _m
 import collections as _collections
 from fractions import Fraction as _F
-from _parents import FactorizationOrder as _FactorizationOrder
+from _parents import FactorizationOrder as _FactorizationOrder, _is_expression
 import sys as _sys
 import struct as _struct
 
@@ -67,7 +67,7 @@ def _whole(n):
     try:
         return _Integer(n)
     except TypeError:
-        if isinstance(n, _sa()._Expr) and not n.variables():
+        if _is_expression(n) and not n.variables():
             try:
                 v = n.pyobject()
             except TypeError:
@@ -837,7 +837,7 @@ def _proved_order(order):
         if not _is_number(order):
             raise TypeError
         q = int(_whole(order))
-        if isinstance(order, _sa()._Expr) and q != order:
+        if _is_expression(order) and q != order:
             # (the floor of a double, say)
             raise TypeError
         return q
@@ -1871,7 +1871,7 @@ def Mod(a, n, parent=None):
     """
     if type(n) is int and n > 0 and type(a) is int and parent is None:
         return (_RINGS.get(("Z", n)) or IntegerModRing(n))(a)
-    if isinstance(n, _sa()._Expr):
+    if _is_expression(n):
         given, n = n, _whole(n)
         if n < 0 and not _is_proved(given):
             raise NotImplementedError("a negative modulus that only a double shows is not available here")
