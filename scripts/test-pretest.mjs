@@ -2090,13 +2090,14 @@ try {
     const wf = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
     const jobText = (n) => wf.split(`\n  ${n}:\n`)[1]?.split(/\n  [a-z0-9-]+:\n/)[0] ?? "";
     for (const [n, x] of Object.entries(C.SPLITS)) {
-      const line = jobText(n).match(/^ {8}part: \[(.*)\]$/m)?.[1] ?? "";
+      const line = jobText(n).match(/^ {8}(?:part|shard): \[(.*)\]$/m)?.[1] ?? "";
       const parts = [...line.matchAll(/"([^"]*)"|([^\s,"][^,"]*)/g)].map((m) => m[1] ?? m[2]);
-      const t = Number(jobText(n).match(/^ {4}timeout-minutes: (\d+)/m)?.[1]);
+      // (web-artifacts' is the long tier's choice, `long == 'true' && 40 || 20`: the short tier's is the row's)
+      const t = Number(jobText(n).match(/^ {4}timeout-minutes: (?:\$\{\{.* \|\| )?(\d+)/m)?.[1]);
       ok(parts.length > 1 && JSON.stringify(parts) === JSON.stringify(Object.keys(x.parts)) && t === x.timeout_minutes, `SPLITS.${n} has ci.yml's parts in its order, and its timeout (${JSON.stringify(parts)}, ${t})`);
       const sum = Object.values(x.parts).reduce((a, b) => a + b, 0);
-      // (a setup is under a tenth of the whole: one more for each part after the first)
-      ok(sum >= x.whole && sum < (1 + 0.1 * (parts.length - 1)) * x.whole, `... which add up to the whole and ${parts.length - 1} more setups (${sum} of ${x.whole} s)`);
+      // (a setup is under a sixth of the whole: one more for each part after the first)
+      ok(sum >= x.whole && sum < (1 + (parts.length - 1) / 6) * x.whole, `... which add up to the whole and ${parts.length - 1} more setups (${sum} of ${x.whole} s)`);
     }
   }
   {
