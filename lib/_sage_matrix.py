@@ -660,6 +660,8 @@ def _numpy_array(v, dtype=None):
     import numpy
     grid = hasattr(v, "nrows")
     xs, shape = (v.list(), (v.nrows(), v.ncols())) if grid else (list(v), (len(v),))
+    if _sys.implementation.name == "cpython":
+        xs = [int(x) if isinstance(x, int) else x for x in xs]  # (NumPy makes no strings of a subclass of int)
     R = v.base_ring()
     if dtype is None:
         if all(isinstance(x, (int, _F)) for x in xs):
