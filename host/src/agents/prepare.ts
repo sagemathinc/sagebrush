@@ -79,7 +79,7 @@ export function preparedTurn(id: string, program: string, emit: (e: Record<strin
     get ended() { return real ? real.ended : over; },
     get limited() { return real?.limited ?? false; },
     canSteer: () => real?.canSteer() ?? false,
-    steer: (text, read) => real?.steer(text, read) ?? false,
+    steer: (text, read, person) => real?.steer(text, read, person) ?? false,
     interrupt() { if (real) real.interrupt(); else end("interrupted"); },
     leave() {
       if (real || over) return;

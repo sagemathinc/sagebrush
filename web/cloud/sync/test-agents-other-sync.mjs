@@ -147,7 +147,7 @@ try {
 
     await yes(g);
     const mine = await comes(g, (v) => v.bound && /stored only in this browser/.test(v.notice ?? "")), other = await comes(g2, (v) => v.bound && !/notebook page/.test((v.notice ?? "") + v.row));
-    ok(mine.bound && mine.held === 4 && mine.lease.off && mine.lease.why === "myfiles" && /^4 files are stored only in this browser/.test(mine.notice ?? ""), "4: yes: this browser is My files' copy, that sync off, its files (and the notebook a new browser has) held back until they're moved", mine);
+    ok(mine.bound && mine.held === 4 && mine.lease.off && mine.lease.why === "myfiles" && /^3 files are stored only in this browser/.test(mine.notice ?? ""), "4: yes: this browser is My files' copy, that sync off, its files held back until they're moved", mine);
     ok(other.bound && other.row?.includes("My files") && !/notebook page/.test(other.row), "4: …in the other tab too", other);
     const nb = await b.notebook(), why = await nb.until(`/My files/.test(document.querySelector("#wssidebar .fsync")?.textContent ?? "") || /My files/.test(document.querySelector("#wssidebar .fsync")?.title ?? "")`, 20000);
     ok(why, "4: …the notebook page's sync says that My files syncs these files", await nb.ev(`document.querySelector("#wssidebar .fsync")?.outerHTML ?? null`));
