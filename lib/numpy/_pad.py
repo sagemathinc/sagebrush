@@ -7,7 +7,8 @@ import numpy as np
 def _pad_constants(values, ndim, dt):
     """np.pad's (before, after) constants for each axis, for an array of dtype dt. NumPy assigns one or two of them as
     its own scalars, more as Python's; an int64 or uint64 array can't hold integers past 2**53 here, so those are worked
-    out as Python's, in the dtype NumPy gives them together; refused (None) for an array of integers"""
+    out as Python's, in the dtype NumPy gives them together; refused (None) for an array of integers. And what makes a
+    constant a value of the array at its assignment, if that isn't the assignment itself"""
     try:
         x = np.asarray(values)
         kind = None
@@ -17,7 +18,7 @@ def _pad_constants(values, ndim, dt):
             x = x.astype(bool)
     except NotImplementedError:
         if dt.kind in "iu":
-            return None
+            return None, None
         if isinstance(values, np.generic):
             items, shape = [values], ()
         else:
@@ -37,18 +38,21 @@ def _pad_constants(values, ndim, dt):
             x.flat[i] = v if to is None else to(v)
     few = x.ndim < 3 and (x.size == 1 or x.size == 2 and x.shape != (2, 1))
     if ndim and few and kind is None and x.dtype.kind == "c" and dt.kind in "iuf":
-        x = x.astype(dt)  # (the real parts, with NumPy's warning)
+        # (the real parts, with NumPy's warning at each assignment; into a signed integer by Python's int)
+        pair = [x.flat[0], x.flat[x.size - 1]]
+        if dt.kind == "i":
+            return [pair] * ndim, lambda v: int(np.asarray(v).astype(float))
+        return [pair] * ndim, lambda v: np.asarray(v).astype(dt)[()]
     if ndim and few and kind is None and x.dtype.kind in "iuf":
         # (NumPy scalars of the constants' own dtype: into an unsigned dtype an integer wraps, -1 to 255 in a uint8
         # array; into a signed one a value goes by its Python int, so one that doesn't fit, a NaN too, is an error)
         pair = [x.flat[0], x.flat[x.size - 1]]
         if dt.kind == "u" and x.dtype.kind != "f":
-            x = np.asarray([np._scalar_cast(v, dt) for v in pair], dt)
-            return [[x[0], x[1]]] * ndim
+            return [pair] * ndim, lambda v: np._scalar_cast(v, dt)
         if dt.kind == "u" and x.dtype.kind == "f":
-            return [pair] * ndim
+            return [pair] * ndim, None
         if dt.kind == "i" and x.dtype.kind == "f":
-            return [[int(v) for v in pair]] * ndim
+            return [pair] * ndim, int
     if few and (dt.kind == "O" or kind is not None):
         pair = [x.flat[0], x.flat[x.size - 1]]
         if kind is not None and dt.kind == "O" and kind.kind != "O":
@@ -57,11 +61,11 @@ def _pad_constants(values, ndim, dt):
             pair = [v if isinstance(v, (list, tuple, np.ndarray)) else bool(v) for v in pair]
         elif kind is not None and kind.kind in "iu" and dt in (np.float32, np.complex64):
             pair = [_to_24_bits(v) for v in pair]
-        return [pair] * ndim
+        return [pair] * ndim, None
     pairs = np.broadcast_to(x, (ndim, 2)).tolist()
     if kind is not None and dt.kind == "b":
         pairs = [[v if isinstance(v, (list, tuple, np.ndarray)) else bool(v) for v in pair] for pair in pairs]
-    return pairs
+    return pairs, None
 
 
 def _to_24_bits(v):
@@ -118,6 +122,17 @@ def _set_pad_area(padded, axis, width_pair, value_pair):
     right_slice = _slice_at_axis(
         slice(padded.shape[axis] - width_pair[1], None), axis)
     padded[right_slice] = value_pair[1]
+
+
+def _set_constants(padded, axis, width_pair, value_pair, cast):
+    size = padded.shape[axis]
+    for sl, width, v in ((slice(None, width_pair[0]), width_pair[0], value_pair[0]),
+                         (slice(size - width_pair[1], None), width_pair[1], value_pair[1])):
+        try:
+            padded[_slice_at_axis(sl, axis)] = v if cast is None else cast(v)
+        except NotImplementedError:
+            if width:  # (an integer past 2**53, which isn't needed where nothing is written)
+                raise
 
 
 def _get_edges(padded, axis, width_pair):
@@ -362,15 +377,17 @@ def pad(array, pad_width, mode="constant", **kwargs):
     pad_width = np.asarray(pad_width)
     if pad_width.dtype.kind != "i":
         raise TypeError("`pad_width` must be of integral type.")
-    pad_width = [(int(lo), int(hi)) for lo, hi in _as_pairs(pad_width, array.ndim, as_index=True)]
+    given = _as_pairs(pad_width, array.ndim, as_index=True)
+    pad_width = [(int(lo), int(hi)) for lo, hi in given]
 
     if callable(mode):
-        # (the caller's function writes into each line of the array padded with zeros)
+        # (the caller's function writes into each line of the array padded with zeros; it gets the widths as NumPy has
+        # them: a tuple of its integers, the same for each axis, or a list of Python's)
         padded, _ = _pad_simple(array, pad_width, fill_value=0)
         for axis in range(padded.ndim):
             view = np.moveaxis(padded, axis, -1)
             for ind in np.ndindex(view.shape[:-1]):
-                mode(view[ind + (Ellipsis,)], pad_width[axis], axis, kwargs)
+                mode(view[ind + (Ellipsis,)], given[axis], axis, kwargs)
         return padded
 
     try:
@@ -382,7 +399,7 @@ def pad(array, pad_width, mode="constant", **kwargs):
 
     if mode == "constant":
         values = kwargs.get("constant_values", 0)
-        pairs = _pad_constants(values, array.ndim, array.dtype)
+        pairs, cast = _pad_constants(values, array.ndim, array.dtype)
         if pairs is None:
             np.asarray(values)  # (its own words)
     padded, original_area_slice = _pad_simple(array, pad_width)
@@ -390,7 +407,7 @@ def pad(array, pad_width, mode="constant", **kwargs):
 
     if mode == "constant":
         for axis, width_pair, value_pair in zip(axes, pad_width, pairs):
-            _set_pad_area(_view_roi(padded, original_area_slice, axis), axis, width_pair, value_pair)
+            _set_constants(_view_roi(padded, original_area_slice, axis), axis, width_pair, value_pair, cast)
     elif mode == "empty":
         pass
     elif array.size == 0:
