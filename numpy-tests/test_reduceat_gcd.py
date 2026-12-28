@@ -14,7 +14,7 @@ def show(tag, f):
         r = "%s %s %s" % (type(r).__name__, getattr(r, "dtype", ""), repr(r))
     except Exception as e:
         # (the words of a refused type, argument or shape are not compared)
-        r = ("TypeError" if isinstance(e, TypeError) else type(e).__name__) if re.search("not supported for|did not contain a loop|No loop matching|required .*argument|unexpected keyword|broadcast", str(e)) else "%s: %s" % (type(e).__name__, e)
+        r = ("TypeError" if isinstance(e, TypeError) else type(e).__name__) if re.search("not supported for|did not contain a loop|No loop|remapped|out is the wrong size|broadcastable|matching|required .*argument|unexpected keyword|broadcast", str(e)) else "%s: %s" % (type(e).__name__, e)
     print(tag, "->", r.replace("\n", " "))
 
 
@@ -119,3 +119,63 @@ for a in (A(5), A(True), A(2.5), A([1, 2]), A("ab"), A(None)):
     for v in ([0], [[0]], [], [0, 1], (3,), A([4]), A([[4]]), A(4), 7):
         show(("store", repr(a), repr(v)), lambda: store(a.copy(), Ellipsis if a.ndim == 0 else (0, Ellipsis), v))
         show(("store ()", repr(a), repr(v)), lambda: store(a.copy(), () if a.ndim == 0 else (0,), v))
+
+
+# the first review's: the order of the sums over every axis, the result's order in memory, out= larger than one, errors
+def order(f):
+    r = f()
+    return [s for s, n in zip(r.strides, r.shape) if n > 1], r.ravel(order="K").tolist()
+
+
+rng = np.random.default_rng(7)
+for dt in ("f8", "f4", "c16", "c8"):
+    for t in range(12):
+        n, m = int(rng.integers(5, 300)), int(rng.integers(1, 4))
+        a = (rng.standard_normal((n, m)) * 10.0 ** rng.integers(-3, 16, (n, m))).astype(dt)
+        a = a * (1 + 0.5j) if dt[0] == "c" else a
+        a = np.asfortranarray(a) if t % 3 == 0 else a[::-1] if t % 3 == 1 else a
+        ind = rng.integers(0, n, int(rng.integers(1, 6))).tolist()
+        for u in (np.add, np.multiply, np.maximum):
+            show("order %s %d %s" % (dt, t, u.__name__), lambda: order(lambda: u.reduceat(a, ind)))
+            show("order %s %d %s, axis 1" % (dt, t, u.__name__), lambda: order(lambda: u.reduceat(a.T, ind, 1)))
+for ax in (0, 1, 2):
+    for o in "CF":
+        for perm in ((0, 1, 2), (2, 0, 1), (1, 0, 2)):
+            a = A(np.arange(24.0).reshape(2, 3, 4), order=o).transpose(perm)
+            show("in memory %d %s %s" % (ax, o, perm), lambda: order(lambda: np.add.reduceat(a, [0, 1], ax)))
+show("sum of -0.0", lambda: np.signbit(np.add.reduceat(np.full(9, -0.0), [0, 3])))
+for a, ind, ax, shapes in ((A([1, 2, 3]), [0], 0, ((2,), (4,))), (A([[3], [6]]), [0], 0, ((1, 2), (2, 1), (2, 3))),
+                           (A([[3], [6]]), [0, 1], 0, ((2, 2), (1, 1))), (np.arange(6).reshape(2, 3), [0], 0, ((2, 3),)),
+                           (np.arange(6).reshape(2, 3), [0, 1], 1, ((2, 2),))):
+    for s in shapes:
+        for d in ("i8", "f8", "i4"):
+            show("out %s %s %d %s %s" % (a.shape, ind, ax, s, d), lambda: np.add.reduceat(a, ind, ax, out=np.full(s, 9, d)))
+for x in ([1.0, 0.0, 6.0, 2.0], [1e308] * 4, [np.inf, -np.inf, 1, 2]):
+    for u in (np.divide, np.add, np.multiply):
+        o = np.full(2, 77.0)
+        with np.errstate(all="raise"):
+            show("raise %s %s" % (u.__name__, x), lambda: u.reduceat(A(x), [0, 2], out=o))
+        show("  out", lambda: o)
+for x in (A([1, 2], object), A([1, 2])):
+    for m in (lambda o: np.equal.reduceat(x, [0], out=o), lambda o: np.less.reduceat(x, [0], out=o)):
+        show("compare %s" % x.dtype, lambda: m(np.zeros(1, bool)))
+for u in (np.gcd, np.lcm, np.left_shift, np.add):
+    for a, b in ((A([6]), 1.5), (A([6]), 2), (A([True]), True), (A([6]), A([], "u8"))):
+        show("at nothing %s %s %r" % (u.__name__, a.dtype, b), lambda: (u.at(a, [], b), a)[1])
+for a, b in ((2**53 + 1, 3), (2**53 + 1, 0), (2**63 - 1, 7), (-2**53 - 1, 6), (2**53 + 1, A([3, 9])), (2**53 + 1, A([3], "u8")),
+             (2**63 - 1, A([7, 0], "i1")), (2**64 - 1, A([7], "u1")), (2**60 + 1, A([7], "i4")), (2**64, 3), (2**53 + 1, 2.5)):
+    show("large gcd %r %r" % (a, b), lambda: np.gcd(a, b))
+    show("large gcd %r %r, turned" % (a, b), lambda: np.gcd(b, a))
+    if type(b) is int and b == 0 or isinstance(b, np.ndarray) and b.dtype.itemsize < 8:
+        show("large lcm %r %r" % (a, b), lambda: np.lcm(a, b))
+for x, d in (([2**32, 2**32 - 1, 3], "i8"), ([2**40, 3, 5**20], "i8"), ([2**32, 2**32 - 1, 3], "u8"), ([6, 4], "i4")):
+    for i in (1, 3, 2**20):
+        show("lcm.reduce from %d %s" % (i, x), lambda: np.lcm.reduce(A(x, d), initial=i))
+x = np.zeros(2, int)
+for o in ((x,), ((x,),), (...,), (x, x), [x], (None,)):
+    for lo, hi in ((None, None), (1, 2)):
+        show("clip out %r" % (o,), lambda: np.clip(A([0, 3]), lo, hi, out=o))
+        x[:] = 0
+import io
+for f in (lambda: np.fromfile(io.TextIOWrapper(io.BytesIO(b"abc")), "u1"), lambda: A([1]).tofile(io.TextIOWrapper(io.BytesIO()))):
+    show("text wrapper", f)

@@ -113,6 +113,23 @@ def lcm(a, b):
     return abs(a // g * b) if g else g
 
 
+def wide_gcd(uf, a, b):
+    """gcd or lcm where a Python integer or a result is past 2**53, in Python's integers; None in no 64-bit loop"""
+    from numpy._ufunc_loops import _LOOP_NAMES, _default_loop
+    a, b = np._default_operands((a, b))
+    loop = _default_loop(uf._op, uf.__name__, (a, b), uniform=True)
+    dt = None if loop is None or loop[2] == "O" else np._dtype_of(_LOOP_NAMES[loop[2]])
+    if dt is None or dt.itemsize < 8:
+        return None
+    step = uf._wide_step(dt)
+    if not isinstance(a, ndarray) and not isinstance(b, ndarray):
+        v = step(int(a), int(b))
+        return dt.type(v % 2 ** 64 if dt.kind == "u" else (v + 2 ** 63) % 2 ** 64 - 2 ** 63)
+    shape = np.broadcast_shapes(*[x.shape if isinstance(x, ndarray) else () for x in (a, b)])
+    a, b = [np.broadcast_to(x, shape).ravel().tolist() if isinstance(x, ndarray) else [int(x)] * math.prod(shape) for x in (a, b)]
+    return np.array([np._scalar_cast(step(x, y), dt) for x, y in zip(a, b)], dt).reshape(shape)
+
+
 def reduce(uf, a, axis, dtype, out, keepdims, initial, where):
     """ufunc.reduce with objects as operand, out or dtype=; NotImplemented where its loop isn't one of objects"""
     if out is not None:

@@ -3660,6 +3660,9 @@ class ufunc:
             return _np.binary(self._op, args[0], args[1], False, ufunc, order, None, where)
         except NotImplementedError:
             r = _no_string_loop(self, args)
+            if self._op in ("gcd", "lcm"):
+                from numpy._object_loops import wide_gcd
+                r = wide_gcd(self, *args)
             if r is None:
                 raise
             return r
@@ -4026,7 +4029,7 @@ class ufunc:
                 and a.dtype.kind in "biu"):
             # (an int64 or uint64 scalar result from initial: each step in Python ints, wrapped as NumPy's loop wraps
             # them, silently; exact past 2**53, where the runtime's scalars refuse)
-            v, step = _builtins.int(acc), _WIDE_STEP[self._op]
+            v, step = _builtins.int(acc), self._wide_step(L)
             for i in range(i0, n):
                 v = step(v, _builtins.int(a[i]))
             v = L.type(v % 2 ** 64 if L.kind == "u" else (v + 2 ** 63) % 2 ** 64 - 2 ** 63)
@@ -4044,6 +4047,11 @@ class ufunc:
             return acc.reshape(tuple(1 if i in axes else shp[i] for i in range(nd)))
         return acc[()] if acc.ndim == 0 else acc
 
+    def _wide_step(self, L):
+        step = _WIDE_STEP[self._op]
+        # (lcm(2**64 wrapped, 3) isn't 3 * 2**64 wrapped: each of its steps wraps)
+        return step if self._op != "lcm" else lambda x, y: _builtins.int(_scalar_cast(step(x, y), L))
+
     def _lanes_ok(self, a, L, start):
         """whether _lanes_exact can take this reduction: an integer loop of add, multiply, maximum or minimum (or a
         bitwise one) over an integer or bool operand, from an integer initial"""
@@ -4059,7 +4067,7 @@ class ufunc:
         red = tuple(_builtins.sorted(set(_reduce_axes(A, axis))))
         kept = [i for i in range(A.ndim) if i not in red]
         m = None if where is True else broadcast_to(asarray(_where_mask(A, where, axis)), A.shape)
-        step = _WIDE_STEP[self._op]
+        step = self._wide_step(L)
         vals = []
         for k in _itertools.product(*[range(A.shape[i]) for i in kept]):
             v = _builtins.int(start)
@@ -4267,6 +4275,8 @@ class ufunc:
             # (a copy: b may be a view of a, and NumPy takes its values
             # before a changes)
             bs = b.ravel().copy()
+        if b is not None and not pos.size and "O" not in (a.dtype.char, b.dtype.char):
+            self(empty((0,), a.dtype), empty((0,), b.dtype))  # (its loop is asked for, for no element too)
         if a.dtype.kind == "O" or (b is not None and b.dtype.kind == "O"):
             from numpy._object_loops import at
             _out_writeable(a)
@@ -4772,10 +4782,10 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
                 return bound(a_min, a_max, out=out, **rest)
             except TypeError:
                 pass
-    if type(out) is tuple:
-        if len(out) != 1:
-            raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
-        out = out[0]
+    if type(out) in (tuple, list):
+        if type(out) is tuple and len(out) == 1 and out[0] is Ellipsis:
+            raise TypeError("must use `...` as `out=...` and not per-operand/in a tuple")
+        out = None if type(out) is tuple and len(out) == 1 and out[0] is None else _one_out(out)
     where = kw.get("where", True)
     if where is not True and not (type(where) is ndarray and where.dtype == bool_):
         # (first, as NumPy's: the mask an array converts to by the safe rule, or each item's own truth)

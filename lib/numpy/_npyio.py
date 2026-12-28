@@ -151,6 +151,8 @@ def _open_file(file, mode, what):
         return open(os.fsdecode(file), mode), True
     import io
     files = sys.modules.get("_pyjs_open")
+    if isinstance(file, io.TextIOWrapper):
+        file.fileno()  # (NumPy's error for one that is no file of the disk)
     if isinstance(file, io.TextIOWrapper) or files is not None and isinstance(file, files.TextFile):
         raise NotImplementedError("%s with a file opened in text mode is not supported yet: open it in binary mode" % what)
     if files is None or not isinstance(getattr(file, "raw", None) if type(file) is io.BufferedReader else file,

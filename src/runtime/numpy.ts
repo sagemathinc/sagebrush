@@ -2369,7 +2369,7 @@ function checkWeak(dt: DType, w: Weak) {
 }
 function checkWeakRange(dt: DType, w: Weak) {
   if (w.big !== undefined) cLongRange(dt, w.big);
-  checkPyInt(dt, w.v);
+  checkPyInt(dt, w.v, w.big);
 }
 // (a Python int no C long holds: NumPy's OverflowError, whatever the integer dtype; uint32 and uint64 convert through
 // an unsigned long, up to 2**64 - 1)
@@ -2405,10 +2405,10 @@ function bigCompare(op: string, A: { arr: NDArray; weak: Weak | null }, B: { arr
   });
   return res;
 }
-function checkPyInt(dt: DType, v: number) {
+function checkPyInt(dt: DType, v: number, exact?: bigint) {
   const rg = RANGE[dt.name];
-  if (rg && (v < rg[0] || v > rg[1])) raise(T.OverflowError, `Python integer ${BigInt(v)} out of bounds for ${dt.name}`);
-  if (dt.kind === "u" && v < 0) raise(T.OverflowError, `Python integer ${BigInt(v)} out of bounds for ${dt.name}`);
+  if (rg && (v < rg[0] || v > rg[1])) raise(T.OverflowError, `Python integer ${exact ?? BigInt(v)} out of bounds for ${dt.name}`);
+  if (dt.kind === "u" && v < 0) raise(T.OverflowError, `Python integer ${exact ?? BigInt(v)} out of bounds for ${dt.name}`);
 }
 
 // The one admission of a Python value into int64 or uint64 storage
@@ -13993,6 +13993,18 @@ newBuiltinModule("_numpy", (m) => {
     }));
   // Prove overlap by byte intervals for contiguous storage, including
   // a strided view wholly or partly inside its contiguous owner.
+  // (reduceat's sums of floats: over the last axis of a, in C order, for each of the places at the element there and
+  // NumPy's pairwise sum of those after it up to its end)
+  fn("sum_sections", (a: NDArray, at: number[], end: number[]) => {
+    const n = a.shape[a.ndim - 1], k = at.length, m = n ? a.size / n : 0, w = a.dt.cplx ? 2 : 1, d = a.data;
+    const out = empty([...a.shape.slice(0, -1), k], a.dt), od = out.data;
+    const sum = a.dt.cplx ? (a.dt === D.complex64 ? pairwiseCplx32 : pairwiseCplx) : a.dt === D.float32 ? pairwise32 : pairwise;
+    for (let r = 0; r < m; r++) for (let i = 0; i < k; i++) for (let p = 0; p < w; p++) {
+      const q = w * (a.offset + r * n + at[i]) + p, rest = end[i] - at[i] - 1;
+      od[w * (r * k + i) + p] = rest > 0 ? d[q] + sum(d, q + w, rest, w) : d[q];
+    }
+    return out;
+  });
   fn("shares_memory", (a: NDArray, b: NDArray) => {
     if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, "shares_memory requires numeric arrays");
     if (!a.size || !b.size || a.data.buffer !== b.data.buffer) return false;
