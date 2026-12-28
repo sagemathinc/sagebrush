@@ -274,10 +274,21 @@ test("integrals at assumed values, bounds by keyword, and N past a singular end 
 });
 
 test("the moments of a Gaussian with log(x) don't cancel far out (#26734)", () => {
-  const src = "for a, b in ((4, 5), (6, 7), (9, 11)): print('%.14g' % integrate(exp(-x^2)*log(x), x, a, b).n())";
+  const src = [
+    "def row(c, r, a, b): v = integrate(c*exp(-r*x^2)*log(x), x, a, b).n(); print('%.13g %s' % (v, v.prec()))",
+    "row(1, 1, 4, 5); row(1, 1, 6, 7); row(1, 1, 9, 11); row(1, 1, 2, 6)",
+    "row(10^100, 1, 27, 28)", // (exp(-27^2) taken out: the plain integrand is almost 0 in doubles)
+    "row(10^16, 10^32, 1/10^17, 1)", // (a narrow peak at the lower end: the closed form has it)
+    "row(1, 1, 3, 3 + 1/10^6)", // (the width isn't the difference of the ends as doubles)
+    "row(1, 1, 9/10, 11/10)", // (log(x) changes sign)
+    "try: integrate(exp(-x^2)*log(x), x, 9, 9 + 1/10^16).n()",
+    "except NotImplementedError as e: print(str(e)[-43:])",
+  ].join("\n");
+  // (mpmath, 50 digits, exp(-r*a^2) taken out)
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
-  // (Sage 10.10: 1.93316631591500e-8, 2.22044604925031e-16 and -4.44089209850063e-16)
-  assert.deepEqual(out, ["1.9331663603428e-08", "3.4425863211596e-17", "8.0780186268691e-37"]);
+  // (Sage 10.10: 1.93316631591500e-8, 2.22044604925031e-16 and -4.44089209850063e-16 for the first three)
+  assert.deepEqual(out, ["1.933166360343e-08 53", "3.44258632116e-17 53", "8.078018626869e-37 53", "0.003270707235438 53", "1.529986018313e-218 53",
+    "-29.51858943227 53", "1.355791411422e-10 53", "-0.0006142372437373 53", "in double precision its ends are one number"]);
 });
 
 test("an unevaluated integral refuses more digits than a double has, by every way of asking; the precision goes to every constant", () => {

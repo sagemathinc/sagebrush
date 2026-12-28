@@ -2900,7 +2900,7 @@ class Expression:
             0.842700792949715
             sage: m = integrate(exp(-x^2)*log(x), x, 4, 5)
             sage: m.n()  # sagebrush only
-            1.9331663603428458e-08
+            1.93316636034285e-8
             sage: m.n(100)  # sagebrush only
             Traceback (most recent call last):
             ...
@@ -12008,9 +12008,9 @@ def _has_closed_sum(expr):
 def _integral_value(f, x, a, b, bits):
     """Machine evaluation of a held definite integral.
 
-    The tail of sin or cos of a square over x^2 has a special-function
-    primitive. Evaluate it before the quadrature fallback, since a rapidly
-    oscillating transformed tail can require many subdivisions.
+    Two quadratic kernels have special-function primitives. Evaluate
+    these before the quadrature fallback, since a rapidly oscillating
+    transformed tail can require many subdivisions.
     """
     if _same(a, b):
         from _sage_real import RealField
@@ -12021,11 +12021,12 @@ def _integral_value(f, x, a, b, bits):
         raise NotImplementedError(
             "cannot evaluate integrate(%s, %s, %s, %s) at %s bits: an unevaluated integral is computed in double precision "
             "only. Its .n() gives that value, and numerical_integral an estimate of the error too" % (f, x, a, b, bits))
+    ends = a, b
     a, b = float(a), float(b)
     if a == b:
-        return _real(0.0)
+        raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s): in double precision its ends are one number" % (f, x, *ends))
     if a > b:
-        return -_integral_value(f, x, b, a, None)
+        return -_integral_value(f, x, *ends[::-1], None)
     if a > 0 and f._op()[0] == "mul":
         factors = f.operands()
         constants = [t for t in factors if not t._names()]
@@ -12036,6 +12037,10 @@ def _integral_value(f, x, a, b, bits):
                 scale *= float(c)
             for term, weight in (terms, terms[::-1]):
                 op = term._op()
+                if op[:2] == ["pow", "ce"] and weight._s == log(x)._s and _m.isfinite(b):
+                    rate = -Expression(op[2]) / x**2
+                    if not rate._names() and float(rate) > 0:
+                        return _real(_log_gaussian(float(rate), a, b, scale, float(_expr(ends[1]) - _expr(ends[0]))))
                 if op[0] in ("fun:sin", "fun:cos") and weight._s == (x**-2)._s:
                     rate = Expression(op[1]) / x**2
                     if not rate._names() and float(rate) > 0:
@@ -12528,6 +12533,43 @@ def _quadratic_tail(rate, a, b, sine):
         return ((1+1j) * root * z + (1-1j) * z.conjugate() * root) / 8
 
     return tail(a) - tail(b)
+
+
+def _log_gaussian(rate, a, b, scale, width):
+    # scale times the integral of exp(-rate*x^2)*log(x) from a to b = a + width.
+    # Integration by parts gives sqrt(pi)/2 erf(u) log(x) - u H(u),
+    # divided by sqrt(rate), with u = sqrt(rate)*x and H a 2F2.
+    import mpmath as mp
+    root, half_gamma = _m.sqrt(rate), _m.sqrt(_m.pi) / 2
+
+    def primitive(t):
+        u = root * t
+        erf_u = _m.erf(u)
+        if erf_u == 1:
+            # The complementary tail is below roundoff. Use the limiting
+            # logarithmic moment, psi(1/2) = -EulerGamma - 2 log(2).
+            h = (half_gamma / u) * (_m.log(u) + float(mp.euler) / 2 + _m.log(2))
+        else:
+            h = float(mp.hyper([0.5, 0.5], [1.5, 1.5], -u*u))
+        return half_gamma * erf_u * _m.log(t) - u * h
+
+    with mp.workprec(53):
+        left, right = primitive(a), primitive(b)
+    if abs(right - left) > 0.125 * max(abs(left), abs(right)) or b > 2 * a and root * a < 0.5:
+        return scale * ((right - left) / root)
+    # The two values cancel. With u = root*(x - c), exp(-rate*c^2) taken out of the part from c on leaves
+    # a smooth function that dies out by u = end. Each part has one sign: they meet at 1.
+    from _sage_quadrature import _integrate
+    cuts, total = [a, 1.0, b] if a < 1 < b else [a, b], mp.mpf(0)
+    for c, d in zip(cuts, cuts[1:]):
+        low = root * c
+        end = min(root * (width if len(cuts) == 2 else d - c), 42 / (low + _m.sqrt(low * low + 42)))
+        log = (lambda h, c=c: _m.log1p(c - 1 + h)) if 0.5 <= c <= 2 else lambda h, c=c: _m.log(c + h)
+        v = _integrate(lambda u: _m.exp(-u * (2 * low + u)) * log(u / root), 0.0, end, 0.0, 5e-14, 87, 6, "qag")[0]
+        with mp.workprec(80):
+            total += mp.exp(-mp.mpf(rate) * c * c) * v
+    with mp.workprec(80):
+        return scale * total / root
 
 
 class _IntegrationPoint(float):
