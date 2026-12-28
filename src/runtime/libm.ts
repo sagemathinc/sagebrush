@@ -70,9 +70,10 @@ export function glibcLog(x: number, fma = true): number {
   const lo0 = w - hi + r, lo = lo0 + kd * LN2LO;
   const r2 = r * r;
   const t = lo + r2 * A[0] + r * r2 * (A[1] + r * A[2] + r2 * (A[3] + r * A[4])), y = t + hi;
-  // With FMA these products are fused into their sums too (found by comparing each way to fuse them with the output
-  // of glibc 2.39's log on 2 10^8 inputs; and kd LN2LO, as the build's assembly has it).  That moves t by less than 2^-64 and changes the rounded result for about
-  // one input in 10^7, so the fused form is computed only near a rounding boundary.
+  // With FMA these products are fused into their sums too, as in Arm's log.c (v26.07) built by GCC 15.2.0 with -O2
+  // -mfma: the same bits (first found by comparing with the output of glibc 2.39's log on 2 10^8 inputs).  That moves t
+  // by less than 2^-64 and changes the rounded result for about one input in 10^7, so the fused form is computed only
+  // near a rounding boundary.
   if (!fma || (t - 2 ** -64 + hi === y && t + 2 ** -64 + hi === y)) return y;
   const p = fmaE(r2, fmaE(r, A[4], A[3]), fmaE(r, A[2], A[1]));
   return fmaE(r * r2, p, fmaE(r2, A[0], fmaE(kd, LN2LO, lo0))) + hi;
