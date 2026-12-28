@@ -274,7 +274,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_SAFE_INTEGER selects exact BigInt indexing for a long axis, without refusing any length"
  },
- "src/runtime/numpy.ts :: conv :: const conv = (): StrArray => src ?? (src = isRational(value) ? (fromPy(value, a.dt, undefined, true) as any) : strOperand(readData(unflat(value), MAX_DIMS, a.dt))); #0": {
+ "src/runtime/numpy.ts :: conv :: const conv = (): StrArray => src ?? (src = isRational(value) ? (fromPy(value, a.dt, undefined, true) as any) : text(readData(unflat(value), MAX_DIMS, a.dt))); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the same for a value assigned through .flat"
