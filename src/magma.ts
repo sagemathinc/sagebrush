@@ -1413,15 +1413,16 @@ class Parser {
     if (e.refs.length) {
       const names = e.refs;
       for (const r of names) if (r.kind === "name") this.declareGlobal(r.py);
-      const tmp = this.fresh();
-      this.emit(`${tmp} = ${e.code}`);
+      const tmp = names.length > 1 || names[0].kind !== "name" ? this.fresh() : "";
+      if (tmp) this.emit(`${tmp} = ${e.code}`);
       names.forEach((r, k) => {
-        const val = names.length === 1 ? `_m._ref1(${tmp})` : `_m._refk(${tmp}, ${k})`;
+        const val = names.length > 1 ? `_m._refk(${tmp}, ${k})` : `_m._ref1(${tmp || e.code})`;
         if (r.kind !== "name") return this.store(r, `_m._present(${val})`);
         this.store(r, val, false, true);
         // (one that the procedure left without a value is unassigned, as in Magma, the calling procedure's own too)
         if (r.mayBeUnassigned) this.atTop() ? this.emit(`if ${r.py} is _m._NOVAL: _m._unset(globals(), [${JSON.stringify(r.py)}])`) : this.unwrote(r.py);
       });
+      if (tmp) this.emit(`${tmp} = None`); // (it would keep the values when the variables have others)
     } else {
       // (a call that is the whole statement, f(3);, names its bad argument types after the application, '@', as
       // Magma 2.18-5 does: _m._call_bare)
@@ -1631,6 +1632,7 @@ class Parser {
       this.store(t, `${tmp}[${k}]`);
       this.unwrote(t.py);
     });
+    this.emit(`${tmp} = None`); // (it would keep the values when the variables have others)
   }
 
   /** R<x, ...> bound to value (its code), and its generators named x, ... */
