@@ -634,16 +634,18 @@ function holdDisk(name) {
 const LOST_DISK = "This browser doesn't open its private storage now, and Linux's disk is in it. Load the page again, or start the browser anew. Nothing was removed.";
 /** Where this account's disk is kept: "opfs", the browser's file storage, for every new one (what is written to IndexedDB grows
  *  WebKit's page by over a gigabyte while an agent is installed), and "idb" where a browser has none (a private window). One already
- *  in IndexedDB is opened there, with the sign-ins on it. One that was made in the file storage is never passed over for a new,
- *  empty one elsewhere because that can't be opened just now. */
+ *  in IndexedDB is opened there, with the sign-ins on it. One that was made in the file storage always comes first: an older
+ *  page, which doesn't look there, may have made an empty one in IndexedDB since; and it's never passed over for another because it
+ *  can't be opened just now. */
 async function diskPlace(uk, name) {
-  if ((await uk.dataDiskInfo({ name, backend: "idb" })).exists) return "idb";
-  if (await uk.opfsAvailable().catch(() => false)) return "opfs";
-  if (madeInFiles(name)) throw new Error(LOST_DISK);
-  return "idb";
+  const files = await uk.opfsAvailable().catch(() => false);
+  if (files && !madeInFiles(name)) { const its = await uk.dataDiskInfo({ name, backend: "opfs" }); if (its.exists && (its.complete || its.inUse)) madeThere(name); }
+  if (madeInFiles(name)) { if (files) return "opfs"; throw new Error(LOST_DISK); }
+  return files && !(await uk.dataDiskInfo({ name, backend: "idb" })).exists ? "opfs" : "idb";
 }
 const FILES_KEY = (name) => `lf-disk-${name}`;
 const madeInFiles = (name) => { try { return localStorage.getItem(FILES_KEY(name)) === "opfs"; } catch { return false; } };
+const madeThere = (name) => { try { localStorage.setItem(FILES_KEY(name), "opfs"); } catch {} };
 
 // ---- Linux in this tab: booted once, at the first turn that needs an agent (or >_)
 let linux = null, xt = null, pty = null, watch = null;
@@ -718,7 +720,7 @@ function bootLinux() {
       let place = await diskPlace(uk, disk);
       // (the file storage answers here, and yet a worker isn't let use it: as where there is none)
       vm = await start(place).catch((e) => { if (place !== "opfs" || !/OpfsUnavailable/.test(`${e?.name} ${e?.message}`)) throw e; if (madeInFiles(disk)) throw new Error(LOST_DISK); return start(place = "idb"); });
-      if (place === "opfs") try { localStorage.setItem(FILES_KEY(disk), "opfs"); } catch {}
+      if (place === "opfs") madeThere(disk);
     } catch (err) {
       if (/DataDiskFormatError|saved data disk is/.test(`${err?.name} ${err?.message}`)) throw new Error("Your saved Linux disk is from another version of this page.");
       throw err;

@@ -178,7 +178,7 @@ F.net = []; F.dials = 0;
 // (the disks as the SDK keeps them: a database in IndexedDB, or a folder in the browser's file storage)
 export async function dataDiskInfo({ name, backend }) {
   if (backend === "idb") return { backend, exists: (await indexedDB.databases()).some((d) => d.name === "kwdisk:" + name + "-v1") };
-  try { await (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).getDirectoryHandle(name + "-v1"); return { backend, exists: true }; } catch { return { backend, exists: false }; }
+  try { await (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).getDirectoryHandle(name + "-v1"); return { backend, exists: true, complete: true }; } catch { return { backend, exists: false }; }
 }
 export const opfsAvailable = async () => !globalThis.__noFiles;
 async function openDisk({ name, mode, backend }) {
@@ -1187,6 +1187,14 @@ try {
     ok(await kept(N.X) === '["opfs","persistent",0,1]', "a new disk: in the browser's file storage, nothing of it in IndexedDB", await kept(N.X));
     N = await started(132); await until(() => steerOn(132));
     ok(await kept(N.X) === '["opfs","persistent",0,1]', "  ...the next time, that one", await kept(N.X));
+    const old = (X, how) => evalIn(X, `(async () => { const name = "kwdisk:" + __fake.opts.disks[0].name + "-v1"; await new Promise((r) => { const q = indexedDB.${how}; q.onsuccess = () => { q.result?.close?.(); r(); }; }); return true; })()`);
+    await old(N.X, "open(name)");
+    N = await started(139); await until(() => steerOn(139));
+    ok(await kept(N.X) === '["opfs","persistent",1,1]', "an older page has made an empty disk in IndexedDB since: the one in the file storage is opened all the same, and the other left alone", await kept(N.X));
+    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("lf-disk-")) localStorage.removeItem(k); return true; })()`);
+    N = await started(140); await until(() => steerOn(140));
+    ok(await kept(N.X) === '["opfs","persistent",1,1]', "  ...also where the browser no longer remembers where it was made", await kept(N.X));
+    await old(N.X, "deleteDatabase(name)");
     N = await started(133, "globalThis.__noFiles = true");
     await until(() => finished(133));
     ok(/doesn't open its private storage now/.test(JSON.stringify(await outcome(133))) && await evalIn(N.X, "__fake.kernels ?? 0") === 0, "  ...the file storage can't be opened just now: said, and no new, empty disk is made in its place", [JSON.stringify(await outcome(133)), await kept(N.X)]);
