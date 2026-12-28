@@ -459,7 +459,7 @@ export function editSpace(root: HTMLElement, view) {
         const made = await copyOwn(copy, data);
         file = made.path;
         write = made.write;
-        view.copied(file);
+        view.copied(made);
         pending = undefined;
         dismiss();
       } else await write!(data);

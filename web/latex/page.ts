@@ -7,6 +7,7 @@
 // patched under a per-frame budget, a split chunk's pieces replaced as one unit (staged hidden, then swapped).
 // SECURITY: file names, paths and messages reach the page through textContent; preview HTML is the renderer's (its
 // own escaping, KaTeX trust:false); images only as <img> from blob: URLs made of bytes checked by images.ts.
+import { bundle, moreButton, textHistory } from "../timetravel/text-history";
 import type { Workspace, Entry } from "../workspace/api";
 import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
@@ -117,6 +118,7 @@ const BANNER_OFF = "sagebrush-latex-banner-dismissed";
 
 // (sandbox: the hosting page's runner and kernel classes, for Run, boot.ts; none, Run says why it can't run)
 type Host = {
+  history?: import("./place-ws").PlaceHistory;
   /** in a frame whose address has an id of its own (boot-place.ts): that id, and the document it stands for */
   named?: { at: string; fid: string };
   ws: Workspace; fid: string; back(): void; sandbox?: { WorkerKernel: unknown; RunnerWorker: unknown } | null;
@@ -753,9 +755,20 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     onImageRefs: (refs, tok) => void resolveImages(refs, tok),
     inputs, onInputRefs: (refs, tok) => void readInputs(refs, tok),
     // (an edit: its draft durable now, its write scheduled (autosave.ts); the last message is stale)
-    onEdit: () => { edits++; saver?.edited(); if (!saving) say(""); },
+    onEdit: () => { edits++; saver?.edited(); tt.typed(src.value); if (!saving) say(""); },
   });
   const { src, gate, request } = E;
+  // (TimeTravel: its versions here, as a notebook's, and its panel in the place of the source and the preview)
+  const ttModule = new URL("sagebrush-latex-timetravel.js", import.meta.url).href, own = (k: "key" | "who" | "earlier") => async (x?: any): Promise<any> => (await bundle(ttModule)).ownHistory(() => host.ws, () => host.fid)[k]!(x as never);
+  const tt = textHistory({
+    ...(host.history ?? { key: own("key"), who: own("who"), earlier: own("earlier"), mine: () => !host.ws?.others }), module: ttModule,
+    name: nameOf(where.path), text: () => src.value, may: () => saveable && !src.readOnly && !acting,
+    revert: (t) => { E.setText(t); edits++; saver?.edited(); tt.typed(t); tt.flush(); },
+    place: (p) => main.after(p), shown: (on) => { main.style.display = on ? "none" : ""; if (!on) request(); }, say,
+  });
+  tt.opened(opened.text);
+  shareBtn.before(moreButton(tt, { module: ttModule, say }, { button: "tex-more", menu: "menu tex-moremenu", css: fileMenu.style.cssText }));
+  life.signal.addEventListener("abort", () => void tt.close());
   textNow = () => src.value;
   // (where you were, put back once view.ts is here; until then a scroll, key, click or touch, or a target in the URL,
   //  means the person has moved and it isn't put back, though their view is kept from then on. Not fetched: nothing kept)
@@ -1141,6 +1154,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     const bytes = encodeText(text, eol);
     if (bytes.length > EDIT_MAX) throw new Error("over the prototype's 4 MiB limit");
     saving = true;
+    tt.flush();
     try {
       const at = await host.ws.pathOfFile(host.fid);
       if (!at.ok) { goneSaid = true; throw new Error("this file isn't here any more" + (at.why === "trashed" ? " (it's in the Trash: restore it)" : "")); }
@@ -1211,6 +1225,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     src.setSelectionRange(Math.min(a, text.length), Math.min(b, text.length), d);
     src.scrollTop = top; src.scrollLeft = lft;
     savedText = text; docRev = rev; eol = nextEol; setSaveable(ok, why);
+    tt.came(text);
     conflict = null; bar.hidden = true; saver?.settled();
   };
   const showBar = (c: NonNullable<typeof conflict>) => {
@@ -1295,6 +1310,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const w = await host.ws.write(at.path, bytes, { fid: c.fid, base: c.rev });
       if (!live()) return;
       savedText = t; docRev = w.rev; void cm?.saved(snap);
+      if (c.text !== undefined) { tt.came(c.text); tt.typed(src.value); tt.flush(); }
       if (conflict === c) { conflict = null; bar.hidden = true; }
       saver?.settled(g);
       say("Saved: yours kept, theirs is in TimeTravel");
@@ -1362,7 +1378,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       rev: () => docRev,
       blocked: () => !!(conflict || acting),
       acting: () => acting,
-      adopt: (t) => { E.setText(t); edits++; },
+      adopt: (t) => { E.setText(t); edits++; tt.typed(t); },
       stale: () => showBar({ fid: host.fid, rev: docRev, theirs: true, by: "elsewhere" }),
       readOnly: (ro) => { roSaver = ro; src.readOnly = ro || held; },
       state: (st) => { if (live()) showSave(st); },

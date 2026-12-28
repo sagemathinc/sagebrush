@@ -41,6 +41,7 @@ export const LATEX_LAZY = {
   INTERACT: "dist/sagebrush-latex-interact.js",
   VIEW: "dist/sagebrush-latex-view.js",
   SHARE: "dist/sagebrush-latex-share.js",
+  TIMETRAVEL: "dist/sagebrush-latex-timetravel.js",
   HL: "dist/sagebrush-latex-hl.js",
 };
 // The group's ceiling, a long-term limit with headroom, raised rarely and by a ruling (#14607). Each change's growth is
@@ -134,6 +135,8 @@ export const LATEX_LAZY_CAPS = {
   SHARE: kib("the LaTeX shared talk's chunk", 5, 3),
   // (tabular, tabular*, tabularx and longtable, engine/tables.mjs: fetched when a document has a table)
   TABLES: kib("the LaTeX tables chunk", 14, 6),
+  // (TimeTravel, web/timetravel/ with the history's store: fetched at a document's first change, or as it's first shown)
+  TIMETRAVEL: kib("the LaTeX TimeTravel chunk", 48, 18),
   // (the agent tools' work, tools.ts: latex_build, latex_check's report and latex_render's pictures, on an agent's first
   //  call, and the source's marks (diags.ts), fetched when a check has one. Its shared rules are handed in by the page
   //  module, not bundled again)

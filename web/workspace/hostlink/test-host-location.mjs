@@ -20,7 +20,7 @@ import { check, until } from "../../../host/test/kit.mjs";
 import { fileCache } from "../file-cache.ts";
 import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
 import { LocationDoc } from "../location-doc.ts";
-import { spaceFilesOf } from "../../agents/page/space-view.ts";
+import { spaceFilesOf } from "../../agents/page/space-files.ts";
 import { addressOf, HomeUnknown, names as nameable, OutsideHome, resolve, resolveSoon } from "../address.ts";
 import { fileTools } from "../../agents/om/file-tools.ts";
 import { download, DOWNLOAD_MAX, leftWords } from "../place-download.ts";
