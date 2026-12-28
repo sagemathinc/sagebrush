@@ -274,5 +274,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then echo "release $GITHUB_REF_NAME exists"; else
-            gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --generate-notes
+            # (GitHub's own list of the changes, whole lines up to 100,000 bytes: a release's text may have 125,000 characters)
+            gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > /tmp/all-notes.md
+            if [ "$(wc -c < /tmp/all-notes.md)" -le 100000 ]; then cp /tmp/all-notes.md /tmp/notes.md; else
+              { head -c 100000 /tmp/all-notes.md | sed '$d'; echo; echo "(The list goes on: the link has every change.)"; echo; tail -n 1 /tmp/all-notes.md; } > /tmp/notes.md
+            fi
+            gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --notes-file /tmp/notes.md
           fi
