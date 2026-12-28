@@ -14,6 +14,7 @@ in_RIF_k3_Qz in_RIF_k3_Qt in_RIF_k3_Qxy in_RIF_k3_Ut in_RIF_row3_L in_RIF_row3_A
 s_L3_row_space s_L3_column_space s_L3_right_kernel s_L3_left_kernel s_L3_eq1 s_L3_eq2 s_L3_ne s_L3_eqr s_L3_eqs s_L3_eqx s_L3_in s_L3_inp s_L3_inr s_L3_ink
 s_L3_inother s_L3_ingf s_L5_row_space s_L5_column_space s_L5_right_kernel s_L5_left_kernel s_L5_eq1 s_L5_eq2 s_L5_ne s_L5_eqr s_L5_eqs s_L5_eqx s_L5_in
 s_L5_inp s_L5_inr s_L5_ink s_L5_inother s_L5_ingf s_L6_row_space s_L6_column_space s_L6_right_kernel s_I2_row_space s_I2_eqs s_I2_inr s_R0_row_space
+v_AA_t v_AA_Zt
 '''.split())
 def ask(n, f):
     if n.replace(' ', '_') in SKIP: return

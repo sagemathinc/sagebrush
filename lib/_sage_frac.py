@@ -465,6 +465,8 @@ def _pair(a, b, op, reverse=False):
             raise
     if type(b) is type(a) and (b._S is a._S if isinstance(a, QuotientElement) else b._num.parent() is a._num.parent()):
         return a, b
+    if isinstance(a, QuotientElement) and type(b).__name__ == "Series":
+        return a, None  # (its own operators decide)
     if isinstance(a, FractionFieldElement):
         R = a._num.parent()
         if any(type(getattr(t, "_num", t)).__name__ in ("PolynomialInexact", "_TowerPolynomial") for t in (a, b)):
@@ -1130,6 +1132,10 @@ class FractionFieldElement:
         if _only_converts(o, R) or _foreign_nf_operand(o, R) or isinstance(o, _sa()._Expr) and R.base_ring() is not _sa().SR:
             # (a symbolic o is no element of R, whose conversion would read any one symbol as the variable: the
             # two meet in SR, or nowhere; over SR it is a constant)
+            return None
+        if isinstance(o, (list, tuple, dict, str)) or type(o).__name__ in ("FFVector", "Matrix", "FFMatrix"):
+            # (R([1, 2]) converts a list to a polynomial; arithmetic does not: a vector or matrix
+            # multiplies its entries itself)
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)
@@ -2238,8 +2244,12 @@ class QuotientRing_:
         if type(self) is QuotientRing_ and _is_absolute_nf_element(x) and not _nf_base(self):
             # (a number field's element is read as a polynomial in its generator, as Sage's
             # conversion: the isomorphism where the moduli agree)
+            B = self._R.base_ring()
+            if B is _sa().AA or B is _sa().QQbar:
+                # (a number of B by its embedding, as Sage: sqrt(2) isn't the class w, w^2 = -1)
+                return QuotientElement(self, self._R(B(x)))
             c = x.list()
-            if self._R.base_ring() is _sa().ZZ and any(_F(y).denominator != 1 for y in c):
+            if B is _sa().ZZ and any(_F(y).denominator != 1 for y in c):
                 raise TypeError("no conversion of this rational to integer")
             return QuotientElement(self, self._R(c) % self._f)
         if type(x).__name__ == "MPolynomial":
@@ -2603,7 +2613,7 @@ class QuotientElement:
         self, o = _pair(self, o, "==")
         if o is None:
             # (a multivariate polynomial or fraction answers itself)
-            return NotImplemented if type(x).__name__ in ("MPolynomial", "MFraction") else False
+            return NotImplemented if type(x).__name__ in ("MPolynomial", "MFraction", "Series") else False
         return self._p == o._p
 
     def __ne__(self, o):

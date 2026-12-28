@@ -686,11 +686,10 @@ def _entry_rows(rows, ncols):
     """The rows of a matrix that isn't one of polynomials, and their context:
     over SR, or as they are where sagebrush doesn't record their ring
     (elements of a tower or of a field of rational functions, power series,
-    intervals: _sage_ffmat._loose)."""
-    from _sage_ffmat import _loose
+    intervals, functions f(x) = x^2: _ffmat_loose)."""
     M = Matrix(_sa().SR, [], ncols)
     M._rows = rows
-    return _loose_rows(rows) if _loose(M) else _symbolic_rows(rows)
+    return _loose_rows(rows) if _ffmat_loose(M) else _symbolic_rows(rows)
 
 
 def _ring_rows(rows, P):
@@ -765,8 +764,28 @@ def _ring_elimination(rows, ncols, ctx):
 
 
 def _ffmat_loose(a):
-    from _sage_ffmat import _loose
-    return _loose(a)
+    """Whether a's entries stay as they are: their ring isn't recorded
+    (_sage_ffmat._unrecorded), or they are functions f(x) = x^2 and numbers,
+    with no symbolic expression among them.  A join takes those for symbolic;
+    here they stay functions.
+
+    EXAMPLES::
+
+        sage: f(x) = x^2; matrix([[f, 1], [1, f]]).det()
+        x |--> x^4 - 1
+    """
+    from _sage_ffmat import _unrecorded
+    if _unrecorded(a):
+        return True
+    if getattr(a, "_is_ffmatrix", False) or a._base is not _sa().SR:
+        return False
+    from _sage_expr import Expression
+    from _sage_lang import SymbolicFunction
+    kinds = {type(x) for r in a._rows for x in r}
+    if not any(issubclass(t, SymbolicFunction) for t in kinds) or any(issubclass(t, Expression) for t in kinds):
+        return False
+    # (nor an equation, as a function x |--> x == 1)
+    return not any(isinstance(x, SymbolicFunction) and not x._vec and x._expr.is_relational() for r in a._rows for x in r)
 
 
 def _square_rows(a):
@@ -821,7 +840,7 @@ def _entries_ring(a):
             if P is not None and not any(P is Q for Q in rings):
                 rings.append(P)
         t = sum(P(0) for P in rings)
-    except (TypeError, ValueError, ArithmeticError):
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):  # (or not here: intervals in ZZ[['q']][['t']])
         return None
     R = t.parent() if hasattr(t, "parent") else None
     return R if callable(R) else None
@@ -959,12 +978,22 @@ def charpoly(a, var):
         (x^2 + 4 + 3*t, Power Series Ring in t over Finite Field of size 5)
     """
     from _sage_poly import PolynomialRing
+    from _sage_ffmat import _unrecorded
+    if a._rows and _unrecorded(a):
+        # (power series, intervals, ... typed in: over the ring that a join records)
+        from _sage_join import join
+        M = join(a, Matrix(_sa().ZZ, [[]] * a.nrows(), 0), "augment")
+        if isinstance(M, Matrix) and M.base_ring() is not _sa().SR:
+            import _sage_matrix_poly
+            return _sage_matrix_poly._charpoly(M, var)
     rows, ctx = _entry_rows(a._rows, a.ncols())
     R = a._held()
     if R is not None:
         # (without a division: in GF(5)[['t']] too)
         return PolynomialRing(R, var)([R(c) for c in _la()._berkowitz(rows, a.nrows(), ctx)[::-1]])
-    return PolynomialRing(_sa().SR, var)([_sr(c) for c in _la().charpoly(rows, a.nrows(), ctx)])
+    R = PolynomialRing(_sa().SR, var)
+    # (made without R's conversion, which takes a function for its expression)
+    return type(R(0))(R, [c if _is_symbolic_function(c) else _sr(c) for c in _la().charpoly(rows, a.nrows(), ctx)])
 
 
 def over_constants(a, R):
@@ -1057,8 +1086,7 @@ def _series_inexact(a):
     would cut a quotient at the ring's default precision and so take an entry
     that is zero only to its precision for an exact zero, or claim a
     coefficient that isn't known (the m1740 ruling)."""
-    from _sage_ffmat import _loose
-    if getattr(a, "_poly", None) is not None or not _loose(a):
+    if getattr(a, "_poly", None) is not None or not _ffmat_loose(a):
         return False
     return any(_uncertain(x) for r in a._rows for x in r)
 

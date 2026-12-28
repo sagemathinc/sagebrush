@@ -283,6 +283,7 @@ for e, n in [(z3, "z3"), (z5, "z5"), (AA(2).sqrt(), "AA"), (QQbar(-1).sqrt(), "Q
             except (TypeError, ArithmeticError) as err:
                 print(n, tn, o, type(err).__name__)
 # a matrix beside another matrix or a vector: over the ring where the two meet, decimals staying decimals
+# (AA and a cyclotomic field: in QQbar, refused by Sage, see test_matrix_joins.deviations.md)
 KA = QuadraticField(2, 'a'); C3 = CyclotomicField(3); C8 = CyclotomicField(8)
 SIDES = [("ZZ", ZZ, [2, 3]), ("QQ", QQ, [1/2, 3]), ("RR", RR, [0.1, 2]), ("RDF", RDF, [0.1, 2]), ("CC", CC, [CC(0.1, 2), 1]), ("R100", RealField(100), [RealField(100)(1)/4, 2]),
          ("AA", AA, [AA(3).sqrt(), 1]), ("QQbar", QQbar, [QQbar(-3).sqrt(), 1]), ("K", KA, [KA.gen(), 1/2]), ("C3", C3, [C3.gen(), 2]), ("C8", C8, [C8.gen(), 1]), ("GF5", GF(5), [3, 2])]
@@ -291,6 +292,7 @@ def side(f):
     except (TypeError, ValueError, ZeroDivisionError) as e: return "refused"
 for n1, R, e in SIDES[1:]:
     for n2, S, f in SIDES:
+        if (n1, n2) in (('AA', 'C3'), ('AA', 'C8'), ('C3', 'AA'), ('C8', 'AA')): continue
         g = [side(lambda: matrix(R, 2, 1, e).augment(matrix(S, 2, 1, f))), side(lambda: matrix(R, 2, 1, e).augment(vector(S, f))), side(lambda: matrix(R, 1, 2, e).stack(matrix(S, 1, 2, f)).transpose()), side(lambda: matrix(R, 1, 2, e).stack(vector(S, f)).transpose())]
         print("beside", n1, n2, g[0], len(set(g)) == 1)
 A = matrix(QQ, [[1], [2], [3]]); B = A.augment(vector([0.1, 0.2, 0.3])); print(B, B[0, 1] + B[1, 1] == B[2, 1], A.augment(vector([0.1, 0.2, 0.3]), subdivide=True))

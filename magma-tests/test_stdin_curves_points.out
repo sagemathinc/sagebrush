@@ -1,0 +1,209 @@
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+(4 : 1 : 1) (4 : 6 : 1) (6 : 6 : 1) (6 : 6 : 1) (0 : 1 : 0) (0 : 1 : 0) true 6
+4
+1
+[ 4, 1, 1 ]
+6
+6
+2
+2
+false
+true
+{@ (0 : 1 : 0), (4 : 1 : 1), (4 : 6 : 1), (5 : 0 : 1), (6 : 1 : 1), (6 : 6 : 1) 
+@}
+{@ (0 : 1 : 0), (4 : 1 : 1), (4 : 6 : 1), (5 : 0 : 1), (6 : 1 : 1), (6 : 6 : 1) 
+@}
+[ (0 : 1 : 0), (4 : 1 : 1), (4 : 6 : 1), (5 : 0 : 1), (6 : 1 : 1), (6 : 6 : 1) ]
+SetIndx
+6
+(4 : 1 : 1)
+[ (4 : 1 : 1), (4 : 6 : 1) ]
+[]
+true (4 : 1 : 1)
+false
+[ 0, 0, 0, 1, 3 ]
+[ 0, 2, 5, 6 ]
+[ 1, 5 ]
+5
+3
+[ 0, 0, 0, 1, 3 ]
+Finite field of size 7
+Finite field of size 7
+Finite field of size 7
+Set of points of E with coordinates in GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Abelian Group isomorphic to Z/6
+Defined on 1 generator
+Relations:
+    6*A.1 = 0
+1
+1
+
+>> E![4,2];
+    ^
+Runtime error in '!': Illegal coercion
+(0 : 1 : 0)
+(0 : 1 : 0)
+(0 : 1 : 0)
+(0 : 1 : 0)
+(0 : 1 : 0)
+true
+false
+false
+Elliptic Curve defined by y^2 = x^3 + x^2 + a*x + 1 over GF(3^2)
+9
+{@ (0 : 1 : 0), (a : a : 1), (a : a^5 : 1), (a^3 : a^2 : 1), (a^3 : a^6 : 1), 
+(a^7 : a : 1), (a^7 : a^5 : 1), (0 : 1 : 1), (0 : 2 : 1) @}
+1
+false
+Elliptic Curve defined by y^2 + x*y = x^3 + b over GF(2^3)
+8
+{@ (0 : 1 : 0), (b^2 : b : 1), (b^2 : b^4 : 1), (b^5 : 0 : 1), (b^5 : b^5 : 1), 
+(b^6 : 1 : 1), (b^6 : b^2 : 1), (0 : b^4 : 1) @}
+4
+b^6
+true
+12
+0
+10065
+-57
+61
+[ <3, 1>, <5, 1>, <11, 1>, <61, 1> ]
+
+>> EllipticCurve([GF(5)|0,0]);
+                ^
+Runtime error in 'EllipticCurve': Curve is singular
+
+Elliptic Curve defined by y^2 + x*y = x^3 + 5*x + 5 over GF(7)
+Elliptic Curve defined by y^2 + x*y = x^3 + 5*x + 5 over GF(7)
+3
+5
+1
+[ 129/100, -383/1000, 1 ]
+100
+(0 : 1 : 0)
+(0 : 1 : 1)
+(0 : 12 : 1)
+(1 : 4 : 1)
+(1 : 9 : 1)
+(4 : 2 : 1)
+(4 : 11 : 1)
+(5 : 1 : 1)
+(5 : 12 : 1)
+(7 : 0 : 1)
+(8 : 1 : 1)
+(8 : 12 : 1)
+(10 : 6 : 1)
+(10 : 7 : 1)
+(11 : 2 : 1)
+(11 : 11 : 1)
+(12 : 5 : 1)
+(12 : 8 : 1)
+(0 : 1 : 0)
+(0 : 1 : 1)
+(0 : 12 : 1)
+(1 : 4 : 1)
+(1 : 9 : 1)
+(4 : 2 : 1)
+(4 : 11 : 1)
+(5 : 1 : 1)
+(5 : 12 : 1)
+(7 : 0 : 1)
+(8 : 1 : 1)
+(8 : 12 : 1)
+(10 : 6 : 1)
+(10 : 7 : 1)
+(11 : 2 : 1)
+(11 : 11 : 1)
+(12 : 5 : 1)
+(12 : 8 : 1)
+(7 : 0 : 1)
+6
+true
+18 4
+true
+Elliptic Curve defined by y^2 + x*y = x^3 + x^2 + 1 over GF(2)
+2
+{@ (0 : 1 : 0), (0 : 1 : 1) @}
+false
+4
+{@ (0 : 1 : 0), (0 : 0 : 1), (2 : 1 : 1), (2 : 2 : 1) @}
+true
+0
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Elliptic Curve defined by y^2 + x*y = x^3 + 3 over GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+
+>> ChangeRing(EllipticCurve([w,3]), GF(7));
+             ^
+Runtime error in 'ChangeRing': Argument 1 can not be coerced to scheme over 
+argument 2.
+
+
+>> BaseChange(EllipticCurve([GF(49)|1,3]), GF(7));
+             ^
+Runtime error in 'BaseChange': Coercion of equations is not possible
+
+
+>> BaseExtend(EllipticCurve([GF(49)|1,3]), GF(7));
+             ^
+Runtime error in 'BaseExtend': Coercion of equations is not possible
+
+Elliptic Curve defined by y^2 = x^3 + x^2 + v over GF(3^2)
+
+>> ChangeRing(EllipticCurve([K|0,1,0,0,w^11]), L);
+             ^
+Runtime error in 'ChangeRing': Argument 1 can not be coerced to scheme over 
+argument 2.
+
+
+>> ChangeRing(EllipticCurve([GF(49)|1,3]), GF(7^3));
+             ^
+Runtime error in 'ChangeRing': Argument 1 can not be coerced to scheme over 
+argument 2.
+
+
+>> ChangeRing(EllipticCurve([GF(7)|1,3]), GF(5));
+             ^
+Runtime error in 'ChangeRing': Argument 1 can not be coerced to scheme over 
+argument 2.
+
+
+>> BaseChange(EllipticCurve([GF(7)|1,3]), GF(5));
+             ^
+Runtime error in 'BaseChange': Coercion of equations is not possible
+
+
+>> BaseExtend(EllipticCurve([GF(7)|1,3]), 0);
+             ^
+Runtime error in 'BaseExtend': Extension degree must be small and positive
+
+
+
+>> BaseExtend(EllipticCurve([GF(7)|1,3]), -1);
+             ^
+Runtime error in 'BaseExtend': Extension degree must be small and positive
+
+
+
+>> BaseChange(EllipticCurve([GF(7)|1,3]), 0);
+             ^
+Runtime error in 'BaseChange': Extension degree must be small and positive
+
+
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7^4)
+
+>> BaseExtend(EllipticCurve([1,3]), 2);
+             ^
+Runtime error in 'BaseExtend': Scheme must be over a finite field
+
+
+
+>> BaseChange(EllipticCurve([1,3]), 0);
+             ^
+Runtime error in 'BaseChange': Scheme must be over a finite field
+
+

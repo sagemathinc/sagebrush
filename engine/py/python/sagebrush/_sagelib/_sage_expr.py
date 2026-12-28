@@ -1614,6 +1614,8 @@ class Expression:
 
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
+        if type(other).__name__ == "Series" and op in ("==", "!=") and getattr(self, "_gaussian", False):
+            return (other == self) == (op == "==")  # (as an element of Q(I): I^2 == R(-1) is True)
         if self is I and op in ("==", "!=") and type(other).__name__ in ("NumberFieldElement", "_RelativeElement"):
             return (other == self) == (op == "==")  # (two number field elements: True or False)
         if type(other).__name__ == "Expression" and _is_symbolic_function(other):
@@ -8372,6 +8374,11 @@ def log(v, b=None, base=None):
 
         sage: log(1), log(e), log(8, 2), log(x).diff(x), log(8, base=2)
         (0, 1, 3, 1/x, 3)
+
+    An element of a finite field or of Z/nZ has its discrete logarithm::
+
+        sage: log(GF(7)(2), GF(7)(4)), log(Mod(3, 7), 5)
+        (2, 5)
     """
     if base is not None:
         if b is not None:
@@ -8411,6 +8418,8 @@ def log(v, b=None, base=None):
         # (log(RR(2), 0) is -0.000000000000000), in its complex field for
         # x < 0, and NaN for x = 0
         return -(_log_of(v) * 0)
+    if _exp_in_own_field(v) and _is_real_element(v) and (v == 0 or v != v) and _numeric_base(b):
+        return v.log(b)  # (-+infinity or NaN, not -infinity/log(2))
     if not isinstance(b, bool) and not (_zero_base(b) or not isinstance(b, Expression) and b == 1):
         r = _complex_log_quotient(v, b)
         if r is not None:

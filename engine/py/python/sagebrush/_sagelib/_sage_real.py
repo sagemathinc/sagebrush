@@ -4992,6 +4992,9 @@ class ComplexNumberMP:
             return None
         if isinstance(o, RealNumberMP):
             return ComplexNumberMP(self._C, self._C._R(o), self._C._R(0))
+        if isinstance(o, RealIntervalElement):
+            # (no coercion between ComplexField(p) and an interval field, as Sage: the conversion takes the midpoint)
+            return None
         try:
             return self._C(o)
         except (TypeError, ValueError):

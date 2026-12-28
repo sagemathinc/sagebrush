@@ -590,6 +590,9 @@ cU*vQ5 | refused
 MU==cQ5 | False
 U==RIF | True
 vU==RIF | True
+vU+RIF | ([2, 4], Power Series Ring in t over Real Interval Field with 53 bits of precision)
+vU.RIF | (5, Power Series Ring in t over Real Interval Field with 53 bits of precision)
+cU*vRIF | ([2, 4], Power Series Ring in t over Real Interval Field with 53 bits of precision)
 MU==cRIF | True
 U==G | False
 U+G | refused
@@ -605,8 +608,6 @@ MU+cG | refused
 cU*vG | refused
 MU==cG | False
 U==AA | True
-vU==AA | False
-vU.AA | refused
 MU*cAA | ([2, 4, 6, 8], Power Series Ring in t over Algebraic Real Field)
 MU==cAA | True
 U==K | True
@@ -737,16 +738,18 @@ cUZ*vQ5 | refused
 MUZ==cQ5 | False
 UZ==RIF | True
 vUZ==RIF | True
+vUZ+RIF | ([2, 4], Power Series Ring in t over Real Interval Field with 53 bits of precision)
+vUZ.RIF | (5, Power Series Ring in t over Real Interval Field with 53 bits of precision)
+cUZ*vRIF | ([2, 4], Power Series Ring in t over Real Interval Field with 53 bits of precision)
 MUZ==cRIF | True
 UZ==G | True
 vUZ==G | True
 vUZ+G | ([2, 4], Power Series Ring in t over Finite Field of size 5)
+vUZ.G | (0, Power Series Ring in t over Finite Field of size 5)
 MUZ*cG | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 cUZ*vG | ([2, 4], Power Series Ring in t over Finite Field of size 5)
 MUZ==cG | True
 UZ==AA | True
-vUZ==AA | False
-vUZ.AA | refused
 MUZ*cAA | ([2, 4, 6, 8], Power Series Ring in t over Algebraic Real Field)
 MUZ==cAA | True
 UZ==K | True
@@ -768,6 +771,7 @@ vT*MZZ | ([2, 0], Power Series Ring in t over Finite Field of size 5)
 MT*vZZ | ([0, 1], Power Series Ring in t over Finite Field of size 5)
 cT*MZZ | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 MT*cZZ | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
+MT/cZZ | ([3, 1, 4, 2], Power Series Ring in t over Finite Field of size 5)
 MT+cZZ | ([3, 2, 3, 1], Power Series Ring in t over Finite Field of size 5)
 cT*vZZ | ([2, 4], Power Series Ring in t over Finite Field of size 5)
 MT==cZZ | True
@@ -783,6 +787,7 @@ cT*MQQ | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 MT*cQQ | refused
 MT/cQQ | refused
 MT+cQQ | refused
+cT*vQQ | ([2, 4], Power Series Ring in t over Finite Field of size 5)
 MT==cQQ | False
 T==U | False
 T+U | refused
@@ -795,6 +800,7 @@ MT*vU | refused
 MT*cU | refused
 MT/cU | refused
 MT+cU | refused
+cT*vU | ([2, 4], Power Series Ring in t over Finite Field of size 5)
 MT==cU | False
 T==UZ | True
 T+UZ | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
@@ -831,6 +837,7 @@ MT*vL | refused
 MT*cL | refused
 MT/cL | refused
 MT+cL | refused
+cT*vL | ([2, 4], Laurent Series Ring in t over Finite Field of size 5)
 MT==cL | False
 T==LT | True
 T+LT | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
@@ -889,6 +896,7 @@ MT==cRIF | False
 T==G | True
 vT==G | True
 vT+G | ([2, 4], Power Series Ring in t over Finite Field of size 5)
+vT.G | (0, Power Series Ring in t over Finite Field of size 5)
 MT*cG | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 cT*vG | ([2, 4], Power Series Ring in t over Finite Field of size 5)
 MT==cG | True
@@ -1040,6 +1048,7 @@ cL*vQ5 | refused
 ML==cQ5 | False
 L==RIF | True
 vL==RIF | True
+cL*vRIF | ([2, 4], Laurent Series Ring in t over Real Interval Field with 53 bits of precision)
 ML==cRIF | True
 L==G | False
 L+G | refused
@@ -1078,6 +1087,7 @@ vLT*MZZ | ([2, 0], Laurent Series Ring in t over Finite Field of size 5)
 MLT*vZZ | ([0, 1], Laurent Series Ring in t over Finite Field of size 5)
 cLT*MZZ | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 MLT*cZZ | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
+MLT/cZZ | ([3, 1, 4, 2], Laurent Series Ring in t over Finite Field of size 5)
 MLT+cZZ | ([3, 2, 3, 1], Laurent Series Ring in t over Finite Field of size 5)
 cLT*vZZ | ([2, 4], Laurent Series Ring in t over Finite Field of size 5)
 MLT==cZZ | True
@@ -1093,6 +1103,7 @@ cLT*MQQ | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
 MLT*cQQ | refused
 MLT/cQQ | refused
 MLT+cQQ | refused
+cLT*vQQ | ([2, 4], Laurent Series Ring in t over Finite Field of size 5)
 MLT==cQQ | False
 LT==U | False
 LT+U | refused
@@ -1105,6 +1116,7 @@ MLT*vU | refused
 MLT*cU | refused
 MLT/cU | refused
 MLT+cU | refused
+cLT*vU | ([2, 4], Laurent Series Ring in t over Finite Field of size 5)
 MLT==cU | False
 LT==UZ | True
 LT+UZ | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
@@ -1141,6 +1153,7 @@ MLT*vL | refused
 MLT*cL | refused
 MLT/cL | refused
 MLT+cL | refused
+cLT*vL | ([2, 4], Laurent Series Ring in t over Finite Field of size 5)
 MLT==cL | False
 LT==LT | True
 LT+LT | ([2, 4, 1, 3], Laurent Series Ring in t over Finite Field of size 5)
@@ -1403,6 +1416,7 @@ vQ5*MZZ | ([2, 0], Univariate Quotient Polynomial Ring in r over Finite Field of
 MQ5*vZZ | ([0, 1], Univariate Quotient Polynomial Ring in r over Finite Field of size 5 with modulus z^2)
 cQ5*MZZ | ([2, 4, 1, 3], Univariate Quotient Polynomial Ring in r over Finite Field of size 5 with modulus z^2)
 MQ5*cZZ | ([2, 4, 1, 3], Univariate Quotient Polynomial Ring in r over Finite Field of size 5 with modulus z^2)
+MQ5/cZZ | ([3, 1, 4, 2], Univariate Quotient Polynomial Ring in r over Finite Field of size 5 with modulus z^2)
 MQ5+cZZ | ([3, 2, 3, 1], Univariate Quotient Polynomial Ring in r over Finite Field of size 5 with modulus z^2)
 cQ5*vZZ | ([2, 4], Univariate Quotient Polynomial Ring in r over Finite Field of size 5 with modulus z^2)
 MQ5==cZZ | True
@@ -1590,10 +1604,14 @@ MRIF+cQQ | ([3, 2, 3, 6], Real Interval Field with 53 bits of precision)
 MRIF==cQQ | True
 RIF==U | True
 vRIF==U | True
+vRIF+U | ([2, 4], Power Series Ring in t over Real Interval Field with 53 bits of precision)
+vRIF.U | (5, Power Series Ring in t over Real Interval Field with 53 bits of precision)
 MRIF/cU | refused
 MRIF==cU | True
 RIF==UZ | True
 vRIF==UZ | True
+vRIF+UZ | ([2, 4], Power Series Ring in t over Real Interval Field with 53 bits of precision)
+vRIF.UZ | (5, Power Series Ring in t over Real Interval Field with 53 bits of precision)
 MRIF/cUZ | refused
 MRIF==cUZ | True
 RIF==T | False
@@ -1742,15 +1760,20 @@ cG*MU | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 MG*cU | refused
 MG/cU | refused
 MG+cU | refused
+cG*vU | ([2, 4], Power Series Ring in t over Finite Field of size 5)
 MG==cU | False
 G==UZ | True
 vG==UZ | True
+vG+UZ | ([2, 4], Power Series Ring in t over Finite Field of size 5)
+vG.UZ | (0, Power Series Ring in t over Finite Field of size 5)
 cG*MUZ | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 MG/cUZ | refused
 cG*vUZ | ([2, 4], Power Series Ring in t over Finite Field of size 5)
 MG==cUZ | True
 G==T | True
 vG==T | True
+vG+T | ([2, 4], Power Series Ring in t over Finite Field of size 5)
+vG.T | (0, Power Series Ring in t over Finite Field of size 5)
 cG*MT | ([2, 4, 1, 3], Power Series Ring in t over Finite Field of size 5)
 MG/cT | refused
 cG*vT | ([2, 4], Power Series Ring in t over Finite Field of size 5)
@@ -1879,17 +1902,11 @@ MAA+cQQ | ([3, 2, 3, 6], Algebraic Real Field)
 cAA*vQQ | ([2, 4], Algebraic Real Field)
 MAA==cQQ | True
 AA==U | True
-vAA==U | False
-vAA+U | refused
-vAA.U | refused
 cAA*MU | ([2, 4, 6, 8], Power Series Ring in t over Algebraic Real Field)
 MAA/cU | refused
 cAA*vU | ([2, 4], Power Series Ring in t over Algebraic Real Field)
 MAA==cU | True
 AA==UZ | True
-vAA==UZ | False
-vAA+UZ | refused
-vAA.UZ | refused
 cAA*MUZ | ([2, 4, 6, 8], Power Series Ring in t over Algebraic Real Field)
 MAA/cUZ | refused
 cAA*vUZ | ([2, 4], Power Series Ring in t over Algebraic Real Field)

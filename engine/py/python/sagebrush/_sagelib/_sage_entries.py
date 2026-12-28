@@ -93,7 +93,8 @@ def assigned(P, x):
         x = _sm._bounded_list(x)
     ff = _sm._ffmat()
     R, series = ff._scalar_parent(x), type(P).__name__ == "SeriesRing_"
-    if type(R).__name__ in _QUOTIENTS and R is not P and ff._characteristic(P) and not _goes(R, P, ff):
+    if type(R).__name__ in _QUOTIENTS and R is not P and ff._characteristic(P) and not (
+            type(P).__name__ in _QUOTIENTS and (ff._characteristic(R) or R.cover_ring().base_ring() is _sm._sa().ZZ)) and not _goes(R, P, ff):
         # (GF(5)[['t']] takes no class of QQ[z]/(z^2), 7 neither, but it takes 0)
         if series and x == 0:
             return P(0)

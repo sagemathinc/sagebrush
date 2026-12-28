@@ -1751,6 +1751,8 @@ class PadicMatrix:
         self._rows = [[base(x) for x in r] for r in rows]
         self._ncols = ncols
 
+    _subdiv = None  # (its lines, as those of a Matrix)
+
     def _new(self, rows, ncols=None):
         return PadicMatrix(self._base, rows, self._ncols if ncols is None else ncols)
 
@@ -1778,12 +1780,37 @@ class PadicMatrix:
             return "[]"
         cells = [[repr(x) for x in r] for r in self._rows]
         # one width for every entry, as Sage prints matrices over Zp and Qp
-        w = max(len(c) for r in cells for c in r)
-        return "\n".join("[" + " ".join(c.rjust(w) for c in r) + "]" for r in cells)
+        from _sage_ffmat import _cells_text
+        return _cells_text(cells, max(len(c) for r in cells for c in r), *(self._subdiv or ([], [])))
 
     def _latex_(self):
         import _sage_expr
         return _sage_expr._latex_matrix(self._rows, self._ncols)
+
+    def subdivide(self, row_lines=None, col_lines=None):
+        """Divide the matrix into blocks (printed with | and -+- lines).
+
+        EXAMPLES::
+
+            sage: A = matrix(Qp(5, 2), 2, 2, [1, 2, 3, 4]); A.subdivide(1, 1); A
+            [1 + O(5^2)|2 + O(5^2)]
+            [----------+----------]
+            [3 + O(5^2)|4 + O(5^2)]
+        """
+        from _sage_matrix import Matrix
+        Matrix.subdivide(self, row_lines, col_lines)
+
+    def subdivisions(self):
+        """(row lines, column lines) of the subdivision.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1]]).stack(matrix(Qp(5, 4), [[2]]), subdivide=True).subdivisions()
+            ([1], [])
+        """
+        return tuple(list(x) for x in (self._subdiv or ([], [])))
+
+    get_subdivisions = subdivisions
 
     def str(self):
         return repr(self)
@@ -1849,11 +1876,6 @@ class PadicMatrix:
         """The entries that aren't zero, by (row, column)."""
         return {(i, j): x for i, r in enumerate(self._rows) for j, x in enumerate(r) if not x.is_zero()}
 
-    def subdivisions(self):
-        return [], []
-
-    get_subdivisions = subdivisions
-
     def set_immutable(self):
         self._immutable = True
 
@@ -1902,12 +1924,16 @@ class PadicMatrix:
         return [self._rows[i][i] for i in range(min(self.nrows(), self._ncols))]
 
     def transpose(self):
-        return self._new([[r[j] for r in self._rows] for j in range(self._ncols)], self.nrows())
+        M = self._new([[r[j] for r in self._rows] for j in range(self._ncols)], self.nrows())
+        M._subdiv = self._subdiv and tuple(list(x) for x in reversed(self._subdiv))
+        return M
 
     T = property(transpose)
 
     def copy(self):
-        return self._new(self._rows)
+        M = self._new([list(r) for r in self._rows])
+        M._subdiv = self._subdiv and tuple(list(x) for x in self._subdiv)
+        return M
 
     __copy__ = copy
 

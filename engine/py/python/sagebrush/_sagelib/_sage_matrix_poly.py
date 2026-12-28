@@ -389,7 +389,7 @@ def _over_one(f, op, left=False):
         whole = isinstance(o, (Vector, Matrix)) or _is_ffvector(o) or getattr(o, "_is_ffmatrix", False)
         if R is None and (_polynomials_ring(o) is None if whole else type(o).__name__ not in _POLYNOMIALS):
             return f(self, o)
-        if isinstance(self, SeriesVector) or isinstance(o, (SeriesVector, str)) or o is None or whole and op == "/" or not whole and isinstance(o, (list, tuple)):
+        if isinstance(self, SeriesVector) or isinstance(o, (SeriesVector, str)) or isinstance(self, Vector) and type(o).__name__ == "Series" or o is None or whole and op == "/" or not whole and isinstance(o, (list, tuple)):
             return f(self, o)
         sa, m = _sa(), _ffmat()
         if not whole and op == "/" and not o and type(o) not in (float, complex) and m._num_kind(m._scalar_parent(o)) is None:
@@ -1048,7 +1048,7 @@ def _charpoly(A, var="x", algorithm=None):
     if not A.is_square():
         raise ValueError("matrix must be square")
     from _sage_poly import PolynomialRing
-    P, M = A._poly, A._rows
+    P, M = A.base_ring(), A._rows
     zero, v = P(0), [P(1)]
     for r in range(len(M)):
         # (the first column of the Toeplitz matrix: 1, -a, -R C, -R M C, ...)
