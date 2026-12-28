@@ -16,7 +16,7 @@ export function lockedWords(open: () => void): HTMLElement {
   // (once it's on the page)
   setTimeout(() => void loadOlder().then((m) => m.listApart(box, toast)).catch((e) => console.warn("made while signed out:", e)));
   if (signedInHere()) { p.textContent = "The files in this browser are another account's."; return box; }
-  const a = Object.assign(document.createElement("a"), { textContent: "Sign in", href: signInUrl(location.pathname + location.search + location.hash) });
+  const a = Object.assign(document.createElement("a"), { textContent: "Sign in", href: signInUrl(location.pathname + location.search) });
   // (as the account's own Sign in: what isn't saved yet is saved first)
   a.onclick = (e) => {
     const own = document.querySelector<HTMLElement>("#acctslot a.sbacct-in");

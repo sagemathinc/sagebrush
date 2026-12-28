@@ -1,4 +1,4 @@
-"""numpy's functions few programs call: np.einsum, np.block and the readers and writers of files. numpy.__getattr__
+"""numpy's functions few programs call: np.einsum, np.block, np.genfromtxt. numpy.__getattr__
 imports this module at the first use of one of them, so that a start of numpy loads none of their code. They are numpy's
 own (their __module__ is "numpy"), and read its names at each call, as they would there: a name replaced in numpy for a
 while (a test's patch) is not kept."""
@@ -504,103 +504,6 @@ def _bmm_einsum(eq, a, b):
     return ab
 
 
-class _StrArray(list):
-    """A read-only array of strings (dtype '<Un', from np.load): sagebrush's
-    numpy has no string arrays, so this indexes, iterates and prints like one."""
-
-    def __init__(self, items, shape, n):
-        super().__init__(items)
-        self.shape, self.ndim, self.size = tuple(shape), len(shape), len(items)
-        self.dtype = "<U%d" % n
-
-    def tolist(self):
-        return list(self)
-
-    def __repr__(self):
-        return "array([%s], dtype='%s')" % (", ".join(repr(x) for x in self), self.dtype)
-
-    def __str__(self):
-        return "[%s]" % " ".join(repr(x) for x in self)
-
-
-_NPY_TYPES = {"c8": "complex64", "c16": "complex128", "f8": "float64", "f4": "float32", "i8": "int64", "i4": "int32", "i2": "int16", "i1": "int8",
-              "u8": "uint64", "u4": "uint32", "u2": "uint16", "u1": "uint8", "b1": "bool"}
-
-
-def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="ASCII"):
-    """An array saved by np.save (the .npy format, version 1, 2 or 3):
-    numbers and booleans, either byte order, C or Fortran order; and arrays
-    of strings ('<Un'), read only."""
-    if isinstance(file, (bytes, bytearray)):
-        data = bytes(memoryview(file))
-    elif hasattr(file, "read"):
-        data = file.read()
-    else:
-        with open(file, "rb") as f:
-            data = f.read()
-    if data[:6] != b"\x93NUMPY":
-        if data[:2] == b"PK":
-            raise ValueError("np.load: .npz archives are not supported yet")
-        raise ValueError("np.load: not a .npy file (the pickle format is not supported)")
-    major = data[6]
-    if major == 1:
-        hlen, start = data[8] | (data[9] << 8), 10
-    else:
-        hlen, start = int.from_bytes(data[8:12], "little"), 12
-    import re as _re
-    header = data[start:start + hlen].decode("latin1")
-    m_d = _re.search(r"'descr':\s*'([^']*)'", header)
-    m_f = _re.search(r"'fortran_order':\s*(True|False)", header)
-    m_s = _re.search(r"'shape':\s*\(([^)]*)\)", header)
-    if not (m_d and m_f and m_s):
-        raise ValueError("np.load: cannot read the header %r" % header)
-    descr, fortran = m_d.group(1), m_f.group(1) == "True"
-    shape = tuple(int(x) for x in m_s.group(1).replace(" ", "").split(",") if x)
-    body = data[start + hlen:]
-    count = 1
-    for d in shape:
-        count *= d
-    order, kind = descr[0], descr[1:]
-    if kind.startswith("U"):
-        n = int(kind[1:])
-        bo = "big" if order == ">" else "little"
-        items = ["".join(chr(int.from_bytes(body[4 * (n * i + k):4 * (n * i + k + 1)], bo)) for k in range(n)).rstrip("\x00")
-                 for i in range(count)]
-        return _StrArray(items, shape, n)
-    if kind not in _NPY_TYPES:
-        raise ValueError("np.load: dtype %r is not supported" % descr)
-    a = np.frombuffer(body, dtype=(">" if order == ">" else "<") + kind if kind != "b1" else "bool", count=count)
-    # (a writeable array of its own, as NumPy's load reads into one:
-    # frombuffer's of bytes is read-only)
-    a = a.copy()
-    if fortran:
-        return a.reshape(tuple(reversed(shape))).T
-    return a.reshape(shape)
-
-
-def save(file, arr, allow_pickle=True, fix_imports=True):
-    """Write an array in the .npy format (version 1.0)."""
-    a = np.asarray(arr)
-    kinds = {v: k for k, v in _NPY_TYPES.items()}
-    kind = kinds.get(a.dtype.name)
-    if kind is None:
-        raise ValueError("np.save: dtype %s is not supported" % a.dtype)
-    descr = a.dtype.str
-    shape = tuple(a.shape)
-    fortran = a.flags.fnc
-    header = "{'descr': '%s', 'fortran_order': %s, 'shape': %s, }" % (descr, fortran, "(%s,)" % shape[0] if len(shape) == 1 else str(shape))
-    pad = 64 - (10 + len(header) + 1) % 64
-    header = header + " " * pad + "\n"
-    out = b"\x93NUMPY\x01\x00" + bytes([len(header) & 255, len(header) >> 8]) + header.encode("latin1") + a.tobytes(order="A")
-    if hasattr(file, "write"):
-        file.write(out)
-        return
-    if not str(file).endswith(".npy"):
-        file = str(file) + ".npy"
-    with open(file, "wb") as f:
-        f.write(out)
-
-
 def _gz_bytes(data):
     """data (bytes) as a gzip file (RFC 1952), from zlib's deflate stream."""
     import zlib
@@ -619,7 +522,12 @@ def _read_lines(fname, encoding=None, ahead=True):
     if isinstance(fname, os.PathLike):
         fname = os.fspath(fname)
     if isinstance(fname, str):
-        t = _read_text(str(fname), encoding)
+        try:
+            t = _read_text(str(fname), encoding)
+        except UnicodeDecodeError as e:
+            if e.start < 16384:
+                raise
+            return _lines_before(e, encoding or "utf-8"), None
         if fname.endswith(".gz"):
             t = t.replace("\r\n", "\n").replace("\r", "\n")
         return iter(_split_lines(t)), None
@@ -637,6 +545,14 @@ def _read_lines(fname, encoding=None, ahead=True):
             for _ in range(n):
                 fname.readline()
     return left, done
+
+
+def _lines_before(e, encoding):
+    """The lines that NumPy has from a file it reads 16384 characters at a time (Python decoding 8192 bytes at a time),
+    before the piece that isn't text"""
+    t = bytes(e.object[:e.start // 8192 * 8192]).decode(encoding, "ignore").replace("\r\n", "\n").replace("\r", "\n")
+    yield from _split_lines(t[:t.rfind("\n", 0, len(t) // 16384 * 16384) + 1])
+    raise e
 
 
 def _split_lines(t):
@@ -716,196 +632,6 @@ def _utf16_mark(b, encoding):
     # (a file read as utf-16 begins with its byte order mark, as CPython's StreamReader and TextIOWrapper have it)
     if encoding is not None and encoding.lower().replace("_", "-") in ("utf-16", "utf16") and len(b) == 2 and b not in (b"\xff\xfe", b"\xfe\xff"):
         raise UnicodeDecodeError("utf-16", b, 0, 2, "Stream does not start with BOM")
-
-
-def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", footer="", comments="# ", encoding=None):
-    X = np.asarray(X)
-    X = X.reshape(-1, 1) if X.ndim == 1 else X
-    lines = []
-    # every line of a multiline header/footer is a comment (never data)
-    if header:
-        lines.append(comments + header.replace("\n", "\n" + comments))
-    for row in X.tolist():
-        lines.append(delimiter.join(fmt % v for v in row))
-    if footer:
-        lines.append(comments + footer.replace("\n", "\n" + comments))
-    text = newline.join(lines) + newline
-    if hasattr(fname, "write"):
-        fname.write(text)
-    elif str(fname).endswith(".gz"):
-        # NumPy's convention: a .gz name is written gzip-compressed
-        with open(fname, "wb") as f:
-            f.write(_gz_bytes(text.encode()))
-    else:
-        with open(fname, "w") as f:
-            f.write(text)
-
-
-def _loadtxt_int(dtype):
-    """The reader of an integer field: one the dtype can't hold is a ValueError, as in NumPy's C reader (bool: an int64)"""
-    lo, hi = (-2 ** 63, 2 ** 63 - 1) if dtype.kind == "b" else (int(np.iinfo(dtype).min), int(np.iinfo(dtype).max))
-
-    def conv(t):
-        v = int(t)
-        if lo <= v <= hi:
-            return v
-        raise ValueError
-    return conv
-
-
-def _loadtxt_field(t, conv, dtype, row, col):
-    """One field as NumPy's C reader reads it: Python's whitespace around an ASCII number with no underscores (a complex
-    one by its own grammar, which may have such whitespace inside its parentheses)"""
-    s = t.strip()
-    if conv is _loadtxt_complex or s.isascii() and "_" not in s:
-        try:
-            return conv(s)
-        except ValueError:
-            pass
-    raise ValueError("could not convert string %r to %s at row %d, column %d." % (t, dtype, row, col + 1))
-
-
-def _loadtxt_complex(t):
-    """The complex number of a field as NumPy's C reader reads it (to_complex_int): a number, a number and j, or two with
-    a sign between (+ and then the second's own sign too: 1+-2j, 1++2j), parentheses around it, whitespace only inside
-    and outside those"""
-    import re
-    t = t.strip()
-    if t[:1] == "(":
-        if t[-1] != ")":
-            raise ValueError
-        t = t[1:-1].strip()
-    num = r"([+-]?(?:(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[iI][nN][fF](?:[iI][nN][iI][tT][yY])?|[nN][aA][nN]))"
-    m = re.fullmatch(num + r"(?:(j)|(?:\+|(?=-))" + num + "j)?", t)
-    if m is None:
-        raise ValueError
-    a, j, b = m.groups()
-    return complex(0.0, float(a)) if j else complex(float(a), float(b) if b else 0.0)
-
-
-def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecols=None, unpack=False, ndmin=0):
-    if ndmin not in (0, 1, 2):
-        raise ValueError("Illegal value of ndmin keyword: %s" % (ndmin,))
-    if isinstance(delimiter, bytes):
-        delimiter = delimiter.decode("latin1")
-    if delimiter is not None:
-        if not isinstance(delimiter, str) or len(delimiter) != 1:
-            raise TypeError("Text reading control character must be a single unicode character or None; but got: %r" % (delimiter,))
-        if delimiter in "\r\n":
-            raise TypeError("control character 'delimiter' cannot be a newline (`\\r` or `\\n`).")
-    if usecols is not None:
-        # (read once: a map or a generator gives its columns one time)
-        try:
-            usecols = list(usecols)
-        except TypeError:
-            usecols = [usecols]
-    # (one character, or several markers or longer ones, which NumPy cuts off before it reads the line)
-    comment, markers = None, ()
-    if comments is not None:
-        markers = tuple([c.decode("latin1") if isinstance(c, bytes) else c for c in ([comments] if isinstance(comments, (str, bytes)) else comments)])
-        if "" in markers:
-            raise ValueError("comments cannot be an empty string. Use comments=None to disable comments.")
-        if len(markers) == 1 and isinstance(markers[0], str) and len(markers[0]) == 1:
-            comment, markers = markers[0], ()
-        elif len(markers) > 1 and delimiter in markers:
-            raise TypeError("Comment characters '%s' cannot include the delimiter '%s'" % (markers, delimiter))
-    import operator
-    if isinstance(skiprows, bool):
-        raise TypeError("an integer is required")
-    try:
-        operator.index(skiprows)
-    except TypeError:
-        raise TypeError("argument must be an integer") from None
-    if skiprows < 0:
-        raise ValueError("argument must be nonnegative")
-    try:
-        lines, done = _read_lines(fname)
-    except TypeError:
-        raise ValueError("fname must be a string, filehandle, list of strings,\nor generator. Got %s instead." % type(fname)) from None
-    try:
-        a = _loadtxt_rows(lines, dtype, comment, markers, delimiter, skiprows, usecols)
-    finally:
-        if done is not None:
-            done()
-    # NumPy: squeeze extra dimensions, then at least ndmin of them
-    if a.ndim > ndmin and 1 in a.shape:
-        a = np.squeeze(a)
-    if a.ndim < ndmin:
-        a = np.atleast_1d(a) if ndmin == 1 else np.atleast_2d(a).T
-    if a.shape[0:1] == (0,):
-        import warnings
-        warnings.warn(f'loadtxt: input contained no data: "{fname}"', UserWarning, stacklevel=2)
-    return a.T if unpack else a
-
-
-def _loadtxt_rows(lines, dtype, comment, markers, delimiter, skiprows, usecols):
-    import numpy as _self
-    if comment is not None:
-        # (the checks of NumPy's C reader, whose delimiter None is any whitespace)
-        if comment in "\r\n":
-            raise TypeError("control character 'comment' cannot be a newline (`\\r` or `\\n`).")
-        if comment == delimiter:
-            raise TypeError("The values for control characters 'comment' and 'delimiter' are incompatible")
-        if delimiter is None and comment.isspace():
-            raise TypeError("The values for control characters 'delimiter' and 'comment' are incompatible")
-    kind = _self.dtype(dtype).kind
-    conv = str if kind in "UO" else _loadtxt_complex if kind == "c" else _loadtxt_int(_self.dtype(dtype)) if kind in "iub" else float
-    rows, ncols = [], None
-    # (as NumPy's C reader: a line ends at a newline only, not at str.splitlines' other ends; with a delimiter, a
-    # line of blanks is a row, and a field's blanks are its own)
-    i = -1
-    while True:
-        # (next, not a for loop, which would ask the iterator for its iterator again)
-        try:
-            line = next(lines)
-        except StopIteration:
-            break
-        i += 1
-        if isinstance(line, bytes):
-            line = line.decode("latin1")
-        for c in markers:
-            line = line.split(c, 1)[0]
-        if not isinstance(line, str):
-            raise TypeError("non-string returned while reading data")
-        if i < skiprows:
-            continue
-        # (a comment ends the line whatever follows it, else its own end does; an end before a comment isn't the line's)
-        cut = comment is not None and comment in line
-        if cut:
-            line = line.split(comment, 1)[0]
-        if not cut:
-            if line[-1:] == "\n":
-                line = line[:-1]
-            if line[-1:] == "\r":
-                line = line[:-1]
-        if "\r" in line or "\n" in line:
-            raise ValueError("Found an unquoted embedded newline within a single line of input.  This is currently not supported.")
-        parts = line.split(delimiter) if line else []
-        if not parts:
-            continue
-        if ncols is None:
-            ncols = len(parts)
-        width = len(parts)
-        if usecols is not None:
-            try:
-                parts = [parts[c] for c in usecols]
-            except IndexError:
-                c = next(c for c in usecols if not -width <= c < width)
-                raise ValueError("invalid column index %d at row %d with %d columns" % (c, len(rows) + 1, width)) from None
-        elif width != ncols:
-            raise ValueError("the number of columns changed from %d to %d at row %d; use `usecols` to select a subset and avoid this error" % (ncols, width, len(rows) + 1))
-        try:
-            # (float() also reads underscores and Unicode digits, and doesn't strip \x1c-\x1f: _loadtxt_field)
-            if conv is not str and ("_" in line or not line.isascii()):
-                raise ValueError
-            rows.append([conv(p) for p in parts])
-        except ValueError:
-            # (the column in the file, which usecols may count from its end)
-            at = range(width) if usecols is None else [c + width if c < 0 else c for c in usecols]
-            rows.append([_loadtxt_field(p, conv, _self.dtype(dtype), len(rows), j) for j, p in zip(at, parts)])
-    # (no rows still have usecols' columns: shape (0, 2) for two of them)
-    shape = (len(rows), len(rows[0]) if rows else 1 if usecols is None else len(usecols))
-    return np.array(rows, dtype=dtype) if rows and rows[0] else np.empty(shape, dtype=dtype)
 
 
 def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, skip_footer=0,
@@ -1233,7 +959,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
 
 
 block = np._keeps_matrix(block, nested=True)  # (blocks of a numpy.matrix give one)
-for _f in (block, einsum, genfromtxt, load, loadtxt, save, savetxt):
+for _f in (block, einsum, genfromtxt):
     _f.__module__ = "numpy"
 del _f
 
