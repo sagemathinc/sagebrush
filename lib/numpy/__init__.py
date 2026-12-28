@@ -7984,119 +7984,6 @@ def resize(a, new_shape):
     return concatenate([a] * reps)[:n].reshape(shape)
 
 
-def _pad_constants(values, ndim, dt):
-    """np.pad's (before, after) constants for each axis, for an array of dtype dt. NumPy assigns one or two of them as its
-    own scalars, more as Python's; an int64 or uint64 array can't hold integers past 2**53 here, so those are worked
-    out as Python's, in the dtype NumPy gives them together; refused (None) for an array of integers"""
-    try:
-        x = asarray(values)
-        kind = None
-        if dt.kind == "b" and not (x.dtype.kind == "O" and _builtins.any(
-                isinstance(v, (list, tuple, ndarray)) for v in x.ravel().tolist())):
-            # (its truth, whatever its size; an item that is a sequence is written as one, which its length may not fit)
-            x = x.astype(_builtins.bool)
-    except NotImplementedError:
-        if dt.kind in "iu":
-            return None
-        if isinstance(values, generic):
-            items, shape = [values], ()
-        else:
-            x = asarray(values, dtype=object)
-            items, shape = x.ravel().tolist(), x.shape
-
-        def found(v):
-            if isinstance(v, _builtins.bool):
-                return bool_
-            if isinstance(v, _builtins.int) and not isinstance(v, generic):
-                return int64 if -2**63 <= v < 2**63 else uint64 if 0 <= v < 2**64 else object
-            return asarray(v).dtype if not isinstance(v, generic) else v.dtype
-        kind = result_type(*[found(v) for v in items])
-        to = {"i": _builtins.int, "u": _builtins.int, "f": _builtins.float, "c": _builtins.complex, "U": str}.get(kind.kind)
-        x = empty(shape, dtype=object)
-        for i, v in enumerate(items):
-            x.flat[i] = v if to is None else to(v)
-    few = x.ndim < 3 and (x.size == 1 or x.size == 2 and x.shape != (2, 1))
-    if ndim and few and kind is None and x.dtype.kind in "iuf":
-        # (NumPy scalars of the constants' own dtype: into an unsigned dtype an integer wraps, -1 to 255 in a uint8
-        # array; into a signed one a value goes by its Python int, so one that doesn't fit, a NaN too, is an error)
-        pair = [x.flat[0], x.flat[x.size - 1]]
-        if dt.kind == "u" and x.dtype.kind != "f":
-            x = asarray([_scalar_cast(v, dt) for v in pair], dt)
-            return [[x[0], x[1]]] * ndim
-        if dt.kind == "i" and x.dtype.kind == "f":
-            return [[_builtins.int(v) for v in pair]] * ndim
-    if few and (dt.kind == "O" or kind is not None):
-        pair = [x.flat[0], x.flat[x.size - 1]]
-        if kind is not None and dt.kind == "O" and kind.kind != "O":
-            pair = [kind.type(v) for v in pair]
-        elif kind is not None and dt.kind == "b":
-            pair = [v if isinstance(v, (list, tuple, ndarray)) else _builtins.bool(v) for v in pair]
-        elif kind is not None and kind.kind in "iu" and dt in (float32, complex64):
-            pair = [_to_24_bits(v) for v in pair]
-        return [pair] * ndim
-    pairs = broadcast_to(x, (ndim, 2)).tolist()
-    if kind is not None and dt.kind == "b":
-        pairs = [[v if isinstance(v, (list, tuple, ndarray)) else _builtins.bool(v) for v in pair] for pair in pairs]
-    return pairs
-
-
-def _pad_fill(shape, value, dt):
-    """a new part of a padded array, each element value: written by assignment, as NumPy writes it, so that an object
-    array gets a NumPy scalar as it is (np.full gives its Python value)"""
-    if dt.kind != "O":
-        return full(shape, value, dt)
-    part = empty(shape, dtype=object)
-    part[...] = value
-    return part
-
-
-def _to_24_bits(v):
-    """the integer v rounded once to single precision's 24 bits, half to even: by way of a double it could round twice"""
-    extra = _builtins.abs(v).bit_length() - 24
-    if extra <= 0:
-        return v
-    q, rest = _builtins.divmod(v, 1 << extra)
-    half = 1 << extra - 1
-    return q + (rest > half or rest == half and q & 1) << extra
-
-
-def pad(array, pad_width, mode="constant", constant_values=0):
-    a = asarray(array)
-    widths = asarray(pad_width)
-    if widths.dtype.kind != "i":
-        raise TypeError("`pad_width` must be of integral type.")
-    pw = broadcast_to(widths, (a.ndim, 2)).tolist()
-    if _builtins.any(lo < 0 or hi < 0 for lo, hi in pw):
-        raise ValueError("index can't contain negative values")
-    if mode == "constant":
-        # Each axis has a before and an after value, assigned separately.
-        constants = _pad_constants(constant_values, a.ndim, a.dtype)
-        if constants is None:
-            asarray(constant_values)  # (its own words)
-    res = a
-    for ax, (lo, hi) in enumerate(pw):
-        if mode == "constant":
-            parts = []
-            s = list(res.shape)
-            if lo:
-                s[ax] = lo
-                parts.append(_pad_fill(s, constants[ax][0], a.dtype))
-            parts.append(res)
-            if hi:
-                s[ax] = hi
-                parts.append(_pad_fill(s, constants[ax][1], a.dtype))
-        elif mode == "edge":
-            n = res.shape[ax]
-            if not n and (lo or hi):
-                raise ValueError("can't extend empty axis %d using modes other than 'constant' or 'empty'" % ax)
-            parts = [take(res, [0] * lo, ax), res, take(res, [n - 1] * hi, ax)]
-        else:
-            raise NotImplementedError("pad mode %r" % mode)
-        res = _of_dtype(concatenate(parts, axis=ax), a.dtype)
-    # (a new array always, a 0-d operand's too, which has no axis to pad)
-    return asfortranarray(res) if a.flags.fnc else ascontiguousarray(res) if res is not a else a.copy()
-
-
 # ------------------------------------------------------------------ searching and sorting
 
 def where(condition, x=_NoValue, y=_NoValue):
@@ -12123,6 +12010,7 @@ _ON_DEMAND = {
     "_einsum": ("einsum", "einsum_path"),
     "_manip": ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split",
                "unique_all", "unique_counts", "unique_inverse", "unique_values", "vsplit"),
+    "_pad": ("pad",),
     "_more": ("apply_over_axes", "asarray_chkfinite", "astype", "bartlett", "base_repr", "binary_repr",
               "bitwise_left_shift", "bitwise_right_shift", "blackman", "compress", "diagflat", "extract", "hamming",
               "hanning", "histogram2d", "histogramdd", "i0", "iscomplex", "isfortran", "isreal", "kaiser",
