@@ -24,6 +24,7 @@ double precision value agree (three runs, where double precision has no value). 
 """
 
 import functools
+import math
 
 
 _INF = float("inf")
@@ -243,10 +244,36 @@ def _dies_fast(f, x, a, b, kind):
     return True
 
 
-def _definite(f, x, a, b, bits, near=None, others=()):
+def _narrow(f, x, point, scale, enough, bits):
+    """Whether f has a peak at the point that is too narrow for the nodes. scale: how far apart ordinary changes of f are.
+
+    Where f is smooth, the second difference with half the distance is a quarter. A peak narrower than the distance leaves it
+    as it was. enough: the exponent of the changes of the integral that matter."""
+    from _sage_expr import _expr, _Fraction
+    w = bits + 64
+    point = _Fraction(point)
+    try:
+        middle = _enclosed(f.subs({x: _expr(point)}), w)
+        before, k = None, 12
+        while True:
+            d = _Fraction(scale) / (1 << k)
+            sides = [_enclosed(f.subs({x: _expr(point + t)}), w) for t in (d, -d)]
+            second = [_total([u, v, (-2 * m, e)], w) for u, v, (m, e) in zip(*sides, middle)]
+            size = max((s for s in (_size(v) for v, _ in second) if s is not None), default=None)
+            noise = max((s for _, s in second if s is not None), default=0) - w + 16
+            if size is None or size < noise or size + math.frexp(scale)[1] - k < enough:
+                return False
+            if before is not None and size >= before - 1:
+                return True
+            before, k = size, k + 2
+    except (_NoValue, ArithmeticError):
+        return False  # (no value there, as sin(x)/x at 0)
+
+
+def _definite(f, x, a, b, bits, near=None, points=()):
     """The integral of f over x from a to b, an element of RealField(bits), or of ComplexField(bits) if it isn't real; _NoValue
-    if the digits can't be had. Its value in double precision, near or one of others, has to be
-    the same to 12 digits; without any, a third run has to agree."""
+    if the digits can't be had. Its value in double precision, near, has to be the same to 12 digits; without one, a third run
+    has to agree. At the points, the integrand must not have a peak that is too narrow for the nodes."""
     from _sage_real import ComplexField, ComplexNumberMP, RealField, RealNumberMP, _round_int
     ends = float(a), float(b)
     if ends == (-_INF, _INF):
@@ -289,8 +316,12 @@ def _definite(f, x, a, b, bits, near=None, others=()):
     # A peak that no node meets shows in none of the runs, but double precision's rule may have met it. Doubles are right to
     # 12 digits as a rule, of the size of the terms.
     allowed = (3e-13 + 1e-14 * 2.0 ** min(lost, 900)) * abs(complex(value))
-    if near is not None and abs(complex(value) - near) > allowed and not any(abs(complex(value) - d) <= allowed for d in others):
+    if near is not None and abs(complex(value) - near) > allowed:
         raise _NoValue("the value in double precision is another one")
+    lo, hi = ends
+    for p in points:
+        if lo < p < hi and _narrow(f, x, p, hi - lo if kind == "finite" else max(1.0, abs(p)), top - bits, bits):
+            raise _NoValue("the integrand has a very narrow peak at about %s" % p)
     return value
 
 

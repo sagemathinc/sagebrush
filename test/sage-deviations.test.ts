@@ -273,6 +273,13 @@ test("integrals at assumed values, bounds by keyword, and N past a singular end 
   assert.deepEqual(out, ["x x", "1/(b - x)", "1/3", "integrate(1/x, x, 0, 1)", "2.03480531921", "0.28091937", "1.93338823006e-08"]);
 });
 
+test("the moments of a Gaussian with log(x) don't cancel far out (#26734)", () => {
+  const src = "for a, b in ((4, 5), (6, 7), (9, 11)): print('%.14g' % integrate(exp(-x^2)*log(x), x, a, b).n())";
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  // (Sage 10.10: 1.93316631591500e-8, 2.22044604925031e-16 and -4.44089209850063e-16)
+  assert.deepEqual(out, ["1.9331663603428e-08", "3.4425863211596e-17", "8.0780186268691e-37"]);
+});
+
 test("an unevaluated integral has the digits asked for, or refuses, by every way of asking; the precision goes to every constant", () => {
   const refused = ["I.n(100)", "I.n(55)", "I.n(digits=16)", "N(I, 100)", "N(I, digits=30)", "numerical_approx(I, 100)", "(1 + I).n(100)", "sin(I).n(100)", "abs(I).n(100)",
     "max_symbolic(I, 1).n(100)", "(t + I).n(100)", "(I == 1).n(100)", "RealField(100)(I)", "ComplexField(100)(I)", "RealField(100)(1 + I)", "vector([I, 1]).n(100)"];
@@ -285,8 +292,8 @@ test("an unevaluated integral has the digits asked for, or refuses, by every way
     "print(J.n(), J.n(53), J.n(digits=15), N(J, digits=15), RealField(30)(J), integrate(sin(sin(x)), x, 2, 2, hold=True).n(100))",
     "print(J.n(100), N(J, digits=30), RealField(100)(J), ComplexField(100)(J + i), (J - 5/4).n(100), (t + J).n(100), integrate(sin(sin(x)), x, 2, 0).n(100))",
     "print(integrate(x^(-9/10), x, 0, 1, hold=True).n(100), integrate(exp(-x^2), x, -oo, oo, hold=True).n(100), integrate(1/(x + i), x, 0, 1, hold=True).n(100))",
-    // (the last: no node of the 100-bit rule meets the peak at 3/10, but double precision's rule does)
-    "for h, a in ((x^3, -1), (abs(x - 1/3), 0), (1/x^2, -1), (1 + exp(-(10^6*(x - 3/10))^2), 0)): print(T(lambda: integrate(h, x, a, 1, hold=True).n(100)).split(' bits: ')[-1].split('. ')[0])",
+    // (the last two: no node of the 100-bit rule meets the peak, and only the integrand's own terms tell of the second)
+    "for h, a in ((x^3, -1), (abs(x - 1/3), 0), (1/x^2, -1), (1 + exp(-(10^6*(x - 3/10))^2), 0), (exp(-x) + 10^-6/cosh(10^6*(x - 313/1000)), 0)): print(T(lambda: integrate(h, x, a, 1, hold=True).n(100)).split(' bits: ')[-1].split('. ')[0])",
     "print((t + pi).n(100)); print((pi == 3).n(70)); print((t*sqrt(2)).n(digits=20))",
     "for f in (lambda: S.n(), lambda: S.n(100), lambda: (1 + S).n(100), lambda: (t + S).n()): print(T(f))",
   ].join("\n");
@@ -299,9 +306,29 @@ test("an unevaluated integral has the digits asked for, or refuses, by every way
       "-0.0029439417559970751161078659265 t + 1.2470560582440029248838921341 -1.2470560582440029248838921341",
     "10.000000000000000000000000000 1.7724538509055160272981674833 0.34657359027997265470861606073 - 0.78539816339744830961566084582*I",
     "the value is 0 or too close to it for a number of correct digits", ...Array(2).fill("halving the step does not bring the digits: a kink, a pole or a fast oscillation inside"),
-    "the value in double precision is another one",
+    "the value in double precision is another one", "the integrand has a very narrow peak at about 0.313",
     "t + 3.1415926535897932384626433833", "3.1415926535897932385 == 3.0000000000000000000", "1.4142135623730950488*t",
     ...Array(4).fill("TypeError cannot evaluate symbolic expression numerically"),
+  ]);
+});
+
+test("n() of integrals and sums: 15 digits are a double, equal ends give 0, bound names are not free ones (review of #26765)", () => {
+  const src = [
+    "t, k, y = var('t k y'); f = sin(sin(x)); J = integrate(f, x, 0, 2); S = sum(1/(k^2 + sqrt(k) + y), k, 1, oo)",
+    "def T(f):",
+    "    try: return f()",
+    "    except TypeError as e: return e",
+    "print(J.n(digits=15), (1 + J).n(digits=15), N(1 + J, digits=15), (1 + J).n(digits=15).hex(), vector([J, 1]).n(digits=15), (t + J).n(digits=15))",
+    "print(*[integrate(g, x, a, b).n(100) for g, a, b in ((f, 2, 2.0), (f, t, t), (f, 2, RealField(100)(2)), (sin(sin(t*x)), 2, 2))], integrate(f, x, t, t).n())",
+    "for h in (sum(S/y^2, y, 1, oo), sum(1/(k^2 + sqrt(k) + J), k, 1, oo)): print(T(lambda: h.n()), '|', T(lambda: h.n(100)))",
+    "R = J.operator()(*J.operands()); print(R.n(), bool(R == J), integrate(sin(sin(t*x)), x, 0, 2).n().subs(t=1).n())",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  const zero = "0.00000000000000000000000000000", no = "cannot evaluate symbolic expression numerically";
+  assert.deepEqual(out, [
+    "1.247056058244003 2.247056058244003 2.247056058244003 0x1.1f9f886d37e4ap+1 (1.247056058244003, 1.00000000000000) t + 1.24705605824400",
+    [zero, zero, zero, zero, "0.000000000000000"].join(" "), `${no} | ${no}`, `${no} | ${no}`,
+    "1.247056058244003 True 1.247056058244003",
   ]);
 });
 
