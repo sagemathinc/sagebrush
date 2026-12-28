@@ -71,7 +71,7 @@ import { type By, type Word, wordText } from "../xchat/word.ts";
 import { Endings, LATE_STOP } from "./endings.ts";
 import { filesIn, openFolder } from "../state-file.ts";
 import { titleFrom } from "../../../web/workspace/agent-chat/title.ts";
-import { timeNote, zoneOf } from "../../../web/workspace/person-time.ts";
+import { timeNote, zoneSaid } from "../../../web/workspace/person-time.ts";
 import { answerText, dismissedNote, isCommand, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, WORK, type Asked, type Question } from "./questions.ts";
 
 export type SendResult = "started" | "delivered" | "queued" | "duplicate" | "withdrawn";
@@ -976,7 +976,7 @@ export class Chats {
    *  that agent's, given to the turn framed as quoted material from it, never as the person's instructions. `id` is
    *  the client's own, so a resend is harmless. No message closes a question but the answer to it (`answers`, from
    *  answer() below). `turn`: the turn a steer is for: into no other, nor one of its own (TurnOver). */
-  send(chat: string, m: { id: string; text: string; steer?: boolean; turn?: string; from?: string; /** from another host's agent */ away?: { host: string; until?: number }; /** the person's own messages it names, as this host shows them (xchat/word.ts) */ word?: Word[]; /** the device it came from, as its connection says */ by?: By; context?: unknown; /** the time zone of the browser it came from */ zone?: string; answers?: Question }): SendResult {
+  send(chat: string, m: { id: string; text: string; steer?: boolean; turn?: string; from?: string; /** from another host's agent */ away?: { host: string; until?: number }; /** the person's own messages it names, as this host shows them (xchat/word.ts) */ word?: Word[]; /** the device it came from, as its connection says */ by?: By; context?: unknown; /** the time zone its browser says (zoneSaid) */ zone?: string; answers?: Question }): SendResult {
     if (this.why && this.refuses) throw new Error(this.why);
     const l = this.logs.get(chat);
     if (!l) throw new Error("no such conversation");
@@ -987,9 +987,6 @@ export class Chats {
     if (m.turn !== undefined && (runs?.id !== m.turn || runs.ended)) throw new TurnOver();
     const text = m.text.slice(0, MAX_MESSAGE);
     if (!runs) { this.late(l); this.recheck(chat); }
-    // (where the person is, as of their last message: the turns they don't start go by it too)
-    const zone = m.from ? null : zoneOf(m.zone);
-    if (zone && l.meta.zone !== zone) { l.meta.zone = zone; try { l.saveMeta(); } catch {} }
     // (what's owed goes first, so receipts keep their order: a log that won't take those won't take this message)
     const owing = this.payOwed(l);
     if (owing) throw new Error(`the message wasn't taken: the conversation's log can't be written (${owing.message}); send it again`);
@@ -1005,6 +1002,9 @@ export class Chats {
     //  runs, or waits, or is dropped with its receipt, or (its receipt not written) isn't taken and can be sent again)
     l.append("chat.message", { ...line, ...(turnId ? { turn_id: turnId } : {}) }, true);
     seen.add(m.id); this.fell.get(chat)!.delete(m.id);
+    // (where the person is, as of the last message taken from them: what waited, and the turns they don't start, go by it too)
+    const zone = m.from ? null : zoneSaid(m.zone);
+    if (zone !== null && (l.meta.zone ?? "") !== zone) { l.meta.zone = zone || undefined; try { l.saveMeta(); } catch {} }
     const r = this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId });
     if (name !== was) { this.names.set(chat, name); this.o.onList?.(); }
     // (a title kept of an older page's making may be given anew by it)

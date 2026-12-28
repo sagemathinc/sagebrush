@@ -81,7 +81,6 @@ import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { AccountError } from "../agents/accounts.ts";
 import { type CallContext, int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
-import { zoneOf } from "../../../web/workspace/person-time.ts";
 import { MAX_MESSAGE, TurnOver } from "../chats/chats.ts";
 import { CHAT_ALL, QUERY_MAX, type ChatIndex } from "../chats/search-index.ts";
 import type { Models } from "../agents/models.ts";
@@ -118,7 +117,7 @@ const messageOf = (o: Record<string, unknown>) => {
 };
 /** The time zone the person's browser says it is in. Not a program's (an agent can run the command-line client); and one
  *  that isn't a zone's name is as none: no message is refused for it. */
-const inZone = (ctx: CallContext, tz: unknown) => { const z = ctx.peer.kind === "browser" || ctx.peer.kind === "app" ? zoneOf(tz) : null; return z ? { zone: z } : {}; };
+const inZone = (ctx: CallContext, tz: unknown) => (typeof tz === "string" && (ctx.peer.kind === "browser" || ctx.peer.kind === "app") ? { zone: tz } : {});
 const questionOf = (o: Record<string, unknown>) => {
   const q = str(o, "question", { max: 16 });
   if (!QUESTION_ID_RE.test(q)) throw new VerbError(ERR.BAD_PARAMS, "question: a question's id (q1, q2, …)");
