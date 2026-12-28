@@ -31,6 +31,7 @@ const turn = (turn_id, parts, extra = {}) => ({ kind: "turn", turn_id, state: "c
 const chat = (id, entries, extra = {}) => ({ id, title: id, entries, artifacts: [], applied_seq: 0, ...extra });
 const READ = { v: "turns", w: 5000 };
 const CHATS = [
+  chat("geometry", [], { title: "Geometry lab", named: true }),
   chat("turns", [
     user("u1", "a long answer please"), turn("t1", [said("m1", "long line here\n\n".repeat(100) + "the goalpost")]),
     user("u2", "fruit?"), turn("t2", [said("m2", "one kiwi")]),
@@ -397,6 +398,23 @@ try {
     await search("mango");
     const m = await ev(`({ status: document.querySelector('.sb-cs-status').textContent, head: document.querySelector('.sb-cs-group[data-chat="notes"] .sb-cs-ghead').textContent, n: document.querySelectorAll('.sb-cs-hit').length })`);
     ok("ST-search-capped", m.n === 50 && m.status === "This browser: 50+ results" && /the first 50$/.test(m.head), "51 notes: the first 50, and says so", m);
+    await search("geometry lab");
+    const row = '.sb-cs-group[data-chat="geometry"] .sb-cs-hit';
+    const title = await ev(`document.querySelector('${row} mark')?.textContent`);
+    const opened = await click(row) && await until(`new URL(location.href).searchParams.get('chat') === 'geometry'`);
+    ok("ST-search-title", title === "Geometry lab" && opened && !(await look()).open, "a chat named before its first message is found by title and opens without a find bar", { title, opened });
+    // (the board over the chat: a result leaves it, whichever kind, also one of the chat behind it)
+    const board = async (words, chat) => {
+      await ev(`(document.querySelector("#side-board").hidden = false, true)`);
+      await click("#side-board");
+      const over = await until(`document.body.classList.contains('board-on') && new URL(location.href).searchParams.has('board')`);
+      await search(words);
+      await click(`.sb-cs-group[data-chat="${chat}"] .sb-cs-hit`);
+      await until(`!document.body.classList.contains('board-on') && new URL(location.href).searchParams.get('chat') === '${chat}'`, 5000);
+      return ev(`[${over}, document.body.classList.contains('board-on'), location.search.includes('board'), new URL(location.href).searchParams.get('chat'), !!document.querySelector('main').getClientRects().length, window.__sbFind.state().open].join()`);
+    };
+    const left = { message: await board("one kiwi", "turns"), title: await board("geometry lab", "geometry"), behind: await board("geometry lab", "geometry") };
+    ok("ST-search-board", left.message === "true,false,false,turns,true,true" && left.title === "true,false,false,geometry,true,false" && left.behind === left.title, "a result opened while the board is shown, a message or a title: the board goes, the chat is seen and the address is its own", left);
   }
 
   // ---- on a laptop's screen: room for the results, and the arrows and Enter go to one
@@ -431,7 +449,7 @@ try {
   // ---- Search chats from Home: a result in the chat shown before Home, and one in another chat, each show their chat
   {
     const place = () => ev(`({ home: document.body.classList.contains('file-main'), chat: new URL(location.href).searchParams.get('chat'), thread: window.__sbFind.state().thread })`);
-    const from = async (words, chatId) => { await ev(`(document.getElementById('brand').click(), true)`); await until(`document.body.classList.contains('file-main')`); await search(words); const l = await hit(chatId, 0); return { ...(await place()), count: l.count, inView: l.inView }; };
+    const from = async (words, chatId) => { await ev(`(document.getElementById('brand').click(), true)`); await until(`document.body.classList.contains('file-main')`); await search(words); const l = await hit(chatId, 0); await until(`new URL(location.href).searchParams.get('chat') === "${chatId}"`).catch(notYet); return { ...(await place()), count: l.count, inView: l.inView }; };
     await open("split");
     const same = await from("kiwi", "split"), other = await from("mango", "notes");
     ok("ST-search-home", !same.home && same.chat === "split" && same.inView && !other.home && other.chat === "notes" && other.inView, "Search chats from Home: the result's chat is shown, at its place, the chat of before Home too", { same, other });
