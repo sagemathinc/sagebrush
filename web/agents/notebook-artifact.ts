@@ -168,7 +168,9 @@ function lazyKernel(mod: any, closing: () => boolean, cells: () => any[]) {
         const line = document.createElement("div");
         line.className = "nb-written";
         line.setAttribute("role", "status");
-        const names = files.map(p => p.replace(/^\//, "")).join(", ");
+        // (a cell can write thousands of files: the first few by name, the rest counted)
+        const more = files.length > 4 ? files.length - 3 : 0;
+        const names = files.slice(0, more ? 3 : 4).map(p => p.replace(/^\//, "")).join(", ") + (more ? ` and ${more.toLocaleString("en-US")} more` : "");
         line.textContent = names + (files.length === 1 ? " is only in Python's memory: it's" : " are only in Python's memory: they're") +
           " gone when Python stops or the page is loaded again. To keep files, open this notebook with Open ↗.";
         cell.append(line);
