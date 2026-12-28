@@ -8,6 +8,8 @@ import { createServer } from "node:http";
 
 const kept = new Map();
 globalThis.localStorage ??= { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k), key: (i) => [...kept.keys()][i] ?? null, get length() { return kept.size; } };
+// (nobody is signed in, by the site's answer)
+localStorage.setItem("sagebrush-signed-in", ""); localStorage.setItem("sagebrush-signed-in-asked", String(Date.now()));
 const { openModels, STOP_MS } = await import("./open-model.ts");
 const { folderOf, leftOut, leftWords, oldFolders, openedAgain, tabsOfClone } = await import("./folder.ts");
 const { setPythonWorker } = await import("./py-tools.ts");

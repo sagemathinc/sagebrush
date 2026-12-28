@@ -1,0 +1,29 @@
+refused halfway 0
+years True True 5 (5,) float64 int32
+covariance True float64 (4, 4)
+scaled covariance True
+weights and columns True True (4, 4, 3)
+weights of 1e80 True
+float32 True float64
+float32 stays True float32 float32 float32
+a list of degrees True 0.0 True 5
+hermite True
+a class Polynomial True
+5000 columns True
+complex x True True [0.0, 0.0, 0.0]
+complex y True float64
+as NumPy (12,) ['Polyfit may be poorly conditioned'] many
+as NumPy (3,) ['Polyfit may be poorly conditioned'] [0.321428571, 0.535714286, 0.642857143]
+as NumPy (2,) [] [0.5, 1.0]
+as NumPy (1,) [] [2.0]
+as NumPy TypeError: expected non-empty vector for x | TypeError: expected x and y to have same length | ValueError: expected deg >= 0
+as NumPy ValueError: the number of data points must exceed order to scale the covariance matrix | LinAlgError: SVD did not converge in Linear Least Squares
+as NumPy [nan, nan, nan, nan, nan]
+polyfit True True 7.0 ['R', 'df', 'normr', 'rsquared'] True True
+polyval True True
+complex polyfit True
+MatlabError: polyfit with degree n of at least the number of different points is not supported in Sagebrush: the polynomial is not unique.
+MatlabError: polyfit: x and y must have the same number of elements.
+MatlabError: polyval: S.R is too ill-conditioned for an error estimate with any correct digit. Center and scale x with [p, S, mu] = polyfit(x, y, n), or reduce the degree.
+without the kernel False True True
+cut by the kernel only 5 True

@@ -10,7 +10,7 @@ import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, 
 import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
-import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
+import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, CUT_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
 import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
@@ -53,6 +53,8 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   ok(late.includes("Person: a wake") && late.includes("Person: and look at this") && !late.includes("From this host"), "nor does it have the host's word of a late Stop", late);
   const told = handoverOf([{ role: "user", content: "go" }, { role: "user", content: `${TOLD_PREFIX}[A message from @alpha]\n> look here` }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
   ok(told.includes("Not the person: [A message from @alpha]\n> look here") && !/Person: [^\n]*alpha/.test(told), "…and says of another agent's message that it isn't the person's", told);
+  const cut = handoverOf([{ role: "user", content: "count" }, { role: "assistant", content: [{ type: "text", text: "one, two," }] }, { role: "user", content: CUT_NUDGE }, { role: "assistant", content: [{ type: "text", text: "three" }] }]);
+  ok(cut.includes("Person: count") && cut.includes("one, two,") && cut.includes("three") && !cut.includes("cut off"), "…nor the host's own word that a reply was cut off at its length", cut);
 }
 
 // ================= the model store: keys stay here
@@ -267,7 +269,7 @@ const sse = (o) => {
   const chunks = [];
   const ch = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
   const calls = o.calls ?? (o.call ? [o.call] : null);
-  if (calls) chunks.push(ch({ role: "assistant", tool_calls: calls.map((c, i) => ({ index: i, id: `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
+  if (calls) chunks.push(ch({ role: "assistant", ...(o.text ? { content: o.text } : {}), tool_calls: calls.map((c, i) => ({ index: i, id: o.noIds ? undefined : `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
   else { for (const t of o.pieces ?? (o.text ? [o.text] : [])) chunks.push(ch({ role: "assistant", content: t, ...(o.annotations ? { annotations: o.annotations } : {}) })); chunks.push(ch({}, o.finish ?? "stop")); }
   chunks.push(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.001, ...(o.searches ? { server_tool_use_details: { web_search_requests: o.searches } } : {}) } })}\n\n`, "data: [DONE]\n\n");
   // (holds: what each piece waits for before it's sent)
@@ -301,6 +303,344 @@ const H = startHost({ dir: join(home, "state"), name: "test host", work, port: 0
 ok(logs.some((l) => /\[open models\] strict by default[\s\S]*run is the person's per-model choice[\s\S]*can read this host's keys/.test(l)), "every start says the isolation plainly: strict by default, run a per-model choice that can read the keys");
 const m = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "DeepSeek", key: KEY });
 const newChat = (title, model = m.id) => { const c = H.chats.create("open", title); H.chats.set(c.id, { model }); return { id: c.id, L: H.chats.get(c.id) }; };
+
+// A shorter context limits the conversation, independently of the tokens allowed for a reply.
+{
+  const ask = async (c, i) => {
+    H.chats.send(c.id, { id: "q" + i, text: "question " + i });
+    return await until(() => finished(c.L).length === i, 15_000) && finished(c.L).at(-1).outcome === "completed";
+  };
+  mkdirSync(work, { recursive: true });
+  writeFileSync(join(work, "paragraph.txt"), "a line of text\n".repeat(420));
+  for (const file of [true, false]) {
+    const c = newChat(file ? "a file each time" : "long answers");
+    const refused = [];
+    let turns = 0, reads = 0, intact = true;
+    script = (b) => {
+      intact &&= lastUser(b).includes("question " + (turns + 1));
+      if (JSON.stringify(b.messages).length > 32768 * 4) {
+        refused.push(b.max_tokens);
+        return { status: 400, error: { error: { message: "This model's maximum context length is 32768 tokens. You requested too many tokens in the messages." } } };
+      }
+      intact &&= b.max_tokens === 32000;
+      if (file && b.messages.at(-1).role !== "tool") return { call: { name: "read", args: { path: "paragraph.txt" } } };
+      if (file && textOf(b.messages.at(-1).content).includes("a line of text")) reads++;
+      turns++;
+      return { text: file ? "I read it." : "answer ".repeat(600) };
+    };
+    for (let i = 1; i <= 60; i++) if (!await ask(c, i)) break;
+    const said = events(c.L).some((e) => e.type === "text_delta" && /left out/i.test(e.text));
+    ok(intact && said && refused.join() === "32000,8192,2048" && turns === 60 && reads === (file ? 60 : 0), "60 turns in a 32k context, the limit learned once in this chat: " + (file ? "a file each time" : "600 words each time"), { intact, said, refused, turns, reads });
+  }
+  for (const error of [{ error: { code: "context_length_exceeded", message: "Invalid request" } }, { detail: "Prompt is too long" }, { error: { metadata: { raw: "Input exceeds the context window" } } }]) {
+    const c = newChat("short context");
+    script = () => ({ text: "previous ".repeat(4000) });
+    for (let i = 1; i <= 3; i++) await ask(c, i);
+    const sizes = [];
+    script = (b) => {
+      sizes.push([b.messages.length, b.max_tokens, lastUser(b)]);
+      return b.messages.length > 2 ? { status: 400, error } : { text: "fits ".repeat(7200) };
+    };
+    const done = await ask(c, 4) && await ask(c, 5);
+    const expected = [[8, 32000], [8, 8192], [8, 2048], [4, 32000], [4, 2048], [2, 32000], [2, 32000]];
+    ok(done && JSON.stringify(sizes.map(([n, room]) => [n, room])) === JSON.stringify(expected) && sizes.every(([, , q], i) => q.includes(i === sizes.length - 1 ? "question 5" : "question 4")), "less each time, down to the question alone: " + JSON.stringify(error), sizes);
+  }
+  {
+    const c = newChat("a read longer than the learned allowance");
+    let reads = 0, reached = false, refused = 0;
+    writeFileSync(join(work, "longer.txt"), "a longer line\n".repeat(600));
+    script = (b) => {
+      if (JSON.stringify(b.messages).length > 16_384) {
+        refused++;
+        return { status: 400, error: { error: "Too many input tokens" } };
+      }
+      if (!lastUser(b).includes("question 5")) return { text: "history ".repeat(905) };
+      if (b.messages.at(-1).role === "tool") reached = textOf(b.messages.at(-1).content).includes("longer line");
+      else if (!reads++) return { call: { name: "read", args: { path: "longer.txt" } } };
+      return { text: "done" };
+    };
+    for (let i = 1; i <= 4; i++) await ask(c, i);
+    ok(await ask(c, 5) && refused > 0 && reads === 1 && reached, "a learned limit never drops the latest tool result and repeats the question", { reads, reached, refused });
+  }
+  for (const read of [false, true]) {
+    const c = newChat("shared limit"), attempts = [];
+    script = () => ({ text: "previous ".repeat(400) });
+    if (!read) await ask(c, 1);
+    script = (b) => {
+      const prompt = Math.ceil(JSON.stringify(b.messages).length / 4), total = prompt + b.max_tokens;
+      const tool = b.messages.at(-1).role === "tool";
+      attempts.push([b.max_tokens, b.messages.length, tool]);
+      if (read && !tool) return { call: { name: "read", args: { path: "paragraph.txt" } } };
+      if (total > 32768) return { status: 400, error: { error: { code: "context_length_exceeded", message: "Maximum context length is 32768 tokens. You requested " + total + " tokens (" + prompt + " in the messages, " + b.max_tokens + " in the completion)." } } };
+      return { text: "fits" };
+    };
+    const done = await ask(c, read ? 1 : 2);
+    ok(done && JSON.stringify(attempts) === JSON.stringify([...(read ? [[32000, 2, false]] : []), [32000, 4, read], [8192, 4, read]]), "a combined limit leaves the " + (read ? "file read" : "previous answer") + " intact", attempts);
+  }
+  {
+    const local = H.models.add({ provider: "endpoint", base: OR, model: "local-32k", name: "Local", key: KEY });
+    const c = newChat("a file late in the conversation", local.id), rooms = [];
+    const content = " lorem".repeat(1500);
+    let writing = false;
+    script = (b) => {
+      const prompt = Math.ceil(JSON.stringify(b.messages).length / 4) + Math.ceil(JSON.stringify(b.tools ?? []).length / 4);
+      if (prompt + b.max_tokens > 32768) return { status: 400, error: { error: { message: `Maximum context length is 32768 tokens. You requested ${prompt + b.max_tokens} tokens (${prompt} in the messages, ${b.max_tokens} in the completion).` } } };
+      rooms.push(b.max_tokens);
+      if (!writing) return { text: "Here:" + " lorem".repeat(900) };
+      if (b.messages.at(-1).role === "tool") return { text: "Written." };
+      return { call: { name: "write", args: { path: "late.txt", content } }, cutcall: b.max_tokens < 1500 };
+    };
+    for (let i = 1; i <= 40; i++) if (!await ask(c, i)) break;
+    writing = true;
+    const done = rooms.length === 40 && await ask(c, 41), file = join(work, "late.txt");
+    ok(done && rooms.every((n) => n >= 2048) && existsSync(file) && readFileSync(file, "utf8") === content, "a 32k context still leaves room to write a file after 40 answers", rooms);
+  }
+  {
+    const c = newChat("only the question fits"), sizes = [];
+    script = (b) => {
+      sizes.push(b.max_tokens);
+      if (lastUser(b).includes("question 1") && b.max_tokens > 1024) return { status: 400, error: { error: { message: `Maximum context length is 32768 tokens (31500 in the messages, ${b.max_tokens} in the completion).` } } };
+      return { text: "ok" };
+    };
+    const done = await ask(c, 1) && await ask(c, 2);
+    ok(done && sizes.join() === "32000,8192,2048,1024,32000", "a last resort for one long question leaves the next reply its full room", sizes);
+  }
+  for (const own of [false, true]) {
+    const c = newChat("shared context", own ? H.models.add({ provider: "endpoint", base: OR, model: "own-32k", name: "Own", key: KEY }).id : m.id);
+    let answered = 0, refused = 0, tries = 0, most = 0;
+    script = (b) => {
+      most = Math.max(most, ++tries);
+      const input = Math.ceil(JSON.stringify([b.messages, b.tools]).length / 4), room = b.max_tokens;
+      if (input + room > 32768) {
+        refused++;
+        const message = own
+          ? `'max_tokens' or 'max_completion_tokens' is too large: ${room}. This model's maximum context length is 32768 tokens and your request has ${input} input tokens (${room} > 32768 - ${input}).`
+          : `This endpoint's maximum context length is 32768 tokens. However, you requested about ${input + room} tokens (${input} of text input, ${room} in the output).`;
+        return { status: 400, error: { error: { message } } };
+      }
+      answered++;
+      tries = 0;
+      return { text: "word ".repeat(1800) };
+    };
+    for (let i = 1; i <= 24; i++) if (!await ask(c, i)) break;
+    ok(answered === 24 && refused && most <= 8, "24 answers when the shared limit names " + (own ? "max_tokens" : "text input and output"), { answered, refused, most });
+  }
+  for (const [status, error] of [[400, {}], [413, { error: { message: "Over budget" } }], [422, { detail: "The conversation is too long" }]]) {
+    const c = newChat("size"), sizes = [];
+    script = () => ({ text: "earlier ".repeat(900) });
+    await ask(c, 1);
+    script = (b) => {
+      sizes.push([b.messages.length, b.max_tokens]);
+      return b.messages.length > 2 || b.max_tokens > 1024 ? { status, error } : { text: "fits" };
+    };
+    const done = await ask(c, 2);
+    ok(done && sizes.length <= 8 && sizes.some(([m, n]) => m === 4 && n === 2048) && sizes.filter(([, n]) => n === 1024).length === 1, "a size refusal without a breakdown (" + status + "): 1024 only after leaving out the earlier exchange", sizes);
+    // (remembered only where it was the conversation's length)
+    let next = 0;
+    script = (b) => { next = b.messages.length; return { text: "ok" }; };
+    await ask(c, 3);
+    ok(status === 400 ? next === 6 : next < 6, status === 400 ? "left out for a refusal without a reason: the next turn has the whole conversation again" : "a conversation too long: the next turn begins with less of it", next);
+  }
+  {
+    const c = newChat("no breakdown"), sizes = [];
+    script = () => ({ text: "earlier" });
+    await ask(c, 1);
+    script = (b) => {
+      sizes.push([b.messages.length, b.max_tokens]);
+      return b.max_tokens > 8192 ? { status: 400, error: { error: { code: "context_length_exceeded" } } } : { text: "ok" };
+    };
+    const done = await ask(c, 2);
+    ok(done && JSON.stringify(sizes) === "[[4,32000],[4,8192]]", "an ambiguous context error keeps the earlier answer if a smaller reply fits", sizes);
+  }
+  {
+    const c = newChat("another error");
+    const sizes = [];
+    script = (b) => { sizes.push(b.max_tokens); return { status: 422, error: { error: { message: "Bad tool schema" } } }; };
+    ok(!await ask(c, 1) && sizes.join() === "32000,2048", "a tool schema error is tried once more, with a small reply", sizes);
+    // (in a conversation too: two requests, and nothing is left out)
+    script = () => ({ text: "earlier ".repeat(700) });
+    for (let i = 1; i <= 12; i++) await ask(c, i + 1);
+    const tries = [];
+    script = (b) => { tries.push([b.messages.length, b.max_tokens]); return { status: 400, error: { error: { message: "Invalid tool schema" } } }; };
+    const failed = !await ask(c, 14);
+    let messages = 0;
+    script = (b) => { messages = b.messages.length; return { text: "fine" }; };
+    ok(failed && tries.length === 2 && tries[0][0] === tries[1][0] && await ask(c, 15) && messages > tries[0][0], "an error of another kind late in a conversation: two requests, both with all of it, as is the next turn's", { tries, messages });
+  }
+  // (what the person said is never left out for a refusal that isn't about its length: the sum of what was said shows it)
+  for (const own of [false, true]) for (const [what, refuse] of [
+    ["a content filter", (b) => /shooting/i.test(JSON.stringify(b.messages)) && /total/.test(lastUser(b)) && { status: 400, error: { error: { code: "content_filter", message: "The prompt was flagged: it exceeds the content filter's limit" } } }],
+    ["max_tokens must be between 1 and 1024", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
+    ["max_tokens cannot be greater than 1024", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
+    ["max_tokens is too high for this model", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
+    ["Too many tokens requested for completion. max_tokens must be between 1 and 1024.", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
+    ["Too many tokens requested. Your API key limits max_tokens to 1024.", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
+    ["Input must not exceed 1024", (b, m) => b.max_tokens > 1024 && { status: 422, error: { detail: [{ loc: ["body", "max_tokens"], msg: m }] } }],
+    ["max_tokens must be less than or equal to 128", (b, m) => b.max_tokens > 128 && { status: 400, error: { error: { message: m } } }],
+    ["a content filter: Request blocked: input exceeds toxicity threshold.", (b, m) => /shooting/i.test(JSON.stringify(b.messages)) && /total/.test(lastUser(b)) && { status: 400, error: { error: { message: m.slice(18) } } }],
+    ["a content filter: Too much of the prompt is about weapons, over the limit", (b, m) => /shooting/i.test(JSON.stringify(b.messages)) && /total/.test(lastUser(b)) && { status: 400, error: { error: { message: m.slice(18) } } }],
+  ]) {
+    const c = newChat("a sum", own ? H.models.add({ provider: "endpoint", base: OR, model: "own-sum", name: "Own sum", key: KEY }).id : m.id);
+    const sum = (b) => "$" + b.messages.filter((x) => x.role === "user").flatMap((x) => [...textOf(x.content).matchAll(/cost \$(\d+)/g)]).reduce((n, x) => n + Number(x[1]), 0);
+    const tell = async (i, text) => { H.chats.send(c.id, { id: "s" + i, text }); return await until(() => finished(c.L).length === i, 15_000) && finished(c.L).at(-1).outcome === "completed"; };
+    const answers = [], sizes = [];
+    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); const no = refuse(b, what); if (no) return no; const text = sum(b); answers.push(text); return { text }; };
+    await tell(1, "Shooting cost $28. Remember that.");
+    const second = await tell(2, "Editing cost $5. What was the total cost?");
+    script = (b) => { const text = sum(b); answers.push(text); return { text }; };
+    const third = await tell(3, "And once more: how much is it together?");
+    const filter = what.startsWith("a content filter");
+    ok(second === !filter && third && answers.join() === (filter ? "$28,$33" : "$28,$33,$33") && !events(c.L).some((e) => e.type === "text_delta" && /left out/i.test(e.text)), "nothing said before is left out for " + what, { second, third, answers, sizes });
+  }
+  {
+    // (what is long is counted in bytes: 3,000 Chinese characters can fill a small context)
+    const c = newChat("Chinese"), sizes = [];
+    script = () => ({ text: "长".repeat(3000) });
+    await ask(c, 1);
+    script = (b) => { sizes.push(b.messages.length); return b.messages.length > 2 ? { status: 400, error: { error: { message: "Prompt 超长" } } } : { text: "ok" }; };
+    ok(await ask(c, 2) && sizes.at(-1) === 2, "3,000 Chinese characters are long enough to be left out", sizes);
+  }
+  for (const [n, message] of [[1024, "max_tokens must be between 1 and 1024"], [1024, "max_tokens cannot be greater than 1024"], [1500, "max_tokens: 32000 > 1500, which is the maximum allowed number of output tokens for some-model-405b"], [128, "`max_tokens` must be less than or equal to `128`".replace("`128`", "128")]]) {
+    const c = newChat("a stated size"), sizes = [];
+    script = (b) => { sizes.push(b.max_tokens); return b.max_tokens > n ? { status: 400, error: { error: { message } } } : { text: "ok" }; };
+    ok(await ask(c, 1) && sizes.join() === "32000," + n, "a size stated as the limit is taken at once: " + message, sizes);
+  }
+  // (…also in a long conversation: all of it stays)
+  for (const [n, message] of [[1024, "Too many tokens requested for completion"]]) {
+    const c = newChat("a long one"), sizes = [];
+    script = () => ({ text: "earlier ".repeat(4000) });
+    for (let i = 1; i <= 3; i++) await ask(c, i);
+    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); return b.max_tokens > n ? { status: 400, error: { error: { message } } } : { text: "ok" }; };
+    ok(await ask(c, 4) && await ask(c, 5) && sizes.at(-1)[0] === 10 && sizes.at(-1)[1] === n, "a refusal of the reply's size alone leaves nothing out of a long conversation: " + message, sizes);
+  }
+  // (the size of a reply is never read from a number that is something else: the status' code, a model's name)
+  for (const [code, message] of [[400, "max_tokens is too large for this model"], ["relayed", "Provider returned error"], [undefined, "max_tokens is too high for llama-3.1-405b"], [undefined, "deepseek-r1-0528: max_tokens is too large"]]) {
+    const c = newChat("a number"), sizes = [];
+    const error = code === "relayed" ? { message, metadata: { raw: '{"error":{"code":400,"message":"max_tokens is too large"}}' } } : { message, code };
+    script = (b) => { sizes.push(b.max_tokens); return b.max_tokens > 2048 ? { status: 400, error: { error } } : { text: "ok" }; };
+    ok(await ask(c, 1) && sizes.join() === "32000,8192,2048", "a number that isn't the reply's size isn't taken for it: " + message, sizes);
+  }
+  // (words nobody knows, in a long conversation: the last 60,000 characters, this once, and it's said; its contents: never)
+  for (const [message, less] of [["Nope, computer says no", true], ["This was flagged by our moderation", false], ["Invalid tool schema", false]]) {
+    const c = newChat("unknown words"), sizes = [];
+    script = () => ({ text: "earlier ".repeat(4000) });
+    for (let i = 1; i <= 4; i++) await ask(c, i);
+    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); return JSON.stringify(b.messages).length > 90_000 ? { status: 400, error: { error: { message } } } : { text: "ok" }; };
+    const done = await ask(c, 5), told = events(c.L).some((e) => e.type === "text_delta" && /left out/i.test(e.text)), n = sizes.length;
+    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); return { text: "ok" }; };
+    await ask(c, 6);
+    ok(done === less && told === less && n === (less ? 3 : 2) && sizes[1][0] === sizes[0][0] && sizes.at(-1)[0] > sizes[0][0], (less ? "less of a long conversation, this once, and it's said: " : "nothing left out: ") + message, { done, told, sizes });
+  }
+  // (what an endpoint says in plain words is shown)
+  for (const [error, words] of [["The model is asleep today", /The model is asleep today/], [{ error: "Nope: computer says no" }, /computer says no/], [{ detail: "Out of paper" }, /Out of paper/], [{ detail: [{ loc: ["body"], msg: "field required" }] }, /field required/]]) {
+    const c = newChat("plain words");
+    script = () => ({ status: 400, error });
+    ok(!await ask(c, 1) && words.test(events(c.L).find((e) => e.type === "turn_error")?.message ?? ""), "the endpoint's own words are shown: " + JSON.stringify(error), events(c.L).find((e) => e.type === "turn_error"));
+  }
+  {
+    // (a reply cut off right after a read: what was read stays, and the reply is made shorter)
+    const c = newChat("cut after a read", H.models.add({ provider: "endpoint", base: OR, model: "own-8k", name: "Own 8k", key: KEY }).id);
+    writeFileSync(join(work, "nine.txt"), "nine thousand\n".repeat(640));
+    let cut = false, whole = false, sizes = [];
+    script = (b) => {
+      const has = b.messages.some((x) => x.role === "tool" && textOf(x.content).includes("nine thousand"));
+      const input = Math.ceil(JSON.stringify([b.messages, b.tools]).length / 4), at = has || cut ? 1024 + input : 0;
+      sizes.push([b.messages.length, b.max_tokens, has]);
+      if (!has && !cut) return { call: { name: "read", args: { path: "nine.txt" } } };
+      if (cut && b.max_tokens > 1024) return { status: 400, error: { error: { message: `maximum context length is ${at} tokens, you asked for ${input + b.max_tokens}` } } };
+      if (!cut) { cut = true; return { text: "It begins ", finish: "length" }; }
+      whole = has;
+      return { text: "and ends." };
+    };
+    ok(await ask(c, 1) && whole, "a reply cut off after a read goes on with what was read", sizes);
+  }
+  for (const [name, message] of [["a key", (p, n) => `max_tokens (${n}) is more than your API key's tier has left beside this prompt`], ["a model", (p, n) => `the model was not found to have room: maximum completion tokens is ${Math.max(0, 32768 - p)}`],
+    ["a model token limit", (p, n) => `Invalid request: Your request exceeded model token limit: 32768 (requested: ${p + n})`], ["Chinese words", () => "Prompt 超长"], ["inputs in three digits", (p) => `\`inputs\` must have less than 768 tokens. Given: ${p}`]]) {
+    const c = newChat("other words"); let answered = 0, tries = 0, most = 0;
+    script = (b) => {
+      most = Math.max(most, ++tries);
+      const input = Math.ceil(JSON.stringify([b.messages, b.tools]).length / 4);
+      if (input + b.max_tokens > 32768) return { status: 400, error: { error: { message: message(input, b.max_tokens) } } };
+      answered++; tries = 0;
+      return { text: "word ".repeat(1800) };
+    };
+    for (let i = 1; i <= 24; i++) if (!await ask(c, i)) break;
+    ok(answered === 24 && most <= 8, "24 answers when a refusal for its size names " + name, { answered, most });
+  }
+  for (const message of [
+    "max_tokens is too large: this model supports at most 1024 completion tokens",
+    "max_tokens is too large. The maximum output is 1024 tokens for this context window.",
+    "max_tokens must be less than or equal to 1024",
+    "max_tokens is too large: this model supports at most 1,024 completion tokens",
+  ]) {
+    const c = newChat("output only"), sizes = [];
+    script = (b) => {
+      sizes.push([b.messages.length, b.max_tokens]);
+      if (!lastUser(b).includes("question 3") && b.max_tokens > 1024) return { status: 400, error: { error: { message } } };
+      return { text: "earlier answer" };
+    };
+    const done = await ask(c, 1) && await ask(c, 2) && await ask(c, 3);
+    ok(done && JSON.stringify(sizes) === "[[2,32000],[2,1024],[4,32000],[4,1024],[6,32000]]", "an explicit output cap below 2048 leaves all earlier answers intact: " + message, sizes);
+  }
+  // Here even 60,000 characters can be too much. A shorter prompt has the normal reply allowance again.
+  for (const message of [
+    "This endpoint's maximum context length is 16384 tokens. Please reduce the length of the messages or completion.",
+    "The maximum context length of this model is 16384 tokens. Your request has 19000 input tokens.",
+    "This model's maximum context length is 16384 tokens. However, you requested too many tokens in the messages.",
+    "request exceeds the available context size",
+  ]) {
+    const c = newChat("16k"), sizes = [];
+    let answered = 0, full = true, intact = true;
+    script = (b) => {
+      const n = JSON.stringify(b.messages).length;
+      intact &&= lastUser(b).includes("question " + (answered + 1));
+      if (n > 16384 * 3) {
+        sizes.push(n);
+        return { status: 400, error: { error: { message } } };
+      }
+      full &&= b.max_tokens === 32000;
+      answered++;
+      return { text: "sentence ".repeat(1500) };
+    };
+    for (let i = 1; i <= 9; ++i) if (!await ask(c, i)) break;
+    ok(answered === 9 && intact && full && sizes.length > 0 && sizes.length <= 4, "nine turns with a 16k context: " + message, { answered, intact, full, sizes });
+  }
+  {
+    const c = newChat("credit restored"), sizes = [];
+    script = (b) => {
+      sizes.push(b.max_tokens);
+      if (sizes.length === 1) return { status: 400, error: { error: { code: "context_length_exceeded", message: "33000 tokens (1000 in the messages, 32000 in the completion)." } } };
+      if (sizes.length === 2) return { status: 402, error: { error: { message: "You can only afford 8 tokens" } } };
+      return { text: "ok" };
+    };
+    const done = await ask(c, 1) && await ask(c, 2);
+    ok(done && sizes.join() === "32000,8192,8,32000", "a temporary credit limit after a combined limit ends with the turn", sizes);
+  }
+  {
+    const c = newChat("short reply"), sent = [];
+    script = () => ({ text: "previous ".repeat(9000) });
+    await ask(c, 1);
+    script = (b) => {
+      sent.push(b);
+      return b.max_tokens > 8192 ? { status: 400, error: { error: { message: "max_tokens is too large. The maximum output is 8192 tokens for this context window." } } } : { text: "short" };
+    };
+    const done = await ask(c, 2);
+    ok(done && sent.length === 2 && sent[1].max_tokens === 8192 && JSON.stringify(sent[0].messages) === JSON.stringify(sent[1].messages) && JSON.stringify(sent[1].messages).includes("previous "), "a reply limit leaves the earlier messages intact");
+  }
+  {
+    const c = newChat("saved answer"), stub = "test-only-value-do-not-keep-" + "x".repeat(64);
+    const driver = H.chats.openModels;
+    const prev = driver.o.secrets;
+    driver.o.secrets = () => [stub];
+    try {
+      const text = "a".repeat(59_970) + stub + "b".repeat(150_000) + stub + "c".repeat(29_970);
+      driver.keepSession(c.id, "model", [{ role: "user", content: "ask" }, { role: "assistant", content: [{ type: "text", text }] }]);
+      const saved = readFileSync(join(home, "state", "chats", c.id, "agent", "openmodel-session.json"), "utf8");
+      ok(saved.includes("middle of answer") && !saved.includes("test-only") && !saved.includes("xxxxxxxx"), "scrub before shortening a saved answer");
+    } finally { driver.o.secrets = prev; }
+  }
+}
+
 
 {
   script = (b, n) => (b.messages.some((x) => x.role === "tool") ? { text: "I wrote hello.txt." } : { call: { name: "write", args: { path: "hello.txt", content: "hi there" } } });
@@ -487,6 +827,80 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(finished(L)[0].outcome === "completed" && events(L).some((e) => e.type === "text_delta" && /I stopped: the same ls call 5 times in a row/.test(e.text)) && events(L).filter((e) => e.type === "tool_call_finished" && e.status === "ok").length === REPEAT_STOP - 1, "the same call REPEAT_STOP times in a row ends the run, saying so (never a silent spin)", events(L).filter((e) => e.type === "text_delta").map((e) => e.text));
 }
 {
+  // Inspect both the saved Pi messages and the next request to the stand-in.
+  const ls = { name: "ls", args: { path: "." } }, bad = { name: "read", args: { path: "missing-loop.txt" } };
+  const reasonInChat = (L, reason) => events(L).some((e) => e.type === "text_delta" && e.text.includes("I stopped: " + reason));
+  const after = async (name, replies, tools, summary, check = () => true) => {
+    const { id, L } = newChat(name);
+    let i = 0;
+    script = () => replies(i++);
+    H.chats.send(id, { id: "repeat", text: "begin here" });
+    await until(() => finished(L).length === 1, 20_000);
+    const saved = JSON.parse(readFileSync(join(home, "state", "chats", id, "agent", "openmodel-session.json"), "utf8")).messages;
+    const calls = saved.flatMap((m) => m.role === "assistant" ? m.content.filter((c) => c.type === "toolCall") : []);
+    const results = saved.filter((m) => m.role === "toolResult");
+    const note = textOf(saved.at(-1).content);
+    script = () => ({ text: "new answer" });
+    H.chats.send(id, { id: "different", text: "a different task" });
+    const ended = await until(() => finished(L).length === 2);
+    const sent = seen.at(-1).body.messages, asked = sent.flatMap((m) => m.tool_calls ?? []), got = sent.filter((m) => m.role === "tool");
+    const ending = summary ? summary.test(note) && (saved.at(-1).role === "user" || !note.includes("\n"))
+      : saved.at(-1).role === "toolResult" && sent.at(-2).role === "tool";
+    ok(ended && calls.map((c) => c.name).join() === tools && calls.length === results.length && calls.every((c, j) => c.id === results[j].toolCallId)
+      && ending && textOf(saved[0].content).includes("begin here") && check(saved, results, L)
+      && asked.length === calls.length && got.length === asked.length && asked.every((c, j) => c.id === got[j].tool_call_id && textOf(got[j].content) === textOf(results[j].content))
+      && !sent.some((m, j) => m.role === "assistant" && sent[j - 1]?.role === "assistant")
+      && textOf(sent.at(-2).content) === note && sent.at(-1).role === "user" && textOf(sent.at(-1).content).endsWith("a different task"),
+      "after " + name + ", keep the matching calls and results and end with the new task", { n: calls.length, note, roles: sent.map((m) => m.role) });
+  };
+  await after("a long batch of failures", () => ({ calls: [...Array(12).fill(bad), ls] }), "read,ls", /read.*3 times.*same error.*9 more/,
+    (_, r) => r[0].isError && textOf(r[0].content).includes("missing-loop.txt") && textOf(r[1].content).includes("Not run"));
+  await after("a long batch of identical requests", () => ({ calls: Array(12).fill(ls) }), "ls", /ls.*5 times.*same result.*7 more/,
+    (_, r) => !r[0].isError && textOf(r[0].content).includes("hello.txt"));
+  await after("a sentence with every call", (i) => ({ text: "Trying again " + i, call: ls }), "ls", /ls.*5 times.*same result/,
+    (s) => s.filter((m) => textOf(m.content).includes("Trying again")).length === 1 && !s.some((m, i) => m.role === "assistant" && s[i - 1]?.role === "assistant"));
+  await after("a repeated call", (i) => ({ call: i ? ls : { name: "read", args: { path: "hello.txt" } } }), "read,ls", /ls.*5 times.*same result/,
+    (_, r, L) => textOf(r[0].content).includes("hi there") && textOf(r[1].content).includes("hello.txt") && events(L).filter((e) => e.type === "tool_call_finished" && e.status === "ok").length === REPEAT_STOP);
+  await after("three failures together", () => ({ text: "Checking one more thing.", calls: [bad, ls, bad, bad] }), "read,ls,read,read", null,
+    (s, r) => s.some((m) => textOf(m.content).includes("Checking one more thing.")) && r[0].isError && textOf(r[0].content).includes("missing-loop.txt") && !r[1].isError && r[2].isError && r[3].isError);
+  await after("text calls then native calls", (i) => i < 2 ? { text: JSON.stringify({ ls: ls.args }) } : { call: ls }, "", /ls.*5 times.*same result/,
+    (s, _, L) => reasonInChat(L, "the same ls call 5 times in a row")
+      && s.filter((m) => textOf(m.content).includes('{"ls"')).length === 1 && s.filter((m) => textOf(m.content).startsWith(TEXT_CALL_NUDGE) && textOf(m.content).includes("hello.txt")).length === 1);
+  await after("an earlier use of the same tool", (i) => i === 0 ? { calls: [ls, { name: "read", args: { path: "hello.txt" } }] } : { call: ls },
+    "ls,read,ls", /ls.*5 times.*same result/);
+  await after("a last call written as text", (i) => i === 2 ? { text: JSON.stringify({ read: bad.args }) } : { call: bad }, "read", /read.*3 times.*same error/,
+    (s, _, L) => reasonInChat(L, "read failed the same way three times") && !s.some((m) => textOf(m.content).includes('{"read"')));
+  const read = (path) => ({ name: "read", args: { path } });
+  await after("the result changed back", (i) => {
+    writeFileSync(join(work, "changing-loop.txt"), "value-" + "ABBAA"[i]);
+    return { call: read("changing-loop.txt") };
+  }, "read,read,read,read,read", null, (_, r) => r.slice(0, 4).every((m, j) => textOf(m.content).includes("value-" + "ABBA"[j])) && textOf(r[4].content).includes("Not run"));
+  await after("a success between failures", (i) => {
+    const path = join(work, "sometimes.txt");
+    if (i === 2) writeFileSync(path, "found it"); else rmSync(path, { force: true });
+    return { call: read("sometimes.txt") };
+  }, "read,read,read,read", null, (_, r) => r[0].isError && r[1].isError && textOf(r[2].content).includes("found it") && r[3].isError);
+  await after("three different failures", (i) => {
+    writeFileSync(join(work, "binary.txt"), Buffer.alloc(i + 1));
+    return { call: read("binary.txt") };
+  }, "read,read,read", null, (_, r, L) => reasonInChat(L, "read failed three times") && r.every((m, j) => textOf(m.content).includes(`${j + 1} bytes`)));
+  await after("a different last failure written as text", (i) => {
+    writeFileSync(join(work, "binary.txt"), Buffer.alloc(i === 1 ? 2 : 1));
+    return i === 2 ? { text: JSON.stringify({ read: { path: "binary.txt" } }) } : { call: read("binary.txt") };
+  }, "read,read", /Its result \(an error\):[\s\S]*1 bytes/, (s, r) => s.at(-1).role === "user" && textOf(r[1].content).includes("2 bytes"));
+  writeFileSync(join(work, "test file"), "one space");
+  writeFileSync(join(work, "test  file"), "two spaces");
+  await after("a second space in the path", (i) => i ? { text: "done" } : { calls: [...Array(4).fill(read("test file")), read("test  file")] },
+    "read,read,read,read,read", /^done$/, (_, r) => textOf(r[4].content).includes("two spaces"));
+  await after("a batch without call ids", () => ({ noIds: true, calls: [...Array(5).fill(read("hello.txt")), ls] }), "read,ls", /read.*5 times.*same result/,
+    (_, r, L) => reasonInChat(L, "the same read call 5 times") && textOf(r[0].content).includes("hi there") && r[1].isError && textOf(r[1].content) === "Operation aborted" && r[0].toolCallId && r[1].toolCallId && r[0].toolCallId !== r[1].toolCallId);
+  await after("the result changed", (i) => {
+    writeFileSync(join(work, "changing-loop.txt"), "value-" + i);
+    return { call: { name: "read", args: { path: "changing-loop.txt" } } };
+  }, "read,read,read,read,read", null, (_, r) => r.slice(0, 4).every((m, j) => textOf(m.content).includes("value-" + j)) && textOf(r[4].content).includes("Not run"));
+}
+
+{
   // (a :batch model can't be a chat's, even one kept from before)
   const { id, L } = newChat("gone", "om00000000");
   H.chats.send(id, { id: "g1", text: "hi" });
@@ -536,12 +950,12 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(id, { id: "fl1", text: "hi" });
   ok(await until(() => finished(L).length === 1, 30_000), "(a free model flooding Retry-After)");
   ok(seen.length - n0 <= 9, "a free model's rate limit: at most 8 waits, whatever Retry-After says", seen.length - n0);
-  // (a 400 whose words merely contain "rate" isn't tried again)
+  // (a 400 whose words merely contain "rate" isn't taken for a rate limit: no waits, only the one try with a small reply)
   const n1 = seen.length;
   script = () => ({ status: 400, error: { error: { message: "Failed to generate a response" } } });
   const g = newChat("gen");
   H.chats.send(g.id, { id: "g1", text: "hi" });
-  ok(await until(() => finished(g.L).length === 1) && seen.length - n1 === 1, "a 400 that only contains \"rate\" in a word isn't retried", seen.length - n1);
+  ok(await until(() => finished(g.L).length === 1) && seen.slice(n1).map((b) => b.body.max_tokens).join() === "32000,2048", "a 400 that only contains \"rate\" in a word isn't a rate limit", seen.slice(n1).map((b) => b.body.max_tokens));
 }
 {
   // (a tool call written as text: run before the model goes on, its result told to it)
@@ -561,7 +975,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   script = () => ({ status: 400, error: { error: { message: "Reasoning not supported" } } });
   let c = newChat("c1");
   H.chats.send(c.id, { id: "x1", text: "reasoning" });
-  ok(await until(() => finished(c.L).length === 1) && seen.length - n0 === 1, "(1) a 400 about reasoning, with no reasoning setting in the request: one request, never retried by the prompt's words", seen.length - n0);
+  ok(await until(() => finished(c.L).length === 1) && seen.slice(n0).map((b) => b.body.max_tokens).join() === "32000,2048", "(1) a 400 about reasoning, with no reasoning setting in the request: the one try with a small reply, and none by the prompt's words", seen.slice(n0).map((b) => b.body.max_tokens));
   // (2) a key in a reply: not in the kept session, not in a switch's handover
   script = () => ({ text: `here: ${KEY}` });
   c = newChat("c2");
@@ -692,7 +1106,112 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   script = () => ({ text: "2+2 = ", finish: "length" });
   c = newChat("c18b");
   H.chats.send(c.id, { id: "x18b", text: "hi" });
-  ok(await until(() => finished(c.L).length === 1) && /cut off/.test(allText(c.L)), "(18b) an answer cut off by the output limit says so", allText(c.L));
+  ok(await until(() => finished(c.L).length === 1) && allText(c.L).startsWith("2+2 = 2+2 = 2+2 = 2+2 = \n") && /cut off/.test(allText(c.L)), "(18b) an answer cut off at its length each time: gone on with three times, then it says so", allText(c.L));
+  // (cut off once, in the middle of a word: gone on with in the same message, as one text, and nothing says it was cut)
+  n0 = seen.length;
+  script = (b) => (b.messages.some((x) => /cut off at its length/.test(textOf(x.content))) ? { text: "ntinues here." } : { text: "The proof co", finish: "length" });
+  c = newChat("c18c");
+  H.chats.send(c.id, { id: "x18c", text: "prove it" });
+  ok(await until(() => finished(c.L).length === 1) && allText(c.L) === "The proof continues here." && new Set(events(c.L).filter((e) => e.type === "text_delta").map((e) => e.message)).size === 1 && seen.length - n0 === 2, "(18c) an answer cut off once goes on in the same message, word and all", events(c.L).filter((e) => e.type === "text_delta"));
+  ok(seen.at(-1).body.max_tokens === 32000, "(18d) a reply on OpenRouter has room for 32,000 tokens", seen.at(-1).body.max_tokens);
+  // (what goes on is a tool call written as text: only that is taken back, the words before it stay)
+  script = (b) => (b.messages.some((x) => /written as text/.test(textOf(x.content))) ? { text: "Done." } : b.messages.some((x) => /cut off at its length/.test(textOf(x.content))) ? { text: '{"name":"ls","arguments":{"path":"."}}' } : { text: "First I look. ", finish: "length" });
+  c = newChat("c18e");
+  H.chats.send(c.id, { id: "x18e", text: "look" });
+  ok(await until(() => finished(c.L).length === 1), "(a turn)");
+  { const by = new Map(); for (const e of events(c.L)) { if (e.type === "message_revised") { if ((by.get(e.message)?.r ?? 0) < e.revision) by.set(e.message, { r: e.revision, t: "" }); } else if (e.type === "text_delta" && by.get(e.message)?.r === e.revision) by.get(e.message).t += e.text; }
+    const shown = [...by.values()].map((x) => x.t).filter(Boolean);
+    ok(JSON.stringify(shown) === JSON.stringify(["First I look. ", "Done."]), "(18e) a call written as text after a cut is taken back alone", shown); }
+  // (an endpoint that doesn't give that much room is asked for less, and the run's next request asks for what it took)
+  n0 = seen.length;
+  script = (b) => (b.max_tokens > 8192 ? { status: 400, error: { error: { message: "max_tokens is too large: this model supports at most 8192 completion tokens" } } } : b.messages.some((x) => x.role === "tool") ? { text: "ok" } : { call: { name: "ls", args: { path: "." } } });
+  c = newChat("c18f");
+  H.chats.send(c.id, { id: "x18f", text: "hi" });
+  ok(await until(() => finished(c.L).length === 1) && allText(c.L).startsWith("ok") && JSON.stringify(seen.slice(n0).map((x) => x.body.max_tokens)) === "[32000,8192,8192]", "(18f) an endpoint with less room for a reply: asked for less, once", seen.slice(n0).map((x) => x.body.max_tokens));
+  // (what's left of the key's limit pays for less)
+  n0 = seen.length;
+  script = (b) => (b.max_tokens > 900 ? { status: 402, error: { error: { message: "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 900" } } } : { text: "short" });
+  c = newChat("c18g");
+  H.chats.send(c.id, { id: "x18g", text: "hi" });
+  ok(await until(() => finished(c.L).length === 1) && allText(c.L).startsWith("short") && JSON.stringify(seen.slice(n0).map((x) => x.body.max_tokens)) === "[32000,900]", "(18g) the little credit that is left is used for a shorter reply", seen.slice(n0).map((x) => x.body.max_tokens));
+
+  // Hold the reply in the endpoint until the correction has been accepted by the host.
+  const room = async (name, reply, correctAt = 0) => {
+    const c = newChat(name), at = seen.length;
+    let resume, steered;
+    const held = new Promise((r) => { resume = r; });
+    script = (b, i) => {
+      const nth = i - at, out = reply(b, nth);
+      return nth === correctAt ? { ...out, holds: [held] } : out;
+    };
+    H.chats.send(c.id, { id: "ask", text: "show the proof" });
+    if (correctAt) {
+      await until(() => seen.length >= at + correctAt);
+      steered = H.chats.send(c.id, { id: "change", text: "Skip listing.", steer: true });
+      resume();
+    }
+    const done = await until(() => finished(c.L).length === 1);
+    const requests = seen.slice(at).map((x) => x.body), ev = events(c.L);
+    return { c, done, steered, requests, text: allText(c.L), ran: ev.some((e) => e.type === "tool_call_started"),
+      messages: new Set(ev.filter((e) => e.type === "text_delta").map((e) => e.message)).size };
+  };
+  for (const [status, error] of [[400, { error: "max_tokens is too large" }], [422, { detail: [{ loc: ["body", "max_tokens"], msg: "too large" }] }], [400, { error: { message: "provider error", metadata: { raw: "max_tokens is too large" } } }]]) {
+    const a = await room("small", (b) => b.max_tokens > 2048 ? { status, error } : { text: "ok" });
+    ok(a.done && a.text === "ok" && a.requests.at(-1).max_tokens === 2048, "a smaller reply when the endpoint refuses the size in " + JSON.stringify(error), a.requests.map((x) => x.max_tokens));
+  }
+  const ls = { call: { name: "ls", args: { path: "." } } };
+  const cut = (text) => ({ text, finish: "length" });
+  const changed = (b) => lastUser(b).includes("Skip listing.");
+  {
+    const a = await room("change", (b, i) => i === 1 ? cut("Let me ") : i === 2 && !changed(b) ? ls : { text: "skip it." }, 1);
+    ok(a.done && a.steered === "delivered" && !a.ran && a.requests.length === 2 && changed(a.requests[1]), "the very next request has the correction, even when going on with a cut reply", a.requests.map(lastUser));
+  }
+  {
+    const answer = " word".repeat(13000);
+    const a = await room("long", () => ({ text: answer }));
+    script = () => ({ text: "yes" });
+    H.chats.send(a.c.id, { id: "again", text: "next" });
+    const done = await until(() => finished(a.c.L).length === 2);
+    const ms = seen.at(-1).body.messages;
+    ok(done && ms.some((m) => m.role === "user" && textOf(m.content).includes("show the proof")) && ms.some((m) => m.role === "assistant" && textOf(m.content).trim() === answer.trim()), "a 13,000 word reply and its question reach the next turn", ms.map((m) => textOf(m.content).length));
+  }
+  for (const n of [128, 255]) {
+    const a = await room("afford", (b) => b.max_tokens > n ? { status: 402, error: { error: { message: "You can only afford " + n } } } : { text: "short" });
+    ok(a.done && a.text === "short" && a.requests.at(-1).max_tokens === n, "a short answer when the balance covers only " + n + " tokens");
+  }
+  {
+    const a = await room("again", (_, i) => i === 1 ? cut("The proof co") : { text: i === 2 ? "" : "ntinues." });
+    ok(a.done && a.text === "The proof continues." && a.messages === 1, "an empty retry in the middle of one message keeps the parts together", a.messages);
+    const saved = JSON.parse(readFileSync(join(home, "state", "chats", a.c.id, "agent", "openmodel-session.json"), "utf8"));
+    const hand = handoverOf(saved.messages);
+    ok(hand.includes("Person: show the proof") && hand.includes("Agent: The proof continues.") && !/last reply was/.test(hand), "a switch carries the completed words without making the host a speaker", hand);
+  }
+  {
+    const a = await room("cut call", (_, i) => i < 4 ? cut("part") : i === 4 ? cut('{"name":"ls","arguments":{"path":"."}}') : { text: "unexpected" });
+    ok(a.done && !a.ran && a.requests.length === 4 && a.text.includes("output limit"), "even a complete-looking text call at the last length stop does not run", a.text);
+  }
+  {
+    const a = await room("repeat", (_, i) => i === 1 ? cut("I need to ch") : ls);
+    ok(a.done && /same ls call 5 times/.test(a.text) && !/output limit/.test(a.text), "a partial reply cannot hide the reason repeated calls stopped", a.text);
+  }
+  {
+    const a = await room("last cut", (_, i) => i <= 4 ? cut("part") : { text: "new answer" }, 4);
+    ok(a.done && a.steered === "delivered" && a.requests.length === 5 && changed(a.requests[4]) && /part.*output limit.*new answer/s.test(a.text), "the cutoff is shown before the answer to a late correction", a.text);
+  }
+  for (const parts of [["Not", " ", "ready"], ["x=1", "\n", "y=2"]]) {
+    const a = await room("space", (_, i) => i < 3 ? cut(parts[i - 1]) : { text: parts[2] });
+    const saved = JSON.parse(readFileSync(join(home, "state", "chats", a.c.id, "agent", "openmodel-session.json"), "utf8"));
+    ok(a.done && handoverOf(saved.messages).includes(parts.join("")), "a switch keeps a continuation consisting of " + JSON.stringify(parts[1]));
+  }
+  for (const parts of [[" function".repeat(28000)], [" word".repeat(32000), " word".repeat(18000)]]) {
+    const a = await room("large", (_, i) => i < parts.length ? cut(parts[i - 1]) : { text: parts[i - 1] + " end" });
+    script = () => ({ text: "yes" });
+    H.chats.send(a.c.id, { id: "again", text: "next" });
+    const done = await until(() => finished(a.c.L).length === 2);
+    const ms = seen.at(-1).body.messages;
+    const answer = ms.filter((m) => m.role === "assistant").map((m) => textOf(m.content)).join("");
+    ok(done && ms.some((m) => m.role === "user" && textOf(m.content).includes("show the proof")) && answer.includes("left out") && answer.endsWith(" end"), "the question and marked excerpts of an oversized reply survive (parts: " + parts.length + ")", answer.length);
+  }
 }
 
 {

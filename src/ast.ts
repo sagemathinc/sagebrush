@@ -6,7 +6,8 @@ export type Expr =
   | { k: "Name"; line: number; id: string; alt?: string }
   | { k: "Const"; line: number; value: Constant }
   | { k: "FString"; line: number; parts: FPart[] }
-  | { k: "BinOp"; line: number; op: string; left: Expr; right: Expr }
+  // (sage: which operand's int is one of Sage's Integers, 1 the left, 2 the right, 3 both; sage-invert.ts)
+  | { k: "BinOp"; line: number; op: string; left: Expr; right: Expr; sage?: 1 | 2 | 3 }
   | { k: "UnaryOp"; line: number; op: string; operand: Expr }
   | { k: "BoolOp"; line: number; op: "and" | "or"; values: Expr[] }
   | { k: "Compare"; line: number; left: Expr; ops: string[]; comparators: Expr[] }
@@ -80,9 +81,9 @@ export interface Alias {
 }
 
 export type Stmt =
-  | { k: "Expr"; line: number; value: Expr }
+  | { k: "Expr"; line: number; value: Expr; silent?: boolean }
   | { k: "Assign"; doc?: true; line: number; targets: Expr[]; value: Expr }
-  | { k: "AugAssign"; line: number; target: Expr; op: string; value: Expr }
+  | { k: "AugAssign"; line: number; target: Expr; op: string; value: Expr; sage?: 1 | 2 | 3 }
   // (simple: the target is a name, not in parentheses: only then is the
   // name annotated, and bound in a function by a bare annotation)
   // (stringized: under `from __future__ import annotations`, the annotation

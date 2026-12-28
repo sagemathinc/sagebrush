@@ -310,6 +310,13 @@ const said = (at, h, path, b = by) => ({ at, k: 0, by: b, h, path });
   is([await gone.was("d/x"), await gone.life("d/x", 1)], [undefined, {}], "a stale assignment never brings a forgotten history back under an old name");
   const z = await look(a, folder, said(4, a.h, "z"), said(5, b.h, "e/x"));
   is([await z.life("d/x", 1), await z.life("e/x", 3), await z.life("e/x", 5)], [{ h: a.h }, { h: a.h }, { h: b.h }], "the history in a commit survives both a folder and a file rename, then reuse of the path");
+  for (const path of ["e/x", "z"]) {
+    const end = { at: 6, k: 0, by, ended: [path], ms: 1 };
+    const after = await look(a, folder, said(4, a.h, "z"), said(5, b.h, "e/x"), end);
+    const expected = path === "z" ? { h: a.h, over: end } : { h: a.h };
+    is(await after.life("d/x", 0), expected, `the history began after the queried commit, then a rename and deletion of ${path}`);
+    is(await after.life("d/x", 1), expected, `the renamed file's lifetime after deleting ${path}`);
+  }
 }
 {
   // Follow the owner of x forward, one folder at a time, even where another history already has that name.

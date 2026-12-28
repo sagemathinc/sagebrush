@@ -1,0 +1,9 @@
+SLATEC Common Mathematical Library, version 4.1 (July 1993).
+Routines DPCHIM and DPCHST of its PCHIP package, by F. N. Fritsch, Lawrence Livermore National Laboratory.
+
+The routines carry no copyright notice. The library's status is stated in the "Guide to the SLATEC Common
+Mathematical Library" (K. W. Fong, T. H. Jefferson, T. Suyehiro, L. Walton), https://www.netlib.org/slatec/guide,
+section 4, "Obtaining the Library":
+
+    The Library is in the public domain and distributed by the Energy Science
+    and Technology Software Center.

@@ -22,6 +22,7 @@ ok(weekOf(Date.UTC(2026, 11, 28)) === "2026w53" && weekOf(Date.UTC(2027, 0, 3)) 
   ok(names(X) === "a.md,b.md" && recs(A).length === 1 && recs(A)[0].rec.data.items.length === 2 && X.all().every((x) => x.device.name === "Laptop" && x.here), "written, it's one record", [names(X), recs(A).length]);
   await X.flush(); clock.ahead += DAY; X.saw(thing("a.md")); await X.flush();
   ok(names(X) === "a.md,a.md,b.md", "another day has a line of its own", names(X));
+  clock.ahead += 1000; // (a moment later: the newest by its time)
   X.saw(thing("key.md", { title: `ghp_${"a1B2c3D4e5".repeat(4)}`, lines: "words of the file" })); await X.flush();
   ok(!JSON.stringify(recs(A).map((r) => r.rec.data)).match(/ghp_|words of the file/) && X.all()[0].title === "[key]", "no key, and none of its words", X.all()[0]);
 }
@@ -248,8 +249,64 @@ for (const [how, take] of [["all", (Y) => Y.clear()], ["it", (Y) => Y.remove("li
   await open("a.md"); said.push(list(X)); await open("a.md"); said.push(list(X));
   const R = await browser({ db: A.db, key: A.key }), Z = openHistory(R.copy, { name: "Device 0", now }); said.push(list(Z)); await Z.flush(); said.push(list(Z));
   await A.copy.vouch(B.copy.key, true); const back = names(X); await open("a.md"); said.push(list(X));
-  ok(said.join(" | ") === "a.md 3,b.md 2 | a.md 4,b.md 2 | a.md 4,b.md 2 | a.md 4,b.md 2 | a.md 5,b.md 2" && back === "b.md,a.md", `a browser that removed ${how} is taken out, and a thing opened again: the last time counts, also after a reload, and once that browser is let in again`, [said, back]);
+  ok(said.join(" | ") === "a.md 3,b.md 2 | a.md 4,b.md 2 | a.md 4,b.md 2 | a.md 4,b.md 2 | a.md 5,b.md 2" && back === "a.md,b.md", `a browser that removed ${how} is taken out, and a thing opened again: the last time counts, also after a reload, and once that browser is let in again`, [said, back]);
   Z.stop(); R.copy.stop(); stop();
+}
+// ---- a browser removes something, or all, and isn't the person's any more after that: all that was opened stays, and what
+//      was removed stays removed
+for (const how of ["one thing", "all"]) for (const again of [false, true]) {
+  const l = [await browser(), await browser(), await browser()], [A, B, C] = l, open = (b, i) => openHistory(b.copy, { name: "ABC"[i], now }), h = l.map(open);
+  for (const x of l) for (const y of l) if (x !== y) await x.copy.vouch(y.copy.key, true);
+  const give = async (x, y) => void (await y.copy.add([...x.copy.all()].map((r) => r.rec), "elsewhere")), list = (i) => h[i].all().map((v) => v.title).join() || "-";
+  const rest = async (who) => { for (let k = 0; k < 4; k++) { for (const i of who) for (const j of who) if (i !== j) await give(l[i], l[j]); for (const i of who) if (h[i].waits()) await h[i].flush(); clock.ahead += 1000; } };
+  const saw = (i, n) => { h[i].saw(thing(n)); clock.ahead += 60_000; }, old = [];
+  saw(2, "c1"); saw(2, "c2"); saw(1, "b1"); saw(0, "a1"); await rest([0, 1, 2]); old.push(...[...A.copy.all()].map((r) => r.rec));
+  await (how === "all" ? h[1].clear() : h[1].remove("lite:~/c1")); await rest([0, 1, 2]);
+  if (how === "all") { saw(2, "c3"); saw(0, "a3"); await rest([0, 1, 2]); }
+  const want = how === "all" ? "a3,c3" : "a1,b1,c2"; await A.copy.vouch(B.copy.key, false);
+  // (closed and opened again at once, before anything more is written)
+  const anew = async (i) => { h[i].stop(); l[i].copy.stop(); l[i] = await browser({ db: l[i].db, key: l[i].key }); h[i] = open(l[i], i); };
+  if (again) await anew(0);
+  const now1 = list(0); await give(l[0], l[2]); if (again) await anew(2); const now2 = list(2); await rest([0, 2]);
+  // (what B writes from here on is nobody's; a browser that comes later has all of it; and one that still had it brings nothing back)
+  h[1].saw(thing("b9")); await h[1].flush(); await h[1].clear(); await give(B, l[0]); await give(B, l[2]); await rest([0, 2]);
+  const D = await browser(), Z = openHistory(D.copy, { name: "D", now }); await D.copy.vouch(l[0].copy.key, true); await l[0].copy.add([...D.copy.all()].map((r) => r.rec), "elsewhere"); await D.copy.add([...l[2].copy.all()].map((r) => r.rec), "elsewhere"); await D.copy.add(old, "elsewhere"); if (Z.waits()) await Z.flush();
+  const said = [now1, now2, list(0), list(2), Z.all().map((v) => v.title).join()], quiet = !h[0].waits() && !h[2].waits() && !Z.waits();
+  ok(said.every((x) => x === want) && quiet, `a browser that removed ${how} is taken out${again ? ", and the others' pages are opened again" : ""}: all that was opened stays, and what was removed stays removed`, [want, said, quiet]);
+  for (const x of [...h, Z]) x.stop(); for (const x of [...l, D]) x.copy.stop();
+}
+// ---- a browser that is taken out goes on removing things, and one of theirs that hasn't heard yet still takes its word: what
+//      was opened since by who had heard of the removal stays
+for (const what of ["all", "one thing"]) for (const before of [false, true]) for (const own of [false, true]) {
+  const { l: [A, B, C], h: [X, Y, Z], rest, stop } = await pairOf(3), give = async (a, b) => void (await b.copy.add([...a.copy.all()].map((k) => k.rec), "elsewhere")), take = () => (what === "all" ? Z.clear() : Z.remove("lite:~/x.md"));
+  if (before) { await take(); await rest(); }
+  await A.copy.vouch(C.copy.key, false); await take(); await give(C, A); clock.ahead += 60_000;
+  if (own) await X.remove("lite:~/y.md");
+  X.saw(thing("x.md")); await X.flush(); await give(C, B); await give(A, B);
+  for (let i = 0; i < 4; i++) { await X.flush(); await Y.flush(); await give(A, B); await give(B, A); }
+  ok(names(X) === "x.md" && names(Y) === "x.md", `${what} removed by a browser that is out${before ? " and had removed it before" : ""}, which another takes for theirs a while: what was opened after it${own ? ", and after something else was removed here," : ""} stays`, [names(X), names(Y)]);
+  stop();
+}
+// ---- …and it says a removal is one of another browser's of theirs, with a high number: what that one removes goes all the same
+for (const how of ["known by its removals", "known by what was opened after them"]) {
+  const { l: [A, B, C], h: [X, Y, Z], rest, stop } = await pairOf(3), give = async (a, b) => void (await b.copy.add([...a.copy.all()].map((k) => k.rec), "elsewhere"));
+  await Y.clear(); await rest(); const by = recs(A).flatMap((k) => k.rec.data.items).find((x) => x.kind === "gone").by;
+  if (how !== "known by its removals") { X.saw(thing("w.md")); await X.flush(); await X.clear(); await rest(); }
+  await A.copy.vouch(C.copy.key, false);
+  await C.copy.make("seen", `sn-${Z.me.id}-2026w01-1`, { device: Z.me, items: [{ kind: "gone", to: "*", at: now(), n: 100_000, by }] }, "person"); await give(C, A);
+  X.saw(thing("x.md")); await X.flush(); const named = recs(A).flatMap((k) => k.rec.data.items).find((x) => x.title === "x.md")?.h?.[by] ?? 0; await Y.clear();
+  for (let i = 0; i < 4; i++) { await give(A, B); await give(B, A); await X.flush(); await Y.flush(); }
+  ok(named < 100_000 && !names(X) && !names(Y), `a removal made up under the name of a tab of theirs, ${how}: what that tab clears is gone`, [named, names(X), names(Y)]);
+  stop();
+}
+// ---- …and one that stands for a removal of theirs that isn't known here isn't believed either: that one takes what's opened here
+{
+  const { l: [A, B, C], h: [X, Y, Z], stop } = await pairOf(3), give = async (a, b) => void (await b.copy.add([...a.copy.all()].map((k) => k.rec), "elsewhere"));
+  await A.copy.vouch(C.copy.key, false); await Y.clear(); await give(B, C); await Z.clear(); await A.copy.add([...C.copy.all()].map((k) => k.rec).filter((r) => r.kind === "seen" && r.by.key === C.copy.key && r.data.device.id === Z.me.id), "elsewhere");
+  X.saw(thing("x.md")); await X.flush(); await give(C, B);
+  for (let i = 0; i < 4; i++) { await give(A, B); await give(B, A); await X.flush(); await Y.flush(); }
+  ok(!names(X) && !names(Y), "a browser that is out cleared all after one of theirs had, which this page hasn't heard of: what was opened here goes with that one's", [names(X), names(Y)]);
+  stop();
 }
 // ---- a removal that couldn't be written, in one of two tabs
 {

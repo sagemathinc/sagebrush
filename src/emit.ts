@@ -12,6 +12,8 @@ const UNARY: Record<string, string> = { "-": "neg", "+": "pos", "~": "invert", "
 const ANNOT_FORMAT = "$afmt";
 
 const REUSING = new Set(["add", "sub", "mul", "truediv"]);
+// The operators that read a Sage number beside a NumPy one (runtime/index.ts, SAGE_OPS): besides / and ** of Sage source
+const SAGE_NP = new Set(["add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"]);
 const FRESH_OPS = new Set(["add", "sub", "mul", "truediv", "floordiv", "mod", "pow"]);
 const tmpOperand = (e: A.Expr) => (e.k === "BinOp" && FRESH_OPS.has(BIN[e.op])) || (e.k === "UnaryOp" && e.op === "-");
 
@@ -474,8 +476,9 @@ export class Emitter {
         // an operand that is itself an operator expression may be a
         // temporary array the operation can reuse (FRESH in runtime/ops.ts)
         const w = (tmpOperand(e.left) ? 1 : 0) | (tmpOperand(e.right) ? 2 : 0);
-        if (w && REUSING.has(BIN[e.op])) return `${BIN[e.op]}T(${this.ex(e.left)}, ${this.ex(e.right)}, ${w})`;
-        return `${BIN[e.op]}(${this.ex(e.left)}, ${this.ex(e.right)})`;
+        const op = (e.sage && SAGE_NP.has(BIN[e.op]) ? "s" : "") + BIN[e.op], side = e.sage ? `, ${e.sage}` : "";
+        if (w && REUSING.has(BIN[e.op])) return `${op}T(${this.ex(e.left)}, ${this.ex(e.right)}, ${w}${side})`;
+        return `${op}(${this.ex(e.left)}, ${this.ex(e.right)}${side})`;
       }
       case "UnaryOp":
         if (e.op === "not") return `!${this.bool(e.operand)}`;
@@ -1448,18 +1451,18 @@ export class Emitter {
   }
 
   augAssign(st: Extract<A.Stmt, { k: "AugAssign" }>) {
-    const op = "i" + BIN[st.op];
+    const op = (st.sage && SAGE_NP.has(BIN[st.op]) ? "s" : "") + "i" + BIN[st.op], side = st.sage ? `, ${st.sage}` : "";
     const t = st.target;
-    if (t.k === "Name") return this.w(this.storeName(t.id, `${op}(${this.load(t.id, false, t.alt)}, ${this.ex(st.value)})`));
+    if (t.k === "Name") return this.w(this.storeName(t.id, `${op}(${this.load(t.id, false, t.alt)}, ${this.ex(st.value)}${side})`));
     if (t.k === "Attribute") {
       const o = this.temp();
       this.w(`${o} = ${this.ex(t.value)};`);
-      return this.w(`${this.site("siteSet", t.attr)}(${o}, ${op}(${this.site("siteGet", t.attr)}(${o}), ${this.ex(st.value)}));`);
+      return this.w(`${this.site("siteSet", t.attr)}(${o}, ${op}(${this.site("siteGet", t.attr)}(${o}), ${this.ex(st.value)}${side}));`);
     }
     if (t.k === "Subscript") {
       const o = this.temp(), k = this.temp();
       this.w(`${o} = ${this.ex(t.value)}; ${k} = ${this.ex(t.index)};`);
-      return this.w(`setitem(${o}, ${k}, ${op}(getitem(${o}, ${k}), ${this.ex(st.value)}));`);
+      return this.w(`setitem(${o}, ${k}, ${op}(getitem(${o}, ${k}), ${this.ex(st.value)}${side}));`);
     }
     this.fail("illegal expression for augmented assignment");
   }
@@ -1882,6 +1885,8 @@ const RUNTIME_NAMES = [
   "iadd", "isub", "imul", "itruediv", "ifloordiv", "imod", "ipow", "ilshift", "irshift", "iand", "ior", "ixor", "imatmul",
   "addT", "subT", "mulT", "truedivT",
   "sagediv", "isagediv", "sagepow", "isagepow", "sageinvert",
+  "sadd", "ssub", "smul", "sfloordiv", "smod", "slshift", "srshift", "sand", "sor", "sxor", "saddT", "ssubT", "smulT",
+  "siadd", "sisub", "simul", "sifloordiv", "simod", "silshift", "sirshift", "siand", "sior", "sixor",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
   "iter", "DONE", "unpack", "unpackEx", "toArray", "listItems", "fmt", "formatConvert", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",

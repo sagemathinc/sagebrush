@@ -105,10 +105,11 @@ export const session = new ChatSession({
   remote: (t) => hostAgents?.remote(t) ?? null,
   // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
   // (a chat whose agent runs in this page (an open model, the next UI): to it, whatever else is connected)
-  demo: (prompt, emit, chat, opened) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened) : linuxClaude && chat && linuxFor(chat) ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
+  demo: (prompt, emit, chat, opened, by) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened, by) : linuxClaude && chat && linuxFor(chat) ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
   inPage: (t) => !!pageAgent?.has(t.id),
   elsewhere: () => chatStore?.liveElsewhere() ?? new Set(),
   opened: (chat) => (pageAgent?.has(chat) ? pageAgent.opened(chat) : undefined),
+  sender: (chat) => (pageAgent?.has(chat) ? pageAgent.sender() : undefined),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
   mayDemo: (t) => !!pageAgent?.has(t.id) || (linuxFor(t.id) ? !!linuxOf(t.id) && linuxOpen() : mayDemo(t)),
   localAgent: (threadId) => pageAgent?.name(threadId) ?? linuxOf(threadId)?.name ?? null,

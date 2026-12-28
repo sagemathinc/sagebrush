@@ -69,6 +69,9 @@ export function stamp(db: Database, now = Date.now()): void {
 /** At a start, before anybody is served: compared, noted, and only then stamped */
 export function atStart(db: Database, bucket: string, now = Date.now()): Ahead | null {
   return db.transaction(() => {
+    // (a write first, of nothing: SQLite waits for another process's lock only at a transaction's first statement, not
+    // when one that has read begins to write)
+    db.query("DELETE FROM selfhost_meta WHERE 0").run();
     const a = storeAhead(db, bucket);
     // (seen again, the same older copy put back a second time, say: what it holds is from before now, so since when is now)
     const was = aheadNoted(db);

@@ -37,6 +37,7 @@ type LinuxAgents = {
   turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
   showChat(chat: string | null): void;
+  chooserFor(chat: string): void;
   tell(chat: string, text: string): boolean;
   clear?(chat: string): void;
   setPreamble?(chat: string, log: string): void;
@@ -52,9 +53,11 @@ export type PageAgent = {
   name(chat: string): string | null;
   /** its short name, for the header, the composer's placeholder and Stop ("Qwen3.5-9B · OpenRouter") */
   label(chat: string): string | null;
-  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string, opened?: OpenFile[]): import("../../workspace/agent-chat/session").LocalTurn;
+  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string, opened?: OpenFile[], by?: () => string | null): import("../../workspace/agent-chat/session").LocalTurn;
   /** the files open beside a chat now, by address: taken as the person sends a message, given to its turn */
   opened(chat: string): OpenFile[];
+  /** who sends a message in a chat now (om/kept-for.ts sender), given to its turn */
+  sender(): () => string | null;
 };
 type OpenFile = { address: string; shown?: boolean };
 export let pageAgent: PageAgent | null = null;
@@ -86,10 +89,10 @@ export type HostAgents = {
   waiting(id: string, message: import("../../workspace/agent-chat/events").UserEntry): import("../../workspace/agent-chat/view").Unsent["update"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
-  label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; host: string; state: "on" | "wait" | ""; words: string } | null;
+  label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; /** the words of these its host is still to say: their room is kept */ rest: string; /** …it didn't in time: they aren't waited for */ late: boolean; host: string; state: "on" | "wait" | ""; words: string } | null;
   /** a file or folder was moved: the files open beside each chat of the hosts follow it (`f`: a chat's, true if one did),
    *  those of chats kept in this browser and not opened yet too (`shut`: nothing of theirs is on the page) */
-  follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean): Promise<void>;
+  follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean, liveOnly?: boolean): Promise<void>;
   /** its host was tried and isn't connected: why nothing more comes of a turn that ran, in words; else null */
   lost(id: string): string | null;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
@@ -144,7 +147,9 @@ export type HostAgents = {
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
   /** the host's own window, at its sign-ins or its updates if that's what was pressed */
-  panel(host: string, view?: "main" | "signins" | "updates"): void;
+  panel(host: string, view?: "main" | "signins" | "updates" | "agents"): void;
+  /** a chat on a host (one not made yet too), as the dialogs about it say it */
+  agentIn(id: string): { title: string; host: string } | null;
   create(host: string): void;
   /** the hosts a new chat can be made on, by name */
   ours(): { id: string; name: string }[];
@@ -187,7 +192,7 @@ export let connectedHere = false;
 export let personIn: string | null = null;
 
 // (a press in the chat list holds the pane's redraw too: renderArtifacts asks for it, the release draws it)
-export let artifactsPending = false;
+export let artifactsPending: boolean | "received" = false;
 
 // The page's handles, made by page.ts in its order as the page starts (the composer, dictation, Delegate), each given
 // here at once, for the modules that use them after.
@@ -208,12 +213,17 @@ export function setWorkspace(v: typeof workspace) { workspace = v; }
  *  can't be. */
 export let filesWait: (() => void)[] | null = [];
 export function filesKnown() { const l = filesWait; filesWait = null; for (const f of l ?? []) try { f(); } catch (e) { reportError(e); } }
-export function setOpenArtifact(v: typeof openArtifact) { openArtifact = v; }
+/** A file shown or the panel closed, even if the panel ends up as it was. */
+export let paneChanges = 0;
+export function setOpenArtifact(v: typeof openArtifact) { if (v !== openArtifact) paneChanges++; openArtifact = v; }
 export function setFullscreen(v: typeof fullscreen) { fullscreen = v; }
 export function setHeadKey(v: typeof headKey) { headKey = v; }
 export function setConnectedHere(v: typeof connectedHere) { connectedHere = v; }
 export function setPersonIn(v: typeof personIn) { personIn = v; }
-export function setArtifactsPending(v: typeof artifactsPending) { artifactsPending = v; }
+export function setArtifactsPending(v: typeof artifactsPending) {
+  // A local redraw already waiting for release still needs to be kept.
+  if (v !== "received" || artifactsPending !== true) artifactsPending = v;
+}
 export function setEditor(v: typeof editor) { editor = v; }
 export function setDictation(v: typeof dictation) { dictation = v; }
 export function setDelegateTasks(v: typeof delegateTasks) { delegateTasks = v; }

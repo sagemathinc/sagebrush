@@ -158,4 +158,41 @@ for (const agent of ["claude", "codex"]) {
   ok(/^start/.test(got.state) && N.became(other, { id: "am-1", to: "tests" })?.state === "started" && N.became(other, { id: "am-2", to: "tests" }) === null && !N.handleFree("tests"), "a conversation is removed and the host killed as it goes: which messages it had is still known", [got, N.became(other, { id: "am-1", to: "tests" })]);
   N.stop(); D.stopAll();
 }
+// ================= what waited here while the host was off is looked at again before its agent is given it
+{
+  const clock = Date.now, HOUR = 3_600_000, mdir = join(home, "again"), host = "c".repeat(26), list = [{ id: host, name: "Studio", connected: true }];
+  const others = { place: "big-server", list: () => list, call: async () => ({ closed: {} }), secret: () => new Uint8Array(32) }, { createHmac } = await import("node:crypto"), tags = [createHmac("sha256", new Uint8Array(32)).update("t").digest("hex").slice(0, 32)];
+  try {
+    for (const agent of ["claude", "codex"]) {
+      const dir = fresh(); let M;
+      const up = () => { const C = open(dir, { works: (h, f) => M.works(h, f) }); M = openMessages({ dir: `${mdir}-${agent}`, chats: C, others, now: () => Date.now() }); return C; };
+      const off = (C) => { M.stop(); C.stopAll(); }, on = async (id) => { const C = up(); C.resume(); await until(() => !C.isRunning(id) && !C.busy(), 15_000); return C; };
+      const drops = (C, id) => evs(C, id).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped").map((e) => e.params.reason).join(), notices = (C, id) => evs(C, id).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
+      let C = up(), k = 0;
+      const chat = () => { const id = C.create(agent, "t").id, handle = `tests${++k}`; M.setAgent(id, { handle, tags: ["t"] }); return [id, (m, text, more = {}) => M.receive(host, { id: m, from: "docs", tags, to: handle, text, ...more }), (m) => M.became(host, { id: m, to: handle })]; };
+      // ---- off for most of a day: not what's past its sender's deadline; off for longer: nothing that waited, as with one from here
+      const word = (x) => `${agent}, ${x}`;
+      for (const [hours, name] of [[20, "most of a day"], [25, "over a day"]]) {
+        const [id, take, was] = chat(), w = (x) => word(`${x}, ${name}`), all = ["good for an hour", "good for two days", "with no deadline", "from here"], day = hours < 24;
+        const began = clock() + 48 * k * HOUR; Date.now = () => began + clock() % HOUR; C.paused = "the host is restarting";
+        take("l1", w(all[0]), { left: HOUR }); take("l2", w(all[1]), { left: 48 * HOUR }); take("l3", w(all[2])); C.send(id, { id: "h1", text: w(all[3]), from: "near" });
+        off(C); Date.now = () => began + hours * HOUR + clock() % HOUR; C = await on(id);
+        const got = all.map((x) => given(w(x))), says = ["l1", "l2", "l3"].map((m) => { const r = was(m); return `${r?.state}${r?.late ? "/late" : ""}`; });
+        ok(got.join() === (day ? "0,1,1,1" : "0,0,0,0"), `${agent}: the host was off for ${name}: ${day ? "one past its sender's deadline isn't given, the others are, once" : "what waited isn't given, wherever it's from"}`, got);
+        ok(says.join() === (day ? "stopped/late,started,started" : "stopped/late,stopped/late,stopped/late") && take("l1", w(all[0])).late === true && given(w(all[0])) === 0, "…its host is told that it was too old, also if it brings it again", says);
+        off(C); C = await on(id); ok(was("l1")?.late === true && drops(C, id).split(",").filter((x) => x === "late").length === (day ? 1 : 3) && given(w(all[1])) === (day ? 1 : 0), "…and the start after that says the same", drops(C, id));
+      }
+      // ---- its host was taken out meanwhile
+      C.paused = null; const [gone, bring, became] = chat();
+      C.paused = "the host is restarting"; bring("g1", word("from one taken out")); bring("g2", word("another from there")); C.send(gone, { id: "p2", text: word("and the person's own") });
+      // (one that came before it was noted which host it's from)
+      const [old] = chat(); C.send(old, { id: "ap-older", text: word("from an older one"), from }); C.send(old, { id: "ap-older2", text: word("from no host"), from: "docs@nowhere" });
+      off(C); const [kept] = list.splice(0); C = await on(gone);
+      ok(given(word("from one taken out")) + given(word("another from there")) + given(word("from an older one")) === 0 && given(word("and the person's own")) === 1, `${agent}: its host doesn't work with this one any more: it isn't given; the person's own is`);
+      ok(notices(C, gone).join() === "2 messages from @docs@studio waited here, and weren't given to this agent: that host doesn't work with this one any more." && became("g1")?.state === "stopped" && !became("g1").late, "…and the person is told, in one line", [notices(C, gone), became("g1")]);
+      off(C); C = await on(gone); ok(notices(C, gone).length === 1 && notices(C, old).length === 2, "…once", [notices(C, gone), notices(C, old)]);
+      list.push(kept); off(C); Date.now = clock;
+    }
+  } finally { Date.now = clock; }
+}
 done();

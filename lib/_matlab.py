@@ -1164,7 +1164,7 @@ def _lu_factors(A):
 
 
 def _tri_solve(T, b, lower, transpose=False):
-    """T x = b (or T' x = b, conjugated) for triangular T"""
+    """T x = b (or T' x = b, conjugated) for triangular T; its sums in order, as the engine's lu_tri adds them"""
     n = T.shape[0]
     M = np.conj(T.T) if transpose else T
     low = lower != transpose
@@ -1172,9 +1172,9 @@ def _tri_solve(T, b, lower, transpose=False):
     order = range(n) if low else range(n - 1, -1, -1)
     for i in order:
         if low:
-            s_ = x[i] - np.dot(M[i, :i], x[:i])
+            s_ = x[i] - _matmul(M[i, :i], x[:i])
         else:
-            s_ = x[i] - np.dot(M[i, i + 1:], x[i + 1:])
+            s_ = x[i] - _matmul(M[i, i + 1:], x[i + 1:])
         x[i] = s_ / M[i, i]
     return x
 
@@ -15469,7 +15469,7 @@ _lazy_family("_matlab_datetime", ("datetime", "NaT", "duration", "milliseconds",
 # (lib/_matlab_funfun.py, the function functions, optimization options and solvers: lazy, its own chunk
 # matlab-funfun (web/lib-chunks.mts), imported by the first call of one of its built-ins)
 _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",
-           "optimset", "quad", "quadgk"))
+           "optimset", "quad", "quad2d", "quadgk"))
 # (lib/_matlab_eigs.py, eigs: lazy, its own chunk matlab-eigs (web/lib-chunks.mts), imported by its first call)
 _lazy_family("_matlab_eigs", ("eigs",))
 _lazy_family("_matlab_arguments", ("nargin", "nargout", "narginchk", "nargoutchk"))

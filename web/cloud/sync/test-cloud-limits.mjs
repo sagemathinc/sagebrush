@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=46
+// ci: web-sync.8 order=246
 // What an account may keep in Cloud and send to it (web/cloud/sync/cloud-limits.ts), against the real route in Miniflare: refused
 // when a push begins, before anything is uploaded; two browsers never given the last of it both; each object counted once;
 // a push that only deletes files let through beyond it, so far and no further; and reading never refused.

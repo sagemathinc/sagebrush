@@ -503,7 +503,7 @@ try {
   await release("P");
   check(early === "waiting" && (await ev(`${W}.read("/Old board.board.json").then(() => true)`, 5000)), `a hold asked for while the lock is busy waits for its grant, and once released the workspace answers (${early})`);
   // random interleavings of the page's saves and an agent's writes (30 fixed seeds and one random, CORR-105-2): nothing either
-  // wrote last is lost, unless the other wrote after it, which CAS lets only a writer that read it do
+  // wrote last is lost
   const rngOf = (seed) => { let r = seed; return () => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648); };
   const seeds = process.env.WS_SEED ? [Number(process.env.WS_SEED)] : [...Array(30).keys()].map((k) => k + 1).concat([1000 + Math.floor(Math.random() * 100000)]);
   const lost = [];
@@ -518,17 +518,16 @@ try {
   await until(`!!${B}?.snapshot()`, 60000);
   for (const seed of seeds) {
     const rand = rngOf(seed);
-    let lastPage = null, lastAgent = null, lastAgentK = -1, lastPageK = -1;
+    let lastPage = null, lastAgent = null;
     for (let k = 0; k < 12; k++) {
       const r = rand();
       if (r < 0.4) {
         lastPage = `s${seed} page ${k}`;
-        lastPageK = k;
         await ev(`${B}.edit((d) => { d.title = ${JSON.stringify(lastPage)}; }).then(() => 1)`);
       } else if (r < 0.8) {
         const t = `s${seed} agent ${k}`;
-        const ok = await ev(`${W}.read("/Old board.board.json").then((x) => ${W}.write("/Old board.board.json", { title: ${JSON.stringify(t)}, nodes: [] }, { base: x.rev })).then(() => true, () => false)`);
-        if (ok) { lastAgent = t; lastAgentK = k; }
+        const ok = await ev(`${W}.read("/Old board.board.json").then((x) => ${W}.write("/Old board.board.json", { title: x.content.title, nodes: [{ id: "agent", text: ${JSON.stringify(t)} }, ...x.content.nodes.filter((n) => n.id !== "agent")] }, { base: x.rev })).then(() => true, () => false)`);
+        if (ok) lastAgent = t;
       } else {
         await hold("Z");
         await sleep(Math.floor(rand() * 200));
@@ -541,10 +540,11 @@ try {
     const drained = await ev(`(async () => { for (let i = 0; i < 1000; i++) { const q = window.sagebrush.wsFlush(); await q.catch(() => {}); if (window.sagebrush.wsFlush() === q) return true; } return false; })()`);
     if (!drained) lost.push(`seed ${seed}: the page's save queue never settled`);
     const { titles } = await ev(`${TITLES}()`);
+    // (the two are put together (web/board/take.ts): the agent's note, and the page's title)
+    const notes = await ev(`${W}.list("/").then((l) => Promise.all(l.filter((e) => e.kind === "board").map((e) => ${W}.read(e.path).then((r) => JSON.stringify(r.content.nodes), () => "")))).then((x) => x.join(""))`);
     const kept = (t) => titles.some((x) => x === t || x === t + " (your changes, made while it changed elsewhere)");
-    // (a writer's last write may be gone only if the other wrote after it, with CAS: it read that write, or it couldn't have written)
-    if (lastPage && !kept(lastPage) && !(lastAgentK > lastPageK)) lost.push(`seed ${seed}: the page's last save "${lastPage}" is in no board; log ${JSON.stringify((await ev(`window.sagebrush.saveLog?.()`)).slice(-30))}`);
-    if (lastAgent && !kept(lastAgent) && !(lastPageK > lastAgentK)) lost.push(`seed ${seed}: the agent's last write "${lastAgent}" is gone`);
+    if (lastPage && !kept(lastPage)) lost.push(`seed ${seed}: the page's last save "${lastPage}" is in no board; log ${JSON.stringify((await ev(`window.sagebrush.saveLog?.()`)).slice(-30))}`);
+    if (lastAgent && !notes.includes(lastAgent)) lost.push(`seed ${seed}: the agent's last write "${lastAgent}" is gone`);
   }
   check(lost.length === 0, `random interleavings, seeds ${seeds.join(",")}: nothing lost` + (lost.length ? "\n    " + lost.join("\n    ") : ""));
   // (the pin: a board renamed between the list and its read is listed and read again, its title still found)

@@ -5,6 +5,7 @@
 // what couldn't be saved, and a part of the page that can't be loaded, are said.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-download-all.mjs
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -93,6 +94,7 @@ try {
   await start();
   const r1 = await ready(), words = await said();
   ok("DA-ready", r1 && /3 files and 2 folders/.test(words) && /Chats, the Trash and earlier versions aren't in it/.test(words) && !/could be saved/.test(words), "it counts what's there, and says what isn't in it", words);
+  ok("DA-no-store", !(await ev(`indexedDB.databases().then((l) => l.map((d) => d.name))`)).includes("sagebrush-tex-drafts") && !/could be checked/.test(words), "a browser that has no drafts of a .tex: none looked for in vain, no database made for them", words);
   await press("Save…");
   ok("DA-saved", (await seen(`!!window.__zip && /Exported sagebrush-/.test(${D}?.innerText ?? "")`, 30000)) && (await ev(`window.__zip.name`)).endsWith(".zip"), "Save…: saved, and said", await said());
   const file = join(out, "all.zip");
@@ -145,7 +147,7 @@ try {
   await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
   await ev(`(window.__quick(), true)`);
 
-  // ("Export again" closed as it starts, and asked for anew at once: refused, with a way out)
+  // ("Export again" closed as it starts, and asked for anew at once: that one waits till it has stopped)
   await ev(`(__SB_EXPORT_TEST__.beforePreflight = () => { throw new Error("stopped by the test"); }, true)`);
   await start();
   await seen(`/The export stopped/.test(${D}?.innerText ?? "")`, 15000);
@@ -155,8 +157,9 @@ try {
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
   await start();
-  const refused = await seen(`/hadn't stopped yet/.test(${D}?.innerText ?? "")`, 10000), saysSo = await said();
-  ok("DA-refused", pressed && refused && (await press("Close")) && (await seen(`!document.querySelector('dialog.sb-all-dlg')`, 5000)), "asked for while an Export again is stopping: it says so, with Close", saysSo);
+  ok("DA-waits-again", pressed && (await ready()), "asked for while an Export again is stopping: it waits for it, and counts", await said());
+  await press("Cancel");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
   await ev(`(window.__quick(), true)`);
   await sleep(3200);
 
@@ -197,18 +200,114 @@ try {
   await ev(`(() => { const t = ${boxB}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
   await send("Input.insertText", { text: "x" }); // (typed in: its tab stays)
   await ev(`(window.__b = ${boxB}, true)`);
-  await show("/plan.board.json", `!!${FR("board-frame")}?.contentWindow?.sagebrushBoard && !!${FR("board-frame")}.contentDocument.querySelector('[data-sbb="title"]')`);
+  await show("/plan.board.json", `!!${FR("board-frame")}?.contentWindow?.sagebrushBoard && !!${FR("board-frame")}.contentDocument.querySelector('[data-sbb="title"]')?.textContent`); // (drawn: before the storage is full)
   await ev(`(window.__board = ${FR("board-frame")}, true)`);
   for (const w of ["window", "__tex.contentWindow", "__board.contentWindow"]) await ev(`${full2}(${w})`);
   await ev(`(() => { __b.value += "more"; __b.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`); // (behind the board's tab)
   await ev(`(() => { const t = __tex.contentDocument.querySelector(".tex-src"); t.value = "% not kept\\n" + t.value; t.dispatchEvent(new __tex.contentWindow.Event("input", { bubbles: true })); return true; })()`);
-  await ev(`(() => { const d = __board.contentDocument, t = d.querySelector('[data-sbb="title"]'); t.click(); const i = t.querySelector("input") ?? d.querySelector('input[data-sbb], [data-sbb="title"] input'); i.focus(); i.select(); d.execCommand("insertText", false, "New title"); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); i.blur(); return true; })()`);
+  // (its title can be changed once the board is drawn: a click before that does nothing)
+  await until(`(() => { const t = __board.contentDocument.querySelector('[data-sbb="title"]'); if (!t.querySelector("input")) t.click(); return !!t.querySelector("input"); })()`, 30000);
+  await ev(`(() => { const d = __board.contentDocument, t = d.querySelector('[data-sbb="title"]'); const i = t.querySelector("input"); i.focus(); i.select(); d.execCommand("insertText", false, "New title"); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); i.blur(); return true; })()`);
   await start();
   const r7 = await seen(`/Ready: /.test(${D}?.innerText ?? "")`, 60000), all = await said();
   ok("DA-all-named", r7 && ["/notes.txt", "/b.txt", "/paper.tex", "/plan.board.json"].every((p) => all.includes(p)) && /moved\.ipynb|sum\.ipynb/.test(all) && !/ more/.test(all), "nothing can be saved now: a text, a .tex, a board and a notebook, each named", all);
   await press("Cancel");
   await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
   ok("DA-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  // ---- .tex files nobody has open, closed before their last save: each has its text in a draft
+  await send("Page.reload");
+  await sleep(300);
+  await until(`document.readyState === 'complete' && !!${top}`, 30000);
+  await ev(`(window.__SB_EXPORT_TEST__ = { noPicker: true, onHand: (blob, name) => { window.__zip = { blob, name }; } }, true)`);
+  const TEX = "\\documentclass{article}\n\\begin{document}\nOne.\n\\end{document}\n";
+  for (const p of ["/late.tex", "/big.tex", "/same.tex", "/asked.tex", "/since.tex", "/two.tex", "/older.tex", "/gens.tex", "/away.tex", "/binned.tex"]) await make(p, TEX);
+  await make("/mark.tex", "\ufeff" + TEX.replaceAll("\n", "\r\n"));
+  await ev(`(async () => {
+    const w = window.__pageFiles.w, T = ${JSON.stringify(TEX)};
+    for (const k of Object.keys(localStorage)) if (k.startsWith("sb-tex-draft:")) localStorage.removeItem(k);
+    const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-tex-drafts", 1); q.onupgradeneeded = () => q.result.createObjectStore("drafts", { keyPath: ["fid", "writerId"] }); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
+    const d = async (p, text, more = {}) => ({ fid: (await w.stat(p)).fid, writerId: "0123456789abcdef".repeat(2), gen: 1, path: p, baseRev: (await w.stat(p)).rev, text, t: 1, ...more });
+    const other = "fedcba9876543210".repeat(2);
+    const ls = (x) => localStorage.setItem("sb-tex-draft:" + x.fid + ":" + x.writerId, JSON.stringify(x));
+    ls(await d("/late.tex", "% typed late\\n" + T)); ls(await d("/same.tex", T)); ls(await d("/mark.tex", "\\ufeff" + T)); ls(await d("/asked.tex", "% asked about, not answered\\n" + T, { down: 1 }));
+    ls(await d("/since.tex", "% typed before\\n" + T, { baseRev: 123456789012 }));
+    ls(await d("/two.tex", "% first\\n" + T)); ls(await d("/two.tex", "% second\\n" + T, { writerId: other }));
+    ls(await d("/older.tex", "% from before\\n" + T, { fid: "${createHash("sha256").update("\0browser\0/older.tex").digest("hex").slice(0, 16)}", baseRev: 123456789012 }));
+    ls(await d("/gens.tex", T, { gen: 2 })); ls(await d("/away.tex", "% typed here\\n" + T)); ls(await d("/binned.tex", "% gone\\n" + T));
+    const big = await d("/big.tex", "%" + "x".repeat(1100000) + "\\n" + T);
+    const before = await d("/gens.tex", "% the one before\\n" + T);
+    const tx = db.transaction("drafts", "readwrite"); tx.objectStore("drafts").clear(); tx.objectStore("drafts").put(big); tx.objectStore("drafts").put(before);
+    await new Promise((r) => (tx.oncomplete = r)); db.close();
+    await w.remove("/binned.tex");
+    // (in Cloud, not on this device any more)
+    const files = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-workspace"); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
+    const es = files.transaction("entries", "readwrite"), at = es.objectStore("entries").get("/away.tex");
+    at.onsuccess = () => es.objectStore("entries").put({ ...at.result, remote: true, cloud: { sha256: "0".repeat(64), size: at.result.size, rev: at.result.rev } });
+    await new Promise((r) => (es.oncomplete = r)); files.close();
+    window.__fetched = []; const was = w.fetched; w.fetched = function (e) { window.__fetched.push(e?.path); return was.call(this, e); };
+    return (await w.stat("/away.tex")).remote === true;
+  })()`);
+  await start();
+  const r8 = await ready(), drafted = await said();
+  const line = (p) => drafted.split("\n").find((l) => l.trim().startsWith(p + ": ")) ?? "";
+  ok("DA-drafts", r8 && /What was last typed in these files isn't saved in them yet; the \.zip has them as last saved\./.test(drafted) && ["/late.tex", "/big.tex"].every((p) => /open it once and it is/.test(line(p))) && !/(same|mark|binned)\.tex/.test(drafted) && !/could be saved|could be checked/.test(drafted), "a .tex with text only in a draft, a small and a large one: named; not one that has it (another's line ends too), or one in the Trash", drafted.slice(0, 900));
+  ok("DA-drafts-asked", ["/asked.tex", "/since.tex"].every((p) => /open it and choose which text to keep/.test(line(p))), "one asked about and not answered, and one typed before the file changed: opening asks, and that's said", [line("/asked.tex"), line("/since.tex")]);
+  ok("DA-drafts-several", /there's more than one text: open it and each is kept as a version in TimeTravel/.test(line("/two.tex")), "typed in two windows: opening chooses neither, and that's said", line("/two.tex"));
+  ok("DA-drafts-older", /choose which text to keep/.test(line("/older.tex")), "one kept from when the page knew the file by its name: named too", line("/older.tex"));
+  ok("DA-drafts-latest", !/gens\.tex/.test(drafted), "of one window's texts only the latest counts: the file has it", line("/gens.tex"));
+  ok("DA-drafts-away", (drafted.match(/away\.tex/g) ?? []).length === 1 && !line("/away.tex") && (await ev(`__fetched.length === 0 && window.__pageFiles.w.stat("/away.tex").then((e) => e.remote === true)`)), "a file that is in Cloud only: listed as left out and not fetched", [drafted.slice(-500), await ev(`__fetched`)]);
+  await press("Cancel");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+  await ev(`(async () => { for (const p of ["/asked.tex", "/since.tex", "/two.tex", "/older.tex", "/gens.tex", "/away.tex"]) for (const k of Object.keys(localStorage)) if (k.startsWith("sb-tex-draft:") && JSON.parse(localStorage.getItem(k)).path === p) localStorage.removeItem(k); const e = await window.__pageFiles.w.stat("/gens.tex"), db = await new Promise((r) => { const q = indexedDB.open("sagebrush-tex-drafts"); q.onsuccess = () => r(q.result); }), tx = db.transaction("drafts", "readwrite"); tx.objectStore("drafts").delete([e.fid, "0123456789abcdef".repeat(2)]); await new Promise((r) => (tx.oncomplete = r)); db.close(); return true; })()`);
+  // (opened once, as the window says: its text is in it)
+  await show("/late.tex", `!!${FR("tex-frame")}?.contentDocument?.querySelector(".tex-page[data-view] .tex-src") && ((t) => /typed late/.test(t.value) && !t.readOnly)(${FR("tex-frame")}.contentDocument.querySelector(".tex-src"))`);
+  await seen(`window.__pageFiles.w.read("/late.tex").then((r) => /typed late/.test(typeof r.content === "string" ? r.content : new TextDecoder().decode(r.content)))`, 10000);
+  await start();
+  const r9 = await ready(), one = await said();
+  await press("Save…");
+  await seen(`/Exported sagebrush-/.test(${D}?.innerText ?? "")`, 30000);
+  ok("DA-drafts-opened", r9 && /What was last typed in \/big\.tex isn't saved in it yet\. Open it once and it is; the \.zip has it as last saved\./.test(one) && !/late\.tex/.test(one) && (await inZip("files/late.tex")).startsWith("% typed late"), "opened once, it isn't named any more, and its text is in the .zip", one.slice(0, 600));
+  await press("Close");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+  // (the export stopped; what was named is saved meanwhile, and another typed in: Export again looks again)
+  await ev(`(async () => {
+    const w = window.__pageFiles.w, db = await new Promise((r) => { const q = indexedDB.open("sagebrush-tex-drafts"); q.onsuccess = () => r(q.result); });
+    const tx = db.transaction("drafts", "readwrite"); tx.objectStore("drafts").clear(); await new Promise((r) => (tx.oncomplete = r)); db.close();
+    window.__draft = async (p, text) => { const e = await w.stat(p); const x = { fid: e.fid, writerId: "0123456789abcdef".repeat(2), gen: 1, path: p, baseRev: e.rev, text, t: 1 }; localStorage.setItem("sb-tex-draft:" + x.fid + ":" + x.writerId, JSON.stringify(x)); return x; };
+    await window.__draft("/two.tex", "% first\\n" + ${JSON.stringify(TEX)});
+    __SB_EXPORT_TEST__.beforePreflight = () => { throw new Error("stopped by the test"); };
+    return true;
+  })()`);
+  await start();
+  await seen(`/The export stopped/.test(${D}?.innerText ?? "")`, 15000);
+  const stopped1 = await said();
+  await ev(`(async () => { delete __SB_EXPORT_TEST__.beforePreflight; const w = window.__pageFiles.w; for (const k of Object.keys(localStorage)) if (k.startsWith("sb-tex-draft:")) localStorage.removeItem(k); await window.__draft("/since.tex", "% new\\n" + ${JSON.stringify(TEX)}); return true; })()`);
+  await press("Export again");
+  ok("DA-again-anew", /typed in \/two\.tex/.test(stopped1) && (await ready()) && /typed in \/since\.tex/.test(await said()) && !/two\.tex/.test(await said()), "Export again: what isn't saved is looked for anew", [stopped1, await said()]);
+  await press("Cancel");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+
+  // (a large draft, and the browser's answer about it late: waited for; not coming: said)
+  const slow = (ms) => ev(`(async () => {
+    for (const k of Object.keys(localStorage)) if (k.startsWith("sb-tex-draft:")) localStorage.removeItem(k);
+    const x = await window.__draft("/two.tex", "%" + "x".repeat(1100000)); localStorage.removeItem("sb-tex-draft:" + x.fid + ":" + x.writerId);
+    const db = await new Promise((r) => { const q = indexedDB.open("sagebrush-tex-drafts"); q.onsuccess = () => r(q.result); });
+    const st = db.transaction("drafts", "readwrite").objectStore("drafts"), till = Date.now() + ${ms};
+    st.put(x).onsuccess = function go() { if (Date.now() < till) st.count().onsuccess = go; else db.close(); };
+    return true;
+  })()`);
+  await slow(3600);
+  await start();
+  ok("DA-slow", (await ready()) && /typed in \/two\.tex/.test(await said()) && !/could be checked/.test(await said()), "a draft the browser gives after some seconds: waited for, and named", await said());
+  await press("Cancel");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+  await slow(9000);
+  await start();
+  ok("DA-too-slow", (await ready()) && /Not everything could be checked: a \.tex closed before its last save may have text that isn't in the \.zip/.test(await said()), "no answer from the browser: said, and the rest offered", await said());
+  await press("Cancel");
+  await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
+  ok("DA-drafts-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // (the export's own part of the page can't be had)
   await send("Page.reload");

@@ -17,7 +17,7 @@ export function openProjects(copy: Copy) {
   /** (what a later version of the page keeps in it stays) */
   const change = async (id: string, what: Partial<ProjectData>): Promise<Done> => {
     const was = projectNow(copy.of(id));
-    return was ? make(id, { ...was, ...what }) : { why: "That project isn't in this browser." };
+    return was ? make(id, { ...was, again: undefined, times: undefined, ...what }) : { why: "That project isn't in this browser." };
   };
   const next = (id: string, what: Partial<ProjectData>) => copy.turn(() => change(id, what));
   return {
