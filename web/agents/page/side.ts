@@ -132,7 +132,7 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
   const url = entryUrl(e);
   const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase();
   // (a .tex: in the pane too, where this site has the LaTeX editor: the pane's tab is that editor, as for a .tex the agent
-  //  wrote (mountTexFrame); elsewhere its own page, as before)
+  //  wrote (mountPlaceTexFrame); elsewhere its own page, as before)
   const texHere = __SB_LATEX__;
   const code = e.kind === "file" && !!url && !TEXT_KINDS[ext] && (texHere || !/\.tex$/i.test(e.path));
   const inPane = how === "here" && workspace && (e.kind === "notebook" || e.kind === "board" || (e.kind === "file" && (TEXT_KINDS[ext] || code)));

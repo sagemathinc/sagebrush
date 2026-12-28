@@ -3114,6 +3114,8 @@ def handle(name, cls=None, pv=None, imports=None, top=False, file=False, own=Non
             return h
     try:
         h.target = builtin_in(_handle_target(name, file), cls)
+        if file and type(h.target) is Builtin:
+            h.target = _path_files().in_file(h.target, (cls, pv, imports, top, file))
     except Exception:
         pass
     return h
@@ -3503,7 +3505,8 @@ def _not_local(name):
 def paren_n(args, obj, nargout, scope, own=None):
     """paren_r for a built-in that takes a function's name as text (feval, str2func, cellfun, ...): the name is the
     function it is where the call is written, as the handle @name there (scope: handle's arguments, then the names of
-    the file's local functions; own: their namespace, else the caller's), not where the built-in would find it"""
+    the file's local functions, then those of the nested functions seen there; own: their namespace, else the
+    caller's), not where the built-in would find it"""
     if args and type(args[0]) in (Char, Str) and type(obj) is Builtin and (_B.get(obj.name) is obj or obj.name in ("nargin", "nargout")):
         t = _text(args[0]).strip()
         ns = (own or _sys._getframe(1).f_globals) if t in scope[5] else None
@@ -3512,10 +3515,14 @@ def paren_n(args, obj, nargout, scope, own=None):
             im = _base_imports if scope[2] is None and scope[3] else scope[2]
             f = _imported_or_private(t, False, im, scope[1]) or _not_local(t)
             if f is not None:
+                if t in scope[6:] or (ns or not scope[4] and type(_workspace().get(t)) is Function) and handle(t, *scope[:5], ns).target is not f:
+                    _feval_note(t)
                 return paren(obj, [builtin_in(f, scope[0])] + list(args[1:]), nargout)
         if obj.name == "str2func":
             if len(args) == 1 and not t.startswith("@"):
                 return handle(t, *scope[:5], ns)
+        elif t in scope[6:]:
+            raise _err("%s: '%s' is a nested function here: use its handle, @%s." % (obj.name, t, t))
         else:
             h = handle(t, *scope[:5], ns)
             # (any other name is found the same way by the built-in, which has rules of its own for some)
@@ -6840,46 +6847,33 @@ def sagebrush_figures_(mode=None):
 
 @_bs("linspace")
 def linspace_(a, b, n=100.0):
-    """linspace(x1, x2, n) as MATLAB documents it: n points from x1 to x2,
-    both included, spaced (x2 - x1)/(n - 1), so x1 + k h with the last point
-    x2 itself; 100 points by default; for n = 1, x2; for n <= 0 a 1-by-0
-    row; a non-integer n rounded down; NaN for n NaN; complex x1 and x2 too"""
+    """linspace(x1, x2, n) as its page describes it; the points, their source and rules are lib/_matlab_linspace.py's"""
+    import _matlab_linspace as points
     if class_(a) in _INTS or class_(b) in _INTS:
         # (the page's endpoints are single or double: an integer class's result is not guessed)
         raise _err("linspace with integer-class endpoints is not supported in Sagebrush; convert them with double().")
     if _numel(n) != 1 or (type(n) is not Char and _istext(n)):
         raise _err("linspace: N must be a scalar.")
-    nv = _scalar(n)
-    if nv != nv:
-        return _math.nan
-    if _math.isinf(nv):
+    n = _scalar(n)
+    if _math.isinf(n) and n > 0:
         raise _err("Maximum variable size allowed by the program is exceeded.")
-    n = int(_math.floor(nv))
-    A, B = _farr(a).reshape(-1), _farr(b).reshape(-1)
-    if A.size != 1 or B.size != 1:
+    if _numel(a) != 1 or _numel(b) != 1:
         raise _err("Inputs must be scalars.")
-    if not (np.all(np.isfinite(A)) and np.all(np.isfinite(B))):
-        # (the page leaves infinite and NaN endpoints open: refused, not guessed)
-        raise _err("linspace with an infinite or NaN endpoint is not supported in Sagebrush.")
-    cplx = A.dtype.kind == "c" or B.dtype.kind == "c"
-    x1 = complex(A[0]) if cplx else float(A[0])
-    x2 = complex(B[0]) if cplx else float(B[0])
-    cls = "single" if "single" in (class_(a), class_(b)) else "double"
-    if n < 1:
-        return _finish(np.zeros((0, 1), dtype=np.complex128 if cplx else np.float64), cls)
-    if n == 1:
-        return _finish(np.array([[x2]]), cls)
-    # (admitted first: the index vector, the points and the class's copy)
-    with _made((1, n), (16 if cplx else 8) // (2 if cls == "single" else 1), native=16 if cplx else 8, copies=3):
-        def points(p, q):
-            # (end points so far apart that q - p overflows: a quarter of each, and the points times 4)
-            t, d = np.arange(n, dtype=np.float64), q - p
-            return p + t * (d / (n - 1)) if np.isfinite(d) else (p / 4 + t * ((q / 4 - p / 4) / (n - 1))) * 4
-        # (such complex ones part by part)
-        y = points(x1, x2) if np.isfinite(x2 - x1) or not cplx else _cplx(points(x1.real, x2.real), points(x1.imag, x2.imag))
-        y[0] = x1
-        y[-1] = x2
-        return _finish(y.reshape((n, 1)), cls)
+    single = "single" in (class_(a), class_(b))
+    x1, x2 = _farr(a).reshape(-1)[0], _farr(b).reshape(-1)[0]
+    cplx = isinstance(x1, complex) or isinstance(x2, complex)
+    if single:
+        # (each end in its own class: a double beside a single isn't rounded, the points are)
+        x1, x2 = ((np.complex64(x) if isinstance(x, complex) else np.float32(x)) if class_(v) == "single" else x for x, v in ((x1, a), (x2, b)))
+    # (admitted first: the steps, the points and the class's copy; where the points are taken as exact sums, near the ends
+    # of the double range, also the products' and sums' parts)
+    tops = [max(abs(float(u)), abs(float(v))) for u, v in ((x1.real, x2.real), (x1.imag, x2.imag)) if u or v]
+    with _made((1, max(0, int(n)) if n == n else 1), (16 if cplx else 8) // (2 if single else 1), native=16 if cplx else 8,
+               copies=4 if all(1e-200 < t < 1e200 for t in tops) else 12):
+        try:
+            return _unmat(points.linspace(x1, x2, n))
+        except points.MatrixFunctionError as e:
+            raise _err(str(e))
 
 
 @_bs("logspace")
@@ -12317,10 +12311,22 @@ def str2func_(s):
     return Handle(None, t)
 
 
+def _feval_note(t):
+    """says, once for a name, that feval of it as text is not the local function's call"""
+    seen = _warn_once.setdefault("feval", set())
+    if t not in seen:
+        seen.add(t)
+        warning_("feval('%s', ...) calls the other function named %s, not this program's own: for that one use its handle, "
+                 "feval(@%s, ...)." % (t, t, t), note=True)
+
+
 @_bi("feval")
 def feval_(nargout, f, *args):
-    fh = _istext(f) and _not_local(_text(f)) or _fn_arg(f)
-    return fh.call(nargout, list(args))
+    t = _istext(f) and _text(f).strip()
+    fh = t and _not_local(t)
+    if fh and type(_workspace().get(t)) is Function:
+        _feval_note(t)
+    return (fh or _fn_arg(f)).call(nargout, list(args))
 
 
 @_bi("builtin")
@@ -14259,15 +14265,14 @@ def _spline_slopes(x, y, dense=None):
     """the not-a-knot cubic spline's first derivatives (dense(), when given, is called before a
     dense solve, to admit its work; True for lib/_matlab_numeric_more._Wide numbers, which never need one)"""
     n = len(x)
-    if n == 2:
-        s = (y[1] - y[0]) / (x[1] - x[0])
-        return [s, s]
-    if n == 3:
-        # (the parabola through the points)
-        h0, h1 = x[1] - x[0], x[2] - x[1]
-        d0, d1 = (y[1] - y[0]) / h0, (y[2] - y[1]) / h1
-        c = (d1 - d0) / (h0 + h1)
-        return [d0 - c * h0, d0 + c * h0, d1 + c * h1]
+    if n < 4:
+        import _matlab_matrices
+        if n < 2:
+            raise _err("spline: at least two sample points are required.")
+        try:
+            return _matlab_matrices.few_slopes(x, y)
+        except _matlab_matrices.MatrixFunctionError as e:
+            raise type(e)(str(e).replace("spline_few", "spline"))
     h = [x[k + 1] - x[k] for k in range(n - 1)]
     delta = [(y[k + 1] - y[k]) / h[k] for k in range(n - 1)]
     if not isinstance(delta[0], np.ndarray) and delta.count(delta[0]) == n - 1:
@@ -14621,8 +14626,8 @@ def rmdir_(nargout, d, *opts):
 @_bi("delete")
 def delete_(nargout, *files):
     for f in files:
-        if isinstance(f, HandleObj) or type(f) is HandleArr:
-            for o in _handles(f):
+        if isinstance(f, HandleObj) or type(f) is HandleArr or _isnumlike(f) and not _istext(f):
+            for o in _plot_module()._objects(f):
                 o.delete()
             continue
         _latex_refuse("delete")

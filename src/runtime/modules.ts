@@ -2584,7 +2584,8 @@ export class PyWeakRef {
   }
 }
 const weakable = (o: any) => (o !== null && typeof o === "object" && (hasInstanceDictLocal(o) || o instanceof O.PySet)) || (typeof o === "function");
-const hasInstanceDictLocal = (o: any) => o.$cls !== undefined && o.$cls.$ctor !== null && !Array.isArray(o);
+// (an instance of a class made from list has weak references, one made from tuple has none, as CPython's)
+const hasInstanceDictLocal = (o: any): boolean => o.$cls !== undefined && o.$cls.$ctor !== null && !o.$cls.$mro.includes(T.tuple);
 const registry = new FinalizationRegistry((r: PyWeakRef) => {
   if (r.cb !== null && r.cb !== undefined) {
     try {

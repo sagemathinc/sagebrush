@@ -27,7 +27,7 @@ const refuse = (p: P, a: any, msg: string): never => refuseRange(p, a, a, msg);
 // ---- numbers
 
 // a number as typed, its suffix off: [digits, the suffix's letters in small]
-function split(text: string): [string, string] {
+export function numberParts(text: string): [string, string] {
   if (/^0[xXoObB]/.test(text)) {
     const m = /[rRlL]+$/.exec(text);
     return m ? [text.slice(0, m.index), m[0].toLowerCase()] : [text, ""];
@@ -41,7 +41,7 @@ export function numberNode(p: P, t: Token): any {
   const loc = { lineno: t.lineno, col_offset: t.col_offset, end_lineno: t.end_lineno, end_col_offset: t.end_col_offset };
   const python = (value: any) => ({ _type: "Constant", value, kind: null, ...loc });
   if (t.metadata === "python") return python(parseNumber(t.str));
-  const [digits, suffix] = split(t.str);
+  const [digits, suffix] = numberParts(t.str);
   const imaginary = suffix.includes("j");
   if (/[rl]/.test(suffix)) return python(parseNumber(digits + (imaginary ? "j" : "")));
   const kind = imaginary ? "ComplexNumber" : /^0[xXoObB]|^[0-9_]+$/.test(digits) ? "Integer" : "RealNumber";

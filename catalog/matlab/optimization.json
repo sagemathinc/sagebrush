@@ -258,7 +258,7 @@
       }
     ],
     "differs": [
-      "The minimum is found to rounding, whatever TolX is.",
+      "For large problems (from about 90 variables with as many rows) the minimum is found to rounding, whatever TolX is.",
       "output.iterations counts the variables set free, and there is no limit on them unless MaxIter is set."
     ],
     "status": "full",
