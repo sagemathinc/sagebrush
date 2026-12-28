@@ -116,7 +116,7 @@ export const STEP_REVIEWED = {
     ".github/actions/wasm-modules, the pin state: node scripts/wasm-pins.mjs --state (reads wasm/pins.json and hashes the engine's sources; its other subcommands write, so the file isn't REVIEWED) in $( ), echo to $GITHUB_OUTPUT",
   "c315783e5310377c76121646785b58512964e9e777b33c3b6350055bf86c7f91":
     ".github/actions/wasm-modules, fetch the modules: node scripts/wasm-fetch.mjs (REVIEWED), --release added by [ and echo in $( ) when RELEASE is true",
-  "ae039083bcb79e22740be026f9375d1f6a26955be096d34012e26e05d2c6b8f5":
+  "26b2c1e5783bdd752091ee4f5afcc1f444c522e347c9156a325b4c75d83190f3":
     "release.yml release, require green full CI: gh api and [ only",
   "94a02dc26588be5cfba93a82a6a887f075194bf568d4b4f27a45875e602ceec9":
     "release.yml release, build the bundle and executables: node scripts/build-cli.mjs, bun web/build.ts, node web/test-cli-assets.mjs (REVIEWED), the executables just built (build/), and mkdir, cp, zip, unzip, grep, xz, sha256sum, ls",
@@ -124,8 +124,8 @@ export const STEP_REVIEWED = {
     "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run; scripts/install.sh and scripts/remote.sh copied up as text",
   "1a2b4d72e63fb611d79ef7174731851d74b9c3f573aea713259f5153e5a2b8da":
     "release.yml release, publish to npm: node cdn/build.mjs and cdn/smoke.mjs, bun build.mjs in packages/sagebrush-board (REVIEWED), node -p reading package.json, npm view and npm publish --provenance (a shell function over it), grep",
-  "2457163b9e5330f540ce8c948c26b7f03c029498debcb060c9a6a5fc9fa85f32":
-    "release.yml release, GitHub release: gh release view and gh release create only",
+  "413e7644bde74a4bb9a84a62c4b406669527e918a4d06075c7e0aed3f0916ac3":
+    "release.yml release, GitHub release: gh release view, gh api (POST releases/generate-notes, which writes nothing), gh release create; head, tail, sed, wc and cp on that list in /tmp; nothing fetched is run",
   "dd042cc6ef2aedf8d920c1212dd674753b6284004a3c4341ab2ee740d80a949d":
     "windows-signing-check.yml check, the environment's names (pwsh): reads environment variables and matches a pattern; runs nothing",
   "5275a349991251bed35079076593250005df1bd1a44bd0314d1fdf3d3b2007ff":
