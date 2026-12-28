@@ -677,7 +677,7 @@ def _tower_meet(t, o):
         ...
         TypeError: unsupported operand parent(s): 'Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field' and 'Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7'
     """
-    from _sage_mpoly import MPolynomial, _common_base, _is_fraction, _nested, _over_base, _univariate_ring
+    from _sage_mpoly import MPolynomial, _common_base, _is_fraction, _nested, _over_base, _ring_kind, _univariate_ring
     from _sage_poly import PolynomialRing
     from _sage_tower import ring
     if isinstance(o, MPolynomial) and _nested(o._ring._base):
@@ -694,6 +694,8 @@ def _tower_meet(t, o):
         C = _common_base(A.fraction_field() if R._field else A, S.base_ring()) if apart else _common_base(A.base_ring(), S.base_ring())
     except NotImplementedError:
         C = None
+    if C is not None and not apart and {*names, y} & set(getattr(C, "variable_names", tuple)()) and _ring_kind(C.base_ring()) in ("real", "complex"):
+        C = None  # (o is nested too, over variables of t: no ring over the real numbers has x twice)
     if apart and C is not None:
         # (x of ZZ[t][x] beside ZZ[x,y]: in ZZ[t][x,y])
         T, i = S if S.base_ring() == C else S.change_ring(C), own.index(y)

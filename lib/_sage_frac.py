@@ -31,7 +31,7 @@ def FractionField_(R):
         if R.base_ring() is R:
             # (a ring over itself, QQ or GF(p), isn't a polynomial ring: its own fraction field is not this)
             raise TypeError("%r is not a polynomial ring" % (R,))
-        if not _base_is_domain(R.base_ring()):
+        if not _over_domain(R):
             raise TypeError("the fraction field of %r is not defined: its coefficients are not an integral domain" % (R,))
         _FIELDS[k] = _FractionField(R)
     return _FIELDS[k]
@@ -769,6 +769,9 @@ def _real_meet(a, b):
     if not any(real):
         return None
     y = s[0] or t[0]
+    if s[0] and t[0] and s[0] != t[0] or any(not v[0] and _is_fraction_(f) for v, f in ((s, a), (t, b))) and not (
+            _is_fraction_(a) and _is_fraction_(b)):
+        return None  # (another main variable; or a fraction in the coefficients' variables beside a polynomial, which stays one)
     if not (s[0] and t[0]) and (t if s[0] else s)[1] == (y,):
         s, t = [v if v[0] else (y, (), *v[2:]) for v in (s, t)]  # (a polynomial in y alone: over the field)
     try:
@@ -808,7 +811,7 @@ def _shape(f):
         sage: [_shape(f)[:3] for f in (1/QQ['x,z']['y'].gen(), RR['x'].gen(), 0.5)]
         [('y', ('x', 'z'), Rational Field), (None, ('x',), Real Field with 53 bits of precision), (None, (), Real Field with 53 bits of precision)]
     """
-    from _sage_mpoly import _nested, _number_parent, _univariate_ring
+    from _sage_mpoly import _ALGEBRAIC, _nested, _number_parent, _ring_kind, _univariate_ring
     symbolic = lambda B: getattr(B, "_symbolic_ring", False)  # (SR takes any variable as a number: not matched by names)
     p = f._num if _is_fraction_(f) else f
     kind = type(p).__name__
@@ -818,10 +821,12 @@ def _shape(f):
         if R._symbolic or R.characteristic() or _nested(A.base_ring()) or R._name in A.variable_names() or symbolic(A.base_ring()):
             return None
         return R._name, tuple(A.variable_names()), A.base_ring(), A, R._field
-    if kind in ("Polynomial", "PolynomialInexact", "MPolynomial"):
+    if kind in ("Polynomial", "PolynomialInexact", "MPolynomial", "Polynomial_ff", "Polynomial_nf"):
         R = p._ring if kind == "MPolynomial" else _univariate_ring(p)
         if R.characteristic() or _nested(R.base_ring()) or symbolic(R.base_ring()):
             return None
+        if kind[-3:] in ("_ff", "_nf") and _ring_kind(R.base_ring()) is None and type(R.base_ring()).__name__ not in _ALGEBRAIC:
+            return None  # (over a field of fractions; the others are over numbers: a number field, AA, QQbar)
         return None, tuple(R.variable_names()), R.base_ring(), R, False
     P = _number_parent(p)
     return None if P is None or symbolic(P) else (None, (), P, P, False)
@@ -1508,7 +1513,7 @@ class FractionFieldElement:
     __slots__ = ("_num", "_den")
 
     def __init__(self, num, den, reduce=True):
-        if not _coefficients_divide(num.parent().base_ring()):
+        if not _over_domain(num.parent()):
             raise TypeError("self must be an integral domain")
         if not den:
             if type(num).__name__ == "Polynomial_ff":
@@ -1653,6 +1658,9 @@ class FractionFieldElement:
             if g != 1:
                 n, d = self._num // g, self._den // g
                 if n * g == self._num and d * g == self._den:
+                    if d.degree() == 0 and d[0].is_constant():
+                        c = d[0].constant_coefficient()  # (over a number: 0.5, not 1.0/2.0)
+                        n, d = n.parent()([b / c for b in n.list()]), d.parent()(1)
                     self._num, self._den = n, d
         elif type(self._num).__name__ == "_SeriesPolynomial":
             g = self._num.gcd(self._den)
@@ -1689,7 +1697,7 @@ class FractionFieldElement:
             sage: R.<x> = GF(5)[]; (1/x).parent()
             Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
         """
-        return _field_of(self._num.parent())
+        return FractionField_(self._num.parent())
 
     def __repr__(self):
         if self._den == 1 or not self._num:
@@ -2819,7 +2827,20 @@ def _is_integral_domain(self, proof=None):
         sage: QQ['x'].is_integral_domain(), Integers(4)['x'].is_integral_domain()
         (True, False)
     """
-    return _base_is_domain(self.base_ring(), proof)
+    return _over_domain(self, proof)
+
+
+def _over_domain(R, proof=None):
+    """Whether the coefficients of the polynomial ring R are in an integral domain.  RR['x'] is one below one more
+    variable; below several the operations that would follow are not in Sage, or guess from rounded numbers.
+
+    EXAMPLES::
+
+        sage: y = RR['x']['y'].gen(); 1/y + 1, y.parent().is_integral_domain(), RR['x']['y,z'].is_integral_domain()  # sagebrush only
+        ((y + 1.00000000000000)/y, True, False)
+    """
+    B = R.base_ring()
+    return type(R).__name__ == "_TowerRing" and type(B).__name__ == "PolynomialRingInexact" or _base_is_domain(B, proof)
 
 
 def _base_is_domain(B, proof=None):
@@ -2854,37 +2875,6 @@ def _rounded_ring(R):
     while _nested(B):
         B = _nested(B)[0].base_ring()
     return _ring_kind(B) in ("real", "complex")
-
-
-def _field_of(R):
-    """The field of the fractions over R. Those over RR['x']['y'] come from operations with others only: this names
-    their parent.
-
-    EXAMPLES::
-
-        sage: f = 1/RR['x'].gen() + 1/ZZ['x']['y'].gen(); f.parent(), f == f, f - 1/ZZ['x']['y'].gen() == 1/RR['x'].gen()
-        (Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision, True, True)
-    """
-    B = R.base_ring()
-    if type(R).__name__ != "_TowerRing" or _base_is_domain(B) or not _coefficients_divide(B):
-        return FractionField_(R)
-    F = R.__dict__.get("_fractions")
-    if F is None:
-        F = R.__dict__["_fractions"] = _FractionField(R)
-    return F
-
-
-def _coefficients_divide(B):
-    """Whether a polynomial over B can be a numerator: B is an integral domain, nested polynomials over RR too.
-
-    EXAMPLES::
-
-        sage: x = RR['x'].gen(); y = ZZ['x']['y'].gen(); 1/x + 1/y, 1/y*(1/x), 1/y/(1/x), 1/x - 1/y
-        ((y + x)/(x*y), 1.00000000000000/(x*y), x/y, (y - x)/(x*y))
-    """
-    while type(B).__name__ == "_TowerRing":
-        B = B.base_ring()
-    return type(B).__name__ == "PolynomialRingInexact" or _base_is_domain(B)
 
 
 def _polynomial_ring(self, names):

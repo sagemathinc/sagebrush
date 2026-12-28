@@ -553,7 +553,10 @@ def _layer(x):
             # (nothing cancels over inexact numbers: x/x is 1, 2*x/x is 2, 0/x is 0; in several variables
             # Sage has x/x in no ring of numbers)
             if not n:
-                return "constant", 0
+                K = n.parent().base_ring()
+                while hasattr(K(1), "constant_coefficient"):
+                    K = K.base_ring()
+                return "constant", K(0)  # (the zero of its numbers: that of CC is not in QQ)
             if hasattr(n.leading_coefficient(), "constant_coefficient"):
                 c = _quotient_of_coefficients(n, d)
                 return ("other", None) if c is None else ("constant", c)
