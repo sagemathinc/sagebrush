@@ -35,10 +35,16 @@
 //     sign-in no turn waits for any more (Stop) is given up, so the other agent's takes the terminal, in either order;
 //   - Clear while a turn's process starts, that turn finishing there: the next message is a new session or thread;
 //   - a Codex turn with no model or thinking level reports the thread's own (Codex keeps a turn's overrides);
+//   - a sign-in taken out of this browser (forget): from the account's disk, by the tab that has it, whichever is asked; Linux
+//     started for it where none runs, and not where there's no disk; not while that agent works, in any tab; the other
+//     agent's turn goes on; the next message asks for the sign-in again; its script, in a real shell: the program's
+//     processes ended, its files gone, everything else left;
+//   - all of Linux taken out: every account's disk, also with nobody signed in or while Linux starts, every tab's Linux ended
+//     first; a tab that doesn't let go: said, and nothing removed; the next message starts Linux anew;
 //   - the app origin can't see the guest's storage (a credential canary written in the frame).
 //   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
 import { createHmac, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -170,9 +176,14 @@ const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id
 const WORKER = ${JSON.stringify(`(${guest})();`)};
 F.net = []; F.dials = 0;
 export async function createKernel(opts) {
+  const d = opts.disks[0];
+  F.kernels = (F.kernels ?? 0) + 1;
   // (a start the test holds back until it says)
   if (globalThis.__holdKernel) await globalThis.__holdKernel;
   F.opts = JSON.parse(JSON.stringify(opts));
+  // (its disk, as the SDK keeps it: a database, its connection open while it runs)
+  let db = null;
+  if (d.mode === "persistent") await new Promise((r) => { const q = indexedDB.open("kwdisk:" + d.name + "-v1", 1); q.onupgradeneeded = () => q.result.createObjectStore("blocks"); q.onsuccess = () => { db = q.result; db.onversionchange = () => db.close(); r(); }; });
   if (!globalThis.__noWorker) {
     const url = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" })), w = new Worker(url);
     w.onmessage = (e) => F.net.push(e.data);
@@ -184,6 +195,12 @@ export async function createKernel(opts) {
       const s = [cmd, ...args].join(" ");
       if (cmd === "uname") return { exitCode: 0, stdout: "aarch64\n", stderr: "" };
       if (/claude --version|\.local\/bin\/claude --version/.test(s)) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
+      if (s.includes("its()")) {
+        if (globalThis.__forgetFails) return { exitCode: 3, stdout: "", stderr: "still there" };
+        const id = s.includes(".codex/auth.json") ? "codex" : "claude";
+        (F.forgot ??= []).push(id + (db ? "" : " (a copy)") + (F.live ? " while one runs" : "")); (globalThis.__signedOut ??= []).push(id);
+        return { exitCode: 0, stdout: "", stderr: "" };
+      }
       if (s.includes(".claude/.credentials.json")) return signedIn("claude");
       if (s.includes(".codex/auth.json")) return signedIn("codex");
       if (s.includes("codex debug models")) return { exitCode: 0, stdout: JSON.stringify(CATALOG), stderr: "" };
@@ -201,12 +218,12 @@ export async function createKernel(opts) {
     },
     async addCommand(name, h) { commands.set(name, h); },
     async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return { unmount: async () => {} }; },
-    async sync() { return true; },
-    close() { F.closed = true; },
+    async sync() { F.syncs = (F.syncs ?? 0) + 1; return true; },
+    close() { F.closed = true; db?.close(); },
   };
 }
 `;
-const FAKE_XTERM = `export class Terminal { cols = 80; rows = 24; open() {} resize() {} onData() {} onResize() {} focus() {} write() {} loadAddon() {} attachCustomKeyEventHandler() {} hasSelection() { return false; } }`;
+const FAKE_XTERM = `export class Terminal { cols = 80; rows = 24; open() {} resize() {} onData() {} onResize() {} focus() {} write() {} loadAddon() {} attachCustomKeyEventHandler() {} hasSelection() { return false; } dispose() {} }`;
 const FAKE_LINKS = `export class WebLinksAddon {}`;
 const STANDINS = {
   "unkernel-0.3.0-261211-8c60aa6/web.mjs": ["text/javascript", FAKE_SDK],
@@ -1068,6 +1085,121 @@ try {
   ok(await until(() => steerOn(99)) && (await mounts()) === 1, "offered before Linux starts: mounted as it starts");
   N = await started(100, "globalThis.__noMount = true", true);
   ok(await until(() => steerOn(100)) && (await mounts()) === 0 && (await evalIn(N.X, "__fake.refused")) === 1, "a Linux that can't mount it: the agent works without");
+
+  // ---- a sign-in, or all of Linux, taken out of this browser
+  /** Another tab of the same browser, as far as the Linux origin can tell: a second frame, with a port of its own. */
+  const second = async () => {
+    await ev(`(() => { const o = (window.__o = { log: [] }), f = Object.assign(document.createElement("iframe"), { allow: "cross-origin-isolated", src: __h.linux + "/linux/frame?second" });
+      addEventListener("message", (e) => { if (e.source !== f.contentWindow) return; const ch = new MessageChannel(); o.port = ch.port1; ch.port1.onmessage = (m) => o.log.push(m.data); f.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]); });
+      document.body.append(f); return true; })()`);
+    await until(() => ev("__o.log.some((m) => m.ready)"));
+    return frameOf("/linux/frame?second");
+  };
+  let asks = 0;
+  const forget = async (what, tab = "__h") => {
+    const id = ++asks;
+    await ev(`${tab}.port.postMessage({ forget: { id: ${id}, what: "${what}" } })`);
+    await until(() => ev(`${tab}.log.some((m) => m.forgot?.id === ${id})`), 14000);
+    return ev(`JSON.stringify(${tab}.log.filter((m) => m.forgot?.id === ${id}).map((m) => [m.forgot.ok, ...(m.forgot.ok ? [] : [m.forgot.why])]))`);
+  };
+  const OK = "[[true]]", not = (why) => JSON.stringify([[false, why]]);
+  const page = async (before = "") => {
+    contexts.clear();
+    await send("Page.navigate", { url: APP + "/agents/" });
+    await until(() => ev("__h.hello.length > 0"));
+    const X = await frameOf("/linux/frame");
+    await ev("(__h.connect(), true)");
+    await until(() => ev("__h.log.some((m) => m.ready)"));
+    if (before) await evalIn(X, `${before}; true`);
+    return X;
+  };
+  const disks = (X) => evalIn(X, `indexedDB.databases().then((all) => all.map((d) => d.name).filter((n) => n.startsWith("kwdisk:")).length)`);
+  const fake = (X, what) => evalIn(X, `JSON.stringify(globalThis.__fake?.${what} ?? null)`);
+  const asksIn = (tab) => until(() => ev(`${tab}.log.some((m) => m.status?.short === "Claude Code: sign in")`), 9000);
+  site.answer = (a) => a;
+  let X = await page();
+  ok(await forget("disk") === OK && await disks(X) === 0 && await fake(X, "kernels") === "null", "all of Linux taken out of this browser: its disks are gone, and none was started for it", await disks(X));
+  ok(await forget("claude") === OK && await fake(X, "kernels") === "null", "Claude's sign-in, with no disk here: nothing to take out, and Linux isn't started");
+  await ev("(__h.log.length = 0, __h.port.postMessage({ forget: { id: 1, what: 'toString' } }), __h.port.postMessage({ forget: { id: 1, what: 'disk', all: true } }), true)");
+  ok(await until(async () => (await ev("__h.log.filter((m) => m.refused?.why === 'malformed forget').length")) === 2), "another word for it, or more than it takes: refused");
+  await turn(201, "f1", "", "wait");
+  await until(() => steerOn(201));
+  ok(await forget("claude") === not("busy") && await fake(X, "forgot") === "null", "Claude's sign-in while Claude Code is at work: busy, and nothing done");
+  ok(await forget("codex") === OK && await fake(X, "forgot") === `["codex while one runs"]` && !(await finished(201)), "  ...Codex's is taken out, and Claude Code's turn goes on", await fake(X, "forgot"));
+  await ev(`__h.port.postMessage({ interrupt: { turn: 201 } })`);
+  await until(() => finished(201));
+  await turn(202, "f1", "", "hello"); await until(() => finished(202, "completed"));
+  await evalIn(X, "(__fake.forgot = [], __fake.syncs = 0, globalThis.__forgetFails = true)");
+  ok(await fake(X, "live") === "1" && await forget("claude") === not("failed"), "Claude Code idle, and its sign-in can't be removed: said to have failed");
+  await evalIn(X, "(__fake.syncs = 0, globalThis.__forgetFails = false, true)");
+  ok(await forget("claude") === OK && await fake(X, "forgot") === `["claude"]` && await fake(X, "live") === "0" && +(await fake(X, "syncs")) > 0, "  ...asked again: its process is ended first, the sign-in gone, and the disk written", await fake(X, "forgot"));
+  await ev("(__h.log.length = 0, true)"); await turn(203, "f1", "", "hello");
+  ok(await asksIn("__h"), "  ...the next message to Claude asks for the sign-in again");
+  await ev(`__h.port.postMessage({ interrupt: { turn: 203 } })`);
+
+  // (no Linux here: started for it; and a second tab, whose Linux has a copy of the disk only)
+  X = await page();
+  ok(await forget("claude") === OK && await fake(X, "forgot") === `["claude"]`, "a disk here and no Linux: it's started, and the sign-in taken off", await fake(X, "forgot"));
+  let Y = await second();
+  await evalIn(X, "(__fake.forgot = [], globalThis.__signedOut = [], true)");
+  await ev(`__o.port.postMessage({ turn: { id: 210, chat: "f2", agent: "claude", model: "", effort: "", prompt: "wait" } })`);
+  await until(() => ev("__o.log.some((m) => m.steerable?.on)"));
+  ok(await forget("claude") === not("busy"), "Claude Code at work in another tab: busy");
+  await ev(`__o.port.postMessage({ interrupt: { turn: 210 } })`);
+  await until(() => ev("__o.log.some((m) => m.event?.draft.type === 'turn_finished')"));
+  ok(await forget("claude", "__o") === OK && await fake(X, "forgot") === `["claude"]` && await fake(Y, "forgot") === `["claude (a copy)"]`, "asked in the tab with the copy: taken off the disk by the tab that has it, and out of the copy", [await fake(X, "forgot"), await fake(Y, "forgot")]);
+  await evalIn(X, "(__fake.forgot = [], globalThis.__forgetFails = true)");
+  ok(await forget("claude", "__o") === not("failed"), "  ...the tab that has the disk couldn't: failed");
+
+  // (all of it: two tabs with a Linux, another account's disk, a tab that doesn't let go)
+  await evalIn(X, `(globalThis.__forgetFails = false, globalThis.__signedOut = [], new Promise((r) => { const q = indexedDB.open("kwdisk:sb-agents-00ff-v1"); q.onsuccess = () => { q.result.close(); r(true); }; }))`);
+  await evalIn(Y, "(globalThis.__signedOut = [], true)");
+  await turn(220, "f1", "", "wait"); await until(() => steerOn(220));
+  await evalIn(X, `(navigator.locks.request("sagebrush-linux-disk:sb-agents-00ff", () => new Promise((r) => { globalThis.__free = r; })), true)`);
+  ok(await disks(X) === 2 && await forget("disk", "__o") === not("elsewhere") && await disks(X) === 2, "all of Linux, and a tab has a disk and doesn't let go of it: said, and no disk removed", await disks(X));
+  ok(await finished(220, "error") && await fake(X, "closed") === "true" && await fake(Y, "closed") === "true", "  ...the Linux of both tabs is ended, the turn in the other tab with it");
+  await evalIn(X, "(__free(), true)");
+  site.answer = () => 401;
+  ok(await forget("disk", "__o") === OK && await disks(X) === 0 && await evalIn(X, `Object.keys(localStorage).filter((k) => k.startsWith("lf-")).length`) === 0, "asked again, with nobody signed in: every account's disk is gone, and which conversation each chat had there");
+  site.answer = (a) => a;
+  await turn(221, "f1", "", "hello");
+  ok(await until(() => finished(221, "completed"), 9000) && await disks(X) === 1 && await fake(X, "opts.disks[0].mode") === `"persistent"`, "the next message starts Linux anew, on a disk of its own", await disks(X));
+  X = await page("globalThis.__holdKernel = new Promise((r) => { globalThis.__goOn = r; })");
+  await turn(222, "f1", "", "hello");
+  await until(async () => await fake(X, "kernels") === "1");
+  const going = forget("disk");
+  await sleep(500); await evalIn(X, "(__goOn(), true)");
+  ok(await going === OK && await finished(222, "error") && await fake(X, "closed") === "true" && await disks(X) === 0, "taken out while Linux starts: it ends as it's there, and leaves no disk", [await going, await disks(X)]);
+
+  // ---- the script that takes a sign-in off, in a real shell
+  {
+    const src = await Bun.file(new URL("./src/frame-client.js", import.meta.url)).text(), cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
+    const { SIGN_IN, forgetScript } = new Function(`${cut("const SIGN_IN = {", "// (its processes first")}\n${cut("const forgetScript =", "const working =")}; return { SIGN_IN, forgetScript };`)();
+    const { mkdirSync, writeFileSync, copyFileSync, existsSync, symlinkSync, chmodSync } = await import("node:fs");
+    const home = mkdtempSync(join(tmpdir(), "sb-forget-")), at = (f) => join(home, f);
+    const run = (script) => new Promise((r) => { const p = spawn("bash", ["-c", script], { env: { HOME: home, PATH: process.env.PATH } }); let err = ""; p.stderr.on("data", (b) => (err += b)); p.on("exit", (c) => r({ c, err })); });
+    for (const d of [".claude/backups", ".claude/projects/x", ".codex/sessions", ".local/share/claude/versions", ".local/lib/codex-0.177.4/bin"]) mkdirSync(at(d), { recursive: true });
+    const its = [".claude/.credentials.json", ".claude.json", ".claude.json.backup", ".claude/backups/.claude.json.backup.17"], stays = [".claude/settings.json", ".claude/projects/x/a.jsonl", ".codex/auth.json", ".codex/config.toml", ".codex/sessions/b.jsonl"];
+    for (const f of [...its, ...stays]) writeFileSync(at(f), "secret");
+    writeFileSync(at("elsewhere"), "kept");
+    symlinkSync(at("elsewhere"), at(".claude/backups/link"));
+    const bins = { claude: at(".local/share/claude/versions/2.1.354"), codex: at(".local/lib/codex-0.177.4/bin/codex") };
+    for (const b of Object.values(bins)) { copyFileSync("/bin/bash", b); chmodSync(b, 0o755); }
+    const procs = Object.fromEntries(Object.entries(bins).map(([k, b]) => { const p = spawn(b, ["-c", "read it"], { stdio: ["pipe", "ignore", "ignore"] }); const o = { p, over: false }; p.on("exit", () => { o.over = true; }); return [k, o]; }));
+    await sleep(200);
+    const ran = !procs.claude.over && !procs.codex.over;
+    const a = await run(forgetScript(SIGN_IN.claude)); await sleep(100);
+    ok(a.c === 0 && !its.some((f) => existsSync(at(f))) && !existsSync(at(".claude/backups/link")) && stays.every((f) => existsSync(at(f))) && readFileSync(at("elsewhere"), "utf8") === "kept", "the script, for Claude: its tokens, its settings that name the account and their copies are gone, the rest is there", a);
+    ok(ran && procs.claude.over && !procs.codex.over, "  ...a Claude Code that ran is ended, Codex isn't", [ran, procs.claude.over, procs.codex.over]);
+    const b = await run(forgetScript(SIGN_IN.codex)); await sleep(100);
+    ok(b.c === 0 && !existsSync(at(".codex/auth.json")) && existsSync(at(".codex/sessions/b.jsonl")) && procs.codex.over, "  ...for Codex: its tokens gone, its conversations there, its process ended", b);
+    const twice = await run(forgetScript(SIGN_IN.claude));
+    ok(twice.c === 0, "  ...with nothing left to take off: fine", twice);
+    mkdirSync(at(".codex/auth.json"));
+    ok((await run(forgetScript(SIGN_IN.codex))).c === 3, "  ...one that can't be removed: it says so");
+    for (const o of Object.values(procs)) if (!o.over) o.p.kill("SIGKILL");
+    rmSync(home, { recursive: true, force: true });
+  }
   code = failures ? 1 : 0;
 } catch (e) {
   console.log("FAIL " + (e?.stack ?? e));
