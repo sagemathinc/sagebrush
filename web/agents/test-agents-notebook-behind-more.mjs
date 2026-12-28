@@ -88,6 +88,7 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   await left(0, 5000);
   await shut();
   await open("run.ipynb"); await first();
+  await open("n2.ipynb"); // (the file this chat shows again: not that notebook, which would be taken back)
   await toChat(A);
   await pick("run.ipynb"); await opened();
   await run("after");
