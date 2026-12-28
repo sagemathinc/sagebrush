@@ -120,6 +120,10 @@
    "owner": "phase-2",
    "role": "host"
   },
+  "web/notebook/notebook.js :: reactiveLoad :: const pending = as ? cells().filter((c) => ran.has(c.id) && c.out.firstChild) : []; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/notebook/notebook.js :: whole :: const after = outputText(c.out), [beforeText, beforeWhole, beforeShort, beforeFull] = before.get(c.id) ?? [\"\", \"\", \"\", \"\"]; #0": {
    "owner": "phase-2",
    "role": "agent-text"

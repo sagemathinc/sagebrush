@@ -33,6 +33,11 @@
   "class": "coverage",
   "owner": "p-adics"
  },
+ "lib/_sage_padic_ext.py :: Polynomial_padic.__call__ :: raise TypeError(\"unsupported operand parent(s): '%r' and '%s'\" % (self._R, type(x).__name__)) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "a TypeError for operands whose parents have no common one, as in Sage: refuses no size"
+ },
  "lib/_sage_padic_ext.py :: Polynomial_padic.__truediv__ :: raise TypeError(\"unsupported operand parent(s) for /: '%r' and '%r'\" % (self._R, o.parent())) #0": {
   "class": "none",
   "owner": "p-adics",
