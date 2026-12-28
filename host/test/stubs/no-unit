@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "Failed to connect to bus: No medium found" >&2
+exit 1

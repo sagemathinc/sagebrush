@@ -190,7 +190,8 @@ for (const how of ["stopped", "killed"]) {
   fresh(); R.limit = 1_000_000;
   const H = start("h6"), a = H.chats.create("claude");
   H.chats.send(a.id, { id: "a1", text: "slow, hold on" }); await partWay(H, a.id);
-  ok(H.chats.busy() === 1, "a turn that waits is one that runs, to an update that waits for them");
+  // (under keepers it waits for none of Claude Code's: this one, too, is taken up again at the next start)
+  ok(H.chats.busy() === (globalThis.KEPT ? 0 : 1), "a turn that waits is one that runs, to an update that waits for them", H.chats.busy());
   H.chats.paused = "the host is restarting"; H.chats.interruptAll();
   ok(H.chats.busy() === 0 && count(H, a.id, "turn_finished") === 0, "an update now ends the others, not this one");
   R.limit = Infinity; await until(() => !!H.programs.find("claude")); await sleep(400);

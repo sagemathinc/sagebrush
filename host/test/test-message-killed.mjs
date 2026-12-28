@@ -31,7 +31,7 @@ const noted = (C, id, m) => evs(C, id).some((e) => e.method === "chat.receipt" &
 /** Copies of the folder, one after each line written while f runs, with what is written of these messages in each. */
 async function killed(C, id, dir, ids, f) {
   const l = C.get(id), append = l.append, at = [];
-  l.append = (...a) => { const r = append.apply(l, a); const to = `${dir}-k${at.length}`; cpSync(dir, to, { recursive: true }); at.push({ to, line: `${a[0]} ${a[1]?.state ?? a[1]?.event?.type ?? ""}`, noted: ids.map((m) => noted(C, id, m)), came: ids.map((m) => evs(C, id).some((e) => e.method === "chat.message" && e.params.id === m)) }); return r; };
+  l.append = (...a) => { const r = append.apply(l, a); const to = `${dir}-k${at.length}`; cpSync(dir, to, { recursive: true }); at.push({ to, line: `${a[0]} ${a[1]?.state ?? a[1]?.event?.type ?? ""}`, noted: ids.map((m) => noted(C, id, m)), began: evs(C, id).some((e) => e.params.event?.type === "turn_started"), given: evs(C, id).some((e) => e.method === "chat.given"), came: ids.map((m) => evs(C, id).some((e) => e.method === "chat.message" && e.params.id === m)) }); return r; };
   await f(); l.append = append;
   return at;
 }
@@ -44,7 +44,8 @@ for (const agent of ["claude", "codex"]) {
     C.stopAll();
     const wrong = []; let first = null;
     for (const k of at) {
-      const D = open(k.to), b = D.became(id, m), right = b === (k.noted[0] ? "had" : "queued");
+      // (under keepers a turn whose agent was given nothing begins once more, as the same one: the log says when it was, chat.given)
+      const D = open(k.to), b = D.became(id, m), right = b === (agent === "claude" && globalThis.KEPT === "on" && k.began && !k.given ? "starting" : k.noted[0] ? "had" : "queued");
       if (!right) wrong.push([k.line, b, k.noted[0]]); else if (!k.noted[0]) first = k;
       D.stopAll();
       const again = open(k.to); if (again.became(id, m) !== b) wrong.push([k.line, "at the next start", again.became(id, m)]); again.stopAll();

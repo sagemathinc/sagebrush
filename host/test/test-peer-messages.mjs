@@ -171,6 +171,8 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   const send = (text) => tool(A, docs, "send_message", { to: "tests@big-server", text }), told = () => log(A, docs).filter((e) => e.method === "chat.notice").map((e) => e.params.text), n = had(B, tests).length;
   ok(/already waits in its queue/.test(await send("allow")) && B.chats.openApprovals(tests).length === 1, "(its agent still waits for the person, and three messages wait there)", came(B, tests).slice(-4));
   B.stop(); B = start("b", "Big server");
+  // (under keepers its agent still waits for the person, and they behind it: till the person answers)
+  if (globalThis.KEPT === "on") { ok(await until(() => B.chats.openApprovals(tests).length === 1, 20_000) && had(B, tests).length === n, "its host stops while they wait: its agent still asks, and they still wait", [B.chats.openApprovals(tests).length, had(B, tests).slice(n)]); B.chats.decide(tests, B.chats.openApprovals(tests)[0].id, { allow: false }); }
   ok(await until(() => had(B, tests).length === n + 3, 25_000) && had(B, tests).slice(n).join() === "allow,yes,Allow it" && !told().some((x) => /"yes"/.test(x)), "its host stops while they wait: they go again as it's back, once each, in their order", [had(B, tests).slice(n), told()]);
   await until(() => !B.chats.busy());
   B.chats.send(tests, { id: "from-the-person-2", text: "ask touch approved.txt" });
@@ -186,7 +188,8 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   const s3 = await send("Mind the docs after all."), id3 = came(B, tests).at(-1).id;
   B.chats.interruptAll();
   ok(/it waits there/.test(s3) && B.chats.became(tests, id3) === "queued", "that host ends its turns itself: what waited there goes on waiting, and isn't said to be stopped by the person", [s3, B.chats.became(tests, id3)]);
-  await until(() => !B.chats.busy()); B.stop(); B = start("b", "Big server");
+  if (globalThis.KEPT) { B.stop(); B = start("b", "Big server"); if (globalThis.KEPT === "on") { await until(() => B.chats.openApprovals(tests).length === 1, 20_000); B.chats.decide(tests, B.chats.openApprovals(tests)[0].id, { allow: false }); } }
+  else { await until(() => !B.chats.busy()); B.stop(); B = start("b", "Big server"); }
   ok(await until(() => had(B, tests).includes("Mind the docs after all."), 15_000) && had(B, tests).filter((x) => x === "Mind the docs after all.").length === 1, "…and its agent gets it once that host has started again, one time", had(B, tests).slice(-3));
   ok(B.chats.became(tests, id) === "stopped", "…which that host knows after a start too", B.chats.became(tests, id));
   await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000);

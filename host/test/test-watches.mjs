@@ -949,7 +949,9 @@ await part("a wake over a restart", async () => {
   ];
   process.env.STUB_INIT_DELAY_MS = "150";
   await part("killed at each point", async () => {
-  for (const [k, [agent, when, on, may]] of points.entries()) {
+  for (const [k, [agent, when, on, maybe]] of points.entries()) {
+    // (under keepers it's known that it hadn't: chat.given comes after that line)
+    const may = maybe && !(agent === "claude" && globalThis.KEPT === "on");
     let cut = false;
     const name = `kill${k}`, hook = (f) => f && ((root, x) => { if (!cut && f(root, x)) { cut = true; copy(root, `${name}-after`); } });
     fresh();

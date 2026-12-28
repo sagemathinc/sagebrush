@@ -104,12 +104,13 @@ if (process.getuid?.() !== 0) {
 
 // ================= the host whole, where a folder isn't there yet and can't be made (one a newer host has, say)
 if (process.getuid?.() !== 0) {
-  const dir = join(home, "whole"), logs = [], open = () => startHost({ dir, name: "lite", work: join(home, "whole-w"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (x) => logs.push(String(x)) });
+  // (without the folder "state" a host has no lock, and so no keepers: main.ts)
+  const dir = join(home, "whole"), logs = [], open = (gone) => startHost({ dir, name: "lite", work: join(home, "whole-w"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (x) => logs.push(String(x)), ...(process.env.KEEPER && gone !== "state" ? { keepers: { program: process.env.KEEPER } } : {}) });
   const H = open(); H.memory.write({ kind: "fact", scope: "host", description: "Kept", body: "" }, a); await H.stop();
   const bad = [], made = readdirSync(dir, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name);
   for (const f of made) {
     renameSync(join(dir, f), join(home, "aside")); chmodSync(dir, 0o500); logs.length = 0;
-    try { const S = open(); const n = S.memory.all().length; if (n !== (f === "memory" ? 0 : 1)) bad.push([f, `${n} notes`]); if (f === "global") { const w = S.memory.write({ kind: "fact", scope: "global", description: "Later", body: "" }, a); if (!w.ok || !/couldn't be saved/.test(w.warn)) bad.push([f, w]); chmodSync(dir, 0o700); S.memory.write({ kind: "fact", scope: "global", description: "Now", body: "" }, a); if (S.global.of(w.note.id).length !== 1) bad.push([f, "not shared once there was room"]); } await S.stop(); } catch (e) { bad.push([f, e.stack.split("\n").slice(0, 4).join(" ")]); }
+    try { const S = open(f); const n = S.memory.all().length; if (n !== (f === "memory" ? 0 : 1)) bad.push([f, `${n} notes`]); if (f === "global") { const w = S.memory.write({ kind: "fact", scope: "global", description: "Later", body: "" }, a); if (!w.ok || !/couldn't be saved/.test(w.warn)) bad.push([f, w]); chmodSync(dir, 0o700); S.memory.write({ kind: "fact", scope: "global", description: "Now", body: "" }, a); if (S.global.of(w.note.id).length !== 1) bad.push([f, "not shared once there was room"]); } await S.stop(); } catch (e) { bad.push([f, e.stack.split("\n").slice(0, 4).join(" ")]); }
     chmodSync(dir, 0o700); rmSync(join(dir, f), { recursive: true, force: true }); renameSync(join(home, "aside"), join(dir, f));
     if (f === "global") for (const x of readdirSync(join(dir, "memory", "notes"))) if (/Later|Now/.test(readFileSync(join(dir, "memory", "notes", x), "utf8"))) rmSync(join(dir, "memory", "notes", x));
   }

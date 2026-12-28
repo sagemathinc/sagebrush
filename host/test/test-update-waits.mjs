@@ -38,9 +38,12 @@ const waitFor = async (what, ready) => { if (!await until(ready, 15_000)) throw 
 const PAUSED = "the host is restarting (upgrading to 0.1.4) once its running turns have ended: try again after that";
 const GO_ON = "[after the host's update] Go on with what you were doing.";
 
-// ================= a whole host, with everything that can come while it waits
-await part("a whole host", async () => {
-  const dir = join(home, "host"), log = [];
+/** Under keepers an update leaves Claude Code's turns alone: it's another agent's that it waits for and cuts off, and those
+ *  of a host that hadn't keepers yet. */
+const KEPT = !!globalThis.KEPT;
+/** a whole host, whose service is this file */
+const whole = (name) => {
+  const dir = join(home, name), log = [];
   const put = (v) => { mkdirSync(dirname(exeOf(dir, v)), { recursive: true, mode: 0o700 }); writeFileSync(exeOf(dir, v), "#!/bin/sh\n"); chmodSync(exeOf(dir, v), 0o755); };
   put("0.1.3"); put("0.1.4"); switchTo(dir, "0.1.3");
   let H, port = 0, starts = 0;
@@ -53,9 +56,14 @@ await part("a whole host", async () => {
     markHealthy(dir, v);
   };
   boot();
+  return { dir, get H() { return H; }, get port() { return port; }, get starts() { return starts; } };
+};
+// ================= one with everything that can come while it waits
+await part("a whole host", async () => {
+  const W = whole("host"), { dir, port, H: H0 } = W; let H = H0; const now = () => (H = W.H);
   try {
     const { client } = await pairedClient({ url: `ws://127.0.0.1:${port}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
-    const [busy, idle, other, woken] = ["busy", "idle", "other", "woken"].map((t) => H.chats.create(t === "other" ? "codex" : "claude", t).id);
+    const [busy, idle, other, woken] = ["busy", "idle", "other", "woken"].map((t) => H.chats.create(t === "other" || KEPT && t !== "woken" ? "codex" : "claude", t).id);
     for (const [c, handle] of [[busy, "busy"], [idle, "idle"], [other, "other"]]) H.messages.setAgent(c, { handle, tags: ["landing"] });
     writeFileSync(join(home, "work", "w.log"), "");
     await H.tools.call(woken, "watch", { kind: "file", path: "w.log" });
@@ -85,20 +93,34 @@ await part("a whole host", async () => {
     ok(!H.chats.isRunning(idle) && turns(H.chats, idle) === 1 && turns(H.chats, other) === 0 && H.chats.isRunning(busy) && linkVersion(layout(dir).current) === "0.1.3", "a chat whose turn has ended begins no other; the one that runs goes on; nothing restarts yet", [turns(H.chats, idle), H.chats.isRunning(busy)]);
     ok((await adminCall(dir, "status")).draining?.waiting === 1, "…and it waits for one now");
     letGo();
-    ok(await until(() => starts === 2, 10_000) && linkVersion(layout(dir).current) === "0.1.4", "the last turn over: it updates", starts);
+    ok(await until(() => W.starts === 2, 10_000) && linkVersion(layout(dir).current) === "0.1.4", "the last turn over: it updates", W.starts); now();
     ok(await until(() => { H.watches.tick(); return ["first for idle", "second for idle", "third for idle", "first for other", "the build is green"].every((w) => times(w) === 1) && !H.chats.busy(); }, 15_000), "after it, each has begun", [["first for idle", "second for idle", "third for idle", "first for other", "the build is green"].map(times), H.watches.held()]);
     await nap(300);
     const mine = given().filter((t) => /for idle/.test(t)).join("\n");
     ok(/first for idle[^]*second for idle, from an agent[^]*third for idle/.test(mine) && ["first for idle", "second for idle", "third for idle", "first for other", "the build is green", "hold on, the long"].every((w) => times(w) === 1), "…once, in the order they came", ["first for idle", "second for idle", "third for idle", "first for other", "the build is green", "hold on, the long"].map(times));
     ok(times("taken back") === 0 && !given().some((t) => t.includes(GO_ON)), "…not the one taken back; and nothing goes on that wasn't cut off", given());
     client.ws?.close?.();
-  } finally { letGo(); try { H.stop(); } catch {} }
+  } finally { letGo(); try { now().stop(); } catch {} }
+});
+// ================= under keepers: an update with Claude Code's turn running
+if (globalThis.KEPT === "on") for (const when of ["idle", "now"]) await part(`a turn that goes on over an update (${when})`, async () => {
+  const W = whole(`kept-${when}`), { dir } = W;
+  try {
+    const id = W.H.chats.create("claude", "long").id, words = `hold on, over the update, ${when}`; hold();
+    W.H.chats.send(id, { id: "k1", text: words }); await until(() => times(words) === 1);
+    const asked = await adminCall(dir, "restart", { to: "0.1.4", when }), n = given().length;
+    ok(asked?.ok && asked.waiting === 0 && await until(() => W.starts === 2, 10_000) && linkVersion(layout(dir).current) === "0.1.4", "the update waits for none", [asked, W.starts]);
+    const C = W.H.chats;
+    ok(C.isRunning(id) && turns(C, id) === 1 && C.send(id, { id: "k2", text: "said to the new version", steer: true }) === "delivered", "…and there the turn runs, the same one, and takes a message", [C.isRunning(id), turns(C, id)]);
+    letGo(); await until(() => !C.busy() && !C.isRunning(id), 15_000);
+    ok(turns(C, id) === 1 && ends(C, id).length === 1 && ends(C, id)[0].outcome === "completed" && !ends(C, id)[0].ended && times(words) === 1 && times("said to the new version") === 1 && !given().slice(n).some((t) => t.includes(GO_ON) || t.includes("cut off")), "…to its own end, given nothing twice, and nothing is said of the update", [turns(C, id), ends(C, id), given().slice(n)]);
+  } finally { letGo(); try { W.H.stop(); } catch {} }
 });
 
 // ================= the conversations alone: every moment the host can die at
-const open = (dir) => new Chats({
+const open = (dir, { keepers } = {}) => new Chats({
   dir, onEvent: () => {},
-  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" },
+  claude: { ...(keepers === undefined ? {} : { keepers }), cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" },
   codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
   account: () => ({ id: "default", configDir: join(home, "accounts") }),
   contextNote: (_m, c) => `\n(shown: ${c.path})`,
@@ -157,7 +179,7 @@ for (const agent of ["claude", "codex"]) await part(`the host dies on the way: $
   const G = open(dir);
   G.paused = PAUSED; G.send(id, { id: "m5", text: `${agent} after all` }); await nap(100);
   const before = times(`${agent} after all`); G.paused = null;
-  ok(before === 0 && await until(() => times(`${agent} after all`) === 1 && !G.busy(), 10_000), "the update cancelled: what waited begins at once");
+  ok(before === 0 && await until(() => times(`${agent} after all`) === 1 && !G.busy() && !G.isRunning(id), 10_000), "the update cancelled: what waited begins at once");
   // ---- an older version is put back: it may not run what waited, so nothing is taken
   G.refuses = true; G.paused = PAUSED;
   let why = ""; try { G.send(id, { id: "m6", text: "x" }); } catch (e) { why = e.message; }
@@ -174,7 +196,8 @@ for (const agent of ["claude", "codex"]) await part(`the host dies on the way: $
 });
 
 for (const agent of ["claude", "codex"]) await part(`"now" cuts turns off, and they go on: ${agent}`, async () => {
-  const dir = join(home, `now-${agent}`), C = open(dir), id = C.create(agent, "cut").id, stopped = C.create(agent, "stopped").id, behind = C.create(agent, "behind").id, late = C.create(agent, "late").id;
+  // (…the first host under keepers takes up what one without them cut off)
+  const off = KEPT && agent === "claude" ? { keepers: false } : {}, dir = join(home, `now-${agent}`), C = open(dir, off), id = C.create(agent, "cut").id, stopped = C.create(agent, "stopped").id, behind = C.create(agent, "behind").id, late = C.create(agent, "late").id;
   const works = (c) => evs(C, c).some((e) => e.params.event?.type === "tool_call_started");
   for (const c of [id, stopped, behind, late]) C.send(c, { id: "w1", text: "hold until interrupted" });
   await until(() => [id, stopped, behind, late].every(works), 15_000);
@@ -201,7 +224,7 @@ for (const agent of ["claude", "codex"]) await part(`"now" cuts turns off, and t
     const G = await started(d); ok(turns(G, id) === 2, "…and not at the one after", turns(G, id)); G.stopAll();
   }
   // ---- cut off before its agent did anything: the words it was for are given again with it
-  const H = open(dir), fresh = H.create(agent, "early").id;
+  const H = open(dir, off), fresh = H.create(agent, "early").id;
   beforeTake();
   H.send(fresh, { id: "f1", text: `${agent} barely begun` });
   await waitFor("the first turn", () => turns(H, fresh) === 1);
@@ -213,13 +236,13 @@ for (const agent of ["claude", "codex"]) await part(`"now" cuts turns off, and t
 
 for (const agent of ["claude", "codex"]) await part(`another host's message, while an update waits: ${agent}`, async () => {
   const dir = join(home, `far-${agent}`), C = open(dir), id = C.create(agent, "t").id, from = "docs@studio";
-  C.send(id, { id: "m0", text: "hello" }); await until(() => !C.busy(), 10_000);
+  C.send(id, { id: "m0", text: "hello" }); await until(() => !C.isRunning(id), 10_000);
   const far = { id: "ap-1", text: `${agent} from afar`, from };
   // ---- the update given up: it goes on, and that host, asking what became of it, or sending it again, is told so
   C.paused = PAUSED;
   const s1 = C.send(id, far), b1 = C.became(id, "ap-1"); C.paused = null;
-  await until(() => times(far.text) === 1 && !C.busy(), 10_000);
-  const b2 = C.became(id, "ap-1"), again = C.send(id, far); await until(() => !C.busy(), 10_000); await nap(100);
+  await until(() => times(far.text) === 1 && !C.isRunning(id), 10_000);
+  const b2 = C.became(id, "ap-1"), again = C.send(id, far); await until(() => !C.isRunning(id), 10_000); await nap(100);
   ok(s1 === "queued" && b1 === "queued" && b2 === "had" && again === "duplicate" && times(far.text) === 1, "the update given up: its agent is given it once, also as it's sent again", [s1, b1, b2, again, times(far.text)]);
   // ---- it keeps its place before what the person sent after it
   C.paused = PAUSED;
@@ -228,14 +251,15 @@ for (const agent of ["claude", "codex"]) await part(`another host's message, whi
   const early = killed(dir); C.stopAll();
   for (const [how, d] of [["stopped", dir], ["killed", early]]) {
     const n = given().length, D = open(d), r = D.send(id, two), was = D.became(id, "ap-2"); D.resume();
-    await nap(150); await until(() => !D.busy(), 15_000); await nap(150);
+    await nap(150); await until(() => !D.isRunning(id), 15_000); await nap(150);
     const all = given().slice(n).join("\n"), at = [two.text, `${agent} sent second`].map((x) => all.indexOf(x));
     ok(r === "duplicate" && was === "queued" && at[0] >= 0 && at[0] < at[1] && all.split(two.text).length === 2 && !/dropped/.test(receipts(D, id, "ap-2")) && D.became(id, "ap-2") === "had", `the host ${how}, and it's sent again: it's there still, and both run, once, in the order they came`, [r, was, at, receipts(D, id, "ap-2")]);
     D.stopAll();
   }
 });
 
-for (const agent of ["claude", "codex"]) await part(`what goes on has what it had: ${agent}`, async () => {
+// (not under keepers: nothing cuts Claude Code's turn off there but its own program's end)
+for (const agent of ["claude", "codex"].filter((a) => a !== "claude" || !KEPT)) await part(`what goes on has what it had: ${agent}`, async () => {
   let dir = join(home, `has-${agent}`), C = open(dir);
   const cutNow = async (id, n) => {
     await waitFor("turn " + n, () => turns(C, id) === n);

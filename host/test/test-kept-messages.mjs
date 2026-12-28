@@ -50,7 +50,8 @@ for (const how of ["stopped", "killed"]) await part(`${how} twice, a command bet
   writeFileSync(HOLD, "/compact");
   await again();
   await until(() => receipts(C, id, "b").includes("started") && log(C, id).at(-1).params.event?.type !== "turn_started");
-  ok(receipts(C, id, "c").join() === "dispatching,delivered,queued:ended", "the host starts again: the command runs, and the log says that the other waits again", receipts(C, id, "c"));
+  // (under keepers the turn went on, and its agent read it there)
+  ok(receipts(C, id, "c").join() === (how === "stopped" && globalThis.KEPT === "on" ? "dispatching,delivered,read" : "dispatching,delivered,queued:ended"), "the host starts again: the command runs, and the log says that the other waits again", receipts(C, id, "c"));
   await again(); rmSync(HOLD, { force: true });
   ok(await until(() => times(C, id, "also do this") === 1, 8000) && await idle(C, id), "…and stops in the command: what was steered runs at the next start", [answered(C, id), receipts(C, id, "c")]);
   await again(); await sleep(300); await idle(C, id);
