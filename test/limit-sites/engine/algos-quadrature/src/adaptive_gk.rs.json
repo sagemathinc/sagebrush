@@ -1,0 +1,37 @@
+{
+ "engine/algos-quadrature/src/adaptive_gk.rs :: code :: Error::BadLimit => own(1), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/adaptive_gk.rs :: code :: largest: 8.0 * (2.0 * limit).max(4.0).max(p + 2.0), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/adaptive_gk.rs :: code :: let (&[_, _, _, _, limit, lists], &[p, ..]) = (x, len) else { return Need::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/adaptive_gk.rs :: code :: let [a, b, epsabs, epsrel, limit, lists] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/adaptive_gk.rs :: code :: let r = quad_rows(f, a, b, points.as_deref(), &Options { epsabs, epsrel, limit: limit as usize }, &stop).map_err(code)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/adaptive_gk.rs :: code :: results: 40.0 + if lists == 1.0 { (entry - 8.0) * limit + p + 1.0 } else { 0.0 }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/adaptive_gk.rs :: code :: work: entry * (4.0 * limit + 8.0) + 4.0 * limit + 16.0 * (p + 2.0) + 4.0 * p + 12.0 + 40.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

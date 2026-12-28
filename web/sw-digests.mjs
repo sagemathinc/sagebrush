@@ -12,8 +12,8 @@ export function shortDigests(full) {
   return Object.fromEntries(Object.entries(full).map(([p, d]) => [p, isPage(p) ? d : { sha256: d.sha256, size: d.size }]));
 }
 
-/** a DIGESTS key names a page: "./" (the notebook page) or a .html file */
-export const isPage = (p) => p === "./" || p.endsWith("/") || p.endsWith(".html");
+/** a DIGESTS key names a page: "./" (the first page), a folder, a name with no extension (the site's notebook), a .html file */
+export const isPage = (p) => p === "./" || p.endsWith("/") || p.endsWith(".html") || !p.includes(".");
 
 /** sw.js's own TYPES and headersOf, evaluated from its source (the template or a built file): the code that serves */
 export function swHeadersOf(swText) {
