@@ -66,8 +66,15 @@ for (const program of ["claude", "codex"]) {
   ok(path === join(copy, "files", names[5]) && readFileSync(path, "utf8") === "original", program + ": the session uses the copy of the file in this chat", path);
 }
 // A summary can mention a path in prose rather than in the message's backticks.
-const fares = join(attachments, "fares.csv"), endings = [".", ",", ";", ":", ")", "]", "'", "?", "!", "…", "。", ""];
-const summary = (path) => [...endings.map((end) => "Read " + path + end), "Read “" + path + "” now.", "See ‘" + path + "’.", "See [" + path + "].", ...endings.map((end) => "Keep " + fares + end + "more")].join("\n");
+const fares = join(attachments, "fares.csv"), endings = [".", ",", ";", ":", ")", "]", "'", "’", '"', "”", "»", "?", "!", "…", "。", "，然后", "...", "", "'s first column", "’s first column", ", then", ": two columns", "—it has two columns", "/", "="];
+const goesOn = [".bak", ".1", "-old", "_2", "2", "é", "~", "..bak"];
+const quoted = [["`", "`"], ['"', '"'], ["'", "'"], ["<", ">"], ["“", "”"], ["‘", "’"], ["«", "»"], ["(", ")"], ["[", "]"], ["*", "*"], ["**", "**"], ["=", ";"]];
+const summary = (path) => [
+  ...endings.map((end) => "Read " + path + end), ...quoted.map(([a, b]) => "See " + a + path + b + ", then go on."),
+  "All (" + path + ", " + path + " and " + path + ")", "From “" + path + " and the rest”.", "Both [" + path + "; " + path + "]",
+  // (other files: a longer name, and a path that only ends so)
+  ...goesOn.map((more) => "Keep " + fares + more), ...["my", "../", "x/", "-"].map((more) => "Keep " + more + "Attachments/fares.csv"), "Keep `" + fares + ", old.csv`",
+].join("\n");
 event.params.text = "See `" + fares + "`";
 writeFileSync(join(chat, "live.jsonl"), JSON.stringify(event) + "\n");
 for (const program of ["claude", "codex"]) {

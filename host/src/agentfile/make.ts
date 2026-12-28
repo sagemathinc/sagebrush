@@ -116,20 +116,20 @@ export function make(j: Make): Made {
       return given.get(n)!;
     };
     const named = new RegExp(`([\`"'<(])(?:${j.attachments.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|Attachments)/`, "g");
-    const closer = new Map([["`", "`"], ['"', '"'], ["'", "'"], ["<", ">"], ["(", ")"], ["[", "]"], ["“", "”"], ["‘", "’"], ["«", "»"]]);
+    const closer = new Map([["`", "`"], ['"', '"'], ["'", "'"], ["<", ">"], ["(", ")"]]);
     const refs = (text: string, attached: boolean) => {
       if (!text.includes("Attachments/")) return text;
       for (const n of there) for (const w of forms(n)) for (const at of [`${j.attachments}/${w}`, `Attachments/${w}`]) {
         if (!text.includes(at) || (!attached && !given.get(n))) continue;
-        // (a longer path that only ends so is another file's)
-        const re = new RegExp(`(^|[\\s(<"'\`[“‘«])${at.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "g");
-        text = text.replace(re, (match, before, offset) => {
-          // Inside quotes a space can be part of a longer, missing name. Only pack an exact match.
-          // In prose the punctuation must end the word: "a.csv." counts, "a.csv.bak" doesn't.
-          const end = closer.get(before), after = offset + match.length;
-          if (end ? text[after] !== end : !/^[,;:…，、；：>"'`\p{Pe}\p{Pf}\p{Sentence_Terminal}]*(?:\s|$)/u.test(text.slice(after))) return match;
+        // In prose a name ends at whatever can't go on it: "a.csv's", "a.csv," and "a.csv." have a.csv; "a.csv.bak", "a.csv-old"
+        // and "b/Attachments/a.csv" are other files. In code, quotes and <> only the whole of it counts: a space or a comma there
+        // can be part of a longer name.
+        const re = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_.~%/\\\\-])${at.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{M}\\p{N}_~%-]|\\.+[\\p{L}\\p{N}_~%-])`, "gu");
+        text = text.replace(re, (match, offset) => {
+          const quote = text[offset - 1], end = quote === "(" ? undefined : closer.get(quote);
+          if (end && text[offset + match.length] !== end) return match;
           const to = place(n);
-          return to ? `${before}${refOf(to)}` : match;
+          return to ? refOf(to) : match;
         });
       }
       // (one the person attached that isn't there any more)

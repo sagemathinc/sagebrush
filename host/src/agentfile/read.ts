@@ -100,11 +100,11 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
   }
   // (a Markdown address with a space or a bracket in it has to stand in <>)
   const here = (match: string, rest: string, at: number, all: string) => {
-    // Try the whole address first, including an older file's unescaped name. Punctuation after a
-    // refOf address belongs to the sentence (even a dot: fileName doesn't allow one at the end).
+    // Try the whole address first, including an older file's unescaped name. What follows a refOf
+    // address belongs to the sentence (even a dot: attachmentName doesn't allow one at the end).
     let end = rest.length, n = names.get("files/" + plain(rest));
     if (!n) {
-      while (end && /[,;:…，、；：\p{Pe}\p{Pf}\p{Sentence_Terminal}]/u.test(rest[end - 1])) end--;
+      end = /^[\w.~%-]*/.exec(rest)![0].replace(/\.+$/, "").length;
       if (end < rest.length) n = names.get("files/" + plain(rest.slice(0, end)));
     }
     if (!n) return match;
