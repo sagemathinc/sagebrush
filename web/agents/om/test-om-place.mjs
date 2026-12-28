@@ -56,7 +56,8 @@ function chat() {
   ok(none.turn.models[0].cost_usd === undefined && none.turn.models[0].est_usd === 0.00028 && none.turn.models[0].prices === today, "one request it says nothing of: the whole turn an estimate, with the day of the prices, never half a sum", none.turn.models);
   ok(bodies.length === 2 && bodies.every((b) => b.max_tokens > 100) && none.turn.models[0].output_tokens === 200, "the estimate counts output used, below both requests' limits", bodies.map((b) => b.max_tokens));
   ok(c.t.openModel.price?.in === 0.1 && c.t.openModel.price.out === 0.4, "…by the list its picker shows, read for a model chosen before it was kept", c.t.openModel.price);
-  ok(!/sk-or|Look/.test(JSON.stringify([none.turn.models, kept.get("sb-open-model-prices-v1")])) && JSON.parse(kept.get("sb-open-model-prices-v1")).of["maker/thinks"][0] === 0.1, "no key and no words in what's kept of it");
+  const saved = kept.get("sb-open-model-prices-v1");
+  ok(saved && !/sk-or|Look/.test(JSON.stringify([none.turn.models, saved])) && JSON.parse(saved).of["maker/thinks"][0] === 0.1, "no key and no words in what's kept of it");
 }
 srv.close();
 console.log(fails ? `${fails} of ${n} failed` : `ok: open model turn prices, ${n} checks`);
