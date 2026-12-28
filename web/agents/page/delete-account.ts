@@ -52,7 +52,7 @@ async function ask(account: string): Promise<Answer> {
   try {
     const r = await fetch(DELETE_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: PHRASE, account }), signal: AbortSignal.timeout(POST_MS) });
     const j = (await r.json().catch(() => null)) as { ok?: unknown; request_id?: unknown; error?: unknown } | null;
-    if (r.ok) return j?.ok === true && typeof j.request_id === "string" && !r.redirected ? "done" : "unknown";
+    if (r.ok) return j?.ok === true && typeof j.request_id === "string" && j.request_id.trim() !== "" && !r.redirected ? "done" : "unknown";
     if (typeof j?.error !== "string" || r.redirected) return "unknown";
     if (r.status === 401) return j.error === "fresh_auth_required" ? "sign_in" : "signed_out";
     return r.status === 409 ? "other" : r.status >= 500 ? "unknown" : "refused";

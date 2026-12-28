@@ -5,17 +5,26 @@
 import "../own-home.mjs";
 import { frozenHost } from "./host-frozen-kit.mjs";
 
-await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, seen, go, log, enter, box, say, turns, inBox, said, row, press, inDoubt, once, A, withdrawn, count, connected, cdpPort }, line) => {
+await frozenHost(async ({ whileFrozen, otherClock, ok, sleep, origin, H, held, thaw, send, ev, until, seen, go, log, enter, box, say, turns, inBox, said, row, press, inDoubt, once, A, withdrawn, count, connected, cdpPort }, line) => {
   // ---- the same message in several tabs: taken back in one while nothing is reached, the others don't send it
   {
     const B = H.chats.create("claude", "Another").id, others = [];
     const tab = async (id) => {
-      const { targetId } = await send("Target.createTarget", { url: `${origin}/agents/?speed=20&chat=${id}` });
+      const { targetId } = await send("Target.createTarget", { url: "about:blank" });
       let t; for (let i = 0; i < 200 && !(t = (await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json())).find((x) => x.id === targetId)); i++) await sleep(50);
       const ws = new WebSocket(t.webSocketDebuggerUrl), w = new Map(); let k = 0;
       await new Promise((r) => (ws.onopen = r));
       ws.onmessage = (e) => { const m = JSON.parse(e.data); w.get(m.id)?.(m.result); w.delete(m.id); };
-      const run = (expression) => new Promise((r) => { w.set(++k, (x) => r(x?.result?.value)); ws.send(JSON.stringify({ id: k, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } })); });
+      // A new tab reads the same wall time as the one that wrote the draft.
+      const call = (method, params) => new Promise((r) => { w.set(++k, r); ws.send(JSON.stringify({ id: k, method, params })); });
+      const run = async (expression) => (await call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }))?.result?.value;
+      // (without this the script below isn't run)
+      await call("Page.enable", {});
+      await call("Page.addScriptToEvaluateOnNewDocument", { source: otherClock() });
+      await call("Page.navigate", { url: `${origin}/agents/?speed=20&chat=${id}` });
+      const moved = Function(`const Date = { now: () => 0 }; ${otherClock()} return Date.now();`)();
+      let off; for (let i = 0; i < 100 && !(Math.abs(off - moved) < 5000); i++) { off = (await run(`location.pathname === "/agents/" ? Date.now() : NaN`)) - Date.now(); if (!(Math.abs(off - moved) < 5000)) await sleep(50); }
+      if (!(Math.abs(off - moved) < 5000)) throw new Error(`the new tab's clock is ${off} ms ahead, not ${moved}`);
       // (`front`: the tab looked at; the others aren't drawn meanwhile)
       return { id: targetId, run, front: () => send("Target.activateTarget", { targetId }), until: async (expr, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await run(`!!(${expr})`)) return true; await sleep(100); } return false; } };
     };
@@ -23,7 +32,7 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
       const words = `${gone ? "first tab gone" : "first tab kept"}, not in any of ${n} tabs`, n0 = count(), w0 = withdrawn(), how = `taken back in one of ${n} tabs${gone ? ", which goes" : ""}`;
       line.frozen = true;
       await say(words);
-      await until(inDoubt(words), 20000);
+      await whileFrozen(inDoubt(words), 20000, words);
       await go(`${origin}/agents/?speed=20&chat=${A}`); // (now it's in the browser's record)
       await until(inDoubt(words), 8000);
       for (let i = 1; i < n; i++) others.push(await tab(i === 1 ? A : B));
@@ -47,7 +56,7 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
     const words = "given back to one", n0 = count();
     line.frozen = true;
     await say(words);
-    await until(inDoubt(words), 20000);
+    await whileFrozen(inDoubt(words), 20000, words);
     // (from a page that isn't this one, which would write what it knows as it goes)
     await send("Page.navigate", { url: `${origin}/robots.txt` }); await until(`location.pathname === "/robots.txt" && document.readyState === "complete"`);
     await ev(`(() => { const k = "sb-host-sent-v1"; localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).map((x) => (x.doubt ? { ...x, doubt: x.doubt - 600000 } : x)))); })()`);
@@ -67,4 +76,4 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
     await until(`${inBox}.includes(${JSON.stringify(words)})`, 5000);
     await box(); await enter(); await until(turns(n0 + 1), 15000);
   }
-});
+}, { clock: true });

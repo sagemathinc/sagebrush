@@ -484,9 +484,10 @@ jobs:
       matrix:
         # (2 shards: the CI capacity ruling, Nov 22 2026, took 4 to 1, but one shard took 28 min, the merge queue's
         # longest job; its second cut, the same day, made it 2.  3 since Dec 5 2026, for make test's 30 min on one
-        # machine: test-name-shard K/3 selects each case exactly once, packed by test/{magma,matlab}.weights.json, about
-        # 9 min each on CI's runners (14 and 13 at 2, unweighted))
-        shard: [1, 2, 3]
+        # machine: test-name-shard K/4 selects each case exactly once, packed by test/{magma,matlab}.weights.json, about
+        # 9 min each on CI's runners (14 and 13 at 2, unweighted).  4 since Dec 28 2026: at 3 each took 22 min and up to 29.8
+        # on a slow machine, and one was cut off at its 30 on master with nothing failed)
+        shard: [1, 2, 3, 4]
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
@@ -515,7 +516,7 @@ jobs:
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: Magma and MATLAB Node tests, case shard ${{ matrix.shard }}/3
+      - name: Magma and MATLAB Node tests, case shard ${{ matrix.shard }}/4
         env:
           # (3 on the engine's full pass, as engine-language had; see node-tests)
           SAGEBRUSH_TIME_SCALE: "2"
@@ -524,8 +525,8 @@ jobs:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
           if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
-          node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/3
-          node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/3
+          node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/4
+          node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/4
 
   checks:
     needs: [changes, wasm-modules]
@@ -1584,6 +1585,13 @@ jobs:
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths; and a pull request changing the
     # LaTeX group's inputs even under PR CI light, latex_budget: the group's caps are checked only here)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-artifacts,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.latex_budget == 'true'))) }}
+    # (two parts side by side since Dec 28 2026: as one job its green runs took up to 17.8 minutes of its 20.  Each part builds
+    #  the site itself and runs every second suite, web-tests.mjs --shard; of the long tier's two builds each part has one.
+    #  The matrix keeps the job's id, as web-hosts' does.  scripts/test-ci-runners.mjs checks that no suite is left out)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (the long tier adds two more builds and test sets, about 13 minutes on a spot runner; the short tier takes
     # about 8 since the page's opening and its files have web-artifacts-files, Dec 27 2026: room for the suites to come)
@@ -1616,15 +1624,18 @@ jobs:
       - name: the agents chat's artifacts
         run: |
           SAGEBRUSH_AGENTS=1 bun web/build.ts
-          node scripts/web-tests.mjs run web-artifacts.1
+          node scripts/web-tests.mjs run web-artifacts.1 --shard ${{ matrix.part }}/2
       # (the long tier: the page built without the LaTeX editor (SAGEBRUSH_LATEX_PREVIEW=0), where A14's reconnect cases
-      # run (AGENTS_LATEX=0 insists on both), then with its test build (SAGEBRUSH_LATEX_PREVIEW=test). Last in this job:
-      # each build changes every bundle)
-      - name: the agents chat's artifacts, without LaTeX and with its test build
-        if: needs.changes.outputs.long == 'true'
+      # run (AGENTS_LATEX=0 insists on both), in part 1; with its test build (SAGEBRUSH_LATEX_PREVIEW=test), in part 2.
+      # Last in this job: each build changes every bundle)
+      - name: the agents chat's artifacts, without LaTeX
+        if: needs.changes.outputs.long == 'true' && matrix.part == '1'
         run: |
           SAGEBRUSH_AGENTS=1 SAGEBRUSH_LATEX_PREVIEW=0 bun web/build.ts
           node scripts/web-tests.mjs run web-artifacts.3
+      - name: the agents chat's artifacts, with LaTeX's test build
+        if: needs.changes.outputs.long == 'true' && matrix.part == '2'
+        run: |
           SAGEBRUSH_AGENTS=1 SAGEBRUSH_LATEX_PREVIEW=test bun web/build.ts
           node scripts/web-tests.mjs run web-artifacts.2
 
@@ -2229,7 +2240,9 @@ jobs:
     needs: changes
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-rust,') && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true') }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 25
+    # (35 since Dec 28 2026: 14 to 16 min in the middle, but 23.7 on a slow machine, and two trains' were cut off at 25 with
+    #  nothing failed)
+    timeout-minutes: 35
     # (line-table debug info only, in CI: the test profile is opt-level 3 with full debuginfo, and the
     # workspace's own crates rebuild on every run (the cache keeps dependencies). Measured on 4 CPUs:
     # the build 185 s against 248 s, the target directory 5.6 GB against 14 GB; backtraces keep file:line)
@@ -2969,7 +2982,10 @@ jobs:
         # (2 parts, Dec 24 2026: the whole took 34 min on the slower machines and was cut off at 35 in five runs that day
         #  with no test failing; there the .sage files take 23 to 25 min, the .m files and the Octave ones about 11)
         # (3 parts, Dec 26 2026: the .sage files alone took 28 to 40 min on master that day; each half has its own runner)
-        part: [sage-1, sage-2, "magma, matlab"]
+        # (4 parts, Dec 28 2026: the .sage files went from 682 to 1,052 in three days, a half took up to 31 min and one was cut
+        #  off at 35 with no file failing; a third takes 12 to 20, by the machine.  Every file is in exactly one part,
+        #  run.py's --shard K/3; the calculus rows are in the second, the lightest: scripts/test-engine-parts.mjs)
+        part: [sage-1, sage-2, sage-3, "magma, matlab"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2995,20 +3011,26 @@ jobs:
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: Sage on the fresh engine, half 1
+      - name: Sage on the fresh engine, part 1 of 3
         if: matrix.part == 'sage-1'
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
-        run: python3 sage-tests/run.py -v --shard 1/2
-      - name: Sage on the fresh engine, half 2, and calculus
+        run: python3 sage-tests/run.py -v --shard 1/3
+      - name: Sage on the fresh engine, part 2 of 3, and calculus
         if: matrix.part == 'sage-2'
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
         run: |
-          python3 sage-tests/run.py -v --shard 2/2
+          python3 sage-tests/run.py -v --shard 2/3
           python3 sage-tests/run_calculus.py
+      - name: Sage on the fresh engine, part 3 of 3
+        if: matrix.part == 'sage-3'
+        env:
+          SAGEBRUSH_TIME_SCALE: "3"
+          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+        run: python3 sage-tests/run.py -v --shard 3/3
       - name: Magma and MATLAB on the fresh engine
         if: matrix.part == 'magma, matlab'
         env:
@@ -3149,6 +3171,7 @@ jobs:
           python3 engine/py/test_pairing.py
           python3 engine/py/test_chat.py
           python3 engine/py/test_sage_names.py
+          python3 engine/py/test_integers.py
           python3 engine/py/test_limits.py
           python3 engine/py/test_engine_errors.py
           python3 engine/py/test_bernoulli.py
