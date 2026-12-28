@@ -146,6 +146,8 @@ export type NotebookChrome = {
 export function notebookChrome(o: {
   art: HTMLElement; nbRoot: HTMLElement; path: string; where: () => string; whereTitle?: () => string; runsIn?: () => string; other?: () => { label: string; title: string; run: () => void } | null; savedIn: string;
   comp(): any; mod(): any; kernel(): any; flush(): Promise<void>;
+  /** end its kernel, the notebook staying as it is (what Activity's Shut down does) */
+  stopKernel(): void;
   /** the notebook as it is when asked, whole (notebook-whole.ts): for a file or a copy of it; refused before it's loaded */
   whole(): Promise<Whole>;
   address?: string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
@@ -215,7 +217,7 @@ export function notebookChrome(o: {
   };
   showState();
   function drawPop() {
-    const rows: [string, string][] = [[runsIn() === "this browser" ? "Runs in" : "Runs on", runsIn()], ["Notebook", o.path], ["Kernel", STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate]];
+    const rows: [string, string][] = [[runsIn() === "this browser" ? "Runs in" : "Runs on", runsIn()], ["Notebook", o.path], ["Kernel", kstate === "off" ? "not started: the next run starts it" : STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate]];
     if (kready) rows.push(["Interpreter", kready.replace(/^ready \(?/, "").replace(/\)$/, "")]);
     if (kstatus) rows.push(["Connection", kstatus]);
     if (kwhen) rows.push(["Since", new Date(kwhen).toLocaleTimeString()]);
@@ -232,10 +234,21 @@ export function notebookChrome(o: {
     if (kstate === "error" && kerror) { const c = btn("Copy the error"); c.onclick = () => void navigator.clipboard.writeText(kerror).then(() => say("Copied", 1500), () => say("Couldn't copy")); acts.append(c); }
     const rs = btn(kstate === "off" ? "Start" : "Restart", kstate === "off" ? "Start the kernel now" : "A fresh interpreter (variables are gone)");
     rs.onclick = () => { closePop(); if (kstate === "off") startKernel(); else restartKernel(); };
+    // (…and Stop, for one that's there: it stays open and says so)
+    const st = kstate !== "off" && o.kernel()?.worker ? btn("Stop", "End the kernel (variables are gone; the next run starts it again)") : null;
+    if (st) st.onclick = () => { o.stopKernel(); kpop.querySelector<HTMLElement>(".hnb-kacts button")?.focus(); };
     const cl = btn("✕", "Close the details"); cl.setAttribute("aria-label", "Close the details"); cl.onclick = () => closePop();
-    acts.append(rs, cl);
+    acts.append(rs, ...(st ? [st] : []), cl);
     kids.push(acts);
+    // Stop leaves the dialog open. Cell and connection updates can redraw it again after
+    // focus has moved to Start. Keep the keyboard here only if it was here before the redraw.
+    const focused = kpop.querySelector<HTMLElement>(":focus");
     kpop.replaceChildren(...kids);
+    if (focused) {
+      const next = focused.matches(".hnb-kerr") ? kpop.querySelector<HTMLElement>(".hnb-kerr")
+        : Array.from(acts.querySelectorAll("button")).find((b) => b.textContent === focused.textContent);
+      (next ?? rs).focus({ preventScroll: true });
+    }
   }
   const closePop = () => { kpop.hidden = true; kbtn.setAttribute("aria-expanded", "false"); };
   const openPop = () => { drawPop(); kpop.hidden = false; kbtn.setAttribute("aria-expanded", "true"); (kpop.querySelector(".hnb-kerr") as HTMLElement | null)?.focus(); };
@@ -370,6 +383,7 @@ export function notebookChrome(o: {
     M.append(filesItem);
   }
   M.append(consoleItem);
+  let showReactive: (() => void) | undefined;
   const tt = o.history ? timeTravel(o.history) : null;
   if (tt) {
     const ttItem = item("TimeTravel", "Every past version of this notebook edited here (kept in this browser): look at one, or go back to it");
@@ -581,6 +595,10 @@ export function notebookChrome(o: {
       if (on) o.comp()?.flush?.();
       sec.hidden = !on;
       o.art.hidden = on;
+      // These act on the live notebook. Leave Stop available for a run already in progress.
+      for (const b of [T.runAll, T.add, addMd, T.autorun, T.mode, T.search, searchItem, ...figureItems]) b.disabled = on;
+      if (on) ds.hide();
+      showReactive?.();
       M.querySelector('[data-nb="timetravel"]')?.setAttribute("aria-pressed", String(on));
       if (on) draw(true);
       else { view?.destroy?.(); view = null; o.comp()?.resize?.(); }
@@ -696,8 +714,8 @@ export function notebookChrome(o: {
       const comp = o.comp();
       showMode(comp.mode);
       comp.on("mode", (m: string) => showMode(m));
-      const show = reactiveControls({ nb: comp, autorun: T.autorun, runStale: T.runStale, about: () => { aboutDlg.isConnected || document.body.append(aboutDlg); aboutDlg.showModal(); }, shown: (on) => { howRuns.hidden = !on; } });
-      show();
+      showReactive = reactiveControls({ nb: comp, readOnly: () => !!o.art.hidden, autorun: T.autorun, runStale: T.runStale, about: () => { aboutDlg.isConnected || document.body.append(aboutDlg); aboutDlg.showModal(); }, shown: (on) => { howRuns.hidden = !on; } });
+      showReactive();
       syncFigures();
     },
     renamed(path, address, history) {

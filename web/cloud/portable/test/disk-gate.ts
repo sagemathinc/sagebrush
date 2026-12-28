@@ -14,7 +14,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import { dirname, join } from "node:path";
 import { exitWithParent } from "./watchdog";
 import { compareSince, compareWithDisk as compareAsHere, type Compared, filesToCompare, type ToCompare, tryRoots, type CompareSeams } from "../disk-compare";
-import { databasesUnder, ownLostFound, DiskGate, DiskPoisoned, type GateTestHooks, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite, openDatabase, syncNew } from "../disk-gate";
+import { databasesUnder, ownLostFound, DiskGate, DiskPoisoned, emptyLog, type GateTestHooks, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite, openDatabase, syncNew } from "../disk-gate";
 import { PortableD1 } from "../d1";
 import { PortableDiskBucket } from "../r2-disk";
 import { PortableRuntime } from "../runtime";
@@ -1184,6 +1184,26 @@ async function pragmas(root: string) {
   }
 }
 
+/** A log that something reads isn't emptied, and nobody waits for that: the site is served by the same process */
+function emptiedOrNot(root: string) {
+  const f = join(root, "emptied.sqlite"), db = openDatabase(f), waits = () => (db.query("PRAGMA busy_timeout").get() as { timeout: number }).timeout;
+  db.run("PRAGMA journal_mode = WAL");
+  db.run("CREATE TABLE t (v)");
+  const reader = new Database(f, { readonly: true });
+  reader.run("BEGIN");
+  reader.query("SELECT * FROM t").all();
+  db.run("INSERT INTO t VALUES ('later')");
+  for (const own of [waits(), 250]) {
+    db.run(`PRAGMA busy_timeout = ${own}`);
+    const t = performance.now(), done = emptyLog(db), ms = performance.now() - t;
+    ok(own > 0 && !done && ms < 200 && waits() === own, `a log that is being read isn't emptied, said at once, and the connection waits for a lock as before (${done}, ${ms.toFixed(0)} ms, ${waits()} of ${own})`);
+  }
+  reader.run("COMMIT");
+  reader.close();
+  ok(emptyLog(db) && statSync(`${f}-wal`).size === 0 && waits() === 250, "and it is once nobody reads it");
+  db.close();
+}
+
 async function main() {
   if (process.argv[2] === "--child") return child(process.argv[3], process.argv[4]);
   const root = process.argv[2] ?? "/tmp/sagebrush-portable-disk-gate";
@@ -1209,6 +1229,7 @@ async function main() {
   await poisonedExitKeepsWal(root);
   await flushOnClose(root);
   await pragmas(root);
+  emptiedOrNot(root);
   console.log(`${count - failures}/${count} checks passed`);
   process.exit(failures ? 1 : 0);
 }

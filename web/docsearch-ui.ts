@@ -181,5 +181,6 @@ export function mountDocSearch(o: { input: HTMLInputElement; list: HTMLElement; 
     if (!code || !docOpen || docOpen.lang !== o.mode()) return;
     o.insert(code, docOpen);
   };
-  return { hide: hideDocList, searchDocs, load: () => loadDocIndex(o.mode(), o.base) };
+  // Changing languages or opening TimeTravel also cancels results still on their way.
+  return { hide: () => { ++docSeq; docHits = []; hideDocList(); }, searchDocs, load: () => loadDocIndex(o.mode(), o.base) };
 }
