@@ -55,7 +55,7 @@ export type Rec = {
 };
 /** A record as a copy has it. person: by a browser this copy knows for the person's. since: when it was made, by this
  *  copy's own clock: as it came, less the time that the others say they had had it. */
-export type Kept = { id: string; rec: Rec; person: boolean; since: number; /** where it came from (a host's id), or nothing: made here */ from?: string };
+export type Kept = { id: string; rec: Rec; person: boolean; since: number; /** the person's word still, though the browser that signed it isn't theirs any more */ left?: true; /** where it came from (a host's id), or nothing: made here */ from?: string };
 
 export const REC_MAX = 48 * 1024, COPY_MAX = 50_000, COPY_BYTES = 96 * 1024 * 1024, CALL_MAX = 200, CALL_BYTES = 2 * 1024 * 1024, HAVE_MAX = 5000;
 /** …and what the person says of their browsers, hosts and agents outside may be so many more (hostword.ts wordRoom) */
@@ -73,6 +73,9 @@ export const AFTER_MAX = 16;
 export const MARK_ID = /^mk-[0-9a-f]{32}$/, SEEN_ID = /^sn-[0-9a-f]{16}-\d{4}w\d{2}-\d{1,2}$/, MARK_MAX = 16 * 1024, SEEN_ITEMS = 400, SEEN_PARTS = 99, TO_MAX = 4200;
 /** Kinds of which only the last version says anything (oldVersions). */
 export const versioned = (kind: Rec["kind"]) => kind === "mark" || kind === "seen" || kind === "order";
+/** What a browser of the person's said of these stays their word when that browser is taken out; what it says after doesn't
+ *  count. (A host has it so for all it keeps: store.ts.) */
+export const stays = (kind: Rec["kind"]) => versioned(kind) || kind === "project";
 /** a project's id: a tag like any other (messages.ts TAG_RE) */
 export const PROJECT_ID = /^pj-[a-z2-7]{16}$/, PROJECT_MAX = 4096;
 const OUTSIDE_BYTES = 4096;
@@ -106,6 +109,10 @@ export const addressOk = (x: unknown): x is string => typeof x === "string" && !
 /** What a bookmark or a line of history is of: its kind and address, and what is shown of it. (A field or a kind of thing
  *  that another version knows is kept and passed on, as it was signed.) */
 const thingOk = (d: any) => obj(d) && typeof d.kind === "string" && /^[a-z]{1,20}$/.test(d.kind) && addressOk(d.to) && opt(d.title, (t) => text(t, 200, true)) && opt(d.lines, (t) => text(t, 600)) && opt(d.where, (t) => text(t, 300, true)) && opt(d.nth, count) && opt(d.project, (p) => typeof p === "string" && PROJECT_ID.test(p));
+/** A browser's key, where there is one. */
+const keyOk = (x: unknown) => x === undefined || (typeof x === "string" && KEY.test(x));
+/** Which browser added a thing, and which changed it last (marks.ts, Made). */
+const madeOk = (d: any) => obj(d) && keyOk(d.added) && keyOk(d.last);
 /** The agents in an order, each once. */
 const idList = (l: unknown) => Array.isArray(l) && l.every((x) => typeof x === "string" && /^[\w-]{1,64}$/.test(x)) && new Set(l).size === l.length;
 const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any) => boolean }> = {
@@ -118,13 +125,13 @@ const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any) => boolean }> = {
   decide: { of: THREAD_ID, ok: (d) => only(d, ["post", "how", "note"]) && typeof d.post === "string" && POST_ID.test(d.post) && ["kept", "dropped"].includes(d.how) && opt(d.note, (n) => typeof n === "string" && ID_RE.test(n)) },
   browser: { of: KEY, ok: (d) => only(d, ["mine"]) && flag(d.mine) },
   // (taken off: `gone`, with none of its words)
-  mark: { of: MARK_ID, ok: (d) => thingOk(d) && opt(d.gone, flag) && !(d.gone && (d.title ?? d.lines ?? d.where ?? d.pic) !== undefined) && opt(d.pic, (p) => typeof p === "string" && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p)) && bytesOf(JSON.stringify(d)) <= MARK_MAX },
-  seen: { of: SEEN_ID, ok: (d) => obj(d.device) && typeof d.device.id === "string" && PLACE.test(d.device.id) && text(d.device.name, 80, true) && Array.isArray(d.items) && d.items.length <= SEEN_ITEMS && d.items.every((i: any) => thingOk(i) && count(i.at) && opt(i.r, count) && opt(i.n, count)) },
+  mark: { of: MARK_ID, ok: (d) => madeOk(d) && thingOk(d) && opt(d.gone, flag) && !(d.gone && (d.title ?? d.lines ?? d.where ?? d.pic) !== undefined) && opt(d.pic, (p) => typeof p === "string" && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(p)) && bytesOf(JSON.stringify(d)) <= MARK_MAX },
+  seen: { of: SEEN_ID, ok: (d) => obj(d.device) && typeof d.device.id === "string" && PLACE.test(d.device.id) && text(d.device.name, 80, true) && keyOk(d.device.key) && Array.isArray(d.items) && d.items.length <= SEEN_ITEMS && d.items.every((i: any) => thingOk(i) && count(i.at) && opt(i.r, count) && opt(i.n, count)) },
   // (a field that another version knows is kept, up to PROJECT_MAX in all)
   project: { of: PROJECT_ID, ok: (d) => text(d.name, 60, true) && !!d.name && !/[\p{C}]/u.test(d.name) && opt(d.gone, flag) && bytesOf(JSON.stringify(d)) <= PROJECT_MAX },
   outside: { of: HOST_KEY, ok: (d) => typeof d.name === "string" && HANDLE_RE.test(d.name) && d.name.length <= 34 && text(d.computer, 80, true) && !!d.computer && !/[\p{C}]/u.test(d.computer) && typeof d.id === "string" && /^[a-z2-7]{26}$/.test(d.id) && flag(d.on)
     && Array.isArray(d.projects) && d.projects.length <= 10 && new Set(d.projects).size === d.projects.length && d.projects.every((p: unknown) => typeof p === "string" && PROJECT_ID.test(p)) && opt(d.until, (u) => Number.isSafeInteger(u) && u > 0) && opt(d.replaces, (k) => typeof k === "string" && HOST_KEY.test(k)) && bytesOf(JSON.stringify(d)) <= OUTSIDE_BYTES },
-  order: { of: ORDER_ID, ok: (d) => idList(d.ids) && opt(d.was, idList) && bytesOf(JSON.stringify(d)) <= ORDER_BYTES },
+  order: { of: ORDER_ID, ok: (d) => madeOk(d) && idList(d.ids) && opt(d.was, idList) && bytesOf(JSON.stringify(d)) <= ORDER_BYTES },
   host: { of: HOST_KEY, ok: (d) => only(d, ["id", "name", "linked"]) && typeof d.id === "string" && /^[a-z2-7]{26}$/.test(d.id) && text(d.name, 80, true) && !!d.name && flag(d.linked) },
 };
 /** What came as a record, checked in every part, or why it isn't one. Its signature is still to be checked. */
@@ -257,11 +264,11 @@ export const latestOf = (l: Kept[]): Kept | undefined => l.reduce<Kept | undefin
  *    one leaves the words another one wrote, also where that one missed the versions between.
  *  - Of history: what a later one names as before it. Two tabs may each have written without the other's: both hold, and the
  *    next names both.
- *  - What a browser signed that isn't known for the person's leaves out only its own. */
+ *  - What a browser signed that isn't known for the person's leaves out only its own, and none that counts. */
 export function oldVersions(l: Kept[]): Kept[] {
   if (l.length < 2 || !versioned(l[0].rec.kind)) return [];
   const keyOf = (k: Kept) => (k.rec.by as Signed).key, after = (x: Kept, k: Kept) => (k.rec.kind !== "seen" ? above(x, k) : x.rec.after.includes(k.id));
-  return l.filter((k) => l.some((x) => after(x, k) && (x.person || keyOf(x) === keyOf(k))));
+  return l.filter((k) => l.some((x) => after(x, k) && (x.person || (!k.person && keyOf(x) === keyOf(k)))));
 }
 
 /** Whether an end made now would name all the latest there are in its thread: with more than it can name, it's said in

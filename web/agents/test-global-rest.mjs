@@ -30,9 +30,14 @@ async function run(seed, parting) {
   const meet = async (p, g) => { await P[p].copy.add(recs(G[g]), `host${g}`); G[g].add(recs(P[p].copy), "page"); join1(4 + g, p); join1(p, 4 + g); };
   // (one tab hears what the other wrote: all that is stored)
   const hear = async (p) => { await P[p].copy.heard([], true); for (const x of stored) heard[p].add(x); }, stored = new Set(), wrote = (p) => { if (p % 3 === 0) for (const x of heard[p]) stored.add(x); };
+  const wrong = [];
   // (by both of the others: whom one of them still trusts is trusted)
-  const part = async (p, q, yes) => { if (P[q].copy.key === P[p].copy.key) return; const o = [0, 1, 2].find((i) => i !== q && P[i].copy.key !== P[p].copy.key); await P[o].copy.vouch(P[q].copy.key, yes); wrote(o); await meet(o, 0); await meet(p, 0); await P[p].copy.vouch(P[q].copy.key, yes); wrote(p); };
-  const steps = 40 + d(40), wrong = [];
+  const part = async (p, q, yes) => { if (P[q].copy.key === P[p].copy.key) return; const o = [0, 1, 2].find((i) => i !== q && P[i].copy.key !== P[p].copy.key); await P[o].copy.vouch(P[q].copy.key, yes); wrote(o); await meet(o, 0);
+    await meet(p, 0); const lists = () => JSON.stringify([H[p].all().map((x) => [x.to, x.at, x.device.id]), M[p].all().map((x) => [x.to, x.title, x.lines, x.at]), [...O[p].all()]]), had = lists();
+    await P[p].copy.vouch(P[q].copy.key, yes); wrote(p);
+    if (!yes) { if (lists() !== had) wrong.push("the lists aren't as they were, once one is taken out"); await H[p].flush(); if (lists() !== had) wrong.push("the lists aren't as they were, once one is taken out and it's written"); }
+  };
+  const steps = 40 + d(40);
   const last = [], first = (p, x, t, how) => { const top = H[p].all()[0]; if (top?.to !== at(x) || top.at < t) wrong.push(`the last thing opened isn't first, as of then${how}`); };
   const open = async (p, x) => { const t = now(); last[p] = x; H[p].saw({ kind: "file", to: at(x), title: `thing-${x}.md` }); visits.push({ x, knew: new Set(heard[p]) }); if (parting) { first(p, x, t, ""); if (d(2)) { await H[p].flush(); first(p, x, t, " once it's written"); } } };
   for (let i = 0; i < steps; i++) {

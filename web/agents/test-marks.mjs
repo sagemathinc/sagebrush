@@ -3,8 +3,14 @@
 // bookmark, one put back where it was, and none that a host or a browser they don't know says is theirs.
 //   bun web/agents/test-marks.mjs
 // ci: checks.1 order=97 runner=bun
+import { join } from "node:path";
 import { check, tempHome } from "../../host/test/kit.mjs";
+import { marksIn } from "../../host/src/global/marks.ts";
+import { openGlobal } from "../../host/src/global/store.ts";
+import { openHistory } from "./global/history.ts";
 import { openMarks } from "./global/marks.ts";
+import { openOrders } from "./global/orders.ts";
+import { openProjects } from "./global/projects.ts";
 import { browser, clock, host, pair, settle, signer, tabsOf } from "./test-global-kit.mjs";
 
 const { ok, done } = check("marks");
@@ -125,5 +131,38 @@ const A = await browser(), M = openMarks(A.copy, () => Date.now() + clock.ahead)
   await P.copy.vouch(Q.copy.key, true); const words = JSON.stringify([...P.copy.all(), ...P.db.rows.values()]).includes("narrower"), after = M.has(TO); await P.copy.vouch(Q.copy.key, false);
   ok(before && !after && !words && !M.has(TO), "taken off in a browser that is known to be theirs only later: its words go then, and don't come back", { before, after, words, back: M.has(TO) });
   P.copy.stop(); Q.copy.stop();
+}
+// ---- a browser is taken out: what it wrote while it was the person's stays, as it was, and says so. What it writes after that
+//      counts for nothing, also where that comes along with the word that it's out, before anything is written anew
+for (const kind of ["bookmarks", "orders", "projects", "history"]) {
+  const l = [await browser(), await browser(), await browser()], [A, B, C] = l, PJ = `pj-${"a".repeat(16)}`, P2 = `pj-${"b".repeat(16)}`, now = () => Date.now() + clock.ahead;
+  const at = (n) => `lite:~/${n}.md`, file = (n) => ({ kind: "file", to: at(n), title: n }), W = l.map((b, i) => ({ M: openMarks(b.copy, now), O: openOrders(b.copy), P: openProjects(b.copy), H: openHistory(b.copy, { name: "ABC"[i], now }) }));
+  for (const x of l) for (const y of l) if (x !== y) await x.copy.vouch(y.copy.key, true);
+  const recs = (x) => [...x.copy.all()].map((k) => k.rec), give = (x, y) => y.copy.add(recs(x), "elsewhere"), all = async () => { for (const x of l) for (const y of l) if (x !== y) await give(x, y); clock.ahead += 1000; };
+  const does = {
+    bookmarks: { a: async () => { await W[0].M.set(file("a1")); await W[0].M.set(file("a2")); }, b: async () => { await W[1].M.set(file("b1")); await W[1].M.move(at("a2"), { ...W[1].M.all().find((x) => x.title === "a2"), to: at("a9") }); }, late: async () => { await W[1].M.remove(at("b1")); await W[1].M.remove(at("a9")); await W[1].M.set(file("b2")); }, list: (w) => w.M.all().map((x) => `${x.title}${x.out ? " out" : ""}`).sort().join(), was: "a1,a2,b1", want: "a1,a2 out,b1 out" },
+    orders: { a: () => W[0].O.set(PJ, ["x", "y"]), b: async () => { await W[1].O.set(PJ, ["y", "x"]); await W[1].O.set(P2, ["z"]); }, late: async () => { await W[1].O.set(PJ, []); await W[1].O.set(P2, ["q"]); }, list: (w) => [...w.O.all()].map(([k, o]) => `${k[3]} ${o.ids.join("")}`).sort().join(), was: "a yx,b z", want: "a yx,b z" },
+    projects: { a: () => W[0].P.create("Relay"), b: async () => { await W[1].P.create("Docs"); await W[1].P.rename([...W[1].P.all().values()].find((p) => p.name === "Relay").id, "Relay 2"); }, late: async () => { for (const p of W[1].P.all().values()) await W[1].P.remove(p.id); }, list: (w) => [...w.P.all().values()].filter((p) => !p.gone).map((p) => p.name).sort().join(), was: "Docs,Relay 2", want: "Docs,Relay 2" },
+    history: { a: async () => { for (const n of ["a1", "a2", "a3"]) W[0].H.saw(file(n)); await W[0].H.flush(); }, b: async () => { W[1].H.saw(file("b1")); await W[1].H.remove(at("a2")); }, late: async () => { W[1].H.saw(file("b2")); await W[1].H.remove(at("a3")); await W[1].H.clear(); }, list: (w) => w.H.all().map((x) => `${x.title}${x.out ? " out" : ""}`).sort().join(), was: "a1,a3,b1", want: "a1,a3,b1 out" },
+  }[kind];
+  await does.a(); await all(); await does.b(); await all(); const was = W.map(does.list);
+  // (C hears the word and what came after it in one call; A had it first; and D is a browser that never knew B)
+  await A.copy.vouch(B.copy.key, false); const one = does.list(W[0]); await does.late(); const late = recs(B);
+  await A.copy.add(late, "elsewhere"); await C.copy.add([...late, ...recs(A).filter((r) => r.kind === "browser")], "elsewhere"); const two = [does.list(W[0]), does.list(W[2])];
+  const D = await browser(), V = { M: openMarks(D.copy, now), O: openOrders(D.copy), P: openProjects(D.copy), H: openHistory(D.copy, { name: "D", now }) }; await D.copy.vouch(C.copy.key, true); await D.copy.vouch(A.copy.key, true); await D.copy.add([...late, ...recs(C)], "elsewhere");
+  const said = [one, ...two, does.list(V)];
+  // (…and let in again, nothing is there twice)
+  await A.copy.vouch(B.copy.key, true); const twice = does.list(W[0]).replaceAll(" out", "").split(",");
+  ok(was.every((x) => x === does.was) && said.every((x) => x === does.want) && new Set(twice).size === twice.length, `a browser is taken out: ${kind} stay as they are, here, where it's heard late, and in a browser that comes later; and what it writes after that counts for nothing`, [was, said, twice]);
+  for (const w of [...W, V]) w.H.stop(); for (const x of [...l, D]) x.copy.stop();
+}
+// ---- a host has the same: what counted there isn't replaced by what a browser that was taken out writes after that
+{
+  const [A, B] = [await browser(), await browser()], G = openGlobal({ dir: join(tempHome(), "global"), macKey: new Uint8Array(32).fill(7), signers: () => [A.key.key], now: () => Date.now() }), M = openMarks(B.copy), O = openOrders(B.copy), PJ = `pj-${"a".repeat(16)}`;
+  const recs = (x) => [...x.copy.all()].map((k) => k.rec), its = () => marksIn(G.all(), Date.now()).map((m) => m.title).join() + " " + [...G.all()].filter((k) => k.rec.kind === "order" && k.person).map((k) => k.rec.data.ids.join("")).join();
+  await A.copy.vouch(B.copy.key, true); await M.set(thing()); await O.set(PJ, ["x", "y"]); G.add(recs(A), "page"); G.add(recs(B), "page"); const was = its();
+  await A.copy.vouch(B.copy.key, false); G.add(recs(A), "page"); await M.remove(TO); await O.set(PJ, ["y"]); G.add(recs(B), "page");
+  ok(was === "Partial sums xy" && its() === was, "a browser is taken out: a host keeps its bookmarks and orders as they were then", [was, its()]);
+  G.stop(); A.copy.stop(); B.copy.stop();
 }
 done();
