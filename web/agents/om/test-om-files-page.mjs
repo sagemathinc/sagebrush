@@ -51,6 +51,9 @@ const SCRIPTS = {
   VBSHOWN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("third"), expected_revision: "@REV@" } }],
   VBAGAIN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("fourth"), expected_revision: "@REV@" } }],
   VBLATE: [{ read: { path: "browser:/w.board.json" } }, { write: { path: "browser:/w.board.json", content: vBoard("late"), expected_revision: "@REV@" } }],
+  WBEDIT: [{ read: { path: "browser:/v.board.json" } }, { edit: { path: "browser:/v.board.json", old_string: '"title": "V"', new_string: '"title": "Vee"', expected_revision: "@REV@" } }],
+  WBITEMS: [{ whiteboard_read: { path: "browser:/v.board.json" } }, { whiteboard_edit: { path: "browser:/v.board.json", expected_revision: "@REV@", items: [{ id: "n", text: "by item" }, { id: "c", code: "print(6 * 7)", below: "n" }] } }],
+  WBBROKEN: [{ whiteboard_read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", expected_revision: "@REV@", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "n", text: "a", x: 0, y: 0 }, { id: "n", text: "b", x: 0, y: 200 }] }) } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
@@ -314,6 +317,15 @@ try {
     await sleep(2500);
     const all = (await kept()).filter((v) => v.nb === one[0].nb);
     ok("F-boardtt-person", (await text()) === "fourth" && all.length === 5 && all[3].step === null && all[3].label === null && all[4].step === "after" && /Agent 1B/.test(all[4].label ?? ""), "the person's own change is a version without an agent, the agent's next one the agent's, nothing twice", { r: results.at(-1), all: all.map((v) => [v.step, v.label]) });
+    // ---- the same open board by edit and by whiteboard_edit: written, shown, its versions the agent's; a broken one refused
+    await say("WBEDIT", did("WBEDIT", 2));
+    await say("WBITEMS", did("WBITEMS", 2));
+    await until(`/by item/.test(${frame}.body.innerText)`);
+    await sleep(2500);
+    const now = JSON.parse(await fileText("/v.board.json")), wb = (await kept()).filter((v) => v.nb === one[0].nb);
+    ok("F-board-edited", now.title === "Vee" && now.nodes.find((n) => n.id === "n")?.text === "by item" && now.nodes.find((n) => n.id === "c")?.code === "print(6 * 7)" && wb.length === 7 && wb.slice(5).every((v) => v.step === "after" && /Agent 1B/.test(v.label ?? "")), "a board that is there: changed by edit and item by item, shown where it is open, each a version of the agent's", { r: results.at(-1), now, wb: wb.map((v) => [v.step, v.label]) });
+    await say("WBBROKEN", did("WBBROKEN", 2));
+    ok("F-board-broken", JSON.stringify(JSON.parse(await fileText("/v.board.json"))) === JSON.stringify(now) && !/^Wrote/.test(results.at(-1) ?? "") && (await kept()).filter((v) => v.nb === one[0].nb).length === 7, "two items of one id: refused, the board as it was, no version kept", results.at(-1));
     await ev(`([...document.querySelectorAll('#artifacts [data-close]')].find((b) => /v\\.board\\.json$/.test(b.dataset.close)).click(), true)`);
   }
 
