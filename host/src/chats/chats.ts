@@ -361,6 +361,7 @@ export class Chats {
     let halted: string | undefined;
     // (the last turn that began)
     let began: string | undefined;
+    const opening = new Map<string, number>();
     // (what fresh runs left for its agent, and what of that went with a turn that didn't complete, and whose agent did nothing yet)
     let notes: string[] = [], went: { turn: string; notes: string[] } | null = null;
     const back = () => { if (went) notes = [...went.notes, ...notes]; went = null; };
@@ -391,8 +392,10 @@ export class Chats {
             if (notes.length && !(Array.isArray(e.params.messages) ? e.params.messages : []).some((m) => said.get(m)?.p.fresh || said.get(m)?.p.command)) { went = { turn, notes }; notes = []; }
             cut = { turn, agent: e.params.agent }; halted = undefined; began = turn;
             if (turn === on) onFor = (Array.isArray(e.params.messages) ? e.params.messages : []).filter((m) => said.has(m));
+            opening.clear();
             for (const m of Array.isArray(e.params.messages) ? e.params.messages : []) {
               const x = state.get(m);
+              if (x && l.meta.agent === "open") opening.set(m, opening.size);
               // (unsaid: its receipt wasn't written. One that ran: given again, for the program its first turn had wasn't there)
               // (another host's: that its agent is given it is a receipt of its own)
               if (x?.away) { if (!x.given && x.s !== "dropped") { x.unsaid = x.s === "waiting" || x.turn !== turn; x.s = "unsettled"; x.at = e.t; x.turn = said.get(m)!.turn = turn; turns.set(turn, [...(turns.get(turn) ?? []).filter((y) => y !== m), m]); } }
@@ -437,6 +440,7 @@ export class Chats {
         if (e.method === "chat.message") {
           const turn = typeof e.params.turn_id === "string" ? e.params.turn_id : undefined;
           // (sent again: its place is the last one's)
+          opening.delete(id);
           state.delete(id);
           const away = e.params.author === "agent" && id.startsWith(AWAY_ID);
           state.set(id, { s: "unsettled", at: e.t, turn, host: e.params.author === "host", away });
@@ -526,8 +530,13 @@ export class Chats {
     const steers = again.filter(([, r]) => missed(r));
     // (another host's, whose turn had begun: said too, so every later start reads it so, however that turn's end is written)
     const theirs = again.filter(([, r]) => r.away && r.s === "unsettled");
-    // Keep the order sent within each group, as in the live queue.
-    if (again.some(([, r]) => r.front)) again.sort(([, a], [, b]) => Number(!!b.front) - Number(!!a.front));
+    // The interrupted turn may itself have started with several queued
+    // messages. Keep that order, then its corrections, then the ordinary
+    // queue. The stable sort keeps each of the latter two in send order.
+    if (l.meta.agent === "open" && again.length > 1) {
+      const rank = (id: string, front?: true) => opening.get(id) ?? (front ? state.size : state.size + 1);
+      again.sort(([i, a], [j, b]) => rank(i, a.front) - rank(j, b.front));
+    }
     for (const [id, r] of again) { r.s = "ran"; r.unsaid = false; kept.add(id); }
     if (again.length) this.queued.set(l.meta.id, again.map(([id, r]) => r.front ? { ...msg(id), front: true } : msg(id)));
     // (a turn that an update cut off goes on, unless it has: the message that says so is in the log, and its agent may have it)
@@ -1480,7 +1489,7 @@ export class Chats {
     this.begun.set(chat, { id, turn: turnId });
     // Keep the original prompt and its unanswered corrections together.
     // Otherwise a new steer into the resumed turn overtakes the old ones.
-    const q = this.queued.get(chat) ?? [], corrections = q.filter((m) => m.front);
+    const q = this.queued.get(chat) ?? [], corrections = q.slice(0, q.findLastIndex((m) => m.front) + 1);
     if (corrections.length === q.length) this.queued.delete(chat);
     else if (corrections.length) this.queued.set(chat, q.slice(corrections.length));
     try { this.start(l, [{ ...msgOf(id, Date.now(), line), whole: text((x) => this.withNote(l, x.text, x.context)), ...(person ? { person: true } : {}) }, ...corrections], id, turnId); }

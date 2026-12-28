@@ -364,6 +364,33 @@ await part("steers after failure", async () => {
         `${name}: both corrections go first, once, and only an answer counts as read`,
         { sent, end, read, failed, order: requests.map(order) });
     }
+    // The host stopped before the model got the first message. An ordinary
+    // message queued before two corrections must still come after them.
+    {
+      const { id } = H.chats.create("open", "handover");
+      H.chats.set(id, { model });
+      const l = H.chats.get(id), turn_id = "first";
+      const message = (key) => l.append("chat.message", { id: "ap-" + key, author: "agent", from: "docs@studio", text: "Change-" + key });
+      const receipt = (key, state) => l.append("chat.receipt", { id: "ap-" + key, turn_id, state });
+      message("F");
+      l.append("turn.event", { turn_id, agent: "open", event: { type: "turn_started" }, messages: ["ap-F"], marks: true });
+      receipt("F", "started");
+      message("Q"); receipt("Q", "queued");
+      for (const key of ["A", "B"]) { message(key); receipt(key, "delivered"); }
+      const dir = join(home, "handover");
+      cpSync(opts.dir, dir, { recursive: true });
+      const orders = [];
+      reply = async (messages, res) => {
+        orders.push(messages.map((m) => textOf(m.content)).join("\n").match(/Change-\w/g)?.join());
+        res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse({ text: "Done." }).text());
+      };
+      const back = startHost({ ...opts, dir });
+      await until(() => !back.chats.busy(), 15_000);
+      back.chats.send(id, { id: "next", text: "Now what?" });
+      await until(() => !back.chats.busy(), 15_000);
+      back.stop();
+      ok(orders.length === 2 && orders.every((order) => order === "Change-F,Change-A,Change-B,Change-Q"), "the interrupted turn's message precedes its corrections, then the queue", orders);
+    }
     // Leave the provider in the middle of an answer. At every log boundary on
     // failure a new host must find each correction once, ahead of the queue.
     for (const how of ["error", "answered", "update", "shutdown", "stop", "twice", "empty", "thinking"]) for (const agent of [false, true]) {
