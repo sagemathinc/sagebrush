@@ -3,7 +3,7 @@
 // \begin{enumerate}[(a)], and calc's expressions in \setcounter. The main group asks for it when a document needs it
 // (render.mjs needLists; pipeline.mjs declaresLists preloads it); the CLI and the tests install it at once. Each rule was
 // fitted to TeX Live's output (enumitem is MIT, enumerate and calc LPPL: documentation and output only).
-export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG_MARK, SEC_LEVEL, CAPS, ARABIC_PART }) {
+export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, meaning, TAG_MARK, SEC_LEVEL, CAPS, ARABIC_PART }) {
   // ---- enumitem's key=value options. A part without "=" counts only if it is one of enumitem's own keys (nosep, wide,
   //  ...), or, first, with [shortlabels], a short label; otherwise (a beamer overlay) the argument isn't enumitem's: null
   const FLAGS = new Set(["nosep", "noitemsep", "nolistsep", "wide", "first", "first*", "before", "after"]);
@@ -29,7 +29,10 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     for (const [k, part] of splitTop(s).entries()) {
       const m = /^\s*([A-Za-z]+\*?)\s*(?:=([\s\S]*))?$/.exec(part);
       // (a start= before a plain resume gives way to it, if there is a list to go on from: start0)
-      if (m && /^resume\*?$/.test(m[1])) { o.res = m[1]; o.of = (m[2] ?? "").trim().replace(/^\{|\}$/g, ""); if (m[1] === "resume") { o.start0 = o.start; delete o.start; } continue; }
+      if (m && /^resume\*?$/.test(m[1])) { o.res = m[1]; o.of = (m[2] ?? "").trim().replace(/^\{|\}$/g, ""); if (m[1] === "resume" && o.start !== undefined) { o.start0 = o.start; delete o.start; } continue; }
+      // (the number the machine found for a start= it had to work out: startat= has the last word, startdefault= only
+      //  where a resume has no list to go on from: enumArgs)
+      if (m && /^start(at|default)$/.test(m[1])) { o[m[1]] = m[2]; continue; }
       if (!m || (m[2] === undefined && !FLAGS.has(m[1]))) { if (part.trim() === "") continue; if (k || !shorts) return null; o.label = short(part.trim(), false).label; continue; }
       if (m[2] === undefined) continue;
       let v = m[2].trim();
@@ -43,7 +46,7 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     const o = { ...a, ...b }, own = b.label ?? b["label*"];
     if (own !== undefined && b.ref === undefined) delete o.ref;
     if (b.label !== undefined && b["label*"] === undefined) delete o["label*"]; else if (b["label*"] !== undefined) delete o.label;
-    if (b.res === "resume" && b.start === undefined) { o.start0 = b.start0 ?? o.start; delete o.start; }
+    if (b.res === "resume" && b.start === undefined) { o.start0 = b.start0 ?? o.start ?? a.start0; delete o.start; }
     return o;
   };
   // a template with the item's own number, and the other counters it names, filled in now: \theenumi is what a reference
@@ -65,6 +68,7 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
   //  among them all, for its kind, and for its level of that kind, each over the one before, then its own. read: s was
   //  options; X.label and X.ref: its items' label and the text a reference gives, alone or (the enumerate package's)
   //  after the enclosing levels'
+  const preOf = (X) => "p@" + (X.fam === X.kind ? "enum" : X.env) + (["i", "ii", "iii", "iv"][X.depth - 1] ?? "");
   R.listOpts = function (X, s) {
     const at = this.listSt, set = at.set ?? {}, em = this.loaded("pkg", "enumitem"), mini = !em && (this.loaded("pkg", "enumerate") || this.cls === "beamer");
     let own = {}, read = false;
@@ -76,33 +80,37 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     for (const k of ["", String(this.lists.length), X.env, X.env + "," + X.depth]) if (Object.hasOwn(set, k)) eo = over(eo, set[k]);
     const all = own.res === "resume*", res = own.res ?? eo.res, of = own.res ? own.of : eo.of;
     const from = X.kind === "enum" && res ? (of ? this.series.get(of) : at.last?.[X.fam]) : null;
-    if (from && all) { eo = over(eo, from.opts ?? {}); delete eo.start; }
+    if (from && all) { eo = over(eo, from.opts ?? {}); if (eo.start !== undefined) { eo.start0 = eo.start; delete eo.start; } }
     eo = over(eo, own);
-    if (from && from.fam === X.fam && from.depth === X.depth) X.n = from.n;
-    const st = eo.start ?? (from ? "" : eo.start0 ?? "");
-    if (X.kind === "enum" && /^\s*-?\d+\s*$/.test(st)) X.n = parseInt(st, 10) - 1;
+    // (the last list at another depth: nothing to go on from, so a start= before the resume holds)
+    const on = from && from.fam === X.fam && from.depth === X.depth; if (on) X.n = from.n;
+    const NUM = /^\s*[-+]?\d+\s*$/, st = eo.start ?? (on ? undefined : eo.start0), v = own.startat ?? (on ? st : own.startdefault ?? st);
+    if (X.kind === "enum" && NUM.test(v)) X.n = parseInt(v, 10) - 1;
     // (label*: the enclosing list's label first)
     const up = eo["label*"] === undefined ? null : this.lists.filter((x) => x.kind === "enum").at(-2), tpl = eo.label ?? eo["label*"];
     const upText = () => (!up ? "" : up.label ? up.label() : up.depth === 2 ? "(" + this.theOf(up) + ")" : this.theOf(up) + ".");
     if (tpl !== undefined) X.label = () => upText() + this.listFill(tpl, X);
     const ref = X.ref ?? eo.ref;
     X.ref = ref !== undefined ? () => this.listFill(ref, X) : X.label;
+    // (\p@enumii as it is here: a label= or ref= below the first level goes without it, until it is given anew)
+    X.pre = X.ref && !X.within && X.depth > 1 ? this.fmt[preOf(X)] ?? null : undefined;
     X.end = { own, all, of, from };
     return read;
   };
   // the list X ended: what a later resume reads (the options of a resume* are still those of the list it resumed, a resume*=series's its own)
   R.listEnd = function (X) {
     if (X.kind !== "enum" || !X.end) return;
-    const { own, all, of, from } = X.end, { res, of: _, series, ...opts } = own, end = { n: X.n, depth: X.depth, fam: X.fam }, last = this.listSt.last;
+    const { own, all, of, from } = X.end, { res, of: _, series, startat, startdefault, start0, ...opts } = own, end = { n: X.n, depth: X.depth, fam: X.fam }, last = this.listSt.last;
+    opts.start ??= start0; if (opts.start === undefined) delete opts.start;
     this.listSt = { ...this.listSt, last: { ...last, [X.fam]: { ...end, opts: all && !of ? last?.[X.fam]?.opts : opts } } };
     if (of) this.series.set(of, { ...end, opts: from?.opts });
     if (series && !res) this.series.set(series, { ...end, opts });
   };
   // \setlist[names,levels]{options}, local to its group; each gives its lists' options anew
-  const setlist = (names) => function (nodes, i) {
+  const setlist = function (nodes, i) {
     const [star, j0] = this.star(nodes, i), [o, j] = this.opt(nodes, j0), [a, j2] = this.arg(nodes, j), eo = options(this.str(a), this.loads.has("opt:shortlabels"));
     if (!eo || !this.loaded("pkg", "enumitem")) return j2;
-    const ks = [...names, ...(o ? this.str(o).split(",") : [])].map((x) => x.trim()).filter(Boolean), lv = ks.filter((k) => /^\d+$/.test(k)), nm = ks.filter((k) => !/^\d+$/.test(k));
+    const ks = (o ? this.str(o).split(",") : []).map((x) => x.trim()).filter(Boolean), lv = ks.filter((k) => /^\d+$/.test(k)), nm = ks.filter((k) => !/^\d+$/.test(k));
     const set = { ...this.listSt.set };
     for (const k of !ks.length ? [""] : !nm.length ? lv : !lv.length ? nm : nm.flatMap((n) => lv.map((l) => n + "," + +l))) {
       // (\setlist* adds to the options given for the same lists: a ref= among them stays, whatever label= comes)
@@ -112,7 +120,7 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     this.listSt = { ...this.listSt, set };
     return j2;
   };
-  Object.assign(CMDS, { setlist: setlist([]), setenumerate: setlist(["enumerate"]), setitemize: setlist(["itemize"]), setdescription: setlist(["description"]) });
+  Object.assign(CMDS, { setlist });
   // \newlist{name}{type}{depth}: a list of that type, its counters its own
   CMDS.newlist = function (nodes, i) {
     const [a, j] = this.arg(nodes, i), [b, j2] = this.arg(nodes, j), [, j3] = this.arg(nodes, j2), t = this.str(b).trim().replace(/\*$/, "");
@@ -142,6 +150,7 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     };
     M.ctrPut = function (c, v) {
       const k = "kv:" + c, r = this.counterReg(c), had = this.getS(k);
+      if (this.getS("tp:" + c)) this.setS("tp:" + c, undefined, true);
       if (this.backs && !this.isLocal) for (const g of this.groups) g.ctrBack?.delete(c);
       if (r < 0) { if (had !== undefined) this.setS(k, v ?? "?", true); return; }
       if (v !== null) this.setS("r:" + r, v | 0, true);
@@ -163,10 +172,15 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
       if (within) this.setS("cl:" + within, meaning("data", { data: [...(this.getS("cl:" + within)?.data ?? []), c] }), true);
     };
     M.said = function (name) { this.mark({ k: "own", kind: "command", name }); };
+    // (the page: its register's number, which every command that sets the page writes, and not known elsewhere (ctrNow): the
+    //  preview has no pages, so one may have ended since. Where a test or a sum reads it, or a counter it was copied to
+    //  ("tp:"), the number is used, and said)
+    M.ofPage = function (c) { return c === "page" || this.getS("tp:" + c) === 1; };
+    M.ctrRead = function (c) { return c === "page" ? this.regGet(this.counterReg(c)) : this.ctrNow(c); };
     // a number read: the value, in the form f where one is asked for (else as a register, which ends the number)
     M.noNumber = function (c, f) {
-      const v = this.ctrNow(c), s = v === null ? null : f ? f(v) : String(v);
-      if (s === null) this.said("value");
+      const v = this.ctrRead(c), s = v === null ? null : f ? f(v) : String(v);
+      if (s === null || this.ofPage(c)) this.said("value");
       this.pushList([...this.str2toks(s ?? "0"), ...(f ? [] : [mkChar(CAT.SPACE, 32)])]);
     };
     // (\advance\value{c} by 3: local, as TeX has it, so the value before is put back where the group ends)
@@ -176,7 +190,7 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     M.stepCounter = function (c) { const v = this.ctrNow(c); CORE.stepCounter.call(this, c); if (this.backs && v !== null) this.ctrPut(c, this.ctrNow(c)); };
     M.advanceOwn = function (c, nm) {
       this.scanKeyword("by");
-      const glob = this.prefix & 1, k = this.scanInt(), v = this.ctrNow(c);
+      const glob = this.prefix & 1, k = this.scanInt(), v = this.ctrRead(c);
       const w = v === null ? null : nm === "advance" ? v + k : nm === "multiply" ? v * k : k ? Math.trunc(v / k) : v;
       if (w === null) this.said(nm);
       else {
@@ -189,15 +203,16 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     //  space before its name)
     M.snapshot = function (t, c, arg) {
       if (!this.inEdef || !this.owned(c)) return false;
-      const id = String((this.getS("sb:snap") ?? 0) + 1), v = this.ctrNow(c), item = /^enum/.test(c) && /^\s/.test(this.toks2str(arg ?? [])); this.setS("sb:snap", +id, true);
+      const id = String((this.getS("sb:snap") ?? 0) + 1), v = this.ctrRead(c), item = /^\s/.test(this.toks2str(arg ?? [])); this.setS("sb:snap", +id, true);
       this.mark({ k: "snap", id, text: (item ? "\u0003" + c + "\u0003" : "") + "\u0001" + this.intern.name(t) + ":@" + c + "\u0002" });
       this.pushList([this.csTok("sb@snap"), ...group(this.str2toks(id))], "back", { noexpand: true });
+      if (this.ofPage(c)) this.setS("tp:" + id, 1, true);
       if (v !== null) { this.setS("snv:" + id, v, true); if (this.intern.name(t) !== "arabic") this.setS("snf:" + id, this.intern.name(t), true); }
       return true;
     };
     const SNAP = meaning("xprim", { name: "sb@snap", cond: false, fn: function () {
       const id = this.toks2str(this.readArgRaw()).trim(), v = this.getS("snf:" + id) === undefined ? this.getS("snv:" + id) : undefined;
-      if (v === undefined) this.said("value"); this.pushList(this.str2toks(String(v ?? 0)));
+      if (v === undefined || this.ofPage(id)) this.said("value"); this.pushList(this.str2toks(String(v ?? 0)));
     } });
     M.numCs = function (t) { return isCs(t) && this.intern.name(t) === "sb@snap" ? SNAP : undefined; };
     // ---- what steps a counter
@@ -209,12 +224,17 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     // (the state of the display the machine is in: e, one number, given; r a row to be numbered at its end, n one that isn't;
     //  q and Q the same for eqnarray, whose first number is taken where it begins; x: no number after all)
     const ON = {
+      pkg(o) { if (mayLoadAms("pkg", o.names)) this.setS("sb:ams", 1, true); },
+      cls(o) { if (mayLoadAms("cls", o.cls, o.opt)) this.setS("sb:ams", 1, true); },
       ctr(o) {
-        let v = o.from === undefined ? o.v : this.ctrNow(o.from);
+        let v = o.from === undefined ? o.v : this.ctrRead(o.from);
+        if (o.name === "page") { if (v !== null) this.regSet(this.counterReg("page"), o.add ? this.ctrRead("page") + v : v, !this.isLocal); return; }
+        const page = (o.from !== undefined && this.ofPage(o.from)) || (o.add && this.ofPage(o.name));
         if (o.add) { const w = this.ctrNow(o.name); v = v === null || w === null ? null : v + w; }
         // (one the machine has just set, or passes on as it is in a group, as it is)
-        if (o.add || o.from !== undefined || v !== this.ctrNow(o.name)) this.ctrPut(o.name, v);
+        if (o.add || o.from !== undefined || v !== this.ctrNow(o.name)) { this.ctrPut(o.name, v); if (page) this.setS("tp:" + o.name, 1, true); }
         else if (this.backs && !this.isLocal) for (const g of this.groups) g.ctrBack?.delete(o.name);
+        if (o.name === "equation" && !o.add && this.getS("sb:eqs") === "l") eqState(this, "x");
       },
       ctrstep(o) { if (this.counterReg(o.name) < 0) this.ctrStep(o.name); },
       rsc(o) { if (this.counterReg(o.name) < 0) this.ctrStep(o.name); },
@@ -224,9 +244,11 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
         if (o.user) return;
         // (amsmath sets every counter again, globally, once it has measured a display: a local \advance stays)
         if (/^(?:align|gather|flalign|alignat|multline)$/.test(base)) for (const g of this.groups) { g.ctrBack?.clear(); for (const k of [...g.saved.keys()]) if (k.startsWith("r:") && this.getS("ccreg:" + k.slice(2))) this.setS(k, this.getS(k), true); }
-        if (env === "equation" || env === "multline") { this.ctrStep("equation"); eqState(this, "e"); return; }
+        if (env === "equation") { this.ctrStep("equation"); eqState(this, "e"); return; }
+        // (with the numbers on the left it is stepped first; l: until the number is set)
+        if (env === "multline") { const l = this.getS("sb:leq"); if (l) this.ctrStep("equation"); eqState(this, l ? "l" : "m"); return; }
         if (/^(?:align|gather|flalign|alignat)$/.test(env)) { eqState(this, "r"); return; }
-        if (env === "eqnarray") { this.ctrStep("equation"); eqState(this, "q"); return; }
+        if (base === "eqnarray") { this.ctrStep("equation"); eqState(this, env === base ? "q" : "S"); return; }
         if (EQ_UNKNOWN.test(env)) { this.ctrPut("equation", null); return; }
         if (env === "subequations") {
           this.ctrStep("equation");
@@ -240,17 +262,18 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
       ee(o) {
         const s = this.getS("sb:eqs");
         if (o.env === "subequations") { if (this.counterReg("parentequation") >= 0 && real(this, o.env)) this.ctrPut("equation", this.ctrNow("parentequation")); return; }
-        if (!s || !/^(?:equation|multline|align|gather|flalign|alignat|eqnarray)$/.test(o.env)) return;
+        if (!s || !/^(?:equation|multline|align|gather|flalign|alignat|eqnarray\*?)$/.test(o.env)) return;
         eqState(this, undefined);
         const v = this.ctrNow("equation");
-        if (s === "r") this.ctrStep("equation"); else if (s === "Q" && v !== null) this.ctrPut("equation", v - 1);
+        if (/[rmqQ]/.test(s)) this.ctrStep("equation"); if (/[qQS]/.test(s) && v !== null) this.ctrPut("equation", s === "q" ? v : v - 1);
       },
       // (a caption's number is its float's; the caption packages' \caption* has none)
       sec(o) {
         if (o.cmd !== "caption") return;
         let kind = null, g = null;
         for (let k = this.groups.length - 1; k >= 0 && !g; k--) { const e = this.groups[k].env ?? ""; if (e === "longtable" || /^sub(?:figure|table)$|^(?:algorithm|algorithm2e|listing)\*?$/.test(e)) return; g = FLOAT.exec(e); }
-        kind = g?.[1];
+        // (one inside a float after a \captionof: that one's kind, to the end of its group)
+        const of = this.getS("sb:capof"), at = of?.indexOf(","); kind = of && this.groups.findLastIndex((x) => FLOAT.test(x.env ?? "")) < +of.slice(at + 1) ? of.slice(0, at) : g?.[1];
         if (o.star && (/^(?:acmart|achemso|beamer)$/.test(this.getS("sb:cls")) || ["caption", "subcaption", "subfig"].some((p) => this.loaded("pkg", p)))) return;
         if (!kind) { this.ctrPut("figure", null); this.ctrPut("table", null); return; }
         const contd = this.getS("sb:contd"); if (contd) this.setS("sb:contd", undefined, true);
@@ -261,6 +284,7 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     // (tokens looked at after a command, then given back)
     const peek = (m, f) => { const got = [], next = () => { const t = m.nextRaw(); if (t !== null) got.push(t); return t; }; f(next); m.pushList(got); };
     const arg = (m) => { const a = m.readArgRaw(); return [m.toks2str(a).trim(), group(a)]; };
+    const theItem = (m, c) => meaning("macro", { pre: [], delims: [], body: [m.csTok("arabic"), ...group(m.str2toks(" " + c))], long: false, prot: false });
     const CMD = {
       // (an item without a label of its own steps its list's counter)
       item() {
@@ -280,28 +304,30 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
         if (!own) this.ctrStep(c);
       },
       "\\"() {
-        const s = this.getS("sb:eqs"); if (!s || s === "e" || s === "x") return;
+        const s = this.getS("sb:eqs"); if (!s || /[emxl]/.test(s)) return;
         if (s === "r" || s === "q") this.ctrStep("equation"); eqState(this, s === "n" ? "r" : s === "Q" ? "q" : s);
       },
       notag() {
         const s = this.getS("sb:eqs"), v = this.ctrNow("equation");
-        if (s === "e") { if (v !== null) this.ctrPut("equation", v - 1); eqState(this, "x"); } else if (s === "r" || s === "q") eqState(this, s === "r" ? "n" : "Q");
+        if (s === "e" || s === "l") { if (v !== null) this.ctrPut("equation", v - 1); eqState(this, "x"); } else if (s === "m") eqState(this, "x"); else if (s === "r" || s === "q") eqState(this, s === "r" ? "n" : "Q");
       },
       mathtoolsset() { this.setS("sb:eqoff", 1, true); },
       ContinuedFloat() { let star = false; peek(this, (next) => { star = next() === OTHER("*"); }); if (!star) this.setS("sb:contd", 1, true); },
       captionof() {
-        const s = this.nextRaw(); if (s === OTHER("*")) { this.back(s); return; } if (s !== null) this.back(s);
-        const [kind, toks] = arg(this); if (/^(?:figure|table)$/.test(kind)) this.ctrStep(kind); this.pushList(toks);
+        const s = this.nextRaw(), star = s === OTHER("*"); if (s !== null && !star) this.back(s);
+        const [kind, toks] = arg(this); if (/^(?:figure|table)$/.test(kind)) { if (!star) this.ctrStep(kind); this.setS("sb:capof", kind + "," + this.groups.length, false); }
+        this.pushList(star ? [s, ...toks] : toks);
       },
       // (\newlist{hyp}{enumerate}{2}: the counters hypi and hypii)
       newlist() {
         const a = arg(this), b = arg(this), c = arg(this), type = b[0].replace(/\*$/, "");
         this.setS("sb:nl:" + a[0], type, true);
-        if (type === "enumerate") for (const r of ROM) { this.setS("kv:" + a[0] + r, 0, true); this.setS("own:" + a[0] + r, 1, true); }
+        // (\thehypi: the item's label, told by the space as \theenumi is)
+        if (type === "enumerate") for (const r of ROM.slice(0, parseInt(c[0], 10) || 4)) { const c = a[0] + r; this.setS("kv:" + c, 0, true); this.setS("own:" + c, 1, true); this.setS("m:the" + c, theItem(this, c), true); }
         this.pushList([...a[1], ...b[1], ...c[1]]);
       },
     };
-    CMD.tag = CMD.nonumber = CMD.notag; const SPACE = mkChar(CAT.SPACE, 32), ROWS = /^(?:align|gather|flalign|alignat|eqnarray)$/;
+    CMD.tag = CMD.notag; CMD.nonumber = function () { if (this.getS("sb:eqs") !== "e" || this.getS("sb:ams")) CMD.notag.call(this); }; const SPACE = mkChar(CAT.SPACE, 32), ROWS = /^(?:align|gather|flalign|alignat|eqnarray)$/;
     wrap("emit", function (g, t) {
       const nm = isCs(t) ? this.nameOf(t) : null, f = nm !== null && Object.hasOwn(CMD, nm) ? CMD[nm] : null;
       // (a row's end is the display's own, not one of a matrix or an argument in it)
@@ -311,8 +337,9 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     });
     wrap("endGroup", function (g, ...a) {
       // (a macro a number's format was read through, given back its meaning)
-      const at = this.top(), fd = this.getS("sb:fd")?.data, was = fd && fd.map(([m]) => this.getS("m:" + m));
+      const at = this.top(), end = at?.kind === "env" && this.loaded("pkg", "enumitem") && this.enumEnd(at.env), fd = this.getS("sb:fd")?.data, was = fd && fd.map(([m]) => this.getS("m:" + m));
       g.call(this, ...a);
+      if (end) end();
       if (fd) fd.forEach(([m], k) => { if (this.getS("m:" + m) !== was[k]) this.markFormat(m); });
       if (at?.ctrBack?.size && !this.groups.includes(at)) { this.isLocal = true; for (const [c, v] of at.ctrBack) this.mark({ k: "ctr", name: c, v, add: false }); this.isLocal = false; }
     });
@@ -345,8 +372,11 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     // (a value's own braces off)
     const bare = (l) => { while (l[0] === SPACE) l = l.slice(1); let d = 0; const n = l.findIndex((t) => (t === LB ? ++d : t === RB ? --d : d) === 0); return l[0] === LB && n === l.length - 1 ? l.slice(1, -1) : l; };
     // (an option's name and value, its parts: start=, resume)
-    const optOf = (m, part) => { const x = /^\s*(start|resume\*?)\s*(?:=\s*([^]*))?$/.exec(m.toks2str(part)); return x && { key: x[1], text: x[2], toks: bare(part.slice(part.indexOf(OTHER("=")) + 1)) }; };
+    const optOf = (m, part) => { const x = /^\s*(start|series|resume\*?)\s*(?:=\s*([^]*))?$/.exec(m.toks2str(part)); return x && { key: x[1], text: x[2], toks: bare(part.slice(part.indexOf(OTHER("=")) + 1)) }; };
     const parts = (l) => { const out = [[]]; let d = 0; for (const t of l) { if (t === LB) d++; else if (t === RB) d--; if (d === 0 && t === OTHER(",")) out.push([]); else out.at(-1).push(t); } return out; };
+    const literal = (l, m) => /^\s*[-+]?\d+\s*$/.test(m.toks2str(l));
+    // (a series's name, a macro in it as what it stands for: resume=\mine)
+    const seriesOf = (m, x) => (x.text === undefined ? "" : m.toks2str(m.expanded(x.toks)).trim().replace(/^\{|\}$/g, "").trim());
     // (a start's number, an expression worked out where its list begins)
     const startOf = (m, x) => {
       if (/^[-+]?\d+\s*$/.test(x.text)) return parseInt(x.text, 10);
@@ -359,10 +389,13 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
     // (what \setlist gives as start= or resume, by the lists it names, as the renderer keeps them: R.listOpts)
     const keep = (m, star, o, a) => {
       const ks = m.toks2str(o ?? []).split(",").map((x) => x.trim()).filter(Boolean), lv = ks.filter((k) => /^\d+$/.test(k)), nm = ks.filter((k) => !/^\d+$/.test(k));
-      const got = parts(a).map((p) => optOf(m, p)).filter(Boolean), start = got.findLast((x) => x.key === "start" && x.text), res = got.some((x) => x.key !== "start");
+      const got = parts(a).map((p) => optOf(m, p)).filter((x) => x && x.key !== "series"), start = got.findLast((x) => x.key === "start" && x.text), res = got.findLast((x) => x.key !== "start");
+      // (which of the two comes last, and so has the last word: a start= "s", a resume "r"; then the
+      //  resume's series as written, for a list to read when it begins: resume=sec\thesection)
+      const both = res && [start && got.indexOf(start) > got.indexOf(res) ? "s" : "r", ...(res.text === undefined ? [] : res.toks)];
       for (const k of !ks.length ? [""] : !nm.length ? lv : !lv.length ? nm : nm.flatMap((n) => lv.map((l) => n + "," + +l))) {
         if (start || !star) m.setS("sb:sls:" + k, start && meaning("data", { data: [...m.str2toks("start="), ...group(start.toks)] }), false);
-        if (res || !star) m.setS("sb:slr:" + k, res ? 1 : undefined, false);
+        const was = star && m.getS("sb:slr:" + k); if (res || !star || start) { const d = both || was && ["s", ...was.data.slice(1)]; m.setS("sb:slr:" + k, d ? meaning("data", { data: d }) : undefined, false); }
       }
     };
     M.setlArgs = function () {
@@ -371,32 +404,69 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
       if (this.getS("sb:setl") || /\b(?:start|resume)\b/.test(this.toks2str(a))) { this.setS("sb:setl", 1, false); keep(this, !!s, o, a); }
       this.pushList([...(s ? [s] : []), ...(o ? [OPEN, ...o, CLOSE] : []), ...group(named(this, a)), ...mirrors(this, a)]);
     };
+    // (\setenumerate[1]{..}, \setitemize and \setdescription, enumitem's: \setlist[enumerate,1]{..})
+    wrap("loadOwner", function (g, kind, name, opts) {
+      g.call(this, kind, name, opts);
+      if (name === "enumitem") for (const l of ["enumerate", "itemize", "description"]) if (this.unset("set" + l)) this.setS("m:set" + l, meaning("prim", { name: "set" + l, pkg: true, fn: function () {
+        const s = this.nextRaw(), star = s === OTHER("*"); if (!star && s !== null) this.back(s);
+        const o = this.readOptRaw(), a = this.readArgRaw();
+        this.pushList([this.csTok("sb@setlist"), ...(star ? [s] : []), OPEN, ...this.str2toks(l), ...(o ? [OTHER(","), ...o] : []), CLOSE, ...group(a)]);
+      } }), false);
+    });
+    const LATE = meaning("prim", { name: "sb@late", fn: function () { this.said("value"); } });
+    // (the list that ends: its number and its own start= as written, for a later resume (R.listEnd): of its kind, in this
+    //  group, and of its series)
+    M.enumEnd = function (env) {
+      const f = isEnum(this, env), c = f && here(this, f), own = f && this.getS("sb:own:" + c)?.data; if (!own) return null;
+      const [all, of, series, nm, ...toks] = own, n = String(this.ctrNow(c) ?? "?"), old = (k) => this.getS(k)?.data.slice(2) ?? [""];
+      const data = (l) => meaning("data", { data: [n, c, ...l] });
+      return () => {
+        const last = "sb:last:" + f, was = of && old("sb:ser:" + of);
+        this.setS(last, data(all ? old(last) : [nm, ...toks]), false);
+        if (of) this.setS("sb:ser:" + of, data(was), true); else if (series) this.setS("sb:ser:" + series, data([nm, ...toks]), true);
+      };
+    };
     M.enumArgs = function (env) {
       const f = isEnum(this, env); if (!f) return;
       // (half typed, no ] before the paragraph's end: given back as it stands, so the items still show)
       let o; try { o = this.readOptRaw(); } catch (e) { if (typeof e?.text !== "string") throw e; this.pushList(this.tokenizeString(e.text)); }
-      if (!o && !this.getS("sb:setl")) return;
-      const c = here(this, f), out = []; let res = false, start;
+      const c = here(this, f); if (f !== "enum" && this.getS("own:" + c)) this.setS("m:the" + c, theItem(this, c), false);
+      const out = [], evs = [], own = []; let late = false, all = null, of, series = "", st = null, on = null, start;
+      // (what isn't known is said after the options, which come right after the list's name)
+      const num = (x) => { const at = this.ev.length, v = startOf(this, x); if (this.ev.length > at) { this.ev.length = at; late = true; } return v; };
       for (const part of o ? parts(o) : []) {
-        const x = optOf(this, part);
-        if (x?.key === "start" && x.text) { start = startOf(this, x); out.push(this.str2toks("start=" + start)); }
-        else { if (x) res = x.key; out.push(part); }
+        const x = optOf(this, part), v = x && x.key !== "start" ? seriesOf(this, x) : "";
+        if (x?.key === "start" && x.text) { x.v = num(x); own.push(x); out.push(this.str2toks("start=" + x.v)); continue; }
+        if (x?.key === "resume*") all = v; else if (x && x.key !== "start") own.push({ r: v, series: x.key === "series" });
+        out.push(v ? this.str2toks(x.key + "={" + v + "}") : part);
       }
-      if (start === undefined && this.getS("sb:setl")) {
-        // (the \setlist of the closest lists that gives one: this kind's level, the kind, the level of any list, all lists)
+      // (the start=s and resumes in the order enumitem reads them: the \setlist of any list, of this level, of this
+      //  kind, and of its level; a resume*, wherever it is written, with those of the list it repeats; its own)
+      if (this.getS("sb:setl")) {
         let n = 0, k = 0; for (const g of this.groups) if (g.kind === "env") { if (isEnum(this, g.env) === f) n++; if (isEnum(this, g.env) || ITEMS.test(g.env) || this.getS("sb:nl:" + g.env)) k++; }
-        const ks = ["", k, env, env + "," + n].map(String);
-        res ||= ks.some((k) => this.getS("sb:slr:" + k)); const x = ks.map((k) => this.getS("sb:sls:" + k)).findLast(Boolean);
-        if (x) { const y = optOf(this, x.data); start = startOf(this, { text: this.toks2str(y.toks), toks: y.toks }); if (res !== "resume*" && !/^[-+]?\d+\s*$/.test(this.toks2str(y.toks))) out[res ? "unshift" : "push"](this.str2toks("start=" + start)); }   // (before a resume, which has the last word if there is a list to go on from)
-        else if (!res) this.ctrPut(c, 0);
+        for (const q of ["", k, env, env + "," + n]) { const x = this.getS("sb:sls:" + q), [re, ...toks] = this.getS("sb:slr:" + q)?.data ?? [], r = re && { r: seriesOf(this, { text: "", toks }) }; if (re === "s") evs.push(r); if (x) evs.push(optOf(this, x.data)); if (re === "r") evs.push(r); }
       }
-      if (res) this.ctrPut(c, null); else if (start !== undefined) {
-        // (enumitem's start=5: the counter 5, and less one in the list's own group, so 5 again after a list whose items all have their own labels)
-        this.ctrPut(c, start); this.putHere(c, start - 1);
+      const saved = (r) => this.getS(r ? "sb:ser:" + r : "sb:last:" + f)?.data;
+      if (all !== null) { if (saved(all)?.length > 3) evs.push({ toks: saved(all).slice(3) }); if (saved(all)?.[2]) evs.push({ r: saved(all)[2], name: true }); evs.push({ r: all }); }
+      // (each has the last word over those before it, a resume only with a list of this level to go on from; the list's
+      //  own series is the last one named, and one named by series= begins afresh)
+      for (const x of [...evs, ...own]) {
+        if (x.r === undefined) { st = x; on = null; continue; }
+        if (x.r) [of, series] = x.series ? ["", x.r] : [x.r, ""];
+        const from = x.series || x.name ? null : saved(x.r); if (from?.[1] === c) on = from[0];
       }
+      // (what a later resume* repeats: the series it goes on, and its start=)
+      const mine = own.findLast((x) => x.r === undefined); this.setS("sb:own:" + c, meaning("data", { data: [all === "", of ?? "", series, own.findLast((x) => x.r && !x.series)?.r ?? "", ...(mine?.toks ?? [])] }), false);
+      if (st && on === null) start = st.v ?? num({ text: this.toks2str(st.toks), toks: st.toks });
+      // (the number for the renderer, after them: a short label is the first)
+      if (on !== "?" && (on !== null || own.some((x) => x.r !== undefined) || evs.some((x) => x.r !== undefined) || st && st.v === undefined && !literal(st.toks, this))) out.push(this.str2toks("startat=" + (on !== null ? +on + 1 : start ?? (st ? 0 : 1))));
+      // (enumitem's start=5: the counter 5, and less one in the list's own group, so 5 again after a list whose items all have
+      //  their own labels; a resumed list's is 0 then)
+      if (on === "?") this.ctrPut(c, null); else { this.ctrPut(c, start ?? 0); if (on !== null || start !== undefined) this.putHere(c, on !== null ? +on : start - 1); }
       if (!out.length) return;
-      const all = out.flatMap((p, i) => (i ? [OTHER(","), ...p] : p));
-      this.pushList([OPEN, ...named(this, all), CLOSE, ...mirrors(this, all)]);
+      if (late) this.setS("m:sb@late", LATE, true);
+      const text = out.flatMap((p, i) => (i ? [OTHER(","), ...p] : p));
+      this.pushList([OPEN, ...named(this, text), CLOSE, ...mirrors(this, text), ...(late ? [this.csTok("sb@late")] : [])]);
     };
   }
   // ---- the calc package's integer expressions, \setcounter{n}{(\value{m}+1)*2}, read from the next argument: + - * /,
@@ -480,8 +550,17 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
   };
   // (\p@section's text before a number a \ref gives; \edef\x{\theenumi} of an item with enumitem's label: that label)
   if (!R.pRef) {
-    const set = R.setTarget, text = R.counterText, ct = R.counterTarget;
+    const set = R.setTarget, text = R.counterText, ct = R.counterTarget, item = R.itemText;
     R.pRef = true;
+    // (\p@enumii, the document's: before the item's own number, in the place of the levels around it, whose \theenumi in it
+    //  is their own text)
+    R.itemText = function (L) {
+      const c = preOf(L), f = L.kind === "enum" && Object.hasOwn(this.fmt, c) ? this.fmt[c] : null; if (f === null || f === L.pre) return item.call(this, L);
+      const up = this.lists.filter((x) => x.fam === L.fam), old = this.fmt; let p;
+      this.fmt = { ...old, [c]: f.replace(/\\theenum(i{1,3}|iv)(?![A-Za-z@]) ?/g, (m, r) => { const k = ["i", "ii", "iii", "iv"].indexOf(r); return L.fam === "enum" && up[k]?.ref ? String.fromCharCode(0xe010 + k) : m; }) };
+      try { p = this.evalFmt(c, this.enumVals(), true); } finally { this.fmt = old; }
+      return p === null ? item.call(this, L) : p.replace(/[\ue010-\ue013]/g, (x) => this.theOf(up[x.charCodeAt(0) - 0xe010])) + this.theOf(L);
+    };
     // (one the machine gives with its number has it already)
     R.counterTarget = function (n) { this.pHas = n.num !== undefined; try { ct.call(this, n); } finally { this.pHas = false; } };
     R.setTarget = function (t, id, kind, ...a) {
@@ -496,9 +575,9 @@ export function install(R, M, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG
   // ---- lines added to the contents and the lists of figures and tables, and captions outside a float
   Object.assign(CMDS, {
     captionof: function (nodes, i, ctx, flow) {
-      const [star, j0] = this.star(nodes, i), [k, j1] = this.arg(nodes, j0), [o, j2] = this.opt(nodes, j1), [t, j3] = this.arg(nodes, o ? j2 : j1), save = this.floatKind, kind = this.str(k).trim();
+      const [star, j0] = this.star(nodes, i), [k, j1] = this.arg(nodes, j0), [o, j2] = this.opt(nodes, j1), [t, j3] = this.arg(nodes, o ? j2 : j1), kind = this.str(k).trim();
       this.floatKind = Object.hasOwn(CAPS, kind) ? kind : "figure";
-      this.caption({ star, kids: o ? [{ t: "s", cmd: "short", kids: o }, ...t] : t }, ctx, flow); this.floatKind = save; return j3;
+      this.caption({ star, kids: o ? [{ t: "s", cmd: "short", kids: o }, ...t] : t }, ctx, flow); return j3;
     },
     // (the caption package's: the float goes on with the number before)
     ContinuedFloat: function (nodes, i) { const [star, j] = this.star(nodes, i); this.contd = !star; return j; },

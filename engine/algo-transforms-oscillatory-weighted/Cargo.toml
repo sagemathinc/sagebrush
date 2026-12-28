@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-transforms-oscillatory-weighted"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "quad_oscillatory_weighted"
+
+[dependencies]
+quad_adaptive_gk = { path = "../algo-quadrature-adaptive-gk", package = "sagebrush-algos-quadrature-adaptive-gk" }
+sagebrush-glibm = { path = "../glibm" }
+
+[lints]
+workspace = true

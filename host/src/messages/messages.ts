@@ -45,7 +45,7 @@ export type AgentEntry = { handle: string; tags: string[] };
 /** `sent`: the hash of the message as sent (sendKey), where its text here may be masked */
 export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number; fromConversation: string; toConversation: string; sent?: string; /** on another host: its id (toConversation is ""), and its name then */ host?: string; place?: string; /** it was sent there, though it may not have come */ went?: true; /** …and is there: it waits, or its agent is about to be given it */ there?: true; /** it's over, and the person is still to be told this */ over?: string };
 /** retired: handles of removed conversations, never given again (nothing meant for the old agent reaches a new one) */
-type State = { agents: Record<string, AgentEntry>; paused: boolean; held: Held[]; retired: string[]; /** the agents on other hosts that share a tag with one here, as each host last said */ away?: Record<string, AgentEntry[]>; /** messages of other hosts' that a removed conversation's agent had: the latest */ had?: string[] };
+type State = { agents: Record<string, AgentEntry>; paused: boolean; held: Held[]; retired: string[]; /** recent deliveries kept here when rates.json could not be written */ sentAway?: Record<string, Send>; /** the agents on other hosts that share a tag with one here, as each host last said */ away?: Record<string, AgentEntry[]>; /** messages of other hosts' that a removed conversation's agent had: the latest */ had?: string[] };
 /** agents kept of each other host */
 export const AWAY_MAX = 2000;
 const HOST_ID = /^[a-z2-7]{26}$/, HAD_MAX = 5000;
@@ -57,6 +57,7 @@ export const MESSAGES_STATE: StateFormat<State> = {
     if (!d || typeof d !== "object" || !d.agents || typeof d.agents !== "object" || typeof d.paused !== "boolean" || !Array.isArray(d.held) || !Array.isArray(d.retired)) throw new Error("not {agents, paused, held, retired}");
     if (!d.retired.every((h: unknown) => typeof h === "string" && HANDLE_RE.test(h))) throw new Error("a bad retired handle");
     for (const [c, e] of Object.entries(d.agents)) if (!/^[a-z2-7]{16}$/.test(c) || !isEntry(e)) throw new Error(`a bad agent entry for ${c.slice(0, 20)}`);
+    if (d.sentAway !== undefined && (!d.sentAway || typeof d.sentAway !== "object" || !Object.values(d.sentAway).every(isSend))) throw new Error("bad recent deliveries");
     if (!d.held.every(isHeld)) throw new Error("a bad held message");
     if (d.away !== undefined && !(d.away && typeof d.away === "object" && Object.entries(d.away).every(([h, l]) => HOST_ID.test(h) && Array.isArray(l) && l.length <= AWAY_MAX && l.every(isEntry)))) throw new Error("bad agents of another host");
     if (d.had !== undefined && !(Array.isArray(d.had) && d.had.every((x: unknown) => typeof x === "string"))) throw new Error("bad ids of messages that came");
@@ -90,7 +91,7 @@ const RATES_STATE: StateFormat<Rates> = {
 };
 
 /** what messages need of the conversations (Chats) */
-type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf">;
+type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf"> & Partial<Pick<Chats, "paused" | "forUpdate">>;
 export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** how long another host's list of agents is waited for */ listMs?: number;
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
    *  shorter than 16 characters: masked) */
@@ -100,7 +101,7 @@ export type Messages = ReturnType<typeof openMessages>;
 export type Core = {
   state(): State; commit(s: State): void; entry(conversation: string): AgentEntry | undefined; convOf(handle: string): string | undefined;
   mask(m: Held): Held; keyOf(m: Held): string; sendKey(from: string, to: string, text: string): string; hash(s: string): string; known(): readonly string[];
-  sends: Map<string, Send>; settleSends(t: number): void; sentAt: Map<string, number[]>; keepRates(): void;
+  sends: Map<string, Send>; settleSends(t: number): void; sentAt: Map<string, number[]>; keepRates(): boolean;
   guard(from: Who, to: Who, text: string, conversation: string): { no: string; again?: true } | { count: () => void };
   alertOnce(key: string, windowMs: number, conversation: string, text: string): boolean; alert(conversation: string, text: string, about: string, again: boolean): boolean;
   deliver(m: Held): { ok: true } | { ok: false; why: string }; chats: ChatsLike; log(s: string): void; now(): number; listMs?: number;
@@ -142,6 +143,7 @@ export function openMessages(o: MessagesOptions) {
   try { rates = readState(ratesPath, RATES_STATE); } catch (e) { ratesWritable = false; log(`[messages] the rate counts can't be read (${(e as Error).message}): counted afresh, the file left as it is`); }
   const recent = new Map<string, string[]>(Object.entries(rates.recent).map(([k, v]) => [k, v.map((x) => (/^[0-9a-f]{64}$/.test(x) ? x : hash(x)))])), sentAt = new Map<string, number[]>(Object.entries(rates.sentAt));
   const sends = new Map<string, Send>(Object.entries(rates.sends));
+  for (const [k, v] of Object.entries(st.sentAway ?? {})) if (!sends.has(k) || sends.get(k)!.at < v.at) sends.set(k, v);
   for (const [k, v] of Object.entries(rates.alerted)) alertedAt.set(k, v);
   /** The recent sends as they stand now: a queued one stays while it waits, however long; once its turn started it's
    *  delivered, as of then; one that was dropped (by Stop, or by a restart that found its turn never began), or
@@ -166,8 +168,8 @@ export function openMessages(o: MessagesOptions) {
     for (const k of recent.keys()) if (k.includes("@") && !s2[k]) recent.delete(k);
     settleSends(t);
     for (const [k, v] of alertedAt) if (t - v > 86_400_000) alertedAt.delete(k);
-    if (!ratesWritable || stopped) return;
-    try { writeState(ratesPath, RATES_STATE, { recent: Object.fromEntries(recent), sentAt: s2, sends: Object.fromEntries(sends), alerted: Object.fromEntries(alertedAt) }); } catch (e) { log(`[messages] the rate counts weren't written: ${(e as Error).message}`); }
+    if (!ratesWritable || stopped) return false;
+    try { writeState(ratesPath, RATES_STATE, { recent: Object.fromEntries(recent), sentAt: s2, sends: Object.fromEntries(sends), alerted: Object.fromEntries(alertedAt) }); return true; } catch (e) { log(`[messages] the rate counts weren't written: ${(e as Error).message}`); return false; }
   };
 
   const convOf = (handle: string) => Object.entries(st.agents).find(([, e]) => e.handle === handle)?.[0];
@@ -224,15 +226,16 @@ export function openMessages(o: MessagesOptions) {
     return true;
   };
   /** Give a message to its recipient's conversation, and remember it, so the same one sent again is known. */
-  function deliver(held: Held): { ok: true } | { ok: false; why: string } {
+  function deliver(held: Held): { ok: true; /** the host is about to update, and it isn't read before that; or only if the turn that runs takes it yet ("turn") */ later?: "update" | "turn" } | { ok: false; why: string } {
     try {
       const m = mask(held);
       const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from });
       // (a duplicate: a held one given before, whose delivery couldn't be recorded then: it's where it was)
-      const was = r === "duplicate" ? o.chats.messageState(m.toConversation, m.id) : null;
+      // (and one that went into the running turn waits there until it's read, however long its tool takes)
+      const was = r === "duplicate" || r === "delivered" ? o.chats.messageState(m.toConversation, m.id) : null;
       const queued = r === "queued" || was?.state === "queued";
       sends.set(keyOf(m), { id: m.id, to: m.toConversation, at: was?.at ?? now(), state: queued ? "queued" : "delivered", n: 0 });
-      return { ok: true };
+      return { ok: true, ...(queued && r !== "delivered" && o.chats.paused ? { later: o.chats.forUpdate?.(m.toConversation, m.id) === false ? "turn" as const : "update" as const } : {}) };
     }
     catch (e) { return { ok: false, why: (e as Error).message.slice(0, 200) }; }
   }
@@ -306,7 +309,7 @@ export function openMessages(o: MessagesOptions) {
     }
     const r = deliver(m);
     if (r.ok) count();
-    return r.ok ? `Delivered to @${them.handle}.${told}` : `Not delivered: ${r.why}.`;
+    return r.ok ? `Delivered to @${them.handle}.${r.later ? ` This host is about to update: it's read ${r.later === "turn" ? "in the turn that agent still runs, or, if that ends first, " : ""}once that's done. Don't send it again.` : ""}${told}` : `Not delivered: ${r.why}.`;
   }
 
   /** Deliver what's held (not paused): each only if its sender and recipient are still the same agents and still share a
@@ -372,6 +375,6 @@ export function openMessages(o: MessagesOptions) {
       const held = st.held.filter((m) => m.fromConversation !== conversation && m.toConversation !== conversation);
       try { commit({ ...st, agents: rest, held, retired: [...st.retired, e.handle] }); } catch (err) { log(`[messages] a removed conversation's handle wasn't retired: ${(err as Error).message}`); }
     },
-    stop() { stopped = true; clearInterval(retry); },
+    stop() { if (!stopped) away.retryCuts(); stopped = true; clearInterval(retry); },
   };
 }

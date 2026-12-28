@@ -12,11 +12,14 @@ export function magmaSessionRan(session: MagmaSession, main: any): void {
   const b = session.bindings;
   for (const name of session.touched) {
     if (!Object.prototype.hasOwnProperty.call(main, name)) b.delete(name);
-    else if (b.get(name) === "fn") {
+    else if (b.get(name) !== "var") {
       // (a function or procedure this session defined: a function of main's, not an intrinsic or a map)
       const v = main[name];
       if (typeName(v) !== "function" || getattr(v, "__module__", null) !== main.__name__) b.set(name, "var");
     }
   }
+  // (a forward that is resolved or gone is none any more)
+  for (const name of session.forwards)
+    if (!Object.prototype.hasOwnProperty.call(main, name) || typeName(main[name]) !== "_Cell") session.forwards.delete(name);
   session.touched = [];
 }

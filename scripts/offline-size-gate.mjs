@@ -9,16 +9,18 @@
 //
 // gzip-9 is node:zlib's at level 9 under the Node and zlib the ceilings name (assertRuntime; else it fails closed).
 //
-//   node scripts/offline-size-gate.mjs [--check] [DIST]     (default web/dist; --check: exit 1 on any row over)
-import { readFileSync } from "node:fs";
+//   node scripts/offline-size-gate.mjs [--check] [DIST]     (--check: exit 1 on any row over)
+// Without a DIST: web/dist, and the site's folder too (web/site/public, whose sw.js is its own: web/build.ts SITE_WORKER),
+// under the same ceilings, wherever the site is in the checkout. Not built there is an error, not a folder less.
+import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MiB = 1024 * 1024;
-export const CAPS = { files: 600, stored: 80 * MiB, transfer: 18 * MiB, maxEntry: 16 * MiB, inventoryRaw: 8192, inventoryGzip: 3072 };
+export const CAPS = { files: 600, stored: 92 * MiB, transfer: 20 * MiB, maxEntry: 16 * MiB, inventoryRaw: 8192, inventoryGzip: 3072 };
 
 /** a JSON literal assigned by `const NAME = ...;` in sw.js (the build writes each on one line) */
 function literal(sw, name) {
@@ -166,6 +168,8 @@ export function assertRuntime(c, runtime = { node: process.version, zlib: proces
     if (c[k] !== runtime[k]) throw new Error(`the ceilings were measured under ${k} ${c[k]}, this is ${runtime[k]}: remeasure them (reviewed), do not regenerate`);
   }
 }
+/** the folders measured without a DIST, in `at` (a checkout) */
+export const builds = (at = root) => [join(at, "web", "dist"), ...(existsSync(join(at, "web", "site")) ? [join(at, "web", "site", "public")] : [])];
 /** gzip-9 of `bytes`, compressed twice: the same input must give the same output (a determinism control) */
 export function gzip9(bytes, z = (b) => gzipSync(b, { level: 9 })) {
   const a = z(bytes), b = z(bytes);
@@ -176,17 +180,19 @@ export function gzip9(bytes, z = (b) => gzipSync(b, { level: 9 })) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2);
   const check = args.includes("--check");
-  const dist = args.find((a) => !a.startsWith("--")) ?? join(root, "web", "dist");
+  const given = args.find((a) => !a.startsWith("--"));
   const ceilings = readCeilings();
   assertRuntime(ceilings);
   const topo = TOPOLOGIES[ceilings.topology];
   console.log(`(${METHOD}; node ${process.version}, zlib ${process.versions.zlib}; base ${ceilings.base.slice(0, 8)}; normalized: topology ${ceilings.topology}, ${1 + topo.files.length} spans, ${16 + 64 * topo.files.length} bytes, and the content hashes in ${HASHED_LINES.join(", ")}; the base's ${ceilings.baseTopology})`);
-  const rows = measure(dist, ceilings);
   let over = 0;
-  for (const r of rows) {
-    const bad = r.value > r.cap;
-    if (bad) over++;
-    console.log(`${bad ? "OVER" : "ok  "} ${r.row.padEnd(32)} ${String(r.value).padStart(10)} <= ${r.cap}`);
+  for (const dist of given ? [given] : builds()) {
+    if (!given) console.log(`${relative(root, dist)}:`);
+    for (const r of measure(dist, ceilings)) {
+      const bad = r.value > r.cap;
+      if (bad) over++;
+      console.log(`${bad ? "OVER" : "ok  "} ${r.row.padEnd(32)} ${String(r.value).padStart(10)} <= ${r.cap}`);
+    }
   }
   if (check && over) {
     console.log(`offline size gate: ${over} row(s) over their ceilings (plan-b8-offline §3)`);

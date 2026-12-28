@@ -21,9 +21,22 @@ const out = (v) => process.stdout.write(JSON.stringify(v));
 `;
 
 /** `code` run in a fresh process with the addon; what it gave to out(). */
+const WALL = 60000 * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1);
 function scenario(code) {
-  const s = execFileSync(process.execPath, ["--input-type=module", "-e", PRELUDE + code], { env: { ...process.env }, encoding: "utf8", timeout: 60000 });
+  const s = execFileSync(process.execPath, ["--input-type=module", "-e", PRELUDE + code], { env: { ...process.env }, encoding: "utf8", timeout: WALL });
   return JSON.parse(s);
+}
+
+/** The same for a scenario that limits its own memory: run again, five times in all at most, when V8 itself ended the
+ * process, for want of room for its own heap (which says nothing about the engine).  Every other end throws. */
+function limitedScenario(code) {
+  for (let left = 4; ; left--) {
+    try {
+      return scenario(code);
+    } catch (e) {
+      if (!left || !/^FATAL ERROR: .*JavaScript heap out of memory/m.test(String(e.stderr))) throw e;
+    }
+  }
 }
 
 const PRIMES = JSON.stringify({ fn: "primes", start: 0, stop: 20 });
@@ -196,4 +209,166 @@ test("ABI: a binary reply is a plain Uint8Array over its own ArrayBuffer; one th
     assert.match(short, /^bad_reply:/, k);
     assert.deepEqual(after, first, `${k}: the next call works`);
   }
+});
+
+test("ABI: a text request as a string or as its UTF-8 bytes is the same request; bytes that aren't UTF-8 are refused", { skip }, () => {
+  const r = scenario(`
+    A.init(words(), 1);
+    const bytes = (s) => new TextEncoder().encode(s);
+    const big = JSON.stringify({ fn: "zz_gcd", a: "6" + "0".repeat(100000), b: "4" + "0".repeat(100000) });
+    const odd = JSON.stringify({ fn: "no such \u00e9\u{1f600}" });
+    const inside = bytes("xx" + ${JSON.stringify(PRIMES)} + "yy");
+    out({
+      same: [${JSON.stringify(PRIMES)}, big, odd].map((q) => A.engineCall(q) === A.engineCall(bytes(q))),
+      gcd: JSON.parse(A.engineCall(bytes(big))).ok.g.length,
+      sym: ["", "is_zero\x1fs3:abc"].map((q) => { const f = (x) => { try { return A.symCall(x); } catch (e) { return e.message; } }; return f(q) === f(bytes(q)); }),
+      view: A.engineCall(inside.subarray(2, inside.length - 2)),
+      bad: [err(() => A.engineCall(new Uint8Array([0x7b, 0xff]))), err(() => A.symCall(new Uint8Array([0xff])))],
+      other: [err(() => A.engineCall(5)), err(() => A.symCall({}))].map((e) => e !== null),
+      after: A.engineCall(${JSON.stringify(PRIMES)}),
+    });`);
+  assert.deepEqual(r.same, [true, true, true]);
+  assert.equal(r.gcd, 100001);
+  assert.deepEqual(r.sym, [true, true]);
+  assert.deepEqual(JSON.parse(r.view), { ok: [2, 3, 5, 7, 11, 13, 17, 19] }, "a view's own bytes");
+  for (const e of r.bad) assert.match(e, /^bad_request: the request is not UTF-8/);
+  assert.deepEqual(r.other, [true, true], "neither a string nor bytes");
+  assert.deepEqual(JSON.parse(r.after), { ok: [2, 3, 5, 7, 11, 13, 17, 19] });
+});
+
+// (Linux: the process's address space is limited, by util-linux's prlimit, once the requests are made)
+const noLimit = skip || (process.platform !== "linux" && "prlimit is Linux's");
+// (the total is 64 GiB, as told: the ledger's own figures are not in question here)
+const LIMITED = `
+  import { execFileSync, spawn } from "node:child_process";
+  import { mkdtempSync, openSync, readFileSync, readSync, rmSync, writeSync } from "node:fs";
+  import { createHash } from "node:crypto";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  A.init(words(), 1, () => JSON.stringify({ ok: [64 * 2 ** 30, 0, false, []] }));
+  // A shell sets and lifts the limit, so that under it this process does nothing but the call: V8, short of room for its
+  // own heap, ends the process.  Asked for K KiB beside what the process has, it reads the size, sets the limit and
+  // reads the size again: a thread may take an arena for its first allocation in between (64 MiB of address space),
+  // which leaves no room at all, and then it does all of it again.
+  const dir = mkdtempSync(join(tmpdir(), "abi-limit-"));
+  execFileSync("mkfifo", [join(dir, "ask"), join(dir, "said")]);
+  const ask = openSync(join(dir, "ask"), "r+"), said = openSync(join(dir, "said"), "r+"), byte = Buffer.alloc(1);
+  spawn("sh", ["-c", \`
+    size() { while read -r k v u; do [ "$k" = VmSize: ] && echo "$v"; done < /proc/$1/status; }
+    while read -r more; do
+      r=y
+      if [ "$more" = off ]; then prlimit --pid $1 --as=unlimited:unlimited || r=n; else
+        for try in 1 2 3 4 5 6 7 8 9 10 no; do
+          [ $try = no ] && r=n && break
+          had=$(size $1); prlimit --pid $1 --as=$(((had + more) * 1024)):unlimited || { r=n; break; }
+          [ $(($(size $1) - had)) -lt 32768 ] && break
+          prlimit --pid $1 --as=unlimited:unlimited
+        done
+      fi
+      printf $r
+    done\`, "sh", String(process.pid)], { stdio: [openSync(join(dir, "ask"), "r"), openSync(join(dir, "said"), "w"), "inherit"] }).unref();
+  rmSync(dir, { recursive: true });
+  const OFF = Buffer.from("off\\n");
+  const tell = (line) => { writeSync(ask, line); readSync(said, byte, 0, 1, null); if (byte[0] !== 121) throw new Error("the limit could not be set"); };
+  // what the call gives with room for "more" MiB beside what the process has
+  const under = (more, call) => {
+    const line = Buffer.from(Math.round(more * 1024) + "\\n");
+    A.setRun(run++);
+    let r, e = null;
+    tell(line);
+    try { r = call(); } catch (x) { e = x; }
+    tell(OFF);
+    return gave(r, e);
+  };
+  const PRIMES = ${JSON.stringify(PRIMES)};
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+  const mp = (op, ...args) => Buffer.concat([u32(op.length), Buffer.from(op), u32(args.length), ...args.flatMap((a) => [u32(a.length), Buffer.from(a)])]);
+  const poly = (terms) => Buffer.from(A.mpCall(mp("new", "2", terms.join(";")))).subarray(10);
+  const terms = (step) => Array.from({ length: 1000 }, (_, i) => step * i + ",0:" + (i % 7 + 1));
+  const hex = (d) => d + "123456789abcdef0".repeat(2 ** 17);
+  const size = () => Number(/VmSize:\\s+(\\d+)/.exec(readFileSync("/proc/self/status", "utf8"))[1]) / 1024;
+  // (each makes its request, with all its memory, and gives the call)
+  const MAKE = {
+    // (tables that grow as they run; numbers large from the start; a dense product, whose loop leaves off on a Stop)
+    expansion: () => () => A.symCall("expand\\x1fP{A4{n1/1;}{s1:x}{s1:y}{s1:z}}{n30/1;}"),
+    // (no large allocation at all)
+    "small expansion": () => () => A.symCall("expand\\x1fP{A2{s1:x}{s1:y}}{n512/1;}"),
+    primes: () => () => A.engineCall(JSON.stringify({ fn: "primes", start: 0, stop: 100000 })),
+    gcd: () => ((q) => () => A.engineCall(q))(new TextEncoder().encode(JSON.stringify({ fn: "zz_gcd", a: hex("6"), b: hex("5") }))),
+    product: () => ((q) => () => Buffer.from(A.mpCall(q)).toString("latin1"))(mp("mul", poly(terms(1000)), poly(terms(1)))),
+  };
+  let run = 0;
+  // what a call gave: its answer's length and digest, or its error
+  const gave = (r, e) => e ? String(e.message) : r.length + " " + createHash("sha256").update(r).digest("hex");
+  const once = (call) => { A.setRun(run++); try { return gave(call(), null); } catch (e) { return String(e.message); } };
+`;
+const EVERY = [2, 8, 24, 40, 56, 72, 88];
+// (18 and 22: the expansion ends with little left, and JavaScript needs some of it for the reply)
+// (the product's reply is made in one stretch, of 16 and 32 MB blocks: with less than that no spare helps, and the process ends)
+for (const [what, limits] of [["expansion", [...EVERY, 18, 22]], ["small expansion", [1, 2, 8]], ["gcd", EVERY], ["product", [104, 110, 116, 122]]]) {
+  test(`memory: ${what}: where the computer can't give the memory it ends as no_memory, never the process, never another answer; the next calls work`, { skip: noLimit }, () => {
+    const r = limitedScenario(`${LIMITED}
+      const call = MAKE[${JSON.stringify(what)}](), small = [];
+      for (const more of ${JSON.stringify(limits)}) small.push(under(more, call));
+      out({ small, large: once(call), after: A.engineCall(PRIMES) });`);
+    assert.match(r.large, /^\d+ [0-9a-f]{64}$/, "with the memory, the same call works");
+    assert.ok(r.small.some((e) => /^no_memory: the computer couldn't give the memory needed$/.test(e)), JSON.stringify(r.small));
+    assert.ok(r.small.every((e) => e === r.large || /^no_memory:/.test(e)), JSON.stringify(r));
+    assert.deepEqual(JSON.parse(r.after), { ok: [2, 3, 5, 7, 11, 13, 17, 19] });
+  });
+}
+
+test("memory: a call that fits in what is left is not refused for want of a spare, and none but the small one is held between calls", { skip: noLimit }, () => {
+  const r = limitedScenario(`${LIMITED}
+    A.engineCall(PRIMES);
+    const before = size(), call = MAKE.primes(), small = [];
+    // (4 to 4.5: the least spare, 4 MiB, just fits, so the call has to have it back and go on without one)
+    for (const more of [2, 4, 4.25, 4.5, 8, 12]) small.push(under(more, call));
+    const whole = once(call);
+    out({ small, whole, grown: size() - before });`);
+  assert.match(r.whole, /^\d{5,} /);
+  assert.deepEqual(r.small, Array(6).fill(r.whole));
+  assert.ok(r.grown < 32, `the process grew by ${r.grown} MiB`);
+});
+
+test("memory: with as little left throughout, the calls after one that ended as no_memory end so too, never the process", { skip: noLimit }, () => {
+  const r = limitedScenario(`${LIMITED}
+    const power = (n) => () => A.symCall("expand\\x1fP{A4{n1/1;}{s1:x}{s1:y}{s1:z}}{n" + n + "/1;}");
+    A.engineCall(PRIMES);
+    // (one limit for all of them: what a call used up isn't given back by lifting it)
+    const small = [1, 2, 3].map((more) => {
+      const ends = [];
+      under(more, () => { for (const n of [40, 30, 30, 40]) { try { ends.push("answer " + power(n)().length); } catch (e) { ends.push(e.message); } } return ""; });
+      return ends;
+    });
+    out({ small, whole: [40, 30].map((n) => "answer " + power(n)().length), after: A.engineCall(PRIMES) });`);
+  for (const ends of r.small) {
+    assert.equal(ends.length, 4, JSON.stringify(ends));
+    ends.forEach((e, i) => assert.ok(/^no_memory:/.test(e) || e === r.whole[i % 3 ? 1 : 0], JSON.stringify(ends)));
+    assert.match(ends[0], /^no_memory:/, "the first is too large for what is left");
+  }
+  assert.deepEqual(JSON.parse(r.after), { ok: [2, 3, 5, 7, 11, 13, 17, 19] });
+});
+
+test("memory: calls one after another under one limit, their replies kept: each is answered or ends as no_memory", { skip: noLimit }, () => {
+  // (the limit before the session begins, for the last ones: it can't have its small spare then)
+  const PLANS = [[1.25, [100000, 1000000]], [1.75, [100000, 1000000]], [2.25, [100000, 400000]], [2.5, [100000, 400000]], [4.25, [100000, 400000]],
+    [40, ["zz_xgcd", 100000]], [40, ["zz_invmod", 100000]], [2.25, [100000], "cold"], [2.5, [100000], "cold"]];
+  const COUNT = { 100000: 9592, 400000: 33860, 1000000: 78498 };
+  const got = PLANS.map(([more, calls, cold]) => limitedScenario(`${cold ? LIMITED.replace("A.init(words()", "const begin = () => A.init(words()") : LIMITED}
+    const last = (d) => d + "123456789abcdef0".repeat(2 ** 17).slice(1) + "1";
+    const reqs = ${JSON.stringify(calls)}.map((c) => typeof c === "number" ? JSON.stringify({ fn: "primes", start: 0, stop: c })
+      : new TextEncoder().encode(JSON.stringify({ fn: c, a: last("6"), [c === "zz_invmod" ? "m" : "b"]: last("5") })));
+    ${cold ? "" : "A.engineCall(PRIMES);"}
+    const kept = [];
+    tell(Buffer.from(${more * 1024} + "\\n"));
+    ${cold ? "begin();" : ""}
+    for (const q of reqs) { A.setRun(run++); try { kept.push(A.engineCall(q)); } catch (e) { kept.push(e); } }
+    tell(OFF);
+    out(kept.map((r) => typeof r === "string" ? JSON.parse(r).ok.length : String(r.message)));`));
+  const said = JSON.stringify(got);
+  got.forEach((r, i) => r.forEach((e, k) => assert.ok(e === COUNT[PLANS[i][1][k]] || /^no_memory:/.test(e), said)));
+  for (const i of [0, 1, 2, 3, 4, 7, 8]) assert.equal(got[i][0], COUNT[100000], `the first fits: ${said}`);
+  assert.equal(got[4][1], COUNT[400000], `and so does the second: ${said}`);
+  for (const i of [5, 6]) assert.equal(got[i][1], COUNT[100000], `the call after a gcd that didn't fit: ${said}`);
 });

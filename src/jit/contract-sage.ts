@@ -17,7 +17,9 @@ export const inSage = (i: Inst) => i.flavor === "sage" || i.flavor === "sage inp
 /** The type of `i` for one pair of its operands' types. */
 function rule(i: Inst, a: ScalarTy, b?: ScalarTy): Ty {
   const q = a.box === "qq" || b?.box === "qq";
-  if (!q && !(i.op === "div" && inSage(i) && integral(a) && integral(b!))) return PYTHON.result(i, b ? [a, b] : [a]);
+  // (two bools are no Integers: their quotient is Python's float)
+  const bools = a.rep === "bool" && b?.rep === "bool";
+  if (!q && !(i.op === "div" && inSage(i) && integral(a) && integral(b!) && !bools)) return PYTHON.result(i, b ? [a, b] : [a]);
   switch (i.op) {
     // (// in QQ, a field, is the exact quotient)
     case "add": case "sub": case "mul": case "div": case "fdiv": case "neg": case "abs":
@@ -33,6 +35,11 @@ export const SAGE: Contract = {
   join: PYTHON.join,
   result(i: Inst, args: Ty[]): Ty {
     if (i.op === "tuple") return PYTHON.result(i, args);
+    // (an int literal of Sage source is an Integer: an np.int64 on its right comes into ZZ, so 2*x is an int and 1/x exact)
+    if (i.sage && i.sage & 1 && args.length === 2 && members(args[0]).length > 0 && members(args[0]).every(m => m.rep === "int" && m.box === "py")) {
+      const zz = (m: ScalarTy) => (m.rep === "i64" && m.box === "np" ? PY_INT : m), t = args[1];
+      args = [args[0], t.k === "scalar" ? zz(t) : t.k === "union" ? t.members.map(zz).reduce((a: Ty | null, b: ScalarTy) => (a === null ? b : PYTHON.join(a, b)), null)! : t];
+    }
     if (args.some(hasRational)) {
       if (args.length > 2 || !args.every(integral)) return refuse(`${i.op} of a Rational and another kind of number`);
     } else if (i.op !== "div" || !inSage(i) || !args.every(t => members(t).length > 0)) return PYTHON.result(i, args);

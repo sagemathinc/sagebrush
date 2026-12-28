@@ -94,10 +94,13 @@ test("each D1 site raises SagebrushMemoryError past its allowance, before anythi
     "    del made[:]",
     "    print(guard(lambda: matrix(F, m, n)), len(made))",
     "print(guard(lambda: FM._admit_size(F, 10, 50, 3)))",
-    // dense conversion: degree 2^20 - 1 converts, 2^20 is refused
+    // dense conversion: 32 bytes a coefficient against the memory left, looked at past 2^20 of them
+    "import _capacity; _capacity.room = lambda: 32 * (2^20 + 1)",
     "S = PolynomialRing(QQ, 't,w'); R = QQ['t']",
-    "print(guard(lambda: R(S.gen(0)^(2^20 - 1))))",
     "print(guard(lambda: R(S.gen(0)^(2^20))))",
+    "print(guard(lambda: R(S.gen(0)^(2^20 + 1))))",
+    "_capacity.room = lambda: 0",
+    "print(guard(lambda: R(S.gen(0)^(2^20 - 1))))",
   ].join("\n") + "\n", ".sage");
   assert.equal(r.stderr, "");
   const lines = r.stdout.split("\n");
@@ -117,7 +120,43 @@ test("each D1 site raises SagebrushMemoryError past its allowance, before anythi
   assert.ok(need > limit, rest[0]);
   assert.match(rest[1], /^A 10 x 50 matrix over Finite Field of size 7 with its working space needs about /);
   assert.equal(rest[2], "admitted");
-  assert.equal(rest[3], "Converting this polynomial of degree 1048576 to a dense one needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion. | 8388616 8388608 this conversion True");
+  assert.equal(rest[3], "Converting this polynomial of degree 1048577 to a dense one needs about 34 MB, but Sagebrush allows about 33 MB for one polynomial here. | 33554496 33554464 one polynomial False");
+  assert.equal(rest[4], "admitted");
+});
+
+test("a polynomial longer than V8's longest list is a MemoryError with any memory, never the end of the process", () => {
+  const r = run("--sage", [
+    "import _capacity; _capacity.room = lambda: 2^60",
+    "R.<x> = ZZ[]",
+    "for f in (lambda: x^(2^27 - 1), lambda: x^220000000, lambda: (x + 1).shift(300000000), lambda: (x + 1).reverse(300000000), lambda: R({300000000: 1}), lambda: R(range(300000000))):",
+    "    try: f(); print('computed')",
+    "    except MemoryError as e: print(e)",
+  ].join("\n") + "\n", ".sage");
+  assert.equal(r.stderr, "");
+  const said = (what: string, n: number) => `${what} needs a list of ${n} coefficients, more than the JavaScript engine's longest (about 2^27 = 134217728). The Python package (pip install sagebrush) has no such limit.`;
+  assert.deepEqual(r.stdout.split("\n"), [
+    said("A power of degree 134217727 of a polynomial", 134217728),
+    said("A power of degree 220000000 of a polynomial", 220000001),
+    said("Shifting a polynomial of degree 1 by 300000000", 300000002),
+    said("Reversing a polynomial to degree 300000000", 300000001),
+    said("Converting a dictionary of degree 300000000 to a dense polynomial", 300000001),
+    said("Converting a range to a polynomial of degree 299999999", 300000000), "",
+  ]);
+});
+
+test("an engine's refusal of memory over the binary wire is a MemoryError, its other errors as before", () => {
+  const r = run("--sage", [
+    "from _sage_ff import _sbw1_parse",
+    "def record(code, text): return b'SBW1er' + int(code).to_bytes(2, 'little') + bytes(8) + len(text).to_bytes(2, 'little') + text.encode()",
+    "for e in ((7, \"the call's memory reservation was refused\"), (7, 'a length past the cap'), (8, 'an invariant'), (4, 'a zero modulus')):",
+    "    try: _sbw1_parse(record(*e), raising=True)",
+    "    except Exception as x: print(type(x).__name__, x)",
+  ].join("\n") + "\n", ".sage");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, [
+    "MemoryError Not enough memory for this computation: the engine could not have what it needs.",
+    "ValueError a length past the cap", "RuntimeError an invariant", "ValueError a zero modulus", "",
+  ].join("\n"));
 });
 
 test("matrix allowances name the routes for getting more memory on the command line", () => {
@@ -165,14 +204,14 @@ test("field vector allocation refuses one byte below its allowance", () => {
 
 test("Magma reports a memory guard's refusal as a runtime error in the guard's words, never as 'not supported yet', and its error keeps the six fields", () => {
   const r = spawnSync(process.execPath, [cli, "--magma"], {
-    input: "T := [ <x, y> : x, y in [1..3000] ];\n\"end\";\n", encoding: "utf8", timeout: WALL(120000),
+    input: "T := [ <x, y> : x, y in [1..100000] ];\n\"end\";\n", encoding: "utf8", timeout: WALL(120000),
   });
   assert.equal(r.stderr, "");
   const out = r.stdout;
   assert.doesNotMatch(out, /not supported yet/);
-  // (an ordinary heap: the bound is the 10^6 ceiling, a fixed limit)
-  assert.match(out, /Runtime error: This computation is larger than Sagebrush allows\.\nA collection of more than 1000000 elements needs about 1\.1 GB, but Sagebrush has\s+a\s+fixed\s+limit\s+of\s+about\s+1\.0 GB for one collection\.\nThis limit is the same whatever memory there is: more memory or a larger\nmachine won't help\.\n/);
-  assert.doesNotMatch(out, /To run it with more memory/);
+  // (the bound is what the heap has room for, in any heap: the message says how to give it more)
+  assert.match(out, /Runtime error: Not enough memory for this computation\.\nA collection of more than \d+ elements needs about .*, but Sagebrush\s+allows\s+about .* for one collection here\.\nTo run it with more memory:\n/);
+  assert.doesNotMatch(out, /fixed\s+limit|won't help/);
   assert.match(out, /\nend\n$/);
   const f = run("--sage", [
     "import _magma, _memguard",
@@ -180,7 +219,7 @@ test("Magma reports a memory guard's refusal as a runtime error in the guard's w
     "print(type(e).__name__, e.what, e.need_bytes == (_magma._COLLECT_MAX + 1) * 1024, e.limit_bytes == _magma._COLLECT_MAX * 1024, e.allowance_for, e.record, e.partial, e.checkpoint, e.fixed)",
     // (D0's record beside them: the memory observed free, which decided nothing)
     "import _capacity; print(type(e.capacity) is dict and sorted(e.capacity) == sorted(_capacity.capacity()))",
-    // (below the ceiling, a bound the heap sets: the routes to more memory)
+    // (another bound: the routes to more memory too)
     "_magma._COLLECT_MAX = 37000; e = _magma._collect_refusal()",
     "print(e.fixed, str(e).splitlines()[0], 'To run it with more memory:' in str(e))",
     "p = object(); g = _magma._memory_error(_memguard.memory_guard('X', 2, 1, 'y', partial=p, checkpoint=p))",
@@ -191,7 +230,7 @@ test("Magma reports a memory guard's refusal as a runtime error in the guard's w
     "_magma._report(_memguard.memory_guard('A 100000 x 100000 matrix', 8 * 10**10, 2**25, 'one matrix'), 0, 0)",
   ].join("\n") + "\n", ".sage");
   assert.equal(f.stderr, "");
-  assert.match(f.stdout, /^MagmaError A collection of more than 1000000 elements True True one collection None None None True\nTrue\nFalse Not enough memory for this computation\. True\nTrue True\n\n>> \n  \^\nRuntime error: Not enough memory for this computation\.\nA 100000 x 100000 matrix needs about 80 GB, but Sagebrush allows about 33 MB for\s+one\s+matrix here\.\nTo run it with more memory:\n/);
+  assert.match(f.stdout, /^MagmaError A collection of more than \d+ elements True True one collection None None None False\nTrue\nFalse Not enough memory for this computation\. True\nTrue True\n\n>> \n  \^\nRuntime error: Not enough memory for this computation\.\nA 100000 x 100000 matrix needs about 80 GB, but Sagebrush allows about 33 MB for\s+one\s+matrix here\.\nTo run it with more memory:\n/);
   assert.doesNotMatch(f.stdout, /not supported yet/);
 });
 

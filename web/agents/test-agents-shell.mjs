@@ -2,7 +2,8 @@
 // The Agents page's shell (the next UI) at its edges. The chats read as the page's HTML is parsed (chats-early.js): one
 // deleted in another tab before the page's bundle arrived stays deleted, and a database another page holds shut doesn't
 // keep the page from starting. The page's messages (page/dom.ts toast): inside a phone's window beside its open side
-// panel, and said to a screen reader. The account's place is no box where the site has no accounts; a newer build's
+// panel, above the chat's box however tall that is, and said to a screen reader. The messages' column stays in line with
+// the box as its scrollbar comes; a dialog's main button is of one colour in all of them. The account's place is no box where the site has no accounts; a newer build's
 // Reload fits a side panel at its narrowest, and its tooltip is on a side-panel toggle drawn later.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-shell.mjs
 import { spawn } from "node:child_process";
@@ -48,7 +49,8 @@ try {
     T.send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
     T.ev = async (expression) => { const r = await T.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
     T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(notYet)) return true; await sleep(50); } return false; };
-    T.size = (width, height = 900) => T.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    // (done once the page has that width: until then what a narrow window hides takes no focus)
+    T.size = async (width, height = 900) => { await T.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); await T.until(`innerWidth === ${width}`, 5000); };
     T.go = async (path, ready) => { await T.send("Page.navigate", { url: origin + path }); if (ready && !(await T.until(`location.pathname === ${JSON.stringify(path.split("?")[0])} && document.readyState === 'complete' && (${ready})`))) throw new Error("the page didn't load: " + path); };
     T.close = () => fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`).then(() => cdp.close());
     await T.send("Runtime.enable");
@@ -153,6 +155,59 @@ try {
     ok("SH-toast-said", ax?.role?.value === "status" && ax.properties?.some((p) => p.name === "live" && p.value.value === "polite"), "a deleted file's message: a status a screen reader says", { role: ax?.role?.value, live: ax?.properties?.find((p) => p.name === "live")?.value });
   }
 
+  // ---- the chat's column, its box and what lies over them
+  {
+    const over = `(() => { const t = document.getElementById('toast'), r = t.getBoundingClientRect(), b = document.querySelector('.composer-wrap .composer').getBoundingClientRect(); return { text: t.hidden ? '' : t.textContent, toast: [r.left, r.top, r.right, r.bottom].map(Math.round), box: [b.left, b.top, b.right, b.bottom].map(Math.round), clear: !t.hidden && (r.bottom <= b.top || r.right <= b.left || r.left >= b.right) }; })()`;
+    const m = await A.ev(over);
+    ok("SH-toast-box", /Trash/.test(m.text) && m.clear, "a message of the page isn't over the chat's box", m);
+    await A.ev(`(document.querySelector('.composer-wrap .composer').style.minHeight = '260px', true)`);
+    await sleep(200);
+    const tall = await A.ev(over);
+    ok("SH-toast-box-tall", tall.clear && tall.box[1] < m.box[1], "…nor as the box grows under it", tall);
+    await A.ev(`(document.querySelector('.composer-wrap .composer').style.minHeight = '', true)`);
+    const column = `(() => { const l = document.getElementById('log'), x = l.querySelector('.probe').getBoundingClientRect(), b = document.querySelector('.composer-wrap .composer').getBoundingClientRect(); return { off: Math.round(x.left + x.right - b.left - b.right), left: Math.round(x.left), bar: l.offsetWidth - l.clientWidth, scrolls: l.scrollHeight > l.clientHeight }; })()`;
+    await A.ev(`(document.getElementById('log').append(Object.assign(document.createElement('div'), { className: 'probe', textContent: 'x' })), true)`);
+    const short = await A.ev(column);
+    await A.ev(`(document.querySelector('#log .probe').style.height = '3000px', true)`);
+    const long = await A.ev(column);
+    ok("SH-column", !short.scrolls && long.scrolls && long.bar > 0 && short.left === long.left && !short.off && !long.off, "the messages' column is in line with the box, and doesn't move as its scrollbar comes", { short, long });
+    await A.ev(`(document.querySelector('#log .probe').remove(), true)`);
+    const colours = await A.ev(`["host-page-dlg", "host-chat-dlg", "sb-hosts-dlg", "sb-drive-dlg", "nb-ask", "delegate-dlg", "arts-dlg", "use-dlg"].map((c) => { const d = document.createElement('dialog'); d.className = c; d.innerHTML = '<div class="row proposal-actions"><button class="primary">OK</button></div>'; document.body.append(d); const s = getComputedStyle(d.querySelector('button')), r = s.backgroundColor + ' ' + s.color; d.remove(); return [c, r]; })`);
+    ok("SH-dialog-colour", new Set(colours.map((x) => x[1])).size === 1, "a dialog's main button: one colour in all of them", colours);
+  }
+
+  // ---- a phone: what a finger presses, and what lies over the page
+  {
+    const title = "Compare the two zebra puzzles in a table, and say which clue is redundant";
+    await A.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
+    await A.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await seed(A, ["one", title]);
+    await A.go(AGENTS, READY);
+    const small = (q, least) => A.ev(`[...document.querySelectorAll(${JSON.stringify(q)})].map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && Math.min(r.width, r.height) < ${least}).map(([e, r]) => (e.id || e.className) + " " + Math.round(r.width) + "x" + Math.round(r.height))`);
+    const tap = async (x, y) => { await A.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await sleep(40); await A.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(400); };
+    const box = await A.ev(`(() => { const e = document.querySelector('#editor textarea, #editor [contenteditable]'); return { size: parseFloat(getComputedStyle(e).fontSize), plain: e.tagName }; })()`);
+    ok("SH-phone-box", box.plain === "TEXTAREA" && box.size >= 16, "a phone: the plain message box, its words large enough that the page isn't enlarged for them", box);
+    const top = await A.ev(`(() => { const r = (q) => Math.round(document.querySelector(q).getBoundingClientRect().right); return { last: r('.top #chat-close'), box: r('.composer-wrap .composer'), wide: document.scrollingElement.scrollWidth }; })()`);
+    ok("SH-phone-head", Math.abs(top.last - top.box) <= 2 && top.wide <= 390 && !(await small(".top button:not([hidden], #menu)", 30)).length, "…its header's buttons at the right, each large enough", [top, await small(".top button:not([hidden], #menu)", 30)]);
+    // (by a finger: opened with the keyboard, closing it takes that back to the message box)
+    await tap(...await A.ev(`(() => { const r = document.querySelector('#menu').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+    const list = await small("#threads .thread, #threads .thread-more, #threads .tnew-host, #side-files-body .ft-row:not(.ft-note), #side-files-body .ft-more, nav.side .sec-hrow > button:not(.sec-h)", 34);
+    ok("SH-phone-list", !list.length, "the chats and files: every row and its button large enough", list);
+    const cut = await A.ev(`(() => { const e = [...document.querySelectorAll('#threads .thread')].find((x) => /zebra/.test(x.textContent)).querySelector('.tname'), s = getComputedStyle(e); return e.scrollWidth > e.clientWidth && s.overflow === 'hidden' && s.textOverflow === 'ellipsis'; })()`);
+    ok("SH-title-cut", cut, "a chat's name longer than its row ends in …", cut);
+    await A.size(390, 420);
+    await A.ev(`(document.querySelector('#side-files-body .ft-more').click(), true)`); await sleep(200);
+    const menu = await A.ev(`(() => { const m = document.querySelector('.ft-menu'), r = m.getBoundingClientRect(); m.scrollTop = 9999; const b = [...m.querySelectorAll('button')].at(-1).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, last: b.bottom, keys: [...m.querySelectorAll('kbd')].filter((k) => k.offsetWidth).length }; })()`);
+    ok("SH-phone-menu", menu.top >= 0 && menu.bottom <= 420 && menu.last <= 420 && !menu.keys, "a file's menu taller than the window scrolls, to its last line, and names no keys", menu);
+    await A.ev(`(document.querySelector('.ft-menu').remove(), true)`);
+    await A.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 2, mobile: true }); await sleep(300);
+    await tap(384, 700);
+    const after = await A.ev(`({ open: document.body.classList.contains('nav-open'), typing: !!document.activeElement.closest('#editor') })`);
+    ok("SH-phone-beside", !after.open && !after.typing, "the list over the page, a press beside it: it closes, and nothing under it is pressed", after);
+    await A.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await A.size(1400);
+  }
+
   // ---- the account's place, on a site without accounts
   {
     const s = await A.ev(`(() => { const s = document.getElementById('acctslot'); return { hidden: s.hidden, display: getComputedStyle(s).display, h: s.getBoundingClientRect().height, side: s.classList.contains('sbacct-side') }; })()`);
@@ -162,6 +217,8 @@ try {
   // ---- a newer build: Reload in the side panel at its narrowest, and a toggle drawn since
   {
     await A.until(`typeof window.__sbCheckPageBuild === 'function'`, 5000);
+    // (once the page has its width again: just after a phone's the list is still as narrow as can be)
+    await A.until(`Number(document.querySelector('#sep-side').getAttribute('aria-valuenow')) > 200`, 5000);
     await A.ev(`(document.querySelector('#sep-side').focus(), true)`);
     for (let i = 0; i < 40 && (await A.ev(`Number(document.querySelector('#sep-side').getAttribute('aria-valuenow'))`)) > 200; i++) for (const type of ["keyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
     await sleep(200);

@@ -11,6 +11,7 @@ import { freePath } from "../../workspace/paths";
 import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
+import { artsHeld } from "./first-paint";
 import { artifactBrowser, hostKey, lastOpen, leaveHosts, leaving, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
 import { keepPlace, toPlace } from "./read-place";
 import { renderAll } from "./render";
@@ -29,6 +30,9 @@ const startQ = new URLSearchParams(location.search);
 const paired = (globalThis as any)[Symbol.for("sagebrush.pairLink")] != null;
 /** Where the address opens: Home ("", or the id of Home's tab to show), or null for a chat (always null in the classic UI). */
 export const startHome: string | null = !uiNext() ? null : startQ.has("home") ? startQ.get("file") ?? "" : startQ.has("chat") || startQ.has("new") || paired ? null : "";
+/** The file the address names (/?tex=<fid>, /?code=<fid>: side.ts opens it), or null. Home opens with that one or, if it can't
+ *  be shown, with none: never another. */
+export const askedFile: string | null = !uiNext() ? null : startQ.get("tex") ?? startQ.get("code");
 /** Home shown: its files at full width, the chat (and its header and composer) hidden. */
 export let fileMode = startHome !== null;
 /** Home's files: a thread of their own for the pane, never a chat (not in the chats' store). */
@@ -44,6 +48,9 @@ let placeReady = false; // (the address is the page's own once the start has rea
 
 type HomeTab = Pick<Artifact, "id" | "kind" | "title" | "path" | "lang" | "location"> & { preview?: boolean };
 const tabOf = ({ id, kind, title, path, lang, location, preview }: HomeTab): HomeTab => ({ id, kind, title, path, lang, location, ...(preview ? { preview } : {}) });
+/** The tab Home would have opened with, had the address not named a file: still the one it opens with next, until a file is
+ *  shown, so a link that leads nowhere doesn't put a person's tabs out of sight. */
+let notAsked: string | null = null;
 let homeWas: HomeTab[] = []; // (Home's tabs as this page last read or wrote them)
 
 export function saveHome() {
@@ -56,7 +63,8 @@ export function saveHome() {
   const tabs = mergeList3(homeWas, mine, theirs, (x) => x.id), shown = mine.find((x) => x.id === open);
   // (the one shown here stays, though another closed it)
   if (shown && !tabs.some((x) => x.id === open)) tabs.push(shown);
-  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs, open })); homeWas = mine; } catch {}
+  if (open !== null) notAsked = null;
+  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs, open: open ?? notAsked })); homeWas = mine; } catch {}
 }
 if (uiNext()) {
   try {
@@ -67,7 +75,8 @@ if (uiNext()) {
         .map((x: any): Artifact => ({ id: x.id, kind: x.kind, title: String(x.title ?? x.path.split("/").pop()), path: x.path, body: x.kind === "notebook" ? "notebook" : x.kind === "board" ? "board" : "", turn_id: "", ...(typeof x.lang === "string" ? { lang: x.lang } : {}), ...(typeof x.location === "string" ? { location: x.location } : {}), ...(x.preview === true ? { preview: true } : {}) }));
       homeWas = FILES.artifacts.map(tabOf);
       // (null: Home was left with no file shown, and opens so)
-      homeOpen = v.open === null ? null : FILES.artifacts.some((a) => a.id === v.open) ? v.open : FILES.artifacts[0]?.id ?? null;
+      const open = v.open === null ? null : FILES.artifacts.some((a) => a.id === v.open) ? v.open : FILES.artifacts[0]?.id ?? null;
+      if (askedFile === null) homeOpen = open; else notAsked = open;
     }
   } catch {}
 }
@@ -141,6 +150,9 @@ export async function toHomeUnsaved(threadId: string, files: Artifact[], shown?:
 }
 /** Home's tab `id`, if Home still has it, else none. */
 const homeTab = (id: string | null) => (id && FILES.artifacts.some((a) => a.id === id) ? id : null);
+let begun = () => {};
+/** The start has said which place is shown (startPlace). */
+export const started = new Promise<void>((r) => { begun = r; });
 /** Home (the brand, A1/A7): the files on their own, as Home was left (its tab, or none); the chat shown is left as
  *  another chat's click leaves it. `file`: this tab (or null: none, where to start) instead, a new history entry when
  *  Home was shown already, so Back shows what was open. */
@@ -182,6 +194,8 @@ export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; mo
 let awaited: { chat: string; task: string } | null = null;
 const TASK = " task:", taskOver = () => (fileMode ? null : delegateUi?.showing() ?? (awaited?.chat === state.current ? awaited.task : null));
 const placeKey = () => (fileMode ? "home" : `chat:${state.current}${taskOver() ? TASK + taskOver() : ""}`);
+/** A new entry's state: the last one's, but for where the person was in it and what they were taken to (message-links.ts). */
+export const stateOfNew = () => { const { sbSpot: _s, sbTo: _t, ...rest } = history.state ?? {}; return Object.keys(rest).length ? rest : null; };
 let behind = ""; // (the place the board was opened over)
 let popping = false; // (a task's view being closed for the place Back or Forward went to: the address is that place's already)
 let going = false; // (Back or Forward on its way to a task's entry, the chat it's over not shown yet)
@@ -206,7 +220,7 @@ export function syncPlaceUrl(settled = false) {
   // (the address is the board's while it's shown; what comes after it is a new entry)
   if (boardPlace.on) { if (placePushed !== "board") behind = placeKey(); placePushed = "board"; return; }
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "file", "task", "new", "board"]) q.delete(k);
+  for (const k of ["home", "chat", "msg", "file", "task", "new", "board"]) q.delete(k);
   const extra = q.toString();
   const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current) + (taskOver() ? "&task=" + encodeURIComponent(taskOver()!) : "");
   const url = location.pathname + "?" + ours + (extra ? "&" + extra : "") + location.hash;
@@ -215,7 +229,7 @@ export function syncPlaceUrl(settled = false) {
   // (a task closed, also one the board lay over: on the way to another place, the chat under it is no step of its own; an
   //  entry only if it stays, so not while it's being left, the person asked whether a running cell may be stopped)
   if ((!settled || leaving) && (placePushed === "board" ? behind : placePushed).startsWith(key + TASK)) { setTimeout(() => syncPlaceUrl(true), 300); return; }
-  if (placePushed && placePushed !== key) history.pushState(history.state, "", url);
+  if (placePushed && placePushed !== key) history.pushState(stateOfNew(), "", url);
   else history.replaceState(history.state, "", url);
   placePushed = key;
 }
@@ -350,7 +364,7 @@ const NEW_SPACE = JSON.stringify({
   edges: [], selected: null,
 }, null, 1) + "\n";
 const NEW_KINDS: Record<string, [base: string, ext: string, content?: string]> = {
-  notebook: ["Untitled", ".ipynb"], latex: ["Untitled", ".tex", NEW_TEX], board: ["Untitled board", ".board.json"], space: ["Untitled", ".space.json", NEW_SPACE],
+  notebook: ["Untitled", ".ipynb"], latex: ["Untitled", ".tex", NEW_TEX], board: ["Untitled", ".board.json"], space: ["Untitled", ".space.json", NEW_SPACE],
 };
 /** This browser's files, once open (a click just after the page loaded waits for them, 15 s at most). */
 async function filesOpen() {
@@ -388,6 +402,7 @@ async function homeNew(k: string | undefined) {
  *  from the Files tree, a tab closed), so its count follows the chat's files at once. */
 function artsTop(t: Thread) {
   const b = $("#arts-top"), n = t.artifacts.length, text = `☰ Artifacts (${n})`;
+  if (!n && artsHeld(t.id)) return;
   if (b.hidden !== !n) b.hidden = !n;
   if (b.textContent !== text) b.textContent = text;
   $("#all-arts-chat").hidden = true;
@@ -427,4 +442,5 @@ export function startPlace() {
   // (the address names a task over this chat, and the agent isn't connected yet)
   const task = startQ.get("task");
   if (task && !fileMode && startQ.get("chat") === state.current) { awaited = { chat: state.current, task }; placePushed = placeKey(); taskListed(); }
+  begun();
 }

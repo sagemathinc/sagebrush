@@ -7,11 +7,13 @@ import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, USE, annotati
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
-const UNARY: Record<string, string> = { "-": "neg", "+": "pos", "~": "invert" };
+const UNARY: Record<string, string> = { "-": "neg", "+": "pos", "~": "invert", "sage~": "sageinvert" };
 // an __annotate__'s format parameter: a JS name no source name compiles to
 const ANNOT_FORMAT = "$afmt";
 
 const REUSING = new Set(["add", "sub", "mul", "truediv"]);
+// The operators that read a Sage number beside a NumPy one (runtime/index.ts, SAGE_OPS): besides / and ** of Sage source
+const SAGE_NP = new Set(["add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"]);
 const FRESH_OPS = new Set(["add", "sub", "mul", "truediv", "floordiv", "mod", "pow"]);
 const tmpOperand = (e: A.Expr) => (e.k === "BinOp" && FRESH_OPS.has(BIN[e.op])) || (e.k === "UnaryOp" && e.op === "-");
 
@@ -105,6 +107,8 @@ const MODULE_SITES = 4096;
 export interface Compiled {
   code: string;
   lineMap: number[];
+  /** The __future__ features it is compiled with (src/frontend.ts; none for the library's). */
+  future?: number;
   /** Its functions know their script ($src). */
   stamped?: boolean;
 }
@@ -117,6 +121,8 @@ export class Emitter {
   private moduleSites = 0;
   // (whether a class body reads a global through $M)
   private usesM = false;
+  // (the __future__ features the code is compiled with, its functions' co_flags too)
+  private future = 0;
   private counter = 0;
   private cells = 0;
 
@@ -470,8 +476,9 @@ export class Emitter {
         // an operand that is itself an operator expression may be a
         // temporary array the operation can reuse (FRESH in runtime/ops.ts)
         const w = (tmpOperand(e.left) ? 1 : 0) | (tmpOperand(e.right) ? 2 : 0);
-        if (w && REUSING.has(BIN[e.op])) return `${BIN[e.op]}T(${this.ex(e.left)}, ${this.ex(e.right)}, ${w})`;
-        return `${BIN[e.op]}(${this.ex(e.left)}, ${this.ex(e.right)})`;
+        const op = (e.sage && SAGE_NP.has(BIN[e.op]) ? "s" : "") + BIN[e.op], side = e.sage ? `, ${e.sage}` : "";
+        if (w && REUSING.has(BIN[e.op])) return `${op}T(${this.ex(e.left)}, ${this.ex(e.right)}, ${w}${side})`;
+        return `${op}(${this.ex(e.left)}, ${this.ex(e.right)}${side})`;
       }
       case "UnaryOp":
         if (e.op === "not") return `!${this.bool(e.operand)}`;
@@ -949,7 +956,7 @@ export class Emitter {
       if (lone) steps.push(`${pt} = R.starArgs(${pt}, ${builtin})`);
       steps.push(`R.kwDone(${nt})`);
       const callerLocals = scope.kind === "module" ? "null" : `() => ${localsExpr()}`;
-      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${e.future ? ", true" : ""}))`;
+      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${e.future ? `, ${e.future}` : ""}))`;
     }
     if (n < 1 || n > 3) return null;
     const slots: (A.Expr | undefined)[] = [...e.args];
@@ -972,7 +979,7 @@ export class Emitter {
     const callerLocals = scope.kind === "module" ? "null" : slots[1] === undefined && slots[2] === undefined ? localsExpr() : `() => ${localsExpr()}`;
     const fn = f.id === "eval" ? "R.evalIn" : "R.execIn";
     // (a function's exec and eval run in its globals, $G)
-    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : e.future && fn === "R.execIn" ? ", undefined" : ""}${e.future ? ", true" : ""}))`;
+    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : e.future && fn === "R.execIn" ? ", undefined" : ""}${e.future ? `, ${e.future}` : ""}))`;
   }
 
   // `tuple(x for ...)`, `sum(...)`, `any(...)` etc. on the builtin: run the
@@ -1192,8 +1199,9 @@ export class Emitter {
     this.fn = saved;
     // (its class cell, as a def's: sys._sagebrush_class_cell)
     const cell = usesClass ? this.classCellOf(scope) : null;
-    if (cell !== null) return `withClassCell(${this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig)}, ${cell})`;
-    return this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig);
+    const code = this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig);
+    const f = this.future ? `R.withCoFlags(${code}, ${this.future})` : code;
+    return cell !== null ? `withClassCell(${f}, ${cell})` : f;
   }
   lambdaCode(star: string, self: string, ps: string, pro: string[], decls: string[], live: boolean, body: string, scope: Scope, defaults: string, kwdefaults: string, sig: string): string {
     return `defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}${live ? `const $live = R.frameEnter(); try { return ${body}; } finally { R.frameLeave($live); }` : `return ${body};`} }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g)`;
@@ -1443,18 +1451,18 @@ export class Emitter {
   }
 
   augAssign(st: Extract<A.Stmt, { k: "AugAssign" }>) {
-    const op = "i" + BIN[st.op];
+    const op = (st.sage && SAGE_NP.has(BIN[st.op]) ? "s" : "") + "i" + BIN[st.op], side = st.sage ? `, ${st.sage}` : "";
     const t = st.target;
-    if (t.k === "Name") return this.w(this.storeName(t.id, `${op}(${this.load(t.id, false, t.alt)}, ${this.ex(st.value)})`));
+    if (t.k === "Name") return this.w(this.storeName(t.id, `${op}(${this.load(t.id, false, t.alt)}, ${this.ex(st.value)}${side})`));
     if (t.k === "Attribute") {
       const o = this.temp();
       this.w(`${o} = ${this.ex(t.value)};`);
-      return this.w(`${this.site("siteSet", t.attr)}(${o}, ${op}(${this.site("siteGet", t.attr)}(${o}), ${this.ex(st.value)}));`);
+      return this.w(`${this.site("siteSet", t.attr)}(${o}, ${op}(${this.site("siteGet", t.attr)}(${o}), ${this.ex(st.value)}${side}));`);
     }
     if (t.k === "Subscript") {
       const o = this.temp(), k = this.temp();
       this.w(`${o} = ${this.ex(t.value)}; ${k} = ${this.ex(t.index)};`);
-      return this.w(`setitem(${o}, ${k}, ${op}(getitem(${o}, ${k}), ${this.ex(st.value)}));`);
+      return this.w(`setitem(${o}, ${k}, ${op}(getitem(${o}, ${k}), ${this.ex(st.value)}${side}));`);
     }
     this.fail("illegal expression for augmented assignment");
   }
@@ -1574,6 +1582,7 @@ export class Emitter {
     if (hot) this.w("} finally { if ($t === true) $h.leave(); }");
     this.w(`}${scope.isAsync ? ")" : ""}, ${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, ${doc}, $g);`);
     this.w(`${f}.$line = ${st.line};`);
+    if (this.future) this.w(`${f}.$coFlags |= ${this.future};`);
     if (this.stamped && scope.qualname === st.name) this.w(`${f}.$src = $S;`);
     if (hot) this.w(`R.hot(${f});`);
     // (the class cell its body, or a function in it, reads for __class__ or super(): CPython's free __class__, which
@@ -1769,7 +1778,8 @@ export class Emitter {
 
   // ------------------------------------------------------------ module
 
-  module(body: A.Stmt[], evalMode = false): Compiled {
+  module(body: A.Stmt[], evalMode = false, future = 0): Compiled {
+    this.future = future;
     this.fn = new Fn(this.top, null, "$module$$", null);
     if (evalMode) {
       if (body.length !== 1 || body[0].k !== "Expr") this.fail("invalid syntax", body[0]?.line ?? 1);
@@ -1819,7 +1829,7 @@ export class Emitter {
     }
     out.push("})");
     lineMap.push(0);
-    return { code: out.join("\n"), lineMap, stamped: this.stamped };
+    return { code: out.join("\n"), lineMap, stamped: this.stamped, future };
   }
 
 }
@@ -1874,7 +1884,9 @@ const RUNTIME_NAMES = [
   "add", "sub", "mul", "truediv", "floordiv", "mod", "pow", "lshift", "rshift", "and", "or", "xor", "matmul",
   "iadd", "isub", "imul", "itruediv", "ifloordiv", "imod", "ipow", "ilshift", "irshift", "iand", "ior", "ixor", "imatmul",
   "addT", "subT", "mulT", "truedivT",
-  "sagediv", "isagediv", "sagepow", "isagepow",
+  "sagediv", "isagediv", "sagepow", "isagepow", "sageinvert",
+  "sadd", "ssub", "smul", "sfloordiv", "smod", "slshift", "srshift", "sand", "sor", "sxor", "saddT", "ssubT", "smulT",
+  "siadd", "sisub", "simul", "sifloordiv", "simod", "silshift", "sirshift", "siand", "sior", "sixor",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
   "iter", "DONE", "unpack", "unpackEx", "toArray", "listItems", "fmt", "formatConvert", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",

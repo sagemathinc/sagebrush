@@ -10,6 +10,8 @@ For a test that must see what reaches the server (G-10, web/test-runner.mjs), tw
   SB_SERVE_LOG=<file>         each request appended as a JSON line: method, path, and its Cookie and Referer
   SB_SERVE_OVERRIDES=<file>   JSON {path: {"file": <a file served instead>} | {"status": 302, "location": <url>}
                               | {"status": <another status>} (an empty body)
+                              | {"file": <a file>, "until": <a path>, "hold": "headers" or "body"} (that file, its headers,
+                              or the second half of its bytes, only once there is something at the path)
                               | {"bytes": <n>, "hang": <bool>} (n bytes with no Content-Length, then, if hang, it never ends)},
                               read on each request (so a test can change it), for that exact path, query included
 Without them it serves as before."""
@@ -17,6 +19,9 @@ import http.server, json, os, posixpath, re, sys, time, urllib.parse
 
 # (absolute: the server changes into it, and reads its _headers on each request)
 DIST = os.path.abspath(os.environ.get("SB_DIST") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist"))
+
+# (whether that is the site's folder, whose first page is the Agents page: web/build.ts SITE_MOVED)
+SITE = os.path.exists(os.path.join(DIST, "notebook.html"))
 
 def rules():
     """The rules of web/dist/_headers: [(path pattern, [(header, value)])],
@@ -119,12 +124,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return True
         if "file" in rule:
             body = open(rule["file"], "rb").read()
+
+            def hold(what):
+                while rule.get("hold") == what and not os.path.exists(rule["until"]):
+                    time.sleep(0.05)
+            hold("headers")
             self.send_response(200)
             self.send_header("Content-Type", self.guess_type(self.path.split("?")[0]))
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             if self.command != "HEAD":
-                self.wfile.write(body)
+                self.wfile.write(body[:len(body) // 2])
+                self.wfile.flush()
+                hold("body")
+                self.wfile.write(body[len(body) // 2:])
             return True
         return False
 
@@ -132,16 +145,31 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # (a public GitHub repository's notebook or folder, /gh/...: the /s/ page, as the site's Worker serves it)
         if urllib.parse.urlsplit(path).path.startswith("/gh/"):
             path = "/s/index.html"
+        # (the site's own folder, SB_DIST=web/site/public: the notebook page, /notebook)
+        elif SITE and urllib.parse.urlsplit(path).path == "/notebook":
+            path = "/notebook.html"
         return super().translate_path(path)
+
+    def _moved(self):
+        # (…and /agents/ is sent on to /: web/agents-moved.ts)
+        at = urllib.parse.urlsplit(self.path)
+        if not (SITE and at.path in ("/agents", "/agents/", "/agents/index.html")):
+            return False
+        self.send_response(302)
+        self.send_header("Location", "/" + ("?" + at.query if at.query else ""))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        http.server.SimpleHTTPRequestHandler.end_headers(self)
+        return True
 
     def do_GET(self):
         self._record()
-        if not self._override():
+        if not self._override() and not self._moved():
             super().do_GET()
 
     def do_HEAD(self):
         self._record()
-        if not self._override():
+        if not self._override() and not self._moved():
             super().do_HEAD()
 
 os.chdir(DIST)

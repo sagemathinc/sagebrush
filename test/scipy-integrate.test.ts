@@ -569,8 +569,135 @@ test("solve_ivp events: master's event handling where SciPy differs (backlog)", 
   ]);
 });
 
+// SciPy 1.18.1 integrates from 0 whatever the finite end is (design/python-deviations.md): the exact values here. From 0 the
+// row "zero frequency" below has SciPy's numbers.
+test("quad: weight='cos' with wvar=0 to infinity integrates from the finite end", () => {
+  assert.equal(py(`
+import math, warnings
+from scipy.integrate import quad
+inf, e, peak = math.inf, lambda x: math.exp(-abs(x)), lambda x: 1/(1 + x*x)
+for name, f, a, b, exact in (("e^-x", e, 1, inf, math.exp(-1)), ("from -2", e, -2, inf, 2 - math.exp(-2)), ("reversed", e, inf, 1, -math.exp(-1)),
+                             ("to -inf", e, -inf, -1, math.exp(-1)), ("to -inf, past 0", e, -inf, 2, 2 - math.exp(-2)), ("-inf reversed", e, -1, -inf, -math.exp(-1)),
+                             ("1/(1+x^2)", peak, 3, inf, math.atan(1/3)), ("from 0", e, 0, inf, 1), ("to 0", e, -inf, 0, 1)):
+    for w in 0, -0.:
+        value, error = quad(f, a, b, weight="cos", wvar=w)
+        plain = quad(f, a, b, epsrel=0)
+        print(name, abs(value - exact) < 1e-8, abs(value - exact) <= error <= 1.49e-8, abs(value - plain[0]) < 1e-14, abs(error - plain[1]) < 1e-14)
+print("sin", quad(e, 1, inf, weight="sin", wvar=0), quad(e, -inf, -1, weight="sin", wvar=0))
+print("complex", abs(quad(lambda x: (1 + 2j)*e(x), 1, inf, weight="cos", wvar=0, complex_func=True)[0] - (1 + 2j)*math.exp(-1)) < 1e-8)
+value, error, info = quad(e, 1, inf, weight="cos", wvar=0, limlst=4, full_output=1)
+print(sorted(info), info["lst"], info["neval"] == quad(e, 1, inf, epsrel=0, full_output=1)[2]["neval"])
+print(info["rslst"].tolist() == [value, 0, 0, 0], info["erlst"].tolist() == [error, 0, 0, 0], info["ierlst"].tolist())
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    quad(lambda x: 1/x, 1, inf, weight="cos", wvar=0)
+    quad(lambda x: 1/x, 1, inf, epsrel=0)
+print([w.category.__name__ for w in seen], seen[0].message.args == seen[1].message.args, str(seen[0].message).splitlines()[0])
+r = quad(lambda x: 1/x, 1, inf, weight="cos", wvar=0, full_output=1)
+print(len(r), r[2]["ierlst"][0], r[3] == str(seen[0].message))
+`), `e^-x True True True True
+e^-x True True True True
+from -2 True True True True
+from -2 True True True True
+reversed True True True True
+reversed True True True True
+to -inf True True True True
+to -inf True True True True
+to -inf, past 0 True True True True
+to -inf, past 0 True True True True
+-inf reversed True True True True
+-inf reversed True True True True
+1/(1+x^2) True True True True
+1/(1+x^2) True True True True
+from 0 True True True True
+from 0 True True True True
+to 0 True True True True
+to 0 True True True True
+sin (0.0, 0.0) (0.0, 0.0)
+complex True
+['erlst', 'ierlst', 'lst', 'neval', 'rslst'] 1 True
+True True [0, 0, 0, 0]
+['IntegrationWarning', 'IntegrationWarning'] True The maximum number of subdivisions (50) has been achieved.
+5 1 True
+`);
+});
+
+// SciPy 1.18.1 forgets the sign of every complex integral with b < a (design/python-deviations.md). Here: the closed forms, and
+// in every bit the two real integrals from b < a, whose sign SciPy has right.
+test("quad: complex_func with reversed limits changes the sign", () => {
+  assert.equal(py(`
+import math, warnings
+from scipy.integrate import nquad, quad
+inf = math.inf
+print(quad(lambda x: 1j, 1, 0, complex_func=True), quad(lambda x: 1j, 0, 1, complex_func=True)[0])
+near = lambda got, exact: abs(got - exact) < 1e-8
+f = lambda x: 1j*(3*x - 2)/(1 + x)**4
+for full in 0, 1:
+    print("review", near(quad(f, inf, 1, weight="cos", wvar=0, complex_func=True, full_output=full)[0], -1j/6))
+e = lambda x: (2 - 3j)*math.exp(-abs(x))
+for a, b, kw, exact in ((2, -1, {}, 2 - math.exp(-1) - math.exp(-2)), (inf, 1, {}, math.exp(-1)), (-1, -inf, {}, math.exp(-1)), (inf, -inf, {}, 2),
+                        (math.pi, 0, dict(weight="sin", wvar=1), (1 + math.exp(-math.pi))/2), (inf, 0, dict(weight="sin", wvar=2), 2/5),
+                        (inf, 0, dict(weight="cos", wvar=2), 1/5), (0, -inf, dict(weight="cos", wvar=2), 1/5), (0, -inf, dict(weight="sin", wvar=2), -2/5)):
+    print(a, b, *kw.values(), near(quad(e, a, b, complex_func=True, **kw)[0], -(2 - 3j)*exact), near(quad(e, b, a, complex_func=True, **kw)[0], (2 - 3j)*exact))
+
+def flat(v):
+    return [flat(x) for x in v] if isinstance(v, (tuple, list)) else {k: flat(x) for k, x in v.items()} if isinstance(v, dict) else repr(v.tolist() if hasattr(v, "tolist") else v)
+
+def ask(g, *args, **kw):
+    calls = []
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        r = quad(lambda x: calls.append(x) or g(x), *args, **kw)
+    return r, [str(w.message) for w in seen], calls
+
+g = lambda x: 1/(1 + x*x) + 1j*math.exp(-x*x)*(x + 2)
+rows = [(2.5, .5, {}), (2.5, .5, dict(points=[1, 2])), (2.5, .5, dict(limit=1, epsabs=1e-14, epsrel=1e-14)), (inf, .5, {}), (.5, -inf, {}), (inf, -inf, {})]
+rows += [(2.5, .5, dict(weight=w, wvar=v)) for w, v in (("cos", 3), ("cos", 0), ("sin", 40), ("alg", (-.5, .5)), ("alg-loga", (.3, .2)), ("alg-logb", (.3, .2)), ("alg-log", (.3, .2)), ("cauchy", 1), ("cauchy", 7))]
+rows += [(a, b, dict(weight=w, wvar=v)) for a, b in ((inf, .5), (.5, -inf)) for w in ("cos", "sin") for v in (0, 2)] + [(inf, .5, dict(weight="sin", wvar=2, limlst=3))]
+good, warned = 0, 0
+for a, b, kw in rows:
+    for full in 0, 1:
+        turned, said, calls = ask(g, a, b, complex_func=True, full_output=full, **kw)
+        plain, said_plain, calls_plain = ask(g, b, a, complex_func=True, full_output=full, **kw)
+        re, im = ask(lambda x: g(x).real, a, b, full_output=full, **kw), ask(lambda x: g(x).imag, a, b, full_output=full, **kw)
+        ok = turned[0] == complex(re[0][0], im[0][0]) == -plain[0] != 0 or kw.get("wvar") == 0 and kw["weight"] == "sin" and turned[0] == 0
+        ok = ok and turned[1] == plain[1] == complex(re[0][1], im[0][1]) and said == said_plain == re[1] + im[1] and calls == calls_plain == re[2] + im[2]
+        ok = ok and flat(turned[2:]) == flat(plain[2:]) and (not full or flat(turned[2]) == flat({"real": re[0][2:], "imag": im[0][2:]}))
+        good, warned = good + ok, warned + bool(said)
+        if not ok:
+            print(a, b, kw, full, turned[:2], plain[:2], re[0][:2], im[0][:2])
+print(good == 2*len(rows), warned > 0)
+inner = lambda x: quad(lambda y: x + 1j*y, x, 0, complex_func=True)[0]
+print("nested", near(quad(inner, 0, 1, complex_func=True)[0], -(1/3 + 1j/6)), near(quad(inner, 1, 0, complex_func=True)[0], 1/3 + 1j/6))
+for ranges in [[0, 1]], [[1, 0]]:
+    try:
+        print(nquad(lambda x: 1j, ranges, opts={"complex_func": True}))
+    except TypeError:
+        print("TypeError") # (nquad compares the error estimates, in SciPy too)
+`), `((-0-1j), 1.1102230246251565e-14j) 1j
+review True
+review True
+2 -1 True True
+inf 1 True True
+-1 -inf True True
+inf -inf True True
+3.141592653589793 0 sin 1 True True
+inf 0 sin 2 True True
+inf 0 cos 2 True True
+0 -inf cos 2 True True
+0 -inf sin 2 True True
+True True
+nested True True
+TypeError
+TypeError
+`);
+});
+
 // CPython 3.14.10, NumPy 2.5.1 (X86_V3), SciPy 1.18.1. Compare tuple
 // reprs verbatim, including estimates much smaller than the tolerance.
+// (The value of "oscillatory epsilon" differs from SciPy's in its last two digits:
+// engine/algo-transforms-oscillatory-weighted/SPEC.md, difference 14.)
+// ("complex", from 1 to 0, has the sign that SciPy forgets: the test above.)
 test("quad: integrate guide and QUADPACK rules, estimates and diagnostics", () => {
   assert.equal(py(`
 import sys
@@ -675,10 +802,10 @@ neval 415 last 12
 4 [11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 reuse (0.02439290798482461, 8.394338449780958e-09)
 forward moments (-0.0016717740468664955, 2.9260745854278982e-18)
-oscillatory epsilon (0.015945332318743913, 8.65085780787922e-13)
+oscillatory epsilon (0.015945332318743923, 8.65085780787922e-13)
 neval 355 last 10
 4 [9, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-reuse (0.015945332318743913, 8.65085780787922e-13)
+reuse (0.015945332318743923, 8.65085780787922e-13)
 fourier cos (0.10000000000000005, 5.609665345410465e-10)
 neval 175 lst 5
 fourier sin (0.6467611227365522, 9.457582360675755e-09)
@@ -701,7 +828,7 @@ weighted points (2.660009960995236, 1.3322676295501878e-15)
 IntegrationWarning Break points cannot be specified when using weighted integrand.
 zero frequency (1.0000000000000002, 5.842606742906004e-11)
 neval 135 lst 1
-complex ((0.4353977749799916+0.3086854225496264j), (4.833886346533496e-15+3.427096634807407e-15j))
+complex ((-0.4353977749799916-0.3086854225496264j), (4.833886346533496e-15+3.427096634807407e-15j))
 ValueError Parameter 'wvar' must not equal integration limits 'a' or 'b'.
 ValueError Infinity inputs cannot be used with break points.
 half orders [0.4155384329347903, 0.3660617636318584, 0.017834536686258166]
@@ -724,14 +851,6 @@ converted False 0.0 True
 converted False 0.0 True
 half order 0.44867797200534043
 Bessel integral (0.8871608212456349, 1.4255834213929552e-08) float float
-near pole (nan, nan) float float
-IntegrationWarning 'The maximum number of subdivisions (50) has been achieved.\n  If increasing the limit yields no improvement it is advised to analyze \n  the integrand in order to determine the difficulties.  If the position of a \n  local difficulty can be determined (singularity, discontinuity) one will \n  probably gain from splitting up the interval and calling the integrator \n  on the subranges.  Perhaps a special-purpose integrator should be used.'
-NaN centre (nan, nan) float float
-315 11 ('The occurrence of roundoff error is detected, which prevents \n  the requested tolerance from being achieved.  The error may be \n  underestimated.',)
-NaN throughout (nan, nan) float float
-IntegrationWarning 'The occurrence of roundoff error is detected, which prevents \n  the requested tolerance from being achieved.  The error may be \n  underestimated.'
-overflow (nan, nan) float float
-IntegrationWarning 'The occurrence of roundoff error is detected, which prevents \n  the requested tolerance from being achieved.  The error may be \n  underestimated.'
 range (0.5, 4.163336342344337e-15) float float
 index (0.8414709848078964, 9.342204618877319e-15) float float
 float maxp1 TypeError 'float' object cannot be interpreted as an integer

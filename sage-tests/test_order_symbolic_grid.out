@@ -104,7 +104,7 @@ AA(1) - pi^I | -pi^I + 1 | e^(-pi^I + 1) | 0.5867078839 - 0.9105984992*I | -cos(
 pi^I - AA(1) | pi^I - 1 | e^(pi^I - 1) | -0.5867078839 + 0.9105984992*I | cos(log(pi)) - 1 | sin(log(pi))
 AA(1) * pi^I | pi^I | e^(pi^I) | 0.4132921161 + 0.9105984992*I | cos(log(pi)) | sin(log(pi))
 pi^I * AA(1) | pi^I | e^(pi^I) | 0.4132921161 + 0.9105984992*I | cos(log(pi)) | sin(log(pi))
-AA(1) / pi^I | pi^(-I) | e^(pi^(-I)) | 0.4132921161 - 0.9105984992*I | cos(-log(pi)) | -sin(log(pi))
+AA(1) / pi^I | pi^(-I) | e^(pi^(-I)) | 0.4132921161 - 0.9105984992*I | cos(log(pi)) | -sin(log(pi))
 pi^I / AA(1) | pi^I | e^(pi^I) | 0.4132921161 + 0.9105984992*I | cos(log(pi)) | sin(log(pi))
 AA(1) ^ pi^I | 1 | e | 1.000000000 | 1 | 0
 pi^I ^ AA(1) | pi^I | e^(pi^I) | 0.4132921161 + 0.9105984992*I | cos(log(pi)) | sin(log(pi))
@@ -177,7 +177,7 @@ sqrt(2)*I * AA(sqrt2) | 1.414213562373095?*I*sqrt(2) | e^(1.414213562373095?*I*s
 AA(sqrt2) / sqrt(2)*I | -I | e^(-I) | -1.000000000*I | 0 | -1
 sqrt(2)*I / AA(sqrt2) | 0.7071067811865475?*I*sqrt(2) | e^(0.7071067811865475?*I*sqrt(2)) | 1.000000000*I | 0 | sqrt(2)*sqrt(1/2)
 AA(sqrt2) ^ sqrt(2)*I | TypeError | TypeError | TypeError | TypeError | TypeError
-sqrt(2)*I ^ AA(sqrt2) | (I*sqrt(2))^1.414213562373095? | e^((I*sqrt(2))^1.414213562373095?) | -0.9888213381 + 1.298990571*I | abs(sqrt(2))^sqrt(2)*cos(1/2*sqrt(2)*pi) | abs(sqrt(2))^sqrt(2)*sin(1/2*sqrt(2)*pi)
+sqrt(2)*I ^ AA(sqrt2) | (I*sqrt(2))^1.414213562373095? | e^((I*sqrt(2))^1.414213562373095?) | -0.9888213381 + 1.298990571*I | sqrt(2)^sqrt(2)*cos(1/2*sqrt(2)*pi) | sqrt(2)^sqrt(2)*sin(1/2*sqrt(2)*pi)
 AA(sqrt2) + exp(I) | e^I + 1.414213562373095? | e^(e^I + 1.414213562373095?) | 1.954515868 + 0.8414709848*I | sqrt(2) + cos(1) | sin(1)
 exp(I) + AA(sqrt2) | e^I + 1.414213562373095? | e^(e^I + 1.414213562373095?) | 1.954515868 + 0.8414709848*I | sqrt(2) + cos(1) | sin(1)
 AA(sqrt2) - exp(I) | -e^I + 1.414213562373095? | e^(-e^I + 1.414213562373095?) | 0.8739112565 - 0.8414709848*I | sqrt(2) - cos(1) | -sin(1)
@@ -287,7 +287,7 @@ sqrt(2)*I * QQbar(I) | -sqrt(2) | e^(-sqrt(2)) | -1.414213562 | -sqrt(2) | 0
 QQbar(I) / sqrt(2)*I | 1/2*sqrt(2) | e^(1/2*sqrt(2)) | 0.7071067812 | 1/2*sqrt(2) | 0
 sqrt(2)*I / QQbar(I) | sqrt(2) | e^sqrt(2) | 1.414213562 | sqrt(2) | 0
 QQbar(I) ^ sqrt(2)*I | I^(I*sqrt(2)) | e^(I^(I*sqrt(2))) | 0.1084526649 | e^(-1/2*sqrt(2)*pi) | 0
-sqrt(2)*I ^ QQbar(I) | (I*sqrt(2))^I | e^((I*sqrt(2))^I) | 0.1955194943 + 0.07061193686*I | cos(log(abs(sqrt(2))))*e^(-1/2*pi) | e^(-1/2*pi)*sin(log(abs(sqrt(2))))
+sqrt(2)*I ^ QQbar(I) | (I*sqrt(2))^I | e^((I*sqrt(2))^I) | 0.1955194943 + 0.07061193686*I | cos(log(sqrt(2)))*e^(-1/2*pi) | e^(-1/2*pi)*sin(log(sqrt(2)))
 QQbar(I) + exp(I) | e^I + I | e^(e^I + I) | 0.5403023059 + 1.841470985*I | cos(1) | sin(1) + 1
 exp(I) + QQbar(I) | e^I + I | e^(e^I + I) | 0.5403023059 + 1.841470985*I | cos(1) | sin(1) + 1
 QQbar(I) - exp(I) | -e^I + I | e^(-e^I + I) | -0.5403023059 + 0.1585290152*I | -cos(1) | -sin(1) + 1
@@ -397,7 +397,7 @@ sqrt(2)*I * QQbar(1+I) | (I - 1)*sqrt(2) | e^((I - 1)*sqrt(2)) | -1.414213562 + 
 QQbar(1+I) / sqrt(2)*I | -(1/2*I - 1/2)*sqrt(2) | e^(-(1/2*I - 1/2)*sqrt(2)) | 0.7071067812 - 0.7071067812*I | 1/2*sqrt(2) | -1/2*sqrt(2)
 sqrt(2)*I / QQbar(1+I) | (1/2*I + 1/2)*sqrt(2) | e^((1/2*I + 1/2)*sqrt(2)) | 0.7071067812 + 0.7071067812*I | 1/2*sqrt(2) | 1/2*sqrt(2)
 QQbar(1+I) ^ sqrt(2)*I | (I + 1)^(I*sqrt(2)) | e^((I + 1)^(I*sqrt(2))) | 0.2905511931 + 0.1550247371*I | cos(sqrt(2)*log(sqrt(2)))*e^(-1/4*sqrt(2)*pi) | e^(-1/4*sqrt(2)*pi)*sin(sqrt(2)*log(sqrt(2)))
-sqrt(2)*I ^ QQbar(1+I) | (I*sqrt(2))^(I + 1) | e^((I*sqrt(2))^(I + 1)) | -0.09986035878 + 0.2765063205*I | abs(sqrt(2))*cos(1/2*pi + log(abs(sqrt(2))))*e^(-1/2*pi) | abs(sqrt(2))*e^(-1/2*pi)*sin(1/2*pi + log(abs(sqrt(2))))
+sqrt(2)*I ^ QQbar(1+I) | (I*sqrt(2))^(I + 1) | e^((I*sqrt(2))^(I + 1)) | -0.09986035878 + 0.2765063205*I | sqrt(2)*cos(1/2*pi + log(sqrt(2)))*e^(-1/2*pi) | sqrt(2)*e^(-1/2*pi)*sin(1/2*pi + log(sqrt(2)))
 QQbar(1+I) + exp(I) | e^I + I + 1 | e^(e^I + I + 1) | 1.540302306 + 1.841470985*I | cos(1) + 1 | sin(1) + 1
 exp(I) + QQbar(1+I) | e^I + I + 1 | e^(e^I + I + 1) | 1.540302306 + 1.841470985*I | cos(1) + 1 | sin(1) + 1
 QQbar(1+I) - exp(I) | -e^I + I + 1 | e^(-e^I + I + 1) | 0.4596976941 + 0.1585290152*I | -cos(1) + 1 | -sin(1) + 1
@@ -507,7 +507,7 @@ sqrt(2)*I * ev0 | sqrt(2) | e^sqrt(2) | 1.414213562 | sqrt(2) | 0
 ev0 / sqrt(2)*I | -1/2*sqrt(2) | e^(-1/2*sqrt(2)) | -0.7071067812 | -1/2*sqrt(2) | 0
 sqrt(2)*I / ev0 | -sqrt(2) | e^(-sqrt(2)) | -1.414213562 | -sqrt(2) | 0
 ev0 ^ sqrt(2)*I | (-I)^(I*sqrt(2)) | e^((-I)^(I*sqrt(2))) | 9.220612519 | e^(1/2*sqrt(2)*pi) | 0
-sqrt(2)*I ^ ev0 | (I*sqrt(2))^(-I) | e^((I*sqrt(2))^(-I)) | 4.524456520 - 1.634009127*I | cos(-log(abs(sqrt(2))))*e^(1/2*pi) | -e^(1/2*pi)*sin(log(abs(sqrt(2))))
+sqrt(2)*I ^ ev0 | (I*sqrt(2))^(-I) | e^((I*sqrt(2))^(-I)) | 4.524456520 - 1.634009127*I | cos(-log(sqrt(2)))*e^(1/2*pi) | -e^(1/2*pi)*sin(log(sqrt(2)))
 ev0 + exp(I) | e^I - I | e^(e^I - I) | 0.5403023059 - 0.1585290152*I | cos(1) | sin(1) - 1
 exp(I) + ev0 | e^I - I | e^(e^I - I) | 0.5403023059 - 0.1585290152*I | cos(1) | sin(1) - 1
 ev0 - exp(I) | -e^I - I | e^(-e^I - I) | -0.5403023059 - 1.841470985*I | -cos(1) | -sin(1) - 1
@@ -617,7 +617,7 @@ sqrt(2)*I * ev1 | -sqrt(2) | e^(-sqrt(2)) | -1.414213562 | -sqrt(2) | 0
 ev1 / sqrt(2)*I | 1/2*sqrt(2) | e^(1/2*sqrt(2)) | 0.7071067812 | 1/2*sqrt(2) | 0
 sqrt(2)*I / ev1 | sqrt(2) | e^sqrt(2) | 1.414213562 | sqrt(2) | 0
 ev1 ^ sqrt(2)*I | I^(I*sqrt(2)) | e^(I^(I*sqrt(2))) | 0.1084526649 | e^(-1/2*sqrt(2)*pi) | 0
-sqrt(2)*I ^ ev1 | (I*sqrt(2))^I | e^((I*sqrt(2))^I) | 0.1955194943 + 0.07061193686*I | cos(log(abs(sqrt(2))))*e^(-1/2*pi) | e^(-1/2*pi)*sin(log(abs(sqrt(2))))
+sqrt(2)*I ^ ev1 | (I*sqrt(2))^I | e^((I*sqrt(2))^I) | 0.1955194943 + 0.07061193686*I | cos(log(sqrt(2)))*e^(-1/2*pi) | e^(-1/2*pi)*sin(log(sqrt(2)))
 ev1 + exp(I) | e^I + I | e^(e^I + I) | 0.5403023059 + 1.841470985*I | cos(1) | sin(1) + 1
 exp(I) + ev1 | e^I + I | e^(e^I + I) | 0.5403023059 + 1.841470985*I | cos(1) | sin(1) + 1
 ev1 - exp(I) | -e^I + I | e^(-e^I + I) | -0.5403023059 + 0.1585290152*I | -cos(1) | -sin(1) + 1

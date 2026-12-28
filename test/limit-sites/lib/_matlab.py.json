@@ -49,11 +49,6 @@
   "owner": "matlab",
   "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
  },
- "lib/_matlab.py :: _colon_plan :: raise _err(\"Maximum variable size allowed by the program is exceeded.\") #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: a colon range with an infinite end point, as MATLAB refuses it with this message; the census matches 'Maximum' in MATLAB's text"
- },
  "lib/_matlab.py :: _complex_fallback.g :: except (TypeError, ValueError, NotImplementedError, OverflowError) as e: #0": {
   "class": "none",
   "owner": "matlab",
@@ -198,11 +193,6 @@
   },
   "owner": "matlab",
   "reason": "repmat's fixed result caps (8 MiB numeric, 200,000 objects), refused with MATLAB's size-preference identifier until the memory guard admits repmat's result (FU-B16-4)"
- },
- "lib/_matlab.py :: strsplit_ :: raise _err(\"strsplit: a delimiter must not be a missing string.\") #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "names an outlier detection's limits, a missing string, an index's floor or a function's documented range: refuses no work"
  },
  "lib/_matlab.py :: validateattributes_ :: \"Sagebrush:validateattributes:UnsupportedAttributes\") #0": {
   "class": "coverage",

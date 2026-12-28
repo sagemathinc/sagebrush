@@ -173,6 +173,16 @@ class DirichletCharacter:
         """
         return self.order() == 1
 
+    def base_ring(self):
+        """The ring the values are in, that of the character's group.
+
+        EXAMPLES::
+
+            sage: DirichletGroup(5).gen().base_ring(), kronecker_character(5).base_ring()
+            (Cyclotomic Field of order 4 and degree 2, Rational Field)
+        """
+        return self._G.base_ring()
+
     def __call__(self, a):
         """The value chi(a), an element of a cyclotomic field (0 if gcd(a, N) > 1).
 
@@ -300,17 +310,20 @@ class DirichletCharacter:
         _no_coercion("*", self, other)
 
     def __pow__(self, n):
-        lam = self._G._lam
-        ff = _sys.modules.get("_sage_ff")
-        if ff is not None and isinstance(n, ff.IntegerMod) and n.modulus() % lam == 0:
-            n = int(n)
-        if not isinstance(n, int):
-            from _sage_ff import _parent_name
-            from sage_all import is_prime
-            space = "Vector space of dimension" if is_prime(lam) else "Ambient free module of rank"
-            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s %d over Ring of integers modulo %d'"
-                            % (_parent_name(n), space, len(self._e), lam))
-        return DirichletCharacter(self._G, [a * n for a in self._e])
+        from _sage_ff import IntegerMod
+        import sage_all as sa
+        modulus = self._G._lam
+        if isinstance(n, IntegerMod):
+            modulus = _gcd(modulus, int(n.parent().characteristic()))
+        if isinstance(n, int) or (isinstance(n, IntegerMod) and modulus > 1):
+            power = int(n) % modulus
+            return DirichletCharacter(self._G, [(power * e) % modulus for e in self._e])
+        if type(n).__name__ == "Expression":
+            raise TypeError("Unable to coerce entries (=%s) to coefficients in Symbolic Ring" % list(self._e))
+        modulus = self._G._lam
+        kind = "Vector space of dimension" if sa.is_prime(modulus) else "Ambient free module of rank"
+        module = "%s %d over Ring of integers modulo %d" % (kind, len(self._e), modulus)
+        raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (sa.parent(n), module))
 
     def __invert__(self):
         return self ** -1
@@ -782,7 +795,10 @@ class DirichletGroup:
         if self._explicit_root and (not other._explicit_root or self._lam % other._lam):
             return False
         if self._finite or other._finite:
-            return self._base == other._base or (self._finite and other._base is ZZ)
+            if self._base == other._base or self._finite and other._base is ZZ:
+                return True
+            # (the prime field, or Z/pZ, is in every field of its characteristic)
+            return self._finite and other._finite and other._base.order() == other._base.characteristic() == self._base.characteristic()
         if other._base is ZZ:
             return True
         if self._base is ZZ:
