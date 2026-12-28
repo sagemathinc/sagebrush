@@ -12,7 +12,7 @@
 // What a snapshot covers is said by the logs' own numbers: of each log, the lines before one. So a browser's versions that
 // come late, however old they are, aren't covered, and are read; and which parts are needed is known from their names alone.
 // `lines` and `bytes`, all logs' together, say how much was there: whether another one is due needs no file read either.
-import { HISTORY_FOLDER, TT, bigName, docFolder, lifted, lowered, namedIn, packOne, parseName, readOne, textsOf, type Cut, type Line, type LogFiles } from "./tt-logs.ts";
+import { HISTORY_FOLDER, TT, bigName, docFolder, lifted, lowered, namedIn, packOne, parseName, readOne, textsOf, type Budget, type Cut, type Line, type LogFiles } from "./tt-logs.ts";
 
 export const SNAP = {
   /** one is due after so many lines, and as many (packed) bytes of logs as it has itself: all of them are never more than the logs */
@@ -67,12 +67,12 @@ export type Snap = {
 const isUpto = (x: any): x is Upto => Number.isSafeInteger(x?.n) && Number.isSafeInteger(x.k) && x.n > x.k && typeof x.id === "string" && typeof x.tag === "string";
 /** What a snapshot's file says; null if it's damaged, or in a form this app doesn't know. `parts`: the history's own files,
  *  whose long texts it may name. */
-export async function readSnap(f: Listed, parts: readonly Listed[], get: Opened["get"]): Promise<Snap | null> {
+export async function readSnap(f: Listed, parts: readonly Listed[], get: Opened["get"], budget?: Budget): Promise<Snap | null> {
   const n = parseSnap(f.name), bytes = n && f.size <= SNAP.most ? (await get([f.name])).get(f.name) : undefined, l = bytes && (await readOne(bytes, SNAP.unpacked)), x = l?.at as (Snap & { form?: unknown }) | undefined;
   if (!x || l!.id !== `s ${n!.id}` || x.form !== 1) return null;
   const named = [...new Set(namedIn(JSON.stringify(x.heads)))].map(bigName);
   if (named.some((b) => !parts.some((p) => p.name === b))) return null;
-  const s = { ...x, heads: lowered(x.heads, await textsOf(named.length ? await get(named) : new Map())) } as Snap;
+  const s = { ...x, heads: lowered(x.heads, await textsOf(named.length ? await get(named) : new Map(), budget)) } as Snap;
   if (!Number.isSafeInteger(s.versions) || !s.through || !Object.values(s.through).every(isUpto) || !Array.isArray(s.heads) || !Array.isArray(s.recent) || !Array.isArray(s.loose) || !s.who || !Array.isArray(s.kinds)) return null;
   // (a log it has isn't there: the lines it says it has aren't either)
   const logs = new Set(parts.flatMap((p) => { const y = parseName(p.name); return y && "log" in y ? [y.log] : []; }));
