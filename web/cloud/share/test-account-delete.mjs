@@ -10,7 +10,7 @@
 //     be sent again, or the account can't sign in and its links are gone from then on, and the next daily job ends it;
 //   - WorkOS away, or not saying that it has no such user: everything else goes, and the account's end waits for it, as it
 //     does for a sign-in record of another service, for this site's configuration and for its cloud volumes; the log says so;
-//   - a computer of another's fleet whose pairing they once asked for stays that one's;
+//   - a computer of another's fleet whose pairing they once asked for stays that one's, and its pairing goes with that one;
 //   - only where the site deletes the files it stores for an account (CLOUD_DELETES).
 //   bun web/cloud/share/test-account-delete.mjs
 import { Database } from "bun:sqlite";
@@ -245,6 +245,9 @@ function complete(what, days) {
   ok([...kept].every((t) => purgedOnly.includes(t)), `${what}: rows of the deleted account are left in a table that keeps none`, [...kept]);
   // (every table of both databases, whichever they are)
   ok(![world.env.SHARE_DB, world.env.FLEET_DB].some((d) => d.db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all().some(({ name }) => J(d.db.query(`SELECT * FROM "${name}"`).values()).includes(A.id))), `${what}: the account's id is in no table`);
+  // (its visit to the admin page stays in that log, under its hash)
+  const visit = world.env.SHARE_DB.db.query("SELECT at, admin_id, view, detail FROM admin_views WHERE id = 12").all();
+  ok(same(visit, [{ at: s0, admin_id: A.hash, view: "denied", detail: "not-admin" }]), `${what}: the admin page's log keeps its visit, by hash`, visit);
   const asked = Object.fromEntries(world.env.FLEET_DB.db.query("SELECT host, claim, claim_account, claim_until_ms, fleet FROM fleet_pairings").all().map((r) => [r.host, r]));
   ok(["cut", "late"].every((k) => { const r = asked[B.fid(k)]; return r && r.claim === null && r.claim_account === null && r.claim_until_ms === null; }) && asked[B.fid("late")].fleet === B.fid("fleet") && !asked[A.fid("asked")], `${what}: the pairings that are the other's stay, without the deleted account's name; the one it asked for alone is gone`, Object.keys(asked));
   ok(![...world.users].some((u) => A.subjects.includes(u)) && B.subjects.every((u) => world.users.has(u)), `${what}: WorkOS has the other's users and none of the deleted one's`, [...world.users]);
@@ -367,9 +370,9 @@ for (const down of [503, 401, 404]) {
   for (const [what, del, get, want] of [
     ["deleted", [204], null, "gone DELETE"], ["deleted, in 200", [200, {}], null, "gone DELETE"],
     ["gone already", none, none, "gone DELETE,GET"], ["gone already, with the message only", none, [404, { message: `User not found: '${U}'.` }], "gone DELETE,GET"], ["gone already, with the code only", none, [404, { code: "entity_not_found", message: "Not found" }], "gone DELETE,GET"],
-    ["the user is still there", none, [200, { id: U }], "failed DELETE,GET"], ["no such route", route, route, "failed DELETE,GET"], ["no such route, then no answer", route, null, "failed DELETE,GET"],
+    ["gone already, with the code in the message too", none, [404, { code: "entity_not_found", entity_id: U, message: "User not found (entity_not_found)." }], "gone DELETE,GET"], ["the user is still there", none, [200, { id: U }], "failed DELETE,GET"], ["no such route", route, route, "failed DELETE,GET"], ["no such route, then no answer", route, null, "failed DELETE,GET"],
     ["a 404 that names the path", route, [404, { message: `Cannot GET /user_management/users/${U}` }], "failed DELETE,GET"], ["another user", none, [404, { message: "User not found: 'user_other'." }], "failed DELETE,GET"],
-    ["something else isn't there", none, [404, { code: "entity_not_found", entity_id: "client_T", message: "x" }], "failed DELETE,GET"], ["a page", [404, "<h1>404</h1>"], [404, "<h1>404</h1>"], "failed DELETE,GET"], ["an outage", [503, "down"], none, "failed DELETE"], ["another's words with 401", none, [401, none[1]], "failed DELETE,GET"],
+    ["something else isn't there", none, [404, { code: "entity_not_found", entity_id: "client_T", message: "x" }], "failed DELETE,GET"], ["the code, but words about another user", none, [404, { code: "entity_not_found", message: "User not found: 'user_other'." }], "failed DELETE,GET"], ["the code and this id, but words about another user", none, [404, { code: "entity_not_found", entity_id: U, message: "User not found: 'user_other'." }], "failed DELETE,GET"], ["a page", [404, "<h1>404</h1>"], [404, "<h1>404</h1>"], "failed DELETE,GET"], ["an outage", [503, "down"], none, "failed DELETE"], ["another's words with 401", none, [401, none[1]], "failed DELETE,GET"],
   ]) { const got = await gives(del, get); ok(got === want, `WorkOS, ${what}: ${want}`, got); }
 }
 
@@ -389,7 +392,11 @@ const quiet = () => ![A.id, A.hash, ...A.subjects, ...A.emails].some((x) => J(sa
 {
   make();
   const db = world.env.SHARE_DB.db, OTHER = "https://signin.elsewhere.test/client_OLD";
-  db.query("UPDATE identities SET issuer = ? WHERE subject = ?").run(OTHER, A.subjects[1]);
+  db.query("UPDATE identities SET issuer = ? WHERE subject IN (?, ?)").run(OTHER, A.subjects[1], B.subjects[1]);
+  // (the other person, with a record of that service too, is having only what they shared deleted: it waits for its upload)
+  ok((await call("/api/share/delete-everything", { method: "POST", headers: as(B), body: J({ confirm: "delete" }) })).status === 200, "the other person deletes what they shared");
+  await settle();
+  db.query("UPDATE reservations SET expires = ? WHERE account_id = ?").run(s0 + 100 * DAY, B.id);
   said.length = 0;
   await ask(); await settle();
   for (let i = 0; i < 2; i++) {
@@ -397,15 +404,16 @@ const quiet = () => ![A.id, A.hash, ...A.subjects, ...A.emails].some((x) => J(sa
     ok(waiting().length === 1 && waiting()[0].why === "other_service" && waiting()[0].issuer === OTHER && /delete that user at the service.*delete that row of identities/.test(waiting()[0].todo) && quiet(), "a sign-in record of another service: each day the log says what a person has to do", said);
   }
   ok(recorded()[0]?.status === "files" && !world.users.has(A.subjects[0]) && world.users.has(A.subjects[1]), "…and WorkOS isn't asked to delete that one", recorded());
-  await closed("another service's record");
+  ok((await signIn(A)) === 403, "another service's record: the account can't sign in");
+  ok(db.query("SELECT deleting FROM accounts WHERE account_id = ?").get(B.id).deleting !== null, "…while the other person's shares are still being deleted");
   // (done by hand, as the log says)
   world.users.delete(A.subjects[1]);
   const found = db.query(/SELECT identity_id.*?IS NOT NULL\)/.exec(waiting()[0].todo)[0]).all();
   ok(found.length === 1 && found[0].issuer === OTHER && found[0].subject === A.subjects[1], "the log's own query finds that record", found);
   db.query("DELETE FROM identities WHERE identity_id = ?").run(found[0].identity_id);
   await day();
-  ok(finished(), "…done by hand: the next daily job ends it", recorded());
-  complete("another service's record", 3);
+  ok(finished() && !J(state()).includes(A.id), "…done by hand: the next daily job ends it", recorded());
+  ok(db.query("SELECT COUNT(*) AS n FROM identities WHERE account_id = ?").get(B.id).n === 2 && B.subjects.every((u) => world.users.has(u)), "…and the other person's sign-ins are all there");
 }
 {
   make();
@@ -419,6 +427,39 @@ const quiet = () => ![A.id, A.hash, ...A.subjects, ...A.emails].some((x) => J(sa
   await day();
   ok(finished() && !waiting().length, "…set again: finished", recorded());
   complete("the key was missing", 3);
+}
+
+// (it names the settings that are missing, those only, and no value of any)
+for (const k of ["AUTH_ENV", "AUTH_ORIGIN", "WORKOS_CLIENT_ID", "WORKOS_ISSUER", "WORKOS_API_KEY", "REFRESH_KEYS", "SESSION_KEY"]) {
+  make();
+  await breaking({ at: 1e9, how: "before", dead: false }, () => ask().then((r) => { dead = true; return r; }));
+  const values = [world.env.WORKOS_CLIENT_ID, world.env.WORKOS_ISSUER, world.env.WORKOS_API_KEY, world.env.REFRESH_KEYS, world.env.AUTH_ORIGIN];
+  delete world.env[k]; said.length = 0;
+  await day();
+  const w = waiting()[0], named = w?.todo.match(/\b[A-Z]+(?:_[A-Z]+)+\b/g);
+  ok(waiting().length === 1 && w.why === "config" && same(w.missing, [k]) && same(named, [k]) && !values.some((v) => J(said).includes(v)), `${k} is missing: the log names it, and no other`, said);
+}
+
+// ---- one account after the other: a pairing the first asked for goes with the host's own account
+{
+  make();
+  await ask(); await settle();
+  const kept = world.env.FLEET_DB.dump().fleet_pairings;
+  ok(kept.some((r) => r.includes(B.fid("cut"))), "the first deleted: the pairing of the other's host is there");
+  ok((await ask({ confirm: "delete my account", account: B.id }, as(B))).status === 200, "the other deletes their account too");
+  await settle(); await day();
+  const left = Object.entries(world.env.FLEET_DB.dump()).filter(([, l]) => l.some((r) => ofA(r) || ofB(r)));
+  ok(left.length === 0, "both deleted: nothing is left of either fleet, its hosts or their pairings", left);
+}
+
+// ---- a pairing that goes with its fleet takes what another account had approved of it along, and no other approval
+{
+  make();
+  const db = world.env.FLEET_DB.db, more = db.query("INSERT INTO fleet_pairing_approvals (approval, pairing, account, at_ms) VALUES (?, ?, ?, 0)");
+  more.run(B.fid("apprx"), A.fid("pair"), B.id); more.run(A.fid("appry"), B.fid("pair"), A.id);
+  await ask(); await settle();
+  const left = db.query("SELECT approval FROM fleet_pairing_approvals").all().map((r) => r.approval);
+  ok(same(left, [B.fid("appr")]), "the approvals of the pairings that went are gone, whoever gave them; those of the other's pairing by the other stay", left);
 }
 
 // ---- an account without a fleet, that only asked for a pairing
