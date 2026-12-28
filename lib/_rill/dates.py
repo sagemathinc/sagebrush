@@ -12,7 +12,7 @@ import re
 
 from . import fmt, mem, seqrep, strings, vecops
 from .eval import NotSupported, RError, Shortened
-from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, plain, sym
+from .values import NULL, Lang, RList, RVector, chr_, cplx_of, cplx_parts, dbl, has_class, plain, sym
 
 EPOCH = datetime.date(1970, 1, 1)
 CYCLE = 146097  # days in 400 Gregorian years
@@ -318,8 +318,8 @@ def as_date(sess, call, args):
         origin = _character_dates(sess, origin, None, TRY_FORMATS, False, origin=True)
     if not _is_date(origin) and not (isinstance(origin, RVector) and origin.type in NUMERIC and plain(origin)):
         raise NotSupported("as.Date() with this origin")
-    from .base import arith
-    return _date(arith(sess, _op_call("+"), [(None, bare(origin)), (None, x)]))
+    from .operators import dated
+    return _date(dated(sess, _op_call("+"), [(None, bare(origin)), (None, x)]))
 
 
 _FORMAT_TOKEN = re.compile(r"%(?:OS[0-9]?|[EO][A-Za-z]|[_0^#-]?[0-9]*[A-Za-z%])|%|[^%]+")
@@ -538,7 +538,9 @@ def print_value(x, write, opts, quote=True):
         with _print_reservation(_unclassed(x)):
             # (a one-cell matrix prints as a matrix, R 4.5.3)
             if len(x.data) == 1 and "dim" not in x.attrs:
-                write("Time difference of %s %s\n" % (fmt.format_real(x.data, opts.digits, opts.scipen)[0], unit))
+                shown = (fmt.format_complex(x.data, opts) if x.type == "complex"
+                         else fmt.format_real(x.data, opts.digits, opts.scipen))
+                write("Time difference of %s %s\n" % (shown[0], unit))
             else:
                 shown, heading = _unclassed(x), None
                 dim, dimnames = x.attrs.get("dim"), x.attrs.get("dimnames")
@@ -605,7 +607,7 @@ def _framed(err, *frames):
 
 
 def arithmetic(sess, call, args):
-    from .base import arith
+    from .operators import dated
     op = call.fn.name
     name = op + ".Date"
     x = args[0][1]
@@ -619,7 +621,12 @@ def arithmetic(sess, call, args):
         raise _method(call, name, 'unary %s is not defined for "Date" objects' % op)
     y = args[1][1]
     if has_class(x, "difftime") or has_class(y, "difftime"):
-        raise NotSupported("arithmetic mixing Date and difftime values")
+        span = x if has_class(x, "difftime") else y
+        if not (_is_time_difference(span) and span.attrs["units"].data[0] == "days" and (op == "+" or span is y)
+                and all(e is None or e != e or math.isfinite(e) and e == math.floor(e) for e in span.data)):
+            raise NotSupported("arithmetic mixing Date and difftime values")
+        # (whole days, added to a date or taken from it, are a number of days: d + (e - d) is e)
+        x, y = (_unclassed(v) if v is span else v for v in (x, y))
     if op == "+" and _is_date(x) and _is_date(y):
         raise _method(call, name, 'binary %s is not defined for "Date" objects' % op)
     if op == "-" and not _is_date(x):
@@ -641,7 +648,7 @@ def arithmetic(sess, call, args):
     # is .Date's)
     inner = _MINUS_NUMBER if op == "-" else _op_call(op)
     try:
-        out = arith(sess, inner, [(None, _unclassed(x)), (None, _unclassed(y))])
+        out = dated(sess, inner, [(None, _unclassed(x)), (None, _unclassed(y))])
     except RError as err:
         if err.call is None:
             err.call = Lang(sym(".Date"), [(None, inner)])
@@ -677,12 +684,12 @@ def _is_plain_number(v):
 def with_time_difference(sess, call, args):
     """x + y, x - y and the comparisons, one of the two a time difference and the other one in the same units or a
     number, which is taken to be in those units (the help page of difftime(): "Limited arithmetic is available on
-    difftime objects").  Differences in two units and the other operators are refused in words."""
-    from .base import arith, compare
+    difftime objects").  Differences in two units are refused in words."""
+    from .operators import arith, compare
     op = call.fn.name
     vals = [v for _, v in args]
     spans = [v for v in vals if _is_time_difference(v)]
-    if (len(vals) != 2 or op in ("*", "/", "^", "%%", "%/%") or not spans
+    if (len(vals) != 2 or not spans
             or not all(_is_time_difference(v) or _is_plain_number(v) for v in vals)
             or len({v.attrs["units"].data[0] for v in spans}) != 1):
         raise NotSupported("this operation on time differences (as.numeric() of one works)")
@@ -693,8 +700,20 @@ def with_time_difference(sess, call, args):
     return _duration(out, spans[0].attrs["units"].data[0])
 
 
+def range_of_time_differences(sess, call, args):
+    """range() of time differences in the same units: the range of their numbers, in those units."""
+    from .operators import refuse_own
+    from .vecops import range_
+    spans = [v for name, v in args if name not in ("na.rm", "finite")]
+    refuse_own(sess, "Summary", "range", spans[:1])
+    if not all(map(_is_time_difference, spans)) or len({v.attrs["units"].data[0] for v in spans}) != 1:
+        raise NotSupported("range() of these time differences (as.numeric() of one works)")
+    out = range_(sess, call, [(name, v if name in ("na.rm", "finite") else _unclassed(v)) for name, v in args])
+    return _duration(out, spans[0].attrs["units"].data[0])
+
+
 def comparison(sess, call, args):
-    from .base import compare
+    from .operators import compare
     vals = [v for _, v in args]
     if any(has_class(v, "difftime") for v in vals):
         raise NotSupported("comparison mixing Date and difftime values")
@@ -713,7 +732,7 @@ def comparison(sess, call, args):
 
 
 def difftime(sess, call, args):
-    from .base import arith
+    from .parts.arithmetic.vector_ops import modulus
     x, y = _arg(args, "time1"), _arg(args, "time2")
     tz = _arg(args, "tz")
     if not _is_date(x) or not _is_date(y) or tz is not None and strings._string1(tz, "difftime(tz =)", call) not in ("", "UTC"):
@@ -721,7 +740,7 @@ def difftime(sess, call, args):
     u = _arg(args, "units")
     unit = "auto" if u is None else strings._string1(u, "difftime(units =)", call)
     out = _seconds_between(sess, x, y, call, "difftime")
-    least = min((abs(e) for e in out.data if not vecops._is_na(e)), default=0)
+    least = min((modulus(e) for e in out.data if not vecops._is_na(e)), default=0)
     matches = [name for name in ("auto", *UNIT_SECONDS) if name.startswith(unit)] if unit else []
     if len(matches) != 1:
         raise NotSupported("difftime() with these units")
@@ -731,19 +750,29 @@ def difftime(sess, call, args):
     return _in_unit(out, unit)
 
 
+def _scaled(x, f):
+    """x's numbers through f as doubles, both parts of a complex one if they are finite."""
+    with mem.reserve(len(x.data), "complex" if x.type == "complex" else "double"):
+        if x.type == "complex":
+            if any(p is not None and p - p != 0 for e in x.data for p in cplx_parts(e)):
+                raise NotSupported("a difference of complex Dates that aren't finite")
+            data = [cplx_of(*(None if p is None else f(p) for p in cplx_parts(e))) for e in x.data]
+            return RVector("complex", data, x.attrs)
+        return dbl([None if e is None else f(e) for e in x.data], x.attrs)
+
+
 def _seconds(x):
-    """A Date's days as seconds, doubles (R's as.POSIXct of a Date)."""
-    with mem.reserve(len(x.data), "double"):
-        return dbl([None if e is None else e * 86400. for e in x.data], _unclassed(x).attrs)
+    """A Date's days as seconds, doubles (R's as.POSIXct of a Date) or complex."""
+    return _scaled(_unclassed(x), lambda e: e * 86400.)
 
 
 def _seconds_between(sess, x, y, within=None, *frames):
     """time1 - time2 in seconds: each Date converted to seconds first, then subtracted, in doubles (R 4.5.3:
     difftime(x + 1/1440, x) is exactly 1 mins, and integer Dates' differences don't overflow); its errors under
     frames, those the subtraction reports without a call in within (difftime's call)."""
-    from .base import arith
+    from .operators import dated
     try:
-        out = arith(sess, _op_call("-", "time1", "time2"), [(None, _seconds(x)), (None, _seconds(y))])
+        out = dated(sess, _op_call("-", "time1", "time2"), [(None, _seconds(x)), (None, _seconds(y))])
     except RError as err:
         if err.call is None:
             err.call = within
@@ -754,10 +783,8 @@ def _seconds_between(sess, x, y, within=None, *frames):
 
 def _in_unit(secs, unit):
     """A difference in seconds as a difftime in unit, divided by the unit's seconds."""
-    with mem.reserve(len(secs.data), "double"):
-        k = float(UNIT_SECONDS[unit])
-        data = [None if e is None else e / k for e in secs.data]
-        return _duration(dbl(data, secs.attrs), unit)
+    k = float(UNIT_SECONDS[unit])
+    return _duration(_scaled(secs, lambda e: e / k), unit)
 
 
 def units(sess, call, args):
@@ -768,7 +795,7 @@ def units(sess, call, args):
 
 
 def julian(sess, call, args):
-    from .base import arith
+    from .operators import dated
     x = _arg(args, "x")
     origin = _arg(args, "origin")
     if origin is None:
@@ -781,7 +808,7 @@ def julian(sess, call, args):
         # (R 4.5.3 keeps both the dim and the element names; not fitted yet)
         raise NotSupported("julian() of a Date array with element names")
     # (with x's names, dim and dimnames: julian() of a Date matrix is a matrix, R 4.5.3)
-    out = arith(sess, _op_call("-"), [(None, _unclassed(x)), (None, bare(origin))])
+    out = dated(sess, _op_call("-"), [(None, _unclassed(x)), (None, bare(origin))])
     return RVector(out.type, out.data, {**(out.attrs or {}), "origin": origin})
 
 
@@ -875,6 +902,8 @@ def seq(sess, call, args):
         if x is not None:
             if not _is_date(x) or len(x.data) != 1:
                 raise error("'%s' must be a \"Date\" object of length 1" % name)
+            if x.type == "complex":
+                raise NotSupported("seq() of a complex Date")
             if x.data[0] is None or not math.isfinite(x.data[0]):
                 raise NotSupported("seq.Date() with a non-finite endpoint")
     n = None

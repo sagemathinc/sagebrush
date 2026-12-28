@@ -39,9 +39,9 @@ def miscounted(sess, name, call, args, needed):
         arithmetic = name in ("+", "-", "*", "/", "^", "%%", "%/%")
         if arithmetic and n == 1:
             x = args[0][1]
-            if not own and (x is NULL or isinstance(x, RVector) and x.type != "character"):
-                raise RError("invalid %s" % ("argument to unary operator" if x is NULL else "complex unary operator"
-                                             if x.type == "complex" else "unary operator"), call)
+            if not own and (x is NULL or isinstance(x, RVector)):
+                raise RError("invalid %s" % ("argument to unary operator" if x is NULL or x.type == "character" else
+                                             "complex unary operator" if x.type == "complex" else "unary operator"), call)
             return args
         if own:
             raise NotSupported("`%s` with %d argument%s for a value with a class" % (name, n, "" if n == 1 else "s"))

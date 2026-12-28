@@ -69,7 +69,7 @@ class Session:
     options, builtins = {"scipen": 0}, base.BUILTINS
 
     def __init__(self):
-        self.warnings = []
+        self.warnings, self.stacks, self.visible = [], [], True
 
     def warn(self, message, call=None):
         self.warnings.append(message)
