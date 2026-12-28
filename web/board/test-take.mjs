@@ -108,6 +108,29 @@ const base = B([N("a", "one\ntwo\nthree", { x: 0, y: 0 }), N("b", "bee"), N("c",
   const back = takeIn(mine, (() => { const c = copy(mine); c.pages[1].nodes[0].text = "more on it"; return c; })(), base).doc; ok(at(back, "m")?.text === "more on it", "the page taken away elsewhere, by an undo there: with something new on it, it stays", back);
 }
 
+// Undo and merges of changes made at the same time.
+{
+  const image = (w) => B([N("a", "a", { image: "logo" })], [], { images: { logo: { w, h: 10 } } });
+  const kept = carry(image(10), image(20), image(30));
+  ok(kept?.images?.logo.w === 30, "Undo keeps another writer's later picture size", kept);
+  const arrows = (...styles) => B([N("a", "a"), N("b", "b")], styles.map((s) => ({ from: "a", to: "b", ...(typeof s === "string" ? { label: s } : s) })));
+  const mine = arrows({ line: "dotted" }), theirs = arrows({ line: "thick" });
+  const both = takeIn(arrows(), mine, theirs)?.doc;
+  const undo = both && carry(arrows(), mine, both);
+  ok(both?.edges.map(e => e.line).sort().join() === "dotted,thick" && undo?.edges.length === 1 && undo.edges[0].line === "thick", "Undo removes only the dotted arrow when two arrows are added independently", { both, undo });
+  const deleted = takeIn(arrows("then", "second"), arrows("second"), arrows("then"))?.doc;
+  ok(deleted?.edges.length === 0, "each writer deleted a different parallel arrow", deleted);
+  const old = arrows("then", "end"), left = arrows("end");
+  const changed = takeIn(old, left, arrows("changed", "end"))?.doc;
+  const back = changed && carry(old, left, changed);
+  ok(back?.edges.map(e => e.label).sort().join() === "changed,end", "Undo of a deletion leaves the renamed arrow in place exactly once", back);
+  const before = cleanDoc({ pages: [{ title: "Old", nodes: [N("b", "old")] }] });
+  const here = copy(before), other = copy(before);
+  here.pages[0].nodes[0].text = "mine";
+  other.pages.unshift({ title: "New", nodes: [] });
+  ok(takeIn(before, here, other) === null, "a page without an id is never identified by its position");
+}
+
 // ---- undo
 {
   const step = base, from = copy(base), to = copy(base);
@@ -232,8 +255,18 @@ for (const collapse of [false, true]) for (let seed = only ?? 1; seed <= (only ?
       // the page takes the file in, and saves
       const m = takeIn(was, page, file);
       if (only !== null) console.log(i, "\n was ", JSON.stringify(was.pages ?? was.nodes), JSON.stringify(was.edges), "\n mine", JSON.stringify(page.pages ?? page.nodes), JSON.stringify(page.edges), "\n file", JSON.stringify(file.pages ?? file.nodes), JSON.stringify(file.edges), "\n =   ", JSON.stringify(m?.doc.pages ?? m?.doc.nodes), JSON.stringify(m?.doc.edges));
+      if (!m) {
+        // Seed 863: a lone arrow was renamed on both sides, with a new
+        // parallel arrow on one. No label identifies the original on that side.
+        const ambiguous = (was.edges ?? []).some(e => {
+          const pair = a => a.from === e.from && a.to === e.to;
+          const sides = [page, file].map(d => (d.edges ?? []).filter(pair));
+          return was.edges.filter(pair).length === 1 && sides.every(a => a.length && a.every(r => r.label !== e.label)) && sides.some(a => a.length > 1);
+        });
+        ok(ambiguous, `seed ${seed}: only indistinguishable parallel edits need separate boards`);
+        break;
+      }
       ok(m, `seed ${seed}: merged`);
-      if (!m) break;
       const doc = cleanDoc(m.doc);
       valid(doc, `taken in at ${i}`);
       if (canon(page) !== canon(doc)) outside.push({ from: page, to: doc });

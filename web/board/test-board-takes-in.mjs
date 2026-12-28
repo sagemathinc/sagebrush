@@ -338,7 +338,7 @@ try {
   await editArrow();
   await agent(`d => { d.pages.unshift({ id: "new", nodes: [] }); }`);
   await A.until(`${S}.doc.pages?.length === 3`);
-  const doneArrow = async () => { await sleep(250); await A.ev('document.querySelector(".board-edge-editor .be-done").click(), true'); await A.until(`JSON.stringify(${S}.doc).includes('"mine"')`, 5000); await saved(); };
+  const doneArrow = async () => { await sleep(250); await A.ev('document.querySelector(".board-edge-editor .be-done").click(), true'); await A.until(`JSON.stringify(${S}.doc).includes('mine')`, 5000); await saved(); };
   await doneArrow();
   const arrows = (await file()).pages[1].edges;
   check(arrows.length === 1 && arrows[0].label === "mine", "inserting a page before the arrow being edited leaves one arrow", arrows);
@@ -369,14 +369,103 @@ try {
   await A.go(`${base}board/?doc=local:${id}`);
   await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc`, 60000);
 
+  // Delay the 100 ms notification until the edit has met the other revision in the save queue.
+  const conflict = async (remote, here) => {
+    await A.ev(`(() => {
+      const timer = window.setTimeout, waiting = [];
+      window.setTimeout = (fn, ms, ...args) => ms === 100 ? waiting.push(() => fn(...args)) : timer(fn, ms, ...args);
+      window.resumeWrites = () => { window.setTimeout = timer; for (const f of waiting) f(); };
+    })()`);
+    try {
+      await agent(`d => { ${remote} }`);
+      await local(here);
+      await saved();
+    } finally { await A.ev("window.resumeWrites()"); }
+  };
+  const undo = async () => { await A.ev("document.activeElement?.blur(), true"); await press("z", 2); await sleep(350); await saved(); };
+  await start();
+  await local("d.nodes[2].x = 777");
+  await saved();
+  await conflict('d.nodes[1].text = "THEIRS"', 'd.nodes[1].text = "MINE"');
+  const merged = await file();
+  await undo();
+  const undone = await file();
+  check(merged.nodes[1].text === "MINE\n\nTHEIRS" && undone.nodes[1].text === "THEIRS" && undone.nodes[2].x === 777, "Undo removes the conflicting text before the previous move", [merged.nodes, undone.nodes]);
+
+  const beginNote = async () => { if (!await write("b")) throw new Error("note did not open"); await press("End", 2); await type(" MINE"); };
+  const finishNote = async () => { await press("Escape"); await A.until("!document.querySelector('.board-editing')"); await sleep(250); await saved(); };
+  await start();
+  await agent(`d => { d.pages = [{ id: "first", nodes: d.nodes, edges: d.edges }, { id: "last", nodes: [{ id: "b", text: "unrelated" }] }]; delete d.nodes; delete d.edges; }`);
+  await A.until(`${S}.doc.pages?.length === 2`);
+  await beginNote();
+  await agent('d => { d.pages.shift(); }');
+  await sleep(600);
+  await finishNote();
+  const book = (await file()).pages;
+  check(book.find(p => p.id === "last").nodes[0].text === "unrelated" && book.some(p => p.id === "first" && node(p, "b")?.text === "a second note MINE"), "typing stays on the original page even if the other page reuses its note id", book);
+
+  await start();
+  await beginNote();
+  await agent('d => { d.nodes[1].text = "THEIRS"; }');
+  await A.until(has("b", 'n.text === "THEIRS"'));
+  await A.ev(`(document.querySelector(".ip-color").click(), document.querySelector(".ip-colors .ip-c:not(.none)").click(), 1)`);
+  await A.until(has("b", 'n.color && n.text.includes("MINE")'));
+  await saved();
+  await agent('d => { d.nodes[1].text = d.nodes[1].text.replace("THEIRS", "NEW"); }');
+  await A.until(has("b", 'n.text.includes("NEW")'));
+  await type(" MORE");
+  await finishNote();
+  const moreText = node(await file(), "b").text;
+  check(moreText === "a second note MINE MORE\n\nNEW", "continuing to type after a second outside edit keeps the local paragraph once", moreText);
+
+  await start();
+  await editArrow();
+  await agent('d => { Object.assign(d.edges[0], { label: "theirs", line: "thick" }); }');
+  await A.until(`${S}.doc.edges[0]?.label === "theirs"`);
+  await doneArrow();
+  const together = (await file()).edges;
+  check(together.length === 1 && together[0].label === "mine / theirs" && together[0].line === "thick", "an open arrow editor keeps both labels and the changed line", together);
+
+  await start();
+  await beginNote();
+  await agent('d => { d.nodes.splice(1, 1); d.edges = []; }');
+  await A.until(`${S}.doc.edges?.length === 0`);
+  await finishNote();
+  const keptNote = node(await file(), "b");
+  await undo();
+  check(keptNote?.text === "a second note MINE" && !node(await file(), "b"), "undoing text that kept a deleted note removes that note", (await file()).nodes);
+
+  await start();
+  await local('d.nodes[1].text = "base\\n".repeat(2001)');
+  await saved();
+  const prior = await boards();
+  await conflict('d.nodes[1].text = "theirs\\n".repeat(2001)', 'd.nodes[1].text = "mine\\n".repeat(2001)');
+  await agent('d => { d.nodes[2].text = "later"; }');
+  const follows = await A.until(has("c", 'n.text === "later"'), 5000);
+  const extra = (await boards()).filter(p => !prior.includes(p));
+  check(follows && extra.length === 1 && node(await file(), "b").text === "theirs\n".repeat(2001) && await B.ev(`${W}.read(${J(extra[0])}).then(r => r.content.nodes[1].text === "mine\\n".repeat(2001))`), "a long conflict keeps one copy and the open board still follows later writes", { follows, extra });
+
+  // Seed 863: either of the two new labels could be the old arrow's.
+  await start();
+  const originals = await boards();
+  await conflict('d.edges[0].label = "there"', 'd.edges[0].label = "here"; d.edges.push({ ...d.edges[0], label: "also" })');
+  const branches = (await boards()).filter(p => !originals.includes(p));
+  await agent('d => { d.nodes[2].text = "next edit"; }');
+  check(branches.length === 1 && (await file()).edges.map(e => e.label).join() === "there" &&
+    await B.ev(`${W}.read(${J(branches[0])}).then(r => r.content.edges.map(e => e.label).join() === "here,also")`) &&
+    await A.until(has("c", 'n.text === "next edit"'), 5000), "ambiguous parallel edits keep each board once and later writes still arrive", branches);
+
+  const existed = await boards();
   await start();
   await agent(`d => { d.version = 2; d.future = "kept"; d.nodes[0].text = "version two"; }`);
   await sleep(500);
   await local('d.nodes[1].text = "local words"');
   await saved();
-  const newer = await file(), copies = (await boards()).filter((p) => p !== path);
+  await local('d.nodes[2].text = "later edit"');
+  await saved();
+  const newer = await file(), copies = (await boards()).filter((p) => !existed.includes(p));
   const separate = await B.ev(`Promise.all(${J(copies)}.map(p => ${W}.read(p).then(r => r.content)))`);
-  check(newer.version === 2 && newer.future === "kept" && newer.nodes[1].text === "a second note" && separate.length === 1 && separate[0].nodes[1].text === "local words", "a newer board format is left alone and the local edit kept separately", { newer, copies });
+  check(newer.version === 2 && newer.future === "kept" && newer.nodes[1].text === "a second note" && separate.length === 1 && separate[0].nodes[1].text === "local words" && separate[0].nodes[2].text === "later edit", "a newer board format is left alone and the local edit kept separately", { newer, copies });
 
   check(!A.errors.length, "no errors in the page", A.errors.slice(0, 3));
   console.log(`steps: ${steps}, the person's words ${mine.size}, the agent's ${theirs.size}, taken in ${await A.ev(`window.sagebrush.saveLog().filter((x) => x.what === "taken in" || x.what === "conflict").length`)}`);

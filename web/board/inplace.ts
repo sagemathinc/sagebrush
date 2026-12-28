@@ -130,6 +130,7 @@ export class InPlace {
   // A color choice or a run saves without closing the fields. They still show just this writer's part.
   // To keep typing, merge with the other writer's part again, not with the result of our own merge.
   private apart = new Map<string, { was: unknown; other: unknown }>();
+  deleted = false; // retained for typing after a deletion elsewhere
   private stepped = false; // whether this visit has an undo step (what it keeps next joins it)
   private ended = false;
   private ending: Promise<void> | null = null;
@@ -973,7 +974,19 @@ export class InPlace {
     this.fill(d, n);
     for (const k of FIELDS) {
       const typed = n[k];
-      const change = now[k] === this.had[k] ? this.apart.get(k) : { was: this.said[k], other: now[k] };
+      const prior = this.apart.get(k);
+      let change = prior;
+      if (now[k] !== this.had[k]) {
+        change = { was: this.said[k], other: now[k] };
+        // The fields still contain just the first part of a conflict. If
+        // only the second changed, keep merging with that part alone.
+        if (prior && typeof prior.other === "string" && typeof now[k] === "string" && TEXT_FIELDS.includes(k)) {
+          const prefix = this.said[k] + (k === "title" ? " / " : "\n\n");
+          if (this.had[k] === prefix + prior.other && now[k].startsWith(prefix)) {
+            change = { was: prior.was, other: now[k].slice(prefix.length) };
+          }
+        }
+      }
       this.apart.delete(k);
       if (!change || typed === now[k]) continue;
       const { was, other } = change;

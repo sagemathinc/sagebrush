@@ -16,7 +16,7 @@ import { ONLY_PICTURES, PICTURE_GONE, prepare, type ImageStore, type ImageInfo }
 import { InPlace, type InPlaceHost } from "./inplace";
 import type { DocEntry } from "../docsearch";
 import { answerOnly } from "./answer-only";
-import { carry } from "./take";
+import { carry, typedOver } from "./take";
 import { canon } from "./merge";
 
 interface Found { node: DocNode; parent: DocGroup | null; siblings: DocNode[] }
@@ -277,7 +277,16 @@ export class Editor {
     let stepped = record;
     // (not recorded: a setting kept in the document, the toolbar's tools, is no step to undo)
     if (!record) {}
-    else if (!merge || !this.undos.length) this.undos.push({ doc: before, at: this.outsideNow });
+    else if (!merge || !this.undos.length) {
+      // A note retained only for an edit in progress was absent before this step.
+      let undo = before;
+      if (outside === "inplace" && this.inplace?.deleted) {
+        const prior = JSON.parse(before);
+        remove(this.pg(prior), this.inplace.id);
+        undo = JSON.stringify(prior);
+      }
+      this.undos.push({ doc: undo, at: this.outsideNow });
+    }
     // (merged back to where it started: no step at all)
     else if (this.undos.at(-1)!.doc === after) { this.undos.pop(); stepped = false; }
     if (this.undos.length > 200) this.undos.shift();
@@ -376,8 +385,10 @@ export class Editor {
   /** Forget the undo and redo steps (another version is shown than the one they were made on: an undo would write that one back). */
   forget() { this.undos = []; this.redos = []; this.outside = []; this.outsideGone = 0; }
   /** The board went `was` → `now` elsewhere, and is shown: the steps stay, each to have that in it, and so does what is selected. */
-  took(was: BoardDoc, now: BoardDoc, before = this.pg(was)) {
-    const from = JSON.stringify(was), to = JSON.stringify(now);
+  took(was: BoardDoc, now: BoardDoc, before = this.pg(was), base = was, incoming = now, retained = false) {
+    // Carry only the outside change through Undo, without the local half of a conflict.
+    if (retained && this.inplace) this.inplace.deleted = true;
+    const from = JSON.stringify(base), to = JSON.stringify(incoming);
     if (from === to) return;
     const steps = [...this.undos, ...this.redos], last = this.outside.at(-1);
     if (!steps.length) { this.outsideGone = this.outsideNow; this.outside = []; }
@@ -1081,18 +1092,20 @@ export class Editor {
     document.body.append(p);
     this.panel = p;
     // (the arrow it is of, wherever it is in the list by now: took; gone meanwhile, made again)
+    const page = this.pg(d).id;
     const at = () => this.edgeSel ?? -1;
     const done = () => {
       const i = at(), label = $<HTMLInputElement>(".be-label").value.trim(), arrow = $<HTMLSelectElement>(".be-arrow").value, line = $<HTMLSelectElement>(".be-line").value;
       this.close();
       this.commit((d) => {
         const pg = this.pg(d);
+        if (pg.id !== page) return;
         let x = pg.edges?.[i] as DocEdge | undefined;
         if (!x) { if (!find(pg, e.from) || !find(pg, e.to)) return; (pg.edges ??= []).push((x = { ...e })); }
         const set = (k: "label" | "arrow" | "line", v: string) => { if (v) (x as any)[k] = v; else delete x[k]; };
-        set("label", label);
-        set("arrow", arrow);
-        set("line", line);
+        if (label !== (e.label ?? "")) set("label", typedOver("label", e.label ?? "", label, x.label ?? ""));
+        if (arrow !== (e.arrow ?? "")) set("arrow", arrow);
+        if (line !== (e.line ?? "")) set("line", line);
         if (reversed) [x.from, x.to] = [x.to, x.from];
       });
     };

@@ -1034,6 +1034,13 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
   // (the board journal: the refusal's own words, "Not kept in this browser: …")
   if (refused && !journaled) throw journalOn ? refused : new Error(STORAGE_REFUSED);
 }
+/** Recovery can return an in-memory proof (at/from, proof) alongside the
+ * document. Compare the stored fields so those additions aren't mistaken
+ * for unknown board fields, while preserving any that really are on disk. */
+async function journalRevision(w: Workspace, id: string) {
+  const rec = await jstore.load();
+  return rec?.proof ? w.journalRecord(id) : rec;
+}
 /** Don't accept a revision as our new base if showing it would silently discard fields. */
 function readable(d: BoardDoc) {
   if (formatError(d)) return false;
@@ -1054,7 +1061,7 @@ async function wsConflict(w: Workspace, id: string, d: BoardDoc, header: string,
     if (journalOn && jstore) {
       // (the board journal: the version from elsewhere read by the store's load again, whose recovery stamps it and
       // keeps it as a version when the history's head isn't it, the load's rule)
-      const rec = await jstore.load();
+      const rec = await journalRevision(w, id);
       cur = rec ? { content: stripBoard(rec), rev: rec.rev } : null;
     } else {
       const path = await w.pathOf("board", id);
@@ -1103,13 +1110,13 @@ function followWrites(w: Workspace, id: string) {
 }
 /** Whether what was written elsewhere is in what this page shows now. */
 async function adoptWrite(w: Workspace, id: string): Promise<boolean> {
-  if (wsCopy) return false;
+  if (wsCopy?.epoch === wsEpoch) return false;
   let cur: { content: unknown; rev: number } | null;
   if (journalOn && jstore) {
     // This tab hears its own writes too. Leave its journal open on the revision it already has.
     // Loading it again starts recovery and takes the history away from a save in progress.
     if ((await w.boardProvenance(id))?.rev === wsRev) return false;
-    const rec = await jstore.load();
+    const rec = await journalRevision(w, id);
     cur = rec ? { content: stripBoard(rec), rev: rec.rev } : null;
   } else {
     const path = await w.pathOf("board", id);
@@ -1128,7 +1135,7 @@ async function adoptWrite(w: Workspace, id: string): Promise<boolean> {
       // both kept, wsConflict)
       const last = wsLatest.get(wsEpoch);
       if (last && last !== mine && canon(cleanDoc(last)) !== canon(mine)) return null;
-      if (was) { const m = takeIn(was, mine, theirs); if (m) return { doc: m.doc, own: !m.same, ...(m.same ? {} : { theirs }) }; }
+      if (was) { const m = takeIn(was, mine, theirs); if (m) return { doc: m.doc, own: !m.same, ...(m.same ? {} : { theirs, base: was }) }; }
       // (not to be merged: only over a board with nothing of its own)
       return wsLatest.size ? null : { doc: theirs, own: false };
     },

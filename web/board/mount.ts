@@ -80,7 +80,7 @@ export interface FromElsewhere {
   /** the document with what the page has of its own in it (take.ts; `own`: it has some; `theirs`: the document without
    * it, a version of its own in TimeTravel), asked at the moment it is shown, with the document shown then; null: not
    * to be shown */
-  with?: (shown: BoardDoc) => { doc: BoardDoc; own: boolean; theirs?: BoardDoc } | null;
+  with?: (shown: BoardDoc) => { doc: BoardDoc; own: boolean; theirs?: BoardDoc; base?: BoardDoc } | null;
   /** told as it is shown, before anything else can happen; what the page had of its own is saved after it */
   shown?: () => void;
   /** another version than the one the person's steps were made on (theirs is kept elsewhere): Undo forgets them */
@@ -1610,7 +1610,13 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (destroyed || !doc || gen !== loadGen) return false;
       if (from?.instead) closeTimeTravel(false);
       const before = pageOf(doc, pageIx);
-      const prev = doc, m = from?.with ? from.with(prev) : { doc: given, own: false, theirs: undefined };
+      // A note id is local to its page. Finish there before the page disappears
+      // so the merge sees the typing, even if another page has a note of that id.
+      if (editor.writing && doc.pages?.length && (!before.id || !given.pages?.some(p => p.id === before.id))) {
+        await editor.keepWriting();
+        return "again";
+      }
+      const prev = doc, m = from?.with ? from.with(prev) : { doc: given, own: false, theirs: undefined, base: undefined };
       if (!m) return false;
       let d = m.doc, own = m.own;
       // (what the person is writing in was deleted elsewhere: it stays, at the top level)
@@ -1630,7 +1636,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         return from?.with && !destroyed ? "again" : false;
       }
       from?.shown?.();
-      if (from?.instead) editor.forget(); else editor.took(prev, doc!, before);
+      if (from?.instead) editor.forget(); else editor.took(prev, doc!, before, m.base, m.theirs ?? m.doc, !!stays);
       if (own) { try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); } }
       remember(prev, m.theirs);
       if (note) say(note);
