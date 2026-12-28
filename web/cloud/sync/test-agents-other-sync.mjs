@@ -115,7 +115,9 @@ try {
     ok(/go into My files, encrypted/.test(said) && !/only here/.test(said) && /notebook page stops syncing/.test(said) && /Nothing on the server is deleted/.test(said) && !/another account/.test(said), "2: the button's question says what happens", said);
     await press(g, DLG, "Cancel");
     const no = await stays(g, SYNCED);
-    await ask(g);
+    await inWs(g, W, `const e = await w.stat("/later.txt"); await change("entries", (s) => s.put({ ...e, created: 1 }));`);
+    const early = await ask(g);
+    ok(/1 file is from before this browser kept who was signed in\. It goes too\./.test(early) && /^later\.txt$/m.test(await g.ev(`(${DLG}.querySelector("details summary").click(), ${DLG}.querySelector("details").innerText)`)) && !/from before/.test(said), "2: a file from before this browser kept who was signed in: the question says that it goes too, and which", { early, said });
     await g.ev(`(${DLG}.dispatchEvent(new Event("cancel", { cancelable: true })), ${DLG}.close(), true)`);
     const esc = await stays(g, SYNCED);
     ok(no.ok && esc.ok && !esc.v.lease.off, "2: cancelled, or closed: nothing changed, and nothing is asked by itself", { no: no.v, esc: esc.v });
@@ -158,7 +160,7 @@ try {
     // (another browser of the account, with nothing here before)
     const far = await browserOf(acct(1)), f = await far.agents();
     const there = await comes(f, (v) => !!v.dialog || !!v.notice);
-    ok(!there.bound && !/notebook page/.test(there.notice ?? ""), "4: …another browser of the account is asked for its approval, and for nothing of that sync", there);
+    ok(!there.bound && !!(there.dialog || there.notice) && !/notebook page/.test(there.notice ?? ""), "4: …another browser of the account is asked for its approval, and for nothing of that sync", there);
   }
 
   // ---- 5: the same sync, as an earlier version left it on

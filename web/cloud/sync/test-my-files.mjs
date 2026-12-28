@@ -142,6 +142,7 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { CloudClient, CloudError } from ${J(join(here, "cloud-client.ts"))};`,
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
   `export { readMyFiles, MY_FILES_REASON, TAKE_OVER } from ${J(join(here, "my-files-bind.ts"))};`,
+  `export * as other from ${J(join(here, "my-files-other.ts"))};`,
   `export { DriveKeys } from ${J(join(here, "my-files-keys.ts"))};`,
   `export { download, DOWNLOAD_MAX } from ${J(join(here, "place-download.ts"))};`,
   `export * as others from ${J(join(here, "e2e", "others-stay.ts"))};`,
@@ -2300,6 +2301,29 @@ try {
     await y.ev(`mf.moveHeld()`); await trySend(y); await trySend(x);
     ok(Object.values(await show(x)).filter((t) => /^older/.test(t)).length === 2, "72: …and then it does", await show(x));
     await closeTab(x); await closeTab(y);
+    // (files made before this browser kept who was signed in go too: the question counts those, and none that stays)
+    const e = await newTab("mf-72e");
+    const n = await e.ev(`(async () => { ${START} const cells = [{ id: "w0", code: "welcome" }]; m.MADE.Welcome = { mode: "python", sha256: await m.madeDigest(cells) };
+      await ws.mkdir("/t72"); await put("/t72/a.txt", "a"); await nb("/t72/b.ipynb", ["b"]); await put("/t72/since.txt", "since"); await put("/t72/older.txt", "older");
+      const w = await ws.create("/Welcome.ipynb", { content: { mode: "python", cells } }), db = await m.openHistoryDb(); await change("history", (s) => { s.put({ nb: w.ref, time: "v1" }); }, db); db.close();
+      const o = await ws.stat("/t72/older.txt"); await change("entries", (s) => s.put({ ...o, had: o.size, sha256: "0".repeat(64), size: 99, rev: (o.rev ?? 0) + 1, remote: true, fetchFailed: { why: "not to be had", at: Date.now(), final: true } }));
+      ${ON} await boot({ device: "dev-72e" }); const all = async () => { const { early, earlyNames, older, others } = (await mf.lookOther()).other; return [early, older, others, earlyNames.join()]; }, out = [await all()];
+      for (const p of ["/t72", "/t72/a.txt", "/t72/b.ipynb", "/t72/older.txt", "/Welcome.ipynb"]) { const x = await ws.stat(p); await change("entries", (s) => s.put({ ...x, created: 1 })); }
+      out.push(await all()); return out; })()`);
+    ok(J(n) === J([[0, 1, 0, ""], [2, 1, 0, "/t72/a.txt,/t72/b.ipynb"]]), "72: files from before this browser kept who was signed in: the question counts those that go, not a first visit's notebook nor an older version, which stay", n);
+    // (a yes to files that stay in this browser is none to files that go to Cloud, nor the other way round)
+    const yes = await e.ev(`(async () => { const out = [], me = await m.accountHash(${J(A)}), X = m.other;
+      for (const [said, now] of [[false, true], [true, false], [true, true], [false, false]]) { m.TAKE_OVER.on = said; const o = await X.otherSync(ws, me); await X.sayInstead(ws, me, o, () => false); m.TAKE_OVER.on = now; out.push((await X.otherSync(ws, me)).yes, (await X.otherSync(ws, me)).yes); }
+      m.TAKE_OVER.on = true; return out; })()`);
+    ok(J(yes) === J([false, false, false, false, true, true, true, true]), "72: a yes given to a version that keeps these files in this browser: asked anew by one that sends them to Cloud", yes);
+    // (not known whose, and another account has been signed in here since: theirs, perhaps. Those stay; a first visit's
+    //  notebook is counted with them)
+    const turned = await e.ev(`(async () => { await signAs(${J(B)}); await sleep(20); await signAs(${J(A)}); await sleep(20); await put("/t72/mine.txt", "since then");
+      const { early, others } = (await mf.lookOther()).other; await mf.lookOther().then((o) => mf.useHere(o)); return [early, others]; })()`);
+    await quiet(e.until(`!!mf.sync`, 15000)); await trySend(e); await trySend(e);
+    const kept = await e.ev(`mf.heldFiles()`), up = await e.ev(`Object.keys(mf.sync?.loadBase()?.files ?? {}).filter((p) => /^t72/.test(p)).sort()`);
+    ok(J(turned) === "[0,3]" && kept.includes("/t72/a.txt") && kept.includes("/t72/b.ipynb") && !up.includes("t72/a.txt") && !up.includes("t72/b.ipynb") && up.includes("t72/mine.txt"), "72: …but not where another account has been signed in since: whose they are isn't known, they stay held, and this account's own go", { turned, kept, up });
+    await closeTab(e);
   }
 
   // ---- 73. taken over: names in a folder where Cloud has a file, contents that came after the binding, a first visit's notebook
