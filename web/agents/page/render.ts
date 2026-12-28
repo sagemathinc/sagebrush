@@ -319,15 +319,16 @@ function pressedOf() {
   const id = [...rendered].find(([, r]) => r.node.contains(row))?.[0];
   if (id === undefined) return null;
   const after = [...rendered].filter(([, r]) => button.compareDocumentPosition(r.node) & Node.DOCUMENT_POSITION_FOLLOWING).map(([k]) => k);
-  return { button, ids: [id, ...after], at: [...row.children].indexOf(button) };
+  return { button, ids: [id, ...after], at: [...row.children].indexOf(button), words: button.textContent };
 }
 /** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
  *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
-function focusNext({ ids, at }: { ids: string[]; at: number }) {
+function focusNext({ ids, at, words }: { ids: string[]; at: number; words: string | null }) {
   // (that key, held down still, would send a draft in the message box)
   untilLetGo();
   const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
-  if (row) ((row.children[at] ?? row.children[0]) as HTMLElement).focus();
+  // (by its words first: another button may have come before it)
+  if (row) (([...row.children].find((b) => b.textContent === words) ?? row.children[at] ?? row.children[0]) as HTMLElement).focus();
   else editor.focus();
 }
 
