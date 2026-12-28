@@ -71,7 +71,7 @@ function browserLoc(files = {}) {
     async versions(ps) { return ps.map((p) => (f.has(p) ? { path: p, version: "1" } : { path: p, missing: true })); },
     async writeIfUnchanged(p, b) { f.set(p, b.slice()); return { ok: true, version: "1", sha256: await sha(b) }; },
     async create(p, b) { if (f.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); f.set(p, b.slice()); return { path: p, kind: "file", size: b.length, version: "1", sha256: await sha(b) }; },
-    async mkdir() {}, async unlink() {},
+    mkdir: async () => {}, unlink: async () => {},
   };
   return L;
 }
