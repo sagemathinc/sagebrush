@@ -364,7 +364,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   /** How many of the hosts' agents have each post of the person's in a thread. */
   async function seenBy(t: GThread): Promise<Map<string, { n: number; of: number }>> {
     const out = new Map<string, { n: number; of: number }>();
-    if (t.posts.some(holds)) for (const r of await hosts("board.thread", { thread: t.id, max: 500 }, 1500)) for (const p of Array.isArray(r.posts) ? r.posts : []) if (p?.seen && typeof p.id === "string") { const x = out.get(p.id) ?? { n: 0, of: 0 }; out.set(p.id, { n: x.n + num(p.seen.n), of: x.of + num(p.seen.of) }); }
+    if (t.posts.some(holds)) for (const r of await hosts("board.thread", { thread: t.id, max: 500 })) for (const p of Array.isArray(r.posts) ? r.posts : []) if (p?.seen && typeof p.id === "string") { const x = out.get(p.id) ?? { n: 0, of: 0 }; out.set(p.id, { n: x.n + num(p.seen.n), of: x.of + num(p.seen.of) }); }
     return out;
   }
   /** The person's posts that hold, or are asked about: the latest first. */
@@ -378,9 +378,11 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
       case "board.thread": {
         const t = get(p.thread);
         if (!t) return bad("there's no such thread");
-        const end = p.before === undefined ? t.posts.length : t.posts.findIndex((q) => q.id === p.before), at = Math.max(0, end - cap(100)), seen1 = await seenBy(t);
-        return { result: { thread: head1(t), posts: t.posts.slice(at, Math.max(0, end)).map((q) => ({ ...post1(t, q), ...(holds(q) && seen1.has(q.id) ? { seen: seen1.get(q.id) } : {}) })), more: at > 0 } };
+        const end = p.before === undefined ? t.posts.length : t.posts.findIndex((q) => q.id === p.before), at = Math.max(0, end - cap(100));
+        return { result: { thread: head1(t), posts: t.posts.slice(at, Math.max(0, end)).map((q) => post1(t, q)), more: at > 0 } };
       }
+      // (asked for by itself: the thread, which is here, doesn't wait for the hosts)
+      case "board.seen": { const t = get(p.thread); return t ? { result: { given: Object.fromEntries(await seenBy(t)) } } : bad("there's no such thread"); }
       case "board.search": { const l = search(String(p.query ?? "")), max = cap(50); return { result: { hits: l.slice(0, max).map((h) => ({ thread: head1(h.thread), post: post1(h.thread, h.post) })), more: l.length > max } }; }
       case "board.mine": {
         const all1 = mine(), at = p.after === undefined ? 0 : all1.findIndex((x) => x.p.id === p.after) + 1, l = all1.slice(at);

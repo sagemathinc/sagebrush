@@ -101,6 +101,50 @@ ok(!two.get("c") && c.said.length === 0 && c.link.notify.size === 0 && c.link.st
   ok(!b3.get("global").threads.size && !b3.get("global").loaded && b3.get("e").threads.has("t1"), "signed out: nothing of the page's own is left at once");
 }
 
+// (the threads read last, as they were read: one is there at once as it's opened again)
+{
+  const k = computer("k"), g = computer("global"), its = { global: g, k }, post = (i, x = {}) => ({ id: `p${i}`, n: i, at: i, by: { conversation: "c" }, text: `text ${i}`, ...x }), asks = [];
+  let on = [g.r, k.r], own = new Set(), wait = null, posts = [post(1), post(2)];
+  g.link.down = undefined; g.threads = []; k.threads = [head("t1"), head("t2")];
+  k.answer = async (m, p) => {
+    if (m === "board.mine") return { result: { posts: [], trouble: null, limit: "", answers: true } };
+    if (m !== "board.thread") return;
+    asks.push(p); const l = posts, h = head(p.thread, p.thread === "tg" ? { scope: "global" } : {}); await wait;
+    const end = p.before === undefined ? l.length : l.findIndex((x) => x.id === p.before), at = Math.max(0, end - p.max);
+    return l === null ? undefined : { result: { thread: h, posts: l.slice(at, end), more: at > 0 } };
+  };
+  const b5 = openBoards({ hosts: () => on, link: (r) => its[r.id].link, open: async () => false, changed: () => {}, hide: { thread: (t) => own.has(t.id), note: () => false } }), texts = (t) => b5.page("k", t)?.posts.map((x) => x.n).join();
+  b5.sync(); g.on(); k.on(); await sleep(20);
+  ok(!b5.page("k", "t1") && "ok" in (await b5.read("k", "t1")) && texts("t1") === "1,2" && b5.page("k", "t1").sure && b5.page("k", "t1").whole, "a thread that was read is kept, all of it");
+  posts = [...posts, post(3)]; k.tell("t1");
+  ok(!b5.page("k", "t1").sure && texts("t1") === "1,2", "told that it changed: it may not be as it is any more"); await sleep(20);
+  ok(b5.page("k", "t1").sure && texts("t1") === "1,2,3", "…and what's read of it then is kept, asked for once", [asks.length, texts("t1")]);
+  ok(asks.length === 2, "(two readings in all)", asks);
+  { let go1; wait = new Promise((r) => (go1 = r)); const was = b5.read("k", "t1"); posts = posts.map((x) => (x.n === 2 ? { ...x, text: "changed" } : x)); wait = null; const now = await b5.read("k", "t1"); go1(); const late = await was;
+    ok(now.ok.posts[1].text === "changed" && late.ok.posts[1].text === "changed" && b5.page("k", "t1").posts[1].text === "changed", "an answer that comes after that of a later question never takes its place"); }
+  { asks.length = 0; const [x, y] = await Promise.all([b5.read("k", "t2", { join: true }), b5.read("k", "t2", { join: true })]); ok(asks.length === 1 && x === y, "asked for twice as it's opened: one question"); asks.length = 0; await Promise.all([b5.read("k", "t2"), b5.read("k", "t2")]); ok(asks.length === 2, "…but after something was done to it, always one more"); }
+  { posts = Array.from({ length: 130 }, (_, i) => post(i + 1)); await b5.read("k", "tl", { least: 20 }); const few = b5.page("k", "tl"); await b5.read("k", "tl"); const more = b5.page("k", "tl");
+    ok(!few.whole && few.posts.length === 20 && few.more && more.whole && more.posts.length === 100 && more.posts[0].n === 31, "a long one's last posts, as its news brings them, say that they aren't all that's shown at first", [few.posts.length, more.posts.length]);
+    b5.earlier("k", "tl", "p31", posts.slice(0, 30), false); posts = [...posts, post(131)]; k.tell("tl"); await sleep(20);
+    ok(b5.page("k", "tl").posts.length === 131 && !b5.page("k", "tl").more, "earlier posts asked for stay, with what comes since", b5.page("k", "tl").posts.length); }
+  { own = new Set(["tg"]); await b5.read("k", "tg"); const hid = b5.page("k", "tg"); own = new Set(); ok(!hid, "one the page has as its own is never shown as that computer's"); }
+  { posts = [post(1)]; for (let i = 0; i < 100; i++) await b5.read("k", `m${i}`); const n = Array.from({ length: 100 }, (_, i) => b5.page("k", `m${i}`)).filter(Boolean).length;
+    posts = [post(1, { text: "x".repeat(900_000) })]; for (let i = 0; i < 6; i++) await b5.read("k", `h${i}`); const h = Array.from({ length: 6 }, (_, i) => !!b5.page("k", `h${i}`)); posts = [post(1, { text: "x".repeat(2_000_000) })]; await b5.read("k", "huge");
+    ok(n === 80 && h.join() === "false,false,true,true,true,true" && !b5.page("k", "huge") && b5.page("k", "h5"), "at most 80 of them, and 4 million characters: the ones read last stay, and one that is huge isn't kept", [n, h]); posts = [post(1)]; }
+  // (ahead of the person: the first ones, a few at a time, and only while nothing else waits for that computer)
+  { asks.length = 0; let go1; wait = new Promise((r) => (go1 = r)); const l = Array.from({ length: 12 }, (_, i) => ({ host: "k", thread: `n${i}` }));
+    k.link.client.waiting = 1; b5.ahead(l); await sleep(30); const busy = asks.length; k.link.client.waiting = 0; await sleep(30); const some = asks.length; wait = null; go1(); await sleep(60);
+    ok(busy === 0 && some === 4 && asks.length === 8 && new Set(asks.map((x) => x.thread)).size === 8, "the first rows are read ahead: none while something waits for that computer, four at once, eight in all", [busy, some, asks.length]);
+    asks.length = 0; b5.early("k", "n1"); b5.early("k", "n9"); b5.early("k", "n9"); await sleep(10); ok(asks.map((x) => x.thread).join() === "n9", "the one under the pointer: read once, and not if it's here", asks); }
+  k.answer = ((was) => async (m, p) => (m === "board.thread" && p.thread === "n1" ? { error: { code: -32602, message: "there's no such thread" } } : was(m, p)))(k.answer);
+  await b5.read("k", "n1"); ok(!b5.page("k", "n1") && b5.page("k", "n2"), "a thread that is gone isn't kept any more");
+  k.off(); ok(b5.page("k", "n2") && !b5.page("k", "n2").sure, "its computer away: what was read stays, and may be old"); k.on(); await sleep(20);
+  await b5.read("k", "n2"); k.link.removed = true; k.off(); ok(!b5.page("k", "n2"), "…but not once that computer says that this browser isn't one of its own any more"); k.link.removed = false; k.on(); await sleep(20);
+  { await b5.read("k", "n2"); let go1; wait = new Promise((r) => (go1 = r)); const late = b5.read("k", "n3"); on = [g.r]; b5.sync(); const gone = b5.page("k", "n2"); on = [g.r, k.r]; b5.sync(); wait = null; go1(); await late; ok(!gone && !b5.page("k", "n2") && !b5.page("k", "n3"), "that computer forgotten, and paired again: nothing of before is kept, nor what was still on its way"); }
+  g.answer = async (m, p) => (m === "board.thread" ? { result: { thread: head(p.thread, { scope: "global" }), posts: [post(1, { by: { person: true }, holds: true, version: 1 })], more: false } } : m === "board.seen" ? { result: { given: { p1: { n: 2, of: 3 } } } } : undefined);
+  { await b5.read("global", "tx"); await b5.seen("tx"); const had = b5.page("global", "tx").posts[0].seen?.n; await b5.read("global", "tx"); const still = b5.page("global", "tx").posts[0].seen?.n; g.link.down = "signed out"; g.off(); ok(had === 2 && still === 2 && !b5.page("global", "tx"), "one for every host: how many have it comes by itself and stays as it's read again; signed out, nothing of it is left", [had, still]); }
+}
+
 // (what's typed for the boards, in the tab: one computer forgotten takes its own, and a form for it)
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 globalThis.localStorage = mem(); globalThis.sessionStorage = mem();
