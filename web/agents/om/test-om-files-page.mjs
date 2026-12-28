@@ -45,9 +45,9 @@ const SCRIPTS = {
   READNB: [{ read: { path: "@UPLOADNB@" } }],
   BOARDCLOSED: [{ write: { path: "browser:/b.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, title: "B", nodes: [{ id: "a", code: "x = 6 * 7\nprint('a', x)", x: 0, y: 0 }, { id: "b", code: "print('b', x + 1)", x: 0, y: 300 }, { id: "n", text: "words", x: 400, y: 0 }] }) } }, { whiteboard_run: { path: "browser:/b.board.json" } }],
   BOARDOPEN: [{ open: { path: "browser:/b.board.json" } }, { whiteboard_run: { path: "browser:/b.board.json" } }],
-  BOARDEDIT: [{ whiteboard_read: { path: "browser:/b.board.json" } }, { whiteboard_edit: { path: "browser:/b.board.json", expected_revision: "@REV@", items: [{ id: "a", code: "x = 10\nprint('a', x)" }, { id: "b", code: "1 / 0" }] } }, { whiteboard_run: { path: "browser:/b.board.json", ids: ["b"] } }],
+  BOARDBAD: [{ write: { path: "browser:/bad.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", code: "y = 5", x: 0, y: 0 }, { id: "b", code: "1 / 0", x: 0, y: 300 }] }) } }, { open: { path: "browser:/bad.board.json" } }, { whiteboard_run: { path: "browser:/bad.board.json", ids: ["b"] } }],
   BOARDNONE: [{ whiteboard_run: { path: "browser:/b.board.json", ids: ["n"] } }],
-  BOARDLOOP: [{ whiteboard_read: { path: "browser:/b.board.json" } }, { whiteboard_edit: { path: "browser:/b.board.json", expected_revision: "@REV@", items: [{ id: "b", code: "while True: pass" }] } }, { whiteboard_run: { path: "browser:/b.board.json" } }],
+  BOARDLOOP: [{ write: { path: "browser:/loop.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "w", code: "while True: pass", x: 0, y: 0 }] }) } }, { open: { path: "browser:/loop.board.json" } }, { whiteboard_run: { path: "browser:/loop.board.json" } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
@@ -255,6 +255,12 @@ try {
     ok("F-open-nb", t.includes("/spiral.ipynb") && !t.some((x) => x.startsWith("loc:")  && /spiral/.test(x)) && !/"cells"|"type":/.test(body), "a notebook the agent opens is shown as a notebook (the Files section's way), not as its JSON", { t, body: body.slice(0, 300) });
   }
 
+  // ---- a file whose tab the person closed isn't open beside the chat any more: the note leaves it out
+  await ev(`([...document.querySelectorAll('#artifacts [data-close]')].find((b) => /notes\\.md$/.test(b.dataset.close)).click(), true)`);
+  await until(`![...document.querySelectorAll('#artifacts [data-tab]')].some((b) => /notes\\.md$/.test(b.dataset.tab))`);
+  await say("again READIT", `/done READIT/.test([...document.querySelectorAll('#log .turn')].at(-1)?.innerText ?? '') && document.querySelector('#stop').hidden`);
+  ok("F-note-closed", /again READIT\n\n\[Sagebrush: [\s\S]*- shown [^\n]*: browser:\/spiral\.ipynb \(notebook\)\]$/.test(asked.at(-1)?.text ?? "") && !/notes\.md/.test(asked.at(-1)?.text ?? ""), "a file whose tab was closed: not in the note", asked.at(-1)?.text);
+
   // ---- a whiteboard's code, run in the board open beside the chat (whiteboard_run), and nowhere else
   {
     const did = (k, n) => `/done ${k} after ${n} tool calls?/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`;
@@ -262,21 +268,19 @@ try {
     ok("F-board-closed", /isn't open beside this chat/.test(results.at(-1) ?? ""), "not open: its code isn't run, and what to do is said", results.at(-1));
     await say("BOARDOPEN", did("BOARDOPEN", 2), 90000);
     ok("F-board-run", /^Ran in the open board browser:\/b\.board\.json:\n"a": ran\na 42\n"b": ran\nb 43$/.test(results.at(-1) ?? ""), "opened and run at once: each item's output", results.at(-1));
-    await say("BOARDEDIT", did("BOARDEDIT", 3), 90000);
-    ok("F-board-edited", /"b": \w+\n[\s\S]*ZeroDivisionError/.test(results.at(-1) ?? "") && !/"a"/.test(results.at(-1)), "edited, then one item run: the code as it is now, its error", results.at(-1));
+    await say("BOARDBAD", did("BOARDBAD", 3), 90000);
+    ok("F-board-error", /^Ran in the open board browser:\/bad\.board\.json:\n"b": \w+\n[\s\S]*ZeroDivisionError/.test(results.at(-1) ?? "") && !/"a"/.test(results.at(-1)), "one item asked for: only it, with its error", results.at(-1));
     await say("BOARDNONE", did("BOARDNONE", 1));
     ok("F-board-none", /no code in "n"/.test(results.at(-1) ?? ""), "an item without code: said", results.at(-1));
     const frame = `[...document.querySelectorAll('iframe.board-frame')].at(-1).contentWindow.sagebrushBoard`;
-    await say("BOARDLOOP", `${frame}?.kernel() === 'running'`, 60000);
+    // (the runaway code runs until Stop: the tool has asked for its run and waits, seen in the turn's last row)
+    await say("BOARDLOOP", `${frame}?.kernel() === 'running' && document.querySelectorAll('#artifacts [data-tab]').length > 0 && /loop/.test([...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab).join())`, 60000);
+    await sleep(3000);
+    const before = await ev(`({ kernel: ${frame}.kernel(), turn: !document.querySelector('#stop').hidden })`), t0 = Date.now();
     await ev(`(document.querySelector('#stop').click(), true)`);
-    ok("F-board-stop", await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false), "Stop while its code runs: the turn ends and the board's code stops");
+    const over = await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false);
+    ok("F-board-stop", before.kernel === "running" && before.turn && over, `Stop while its code runs: the turn ends and the board's code stops (${Date.now() - t0} ms)`, { before, over });
   }
-
-  // ---- a file whose tab the person closed isn't open beside the chat any more: the note leaves it out
-  await ev(`([...document.querySelectorAll('#artifacts [data-close]')].find((b) => /notes\\.md$/.test(b.dataset.close)).click(), true)`);
-  await until(`![...document.querySelectorAll('#artifacts [data-tab]')].some((b) => /notes\\.md$/.test(b.dataset.tab))`);
-  await say("again READIT", `/done READIT/.test([...document.querySelectorAll('#log .turn')].at(-1)?.innerText ?? '') && document.querySelector('#stop').hidden`);
-  ok("F-note-closed", /again READIT\n\n\[Sagebrush: [\s\S]*- shown [^\n]*: browser:\/spiral\.ipynb \(notebook\)\]$/.test(asked.at(-1)?.text ?? "") && !/notes\.md/.test(asked.at(-1)?.text ?? ""), "a file whose tab was closed: not in the note", asked.at(-1)?.text);
 
   // ---- open answered after the person switched to another chat: the file goes to the chat whose agent asked (#21554 r1-25)
   await ev(`${REG}.create('/other.md', new TextEncoder().encode('other\\n')).then(() => true)`);
