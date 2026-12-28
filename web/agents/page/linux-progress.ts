@@ -20,14 +20,14 @@ export function progressWords(s: LinuxStatus, agent: AgentId): Words | null {
   if (signs) return { text: `Waiting for you to sign in to ${signs}, in the terminal`, waits: true };
   if (short === "couldn't start" || short === "turned off" || / not signed in$/.test(short) || short.toLowerCase().includes(other.toLowerCase())) return null;
   if (short === "starting") return { text: "Getting Linux ready", ...frac };
-  if (short === "starting Linux") return { text: "Starting Linux", ...frac };
+  if (short === "starting Linux") return { text: "Starting Linux", ...frac, slow: true };
   if (short === "Linux running") return { text: "Linux is running", ...frac };
   if (/ · signed in$/.test(short)) return starting(agent);
   if (/^installing /.test(short)) {
     const how = /^Installing [^…]*…\s*(.*)$/s.exec(s.text)?.[1] ?? "";
     // (said also where it's installed already, for a moment)
     if (!how) return { text: `Getting ${name} ready`, ...frac };
-    return { text: how === "unpacking" ? `Unpacking ${name}` : how === "installing" ? `Installing ${name}: checking and copying it` : `Installing ${name}: ${how}`, ...frac, first: true };
+    return { text: how === "unpacking" ? `Unpacking ${name}` : how === "installing" ? `Installing ${name}: checking and copying it` : `Installing ${name}: ${how}`, ...frac, first: true, ...(how === "installing" ? { slow: true as const } : {}) };
   }
   if (/^starting /i.test(short)) return { text: `Starting ${name}`, ...frac };
   return { text: s.text.replace(/…$/, "").slice(0, 200), ...frac };
