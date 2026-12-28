@@ -69,3 +69,37 @@ t = QQ['z']['t'].gen(); T = QQ['t,w']['y'](QQ['t,w'].gen()); d = 1/t + 1/T
 ask(lambda: d, lambda: d == 2/t, lambda: d == 3, lambda: d + 1, lambda: 2/t^2 - 2/T^2 == 0, lambda: d - 1/t)
 a = 1/QQ['s,t']['x'].gen(); b = 1/Frac(QQ['x'])['y'].gen(); s = a + b
 ask(lambda: s == b + a, lambda: s + a - b == 2*a, lambda: a + s == s + a, lambda: s*a == a^2 + a*b, lambda: s - a == b, lambda: s == 0, lambda: s + a == s)
+
+print('# a variable that is there twice, in the sum or in what is taken away')
+for K in (QQ, GF(5), AA, QuadraticField(2, 'r')):
+    A = K['x']['y,z']; B = K['s,x']['z']; x = A(K['x'].gen()); s = B(B.base_ring().gen(0)); a = 1/x; b = 1/s
+    ask(lambda: a + b - b == a, lambda: a*b/a == b, lambda: a*b/b == a, lambda: a + b - b - a == 0, lambda: (a + b)/b*b - b == a)
+y = QQ['x']['y'].gen(); S = QQ['z,x']['y']; z = S(S.base_ring().gen(0)); ask(lambda: y/1 + 1/z - 1/z == y)
+x = QQ['x,z']['y'](QQ['x,z'].gen(0)); X = QQ['y']['x,t'].gen(0); ask(lambda: 1/x == 1/X, lambda: 1/X == 1/x)
+y = RIF['x,z']['y'].gen()
+for K in (QQ, RR, ZZ): Y = K['x,z']['y'].gen(); rows(1/y, Y); rows(y, 1/Y)
+
+print('# the gcd of polynomials with real coefficients')
+for K in (RR, RDF, CC):
+    x, y = K['x,y'].gens(); p = x*y*(5*x + 3)
+    ask(lambda: p.gcd(y^2) == y, lambda: (y^2).gcd(p) == y, lambda: gcd([p, y^2, y^3]) == y, lambda: p.gcd(x + y) == 1, lambda: (p/y^2)*y == p/y)
+for K in (RR, RDF, CC):
+    x, y = K['x,y'].gens(); c = 11*x + 15; p = c*(y + 1); q = c*(y - 1)
+    print(p.gcd(q), '|', q.gcd(p)); ask(lambda: p/q*q == p, lambda: p/q == (y + 1)/(y - 1), lambda: p//p.gcd(q) == y + 1, lambda: q//q.gcd(p) == y - 1, lambda: ((49*x + 3)*(y + 1))//(49*x + 3) == y + 1)
+    ask(lambda: lcm(p, q)*c == p*q)
+print('# 200 products with a common factor c: how often the gcd divides both and c divides it; how often the cofactors give both back')
+state = [7]
+def coefficient():
+    state[0] = (state[0]*1664525 + 1013904223) % 2^32
+    return (state[0]//2^16) % 41 - 20 or 21
+P = [[[coefficient() for j in range(4)] for i in range(3)] for k in range(200)]
+print(len(set(str(t) for t in P)))
+S = QQ['x,y']; X, Y = S.gens(); value = lambda t, M: sum(a*m for a, m in zip(t, M))
+for K in (RR, RDF, CC):
+    x, y = K['x,y'].gens(); good = 0; back = 0
+    for t in P:
+        c, u, v = [value(w, [x, y, x*y, 1]) for w in t]; p = c*u; q = c*v; h = p.gcd(q)
+        C, U, V = [value(w, [X, Y, X*Y, 1]) for w in t]; H = sum(QQ(a.real())*X^e[0]*Y^e[1] for e, a in h.dict().items())
+        good += H != 0 and C*U % H == 0 and C*V % H == 0 and H % C == 0
+        back += h*(p//h) == p and h*(q//h) == q
+    print(good, back)

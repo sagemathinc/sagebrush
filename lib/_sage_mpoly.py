@@ -3733,7 +3733,13 @@ class MPolynomial:
             r = _prime_gcd_lcm("lcmp", f, h)
             if r is not None:
                 return r if c == dom.one else r._new({e: dom._mul(v, c) for e, v in r._d.items()})
-        return _exact_div(f * h, _gcd_shown(f, h))
+        g = _gcd_shown(f, h)
+        if not _is_rounded(_root_ring(R._base)):
+            return _exact_div(f * h, g)
+        q = _exact_div(h, g)  # (f*h may be rounded)
+        if q is None:
+            raise _NoQuotient("the lcm of polynomials with rounded coefficients over %s" % (R._base,))
+        return f * q
 
     def factor(self, proof=None):
         """The factorization into irreducibles.
@@ -5113,7 +5119,8 @@ def _divide(f, G, quotients=True, head=None, defer=None, centered=False, charge=
     flat = R._flat
     neg = lambda e: tuple(-x for x in flat(e))
     lead = [g._leading() for g in G]
-    inv = [None if zz else dom._inv(c) for _, c in lead]
+    rounded = _is_rounded(R._base)  # (c*(1/49) isn't c/49 in floating point)
+    inv = [None if zz or rounded else dom._inv(c) for _, c in lead]
     gterms = [list(g._d.items()) for g in G]
     weights = [len(g) for g in gterms] if defer else None
     qs = [dict() for _ in G] if quotients else None
@@ -5153,7 +5160,7 @@ def _divide(f, G, quotients=True, head=None, defer=None, centered=False, charge=
                         q += 2*rem > lc
                         heapq.heappush(heap, (neg(e), e))
                 else:
-                    q = dom._mul(c, inv[j])
+                    q = c / lc if rounded else dom._mul(c, inv[j])
                 break
             else:
                 r[e] = p.pop(e)
@@ -5532,10 +5539,86 @@ def _gcd(f, g):
         c = math.gcd(cf, cg)
         ph = _primitive_int(h)
         return MPolynomial(R, {e: v * c for e, v in ph._d.items()})
+    rounded = _is_rounded(R._base)
+    if rounded:
+        try:
+            return _gcd_of_short(f, g)
+        except _NoQuotient:
+            pass
     r = _gcd_kronecker(f, g)
     if r is None:
-        r = _gcd_field(f, g)
-    return _normalize_unit(r)
+        try:
+            r = _gcd_field(f, g)
+        except _NoQuotient:
+            r = _gcd_of_short(f, g)
+    r = _normalize_unit(r)
+    if rounded and not r.is_constant() and (_exact_div(f, r) is None or _exact_div(g, r) is None):
+        raise _NoQuotient("the gcd of polynomials with rounded coefficients over %s" % (R._base,))
+    return r
+
+
+# rounded coefficients leave no gcd: a fraction isn't reduced then, and a person reads a NotImplementedError
+_NoQuotient = type("NotImplementedError", (NotImplementedError,), {"__module__": "builtins"})
+
+
+def _is_rounded(K):
+    """Whether K is a field of floating-point numbers."""
+    return _ring_kind(K) in ("real", "complex")
+
+
+def _rational(h):
+    """h, with real floating-point coefficients that are all short, over QQ. Coefficients that fill their precision
+    may have been rounded: refused."""
+    R, QQ = h._ring, _sa().QQ
+    d = {}
+    for e, c in h._d.items():
+        try:
+            z = complex(c)
+            q = _F(z.real)
+            if z.imag or R._base(QQ(q)) != c or abs(q.numerator).bit_length() > 26 or q.denominator.bit_length() > 26:
+                raise ValueError
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            raise _NoQuotient("the gcd of polynomials with rounded coefficients over %s" % (R._base,)) from None
+        d[e] = QQ(q)
+    return R.change_ring(QQ)(d)
+
+
+def _unrational(h, R):
+    """h, over QQ, in the ring R over floating-point numbers, if none of its coefficients is rounded there."""
+    d = {e: R._base(c) for e, c in h._d.items()}
+    if any(_F(complex(d[e]).real) != _F(c) for e, c in h._d.items()):
+        raise _NoQuotient("the gcd of polynomials with rounded coefficients over %s" % (R._base,))
+    return R(d)
+
+
+def _gcd_of_short(f, g):
+    """The gcd of f and g with real floating-point coefficients that are all short, as the rational numbers they are:
+    the primitive one times the gcd of the contents, so nothing in it or in its cofactors is rounded.
+
+    EXAMPLES::
+
+        sage: x, y = RR['x,y'].gens(); p = x*y*(5*x + 3); p.gcd(y^2), (y^2).gcd(p), p.gcd(x + y)
+        (y, y, 1.00000000000000)
+        sage: c = 11*x + 15; (c*(y + 1)).gcd(c*(y - 1))
+        11.0000000000000*x + 15.0000000000000
+        sage: x, y, z = RR['x,y,z'].gens(); (x^2/7 + x*y/3 - x*z).gcd(x*z/7 + y*z/3)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the gcd of polynomials with rounded coefficients over Real Field with 53 bits of precision
+    """
+    R = f._ring
+    a, b = _rational(f), _rational(g)
+    h = _gcd(a, b)
+    if h.is_constant():
+        return R.one()
+    cs = [_F(c) for p in (a, b) for c in p._d.values()]
+    den = math.lcm(*(c.denominator for c in cs))
+    content = _F(math.gcd(*(int(c * den) for c in cs)), den)
+    h = _primitive_int(h)
+    h = MPolynomial(h._ring, {e: _F(c) * content for e, c in h._d.items()})
+    for p in (a, b):
+        _unrational(_exact_div(p, h), R)
+    return _unrational(h, R)
 
 
 def _kron_data(fs):
@@ -5698,8 +5781,8 @@ def _primitive_rational(h):
 def _gcd_field(f, g):
     """gcd over a field, recursively: as polynomials in one variable with
     coefficients in the others, by contents and primitive remainder
-    sequences (pseudo-division).  It is 1 where rounded coefficients leave
-    no exact quotient by a content."""
+    sequences (pseudo-division).  _NoQuotient where rounded coefficients
+    leave no exact quotient by a content."""
     R = f._ring
     vs = [i for i in range(R._n) if any(e[i] for e in f._d) or any(e[i] for e in g._d)]
     if not vs:
@@ -5719,7 +5802,7 @@ def _gcd_field(f, g):
     c = _gcd_field(cf, cg)
     pf, pg = _exact_div(f, cf), _exact_div(g, cg)
     if pf is None or pg is None:
-        return R.one()
+        raise _NoQuotient
     # primitive PRS in variable i
     a, b = pf, pg
     if _deg(a, i) < _deg(b, i):
@@ -5732,12 +5815,14 @@ def _gcd_field(f, g):
             break
         a, b = b, _primitive_part(r, i)
         if b is None:
-            return R.one()
+            raise _NoQuotient
     if b._d and _deg(b, i) == 0:
         h = R.one()
     else:
         h = _primitive_part(a, i)
-    return R.one() if h is None else _normalize_unit(c * h)
+    if h is None:
+        raise _NoQuotient
+    return _normalize_unit(c * h)
 
 
 def _deg(f, i):
