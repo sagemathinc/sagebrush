@@ -94,8 +94,9 @@ test("fzero from an interval that is short beside its numbers, as dates and cloc
     ...[["mod(x,1)-.5", "[d-1/24 d+1/24]", "d"], ["mod(x,60)-30", "[t-10 t+10]", "t"], ["mod(x,3600)-1800", "[t-500 t+900]", "t"], ["mod(x,24)-12", "[1e8+7 1e8+9]", "1e8+8"]].map(([f, ab, p]) =>
       `[x, v, g] = fzero(@(x) ${f}, ${ab}, o); fprintf('%d', g == -5 && abs(x - (${p})) < 1e-4 && abs(v) > .4);`), "fprintf('\\n');",
     ...[["round(100*(1000+200*(x-739000.01)))/100-1000", "[d-1/24 d+1/24]", "d+.01", "3e-5"], ["round(100*(3*(x-1735689603)))/100", "[t-10 t+10]", "t+3", "2e-3"],
-      ["double(single(5+(x-739000.01)*2))-5", "[d-1/24 d+1/24]", "d+.01", "1e-6"], ["double(single(100+(x-1735689603)/7))-100", "[t-10 t+10]", "t+3", "1e-4"], ["single(x)-(t+1)", "[t-100 t+90]", "t", "100"]].map(([f, ab, z, e]) =>
-      `[x, ~, g] = fzero(@(x) ${f}, ${ab}, o); fprintf('%d', g == 1 && abs(x - (${z})) < ${e});`)]), ["1111", "11111"]);
+      ["double(single(5+(x-739000.01)*2))-5", "[d-1/24 d+1/24]", "d+.01", "1e-6"], ["double(single(100+(x-1735689603)/7))-100", "[t-10 t+10]", "t+3", "1e-4"], ["single(x)-(t+1)", "[t-100 t+90]", "t", "100"],
+      ["double(single(x))-(d+.01)", "[d-1/24 d+1/24]", "d", ".05"]].map(([f, ab, z, e]) =>
+      `[x, ~, g] = fzero(@(x) ${f}, ${ab}, o); fprintf('%d', g == 1 && abs(x - (${z})) < ${e});`)]), ["1111", "111111"]);
 });
 
 test("fzero: a function rounded to cents, or computed in single, has its zero", () => {
