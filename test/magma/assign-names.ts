@@ -88,6 +88,49 @@ test("a sequence of numbers or strings only is asked for finite fields' elements
   assert.equal(r.stdout, "True True False False\n(601, 0, 0)\n(601, 0, 0)\n(601, 1, 1)\n(601, 1, 1)\n(602, 1, 1)\n(601, 1, 0)\n", r.stderr);
 });
 
+test("a row shared many times in nested sequences is walked once for finite fields' elements, and counted for each use", () => {
+  // (a count of walks, not a time: [A : j in [1..3000]] with A of 1500 rows walked every use, 4.5 million nodes)
+  const { mkdtempSync, writeFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { tmpdir } = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const f = join(mkdtempSync(join(tmpdir(), "magma-shared-rows-")), "rows.py");
+  writeFileSync(f, [
+    "import _magma as m",
+    "g = m._sa.GF(4, 'a').gen()",
+    "walks = 0",
+    "walk = m._ff_walk",
+    "def counted(x):",
+    "    global walks",
+    "    walks += 1",
+    "    return walk(x)",
+    "m._ff_walk = counted",
+    "for row in ([1.5], [g], [g, 1]):",
+    "    A = m.MSeq([m.MSeq(list(row)) for _ in range(20)])",
+    "    walks = 0",
+    "    nodes, fields, counts, _ = m._ff_nest_scan([A] * 1000, {})",
+    "    print(walks, nodes, sum(counts.values()))",
+    "    walks = 0",
+    "    nodes, fields, counts, _ = m._ff_nest_scan([m.MTuple([A, A])] * 1000, {})",
+    "    print(walks, nodes, sorted(counts.values()))",
+    "deep = m.MSeq([g] * 9)",
+    "for _ in range(m._NEST_MAX - 1): deep = m.MSeq([deep, deep])",
+    "print(len(m._ff_nest_scan([deep], {})[1]))",
+    "tall = m.MSeq([g])",
+    "for _ in range(m._NEST_MAX - 1): tall = m.MSeq([tall] + [1] * 9)",
+    "print(m._ff_nest_scan([tall, tall], {})[0])",
+    "try:",
+    "    m._ff_nest_scan([tall, m.MSeq([tall])], {})",
+    "except m.MagmaError as e:",
+    "    print(e)",
+    "",
+  ].join("\n"));
+  const r = spawnSync(process.execPath, [CLI, f], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.stdout, [
+    "21 41000 0", "42 83000 []", "21 41000 20000", "42 83000 [20000, 20000]", "21 61000 20000", "42 123000 [20000, 20000]",
+    "1", "1984", "a value nested more than 100 deep is not supported yet", ""].join("\n"), r.stderr);
+});
+
 test("AssignNames' error scans a sequence held many times once, at any depth: a count, not a time (#5453)", () => {
   // (a rescan of the shared S per hold costs a fraction of a second, lost in a run's start; S counts its scans)
   const { mkdtempSync, writeFileSync } = require("node:fs");
