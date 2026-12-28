@@ -1,0 +1,7 @@
+{
+ "engine/algo-polyfit-lsq-polyfit/tests/cancel.rs :: gaps :: let limit = 6.0 * unit().min(unit()); let mut a = one(); for _ in 0..2 { if a.0 > limit { a.0 = a.0.min(one().0); } } a #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
