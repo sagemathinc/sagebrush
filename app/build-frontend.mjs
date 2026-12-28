@@ -111,6 +111,7 @@ if (!checkOnly) {
     "sagebrush-desktop.js",
     "sagebrush-share-deps.js",
     "sagebrush-share-folder.js",
+    "sagebrush-share-notebook.js",
     "sagebrush-share-mine.js",
     "docs-index.json",
     "THIRD-PARTY-NOTICES.txt",
