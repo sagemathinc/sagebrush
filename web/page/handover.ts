@@ -49,8 +49,6 @@ export type HandoverPage = {
    * Without them, this tab answers no such write; a shown document of null (the page can't save it now) answers it
    * "lost", nothing changed. */
   shownDoc?(): any;
-  /** Whether it's a reactive notebook, whose cells' numbers are their places (showsRecord). */
-  numbered?(): boolean;
   replaceDoc?(doc: any): void;
   takeBack?(was: any, wrote: any): void;
 };
@@ -74,6 +72,8 @@ function docOk(d: any): boolean {
   if (d.mode !== undefined && typeof d.mode !== "string") return false;
   try { return JSON.stringify(d).length <= DOC_CHARS; } catch { return false; }
 }
+// (two documents equal as whole documents: every field but the store's envelope, each cell whole)
+const sameDoc = (a: any, b: any) => docValue(a) === docValue(b);
 // (cells shown over a record with none: at most the one blank cell it's shown with, which showsRecord takes for no change
 // whoever put it there, so which one it is is asked beside it)
 const overNone = (shown: any, rec: any) => !rec.cells?.length && !!shown.cells?.length;
@@ -441,8 +441,8 @@ export function writerHandover(page: HandoverPage) {
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
     // (a cell shown over a record with none: that very blank one, or a conflict)
-    const none = overNone(shown, rec), blank = none && showsRecord(rec, shown, page.numbered?.()) && docValue(shown) === saved ? saved : undefined;
-    if (!(none ? blank : showsRecord(rec, shown, page.numbered?.())) || (w.base !== null && rec.rev !== w.base)) return end(req, w, { t: "conflict", req, current: plainDoc(rec) });
+    const none = overNone(shown, rec), blank = none && showsRecord(rec, shown) && docValue(shown) === saved ? saved : undefined;
+    if (!(none ? blank : showsRecord(rec, shown)) || (w.base !== null && rec.rev !== w.base)) return end(req, w, { t: "conflict", req, current: plainDoc(rec) });
     // (an agent's write: only while this notebook's TimeTravel is recording, its latest version the notebook as it is
     // now (every save is one under the journal), so the state before the change is kept; else refused, nothing written)
     if (w.author && !(await st.recordingHolds?.(rec).catch(() => false))) return end(req, w, { t: "failed", req, why: "TimeTravel isn't recording this notebook now (paused, or still catching up), so an agent's change to it couldn't be kept in its history" });
@@ -470,7 +470,7 @@ export function writerHandover(page: HandoverPage) {
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
     if (!now) return end(req, w, { t: "failed", req, why: "its record couldn't be read" });
-    if (now.rev !== w.rec.rev || !(w.blank ? docValue(shown) === w.blank : !overNone(shown, w.rec) && showsRecord(w.rec, shown, page.numbered?.()))) return end(req, w, { t: "conflict", req, current: plainDoc(now) });
+    if (now.rev !== w.rec.rev || !(w.blank ? docValue(shown) === w.blank : !overNone(shown, w.rec) && showsRecord(w.rec, shown))) return end(req, w, { t: "conflict", req, current: plainDoc(now) });
     // (a whole write: the notebook-level fields it doesn't name go, as a write with no holder leaves the record)
     const gone = Object.fromEntries(Object.keys(shown).filter((k) => k !== "cells" && k !== "mode" && !ENVELOPE.includes(k) && !(k in w.doc)).map((k) => [k, undefined]));
     const next = { ...gone, ...w.doc, mode: w.doc.mode ?? w.rec.mode, rev: w.rec.rev };
@@ -494,7 +494,7 @@ export function writerHandover(page: HandoverPage) {
     }
     const rec = await st.loadRecord().catch(() => null);
     // (a write of what is there already saves nothing, and one that changes nothing a version holds has none due)
-    const same = showsRecord(w.rec, wrote, page.numbered?.()), unversioned = same || (!!st.history?.versionKey && st.history.versionKey(next) === st.history.versionKey(w.rec));
+    const same = sameDoc(wrote, w.rec), unversioned = same || (!!st.history?.versionKey && st.history.versionKey(next) === st.history.versionKey(w.rec));
     if (w.author && !mark?.time && !same && (!rec || rec.rev === w.rec.rev)) {
       revert(w, wrote, st);
       return end(req, w, { t: "failed", req, why: "the change couldn't be saved there with its version kept in TimeTravel" });

@@ -1966,7 +1966,6 @@ const handover = writerHandover({
   // (a whole write of the notebook asked of this tab while it writes it (an agent's, through any page of this browser):
   // made as a revert is, a change made here, saved and recorded)
   shownDoc: () => (nb.store ? nb.storeSnapshot() : null),
-  numbered: () => nb.reactiveOn,
   replaceDoc: (doc) => nb.replace(doc, { stored: true }),
   takeBack: (was, wrote) => nb.takeBack(was, wrote),
 });

@@ -1396,6 +1396,39 @@ await suite(async () => {
         ok(!res2.ok && res2.code === "conflict" && pane2?.[0] === "w = 2  # whole" && pane2?.[1] === "v = 1  # person" && rec2?.cells?.[0]?.code === "w = 2  # whole" && rec2?.cells?.[1]?.code === "v = 1  # person",
           "J14: the person typed in the pane after the agent read the notebook: the agent's whole write is a conflict, the person's text kept in the pane and the journal",
           { res2, pane2, rec2: rec2 && { rev: rec2.rev, cells: rec2.cells?.map((c) => c.code) } });
+        // J14a..: the counts a notebook's file has (its cells', and its results') are none of the pane's, which shows each
+        // cell its place: a whole write keeps the counts it names, an untouched notebook is no conflict, and none is made
+        // for a cell that never ran. Each: the notebook as it was, the whole write, what is in the file after
+        const run = (code, n, result) => ({ type: "code", code, n, outputs: result ? [{ output_type: "execute_result", execution_count: result, data: { "text/plain": "2" }, metadata: {} }] : [] });
+        const counts = (r) => r?.cells?.map((c) => [c.code, c.n === null || c.n === undefined ? null : +c.n, c.outputs?.find((o) => o.output_type === "execute_result")?.execution_count ?? null]);
+        for (const [name, what, was, then] of [
+          ["J14a", "a write that changes one count", [run("1 + 1", 9), run("v = 1", null)], [run("1 + 1", 8), run("v = 1", null)]],
+          ["J14b", "a write over two cells that never ran", [run("1 + 1", null), run("v = 1", null)], [run("1 + 1", null), run("v = 2", null)]],
+          ["J14c", "a write of the second cell under a saved result", [run("1 + 1", 9, 7), run("v = 1", null)], [run("1 + 1", 9, 7), run("v = 2", null)]],
+          ["J14d", "a write that brings a result and its counts", [run("1 + 1", null), run("v = 1", null)], [run("1 + 1", 9, 7), run("v = 2", null)]],
+        ]) {
+          const at = `/notes/counts-${name}.ipynb`, tagged = (cells) => cells.map((c, i) => ({ ...c, id: tagOf(at) + i }));
+          // (made by the person, in the other tab: one the agent makes in its turn runs once by itself)
+          await A.ev(`window.__sbTestWs.createByPerson(${JSON.stringify(at)}, { content: { cells: ${JSON.stringify(tagged(was))} }, mode: "python" }).then(() => true)`);
+          const r = await refOf(at);
+          await openNotebook(at, { finish: false, turn });
+          const mine = await until(`document.querySelector('${PANE} .nb-root .cell textarea')?.readOnly === false`, 10000).catch(() => false);
+          const before = await record(r);
+          const put = (cells, base) => Promise.race([
+            A.ev(`window.__sbTestWs.write(${JSON.stringify(at)}, { cells: ${JSON.stringify(tagged(cells))} }, { base: ${base} }).then((x) => ({ ok: true, rev: x?.rev ?? null }), (e) => ({ ok: false, code: e?.code ?? null, msg: String(e?.message ?? e) }))`),
+            sleep(30000).then(() => ({ ok: false, code: "timeout", msg: "no answer in 30 s" })),
+          ]);
+          const one = await put(then, before?.rev), after = await record(r);
+          // (and another at once, on what the first left: compared with the file, not with the places shown)
+          const two = await put([then[0], run("v = 3", null)], after?.rev), last = await record(r);
+          await sleep(900); // (a save of the pane's own, had it one to make)
+          const end = await record(r);
+          const want = (cells) => JSON.stringify(cells.map((c) => [c.code, c.n, c.outputs[0]?.execution_count ?? null]));
+          const prompts = await ev(`[...document.querySelectorAll('${PANE} .nb-root .cell')].map((e) => e.cell?.n?.textContent)`);
+          ok(mine && JSON.stringify(counts(before)) === want(was) && one.ok && after.rev === before.rev + 1 && JSON.stringify(counts(after)) === want(then)
+            && two.ok && last.rev === after.rev + 1 && end.rev === last.rev && JSON.stringify(counts(end)) === want([then[0], run("v = 3", null)]) && JSON.stringify(prompts) === JSON.stringify(["[1]", "[2]"]),
+            `${name}: ${what}: saved with the file's counts as written, once, the pane showing places`, { mine, one, two, revs: [before?.rev, after?.rev, last?.rev, end?.rev], was: counts(before), after: counts(after), end: counts(end), prompts });
+        }
         await A.close();
         await send("Page.bringToFront");
       }
