@@ -1,6 +1,40 @@
-// Preview-first UI only. The flag never selects or disables an interpreter.
-export function createRunnerPill({ mount = document.body, enabled = new URLSearchParams(location.search).get('runner-info') === '1' } = {}) {
-  if (!enabled) return { watch: () => () => {} };
+// How the page's interpreters run, where the page says it. Nothing here selects or disables an interpreter.
+
+/** The one line shown while an interpreter runs in a plain worker because the sandbox's page couldn't be had. */
+export const PLAIN_LINE = 'Running without the sandbox (offline)';
+
+/** That line, before `before` in `mount` (else fixed at the page's corner): out of the flow, so nothing moves for it. */
+function plainLine(mount, before) {
+  const line = document.createElement('span');
+  line.className = 'runner-plain';
+  line.setAttribute('role', 'status');
+  line.hidden = true;
+  if (mount === document.body) line.style.cssText = 'position:fixed;bottom:4px;right:16px;z-index:999;font:12px system-ui;color:CanvasText;background:Canvas;padding:1px 6px;border-radius:4px';
+  mount.insertBefore(line, before);
+  return (on) => { if (line.hidden === on) { line.hidden = !on; line.textContent = on ? PLAIN_LINE : ''; } };
+}
+
+/** Watches interpreters: the line above, always; and, behind the ?runner-info=1 flag, the No sandbox button. */
+export function createRunnerPill({ mount = document.body, before = null, enabled = new URLSearchParams(location.search).get('runner-info') === '1' } = {}) {
+  const show = plainLine(mount, before), pill = enabled ? createPill(mount) : null, observed = new Map();
+  const refresh = () => {
+    // (a RunnerWorker's `inner` is the plain worker it was given up for)
+    const plain = [...observed].filter(([kernel, sandboxed]) => kernel.ready && kernel.worker && !sandboxed(kernel.worker));
+    show(plain.some(([kernel]) => !!(kernel.worker.raw ?? kernel.worker).frame && !!(kernel.worker.raw ?? kernel.worker).inner));
+    pill?.(plain.length > 0);
+  };
+  return {
+    /** Observe actual ready workers, including a RunnerWorker's plain-worker fallback. */
+    watch(kernel, sandboxed) {
+      observed.set(kernel, sandboxed);
+      const off = [kernel.on('ready', refresh), kernel.on('restart', refresh)];
+      refresh();
+      return () => { for (const stop of off) stop(); observed.delete(kernel); refresh(); };
+    },
+  };
+}
+
+function createPill(mount) {
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = 'No sandbox';
@@ -26,19 +60,8 @@ export function createRunnerPill({ mount = document.body, enabled = new URLSearc
     }
     if (!dialog.open) dialog.showModal();
   };
-  const observed = new Map();
-  const refresh = () => {
-    const plain = [...observed].some(([kernel, sandboxed]) => kernel.ready && kernel.worker && !sandboxed(kernel.worker));
+  return (plain) => {
     button.hidden = !plain;
     if (!plain && dialog?.open) dialog.close();
-  };
-  return {
-    /** Observe actual ready workers, including a RunnerWorker's plain-worker fallback. */
-    watch(kernel, sandboxed) {
-      observed.set(kernel, sandboxed);
-      const off = [kernel.on('ready', refresh), kernel.on('restart', refresh)];
-      refresh();
-      return () => { for (const stop of off) stop(); observed.delete(kernel); refresh(); };
-    },
   };
 }

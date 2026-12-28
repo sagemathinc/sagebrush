@@ -20,6 +20,9 @@ buffer staying here, and the page's answer is written to it.
 -->
 <script>
 (() => {
+  // (first of all, before the page has sent anything: this page is here, not an error page in its place;
+  // web/notebook/runner-worker.js)
+  parent.postMessage({ sagebrushRunnerHere: 1 }, "*");
   const CHUNK = 4 << 20;
   let started = false;
   addEventListener("message", (e) => {

@@ -2326,8 +2326,9 @@ export function createNotebook(root, opts = {}) {
     const keep = replay || deferClear;
     // (a Run all's run (stopGroup) keeps the cell's outputs and count until it starts (start clears them): one the
     // interpreter skips, after an earlier cell of the Run all failed, ends as it was, as a cell Jupyter's Run all
-    // doesn't reach keeps its saved outputs and execution count)
-    const grouped = typeof extra?.stopGroup === "string";
+    // doesn't reach keeps its saved outputs and execution count; so does a run asked before the interpreter is ready,
+    // which may never start)
+    const grouped = typeof extra?.stopGroup === "string" || (!viaWave && runK?.ready === false && !runK.remote && !isFallback());
     // (the run prompt it had: a reactive cell shows its position instead, setPrompt)
     const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText, timedBefore = cell.timed;
     if (!viaWave && !grouped && !keep && !stillPlanned) clear();
@@ -2436,11 +2437,11 @@ export function createNotebook(root, opts = {}) {
           waitFrom = null;
         }
       }, k, keep ? replaceOutput : null),
-      out(text, isErr, kind) { if (keep) replaceOutput(); failed ||= isErr; appendText(cell.out, text, isErr, kind); },
+      out(text, isErr, kind) { if (keep || !started) replaceOutput(); failed ||= isErr; appendText(cell.out, text, isErr, kind); },
       done(ms, info) {
         unsent();
         // Some kernels report a startup error without a start event.
-        if (!started) begin();
+        if (!started) (clear(), begin());
         if (keep) clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         input?.run(cell, failed || info?.error, { mode: runMode, source: code, typed: source });
@@ -2564,7 +2565,11 @@ export function createNotebook(root, opts = {}) {
         } else setPrompt(cell, "[ ]");
         // (not sent at all: a remote run that wasn't approved, or changed; the scheduler marks it stale)
         if (info?.notRun) {
-          if (info.note) {
+          // (its interpreter never started: a cell with an output keeps it, and says beside it that it wasn't run)
+          if (info.notRun === "unstarted" && !cleared && cell.out.childNodes.length) {
+            cell.time.textContent = "not run";
+            cell.time.title = info.note.trim();
+          } else if (info.note) {
             clear();
             appendText(cell.out, info.note, true);
           }

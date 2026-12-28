@@ -116,6 +116,10 @@
      cells; the rest of the tools in ⋯ (and its More tools row); everything else on the landing view */
   header #nbline { flex: 1 1 auto; min-width: 0; margin: 0; }
   header #status { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  /* (runner-pill.js: under the status, out of the flow: nothing moves for it) */
+  #nbline { position: relative; }
+  .runner-plain { position: absolute; right: 0; top: calc(50% + 8px); font-size: 11px; line-height: 1.1; white-space: nowrap; }
+  @media (max-width: 640px) { html:not(.phone) .runner-plain { top: 100%; } }
   #homelink { text-decoration: none; }
   /* (a select as tall as the buttons beside it, in the same font: decided Nov 2) */
   .bar > select { align-self: stretch; }
@@ -884,7 +888,7 @@ import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
 import { RUNNER_BROWSER } from "./notebook/runner-browser.js";
 import { createRunnerPill } from "./notebook/runner-pill.js";
-const runnerPill = createRunnerPill({ mount: document.getElementById("nbline") });
+const runnerPill = createRunnerPill({ mount: document.getElementById("nbline"), before: document.getElementById("status") });
 // Python runs in the runner, an opaque-origin sandboxed frame (design/runner.md),
 // where the page is cross-origin isolated (the runner hands files to the
 // interpreter through a SharedArrayBuffer) and not the desktop app's (whose
@@ -893,8 +897,10 @@ const runnerPill = createRunnerPill({ mount: document.getElementById("nbline") }
 // In every browser (notebook/runner-browser.js): Chromium and Firefox start its worker from a blob:; WebKit (Safari,
 // and iOS browsers built on it) from a data: (runner/index.html; design/runner.md, How 2)
 const RUNNER = !(new URLSearchParams(location.search).get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && globalThis.crossOriginIsolated === true && RUNNER_BROWSER && !tauri();
-// (set once a runner in this page gives up: the interpreters made after it don't wait for one again)
+// (set once a runner in this page gives up, its page not to be had: the interpreters made after it don't wait for one
+// again, until the browser is online again)
 let runnerGaveUp = false;
+addEventListener("online", () => { runnerGaveUp = false; });
 import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSentDb, idb, getBlob, putBlob, bytesHash, setSaveGate, FENCE, onHistoryRefused, LOCK_WAIT, deleteNotebookRecord } from "./notebook/stores.js";
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
@@ -1252,8 +1258,9 @@ function makeKernel(owner) {
       // (a document whose code can't change files never gets a plain worker, as the no-mutation review cleared)
       // (what the interpreter being made may change: `on`, a plain worker may run it; `scoped` only in the sandboxed
       // runner, never in a plain worker (no fallback to one); `off`, as before)
-      // (where there's no sandbox (the app has none; WebKit can't run it; it didn't start, or this page can't start it:
-      // not cross-origin isolated, ?runner=0 on the tests' loopback), the notebook runs anyway, whatever it may change:
+      // (where there's no sandbox (the app has none; its page can't be had, offline; or this page can't start it: not
+      // cross-origin isolated, ?runner=0 on the tests' loopback), the notebook runs anyway, whatever it may change; one
+      // that is there but whose interpreter can't start is said, and nothing runs (runner-worker.js fail):
       // in the app, the engine subprocess's interpreter where the app has one, else this page's own worker
       // (web/notebook/native-worker.js); its ceiling (onStart's fsWrite) and admit() hold its writes as the runner's)
       const own = () => new Worker("sagebrush-worker.js", { type: "module", name });

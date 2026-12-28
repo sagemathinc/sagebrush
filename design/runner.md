@@ -15,7 +15,7 @@ The runner moves the interpreter somewhere with **no storage, no page and no net
 
 `RunnerWorker` (web/notebook/runner-worker.js) is a drop-in for `new Worker("sagebrush-worker.js")`. `WorkerKernel`, the notebook, boards and the console don't change.
 
-1. **The frame.** It adds a hidden `<iframe sandbox="allow-scripts">` (no `allow-same-origin`) showing web/runner/index.html. The frame's origin is opaque: no cookies, no IndexedDB, no localStorage, and no access to the page.
+1. **The frame.** It adds a hidden `<iframe sandbox="allow-scripts">` (no `allow-same-origin`) showing web/runner/index.html. The frame's origin is opaque: no cookies, no IndexedDB, no localStorage, and no access to the page. The first thing the frame's page does is tell the page it is there (`{sagebrushRunnerHere: 1}`).
 2. **The worker.** The page fetches `sagebrush-worker.js` itself and sends its text with one message carrying a `MessagePort`. The frame starts it as a classic worker from a `blob:` URL. (Chrome refuses a *module* worker from a `blob:` in an opaque origin, and the bundle has no imports or exports.)
    - **WebKit** (Safari, and iOS browsers built on it) refuses any `blob:` worker in this frame, under its Cross-Origin-Embedder-Policy ("Worker load was blocked by Cross-Origin-Embedder-Policy"). There the frame starts a `data:` worker instead: a few lines that run the first message they get (the interpreter's text) by indirect `eval`, so the bundle's own handler takes every message after it.
    - The frame picks `data:` at once in WebKit (by the same test as web/notebook/runner-browser.js). Elsewhere it uses `data:` only when the `blob:` worker fails before its first message: page messages sent until then are kept, and given to the `data:` worker.
@@ -31,7 +31,7 @@ The runner moves the interpreter somewhere with **no storage, no page and no net
    - the frame copies the bytes, a 4 MB chunk at a time, into a SharedArrayBuffer while the worker waits on `Atomics.wait`. Python's file reads are synchronous.
    - The worker still checks each file's SHA-256.
 5. **Relaying.** Other messages go page ↔ frame ↔ worker.
-6. **Stop.** The interrupt flag stays in the frame, which is cross-origin isolated (`allow="cross-origin-isolated"` and the site's COOP/COEP). The page asks for Stop by message. KeyboardInterrupt keeps the variables. The worker's shared progress slots (its `ready` message's `progress`) stay in the frame too: the frame forwards `ready` without them, since a SharedArrayBuffer can't cross to the page.
+6. **Stop.** The interrupt flag stays in the frame, which is cross-origin isolated (`allow="cross-origin-isolated *"`, since its origin is opaque, and the site's COOP/COEP). The page asks for Stop by message. KeyboardInterrupt keeps the variables. The worker's shared progress slots (its `ready` message's `progress`) stay in the frame too: the frame forwards `ready` without them, since a SharedArrayBuffer can't cross to the page.
 7. **input().** A run that calls `input()` posts `{id, input: {prompt, max, key}, buffer}` and waits on `buffer` (web/worker.ts's `stdin`):
    - **The buffer:** Int32 `[0]` is the state (0 waiting, 1 a line, 2 end of input) and `[1]` the line's length in bytes; the UTF-8 bytes follow. It is the answer's own SharedArrayBuffer, not the interrupt flag.
    - **The buffer stays in the frame**, like the interrupt flag: the frame keeps it by the request's `key` with its run's id, and forwards the question to the page without it.
@@ -43,7 +43,15 @@ The runner moves the interpreter somewhere with **no storage, no page and no net
 
 **Where it is used:**
 - **Always** on the shared-collection page (someone else's code), with no fallback.
-- **By default** on the notebook page and on boards, where the page is cross-origin isolated and not the desktop app. There, if the frame doesn't answer within a few seconds, a plain worker is used instead. Offline, a service worker doesn't serve a sandboxed frame. `?runner=0` turns the runner off, on a loopback host only (for tests): on the site, a link could add it to someone else's code, which would then run with the site's origin, its storage and its sign-in cookie.
+- **By default** on the notebook page and on boards, where the page is cross-origin isolated and not the desktop app. There, a plain worker is used instead only if the frame's page can't be had (below). `?runner=0` turns the runner off, on a loopback host only (for tests): on the site, a link could add it to someone else's code, which would then run with the site's origin, its storage and its sign-in cookie.
+
+**When a plain worker is used** (`fallback`, for the person's own notebooks and boards; the shared-collection page's runs nothing):
+- **The frame's page can't be had.** Offline, a service worker doesn't serve a sandboxed frame. Either an error page loads in its place, which says nothing in the 3 s after it was sent the interpreter; or, in WebKit and Firefox, whose frame then has no load event, nothing has loaded after 5 s and the page's own request for the frame's page fails. The page shows "Running without the sandbox (offline)" while such an interpreter runs (web/notebook/runner-pill.js). Once the browser is online again, the next interpreter is in the runner.
+- **Never otherwise.** Once the frame's page is there, nothing leads to a plain worker:
+  - **An error** before the interpreter's first word (a missing ability, a script that can't be had): the page says it, and what waits, or is asked later, is answered as not run. A cell keeps the output it had.
+  - **Slow:** the interpreter's download and its start have no time limit, as a slow line or computer can't be told from a stuck one. The status says "Python is starting…" after 3 s, and Stop ends the wait and starts a new interpreter.
+  - **A frame that doesn't load though its page can be had** (something in the browser refuses it): said after 30 s more, as an error.
+- **Builds that don't match** (a page of one build and a runner page of another, kept by the browser): an older runner page doesn't say it is there, but answers at once when it is sent the interpreter, and the 3 s begin only then. A page of an older build ignores the new word.
 
 ## Measured
 
