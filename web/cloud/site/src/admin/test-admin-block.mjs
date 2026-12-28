@@ -164,6 +164,17 @@ const others = () => J([db.query("SELECT account_id, disabled, deleting, generat
   await settle();
 }
 
+// ---- two forms sent at the same moment: both have read that it isn't blocked before either changes it
+{
+  make();
+  const [t1, t2] = [await tokenOf(A, "block", ADM), await tokenOf(A, "block", ADM2)], row = () => db.query("SELECT generation, disabled, signed_out_all_at FROM accounts WHERE account_id = ?").get(A.id), g0 = row().generation;
+  let other, first;
+  just = { at: /UPDATE accounts SET generation/, f: async () => { other = await post(A, "block", { confirm: "yes", form_token: t2 }, { who: ADM2 }); first = row(); clock += 5000; } };
+  const r = await post(A, "block", { confirm: "yes", form_token: t1 });
+  ok(other?.status === 303 && r.status === 303 && first.generation === g0 + 1 && first.disabled === s0 && same(row(), first) && sessions(A) === 0, "two blocks at once: one takes effect, and the account goes one step", [g0, first, row(), other?.status, r.status]);
+  await settle();
+}
+
 // ---- a share being made as the block happens
 {
   make();

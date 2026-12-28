@@ -27,3 +27,9 @@
 4 stale return, wrapped inner loop [None, None, None, None, None, None]
 4 filter predicate's loop [None, None, None, None]
 4 reverse hook's existing iterator (2, 'reversed', 'RO')
+4 reverse hook of a list or tuple subclass (['hook'], ['hook'], [2, 1], ['0', '1'])
+4 reverse hook None TypeError 'LN' object is not reversible
+4 list's own __reversed__ ([3, 2, 1], [2, 1], ['b', 'a'], 0, False)
+4 list's own __reversed__, the list changed (2, 1, [1], 'end')
+4 list's own __reversed__, a tuple TypeError descriptor '__reversed__' for 'list' objects doesn't apply to a 'tuple' object
+4 list's own __reversed__, its type (True, True)
