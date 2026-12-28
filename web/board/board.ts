@@ -298,6 +298,7 @@ export class Board {
   constructor(parent: HTMLElement) {
     this.el = document.createElement("div");
     this.el.className = "board";
+    this.el.tabIndex = -1;
     this.canvas = document.createElement("canvas");
     this.canvas.className = "board-canvas";
     this.back = document.createElement("canvas");
@@ -1854,6 +1855,9 @@ export class Board {
       // edited, stay theirs, but for the selected item's grip over them; its
       // frame drags it, as any item's does)
       if (!gripPress && (e.target as Element).closest?.("a, " + FORM_CONTROLS + ", .board-code-out canvas, .board-editing :is(.mb, .me, .be-md, .be-codebox, .board-code-out)")) return;
+      // A drag cancels the usual focus change. Give Undo to this board
+      // without focusing a field that would bring up a phone keyboard.
+      if (e.isPrimary && e.button === 0 && this.el.classList.contains("editing")) this.el.focus({ preventScroll: true });
       cancelAnimationFrame(this.flight);
       const touch = e.pointerType === "touch";
       if (e.pointerType === "pen") this.penSeen = true;

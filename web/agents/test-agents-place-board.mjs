@@ -219,6 +219,26 @@ try {
   ok("PB-looked-at", (await ev(`window.__host.writes`)) === 0, "a board only looked at isn't written");
   await shot("1-shown");
 
+  // A press that starts a drag cancels the browser's usual change of focus.
+  // The next Undo belongs to the board, even with a message being written.
+  await inBoard(`document.querySelector('[data-sbb="edit"]').click()`);
+  const box = 'document.querySelector("#editor [contenteditable=true], #editor textarea:not([hidden])")';
+  await ev(`${box}.focus()`);
+  await send("Input.insertText", { text: "Meet at noon." });
+  const draft = `[...document.querySelectorAll("#editor, #editor textarea")].some(e => (e.value ?? e.innerText).includes("Meet at noon."))`;
+  await need(draft);
+  const [fx, fy] = await ev(`(() => { const r = ${shown}.querySelector("iframe.board-frame").getBoundingClientRect(); return [r.x, r.y]; })()`);
+  const [ax, ay] = await inBoard(`(() => { const s = sagebrush.board.snapshot(), a = s.items.find(i => i.id === "a");
+    const c = s.camera, r = window.board.el.getBoundingClientRect();
+    return [r.x + (a.x + a.w / 2 - c.x) * c.z, r.y + (a.y + a.h / 2 - c.y) * c.z]; })()`);
+  for (const [type, dx] of [["mousePressed", 0], ["mouseMoved", 46], ["mouseReleased", 46]]) {
+    await send("Input.dispatchMouseEvent", { type, x: fx + ax + dx, y: fy + ay, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  }
+  const dragged = await inFile("d.nodes[0].x > 0");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: 2 });
+  ok("PB-undo-move", dragged && await inFile("d.nodes[0].x === 0", undefined, 5000) && await ev(draft), "Undo after a drag puts the note back and leaves the message alone");
+  await inBoard(`document.querySelector('[data-sbb="edit"]').click()`);
+
   await change(`d.nodes.find((n) => n.id === "a").text = "Changed here.";`);
   ok("PB-saved", await inFile(`d.nodes[0].text === "Changed here." && d.nodes[1].text === "Another." && d.tools.keep === "me"`), "a change is saved in the file on the host, the rest of it as it was", await file());
   ok("PB-said", await until(`/^Saved/.test(${shown}.querySelector('.place-head .saved').textContent)`, 5000), "and said to be", await line());
