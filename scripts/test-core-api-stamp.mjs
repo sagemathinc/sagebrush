@@ -294,40 +294,47 @@ try {
     const mine6 = git(["rev-parse", "HEAD"]);
     ok(r6?.action === "queued" && branch() === mine6 && calls6.some((c) => c.includes(`oid=${mine6}`)), "master's fetch fails: not held, stamped, pushed and queued");
   }
-  // 7. the enqueue retry (Dec 20): "expected head oid does not match" for a head GitHub hasn't caught up with -> re-read the
-  //    head, wait, try again (3 tries); a moved head or any other error -> fail at once, as before
+  // 7. the enqueue retry (Dec 20): "expected head oid does not match" for a head GitHub hasn't caught up with -> read the
+  //    branch's head from git, wait, try again (3 tries); a moved head or any other error -> fail at once.  (the API's pull
+  //    request still names the head before the push here, as it did on Dec 28: that is no moved head)
   {
-    const lagGh = (failN, headNow, msg = "gh: Failed to add PR #5: expected head oid does not match the current head oid") => {
+    const lagGh = (failN, onFail = () => {}, msg = "gh: Failed to add PR #5: expected head oid does not match the current head oid") => {
       const { gh: base, calls } = ghWith([]);
       let n = 0;
       const gh = (args) => {
         const a = args.join(" ");
-        if (a.includes("enablePullRequestAutoMerge")) { calls.push(a); if (n++ < failN) { const e = new Error(msg); e.stderr = msg; throw e; } return {}; }
-        if (a === "api repos/o/r/pulls/5") { calls.push(a); return { head: { sha: headNow() } }; }
+        if (a.includes("enablePullRequestAutoMerge")) { calls.push(a); if (n++ < failN) { onFail(); const e = new Error(msg); e.stderr = msg; throw e; } return {}; }
+        if (a === "api repos/o/r/pulls/5") { calls.push(a); return { head: { sha: "e".repeat(40) } }; }
         return base(args);
       };
       return { gh, calls };
     };
     const sleeps = [], logs = [];
+    // (another branch whose name ends in the stamp branch's ref, at another commit: ls-remote names it first)
+    const other = (to) => git(["push", "-q", "--force", "origin", `${to}:refs/heads/backup/refs/heads/core-api/auto`]);
     reset();
-    let { gh, calls } = lagGh(1, () => git(["rev-parse", "HEAD"]));
+    other(git(["commit-tree", "HEAD^{tree}", "-m", "another branch's commit"]));
+    ok(git(["ls-remote", "origin", "refs/heads/core-api/auto"]).split("\t")[1].startsWith("refs/heads/backup/"), "(the other branch is ls-remote's first row)");
+    let { gh, calls } = lagGh(1);
     let r = stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: (ms) => sleeps.push(ms), log: (m) => logs.push(m) });
     ok(r.action === "queued" && calls.filter((c) => c.includes("enablePullRequestAutoMerge")).length === 2, "head lag once: queued on the second try");
     ok(sleeps.length === 1 && sleeps[0] === 15000 && logs.length === 1 && /retry 2\/3/.test(logs[0]), "head lag once: one 15 s wait, logged");
-    ok(calls.includes("api repos/o/r/pulls/5"), "head lag: the pull request's head re-read before the retry");
+    ok(branch() === git(["rev-parse", "HEAD"]) && calls.filter((c) => c.includes("enablePullRequestAutoMerge")).every((c) => c.includes(`oid=${branch()}`)), "head lag: each try names the commit that was pushed, and no other");
     reset();
     sleeps.length = 0; logs.length = 0;
-    ({ gh, calls } = lagGh(5, () => git(["rev-parse", "HEAD"])));
+    ({ gh, calls } = lagGh(5));
     refused(() => stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: (ms) => sleeps.push(ms), log: (m) => logs.push(m) }), /couldn't be queued: .*expected head oid/, "head lag every time: fails after 3 tries");
     ok(calls.filter((c) => c.includes("enablePullRequestAutoMerge")).length === 3 && sleeps.length === 2, "head lag every time: exactly 3 tries, 2 waits");
     reset();
     sleeps.length = 0;
-    ({ gh, calls } = lagGh(1, () => "f".repeat(40)));
-    refused(() => stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: (ms) => sleeps.push(ms), log: () => {} }), /moved to f{40} while queuing/, "head moved: not retried");
-    ok(sleeps.length === 0, "head moved: no wait");
+    let newer = null;
+    ({ gh, calls } = lagGh(1, () => { newer = git(["rev-parse", "HEAD^"]); other("HEAD"); git(["push", "-q", "--force", "origin", `${newer}:refs/heads/core-api/auto`]); }));
+    refused(() => stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: (ms) => sleeps.push(ms), log: () => {} }), /moved to [0-9a-f]{40} while queuing/, "head moved: not retried");
+    ok(sleeps.length === 0 && branch() === newer && calls.filter((c) => c.includes("enablePullRequestAutoMerge")).length === 1, "head moved: no wait, no second try, and the newer head stays");
     reset();
-    ({ gh, calls } = lagGh(1, () => git(["rev-parse", "HEAD"]), "gh: GraphQL: Resource not accessible by integration"));
+    ({ gh, calls } = lagGh(1, undefined, "gh: GraphQL: Resource not accessible by integration"));
     refused(() => stampCommit({ root: repo, env, git, gh, stamp: level8, sleep: () => { throw new Error("no wait expected"); }, log: () => {} }), /couldn't be queued: gh: GraphQL: Resource not accessible/, "any other error: fails at once, no retry");
+    git(["push", "-q", "origin", "--delete", "refs/heads/backup/refs/heads/core-api/auto"]);
   }
   // 6. refusals
   reset();

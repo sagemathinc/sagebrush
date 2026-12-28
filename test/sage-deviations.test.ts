@@ -304,6 +304,15 @@ test("strings are read as Python reads them: t-strings, a word that ends in f, a
   }
 });
 
+test("a t-string's fields are plain Python, as in Sage 10.10", () => {
+  const src = "x = t'{1.5} {2^3}'; print([(i.expression, i.value) for i in x.interpolations], type(x.interpolations[0].value) is float)\nprint(t'{1.5r}')".split("\n");
+  // (its division and powers too; but n is one of Sage's Integers, so n/2 is Sage's)
+  const more = "n = 1\nprint([i.value for i in t'{1/10+2/10==3/10} {1/2} {2**-1} {~1} {n/2} {(lambda: 1/4)()}'.interpolations], 1/2, 2^-1)\n";
+  assert.equal(execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", more], { encoding: "utf8" }), "[False, 0.5, 0.5, -2, 1/2, 0.25] 1/2 1/2\n");
+  assert.equal(execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src[0]], { encoding: "utf8" }), "[('1.5', 1.5), ('2^3', 1)] True\n");
+  assert.throws(() => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src[1]], { encoding: "utf8", stdio: "pipe" }), /SyntaxError: invalid decimal literal/);
+});
+
 test("comments and named escapes inside f-string fields (Sage 10.10: SyntaxError)", () => {
   const src = ["print(f'''{1 # := comment\n + 2r}''')", "print(f'{f\"\\N{CJK UNIFIED IDEOGRAPH-4E00}\"}')", 'print(f"""{1r # don\'t } ! : {\r} {2r} {3r}""")'].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
@@ -500,4 +509,40 @@ test("ideals of polynomials over a ring of polynomials: membership and equality"
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
   assert.equal(out, "True True False\nTrue False False\n");
+});
+
+test("a formatted string's field with = shows the typed text (Sage 10.10 shows its rewritten one)", () => {
+  const src = 'A.<a,b> = ZZ[]\nprint(f"{A.0 in A=} {A.1=}")\nprint(f"{1_000.5=}")';
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "A.0 in A=True A.1=b\n1_000.5=1000.50000000000\n");
+});
+
+test("a carriage return ends a line: an error shows the line it is on", () => {
+  const bad = (sage: boolean, src: string) => {
+    try { execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...(sage ? ["--sage"] : []), "-c", src], { encoding: "utf8", stdio: "pipe" }); return ""; } catch (e: any) { return String(e.stderr); }
+  };
+  for (const sage of [true, false]) for (const end of ["\r", "\r\n", "\n"]) {
+    assert.match(bad(sage, `x=1.5${end}return 2.5\nprint(3)`), /line 2\n +return 2\.5\n/);
+    assert.match(bad(sage, `x=1.5${end}\nif x: x.y\nprint(3)`), /AttributeError/);
+  }
+});
+
+test("forms of R.<x> = v, of ranges and of numbers, in a cell and in a file", () => {
+  const src = [
+    "c = False; R.<x> = 5 if c else QQ[]; print(R, x^2)",
+    "a = [1, 4]; print([*a, 6..8], [1..(k := 3)], k, list((1..3)))",
+    "f(t) = t^2,; print(f(3))",
+    "print(R.00, 5r.0, type(5r.1).__name__)",
+  ].join("\n") + "\n";
+  const want = "Univariate Polynomial Ring in x over Rational Field x^2\n[1, 4, 6, 8] [1, 2, 3] 3 [1, 2, 3]\n9\nx 5.0 float\n";
+  const dir = mkdtempSync(join(tmpdir(), "sage-forms-"));
+  try {
+    const file = join(dir, "a.sage"), cli = __dirname + "/../src/cli.js";
+    // (a file's numbers are made at its top, so the names of V.<a,b> go nowhere: the space has its own)
+    writeFileSync(file, src + "V.<a,b> = QQ^2; print(a, b)\nS.<y>, n = GF(5)['y'], 3; print(y, n)\n");
+    assert.equal(execFileSync(process.execPath, [cli, "--sage", "-c", src], { encoding: "utf8" }), want);
+    assert.equal(execFileSync(process.execPath, [cli, file], { encoding: "utf8" }), want + "(1, 0) (0, 1)\ny 3\n");
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });

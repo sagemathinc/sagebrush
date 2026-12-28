@@ -77,3 +77,17 @@ An undeclared name in a `try` is reported when it is reached, after what the sta
 | | Magma 2.18-5 | Sagebrush |
 | --- | --- | --- |
 | `K<w> := GF(4); Eltseq(QuadraticTwist(EllipticCurve([K \| 1, 0, 0, 0, 1]), w));` | `[ 1, w, 0, 0, 1 ]` or `[ 1, w^2, 0, 0, 1 ]` | `[ 1, w, 0, 0, 1 ]` |
+
+## Computed permutation groups: generators, cosets and the list of the elements
+
+A subgroup that is computed has many sets of generators, and a coset many representatives. Magma 2.18-5 doesn't say how it chooses them. Sagebrush makes its own choice, and the answers are the same groups and the same cosets.
+
+- `NormalClosure`, `Core`, `CommutatorSubgroup`, `DerivedSeries`, `LowerCentralSeries` and `SolubleResidual` print Sagebrush's generators, as `DerivedSubgroup` does.
+- `Transversal(G, H)` lists representatives found from `H` by the generators of `G`, breadth first. For many small groups the first ones are Magma's.
+- `CosetAction` and `CosetImage` refuse to print the action: Magma numbers the cosets in at least two different orders, for a reason that isn't documented. Orders, products, the map, the kernel, `IsPrimitive` and `Transitivity` work.
+- `for g in G` lists the elements by the images of the least point that `G` moves, found by the generators and then their inverses; elements with the same image differ by the stabilizer of the point. Magma's order is not a rule: in two sessions of Magma 2.18-5, `[g : g in DihedralGroup(5)]` began `Id($), (1, 2, 3, 4, 5), (1, 5)(2, 4)` and `Id($), (1, 2, 3, 4, 5), (1, 5, 4, 3, 2)`. Sagebrush's list is the same every time.
+
+| Input | Magma 2.18-5 | Sagebrush |
+|---|---|---|
+| `[g : g in Alt(4)][1..5];` | `[ Id($), (1, 2)(3, 4), (1, 3, 2), (1, 4, 3), (2, 3, 4) ]` | the same, then `(2, 4, 3)` |
+| `#[g : g in Alt(4) \| Order(g) eq 3];` | `8` | `8` |

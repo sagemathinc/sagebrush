@@ -219,6 +219,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       if (i < 0) return;
     }
   };
+  // (whether the last listing had any such name: no more come once this browser is My files' copy)
+  let anyBare = true;
   // (how many entries there were at the last listing, in all and in each folder: `fits`. Counted when first asked)
   let last: { entries: Entry[]; total: number; trash: boolean } | null = null, room: { left: number; folders: Set<string>; in: Map<string, number> } | null = null;
   const up = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
@@ -299,6 +301,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       last = { entries, total: await ws.entryCount(), trash: !!(await ws.stat(TRASH)) };
       here();
       const ours = await owned(all), names = await bare(entries, ours);
+      anyBare = names.size > 0;
       odd = new Map(entries.filter((e) => e.path.normalize("NFC") !== e.path).map((e) => [e.path.normalize("NFC"), e.path]));
       for (const e of entries) {
         const rel = relOf(e.path);
@@ -325,7 +328,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     async place(files) {
       here();
       const C = await ws.cloudFiles(), l = files.map((f) => ({ ...f, path: at(f.path.normalize("NFC")) }));
-      if ((await bare(await ws.list("/", { recursive: true }))).size) for (const f of files) if (f.now === null) await makeRoom(f.path.normalize("NFC"));
+      if (anyBare) for (const f of files) if (f.now === null) await makeRoom(f.path.normalize("NFC"));
       const out = await C.place(ws, o.scope, l);
       // (nothing seen there, and refused: an empty folder may have the name, or a folder of its path be another's)
       for (const [i, f] of l.entries()) {
