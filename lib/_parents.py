@@ -385,6 +385,66 @@ _LIBRARY = _constant_int.__code__.co_filename
 _LIBRARY = _LIBRARY[:max(_LIBRARY.rfind("/"), _LIBRARY.rfind("\\")) + 1]
 
 
+def _proportional(n, d):
+    """Whether the polynomials n and d over real or complex numbers, neither of them 0, are proportional: the products
+    of each one's coefficients with the leading coefficient of the other, of the numbers as they are stored, rounded
+    to the precision of the ring. Nothing over- or underflows there.
+
+    EXAMPLES::
+
+        sage: from _parents import _proportional  # sagebrush only
+        sage: x = RR['x'].gen(); c = 1e-200; _proportional(7*x + 7, 10*x + 10), _proportional(c*x + c, c*x + 2*c)  # sagebrush only
+        (True, False)
+    """
+    a, b = n.list(), d.list()
+    if len(a) != len(b):
+        return False
+    K = n.parent().base_ring()
+    p = int(K.precision()) if hasattr(K, "precision") else 53
+
+    def stored(c):
+        """(m, e): the real number c is m*2^e."""
+        if hasattr(c, "_m"):
+            if c._special:
+                raise ValueError
+            return int(c._m), int(c._e)
+        m, d = float(c).as_integer_ratio()
+        return m, 1 - d.bit_length()
+
+    def plus(x, y):
+        (m, e), (k, f) = x, y
+        if not m or not k:
+            return x if m else y
+        if abs(m).bit_length() + e < abs(k).bit_length() + f:
+            m, e, k, f = k, f, m, e
+        if abs(m).bit_length() + e - abs(k).bit_length() - f > 5 * p:
+            k, f = (1 if k > 0 else -1), e - 3 * p  # (it decides a half at most)
+        g = min(e, f)
+        return (m << e - g) + (k << f - g), g
+
+    def rounded(x):
+        m, e = abs(x[0]), x[1]
+        if not m:
+            return 0, 0
+        b = m.bit_length() - p
+        if b > 0:
+            r = m & (1 << b) - 1
+            m, e = m >> b, e + b
+            m += r > 1 << b - 1 or r == 1 << b - 1 and m & 1
+        b = (m & -m).bit_length() - 1
+        return (m >> b if x[0] > 0 else -(m >> b)), e + b
+
+    def times(x, y):
+        product = lambda u, v: (u[0] * v[0], u[1] + v[1])
+        m, e = product(x[1], y[1])
+        return rounded(plus(product(x[0], y[0]), (-m, e))), rounded(plus(product(x[0], y[1]), product(x[1], y[0])))
+    try:
+        a, b = [[(stored(c.real()), stored(c.imag())) for c in f] for f in (a, b)]
+    except (ValueError, OverflowError):
+        return False  # (infinite or undefined)
+    return all(times(x, b[-1]) == times(a[-1], y) for x, y in zip(a, b))
+
+
 def _layer(x):
     """(kind, constant): what x is among the elements of rings over another
     ring: "constant" with its value there, "other" for a polynomial, a
@@ -402,15 +462,10 @@ def _layer(x):
             # Sage has x/x in no ring of numbers)
             if not n:
                 return "constant", 0
-            # (compared with a monic denominator: products of the coefficients themselves can underflow)
-            c = n[n.degree()] / d.leading_coefficient() if n.degree() == d.degree() else None
-            i = 1 / d.leading_coefficient()
-            d, n = [c * i for c in d.list()], [c * i for c in n.list()]
-            if any(d[:-1]) and (not float(abs(i)) < float("inf") or type(i).__name__ in ("ComplexNumber", "ComplexNumberMP")):
-                return "other", None  # (1/1e-320 is beyond a double; and complex products are rounded more than once)
-            if c is None or c - c != 0:
+            if not _proportional(n, d):
                 return "other", None
-            return ("constant", c) if all(u == c * v for u, v in zip(n[:-1], d[:-1])) else ("other", None)
+            c = n.leading_coefficient() / d.leading_coefficient()
+            return ("constant", c) if c and c - c == 0 else ("other", None)
         n, d = n.constant_coefficient(), d.constant_coefficient()
         if d == 1:
             return "constant", n
