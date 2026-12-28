@@ -7,7 +7,7 @@ That doesn't make everything invisible. Each change is encrypted on its own, so 
 
 ## Status today {#status}
 
-sagebrush.space doesn't offer sync yet: the Storage panel there says that it isn't available, and nothing syncs. Sync is being tested on dev.sagebrush.space, the test site. A self-hosted site doesn't sync.
+sagebrush.space doesn't offer sync yet, and nothing syncs there. Once you're signed in, its Storage panel says that sync isn't available; signed out, it asks you to sign in. Sync is being tested on dev.sagebrush.space, the test site. A self-hosted site doesn't sync.
 
 An earlier test version of sync wasn't end-to-end encrypted. This version never uses what that one stored, but it stays on the server, and the server can read it, until it's deleted. When you turn sync on, your files go up again, encrypted, and each notebook goes up again, with its history, from a browser that has it. If one of your browsers had changes that no other has yet, sync says that they aren't here until you open Sagebrush in that browser once.
 
