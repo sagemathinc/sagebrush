@@ -128,7 +128,8 @@ try {
     ok(none && await seen(P, `/theirs/.test(${TEXT(false)})`), "a .txt beside a chat that isn't there as the page is loaded: shown once it's made", { none, text: await P.ev(TEXT(false)) });
     await close(P);
   }
-  // (…a notebook, and a LaTeX file: what was typed is kept, and the LaTeX editor asks)
+  // (…a notebook, and a LaTeX file, each known by its id: the new file is another one, and what was typed stays kept; the
+  //  LaTeX file put back from Trash has it again)
   if (on("again")) for (const ext of [".ipynb", ".tex"]) {
     const f = `/m${++n}${ext}`, nb = ext === ".ipynb";
     const put = (t) => (nb ? A.ev(`${W}.create(${J(f)}, { content: { name: "n", mode: "python", cells: [{ id: "c1", code: ${J(t)} }] } }).then(() => 1)`) : write(f, `\\documentclass{article}\n\\begin{document}\n${t}\n\\end{document}\n`));
@@ -139,13 +140,19 @@ try {
     await open(P, f, false); await P.until(`!!${has("abc")}`, 20_000); await sleep(1200); await P.send("Page.bringToFront");
     await P.ev(`(() => { const t = ${has("abc")}; t.focus(); const i = t.value.indexOf("abc") + 3; t.setSelectionRange(i, i); return 1; })()`);
     await P.send("Input.insertText", { text: "mine" });
-    await A.ev(`${W}.remove(${J(f)}).then(() => 1)`);
+    const trashed = await A.ev(`${W}.remove(${J(f)}).then((e) => e.path)`);
     const went = await until(async () => (await store()) === 1), said = await seen(P, `/was moved or removed|was deleted elsewhere/.test(${text})`);
     await HOW["a reload"](P); const none = await seen(P, `/isn't in this browser's workspace|isn't here any more/.test(${text})`, 15_000);
     await put("theirs");
-    const back = await seen(P, nb ? `!!${has("theirs")}` : `/changed elsewhere/.test(${text}) && !!${has("abcmine")}`, 15_000);
+    const back = await seen(P, `!!${has("theirs")}`, 15_000), mixed = await P.ev(`!!${has("abcmine")}`);
     await sleep(1000);
-    ok(went && said && none && back && (await store()) === 1, nb ? "a notebook beside a chat, deleted elsewhere before a cell is saved, the page loaded again, and one of that name made: that one is shown, and what was typed is kept" : "a .tex beside a chat, deleted elsewhere before it's saved, the page loaded again, and one of that name made: the words are there, and it's asked", { went, said, none, back, store: await store(), text: (await P.ev(text)).slice(0, 300) });
+    ok(went && said && none && back && !mixed && (await store()) === 1, `a ${nb ? "notebook" : ext} beside a chat, deleted elsewhere before ${nb ? "a cell is" : "it's"} saved, the page loaded again, and one of that name made: that one is shown, and what was typed is kept`, { went, said, none, back, mixed, store: await store(), text: (await P.ev(text)).slice(0, 300) });
+    if (!nb) {
+      const to = await A.ev(`${W}.restore(${J(trashed)}).then((e) => e.path)`);
+      await P.until(`!!${row(to)}`, 15_000); await open(P, to, false);
+      const again = await seen(P, `!!${has("abcmine")}`, 20_000), file = await until(async () => /abcmine/.test(await read(to)));
+      ok(to !== f && again && file && /theirs/.test(await read(f)) && !/mine/.test(await read(f)), "…and that .tex put back from Trash, beside the new one: what was typed is in it again, and the new one is as it was", { to, again, file, text: (await P.ev(text)).slice(0, 300), store: await store() });
+    }
     await close(P);
   }
 
