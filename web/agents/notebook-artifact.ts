@@ -362,7 +362,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     },
     stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome?.kernelStatus("ended"); ui.kernel?.(); } },
     hidden(on) {
-      el.hidden = on;
+      // A tab owns the whole pane. Only TimeTravel switches between the live editor and a past version inside it.
+      box.hidden = on;
       // (the notebook's popups belong to the document body: a hidden notebook's are closed)
       if (on) for (const p of document.querySelectorAll<HTMLElement>(".sbnb-pop:not(dialog)")) p.hidden = true;
       else nb?.resize();

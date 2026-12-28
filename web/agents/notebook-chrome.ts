@@ -370,6 +370,7 @@ export function notebookChrome(o: {
     M.append(filesItem);
   }
   M.append(consoleItem);
+  let showReactive: (() => void) | undefined;
   const tt = o.history ? timeTravel(o.history) : null;
   if (tt) {
     const ttItem = item("TimeTravel", "Every past version of this notebook edited here (kept in this browser): look at one, or go back to it");
@@ -581,6 +582,10 @@ export function notebookChrome(o: {
       if (on) o.comp()?.flush?.();
       sec.hidden = !on;
       o.art.hidden = on;
+      // These act on the live notebook. Leave Stop available for a run already in progress.
+      for (const b of [T.runAll, T.add, addMd, T.autorun, T.mode, T.search, searchItem, ...figureItems]) b.disabled = on;
+      if (on) ds.hide();
+      showReactive?.();
       M.querySelector('[data-nb="timetravel"]')?.setAttribute("aria-pressed", String(on));
       if (on) draw(true);
       else { view?.destroy?.(); view = null; o.comp()?.resize?.(); }
@@ -696,8 +701,8 @@ export function notebookChrome(o: {
       const comp = o.comp();
       showMode(comp.mode);
       comp.on("mode", (m: string) => showMode(m));
-      const show = reactiveControls({ nb: comp, autorun: T.autorun, runStale: T.runStale, about: () => { aboutDlg.isConnected || document.body.append(aboutDlg); aboutDlg.showModal(); }, shown: (on) => { howRuns.hidden = !on; } });
-      show();
+      showReactive = reactiveControls({ nb: comp, readOnly: () => !!o.art.hidden, autorun: T.autorun, runStale: T.runStale, about: () => { aboutDlg.isConnected || document.body.append(aboutDlg); aboutDlg.showModal(); }, shown: (on) => { howRuns.hidden = !on; } });
+      showReactive();
       syncFigures();
     },
     renamed(path, address, history) {
