@@ -253,6 +253,8 @@ export function registerJournalWriter(kind: (typeof JOURNAL_KINDS)[number]): voi
 export class WorkspaceError extends Error {
   constructor(public code: WorkspaceErrorCode, message: string, public current?: unknown) { super(message); }
 }
+/** Whether `e` says that the workspace is full. By its code: it may come from another script of the page, whose class it is. */
+export const isLimit = (e: unknown): e is WorkspaceError => (e as { code?: unknown } | null)?.code === "limit";
 /** `entry` is in Cloud, not on this device. */
 export class NotHere extends WorkspaceError {
   constructor(public entry: Entry) { super("missing", notHere(entry.path)); }

@@ -16,6 +16,7 @@
 import { cleanDoc, isBoard, type BoardDoc } from "./doc";
 import { toRecords, fromRecords, SCHEMA } from "./history";
 import { uuid } from "./channel";
+import type { FromElsewhere } from "./mount";
 
 /** The bounds (web/board-host-protocol.md, Bounds). */
 export const EDIT_BOUNDS = {
@@ -55,7 +56,7 @@ export interface Kept { id: number; why: string; revision: string; txs: Tx[]; vi
 export interface EditUi {
   /** show this board (the host's state with the frame's unsaved changes over it), with a note for the caption;
    * a promise: resolved once the editor shows it (the channel's view of what the user sees moves only then) */
-  show(doc: BoardDoc, note?: string): void | Promise<unknown>;
+  show(doc: BoardDoc, note?: string, from?: Pick<FromElsewhere, "with" | "shown">): void | Promise<unknown>;
   /** Edit allowed or not: paused at the bound, or ended by the host (`why` said) */
   allowed(on: boolean, why: string): void;
   /** the copies kept for download changed */
@@ -549,15 +550,20 @@ export class EditChannel {
     // (the view, what the user's actions are taken against, becomes this board only once the editor shows it: an
     // action meanwhile was made on the board shown before, and is taken against that; this board is then shown
     // again, with it: the correctness review's CORR-PICREF-2)
-    const g = ++this.showGen, savesAt = this.saves;
-    const r = this.ui.show(d, note);
-    if (!r || typeof (r as Promise<unknown>).then !== "function") { this.view = shown; return; }
+    // (the editor asks for it again as it shows it: an edit being drawn when this came is in it by then)
+    const g = ++this.showGen;
+    let savesAt = this.saves, now = shown;
+    const r = this.ui.show(d, note, {
+      with: () => { const doc = boardOf(this.viewMap()); now = recordsOf(cleanDoc(doc)); savesAt = this.saves; return { doc, own: false }; },
+      shown: () => { this.view = now; },
+    });
+    if (!r || typeof (r as Promise<unknown>).then !== "function") { this.view = now; return; }
     void (r as Promise<unknown>).then(() => {
       // (every board the editor shows becomes the view, the queued ones on the way too, never one older than a board
       // shown already: the correctness review's CORR-PICREF-2, two queued shows)
       if (g < this.shownGen) return;
       this.shownGen = g;
-      this.view = shown;
+      this.view = now;
       // (actions taken since this board was asked for: shown again with them, by the newest show)
       if (g === this.showGen && this.saves !== savesAt) this.refresh();
     }, () => {});
