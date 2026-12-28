@@ -792,9 +792,9 @@ export class MyFiles {
       this.quiet();
       this.forgetPast();
       // (first: a file missing here is no removal from then on)
-      await sync.forget(files);
+      const go = await sync.forget(files);
       read.forget();
-      const wiped = await copy.wipe(files);
+      const wiped = await copy.wipe(go);
       await this.index?.drop().catch((e) => console.warn("my files: the index kept here", e));
       done = true;
       return { done, wiped, kept: await this.left(), open: stay };
