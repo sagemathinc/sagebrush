@@ -133,7 +133,10 @@ try {
   // (0.31 as it was charged, and 2 at $0.10, 1 at $0.01 and 1 at $0.40 a million by the list, asked for once: $0.61)
   ok("US-own-paid", (await big("/^About \\$0\\.92$/", 10000, PAID)) && /^OpenRouter; \$0\.61 of it an estimate$/.test(await text(`${D} .use-sum.paid .use-sub`)) && lists === 1, "what OpenRouter charged, and an old turn it didn't say it of: an estimate by its list, called one", [await text(D), lists]);
   const models0 = await table("models");
-  ok("US-own-models", models0.some((r) => /qwen3-4b in this browser/.test(r[0]) && r[4] === "free") && models0.some((r) => r[0] === "made-up-9" && r[4] === "–" && r[5] === "not known") && models0.some((r) => /^tiny\/one OpenRouter/.test(r[0]) && r[4] === "$0.92" && r[5] === "–") && /777 tokens aren't in the cost/.test(await text(D)), "a model in the browser is free; one with no price is said to have none, with its tokens", [models0, await text(`${D} .use-note`)]);
+  ok("US-own-models", models0.some((r) => /qwen3-4b in this browser/.test(r[0]) && r[4] === "free") && models0.some((r) => r[0] === "made-up-9" && r[4] === "–" && r[5] === "not known") && models0.some((r) => /^tiny\/one OpenRouter/.test(r[0]) && r[4] === "≈$0.92" && r[5] === "–") && /777 tokens aren't in the cost/.test(await text(D)), "a model in the browser is free; one with no price is said to have none, with its tokens", [models0, await text(`${D} .use-note`)]);
+  const ownChats = await table("chats");
+  ok("US-own-estimates", ownChats.some((r) => r[0] === "From before" && r[2] === "≈$0.61") && ownChats.some((r) => r[0] === "On OpenRouter" && r[2] === "$0.31"),
+    "the price list gives an estimate, only the amount reported by OpenRouter is exact", ownChats);
   await press("chat /t-free");
   ok("US-own-open", await seen(`!document.querySelector("${D}") && /Here and free/.test(document.querySelector("header")?.innerText + document.querySelector("#threads .on, #threads [aria-current]")?.innerText)`), "a chat's title opens it", await text("header"));
   // (from a message's box)
@@ -176,8 +179,8 @@ try {
         samples.push({ before, after });
         await press("close"); await until(`!document.querySelector("${D}")`);
       }
-      const used = today ? /^About \$0\.92 \/ Not known$/ : /^Dec 24: paid \$0\.92, some not known, .*tokens \/ Dec 23: nothing$/;
-      const empty = today ? /^Nothing used$/ : /^Dec 25: nothing \/ Dec 24: paid \$0\.92, some not known, .*tokens$/;
+      const used = today ? /^About \$0\.92 \/ Not known$/ : /^Dec 24: paid about \$0\.92, some not known, .*tokens \/ Dec 23: nothing$/;
+      const empty = today ? /^Nothing used$/ : /^Dec 25: nothing \/ Dec 24: paid about \$0\.92, some not known, .*tokens$/;
       const utcDay = offset < 0 ? used : empty;
       ok(today ? "US-midnight-today" : "US-midnight-arrows", utcDay.test(samples[0].before) && utcDay.test(samples[0].after) &&
         used.test(samples[1].before) && empty.test(samples[1].after), `${where}: ${today ? "Today" : "the last two bars"} change at local midnight only`, samples);
@@ -199,7 +202,7 @@ try {
   ok("US-unread", /Not all counted: lab box couldn't read one chat\./.test(await text(`${D} .use-not`)), "a chat whose log can't be read there: said to be not counted", await text(`${D} .use-not`));
   ok("US-old", /Not counted: old mac runs an older host program/.test(await text(`${D} .use-not`)), "a host too old to say: named as not counted", await text(`${D} .use-not`));
   const sub = [await text(`${D} .use-sum.paid`), await text(`${D} .use-sum.api`)];
-  ok("US-paid", /^Paid\s+About \$[\d.]+\s+Your API keys \$[\d.]+, OpenRouter \$0\.92; \$[\d.]+ of it an estimate$/.test(sub[0]) && /^API price\s+(About|At least) \$[\d.]+\s+Of what your subscriptions include$/.test(sub[1]), "two totals: what was paid, and by what; and the API price of what a subscription includes", sub);
+  ok("US-paid", /^Paid\s+About \$[\d.]+\s+Your API keys about \$[\d.]+, OpenRouter about \$0\.92; \$[\d.]+ of it an estimate$/.test(sub[0]) && /^API price\s+(About|At least) \$[\d.]+\s+Of what your subscriptions include$/.test(sub[1]), "two totals: what was paid, and by what; and the API price of what a subscription includes", sub);
   const cols = () => ev(`document.querySelectorAll("${D} .use-col").length`), bar = () => ev(`[...document.querySelectorAll("${D} .use-bar")].map((b) => b.getBoundingClientRect().height)`), bars2 = () => ev(`[...document.querySelectorAll("${D} .use-col")].filter((c) => [...c.children].filter((b) => b.getBoundingClientRect().height > 2).length === 2).length`);
   ok("US-bars", (await cols()) === 7 && (await bar()).filter((h) => h > 2).length >= 5, "a bar per day", await bar());
   ok("US-bars-two", (await bars2()) >= 2 && (await ev(`[...document.querySelectorAll("${D} .use-key")].map((x) => x.innerText).join()`)) === "Paid,API price", "…two, side by side, on a day with both, named over them", await bars2());
@@ -213,7 +216,7 @@ try {
   // (the keyboard's way through the bars)
   await ev(`(document.querySelector("${D} .use-plot").focus(), true)`);
   const l0 = await line(); await arrow("End"); const l1 = await line(); await arrow("ArrowLeft"); const l2 = await line();
-  ok("US-arrows", /^Cost per day\s+Paid\s*API price$/.test(l0) && /^[A-Z][a-z]{2} \d+: paid \$[\d.]+, API price \$[\d.]+, .*tokens$/.test(l1) && l2 !== l1 && /: (paid|API|nothing)/.test(l2), "each day by the arrow keys, in words", [l0, l1, l2]);
+  ok("US-arrows", /^Cost per day\s+Paid\s*API price$/.test(l0) && /^[A-Z][a-z]{2} \d+: paid about \$[\d.]+, API price \$[\d.]+, .*tokens$/.test(l1) && l2 !== l1 && /: (paid|API|nothing)/.test(l2), "each day by the arrow keys, in words", [l0, l1, l2]);
   const top = () => ev(`(() => { const r = document.querySelector("${D} .use-plot").getBoundingClientRect(); return r.top; })()`), t0 = await top();
   const p = await ev(`(() => { const r = document.querySelectorAll("${D} .use-col")[3].getBoundingClientRect(); return [r.x + r.width / 2, r.y + 5]; })()`);
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p[0], y: p[1] });
@@ -279,7 +282,7 @@ try {
   const rolled = await seen(`document.querySelector("${D} .use-line")?.innerText === "Dec 25: nothing"`, 4000);
   await arrow("End"); const next = await line();
   await arrow("ArrowLeft"); const prev = await line();
-  ok("US-midnight-host", rolled && /^Dec 24: paid \$[\d.]+, API price \$[\d.]+, .*tokens$/.test(last) && next === "Dec 25: nothing" && prev === last, "the chart keeps keyboard focus as the computer answers for the new day", [last, next, prev]);
+  ok("US-midnight-host", rolled && /^Dec 24: paid about \$[\d.]+, API price \$[\d.]+, .*tokens$/.test(last) && next === "Dec 25: nothing" && prev === last, "the chart keeps keyboard focus as the computer answers for the new day", [last, next, prev]);
   await pick("*");
 
   // ---- a phone
