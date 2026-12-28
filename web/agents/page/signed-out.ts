@@ -53,7 +53,7 @@ let side: { shows(): string | null | undefined; read(): void } = { shows: () => 
 let sideAt = -Infinity, sideT: ReturnType<typeof setTimeout> | undefined;
 /** It names who is signed in here as far as this browser knows, whichever tab has found that out: read again where it names
  *  somebody else, every five seconds at most, the last change too. `news`: something has changed, so also where the site had
- *  said nothing (else account.ts asks again itself, by and by). */
+ *  said nothing (else the retry below asks again). */
 function sideNow(news = false) {
   clearTimeout(sideT);
   const shows = side.shows(), known = signedInHere();
@@ -65,8 +65,8 @@ function sideNow(news = false) {
 }
 /** It has been read. */
 export function sideRead() {
-  if (side.shows() === null || hidden() === "asked") again();
-  else { clearTimeout(againT); againT = undefined; wait = SOON_MS; }
+  missing = side.shows() === null;
+  schedule();
   sideNow();
 }
 /** Ask the site who is signed in, unless it was asked `ms` ago or less; what is new is read as the page's start reads it. */
@@ -182,13 +182,20 @@ let hid: Hid = "";
  *  whether this page had something of it (it's loaded again once nobody is signed in). */
 let shut = false, had = false;
 let againT: ReturnType<typeof setTimeout> | undefined, wait = SOON_MS;
+// A doubt can be settled by another tab. A missing or stale reply needs a fresh lookup here.
+let missing = false;
 /** One outstanding retry per page, also in a background tab. The sidebar reads the account as at startup,
  *  so My files can start too. A read in progress ends in sideRead, which decides whether to ask again. */
 function retry() {
   clearTimeout(againT); againT = undefined;
-  if (side.shows() !== undefined) side.read();
+  if (side.shows() !== undefined) { asked = Date.now(); side.read(); }
 }
-function again() {
+function again() { missing = true; schedule(); }
+function schedule() {
+  if (!missing && hidden() !== "asked") {
+    clearTimeout(againT); againT = undefined; wait = SOON_MS;
+    return;
+  }
   if (againT !== undefined) return;
   againT = setTimeout(retry, wait);
   wait = Math.min(2 * wait, EVERY_MS);
@@ -204,7 +211,7 @@ function follow() {
     // The account may have come and gone within those 50 ms, and its hosts opened meanwhile.
     if (signingOut() || (now === hid && !(now && (hasHostLinks() || opened)))) return sideNow(true);
     const was = hid;
-    hid = now; if (hid === "asked") again();
+    hid = now; schedule();
     if (!now) { shut = had = false; text.set([]); draw(); ourHosts(); reopenGlobal(); return sideNow(true); }
     // (what was typed first: it goes with the chats. Also with nothing else here: a window may have words in it)
     if (!was) keepTyped();
@@ -223,10 +230,10 @@ export function watchSignedOut(place: typeof side) {
   side = place;
   hid = hidden();
   if (!hid) text.set([]);
-  draw(); if (hid === "asked") again();
+  draw(); schedule();
   addEventListener(SIGNED_IN_EVENT, follow); addEventListener(DOUBT_EVENT, follow);
   addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY || e.key === DOUBT_KEY || e.key === null) follow(); });
-  addEventListener(HOSTS_FORGOTTEN, () => { const was = hid; hid = hidden(); if (hid === "asked") again(); text.set([]); draw(); if (was && !hid && signedInHere()) sideNow(true); });
+  addEventListener(HOSTS_FORGOTTEN, () => { const was = hid; hid = hidden(); schedule(); text.set([]); draw(); if (was && !hid && signedInHere()) sideNow(true); });
   // (also in a tab in the background)
   onNotAdmitted.add(() => void ask(SOON_MS, true));
   addEventListener("focus", () => void ask(SOON_MS));
