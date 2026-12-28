@@ -104,7 +104,7 @@ export function removals(items: Iterable<Item>, keyOf: (to: string) => string) {
      *  has an older one and not yet the one that stands for it. */
     named(key: string): Heard { const out = known(key, NAMED_WITH); for (const to of [ALL, key]) for (const [who, n] of Object.entries(left.get(to) ?? {})) if (who) more(out, who, n); return out; },
     /** …and a removal made now */
-    known: (to: string) => known(to, NAMED),
+    known: (to: string, most = NAMED) => known(to, most),
   };
 }
 /** What was opened on all their devices, the newest first: a thing once a day for each device. `more`: what one of them
