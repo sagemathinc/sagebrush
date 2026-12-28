@@ -13,6 +13,8 @@ const at = (h, m = 0) => new Date(2026, 0, 31, h, m).getTime();
 const user = (id, time, text, more = {}) => ({ kind: "user", id, text, mode: "sent", time, ...more });
 const said = (id, text, more = {}) => ({ kind: "message", id, revision: 1, text, truncated: false, ...more });
 const turn = (turn_id, started, parts) => ({ kind: "turn", turn_id, state: "completed", parts, tools: {}, attention: {}, started });
+const imported = { id: "oldchat", entries: [user("earlier", at(7), "Wednesday", { theirs: true })] };
+ok(/someone else/i.test(findMessage(imported, { words: "Wednesday" }).text) && /someone else/i.test(findMessage(imported, { link: messageLink(imported.id, "earlier") }).text), "words from another person keep their author in a search and by address");
 const t = { id: "chatmine", title: "x", artifacts: [], applied_seq: 0, entries: [
   user("old", at(8), "the walrus, before"),
   { ...user("c", at(9), "Context cleared", { mode: "note" }), marker: "context-cleared" },

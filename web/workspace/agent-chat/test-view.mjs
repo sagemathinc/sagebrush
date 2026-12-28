@@ -61,6 +61,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     const delivered = { kind: "user", id: "s", mode: "steer", text: "go", receipt: "delivered", context: "[<updates>]" };
     const inline = turnNode({ ...t, entries: [delivered] }, { ...turn, parts: [{ kind: "steer", id: "s" }] }, hooks).innerHTML;
     check(inline.includes("inline-steer") && inline.includes("<pre>[&lt;updates&gt;]</pre>"), "delivered steer keeps its disclosure inside the turn", inline);
+    const other = { ...delivered, theirs: true };
+    const steered = turnNode({ ...t, entries: [other] }, { ...turn, parts: [{ kind: "steer", id: "s" }] }, hooks).innerHTML;
+    check(userNode({ ...other, mode: "sent" }, hooks.md).innerHTML.includes("Someone else") && steered.includes("Someone else") && !inline.includes("Someone else"), "someone else's words are marked in ordinary messages and inside turns", steered);
     const busy = userNode({ kind: "user", id: "r", mode: "steer", text: "go", receipt: "rejected", receipt_reason: "busy", context: "[updates]" }, hooks.md).innerHTML;
     check(busy.includes("Task updates weren’t sent to the agent") && !busy.includes("also told") && busy.includes("<pre>[updates]</pre>"), "busy steer disclosure says the updates were not sent", busy);
     check(/<details class="told" data-k="told:c"><summary>Sagebrush also told the agent: task updates \(from the task agents' work\)<\/summary><pre>\[Sagebrush: &lt;b&gt;task&lt;\/b&gt; merged\]<\/pre><\/details>/.test(html) && !/<details[^>]* open/.test(html), "a message with a preface: shown folded under it, as text (its markup escaped)", html);
@@ -74,6 +77,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(tag({ receipt: "queued", receipt_reason: "not_steerable" }) === "Queued until this turn ends: this turn can't take guidance", "queued by a turn that refuses guidance (a review or a compaction): said so");
   check(tag({ receipt: "queued", receipt_reason: HOSTILE }) === "Queued, runs next" && tag({ receipt: HOSTILE }) === "Steering: the agent reads it at its next step", "a hostile receipt or reason: fixed words only");
   check(userNode({ kind: "user", id: "s", mode: "steer", text: "go" }, hooks.md).className === "user steer", "class steer");
+  check(tag({ mode: "sent", receipt: "rejected", receipt_reason: "busy" }) === "Not delivered: the agent had too many messages waiting" && tag({ mode: "sent", receipt: "rejected" }) === "Not delivered: the agent didn't take it" && tag({ mode: "sent" }) === undefined, "a message refused before its turn: said so under it", tag({ mode: "sent", receipt: "rejected" }));
   {
     // (a message only the person may send again: said, with Send where the page can)
     const e = { kind: "user", id: "u", mode: "queued", unsent: true, text: "go" };

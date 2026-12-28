@@ -2,7 +2,7 @@
 // browser, told of changes, paused, off; what it makes of the site's answers, and of others' in its place; when it saves;
 // what the saving process is started with; and the packaged program doing it. What a save does is in test-drive.mjs.
 //   bun web/cloud/hostdrive/test-drive-host.mjs
-// ci: checks.2 order=60 runner=bun
+// ci: checks.8 order=60 runner=bun
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -404,6 +404,18 @@ if (process.getuid?.() !== 0) {
   const unsaid = await until(() => (d.status().state === "stopped" ? d.status() : null), 10_000);
   none = false;
   ok(unsaid?.why === "room" && (await until(() => d.status().state === "saved", 10_000)), "no room for the host's own record of a save: said as that, and tried again", [unsaid, d.status()]);
+  d.close();
+}
+{
+  // (a save that ends for folders with too many files, and the counting after it, as the saving process is asked and answers)
+  const W = join(root, "full-work"), out = join(root, "looks.jsonl"), fake = join(root, "full.mjs"), full = [{ path: "frames", files: 350_000 }]; put(W, "a.txt", "a\n"); put(root, "full-other/a.txt", "a\n");
+  writeFileSync(fake, `import { appendFileSync } from "node:fs"; for await (const l of console) { const o = JSON.parse(l); if (o.look) appendFileSync(${JSON.stringify(out)}, JSON.stringify(o.look.stopped ?? null) + "\\n"); console.log(JSON.stringify(o.look ? { done: { files: 1, stopped: null } } : { failed: { code: "many", message: "too many files in one folder", full: ${JSON.stringify(full)} } })); process.exit(0); }`);
+  const logs = [], d = new Drive({ dir: join(root, "full-host"), host: "hostN", home: root, log: (s) => logs.push(s), times: { quiet: 50, gap: 50, start: 50, retry: 60_000 }, saver: { command: process.execPath, args: [fake] } });
+  d.on({ folder: W, site: "http://127.0.0.1:1", volume: "v_x", grant: "hd_" + "n".repeat(43), git: false, skip: [], rate: 0 });
+  const said = await until(() => (d.status().state === "stopped" ? d.status() : null), 10_000);
+  await d.look({ folder: W, git: false, skip: [] }); await d.look({ folder: join(root, "full-other"), git: false, skip: [] });
+  const asked = readFileSync(out, "utf8").trim().split("\n");
+  ok(said?.why === "many" && JSON.stringify(said.full) === JSON.stringify(full) && asked[0] === JSON.stringify(full) && asked[1] === "null" && logs.length > 0 && !logs.join().includes("frames"), "a save that stops for a folder with too many files: the status names it, and that folder counted again is told of it, no other", [said, asked]);
   d.close();
 }
 {

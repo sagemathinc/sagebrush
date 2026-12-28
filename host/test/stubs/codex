@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // A stand-in for Codex (no model), for the host's suites: --version, login status/logout, debug models, and `app-server` (JSON-RPC
 // 2.0, one message per line), as the driver (host/src/agents/codex.ts) uses it. Each run's argv and each method it's
-// asked go to $STUB_LOG. A turn's text picks what happens:
+// asked go to $STUB_LOG, and each turn's text to $STUB_LOG.told, {id, text}. A turn's text picks what happens:
 //   "slow …"   it completes after 1.5 s (a steer adds "steered: <text>" first; an interrupt ends it "interrupted"); "slower …": after 5 s
 //   "fail …"   the turn fails, with an error
 //   "cmd …"    a command runs (started, then completed with its output) before the reply
@@ -22,7 +22,7 @@
 //   What a turn used is said as Codex says it: the thread's total, and its last request's; a thread that's resumed says
 //   the same again, and so does a compaction, before what it used itself.
 //   (while the file $STUB_OUT is there, it isn't signed in: any message fails as Codex's own does then; "elsewhere …" as
-//   another service's would)
+//   another service's would; while $STUB_OUT.hold is there too, that answer waits)
 //   "errnote"  an error notification, then the turn fails with no words of its own
 //   "as whom"  the reply names the sign-in it began with ($CODEX_HOME/stub-signin); with another one there by now, that
 //              one is refused, as Codex says it ("unauthorized"), on this process for good; "as whom, by note": said in an
@@ -173,6 +173,8 @@ async function runTurn(id, given) {
     if (t.interrupted) return;
     item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); item({ type: "agentMessage", text: "and so" });
     await sleep(600);
+    // ("steps on": one more of both)
+    if (text === "steps on" && !t.interrupted) { item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); item({ type: "agentMessage", text: "and on" }); await sleep(400); }
   }
   // (a steer taken into the conversation, as Codex says it, and a command in answer to it, with no word)
   if (text.startsWith("quiet")) {
@@ -221,6 +223,7 @@ async function runTurn(id, given) {
   // (Codex writes the thread's rollout as it goes: it's there before the turn is said to be over)
   rollout();
   // (not signed in, as 0.177.4 says it: it tries again a few times, then gives up)
+  while (process.env.STUB_OUT && existsSync(process.env.STUB_OUT) && existsSync(`${process.env.STUB_OUT}.hold`)) await new Promise((r) => setTimeout(r, 10));
   if (process.env.STUB_OUT && existsSync(process.env.STUB_OUT)) {
     const says = (where) => `unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: ${where}, cf-ray: stub`, error = { message: says(text.startsWith("elsewhere") ? "https://models.example.com/v1/responses" : "https://api.openai.com/v1/responses"), codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 401 } } };
     note("error", { turnId: id, willRetry: true, error: { message: "Reconnecting... 1/5", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 401 } }, additionalDetails: says("wss://api.openai.com/v1/responses") } });
@@ -273,6 +276,7 @@ for await (const chunk of process.stdin) {
       const id = `tu${++turnN}`;
       // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
       const whole = String(p.input?.[0]?.text ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
+      if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: thread, text }) + "\n");
       log({ turnStart: { text, ...(whole === text ? {} : { runs: whole.slice(text.length).trim() }), model: p.model ?? null, effort: p.effort ?? null } });
       turns.set(id, { steers: [], interrupted: false, done: false });
       send({ id: m.id, result: { turn: { id } } });
@@ -282,7 +286,7 @@ for await (const chunk of process.stdin) {
       const t = turns.get(p.expectedTurnId);
       if (process.env.STUB_STEER_HOLD === "1" && t && !t.done) held.push(m.id);
       else if (!t || t.done) send({ id: m.id, error: { code: -32000, message: "no active turn" } });
-      else { t.steers.push({ n: t.steers.length + 1, text: String(p.input?.[0]?.text ?? "") }); send({ id: m.id, result: {} }); }
+      else { log({ turnSteer: { text: String(p.input?.[0]?.text ?? "") } }); t.steers.push({ n: t.steers.length + 1, text: String(p.input?.[0]?.text ?? "") }); send({ id: m.id, result: {} }); }
     } else if (m.method === "turn/interrupt" && process.env.STUB_INTERRUPT_REFUSE_MS) {
       // (the interrupt refused late, the turn left running: as Codex does when the turn it names is already over)
       const id = m.id;
