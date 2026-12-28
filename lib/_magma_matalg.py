@@ -832,6 +832,16 @@ def entry_into(M, v, pos):
     return v
 
 
+def _all_of(x, K):
+    """Whether every entry of the matrix x is of the ring K, of residues or of real numbers, already."""
+    if x._base is not _sa.SR:
+        return False
+    if K[0] == "R":
+        return all(type(v) is MReal and v.prec == K[1] for r in x._rows for v in r)
+    R = K[1]
+    return all(type(v) is _m._MResElt and (v.R is R or v.R == R) for r in x._rows for v in r)
+
+
 def into_ring(s, x):
     """s!x for the space s of matrices of residues or of real numbers: a scalar on the diagonal, or a matrix's entries."""
     K, m, n = s._magma_ring, s.nrows(), s.ncols()
@@ -840,6 +850,8 @@ def into_ring(s, x):
     if isinstance(x, (_smat.Matrix, _MFFMat)):
         if (x.nrows(), x.ncols()) != (m, n):
             raise MagmaError("Illegal coercion", "'!'")
+        if type(x) is (_MModMat if isinstance(s, _MModSpace) else _MMatrix) and _all_of(x, K):
+            return x  # (matrices are values: one that is there already is taken as it is)
         rows = [[_entry(v, K) for v in r] for r in (x.M._rows if isinstance(x, _MFFMat) else x._rows)]
     else:
         c = _entry(x, K) if m == n else None

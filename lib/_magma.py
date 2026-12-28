@@ -14793,7 +14793,7 @@ def IsOne(x):
         if isinstance(x, _MFFMat):
             return x.M == x.M ** 0
         if isinstance(x, _smat.Matrix) and x._base is _sa.SR and x.nrows() == x.ncols():
-            return bool(_eq(x, _pow(x, 0)))
+            return all(_eq(v, 1 if i == j else 0) for i, r in enumerate(x._rows) for j, v in enumerate(r))
         if isinstance(x, (_MVector, _MFFVec)):
             return (x.v if isinstance(x, _MFFVec) else x)[0] == 1
     if isinstance(x, (MSeq, MRange)):
