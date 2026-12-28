@@ -67,6 +67,11 @@ t("see $x$|", B, "see $x|"); t("a [t|](u)", type("x"), "a [t](u)x|");
 t("| a¦ |\n|---|", (m) => { type("b c d")(m); m.norm(); m.insert(" "); m.norm(); m.insert("e"); m.f = m.a = 0; }, "|| ab c d e |\n|---|");
 t("a\nb|\n\nc", B, "a\n\n|\n\nc");
 
+// Returning from source inside a list must preserve the column, including in a quoted table.
+for (const row of ["- | a¦ | b |\n  |---|---|", "> - | A | B |\n>   |---|---|\n>   | c¦at | dog |"]) {
+  t(row, (m) => m.set(m.afterListPrefix(m.a)), row.replace("¦", "|"));
+}
+
 // what an empty line beside it takes along is never text; a letter of two halves stays whole; short table rows; pipes
 t("- |\n- other", D, "- |other"); t("- one\n- |\n- two", D, "- one\n- |two"); t("- one|\n- \n- two", D, "- one|\n- two"); t("|\n\nb", D, "|b"); t("> |\n>\n> b", D, "> |b"); t("- |\n  - sub", D, "  - |sub");
 t("a $𝑥|+1$ b", B, "a $|+1$ b"); t("a $|𝑥+1$ b", D, "a $|+1$ b"); t("a $𝑥|+1$ b", (m) => { m.set(m.step(m.f, -1)); m.insert("z"); }, "a $z|𝑥+1$ b"); t("$$\n𝑥|\n$$", (m) => m.set(m.a - 1), "$$\n|𝑥\n$$");

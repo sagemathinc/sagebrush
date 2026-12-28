@@ -53,6 +53,15 @@ export class Model {
     if (texty(L)) walk(this.inl(L));
     return o;
   }
+  // From a bullet, number or checkbox go to the words on that line,
+  // even when the end of the preceding item is nearer in the source.
+  afterListPrefix(p: number) {
+    const end = this.lineEnd(p), last = this.leafAt(end);
+    // A list marker can precede only the first cell of a table row.
+    const leaf = last.type === "cell" ? last.parent.kids[0] : last;
+    if (this.item(leaf)) for (const [start] of leaf.segs) if (p < start && start <= end) return start;
+    return p;
+  }
   /** The nearest place a caret can be: never inside a marker, a prefix or a picture. */
   snap(p) {
     const L = this.leafAt(Math.max(0, Math.min(p, this.T.length)));

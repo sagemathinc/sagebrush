@@ -1245,15 +1245,8 @@ export class Editor {
       colours({ map: [], hl: this.hl._hl }, null);
       this.ta = this.hl = null;
       this.el.replaceChildren(this.c, this.gap);
-      // From a bullet, number or checkbox go to the words on that line,
-      // even when the end of the preceding item is nearer in the source.
-      const item = (p: number) => {
-        const end = m.lineEnd(p), leaf = m.leafAt(end);
-        if (m.item(leaf)) for (const [start] of leaf.segs) if (p < start && start <= end) return start;
-        return p;
-      };
       const { a, f } = m;
-      m.a = item(a); m.f = a === f ? m.a : item(f);
+      m.a = m.afterListPrefix(a); m.f = a === f ? m.a : m.afterListPrefix(f);
       const moved = a !== m.a || f !== m.f;
       m.norm();
       if (moved) this.listPlace = { text: m.T, a, f, anchor: m.a, focus: m.f };

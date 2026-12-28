@@ -199,6 +199,14 @@ if (!part || part === "source") {
     await keys("Control+z"); eq(`source: ${name}: undone at once`, await pg.evaluate(() => __me.editor.ta.value), from.replace(/[¦‹›]/g, ""));
   };
   const S = (k) => () => item(k), K = (k) => () => keys(k), C = (c) => async () => { await item("color"); await pg.click(`.me-colors ${c}`); };
+  // A list prefix belongs to the row, not to each cell after a pipe.
+  for (const [name, from] of [
+    ["first cell", "- | A | B |\n  |---|---|\n  | c¦at | dog |"],
+    ["selected in the header", "> 1. | a‹bc› | d |\n>    |---|---|"],
+    ["middle cell", "- > | A | B | C |\n  > |---|---|---|\n  > | a | b¦b | c |"],
+  ]) {
+    await src(name + " in a list table", from, () => keys("Control+Shift+m", "~X", "Control+Shift+m"), from.replace(/¦|‹.*›/, "X¦"));
+  }
   for (const prefix of ["- > ", "  "]) {
     await src("type on the second list line after its prefix", "- one\n¦" + prefix + "two",
       () => keys("Control+Shift+m", "~X", "Control+Shift+m"), "- one\n" + prefix + "X¦two");
