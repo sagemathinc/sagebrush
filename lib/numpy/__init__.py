@@ -10879,6 +10879,11 @@ def _m_put(self, indices, values, mode="raise"):
     return _put(self, indices, values, mode)
 
 
+def _m_compress(self, condition, axis=None, out=None):
+    from numpy._more import compress
+    return compress(condition, self, axis, out)
+
+
 def _m_choose(self, *choices, out=None, mode="raise"):
     from numpy._manip import choose
     choices = choices[0] if len(choices) == 1 else choices
@@ -11968,6 +11973,12 @@ _ON_DEMAND = {
     "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt"),
     "_manip": ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split",
                "unique_all", "unique_counts", "unique_inverse", "unique_values", "vsplit"),
+    "_more": ("apply_over_axes", "asarray_chkfinite", "astype", "bartlett", "base_repr", "binary_repr",
+              "bitwise_left_shift", "bitwise_right_shift", "blackman", "compress", "diagflat", "extract", "hamming",
+              "hanning", "histogram2d", "histogramdd", "i0", "iscomplex", "isfortran", "isreal", "kaiser",
+              "mask_indices", "matrix_transpose", "may_share_memory", "min_scalar_type", "packbits", "permute_dims",
+              "place", "putmask", "require", "rollaxis", "setxor1d", "trim_zeros", "typename", "unpackbits",
+              "unstack", "unwrap"),
     "_npyio": ("fromfile", "fromstring", "load", "loadtxt", "save", "savetxt", "savez", "savez_compressed"),
     "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
                       "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),

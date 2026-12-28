@@ -6653,6 +6653,17 @@ function fpPairs(op: string, label: string, x: any, y: any, r: any, since: [numb
 // error is raised)
 // (same: a itself counts too)
 function fpOverlaps(a: any, o: any, same = false): boolean {
+  if (same && (a instanceof StrArray || a instanceof ObjArray)) {
+    // (strings and objects, in a plain list: places in the same one)
+    if (!(o instanceof StrArray || o instanceof ObjArray) || !a.size || !o.size || (a.data as any) !== o.data) return false;
+    const ends = (x: StrArray | ObjArray): [number, number] => {
+      let lo = x.offset, hi = x.offset;
+      x.strides.forEach((s, i) => (s < 0 ? (lo += s * (x.shape[i] - 1)) : (hi += s * (x.shape[i] - 1))));
+      return [lo, hi];
+    };
+    const [p, q] = ends(a), [u, v] = ends(o);
+    return u <= q && p <= v;
+  }
   if (!(o instanceof NDArray) || !(a instanceof NDArray) || o.data.buffer !== a.data.buffer || (!same && o === a) || !a.size || !o.size) return false;
   const span = (x: NDArray): [number, number] => {
     let lo = x.offset, hi = x.offset;
