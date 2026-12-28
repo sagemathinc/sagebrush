@@ -130,8 +130,11 @@ export interface AccountHost {
 export interface DeleteHost {
   account: string;
   email: string;
-  /** the account's dialog, empty but for its title; `mayClose` is asked before the person closes it */
+  /** the account's dialog, empty but for its title; `mayClose` is asked before the person closes it. In the page's body: the
+   *  account's own place is drawn anew once nobody is signed in. It goes then too, but for one that STAYS */
   dialog(title: string, mayClose: () => boolean): HTMLDialogElement;
+  /** whether that place is another's or nobody's by now, so nothing more can be asked for from here */
+  over(): boolean;
   /** runs `go` once the page's pending edits are saved, or not at all; `go` says whether the account is gone (if not, what
    *  was put away to leave the page comes back) */
   leave(go: () => Promise<boolean>): Promise<void>;
@@ -243,6 +246,19 @@ function accountDialog(title: string, opts: { parent?: HTMLElement; returnFocus?
   return dlg;
 }
 
+/** A dialog that only the person closes, whatever is hidden or drawn anew behind it (the one that deletes the account: what
+ *  it says comes just as this browser finds nobody signed in): its class, while that holds. */
+export const STAYS = "sbacct-stays";
+const staying = () => document.querySelector(`dialog.${STAYS}[open]`);
+let waits: Element | null = null;
+/** The page loaded again: at once, or as such a dialog closes (once, whoever asks for it meanwhile). Whether at once. */
+export function loadAgain(): boolean {
+  const dlg = staying();
+  if (!dlg) location.reload();
+  else if (waits !== dlg) (waits = dlg).addEventListener("close", () => location.reload(), { once: true });
+  return !dlg;
+}
+
 /** Account…: a modal dialog with the signed-in account's own settings (its email and Sagebrush account id, with a copy
  * button); Escape, Done or the backdrop closes it. */
 export function openAccountDialog(a: { email: string; id: string }, opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null } = {}): HTMLDialogElement {
@@ -339,17 +355,18 @@ async function followLock(back: boolean) {
   leaving = true;
   if (locked || others || opened.size > 0) {
     if (!others) await Promise.all([flushPage(3000), Promise.race([Promise.all(files.map(async (f) => f.flush?.())).catch(() => {}), new Promise((r) => setTimeout(r, 3000))])]);
-    if (!locked && !others) return location.reload();
+    if (!locked && !others) return void loadAgain();
     const k = others ? 0 : files.reduce((n, f) => n + (f.unsaved?.() ?? 0), 0);
     const stay = others || (k > 0 && !confirm(unsavedQuestion(k, "Leave it anyway?")));
     // (before the page is loaded again: the browser may ask too, and what comes of that isn't told)
     const why = others || signedInHere() ? OTHERS_WHY : NOBODY;
     for (const f of files) try { f.close?.(why); } catch (e) { console.warn("letting go of the files:", e); }
-    // (seen only where the page stays: a question of the browser's holds this back)
-    setTimeout(() => showReloadNotice(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`), stay ? 0 : 2000);
+    // (seen only where the page stays: a question of the browser's holds this back. Behind a dialog that stays: once it's closed)
+    const say = () => { const dlg = staying(); if (dlg) dlg.addEventListener("close", () => setTimeout(say, 2000), { once: true }); else showReloadNotice(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`); };
+    setTimeout(say, stay ? 0 : 2000);
     if (stay) return;
   }
-  location.reload();
+  loadAgain();
 }
 
 /** This page follows who is signed in here from now on: called by every page that opens the workspace, before it does,
@@ -384,7 +401,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   // (asked now: until it's read, who is signed in here isn't known (signed-in.ts))
   const begun = accountAsked();
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
-  let gone = false, offDoc: (() => void) | null = null, looks = false, said = () => {};
+  let gone = false, offDoc: (() => void) | null = null, looks = false, said = () => {}, deleting: HTMLDialogElement | null = null;
   let leaving = false;
   // (`go` answers false when the page stays after all; `first`: what's open let go of before it, not by it)
   const navigate = async (go: (leave?: () => Promise<boolean>) => void | Promise<void | boolean>, first = true) => {
@@ -472,7 +489,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     //  answer is yes)
     item("Sign out", () => void (pageHooks().asks?.() ? Promise.resolve(true) : askSignOut({ parent: slot, returnFocus: btn })).then((yes) => (yes ? navigate(signOut, false) : undefined)));
     if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
-    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget, forget: forgetHere, dialog: (title, mayClose) => accountDialog(title, { parent: slot, returnFocus: btn }, mayClose) }));
+    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget, forget: forgetHere, dialog: (title, mayClose) => (deleting = accountDialog(title, { returnFocus: btn }, mayClose)), over: () => gone }));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       if (browsers) browsers.hidden = !host.browsers!();
@@ -518,7 +535,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   return {
     ready,
     look(on) { if (on === looks) return; looks = on; slot.classList.toggle("sbacct-look", on); said(); },
-    destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.classList.remove("sbacct-look"); slot.replaceChildren(); slot.hidden = true; },
+    destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.classList.remove("sbacct-look"); slot.replaceChildren(); slot.hidden = true; if (deleting && !deleting.classList.contains(STAYS)) { if (deleting.open) deleting.close(); deleting.remove(); } },
   };
 }
 

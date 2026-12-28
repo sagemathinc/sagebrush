@@ -1,0 +1,641 @@
+[
+  {
+    "name": "AlternatingGroup",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> GrpPerm",
+    "summary": "The alternating group on 1, ..., n; the same as Alt.",
+    "examples": [
+      {
+        "code": "AlternatingGroup(5);",
+        "expected": "Permutation group acting on a set of cardinality 5\nOrder = 60 = 2^2 * 3 * 5\n    (3, 4, 5)\n    (1, 2, 3)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "CycleStructure",
+    "kind": "function",
+    "signature": "(<GrpPermElt> g) -> [ <RngIntElt, RngIntElt> ]",
+    "summary": "The lengths of a permutation's cycles, each with how many there are, the longest first.",
+    "examples": [
+      {
+        "code": "CycleStructure(Sym(7)!(1,2,3)(4,5));",
+        "expected": "[ <3, 1>, <2, 1>, <1, 2> ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "CycleDecomposition",
+    "kind": "function",
+    "signature": "(<GrpPermElt> g) -> [ SetIndx ]",
+    "summary": "The cycles of a permutation, fixed points too, each from its least point.",
+    "examples": [
+      {
+        "code": "CycleDecomposition(Sym(6)!(1,4,2)(3,6));",
+        "expected": "[\n    {@ 1, 4, 2 @},\n    {@ 3, 6 @},\n    {@ 5 @}\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "Cycle",
+    "kind": "function",
+    "signature": "(<GrpPermElt> g, <RngIntElt> i) -> SetIndx",
+    "summary": "The cycle of a permutation that the point i is in, starting from i.",
+    "examples": [
+      {
+        "code": "Cycle(Sym(6)!(1,4,2)(3,6), 2);",
+        "expected": "{@ 2, 1, 4 @}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "Fix",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> { RngIntElt }",
+    "summary": "The points that a permutation, or every element of a permutation group, fixes.",
+    "examples": [
+      {
+        "code": "Fix(Sym(6)!(1,4,2)); Fix(sub<Sym(6) | (1,2), (4,5)>);",
+        "expected": "{ 3, 5, 6 }\n{ 3, 6 }\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "GSet",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GSet",
+    "summary": "The points on which a permutation group acts.",
+    "examples": [
+      {
+        "code": "GSet(Alt(4));",
+        "expected": "GSet{@ 1, 2, 3, 4 @}\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "GeneratorsSequence",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> [ GrpPermElt ]",
+    "summary": "The generators of a permutation group as a sequence.",
+    "examples": [
+      {
+        "code": "GeneratorsSequence(Sym(4));",
+        "expected": "[\n    (1, 2, 3, 4),\n    (1, 2)\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "NumberOfGenerators",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The number of generators of a permutation group; the same as Ngens.",
+    "examples": [
+      {
+        "code": "NumberOfGenerators(Sym(4));",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsCyclic",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether a permutation group is cyclic.",
+    "examples": [
+      {
+        "code": "IsCyclic(sub<Sym(5) | (1,2,3), (4,5)>); IsCyclic(Sym(3));",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsSimple",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether a permutation group is simple: its only normal subgroups are itself and the trivial group.",
+    "examples": [
+      {
+        "code": "IsSimple(Alt(5)); IsSimple(Alt(4)); IsSimple(CyclicGroup(7));",
+        "expected": "true\nfalse\ntrue\n"
+      }
+    ],
+    "differs": [
+      "A primitive group whose degree is a fifth or higher power (7776 is the least that isn't a power of a prime), other than the symmetric or alternating group, is refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsPerfect",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether a permutation group is its own derived subgroup.",
+    "examples": [
+      {
+        "code": "IsPerfect(Alt(5)); IsPerfect(Sym(5));",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsSoluble",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether a permutation group is soluble; the same as IsSolvable.",
+    "examples": [
+      {
+        "code": "IsSoluble(Sym(4)); IsSoluble(Alt(5));",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsTrivial",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether a permutation group has only one element.",
+    "examples": [
+      {
+        "code": "IsTrivial(sub<Sym(3) | >); IsTrivial(Alt(3));",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsElementaryAbelian",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether a permutation group is a product of one or more cyclic groups of the same prime order.",
+    "examples": [
+      {
+        "code": "IsElementaryAbelian(sub<Sym(4) | (1,2)(3,4), (1,3)(2,4)>); IsElementaryAbelian(CyclicGroup(4));",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsAlternating",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether a permutation group of degree n > 2 is the alternating group on its n points.",
+    "examples": [
+      {
+        "code": "IsAlternating(sub<Sym(4) | (1,2,3), (2,3,4)>); IsAlternating(Sym(4));",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsAltsym",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether a permutation group contains the alternating group on its points.",
+    "examples": [
+      {
+        "code": "IsAltsym(Sym(5)); IsAltsym(DihedralGroup(5));",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsRegular",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether a permutation group is transitive and only the identity fixes a point.",
+    "examples": [
+      {
+        "code": "IsRegular(CyclicGroup(4)); IsRegular(DihedralGroup(4));",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsSemiregular",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether only the identity of a permutation group fixes a point.",
+    "examples": [
+      {
+        "code": "IsSemiregular(sub<Sym(4) | (1,2)(3,4)>); IsSemiregular(sub<Sym(4) | (1,2)>);",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "Transitivity",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The greatest k for which a permutation group is k-transitive; 0 if it isn't transitive.",
+    "examples": [
+      {
+        "code": "Transitivity(Sym(5)); Transitivity(Alt(5)); Transitivity(DihedralGroup(5));",
+        "expected": "5\n3\n1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsNormal",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <GrpPerm> H) -> BoolElt",
+    "summary": "Whether H, a subgroup of the permutation group G, is normal in G.",
+    "examples": [
+      {
+        "code": "IsNormal(Sym(4), Alt(4)); IsNormal(Sym(4), sub<Sym(4) | (1,2,3)>);",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "NormalClosure",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <GrpPerm> H) -> GrpPerm",
+    "summary": "The least normal subgroup of the permutation group G with H in it.",
+    "examples": [
+      {
+        "code": "#NormalClosure(Sym(4), sub<Sym(4) | (1,2)(3,4)>);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "Core",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <GrpPerm> H) -> GrpPerm",
+    "summary": "The largest normal subgroup of the permutation group G that is in H.",
+    "examples": [
+      {
+        "code": "#Core(Sym(4), sub<Sym(4) | (1,2,3,4), (1,3)>);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "CommutatorSubgroup",
+    "kind": "function",
+    "signature": "(<GrpPerm> H, <GrpPerm> K) -> GrpPerm",
+    "summary": "The subgroup generated by the commutators of elements of H and K, or of G and G for one group.",
+    "examples": [
+      {
+        "code": "#CommutatorSubgroup(Alt(4), Sym(4)); #CommutatorSubgroup(Sym(5));",
+        "expected": "12\n60\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "DerivedSeries",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> [ GrpPerm ]",
+    "summary": "A permutation group, its derived subgroup, that one's derived subgroup, and so on until it no longer changes.",
+    "examples": [
+      {
+        "code": "[ #H : H in DerivedSeries(Sym(4)) ]; [ #H : H in DerivedSeries(Sym(5)) ];",
+        "expected": "[ 24, 12, 4, 1 ]\n[ 120, 60 ]\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "DerivedLength",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The number of steps in the derived series of a permutation group.",
+    "examples": [
+      {
+        "code": "DerivedLength(Sym(4));",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "LowerCentralSeries",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> [ GrpPerm ]",
+    "summary": "The lower central series of a permutation group: G, [G, G], [[G, G], G], and so on.",
+    "examples": [
+      {
+        "code": "[ #H : H in LowerCentralSeries(DihedralGroup(8)) ];",
+        "expected": "[ 16, 4, 2, 1 ]\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "NilpotencyClass",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The nilpotency class of a permutation group; -1 if it isn't nilpotent.",
+    "examples": [
+      {
+        "code": "NilpotencyClass(DihedralGroup(8)); NilpotencyClass(Sym(3));",
+        "expected": "3\n-1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "SolubleResidual",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPerm",
+    "summary": "The least normal subgroup of a permutation group with a soluble quotient: the last term of the derived series.",
+    "examples": [
+      {
+        "code": "#SolubleResidual(Sym(5)); #SolubleResidual(Sym(4));",
+        "expected": "60\n1\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "Centre",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPerm",
+    "summary": "The center of a permutation group; the same as Center.",
+    "examples": [
+      {
+        "code": "#Centre(DihedralGroup(4)); #Centre(Sym(4));",
+        "expected": "2\n1\n"
+      }
+    ],
+    "differs": [
+      "Printing its generators is refused, as Center's."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "Transversal",
+    "aliases": [
+      "RightTransversal"
+    ],
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <GrpPerm> H) -> SetIndx, Map",
+    "summary": "One element of each right coset of H in G, and the map from G to them.",
+    "examples": [
+      {
+        "code": "T, f := Transversal(Sym(3), sub<Sym(3) | (1,2)>); T; f(Sym(3)!(2,3));",
+        "expected": "{@\n    Id($),\n    (1, 2, 3),\n    (1, 3, 2)\n@}\n(1, 3, 2)\n"
+      }
+    ],
+    "differs": [
+      "The representatives, and their order, can be others than Magma's."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "CosetAction",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <GrpPerm> H) -> Map, GrpPerm, GrpPerm",
+    "summary": "The map to the action of the permutation group G on the cosets of H, its image and its kernel.",
+    "examples": [
+      {
+        "code": "f, I, K := CosetAction(Sym(4), sub<Sym(4) | (1,2,3,4), (1,3)>); #I; #K; Degree(I);",
+        "expected": "6\n4\n3\n"
+      }
+    ],
+    "differs": [
+      "Magma numbers the cosets by no rule it documents: printing the image, or an element of it, is refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "CosetImage",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <GrpPerm> H) -> GrpPerm",
+    "summary": "The image of the action of the permutation group G on the cosets of H.",
+    "examples": [
+      {
+        "code": "#CosetImage(Sym(4), sub<Sym(4) | (1,2,3,4), (1,3)>);",
+        "expected": "6\n"
+      }
+    ],
+    "differs": [
+      "Magma numbers the cosets by no rule it documents: printing the image, or an element of it, is refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "CosetKernel",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <GrpPerm> H) -> GrpPerm",
+    "summary": "The kernel of the action of the permutation group G on the cosets of H; the same as Core.",
+    "examples": [
+      {
+        "code": "#CosetKernel(Sym(4), sub<Sym(4) | (1,2,3,4), (1,3)>);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "WreathProduct",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <GrpPerm> H) -> GrpPerm",
+    "summary": "The wreath product of two permutation groups: H permutes copies of G, one for each point of H.",
+    "examples": [
+      {
+        "code": "WreathProduct(Sym(3), Sym(2));",
+        "expected": "Permutation group acting on a set of cardinality 6\nOrder = 72 = 2^3 * 3^2\n    (1, 4)(2, 5)(3, 6)\n    (1, 2, 3)\n    (1, 2)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  }
+]

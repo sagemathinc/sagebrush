@@ -1,4 +1,4 @@
-<!-- description: What end-to-end encrypted sync hides from Sagebrush's server, what the server can still see, what isn't end-to-end encrypted yet, and what to do if you need more. -->
+<!-- description: What end-to-end encrypted sync hides from Sagebrush's server, what the server can still see, what isn't end-to-end encrypted, and what to do if you need more. -->
 # What end-to-end encryption hides, and what the server can still see
 
 Sync is always end-to-end encrypted: there's no other kind. Your devices encrypt what they sync before it leaves them, and only your devices hold the keys. Sagebrush's server stores and forwards what they send, but can't read it.
@@ -7,7 +7,7 @@ That doesn't make everything invisible. Each change is encrypted on its own, so 
 
 ## Status today {#status}
 
-Sync is still being tested, and isn't offered everywhere yet: where it isn't, the Storage panel says that sync isn't available on this site, and nothing syncs.
+sagebrush.space doesn't offer sync yet, and nothing syncs there. Once you're signed in, its Storage panel says that sync isn't available; signed out, it asks you to sign in. Sync is being tested on dev.sagebrush.space, the test site. A self-hosted site doesn't sync.
 
 An earlier test version of sync wasn't end-to-end encrypted. This version never uses what that one stored, but it stays on the server, and the server can read it, until it's deleted. When you turn sync on, your files go up again, encrypted, and each notebook goes up again, with its history, from a browser that has it. If one of your browsers had changes that no other has yet, sync says that they aren't here until you open Sagebrush in that browser once.
 
@@ -28,15 +28,16 @@ These are encrypted on your device, and the server only ever has ciphertext:
 - **How much and how often:** each change's exact size, and each stored file's original length (sizes aren't padded) and the time it was made, so the server sees your editing activity and its timing, change by change. It also sees how much you store in total, and how often each item is downloaded. It sees which changes refer to which stored items, so it can tell, for example, that a change dropped an item an earlier change added.
 - **That a notebook or board exists:** each one has a random id that carries no name or path. The server sees its kind (notebook, board or chat), when it was created, how many changes it has, their sizes and times, and which changes build on which.
 - **Repeats:** when the same file content is stored twice in your account, the server can tell the two copies are equal, without reading them.
-- **Sharing:** whether you share with someone, and with which account. When you publish a link, what you publish is public and anyone can read it, the server included.
+- **Publishing:** which links you've published, and when. What you publish is public: anyone with the link can read it, the server included.
 
 An attacker who got a copy of the server's stored sync records would learn the stored parts of the above, though none of your contents, and no names or paths, with one exception. If you gave an agent access to your files through Sagebrush's server, which isn't offered any more, that access is no longer used, but its record keeps the agent's name and the folders you chose, readable, until you delete your synced data. The paths of that agent's calls were logged too: each one is deleted after 7 days.
 
-## What isn't end-to-end encrypted yet {#not-yet}
+## What isn't end-to-end encrypted {#not-yet}
 
-These are encrypted on the way and at rest, but Sagebrush's server can read them today. Making each of them end-to-end is planned:
+- **What you publish as a link:** Sagebrush's server can read it, and so can the people who run the server ([Sharing](sharing#publish)).
+- **Your account's details:** the list above says which. Sagebrush's administrators can see them.
 
-- **Agents' conversation logs** that Sagebrush keeps so you can read them on another device.
+Your chats with agents aren't on this list, because Sagebrush's server keeps no copy of them that it can read. They're kept in your browser, or on the computer that runs the agent.
 
 ## The limits {#limits}
 
@@ -50,6 +51,6 @@ These are encrypted on the way and at rest, but Sagebrush's server can read them
 
 If this metadata is too much for you:
 
-- **Run your own Sagebrush server.** Then the stored metadata above stays on a machine you control. Your hosting provider, your network and your sign-in provider can still see what they normally see.
+- **Run your own Sagebrush server.** It doesn't sync, so your notebooks and files stay in your browser. Accounts and published links are kept on a machine you control. Your hosting provider, your network and your sign-in provider can still see what they normally see.
 - **Don't turn on sync:** without sync, your notebooks and files stay in your browser on your device.
-- **Keep sensitive names out of device names, and keep shares to the people who need them.**
+- **Keep sensitive names out of device names, and publish only what anyone may read.**

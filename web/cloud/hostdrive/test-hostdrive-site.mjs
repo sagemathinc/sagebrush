@@ -83,7 +83,7 @@ const read = host({ ...o, cookie, password: saved.password, read: "notes.txt" })
 ok(read.text === "from the host\n", "and its person reads it through the site, with the host's password", read);
 
 await db.prepare("UPDATE accounts SET disabled = 1 WHERE account_id = ?1").bind(A).run();
-ok((await asHost(made.grant)).status === 401, "the account disabled: its host is refused");
+ok((await asHost(made.grant)).status === 503, "the account disabled: its host is given nothing for now");
 await db.prepare("UPDATE accounts SET disabled = NULL WHERE account_id = ?1").bind(A).run();
 ok((await asHost(made.grant)).status === 200, "(and not when it isn't)");
 

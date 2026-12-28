@@ -110,7 +110,7 @@ test("the CPython package's preparser agrees on those literals and field strings
   assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), ROWS.map(([, , old]) => old));
 });
 
-test("a real literal with underscores, run: the debug field shows them, and they count as digits for the precision, as Sage 10.10", () => {
+test("a real literal with underscores, run: the debug field shows them as typed, and they count as digits for the precision, as Sage 10.10", () => {
   const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
   const { join } = require("node:path") as typeof import("node:path");
   const CLI = join(__dirname, "..", "src", "cli.js");
@@ -131,7 +131,7 @@ test("a real literal with underscores, run: the debug field shows them, and they
     "except TypeError: print('TypeError')",
   ].join("\n"));
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "RealNumber('1_000.5')=1000.50000000000 RealNumber('1_0e3')=10000.0000000000\n87 True 54 53\nTrue 53\n90 10.5000000000000\n-infinity 53\nTypeError\n");
+  assert.equal(r.stdout, "1_000.5=1000.50000000000 1_0e3=10000.0000000000\n87 True 54 53\nTrue 53\n90 10.5000000000000\n-infinity 53\nTypeError\n");
   // (a literal whose underscores Python refuses is its SyntaxError)
   const bad = sage("x = 1__0.5");
   assert.notEqual(bad.status, 0);
