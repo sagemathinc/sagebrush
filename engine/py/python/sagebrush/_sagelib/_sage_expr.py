@@ -2892,6 +2892,9 @@ class Expression:
         """The numerical value: an element of RR, or of CC if it is complex
         (or of RealField(prec), ComplexField(prec)).
 
+        More digits of an unevaluated integral are an estimate, not a proof: two quadratures with other nodes and at
+        another precision agree on them. If they don't, an error says so.
+
         EXAMPLES::
 
             sage: pi.n(), sqrt(2).n(), (1 + I).n(), exp(1).N()  # sagebrush only
@@ -2902,9 +2905,13 @@ class Expression:
             sage: m.n()
             1.93316631591500e-8
             sage: m.n(100)  # sagebrush only
+            1.9331663603428459630826807839e-8
+            sage: integrate(exp(-x)*log(x), x, 0, oo, hold=True).n(150)  # sagebrush only
+            -0.57721566490153286060651209008240243104215934
+            sage: integrate(abs(x - 1/3), x, 0, 1, hold=True).n(100)  # sagebrush only
             Traceback (most recent call last):
             ...
-            NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits...
+            NotImplementedError: cannot evaluate integrate(abs(x - 1/3), x, 0, 1) at 100 bits...
             sage: t = var('t'); (t + pi).n(100)  # sagebrush only
             t + 3.1415926535897932384626433833
         """
@@ -2921,6 +2928,8 @@ class Expression:
                 if _closed(self):
                     return _integral_value(*self.operands(), bits)
             else:
+                if bits is not None and bits > 54 and not _evaluate_integrals(self, None)._names():
+                    return _integrals_inside(self, bits)
                 reduced = _evaluate_integrals(self, bits)
                 if reduced._s != self._s:
                     return reduced.n(prec, digits)
@@ -11974,10 +11983,7 @@ def _integral_value(f, x, a, b, bits):
         if a._s == b._s:
             from _sage_real import RealField
             return RealField(bits)(0)
-        # Everything below is in doubles: not the digits asked for (#26675).
-        raise NotImplementedError(
-            "cannot evaluate integrate(%s, %s, %s, %s) at %s bits: an unevaluated integral is computed in double precision "
-            "only. Its .n() gives that value, and numerical_integral an estimate of the error too" % (f, x, a, b, bits))
+        return _many_digits(f, x, a, b, bits)
     a, b = float(a), float(b)
     if a == b:
         return _real(0.0)
@@ -12005,6 +12011,46 @@ def _integral_value(f, x, a, b, bits):
                         return CC(z) if z.imag else _real(z.real)
     # A machine float, as Sage's N gives. Unlike numerical_integral, it has no error channel for a failed run.
     return _held_quadrature(f, x, a, b)
+
+
+def _many_digits(f, x, a, b, bits):
+    """The held integral to more digits than a double has: an estimate that two runs and the double agree on, else an error."""
+    from _sage_tanh_sinh import _NoValue, _definite
+    if float(a) > float(b):
+        return -_many_digits(f, x, b, a, bits)
+    near = _in_doubles(f, x, float(a), float(b))
+    first = next(near, None)
+    try:
+        return _definite(f, x, a, b, bits, first, near)
+    except _NoValue as err:
+        why = str(err)
+    if first is not None:
+        why += ". Its .n() gives the value in double precision, and numerical_integral an estimate of the error too"
+    raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) at %s bits: %s" % (f, x, a, b, bits, why))
+
+
+def _in_doubles(f, x, a, b):
+    # (the closed form of a kernel can lose digits that the quadrature has)
+    for value in (lambda: _integral_value(f, x, a, b, 53), lambda: _held_quadrature(f, x, a, b)):
+        try:
+            yield complex(value())
+        except (ValueError, ArithmeticError, NotImplementedError):
+            pass
+
+
+def _integrals_inside(expr, bits):
+    """The value of an expression with unevaluated integrals in it, to more digits than a double has."""
+    from _sage_real import ComplexField, ComplexNumberMP, RealField, evaluate
+    before, extra = None, 32
+    while extra <= 8 * bits + 512:
+        w = bits + extra
+        v = evaluate(_evaluate_integrals(expr, w), w)
+        # (what the operations around the integrals lose shows when the working precision changes)
+        if v and before is not None and abs(v - before) <= abs(v) >> (bits + 8):
+            return (ComplexField if isinstance(v, ComplexNumberMP) else RealField)(bits)(v)
+        before, extra = v, 3 * extra
+    raise NotImplementedError(
+        "cannot evaluate %s at %s bits: the value is 0 or too close to it for a number of correct digits" % (expr, bits))
 
 
 def _held_quadrature(f, x, a, b, exact=False):
