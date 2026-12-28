@@ -400,13 +400,13 @@ export function notebookChrome(o: {
   const cparts = consolePanelMarkup("a fresh, ephemeral session (not the notebook's)");
   const cnote = cparts.note!.textContent ?? "";
   document.body.append(cparts.el);
-  let consoleP: ReturnType<typeof consolePanel> | null = null;
+  let consoleP: ReturnType<typeof consolePanel> | null = null, consolePy: { kernel: any; dispose(): void } | null = null;
   async function openConsole() {
     const m = o.mod() ?? (await notebookModule()), consoleWs = (await o.workspace?.()) ?? null;
     consoleP ??= consolePanel({
       parts: cparts, base: SITE.href,
       // (in the sealed frame as a notebook's; what's typed there is the person's own, so it has this browser's files)
-      kernel: () => m.pageKernel({ site: SITE.href, name: "sagebrush-console", files: consoleWs ? { ws: consoleWs, ref: null } : null, title: () => "Console", shown: () => alive, say: (t: string) => say(t, 5000) }).kernel,
+      kernel: () => (consolePy = m.pageKernel({ site: SITE.href, name: "sagebrush-console", files: consoleWs ? { ws: consoleWs, ref: null } : null, title: () => "Console", shown: () => alive, say: (t: string) => say(t, 5000) })).kernel,
       createNotebook: (root, opts) => m.createNotebook(root, { ...opts, assetBase: SITE.href, remotePictures: "click" }),
       mode: () => o.comp()?.mode ?? "python",
       announce: (t) => say(t, 2000),
@@ -685,7 +685,7 @@ export function notebookChrome(o: {
       try { docDlg.dlg.close(); } catch {}
       docDlg.dlg.remove(); aboutDlg.remove();
       // (its console's interpreter ended, its Terminal left as the page's (it is the workspace's, not this notebook's))
-      consoleP?.close(); cparts.el.remove();
+      consoleP?.close(); consolePy?.dispose(); cparts.el.remove();
       tt?.close(); pastGone = true; past?.close();
     },
   };

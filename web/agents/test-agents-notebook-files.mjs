@@ -21,7 +21,7 @@ const nb = (...codes) => J({ cells: codes.map((code, i) => ({ cell_type: "code",
 try {
   const P = await B.tab();
   // (the workers the page itself starts, and the runner's frames)
-  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (self === top) { window.__workers = []; window.Worker = class extends Worker { constructor(u, o) { super(u, o); window.__workers.push(String(u)); } }; }` });
+  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (self === top) { window.__workers = []; window.Worker = class extends Worker { constructor(u, o) { super(u, o); window.__workers.push(String(u)); } }; window.__ports = []; window.MessageChannel = class extends MessageChannel { constructor() { super(); window.__ports.push(this.port1); } }; }` });
   const go = async () => {
     await P.send("Page.navigate", { url: `${site}/agents/?ui=next&chat&speed=20&setup=0` });
     await P.until(`document.readyState === "complete" && !!document.querySelector("#editor textarea, #editor .mb-block") && !!${REG}`, 40000);
@@ -89,7 +89,7 @@ try {
   ok("NF-allow", (await out(2)) === "kept 5" && (await settled("/proj/out.txt", "made here")) === "made here", "allowed: the same run goes on, and the file is there", [await out(2), await text("/proj/out.txt")]);
   const m = await run(3);
   ok("NF-more", !(await P.ev(`!!${DLG}`)) && m === "['helper.py', 'moved.csv']", "in that folder nothing more is asked", m);
-  ok("NF-gone", (await settled("/proj/out.txt", null)) === null && (await settled("/proj/moved.csv", "a,b\n1,2\n")) === "a,b\n1,2\n" && (await text("/proj/data.csv")) === null, "deleted and renamed here, so it is in this browser's files", [await text("/proj/out.txt"), await text("/proj/moved.csv")]);
+  ok("NF-gone", (await settled("/proj/out.txt", null)) === null && (await settled("/proj/moved.csv", "a,b\n1,2\n")) === "a,b\n1,2\n" && (await settled("/proj/data.csv", null)) === null, "deleted and renamed here, so it is in this browser's files", [await text("/proj/out.txt"), await text("/proj/moved.csv")]);
 
   // ---- what others change
   await P.ev(`(async () => { const L = ${REG}, r = await L.read("/proj/moved.csv"); return L.writeIfUnchanged("/proj/moved.csv", new TextEncoder().encode("changed outside"), r.sha256); })()`);
@@ -246,6 +246,143 @@ try {
   await open("/proj/theirs.ipynb", 4);
   await begin(1);
   ok("NF-back", await P.until(`document.querySelectorAll('iframe[src*="runner/"]').length === 1`, 15000).then(() => true, () => false) && !/safely/.test(await P.ev(`${DLG}?.innerText ?? ""`)), "a network again: the next one runs in the frame", await P.ev(`${DLG}?.innerText ?? ""`));
+
+  // ---- nothing in the files is lost: what it can't read isn't written over, a rename that can't be keeps what it was
+  await go();
+  const esc = async () => { for (let still = 0; still < 4; ) { if (await P.ev(`!!${DLG}`)) { still = 0; await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); } else still++; await sleep(150); } };
+  const kind = (path) => P.ev(`window.__pageFiles.w.stat(${J(path)}).then((e) => e?.kind ?? null)`);
+  const said = (re, ms = 5000) => P.until(`${re}.test(document.body.innerText)`, ms).then(() => true, () => false);
+  for (const [p, t] of [["log.txt", "old\n"], ["x.txt", "theirs"], ["w.txt", "theirs"], ["src.txt", "source"]]) await put(`/keep/${p}`, t);
+  await put("/keep/sub/inside.ipynb", nb("1"));
+  await put("/keep/far.ipynb", nb(`with open("log.txt", "a") as f: f.write("new\\n")`, `open("x.txt", "x").write("mine")`, `open("w.txt", "w").write("mine")`,
+    `import os as o3\nopen("t.txt", "w").write("n")\no3.replace("t.txt", "log.txt")`,
+    `import os as o4\nopen("n1.txt", "w").write("a")\nwith open("n1.txt", "a") as f: f.write("b")\no4.rename("n1.txt", "n2.txt")\nopen("n1.txt", "w").write("c")\nprint(open("n2.txt").read())`), "create");
+  await open("/keep/far.ipynb", 5);
+  await begin(0); await ask(); await press("Allow in /keep"); await idle();
+  const over = await ask(3000);
+  ok("NF-unread-append", (await out(0)).includes("PermissionError") && (await settled("/keep/log.txt", "?", 800)) === "old\n" && /trying to write log\.txt in \/keep.*there already/s.test(over ?? ""), "it adds to a file it can't read: refused in words and asked about, and the file is as it was", [await out(0), await text("/keep/log.txt"), over]);
+  await esc();
+  await begin(1); await idle(); await esc(); await begin(2); await idle(); await esc();
+  ok("NF-unread-write", /Error/.test(await out(1)) && /PermissionError/.test(await out(2)) && (await settled("/keep/x.txt", "?", 800)) === "theirs" && (await text("/keep/w.txt")) === "theirs", '"x" and "w" the same: no file it can\'t read is replaced', [await out(1), await out(2), await text("/keep/x.txt"), await text("/keep/w.txt")]);
+  await begin(3); await idle(); await esc();
+  ok("NF-unread-rename", /PermissionError/.test(await out(3)) && (await settled("/keep/t.txt", "n")) === "n" && (await text("/keep/log.txt")) === "old\n", "nor by a rename onto it", [await out(3), await text("/keep/t.txt"), await text("/keep/log.txt")]);
+  await begin(4); await idle();
+  const fresh = !(await P.ev(`!!${DLG}`)); await esc();
+  ok("NF-unread-new", fresh && (await out(4)) === "ab" && (await settled("/keep/n2.txt", "ab")) === "ab" && (await settled("/keep/n1.txt", "c")) === "c", "a new file it makes, adds to, renames and makes again: kept, and nothing asked", [await out(4), await text("/keep/n2.txt"), await text("/keep/n1.txt")]);
+  await begin(0); await ask(); await press("Allow in /keep"); await idle(); await sleep(500);
+  await begin(0); await idle();
+  ok("NF-unread-let", (await settled("/keep/log.txt", "old\nnew\n")) === "old\nnew\n", "let it read there: it adds to the file", [await out(0), await text("/keep/log.txt")]);
+  await esc();
+
+  await put("/keep/own.ipynb", nb(`import os\nos.rename("src.txt", "far.ipynb")\nprint("done")`, `import os as p1\nopen("src.txt", "w").write("other")\np1.remove("far.ipynb")`,
+    `import os as p2\np2.makedirs("a/b")\np2.mkdir("gone")\np2.rmdir("gone")\np2.rename("a", "c")\nopen("c/f.txt", "w").write("1")\np2.rename("c", "d")\nopen("d/f.txt", "w").write("2")`, `import os as p3\np3.rmdir("sub")`, `import os as p4\np4.rename("sub", "sub2")\nprint(p4.path.isdir("sub2"))`,
+    `import os as p5\np5.rename("d", "d/b/e")`, `import shutil, os as p6\np6.mkdir("tmp")\nopen("tmp/a.txt", "w").write("x")\nshutil.rmtree("tmp")\np6.makedirs("res")\nopen("res/a.txt", "w").write("x")\np6.rename("res", "res2")\nshutil.rmtree("res2")\nprint([x for x in p6.listdir() if x in ("tmp", "res", "res2")])`));
+  await open("/keep/own.ipynb", 7);
+  await begin(0); await ask(); await press("Allow in /keep"); await idle();
+  const told = await said("/src\\.txt isn't renamed/");
+  ok("NF-rename-no", told && (await settled("/keep/src.txt", "?", 800)) === "source" && (await kind("/keep/far.ipynb")) === "notebook", "a rename onto a notebook isn't kept: said, and the file is where it was", [told, await text("/keep/src.txt"), await kind("/keep/far.ipynb")]);
+  await begin(1); await idle();
+  ok("NF-rename-after", (await settled("/keep/src.txt", "?", 800)) === "source" && (await kind("/keep/far.ipynb")) === "notebook", "…and what Python does after, taking it for moved, neither writes over it nor deletes the notebook", [await text("/keep/src.txt"), await kind("/keep/far.ipynb")]);
+  await begin(2); await idle();
+  const kinds = async () => J([await kind("/keep/d"), await kind("/keep/d/b"), await text("/keep/d/f.txt"), await kind("/keep/a"), await kind("/keep/c"), await kind("/keep/gone")]);
+  for (let i = 0; i < 40 && (await kinds()) !== '["folder","folder","2",null,null,null]'; i++) await sleep(100);
+  ok("NF-folders", (await kinds()) === '["folder","folder","2",null,null,null]', "folders made, removed and renamed, an empty one too, are so in this browser's files", [await kinds(), await out(2)]);
+  await begin(3); await idle();
+  const saidSub = await said("/sub isn't deleted/");
+  await begin(4); await idle();
+  for (let i = 0; i < 30 && !(await kind("/keep/sub2/inside.ipynb")); i++) await sleep(100);
+  ok("NF-folder-more", saidSub && (await out(4)) === "True" && (await kind("/keep/sub2/inside.ipynb")) === "notebook" && (await kind("/keep/sub")) === null, "a folder with a notebook in it isn't deleted as empty, said so, and is renamed with it", [saidSub, await out(4), await kind("/keep/sub2/inside.ipynb"), await kind("/keep/sub")]);
+  await begin(5); await idle();
+  ok("NF-folder-into", /OSError/.test(await out(5)) && (await kind("/keep/d/b")) === "folder" && (await text("/keep/d/f.txt")) === "2", "a folder renamed into itself: Python's error, and nothing moved", [await out(5), await kinds()]);
+
+  const twice = [];
+  for (let i = 0; i < 2; i++) { await begin(6); await idle(); await sleep(800); twice.push(await out(6)); }
+  ok("NF-folder-twice", J(twice) === '["[]","[]"]' && !(await kind("/keep/tmp")) && !(await kind("/keep/res")) && !(await kind("/keep/res2")), "a folder made, written into and deleted or renamed stays so: the cell runs again", twice);
+
+  // ---- what File's Permissions… says before the first Run holds in that run; reading taken away or given in another tab
+  await put("/keep/first.ipynb", nb(`v = 1\nopen("made.txt", "w").write(open("src.txt").read())`, `print("v" in globals())`, `print(open("src.txt").read())`), "create");
+  await open("/keep/first.ipynb", 3);
+  await P.ev(`([...document.querySelectorAll('[data-f="permissions"]')].at(-1).click(), true)`);
+  await ask(3000); await press("Allow file changes anywhere"); await sleep(100); await press("Allow reading all files"); await sleep(100); await press("Close");
+  await begin(0); await sleep(300);
+  await Promise.race([idle(), ask(20000)]);
+  const early = !(await P.ev(`!!${DLG}`)); await esc(); await idle();
+  ok("NF-before", early && (await settled("/keep/made.txt", "source")) === "source", "allowed before the first Run: it reads and writes in it, and nothing is asked", [early, await out(0), await text("/keep/made.txt")]);
+  const Q = await B.tab();
+  await Q.send("Page.navigate", { url: `${site}/version.json` });
+  await Q.until(`location.origin === ${J(new URL(site).origin)} && document.readyState === "complete"`, 10000);
+  const reads = (from, to) => Q.ev(`(() => { const r = JSON.parse(localStorage.getItem("sagebrush-grants")); let n = 0; for (const d of Object.values(r.docs)) if (${from}) { d.read = ${J(to)}; n++; } localStorage.setItem("sagebrush-grants", JSON.stringify(r)); return n; })()`);
+  await P.send("Page.bringToFront");
+  const cut = await reads(`d.read?.includes("/") && d.write?.includes("/")`, []);
+  await sleep(1500);
+  const v = await run(1); await begin(2); await idle(); await esc();
+  ok("NF-tab-less", cut === 1 && v === "False" && /FileNotFoundError/.test(await out(2)), "reading taken away in another tab: it starts anew, without what it was given", [cut, v, await out(2)]);
+  const gave = await reads(`d.write?.includes("/")`, ["/"]);
+  await sleep(1500);
+  await begin(2); await idle();
+  ok("NF-tab-more", gave >= 1 && (await out(2)) === "source", "…and given there: it has the files", [gave, await out(2)]);
+  await B.send("Target.closeTarget", { targetId: Q.targetId });
+  await P.send("Page.bringToFront");
+
+  // ---- a folder renamed brings nothing it can't read to where it reads, and makes nothing Python's that it didn't have
+  await put("/data9/pub.txt", "public"); await put("/priv9/deep/secret.txt", "secret");
+  for (const p of ["box/a.txt", "other.txt"]) await put(`/nb9/${p}`, "theirs");
+  await put("/nb9/reach.ipynb", nb(`print(open("/data9/pub.txt").read())`, `import os as r1\nr1.mkdir("/priv9")\nr1.rename("/priv9", "/data9/x")`,
+    `import os as r2\nr2.mkdir("/priv9")\nr2.rename("/data9", "/gone9")\nr2.rename("/priv9", "/data9")`, `import os as r3\nr3.mkdir("/priv9")\nr3.rename("/priv9", "/away9")`,
+    `import os as r4\nprint([[f for f in fs] for d, _, fs in r4.walk("/") if fs])`), "create");
+  await open("/nb9/reach.ipynb", 5);
+  await P.ev(`([...document.querySelectorAll('[data-f="permissions"]')].at(-1).click(), true)`);
+  await ask(3000); await press("Allow file changes anywhere"); await sleep(100); await press("Close");
+  await begin(0); await ask(); await press("Allow in /data9"); await sleep(600);
+  const pub = await run(0);
+  const fresh9 = async () => { await go(); await open("/nb9/reach.ipynb", 5); await begin(4); await idle(); const x = await out(4); await esc(); return x; };
+  await begin(1); const asks9 = await ask(5000); await idle(); await sleep(500); await esc();
+  const in1 = [await text("/priv9/deep/secret.txt"), await kind("/data9/x")], sees1 = await fresh9();
+  ok("NF-reach-into", pub === "public" && in1[0] === "secret" && in1[1] === null && /trying to move secret\.txt in \/priv9\/deep/.test(asks9 ?? "") && sees1 === "[['pub.txt']]", "a folder with a file it can't read, renamed to below one it reads: not renamed, asked about, and not read after a restart", [pub, in1, asks9, sees1]);
+  await begin(2); await idle(); await sleep(800); await esc();
+  const in2 = [await text("/priv9/deep/secret.txt"), await kind("/data9"), await text("/gone9/pub.txt")], sees2 = await fresh9();
+  ok("NF-reach-as", in2[0] === "secret" && in2[1] === null && in2[2] === "public" && !/secret/.test(sees2), "…nor to the name of the folder it reads, that one renamed away first", [in2, sees2]);
+  await begin(3); await idle();
+  ok("NF-reach-out", (await settled("/away9/deep/secret.txt", "secret")) === "secret" && (await kind("/priv9")) === null && !/secret/.test(await fresh9()), "to where it doesn't read: renamed whole, with what it can't read", [await text("/away9/deep/secret.txt"), await kind("/priv9")]);
+  // (as its interpreter's own messages, where a run can't wait for the page's answer, or made up)
+  const says = (m) => P.ev(`(() => { const u = (t) => new TextEncoder().encode(t); window.__ports.at(-1).dispatchEvent(new MessageEvent("message", { data: ${m} })); return true; })()`);
+  await says(`{ fsChanged: "/nb9/box/a.txt", data: u("mine") }`); await sleep(400); await esc();
+  await says(`{ fsRename: { from: "/nb9/box", to: "/nb9/box2", changes: [["/nb9/box/a.txt", null], ["/nb9/box2/a.txt", u("mine")]], dirs: [""] } }`); await sleep(400);
+  await says(`{ fsChanged: "/nb9/box2/a.txt", data: u("mine") }`); await sleep(500); await esc();
+  const box = await text("/nb9/box2/a.txt");
+  await says(`{ fsChanged: "/nb9/box2/a.txt", data: null }`); await sleep(500);
+  ok("NF-had", box === "theirs" && (await text("/nb9/box2/a.txt")) === "theirs", "a file it can't read, moved with its folder, is still not Python's: neither written over nor deleted", [box, await text("/nb9/box2/a.txt")]);
+  await says(`{ fsRename: { from: "/nb9/box2", to: "/nb9/box3", changes: [["/nb9/other.txt", u("mine")]], dirs: [""] } }`); await sleep(400);
+  await says(`{ fsChanged: "/nb9/other.txt", data: u("mine") }`); await sleep(500); await esc();
+  ok("NF-had-named", (await text("/nb9/other.txt")) === "theirs" && (await kind("/nb9/box3")) === null, "a rename that names a file from elsewhere does nothing, and the file is as it was", [await text("/nb9/other.txt"), await kind("/nb9/box3")]);
+
+  // ---- a file its code made is its own only till another changes it
+  await put("/pub7/p.txt", "p"); await put("/pub7/d0/x.txt", "x");
+  await put("/mk/m.ipynb", nb(`with open("log.txt", "a") as f1: f1.write("mine\\n")`, `with open("gone.txt", "a") as f2: f2.write("mine\\n")`, `import os as k1\nk1.makedirs("/mk/d", exist_ok=True)\nwith open("/mk/d/f.txt", "w") as f3: f3.write("mine")`,
+    `import os as k2\nk2.rename("/mk/d", "/pub7/d")`, `print(open("/pub7/p.txt").read())`, `import os as k3\nk3.remove("log.txt")`), "create");
+  const edit = (path, t) => P.ev(`(async () => { const L = ${REG}, r = await L.read(${J(path)}); return (await L.writeIfUnchanged(${J(path)}, new TextEncoder().encode(${J(t)}), r.sha256)).ok; })()`);
+  await open("/mk/m.ipynb", 6);
+  await P.ev(`([...document.querySelectorAll('[data-f="permissions"]')].at(-1).click(), true)`);
+  await ask(3000); await press("Allow file changes anywhere"); await sleep(100); await press("Close");
+  await begin(4); await ask(); await press("Allow in /pub7"); await sleep(500);
+  for (const i of [0, 1, 2]) { await begin(i); await idle(); await sleep(300); await esc(); }
+  await begin(0); await idle(); await sleep(300);
+  const own2 = [await settled("/mk/log.txt", "mine\nmine\n"), await text("/mk/gone.txt"), await text("/mk/d/f.txt")];
+  await edit("/mk/log.txt", "person\n"); await edit("/mk/d/f.txt", "person");
+  await says(`{ fsChanged: "/mk/log.txt", data: u("mine") }`); await sleep(500); await esc();
+  const forged = await text("/mk/log.txt");
+  await begin(0); await idle(); const said0 = await out(0); await sleep(400); await esc();
+  await begin(5); await idle(); const said5 = await out(5); await sleep(400); await esc();
+  ok("NF-made-edited", J(own2) === J(["mine\nmine\n", "mine\n", "mine"]) && forged === "person\n" && /PermissionError/.test(said0) && /PermissionError/.test(said5) && (await text("/mk/log.txt")) === "person\n", "made by its code, then changed by the person: neither added to nor deleted, and said", [own2, forged, said0, said5, await text("/mk/log.txt")]);
+  await P.ev(`window.__pageFiles.w.remove("/mk/gone.txt").then(() => true)`); await put("/mk/gone.txt", "another\n"); await sleep(300);
+  await begin(1); await idle(); const said1 = await out(1); await sleep(400); await esc();
+  ok("NF-made-replaced", /PermissionError/.test(said1) && (await text("/mk/gone.txt")) === "another\n", "…deleted, and another put there: the same", [said1, await text("/mk/gone.txt")]);
+  await begin(3); const asks3 = await ask(5000); await idle(); await sleep(400); await esc();
+  ok("NF-made-moved", (await text("/mk/d/f.txt")) === "person" && (await kind("/pub7/d")) === null && /trying to move f\.txt in \/mk\/d/.test(asks3 ?? ""), "…and its folder renamed to where it reads: not renamed, and asked about", [await text("/mk/d/f.txt"), await kind("/pub7/d"), asks3]);
+  await begin(0); await ask(); await press("Allow in /mk"); await idle(); await sleep(800);
+  await begin(0); await idle();
+  ok("NF-made-let", (await settled("/mk/log.txt", "person\nmine\n")) === "person\nmine\n", "let it read there: it adds to what the person wrote", [await out(0), await text("/mk/log.txt")]);
+  await esc();
 
   // ---- a finger: down and up on the button counts; not one from before the question could be read, nor one that slid off it
   await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });

@@ -70,7 +70,7 @@ wasmAsset("SKLTREE", __SB_SKLTREE_HASH__);
 import "../build/cli/lib-meta.gen.js";
 import { chunkUrls, onChunkInstalled, onOfflineMissing, prefetchFiles, prefetchMode } from "./lib-lazy";
 import { fetchMoving } from "./stall-fetch.js";
-import { __hooks, load as loadFiles, mount, mediate, put as putFile, putDir, scratch, setWritable, startIn } from "./shims/fs";
+import { __hooks, load as loadFiles, mount, mediate, put as putFile, stale, putDir, scratch, setWritable, startIn } from "./shims/fs";
 import { relayChannel } from "./file-relay";
 import { consumeCtrlC } from "../src/runtime/interrupt";
 import { listingEpoch } from "../src/runtime/listing-epoch";
@@ -409,7 +409,7 @@ __hooks.refused = (path, what, why) => postMessage({ fsRefused: path, what, why 
 // prompt go on as before), nor before the holder says it answers them ({fsAskable: true}: the notebook page only).
 const ASK_MAX = 96 * 1024;
 const ASK_TAG = Math.random().toString(36).slice(2, 10);
-let askCount = 0, asking = false, askRun: number | null = null, askable = false;
+let askCount = 0, asking = false, askRun: number | null = null, askable = false, keepsFolders = false;
 __hooks.ask = (path, what) => {
   if (!askable || !epochWord || !policySet || asking || askRun === null || !(R.INTR.buffer instanceof SharedArrayBuffer)) return "unavailable";
   asking = true;
@@ -432,6 +432,9 @@ __hooks.ask = (path, what) => {
     asking = false;
   }
 };
+// (where its files are withheld: whether one it doesn't have is there, asked the same way before it makes one. Where a run
+// can't wait for the answer, the page keeps no such file, and says so)
+const unseen = (path: string) => __hooks.ask!(path, "new") === "denied";
 // What this document may change (confinement phase 2, write trees; design: PACKET-r3, the correctness review's and the hardening review's DESIGN
 // CLEAR): the page sends {fsWrite: {epoch, state, trees}} before anything runs, and again at every change of it.
 // - One word shared with whoever holds this worker (the page, or the runner's frame) holds only the epoch: the holder
@@ -590,6 +593,13 @@ self.onmessage = async (ev: MessageEvent) => {
   if (typeof m.filesWithheld === "boolean") {
     withheld = m.filesWithheld;
     __hooks.looked = withheld ? look : null;
+    __hooks.unseen = withheld ? unseen : null;
+    return;
+  }
+  // (this page keeps folders too, those made, removed and renamed; another isn't told of them)
+  if (m.fsFolders === true) {
+    keepsFolders = true;
+    __hooks.folder = (path, present) => { if (mine(path) && !scratch(path)) postMessage({ fsFolder: path, present }); };
     return;
   }
   if (m.fsAskable === true) {
@@ -605,10 +615,10 @@ self.onmessage = async (ev: MessageEvent) => {
     if (!policySet) {
       policySet = true;
       // (a rename told as one change, which the page admits whole: only to a page that keeps this document's files)
-      __hooks.renamed = (from, to, changes) => {
+      __hooks.renamed = (from, to, changes, dirs) => {
         const sent = held?.state === "on" ? changes : changes.filter(([p]) => !scratch(p));
         for (const [p] of sent) if (mine(p)) writes.add(p);
-        if (sent.length) postMessage({ fsRename: { from, to, changes: sent } });
+        if (keepsFolders && dirs.length ? !(scratch(from) && scratch(to)) : sent.length) postMessage({ fsRename: { from, to, changes: sent, ...(keepsFolders ? { dirs } : {}) } });
       };
     }
     if (!pol) { held = pending = null; return; } // (malformed: fail closed until a good one is adopted)
@@ -668,8 +678,11 @@ self.onmessage = async (ev: MessageEvent) => {
   }
   if (m.files) {
     for (const p of m.folders ?? []) putDir(p, true);
-    return loadFiles(m.files);
+    loadFiles(m.files);
+    if (m.given !== undefined) postMessage({ filesGiven: m.given });
+    return;
   }
+  if (m.fsStale !== undefined) return stale(m.fsStale);
   if (m.fsPut !== undefined) {
     if (m.fsPut.endsWith(".py")) changedModules.add(m.fsPut);
     return putFile(m.fsPut, m.data, typeof m.tok === "string" ? m.tok : undefined);

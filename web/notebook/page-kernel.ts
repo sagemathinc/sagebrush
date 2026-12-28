@@ -11,6 +11,8 @@ import type { PageKernel } from "./types";
 import { normPath, parentOf, TRASH, within } from "../workspace/paths.ts";
 
 type Tree = string[];
+/** A file as it is in the workspace: which, and its revision. */
+type Made = { fid?: string; rev?: number };
 /** What this needs of the workspace (workspace/api.ts). */
 type Files = {
   others: boolean;
@@ -21,8 +23,12 @@ type Files = {
   stat(p: string): Promise<any>;
   read(p: string): Promise<any>;
   pathOf(kind: "notebook", ref: string): Promise<string | undefined>;
-  putFile(p: string, bytes: Uint8Array, o: object): Promise<unknown>;
-  remove(p: string, expect: undefined, signal: undefined, o: object): Promise<unknown>;
+  putFile(p: string, bytes: Uint8Array, o: object): Promise<Made>;
+  create(p: string, o: object): Promise<Made>;
+  write(p: string, bytes: Uint8Array, o: object): Promise<{ entry: Made }>;
+  mkdir(p: string, o: object): Promise<unknown>;
+  rename(from: string, to: string, o: object): Promise<unknown>;
+  remove(p: string, expect: object | undefined, signal: undefined, o: object): Promise<unknown>;
   watch(f: (c: any) => void): () => void;
 };
 
@@ -154,10 +160,24 @@ const DOING: Record<string, [string, string]> = {
 const fileOf = (p: string) => p.slice(p.lastIndexOf("/") + 1), folderOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
 // ---- this browser's files, for all interpreters open here
-type Interp = { post(m: object): void; sees(path: string): boolean; changed(paths: string[]): void };
+type Interp = { post(m: object): void; sees(path: string): boolean; changed(paths: string[]): void; /** another changed what is there, or below */ touched(path: string): void };
 type Change = { path: string; data: Uint8Array | null };
-type Queued = { changes: Change[]; bytes: number; may(): boolean; from: Interp; refused(): void; say(t: string): void };
+/** What an interpreter's code did: files written (or, no bytes, deleted), a file or folder renamed (`dirs`: a folder's, it and
+ *  those below it, from its own path on), a folder made or removed. */
+type Did = { changes: Change[]; rename?: { from: string; to: string; dirs: string[] }; folder?: { path: string; present: boolean } };
+/** What of the files an interpreter has: all of them, else what is below `given` and what its code made, as long as
+ *  nobody else has changed it (`made`: the file as its last write left it); never what is in
+ *  `lacks` (a rename that wasn't kept: it's there still, and Python has it no more). */
+type Has = { all: boolean; given: Tree; made: Map<string, Made>; lacks: Set<string> };
+type Queued = Did & { bytes: number; has: Has; may(): boolean; from: Interp; /** whether it may read there, or below, now */ reach(path: string): boolean; refused(): void; unread(path: string, move: boolean): void; say(t: string): void };
 class NotAdmitted extends Error {}
+/** A file is there that the interpreter was never given: not written over. */
+class Unread extends Error { constructor(readonly path: string, readonly move = false) { super(move ? "there is a file in it that this notebook can't read" : "a file is there already that this notebook can't read"); } }
+const told = (h: Has, p: string) => !h.lacks.has(p) && (h.all || h.given.some((t) => covers(t, p)));
+const same = (m: Made | undefined, e: any) => !!m && !!e && !e.remote && m.fid === e.fid && (m.rev ?? 0) === (e.rev ?? 0);
+/** Whether it has the file at `p`, which is `e` there now. */
+const has = (h: Has, p: string, e: any) => told(h, p) || (!h.lacks.has(p) && same(h.made.get(p), e));
+const nameIt = (d: Did) => d.rename?.from ?? d.folder?.path ?? d.changes[0].path;
 /**
  * The files as the interpreters have them: what changes in the workspace (this page's, another tab's, sync's) is given to
  * each, and what one's code changes is kept there, one after the other, then given to the others.
@@ -166,7 +186,7 @@ class Shared {
   readonly interps = new Set<Interp>();
   private readonly known = new Set<string>();
   private readonly folders = new Set<string>();
-  private readonly own = new Set<number[]>();
+  private readonly own = new Map<number[], Interp>();
   private queue = new Map<string, Queued>();
   private bytes = 0;
   private batches = 0;
@@ -181,17 +201,31 @@ class Shared {
     for (const [p] of files) this.known.add(p);
     return { files: files.filter(([p]) => sees(p)), folders: folders.filter(sees) };
   }
-  /** One change (or a rename's, all of them as one) of `from`'s code, to be kept. */
-  keep(changes: Change[], o: Pick<Queued, "may" | "from" | "refused" | "say">) {
-    const n = changes.reduce((t, c) => t + (c.data?.length ?? 0), 0);
-    const key = changes.length === 1 ? changes[0].path : `\0rename:${++this.batches}`;
+  /** What `from`'s code did, to be kept: after all it did before. */
+  keep(did: Did, o: Pick<Queued, "has" | "may" | "from" | "reach" | "refused" | "unread" | "say">) {
+    const n = did.changes.reduce((t, c) => t + (c.data?.length ?? 0), 0), file = !did.rename && !did.folder;
+    // (a file's place is its latest change, but never past a rename or a folder's change: what those move is what was there)
+    if (!file) this.batches++;
+    const key = `${this.batches}\0${file ? did.changes[0].path : ""}`;
+    if (!file) this.batches++;
     const before = this.queue.get(key)?.bytes ?? 0;
-    if (this.bytes - before + n > QUEUE_MAX) return o.say(`${changes[0].path} isn't saved in this browser: too much is waiting to be saved (it is still in Python's files)`);
-    // (a path's place is its latest change, after any rename before it)
+    const q: Queued = { ...did, bytes: n, ...o };
+    if (this.bytes - before + n > QUEUE_MAX) return this.failed(q, new Error("too much is waiting to be saved"));
     this.queue.delete(key);
-    this.queue.set(key, { changes, bytes: n, ...o });
+    this.queue.set(key, q);
     this.bytes += n - before;
     this.draining ??= this.drain();
+  }
+  /** Not kept: said, and what a rename left where it was is no longer Python's to write over. */
+  failed(q: Queued, e: unknown) {
+    if (q.rename) for (const c of q.changes) if (c.data === null) q.has.lacks.add(c.path);
+    if (e instanceof NotAdmitted) return q.refused();
+    if (e instanceof Unread) q.has.made.delete(e.path);
+    if (e instanceof Unread) q.unread(e.path, e.move); // (asked about, where it can be, and said)
+    const why = String((e as Error)?.message ?? e).slice(0, 200), at = nameIt(q);
+    q.say(q.rename ? `${at} isn't renamed in this browser: ${why}. It's still there as it was${q.has.all ? ": restart Python to see it" : ""}`
+      : q.folder ? `${at} isn't ${q.folder.present ? "made" : "deleted"} in this browser: ${why}`
+      : q.changes[0].data === null ? `${at} isn't deleted in this browser: ${why}` : `${at} isn't saved in this browser: ${why} (it is still in Python's files)`);
   }
   /** Once nothing waits to be kept. */
   async settled() { while (this.draining) await this.draining; }
@@ -201,29 +235,106 @@ class Shared {
         const [key, q] = this.queue.entries().next().value!;
         this.queue.delete(key);
         this.bytes -= q.bytes;
+        const collect: number[] = [];
+        this.own.set(collect, q.from);
+        // (asked again as it's kept, holding the workspace's lock, at its first change; from then on the rest of a rename follows)
+        let begun = false;
+        const admit = () => { if (!begun && !q.may()) throw new NotAdmitted("not allowed"); begun = true; };
+        const o = { admit, collect };
         try {
-          // (asked again as it's kept, holding the workspace's lock. A rename: all of it as its first change is; from then
-          //  on the rest follows, never half of it)
-          for (const [i, c] of q.changes.entries()) {
-            const collect: number[] = [];
-            this.own.add(collect);
-            try {
-              const admit = () => { if (i === 0 && !q.may()) throw new NotAdmitted("not allowed"); };
-              if (i === 0) admit();
-              if (c.data !== null) await this.ws.putFile(c.path, c.data, { keepEmpty: false, admit, collect });
-              else if (await this.ws.stat(c.path)) await this.ws.remove(c.path, undefined, undefined, { admit, collect });
-            } finally { this.own.delete(collect); }
-            if (c.data === null) this.known.delete(c.path);
-            else this.known.add(c.path);
-            const others = [...this.interps].filter((k) => k !== q.from && k.sees(c.path));
-            for (const k of others) { k.post({ fsPut: c.path, data: c.data }); k.changed([c.path]); }
+          if (!q.may()) throw new NotAdmitted("not allowed");
+          if (q.rename) await this.rename(q, q.rename, o);
+          else if (!q.folder) await this.file(q, q.changes[0], o);
+          else if (q.folder.present) { await this.ws.mkdir(q.folder.path, o); this.tellDir(q, q.folder.path, true); }
+          else if (await this.emptied(q.folder.path, o)) this.tellDir(q, q.folder.path, false);
+          else {
+            q.from.post({ fsDir: q.folder.path, present: true });
+            throw new Error("there is something in it that Python doesn't see, such as a notebook");
           }
-        } catch (e) {
-          if (e instanceof NotAdmitted) q.refused();
-          else q.say(`${q.changes[0].path} isn't saved in this browser: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
-        }
+        } catch (e) { this.failed(q, e); } finally { this.own.delete(collect); }
       }
     } finally { this.draining = null; }
+  }
+  /** One file written or deleted. One that Python doesn't have is neither. */
+  private async file(q: Queued, c: Change, o: { admit(): void; collect: number[] }) {
+    const { ws } = this, h = q.has, { path, data } = c, e = await ws.stat(path), all = told(h, path), ours = all || has(h, path, e);
+    // (its own by the revision it made: asked again under the workspace's lock)
+    const since = (err: any) => { throw err?.code === "conflict" || err?.code === "exists" || err?.code === "missing" ? new Unread(path) : err; };
+    if (data === null) {
+      // (a notebook of that name isn't a file of Python's; what a rename leaves there is another's)
+      if (e?.kind === "file" && ours) await ws.remove(path, all ? undefined : e, undefined, o).catch(all ? (err) => { throw err; } : since);
+      else if (e?.kind === "file" && h.made.has(path) && !q.rename) throw new Unread(path);
+      h.made.delete(path);
+      this.known.delete(path);
+    } else {
+      const is = all ? await ws.putFile(path, data, { keepEmpty: false, ...o })
+        : e && ours ? (await ws.write(path, data, { keepEmpty: false, base: e.rev ?? 0, fid: e.fid, ...o }).catch(since)).entry
+        : await ws.create(path, { content: data, ...o }).catch(since);
+      h.lacks.delete(path);
+      h.made.set(path, { fid: is.fid, rev: is.rev });
+      this.known.add(path);
+    }
+    this.tellFile(q, c);
+  }
+  private async rename(q: Queued, { from, to, dirs }: { from: string; to: string; dirs: string[] }, o: { admit(): void; collect: number[] }) {
+    const { ws } = this, there = SCRATCH.test(to) ? null : await ws.stat(to), news = q.changes.filter((c) => c.data !== null), olds = q.changes.filter((c) => c.data === null);
+    const taken = () => new Error(`${to} is there already, with something in it`);
+    if (dirs.length && !SCRATCH.test(from) && !SCRATCH.test(to) && (await ws.stat(from))?.kind === "folder") {
+      // (a folder: as it is there, with what Python doesn't see in it, a notebook too)
+      // (but nothing it can't read comes to where it reads by that: then it isn't renamed)
+      const h = q.has, below = new Map<string, any>();
+      if (!h.all) for (const e of await ws.list(from, { recursive: true })) if (e.kind === "file") below.set(e.path, e);
+      const unread = q.reach(to) ? [...below.values()].find((e) => !has(h, e.path, e)) : undefined;
+      if (unread) throw new Unread(unread.path, true);
+      if (there && !(await this.emptied(to, o))) throw taken();
+      await ws.rename(from, to, o);
+      // (Python has under the new name what it had under the old one, and nothing else that moved)
+      const was = (c: Change) => from + c.path.slice(to.length), had = new Set(news.filter((c) => has(h, was(c), below.get(was(c)))));
+      for (const s of [h.made, h.lacks]) for (const p of [...s.keys()]) if (within(p, from)) s.delete(p);
+      for (const c of olds) this.known.delete(c.path);
+      for (const c of news) {
+        if (had.has(c)) { const e = below.get(was(c)); h.lacks.delete(c.path); if (e) h.made.set(c.path, { fid: e.fid, rev: e.rev }); }
+        else { h.made.delete(c.path); h.lacks.add(c.path); }
+        this.known.add(c.path);
+      }
+      for (const d of dirs) this.tellDir(q, to + d, true);
+      for (const c of olds) this.tellFile(q, c);
+      // (the others are given what is there now)
+      for (const c of news) if (had.has(c)) this.tellFile(q, c); else { const r = await ws.read(c.path).catch(() => null); if (r?.entry.kind === "file") this.tellFile(q, { path: c.path, data: r.content }); }
+      for (const d of [...dirs].reverse()) this.tellDir(q, from + d, false);
+      return;
+    }
+    // (first whether each can be there, then all of them made; only then are the old ones deleted, so nothing is ever in neither place)
+    if (dirs.length && there && there.kind !== "folder") throw taken();
+    for (const c of news) {
+      const e = await ws.stat(c.path);
+      if (e && e.kind !== "file") throw new Error(`${c.path} is a ${e.kind}`);
+      if (e && !has(q.has, c.path, e)) throw new Unread(c.path);
+    }
+    if (!SCRATCH.test(to)) for (const d of dirs) await ws.mkdir(to + d, o);
+    for (const c of news) await this.file(q, c, o);
+    for (const c of olds) await this.file(q, c, o);
+    if (!SCRATCH.test(to)) for (const d of dirs) this.tellDir(q, to + d, true);
+    if (!SCRATCH.test(from)) for (const d of [...dirs].reverse()) if (await this.emptied(from + d, o)) this.tellDir(q, from + d, false);
+  }
+  /** A folder deleted if nothing is in it; whether it's gone. */
+  private async emptied(path: string, o: object): Promise<boolean> {
+    const e = await this.ws.stat(path);
+    if (!e) return true;
+    if (e.kind !== "folder") return false;
+    let full = false;
+    const still = async () => !(full = (await this.ws.list(path)).length > 0);
+    try { await this.ws.remove(path, undefined, undefined, { ...o, still }); } catch (err) { if (!full) throw err; }
+    return !full;
+  }
+  private tellFile(q: Queued, c: Change) {
+    for (const k of this.interps) if (k !== q.from) k.touched(c.path);
+    for (const k of [...this.interps]) if (k !== q.from && k.sees(c.path)) { k.post({ fsPut: c.path, data: c.data }); k.changed([c.path]); }
+  }
+  private tellDir(q: Queued, path: string, present: boolean) {
+    if (present) this.folders.add(path); else this.folders.delete(path);
+    if (!present) for (const k of this.interps) if (k !== q.from) k.touched(path);
+    for (const k of [...this.interps]) if (k !== q.from && k.sees(path)) { k.post({ fsDir: path, present }); k.changed([path]); }
   }
   private put(path: string, data: Uint8Array | null, changed: Set<string>) {
     if (data === null) this.known.delete(path);
@@ -292,13 +403,18 @@ class Shared {
     // (moves are told by identity (a swap: a to b, b to a): in one batch, what's gone from its place first, then what came)
     const came = new Map<string, { skip?: Set<string> }>();
     const supersede = (path: string) => { for (let p = parentOf(path); p !== "/"; p = parentOf(p)) pending.get(p)?.skip?.add(path); };
+    if (installed) for (const k of this.interps) k.touched(installed);
     if (installed && !within(installed, TRASH)) { supersede(installed); pending.set(installed, {}); }
     for (const { op, kind, path, to, seq } of ops) {
       if (kind !== "file" && kind !== "folder") continue;
       if (!["mkdir", "create", "write", "rename", "remove", "discard", "forget", "restore"].includes(op)) continue;
       supersede(path);
+      const own = [...this.own.keys()].some((a) => a.includes(seq));
+      // (one made on the way to a file is kept in mind; the others make it with the file)
+      if (own && kind === "folder" && op === "mkdir" && !within(path, TRASH)) this.folders.add(path);
+      if (own) { pending.delete(path); continue; }
+      if (op !== "mkdir") for (const k of this.interps) for (const p of [path, to]) if (p) k.touched(p);
       if (kind === "folder" && op === "mkdir") { if (!within(path, TRASH)) pending.set(path, { dir: true }); continue; }
-      if ([...this.own].some((a) => a.includes(seq))) { pending.delete(path); continue; }
       if (!within(path, TRASH)) {
         if (kind === "file") pending.set(path, { remove: op !== "create" && op !== "write" });
         else {
@@ -382,6 +498,10 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
   // (only one its entry says the person made here has the files at once: one from elsewhere, or whose entry doesn't say (come
   //  by sync, or from before it was kept), starts without, and may read those the person lets it. Asked anew at each start)
   let own = !ref;
+  // (what the interpreter has of the files; what is on its way to it, by number; and what it was let read when that was sent:
+  //  none before its start is over)
+  let mine: Has = { all: own, given: [], made: new Map(), lacks: new Set() }, gives = 0, posted: Tree | null = null, giving: Promise<void> = Promise.resolve();
+  const sending = new Map<number, Tree>();
   const gens = new WeakMap<object, number>(), ceilings = new Map<number, Tree>(), onceAt = new Map<string, number>();
   const unpinned = new WeakMap<object, string>();
   let ownGrant = false;
@@ -452,7 +572,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
   /** What of `looked`, paths its code found nothing at, is there: a file's folder, or the folder it listed, and its words. */
   async function there(looked: string[]): Promise<{ folder: string; what: string } | null> {
     for (const path of looked) {
-      if ((path !== "/" && !canon(path)) || SCRATCH.test(path) || sees(path)) continue;
+      if ((path !== "/" && !canon(path)) || SCRATCH.test(path) || sees(path) || mine.made.has(path)) continue;
       const e = path === "/" ? { kind: "folder" } : await files!.ws.stat(path).catch(() => null);
       if (e?.kind === "file") return { folder: folderOf(path), what: `${short(fileOf(path))} in ${short(where(folderOf(path)))}` };
       // (a folder: only if there is more in it than this notebook)
@@ -460,7 +580,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
     }
     return null;
   }
-  async function askRead(w: any, looked: string[]) {
+  async function askRead(w: any, looked: string[], doing: "read" | "write" | "move" = "read") {
     if (!P || !files || own || readDenied() || !inView() || asked) return;
     const rev = revOf(ref), it = await there(looked);
     // (only something that is there: else what its code was told is so)
@@ -468,20 +588,38 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
     const { folder, what } = it, all = folder === "/";
     const allow = (once: boolean) => () => {
       if (!P.grant(ref, "read", folder, { once }).ok) return o.say("This browser couldn't keep that choice");
-      void give(w).then(() => o.say(`${all ? "It can read this browser's files" : `It can read ${folder}`} now: run the cell again`));
+      // (given by the change of the permissions, readsChanged)
+      void giving.then(() => o.say(`${all ? "It can read this browser's files" : `It can read ${folder}`} now: run the cell again`));
     };
     question({
-      ref, kernel: k, text: `This notebook is trying to read ${what}.`,
-      note: "It wasn't made by you in this browser, so its code runs without your files until you let it read them.",
+      ref, kernel: k, text: `This notebook is trying to ${doing} ${what}${doing === "write" ? ", which is there already" : doing === "move" ? ", which it can't read" : ""}.`,
+      note: `It wasn't made by you in this browser, so its code runs without your files until you let it read them.${doing === "write" ? " What it can't read it doesn't write over." : ""}`,
       // (no: for every file, till this page is closed or File's Permissions say otherwise)
       buttons: [{ label: "Don't allow", run: () => void P.deny(ref, "read", "/") }, { label: "Allow once", run: allow(true) }, { label: all ? "Allow reading all files" : `Allow in ${short(folder)}`, primary: true, run: allow(false) }],
       still: () => !disposed && k.worker === w && revOf(ref) === rev, none() {},
     });
   }
-  async function give(w: any) {
-    if (!hub || !readTrees().length) return;
-    const all = await hub.all(sees);
-    if (!disposed && w === k.worker) w.postMessage(all);
+  function give(w: any): Promise<void> {
+    if (!hub) return Promise.resolve();
+    const trees = (posted = readTrees()), its = mine;
+    if (!trees.length) return Promise.resolve();
+    return (giving = (async () => {
+      // (what it made itself it has, and as it is now)
+      await hub.settled();
+      for (const [p, m] of [...its.made]) if (!same(m, await files!.ws.stat(p).catch(() => null))) its.made.delete(p);
+      const all = await hub.all((p) => sees(p));
+      if (disposed || w !== k.worker) return;
+      sending.set(++gives, trees);
+      w.postMessage({ ...all, files: all.files.filter(([p]) => !its.made.has(p)), given: gives });
+    })());
+  }
+  /** What it may read changed, here or in another tab: more is given to it; less, and it starts anew (what it was given is in it). */
+  function readsChanged(): boolean {
+    if (!P || own || !k.worker || !posted) return false;
+    const now = readTrees(), was = posted, within = (a: Tree, b: Tree) => a.every((t) => b.some((x) => covers(x, t)));
+    if (!within(was, now)) { posted = null; k.restart(RESTARTED); return true; }
+    if (!within(now, was)) void give(k.worker);
+    return false;
   }
 
   // ---- the package set: the one the notebook names, else the site's, named in it once it's used
@@ -495,7 +633,10 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
     return id ? { id, pinned: !comp } : null;
   }
 
-  const interp: Interp = { post: (m) => k.post(m), sees: (p) => !!k.worker && sees(p), changed: (paths) => { if (!disposed) o.changed?.(paths); } };
+  const interp: Interp = {
+    touched: (path) => { for (const p of [...mine.made.keys()]) if (within(p, path)) { mine.made.delete(p); if (!interp.sees(p)) k.post({ fsStale: p }); } },
+    post: (m) => k.post(m), sees: (p) => !!k.worker && sees(p), changed: (paths) => { if (!disposed) o.changed?.(paths); },
+  };
   const k: any = new WorkerKernel({
     createWorker: () => {
       hub?.interps.add(interp);
@@ -504,6 +645,9 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
     onStart: async (w: any) => {
       gens.set(w, ++gen);
       closeMine();
+      posted = null;
+      sending.clear();
+      const its: Has = (mine = { all: !ref, given: [], made: new Map(), lacks: new Set() });
       if (P) {
         // ("Allow once" is for the interpreter it took effect in: it ends with that one)
         const once = P.onceScopes(ref, "write");
@@ -520,11 +664,12 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
       epoch = 1;
       sent = cap;
       w.postMessage({ fsWrite: { epoch, state: stateOf(cap), trees: cap } });
+      if (files) w.postMessage({ fsFolders: true });
       if (files && ref) {
         w.postMessage({ fsAskable: true });
         const at = await files.ws.pathOf("notebook", ref).catch(() => undefined), entry = at ? await files.ws.stat(at).catch(() => null) : null;
         if (w !== k.worker) return;
-        own = entry?.made === "person";
+        its.all = own = entry?.made === "person";
         if (!own) w.postMessage({ filesWithheld: true });
         w.postMessage({ startDir: at ? folderOf(at) : "/" });
       }
@@ -542,14 +687,28 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
         }
         return true;
       }
-      if (!hub) return m.fsAsk !== undefined ? (k.answerAsk(m, w, null), true) : m.fsChanged !== undefined || m.fsRename !== undefined || m.fsRefused !== undefined;
+      if (!hub) return m.fsAsk !== undefined ? (k.answerAsk(m, w, null), true) : m.fsChanged !== undefined || m.fsRename !== undefined || m.fsFolder !== undefined || m.fsRefused !== undefined;
       if (m.done && Array.isArray(m.files?.looked) && w === k.worker && !own) void askRead(w, m.files.looked.filter((p: unknown) => typeof p === "string").slice(0, 1000));
+      if (m.filesGiven !== undefined) {
+        const t = w === k.worker ? sending.get(m.filesGiven) : undefined;
+        if (t) { sending.delete(m.filesGiven); mine.given = t; }
+        return true;
+      }
       if (m.fsAsk !== undefined) {
         const a = m.fsAsk, g = gens.get(w);
         let over = false;
         const reply = (p: object | null) => { if (!over) { over = true; k.answerAsk(m, w, p); } };
         const liveAsk = () => w === k.worker && g === gen && a.epoch === epoch && k.askLive(m);
         if (!liveAsk() || !canon(a.path) || SCRATCH.test(a.path)) reply(null);
+        else if (a.what === "new") {
+          // (a file it is about to make where it may: whether one is there that it can't read, once what it did before is kept)
+          if (!admit(w, a.path)) reply(null);
+          else void hub.settled().then(() => files!.ws.stat(a.path)).then((e) => {
+            const free = !e && liveAsk() && k.sharesEpoch && epoch < EPOCH_MAX;
+            reply(free ? { epoch: ++epoch, state: stateOf(sent), trees: sent } : null);
+            if (e) void askRead(w, [a.path], "write");
+          }).catch(() => reply(null));
+        }
         else askChange(w, a.path, false, a.what, { key: a.key, live: liveAsk, reply });
         return true;
       }
@@ -557,25 +716,30 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
         if (w === k.worker && canon(m.fsRefused)) askChange(w, m.fsRefused, m.why === "changed", m.what, null);
         return true;
       }
-      if (m.fsChanged === undefined && m.fsRename === undefined) return false;
+      if (m.fsChanged === undefined && m.fsRename === undefined && m.fsFolder === undefined) return false;
       // (what an interpreter says is checked here again: a path in its one form, bytes or nothing; a change it may not
       //  make now is kept nowhere)
       if (w !== k.worker) return true;
-      const keep = (changes: Change[], paths: string[]) => {
+      const keep = (did: Did, paths: string[]) => {
         const may = () => paths.every((p) => admit(w, p));
         const out = paths.find((p) => !admit(w, p));
         const refused = () => { const p = paths.find((x) => !admit(w, x)) ?? paths[0]; if (k.worker === w && !SCRATCH.test(p)) askChange(w, p, false, undefined, null); };
-        if (out !== undefined) refused();
-        else hub.keep(changes, { may, from: interp, refused, say: o.say });
+        const o2 = { has: mine, may, from: interp, reach: sees, refused, unread: (p: string, move: boolean) => void askRead(w, [p], move ? "move" : "write"), say: o.say };
+        if (out !== undefined) hub.failed({ ...did, bytes: 0, ...o2 }, new NotAdmitted("not allowed"));
+        else hub.keep(did, o2);
       };
       if (m.fsRename !== undefined) {
-        const r = m.fsRename, ch = Array.isArray(r?.changes) ? r.changes : null;
-        if (!ch?.length || ch.length > RENAME_MAX || !canon(r.from) || !canon(r.to) || !ch.every((x: any) => Array.isArray(x) && x.length === 2 && canon(x[0]) && isBytes(x[1]))) return true;
+        const r = m.fsRename, ch = Array.isArray(r?.changes) ? r.changes : null, dirs = Array.isArray(r?.dirs) ? r.dirs : [];
+        if (!ch || !(ch.length + dirs.length) || ch.length + dirs.length > RENAME_MAX || !canon(r.from) || !canon(r.to) || !dirs.every((d: any) => typeof d === "string" && canon(r.from + d) && canon(r.to + d) && (d === "" || d[0] === "/")) || !ch.every((x: any) => Array.isArray(x) && x.length === 2 && canon(x[0]) && isBytes(x[1]) && (dirs.length ? within(x[0], x[1] === null ? r.from : r.to) : x[0] === (x[1] === null ? r.from : r.to)))) return true;
         const real = ch.filter(([p]: [string]) => !SCRATCH.test(p));
-        if (real.length) keep(real.map(([path, data]: [string, Uint8Array | null]) => ({ path, data })), [...[r.from, r.to].filter((p: string) => !SCRATCH.test(p)), ...real.map(([p]: [string]) => p)]);
+        if (real.length || dirs.length) keep({ changes: real.map(([path, data]: [string, Uint8Array | null]) => ({ path, data })), rename: { from: r.from, to: r.to, dirs } }, [...[r.from, r.to].filter((p: string) => !SCRATCH.test(p)), ...real.map(([p]: [string]) => p)]);
         return true;
       }
-      if (canon(m.fsChanged) && isBytes(m.data) && !SCRATCH.test(m.fsChanged)) keep([{ path: m.fsChanged, data: m.data }], [m.fsChanged]);
+      if (m.fsFolder !== undefined) {
+        if (canon(m.fsFolder) && typeof m.present === "boolean" && !SCRATCH.test(m.fsFolder)) keep({ changes: [], folder: { path: m.fsFolder, present: m.present } }, [m.fsFolder]);
+        return true;
+      }
+      if (canon(m.fsChanged) && isBytes(m.data) && !SCRATCH.test(m.fsChanged)) keep({ changes: [{ path: m.fsChanged, data: m.data }] }, [m.fsChanged]);
       return true;
     },
   });
@@ -585,7 +749,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
 
   // ---- a change of what it may do: less at once, more from the next Run on
   function policyChanged() {
-    if (!P || !k.worker) return;
+    if (!P || !k.worker || readsChanged()) return;
     const now = P.writeTrees(ref), next = meetTrees(cap, now);
     if (ceilings.has(gen)) ceilings.set(gen, meetTrees(ceilings.get(gen)!, now));
     if (sameTrees(next, sent)) {
@@ -624,12 +788,9 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
       if (readTrees().length) {
         for (const s of P!.grants(ref).read.stored) P!.revoke(ref, "read", s);
         for (const s of P!.onceScopes(ref, "read")) P!.revoke(ref, "read", s);
-        if (k.worker) k.restart(RESTARTED); // (what it was given is in it)
         return show();
       }
-      const ok = P!.grant(ref, "read", "/").ok;
-      if (ok && k.worker) void give(k.worker);
-      kept(ok);
+      kept(P!.grant(ref, "read", "/").ok);
     });
     const write = button(() => kept(P!.set(ref, "files", !P!.may(ref, "files"))));
     button(() => d.close()).textContent = "Close";
@@ -653,8 +814,10 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
   return {
     kernel: k,
     beforeRun() {
-      if (!P || !k.worker) return;
+      if (!P) return;
       const now = P.writeTrees(ref);
+      // (none yet: it starts with this Run, and with what is allowed now)
+      if (!k.worker) { cap = now; return; }
       if (sameTrees(meetTrees(cap, now), now)) return;
       cap = now;
       k.restart(ROTATED);
