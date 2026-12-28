@@ -176,6 +176,19 @@ test("finite field S := S cat [x]; held[1] := S beside 1.4 MB: at 96 MiB, no res
   keepsNothing("H := [F|a : j in [1..9000]]; for i in [1..20] do held[i] := H; end for; S := [F|]; for i in [1..3000] do S := S cat [F!i]; held[1] := S; end for; print #S;", "3000"));
 test("finite field &cat of 5000 pairs, twice: at 96 MiB, no result kept, the loop goes to its end", () =>
   keepsNothing("S := &cat [[F|a,1] : i in [1..5000]]; T := &cat [[F|a,1] : i in [1..5000]]; print #S + #T;", "20000"));
+// (&cat grows a result of its own: the sequences it is given stay as they are)
+test("&cat over a finite field leaves the sequences it joins unchanged, also after an empty first one", () => {
+  const { spawnSync } = require("node:child_process");
+  const input = `F := GF(4); a := F.1; S1 := [F|a]; S2 := [F|1]; S3 := [F|0,a]; E := [F|];
+T := [S1, S2, S3]; x := &cat T; #x, x eq [F|a,1,0,a], S1 eq [F|a], S2 eq [F|1], T eq [S1, S2, S3];
+T := [E, S1, S2, S3]; y := &cat T; #y, y eq x, #E, S1 eq [F|a], T eq [E, S1, S2, S3];
+Append(~y, a); #y, #x, S1 eq [F|a], #T[2];
+T := [E, E, S1, S1]; z := &cat T; #z, z eq [F|a,a], #E, S1 eq [F|a], T eq [E, E, S1, S1], Universe(z) eq F;
+`;
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout, "4 true true true true\n4 true 0 true true\n5 4 true 1\n2 true 0 true true true\n");
+});
 // A session that goes on after the refusal, the heap full: each further try is refused in words too, or goes to its end.
 test("finite field cats tried again and again after a refusal at 96 MiB: the session goes on each time", () => {
   const { spawnSync } = require("node:child_process");
