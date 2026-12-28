@@ -252,7 +252,7 @@ def mfraction_hash(self):
 
 
 def mfraction_reduce(num, den):
-    from _sage_mpoly import MPolynomial, _sa, _gcd_shown, _exact_div, _is_fraction, _nested, _ring_kind
+    from _sage_mpoly import MPolynomial, _sa, _gcd_shown, _exact_div, _is_fraction, _nested, _NoQuotient, _ring_kind
     # as Sage: the gcd cancelled (over ZZ with its content, over a
     # field without constants: 3*x/(6*x*y) is 3/(6*y) in
     # Frac(QQ[x, y]), 1/(2*y) in Frac(ZZ[x, y])), and a unit
@@ -272,7 +272,10 @@ def mfraction_reduce(num, den):
             for v in f._d.values():
                 if _is_fraction(v):
                     q = A(v.denominator())
-                    m = m.lcm(q) if hasattr(m, "lcm") else m if q == 1 else m * q  # (GF(4)[s][t] has none)
+                    try:
+                        m = m.lcm(q) if hasattr(m, "lcm") else m if q == 1 else m * q  # (GF(4)[s][t] has none)
+                    except _NoQuotient:
+                        m = m * q
 
         def whole(v):
             v = v * m
@@ -281,15 +284,23 @@ def mfraction_reduce(num, den):
     # (over SR nothing is cancelled, as Sage: t/t stays; the remainders of a
     # gcd need to know which expressions are 0, and may never end; nor over a
     # real or complex field: x*y/(2.0*x) stays, rounded remainders have no gcd)
-    g = R.one() if sr or _ring_kind(R._base) in ("real", "complex") else _gcd_shown(num, den)
+    try:
+        g = R.one() if sr or _ring_kind(R._base) in ("real", "complex") else _gcd_shown(num, den)
+    except _NoQuotient:
+        g = R.one()  # (RR[t][x, y])
     if (g != 1) if zz else not g.is_constant():
-        num, den = _exact_div(num, g), _exact_div(den, g)
+        a, b = _exact_div(num, g), _exact_div(den, g)
+        if a is not None and b is not None:  # (a rounded quotient over RR[t]: nothing cancelled)
+            num, den = a, b
     if own and not own[1]:
         # (over QQ[t], no field: the coefficients' common divisor too, and only a unit moves up)
         g = R._base(0)
-        for f in (den, num):
-            for v in f._d.values():
-                g = g.gcd(v)
+        try:
+            for f in (den, num):
+                for v in f._d.values():
+                    g = g.gcd(v)
+        except _NoQuotient:
+            g = R._base(1)
         num, den = (MPolynomial(R, {e: v // g for e, v in f._d.items()}) for f in (num, den))
     if den.is_constant():
         c = den._leading()[1]

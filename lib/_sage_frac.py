@@ -582,7 +582,7 @@ def _converted(a, b):
         P = getattr(c, "parent", _sa().ZZ.one().parent)()
         if P is B or P == B:
             return c
-        if B.characteristic():
+        if _ring_characteristic(B):
             if _ring_kind(P) != "mod" and P is not _sa().ZZ:
                 raise TypeError("no element of %s: %s" % (B, c))
             return B(int(c))
@@ -771,7 +771,8 @@ def _paired(a, b, op, reverse=False):
             if type(b).__name__ == "MFraction":
                 try:  # (a and b's numerator and denominator meet: 1/x + 1/y + 1/x for x of QQ['s,t']['x'] and y over Frac(QQ['x']))
                     (n, m), (d, _), (_, q) = a._num._pair(b._num, op), a._den._pair(b._num, op), a._num._pair(b._den, op)
-                    return n / d, m / q
+                    if not any(map(_doubled, (n, d, m, q))):  # (else by the names of the variables: _pair)
+                        return n / d, m / q
                 except TypeError:
                     pass
             if op == "==" or type(b).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
@@ -801,8 +802,8 @@ def _paired(a, b, op, reverse=False):
                 return _beside_real(a, b if type(b).__name__ == "PolynomialInexact" else m, op, reverse)
         elif type(b).__name__ in _MEET:
             # (n and m are in a ring of another kind, with a's variables and b's: not b with its variable renamed;
-            # if b has a variable that is there twice, it is read in a's field)
-            t, d = _doubled(m) and _converted(a, b), a._den._pair(b, op)[0]
+            # if that has two of one name, b is read in a's field)
+            t, d = _sys.modules["_sage_mpoly"]._twice(n) and _converted(a, b), a._den._pair(b, op)[0]
             if not t and op == "==" and type(n.parent().base_ring()).__name__ == "PolynomialRing_padic_":
                 return n, m * d  # (a domain without fractions here)
             return t or (n / d, m)

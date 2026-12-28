@@ -78,7 +78,7 @@ False False True False
 False False True False
 True True False True
 False False True False
-True True False True
+False False True False
 False False True False
 True True False True
 True True False True
@@ -94,3 +94,34 @@ True True False True
 False False True False
 2/t True False (t + 2)/t True 1/t
 True True True True True False False
+# a variable that is there twice, in the sum or in what is taken away
+True True True True True
+True True True True True
+True True True True True
+True True True True True
+True
+True True
+False False True False
+False False True False
+False False True False
+False False True False
+False False True False
+False False True False
+# the gcd of polynomials with real coefficients
+True True True True True
+True True True True True
+True True True True True
+11.0000000000000*x + 15.0000000000000 | 11.0000000000000*x + 15.0000000000000
+True True True True True
+True
+11.0*x + 15.0 | 11.0*x + 15.0
+True True True True True
+True
+11.0000000000000*x + 15.0000000000000 | 11.0000000000000*x + 15.0000000000000
+True True True True True
+True
+# 200 products with a common factor c: how often the gcd divides both and c divides it; how often the cofactors give both back
+200
+200 200
+200 200
+200 200
