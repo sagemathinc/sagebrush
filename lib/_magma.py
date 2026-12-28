@@ -676,7 +676,7 @@ def _is_err(x):
 
 def Error(*args):
     import _magma_try
-    return _magma_try.error_object(args)
+    return _magma_try.error_object([_own(x) for x in args])
 
 
 def _try():
@@ -738,6 +738,16 @@ _DFLT = _Default()
 
 
 class Ref1:
+    __slots__ = ("v",)
+
+    def __init__(self, v):
+        self.v = v
+
+
+class _Kept:
+    """A variable's own value v, written into in place by Append(~S, x) or S cat:= T: nothing else holds it (_mine), so
+    that putting it back in the variable copies nothing (_own)."""
+
     __slots__ = ("v",)
 
     def __init__(self, v):
@@ -1081,7 +1091,7 @@ def _fill_in(names, name, v, pos=None):
 class MSeq(list):
     """A Magma sequence: 1-based, printed [ 1, 2, 3 ]."""
 
-    __slots__ = ("universe", "sample", "_inf", "_wit", "_null", "_usig")
+    __slots__ = ("universe", "sample", "_inf", "_wit", "_null", "_usig", "_mine", "_kinds")
 
     def __init__(self, it=(), universe=None, sample=None):
         list.__init__(self, it)
@@ -2956,6 +2966,78 @@ def _copied_parts(v):
     return v.items if isinstance(v, MSet) else v.vals.values() if isinstance(v, MRec) else v
 
 
+# The types of values without parts, and the test for a value that no write ever changes, one of them or a tuple of them (a
+# tuple written into is a new one, _assign_path): a copy shares it.
+_SCALARS = frozenset()
+
+
+def _never_written(x):
+    return type(x) in _SCALARS or type(x) is MTuple and _SCALARS.issuperset(map(type, x))
+
+
+# Integers, rationals and strings, and the test for a value whose equality with another of them is Python's: one of these, or
+# a tuple or a sequence of them (not an empty one, whose universe counts too).
+_VALUES = frozenset()
+
+
+def _by_value(x):
+    t = type(x)
+    return t in _VALUES or (t is MTuple or t is MSeq and len(x) > 0) and _VALUES.issuperset(map(type, x))
+
+
+# The number of the input being run (_session), and the sequence or list that Append(~S, x) and S cat:= T write into in
+# place: one they made for the variable S in this input, and that nothing has read as a value since, so that S alone holds
+# it.  The translator puts every read of such a variable that could keep the value (T := S, f(S), {S}, for x in S) in
+# _read, which ends that: the next Append copies S first.  (S[i], #S and x in S keep nothing of S itself;
+# an element or a field of one that may be kept, r`a := S[i], is a copy, _elt.)
+_INPUT = [0]
+
+
+def _read(v):
+    """v, a variable's value, read where it may be kept."""
+    if type(v) in (MSeq, MList) and getattr(v, "_mine", None):
+        v._mine = 0
+    return v
+
+
+def _elt(v):
+    """v, an element of such a sequence or list, or a field of one, read where it may be kept: a copy, as the next Append
+    leaves the elements where they are."""
+    return v if type(v) in _SCALARS else _own(v)
+
+
+def _mine(s):
+    """The sequence or list s of a variable to write into: s itself when only the variable holds it, or a copy."""
+    if getattr(s, "_mine", 0) != _INPUT[0]:
+        s = _own(s)
+        s._mine = _INPUT[0]
+    return s
+
+
+def _plain_place(items, x):
+    """The first position (from 0) of x in the sequence or list items, or -1, when x and the elements before that place are
+    all _by_value; else None.  By growing stretches: one found at the start isn't looked for further on."""
+    if not _by_value(x):
+        return None
+    k, n = 0, 16
+    while k < len(items):
+        part = items[k:k + n]
+        if not all(map(_by_value, part)):
+            return None
+        if list.__contains__(part, x):
+            return k + list.index(part, x)
+        k, n = k + n, 2 * n
+    return -1
+
+
+def _finder(s):
+    """The test whether a value, of the universe of the set or sequence s, is in it."""
+    items = s.items if isinstance(s, MSet) else s
+    if not all(map(_by_value, items)):
+        return lambda x: isinstance(s, MSet) and x in s or any(_cmpeq(x, y) for y in items)
+    return lambda x: (x in s if isinstance(s, MSet) else list.__contains__(s, x)) if _by_value(x) else any(_cmpeq(x, y) for y in items)
+
+
 def _own_size(v, memo, depth=0):
     """How many containers a copy of v makes, counted once per shared
     part (memo, by identity), capped just past _OWN_CONTAINERS_MAX; one
@@ -3011,17 +3093,19 @@ def _own(v, name=None, depth=0, cat=False):
         old = saved[1] if dest and saved and dest == saved[0] else 0
         left -= (len(v) - old) * _FIELD_REF_BYTES
         _cat_credit = twice, left, last, (dest, len(v)) if dest else None
-    if not _is_copied(v):
+    if type(v) is MTuple and _never_written(v):
         return v
+    if not _is_copied(v):
+        return v.v if type(v) is _Kept else v
     # (a field's sequence is scanned one by one still, though it holds none: with copies of it that nearly fill the
     # heap, a loop that makes them faster leaves V8's collector behind, and the process ends out of memory)
     flat = not any(_is_copied(x) for x in v) if field_seq else _holds_none(v)
-    if depth == 0 and not flat:
+    if depth == 0 and not flat and any(type(x) not in _SCALARS and _is_copied(x) and not _never_written(x) for x in _copied_parts(v)):
         # (a value with containers in it: the size of its copy first)
         if _own_size(v, {}) > _OWN_CONTAINERS_MAX:
             raise _own_refusal()
     if isinstance(v, MSeq):
-        items = v if field_seq else list(v) if flat else [_own(x, None, depth + 1) for x in v]
+        items = v if field_seq else list(v) if flat else [x if type(x) in _SCALARS or _never_written(x) else _own(x, None, depth + 1) for x in v]
         t = MSeq(items, v.universe, getattr(v, "sample", None))
         _keep_inf(t, v, v[0] if len(v) else _UNDEF)
         # (a copy of ConjugacyClasses' sequence prints as its table too)
@@ -3031,7 +3115,7 @@ def _own(v, name=None, depth=0, cat=False):
         # (of its own class: an assigned orbit is still a GSet, printed GSet{@ ... @}, as Magma's)
         s = type(v)((), v.kind, v.universe)
         _keep_inf(s, v, v.items[0] if v.items else _UNDEF)
-        s.items = list(v.items) if flat else [_own(x, None, depth + 1) for x in v.items]
+        s.items = list(v.items) if flat else [x if type(x) in _SCALARS or _never_written(x) else _own(x, None, depth + 1) for x in v.items]
         s.keys = {k: (list(val) if v.kind == "multi" else val) for k, val in v.keys.items()}
         s.range = v.range
         return s
@@ -3041,7 +3125,7 @@ def _own(v, name=None, depth=0, cat=False):
         return MList(list(v) if flat else [_own(x, None, depth + 1) for x in v])
     if isinstance(v, MRec):
         return v._copy(depth)
-    return v
+    return v.v if type(v) is _Kept else v
 
 
 def _keep_inf(t, v, first):
@@ -3982,6 +4066,8 @@ def _assign_path(obj, path, val):
         # S[i, j] := v is S[i][j] := v (a matrix takes the indices together)
         return _assign_path(obj, [("idx", j, pos) for j in i] + list(path[1:]), val)
     obj = _cow(obj)
+    if type(obj) is MSeq:
+        obj._kinds = None
     if kind == "attr":
         if isinstance(obj, MRec) or _is_err(obj):
             if len(path) == 1:
@@ -4164,6 +4250,7 @@ def _session(g):
     """The names (Python's) the session's top-level code assigned, with their values (src/magma.ts wrote), kept in
     its globals g from one input to the next; each input's `from _magma import *` binds the library's names again
     first, so one the session assigned (GrpPC := 9) is given its value back here."""
+    _INPUT[0] += 1
     s = g.get("_magma_session")
     if not isinstance(s, dict):
         s = g["_magma_session"] = {}
@@ -7132,6 +7219,11 @@ def _in(x, s, pos=None, op="in"):
             return False  # Magma: a matrix is never in a collection of scalars
         if isinstance(s, MSet) and _desc(x) in (("Z",), ("Str",), ("Bool",), None):
             return x in s  # a keyed lookup
+        if isinstance(s, MSet) and _by_value(x):
+            return x in s or not all(map(_by_value, s.items)) and any(_cmpeq(x, y) for y in s)
+        k = _plain_place(s, x) if type(s) is MSeq else None
+        if k is not None:
+            return k >= 0
         return any(_cmpeq(x, y) for y in s)
     if isinstance(s, _MPolyRingZQ):
         if isinstance(x, _MFunRatElt) and not x.F._char:
@@ -7740,7 +7832,7 @@ def _notsubset(a, b, pos=None):
 
 def _cmpeq_in(x, s):
     """x in the set s, both of one universe."""
-    return x in s or any(_cmpeq(x, y) for y in s.items)
+    return x in s or not (_by_value(x) and all(map(_by_value, s.items))) and any(_cmpeq(x, y) for y in s.items)
 
 
 def _card(s, pos=None):
@@ -8163,7 +8255,8 @@ def _meet(a, b, pos=None):
         r = _multi_counts(A, B, min)
     else:
         k = _set_kind(a, b)
-        r = MSet((x for x in _members(A, k) if _cmpeq_in(x, B)), k)
+        found = _finder(B)
+        r = MSet((x for x in _members(A, k) if found(x)), k)
     return _set_order(_over(r, "meet", a, b, A, w, pos, mode="meet"))
 
 
@@ -8175,7 +8268,8 @@ def _diff(a, b, pos=None):
         r = _multi_counts(A, B, lambda m, n: max(m - n, 0))
     else:
         k = _set_kind(a, b)
-        r = MSet((x for x in _members(A, k) if not _cmpeq_in(x, B)), k)
+        found = _finder(B)
+        r = MSet((x for x in _members(A, k) if not found(x)), k)
     return _set_order(_over(r, "diff", a, b, A, w, pos, mode="first"))
 
 
@@ -8189,8 +8283,57 @@ def _sdiff(a, b, pos=None):
         excess = lambda m, n: max(m - n, 0)
         r = MSet(_members(_multi_counts(A, B, excess), k) + _members(_multi_counts(B, A, excess), k), k)
     else:
-        r = MSet([x for x in _members(A, k) if not _cmpeq_in(x, B)] + [x for x in _members(B, k) if not _cmpeq_in(x, A)], k)
+        in_a, in_b = _finder(A), _finder(B)
+        r = MSet([x for x in _members(A, k) if not in_b(x)] + [x for x in _members(B, k) if not in_a(x)], k)
     return _set_order(_over(r, "sdiff", a, b, A, w, pos))
+
+
+def _plain_in(R, x):
+    """Whether x is an element of the integers, the rationals or the strings R as it stands."""
+    return type(x) in ((int,) if R is _ZZ else (_Fraction, _sa.Rational) if R is _QQ else (str,) if R is str or _udesc(R) == ("Str",) else ())
+
+
+def _tuple_kinds(s):
+    """The kinds of the coordinates of the tuples in s, one for all of them, integers, rationals, strings or booleans; or
+    None."""
+    if type(s[0]) is not MTuple:
+        return None
+    kinds = tuple(map(_KINDS.get, map(type, s[0])))
+    return None if None in kinds or any(type(x) is not MTuple or tuple(map(_KINDS.get, map(type, x))) != kinds for x in s) else kinds
+
+
+def _same_plain(U, V):
+    """Whether two universes are the same one as they stand: one object, or products of the same rings."""
+    if isinstance(U, _MPairUniverse) and isinstance(V, _MPairUniverse):
+        return len(U.rings) == len(V.rings) and all(map(_same_plain, U.rings, V.rings))
+    return U is V or _udesc(U) == ("Str",) == _udesc(V)
+
+
+def _cat_own(a, b, pos=None):
+    """a cat:= b for a variable's own a.  Integers, rationals, strings and tuples of them that are in a's universe as they
+    stand are put into it in place; every other pair goes through _cat."""
+    if type(a) is MSeq and (type(b) is MSeq or type(b) is MRange and _fixed_universe(a) is _ZZ) and len(a) and len(b):
+        U = _fixed_universe(a)
+        if type(b) is MRange or b.universe is None or _same_plain(a.universe, b.universe):
+            if U is None and a.universe is None and type(a[0]) is str:
+                U = str
+            if isinstance(U, _MPairUniverse):
+                n = len(U.rings)
+                fits = all(type(x) is MTuple and len(x) == n and all(map(_plain_in, U.rings, x)) for x in b)
+            else:
+                fits = type(b) is MRange or (U is _ZZ or U is _QQ or U is str) and all(_plain_in(U, x) for x in b)
+            kinds = None
+            if U is None and a.universe is None:
+                # (tuples with a string or a boolean, whose product isn't recorded: a's are looked through once, _kinds)
+                kinds = getattr(a, "_kinds", None) or _tuple_kinds(a)
+                fits = fits or kinds is not None and kinds == _tuple_kinds(b)
+            if fits:
+                b = list(b)  # (S cat:= S)
+                a = _mine(a)
+                a._kinds = kinds
+                a.extend(b)
+                return _Kept(a)
+    return _cat(a, b, pos, replacing=True)
 
 
 def _apart_as_polynomials(a, b):
@@ -8208,6 +8351,8 @@ def _opassign(f, a, b, pos, name):
     try:
         if f is _cat:
             return _cat(a, b, pos, replacing=True)
+        if f is _cat_own:
+            return _cat_own(a, b, pos)
         if name in ("div:=", "mod:=") and _apart_as_polynomials(a, b):
             # (f div g goes to a ring that holds both; the assignment doesn't change f's ring)
             raise MagmaError("Arguments are not compatible\nArgument types given: %s ~, %s" % (_ext_type(a), _ext_type(b)), "'%s'" % name, True, pos)
@@ -11163,6 +11308,7 @@ class _MPolyVariable:
 # translator emits it: (the callee, the positions passed by reference),
 # for the procedures that check them (AssignNames).
 _REFCALL = [None]
+_VAR = (0,)
 # (the intrinsics that check a variable without a value themselves: Sort(~S, ~p) gives p its first, and for the others
 # Magma says which argument has none)
 _CHECKED_REFS = frozenset(("Sort ParallelSort Prune Include Exclude SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn "
@@ -11186,7 +11332,8 @@ def _refcall(*args, **kw):
     """f(*args) called as a procedure statement, the arguments at refs by
     reference: _refcall(f, refs, *args, **kw), f and refs taken from args so
     that no name of this function's meets a parameter of the call's
-    (P(~y : f := 10), #6793)."""
+    (P(~y : f := 10), #6793).  refs is _VAR for Append(~S, x) with a variable
+    S, whose own sequence it writes into in place."""
     f, refs, args = args[0], args[1], args[2:]
     at = None
     if isinstance(f, _KwBound):
@@ -11210,6 +11357,18 @@ def _refcall(*args, **kw):
             raise _bad_types(getattr(f, "__name__", "procedure call"), args)
         if _user_fn(prog):
             _REFCALL[0] = None  # (the calls in a program's body are none of them this one)
+            if to is not None and None in to[2:]:
+                # (a part, P(~S[1]): the procedure writes into a copy, put back when it ends, so that after an error S is as it
+                # was, as Magma's)
+                args = [_own(x) if i in refs and to[2 + refs.index(i)] is None else x for i, x in enumerate(args)]
+        if refs is _VAR and f is Append and len(args) == 2 and type(args[0]) in (MSeq, MList):
+            s, x = args
+            if type(s) is MSeq:
+                return _Kept(_append(s, x, _mine))
+            x = _own(x)
+            s = _mine(s)
+            s.append(x)
+            return _Kept(s)
         return f(*args, **kw)
     except Exception as e:
         if to is not None:
@@ -15480,13 +15639,26 @@ def Append(s, x):
     if type(s) is MTuple:
         # (a tuple stays a tuple, of the product with x's parent as one more factor: any value goes in, as Magma's)
         return MTuple(tuple(s) + (_own(x),))
-    x = _lift("Append", s, x, "Cannot coerce element into the universe")
-    s = _own(s) if isinstance(s, MSeq) else _as_seq(s)
+    return _fact_settle(_append(s, x, lambda s: _own(s) if isinstance(s, MSeq) else _as_seq(s)))
+
+
+def _append(s, x, copy):
+    """x put at the end of copy(s), s a sequence: converted into its universe first, so that one that doesn't go in leaves s
+    as it was."""
+    try:
+        x = _own(_lift("Append", s, x, "Cannot coerce element into the universe"))
+    except MagmaError as e:
+        if e.pos is None and e.where == "'Append'":
+            e.pos = _call_pos("Append")
+        raise
+    s = copy(s)
+    if type(s) is MSeq:
+        s._kinds = None
     was = _rows_level(s)
     s.append(x)
     _settle(s)
     _row_written(s, -1, was)
-    return _fact_settle(s)
+    return s
 
 
 def _into(x, d, ring):
@@ -16038,6 +16210,10 @@ def _index_of(name, s, x):
     if isinstance(s, MRange):
         # (by arithmetic: a range is never walked)
         return (x - s.a) // s.c + 1 if _in_range(x, s) else 0
+    items = s if type(s) is MSeq else s.items if isinstance(s, MSet) and s.kind == "indexed" else None
+    k = None if items is None else _plain_place(items, x)
+    if k is not None:
+        return k + 1
     for k, y in enumerate(s if isinstance(s, MSeq) else _iter(s)):  # (a position counts the holes)
         if _cmpeq(x, y):
             return k + 1
@@ -16565,6 +16741,9 @@ class MList(list):
 
 # (the containers _assign_path writes into in place: _cow copies one a running loop holds)
 _WRITABLE = (MSeq, MList, MRec)
+_SCALARS = frozenset((int, bool, str, _Fraction, _sa.Rational, type(_UNDEF)))
+_VALUES = frozenset((int, str, _Fraction, _sa.Rational))
+_KINDS = {int: "Z", bool: "B", str: "S", _Fraction: "Q", _sa.Rational: "Q"}
 
 
 def _list(items):
