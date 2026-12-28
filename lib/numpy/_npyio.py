@@ -1,10 +1,13 @@
-"""numpy's readers and writers of text, and of raw binary data: loadtxt, savetxt, fromstring, fromfile, ndarray.tofile.
+"""numpy's readers and writers of text, of raw binary data and of .npy and .npz files: loadtxt, savetxt, fromstring,
+fromfile, ndarray.tofile, load, save, savez, savez_compressed.
 numpy.__getattr__ imports this module at the first use of one of them (numpy._on_demand's way), as ndarray.tofile does;
 they are numpy's own (their __module__ is "numpy") and read its names at each call."""
 import operator
 import os
 import re
+import struct
 import sys
+from collections.abc import Mapping
 
 import numpy as np
 from numpy._on_demand import _gz_bytes, _read_lines
@@ -596,3 +599,383 @@ def _loadtxt_rows(lines, dtype, comment, markers, delimiter, skiprows, usecols, 
 for _f in (fromfile, fromstring, loadtxt, savetxt):
     _f.__module__ = "numpy"
 del _f
+
+
+# ---- .npy and .npz files: NumPy 2.5.1's own (numpy/lib/_format_impl.py and numpy/lib/_npyio_impl.py, BSD-3-Clause, see
+# NOTICE.md). The .npz archive is read and written here: a .zip of .npy files, stored or deflated
+
+_MAGIC = b"\x93NUMPY"
+_VERSIONS = {(1, 0): ("<H", "latin1"), (2, 0): ("<I", "latin1"), (3, 0): ("<I", "utf8")}  # (the header's length, its text)
+_KEYS = {"descr", "fortran_order", "shape"}
+_HEADER_LIMIT = 10000
+
+
+def _objects(what):
+    raise NotImplementedError("%s: an array of objects is stored as a pickle, which isn't supported yet" % what)
+
+
+def _npy_head(a):
+    shape, fortran = a.shape, a.flags.f_contiguous and not a.flags.c_contiguous
+    text = "{'descr': %r, 'fortran_order': %r, 'shape': %r, }" % (a.dtype.str, fortran, shape)
+    if shape:
+        # (room for the array to grow in place)
+        text += " " * (21 - len(repr(shape[-1 if fortran else 0])))
+    for version in (1, 0), (2, 0):
+        form, coding = _VERSIONS[version]
+        size = len(text) + 1
+        size += 64 - (len(_MAGIC) + 2 + struct.calcsize(form) + size) % 64
+        if version[0] == 2 or size < 1 << 16:
+            break
+    return _MAGIC + bytes(version) + struct.pack(form, size) + text.encode(coding).ljust(size - 1) + b"\n"
+
+
+def _npy_bytes(a, allow_pickle, what):
+    if a.dtype.kind == "O":
+        if not allow_pickle:
+            raise ValueError("Object arrays cannot be saved when allow_pickle=False")
+        _objects(what)
+    return _npy_head(a) + a.tobytes("A" if a.flags.f_contiguous else "C")
+
+
+def save(file, arr, allow_pickle=True, fix_imports=True):
+    data = _npy_bytes(np.asarray(arr), allow_pickle, "np.save")
+    if hasattr(file, "write"):
+        file.write(data)
+        return
+    file = os.fspath(file)
+    end = b".npy" if isinstance(file, bytes) else ".npy"
+    with open(file if file.endswith(end) else file + end, "wb") as f:
+        f.write(data)
+
+
+def _exactly(f, size, what):
+    data = f.read(size)
+    while data and len(data) < size:
+        more = f.read(size - len(data))
+        if not more:
+            break
+        data += more
+    if len(data) != size:
+        raise ValueError("EOF: reading %s, expected %d bytes got %d" % (what, size, len(data)))
+    return data
+
+
+def _npy_read(f, allow_pickle, limit, real=False):
+    """The array at the place where the binary file f stands; real: f is a file of the disk, read to its end at the most"""
+    import ast
+    magic = _exactly(f, 8, "magic string")
+    if magic[:6] != _MAGIC:
+        raise ValueError("the magic string is not correct; expected %r, got %r" % (_MAGIC, magic[:6]))
+    version = magic[6], magic[7]
+    if version not in _VERSIONS:
+        raise ValueError("we only support format version (1,0), (2,0), and (3,0), not %s" % (version,))
+    form, coding = _VERSIONS[version]
+    size, = struct.unpack(form, _exactly(f, struct.calcsize(form), "array header length"))
+    text = _exactly(f, size, "array header").decode(coding)
+    if len(text) > limit and not allow_pickle:
+        raise ValueError("Header info length (%d) is large and may not be safe to load securely.\n"
+                         "To allow loading, adjust `max_header_size` or fully trust the `.npy` file using `allow_pickle=True`.\n"
+                         "For safety against large resource use or crashes, sandboxing may be necessary." % len(text))
+    try:
+        d = ast.literal_eval(text)
+    except SyntaxError:
+        # (Python 2 wrote long integers with an L)
+        try:
+            if version > (2, 0):
+                raise
+            d = ast.literal_eval(re.sub(r"\b([0-9]+)L\b", r"\1", text))
+        except SyntaxError as e:
+            raise ValueError("Cannot parse header: %r" % text) from e
+        import warnings
+        warnings.warn("Reading `.npy` or `.npz` file required additional header parsing as it was created on Python 2. Save the "
+                      "file again to speed up loading and avoid this warning.", UserWarning, stacklevel=3)
+    if not isinstance(d, dict):
+        raise ValueError("Header is not a dictionary: %r" % (d,))
+    if d.keys() != _KEYS:
+        raise ValueError("Header does not contain the correct keys: %r" % sorted(d))
+    descr, fortran, shape = d["descr"], d["fortran_order"], d["shape"]
+    if not isinstance(shape, tuple) or not all(isinstance(n, int) for n in shape):
+        raise ValueError("shape is not valid: %r" % (shape,))
+    if not isinstance(fortran, bool):
+        raise ValueError("fortran_order is not a valid bool: %r" % (fortran,))
+    try:
+        # (strings are held in the machine's byte order)
+        dtype = np.dtype("<" + descr[1:] if isinstance(descr, str) and descr[:2] == ">U" else descr)
+    except TypeError as e:
+        raise ValueError("descr is not a valid dtype descriptor: %r" % (descr,)) from e
+    if dtype.kind == "O":
+        if not allow_pickle:
+            raise ValueError("Object arrays cannot be loaded when allow_pickle=False")
+        _objects("np.load")
+    count = 1
+    for n in shape:
+        count *= n
+    if count < 0:
+        raise ValueError("negative dimensions are not allowed")
+    if real:
+        data = f.read(count * dtype.itemsize) if count else b""
+        if len(data) < count * dtype.itemsize:
+            raise ValueError("Failed to read all data for array. Expected %s = %d elements, could only read %d elements. (file "
+                             "seems not fully written?)" % (shape, count, len(data) // dtype.itemsize))
+    else:
+        data = _exactly(f, count * dtype.itemsize, "array data")
+    if dtype.kind == "U":
+        n = dtype.itemsize // 4
+        coding = "utf-32-be" if descr[:1] == ">" else "utf-32-le"
+        try:
+            text = data.decode(coding, "surrogatepass")
+            parts = [text[k * n:k * n + n] for k in range(count)]
+        except NotImplementedError:
+            # (two lone surrogates side by side, but in two elements)
+            parts = [data[k:k + 4 * n].decode(coding, "surrogatepass") for k in range(0, len(data), 4 * n)]
+        a = np.array([t.rstrip("\0") for t in parts], dtype="<U%d" % n)
+    elif data:
+        a = np.frombuffer(data, dtype=dtype).copy()
+    else:
+        a = np.empty(count, dtype)
+    return a.reshape(shape[::-1]).transpose() if fortran else a.reshape(shape)
+
+
+def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="ASCII", *, max_header_size=_HEADER_LIMIT):
+    if encoding not in ("ASCII", "latin1", "bytes"):
+        raise ValueError("encoding must be 'ASCII', 'latin1', or 'bytes'")
+    if isinstance(file, (bytes, bytearray)) and file[:6] == _MAGIC:
+        import io
+        file = io.BytesIO(file)  # (the contents of a .npy file themselves: Sagebrush's own)
+    own = not hasattr(file, "read")
+    f = open(os.fspath(file), "rb") if own else file
+    try:
+        magic = f.read(6)
+        if not magic:
+            raise EOFError("No data left in file")
+        f.seek(-len(magic), 1)
+        if magic[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
+            own = False  # (the archive closes it)
+            return NpzFile(f, own_fid=f is not file, allow_pickle=allow_pickle, max_header_size=max_header_size)
+        if magic != _MAGIC:
+            if allow_pickle:
+                raise NotImplementedError("np.load: pickle files aren't supported yet")
+            raise ValueError("This file contains pickled (object) data. If you trust the file you can load it unsafely using the "
+                             "`allow_pickle=` keyword argument or `pickle.load()`.")
+        if mmap_mode:
+            if f is file:
+                raise TypeError(f"expected str, bytes or os.PathLike object, not {type(file).__name__}")
+            if mmap_mode not in ("r", "c"):
+                # (what is written into the array has to reach the file)
+                raise NotImplementedError("np.load: mmap_mode=%r isn't supported, only 'r' and 'c'" % (mmap_mode,))
+        import io
+        a = _npy_read(f, allow_pickle, max_header_size, own or hasattr(f, "name") and not isinstance(f, io.BytesIO))
+        if mmap_mode == "r":
+            a.setflags(write=False)
+        return a
+    finally:
+        if own:
+            f.close()
+
+
+class _Bag:
+    def __init__(self, archive):
+        self._archive = archive
+
+    def __getattr__(self, name):
+        try:
+            return self._archive[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    def __dir__(self):
+        return list(self._archive)
+
+
+class NpzFile(Mapping):
+    """The arrays of a .npz file by name, each read when it is asked for"""
+
+    def __init__(self, fid, own_fid=False, allow_pickle=False, pickle_kwargs=None, *, max_header_size=_HEADER_LIMIT):
+        self._open = fid if hasattr(fid, "read") else open(os.fspath(fid), "rb")
+        # (a name may be there twice: the last one is read)
+        places = _zip_places(self._open)
+        self._places = dict(places)
+        names = [name for name, _ in places]
+        self.files = [name.removesuffix(".npy") for name in names]
+        self._files = dict(zip(self.files, names))
+        self._files.update(zip(names, names))
+        self.allow_pickle, self.max_header_size, self.pickle_kwargs = allow_pickle, max_header_size, pickle_kwargs
+        self.f = _Bag(self)
+        self.fid = fid if own_fid else None
+        self._own = own_fid or self._open is not fid
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, trace):
+        self.close()
+
+    def close(self):
+        if self._own and self._open is not None:
+            self._open.close()
+        self._open = self.fid = self.f = None
+
+    def __iter__(self):
+        return iter(self.files)
+
+    def __len__(self):
+        return len(self.files)
+
+    def __contains__(self, key):
+        return key in self._files
+
+    def __getitem__(self, key):
+        try:
+            name = self._files[key]
+        except KeyError:
+            raise KeyError("%s is not a file in the archive" % (key,)) from None
+        if self._open is None:
+            raise ValueError("the .npz file is closed")
+        data = _zip_read(self._open, name, *self._places[name])
+        if data[:6] != _MAGIC:
+            return data
+        import io
+        return _npy_read(io.BytesIO(data), self.allow_pickle, self.max_header_size)
+
+    def __repr__(self):
+        name = self.fid if isinstance(self.fid, str) else getattr(self.fid, "name", "object")
+        return "NpzFile %r with keys: %s" % (name, ", ".join(self.files[:5]) + ("..." if len(self.files) > 5 else ""))
+
+
+# (the upper half of code page 437, a .zip file's own for names)
+_CP437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xa0"
+
+
+def _zip_name(name, flags):
+    return name.decode("utf-8") if flags & 0x800 else "".join(chr(c) if c < 128 else _CP437[c - 128] for c in name)
+
+
+def _zip_places(f):
+    """The pairs of a name and (method, CRC-32, compressed size, size, where its local header is), from the archive's
+    directory"""
+    f.seek(0, 2)
+    size = f.tell()
+    f.seek(max(0, size - 65557))
+    tail = f.read()
+    at = tail.rfind(b"PK\x05\x06")
+    if at < 0 or len(tail) < at + 22:
+        raise ValueError("File is not a zip file")
+    many, length, start = struct.unpack("<HII", tail[at + 10:at + 20])
+    end = size - len(tail) + at
+    if at >= 20 and tail[at - 20:at - 16] == b"PK\x06\x07":
+        # (the larger numbers of an archive in the 64-bit form)
+        f.seek(end - 20 - 56)
+        more = f.read(56)
+        if more[:4] == b"PK\x06\x06":
+            many, _, length, start = struct.unpack("<QQQQ", more[24:56])
+            end -= 76
+    # (what stands before the archive, if anything)
+    before = end - length - start
+    f.seek(start + before)
+    data, k, out = _exactly(f, length, "the archive's directory"), 0, []
+    for _ in range(many):
+        if data[k:k + 4] != b"PK\x01\x02":
+            raise ValueError("Bad magic number for central directory")
+        flags, method, _, crc, packed, full, n, extra, comment = struct.unpack("<HHIIIIHHH", data[k + 8:k + 34])
+        place, = struct.unpack("<I", data[k + 42:k + 46])
+        name = data[k + 46:k + 46 + n]
+        name = _zip_name(name, flags)
+        x, stop = k + 46 + n, k + 46 + n + extra
+        while x + 4 <= stop:
+            tag, m = struct.unpack("<HH", data[x:x + 4])
+            if tag == 1:
+                wide = [v for v, in struct.iter_unpack("<Q", data[x + 4:x + 4 + m // 8 * 8])]
+                full = wide.pop(0) if full == 0xFFFFFFFF else full
+                packed = wide.pop(0) if packed == 0xFFFFFFFF else packed
+                place = wide.pop(0) if place == 0xFFFFFFFF else place
+            x += 4 + m
+        if flags & 1:
+            raise NotImplementedError("File %r is encrypted, which isn't supported" % name)
+        out.append((name, (method, crc, packed, full, place + before)))
+        k = stop + comment
+    return out
+
+
+def _zip_read(f, name, method, crc, packed, full, place):
+    import zlib
+    f.seek(place)
+    head = f.read(30)
+    if head[:4] != b"PK\x03\x04":
+        raise ValueError("Bad magic number for file header")
+    flags, n, extra = *struct.unpack("<H", head[6:8]), *struct.unpack("<HH", head[26:30])
+    own = f.read(n)
+    if _zip_name(own, flags) != name:
+        raise ValueError("File name in directory %r and header %r differ." % (name, own))
+    f.seek(place + 30 + n + extra)
+    data = _exactly(f, packed, "%r in the archive" % name)
+    if method == 8:
+        data = zlib.decompressobj(-15).decompress(data, full + 1)
+    elif method:
+        raise NotImplementedError("the compression method %d of %r in the archive isn't supported" % (method, name))
+    if len(data) != full or zlib.crc32(data) & 0xFFFFFFFF != crc:
+        raise ValueError("Bad CRC-32 for file %r" % name)
+    return data
+
+
+def _zip_write(f, members, deflate):
+    """members, (name, bytes) pairs, as a .zip archive into the binary file f"""
+    import zlib
+    directory, at = [], 0
+    for name, data in members:
+        name = name.encode("utf-8")
+        crc, body = zlib.crc32(data) & 0xFFFFFFFF, data
+        if deflate:
+            body = zlib._deflate(data)[2:-4]
+        if at + len(body) > 0xFFFFFF00:
+            raise NotImplementedError("np.savez: an archive of 4 GiB or more isn't supported yet")
+        # (version 2.0, UTF-8 names, the method, midnight of January 1, 1980, as NumPy's)
+        fields = struct.pack("<HHHHHIIIHH", 20, 0 if name.isascii() else 0x800, 8 if deflate else 0, 0, 33, crc, len(body), len(data),
+                             len(name), 0)
+        f.write(b"PK\x03\x04" + fields + name)
+        f.write(body)
+        directory.append(b"PK\x01\x02" + struct.pack("<H", 20) + fields + struct.pack("<HHHII", 0, 0, 0, 0o600 << 16, at) + name)
+        at += 30 + len(name) + len(body)
+    size, many = sum(map(len, directory)), len(directory)
+    f.write(b"".join(directory))
+    if many > 0xFFFF:
+        # (the number in the 64-bit form's end record, and where that is)
+        f.write(b"PK\x06\x06" + struct.pack("<QHHIIQQQQ", 44, 45, 45, 0, 0, many, many, size, at))
+        f.write(b"PK\x06\x07" + struct.pack("<IQI", 0, at + size, 1))
+        many = 0xFFFF
+    f.write(b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, many, many, size, at, 0))
+
+
+def _savez(file, args, named, allow_pickle, deflate):
+    for k, a in enumerate(args):
+        key = "arr_%d" % k
+        if key in named:
+            raise ValueError("Cannot use un-named variables and keyword %s" % key)
+        named[key] = a
+    # (every array made and checked before the file is opened)
+    named = {key: np.asanyarray(a) for key, a in named.items()}
+    for key, a in named.items():
+        if a.dtype.kind == "O":
+            _npy_bytes(np.asarray(a), allow_pickle, "np.savez")
+        if len(key) > 16000 and len(key.encode("utf-8")) > 0xFFFF - 4:
+            raise ValueError("np.savez: a name of more than 65,531 bytes")
+    if not deflate and sum(a.nbytes for a in named.values()) > 0xFFFFFF00:
+        raise NotImplementedError("np.savez: an archive of 4 GiB or more isn't supported yet")
+    members = ((key + ".npy", _npy_bytes(np.asarray(a), allow_pickle, "np.savez")) for key, a in named.items())
+    if hasattr(file, "write"):
+        _zip_write(file, members, deflate)
+        return
+    file = os.fspath(file)
+    with open(file if file.endswith(".npz") else file + ".npz", "wb") as f:
+        _zip_write(f, members, deflate)
+
+
+def savez(file, *args, allow_pickle=True, **kwds):
+    _savez(file, args, kwds, allow_pickle, False)
+
+
+def savez_compressed(file, *args, allow_pickle=True, **kwds):
+    _savez(file, args, kwds, allow_pickle, True)
+
+
+NpzFile.__module__ = "numpy.lib.npyio"
+load.__module__ = save.__module__ = savez.__module__ = savez_compressed.__module__ = "numpy"

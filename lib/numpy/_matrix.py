@@ -382,8 +382,8 @@ def _matrix_members():
     for n in ("neg", "pos", "abs", "invert"):
         setattr(matrix, "__%s__" % n, unary("__%s__" % n))
     for n in ("astype", "clip", "conj", "conjugate", "copy", "cumprod", "cumsum", "diagonal", "dot", "flatten",
-              "argsort", "byteswap", "compress", "fill", "partition", "put", "ravel", "repeat", "reshape", "sort",
-              "squeeze", "swapaxes", "tobytes", "transpose"):
+              "argsort", "byteswap", "choose", "compress", "fill", "partition", "put", "ravel", "repeat", "reshape", "sort",
+              "squeeze", "swapaxes", "tobytes", "tofile", "transpose"):
         setattr(matrix, n, method(n))
     for n in ("shape", "dtype", "size", "ndim", "nbytes", "itemsize", "strides", "flags", "flat"):
         setattr(matrix, n, property(lambda self, n=n: getattr(self._a, n)))
