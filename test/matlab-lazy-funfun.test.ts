@@ -44,7 +44,7 @@ test("matlab-funfun: _matlab's stubs are exactly the built-ins _matlab_funfun re
     "print(sorted(fam ^ live), sorted(fam ^ real), len(real))",
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout.trim(), "[] [] 11");
+  assert.equal(r.stdout.trim(), "[] [] 12");
 });
 
 test("matlab-funfun: the registration guard rejects each way a family can go wrong (#17090, Codex on #18219)", () => {
@@ -68,8 +68,8 @@ test("matlab-funfun: the registration guard rejects each way a family can go wro
     ["_matlab_funfun", [
       "m._lazy_family('_matlab_funfun', tuple(n for n in fam0['_matlab_funfun'] if n != 'integral3'))",
       "m._lazy_family('_matlab_data', fam0['_matlab_data'] + ('integral3',))",
-    ], "[] ['integral3'] 11"],
-    ["_matlab_funfun", ["del m._B['integral3']"], "['integral3'] [] 11"],
+    ], "[] ['integral3'] 12"],
+    ["_matlab_funfun", ["del m._B['integral3']"], "['integral3'] [] 12"],
     ["_matlab_ode", ["m._lazy_family('_matlab_ode', fam0['_matlab_ode'] + ('ode23s',))"], "[] ['ode23s'] 5"],
   ];
   for (const [mod, setup, expected] of cases) {
@@ -82,7 +82,7 @@ test("matlab-funfun: the registration guard rejects each way a family can go wro
 test("matlab-funfun: the function search still finds each built-in, with its documentation (Codex on #17075)", () => {
   // (_matlab_docsearch imports MODULES to read the built-ins' documentation; a lazy module missing from it would
   // leave these entries with empty summaries: `sagebrush --search "fminsearch simplex" --mode matlab` found nothing)
-  const names = ["fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget", "optimset", "quad", "quadgk"];
+  const names = ["fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget", "optimset", "quad", "quad2d", "quadgk"];
   const r = spawnSync(process.execPath, [CLI, "--search", "fminsearch", "simplex", "--mode", "matlab", "--json"], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
   const hits = JSON.parse(r.stdout);

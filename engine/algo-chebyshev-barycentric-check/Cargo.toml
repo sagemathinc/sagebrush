@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-chebyshev-barycentric-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent certificate for int-barycentric: divided differences in ball arithmetic; shares no code with it"
+
+[lib]
+name = "int_barycentric_check"
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+
+[lints]
+workspace = true

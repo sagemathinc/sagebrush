@@ -24,6 +24,16 @@
   "owner": "p-adic linear algebra",
   "row": "inv-9"
  },
+ "lib/_sage_padic.py :: PadicMatrix.__rsub__ :: raise TypeError(\"unsupported operand parent(s) for -: '%r' and '%r'\" % (m.parent(), self.parent())) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "a TypeError for operands whose parents have no common one, as in Sage: refuses no size"
+ },
+ "lib/_sage_padic.py :: PadicMatrix._over_numbers :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self.parent(), o.parent())) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "a TypeError for operands whose parents have no common one, as in Sage: refuses no size"
+ },
  "lib/_sage_padic.py :: Qp :: NotImplementedError: ... #0": {
   "class": "none",
   "owner": "p-adics",

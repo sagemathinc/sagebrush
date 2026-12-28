@@ -3,6 +3,7 @@
 // errors therefore match CPython exactly (message, line, offset, end).
 
 import { preparse } from "./sagepre";
+import { rawIntegers, sageIntegers } from "./sage-invert";
 import * as A from "./ast";
 import { parse as pyparse, PegenError, type ParseWarning } from "../pyparse/src/index";
 import { PySingleton } from "../pyparse/src/helpers";
@@ -70,6 +71,7 @@ const FEATURES = new Set(["nested_scopes", "generators", "division", "absolute_i
 /** opts.topAwait: compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT, refused as not supported where the code needs it. */
 /** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
 export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: number; optimize?: number; topAwait?: boolean } = {}): A.Module {
+  const typed = source;
   if (opts.sage) source = preparse(source);
   // (a file's byte order mark is no part of its first line)
   const lines = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split("\n");
@@ -87,6 +89,7 @@ export function parse(source: string, filename: string, mode: "exec" | "eval" | 
   const c = new Convert(filename, lines, !!opts.sage, opts.optimize);
   c.future = opts.future ?? 0;
   c.topAwait = !!opts.topAwait;
+  if (opts.sage) ({ inverts: c.inverts, sides: c.sides } = sageIntegers(tree, rawIntegers(typed, source, preparse)));
   // (where a future import may stand: first, but for the docstring and other such imports)
   if (mode !== "eval") {
     for (const [i, s] of tree.body.entries()) {
@@ -243,6 +246,8 @@ class Convert {
   // `from __future__ import annotations`: an annotation is then the str of
   // its source, as CPython's ast_unparse writes it, never evaluated
   future = 0;
+  inverts = new Set<any>(); // (Sage mode: the ~ nodes that invert an Integer)
+  sides = new Map<any, 1 | 2 | 3>(); // (...and the operators with one beside them, on which side)
   futureImports = new Set<any>();
   private refuse(n: any, message: string): never {
     throw new PySyntaxError(message, this.filename, n.lineno, this.lines[n.lineno - 1] ?? "", n.col_offset + 1, n.end_lineno, n.end_col_offset + 1);
@@ -497,7 +502,7 @@ class Convert {
       case "Assign":
         return { k: "Assign", line, targets: s.targets.map((t: any) => this.expr(t)), value: this.expr(s.value) };
       case "AugAssign":
-        return { k: "AugAssign", line, target: this.expr(s.target), op: this.binop(s.op._type), value: this.expr(s.value) };
+        return this.beside(s, { k: "AugAssign", line, target: this.expr(s.target), op: this.binop(s.op._type), value: this.expr(s.value) });
       case "AnnAssign":
         return { k: "AnnAssign", line, target: this.expr(s.target), value: s.value ? this.expr(s.value) : null, simple: !!s.simple, annotation: this.annot(s.annotation), stringized: this.futureAnnotations };
       case "Return":
@@ -885,6 +890,12 @@ class Convert {
     return c.func.id === "exec" || c.func.id === "eval" ? { ...c, future: CO_FUTURE_ANNOTATIONS } : c;
   }
 
+  /** The operator, with the side marked where one of Sage's Integers stands: beside a NumPy number it is no Python int. */
+  beside(n: any, e: Extract<A.Expr, { k: "BinOp" }> | Extract<A.Stmt, { k: "AugAssign" }>): any {
+    const side = this.sides.get(n);
+    if (side !== undefined) e.sage = side;
+    return e;
+  }
   expr(e: any): A.Expr {
     const line = e.lineno;
     switch (e._type) {
@@ -896,7 +907,7 @@ class Convert {
       case "JoinedStr":
         return { k: "FString", line, parts: this.fparts(e.values) };
       case "BinOp":
-        return { k: "BinOp", line, op: this.binop(e.op._type), left: this.expr(e.left), right: this.expr(e.right) };
+        return this.beside(e, { k: "BinOp", line, op: this.binop(e.op._type), left: this.expr(e.left), right: this.expr(e.right) });
       case "UnaryOp": {
         const operand = this.expr(e.operand);
         // Fold -literal so that e.g. -9223372036854775808 stays an exact constant.
@@ -905,6 +916,8 @@ class Convert {
           if (v.t === "int") return { k: "Const", line, value: { t: "int", v: -v.v } };
           if (v.t === "float") return { k: "Const", line, value: { t: "float", v: -v.v } };
         }
+        // (Sage mode: ~ of an Integer is its inverse, 1/n, as Sage's)
+        if (this.inverts.has(e)) return { k: "UnaryOp", line, op: "sage~", operand };
         return { k: "UnaryOp", line, op: UNARY[e.op._type], operand };
       }
       case "BoolOp":

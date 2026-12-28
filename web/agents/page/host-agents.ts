@@ -439,7 +439,13 @@ function catchUp(l: Live): Promise<void> {
   l.catching = l.chats.resume().finally(() => caughtUp(l));
   return l.catching;
 }
-function caughtUp(l: Live) { l.catching = null; if (l.link.client && l.gen !== l.link.gen) void catchUp(l); else redraw(); }
+function caughtUp(l: Live) {
+  l.catching = null;
+  if (l.link.client && l.gen !== l.link.gen) return void catchUp(l);
+  redraw();
+  // (its rows too: a message in doubt can be sent again from now on, and they may have been drawn before this)
+  if (up && hostOf(state.current) === l) schedule();
+}
 /** The host's connection, opened again if it dropped; false (and said) when it can't be. */
 async function ensure(l: Live): Promise<boolean> {
   if (live.get(l.record.id) !== l) return false; // (forgotten, or paired anew: never reached by what was before)
@@ -650,10 +656,12 @@ const sameMarks = (a: ReaderState | undefined, b: ReaderState | undefined) => JS
 const toKeep = (l: Live, id: string) => { const k = live.get(l.record.id) === l && !l.link.removed ? l.chats.kept(id) : null; return k?.last ? k : null; };
 /** The page goes: what came a moment ago, not kept yet, or being kept. */
 function keepNow() {
+  // (asked for its host first, as keepMarks does)
+  const now = new Map(hostRecords().map((r) => [r.id, r.paired]));
   for (const id of new Set([...keeping.keys(), ...storing.keys()])) {
     clearTimeout(keeping.get(id)); keeping.delete(id);
     const l = hostOf(id), k = l && toKeep(l, id);
-    if (l && k) cache.leave(l.record.id, id, k);
+    if (l && k && now.has(l.record.id) && now.get(l.record.id) === l.record.paired) cache.leave(l.record.id, id, k);
   }
 }
 async function store(l: Live, id: string) {
@@ -880,7 +888,7 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   // (nor while it's still read what the host has since the last message without an answer: that one may be in the box; nor
   //  while the host is being told of one taken back, which may have begun; nor while others are still coming back to the
   //  box: they go together, in order)
-  // (nor to one that updates: it takes none till it's done)
+  // (nor to one that updates, while it's away; nor before that where it takes none till it's done)
   if (!l.link.client || updatesOf(l.link).holds() || (!d && (l.chats.telling(id) || l.chats.comingBack(id) || (l.chats.waitsForAnswer(id) && (l.catching || l.gen !== l.link.gen || loads.has(id)))))) { void once(l, id, text, mode); return false; }
   if (d) { void first(d, text); return true; }
   // (looked at only far back till now: it's begun to be loaded, with this in it)
@@ -1372,6 +1380,10 @@ const hostAgents: import("./state").HostAgents = {
     const l = hostOf(id);
     if (!l) return undefined;
     return { host: l.record.name, back: () => void takeBack(l, id, mid), ...(l.link.client && !l.catching ? { again: () => void sendAgain(l, id, mid) } : {}) };
+  },
+  waiting(id, e) {
+    const l = e.receipt_reason === "update" ? hostOf(id) : undefined;
+    return l && { back: () => void l.chats.takeWaiting(id, e.id).then((r) => { if (r && r.was !== "back") toast(toldWords(l.record.name, r.was), 6000); }), off: !!l.link.client && !updatesOf(l.link).going && !!remote(id)?.running() };
   },
   label(id) {
     const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);

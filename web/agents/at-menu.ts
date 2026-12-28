@@ -8,6 +8,7 @@
 import { CLOUD_PLACE, type Address } from "../workspace/address";
 import { written } from "../workspace/address-text";
 import { fileIcon, icon } from "../workspace/icons";
+import { insertText } from "../workspace/agent-chat/insert";
 
 /** A file the menu may offer: its address (parsed, and its text as shown and inserted) and whether it's a folder. */
 export type AtFile = { addr: Address; text: string; dir: boolean; why?: "open" | "recent" };
@@ -39,8 +40,7 @@ const plain = (ta: HTMLTextAreaElement): AtField => ({
     ta.focus();
     ta.setSelectionRange(start, end);
     // (as typing does, so Ctrl+Z gives the draft back; else set directly, and the editor told)
-    let done = false;
-    try { done = document.execCommand("insertText", false, text) && ta.value.startsWith(text, start); } catch {}
+    const done = insertText(text) && ta.value.startsWith(text, start);
     if (!done) { ta.setRangeText(text, start, end, "end"); ta.dispatchEvent(new Event("input", { bubbles: true })); }
   },
 });
