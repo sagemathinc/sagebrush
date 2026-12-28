@@ -2396,7 +2396,7 @@ class Series:
             import _sage_common_ring
             if _sage_common_ring.known(self._R):
                 return _sage_common_ring.convert(o, o.parent(), self._R)
-        if type(o).__name__ == "MFraction" and not any(hasattr(self._R._base, a) for a in ("variable_name", "variable_names", "ring")):
+        if type(o).__name__ == "MFraction" and not _parents._over_symbols(self._R._base) and not any(hasattr(self._R._base, a) for a in ("variable_name", "variable_names", "ring")):
             return None  # (a constant one converts, but QQ(x,y) and QQ[[t]] have no common parent)
         if _parents._is_a(o, _parents._OF_POLYNOMIALS) and _parents._over_symbols(o.parent()) and not _parents._over_symbols(self._R._base):
             return None  # (nor have SR['x'] and QQ[[t]])

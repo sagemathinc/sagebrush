@@ -2658,8 +2658,6 @@ def _int_value(x=0, base=0):
     if hasattr(x, "_is_rational"):
         # (an element of a number field: K(1/2) is refused, where int() truncates it)
         return int(x._integer_())
-    if getattr(type(x), "__float__", None) is _parents._constant_float:
-        return _int_value(_parents._constant_number(x))
     # (int() reads bytearrays, and truncates a Decimal; Sage refuses them)
     if not isinstance(x, (bytearray, memoryview)) and not any(c.__module__ == "decimal" for c in type(x).__mro__):
         try:
@@ -4623,7 +4621,7 @@ def _other_ring(a):
     # a polynomial over another ring than ZZ and QQ or in several variables, a fraction of polynomials or a p-adic
     # number: ZZ(a) and QQ(a) may take it, but its divisors, gcd, ... are its own ring's
     t = type(a)
-    return (t.__name__ in ("Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction")
+    return (t.__name__ in ("Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction", "_TowerPolynomial")
             or t.__module__ in ("_sage_padic", "_sage_padic_ext"))
 
 
@@ -6064,7 +6062,14 @@ def binomial(n, k):
     if isinstance(n, (IntegerMod, FiniteFieldElement)):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if type(k) is not int:
-        k = _parents._constant_number(k)  # (int(k) truncates: 5/2 as a constant polynomial was 2)
+        c = _parents._constant_number(k)
+        if c is not k:
+            # (a constant counts as its number: not a residue, nor a symbolic or algebraic number that is no integer)
+            if _parents._characteristic(c) or type(c).__name__ == "Expression" and (c not in ZZ or isinstance(n, _Fraction) and n not in ZZ):
+                raise TypeError("binomial() of a polynomial needs a constant that is a rational or real number, or an integer")
+            if _parents._is_a(c, _parents._ALGEBRAIC) and c not in ZZ:
+                raise ValueError("binomial() of a constant that is an algebraic number and no integer")
+            k = c
     if type(n).__name__ == "NumberFieldElement" and n._is_rational():
         n = _q(n._rational_())
     if type(k).__name__ == "NumberFieldElement" and k._is_rational():

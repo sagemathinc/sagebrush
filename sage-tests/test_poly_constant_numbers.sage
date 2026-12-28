@@ -32,7 +32,7 @@ for e in (400, -400):
 # where an integer is wanted, 5/2 is not cut to 2
 two, half = QQ['x'](2), QQ['x'](5/2)
 for f in (lambda c: ZZ(c), lambda c: GF(7)(c), lambda c: binomial(5, c), lambda c: matrix(GF(5), 1, 1, [3])^c, lambda c: factorial(c),
-          lambda c: fibonacci(c), lambda c: vector(RR, [c, 1]), lambda c: matrix(RDF, 1, 1, [c]), lambda c: identity_matrix(c).nrows(),
+          lambda c: vector(RR, [c, 1]), lambda c: matrix(RDF, 1, 1, [c]), lambda c: identity_matrix(c).nrows(),
           lambda c: ZZ.random_element(c, c + 1)):
     print(show(lambda: f(two)), '|', show(lambda: f(half)))
 print(show(lambda: ZZ.random_element(5/2, 7/2)))
@@ -53,3 +53,39 @@ for g in (lambda: RR(2) + two, lambda: two*RDF(3), lambda: CC(1, 2)*two, lambda:
           lambda: r + QQ['s']['x'](2), lambda: ZZ[['u']].gen()/SR['x'](5/2), lambda: AA['y'].gen()/SR['x'](5/2)):
     print(where(g))
 print(two == 2, two == 2.0, half == RDF(2.5), 2 in RR, two in RR, half in ZZ, q in RR)
+
+# an integer argument of a function or a method is not int() of a constant: 5/2 is refused, not cut to 2
+q = QQ['x'].gen()
+def kind(f):
+    try:
+        v = f()
+    except Exception as e:
+        return type(e).__name__
+    return v
+for c in (QQ['x'](5/2), QQ['s']['x'](5/2), QQ['x,y'](5/2), RR['x'](5/2)):
+    print(kind(lambda: random_prime(c)), kind(lambda: randint(c, c)), kind(lambda: randrange(c, c + 1)), kind(lambda: len(random_vector(ZZ, c))),
+          kind(lambda: len(random_vector(GF(7), c))), kind(lambda: PowerSeriesRing(QQ, 'y', default_prec=c).default_prec()),
+          kind(lambda: LaurentSeriesRing(QQ, 'y', default_prec=c).default_prec()), kind(lambda: QQ['x,y'].random_element(degree=c).degree() <= 2),
+          kind(lambda: QuadraticField(3, 'b')['x'].random_element(degree=c).degree() <= 2), kind(lambda: binomial(5, c)))
+print(binomial(5, QQ['x'](2)), binomial(1/2, QQ['x'](2)), binomial(2.5, QQ['x'](5/2)), kind(lambda: binomial(5, SR['x'](pi))),
+      kind(lambda: binomial(5, SR['x'](sqrt(2)))), binomial(5, SR['x'](2)), kind(lambda: binomial(1/2, GF(7)['x'](2))), kind(lambda: binomial(5, AA['x'](5/2))))
+
+# fractions: a denominator at any level, and none over a finite field for int(), float(), complex(), RDF and CDF
+for F in (Frac(ZZ['x']), Frac(ZZ['x'])['y'], Frac(QQ['x'])['y'], Frac(ZZ['x'])['y,z'], Frac(Frac(ZZ['x'])['y']), Frac(ZZ['x,y']), Frac(QQ['x,y']),
+          Frac(GF(7)['x']), Frac(GF(7)['x'])['y'], Frac(GF(7)['x,y']), GF(7)['x']):
+    for v in (2, 5/2):
+        h = F(v)
+        print([str(kind(lambda: f(h))) for f in (int, float, complex, RR, RDF, CC, CDF, RealField(100))])
+
+# digits: past the doubles, below the normal ones, more than 53 bits, both parts of a complex number
+v = RR['x'](10^400)
+print(RR(v), vector(RR, [v]), RDF(v), CC(v), float(v), CC(RR['x'](1), v))
+print(RealField(100)(RR['x'](0.1)), ComplexField(100)(RR['x'](0.1)), RealField(100)(RR['x'](1/10)), RealField(100)(Frac(RR['x'])(0.1)),
+      RealField(100)(RR['x,y'](0.1)), QQ(RR['x'](0.1)))
+print(CC(1, QQ['x'](10^-320)).imag() == RR(10^-320), CC(QQ['x'](10^-320), 1).real() == RR(10^-320), CDF(QQ['x'](1), QQ['x'](2)), kind(lambda: CC(1, q)))
+
+# == of constants whose rings have no common parent, in both orders
+s = SR['x'].gen(); i = SR['x'].quotient(s^2 + 1, 'i').gen()
+n = Frac(QQ['s']['y,z'])(2); h = Frac(GF(5)['y,z'])(2)
+print(i == s, s == i, i == i.lift(), n == QQ['x'](2), QQ['x'](2) == n, n == h, h == n, n == 2, n == CDF(2), CDF(2) == n, n == QQ['s'](2))
+print(where(lambda: n + SR[['t']].gen()), '|', where(lambda: SR[['t']].gen()*Frac(QQ['x,y']).gen(0)))

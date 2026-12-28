@@ -174,7 +174,7 @@ def _takes_no_base(x):
         return True
     names = {C.__name__ for C in type(x).__mro__ if C.__module__ != "__main__"}
     return not names.isdisjoint(("IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "IntegerMod", "pAdicCappedRelativeElement",
-                                 "Polynomial_nf", "MPolynomial"))
+                                 "Polynomial_nf", "MPolynomial", "_TowerPolynomial"))
 
 
 _RING_ELEMENTS = frozenset(("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement", "Polynomial_ff", "PolynomialInexact",
@@ -234,6 +234,8 @@ class _Ring:
                 raise TypeError("%s is not a constant polynomial" % (x,))
             x = x[0]
         if type(x) is not int and getattr(type(x), "__float__", None) is _parents._constant_float:
+            if base and self._field:
+                raise NotImplementedError("QQ(x, base) for an element x of %s" % type(given).__name__)
             x = _parents._constant_number(x)  # (through rings over other rings, QQ['s']['x'])
         if "base" in kw:
             # (QQ('10', base=2) and ZZ([1, 2], base=10), as Sage takes them)

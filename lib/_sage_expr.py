@@ -437,9 +437,8 @@ def _to_s(v):
     if _is_symbolic_function(v):
         return None  # (pi*d for d(x) = 2 is d's: x |--> 2*pi)
     if hasattr(v, "numerator") and hasattr(v, "denominator"):
-        import _parents
-        if type(v).__name__ == "_Cusp" or _parents._is_a(v, _parents._OF_POLYNOMIALS):
-            return None  # (a point of P^1(QQ), no number: oo == Cusp(1/2) is False; nor is a constant of QQ['x,y'])
+        if type(v).__name__ == "_Cusp":
+            return None  # (a point of P^1(QQ), no number: oo == Cusp(1/2) is False)
         try:
             p, q = v.numerator, v.denominator
             p, q = (p() if callable(p) else p), (q() if callable(q) else q)

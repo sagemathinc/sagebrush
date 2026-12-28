@@ -274,6 +274,8 @@ def _exponent(e):
         return e
     if e is None or type(e) is _F:
         raise TypeError("unable to coerce %s to an integer" % type(e))
+    if _parents._is_a(e, _parents._OF_POLYNOMIALS) and _parents._characteristic(e):
+        raise TypeError("a constant over a ring of characteristic %s is no exponent" % _parents._characteristic(e))  # (as a residue is none)
     return int(_whole(e))
 
 
@@ -631,8 +633,6 @@ class IntegerModRing_(_ParentMethods):
         if _has_coefficients(x) and type(x).__name__ != "Series" and x.degree() <= 0:
             return self(x.list()[0] if x else 0)  # (a constant polynomial)
         try:
-            if _parents._is_a(x, _parents._OF_POLYNOMIALS):
-                raise TypeError  # (int() would cut a constant's 5/2 to 2)
             return self(int(x))
         except Exception:
             raise TypeError("unable to convert %r to an element of %r" % (x, self))

@@ -1772,7 +1772,7 @@ class _RealField(_ParentMethods):
             import _sage_real
             _sage_real._rational_bits(x)
         elif getattr(type(x), "__float__", None) is _constant_float:
-            x = _constant_number(x)
+            return self(_constant_number(x))
         try:
             f = float(x)
         except OverflowError:

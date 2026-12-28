@@ -292,9 +292,6 @@ class _Dom:
                 return (x.numerator * pow(x.denominator, -1, self.p)) % self.p
             if type(x) is int:
                 return x % self.p
-            c = _parents._constant_number(x)
-            if c is not x:
-                return self._conv(c)  # (5/2, not int()'s 2)
             if isinstance(x, float) or _inexact_number(x):
                 # a real number only by its integer (0.5 was 0 in GF(7)[x, y])
                 try:
@@ -4019,7 +4016,7 @@ def _exponent(R, n):
             n = n._num
         if isinstance(n, MPolynomial) and n.is_constant():
             n = n._ring._dom._out(n.constant_coefficient())
-        if _ring_kind(_sa().parent(n)) == "complex" or type(n).__name__ == "FractionFieldElement":
+        if _ring_kind(_sa().parent(n)) == "complex" or type(n).__name__ == "FractionFieldElement" or _parents._is_a(_parents._layer(n)[1], _parents._OF_POLYNOMIALS):
             raise TypeError("%s is neither an integer nor a rational" % (n,))
         try:
             return int(n if _ring_kind(_sa().parent(n)) in ("mod", "ff") else _sa().ZZ(n)), 1
@@ -6664,7 +6661,8 @@ class MFraction:
         if t is None:
             return NotImplemented
         if not t:
-            c = _number_of(self) if _nested(self._num._ring._base) and _number_parent(o) is not None else None
+            # (a number that has no ring with the coefficients, not a constant of another ring: that is no equal of this one)
+            c = _number_of(self) if _nested(self._num._ring._base) and not _parents._is_a(o, _parents._OF_POLYNOMIALS) and _number_parent(o) is not None else None
             return c is not None and bool(c == o)
         a, b = t
         if not isinstance(a, MFraction):

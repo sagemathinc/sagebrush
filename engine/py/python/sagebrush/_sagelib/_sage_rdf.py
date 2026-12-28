@@ -33,8 +33,11 @@ def _double(x):
         _sage_real._rational_bits(x)
     try:
         return float(x)
+    except TypeError:
+        if getattr(type(x), "__float__", None) is not _parents._constant_float:
+            raise
+        return _double(_parents._constant_number(x, True))
     except OverflowError:
-        x = _parents._constant_number(x)
         if isinstance(x, (int, Fraction)):
             return float("inf") if x > 0 else float("-inf")
         raise
@@ -432,9 +435,8 @@ class RealDoubleElement(float):
                 # real power through float(), CORR-726-2)
                 import _sage_real
                 return _sage_real._real_complex_pow(self, 53, e)
-            if type(e).__name__ in ("ComplexDoubleElement", "Expression") or _parents._is_a(e, _parents._OF_POLYNOMIALS):
-                # (a symbolic exponent: the symbolic power, as Sage's RDF(1.5)^x is 1.5^x; a constant polynomial
-                # converts, but the power is in its ring over RDF)
+            if type(e).__name__ in ("ComplexDoubleElement", "Expression"):
+                # (a symbolic exponent: the symbolic power, as Sage's RDF(1.5)^x is 1.5^x)
                 return NotImplemented
             try:
                 y = float(e)
@@ -834,7 +836,7 @@ class ComplexDoubleField_(_ParentMethods):
         if isinstance(re, (int, _parents._Fraction)):
             return ComplexDoubleElement(_double(re), 0.0)
         if getattr(type(re), "__float__", None) is _parents._constant_float:
-            return self(_parents._constant_number(re))
+            return self(_parents._constant_number(re, True))
         z = complex(re)
         return ComplexDoubleElement(z.real, z.imag)
 
@@ -1042,9 +1044,6 @@ class ComplexDoubleElement:
         if type(o).__name__ in ("ComplexNumberMP", "RealNumberMP") and o.prec() < 53:
             # (a coarser field's number: the operation is in that field, its own
             # reflected one, as Sage's coercion: CDF(1) + ComplexField(20)(1))
-            return None
-        if _parents._is_a(o, _parents._OF_POLYNOMIALS):
-            # (a constant one converts, but the operation is in its ring over CDF)
             return None
         if type(o).__name__ == "RealIntervalElement":
             # (no coercion between CDF and an interval field, as Sage: complex() takes the midpoint)

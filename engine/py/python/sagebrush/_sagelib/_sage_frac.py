@@ -2503,7 +2503,7 @@ class QuotientElement:
             return None
         if type(o).__name__ == "Expression" and type(self) is QuotientElement:
             return None
-        if _parents._is_a(o, _parents._TOWER) and not _parents._is_a(self._p, _parents._TOWER) or _parents._is_a(o, _parents._OF_POLYNOMIALS) and _parents._over_symbols(o.parent()):
+        if _parents._is_a(o, _parents._TOWER) and not _parents._is_a(self._p, _parents._TOWER) or _parents._is_a(o, _parents._OF_POLYNOMIALS) and _parents._over_symbols(o.parent()) and not _parents._over_symbols(self._p.parent()):
             return None  # (a constant of QQ['s']['x'] or SR['x'] converts, but has no common parent with self)
         try:
             return self._S(o)
