@@ -30,3 +30,19 @@ for n, K, S in (('Qq P', Qq(9, 4, names='a'), PowerSeriesRing), ('Qq L', Qq(9, 4
     z = S(K, 'z').gen(); e = 1+z-1; m = z^2+z-z
     def d(f): return (f, f.prec(), [(f[i], f[i].precision_absolute()) for i in range(3)])
     t(n+' reverse', lambda: d((e + O(z^4)).reverse())); t(n+' reverse pole', lambda: d((1/z + z - 1/z).reverse())); t(n+' g(e)', lambda: d((1+z+z^2+O(z^3))(e))); t(n+' m^(1/2)', lambda: d(m^(1/2))); t(n+' nth_root', lambda: d(m.nth_root(2))); t(n+' m^(-1/2)', lambda: d(m^(-1/2)))
+# calls that change or lose nothing, values, and series over QQ or ZZ beside those over Qq and Zq
+def q(c): return (c, c.precision_absolute())
+for nm, K in (('Qq', Qq(9, 4, names='a')), ('Zq', Zq(9, 4, names='a'))):
+    for n, S in (('P', PowerSeriesRing), ('L', LaurentSeriesRing)):
+        z = S(K, 'z', default_prec=6).gen(); x = QQ[['z']].gen(); f = z^2-z^2+O(z^5); e = 1+z-1; g = (z+z^2+O(z^5))-z; r = e/z; d = 82*z-z+O(z^8); v = z^0-z^0+O(z^4); w = -(z-z)
+        A = lambda m, h: t('%s %s %s' % (nm, n, m), h)
+        A('nth_root prec=1', lambda: (1+z+z^2-z).nth_root(2, prec=1)); A('e/z', lambda: (r.integral(), r(0), r(K(0)), r(int(0)), r(z-z), r.log(3))); A('pole', lambda: ((1/z+z-1/z)(0), (1/z+z-1/z)(K(0)), (1/z+z-1/z)(z-z), (1/z+z-1/z)(K(0).add_bigoh(1)))); A('sin g', lambda: (g.sin(), q(g.sin()[1])))
+        for m, h in (('x+f', lambda: x+f), ('x-f', lambda: x-f), ('x+g', lambda: x+g), ('x*g', lambda: x*g), ('g(x)', lambda: g(x)), ('x+w', lambda: x+w), ('x/(1+z*f)', lambda: x/(1+z*f)), ('ZZ+f', lambda: ZZ[['z']].gen()+f)): A(m, lambda: (h(), h().prec(), h().parent()))
+        A('x*', lambda: (x*f, x*w)); A('at x', lambda: ((z^2-z^2)(x), f(x), v(x), w(x))); A('[2]', lambda: [q(h[2]) for h in (x+g, g(x), x+w, e(x), v(x))])
+        A('e', lambda: (q(e.derivative()[0]), (e^2).prec()))
+        if n == 'P':
+            for m, u, k in (('g', g, 1), ('e', e, 0)): A(m + ' kept', lambda: [q(c) for c in (u.shift(1)[k+1], u.derivative()[0], (-u)[k], u.V(2)[2*k], (u*3)[k], (u/3)[k], u.add_bigoh(3)[k], u.shift(0)[k], u.change_ring(K)[k], u.nth_root(1)[k] if k else 0*u[k], (u/1)[k])])
+            A('r[-1]', lambda: q(r[-1]))
+            for y in (3, int(3), 9, 3/2, K(3)): A('e(%s)' % y, lambda: q(K(e(y))))
+        else: A('map c+1', lambda: (g.map_coefficients(lambda c: c+1), g.map_coefficients(lambda c: c+1)[1]))
+        if nm == 'Zq': A('^2 prec', lambda: [(u^2).prec() for u in (f, d, g, g.nth_root(1), g/1, g.change_ring(K), g*z/z, g.map_coefficients(lambda c: c))])

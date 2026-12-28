@@ -1845,20 +1845,22 @@ def _told(r, terms, prec, whole=False):
 
         sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = (1 + z - 1)*z; f, f[1], f + z, (f + z)[1]
         ((1 + O(3^4))*z^2, O(3^4), (1 + O(3^4))*z + (1 + O(3^4))*z^2, 1 + O(3^4))
+        sage: f = z^2 - z^2 + O(z^5); f, f.shift(1)[3], f.derivative()[1], (-f)[2], f.V(2)[4], f.integral()[3]  # sagebrush only
+        (O(z^5), O(3^4), O(3^4), O(3^4), O(3^4), O(3^3))
     """
     B, written, unsaid = r._R._base, {r._v + i: c for i, c in enumerate(r._c)}, {}
     for e, c in terms.items():
         if _is_zero(c):
             continue
-        if c.parent() is not B:
-            c = B(c)
+        if c.parent() is not B and c.valuation() >= 0:
+            c = B(c)  # (an integral over Zq can have coefficients that are not in Zq)
         old = written.get(e)
         if _hazy(c) and (old is None or _is_zero(old)):
             unsaid[e] = c
         else:
             written[e] = old + c if old is not None and _hazy(old) and _hazy(c) else c
     if written and all(map(_hazy, written.values())) and any(e not in terms and not _is_zero(c) for e, c in written.items()):
-        unsaid = _Apart((e, c if c.parent() is B else B(c)) for e, c in terms.items() if not _is_zero(c))
+        unsaid = _Apart((e, c if c.parent() is B or c.valuation() < 0 else B(c)) for e, c in terms.items() if not _is_zero(c))
     v = min(written, default=0)
     zero = r._R._zero()
     return Series(r._R, v, [written.get(e, zero) for e in range(v, max(written, default=-1) + 1)], prec, unsaid, whole)
@@ -1873,6 +1875,8 @@ def _known_product(f, g, square=False):
 
         sage: z = LaurentSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = 1 + z - 1 + O(z^3); f, f*(z + O(z^3))  # sagebrush only
         ((1 + O(3^4))*z + O(z^3), (1 + O(3^4))*z^2 + O(z^3))
+        sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); ((1 + z - 1 + O(z^5))^2).prec()  # sagebrush only
+        5
         sage: z = PowerSeriesRing(Zq(9, 4, names='a'), 'z').gen(); f = 1 + z - 1 + O(z^5); g = f^2; g, g[4], g[5]
         (O(3^4)*z + (1 + O(3^4))*z^2 + O(z^6), 0, O(3^4))
     """
@@ -1901,6 +1905,18 @@ def _times_known(a, b, n, square=False):
 def _unramified(B):
     """1 for an unramified extension of Qp, 2 for one of Zp, else 0."""
     return {"UnramifiedExtensionField": 1, "UnramifiedExtensionRing": 2}.get(type(B).__name__, 0)
+
+
+def _over_numbers(K, B):
+    """The common ring of K, an unramified extension of Zp or Qp, and B, ZZ or QQ.
+
+    EXAMPLES::
+
+        sage: z = PowerSeriesRing(Zq(9, 4, names='a'), 'z').gen(); q = QQ[['z']].gen(); f = z^2 - z^2 + O(z^5)
+        sage: q + f, (q - f)[2], q*f, f(q), f(q)[2], (q + f).base_ring().is_field()
+        ((1 + O(3^4))*z + O(z^5), O(3^4), O(z^6), O(z^5), O(3^4), True)
+    """
+    return K if B is _sa().ZZ else _frac(K)
 
 
 class _Apart(dict):
@@ -2147,7 +2163,7 @@ class Series:
         if unsaid:
             left = unsaid if apart else {**left, **unsaid}
         if left:
-            left = (_Apart if apart and c else dict)((e, x) for e, x in left.items() if _hazy(x) and not _is_zero(x) and (prec is None or e < prec))
+            left = (_Apart if apart and c else dict)((e, x) for e, x in left.items() if _hazy(x) and not _is_zero(x) and (prec is None or e < prec) and (e >= 0 or R._laurent))
         self._R, self._v, self._c, self._prec, self._unsaid, self._whole = R, v, c, prec, left or None, whole
 
     def __setstate__(self, state):
@@ -2899,6 +2915,8 @@ class Series:
             return self._poly_target(o, op)
         if isinstance(o, Series) and _same_ring(o._R._base, B):
             return B
+        if isinstance(o, Series) and o._R._unramified and (B is _sa().ZZ or B is _sa().QQ):
+            return _over_numbers(o._R._base, B)
         F = _frac(B)
         if F is B or _series_base(B):
             return B  # (for a ring of series, _common_target has found any larger ring)
@@ -3428,7 +3446,9 @@ class Series:
             c = F(o)
             if _is_zero(c):
                 raise ZeroDivisionError("division by zero")
-            return Series(s._R, s._v, [s._R._div(x, c) for x in s._c], s._prec, s._unsaid and type(s._unsaid)({e: s._R._div(x, c) for e, x in s._unsaid.items()}))
+            if _hazy(c) and self._unsaid and not self._c:
+                return Series(s._R, 0, [], self._low())  # (O(p^n)/O(p^n) can be anything)
+            return Series(s._R, s._v, [s._R._div(x, c) for x in s._c], s._prec, s._unsaid and type(s._unsaid)({e: s._R._div(x, c) for e, x in s._unsaid.items()}), s._R._unramified and c.valuation() == 0 and self._integral())
         lifted = self._lift_base(o)
         if lifted is not self:
             return lifted.__truediv__(o)
@@ -3439,7 +3459,7 @@ class Series:
             raise (ArithmeticError if o2._R._laurent else TypeError)("%s, by which to divide, is 0 to its precision" % (o2,))
         if scalar and type(B).__name__ == "UnramifiedExtensionField" and o2._c and not _hazy(o2._c[0]):
             c = o2._c[0]
-            return Series(self._R, self._v, [x / c for x in self._c], self._prec, self._unsaid and type(self._unsaid)({e: x / c for e, x in self._unsaid.items()}))
+            return Series(self._R, self._v, [x / c for x in self._c], self._prec, self._unsaid and type(self._unsaid)({e: x / c for e, x in self._unsaid.items()}), self._whole and c.valuation() == 0)
         if self._R._unramified and (self._doubtful() or o2._doubtful()):
             q, whole = self._plain()._quotient(o2._plain(), scalar, F), self._integral() and o2._integral_inverse()
             if self is not o2:  # (f/f is 1, whatever f is)
@@ -3918,6 +3938,8 @@ class Series:
             (1 + O(3^4) + (2 + 3 + 3^2 + 3^3 + O(3^4))*z^2 + O(z^4), O(3^4))
         """
         r = root(self._plain())
+        if not r._c:
+            return r
         B, v = r._R._base, self._v
         P = PowerSeriesRing(_frac(B), self._R._name, self._R._dp)
         c0, first = P._base(self._c[0]), r._c[0]
@@ -4288,11 +4310,20 @@ class Series:
 
             sage: t = QQ[['t']].gen(); (1 + t^2 + O(t^4)).map_coefficients(lambda c: c + 1)
             2 + 2*t^2 + O(t^4)
+
+        A coefficient O(p^n) that is not written counts as 0 here, but where f changes none of the others it stays::
+
+            sage: z = PowerSeriesRing(Qq(9, 4, names='a'), 'z').gen(); f = 1 + z - z + O(z^4)
+            sage: f.map_coefficients(lambda c: c + 1)[1], f.map_coefficients(lambda c: c)[1]  # sagebrush only
+            (0, O(3^4))
         """
         K = self._R._base if new_base_ring is None else new_base_ring
         S = (LaurentSeriesRing if self._R._laurent else PowerSeriesRing)(K, self._R._name, self._R._dp, sparse=self._R._sparse)
-        r = Series(S, self._v, [K(0) if _is_zero(c) else K(f(c)) for c in self._c], self._prec)
-        return _told(r, {**({} if self._apart() else r._known()), **{e: K(f(c)) for e, c in self._unsaid.items()}}, self._prec) if self._unsaid else r
+        cs = [K(0) if _is_zero(c) else K(f(c)) for c in self._c]
+        kept = S._unramified and self._R._unramified and (f is K or K is self._R._base and all(a == b and a.precision_absolute() == b.precision_absolute() for a, b in zip(cs, self._c)))
+        if not kept:
+            return Series(S, self._v, cs, self._prec)
+        return Series(S, self._v, cs, self._prec, self._unsaid and type(self._unsaid)({e: K(c) for e, c in self._unsaid.items()}), K is self._R._base and self._whole)
 
     def V(self, n):
         """The series with x^n for its variable x.
@@ -4331,7 +4362,7 @@ class Series:
         if not self._c:
             if R._laurent:
                 raise TypeError("no root of a Laurent series without a known term")
-            return Series(R, 0, [], None if self._prec is None else self._prec // n)
+            return Series(R, 0, [], None if self._prec is None else self._prec // n, self._unsaid, n == 1 and self._whole)
         from _sage_series_coerce import _bottom as numbers
         if n > 1 and len(self._c) > 1 and numbers(R._base) is _sa().ZZ:
             raise ArithmeticError("exponent not invertible in base ring")
@@ -4343,7 +4374,7 @@ class Series:
             r = r.add_bigoh(r._v + f._prec - f._v)
         else:
             r = f._rpow(_F(1, n))
-        r = Series(R, r._v, r._c, r._prec, r._unsaid)
+        r = Series(R, r._v, r._c, r._prec, r._unsaid, n == 1 and self._integral())
         if R._laurent and r._prec is None:
             r = r.add_bigoh(r._v + R._dp)
         return r if prec is None else r.add_bigoh(prec)
@@ -4469,7 +4500,7 @@ class Series:
             for j in range(n):
                 f *= e - j
             c.append(ci * f)
-        unsaid = self._unsaid and {e - n: x * _math.prod(range(e - n + 1, e + 1)) for e, x in self._unsaid.items() if not 0 <= e < n}
+        unsaid = self._unsaid and type(self._unsaid)({e - n: x * _math.prod(range(e - n + 1, e + 1)) for e, x in self._unsaid.items() if not 0 <= e < n})
         # O(x^p) holds every sum of c_k x^k with k >= p; each derivative
         # lowers p by one, except that O(1)' is O(1) (the x^0 term's is 0)
         p = self._prec
@@ -4480,7 +4511,7 @@ class Series:
     diff = differentiate = derivative
 
     def _is_gen(self):
-        return self._prec is None and not self._unsaid and self._v == 1 and len(self._c) == 1 and bool(self._c[0] == 1)
+        return self._prec is None and self._v == 1 and len(self._c) == 1 and bool(self._c[0] == 1)
 
     def _is_variable(self, a, verb):
         """Whether a is the variable of the series; False for one of its coefficients', and a ValueError
@@ -4518,7 +4549,7 @@ class Series:
                 return Series(R, self._v, [R._base(c) for c in cs], self._prec)
             except (ValueError, ArithmeticError):
                 raise TypeError("the integral of a coefficient is not in %s" % (R._base,)) from None
-        if any(e == -1 and not _is_zero(c) for e, c in self._items()):
+        if any(self._v + i == -1 and not _is_zero(c) for i, c in enumerate(self._c)):
             raise ArithmeticError("the integral of a series with a 1/x term")
         if not R._laurent:
             self = self._seen()
@@ -4550,8 +4581,9 @@ class Series:
                 raise TypeError("no conversion of this rational to integer") from None
 
         c = [R._zero() if self._v + i + 1 == 0 or _is_zero(self._c[i]) or not R._laurent and _hazy(self._c[i]) else div(self._c[i], self._v + i + 1) for i in range(len(self._c))]
-        unsaid = {} if R._laurent else {self._v + i + 1: div(x, self._v + i + 1) for i, x in enumerate(self._c) if _hazy(x)}
-        unsaid.update((e + 1, div(x, e + 1)) for e, x in (self._unsaid or {}).items())
+        unsaid = {} if R._laurent or self._apart() else {self._v + i + 1: div(x, self._v + i + 1) for i, x in enumerate(self._c) if _hazy(x)}
+        # (O(p^n)*x^-1, not written, counts as 0)
+        unsaid = type(self._unsaid or {})({**unsaid, **{e + 1: div(x, e + 1) for e, x in (self._unsaid or {}).items() if e != -1}})
         return Series(R, self._v + 1, c, self._prec + 1 if self._prec is not None else None, unsaid)
 
     def _residue(self):
@@ -4566,7 +4598,18 @@ class Series:
 
     def _trig(self, prec, sine):
         name = "sin" if sine else "cos"
-        if not _is_zero(self[0]):
+        d = self[0]
+        if self._R._unramified and _hazy(d) and not _is_zero(d):
+            # (x + d, d = O(p^n): sin d = O(p^n) and cos d = 1 + O(p^(2n)/2), if they converge)
+            f = _told(Series(self._R, 0, [], None), {e: c for e, c in self._known().items() if e}, self._prec, self._whole)
+            if not f._c and f._prec is None:
+                f = f.add_bigoh(self._target_prec(prec))
+                if not f._prec:
+                    return f
+            r, n, B = f._trig(prec, sine), int(d.precision_absolute()), self._R._base
+            p = B.prime()
+            return r if n * (p - 1) <= 1 else r * B(1).add_bigoh(2 * n - (p == 2)) + f._trig(prec, not sine) * d
+        if not _is_zero(d):
             raise ValueError("can only apply %s to formal power series with zero constant term" % name)
         if not self._c and self._prec is None:
             raise TypeError("unsupported operand parent(s) for //: 'The Infinity Ring' and 'The Infinity Ring'")
@@ -4688,7 +4731,7 @@ class Series:
             s = R._zero()
             for k in range(1, n + 1):
                 if not _is_zero(g[k]):
-                    s = s + R._base(k) * R._base(g[k]) * f[n - k]
+                    s = s + R._base(k) * (g[k] if _hazy(g[k]) else R._base(g[k])) * f[n - k]
             f[n] = R._div(s, n)
         return Series(R if not R._laurent else R, 0, f, p)
 
@@ -5109,6 +5152,48 @@ class Series:
                 res = res + pw * _constant(c, S._R)
         return res if cut is None else res.add_bigoh(cut)
 
+    def _value(self, x):
+        """self(x) for a number x or an exact 0: the value of what is written, with the O(p^n) of the other coefficients.
+        One with a negative exponent counts as 0 where its value is not known to a digit.
+
+        EXAMPLES::
+
+            sage: K = Qq(9, 4, names='a'); z = LaurentSeriesRing(K, 'z').gen(); f = 1/z + z - 1/z; f(3), f(K(0).add_bigoh(1))  # sagebrush only
+            (3 + O(3^3), O(3))
+        """
+        B, zero = self._R._base, _is_zero(x)
+        f = Series(self._R, 0, [], self._prec, None, self._whole) if self._apart() else self._plain()
+        r = f(x)
+        if type(r) is int:
+            r = B(r)
+        try:
+            y = None if zero else x if hasattr(x, "valuation") and hasattr(x, "precision_absolute") else _frac(B)(x)
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            return sum((c * x ** e for e, c in self._unsaid.items()), r)  # (a matrix, a variable)
+        n = min((int(c.precision_absolute()) + (e * int(y.valuation()) if e else 0) for e, c in self._unsaid.items() if not e or not zero and (e > 0 or not y.is_zero())), default=None)
+        if n is None or n < 0 and self._R._unramified == 2:
+            return r
+        if isinstance(r, Series):
+            return r + Series(r._R, 0, [r._R._base(0).add_bigoh(n)], None)
+        return (r if hasattr(r, "add_bigoh") else B(r)).add_bigoh(n)
+
+    def _pole_value(self, x):
+        """self(x) for a series x, where the negative powers have coefficients O(p^n) only: they count if 1/x is known."""
+        poles = {e: c for e, c in self._unsaid.items() if e < 0}
+        r = Series(self._R, self._v, self._c, self._prec, {e: c for e, c in self._unsaid.items() if e >= 0}, self._whole)(x)
+        try:
+            y = x._over(_frac(r._R._base), laurent=True).inverse()
+        except (TypeError, ValueError, ArithmeticError):
+            return r
+        for e, c in poles.items():
+            t = y ** -e * c
+            known, p = {i: a for i, a in t._known().items() if r._R._unramified == 1 or a.precision_absolute() >= 0}, t._prec
+            if None not in (p, r._prec) and p < r._prec and x._integral_inverse():
+                known.update(dict.fromkeys(range(p, r._prec), c))  # (O(p^n) times what is in Zq)
+                p = r._prec
+            r = r + _told(Series(r._R.laurent_series_ring() if not r._R._laurent else r._R, 0, [], p), known, p, t._whole)
+        return r
+
     def _whole_value(self, x):
         """self(x), where one of the two has a precision and both have integral coefficients over Zq: the unknown ones
         count as O(p^0); None where the general rule serves.
@@ -5116,20 +5201,20 @@ class Series:
         EXAMPLES::
 
             sage: z = PowerSeriesRing(Zq(9, 4, names='a'), 'z').gen(); f = z + z^2 - z + O(z^4); g = f(z + O(z^3))
-            sage: g, [g[i] for i in range(4)]
-            (O(3^4)*z + (1 + O(3^4))*z^2 + O(z^4), [0, O(3^4), 1 + O(3^4), O(3^0)])
+            sage: g, [g[i] for i in range(4)]  # sagebrush only
+            ((1 + O(3^4))*z^2 + O(z^4), [0, O(3^4), 1 + O(3^4), O(3^4)])
         """
         P, Q, a = self._prec, x._prec, self._known()
         if P is None and Q is None or self._low() < 0 or x._low() < 0 or not self._integral() or not x._integral() or not any(map(_hazy, (*a.values(), *x._known().values()))):
             return None
         w, k = x._first(), min((e for e, c in a.items() if e and not _hazy(c)), default=P)
         n = _minp(None if P is None else P * w, None if Q is None or k is None else Q + (k - 1) * w)
-        if n is None:
-            return None
-        r, s, b = self._plain()._compose_over(x._plain(), x._R._base, x._R._base), {}, x._filled(n)
-        a = self._filled(n)
+        if n is None or n > 64:
+            return None  # (the general rule is as true, and shorter, but the work here grows as n^3)
+        r, s, b, low = self._plain()._compose_over(x._plain(), x._R._base, x._R._base), {}, x._filled(n), x._low()
+        a = self._filled(-(-n // low) if low else n)
         for e in range(max(a, default=-1), -1, -1):
-            s = _times_known(s, b, n)
+            s = _times_known(s, b, n - e * low)
             if e in a:
                 s[0] = s[0] + a[e] if 0 in s else a[e]
         return _told(r, s, n, True)
@@ -5231,6 +5316,8 @@ class Series:
         if kwds or len(x) != 1:
             return self._call_by_name(x, kwds)
         x = _gaussian_number(self._R, x[0])
+        if self._unsaid and (not isinstance(x, Series) or _is_zero(x)):
+            return self._value(x)
         if isinstance(x, Series) and _series_base(self._R._base):
             if _inner_variable(self._R, x._R):
                 return self._at_coefficient(x)
@@ -5288,6 +5375,8 @@ class Series:
                     raise ValueError("Can only substitute elements of positive valuation")
             elif zero and self._c and self._v < 0:
                 raise ZeroDivisionError("division by zero: a pole at 0")
+            if self._unsaid and self._low() < 0 <= self._v:
+                return self._pole_value(x)
             T, up = x._R._base, x._R._base
             if T is self._R._base and x._R._unramified == 2 and (r := self._whole_value(x)) is not None:
                 return r
@@ -5302,11 +5391,6 @@ class Series:
                 v = self._low()
                 if not v:
                     return self._compose_over(x, T, up)
-                if v < 0 <= self._v and x._R._unramified == 2 and x._c and x._c[0].valuation() > 0:
-                    # (1/x is over Qq, and what is known less than to a digit in Zq ends the value)
-                    r = self(x._over(_frac(T)))
-                    n = _minp(r._prec, min((e for e, c in r._known().items() if c.precision_absolute() < 0), default=None))
-                    return _told(Series(x._R, 0, [], n), {e: c for e, c in r._known().items() if n is None or e < n}, n)
                 # (x^v times self/t^v at x, where v is the first exponent)
                 pw = x ** v if v > 0 else x.inverse() ** -v
                 return (pw if T is x._R._base else pw._over(T)) * (self if self._R._laurent else self.laurent_series()).shift(-v)(x)
@@ -5358,7 +5442,7 @@ class Series:
             elif self._R._unramified == 2 and not _is_zero(x) and self._integral() and getattr(x, "_parent", None) is self._R._base:
                 # (coefficients in Zq: those from t^P on are integral too, and give O(p^(P w)))
                 if (w := x.valuation()) >= 1:
-                    return sum((c * x ** e for e, c in self._items()), x.parent()(0)).add_bigoh(self._prec * int(w))
+                    return sum((c * x ** (self._v + i) for i, c in enumerate(self._c)), x.parent()(0)).add_bigoh(self._prec * int(w))
             elif type(x).__name__ == "pAdicCappedRelativeElement" or (not isinstance(x, bool) and x == 0):
                 if self._c and self._v < 0:
                     raise ZeroDivisionError("division by zero: a pole at 0")
@@ -5380,10 +5464,8 @@ class Series:
         s = 0
         if type(x) is int and self._v < 0:
             x = _sa().QQ(x)  # (a negative power of an int is a float)
-        for e, c in self._items():
-            if e < 0 and not self._R._laurent and _is_zero(x):
-                continue  # (self is a power series, and what it is divided by was taken to divide it)
-            s = s + _out(c) * x ** e
+        for i, c in enumerate(self._c):
+            s = s + _out(c) * x ** (self._v + i)
         if isinstance(s, int) and not isinstance(s, bool) and self._R._base is _sa().QQ:
             # (an integer value over QQ is an element of QQ, as Sage)
             from _sage_poly import _qq_coeff

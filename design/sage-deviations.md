@@ -1391,37 +1391,6 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 `R([s + O(s^3), 1]) == R([s, 1])` is `True` in Sagebrush and `False` in Sage 10.10. Both systems compare series to their
 common precision, `s + O(s^3) == s` is `True` in both, and the two series agree in each coefficient by that comparison.
 
-## Series over Zq and Qq whose coefficients cancel
-
-With `K = Qq(9, 4, names='a')` or `Zq(9, 4, names='a')`, `z` the generator of `PowerSeriesRing(K, 'z')` (P) or
-`LaurentSeriesRing(K, 'z')` (L), `h = 1 + z - z`, `e = 1 + z - 1` and `m = z^2 + z - z`. The coefficient of $z$ in `h` is
-$O(3^4)$: its first four digits are 0, the others aren't known. Sage drops such a coefficient in some places and then
-answers as if it were 0. An answer in Sagebrush never claims more than is known:
-
-| Input | Sage 10.10 | Sagebrush | Why |
-|---|---|---|---|
-| `h[1]`; over L also `e[0]`, `e(0)`, `m[1]` | `0` | `O(3^4)` | $1 + 3^4 z$ is one of the series meant. `h[1] == 0` is `True` in both |
-| `(h + O(z^4)).padded_list(4)`, P | `[1 + O(3^4), 0, 0, 0]` | `[1 + O(3^4), O(3^4), 0, 0]` | the same |
-| `h(z + O(z^2))` | `1 + O(3^4)` | `1 + O(3^4) + O(z^2)` | with $1 + 3^4 z$ the value has the unknown term of $z + O(z^2)$ |
-| `k(k - 1)`, `k = h + O(z^4)`, over Qq | `1 + O(3^4) + O(z^16)` in P, `1 + O(3^4)` in L | `1 + O(3^4) + O(z^4)` | the terms of `k` after $z^3$ aren't known; over Zq, where they are integral, `O(z^16)` is right in P and L |
-| `e(3)`, L | `3 + O(3^5)` | `3 + O(3^4)` | $3^4 + z$ is one of the series meant |
-| `m(3)`, L | `3^2 + O(3^6)` | `3^2 + O(3^5)` | $3^4 z + z^2$ is one of the series meant |
-| `(e + O(z^5))^2`, L over Qq | `(1 + O(3^4))*z^2 + O(z^6)` | `(1 + O(3^4))*z^2 + O(z^5)` | the coefficient of $z^5$ holds $2 \cdot 3^4 c$ with $c$ any element of the field; over Zq, where $c$ is integral, Sagebrush answers as Sage |
-| `(e + O(z^4))^5`, L over Qq | `(1 + O(3^4))*z^5 + O(z^8)` | `O(z^4)` | the same: $(3^4)^4 c z^4$ is one of the terms. In P both powers have the same `O(z^5)` and `O(z^4)`, where Sage has `O(z^6)` and `O(z^8)` |
-| `(1 + (e + O(z^4))/3)[0]`, L | `1 + O(3^4)` | `1 + O(3^3)` | $O(3^4)/3 = O(3^3)$ |
-
-Determinants, products of matrices and polynomials with such series in them differ in the same way.
-
-**A leading coefficient $O(p^n)$ counts as 0** in `1/f`, `f.reverse()`, `f(g)` for the `g`, `nth_root` and powers with a
-fraction, as it does in `valuation()`; without that these have no answer. So `m^(1/2)` is `(1 + O(3^4))*z`, as in Sage. Such an
-answer holds if that leading coefficient is 0, which its digits can't show.
-
-An inverse or root that is written as exact, such as `1/h`, has infinitely many coefficients $O(3^4)$. They are kept up to the
-default precision; beyond it a coefficient still reads 0.
-
-Pinned by the examples in `lib/_sage_series.py` and by `sage-tests/test_series_cut_laurent_to_power.deviations.md`; the calls
-that agree with Sage are in `sage-tests/test_series_cancelled_unramified`.
-
 ## A series beside an element of ZZ['x']['y'] that lies in its coefficients
 
 With `F = Frac(QQ['x'])`, `S = PowerSeriesRing(F, 't')` and `x` the generator of `ZZ['x']` as an element of `ZZ['x']['y']`:
