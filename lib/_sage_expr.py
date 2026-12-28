@@ -12012,19 +12012,19 @@ def _many_digits(f, x, a, b, bits):
     if float(a) > float(b):
         return -_many_digits(f, x, b, a, bits)
     try:
-        try:
-            near = complex(_integral_value(f, x, a, b, 53))
-        except ValueError:
-            raise NoValue("it has no value in double precision to compare with")
-        v = many(f, x, a, b, bits)
-        if not abs(complex(v) - near) <= 1e-5 * abs(near):
+        near = complex(_integral_value(f, x, a, b, 53))
+    except (ValueError, ArithmeticError, NotImplementedError):
+        near = None
+    try:
+        v = many(f, x, a, b, bits, 2 if near is not None else 3)
+        if near is not None and not abs(complex(v) - near) <= 1e-5 * abs(near):
             raise NoValue("the value in double precision is another one")
         return v
     except NoValue as err:
         why = str(err)
-    raise NotImplementedError(
-        "cannot evaluate integrate(%s, %s, %s, %s) at %s bits: %s. Its .n() gives the value in double precision, and "
-        "numerical_integral an estimate of the error too" % (f, x, a, b, bits, why))
+    if near is not None:
+        why += ". Its .n() gives the value in double precision, and numerical_integral an estimate of the error too"
+    raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) at %s bits: %s" % (f, x, a, b, bits, why))
 
 
 def _integrals_inside(expr, bits):

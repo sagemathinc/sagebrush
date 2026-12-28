@@ -15,7 +15,7 @@ Each sample is f of an exact number, a plus or minus an exact distance r, enclos
 nor cancellation in f costs digits.
 
 What comes out is an estimate, not a proof. It is given only if two runs, with other nodes and at another precision, and the
-double precision value agree. Otherwise the answer is an error.
+double precision value agree (three runs, where double precision has no value). Otherwise the answer is an error.
 """
 
 import functools
@@ -28,29 +28,65 @@ class NoValue(ValueError):
     """The digits asked for can't be had; the message says why."""
 
 
+def _exp(m, e, w):
+    """e^(m*2^e) as (m, e), to w bits."""
+    from _sage_real import RealField, RealNumberMP, _round_int
+    R = RealField(w)
+    v = RealNumberMP(R, *_round_int(m, e, w, "RNDN")).exp() if m else R(1)
+    return v._m, v._e
+
+
+def _fixed(v, p):
+    # the number m*2^e in units of 2^-p
+    m, e = v
+    return m << (e + p) if e + p >= 0 else m >> (-e - p)
+
+
+@functools.lru_cache(maxsize=16)
+def _constants(shift, p):
+    """pi and e^(1/shift), in units of 2^-p."""
+    from _sage_real import RealField
+    pi = RealField(p + 8).pi()
+    return _fixed((pi._m, pi._e), p), _fixed(_exp((1 << p + 8) // shift, -p - 8, p + 8), p)
+
+
+@functools.lru_cache(maxsize=4096)
+def _power(n, k, p):
+    """e^(n/2^k) in units of 2^-p, by products of earlier ones."""
+    if n and k and n % 2 == 0:
+        return _power(n // 2, k - 1, p)
+    if k and n != 1:
+        return _power(n - 1, k, p) * _power(1, k, p) >> p
+    return _fixed(_exp(n, -k, p + 8), p)
+
+
 @functools.lru_cache(maxsize=4096)
 def _node(kind, n, k, shift, w):
     """The node t = n/2^k + 1/shift: the distance r and the weight, each as (m, e) of w bits."""
-    from _sage_real import RealField
-    R = RealField(w)
-    t = R(n * shift + (1 << k)) / (shift << k)
+    p = w + 40  # (the hyperbolic functions in units of 2^-p: t is small)
+    pi, first = _constants(shift, p)
+    grown = _power(n, k, p) * first >> p
+    inverse = (1 << 2 * p) // grown
+    c, s = pi * (grown + inverse) >> p + 1, pi * (grown - inverse) >> p + 1
     if kind == "finite":
-        t = abs(t)
-    e = t.exp()
-    c = R.pi() * (e + 1 / e) / 2
-    s = R.pi() * (e - 1 / e) / 2
-    if kind == "finite":
-        q = (-s).exp()
-        r = q / (1 + q)
-        weight = c * r / (1 + q)
-    elif kind == "half":
-        r = (s / 2).exp()
-        weight = c / 2 * r
+        m, e = _exp(-abs(s), -p, w + 8)
+        below = (1 << p) + _fixed((m, e), p)
+        m = (m << p) // below
+        r, weight = (m, e), (c * m // below, e)
     else:
-        q = (s / 2).exp()
-        r = (q - 1 / q) / 2
-        weight = c * (q + 1 / q) / 4
-    return (r._m, r._e), (weight._m, weight._e)
+        m, e = _exp(abs(s) if kind == "line" else s, -p - 1, p)
+        if kind == "half":
+            r, weight = (m, e), (c * m, e - p - 1)
+        else:
+            inverse = (1 << -2 * e) // m if e <= 0 else 0
+            r, weight = (m - inverse if s >= 0 else inverse - m, e - 1), (c * (m + inverse), e - p - 2)
+    return _cut(r, w), _cut(weight, w)
+
+
+def _cut(v, w):
+    m, e = v
+    more = abs(m).bit_length() - w
+    return (m >> more, e + more) if more > 0 else v
 
 
 def _size(v):
@@ -67,7 +103,12 @@ def _total(terms, w):
     low = max(tops) - w
     total = sizes = 0
     for m, e in terms:
-        v = m << (e - low) if e >= low else (m + (1 << (low - e - 1))) >> (low - e)
+        if e >= low:
+            v = m << (e - low)
+        elif abs(m).bit_length() + e < low:
+            continue
+        else:
+            v = (m + (1 << (low - e - 1))) >> (low - e)
         total += v
         sizes += abs(v)
     return (total, low), sizes.bit_length() + low
@@ -92,8 +133,9 @@ class _Samples:
         return self.a + r if self.b is None else self.b - r
 
     def __call__(self, n, k):
+        from _sage_expr import _one
         r, weight = _node(self.kind, n, k, self.shift, self.w)
-        parts = _enclosed(self.f.subs({self.x: self.point(n, k, r)}), self.w)
+        parts = _enclosed(_one("subs", self.f._s, self.x._s, self.point(n, k, r)._s), self.w)
         return tuple((m * weight[0], e + weight[1]) for m, e in parts)
 
 
@@ -111,8 +153,8 @@ def _enclosed(value, w):
             ends = [(int(box[i], 16), int(box[i + 1])) for i in range(0, 8, 2)]
             parts, sizes, errors = [], [], []
             for lo, hi in (ends[:2], ends[2:]):
-                e = min(lo[1], hi[1])
-                p, q = lo[0] << (lo[1] - e), hi[0] << (hi[1] - e)
+                e = min(lo[1] if lo[0] else hi[1], hi[1] if hi[0] else lo[1])
+                p, q = (end[0] << (end[1] - e) if end[0] else 0 for end in (lo, hi))
                 parts.append((p + q, e - 1))
                 sizes.append(_size((p + q, e - 1)))
                 errors.append(_size((q - p, e - 1)))
@@ -149,7 +191,7 @@ def _run(f, x, a, b, kind, shift, bits, w):
         ends.append(n)
     if not tops:
         raise NoValue("every sample of the integrand is 0")
-    before, change, slow = None, None, 0
+    before, change, gain, slow = None, None, None, 0
     while True:
         sums = [_total([v[i] for v in terms], w) for i in (0, 1)]
         value = [(m, e - k) for (m, e), _ in sums]
@@ -163,19 +205,21 @@ def _run(f, x, a, b, kind, shift, bits, w):
             if now >= bits + 8 and change is not None and 3 * change >= bits:
                 return value, max(sizes) - top if top is not None else w
             lost = max(sizes) - top if top is not None else w
-            if lost > w - bits - 12 and (d is None or max(sizes) - d >= w - 12):
+            if lost > w - bits - 12 and (d is None or max(sizes) - d >= w - 20):
                 return value, lost  # (all that w bits can say)
             # (halving the step doubles the digits of an analytic function; near a kink or a pole it doesn't)
-            slow = slow + 1 if change is not None and now < min(1.3 * change + 2, bits + 8) else 0
-            if k >= 6 and slow >= 2:
+            # (counted from the size of the terms: a value near 0 has none of its digits until late)
+            good = w if d is None else max(sizes) - d
+            slow = slow + 1 if gain is not None and good < min(1.3 * gain + 2, w - 20) else 0
+            if k >= 8 and slow >= 2:
                 raise NoValue("halving the step does not bring the digits: a kink, a pole or a fast oscillation inside")
-            change = now
+            change, gain = now, good
         before = value
         k += 1
         terms.extend(sample(n, k) for n in range((ends[0] << k - 2) + 1, ends[1] << k - 2, 2))
 
 
-def integral(f, x, a, b, bits):
+def integral(f, x, a, b, bits, runs=2):
     """The integral of f over x from a to b, an element of RealField(bits), or of ComplexField(bits) if it isn't real; NoValue
     if the digits can't be had."""
     from _sage_real import ComplexField, ComplexNumberMP, RealField, RealNumberMP, _round_int
@@ -190,8 +234,8 @@ def integral(f, x, a, b, bits):
     # The error of a step h is a sum of terms F(2 pi j/h) cos(2 pi j t0/h) if f is even. Nodes from t0 = 1/3 or 1/5 on
     # keep each cosine away from 0 at every h = 2^-k. With t0 = 3/64 the first one is 0 at h = 1/16, and the sums for 1/16 and
     # 1/32 agree on a wrong value.
-    for shift in (3, 5):
-        for _ in range(4):
+    for shift in (3, 5, 7)[:runs]:
+        for _ in range(3):
             value, lost = _run(f, x, a, b, kind, shift, bits, w)
             if lost <= w - bits - 12:
                 break
@@ -200,18 +244,20 @@ def integral(f, x, a, b, bits):
             raise NoValue("the value is 0 or too close to it for a number of correct digits")
         values.append(value)
         w += 64
-    top = max(_size(v) for v in values[1] if v[0])
-    for v, u in zip(*values):
-        d = _size(_minus(u, v))
-        if d is not None and d > top - bits - 4:
-            raise NoValue("two runs with different nodes don't agree")
+    last = values[-1]
+    top = max(_size(v) for v in last if v[0])
+    for value in values[:-1]:
+        for v, u in zip(value, last):
+            d = _size(_minus(u, v))
+            if d is not None and d > top - bits - 4:
+                raise NoValue("two runs with different nodes don't agree")
     if kind == "finite":
         width, = [p for p in _enclosed(b - a, w)[:1]]
-        values[1] = [(m * width[0], e + width[1]) for m, e in values[1]]
-        top = max(_size(v) for v in values[1] if v[0])
+        last = [(m * width[0], e + width[1]) for m, e in last]
+        top = max(_size(v) for v in last if v[0])
     R = RealField(bits)
     # (a part that is only the rounding of the other is 0)
-    re, im = (RealNumberMP(R, *_round_int(m, e, bits, "RNDN")) if m and _size((m, e)) > top - bits - 4 else R(0) for m, e in values[1])
+    re, im = (RealNumberMP(R, *_round_int(m, e, bits, "RNDN")) if m and _size((m, e)) > top - bits - 4 else R(0) for m, e in last)
     return ComplexField(bits)(re, im) if im else re
 
 
