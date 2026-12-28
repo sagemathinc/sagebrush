@@ -1,5 +1,5 @@
-// What a customer has at Stripe, read from Stripe: the subscription, its charges, and warnings of fraud about them; and one
-// thing written there, a closed account's customer deleted.
+// What a customer has at Stripe, read from Stripe: the subscription, what was paid for it, and warnings of fraud about
+// that; and what is ended there, a subscription or a closed account's customer.
 //
 // - The key is a restricted one (rk_...), never the Stripe account's secret key, and of this site's mode; every answer's
 //   mode must be the same.
@@ -117,15 +117,21 @@ export class Stripe {
     if (o.livemode !== this.#c.live) throw invalid("the answer is of the other mode");
     return o;
   }
-  /** Every entry of a list of `object`, which must be there in one page: a part of it is no answer. */
+  /** Every entry of a list of `object`, page after page: a part of it is no answer. */
   async #list(path: string, object: string): Promise<Obj[]> {
-    const l = await this.#get(path, "list");
-    if (!Array.isArray(l.data) || l.has_more !== false) throw invalid("the list isn't whole");
-    return l.data.map((x) => {
-      const o = this.#mode(obj(x, "an entry"));
-      if (o.object !== object) throw invalid(`an entry is no ${object}`);
-      return o;
-    });
+    const all: Obj[] = [];
+    for (let page = 0, after = ""; page < 10; page++) {
+      const l = await this.#get(`${path}&limit=100${after}`, "list");
+      if (!Array.isArray(l.data)) throw invalid("no list");
+      for (const x of l.data) {
+        const o = this.#mode(obj(x, "an entry"));
+        if (o.object !== object) throw invalid(`an entry is no ${object}`);
+        all.push(o);
+      }
+      if (l.has_more === false) return all;
+      after = `&starting_after=${id(all.at(-1), /^[a-z]{2,10}_[A-Za-z0-9]{1,250}$/, "the last entry")}`;
+    }
+    throw invalid("a list without an end");
   }
 
   async subscription(sub: string): Promise<Subscription> {
@@ -140,10 +146,16 @@ export class Stripe {
     };
   }
 
-  /** What was really taken from the customer, the oldest first; attempts that took nothing are left out. */
-  async charges(customer: string): Promise<Charge[]> {
-    const l = await this.#list(`charges?limit=100&customer=${id(customer, CUSTOMER, "the customer")}`, "charge");
-    return l.filter((c) => c.status === "succeeded" && yesNo(c.captured, "captured")).map((c) => {
+  /** What was really taken for this subscription, the oldest first: the charges of its paid invoices.  An invoice of
+   * nothing (a trial's first day) has none, and an attempt that failed is on no paid one. */
+  async charges(sub: string, customer: string): Promise<Charge[]> {
+    const l = await this.#list(`invoices?subscription=${id(sub, SUBSCRIPTION, "the subscription")}&status=paid&expand[]=data.charge`, "invoice");
+    return l.flatMap((i) => {
+      if (id(i.subscription, SUBSCRIPTION, "an invoice's subscription") !== sub) throw invalid("another subscription's invoice");
+      if (i.charge === null) return [];
+      const c = this.#mode(obj(i.charge, "an invoice's charge"));
+      return c.status === "succeeded" && yesNo(c.captured, "captured") ? [c] : [];
+    }).map((c) => {
       if (id(c.customer, CUSTOMER, "a charge's customer") !== customer) throw invalid("another customer's charge");
       if (c.currency !== "usd") throw invalid("a charge that isn't in US dollars");
       const card = (c.payment_method_details as { card?: { fingerprint?: unknown; country?: unknown } } | null)?.card;
@@ -155,22 +167,23 @@ export class Stripe {
     }).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   }
 
-  /** Deletes the customer: Stripe ends the subscription at once and lets nothing new be paid.  It returns once that is so,
-   * and may be asked again: a deleted customer is still answered for, as deleted. */
-  async deleteCustomer(customer: string): Promise<void> {
-    const path = "customers/" + id(customer, CUSTOMER, "the customer");
-    const gone = (o: Obj) => o.id === customer && o.deleted === true;
+  /** Ends a subscription now (sub_...), or deletes a customer (cus_...), which ends its subscriptions and lets nothing new
+   * be paid.  It returns once that is so, and may be asked again: Stripe still answers for one that has ended. */
+  async end(what: string): Promise<void> {
+    const customer = CUSTOMER.test(what), path = customer ? "customers/" + what : "subscriptions/" + id(what, SUBSCRIPTION, "what is to end");
+    const object = customer ? "customer" : "subscription";
+    const ended = (o: Obj) => o.id === what && (customer ? o.deleted === true : o.status === "canceled" || o.status === "incomplete_expired");
     try {
-      if (gone(await this.#get(path, "customer", "DELETE"))) return;
+      if (ended(await this.#get(path, object, "DELETE"))) return;
     } catch (e) {
       if (!(e instanceof StripeError) || e.kind !== "invalid") throw e;
-      if (gone(await this.#get(path, "customer"))) return;
+      if (ended(await this.#get(path, object))) return;
     }
-    throw invalid("the customer isn't deleted");
+    throw invalid(`the ${object} hasn't ended`);
   }
 
   /** Whether the card's bank has warned that this charge is a fraud. */
   async warned(charge: string): Promise<boolean> {
-    return (await this.#list(`radar/early_fraud_warnings?limit=100&charge=${id(charge, CHARGE, "the charge")}`, "radar.early_fraud_warning")).length > 0;
+    return (await this.#list(`radar/early_fraud_warnings?charge=${id(charge, CHARGE, "the charge")}`, "radar.early_fraud_warning")).length > 0;
   }
 }

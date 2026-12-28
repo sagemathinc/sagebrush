@@ -14,12 +14,15 @@ CREATE TABLE billing_accounts (
 CREATE INDEX billing_accounts_checked ON billing_accounts(checked_at) WHERE subscription_id IS NOT NULL;
 
 -- One trial a card: Stripe's fingerprint of it (the same for one card number, whoever pays with it), and whose trial it
--- was.  Kept when the account is closed, with the account's hash in place of its id.
+-- was.  Kept when the account is closed, with the account's hash in place of its id, for as long as plan.ts forgetCards
+-- is told.
 CREATE TABLE billing_trial_cards (
   fingerprint TEXT PRIMARY KEY CHECK (length(fingerprint) BETWEEN 1 AND 100),
   account_id TEXT NOT NULL CHECK (length(account_id) BETWEEN 1 AND 100),
-  at INTEGER NOT NULL CHECK (typeof(at) = 'integer')
+  at INTEGER NOT NULL CHECK (typeof(at) = 'integer'),
+  closed_at INTEGER CHECK (closed_at IS NULL OR typeof(closed_at) = 'integer')     -- when that account was closed
 );
+CREATE INDEX billing_trial_cards_account ON billing_trial_cards(account_id);
 
 -- The payment pages opened at Stripe: one open at a time for an account, and a few a day (the limits are the code's).
 CREATE TABLE billing_checkouts (
@@ -31,10 +34,12 @@ CREATE TABLE billing_checkouts (
 CREATE INDEX billing_checkouts_account ON billing_checkouts(account_id, created_at);
 CREATE INDEX billing_checkouts_at ON billing_checkouts(created_at);
 
--- Customers of closed accounts, to be deleted at Stripe, which ends their subscription at once and any payment page still
--- open.  Written in the very transaction that closes the account (share/server.ts closing), so an account can't be gone
--- and its card still be charged because Stripe wasn't reached: a row stays until Stripe has said yes.  It names no account.
-CREATE TABLE billing_closed (
-  customer_id TEXT PRIMARY KEY CHECK (customer_id GLOB 'cus_*' AND length(customer_id) <= 255),
-  created_at INTEGER NOT NULL CHECK (typeof(created_at) = 'integer')
+-- What must end at Stripe, so that nobody is charged for nothing: a closed account's customer, to be deleted there, which
+-- ends its subscription and any payment page still open; or a subscription whose account gets no plan for it.  Written in
+-- the very transaction that closes the account (share/server.ts closing) or takes the plan (billing/plan.ts): a row stays
+-- until Stripe has said yes, whether or not it was reached at that moment.  It names no account.
+CREATE TABLE billing_ends (
+  id TEXT PRIMARY KEY CHECK ((id GLOB 'cus_*' OR id GLOB 'sub_*') AND length(id) <= 255),
+  created_at INTEGER NOT NULL CHECK (typeof(created_at) = 'integer'),
+  tried_at INTEGER CHECK (tried_at IS NULL OR typeof(tried_at) = 'integer')  -- the last try: the one tried longest ago is next
 );

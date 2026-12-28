@@ -1842,14 +1842,14 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
         ]
       : []),
     ...grantsPurge(db, account, h, t),
-    // (what it pays: its customer at Stripe goes on the list of those to be deleted there (0027, billing/plan.ts closeCustomers),
+    // (what it pays: its customer at Stripe goes on the list of what must end there (0027, billing/plan.ts endAtStripe),
     // and the card that had a trial stays known, by hash.  Migration 0027 is required before this server is deployed)
     ...(admin
       ? [
-          db.prepare("INSERT INTO billing_closed (customer_id, created_at) SELECT customer_id, ?2 FROM billing_accounts WHERE account_id = ?1 ON CONFLICT DO NOTHING").bind(account, t),
+          db.prepare("INSERT INTO billing_ends (id, created_at) SELECT customer_id, ?2 FROM billing_accounts WHERE account_id = ?1 ON CONFLICT DO NOTHING").bind(account, t),
           db.prepare("DELETE FROM billing_accounts WHERE account_id = ?1").bind(account),
           db.prepare("DELETE FROM billing_checkouts WHERE account_id = ?1").bind(account),
-          db.prepare("UPDATE billing_trial_cards SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          db.prepare("UPDATE billing_trial_cards SET account_id = ?2, closed_at = ?3 WHERE account_id = ?1").bind(account, h, t),
         ]
       : []),
     // (the admin page's log keeps its visits, as it keeps the accounts an admin looked at: by hash)
