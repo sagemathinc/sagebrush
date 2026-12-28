@@ -1039,6 +1039,7 @@ const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
   square: (a) => a * a,
   floor_divide: bdiv,
   remainder: (a, b) => (b === 0n ? 0n : a - bdiv(a, b) * b),
+  fmod: (a, b) => (b === 0n ? 0n : a % b),
   bitwise_and: (a, b) => a & b,
   bitwise_or: (a, b) => a | b,
   bitwise_xor: (a, b) => a ^ b,
@@ -4690,6 +4691,8 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   true_divide: { f: (x, y) => x / y, out: "float", c: cdiv },
   floor_divide: { f: (x, y) => ffloordiv(x, y), int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
   remainder: { f: (x, y) => fremainder(x, y), int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
+  // (C's fmod: the dividend's sign; an integer by zero is 0. Of two NaNs the first)
+  fmod: { f: (x, y) => (x !== x ? x : y !== y ? y : y === 0 || x === Infinity || x === -Infinity ? INVALID_NAN[0] : x % y), int: (x, y) => (y === 0 ? 0 : x % y + 0) },
   power: { f: glibcPow, c: cpow, int: ipow },
   // (maximum and minimum give the NaN operand itself, its sign kept, the first's if both are NaN, as NumPy's loops)
   maximum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.max(x, y)), c: cmaxmin(true, false) },
@@ -4699,7 +4702,7 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   arctan2: { f: CR.atan2, out: "float" },
   hypot: { f: glibcHypot, out: "float" },
   copysign: { f: (x, y) => withSign(x, signBit(y)), out: "float" },
-  logaddexp: { f: (x, y) => { const m = Math.max(x, y); return m === -Infinity ? m : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
+  logaddexp: { f: (x, y) => { const m = Math.max(x, y); return x === y ? m + Math.LN2 : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
   equal: { f: (x, y) => +(x === y), out: "bool", c: (a, b, c, d) => [+(a === c && b === d), 0] },
   not_equal: { f: (x, y) => +(x !== y), out: "bool", c: (a, b, c, d) => [+(a !== c || b !== d), 0] },
   less: { f: (x, y) => +(x < y), out: "bool" },
@@ -5692,7 +5695,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   let ct = resultType(A, B); // type the computation runs in
   if (spec.noBool && ct.kind === "b") raise(T.TypeError, `numpy boolean ${op}, the \`-\` operator, is not supported, use the bitwise_xor, the \`^\` operator, or the logical_xor function instead.`);
   if (((op.startsWith("bitwise") || op.endsWith("_shift")) && (ct.kind === "f" || ct.cplx)) ||
-      (ct.cplx && (op === "floor_divide" || op === "remainder"))) {
+      (ct.cplx && (op === "floor_divide" || op === "remainder" || op === "fmod"))) {
     raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
   }
   // (a Python int past what a double or int64 holds, against an integer
@@ -5724,9 +5727,9 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && w.big !== undefined && !Number.isFinite(w.v) && ct.kind === "f") raise(T.OverflowError, "int too large to convert to float");
   for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && ct.isInt) checkWeak(ct, w);
   if (spec.out === "float" && (ct.kind === "b" || ct.isInt)) ct = floatLoop(op, A, B, ct);
-  // (power, the shifts, floor_divide and remainder have no bool loop in NumPy: two bools take its first integer
+  // (power, the shifts, floor_divide, remainder and fmod have no bool loop in NumPy: two bools take its first integer
   // loop, int8)
-  if ((op === "power" || op === "left_shift" || op === "right_shift" || op === "floor_divide" || op === "remainder") && ct.kind === "b") ct = D.int8;
+  if ((op === "power" || op === "left_shift" || op === "right_shift" || op === "floor_divide" || op === "remainder" || op === "fmod") && ct.kind === "b") ct = D.int8;
   const rt = spec.out === "bool" ? D.bool : ct;
   // Cast weak operands before computing, including both components of a
   // complex scalar. Rounding only the result would even change equality.
@@ -6266,7 +6269,7 @@ function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags, scala
     if (ints) {
       const u = ad[p], v = bd[q];
       if (op === "reciprocal") { if (u === 0) f.divide = f.invalid = true; }
-      else if (op === "floor_divide" || op === "remainder") {
+      else if (op === "floor_divide" || op === "remainder" || op === "fmod") {
         if (v === 0) f.divide = true;
         else if (op === "floor_divide" && v === -1 && u === lowest) f.over = true;
       }
@@ -6694,7 +6697,7 @@ function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): an
   const r = BIN[op].f(a, b);
   if (op === "power" && a === 0 && b < 0) scalarStatus("divide", label);
   else if (op === "power" && a !== 0 && Math.abs(r) < 2 ** -1022) scalarStatus("under", label);
-  else if (op === "remainder" && b === 0) scalarStatus("invalid", label);
+  else if ((op === "remainder" || op === "fmod") && b === 0) scalarStatus("invalid", label);
   else if ((op === "true_divide" || op === "floor_divide") && b === 0) scalarStatus(a === 0 ? "invalid" : "divide", label);
   else if (!Number.isFinite(r)) scalarStatus("over", label);
   return pyScalarOf(D.float64, r !== r ? Float64Array.of(r) : [r], 0);
@@ -6720,9 +6723,9 @@ function wideScalarBinary(op: string, a: Weak, b: Weak, operator: boolean): any 
     cLongRange(ct, value);
     if (ct.kind === "u" && value < 0n) raise(T.OverflowError, `Python integer ${value} out of bounds for uint64`);
   }
-  if (op === "floor_divide" || op === "remainder" || op === "divmod") {
+  if (op === "floor_divide" || op === "remainder" || op === "divmod" || op === "fmod") {
     if (y === 0n) scalarStatus("divide", label);
-    else if (op !== "remainder" && ct.kind === "i" && x === I64MIN && y === -1n) scalarStatus("over", label);
+    else if (op !== "remainder" && op !== "fmod" && ct.kind === "i" && x === I64MIN && y === -1n) scalarStatus("over", label);
     if (op === "divmod") {
       return tuple([pyScalarOf(ct, [wrap64(ct, bdiv(x, y))], 0), pyScalarOf(ct, [BIG_OPS.remainder(x, y)], 0)]);
     }
@@ -6766,7 +6769,7 @@ function unaryC(op: string, x: any, call?: ComplexLoop): any {
     if (g !== undefined && !(safe && r.dt.kind === "i" && op !== "square")) {
       const od = r.data;
       loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = exact64(r.dt, g(BigInt(a.data[p]))) ?? wideRefuse(r.dt)));
-    } else if (g === undefined && (!safe || (r.dt.kind === "u" && !allNonNeg(r)))) wideRefuse(r.dt);
+    } else if (g === undefined && op !== "reciprocal" && (!safe || (r.dt.kind === "u" && !allNonNeg(r)))) wideRefuse(r.dt);
   }
   return r === call?.target ? r : markComputed(r, x);
 }
@@ -6835,8 +6838,10 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
     if (op === "negative" && rt.isInt && rt.ctor === Float64Array) for (let k = 0; k < a.size; k++) od[k] += 0;
     return out;
   }
-  const f = op === "reciprocal" && rt.isInt ? (x: number) => (x === 0 ? 0 : Math.trunc(1 / x)) : spec.f;
-  if (rt.isInt && rt.ctor === Float64Array) loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = castNum(rt, f(ad[p]))));
+  // (NumPy casts C's 1.0 / 0 back: the least int32 or int64, 0 in the other integer types)
+  const pole = rt.name === "int64" ? -(2 ** 63) : rt.name === "int32" ? -(2 ** 31) : 0;
+  const f = op === "reciprocal" && rt.isInt ? (x: number) => (x === 0 ? pole : Math.trunc(1 / x) + 0) : spec.f;
+  if (rt.isInt && rt.ctor === Float64Array && op !== "reciprocal") loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = castNum(rt, f(ad[p]))));
   else loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = f(ad[p])));
   return out;
 }
@@ -15095,11 +15100,11 @@ newBuiltinModule("_numpy", (m) => {
     if (!Number.isSafeInteger(N) || N < 0) raise(T.ValueError, "`bins` must be a positive integer");
     admitArray([N], D.int64, 8 * N);
     const counts = new Float64Array(N);
-    const d = a.data, norm = N / (H - L);
+    const d = a.data, span = H - L; // (N / span can overflow)
     for (let i = 0; i < a.size; i++) {
       const v = d[i];
       if (!(v >= L && v <= H)) continue;
-      let k = Math.trunc((v - L) * norm);
+      let k = Math.trunc((v - L) / span * N);
       if (k >= N) k = N - 1;
       if (v < e[k]) k--;
       else if (k < N - 1 && v >= e[k + 1]) k++;

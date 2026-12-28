@@ -1,10 +1,11 @@
 // Whether the site's files (its disk bucket) are the ones its database lists.  Only read: nothing is made or changed.
 // The database's rows (holdings, versions) are written after their files and removed before them, so a row whose file the
 // bucket doesn't have is never a deletion or an upload on its way; a file that nothing names may be.
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { bucketFiles, fileSize, halfMade, indexLost, isThere, onlyItsLog } from "./disk-gate.ts";
+import { bucketFiles, fileSize, halfMade, indexLost, isThere, onlyItsLog, openToRead } from "./disk-gate.ts";
+import { aheadNoted } from "./store-age.ts";
 
 /** (SQLite, asked anything of such a database, would remove the log, which has all there is of it) */
 export const ONLY_ITS_LOG = (f: string) => `${f} is empty, with its log still beside it: it isn't opened. Restore the site from a backup`;
@@ -13,7 +14,7 @@ export const ONLY_ITS_LOG = (f: string) => `${f} is empty, with its log still be
 function* listed(shareDb: string): Generator<string> {
   if (!isThere(shareDb)) return;
   if (onlyItsLog(shareDb)) throw new Error(ONLY_ITS_LOG(shareDb));
-  const db = new Database(shareDb, { readonly: true });
+  const db = openToRead(shareDb);
   try {
     // (an init cut short can leave any of the tables out)
     const has = db.query("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('holdings', 'versions')").get() as { n: number };
@@ -53,7 +54,7 @@ export function openIndex(bucket: string): Database | null {
 
 /** A database opened to be read, null for one without that table */
 function openWith(f: string, table: string): Database | null {
-  const db = new Database(f, { readonly: true });
+  const db = openToRead(f);
   try {
     if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) return db;
   } catch (e) {
@@ -110,6 +111,19 @@ export function storeLost(shareDb: string, bucket: string): string | null {
 
 /** In selfhost_meta: since when (seconds) files that the store's index doesn't name wait to be removed (auth/delete.ts) */
 export const SWEEP_OWED = "sweep_owed";
+/** The one reason that the right index doesn't end */
+export const OLDER = "the site's database is older than its files";
+
+/** Whether a server has noted that (store-age.ts) */
+function older(shareDb: string): boolean {
+  if (!isThere(shareDb)) return false;
+  const db = openToRead(shareDb);
+  try {
+    return aheadNoted(db) !== null;
+  } finally {
+    db.close();
+  }
+}
 
 /** Why the store's files that its index doesn't name must stay for now; null: they may go.  While a file the site's
  * database lists, or one that an account synced, isn't where the index says, whole, the index may be older than the files,
@@ -121,7 +135,9 @@ export function sweepHeld(shareDb: string, bucket: string): string | null {
       const gone = (keys: Iterable<string>) => { let n = 0; for (const key of keys) if (!index.whole(key)) n++; return n; };
       const n = gone(listed(shareDb)), s = gone(synced(shareDb));
       const what = [n && `${n} of the files the site's database lists`, s && `${s} of the files synced on an earlier release`].filter(Boolean).join(" and ");
-      return what ? `${what} aren't where the index of ${bucket} says, as they were stored` : null;
+      if (what) return `${what} aren't where the index of ${bucket} says, as they were stored`;
+      // (nor does an older database list them all: one that it doesn't know may be missing from the index too)
+      return older(shareDb) ? OLDER : null;
     } finally {
       index.close();
     }
@@ -151,9 +167,11 @@ export function syncedCounts(shareDb: string, bucket: string): { listed: number;
 const both = (x: string[], y: string[]) => { const s = new Set(y); return x.filter((v) => s.has(v)); };
 
 export interface StoreCounts {
-  /** the files the site's database lists, and how many of them the bucket's index doesn't have */
+  /** the files the site's database lists, how many of them the bucket's index doesn't have, and how many aren't there
+   * whole (those too) */
   listed: number;
   missing: number;
+  notWhole: number;
   /** the files the index has, and how many of them aren't there, or have another size */
   indexed: number;
   damaged: number;
@@ -170,6 +188,7 @@ export function storeCounts(shareDb: string, bucket: string): StoreCounts {
       return {
         keys, rows,
         missing: keys.filter((k) => !index.has(k)),
+        notWhole: keys.filter((k) => !index.whole(k)),
         damaged: rows.filter((r) => fileSize(join(data, r.id)) !== r.size).map((r) => r.id),
         unnamed: files.filter((f) => !ids.has(f)),
       };
@@ -178,6 +197,6 @@ export function storeCounts(shareDb: string, bucket: string): StoreCounts {
     }
   };
   const a = look();
-  const b = a.missing.length + a.damaged.length + a.unnamed.length ? look() : a;
-  return { listed: b.keys.length, missing: both(a.missing, b.missing).length, indexed: b.rows.length, damaged: both(a.damaged, b.damaged).length, unnamed: both(a.unnamed, b.unnamed).length };
+  const b = a.notWhole.length + a.damaged.length + a.unnamed.length ? look() : a;
+  return { listed: b.keys.length, missing: both(a.missing, b.missing).length, notWhole: both(a.notWhole, b.notWhole).length, indexed: b.rows.length, damaged: both(a.damaged, b.damaged).length, unnamed: both(a.unnamed, b.unnamed).length };
 }

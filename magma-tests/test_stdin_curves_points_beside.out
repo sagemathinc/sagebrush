@@ -1,0 +1,346 @@
+
+>> [1..10000000] in {P}; "continued";
+                 ^
+Runtime error in 'in': No valid universe containing all elements
+
+continued
+
+>> [1..10000000] in {Q};
+                 ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> E![1..100];
+    ^
+Runtime error in '!': Illegal coercion
+LHS: CrvEll
+RHS: [RngIntElt]
+
+>> D![1..100];
+    ^
+Runtime error in '!': Illegal coercion
+LHS: CrvEll
+RHS: [RngIntElt]
+true
+true
+
+>> [2,5] in {P}; [4,1] in [Q]; [1..3] in [P];
+                                      ^
+Runtime error in 'in': No valid universe containing all elements
+
+(2 : 5 : 1)
+(-64/25 : 59/125 : 1)
+(2 : 5 : 1)
+(2 : 5 : 1)
+(2 : 5 : 1)
+
+>> c(7);
+    ^
+Runtime error in map application: Could not coerce into map's domain
+
+
+>> c([0,0]);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+(2 : 5 : 1)
+true
+
+>> d := Coercion([E|P], S); d(P); d(R) in S; d(0);
+                                              ^
+Runtime error in map application: Could not coerce into map's domain
+
+(4 : 1 : 1)
+(6 : 6 : 1)
+(4 : 1 : 1)
+(4 : 1 : 1)
+(4 : 1 : 1)
+(4 : 1 : 1)
+(4 : 1 : 1)
+(4 : 1 : 1)
+Finite field of size 7^2
+
+>> f := map< {1} -> D | 1 -> [4,2] >;
+           ^
+Runtime error in map< ... >: argument 1 does not yield a pair or a set or 
+sequence of pairs in the map's graph
+
+(2 : 5 : 1)
+(-64/25 : 59/125 : 1)
+(2 : 5 : 1)
+FldRatElt
+true
+Rational Field
+1
+FldRatElt
+[ 2, 5 ]
+FldFinElt
+
+>> P[1] div 1;
+        ^
+Runtime error in 'div': Bad argument types
+Argument types given: FldRatElt, FldRatElt
+
+
+>> P[4];
+    ^
+Runtime error in '[]': Index 1 (4) should be in the range [1 .. 3]
+
+
+>> [1, P];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> [1, P, R];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> [P, 1];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> [1/2, P];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> ["a", P];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> [P, "a"];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> [[2,5], P];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> [E, P];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> {1, P};
+   ^
+Runtime error in { ... }: Cannot coerce argument 2 into the universe
+
+
+>> {P, 1};
+   ^
+Runtime error in { ... }: Cannot coerce argument 2 into the universe
+
+
+>> {1, 2, P};
+   ^
+Runtime error in { ... }: Cannot coerce argument 3 into the universe
+
+
+>> {P, P, 1};
+   ^
+Runtime error in { ... }: Cannot coerce argument 3 into the universe
+
+
+>> {@ 1, P @};
+   ^
+Runtime error in {@ ... @}: Cannot coerce argument 2 into the universe
+
+
+>> [1, Q];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> {1, Q};
+   ^
+Runtime error in { ... }: Cannot coerce argument 2 into the universe
+
+
+>> [Q, P];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> [P, Q];
+   ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+
+>> {GF(7)!1, Q};
+   ^
+Runtime error in { ... }: Cannot coerce argument 2 into the universe
+
+
+>> [x : x in [* 1, P *]];
+   ^
+Runtime error in sequence construction: No valid universe containing all 
+elements
+
+>> {x : x in [* 1, P *]};
+   ^
+Runtime error in set construction: No valid universe containing all elements
+<1, (2 : 5 : 1), (2 : 5 : 1)>
+[* 1, (2 : 5 : 1) *]
+[ (0 : 1 : 0), (2 : 5 : 1) ]
+
+>> Append([1], P);
+         ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+
+>> Append([P], 1);
+         ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+[ (2 : 5 : 1), (2 : 5 : 1) ]
+[ (2 : 5 : 1) ]
+
+>> Include([1], P);
+          ^
+Runtime error in 'Include': Cannot lift element into sequence
+
+
+>> Include({1}, P);
+          ^
+Runtime error in 'Include': Illegal coercion
+
+>> Insert([1], 1, P);
+         ^
+Runtime error in 'Insert': Cannot coerce element into the universe
+
+
+>> [1] cat [P];
+       ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {1} join {P};
+       ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> aInvariants(P); aInvariants(Q);
+              ^
+Runtime error in 'aInvariants': Bad argument types
+Argument types given: PtEll[FldRat]
+
+
+>> aInvariants(P); aInvariants(Q);
+                              ^
+Runtime error in 'aInvariants': Bad argument types
+Argument types given: PtEll[FldFin]
+
+
+>> aInvariants(E(Rationals())); aInvariants(D(GF(7)));
+              ^
+Runtime error in 'aInvariants': Bad argument types
+Argument types given: SetPtEll[FldRat]
+
+
+>> aInvariants(E(Rationals())); aInvariants(D(GF(7)));
+                                           ^
+Runtime error in 'aInvariants': Bad argument types
+Argument types given: SetPtEll[FldFin]
+
+
+>> jInvariant(P); jInvariant(Q);
+             ^
+Runtime error in 'jInvariant': Bad argument types
+Argument types given: PtEll[FldRat]
+
+
+>> jInvariant(P); jInvariant(Q);
+                            ^
+Runtime error in 'jInvariant': Bad argument types
+Argument types given: PtEll[FldFin]
+
+
+>> Discriminant(P); Discriminant(Q); Discriminant(E(Rationals()));
+               ^
+Runtime error in 'Discriminant': Bad argument types
+Argument types given: PtEll[FldRat]
+
+
+>> Discriminant(P); Discriminant(Q); Discriminant(E(Rationals()));
+                                ^
+Runtime error in 'Discriminant': Bad argument types
+Argument types given: PtEll[FldFin]
+
+
+>> Discriminant(P); Discriminant(Q); Discriminant(E(Rationals()));
+                                                 ^
+Runtime error in 'Discriminant': Bad argument types
+Argument types given: SetPtEll[FldRat]
+
+
+>> Conductor(P); Conductor(E(Rationals()));
+            ^
+Runtime error in 'Conductor': Bad argument types
+Argument types given: PtEll[FldRat]
+
+
+>> Conductor(P); Conductor(E(Rationals()));
+                          ^
+Runtime error in 'Conductor': Bad argument types
+Argument types given: SetPtEll[FldRat]
+
+
+>> Max(P); Abs(P); Abs(Q); Floor(Q); Transpose(P);
+      ^
+Runtime error in 'Max': Bad argument types
+Argument types given: PtEll[FldRat]
+
+
+>> Max(P); Abs(P); Abs(Q); Floor(Q); Transpose(P);
+              ^
+Runtime error in 'Abs': Bad argument types
+Argument types given: PtEll[FldRat]
+
+
+>> Max(P); Abs(P); Abs(Q); Floor(Q); Transpose(P);
+                      ^
+Runtime error in 'Abs': Bad argument types
+Argument types given: PtEll[FldFin]
+
+
+>> Max(P); Abs(P); Abs(Q); Floor(Q); Transpose(P);
+                                ^
+Runtime error in 'Floor': Bad argument types
+Argument types given: PtEll[FldFin]
+
+
+>> Max(P); Abs(P); Abs(Q); Floor(Q); Transpose(P);
+                                              ^
+Runtime error in 'Transpose': Bad argument types
+Argument types given: PtEll[FldRat]
+
+
+>> Min(Q); Reverse(P); Sort(Q); Set(P);
+      ^
+Runtime error in 'Min': Bad argument types
+Argument types given: PtEll[FldFin]
+
+
+>> Min(Q); Reverse(P); Sort(Q); Set(P);
+                  ^
+Runtime error in 'Reverse': Bad argument types
+Argument types given: PtEll[FldRat]
+
+
+>> Min(Q); Reverse(P); Sort(Q); Set(P);
+                           ^
+Runtime error in 'Sort': Bad argument types
+Argument types given: PtEll[FldFin]
+
+
+>> Min(Q); Reverse(P); Sort(Q); Set(P);
+                                   ^
+Runtime error in 'Set': Bad argument types
+Argument types given: PtEll[FldRat]
+

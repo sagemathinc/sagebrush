@@ -45,6 +45,9 @@ export type Host = {
   /** The page is about to load afresh: what is typed here saved first; whether nothing here would be lost. (Without
    *  it, flush says: rejected, something isn't saved.) */
   leave?: () => Promise<boolean>;
+  /** Its last edit written, nobody asked and nothing closed: whether its file has all that's typed here (without it, `leave`
+   *  says). */
+  saved?: () => Promise<boolean>;
   /** Whether text here isn't in its file, now. */
   unsaved?: () => boolean;
   /** Closing: saved, or kept as a copy, or (false) neither, and then it stays (ART-C2/C4 r3). */
@@ -60,6 +63,9 @@ export type Host = {
   /** Its file is at `path` of the same place now: it stays, as it is, and says so (a notebook with a kernel started: its
    *  variables and the cells that run); false: it doesn't, and is opened anew there. */
   moved?: (path: string) => boolean;
+  /** (an editor that has its file by its id) Its tab says where that file is now; false: it's gone, and another file has its
+   *  name. */
+  follow?: () => Promise<boolean>;
   /** Its file is at `path` of the place `place` now: let go, what isn't written yet handed to the view opened there. */
   handOver?: (place: string, path: string) => Promise<void>;
   /** After a failed close: what it kept frozen, as a file to download. */

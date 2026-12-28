@@ -43,8 +43,9 @@ import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, self
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
 import { hashOf } from "./auth/deletion-begun.ts";
-import { ONLY_ITS_LOG, storeCounts, storeLost, SWEEP_OWED, sweepHeld, syncedCounts } from "./store-check.ts";
-import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
+import { aheadNoted, aheadSaid, storeAhead } from "./store-age.ts";
+import { ONLY_ITS_LOG, OLDER, storeCounts, storeLost, SWEEP_OWED, sweepHeld, syncedCounts } from "./store-check.ts";
+import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, openToRead, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -795,7 +796,8 @@ async function check(argv: string[]) {
     if (lost) say(false, `${lost}: restore the site from a backup, or see RUNBOOK.md, section 12`);
     if (diskGood) {
       const n = storeCounts(dbFile, store);
-      if (!lost || n.missing) say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
+      // (one that is there, but not whole: the next line says so)
+      if (n.missing || (!lost && !n.notWhole)) say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
       if (!lost || n.damaged) say(n.damaged === 0, n.damaged ? `${n.damaged} of the ${n.indexed} files in ${store} are missing or have another size than they were stored with: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file in its store has its size (${n.indexed})`);
       // (it can fail by itself, on one account's database: the rest is said all the same)
       let s = { listed: 0, gone: 0, notWhole: 0 }, of = "";
@@ -812,8 +814,10 @@ async function check(argv: string[]) {
         say(false, `what people synced on an earlier release can't be compared with ${store}: ${(e as Error).message}`);
       }
       if (n.unnamed) console.log(`note ${n.unnamed} file(s) in ${join(store, "data")} that its index doesn't name (${n.missing + n.damaged + s.gone ? "its index may be older than they are: RUNBOOK.md, section 12, before anything else" : "an upload or a deletion that was cut short leaves such files; the next deletion of an account removes them"})`);
-      const held = sweepHeld(dbFile, store), owed = sweepOwed(dbFile);
-      if (held) console.log(`note while ${held}, the site removes none of the files that its index doesn't name${owed ? `. A cleanup has waited for this since ${owed}` : ""}. It ends when the right index is back, the files are taken out of the site's lists, or the accounts that synced them are deleted (RUNBOOK.md, section 12)`);
+      const older = databaseOlder(dbFile, store);
+      if (older) console.log(`note ${older} If you have the right share.sqlite, stop the server and put it back, with its -wal if there is one (RUNBOOK.md, section 12)`);
+      const held = sweepHeld(dbFile, store) ?? (older ? OLDER : null), owed = sweepOwed(dbFile);
+      if (held) console.log(`note while ${held}, the site removes none of the files that its index doesn't name${owed ? `. A cleanup has waited for this since ${owed}` : ""}. It ends when ${held === OLDER ? "the right share.sqlite is back" : "the right index is back, the files are taken out of the site's lists, or the accounts that synced them are deleted"} (RUNBOOK.md, section 12)`);
       else if (owed) console.log(`note files that the index doesn't name have waited since ${owed} to be removed, and nothing holds that back any more: the server does it at its next start, or with its daily jobs`);
     }
   } catch (e) {
@@ -824,7 +828,7 @@ async function check(argv: string[]) {
   else if (!setUp(dir)) say(false, UNFINISHED);
   else {
     say(true, "init finished: the first admin was made");
-    const db = new Database(dbFile, { readonly: true });
+    const db = openToRead(dbFile);
     const names = new Set((db.query("SELECT name FROM portable_migrations").all() as { name: string }[]).map((r) => r.name));
     const want: string[] = [];
     for (const l of ["share", "selfhost", "site"] as const) for (const m of await migrationsOf(l)) want.push(`${l}/${m.name}`);
@@ -923,7 +927,7 @@ function setUp(dir: string, email?: string): boolean {
   const f = join(paths(dir).data, "share.sqlite");
   if (!existsSync(f)) return false;
   if (onlyItsLog(f)) die(ONLY_ITS_LOG(f));
-  const db = new Database(f, { readonly: true });
+  const db = openToRead(f);
   try {
     const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
     if (!has("selfhost_meta") || !has("selfhost_accounts") || !db.query("SELECT 1 FROM selfhost_meta WHERE k = 'bootstrapped'").get()) return false;
@@ -938,7 +942,7 @@ function setUp(dir: string, email?: string): boolean {
 }
 /** How many files of which accounts: of the ten with the most, by email */
 function whose(shareDb: string, of: Map<string, number>): string {
-  const names = new Map<string, string>(), db = new Database(shareDb, { readonly: true });
+  const names = new Map<string, string>(), db = openToRead(shareDb);
   try {
     if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'selfhost_accounts'").get())
       for (const r of db.query("SELECT account_id, email_canon FROM selfhost_accounts").all() as { account_id: string; email_canon: string }[]) names.set(hashOf(r.account_id).slice(0, 32), r.email_canon);
@@ -948,9 +952,24 @@ function whose(shareDb: string, of: Map<string, number>): string {
   const all = [...of].sort((a, b) => b[1] - a[1]);
   return all.slice(0, 10).map(([h, n]) => `${n} of ${names.get(h) ?? `an account that isn't here any more (${h})`}`).join(", ") + (all.length > 10 ? `, and of ${all.length - 10} more accounts` : "");
 }
+/** That the site's database is older than its files (store-age.ts), as a server noted it, or as the next start would */
+function databaseOlder(shareDb: string, bucket: string): string | null {
+  if (!setUp(dirname(dirname(shareDb)))) return null;
+  const db = openToRead(shareDb);
+  try {
+    const noted = aheadNoted(db);
+    if (noted) return aheadSaid(noted);
+    // (beside a running server, what was on its way out just then: only what is so twice counts)
+    let a = storeAhead(db, bucket);
+    if (a.files) a = storeAhead(db, bucket);
+    return a.files ? aheadSaid({ ...a, since: Date.now() }) : null;
+  } finally {
+    db.close();
+  }
+}
 /** Since when a cleanup of the store waits (auth/delete.ts); null: none does */
 function sweepOwed(shareDb: string): string | null {
-  const db = new Database(shareDb, { readonly: true });
+  const db = openToRead(shareDb);
   try {
     if (!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'selfhost_meta'").get()) return null;
     const r = db.query("SELECT v FROM selfhost_meta WHERE k = ?").get(SWEEP_OWED) as { v: string } | null;
