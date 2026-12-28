@@ -321,3 +321,68 @@ for _n in ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partiti
     if _n[:3] not in ("put", "uni"):
         globals()[_n] = np._keeps_matrix(_f, first=True)
 del _n, _f
+
+
+def _reduceat(uf, a, indices, axis, dtype, out):
+    """ufunc.reduceat: at each index i of indices, the reduction from there to the next index, or the element alone
+    where the next one is no larger"""
+    name = uf.__name__
+    if uf.nin != 2:
+        raise ValueError("reduceat only supported for binary functions")
+    r = np._method_override(uf, "reduceat", (a, indices), (("axis", axis), ("dtype", dtype), ("out", out)))
+    if r is not np._NOOVR:
+        return r
+    operand, a = a, np.asarray(a)
+    ind = indices if isinstance(indices, np.ndarray) else np.asarray(indices, dtype=np.int64)
+    if ind.ndim > 1:
+        raise ValueError("object too deep for desired array")
+    if ind.dtype.kind not in "iub" or ind.dtype == np.uint64:
+        raise TypeError(f"Cannot cast array data from {ind.dtype!r} to dtype('int64') according to the rule 'safe'")
+    ind = [int(i) for i in np.atleast_1d(ind)]
+    if a.ndim == 0:
+        raise TypeError("cannot reduceat on a scalar")
+    axis = 0 if axis is np._omitted else axis
+    axes = np._reduce_axes(a, axis)
+    if len(axes) != 1:
+        raise ValueError("reduceat does not allow multiple axes")
+    axis = axes[0]
+    dtype = None if dtype is np._omitted else dtype
+    out = None if out is np._omitted or out is None or out is Ellipsis else np._one_out(out)
+    n = a.shape[axis]
+    for i in ind:
+        if not 0 <= i < n:
+            raise IndexError(f"index {i} out-of-bounds in {name}.reduceat [0, {n})")
+    a = np.moveaxis(a, axis, 0)
+    shape = (len(ind),) + a.shape[1:]
+    want = shape[1:axis + 1] + shape[:1] + shape[axis + 1:]
+    if out is not None and out.shape != want:
+        raise ValueError("provided out is the wrong size for the reduction." if out.ndim == len(want) else
+                         f"output parameter for reduction operation {name} has the wrong number of dimensions: "
+                         f"Found {out.ndim} but expected {len(want)}")
+    # (the loop is that of accumulate: asked with an empty operand)
+    none = np.empty((0,), a.dtype)
+    if out is None:
+        loop = uf.accumulate(none, 0, dtype).dtype
+    else:
+        loop = dtype if dtype is not None else a.dtype if uf._op in ("logical_or", "logical_and", "logical_xor") else uf._acc_loop(out.dtype, a.dtype)
+        uf.accumulate(none, 0, loop, np.empty((0,), out.dtype))
+        loop = uf.accumulate(none, 0, loop).dtype
+    ends = [j if j > i else i + 1 for i, j in zip(ind, ind[1:] + [n])]
+    a = a.astype(loop) if a.dtype != loop else a
+    res = a[ind]
+    longest = max([j - i for i, j in zip(ind, ends)], default=1)
+    if longest <= 8 or loop.kind in "iub" and longest <= len(ind):
+        # (step by step for all sections at once; in this order a longer sum of floats would be rounded otherwise)
+        at, end = np.array(ind, dtype=np.int64), np.array(ends, dtype=np.int64)
+        for k in range(1, longest):
+            here = np.flatnonzero(at + k < end)
+            res[here] = uf(res[here], a[at[here] + k])
+    else:
+        for k, (i, j) in enumerate(zip(ind, ends)):
+            if j - i > 1:
+                res[k] = uf.reduce(a[i:j], 0, loop)
+    res = np.moveaxis(res, 0, axis)
+    if out is None:
+        return np._reduction_result(operand, res, None)
+    np._store(out, res, "reduceat")
+    return out

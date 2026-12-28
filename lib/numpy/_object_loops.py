@@ -7,6 +7,7 @@ the elements are visited by the runtime's three loops (obj_loop, obj_reduce, obj
 each element's own operators and methods. The rules are those of NumPy's manual, "Universal functions (ufunc)", and of
 answers printed by NumPy 2.5.1 (numpy-tests/test_object_arithmetic.py)."""
 import builtins as _builtins
+import math
 
 import numpy as np
 from numpy import _np, asarray, generic, ndarray
@@ -92,6 +93,24 @@ def _resolved(uf, a, dtype, out):
     if uf._op in _NO_LOOP:
         unsupported(uf.__name__)
     return "objects"
+
+
+def gcd(a, b):
+    """np.gcd of two objects: math.gcd, else Euclid's algorithm with the objects' own %"""
+    try:
+        return math.gcd(a, b)
+    except TypeError:
+        pass
+    if not (math.isfinite(a) and math.isfinite(b)):
+        raise ValueError("Can only find greatest common divisor of finite arguments, found \"%s\" and \"%s\"" % (a, b))
+    while b:
+        a, b = b, a % b
+    return abs(a)
+
+
+def lcm(a, b):
+    g = gcd(a, b)
+    return abs(a // g * b) if g else g
 
 
 def reduce(uf, a, axis, dtype, out, keepdims, initial, where):

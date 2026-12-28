@@ -1032,6 +1032,11 @@ const bdiv = (a: bigint, b: bigint): bigint => {
   const q = a / b;
   return (a % b !== 0n) && ((a < 0n) !== (b < 0n)) ? q - 1n : q;
 };
+const babs = (a: bigint): bigint => (a < 0n ? -a : a);
+function bgcd(a: bigint, b: bigint): bigint {
+  while (b !== 0n) [a, b] = [b, a % b];
+  return babs(a);
+}
 const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
   add: (a, b) => a + b,
   subtract: (a, b) => a - b,
@@ -1040,6 +1045,8 @@ const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
   floor_divide: bdiv,
   remainder: (a, b) => (b === 0n ? 0n : a - bdiv(a, b) * b),
   fmod: (a, b) => (b === 0n ? 0n : a % b),
+  gcd: bgcd,
+  lcm: (a, b) => (a === 0n || b === 0n ? 0n : babs(a / bgcd(a, b) * b)),
   bitwise_and: (a, b) => a & b,
   bitwise_or: (a, b) => a | b,
   bitwise_xor: (a, b) => a ^ b,
@@ -4684,6 +4691,13 @@ function cmaxmin(isMax: boolean, skip: boolean): CBin {
     return bBetter ? [br, bi] : [ar, ai];
   };
 }
+// (of integers a double holds; lcm32: the product modulo 2**32, as C's of 32 bits, exact where the double isn't)
+function igcd(a: number, b: number): number {
+  while (b !== 0) [a, b] = [b, a % b];
+  return Math.abs(a);
+}
+const ilcm: Bin = (x, y) => (x === 0 || y === 0 ? 0 : Math.abs((x / igcd(x, y)) * y));
+const lcm32: Bin = (x, y) => (x === 0 || y === 0 ? 0 : Math.imul(Math.abs(x) / igcd(x, y), Math.abs(y)));
 const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin; noBool?: boolean }> = Obj.table({
   add: { f: (x, y) => x + y, c: (a, b, c, d) => [a + c, b + d] },
   subtract: { f: (x, y) => x - y, c: (a, b, c, d) => [a - c, b - d], noBool: true },
@@ -4693,6 +4707,8 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   remainder: { f: (x, y) => fremainder(x, y), int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
   // (C's fmod: the dividend's sign; an integer by zero is 0. Of two NaNs the first)
   fmod: { f: (x, y) => (x !== x ? x : y !== y ? y : y === 0 || x === Infinity || x === -Infinity ? INVALID_NAN[0] : x % y), int: (x, y) => (y === 0 ? 0 : x % y + 0) },
+  gcd: { f: igcd },
+  lcm: { f: ilcm },
   power: { f: glibcPow, c: cpow, int: ipow },
   // (maximum and minimum give the NaN operand itself, its sign kept, the first's if both are NaN, as NumPy's loops)
   maximum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.max(x, y)), c: cmaxmin(true, false) },
@@ -5698,6 +5714,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       (ct.cplx && (op === "floor_divide" || op === "remainder" || op === "fmod"))) {
     raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
   }
+  if ((op === "gcd" || op === "lcm") && !ct.isInt) unsupportedInput(op);
   // (a Python int past what a double or int64 holds, against an integer
   // array: compared exactly; in arithmetic with a float, NumPy's error)
   // (and, as NumPy 2 compares them, a Python int outside an integer array's dtype: exactly, never an
@@ -5840,6 +5857,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   }
   const f0 = kop !== op ? POW_ONE[kop] : op === "power" && ct.isInt && ct.ctor !== Float64Array ? ipow32
     : op === "left_shift" || op === "right_shift" ? shiftKernel(op, 8 * ct.itemsize)
+    : op === "lcm" && ct.itemsize <= 4 ? lcm32
     : ct.isInt || ct.kind === "b" ? (spec.int ?? spec.f) : spec.f;
   const f = wide ? (x: number, y: number) => wideExact(rt, op, f0(x, y), x, y) : f0;
   const store = rt.kind === "f" || (rt.isInt && rt.ctor !== Float64Array) ? null : rt;
@@ -12368,7 +12386,7 @@ const objPick = (max: boolean) => (u: any, v: any): any => (O.truth(max ? O.ge(u
 const objClip = (x: any, lo: any, hi: any): any => objPick(false)(objPick(true)(x, lo), hi);
 // (the identities, given only where there is no element; the ufuncs not here have none)
 const OBJ_IDENTITY = new Map<string, any>([["add", 0], ["multiply", 1], ["logical_or", false], ["logical_and", true], ["logical_xor", false], ["bitwise_or", 0], ["bitwise_xor", 0],
-  ["bitwise_and", -1], ["hypot", 0]]);
+  ["bitwise_and", -1], ["hypot", 0], ["gcd", 0]]);
 // The one reduction of objects, over the axes red: from start (NONE: from the first element, copied), then the operator
 // with each of the others where the mask holds, in the order NumPy's iterator visits them (iterAxisOrder over the strides
 // of the operand, out and the mask). Into an out of another dtype the partial results live in out: the first is cast into
@@ -13243,6 +13261,10 @@ newBuiltinModule("_numpy", (m) => {
     if (op === "logical_and") return (u, v) => (O.truth(u) ? v : u);
     if (op === "logical_or") return (u, v) => (O.truth(u) ? u : v);
     if (OBJ_CMP[op]) return (u, v) => O.richCompare(u, v, OBJ_CMP[op]);
+    if (op === "gcd" || op === "lcm") {
+      const f = Obj.getattr(Obj.hooks.importModule("numpy._object_loops"), op);
+      return (u, v) => Obj.callObj(f, [u, v]);
+    }
     return /^(arctan2|hypot|fmod|logical_xor)$/.test(op) ? (u, v) => Obj.callObj(Obj.getattr(u, op), [v]) : objRefuse();
   };
   const objBinary = (op: string, x: any, y: any): any => objArith(x, y, objFunction(op));
