@@ -105,18 +105,26 @@ export function retryAfterMs(h: string | null, now = Date.now()): number | null 
 export const ROOM = 32_000, ROOM_OWN = 8192;
 const ROOMS = [8192, 2048, 1024];
 const MAX_ATTEMPTS = 8;
-/** What a refused request says it was refused for. Words never say that for certain, so what may be lost goes by how sure
- *  they are:
+/** A conversation of fewer bytes than this (6,000 letters of English, 2,000 Chinese characters) fits every context we
+ *  serve: whatever a refusal says, nothing of it is left out, and no smaller limit is remembered. Only the reply's size
+ *  may shrink there. */
+const SHORT = 6000;
+/** What a refused request says it was refused for. Words never say that for certain, so what may be lost of a longer
+ *  conversation goes by how sure they are:
  *  - "context": the conversation is too long: less of it is sent, once a smaller reply didn't help, and that is remembered;
  *  - "unsaid": no reason at all: the same, for this request alone;
  *  - "reply": only the reply's size, and maybe what it may be (`cap`): never the conversation;
- *  - "other": something else (its contents, the key, the model, a tool): one try with a small reply, then its own words. */
-type Refusal = { kind: "context" | "unsaid" | "reply" | "other"; cap?: number };
-const OUTPUT_CAP = /(?:at most|up to|maximum of) (\d+) (?:completion|output) tokens|(?:maximum (?:output|completion)(?: tokens)?|max_(?:completion_)?tokens["']?) (?:is|must be (?:at most|<=|less than or equal to)|cannot exceed) (\d+)/i;
+ *  - "other": something else (its contents, the key, the model, a tool): one try with a small reply, then its own words;
+ *  - "unknown": words nobody knows: the same, and then one with the last 60,000 characters, for this request alone. */
+type Refusal = { kind: "context" | "unsaid" | "reply" | "other" | "unknown"; cap?: number };
+// (a size counts only right beside the words of a limit, never a code or a number in a model's name)
+const OUTPUT_CAP = /(?:at most|up to|maximum of) (\d+) (?:completion|output) tokens|(?:maximum (?:output|completion)(?: tokens)?|max_(?:completion_)?tokens["'`]?)(?: (?:value )?(?:is|must be (?:at most|<=|less than or equal to|between \d+ and)|must not exceed|(?:cannot|can't) (?:exceed|be (?:greater|more|larger|higher) than))|\W{1,3}\d+\)? >| <=) (\d+)/i;
 const REPLY = /max_(?:completion_|new_|output_)?tokens|max(?:imum)? (?:output|completion)|\d+ (?:in |for )?(?:the )?(?:output|completion|response)|(?:output|completion|response) tokens/i;
-const CONTEXT = /context|prompt|input|sequence|messages|conversation|request (?:is |was )?too (?:large|long|big)|too many tokens/i;
-const TOO_LONG = /too (?:long|large|big|many)|exceed|longer|larger|length|limit|maximum|overflow|window|more than|<=|\bfit/i;
-const CONTENTS = /content[_ -]?(?:filter|policy|management)|moderat|flagged|safety|harmful|guardrail|prohibited|violat/i;
+const CONTEXT = /context|prompt|input|sequence|messages|conversation|request (?:is |was )?too (?:large|long|big)|上下文|长度|输入|提示词/i;
+// (…these too, where the reply isn't what it names)
+const TOKENS = /too many tokens|token limit|requested: ?\d|\d{4,} tokens/i;
+const TOO_LONG = /too (?:long|large|big|many)|exceed|longer|larger|length|limit|maximum|overflow|window|(?:more|less|fewer) than|<=|\bfit|超长|过长|太长|超过|超出|超限|长度/i;
+const CONTENTS = /content[_ -]?(?:filter|policy|management)|moderat|flagged|safety|harmful|guardrail|prohibited|violat|toxic|敏感|违规|审核/i;
 const OTHER = /api[_ -]?key|unauthori[sz]ed|permission denied|privacy|data policy|reasoning (?:is )?(?:not supported|disabled)|unsupported reasoning|failed to generate|(?:unknown|invalid|unsupported|missing) (?:model|tool)|model.{0,50}not[_ ]found|(?:invalid|bad|unsupported) (?:tool )?schema|tool[_ -]?choice|\bimages?\b|\baudio\b|\bvideo\b/i;
 const NOTHING = /^(?:|bad[_ ]?request(?:[_ ]?error)?|invalid[_ ]request(?:[_ ]error)?|provider returned error|(?:unknown |internal )?error|request (?:failed|rejected)|(?:http |error )?\d+|unprocessable (?:entity|content))\.?$/i;
 function refusalOf(status: number, said: unknown[], had: number): Refusal | null {
@@ -124,18 +132,15 @@ function refusalOf(status: number, said: unknown[], had: number): Refusal | null
   const text = said.filter((x) => x !== undefined && x !== null).map((x) => (typeof x === "string" ? x : JSON.stringify(x)).trim()).filter((x) => !NOTHING.test(x)).join("\n").replace(/(\d),(?=\d{3}\b)/g, "$1");
   if (status === 404) return /no (?:allowed )?(?:endpoints|providers)/i.test(text) ? { kind: "reply" } : null;
   if (CONTENTS.test(text)) return { kind: "other" };
-  const reply = REPLY.test(text), context = status === 413 || (CONTEXT.test(text) && TOO_LONG.test(text)) || (!reply && /\d{4,} tokens/.test(text));
+  const reply = REPLY.test(text), context = status === 413 || (CONTEXT.test(text) && TOO_LONG.test(text)) || (!reply && TOKENS.test(text));
   const m = OUTPUT_CAP.exec(text), stated = m ? Number(m[1] ?? m[2]) : NaN;
   // (next to nothing left for the reply: that's the conversation's length)
-  if (stated < 256) return { kind: "context" };
+  if (stated < 256) return { kind: "context", cap: stated };
   if (stated < had) return { kind: "reply", cap: stated };
-  if (OTHER.test(text) && !(reply && context)) return { kind: "other" };
+  if (OTHER.test(text) && !reply) return { kind: "other" };
   if (context) return { kind: "context" };
-  if (reply) {
-    const cap = Math.max(0, ...[...text.matchAll(/\d+/g)].map((n) => Number(n[0])).filter((n) => n >= 256 && n < had));
-    return { kind: "reply", ...(cap ? { cap } : {}) };
-  }
-  return { kind: text ? "other" : "unsaid" };
+  if (reply) return { kind: "reply" };
+  return { kind: text ? "unknown" : "unsaid" };
 }
 type History = { chars?: number; shortened?: () => void };
 type Message = { role: string; content: string | { text?: string }[] };
@@ -189,13 +194,15 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     init = { ...init, headers };
     const fail = (e: Error): never => { said(e.message); throw e; };
     const askedRoom = () => { try { return Number(JSON.parse(body ?? "{}")?.max_tokens) || 0; } catch { return 0; } };
-    let original = 0, trimmed = false, small = false;
+    let original = 0, trimmed = false, small = false, last = false;
     const setRoom = (n: number) => { body = JSON.stringify({ ...JSON.parse(body!), max_tokens: n }); };
     // A limit learned on this chat's model applies to later turns too. Only remember a size it accepted.
     let messages: Message[] = [];
     let limit = history.chars, learned = limit, sent: Message[] | undefined;
+    const all = () => (messages.length || !body ? messages : (messages = JSON.parse(body).messages ?? []));
+    const short = () => Buffer.byteLength(JSON.stringify(all().filter((m) => m.role !== "system" && m.role !== "developer"))) < SHORT;
     const shorter = (chars: number) => {
-      if (!messages.length && body) messages = JSON.parse(body).messages ?? [];
+      all();
       const next = recent(messages, chars);
       if (next.length >= (sent ?? messages).length) return false;
       limit = chars;
@@ -220,6 +227,9 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       let j: any;
       try { j = JSON.parse(raw); } catch { j = null; }
       const msg = String(j?.error?.message ?? j?.message ?? `HTTP ${r.status}`).slice(0, 400);
+      // (…and what it says elsewhere, in plain words too)
+      const plain = (x: unknown): string => (typeof x === "string" ? x : Array.isArray(x) ? x.map((y) => plain(y?.msg ?? y)).filter(Boolean).join("; ") : "");
+      const says = [j?.error, j?.detail, j === null ? raw : j].map(plain).find((x) => x.trim());
       const src = String(j?.error?.metadata?.limit_source ?? "");
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new WordsError("no_provider", NO_PROVIDER));
       // (what's left of the credits, or of the key's limit, pays for less than the whole room: asked for what it does pay)
@@ -240,12 +250,13 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         delete b.reasoning; body = JSON.stringify(b); droppedReasoning = true;
         return true;
       };
-      if (why?.kind === "other") {
+      if (why?.kind === "other" || why?.kind === "unknown") {
         if (dropReasoning()) continue;
         if (body && !small && attempts < MAX_ATTEMPTS && askedRoom() > 2048) { small = true; original ||= askedRoom(); setRoom(2048); continue; }
+        if (why.kind === "unknown" && body && !last && attempts < MAX_ATTEMPTS && shorter(60_000)) { last = true; continue; }
       } else if (why && body && attempts < MAX_ATTEMPTS) {
-        const had = askedRoom(), reply = why.cap ?? ROOMS.find((x) => x < had);
-        if (why.kind === "reply") { if (reply) { original = why.cap ?? (original || had); setRoom(reply); continue; } }
+        const had = askedRoom(), onlyReply = why.kind === "reply" || short(), cap = onlyReply && why.cap && why.cap < had ? why.cap : undefined, reply = cap ?? ROOMS.find((x) => x < had);
+        if (onlyReply) { if (reply) { original = cap ?? (original || had); setRoom(reply); continue; } }
         else {
           original ||= had;
           // Leave room for tool arguments. Before going below 2048, remove older exchanges.
@@ -258,7 +269,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
           while (n > 0 && !shorter(n)) n = Math.floor(n / 2);
           if (n > 0) {
             trimmed = true;
-            if (why.kind === "context") learned = limit;
+            if (why.kind === "context") learned = Math.max(limit!, SHORT);
             // The prompt alone may have been too large. Try the full allowance again
             // after a trim unless the refusal included the output size.
             if (!REPLY.test(raw) && attempts < MAX_ATTEMPTS - 2) setRoom(original);
@@ -287,7 +298,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         await sleep(after ?? retryMs() * 2 ** tries, init?.signal);
         continue;
       }
-      fail(new Error(providerFailure(who, r.status, j ?? { error: { message: msg } }, attempts, performance.now() - t0)));
+      fail(new Error(providerFailure(who, r.status, says && !(j?.error?.message ?? j?.message ?? j?.error?.metadata) ? { error: { message: says } } : j ?? { error: { message: msg } }, attempts, performance.now() - t0)));
     }
   }) as typeof fetch;
 }

@@ -427,7 +427,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   }
   for (const [status, error] of [[400, {}], [413, { error: { message: "Over budget" } }], [422, { detail: "The conversation is too long" }]]) {
     const c = newChat("size"), sizes = [];
-    script = () => ({ text: "earlier ".repeat(700) });
+    script = () => ({ text: "earlier ".repeat(900) });
     await ask(c, 1);
     script = (b) => {
       sizes.push([b.messages.length, b.max_tokens]);
@@ -473,6 +473,12 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     ["max_tokens must be between 1 and 1024", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
     ["max_tokens cannot be greater than 1024", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
     ["max_tokens is too high for this model", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
+    ["Too many tokens requested for completion. max_tokens must be between 1 and 1024.", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
+    ["Too many tokens requested. Your API key limits max_tokens to 1024.", (b, m) => b.max_tokens > 1024 && { status: 400, error: { error: { message: m } } }],
+    ["Input must not exceed 1024", (b, m) => b.max_tokens > 1024 && { status: 422, error: { detail: [{ loc: ["body", "max_tokens"], msg: m }] } }],
+    ["max_tokens must be less than or equal to 128", (b, m) => b.max_tokens > 128 && { status: 400, error: { error: { message: m } } }],
+    ["a content filter: Request blocked: input exceeds toxicity threshold.", (b, m) => /shooting/i.test(JSON.stringify(b.messages)) && /total/.test(lastUser(b)) && { status: 400, error: { error: { message: m.slice(18) } } }],
+    ["a content filter: Too much of the prompt is about weapons, over the limit", (b, m) => /shooting/i.test(JSON.stringify(b.messages)) && /total/.test(lastUser(b)) && { status: 400, error: { error: { message: m.slice(18) } } }],
   ]) {
     const c = newChat("a sum", own ? H.models.add({ provider: "endpoint", base: OR, model: "own-sum", name: "Own sum", key: KEY }).id : m.id);
     const sum = (b) => "$" + b.messages.filter((x) => x.role === "user").flatMap((x) => [...textOf(x.content).matchAll(/cost \$(\d+)/g)]).reduce((n, x) => n + Number(x[1]), 0);
@@ -483,8 +489,45 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     const second = await tell(2, "Editing cost $5. What was the total cost?");
     script = (b) => { const text = sum(b); answers.push(text); return { text }; };
     const third = await tell(3, "And once more: how much is it together?");
-    const filter = what === "a content filter";
+    const filter = what.startsWith("a content filter");
     ok(second === !filter && third && answers.join() === (filter ? "$28,$33" : "$28,$33,$33") && !events(c.L).some((e) => e.type === "text_delta" && /left out/i.test(e.text)), "nothing said before is left out for " + what, { second, third, answers, sizes });
+  }
+  {
+    // (what is long is counted in bytes: 3,000 Chinese characters can fill a small context)
+    const c = newChat("Chinese"), sizes = [];
+    script = () => ({ text: "长".repeat(3000) });
+    await ask(c, 1);
+    script = (b) => { sizes.push(b.messages.length); return b.messages.length > 2 ? { status: 400, error: { error: { message: "Prompt 超长" } } } : { text: "ok" }; };
+    ok(await ask(c, 2) && sizes.at(-1) === 2, "3,000 Chinese characters are long enough to be left out", sizes);
+  }
+  for (const [n, message] of [[1024, "max_tokens must be between 1 and 1024"], [1024, "max_tokens cannot be greater than 1024"], [1500, "max_tokens: 32000 > 1500, which is the maximum allowed number of output tokens for some-model-405b"], [128, "`max_tokens` must be less than or equal to `128`".replace("`128`", "128")]]) {
+    const c = newChat("a stated size"), sizes = [];
+    script = (b) => { sizes.push(b.max_tokens); return b.max_tokens > n ? { status: 400, error: { error: { message } } } : { text: "ok" }; };
+    ok(await ask(c, 1) && sizes.join() === "32000," + n, "a size stated as the limit is taken at once: " + message, sizes);
+  }
+  // (the size of a reply is never read from a number that is something else: the status' code, a model's name)
+  for (const [code, message] of [[400, "max_tokens is too large for this model"], ["relayed", "Provider returned error"], [undefined, "max_tokens is too high for llama-3.1-405b"], [undefined, "deepseek-r1-0528: max_tokens is too large"]]) {
+    const c = newChat("a number"), sizes = [];
+    const error = code === "relayed" ? { message, metadata: { raw: '{"error":{"code":400,"message":"max_tokens is too large"}}' } } : { message, code };
+    script = (b) => { sizes.push(b.max_tokens); return b.max_tokens > 2048 ? { status: 400, error: { error } } : { text: "ok" }; };
+    ok(await ask(c, 1) && sizes.join() === "32000,8192,2048", "a number that isn't the reply's size isn't taken for it: " + message, sizes);
+  }
+  // (words nobody knows, in a long conversation: the last 60,000 characters, this once, and it's said; its contents: never)
+  for (const [message, less] of [["Nope, computer says no", true], ["This was flagged by our moderation", false], ["Invalid tool schema", false]]) {
+    const c = newChat("unknown words"), sizes = [];
+    script = () => ({ text: "earlier ".repeat(4000) });
+    for (let i = 1; i <= 4; i++) await ask(c, i);
+    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); return JSON.stringify(b.messages).length > 90_000 ? { status: 400, error: { error: { message } } } : { text: "ok" }; };
+    const done = await ask(c, 5), told = events(c.L).some((e) => e.type === "text_delta" && /left out/i.test(e.text)), n = sizes.length;
+    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); return { text: "ok" }; };
+    await ask(c, 6);
+    ok(done === less && told === less && n === (less ? 3 : 2) && sizes[1][0] === sizes[0][0] && sizes.at(-1)[0] > sizes[0][0], (less ? "less of a long conversation, this once, and it's said: " : "nothing left out: ") + message, { done, told, sizes });
+  }
+  // (what an endpoint says in plain words is shown)
+  for (const [error, words] of [["The model is asleep today", /The model is asleep today/], [{ error: "Nope: computer says no" }, /computer says no/], [{ detail: "Out of paper" }, /Out of paper/], [{ detail: [{ loc: ["body"], msg: "field required" }] }, /field required/]]) {
+    const c = newChat("plain words");
+    script = () => ({ status: 400, error });
+    ok(!await ask(c, 1) && words.test(events(c.L).find((e) => e.type === "turn_error")?.message ?? ""), "the endpoint's own words are shown: " + JSON.stringify(error), events(c.L).find((e) => e.type === "turn_error"));
   }
   {
     // (a reply cut off right after a read: what was read stays, and the reply is made shorter)
@@ -503,7 +546,8 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     };
     ok(await ask(c, 1) && whole, "a reply cut off after a read goes on with what was read", sizes);
   }
-  for (const [name, message] of [["a key", (p, n) => `max_tokens (${n}) is more than your API key's tier has left beside this prompt`], ["a model", (p, n) => `the model was not found to have room: maximum completion tokens is ${Math.max(0, 32768 - p)}`]]) {
+  for (const [name, message] of [["a key", (p, n) => `max_tokens (${n}) is more than your API key's tier has left beside this prompt`], ["a model", (p, n) => `the model was not found to have room: maximum completion tokens is ${Math.max(0, 32768 - p)}`],
+    ["a model token limit", (p, n) => `Invalid request: Your request exceeded model token limit: 32768 (requested: ${p + n})`], ["Chinese words", () => "Prompt 超长"], ["inputs in three digits", (p) => `\`inputs\` must have less than 768 tokens. Given: ${p}`]]) {
     const c = newChat("other words"); let answered = 0, tries = 0, most = 0;
     script = (b) => {
       most = Math.max(most, ++tries);
