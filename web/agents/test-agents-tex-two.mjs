@@ -3,7 +3,7 @@
 // not saved is found by both as the browser starts again, and each writes it: it's in the file, both tabs say it's saved, and
 // neither asks whose text to keep, as both are the same. So also when the text typed here is written elsewhere first, with other
 // line ends or changed again right after, and when the file is again as it was before it was changed elsewhere. Another text is
-// asked about.
+// asked about, and so is a draft of an older text found on opening, till it's answered.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-tex-two.mjs
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -88,6 +88,25 @@ try {
   ok("TT-other", asks && (await now()) === "Typed. Other." && (await words()) === "Here. Typed. Base." && (await P.ev(`${drafts}.length`)) === 1, "another text saved elsewhere: asked about, nothing written, the draft there", [await P.ev(state("three.tex")), await now(), await words()]);
   await P.ev(`(async () => { ${put(doc("Typed. Base."))} return true; })()`);
   ok("TT-back", (await settled()) && (await now()) === "Here. Typed. Base.", "…and the file as it was before that: the question is gone, and what is typed here is saved", [await P.ev(state("three.tex")), await now(), await P.ev(drafts)]);
+  // ---- a draft of an older text, found on opening and asked about: the file changed in the other tab's editor, and that
+  // undone there, is no answer to it
+  await P.ev(`(async () => { ${put(doc("Typed. Original."))} return true; })()`);
+  await P.until(`${SRC("three.tex")}.value.includes("Typed. Original.")`, 10_000);
+  await type("three.tex", "Recovered. ", put(doc("Typed. New version.")));
+  await P.until(`JSON.stringify(${state("three.tex")}) === "[false,true,true]"`, 10_000);
+  await away(P); await agents(P);
+  const asked = () => P.until(`JSON.stringify(${state("three.tex")}) === "[false,true,true]" && /Recovered\\. Typed\\. Original/.test(${SRC("three.tex")}.value)`, 10_000).then(() => true, () => false);
+  const first = await asked();
+  await Q.send("Page.bringToFront");
+  await Q.until(`${SRC("three.tex")}?.value.includes("Typed. New version.") && !${SRC("three.tex")}.readOnly`, 20_000);
+  await Q.ev(`(() => { const t = ${SRC("three.tex")}, i = t.value.indexOf("New"); t.focus(); t.setSelectionRange(i, i); ${D("three.tex")}.execCommand("insertText", false, "Updated "); return true; })()`);
+  const updated = await Q.until(`${W}.read("/three.tex").then((r) => new TextDecoder().decode(r.content).includes("Updated New version."))`, 10_000).then(() => true, () => false);
+  await sleep(1000);
+  await Q.ev(`(${SRC("three.tex")}.focus(), ${D("three.tex")}.execCommand("undo"), true)`);
+  await Q.until(`${W}.read("/three.tex").then((r) => !new TextDecoder().decode(r.content).includes("Updated"))`, 10_000);
+  await P.send("Page.bringToFront");
+  await sleep(2500);
+  ok("TT-asked", first && updated && (await asked()) && (await now()) === "Typed. New version." && (await P.ev(`Object.entries(localStorage).some(([k, v]) => k.startsWith("sb-tex-draft:") && v.includes("Recovered. "))`)), "a draft found on opening and asked about, the file changed in the other tab and that undone: still asked about, the draft there, the file as it is", [first, updated, await P.ev(state("three.tex")), await now(), await P.ev(drafts)]);
   ok("TT-errors", !P.errors.length && !Q.errors.length, "no error in either page", [...P.errors, ...Q.errors].slice(0, 3));
 } catch (e) { fails++; console.log("FAIL TT: " + String(e?.stack ?? e).slice(0, 900)); } finally { await B?.close().catch(() => {}); server?.kill(); }
 console.log(fails ? `FAIL: ${fails} of ${checks} checks` : `ok: all ${checks} checks`);
