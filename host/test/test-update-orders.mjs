@@ -238,6 +238,14 @@ if (MANY > 1) {
   await row("…with an instruction beside it, and another answer waits with that for the program over a start: the instruction and that answer go", "given,taken back,given,given", async (DO, w) => {
     await refused(DO, w, () => DO.person()); DO.gone(); DO.signed(); instead(w); await w.tick(); await DO.kill(); await DO.there();
   });
+  /** another host's message of two lines (it's too old an hour later) */
+  const lines = (w) => { const m = { id: "ap-9", text: "words-9;", had: 0, run: 0, host: "h0", at: Date.now(), until: Date.now() + HOUR }; w.sent.set(m.id, m); w.C().send(w.id, { id: m.id, text: `${m.text}\nand a second line`, from: "friend@h0", away: { host: "h0", until: m.until } }); };
+  await row("…with another host's message of two lines beside it, noted by an older host, and the question closed: that message goes", "given,taken back,given", async (DO, w) => {
+    await refused(DO, w, () => lines(w)); await DO.kill(older); w.C().dismiss(w.id, "q1"); over(w); delete w.sent.get("m1").q; await DO.in();
+  });
+  await row("…that message alone, noted so, and too old by the time it's signed in: it doesn't go, and that's said", "given,unsure", async (DO, w) => {
+    DO.person(); lines(w); DO.finish(); await w.tick(); w.now().give(); await DO.update(() => {}); DO.out(); DO.finish(); await w.tick(); await DO.kill(older); DO.hours(2); await DO.in();
+  });
   await row("a message whose sender gave it an id that begins as the host's own do: cut off by an update, it's given with its words", "given", async (DO, w) => {
     const m = { id: "on-call", text: "words-x;", file: "x.pdf", had: 0, run: 0, at: Date.now() }; w.sent.set(m.id, m); w.C().send(w.id, { id: m.id, text: m.text, context: { path: m.file } }); w.now().give(); await DO.update(() => {});
   });
