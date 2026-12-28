@@ -51,7 +51,7 @@ const SCRIPTS = {
   VBSHOWN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("third"), expected_revision: "@REV@" } }],
   VBAGAIN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("fourth"), expected_revision: "@REV@" } }],
   VBLATE: [{ read: { path: "browser:/w.board.json" } }, { write: { path: "browser:/w.board.json", content: vBoard("late"), expected_revision: "@REV@" } }],
-  WBEDIT: [{ read: { path: "browser:/v.board.json" } }, { edit: { path: "browser:/v.board.json", old_string: '"title": "V"', new_string: '"title": "Vee"', expected_revision: "@REV@" } }],
+  WBEDIT: [{ read: { path: "browser:/v.board.json" } }, { edit: { path: "browser:/v.board.json", old_string: '"title":"V"', new_string: '"title":"Vee"', expected_revision: "@REV@" } }],
   WBITEMS: [{ whiteboard_read: { path: "browser:/v.board.json" } }, { whiteboard_edit: { path: "browser:/v.board.json", expected_revision: "@REV@", items: [{ id: "n", text: "by item" }, { id: "c", code: "print(6 * 7)", below: "n" }] } }],
   WBBROKEN: [{ whiteboard_read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", expected_revision: "@REV@", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "n", text: "a", x: 0, y: 0 }, { id: "n", text: "b", x: 0, y: 200 }] }) } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
