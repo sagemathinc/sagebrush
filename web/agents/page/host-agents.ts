@@ -18,7 +18,7 @@ import { AGENT_NAMES, approvalsOf, HostChats, inShort, keptList, questionsOf, to
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
-import { claim, fates, readSent, shareFate, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
+import { claim, fates, keepAsked, keepStay, readSent, sentHere, shareFate, staying, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
 import { dropMarks, leaveMarks, takeMarks, type LeftMarks } from "./host-reader";
 import { forgetKept, forgetSeen, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
@@ -300,7 +300,7 @@ function sync() {
     // (of one taken back in another tab: where the person is)
     const said = (was: "begun" | "ran" | "old", theirs?: boolean) => { if (!theirs || !document.hidden) toast(toldWords(r.name, was), 8000); };
     // (a tab the person looks at goes first when several would give a message back)
-    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text), back: (c, text, at) => back(c, text, at ?? ++sends), unsent: () => toast(`Your message never reached ${r.name}: it's back in its chat's box.`, 8000), begun: (_c, _t, theirs, was) => said(was, theirs), old: (_c, _t, theirs) => said("old", theirs), shared: { fates, claim: async (m, asked) => { if (document.hidden && !asked) await new Promise((f) => setTimeout(f, 400)); return claim(m); }, share: (p, how) => { if (hostRecords().some((x) => x.id === id && x.paired === l.record.paired)) shareFate({ host: id, chat: p.conversation, id: p.id, text: p.text }, how); } } }), models: modelsFrom(readJson<Record<string, unknown>>(HOST_MODELS, {})[id]), open: null, call: proxy.call as Call, forgotten: new AbortController(), gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
+    const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text), back: (c, text, at) => back(c, text, at ?? ++sends), unsent: () => toast(`Your message never reached ${r.name}: it's back in its chat's box.`, 8000), begun: (_c, _t, theirs, was) => said(was, theirs), old: (_c, _t, theirs) => said("old", theirs), shared: { fates, stay: keepStay, stays: staying, asks: (p) => { if (hostRecords().some((x) => x.id === id && x.paired === l.record.paired)) keepAsked({ host: id, chat: p.conversation, id: p.id, text: p.text, at: p.at, steer: p.steer, turn: p.turn, passed: p.passed }); }, claim: async (m, asked) => { if (document.hidden && !asked) await new Promise((f) => setTimeout(f, 400)); return claim(m); }, share: (p, how) => { if (hostRecords().some((x) => x.id === id && x.paired === l.record.paired)) shareFate({ host: id, chat: p.conversation, id: p.id, text: p.text }, how); } } }), models: modelsFrom(readJson<Record<string, unknown>>(HOST_MODELS, {})[id]), open: null, call: proxy.call as Call, forgotten: new AbortController(), gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
     const has = written();
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c: Listed) => c && typeof c.id === "string" && (!c.bare || has(c.id))).map((c) => ({ ...c, running: false, approvals: undefined }));
     const onNotify = (m: string, p: unknown) => {
@@ -553,7 +553,7 @@ type Listed = ChatSummary & { bare?: true };
 const bareOf = (c: ChatSummary): Listed => ({ id: c.id, title: "", agent: c.agent, created: c.created, updated: c.updated, last: c.last, bare: true });
 /** Which chats have something the person wrote here and hasn't sent, or may not have. */
 function written(): (id: string) => boolean {
-  const words = wordsKept(), sent = new Set(readSent().filter((x) => !x.done).map((x) => x.chat));
+  const words = wordsKept(), sent = new Set(sentHere().filter((x) => !x.done).map((x) => x.chat));
   return (id) => words(id) || sent.has(id) || answersIn(id).length > 0;
 }
 /** The host itself said that this browser isn't one of its own any more (host-live.ts): what's kept here of its chats,
@@ -1105,6 +1105,7 @@ function hold(id: string, text: string, mid: string, steer = false, turn?: strin
 function keepSent() {
   // (signed out, or every host forgotten, in another tab: nothing of them is written again)
   if (!hostRecords().length) { try { localStorage.removeItem(HOST_SENT); } catch {} return; }
+  hearSent();
   const mine: KeptSent[] = [], at = Date.now(), now = new Map(hostRecords().map((r) => [r.id, r.paired]));
   // (nor of one host gone, or paired anew since: this tab may not have heard of a sign-out yet)
   const still = (l: Live | undefined) => !!l && now.get(l.record.id) === l.record.paired;
@@ -1128,12 +1129,12 @@ function keepSent() {
 /** the kept ones this page knows of, its own too: its hosts' chats have them, each until it's answered */
 const known = new Set<string>();
 function restoreSent() {
-  for (const x of readSent()) {
+  for (const x of sentHere()) {
     const l = live.get(x.host);
     if (!l || x.done || typeof x.chat !== "string" || typeof x.text !== "string" || known.has(x.id)) continue;
     known.add(x.id);
     if (x.taken) l.chats.keepTaken(x.chat, x.text, x.id, x.told);
-    else l.chats.unanswered(x.chat, x.text, x.id, typeof x.doubt === "number" ? x.doubt : undefined, x.steer, x.passed, typeof x.turn === "string" ? x.turn : undefined, ++sends);
+    else l.chats.unanswered(x.chat, x.text, x.id, [x.doubt, x.held].find((t) => typeof t === "number"), x.steer, x.passed, typeof x.turn === "string" ? x.turn : undefined, ++sends);
     if (x.alone) { const have = unsentIn(x.chat); if (!have.includes(x.text)) addUnsent(x.chat, x.text); }
   }
 }
