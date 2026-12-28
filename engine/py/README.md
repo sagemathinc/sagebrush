@@ -94,6 +94,12 @@ other dependencies.
 - **Claude Code:** `claude mcp add sagebrush -- sagebrush-mcp`
 - **Other clients:** `{"mcpServers": {"sagebrush": {"command": "sagebrush-mcp"}}}`
 
+Its computations run in the folder it was started in, and code can import your
+own modules there; the installed packages come first. (A `PYTHONPATH` with an
+empty part, which `PYTHONPATH=$PYTHONPATH:/x` gives where it wasn't set, makes
+Python itself look in the current folder first, for every program it starts:
+write `PYTHONPATH=${PYTHONPATH:+$PYTHONPATH:}/x`.)
+
 Its tools:
 - `sage`: Sage syntax in a persistent session; returns printed output, the
   last value and SVG plots.

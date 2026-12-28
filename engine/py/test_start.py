@@ -5,6 +5,7 @@ own modules there can still be imported by their code.
 
     python engine/py/test_start.py        (an installed sagebrush: a wheel, or the source tree built)
 """
+import ast
 import json
 import os
 import signal
@@ -16,9 +17,28 @@ from importlib.util import find_spec
 
 from sagebrush import _start
 
-NAMES = ["sagebrush", "json", "random", "copy", "types", "fractions", "decimal", "importlib", "runpy", "ast", "queue",
-         "subprocess", "msvcrt", "_winapi", "sitecustomize", "usercustomize", "sage", "_sage_nf", "_sage_ec", "_sage_shim",
-         "numpy", "IPython", "matplotlib", "gmpy2"]
+PACKAGE = os.path.dirname(_start.__file__)
+
+
+def tried():
+    """The names the package's own files import anywhere that aren't installed here, and the standard library's modules that
+    only another system has."""
+    names = {"gmpy2", "sitecustomize", "usercustomize"} | _start._ELSEWHERE | set(sys.stdlib_module_names)
+    for at, _, files in os.walk(PACKAGE):
+        for f in files:
+            if f.endswith(".py"):
+                with open(os.path.join(at, f), encoding="utf-8") as h:
+                    tree = ast.parse(h.read())
+                for n in ast.walk(tree):
+                    if isinstance(n, ast.Import):
+                        names |= {a.name.split(".")[0] for a in n.names}
+                    elif isinstance(n, ast.ImportFrom) and not n.level:
+                        names.add(n.module.split(".")[0])
+    return sorted(n for n in names if n not in sys.builtin_module_names and n not in sys.modules and find_spec(n) is None)
+
+
+NAMES = sorted({"sagebrush", "json", "random", "copy", "types", "fractions", "decimal", "importlib", "runpy", "ast", "queue",
+                "subprocess", "sage", "numpy", *tried()})
 
 
 def folder():
@@ -30,6 +50,9 @@ def folder():
         f.write("open(%r, 'w').close()\n" % os.path.join(d, "loaded-startup"))
     with open(os.path.join(d, "mymodule.py"), "w") as f:
         f.write("def f():\n    return 42\n")
+    os.mkdir(os.path.join(d, "site-packages"))
+    with open(os.path.join(d, "site-packages", "helper.py"), "w") as f:
+        f.write("def g(i, j):\n    import mymodule\n    return mymodule.f()\n")
     return d
 
 
@@ -44,11 +67,11 @@ def environment(d):
 class Mcp:
     """The server as its command starts it: `from sagebrush.mcp_server import main`, the script's folder first on the path."""
 
-    def __init__(self, d):
+    def __init__(self, d, **env):
         s = os.path.join(tempfile.mkdtemp(prefix="sb-start-bin-"), "sagebrush-mcp")
         with open(s, "w") as f:
             f.write("import sys\nfrom sagebrush.mcp_server import main\nsys.exit(main())\n")
-        self.p = subprocess.Popen([sys.executable, s], cwd=d, env=environment(d), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.p = subprocess.Popen([sys.executable, s], cwd=d, env=dict(environment(d), **env), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         self.n = 0
         self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}})
 
@@ -85,6 +108,8 @@ def test_the_mcp_server():
             if s.text("sage", "factor(91)") == "7 * 13":
                 break
             time.sleep(0.5)
+        else:
+            raise AssertionError("no answer after a restart")
         assert int(s.text("python", "import os; print(os.getpid())")) != pid
         assert loaded(d) == [], ("after a restart", loaded(d))
     finally:
@@ -136,9 +161,61 @@ def test_what_we_import_late():
             out = s.text("python", code)
             assert "Error" not in out, (code, out)
         assert out.strip() == "42", out
+        # (a folder of the person's that is only called site-packages is theirs, also where the package calls into it)
+        out = s.text("sage", "import sys; sys.path.append('site-packages'); import helper; print(matrix(ZZ, 1, 1, helper.g))")
+        assert out.strip() == "[42]", out
         assert loaded(d) == ["loaded-" + n for n in ("IPython", "gmpy2") if not find_spec(n)], loaded(d)
     finally:
         s.end()
+
+
+def test_processes_of_the_persons_code():
+    """multiprocessing in a cell finds the person's own modules in its new processes too, by every way of starting them."""
+    import multiprocessing
+    d = os.path.realpath(tempfile.mkdtemp(prefix="sb-start-"))
+    with open(os.path.join(d, "mymodule.py"), "w") as f:
+        f.write("def f(x):\n    return x * x\n")
+    s = Mcp(d)
+    try:
+        for how in multiprocessing.get_all_start_methods() if _start.FOLDER_LAST else ():
+            out = s.text("python", "import multiprocessing as mp, mymodule\nwith mp.get_context(%r).Pool(2) as p:\n    print(p.map(mymodule.f, range(4)))" % how)
+            assert out.strip().endswith("[0, 1, 4, 9]"), (how, out)
+    finally:
+        s.end()
+
+
+def test_a_pythonpath_that_names_the_folder():
+    """PYTHONPATH with an empty part (PYTHONPATH=$PYTHONPATH:/x) or a dot: not in the package's own processes, from
+    Python's own start on (sitecustomize), and the rest of it is."""
+    d, other = folder(), os.path.realpath(tempfile.mkdtemp())
+    with open(os.path.join(other, "theirs.py"), "w") as f:
+        f.write("x = 7\n")
+    was = os.environ.get("PYTHONPATH")
+    from sagebrush.mcp_server import WARM_UP_CODE
+    from sagebrush.session import Session
+    at = os.getcwd()
+    os.chdir(d)
+    try:
+        for value in (os.pathsep + other, other + os.pathsep, os.pathsep.join([".", other, "." + os.sep])):
+            os.environ["PYTHONPATH"] = value
+            env = _start.environment()
+            assert env["PYTHONPATH"] == other and os.environ["PYTHONPATH"] == value, (value, env["PYTHONPATH"])
+            r = subprocess.run([sys.executable, "-c", WARM_UP_CODE], env=env, capture_output=True, text=True, timeout=120)
+            assert r.returncode == 0 and loaded(d) == [], (value, r.stderr[-400:], loaded(d))
+            s = Session()
+            try:
+                r = s.run("import pickle, copy, theirs, mymodule, platform; platform.platform(); print(theirs.x, mymodule.f())", mode="python")
+                assert "7 42" in str(r) and loaded(d) == [], (value, r, loaded(d))
+            finally:
+                s.close()
+        for value in ("", ".", os.pathsep):
+            os.environ["PYTHONPATH"] = value
+            assert "PYTHONPATH" not in _start.environment(), value
+    finally:
+        os.chdir(at)
+        os.environ.pop("PYTHONPATH", None)
+        if was is not None:
+            os.environ["PYTHONPATH"] = was
 
 
 def test_the_path():

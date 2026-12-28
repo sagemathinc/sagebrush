@@ -659,6 +659,7 @@ class Session:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             creationflags=flags,
+            env=_start.environment(),
         )
         self.generation += 1
         self.replies = queue.Queue()
