@@ -5,7 +5,8 @@
 //
 // Also in:  {files: [[path, bytes]]}   the page's saved files, as the worker starts
 //           {fsDir: path, present}     a workspace directory created or removed
-//           {fsPut: path, data, tok?}  a file uploaded (data) or deleted (null) in the page (tok: its version's, the journal's)
+//           {fsPut: path, data, tok?, after?}  a file uploaded (data) or deleted (null) in the page (tok: its version's, the
+//                                       journal's; after: the last of Python's changes, by its `n`, that the page had by then)
 //           {fsWrite: {epoch, state, trees}}  what this document may change (confinement phase 2: below)
 //           {fsAskable: true}          the page answers a change a run waits on ({fsAsk} below); else refused at once
 //           {mount: [[path, {url, sha256, size}]]}  a shared collection's files,
@@ -18,7 +19,8 @@
 //                                       (the defaults): required before any run, and
 //                                       accepted once; never from a document, a URL
 //                                       or user code (plan-ff-limits r3)
-// Also out: {fsChanged: path, data}   Python wrote (data) or deleted (null) a file
+// Also out: {fsChanged: path, data, n?}  Python wrote (data) or deleted (null) a file (n: which of its changes, counted for
+//                                       a page that keeps folders too, {fsFolders}; an {fsRename} has it as well)
 //           {fsRefused: path, what, why}  a change refused (why: "refused", or "changed"; ready's `epoch`: its shared word)
 //           {fsAsk: {key, id, path, what, epoch}, buffer}  a change refused, asked while the run waits on buffer (below)
 //           {fsRename: {from, to, changes}}  a rename, every path it moves, as one change
@@ -393,8 +395,14 @@ __hooks.changed = (path, data) => {
   if (policySet && held?.state !== "on" && scratch(path)) return;
   if (mine(path)) writes.add(path);
   if (path.endsWith(".py")) changedModules.add(path);
-  postMessage({ fsChanged: path, data });
+  postMessage({ fsChanged: path, data, ...numbered([path]) });
 };
+// What Python did to a path since the page last heard stands: a file on its way here from before that is passed over, and the
+// page, which hears of the change next, settles the two (web/notebook/page-kernel.ts).
+let changeCount = 0;
+const changeAt = new Map<string, number>();
+const numbered = (paths: string[]) => { if (!keepsFolders) return {}; changeCount++; for (const p of paths) changeAt.set(p, changeCount); return { n: changeCount }; };
+const outdated = (path: string, after: unknown) => typeof after === "number" && (changeAt.get(path) ?? 0) > after;
 // (a change refused: the page shows its prompt for that path; `why` "changed": the permissions changed meanwhile)
 __hooks.refused = (path, what, why) => postMessage({ fsRefused: path, what, why });
 // A change outside what this document may change, asked of the person while the run waits (the write-wait design, SEC
@@ -618,7 +626,7 @@ self.onmessage = async (ev: MessageEvent) => {
       __hooks.renamed = (from, to, changes, dirs) => {
         const sent = held?.state === "on" ? changes : changes.filter(([p]) => !scratch(p));
         for (const [p] of sent) if (mine(p)) writes.add(p);
-        if (keepsFolders && dirs.length ? !(scratch(from) && scratch(to)) : sent.length) postMessage({ fsRename: { from, to, changes: sent, ...(keepsFolders ? { dirs } : {}) } });
+        if (keepsFolders && dirs.length ? !(scratch(from) && scratch(to)) : sent.length) postMessage({ fsRename: { from, to, changes: sent, ...(keepsFolders ? { dirs } : {}) }, ...numbered(sent.map(([p]) => p)) });
       };
     }
     if (!pol) { held = pending = null; return; } // (malformed: fail closed until a good one is adopted)
@@ -678,12 +686,13 @@ self.onmessage = async (ev: MessageEvent) => {
   }
   if (m.files) {
     for (const p of m.folders ?? []) putDir(p, true);
-    loadFiles(m.files);
+    loadFiles(m.files.filter(([p]: [string]) => !outdated(p, m.after)));
     if (m.given !== undefined) postMessage({ filesGiven: m.given });
     return;
   }
   if (m.fsStale !== undefined) return stale(m.fsStale);
   if (m.fsPut !== undefined) {
+    if (outdated(m.fsPut, m.after)) return;
     if (m.fsPut.endsWith(".py")) changedModules.add(m.fsPut);
     return putFile(m.fsPut, m.data, typeof m.tok === "string" ? m.tok : undefined);
   }

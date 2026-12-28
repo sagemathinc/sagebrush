@@ -446,6 +446,44 @@ try {
     ok(`NF-crossed-${k}`, first === one && told && was === "person\n" && py === J(two.trim().split("\n")).replaceAll('"', "'").replaceAll(",", ", ") && there === two && b === "first\n", `${what} as the cell ran, then written by it, and added to by the next: the same in Python and there${what === "edit" ? ", said, and the person's text is an earlier version" : ""}`, [first, told, was, py, there, b]);
   }
 
+  // ---- Run all: the file changes once, while the first of the cells runs, and each of them adds a line: every line is there,
+  //      those of the cells that ran long after it too
+  await go();
+  const all4 = ["del", "ren", "edit", "nb"], RUNALL = `[...document.querySelectorAll("[data-nb=runall]")].find((b) => b.offsetParent)`, five = "0\n1\n2\n3\n4\n5\n";
+  await put("/ra/other.ipynb", nb(`open("nb/a.txt", "a").write("other\\n")\nprint("added")`, "1"));
+  await allow("/ra/other.ipynb");
+  await run(1);
+  for (const k of all4) {
+    const at = `/ra/${k}/a.txt`, W = "window.__pageFiles.w", book = `/ra/${k}.ipynb`;
+    await put(at, "0\n");
+    await put(book, nb(`import time\nopen("${k}/begun.txt", "w").write("1")\ntime.sleep(${k === "nb" ? 4 : 1.5})\nopen("${k}/a.txt", "a").write("1\\n")`, ...[2, 3, 4, 5].map((i) => `time.sleep(0.8)\nopen("${k}/a.txt", "a").write("${i}\\n")`), `print(open("${k}/a.txt").read().split())`));
+    await allow(book, 6);
+    if (!(await P.ev(`(() => { const b = ${RUNALL}; b?.click(); return !!b; })()`))) throw new Error("no Run all here");
+    await settled(`/ra/${k}/begun.txt`, "1", 30000);
+    if (k === "edit") await edit(at, "person\n"); else if (k === "del") await P.ev(`${W}.remove(${J(at)}).then(() => true)`); else if (k === "ren") await P.ev(`${W}.rename(${J(at)}, ${J(`/ra/${k}/b.txt`)}).then(() => true)`);
+    else { await open("/ra/other.ipynb", 2); await run(0); await open(book, 6); }
+    await P.until(`!${ART}.querySelector(".cell.running, .cell.queued") && !!${ART}.querySelectorAll(".cell")[5].querySelector(".out")?.innerText.trim()`, 60000);
+    const there = await settled(at, five), py = (await out(5)).replace(/\W+/g, " ").trim();
+    ok(`NF-runall-${k}`, there === five && py === "0 1 2 3 4 5", `${{ del: "the file is deleted", ren: "the file is renamed", edit: "the person changes the file", nb: "another notebook adds to the file" }[k]} during the first of five cells that each add a line: all five are there, and in Python`, [there, py]);
+    await esc();
+  }
+
+  // (a JSON file that each cell reads, changes and writes whole: never the empty one from between its open and its write)
+  await put("/ra/json/j.json", "[0]");
+  await put("/ra/json.ipynb", nb(`import time, json\nopen("json/begun.txt", "w").write("1")\ntime.sleep(1.5)\nL1 = json.load(open("json/j.json"))\nL1.append(1)\nwith open("json/j.json", "w") as f1: json.dump(L1, f1)`, ...[2, 3, 4, 5].map((i) => `time.sleep(0.8)\nL${i} = json.load(open("json/j.json"))\nL${i}.append(${i})\nwith open("json/j.json", "w") as f${i}: json.dump(L${i}, f${i})`)));
+  await allow("/ra/json.ipynb", 5);
+  if (!(await P.ev(`(() => { const b = ${RUNALL}; b?.click(); return !!b; })()`))) throw new Error("no Run all here");
+  await settled("/ra/json/begun.txt", "1", 30000);
+  await edit("/ra/json/j.json", '["person"]');
+  await sleep(1000);
+  await idle();
+  await sleep(1500);
+  await idle();
+  const inJson = await text("/ra/json/j.json").then((t) => JSON.parse(t || "null")), stopped = (await P.ev(`${ART}.innerText`)).includes("Error");
+  // (a cell may run once more, as it reads what another wrote)
+  ok("NF-runall-json", Array.isArray(inJson) && [1, 2, 3, 4, 5].every((i) => inJson.includes(i)) && !stopped, "a JSON file each of five cells reads, changes and writes, the person's change during the first: none of them stops, and it has what each added", [inJson, stopped]);
+  await esc();
+
   // ---- what couldn't be saved is only in its Python: a rename of its folder takes it along, and nothing takes its place
   await go();
   await put("/uk/old.tmp/log.bin", "older\n");

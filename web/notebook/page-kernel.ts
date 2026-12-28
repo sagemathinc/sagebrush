@@ -171,9 +171,10 @@ type Did = { changes: Change[]; rename?: { from: string; to: string; dirs: strin
  *  nobody else has changed it (`made`: the file as its last write left it); never what is in
  *  `lacks` (a rename that wasn't kept: it's there still, and Python has it no more). */
 type Has = { all: boolean; given: Tree; made: Map<string, Made>; lacks: Set<string> };
-type Queued = Did & { bytes: number; /** which of all changes it is; `n`: the same, once begun or failed */ at: number; n?: number; /** of a rename: the files that are kept */ kept?: Set<string>; /** what its Python had been given and hadn't read yet as its code did this */ crossed?: Map<string, Sent>; has: Has; may(): boolean; from: Interp; /** whether it may read there, or below, now */ reach(path: string): boolean; refused(): void; unread(path: string, move: boolean): void; say(t: string): void };
-/** A file's contents on their way to a Python, which reads them once its code pauses; `theirs`: changed by another. */
-type Sent = { n: number; theirs: boolean; data: Uint8Array | null };
+type Queued = Did & { bytes: number; /** its Python's own number for it */ told?: number; /** which of all changes it is; `n`: the same, once begun or failed */ at: number; n?: number; /** of a rename: the files that are kept */ kept?: Set<string>; /** what its Python had been given and hadn't read yet as its code did this */ crossed?: Map<string, Sent>; has: Has; may(): boolean; from: Interp; /** whether it may read there, or below, now */ reach(path: string): boolean; refused(): void; unread(path: string, move: boolean): void; say(t: string): void };
+/** A file's contents on their way to a Python, which reads them once its code pauses; `theirs`: changed by another; `after`:
+ *  the last of its code's changes heard of by then: with a later one at that path, it passes these over (web/worker.ts). */
+type Sent = { n: number; theirs: boolean; data: Uint8Array | null; after: number };
 class NotAdmitted extends Error {}
 /** A file is there that the interpreter was never given, or not as it is now: not written over, nor deleted. */
 class Unread extends Error { constructor(readonly path: string, readonly move = false, why = move ? "there is a file in it that this notebook can't read" : "a file is there already that this notebook can't read") { super(why); } }
@@ -210,6 +211,8 @@ class Shared {
   /** What each interpreter has been given and hasn't said that it read. */
   private readonly unread = new WeakMap<Has, Map<string, Sent>>();
   private count = 0;
+  /** The last of its code's changes that each has told of, as its worker counts them. */
+  private readonly last = new WeakMap<Has, number>();
   /** The change that is being kept. */
   private now: Queued | null = null;
   constructor(private readonly ws: Files) { ws.watch((c) => this.watch(c)); }
@@ -235,14 +238,18 @@ class Shared {
   /** An interpreter is given a file as it is there: no longer one that only its Python has. */
   private hand(k: Interp, path: string, data: Uint8Array | null, theirs = true) { this.unkept.get(k.has())?.delete(path); this.send(k, path, data, theirs); }
   private send(k: Interp, path: string, data: Uint8Array | null, theirs: boolean) {
-    const h = k.has(), u = this.unread.get(h) ?? this.unread.set(h, new Map()).get(h)!, last = !u.size, n = ++this.count, x = { n, theirs, data };
+    const h = k.has(), u = this.unread.get(h) ?? this.unread.set(h, new Map()).get(h)!, last = !u.size, n = ++this.count, after = this.heard(h), x = { n, theirs, data, after };
     u.set(path, x);
     // (and what its code did there already is still to be kept)
     if (theirs) for (const q of [this.now, ...this.queue.values()]) if (q?.from === k) (q.crossed ??= new Map()).set(path, x);
-    k.post({ fsPut: path, data });
+    k.post({ fsPut: path, data, after });
     // (it answers in turn: what its code did before that, it did without having read this)
     if (last) queueMicrotask(() => this.receipt(k, h));
   }
+  /** The last change that `h`'s code has told of; `n`: this one now. */
+  heard(h: Has, n?: unknown): number { if (typeof n === "number") this.last.set(h, n); return this.last.get(h) ?? 0; }
+  /** Whether what was on its way to `q`'s Python, as that made its change at `path`, took it from there again. */
+  private over(q: Pick<Queued, "crossed" | "told">, path: string) { const x = q.crossed?.get(path); return !!x && x.after >= (q.told ?? 0); }
   private receipt(k: Interp, h: Has) { if (k.has() === h) k.post({ files: [], given: `read ${this.count}` }); }
   /** An interpreter's answer: it has read all that it was given till then. */
   read(k: Interp, given: unknown) {
@@ -261,7 +268,7 @@ class Shared {
     const key = `${this.batches}\0${file ? did.changes[0].path : ""}`;
     if (!file) this.batches++;
     const before = this.queue.get(key)?.bytes ?? 0;
-    const q: Queued = { ...did, bytes: n, at: ++this.count, ...o }, unread = this.unread.get(q.has);
+    const q: Queued = { ...did, bytes: n, at: ++this.count, told: this.heard(o.has), ...o }, unread = this.unread.get(q.has);
     if (unread?.size) q.crossed = new Map(unread);
     if (this.bytes - before + n > QUEUE_MAX) return this.failed(q, new Error("too much is waiting to be saved"));
     this.queue.delete(key);
@@ -278,7 +285,7 @@ class Shared {
       for (const c of q.changes) if (c.data === null) q.has.lacks.add(c.path); else if (!q.kept?.has(c.path)) u.set(c.path, Math.max(q.n!, u.get(c.path) ?? 0));
     }
     // (what was on its way there took it out of Python: given back)
-    if (q.crossed) for (const c of q.changes) if (c.data !== null && q.crossed.has(c.path) && !q.kept?.has(c.path) && !this.waits(q.from, c.path)) this.send(q.from, c.path, c.data, false);
+    if (q.crossed) for (const c of q.changes) if (c.data !== null && this.over(q, c.path) && !q.kept?.has(c.path) && !this.waits(q.from, c.path)) this.send(q.from, c.path, c.data, false);
     if (e instanceof NotAdmitted) return q.refused();
     if (e instanceof Unread) q.has.made.delete(e.path);
     if (e instanceof Unread) q.unread(e.path, e.move); // (asked about, where it can be, and said)
@@ -355,7 +362,7 @@ class Shared {
     }
     this.tellFile(q, c);
     const x = q.crossed?.get(path);
-    if (e && x?.theirs && x.data && !equal(x.data, data)) q.say(`${path} was changed while this notebook's code ran, and the code has ${data === null ? "deleted it: it's in Trash, with that change" : "written over that: what was there is kept as an earlier version"}`);
+    if (e && x?.theirs && x.data && !equal(x.data, data)) { x.theirs = false; q.say(`${path} was changed while this notebook's code ran, and the code has ${data === null ? "deleted it: it's in Trash, with that change" : "written over that: what was there is kept as an earlier version"}`); }
   }
   private async rename(q: Queued, { from, to, dirs }: { from: string; to: string; dirs: string[] }, o: Op) {
     const { ws } = this, h = q.has, there = SCRATCH.test(to) ? null : await ws.stat(to), news = q.changes.filter((c) => c.data !== null), olds = q.changes.filter((c) => c.data === null);
@@ -398,7 +405,7 @@ class Shared {
       this.pending.set(to, change);
       do await this.refresh(); while (this.pending.get(to) === change);
       // (changed by another as its code ran: that was on its way to it, under the old name)
-      for (const p of change.by.other) { const old = from + p.slice(to.length); if (!this.known.has(old) && !this.waits(q.from, old)) q.from.post({ fsPut: old, data: null }); }
+      for (const p of change.by.other) { const old = from + p.slice(to.length); if (!this.known.has(old) && !this.waits(q.from, old)) q.from.post({ fsPut: old, data: null, after: this.heard(h) }); }
       return;
     }
     // (first whether each can be there, and each old one is as Python has it; then all of them made; only then are the old
@@ -438,7 +445,7 @@ class Shared {
     for (const k of this.interps) if (k !== q.from) k.touched(c.path);
     for (const k of [...this.interps]) if (k !== q.from && k.sees(c.path)) { this.hand(k, c.path, c.data); k.changed([c.path]); }
     // (its own Python reads only now what another did there before: then what its code made of it)
-    if (q.crossed?.has(c.path) && this.interps.has(q.from) && !this.waits(q.from, c.path)) this.hand(q.from, c.path, c.data, false);
+    if (this.over(q, c.path) && this.interps.has(q.from) && !this.waits(q.from, c.path)) this.hand(q.from, c.path, c.data, false);
   }
   private tellDir(q: Queued, path: string, present: boolean) {
     if (present) this.folders.add(path); else this.folders.delete(path);
@@ -729,10 +736,10 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
       // (what it made itself it has, and as it is now)
       await hub.settled();
       for (const [p, m] of [...its.made]) if (!same(m, await files!.ws.stat(p).catch(() => null))) its.made.delete(p);
-      const all = await hub.all((p) => sees(p));
+      const after = hub.heard(its), all = await hub.all((p) => sees(p));
       if (disposed || w !== k.worker) return;
       sending.set(++gives, trees);
-      w.postMessage({ ...all, files: all.files.filter(([p]) => !its.made.has(p)), given: gives });
+      w.postMessage({ ...all, after, files: all.files.filter(([p]) => !its.made.has(p)), given: gives });
     })());
   }
   /** What it may read changed, here or in another tab: more is given to it; less, and it starts anew (what it was given is in it). */
@@ -843,6 +850,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
       // (what an interpreter says is checked here again: a path in its one form, bytes or nothing; a change it may not
       //  make now is kept nowhere)
       if (w !== k.worker) return true;
+      hub.heard(mine, m.n);
       const keep = (did: Did, paths: string[]) => {
         const may = () => paths.every((p) => admit(w, p));
         const out = paths.find((p) => !admit(w, p));
