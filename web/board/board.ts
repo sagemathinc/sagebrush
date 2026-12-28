@@ -1866,7 +1866,9 @@ export class Board {
       if (!gripPress && (e.target as Element).closest?.("a, " + FORM_CONTROLS + ", .board-code-out canvas, .board-editing :is(.mb, .me, .be-md, .be-codebox, .board-code-out)")) return;
       // A drag cancels the usual focus change. Give Undo to this board
       // without focusing a field that would bring up a phone keyboard.
-      if (e.isPrimary && e.button === 0 && this.el.classList.contains("editing")) {
+      // The grip moves an open note without ending its text edit.
+      const movingEditor = gripPress && this.editing === this.grip && document.activeElement?.closest(".board-editing");
+      if (!movingEditor && e.isPrimary && e.button === 0 && this.el.classList.contains("editing")) {
         if (e.pointerType === "mouse") this.el.focus({ preventScroll: true });
         else focusOnUp = e.pointerId;
       }

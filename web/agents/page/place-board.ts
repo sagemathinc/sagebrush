@@ -23,7 +23,7 @@ const MESSAGE_MAX = 1000 * 1024, CHANGES_MAX = 900;
 type Pictures = { [name: string]: { w: number; h: number; src?: string } };
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
-interface Read { doc: any; end: string }
+interface Read { doc: any; end: string; reopen?: Map<string, string> }
 /** A file's text as a board, or why it isn't one.  An empty file is an empty board. */
 function parseBoard(text: string): Read {
   if (!text.trim()) return { doc: { format: FORMAT, version: VERSION, title: "Untitled", nodes: [], edges: [] }, end: "\n" };
@@ -39,6 +39,14 @@ export function readBoard(text: string, like?: Page[]): Read {
   const r = parseBoard(text), doc = withPageIds(r.doc, like);
   const same = roundTrips(doc);
   if (same.ok === false) throw new Error(same.at === "format" ? "The file doesn't say it's a Sagebrush whiteboard." : `Part of this whiteboard (${same.at}) can't be edited here.`);
+  // A live edit keeps a page's working id. On a fresh read an unnamed
+  // page gets an id from its new contents. Remember that one for reload.
+  if (like && doc !== r.doc) {
+    const fresh = withPageIds(r.doc).pages;
+    const reopen = new Map<string, string>();
+    doc.pages.forEach((p: Page, i: number) => { if (p.id && p.id !== fresh[i].id) reopen.set(p.id, fresh[i].id); });
+    return { doc, end: r.end, reopen };
+  }
   return { doc, end: r.end };
 }
 const write = (r: Read) => serialize(r.doc) + (r.end && !serialize(r.doc).endsWith("\n") ? r.end : "");
@@ -237,6 +245,7 @@ export class BoardFile {
   private file: Map<string, Rec>;
   private end: string;
   private state: EditState;
+  reopen?: Map<string, string>;
   /** the file's text as it is now */
   text: string;
 
@@ -314,6 +323,7 @@ export class BoardFile {
     if (a.ok === false) return a;
     for (const c of a.changes) this.put(c);
     this.text = this.whole();
+    this.reopen = undefined; // the file now includes the working ids
     return a;
   }
   private put(c: Change) {
@@ -332,6 +342,7 @@ export class BoardFile {
     try { next = this.open(); } catch (e) { this.file = was; throw e; }
     this.end = r.end;
     this.text = text;
+    this.reopen = r.reopen;
     this.room(0);
     const changes: Change[] = [], after = new Map(next.records().map((x) => [keyOf(x), x as Rec]));
     for (const [k, x] of after) {
@@ -412,11 +423,13 @@ export function boardFrame(o: { file: string; name: string; edited: (text: strin
   const places = (): Record<string, string> => {
     try { return JSON.parse(sessionStorage.getItem(BOARD_PAGES) ?? "{}") ?? {}; } catch { return {}; }
   };
-  const saved = places()[o.file];
+  let saved = places()[o.file];
   let page = typeof saved === "string" ? saved : "";
   const remember = (id: string) => {
-    if (page === id) return;
     page = id;
+    id = board?.reopen?.get(id) ?? id;
+    if (saved === id) return;
+    saved = id;
     try {
       const all = places();
       delete all[o.file];
@@ -426,6 +439,7 @@ export function boardFrame(o: { file: string; name: string; edited: (text: strin
   };
   const el = Object.assign(document.createElement("div"), { className: "board-host" });
   let cover: ReturnType<typeof openingOver> | null = null;
+  let pagePort: MessagePort | null = null;
   let frame: HTMLIFrameElement | null = null, nonce = "", port: MessagePort | null = null, board: BoardFile | null = null;
   let text: string | null = null, can = false, why = "", alive = true, writing = false, changed = false, kept = false, stale = false, ran = false, code = false, shownOnly = "";
   let rev = 0, last = 0, timer = 0, waiting: Change[] | null = []; // (null: the whole board is to be sent)
@@ -433,6 +447,7 @@ export function boardFrame(o: { file: string; name: string; edited: (text: strin
   const post = (m: object, t: Transferable[] = []) => port?.postMessage({ version: 1, ...m }, t);
   const drop = () => {
     clearTimeout(timer); timer = 0;
+    pagePort?.close(); pagePort = null;
     port?.close(); port = null; board = null; waiting = []; writing = changed = kept = stale = false;
     for (const f of settling.values()) f(false);
     settling.clear();
@@ -444,6 +459,7 @@ export function boardFrame(o: { file: string; name: string; edited: (text: strin
     drop();
     if (!alive || text === null) return;
     shownOnly = "";
+    page = typeof saved === "string" ? saved : "";
     let given = text;
     try { board = new BoardFile(text); given = board.shown(); code = board.hasCode(); o.say(null); }
     catch (e) { shownOnly = (e as Error).message; o.say(shownOnly); }
@@ -461,8 +477,14 @@ export function boardFrame(o: { file: string; name: string; edited: (text: strin
     f.onload = () => { if (++loads > 1 && f === frame && port) { kept = false; load(); } };
     frame = f;
     ready = () => {
-      if (!board) return f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: given, name: o.name }, "*");
       const ch = new MessageChannel();
+      if (!board) {
+        // A viewer reports its page without an editing or answers channel.
+        pagePort?.close();
+        pagePort = ch.port1;
+        pagePort.onmessage = (e) => { if (f === frame && e.data?.sagebrush === "page") from(e.data); };
+        return f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: given, name: o.name, page, pageOnly: true }, "*", [ch.port2]);
+      }
       port = ch.port1;
       port.onmessage = (e) => { if (f === frame) from(e.data); };
       // (as it is by now: what came while the frame was loading is in it)
@@ -522,6 +544,7 @@ export function boardFrame(o: { file: string; name: string; edited: (text: strin
         else post({ sagebrush: "replace", revision, text: board.shown(), answered: [{ id, outcome: "saved", dropped: a.dropped }] });
         if (board.text !== text) {
           text = board.text;
+          remember(page);
           if (shownOnly) o.say((shownOnly = "") || null);
           o.edited(text);
         }
@@ -564,6 +587,7 @@ export function boardFrame(o: { file: string; name: string; edited: (text: strin
       //  written there; an edit of it is asked about: location-file.ts)
       try { c = board.now(t); } catch (e) { o.say((shownOnly = (e as Error).message)); return false; }
       if (shownOnly) o.say((shownOnly = "") || null);
+      remember(page);
       if (!port) return true; // (loading: it's given the board as it is then)
       waiting = c && waiting ? [...waiting, ...c] : null;
       if (!waiting || waiting.length) later();

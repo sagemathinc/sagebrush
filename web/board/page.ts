@@ -718,15 +718,15 @@ if (fromParent) {
       if (first) {
         // (its channel: the port given with it, to a frame given a nonce; name and revision echoed as posted)
         const port = e.ports?.[0], revision = m.revision === undefined || m.revision === null ? null : typeof m.revision === "string" && m.revision.length <= 200 ? m.revision : undefined;
-        if (port && given && revision !== undefined) answers = answerChannel(port, typeof m.name === "string" ? m.name : null, revision);
+        if (port && given && typeof m.page === "string") {
+          let id = m.page;
+          host.page = { id, show: (page) => { if (id !== page) port.postMessage({ sagebrush: "page", version: 1, page: (id = page) }); } };
+        }
+        if (port && given && !m.pageOnly && revision !== undefined) answers = answerChannel(port, typeof m.name === "string" ? m.name : null, revision);
         host.answers = answers;
         // (editing granted: a revision, a port given with a nonce, and a board an editable one's size)
         if (port && given && m.edit === true && typeof revision === "string" && utf8Length(m.text) <= EDIT_BOUNDS.boardBytes) {
           try {
-            if (typeof m.page === "string") {
-              let id = m.page;
-              host.page = { id, show: (page) => { if (id !== page) port.postMessage({ sagebrush: "page", version: 1, page: (id = page) }); } };
-            }
             // (pictures by reference: the board names them only, and their bytes come apart: the host's own
             // changes may name pictures this browser doesn't hold, fetched before they are shown)
             const p = m.pictures === "by-reference" ? (pics = new PictureChannel((x, t) => port.postMessage(x, t ?? []), { blob: (n) => host.images.blob(n), put: (b) => host.images.put(b) })) : null;

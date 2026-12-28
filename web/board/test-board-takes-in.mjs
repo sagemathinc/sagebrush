@@ -52,6 +52,26 @@ try {
   const spot = (k) => A.ev(`(() => { window.board.render(); const s = ${S}, i = s.items.find((i) => i.id === ${J(k)}), r = window.board.el.getBoundingClientRect(), c = s.camera; return { x: r.left + (i.x + i.w / 2 - c.x) * c.z, y: r.top + (i.y + i.h / 2 - c.y) * c.z, ix: i.x, iy: i.y }; })()`);
   const shot = async (name) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, name + ".png"), Buffer.from((await A.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
   const saved = () => A.until(`window.sagebrush.saveLog && (async () => { const q = window.sagebrush.wsFlush(); await q; return window.sagebrush.wsFlush() === q; })()`);
+  // Close the browser board, insert a page in the other tab, and
+  // reopen it as the pane beside chat does, without a page in the URL.
+  const closeBoard = async () => {
+    await A.go("about:blank");
+    if (!await A.until('location.href === "about:blank"')) throw new Error("board did not close");
+  };
+  const reopen = async (count) => {
+    await A.go(`${base}board/?doc=local:${id}&embed=1`);
+    if (!await A.until(`window.sagebrush?.board?.snapshot()?.doc?.pages?.length === ${count}`, 30000)) throw new Error("missing pages");
+  };
+  await closeBoard();
+  await agent('d => { delete d.nodes; d.pages = [{ id: "east", nodes: [] }, { id: "west", nodes: [] }]; }');
+  await reopen(2);
+  await A.ev('(() => { const p = document.querySelector("[data-sbb=pgsel]"); p.value = "1"; p.dispatchEvent(new Event("change")); })()');
+  if (!await A.until(S + ".page === 1")) throw new Error("West did not open");
+  await closeBoard();
+  await agent('d => { d.pages.unshift({ id: "north", nodes: [] }); }');
+  await reopen(3);
+  check(await A.until(S + ".page === 2", 3000), "the browser board reopens on West after a page is inserted before it", await A.ev(S + ".page"));
+
   const start = async () => {
     // Replacing the whole board and reloading it must not race the last save of the previous case.
     if (!await saved()) throw new Error("the previous edit did not finish saving");

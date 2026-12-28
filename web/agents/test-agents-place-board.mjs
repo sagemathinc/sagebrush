@@ -248,6 +248,51 @@ try {
   })()`);
   ok("PB-labels", JSON.stringify(labels) === JSON.stringify([["Page 1", "Page 2", "Page 3", "Page 4", "5. West"], "Page 3", "Page 3", "Page 3", "West"]),
     "untitled pages are numbered by position in the picker, menu, caption and links, and West keeps its title", labels);
+  // Removing a different page must not turn an existing page-1 into
+  // the board's canvas, even when it has no title.
+  const original = { id: "page-1", intro: "Local intro", nodes: [{ id: "a", title: "East" }, { id: "link", ref: "#page-1/a" }] };
+  files.set("/plan.board.json", { b: JSON.stringify({ ...JSON.parse(routes([original, { id: "page-2", nodes: [] }])), intro: "Board intro" }), v: 1 });
+  await load(true);
+  await dbl("plan.board.json");
+  await editable();
+  await inBoard('document.querySelector("[data-sbb=edit]").click()');
+  await pick(1);
+  await inBoard('document.querySelector("[data-sbb=rmpage]").click()');
+  await need("window.__host.writes > 0", 10000);
+  const remaining = await file();
+  ok("PB-survivor", remaining.intro === "Board intro" && remaining.pages?.length === 1 && remaining.pages[0].id === "page-1" &&
+    remaining.pages[0].intro === "Local intro" && await inBoard('window.board.linkLabel("#page-1/a") === "East"'),
+    "deleting the other page keeps both introductions and the link to East", remaining);
+
+  files.set("/plan.board.json", { b: routes(pair), v: 1 });
+  const openReadOnly = async (clear) => {
+    await load(clear);
+    await ev("window.__host.readOnly(true)");
+    await dbl("plan.board.json");
+    await need("!!window.sagebrush?.board?.snapshot()?.doc?.pages", 20000, inBoard);
+  };
+  await openReadOnly(true);
+  await pick(1);
+  await openReadOnly(false);
+  ok("PB-read-place", await inBoard("!window.sagebrushEdit && sagebrush.board.snapshot().page === 1") && await ev("window.__host.writes === 0"),
+    "a read-only file remembers West without an editor or a write");
+
+  const unnamed = (text) => routes([pair[0], { title: "West", nodes: [{ id: "b", text }] }]);
+  files.set("/plan.board.json", { b: unnamed("West"), v: 1 });
+  await load(true);
+  await dbl("plan.board.json");
+  await editable();
+  await pick(1);
+  const updated = unnamed("updated");
+  await ev(`window.__host.theirs("/plan.board.json", ${JSON.stringify(updated)})`);
+  await need('sagebrush.board.snapshot().doc.pages[1].nodes[0].text === "updated"', 10000, inBoard);
+  files.set("/plan.board.json", { b: updated, v: 2 });
+  await load(false);
+  await dbl("plan.board.json");
+  await editable();
+  ok("PB-live-place", await inBoard('sagebrush.board.snapshot().page === 1 && sagebrush.board.snapshot().doc.pages[1].title === "West"'),
+    "West without an id stays selected after an outside edit and reload");
+
   files.set("/plan.board.json", plan);
 
   // Give Chrome the touch device before it creates the board frame.

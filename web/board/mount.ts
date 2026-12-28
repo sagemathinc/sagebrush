@@ -440,13 +440,20 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   const byPage = new Set<string>();
   let at = -1; // the tour's step; -1 before it starts
   let pageIx = 0, shownPage = -1; // the page shown
+  let canvasPage: string | undefined; // the page we made from a plain canvas here
   // where the reader was in this board (design/view-state.md): its page, position and zoom, kept in this browser as
   // they move, and put back once, at its first load, unless they moved first or the address names a step; a page in
   // the address (#p2, as the board writes it, kept by a reload) is the page shown, its camera put back if it was kept
   // there; and none kept before the first document is shown, its view put back or not (the kept one isn't overwritten)
   const restoreView = host.view ? viewToRestore(host.view, root, /^#(?:p\d+-\d+|\d+)$/.test(host.address?.get() ?? "")) : null;
   const pinned = /^#p(\d+)$/.exec(host.address?.get() ?? "");
-  const keptView = host.view ? keepView(host.view, () => (doc && board.shown && !presenting && !viewing ? { x: board.camera.x, y: board.camera.y, zoom: board.camera.z, page: pageIx } : null)) : null;
+  const keptView = host.view ? keepView(host.view, () => {
+    if (!doc || !board.shown || presenting || viewing) return null;
+    const pageId = doc.pages?.[pageIx]?.id;
+    const v: View = { x: board.camera.x, y: board.camera.y, zoom: board.camera.z, page: pageIx };
+    if (pageId && /^[\w.:-]{1,64}$/.test(pageId)) v.pageId = pageId;
+    return v;
+  }) : null;
   if (keptView) board.onView = () => keptView.changed();
   let pageGen = 0; // page()'s: only the page asked for last starts its tour
   let placed: { id: string; kind: string; x: number; y: number; w: number; h: number }[] = [];
@@ -1276,6 +1283,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (a document loaded from elsewhere was not written here; the one kept, as it says)
     writtenHere = stored ? host.store?.writtenHere?.() ?? false : host.store?.writtenHere?.(false) ?? false;
     const m = /^#(?:p(\d+)(?:-(\d+))?|(\d+))$/.exec(host.address?.get() ?? "");
+    canvasPage = undefined;
     pageIx = m?.[1] ? Number(m[1]) - 1 : 0;
     if (!m && loads === 1 && host.page?.id && d.pages) pageIx = Math.max(0, d.pages.findIndex(p => p.id === host.page!.id));
     // (a page of the old document still being drawn: not shown over this one)
@@ -1327,7 +1335,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (a kept view put back: its page, if the board still has it, then its camera; else the board as it opened)
   async function restore(d: BoardDoc, v: View | null): Promise<boolean> {
     const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
-    const p = num(v?.page), x = num(v?.x), y = num(v?.y), z = num(v?.zoom);
+    // Older views have only a position. With an id, restore the camera
+    // on that page only, even if its position has changed.
+    const p = typeof v?.pageId === "string" ? d.pages?.findIndex(q => q.id === v.pageId) ?? -1 : num(v?.page);
+    const x = num(v?.x), y = num(v?.y), z = num(v?.zoom);
     if (p === null || !Number.isInteger(p) || p < 0 || p >= pageCount(d) || x === null || y === null || z === null || z <= 0) return false;
     // (a page in the address is the one shown: a view kept on another isn't put back)
     if (pinned && p !== Number(pinned[1]) - 1) return false;
@@ -1989,7 +2000,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     let n = 0;
     // (made from the template the page shown uses, or is)
     await editor.commit((d) => {
+      const plain = !d.pages?.length;
       const ps = paged(d), cur = ps[pageIx], uses = cur?.template ? cur.id : cur?.uses;
+      if (plain) canvasPage = ps[0].id;
       ps.splice(pageIx + 1, 0, { id: "t" + uuid().replaceAll("-", ""), nodes: [], ...(uses ? { uses } : {}) });
       n = pageIx + 1;
     });
@@ -2091,7 +2104,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (pageCount(doc!) < 2 || (p.nodes?.length && !confirm(`Delete the page “${p.title || "Page " + (pageIx + 1)}” and everything on it? (Undo brings it back.)`))) return;
     // The last page keeps its id and title, so that another tab can tell which page was deleted;
     // the board's own canvas, whose id and title any tab makes again, is no page any more.
-    await editor.commit((d) => { d.pages!.splice(pageIx, 1); unpaged(d); });
+    await editor.commit((d) => {
+      d.pages!.splice(pageIx, 1);
+      // An existing page can also be called page-1. Only undo our own
+      // promotion, and never replace an introduction added to the board.
+      if (canvasPage && d.pages?.[0]?.id === canvasPage && d.intro === undefined) unpaged(d);
+    });
     await page(Math.min(pageIx, pageCount(doc!) - 1));
   };
   $("download").onclick = async () => {

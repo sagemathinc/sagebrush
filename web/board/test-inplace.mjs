@@ -536,7 +536,7 @@ try {
   // large, resized by their corner and never smaller than their items;
   // things dropped into one landing clear of each other; one a person sized
   // not shrinking when an item leaves it
-  const GB = { title: "Groups", nodes: [{ id: "p", title: "Pin", text: "A note", x: 0, y: 0 }, { id: "q", title: "Quill", text: "Another", x: 0, y: 200 }, { id: "r", title: "Rook", text: "A third", x: 0, y: 400 }] };
+  const GB = { title: "Groups", nodes: [{ id: "p", title: "Pin", text: "A note", x: 0, y: 0 }, { id: "q", title: "Quill", text: "Another.", x: 0, y: 200 }, { id: "r", title: "Rook", text: "A third", x: 0, y: 400 }] };
   await ev(`window.sagebrush.board.load(${JSON.stringify(GB)}).then(() => 1)`);
   await until("!!window.board.item('r')", 10000);
   await ev("window.sagebrush.board.editing(true), window.board.setCamera({ x: -150, y: -100, z: 1 }), window.board.render(), 1");
@@ -550,6 +550,23 @@ try {
   };
   const box = (id) => ev(`(() => { const i = window.board.item(${JSON.stringify(id)}); return i && { x: i.x, y: i.y, w: i.w, h: i.h }; })()`);
   const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  // Dragging the grip of an open note keeps the caret and its own Undo.
+  const qBox = await rect("q");
+  await dblclick(qBox.left + 50, qBox.top + qBox.height - 18);
+  await until("!!document.querySelector('.board-editing .mb-edit textarea')", 3000);
+  await ev("(() => { const t = document.querySelector('.board-editing .mb-edit textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()");
+  await type(" extra.");
+  const qGrip = await gripOf("q"), qStart = await box("q");
+  await dragFrom(qGrip.x, qGrip.y, 100, 20);
+  const qText = () => ev("document.activeElement.closest('.board-editing') && document.activeElement.value");
+  await key("Backspace", { windowsVirtualKeyCode: 8 });
+  const shortened = await qText();
+  await key("z", { code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: 2 });
+  const restored = await qText();
+  check(shortened === "Another. extra" && restored === "Another. extra." && (await box("q"))?.x > qStart.x,
+    "Backspace and Undo after a grip drag edit the open note: " + JSON.stringify([shortened, restored]));
+  await key("Escape");
+  await until("!window.board.editing");
   // a note selected: its grip, outside its top left, drags it
   const rpin = await rect("p");
   await click(rpin.left + 60, rpin.top + 30);
