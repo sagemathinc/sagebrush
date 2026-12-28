@@ -111,7 +111,7 @@ const PLANTS = [
   ["…or isn't known by the record", "if (q in baseFiles)\n          add(", "if (false)\n          add(", 1],
   ["…or by what this sync made", "ident === undefined ? ids : [ident]", "ident === undefined ? ids : []", 1, /of its own$/],
   ["…or by what it wrote into a file that was there", "isHome(p, is, ids, undefined, now);", "", 1, /of its own$/],
-  ["…or by what it found there", "whose.set(p, [sha, id]);\n            isHome(p, sha, ids);", "whose.set(p, [sha, id]);", 1],
+  ["…or by what it found there", "whose.set(p, [sha, id]);\n            isHome(p, sha, ids);", "whose.set(p, [sha, id]);", 1, /^b moved x to w$/],
   ["…or, where files have no identity, by what it put there", "for (const key of this.files.which ? ids : [sha])", "for (const key of ids)", 1, /without identities$/],
   ["…or by what a sync that was cut short had put there", "if (journal.did.size)", "if (false)", 1, /of its own/],
   ["one that the volume has and no file here stands for is taken for deleted here", "if (agree && headSnap && this.moves.get(p)?.sent && !by.has(p))", "if (false)", 312000509, "together"],
