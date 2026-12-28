@@ -11,7 +11,7 @@ import { Reader } from "../workspace/tt-reader";
 import { logsOf, type Listed, type Opened } from "../workspace/tt-snap";
 import { recordsOf, type Codec } from "../workspace/tt-records";
 import { Changed, openedOf, type Env, type Kind } from "../workspace/tt-store";
-import { signOf } from "./once";
+import { BACK, signOf } from "./once";
 
 /** A version, for the list: `base`, the one it was made on, whether that is there or not (none, or several: null); `name`,
  *  its browser's. */
@@ -20,12 +20,12 @@ export type Theirs = { time: string; ms: number; meta: object | null; base: stri
   log: string };
 /** A history's files by name: the worker asks for those it needs (`get`), and is given them (`got`; none: they have changed). */
 export type ListedOnly = { parts: Listed[]; snaps: Listed[] };
-export type ToWorker = { files: LogFiles; kind: Kind } | { open: ListedOnly; kind: Kind; to?: number; first?: string } | { got: number; files: LogFiles | null; why?: string }
+export type ToWorker = { files: LogFiles; kind: Kind } | { open: ListedOnly; kind: Kind; to?: number; first?: string; copies?: boolean } | { got: number; files: LogFiles | null; why?: string }
   /** the versions before those there are, back to that number at least */
   | { back: number }
   /** a snapshot of a history (`late`: only if some version needs more than the last one) */
   | { snap: ListedOnly; kind: Kind; late: boolean }
-  | { value: string } | { signs: string[] } | { lines: { kind: Kind; all: Env[]; fresh: Env[]; since: number | null; left: string[]; other: string[] } };
+  | { value: string } | { signs: string[]; unsent?: boolean } | { lines: { kind: Kind; all: Env[]; fresh: Env[]; since: number | null; left: string[]; other: string[] } };
 export type FromWorker = Awaited<ReturnType<typeof linesFor>> | { list: Theirs[]; whole: boolean; earlier: number; more: boolean; several: boolean; again?: boolean } | { get: string[]; n: number } | { snap: Awaited<ReturnType<Reader["snapshot"]>> } | { value: string; records: object[] | null } | { signs: [string, string][] } | { error: string; changed?: boolean };
 /** How long signs are worked out for before those there are said: a version asked for meanwhile comes between. */
 const SIGN_MS = 100;
@@ -69,7 +69,7 @@ export function serve(): void {
         const n = l.next();
         if (n.done) break;
         // (one that can't be read is like no other; nor is one skipped while opening the end)
-        let d: any = null; try { d = await r?.quick(n.value); } catch {}
+        let d: any = null; try { d = await r?.quick(n.value, m.unsent); } catch {}
         out.push([n.value, d ? signOf(DOC[kind](d)) : `? ${n.value}`]);
       }
       return say({ signs: out });
@@ -89,6 +89,12 @@ export function serve(): void {
       // Back as far as before the refresh, and far enough that no local ID can be counted in the hidden prefix.
       if (m.to !== undefined) await backTo(r, m.to);
       if (m.first && r.earlier && m.first < r.list()[0].env.time) await r.back(Infinity, m.first);
+      if (m.first && m.copies && r.earlier) {
+        // Include the same comparison window as once(), before showing any slider positions.
+        const first = m.first, rows = r.list(), i = rows.findIndex(v => v.env.time >= first);
+        const preceding = i < 0 ? rows.length : i;
+        if (preceding < BACK) await backTo(r, Math.max(0, r.earlier + preceding - BACK));
+      }
     }
     // (all of it is here: what is lost is known)
     if (r.short) await r.settle();

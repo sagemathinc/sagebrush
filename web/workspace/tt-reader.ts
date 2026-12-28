@@ -152,11 +152,11 @@ export class Reader {
   static LONG = 2000;
   private long(p: Piece): boolean { return !p.aside && p.lines.size > Reader.LONG; }
   /** A document for matching copies, without fetching more logs. While opening
-   *  the end, skip long stretches. Once the list reaches the beginning even
-   *  those copies must be matched to give each edit its right position. */
-  async quick(time: string): Promise<Doc | null | undefined> {
+   *  the end, skip long stretches unless matching unsent copies. Once the
+   *  list reaches the beginning, all copies must be matched. */
+  async quick(time: string, unsent = false): Promise<Doc | null | undefined> {
     const p = this.pieces.find((x) => x.lines.has(`e ${time}`) || x.roots.has(time));
-    return !p || (this.earlier > 0 && this.long(p)) ? undefined : (await this.here(time)) ?? undefined;
+    return !p || (!unsent && this.earlier > 0 && this.long(p)) ? undefined : (await this.here(time)) ?? undefined;
   }
 
   // ---- documents

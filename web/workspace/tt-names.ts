@@ -134,17 +134,29 @@ export class Names {
    *  whether that file is known to be there no more (`over`). `was`: of a file that may be gone from there without a word: only
    *  the history the path had in that commit, or the one named. */
   async life(path: string, at: number, was?: { h?: string }): Promise<{ h?: string; over?: Ended }> {
-    let p = path, over: Ended | undefined;
+    let p = path, over: Ended | undefined, since: Said | undefined;
+    const stays: { name: string; after?: Said; before?: Said }[] = [];
     for (const m of await this.events()) {
       if (m.at <= at) continue;
-      if ("move" in m) p = under(p, m.move, m.to) ?? p; else if (m.ended.includes(p)) { over = m; break; }
+      if ("move" in m) {
+        const to = under(p, m.move, m.to);
+        if (to === null) continue;
+        stays.push({ name: p, after: since, before: m });
+        p = to;
+        since = m;
+      } else if (m.ended.includes(p)) { over = m; break; }
     }
-    // Look in that commit first. A file may have moved on its own since, leaving another at its old name.
     const then = at >= this.head && !this.mine.length ? this : new Names(this.lines, Math.min(this.head, at));
     let h = await then.at(path);
     if (!h && then !== this) {
-      // It may have gained a history since, before the file ended.
-      h = await (over ? new Names(this.lines, this.head, this.mine, over) : this).at(p);
+      // Find the first assignment while the file had each name. By the end
+      // its history may have moved away and a different file taken its place.
+      stays.push({ name: p, after: since, before: over });
+      for (const { name, after, before } of stays) {
+        const rows = await this.entries(await byPath(name), (x) => "path" in x && x.path === name && x.at > at &&
+          (!after || order(after, x) < 0) && (!before || order(x, before) < 0));
+        if (rows.length) { h = rows.sort(order)[0].h; break; }
+      }
       if (was && h !== was.h) h = undefined;
     }
     // Once we know its history, follow the file's own moves too. The old name may

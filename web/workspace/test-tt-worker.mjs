@@ -5,7 +5,7 @@ import "./tt-on-suites.mjs";
 import assert from "node:assert/strict";
 import { createImmerDbCodec } from "patchflow";
 import { Everywhere, sliderAt } from "../timetravel/everywhere";
-import { answer } from "./tt-ask";
+import { answer, askOpen } from "./tt-ask";
 import { envLine } from "./tt-history";
 import { addTo, newId } from "./tt-logs";
 import { Reader } from "./tt-reader";
@@ -53,6 +53,16 @@ await check("the worker reads the list and a document", { read: async () => file
   await loaded(p);
   assert.deepEqual(p.versions().map((v) => v.time), versions.map((v) => v.time));
   assert.equal(await text(p, id(19)), "state 19");
+});
+await check("a seek resumes after the place evicts an unchanged listing", { open: async () => opened(files, snaps) }, async (p) => {
+  await loaded(p);
+  assert.equal(p.earlier, 19);
+  for (let i = 0; i < 20; i++) await askOpen("other-" + i);
+  assert.equal(p.goTo(3), null);
+  let v;
+  await until(() => (v = p.arrived()));
+  assert.equal(v.time, id(3));
+  assert.equal(await text(p, v.time), "state 3");
 });
 await check("an offline edit between 10 and 11 keeps 18 at position 19, before and after reading it",
   { open: async () => opened(new Map([...files, ...late]), snaps) }, async (p) => {
@@ -114,6 +124,56 @@ await check("an offline edit between 10 and 11 keeps 18 at position 19, before a
       assert.equal(await text(p, id(600)), "state 600");
     }, null, draw);
   }
+}
+{
+  const many = Array.from({ length: 802 }, (_, i) => line(i)), snapshots = new Map();
+  for (const count of [400, 800]) {
+    const files = (await addTo(new Map(), log, many.slice(0, count))).write;
+    const reader = await Reader.open(opened(files), codec), snapshot = await reader.snapshot();
+    reader.close();
+    snapshots.set(snapshot.name, snapshot.bytes);
+  }
+  const parts = (await addTo(new Map(), log, many)).write;
+  const edits = [799.1, 799.2].map((i, index) => ({ time: id(i), ms: ms(799), index }));
+  for (const copies of [true, false]) {
+    const own = { versions: () => edits, metaOf: () => copies ? { elsewhere: true } : null,
+      docAt: (t) => copies ? "state " + (t === id(799.1) ? 797 : 799) : "own edit " + t };
+    await check(`one step back immediately shows the previous edit with two unsent ${copies ? "copies" : "edits"}`, {
+      open: async () => opened(parts, snapshots),
+    }, async (p) => {
+      await loaded(p);
+      const list = p.versions(), last = p.earlier + list.length - 1;
+      const v = p.goTo(last - 1);
+      assert.equal(v?.time, id(800));
+      assert.equal(await text(p, v.time), "state 800");
+      assert.equal(last, copies ? 801 : 803);
+      assert.equal(p.goTo(last - 2)?.time, copies ? id(799) : id(799.2));
+      assert(p.earlier > 0);
+    }, own);
+  }
+}
+{
+  const many = Array.from({ length: 2600 }, (_, i) => line(i)), snapshots = new Map();
+  let parts;
+  for (const count of [400, 2600]) {
+    parts = (await addTo(new Map(), log, many.slice(0, count))).write;
+    const reader = await Reader.open(opened(parts), codec), snapshot = await reader.snapshot();
+    reader.close();
+    snapshots.set(snapshot.name, snapshot.bytes);
+  }
+  const copies = [450, 451, 452].map((i, index) => ({ time: id(i + .5), ms: ms(i), index }));
+  const own = { versions: () => copies, metaOf: () => ({ elsewhere: true }),
+    docAt: (t) => "state " + (450 + copies.findIndex(v => v.time === t)) };
+  await check("unsent local copies in a long snapshot interval do not shift a seek", {
+    open: async () => opened(parts, snapshots),
+  }, async (p) => {
+    await loaded(p);
+    let v = p.goTo(800);
+    if (!v) await until(() => (v = p.arrived()));
+    assert.equal(await text(p, v.time), "state 800");
+    assert.equal(p.earlier + p.versions().length, 2600);
+    assert.equal(p.goTo(800)?.time, id(800));
+  }, own);
 }
 {
   // The read to position 10 is still in flight when opening shared history asks for all of it.
