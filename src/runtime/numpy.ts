@@ -6184,13 +6184,14 @@ function fpArith(single: boolean, f: FpFlags) {
     mul: (u: number, v: number) => note("multiply", u, v, cast(u * v)),
     div: (u: number, v: number) => note("true_divide", u, v, cast(u / v)),
     // (u v + w rounded once)
-    fused: (u: number, v: number, w: number) => {
-      if (u !== u || v !== v || w !== w) return;
+    fused: (u: number, v: number, w: number): number => {
       const t = (single ? fma32 : fma64)(u, v, w);
+      if (u !== u || v !== v || w !== w) return t;
       if (t !== t) f.invalid = true;
-      else if (![u, v, w].every(Number.isFinite)) return;
+      else if (![u, v, w].every(Number.isFinite)) return t;
       else if (!Number.isFinite(t)) f.over = true;
       else if (Math.abs(t) < tiny && u !== 0 && v !== 0 && !sameBig(bigPlus(bigTimes(u, v), bigParts(w)), bigParts(t))) f.under = true;
+      return t;
     },
     // (whether |u| >= |v|: an ordered comparison, invalid of a NaN)
     ge: (u: number, v: number) => {
@@ -6503,10 +6504,13 @@ function fpAccumulate(op: "add" | "multiply", x: NDArray, axis: any, r: any): vo
   fpFind(op, part(o, 0), part(t, 1), part(o, 1), null, f);
   fpReport(f, "accumulate");
 }
-// The errors of a matrix product of a and b (dot: of np.dot's), as OpenBLAS computes it: a fused multiply-add rounds
-// once, so that a product too small for a normal number is an underflow only where its sum is too. In a matrix times a
-// vector the order of the sum depends on the shape: there an underflow is reported only if any order has one
-function fpProducts(label: string, a: NDArray, b: NDArray, dot = false): void {
+// The errors of r, a matrix product of a and b (dot: of np.dot's). A dot product and np.dot's scaling by a lone element
+// are computed again in the kernels' own order (dotReal's, dotComplex's, vectorProducts'), each operation looked at. Of
+// any other product r tells: a finite sum had no overflow and no invalid operation, and of finite numbers a sum that is
+// not finite overflowed. A fused multiply-add rounds once, so that a product too small for a normal number is an
+// underflow only where its sum is too. In a matrix times a vector the order of the sum depends on the shape: there an
+// underflow is reported only if any order has one
+function fpProducts(label: string, a: NDArray, b: NDArray, r: NDArray, dot = false): void {
   const dt = promote(a.dt, b.dt), cplx = dt.cplx;
   if ((dt.kind !== "f" && !cplx) || a.size === 0 || b.size === 0 || a.ndim === 0 || b.ndim === 0) return;
   const single = dt === D.float32 || dt === D.complex64, tiny = single ? FP_TINY32 : FP_TINY, cast = single ? f32 : (v: number) => v;
@@ -6522,82 +6526,136 @@ function fpProducts(label: string, a: NDArray, b: NDArray, dot = false): void {
     });
     return [hi, lo];
   };
-  const A = a.ndim === 1 ? reshape(a, [1, a.shape[0]]) : a, B = b.ndim === 1 ? reshape(b, [b.shape[0], 1]) : b;
+  // (views, which keep a vector's stride)
+  const A = a.ndim === 1 ? new NDArray(a.dt, a.data, [1, a.shape[0]], [a.size * a.strides[0], a.strides[0]], a.offset) : a, B = b.ndim === 1 ? new NDArray(b.dt, b.data, [b.shape[0], 1], [b.strides[0], b.strides[0]], b.offset) : b;
   const n = A.shape[A.ndim - 2], m = A.shape[A.ndim - 1], p = B.shape[B.ndim - 1], c = cplx ? 2 : 1;
   const [ha, la] = look(A), [hb, lb] = look(B);
   // (most products can't leave the normal numbers: nothing to look for)
   const large = !(ha * hb * m * c < (single ? 2 ** 127 : 2 ** 1022)), small = scalarModes.under !== "ignore" && la * lb < tiny;
   if (!large && !small) return;
-  const f = fpFresh(), fma = single ? fma32 : fma64;
+  const f = fpFresh(), { add, mul, fused } = fpArith(single, f);
   const exact = (x: number, y: number, r: number): boolean => (r === 0 ? x === 0 || y === 0 : sameBig(bigTimes(x, y), bigParts(r)));
-  const plain = (x: number, y: number, s: number): number => {
-    const q = cast(x * y);
-    fpFlags("multiply", x, y, q, tiny, f);
-    const t = cast(s + q);
-    fpFlags("add", s, q, t, tiny, f);
-    return t;
-  };
-  const fused = (x: number, y: number, s: number, any: boolean): number => {
-    let t = cast(s + x * y);
-    if (!Number.isFinite(t)) {
-      t = Number.isFinite(s) && Number.isFinite(x) && Number.isFinite(y) ? fma(x, y, s) : t;
-      if (x === x && y === y && s === s) {
-        if (t !== t) f.invalid = true;
-        else if (!Number.isFinite(t) && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(s)) f.over = true;
-      }
-    } else if (any && s === 0 && Math.abs(t) < tiny && !exact(x, y, t)) f.under = true;
-    return t;
-  };
-  const w0 = A.dt.cplx ? 2 : 1, w1 = B.dt.cplx ? 2 : 1, ad = A.data, bd = B.data;
-  const batch = broadcastShapes(A.shape.slice(0, -2), B.shape.slice(0, -2));
+  const w0 = A.dt.cplx ? 2 : 1, w1 = B.dt.cplx ? 2 : 1, ad = A.data, bd = B.data, rd = r.data;
+  const batch = broadcastShapes(A.shape.slice(0, -2), B.shape.slice(0, -2)), nb = batch.length;
   const Ab = bstrides(new NDArray(A.dt, ad, A.shape.slice(0, -2), A.strides.slice(0, -2), A.offset), batch), Bb = bstrides(new NDArray(B.dt, bd, B.shape.slice(0, -2), B.strides.slice(0, -2), B.offset), batch);
   const si = A.strides[A.ndim - 2], sk = A.strides[A.ndim - 1], tk = B.strides[B.ndim - 2], tj = B.strides[B.ndim - 1];
-  const lone = n === 1 && p === 1, vector = (n === 1) !== (p === 1);
-  // (a dot product of unit-strided vectors: whole blocks fused into 16 sums (32 of float32), the rest a product, then
-  // a sum; any other stride, the latter alone)
-  const unit = (!dot && (a.dt !== dt || sk === 1) && (b.dt !== dt || tk === 1)) || (dot && (a.dt !== dt || sk === 1) && (b.dt !== dt || tk === 1));
-  const width = single ? 32 : 16;
-  loop2(batch, Ab, A.offset, Bb, B.offset, (p0, q0) => {
+  const rb = r.strides.slice(0, nb), ri = a.ndim === 1 ? 0 : r.strides[nb], rj = b.ndim === 1 ? 0 : r.strides[r.ndim - 1];
+  const lone = n === 1 && p === 1, vector = (n === 1) !== (p === 1), mv = p === 1, outs = n * p;
+  // (an operand of another dtype is cast first, contiguous)
+  const step = (x: NDArray, s: number) => (x.dt === dt ? s : 1), s0 = step(a, sk), s1 = step(b, tk);
+  const blas = dot || (m > 1 && s0 >= 1 && s1 >= 1), unit = (s0 === 1 || (dot && s0 <= 0)) && (s1 === 1 || (dot && s1 <= 0));
+  const re = (d: any, w: number, u: number) => cast(d[w * u]), im = (d: any, w: number, u: number) => (w === 2 ? cast(d[2 * u + 1]) : 0);
+  // (dotReal's and dotComplex's sums: of the products g(k), blocks fused into the parts of four registers, then the rest)
+  const registers = (g: (k: number) => [number, number], w: number): number => {
+    const all = 4 * w, n1 = m - (m % all), L = new Array(all).fill(0);
+    if (!n1) return 0;
+    for (let k = 0; k < n1; k++) L[k % all] = fused(...g(k), L[k % all]);
+    const h = w / 2, half = (q: number, i: number) => add(L[q * w + i], L[q * w + i + h]);
+    if (cplx) {
+      const lane = (i: number) => add(add(L[i], L[i + w]), add(L[i + 2 * w], L[i + 3 * w]));
+      return single ? add(add(lane(0), lane(2)), add(lane(1), lane(3))) : add(lane(0), lane(1));
+    }
+    const lane = (i: number) => add(add(half(0, i), half(1, i)), add(half(2, i), half(3, i)));
+    return single ? add(add(lane(0), lane(1)), add(lane(2), lane(3))) : add(lane(0), lane(1));
+  };
+  const real = (x: number, y: number): void => {
+    const g = (k: number): [number, number] => [re(ad, 1, x + k * sk), re(bd, 1, y + k * tk)], q = (k: number) => mul(...g(k));
+    let k = 0, s = 0, t = 0;
+    if (!blas) {
+      for (; k < m; k++) s = add(s, q(k));
+      return;
+    }
+    // (float32's sums are kept in double precision, rounded last)
+    const wide = (u: number, v: number): number => {
+      if (u === u && v === v && u + v !== u + v) f.invalid = true;
+      return u + v;
+    };
+    if (unit) {
+      s = registers(g, single ? 8 : 4);
+      k = m - (m % (single ? 32 : 16));
+      if (!single) for (; k < m; k++) s = add(s, q(k));
+      else {
+        for (; k < m; k++) t = wide(t, q(k));
+        fpNarrowed(wide(t, s), f);
+      }
+    } else if (single) {
+      for (; k + 1 < m; k += 2) s = wide(s, add(q(k), q(k + 1)));
+      fpNarrowed(k < m ? wide(s, q(k)) : s, f);
+    } else {
+      for (; k + 3 < m; k += 4) {
+        s = add(s, add(q(k), q(k + 2)));
+        t = add(t, add(q(k + 1), q(k + 3)));
+      }
+      for (; k < m; k++) s = add(s, q(k));
+      add(s, t);
+    }
+  };
+  const complex = (x: number, y: number): void => {
+    const x0 = (k: number) => re(ad, w0, x + k * sk), x1 = (k: number) => im(ad, w0, x + k * sk), y0 = (k: number) => re(bd, w1, y + k * tk), y1 = (k: number) => im(bd, w1, y + k * tk);
+    if (!blas || m > 10_000) {
+      for (let k = 0, s = 0, t = 0; k < m; k++) {
+        s = add(s, add(mul(x0(k), y0(k)), -mul(x1(k), y1(k))));
+        t = add(t, add(mul(x0(k), y1(k)), mul(x1(k), y0(k))));
+      }
+      return;
+    }
+    const w = single ? 4 : 2, d = [[x0, y0], [x1, y1], [x0, y1], [x1, y0]].map(([u, v]) => {
+      let s = unit ? registers((k) => [u(k), v(k)], w) : 0;
+      for (let k = unit ? m - (m % (4 * w)) : 0; k < m; k++) s = add(s, mul(u(k), v(k)));
+      return s;
+    });
+    add(add(d[0], -d[1]), mul(add(d[2], d[3]), 0));
+  };
+  const scaled = (x: number, y: number): void => {
+    // (NumPy's product of two lone elements, and its axpy, which does nothing for a zero scale)
+    const [md, wm, pm, sm, xd, wx, px] = mv ? [ad, w0, x, step(a, si), bd, w1, y] : [bd, w1, y, step(b, tj), ad, w0, x], s = mv ? si : tj;
+    const dr = re(xd, wx, px), di = im(xd, wx, px), n1 = cplx && outs > 1 && sm <= 1 ? outs - (outs % (single ? 32 : 16)) : 0;
+    if (outs > 1 && dr === 0 && di === 0) return;
+    for (let j = 0; j < outs; j++) {
+      const xr = re(md, wm, pm + j * s), xi = im(md, wm, pm + j * s);
+      if (!cplx) mul(xr, dr);
+      else if (j < n1) {
+        fused(xi, -di, mul(xr, dr));
+        fused(xr, di, mul(xi, dr));
+      } else {
+        add(mul(dr, xr), -mul(di, xi));
+        add(mul(dr, xi), mul(di, xr));
+      }
+    }
+  };
+  loop2(batch, Ab, A.offset, Bb, B.offset, (p0, q0, bk) => {
+    if (m === 1 && dot && (n === 1 || p === 1)) return scaled(p0, q0);
+    if (lone) return (cplx ? complex : real)(p0, q0);
+    const o = fpAt(batch, rb, r.offset, bk);
     for (let i = 0; i < n; i++) for (let j = 0; j < p; j++) {
       const x = p0 + i * si, y = q0 + j * tj;
       for (let e = 0; e < c; e++) {
         // (the real part, then the imaginary part: two products to each term)
         const term = (k: number, g: number): [number, number] => {
           const u = x + k * sk, v = y + k * tk;
-          if (!cplx) return [cast(ad[u]), cast(bd[v])];
-          const x0 = cast(ad[w0 * u]), x1 = w0 === 2 ? cast(ad[2 * u + 1]) : 0, y0 = cast(bd[w1 * v]), y1 = w1 === 2 ? cast(bd[2 * v + 1]) : 0;
-          return e === 0 ? (g === 0 ? [x0, y0] : [-x1, y1]) : g === 0 ? [x0, y1] : [x1, y0];
+          if (!cplx) return [re(ad, 1, u), re(bd, 1, v)];
+          return e === 0 ? (g === 0 ? [re(ad, w0, u), re(bd, w1, v)] : [-im(ad, w0, u), im(bd, w1, v)]) : g === 0 ? [re(ad, w0, u), im(bd, w1, v)] : [im(ad, w0, u), re(bd, w1, v)];
         };
-        if (lone && !cplx) {
-          const whole = unit ? m - (m % width) : 0, sums = new Array(whole ? width : 1).fill(0);
-          for (let k = 0; k < whole; k++) sums[k % width] = fused(...term(k, 0), sums[k % width], true);
-          const plus = (s: number, t: number): number => {
-            const r = cast(s + t);
-            fpFlags("add", s, t, r, tiny, f);
-            return r;
-          };
-          // (the sums added four registers together, then the parts of one)
-          if (whole) {
-            const h = width / 8;
-            const reg = [0, 1, 2, 3].map((g) => Array.from({ length: h }, (_, l) => plus(sums[g * 2 * h + l], sums[g * 2 * h + l + h])));
-            let v = reg[0].map((_, l) => plus(plus(reg[0][l], reg[1][l]), plus(reg[2][l], reg[3][l])));
-            while (v.length > 1) v = Array.from({ length: v.length / 2 }, (_, l) => plus(v[2 * l], v[2 * l + 1]));
-            sums[0] = v[0];
-          }
-          let s = whole ? sums[0] : 0;
-          if (single) {
-            // (float32's remaining products are added in double precision, the sum rounded last)
-            for (let k = whole; k < m; k++) {
-              const [u, v] = term(k, 0), q = cast(u * v);
-              fpFlags("multiply", u, v, q, tiny, f);
-              if (q === q && s === s && s + q !== s + q) f.invalid = true;
-              s += q;
+        const v = rd[c * (o + i * ri + j * rj) + e];
+        if (large && !Number.isFinite(v)) {
+          let nan = false, inf = false, t = 0, s = 0, over = false, invalid = false;
+          for (let k = 0; k < m; k++) for (let g = 0; g < c; g++) {
+            const [x, y] = term(k, g), q = Number.isFinite(x) && Number.isFinite(y);
+            if (x !== x || y !== y) nan = true;
+            else if (!q) inf = true;
+            // (an infinite operand or a NaN: the sum in order, as far as it is a number)
+            if (s !== s) continue;
+            t = cast(s + x * y);
+            if (!Number.isFinite(t) && x === x && y === y) {
+              if (q && Number.isFinite(s)) t = (single ? fma32 : fma64)(x, y, s);
+              if (t !== t) invalid = true;
+              else if (q && Number.isFinite(s) && !Number.isFinite(t)) over = true;
             }
-            fpNarrowed(s, f);
-          } else for (let k = whole; k < m; k++) s = plain(...term(k, 0), s);
-          continue;
+            s = t;
+          }
+          if (over || !(nan || inf)) f.over = true;
+          if (nan ? invalid : v !== v) f.invalid = true;
         }
-        if (large) for (let k = 0, s = 0; k < m && s === s; k++) for (let g = 0; g < c; g++) s = fused(...term(k, g), s, false);
         if (small && !f.under) {
           let hit = false, s = 0;
           for (let k = 0; k < m && Math.abs(s) < tiny; k++) for (let g = 0; g < c && Math.abs(s) < tiny; g++) {
@@ -6617,7 +6675,7 @@ function fpProducts(label: string, a: NDArray, b: NDArray, dot = false): void {
 }
 function matmulWatched(a: any, b: any): any {
   const r = matmul(a, b);
-  if (fpWatch) fpProducts("matmul", operand(a).arr, operand(b).arr);
+  if (fpWatch) fpProducts("matmul", operand(a).arr, operand(b).arr, operand(r).arr);
   return r;
 }
 // (fpCheck, a divmod's two results together)
@@ -9380,7 +9438,8 @@ function vectorProducts(A: NDArray, B: NDArray, ct: DType, batch: number[], mode
       else od[o + i] = sr;
     }
   };
-  const blas = (as1 >= 1 && bs0 >= 1) || m === 1;
+  // (vdot asks the stride of a lone second element, not of a lone first one)
+  const blas = (as1 >= 1 || (mode === "vdot" && m === 1)) && bs0 >= 1;
   if (m === 1 && mode === "dot") {
     // (NumPy scales by the lone element: zaxpy, which fuses its groups of 16 (float32: 32) contiguous elements)
     const f = f32 ? fma32 : fma64, R = (v: number) => (f32 ? fr(v) : v), mv = p === 1, outs = mv ? n : p, so = mv ? as0 : bs1, n1 = outs > 1 && so <= 1 ? outs & (f32 ? -32 : -16) : 0;
@@ -9400,7 +9459,7 @@ function vectorProducts(A: NDArray, B: NDArray, ct: DType, batch: number[], mode
     return true;
   }
   if (both) {
-    if ((!blas || m === 1) && mode !== "dot" && !(mode === "vdot" && blas)) each(plain);
+    if (mode !== "dot" && (!blas || (m === 1 && mode === "matmul"))) each(plain);
     else if (m > 10_000) {
       if (!ct.cplx) return false;
       each(plain);
@@ -13011,10 +13070,10 @@ newBuiltinModule("_numpy", (m) => {
     return null;
   });
   fn("_fp_overlaps", (a: any, o: any, same = false) => fpOverlaps(a, o, same));
-  fn("_fp_products", (name: string, a: any, b: any, dot: any = false) => {
+  fn("_fp_products", (name: string, a: any, b: any, r: any, dot: any = false) => {
     const x = asarray(a), y = asarray(b);
     // (objects raise their own errors)
-    if (!(x instanceof ObjArray) && !(y instanceof ObjArray)) fpProducts(name, x, y, O.truth(dot));
+    if (!(x instanceof ObjArray) && !(y instanceof ObjArray)) fpProducts(name, x, y, asarray(r), O.truth(dot));
     return null;
   });
   // (the name a cast's warning gives its operation; returns the one it replaces)

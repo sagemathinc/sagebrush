@@ -87,3 +87,70 @@ w = np.array([np.inf, 1.0])
 for f in (lambda: np.dot(w, 0.0), lambda: np.dot(w, [0.0]), lambda: np.inner(w, 0.0), lambda: np.dot(0j, w), lambda: w @ [0.0, 1.0],
           lambda: np.vdot(w, [0.0, 1.0]), lambda: np.dot(w, 2.0), lambda: np.dot(np.array([1e308]), 1e10), lambda: np.dot([1e308, 1.0], 1e10)):
     print(show(f))
+print(show(lambda: np.dot([[np.inf], [1.0]], [0.0])), show(lambda: np.dot([np.inf, 1 + 1j], [1 - 1j, 1])), show(lambda: np.dot([1 + 1e-300j, 1], 1 + 1e-300j)),
+      show(lambda: np.inner([1 + 1e-300j, 1], 1 + 1e-300j)), show(lambda: np.dot([complex(np.inf, 1), 1], np.array(2.0))))
+
+
+def reports(f):
+    out = []
+    for k in ("over", "under", "invalid"):
+        with np.errstate(all="ignore"):
+            with np.errstate(**{k: "raise"}):
+                try:
+                    f()
+                except FloatingPointError as e:
+                    out.append(str(e))
+    return out
+
+
+# (the sums in the kernels' order: 1e308 + 1e308 meets -1e308 -1e308 in one order, and overflows in the other)
+for x in (np.ones(8)[::2], np.ones(4), np.ones(8)[::-2]):
+    for v in ([1e308, 1e308, -1e308, -1e308], [1e308, -1e308, 1e308, -1e308], [1e308, 1e308, 1e308, -1e308]):
+        for y in (x, x.astype(complex), np.array([x, x])):
+            print(reports(lambda: np.dot(y, v)), reports(lambda: np.matmul(y, v)))
+SPECIAL = {"d": [1e308, -1e308, 1.7e308, 1e200, 1e-200, 1e-308, 5e-324, 1e-160, 1e160, 0.0, -0.0, 1.0, -1.0, 3.0, np.inf, -np.inf, np.nan],
+           "f": [3e38, -3e38, 1e38, 1e30, 1e-30, 1e-38, 1e-45, 1e-20, 1e20, 0.0, -0.0, 1.0, -1.0, 3.0, np.inf, -np.inf, np.nan]}
+
+
+def special(shape, dt):
+    v = np.array(SPECIAL["d" if dt in (np.float64, np.complex128) else "f"])
+    lo, hi = [(0, 17), (0, 14), (0, 4), (4, 14), (9, 14), (11, 16)][rng.integers(0, 6)]
+    x = np.zeros(shape, np.result_type(dt, np.complex64))
+    for part in (x.real, x.imag) if np.dtype(dt).kind == "c" else (x.real,):
+        part[...] = np.where(rng.random(shape) < 0.5, 1.0, v[rng.integers(lo, hi, shape)])
+    return (x if np.dtype(dt).kind == "c" else x.real).astype(dt)
+
+
+np.seterr(all="ignore")
+for t in range(700):
+    dt = DT[t % 4]
+    n, s, q = int(rng.choice([1, 2, 3, 4, 5, 8, 17, 34])), int(rng.choice([1, 1, 2, -1])), int(rng.choice([1, 1, 2, -1]))
+    a, b, z, A = special(2 * n, dt)[::s][:n], special(2 * n, dt)[::q][:n], special((), dt), special((int(rng.integers(1, 5)), int(rng.integers(1, 5))), dt)
+    print(t, dt.__name__, n, s, q, reports(lambda: np.dot(a, b)), reports(lambda: np.inner(b, a)), reports(lambda: np.dot(a, z)), reports(lambda: np.dot(A, z)),
+          reports(lambda: np.dot(a[:, None], b[:1])))
+
+# ---- matmul's dtype= and casting= (and einsum's) keep the strides of an operand of that dtype; one cast is a copy
+b = np.array([1e16, 1.0, -1e16] + [0.0] * 13)
+for a in (np.ones(16)[::-1], np.ones(32)[::2], np.ones(16, np.float32)[::-1], np.ones(16, int)[::-1], np.ones((2, 16))[:, ::-1]):
+    for dt in (np.float64, np.complex128, np.complex64):
+        for c in ("no", "safe", "same_kind", "unsafe"):
+            print(dt.__name__, c, show(lambda: np.matmul(a, b, dtype=dt, casting=c)))
+    if a.ndim == 1:
+        print(show(lambda: np.matmul(a, b)), show(lambda: np.einsum("i,i", a, b, casting="safe", optimize=True)), show(lambda: np.einsum("i,i", a, b, dtype=complex, casting="unsafe", optimize=True)))
+
+# ---- vdot of lone elements: the second one's stride chooses the loop
+forms = [lambda x: x, lambda x: x[::-1], lambda x: np.broadcast_to(x[0], (1,)), lambda x: np.repeat(x, 2)[::2]]
+for f in forms:
+    for g in forms:
+        for v in (np.array([np.inf]), np.array([np.inf + 0j])):
+            print(np.vdot(f(v), g(np.array([1 + 1j]))), np.vdot(f(np.array([1 + 1j])), g(v)))
+
+# ---- a scaled array is an array of its own, C-contiguous; a lone product rounds each operation; a reversed operand
+for r in (np.dot([1j, 2j], 2.0), np.inner([1j, 2j], 2.0), np.dot(np.ones((2, 3)).T, 2.0), np.dot(np.ones((2, 3), complex).T, 2.0), np.dot(np.ones((3, 1), complex), 2.0)):
+    print(r.flags.owndata, r.base is None, r.strides)
+for dt in DT:
+    u = np.array([1.1 + 1.1j]).astype(dt) if np.dtype(dt).kind == "c" else np.array([1.1], dt)
+    for x, y in ((u, u[0]), (u[0], u), (u[0], u[0]), (u.reshape(1, 1), u[0]), (np.asarray(u[0]), np.asarray(u[0])), (-u, 0.0)):
+        print(dt.__name__, show(lambda: np.dot(x, y)), show(lambda: np.inner(x, y)))
+    x = rnd(40, dt)
+    print(show(lambda: np.dot(x[::-1], x[3])), show(lambda: np.dot(x[::-2], x[3])))
