@@ -57,6 +57,46 @@ test("a part of an indexed set, which takes no assignment, is as it was after th
   ]);
 });
 
+test("a part's index is evaluated before the part grows, as Magma", () => {
+  rows([
+    ["T := [[1],[9]]; Append(~T[#T[1]], 2); T; T[2][1] := 7; T;", "[ [ 1, 2 ], [ 9 ] ] [ [ 1, 2 ], [ 7 ] ]"],
+    ["T := [[1],[9]]; T[#T[1]] cat:= [2]; T;", "[ [ 1, 2 ], [ 9 ] ]"],
+    ["r := recformat<a,b>; R := rec<r|a:=[\"a\"]>; Append(~R``(R`a[#R`a]), \"b\"); R;", "rec<r | a := [ a, b ]>"],
+    ["T := [[[1],[2]],[[3]]]; Append(~T[#T[1][1]][#T[1][1]], 5); T; T[#T[1],1] cat:= [6]; T;",
+      "[ [ [ 1, 5 ], [ 2 ] ], [ [ 3 ] ] ] [ [ [ 1, 5 ], [ 2 ] ], [ [ 3, 6 ] ] ]"],
+    // (Magma evaluates it twice, both times before the write)
+    ["f := function(n) print \"eval\"; return n; end function; T := [[1],[2]]; T[f(1)] cat:= [5]; T; Append(~T[f(1)], 6); T;",
+      "eval eval [ [ 1, 5 ], [ 2 ] ] eval eval [ [ 1, 5, 6 ], [ 2 ] ]"],
+    ["T := [[1]]; try T[[1]][1] cat:= [2]; catch e \"refused\"; end try; T[1]; try Append(~T[[1]][1], 2); catch e \"refused\"; end try; T[1];", "refused [ 1 ] refused [ 1 ]"],
+  ]);
+});
+
+test("a part that leaves the sequence's declared universe is refused and stays, as Magma", () => {
+  rows([
+    ["U := {[1]}; T := [U | [1]]; try Append(~T[1],2); catch e \"refused\"; end try; T[1]; T[1] in U;", "refused [ 1 ] true"],
+    ["try T[1] cat:= [2]; catch e \"refused\"; end try; T[1]; T[1] in U;", "refused [ 1 ] true"],
+    ["U := {[1],[1,2]}; T := [U | [1]]; Append(~T[1],2); T; T[1] in U;", "[ [ 1, 2 ] ] true"],
+  ]);
+});
+
+test("a loop over more than 16384 sequences sees what they were when it began, as Magma", () => {
+  rows([
+    ["T := [[i] : i in [1..16384]]; for x in T do if x[1] eq 1 then Append(~T[2], 5); T[3] cat:= [6]; T[4][1] := 7; else print x; if x[1] ge 4 then break; end if; end if; end for; T[2..4];",
+      "[ 2 ] [ 3 ] [ 4 ] [ [ 2, 5 ], [ 3, 6 ], [ 7 ] ]"],
+    ["n := 0; for x in T do n +:= #x; Append(~T[1], 0); if n gt 3000 then break; end if; end for; n, #T[1];", "3001 3000"],
+  ]);
+});
+
+test("a universe, a map or a function that a part was given to keeps what it had when the part grows, as Magma", () => {
+  rows([
+    ["S := [[1]]; U := [S[1] | 1]; S[1] cat:= [2]; Universe(U); W := {S[1] | 1}; Append(~S[1], 3); Universe(W);", "[ 1 ] [ 1, 2 ]"],
+    ["S := [[1]]; Q := map<{S[1]} -> {1} | <S[1],1>>; S[1] cat:= [2]; Domain(Q); Q([1]);", "{ [ 1 ] } 1"],
+    ["g := func<x | S[1]>; C := map<{1} -> {S[1]} | <1, S[1]>>; Append(~S[1], 3); g(0); C(1); Codomain(C);", "[ 1, 2 ] [ 1, 2 ] { [ 1, 2 ] }"],
+    ["A := {@ [1] @}; I := [1]; Append(~A[I[#A[1]]], 2);", "Runtime error in :=: Bad attribute type"],
+    ["A[1]; A[1] in A;", "[ 1 ] true"],
+  ]);
+});
+
 test("parts of nested sequences, lists, tuples, records and fields grow in place, as Magma", () => {
   rows([
     ["T := [[\"a\"],[\"b\"]]; Append(~T[1], \"c\"); T[2] cat:= [\"d\"]; T;", "[ [ a, c ], [ b, d ] ]"],
