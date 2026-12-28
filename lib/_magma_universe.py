@@ -6,7 +6,7 @@ import _magma as _m
 from _magma import (MRange, MReal, MSeq, MSet, MTuple, MagmaError, Parent, RealField_, _DEEP, _Fraction, _IntegerRing,
                     _MCoeffPoly, _MFFPoly, _MFinField, _MFunRat, _MFunRatElt, _MPairUniverse, _MPolyRingZQ, _MResElt,
                     _MResRing, _NFElt, _NFField, _NOCOERCE, _QQ, _RANGE_DIGITS, _RationalField, _UNDEF,
-                    _UNIVERSE_FAIL, _ZZ, _check_map_codomain, _coerce, _coerce_struct, _collect_refusal, _desc,
+                    _UNIVERSE_FAIL, _ZZ, _coerce, _coerce_struct, _collect_refusal, _desc,
                     _elt_into, _elt_type, _eq_kind, _ext_type, _ff_norm, _ff_sets, _ffwrap, _fixed_universe,
                     _image_universe, _in, _int, _is_ff, _m_num, _member_of, _num, _provenance, _qelt, _ring_into, _sa,
                     _scalar, _seq, _smat, _sp, _type_of, _udesc, _universe, _usig)
@@ -62,7 +62,8 @@ def token(x):
         return ("R", x.prec)
     d = _desc(x)
     if d is not None and d[0] == "NF":
-        return d + (_m._cyc_elt(x),)
+        # (the field's own element, 2, its order's fraction field's, 1, or its order's, 0: each has its own coordinates)
+        return d + (_m._cyc_elt(x), 0 if isinstance(x, _m._MOrderElt) else 1 if isinstance(x, _m._MOrderFraction) else 2)
     return d if d is not None and d[0] in ("Z", "Q", "ZX", "QX", "NF", "Str", "Bool") else None
 
 
@@ -82,6 +83,8 @@ def _wider(t, u):
         return 0
     if a == b == "R":
         return 1 if t[1] <= u[1] else -1  # (reals meet at the lower precision)
+    if a == b == "NF" and t[1] == u[1]:
+        return 1 if t[3] > u[3] else -1
     if a == b == "NF" and t[2] and u[2]:
         return None  # (two cyclotomic fields meet in a third)
     if a == b == "FF" and _ffwrap(t[1]).p == _ffwrap(u[1]).p:
@@ -139,6 +142,9 @@ def _scalars(items, toks):
             raise NoUniverse(k)
         if r < 0:
             w, t = items[k], u
+    if t and t[0] == "NF" and not t[3] and _Q in toks:
+        # (an order's element and a rational meet in its field of fractions)
+        w, t = w.parent()._fractions._magma_coerce(w), t[:3] + (1,)
     if t is _Q and all(u is _Z or u is _Q or u is False for u in toks):
         return [_qelt(x) if u is _Z else x for x, u in zip(items, toks)]
     out = []
@@ -245,7 +251,7 @@ def _stands(x):
     universe since it was made), or all of them when they are collections, whose first can be empty."""
     if isinstance(x, MRange):
         return [x.a] if len(x) else []
-    if isinstance(x, MSeq) and not len(x):
+    if not len(x):
         y = _kept(x)
         return [] if y is None else [y]
     ys = x.items if isinstance(x, MSet) else x
@@ -254,12 +260,49 @@ def _stands(x):
 
 
 def _kept(x):
-    """An element of the universe an empty sequence has (from its declaration, or kept when it was emptied), or None."""
+    """An element of the universe an empty sequence or set has (from its declaration, or kept when it was emptied), or
+    None."""
     u = _m._fixed_universe(x)
-    if u is None:
-        return _m._stands_for(x)
-    y = 0 if u is _ZZ else _coerce_struct(0, u)
-    return _m._stands_for(x) if y is _NOCOERCE else y
+    y = None if u is None else 0 if u is _ZZ else _coerce_struct(0, u)
+    if u is not None and y is not _NOCOERCE:
+        return y
+    return getattr(x, "_wit", None) if isinstance(x, MSet) else _m._stands_for(x)
+
+
+def _typical(items):
+    """An element that says as much of the universe of items, which are of one already, as all of them do: the rows
+    [], [1] are of one universe, and only the second says which."""
+    xs = [x for x in items if x is not _UNDEF]
+    if not isinstance(xs[0], (MTuple, MSeq, MRange, MSet)):
+        return xs[0]
+    if isinstance(xs[0], MTuple):
+        return MTuple(_typical(c) for c in zip(*xs))
+    ys = [y for x in xs for y in _stands(x) if y is not _UNDEF]
+    if not ys:
+        return xs[0]
+    return MSet([_typical(ys)], xs[0].kind) if isinstance(xs[0], MSet) else MSeq([_typical(ys)])
+
+
+def _tells(x):
+    """Whether the value x says all of its universe by its first elements."""
+    while isinstance(x, (MSeq, MRange, MSet)):
+        if not len(x):
+            return False
+        x = x.a if isinstance(x, MRange) else next((y for y in (x.items if isinstance(x, MSet) else x) if y is not _UNDEF), None)
+    return all(_tells(y) for y in x) if isinstance(x, MTuple) else x is not None
+
+
+def telling(s, y, x):
+    """y, or where it doesn't say all of its universe a value like the elements of s that says as much as they do.
+    (y where x, which is to be made like it, has no elements to be made.)"""
+    if _tells(y) or not _tells(x):
+        return y
+    ys = s.items if isinstance(s, MSet) else s
+    # (the last one first, without a pass over ys: of many empty sets with {1}, {2}, ... put after them)
+    z = ys[-1] if len(ys) else None
+    if z is None or z is _UNDEF or not _tells(z):
+        z = next((z for z in ys if z is not _UNDEF and _tells(z)), None)
+    return z if z is not None else _typical([y, *ys])
 
 
 def _nested(items):
@@ -281,16 +324,20 @@ def _nested(items):
         raise NoUniverse(owner[e.k])
     if one is flat:
         return items
-    w = next(y for y in one if y is not _UNDEF)
+    w = _typical(one)
     out, made, memo = [], 0, {}
     for x in items:
         if x is _UNDEF or not len(x):
-            y = _kept(x) if isinstance(x, MSeq) else None
+            y = None if x is _UNDEF else _kept(x)
             if y is not None:
                 old = [y, w]
                 ys = unify(old)
                 if ys is not old and ys[0] is not y:
-                    x = MSeq([], None, ys[0])
+                    if isinstance(x, MSet):
+                        x = MSet((), x.kind)
+                        x._wit = ys[0]
+                    else:
+                        x = MSeq([], None, ys[0])
                     x._inf = _m._infer_from(ys[:1])
             out.append(x)
             continue
@@ -582,7 +629,6 @@ def seq_image(f, s):
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError("Undefined sequence element", "map application", True, at)
     images = [f._element_image(x) for x in s]
-    _check_map_codomain(f.cod, "map application")
     if images:
         return _seq(images, _image_universe(f.cod, False))
     # (no images: over the codomain itself, a set or sequence too)
