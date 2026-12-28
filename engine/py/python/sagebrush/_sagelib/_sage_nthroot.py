@@ -364,7 +364,8 @@ def _exact(f):
 
 def _denominator(h):
     """The least common denominator of the rational numbers in h's coefficients over a number field."""
-    return _sa().lcm([q.denominator() for c in h.dict().values() for q in c.list()])
+    sa = _sa()
+    return sa.lcm([sa.QQ(q).denominator() for c in h.dict().values() for q in c.list()])  # (list() has Python's fractions)
 
 
 def _real_radical(f):
