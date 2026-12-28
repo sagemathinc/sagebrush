@@ -21,6 +21,7 @@ import numpy as np
 import _matlab as _m
 from _matlab import _err, _istext, _text, Sparse, ValueObj
 import _matlab_ode as _ode
+import _matlab_rk as _rk
 from _matlab_fn import bi
 
 _EPS = 2.220446049250313e-16
@@ -1145,6 +1146,27 @@ def _pairs(A):
 # ------------------------------------------------------------------ the integration
 
 
+class _Step:
+    """a solver's step: its start t0 and width h, the states y0 and y1 at its ends, and the solution inside.  ode45's and
+    ode23's steps are lib/_matlab_rk.py's, the stiff solvers' are lib/_matlab_ode_stiff.py's tuples"""
+    __slots__ = ("kernel", "step", "t0", "h", "y0", "y1")
+
+    def __init__(self, kernel, step):
+        self.kernel, self.step = kernel, step
+        if isinstance(step, _rk.Step):
+            self.t0, self.h = step.t0, step.t1 - step.t0
+            self.y0, self.y1 = np.array(step.y0), np.array(step.y1)
+        else:
+            self.t0, self.h, self.y0, self.y1 = step[:4]
+
+    def at(self, ts):
+        """(states, slopes) at the times ts, one column each"""
+        if isinstance(self.step, _rk.Step):
+            return np.stack([self.step(t) for t in ts], 1), np.stack([self.step.slope(t) for t in ts], 1)
+        import _matlab_ode_stiff
+        return _matlab_ode_stiff.interp(self.kernel, self.step, (np.asarray(ts, dtype=float) - self.t0) / self.h)
+
+
 class _Path:
     """the solution from the problem's start in one direction: pieces, each (a solver's step, where it ends, whether it
     is cut short, whether the solution jumps at its start), the events, and why it ended"""
@@ -1196,7 +1218,7 @@ class _Path:
         sol = solver._solve(prob.kernel, 1, [call(lambda nargout, t, z: _column(prob.rhs(t, flat(z), p))),
                                              _m._unmat(np.array([[start, target]])), _column(z0), _m._struct1(opts)]).a[0]
         data = sol["idata"].a[0]["_steps"]
-        steps, end = data.steps, data.end
+        steps, end = [_Step(prob.kernel, st) for st in data.steps], data.end
         if not steps:
             # (not even one step: the solution ends where it was)
             self.reason = "minstepfailure"
@@ -1224,9 +1246,9 @@ class _Path:
             if te is not None:
                 te = end = float(te)
         for i, st in enumerate(steps):
-            if i and self.d * (st[0] - end) >= 0:
+            if i and self.d * (st.t0 - end) >= 0:
                 break
-            stop = steps[i + 1][0] if i + 1 < len(steps) else end
+            stop = steps[i + 1].t0 if i + 1 < len(steps) else end
             cut = te is not None and self.d * (stop - end) >= 0
             self.pieces.append((st, end if cut else stop, cut, self.jump))
             self.jump = False
@@ -1255,10 +1277,10 @@ class _Path:
         off it by a callback, as (time, event, state).  The sign that an event at its zero leaves with is that of a point
         soon after; the points are at the fractions 4^-12, ..., 1/4, 1 of the step"""
         prob, p, start = self.prob, self.p, self.t
-        state = lambda s: st[3] if s == 1 else _ode._interp(prob.kernel, st, [s])[0][:, 0]  # noqa: E731
-        value = lambda s: prob.event_values(start + s * st[1], state(s), p)  # noqa: E731
-        fractions = [4.0 ** -j for j in range(12, -1, -1)]
-        values = [value(s) for s in fractions]
+        stop = start + st.h
+        state = lambda t: st.y1 if t == stop else st.at([t])[0][:, 0]  # noqa: E731
+        times = [start + st.h * 4.0 ** -j for j in range(12, -1, -1)]
+        values = [prob.event_values(t, state(t), p) for t in times]
         # (how far rounding of the solution moves the values: a callback's change of no more leaves an event at its zero)
         r = 4 * _EPS * np.cos(np.arange(1.0, self.z.size + 1))
         rounding = np.maximum(*(np.abs(prob.event_values(start, self.z * (1 + q), p) - first) for q in (r, -r)))
@@ -1269,14 +1291,15 @@ class _Path:
             else:
                 a = first[j]
             sign = prob.directions[j if prob.directions.size > 1 else 0]
-            sa = 0.0
-            for s, v in zip(fractions, values):
+            ta = start
+            for t, v in zip(times, values):
                 b = v[j]
                 if (a < 0 <= b or a > 0 >= b) and (sign == 0 or (sign == 1) == (b > a)):
-                    s1 = _ode._event_time(lambda x: value(x)[j], sa, s, a, b)
-                    if j not in self.fired or abs(s1 * st[1]) > slack:
-                        out.append((start + s1 * st[1], j, np.array(state(s1))))
-                sa, a = s, b
+                    te = float(_ode._called(prob.who, _rk._find_event, lambda x, y: [prob.event_values(x, y, p)], state, j,
+                                            ta, a, t, b, float(max(np.spacing(abs(ta)), np.spacing(abs(t))))))
+                    if j not in self.fired or abs(te - start) > slack:
+                        out.append((te, j, np.array(state(te))))
+                ta, a = t, b
         return out
 
     def check_rate(self, calls):
@@ -1295,13 +1318,13 @@ class _Path:
         """(states, slopes) at the times ts of a piece, one column each"""
         st, end, cut, _ = self.pieces[i]
         ts = np.asarray(ts, dtype=float)
-        z, dz = _ode._interp(self.prob.kernel, st, (ts - st[0]) / st[1])
+        z, dz = st.at(ts)
         z = np.array(z)
         for j, t in enumerate(ts):
-            if t == st[0]:
-                z[:, j] = st[2]
+            if t == st.t0:
+                z[:, j] = st.y0
             elif t == end and not cut:
-                z[:, j] = st[3]
+                z[:, j] = st.y1
         return z, dz
 
     def at(self, ts):
@@ -1323,8 +1346,8 @@ class _Path:
         """(times, states, chunk lengths) of the solver's steps after the start, each step in refine parts"""
         T, Z, sizes = [], [], []
         for i, (st, end, cut, jump) in enumerate(self.pieces):
-            ts = [st[0] + st[1] * j / refine for j in range(1, refine)]
-            ts = ([st[0]] if jump else []) + [t for t in ts if self.d * (end - t) > 0] + [end]
+            ts = [st.t0 + st.h * j / refine for j in range(1, refine)]
+            ts = ([st.t0] if jump else []) + [t for t in ts if self.d * (end - t) > 0] + [end]
             T.extend(ts)
             Z.append(self.piece(i, ts)[0])
             sizes.append(len(ts))
@@ -1710,7 +1733,7 @@ def consistent_(nargout, F, *args):
     # only by what the slopes can't do, both by the least change: Sagebrush's choice)
     y, s = y.astype(float), s.astype(float)
     r = residual(y, s)
-    size = _ode._norm(r)
+    size = _rk._norm2(r)
     exact = False   # (as near to a solution as double precision comes: the step to it is rounding)
     while size > 0 and _math.isfinite(size):
         A = slopes(lambda x: residual(y, x), s, free[1])
@@ -1726,15 +1749,15 @@ def consistent_(nargout, F, *args):
         if U.shape[1] and B.size:
             dy = np.linalg.lstsq(U.T @ B, -(U.T @ r), rcond=1e-8)[0]
         ds = np.linalg.lstsq(A, -(r + B @ dy), rcond=1e-8)[0] if A.size else np.zeros(0)
-        exact = _ode._norm(np.concatenate([dy, ds])) <= 1e-13 * _ode._norm(np.concatenate([y, s])) and \
-            _ode._norm(r + B @ dy + A @ ds) <= 1e-3 * size
+        exact = _rk._norm2(np.concatenate([dy, ds])) <= 1e-13 * _rk._norm2(np.concatenate([y, s])) and \
+            _rk._norm2(r + B @ dy + A @ ds) <= 1e-3 * size
         step, better = 1.0, False
         while step > 1e-10:
             y1, s1 = y.copy(), s.copy()
             y1[free[0]] += step * dy
             s1[free[1]] += step * ds
             r1 = residual(y1, s1)
-            size1 = _ode._norm(r1)
+            size1 = _rk._norm2(r1)
             if size1 < size:
                 better = True
                 break
@@ -1757,4 +1780,4 @@ def consistent_(nargout, F, *args):
     v = call([_m.cp(F.p["InitialTime"]), _m.cp(G.p["InitialValue"]), _m.cp(G.p["InitialSlope"])], F.p["Parameters"])
     if not _real(v) or _m._numel(v) != n:
         raise _err("%s: ODEFcn must return a real vector of length %d." % (who, n))
-    return [G, _ode._norm(_vector(v).astype(float))]
+    return [G, _rk._norm2(_vector(v).astype(float))]

@@ -231,7 +231,7 @@ for s = ["ode45" "ode23"], for b = [1 -1]
   S = solve(F, 0, b); fprintf('%g %s %s\\n', S.Time, mat2str(S.Solution), string(S.StopReason));
 end, end
 S = solve(F, [0 -0.5 -1]); fprintf('%g %s %s\\n', S.Time, mat2str(S.Solution), string(S.StopReason));
-S = solve(F, [-0.5 -1]); fprintf('%d %s\\n', numel(S.Time), string(S.StopReason));
+S = solve(F, [-0.5 -2]); fprintf('%d %s\\n', numel(S.Time), string(S.StopReason));
 fh = solutionFcn(F, -1, 0); [y, d] = fh([0 -0.5]); disp(mat2str([y d]));
 for s = ["ode45" "ode15s"], S = solve(ode(ODEFcn=@(t, y) NaN, InitialValue=3, Solver=s, EventDefinition=odeEvent(EventFcn=@(t, y) y)), 0, 1); fprintf('%g %g %d %s\\n', S.Time, S.Solution, numel(S.EventTime), string(S.StopReason)); end
 `), `${"0 [1;2] minstepfailure\n".repeat(5)}0 minstepfailure
