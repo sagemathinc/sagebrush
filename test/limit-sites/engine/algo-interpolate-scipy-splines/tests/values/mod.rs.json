@@ -1,0 +1,22 @@
+{
+ "engine/algo-interpolate-scipy-splines/tests/values/mod.rs ::  :: pub const REF_SURF_LIMIT: &[f64] = &[0.1583802375664022, 0.23581479592473134, 0.07550674768901369, 0.16115008020804744, 0.6465536876699751, 1.27441913079122, 0.07334131538607229, -0.4543710503376545, -0.5727949554790225]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/values/mod.rs ::  :: pub const SCIPY_SURF_LIMIT: &[f64] = &[2.023159510643871, 1.0]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/values/mod.rs ::  :: pub const SCIPY_SURF_LIMIT_TX: &[f64] = &[0.0, 0.0, 0.9159358299844278, 2.0, 2.0]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/values/mod.rs ::  :: pub const SCIPY_SURF_LIMIT_TY: &[f64] = &[0.02, 0.02, 0.4847534736298349, 1.02, 1.02]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

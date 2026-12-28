@@ -16,6 +16,7 @@
     ],
     "differs": [
       "Accepts every argument of SciPy 1.18.0's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
+      "Where a very large value of func, later taken back by halving, spoils QUADPACK's running sums, they are made again: 1/sqrt(x) with the value 1e15 at 0.5 gives 2 on [0, 1], where SciPy gives 2.0073 without a warning. This needs the integration kernel; without a connection the result is SciPy's.",
       "Checked against SciPy 1.18.0 by its signature and examples, not reviewed line by line."
     ],
     "status": "partial",
@@ -203,5 +204,162 @@
     ],
     "status": "stub-error",
     "upstream_version": "SciPy 1.18.0"
+  },
+  {
+    "name": "scipy.integrate.fixed_quad",
+    "kind": "function",
+    "signature": "(func, a, b, args=(), n=5)",
+    "summary": "The integral of func from a to b by Gauss-Legendre quadrature with n nodes.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import fixed_quad\nfixed_quad(np.cos, 0, np.pi / 2)",
+        "expected": "(np.float64(1.000000000039565), None)\n"
+      }
+    ],
+    "differs": [
+      "The last digits can differ from SciPy's: the nodes and weights are right to the last place or the one before.",
+      "A half-precision limit, a limit given as text and values in an object array are refused."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.integrate.cubature",
+    "kind": "function",
+    "signature": "(f, a, b, *, rule='gk21', rtol=1e-08, atol=0, max_subdivisions=10000, args=(), workers=1, points=None)",
+    "summary": "The integral of a function of several variables over a box whose limits may be infinite: adaptive Gauss-Kronrod or Genz-Malik cubature.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import cubature\nr = cubature(lambda x: np.exp(-np.sum(x**2, axis=-1)), [-np.inf, -np.inf], [np.inf, np.inf])\nprint(round(float(r.estimate), 8), r.status)",
+        "expected": "3.14159265 converged\n"
+      },
+      {
+        "code": "from scipy.integrate import cubature\nr = cubature(lambda x: x[:, :1] ** np.arange(4), [0], [1], rule=\"gk15\")\nnp.round(r.estimate, 6)",
+        "expected": "array([1.      , 0.5     , 0.333333, 0.25    ])\n"
+      }
+    ],
+    "differs": [
+      "The regions, their number and the error estimates are not SciPy's: a region is halved along one side (SciPy: cut into 2**ndim), and an error estimate may fall only by a bounded factor at each step. subdivisions counts 2**(ndim - 1) halvings as one.",
+      "A complex f gives a complex integral (SciPy drops the imaginary part), and a side (-inf, b] gives the right integral (SciPy's is wrong unless f is even).",
+      "A NaN or infinite value of f, or a NaN limit, gives nan and 'not_converged' for that component (SciPy: 'converged'). f must give a row for each point; one row for all of them is a ValueError.",
+      "float32 limits give a float32 result, but f is asked at float64 points. Rules of one's own, limits with an imaginary part and a process pool (workers other than 1 or a map-like callable) raise NotImplementedError.",
+      "A narrow peak far from 0 between infinite limits can be missed and the result still be 'converged', with genz-malik also in cases where SciPy finds it. Naming the peak in points does not help reliably: use gk21 and finite limits around it."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.integrate.tanhsinh",
+    "kind": "function",
+    "signature": "(f, a, b, *, args=(), kwargs=None, log=False, maxlevel=None, minlevel=2, atol=None, rtol=None, preserve_shape=False, callback=None)",
+    "summary": "The integral of f from a to b by tanh-sinh quadrature, for infinite limits, singular ends and arrays of integrals.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import tanhsinh\nres = tanhsinh(lambda x: np.exp(-x ** 2), -np.inf, np.inf)\nprint(round(float(res.integral), 12), res.success)",
+        "expected": "1.772453850906 True\n"
+      },
+      {
+        "code": "from scipy.integrate import tanhsinh\ntanhsinh(lambda x, c: np.exp(-c * x), 0, np.inf, args=([1, 2, 4],)).integral.round(12)",
+        "expected": "array([1.  , 0.5 , 0.25])\n"
+      }
+    ],
+    "differs": [
+      "The method is not SciPy's: the interval is split at 0 and levels start at 5 (3 at the least, also with a smaller maxlevel), so f is evaluated more often, narrow peaks are missed less often, and error and nfev differ.",
+      "f always gets float64 points; float32 limits give a float32 result, as in SciPy.",
+      "NaN values of f give status -3; a NaN tolerance is a ValueError."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.integrate.nsum",
+    "kind": "function",
+    "signature": "(f, a, b, *, step=1, args=(), kwargs=None, log=False, maxterms=1048576, tolerances=None)",
+    "summary": "The sum f(a) + f(a + step) + ... as far as b, for finite and infinite series.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import nsum\nres = nsum(lambda k: 1 / k ** 2, 1, np.inf)\nprint(round(float(res.sum), 12), res.success)",
+        "expected": "1.644934066848 True\n"
+      }
+    ],
+    "differs": [
+      "The method is not SciPy's: terms may be negative and need not have one maximum; error and nfev differ.",
+      "maxterms counts as 128 at least; status -4 is not used (-2 instead); an infinite term gives nan, not inf."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.integrate.cumulative_simpson",
+    "kind": "function",
+    "signature": "(y, *, x=None, dx=1.0, axis=-1, initial=None)",
+    "summary": "The running integral of samples by Simpson's rule.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import cumulative_simpson\ncumulative_simpson([0, 1, 4, 9], initial=0)",
+        "expected": "array([0.        , 0.33333333, 2.66666667, 9.        ])\n"
+      }
+    ],
+    "differs": [
+      "Each sum is computed in about 32 digits and rounded once; SciPy's last digits differ, and with float32 steps or points beside float64 samples about half of its digits.",
+      "Complex points, and arrays of objects other than ints and floats, are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.integrate.romb",
+    "kind": "function",
+    "signature": "(y, dx=1.0, axis=-1, show=False)",
+    "summary": "The integral of 2**k + 1 equally spaced samples by Romberg's method.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import romb\nromb([0, 1, 16, 81, 256])",
+        "expected": "np.float64(204.8)\n"
+      }
+    ],
+    "differs": [
+      "Whole numbers are added as numbers: SciPy's sums of short integers wrap around, and it adds truth values with 'or'.",
+      "Computed in about 32 digits and rounded once."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.integrate.newton_cotes",
+    "kind": "function",
+    "signature": "(rn, equal=0)",
+    "summary": "The weights and the error constant of a Newton-Cotes rule, of an order or for sample positions.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import newton_cotes\nnewton_cotes(2)",
+        "expected": "(array([0.33333333, 1.33333333, 0.33333333]), -0.011111111111111112)\n"
+      }
+    ],
+    "differs": [
+      "Every weight and constant is the double nearest to the exact value; SciPy's have no right digit left from order 40 on.",
+      "Positions may come in a list, too. Equal positions raise LinAlgError, NaN and infinite ones ValueError.",
+      "The constant belongs to the derivative of order n + 1 (n + 2 for equal steps and even n), as in SciPy; where the rule is exact for that degree it is 0, in SciPy a rounding error."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.integrate.lebedev_rule",
+    "kind": "function",
+    "signature": "(n)",
+    "summary": "Lebedev's quadrature on the unit sphere: points x of shape (3, m) and weights w, exact for polynomials of degree up to n.",
+    "doc": "The integral of f over the unit sphere is about `w @ f(x)`; the weights sum to $4\\pi$. n is one of 3, 5, ..., 31 and 35, 41, ..., 131 (6 to 5810 points); another n raises NotImplementedError. The rules of degree 13, 25 and 27 have negative weights.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import lebedev_rule\nx, w = lebedev_rule(19)\nprint(x.shape, round(float(w @ np.exp(x[0])), 10))",
+        "expected": "(3, 146) 14.7680137458\n"
+      }
+    ],
+    "differs": [
+      "Every coordinate and weight is the double nearest to the exact rule's; SciPy's differ from that by up to 4.5e-15."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
   }
 ]

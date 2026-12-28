@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-interpolate-piecewise-cubic"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Piecewise cubic interpolation: PCHIP, Akima, makima, not-a-knot spline, cubic convolution, and MATLAB interp1's methods"
+
+[lib]
+name = "pwcubic"
+
+# (dd.rs asks for it: f64::sqrt and f64::mul_add; without it the results are the same)
+
+[features]
+default = ["std"]
+std = []
+
+[lints]
+workspace = true

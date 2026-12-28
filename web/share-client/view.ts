@@ -136,7 +136,7 @@ export const LOADERS: [RegExp, (m: RegExpMatchArray) => Promise<Loaded | string>
   // (a share: /s/<id>, or a version of it, /s/<id>@<version>, from the share server; its files from the files origin)
   [/^\/s\/([a-z2-7]{12})(?:@([0-9a-f]{8,64}))?\/?$/, async (m) => {
     const r = await fetch(`/api/share/c/${m[1]}${m[2] ? `?at=${m[2]}` : ""}`);
-    if (!r.ok) return r.status === 404 ? "This collection doesn't exist, or its owner deleted it." : `The collection could not be loaded (HTTP ${r.status}).`;
+    if (!r.ok) return r.status === 404 ? "This collection doesn't exist, or its owner deleted it." : r.status === 403 ? "This collection isn't available." : `The collection could not be loaded (HTTP ${r.status}).`;
     const c = (await r.json()) as Shared;
     // (the server's whole answer kept, files_origin included: the runner broker's test reads it from window.shared)
     return { ...c, fileUrl: (f: File) => new URL(`/c/${c.id}/${f.sha256}`, c.files_origin).href };

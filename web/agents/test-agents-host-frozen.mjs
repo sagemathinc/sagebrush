@@ -1,4 +1,4 @@
-// ci: web-hosts.1 order=58 runner=bun chrome
+// ci: web-artifacts-files.1 order=20 runner=bun chrome
 // A connection to a host that freezes with a message in it (a laptop asleep, a network gone), in the real page
 // (page/host-agents.ts, host-live.ts; host-frozen-kit.mjs). The message stays in its chat, in doubt, with Take back; it's
 // never said not to be sent; the page finds the connection dead, opens another, and the message runs once, also over a

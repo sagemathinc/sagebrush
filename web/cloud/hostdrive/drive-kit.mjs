@@ -34,7 +34,8 @@ export async function startStore(dir, env = {}, args = []) {
   return { url, volume, mint, stop: () => p.kill() };
 }
 
-/** The site's token route for these grants: {grant: volume}. `down` answers 503, `odd` a page with that status; `slow`: ms before it answers. */
+/** The site's token route for these grants: {grant: volume}. `down` answers 503, `odd` a page with that status; `slow`: ms before it answers;
+ *  `given`: run once access is made, before it's answered. */
 export function startSite(store) {
   const grants = new Map(), site = { down: false, slow: 0, asked: 0, minted: 0, ttl: 3600, grants, give(v) { const g = "hd_" + randomBytes(32).toString("base64url"); grants.set(g, v); return g; }, giveRead(v) { const g = "hr_" + randomBytes(32).toString("base64url"); grants.set(g, v); return g; } };
   const s = Bun.serve({
@@ -48,7 +49,9 @@ export function startSite(store) {
       site.minted++;
       site.asked++;
       if (site.slow) await Bun.sleep(site.slow);
-      return Response.json(await store.mint(v, { ttl: site.ttl, mode: (req.headers.get("authorization") ?? "").startsWith("Bearer hr_") ? "ro" : "rw" }));
+      const access = await store.mint(v, { ttl: site.ttl, mode: (req.headers.get("authorization") ?? "").startsWith("Bearer hr_") ? "ro" : "rw" });
+      await site.given?.();
+      return Response.json(access);
     },
   });
   site.url = `http://127.0.0.1:${s.port}`;

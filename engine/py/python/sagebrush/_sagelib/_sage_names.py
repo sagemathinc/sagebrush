@@ -256,6 +256,7 @@ NAMES = {
     'heaviside': '_sage_expr',
     'histogram': 'sage_plot',
     'hurwitz_zeta': '_sage_expr',
+    'i': '_sage_expr',
     'icosahedron': 'sage_plot3d',
     'ideal': '_sage_mpoly',
     'identity_matrix': '_sage_matrix',
@@ -419,7 +420,6 @@ ALIASES = {
     'FractionField': 'Frac',
     'Matrix': 'matrix',
     'Reals': 'RealField',
-    'i': 'I',
 }
 
 # the names `from sage_all import *` gives (sage_all.__all__)

@@ -1,0 +1,26 @@
+'3' '\\verb|&lt;|'
+<html>\[\verb|&lt;|\]</html>
+<html>\[\verb|a&lt;b&c>d|\]</html>
+<html>\[a &lt; b\]</html>
+<html>\[\verb|&lt;&lt;|\]</html>
+<html>\[\verb|&lt;a>&lt;b>|\]</html>
+<html>\[\verb|x&y|\]</html>
+<html>\[\verb|&lt;|\]</html>
+<html>\[\left[\verb|m&lt;n|\right]\]</html>
+<html>\[\left(\verb|&lt;|, \verb"b|"\right)\]</html>
+<html>\[\begin{array}{l}
+\verb|a&lt;|\\
+\verb|b&lt;|
+\end{array}\]</html>
+<html>\[x&lt;y&lt;z\]</html>
+<html>\[\verb|&lt;tag/>|\]</html>
+<html>\[a&lt;b 5\]</html>
+<html>\[\verb|q&lt;r|\]</html>
+<html>\(a&lt;b 5\)</html>
+<html>\(\verb|q&lt;r|\)</html>
+<html>\(\displaystyle a&lt;b 5\)</html>
+<html>\(\displaystyle \verb|q&lt;r|\)</html>
+'a&lt;b 5'
+'\\verb|q&lt;r|'
+<html>\[\newcommand{\lt}{&lt;}1\]</html> '\\newcommand{\\lt}{&lt;}\\verb|x&lt;y|'
+ValueError mode must be either 'display', 'inline', 'display_left' or 'plain'

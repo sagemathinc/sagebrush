@@ -1,0 +1,22 @@
+[package]
+name = "sagebrush-algos-interpolate-gridded-nd"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Interpolation on rectilinear grids in any number of dimensions, by tensor products of 1-D methods"
+
+[lib]
+name = "gridded"
+
+# (dd.rs asks for it: f64::mul_add; without it the results are the same)
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+pwcubic = { path = "../algo-interpolate-piecewise-cubic", package = "sagebrush-algos-interpolate-piecewise-cubic" }
+bspline = { path = "../algo-interpolate-bspline", package = "sagebrush-algos-interpolate-bspline" }
+
+[lints]
+workspace = true

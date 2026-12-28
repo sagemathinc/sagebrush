@@ -5,21 +5,24 @@
 /** What is to be kept once there is a worker to do it. Written down as it's opened, for its frame, or its tab, may be closed
  * before that: whichever page of the site is open then says it, else the next one. */
 const WAIT = "sb-keep-offline";
+/** Those of this page: told to a newer worker too, which knows a page the one before it didn't, or puts what it kept away. */
+const ours = new Set<string>();
 const waiting = (): string[] => { try { const l = JSON.parse(localStorage.getItem(WAIT) ?? "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
 /** What is written down told to the service worker: now, once there is one, and as another page of the site (a frame of this
  * one, a second tab) writes more down. */
 export function tellWaiting(sw: ServiceWorkerContainer) {
   const tell = () => {
     if (!sw.controller) return;
-    for (const p of waiting()) sw.controller.postMessage({ keepPage: p });
-    try { localStorage.removeItem(WAIT); } catch {}
+    for (const p of new Set([...waiting(), ...ours])) sw.controller.postMessage({ keepPage: p });
+    // (one on its way takes this one's place: told by the next page, if this one is closed before)
+    void sw.getRegistration().then((r) => { if (!r?.installing && !r?.waiting) localStorage.removeItem(WAIT); }).catch(() => {});
   };
   // (a first visit: it takes the page over a moment later; and a newer one keeps its own)
   sw.addEventListener("controllerchange", tell);
   addEventListener("storage", (e) => { if (e.key === WAIT && e.newValue) setTimeout(tell, 1500); });
   tell();
 }
-const note = (path: string) => { try { localStorage.setItem(WAIT, JSON.stringify([...new Set([...waiting(), path])])); } catch {} };
+const note = (path: string) => { ours.add(path); try { localStorage.setItem(WAIT, JSON.stringify([...new Set([...waiting(), path])])); } catch {} };
 /** `path` noted, for a script that other pages load: the worker is started, and told what waits, by them. */
 export function noteOffline(path: string) {
   note(path);
