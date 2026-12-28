@@ -227,6 +227,69 @@ export const requestUse = (u: AssistantMessage["usage"] | undefined): RequestUse
   return { input_tokens: u.input ?? 0, output_tokens: u.output ?? 0, ...(u.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(u.cost?.totalFromProvider ? { cost_usd: u.cost.total } : {}) };
 };
 
+const textResult = (r: ToolOut): AgentMessage => ({ role: "user", content: `${TEXT_CALL_NUDGE}\nIts result${r.isError ? " (an error)" : ""}:\n${clip(r.text) || "(no output)"}`, timestamp: Date.now() });
+
+const callKey = (s: Step) => JSON.stringify([s.tool, s.args]);
+// Native results already have the wording the model reads.
+function resultKey(s: Step) {
+  const r = s.result!;
+  const text = s.note ? (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") : r.text;
+  return JSON.stringify([!!r.isError, text]);
+}
+
+/** Shorten only the loop that stopped this run, and only for the model. Match the actual
+ *  parts of this run: a provider may use the same call ids again in a later reply. */
+type Loop = { calls: Step[]; skipped?: Step };
+function afterLoop(messages: AgentMessage[], loop: Loop, parts: Map<Step, ToolCall | AssistantMessage>): AgentMessage[] {
+  const n = loop.calls.length, first = loop.calls[0], end = loop.calls[n - 1];
+  // A last call written as text stops before Pi can put its result in the next request.
+  if (end.result && messages.at(-1) === parts.get(end)) messages = [...messages, textResult(end.result)];
+  // The failure guard counts even across successes and other calls. Keep the
+  // whole transcript unless every call in this stretch had the same result.
+  const steps = [...parts.keys()], start = steps.indexOf(first);
+  const key = callKey(first);
+  for (const [i, s] of loop.calls.entries()) {
+    if (steps[start + i] !== s || callKey(s) !== key) return messages;
+    if (s !== loop.skipped && (!s.result || resultKey(s) !== resultKey(first))) return messages;
+  }
+  const drop = new Set(loop.calls.slice(1).map((s) => parts.get(s)!));
+  // Pi records even the calls left in the reply after the guard fired. They
+  // never ran. Omit only more copies of the loop, each with its placeholder.
+  let skipped = 0;
+  for (const s of steps.slice(start + n)) {
+    if (s.turn !== end.turn || callKey(s) !== key) break;
+    drop.add(parts.get(s)!);
+    skipped++;
+  }
+  const out: AgentMessage[] = [], removed = new Set<string>();
+  let last: AssistantMessage | undefined;
+  for (const [i, m] of messages.entries()) {
+    if (m.role === "toolResult" && removed.delete(m.toolCallId)) continue;
+    const prev = messages[i - 1];
+    if (m.role === "user" && prev?.role === "assistant" && drop.has(prev) && typeof m.content === "string" && m.content.startsWith(TEXT_CALL_NUDGE)) continue;
+    if (m.role !== "assistant") { out.push(m); continue; }
+    last = m;
+    removed.clear();
+    if (drop.has(m)) continue;
+    const content = m.content.filter((c) => {
+      if (c.type !== "toolCall" || !drop.has(c)) return true;
+      removed.add(c.id);
+      return false;
+    });
+    if (content.length === m.content.length) out.push(m);
+    // A sentence accompanying only discarded calls belongs to the loop too.
+    else if (content.some((c) => c.type === "toolCall")) out.push({ ...m, content });
+  }
+  const result = first.result?.isError ? "the same error" : "the same result";
+  const text = `I requested the same ${first.tool} call ${n} times. ${loop.skipped ? "The last request was blocked. " : ""}The calls returned ${result}, so I stopped.`;
+  if (last) {
+    const { api, provider, model, usage, timestamp } = last;
+    const note = skipped ? `${text} I skipped ${skipped} more in the same reply.` : text;
+    out.push({ role: "assistant", api, provider, model, usage, timestamp, content: [{ type: "text", text: note }], stopReason: "stop" });
+  }
+  return out;
+}
+
 export type RunOpts = {
   /** model turns at most (0: no cap; the repeat and failure guards still end a run that spins) */
   maxSteps: number; maxTokens: number; temperature: number; signal: AbortSignal;
@@ -255,18 +318,34 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   const cap = o.maxSteps > 0 ? o.maxSteps : Infinity;
   const toolArgs = new Map(o.specs.map((t) => [t.name, new Set(Object.keys(t.args))]));
   const byId = new Map<string, Step>();
-  const failing = new Map<string, number>();
-  let stuck: string | null = null, lastKey = "", streak = 0;
-  const callKey = (tool: string, args: unknown) => { try { return tool + " " + JSON.stringify(args ?? {}).replace(/\s+/g, " "); } catch { return tool; } };
+  const parts = new Map<Step, ToolCall | AssistantMessage>();
+  const failing = new Map<string, Step[]>();
+  let loop: Loop | undefined, stuck: string | null = null, lastKey = "";
+  let streak: Step[] = [];
+  const repeated = (k: string, s: Step) => {
+    if (k !== lastKey) { lastKey = k; streak = []; }
+    streak.push(s);
+    if (streak.length < REPEAT_STOP) return false;
+    stuck = `the same ${s.tool} call ${streak.length} times in a row`;
+    loop = { calls: streak, skipped: s };
+    return true;
+  };
+  const failed = (k: string, s: Step) => {
+    const failures = failing.get(k) ?? [];
+    failures.push(s); failing.set(k, failures);
+    if (failures.length === 3 && !stuck) {
+      const same = failures.every((f) => resultKey(f) === resultKey(s));
+      stuck = same ? `${s.tool} failed the same way three times` : `${s.tool} failed three times`;
+      loop = { calls: failures.slice() };
+    }
+  };
   const agentTools: AgentTool<any>[] = o.specs.map((t) => ({
     name: t.name, label: t.name, description: t.doc, parameters: paramsOf(t), executionMode: "sequential",
-    async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
+    async execute(id: string, params: Record<string, unknown>, signal?: AbortSignal) {
       // (the run is stopping (a guard tripped): no later call of the same reply runs)
       if (stuck) return { content: [{ type: "text", text: "Not run: the run is stopping." }], details: {}, isError: true };
-      const k = callKey(t.name, params);
-      if (k === lastKey) streak++; else { lastKey = k; streak = 1; }
-      if (streak >= REPEAT_STOP) {
-        stuck = `the same ${t.name} call ${streak} times in a row`;
+      const s = byId.get(id);
+      if (s && repeated(callKey(s), s)) {
         agent.abort();
         return { content: [{ type: "text", text: "Not run: the same call again; the run ends." }], details: {}, isError: true };
       }
@@ -292,19 +371,17 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       const tc = noCall ? textToolCall(textOf(message), toolArgs) : null;
       if (tc && textCalls < 2 && calls < cap) {
         textCalls++;
-        answer = null;
+        answer = null; stop = "cap"; // The text was a call. Retract its final status too.
         o.onRetract?.(calls);
         const s: Step = { turn: calls, tool: tc.name, args: tc.args, note: "written as text: run for it" };
-        steps.push(s); o.onCall?.(s);
+        parts.set(s, message); steps.push(s); o.onCall?.(s);
         // (run before the model goes on, as a call it made: the same guards, and its result told to it)
-        const k = callKey(tc.name, tc.args);
-        if (k === lastKey) streak++; else { lastKey = k; streak = 1; }
-        s.result = streak >= REPEAT_STOP ? { text: "Not run: the same call again.", isError: true } : await tools.call(tc.name, tc.args, o.signal).catch((e) => ({ text: errText(e), isError: true }));
-        if (streak >= REPEAT_STOP) stuck = `the same ${tc.name} call ${streak} times in a row`;
-        if (s.result.isError) { const n = (failing.get(k) ?? 0) + 1; failing.set(k, n); if (n >= 3 && !stuck) stuck = `${tc.name} failed the same way three times`; }
+        const k = callKey(s);
+        s.result = repeated(k, s) ? { text: "Not run: the same call again.", isError: true } : await tools.call(tc.name, tc.args, o.signal).catch((e) => ({ text: errText(e), isError: true }));
+        if (s.result.isError) failed(k, s);
         o.onStep?.(s);
         if (stuck) return { action: "end" };
-        agent.steer({ role: "user", content: `${TEXT_CALL_NUDGE}\nIts result${s.result.isError ? " (an error)" : ""}:\n${clip(s.result.text) || "(no output)"}`, timestamp: Date.now() });
+        agent.steer(textResult(s.result));
         came();
         return { action: "continue" };
       }
@@ -325,16 +402,27 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (!firstAt && ae?.type !== "start") firstAt = performance.now();
       if (ae?.type === "text_delta" && typeof ae.delta === "string") o.onText?.(calls + 1, ae.delta);
     }
-    if (e.type === "message_end") o.onMessage?.(e.message);
-    if (e.type === "message_end" && (e.message as AssistantMessage).role === "assistant") {
-      const m = e.message as AssistantMessage;
+    if (e.type === "message_end") {
+      const m = e.message;
+      if (m.role !== "assistant") { o.onMessage?.(m); return; }
       calls++;
+      const tcs = m.content.filter((c): c is ToolCall => c.type === "toolCall");
+      // Pi uses the ids from this message to execute calls and pair their
+      // results. Give missing or duplicate ids a place of their own first.
+      const ids = new Set(tcs.map((c) => c.id)), used = new Set<string>();
+      for (const [i, c] of tcs.entries()) {
+        if (!c.id || used.has(c.id)) {
+          c.id = `call_${calls}_${i}`;
+          while (ids.has(c.id)) c.id += "_";
+        }
+        used.add(c.id);
+      }
+      o.onMessage?.(m);
       const u = m.usage, use = requestUse(u);
       if (use) o.onUse?.(use);
       const pin = (u?.input ?? 0) + (u?.cacheRead ?? 0) + (u?.cacheWrite ?? 0);
       tokensIn += pin; tokensOut += u?.output ?? 0; cost += u?.cost?.total ?? 0;
       if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }
-      const tcs = m.content.filter((c): c is ToolCall => c.type === "toolCall");
       const text = textOf(m);
       if (m.stopReason === "error" || m.stopReason === "aborted") {
         const why = spec.failure() ?? m.errorMessage ?? m.stopReason;
@@ -355,7 +443,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       for (const c of tcs) {
         const s: Step = { turn: calls, thought: text || undefined, tool: c.name, args: c.arguments as Record<string, unknown> };
         if ((c as any).argumentsError) s.error = String((c as any).argumentsError).slice(0, 300);
-        byId.set(c.id, s); steps.push(s);
+        parts.set(s, c); byId.set(c.id, s); steps.push(s);
       }
     }
     if (e.type === "tool_execution_start") { const s = byId.get(e.toolCallId); if (s) o.onCall?.(s); }
@@ -364,11 +452,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (s) {
         const r = e.result as { content?: { type: string; text?: string }[] };
         s.result = { text: (r?.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join("\n"), ...(e.isError ? { isError: true } : {}) };
-        if (e.isError) {
-          const k = callKey(s.tool!, s.args), n = (failing.get(k) ?? 0) + 1;
-          failing.set(k, n);
-          if (n >= 3 && !stuck) stuck = `${s.tool} failed the same way three times`;
-        }
+        if (e.isError) failed(callKey(s), s);
         o.onStep?.(s);
       }
     }
@@ -376,9 +460,10 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
   finally { o.signal.removeEventListener("abort", onAbort); }
   if (o.signal.aborted) stop = "aborted";
-  else if (stuck && stop !== "final") { stop = "stuck"; errors.push(`stopped: ${stuck}`); }
+  else if (stuck && (stop as RunStop) !== "final") { stop = "stuck"; errors.push(`stopped: ${stuck}`); }
   if (stop === "cap") errors.push(answer === null && calls < cap ? "ended without an answer" : `no final answer in ${o.maxSteps} steps`);
-  return { answer, stop, steps, turns: calls, tokensIn, tokensOut, cost, errors, ...(truncated ? { truncated: true } : {}), session: agent.state.messages.filter((m) => (m as { role?: string }).role !== "system") };
+  const session = agent.state.messages.filter((m) => (m as { role?: string }).role !== "system");
+  return { answer, stop, steps, turns: calls, tokensIn, tokensOut, cost, errors, ...(truncated ? { truncated: true } : {}), session: loop && !o.signal.aborted ? afterLoop(session, loop, parts) : session };
 }
 
 /** A conversation's Pi transcript, kept with it: at most `chars` characters of JSON, whole exchanges dropped from the
