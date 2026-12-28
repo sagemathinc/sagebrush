@@ -31,7 +31,7 @@ FROM sync_accounts GROUP BY state`,
      vb AS (SELECT owner, SUM(manifest_bytes) AS b FROM versions GROUP BY owner),
      cn AS (SELECT owner, COUNT(*) AS n FROM collections GROUP BY owner),
      sn AS (SELECT account_id, COUNT(*) AS n FROM sessions WHERE expires > ?1 GROUP BY account_id)
-SELECT a.account_id, a.created, a.last_login, a.last_active, a.deleting,
+SELECT a.account_id, a.created, a.last_login, a.last_active, a.deleting, a.disabled,
        COALESCE(hb.b, 0) + COALESCE(vb.b, 0) AS shared_bytes,
        COALESCE(cn.n, 0) AS shares, COALESCE(sn.n, 0) AS sessions
 FROM accounts a
@@ -46,7 +46,7 @@ LIMIT ?2 OFFSET ?3`,
      vb AS (SELECT owner, SUM(manifest_bytes) AS b FROM versions GROUP BY owner),
      cn AS (SELECT owner, COUNT(*) AS n FROM collections GROUP BY owner),
      sn AS (SELECT account_id, COUNT(*) AS n FROM sessions WHERE expires > ?1 GROUP BY account_id)
-SELECT a.account_id, a.created, a.last_login, a.last_active, a.deleting,
+SELECT a.account_id, a.created, a.last_login, a.last_active, a.deleting, a.disabled,
        COALESCE(hb.b, 0) + COALESCE(vb.b, 0) AS shared_bytes,
        COALESCE(cn.n, 0) AS shares, COALESCE(sn.n, 0) AS sessions
 FROM accounts a
@@ -55,6 +55,8 @@ LEFT JOIN vb ON vb.owner = a.account_id
 LEFT JOIN cn ON cn.owner = a.account_id
 LEFT JOIN sn ON sn.account_id = a.account_id
 WHERE a.account_id = ?4`,
+  // whether an account exists, is being deleted and is blocked, before it is blocked or unblocked (?1 = its id)
+  STATE: `SELECT deleting, disabled FROM accounts WHERE account_id = ?1`,
   // Q-A3: sync's rows for the shown accounts (?1 = a JSON array of their hashes)
   A3: `SELECT account_hash, state, generation, claim_bytes FROM sync_accounts
 WHERE account_hash IN (SELECT value FROM json_each(?1))`,
@@ -114,7 +116,7 @@ FROM identities i WHERE i.email IS NOT NULL AND i.account_id IN (SELECT value FR
      vb AS (SELECT owner, SUM(manifest_bytes) AS b FROM versions GROUP BY owner),
      cn AS (SELECT owner, COUNT(*) AS n FROM collections GROUP BY owner),
      sn AS (SELECT account_id, COUNT(*) AS n FROM sessions WHERE expires > ?1 GROUP BY account_id)
-SELECT a.account_id, a.created, a.last_login, a.last_active, a.deleting,
+SELECT a.account_id, a.created, a.last_login, a.last_active, a.deleting, a.disabled,
        COALESCE(hb.b, 0) + COALESCE(vb.b, 0) AS shared_bytes,
        COALESCE(cn.n, 0) AS shares, COALESCE(sn.n, 0) AS sessions
 FROM accounts a

@@ -213,7 +213,9 @@ export function setWorkspace(v: typeof workspace) { workspace = v; }
  *  can't be. */
 export let filesWait: (() => void)[] | null = [];
 export function filesKnown() { const l = filesWait; filesWait = null; for (const f of l ?? []) try { f(); } catch (e) { reportError(e); } }
-export function setOpenArtifact(v: typeof openArtifact) { openArtifact = v; }
+/** A file shown or the panel closed, even if the panel ends up as it was. */
+export let paneChanges = 0;
+export function setOpenArtifact(v: typeof openArtifact) { if (v !== openArtifact) paneChanges++; openArtifact = v; }
 export function setFullscreen(v: typeof fullscreen) { fullscreen = v; }
 export function setHeadKey(v: typeof headKey) { headKey = v; }
 export function setConnectedHere(v: typeof connectedHere) { connectedHere = v; }
