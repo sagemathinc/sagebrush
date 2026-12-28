@@ -597,10 +597,11 @@ export function searchFields(chats: Iterable<{ id: string; title: string; fields
   }
   return { hits, cut, more: cut.size > 0 };
 }
+export const titleField = (text: string): ChatField => ({ kind: "title", field: "title", text, entry: "", time: 0 });
 function* localFields(t: Thread): Generator<ChatField> {
   yield* fieldsOf(t);
   // A title the page made would repeat a message. Include the person's own, even before the first message.
-  if (isNamed(t)) yield { kind: "title", field: "title", text: t.title, entry: "", time: 0 };
+  if (isNamed(t)) yield titleField(t.title);
 }
 
 /** This browser's own chats searched. */

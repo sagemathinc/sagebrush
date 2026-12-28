@@ -43,6 +43,29 @@ const ok = (id, cond, msg, detail) => {
   S.places(() => []); S.drop();
 }
 
+// ---- a chat's name: found where the person gave it (or nothing here tells), not where it repeats a message
+{
+  const thread = (title, ...texts) => ({ id: title, title, entries: texts.map((text, i) => ({ kind: "user", id: `u${i}`, text, mode: "sent", time: i })), artifacts: [], applied_seq: 0 });
+  const kept = { given: thread("Geometry lab", "count triangles"), made: thread("Geometry notes", "Geometry notes"), later: thread("Geometry later", "hi", "Geometry later") }, open = { shown: thread("Geometry shown", "Geometry shown"), named: thread("Geometry named", "count squares") };
+  let chats = Object.entries({ ...kept, ...open, unseen: { title: "Geometry unseen" }, blank: { title: "" } }).map(([id, t], i) => ({ id, title: t.title, updated: i }));
+  const all = chats, S = hostSearch({ list: async () => Object.keys(kept).map((chat) => ({ host: "h", chat, at: 1, size: 1 })), get: async (_h, chat) => ({ thread: kept[chat] }) });
+  const answers = { index: { result: { hits: [] } }, old: { error: { code: -32601, message: "no method" } } };
+  let answer = answers.index;
+  const host = () => ({ id: "h", name: "h", chats, open: (id) => open[id], away: () => false, connect: async () => { chats = all; return true; }, call: async () => answer });
+  const names = (r) => r.hits?.filter((h) => h.field === "title").map((h) => h.chat).sort().join();
+  const [p] = S.places(() => [host()]);
+  await p.ready();
+  const here = names(p.here("geometry", {})), index = names(await p.ask("geometry", {}));
+  chats = [];
+  const [q] = S.places(() => [host()]), before = names(q.here("geometry", {})), listed = names(await q.ask("geometry", {}));
+  answer = answers.old;
+  const old = await q.ask("geometry", {}), oldHere = names(p.here("geometry lab", {}));
+  ok("HS-names", here === "given,named,unseen" && index === here, "a host's chat is found by the name the person gave it, in what's here and in its host's answer; one named by its own message isn't listed twice", { here, index });
+  ok("HS-names-listed", before === "" && listed === "given,named,unseen", "…also where this browser had no list of its chats until the host answered", { before, listed });
+  ok("HS-names-old", old.none === "old" && oldHere === "given", "…and by a host too old to be asked, from what's here", { old, oldHere });
+  S.places(() => []); S.drop();
+}
+
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const origin = `http://127.0.0.1:${port}`;
@@ -140,6 +163,16 @@ try {
   await click(".sb-cs-ghead button");
   const s3 = await search();
   ok("HS-more-open", s3.groups[0].hits === 4 && s3.groups[0].later === 0, "…and a press shows them", s3);
+  // (by name: one kept here and one never opened, before its host answers and after)
+  let go2; const hold2 = new Promise((r) => (go2 = r));
+  at["chat.search"] = () => hold2.then(() => undefined);
+  await typed("Another ONE");
+  await found("Another ONE", `s.groups.length === 1`);
+  const n1 = await search();
+  go2(); delete at["chat.search"];
+  await found("Another ONE", `s.sources.find((x) => x.id === ${JSON.stringify(ID)})?.status === "1 result"`);
+  const n2 = await search();
+  ok("HS-name", [n1, n2].every((s) => s.groups.length === 1 && s.groups[0].chat === OTHER && s.groups[0].hits === 1 && /title$/.test(s.rows[0])), "a host's chat never opened here, found by its name with the host slow and once it answered: one result", { n1, n2 });
   await typed("zebra crossing");
   ok("HS-none", await found("zebra crossing", `s.sources.find((x) => x.id === ${JSON.stringify(ID)})?.status === "0 results"`), "nothing anywhere: it says so", await search());
   at["chat.search"] = () => ({ error: { code: -32601, message: "no method" } });
@@ -168,6 +201,14 @@ try {
   const scopes = await ev(`[...document.querySelector(".sb-cs select").options].map((x) => x.text)`);
   ok("HS-scopes", scopes.join() === "All chats,In this browser,On lab box", "the host is a place to search by itself", scopes);
   H = startHost({ ...hostOpts, port: hostPort });
+
+  // ---- a chat of its found by name, opened: the chat itself, with no words to find in it
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 30000);
+  await key("F", "KeyF", 70, 2 | 8);
+  await typed("another one");
+  await found("another one", `s.groups.length === 1 && s.groups[0].chat === "${OTHER}"`);
+  await click(`.sb-cs-group[data-chat="${OTHER}"] .sb-cs-hit`);
+  ok("HS-name-opens", await seen(`new URLSearchParams(location.search).get("chat") === "${OTHER}" && /nobody has moved/.test(${log}) && !window.__sbFind.state().open`), "a result that is a chat's name opens that chat, at its messages", await ev(`[location.search, window.__sbFind.state()]`));
 
   // ---- forgotten: nothing of it is left in the results
   await key("F", "KeyF", 70, 2 | 8);

@@ -403,6 +403,18 @@ try {
     const title = await ev(`document.querySelector('${row} mark')?.textContent`);
     const opened = await click(row) && await until(`new URL(location.href).searchParams.get('chat') === 'geometry'`);
     ok("ST-search-title", title === "Geometry lab" && opened && !(await look()).open, "a chat named before its first message is found by title and opens without a find bar", { title, opened });
+    // (the board over the chat: a result leaves it, whichever kind, also one of the chat behind it)
+    const board = async (words, chat) => {
+      await ev(`(document.querySelector("#side-board").hidden = false, true)`);
+      await click("#side-board");
+      const over = await until(`document.body.classList.contains('board-on') && new URL(location.href).searchParams.has('board')`);
+      await search(words);
+      await click(`.sb-cs-group[data-chat="${chat}"] .sb-cs-hit`);
+      await until(`!document.body.classList.contains('board-on') && new URL(location.href).searchParams.get('chat') === '${chat}'`, 5000);
+      return ev(`[${over}, document.body.classList.contains('board-on'), location.search.includes('board'), new URL(location.href).searchParams.get('chat'), !!document.querySelector('main').getClientRects().length, window.__sbFind.state().open].join()`);
+    };
+    const left = { message: await board("one kiwi", "turns"), title: await board("geometry lab", "geometry"), behind: await board("geometry lab", "geometry") };
+    ok("ST-search-board", left.message === "true,false,false,turns,true,true" && left.title === "true,false,false,geometry,true,false" && left.behind === left.title, "a result opened while the board is shown, a message or a title: the board goes, the chat is seen and the address is its own", left);
   }
 
   // ---- on a laptop's screen: room for the results, and the arrows and Enter go to one

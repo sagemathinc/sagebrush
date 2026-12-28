@@ -4,12 +4,14 @@
 // it is now; the others' kept copies (hostlink/chat-cache.ts) are read into memory once, as the search box opens, only
 // their texts, a tool's output cut to BODY_MAX, KEEP_MAX characters in all, the chats seen last first; and let go a while
 // after it closes. A host is asked one search at a time: of those typed meanwhile, only the latest. What it answers is
-// checked: nothing but results, of a bounded number and size, gets into the list.
+// checked: nothing but results, of a bounded number and size, gets into the list. A chat's name is looked for in the page's
+// own list of the host's chats, so one is found by it with the host away, or too old to be asked.
 import { fieldsOf, type SearchField } from "../../workspace/agent-chat/search";
+import { madeTitles } from "../../workspace/agent-chat/title";
 import type { Thread } from "../../workspace/agent-chat/events";
 import type { chatCache } from "../../workspace/hostlink/chat-cache";
 import type { Reply } from "../../workspace/hostlink/host-client";
-import { searchFields, type ChatHit, type SearchPlace } from "../chat-search-ui";
+import { searchFields, titleField, type ChatHit, type SearchPlace } from "../chat-search-ui";
 
 export const BODY_MAX = 4_000, KEEP_MAX = 60_000_000;
 const LET_GO_MS = 120_000;
@@ -41,7 +43,7 @@ function hitOf(h: any, title: (chat: string) => string): ChatHit | null {
   return { chat: h.conversation, title: title(h.conversation), t: h.t, entry: h.entry, kind: h.kind === "user" ? "user" : "turn", field: h.field, key: isId(h.key) ? h.key : "", ...(Number.isSafeInteger(h.piece) && h.piece > 0 ? { piece: h.piece } : {}), seq: h.seq, snippet: { text: s.text, start: s.start, end: s.end }, n: h.n, ...(h.more ? { more: true as const } : {}) };
 }
 
-type Texts = { at: number; fields: SearchField[]; size: number };
+type Texts = { at: number; fields: SearchField[]; /** the titles its messages may have given it */ made: string[]; size: number };
 const short = (f: SearchField): SearchField => (f.field === "body" && f.text.length > BODY_MAX ? { ...f, text: f.text.slice(0, BODY_MAX) } : f);
 
 export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "get">) {
@@ -79,7 +81,7 @@ export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "g
       const fields = [...fieldsOf(c.thread)].map(short), n = fields.reduce((s, f) => s + f.text.length, 0);
       if (size + n > KEEP_MAX) { full = n <= KEEP_MAX; continue; }
       for (let j = rows.length - 1; j > i && all + n > KEEP_MAX; j--) leave(key(rows[j].host, rows[j].chat));
-      kept.set(k, { at: r.at, fields, size: n });
+      kept.set(k, { at: r.at, fields, made: madeTitles(c.thread), size: n });
       size += n; all += n;
       await new Promise((f) => setTimeout(f));
     }
@@ -87,6 +89,13 @@ export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "g
   }
   const held = () => [...kept.values()].reduce((s, t) => s + t.size, 0);
   const drop = () => { turn++; kept.clear(); reading = null; read = false; };
+
+  /** A host's chats by name. One made of what was said in it only repeats a message: it's left out where the messages are
+   *  here to tell. */
+  const byName = (h: HostToSearch, c: HostToSearch["chats"][number]) => {
+    const t = h.open(c.id), made = t ? madeTitles(t) : kept.get(key(h.id, c.id))?.made;
+    return c.title && !made?.includes(c.title) ? [titleField(c.title)] : [];
+  };
 
   return {
     places(hosts: () => HostToSearch[]): SearchPlace[] {
@@ -96,9 +105,8 @@ export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "g
         name: h.name,
         here: (query, o) => searchFields((function* () {
           for (const c of [...h.chats].sort((a, b) => b.updated - a.updated)) {
-            const t = h.open(c.id), title = c.title || "New chat";
-            if (t) yield { id: c.id, title, fields: fieldsOf(t) };
-            else { const k = kept.get(key(h.id, c.id)); if (k) yield { id: c.id, title, fields: k.fields }; }
+            const t = h.open(c.id);
+            yield { id: c.id, title: c.title || "New chat", fields: (function* () { yield* t ? fieldsOf(t) : kept.get(key(h.id, c.id))?.fields ?? []; yield* byName(h, c); })() };
           }
         })(), query, o),
         ready() {
@@ -117,10 +125,12 @@ export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "g
           const a = r.result as { hits?: unknown; cut?: unknown; more?: unknown; reading?: { done?: unknown; total?: unknown }; unread?: unknown } | undefined;
           if (!Array.isArray(a?.hits)) return { none: "failed" };
           // (its chats as they're named now)
-          const names = new Map((hosts().find((x) => x.id === h.id)?.chats ?? h.chats).map((c) => [c.id, c.title]));
+          const its = hosts().find((x) => x.id === h.id) ?? h, names = new Map(its.chats.map((c) => [c.id, c.title]));
+          // (by name too, now that it's connected: this browser may have had no list of its chats before)
+          const named = searchFields(its.chats.map((c) => ({ id: c.id, title: c.title, fields: byName(its, c) })), query, o);
           const done = Number(a.reading?.done), total = Number(a.reading?.total);
           return {
-            hits: a.hits.slice(0, HITS_MAX).map((x) => hitOf(x, (c) => names.get(c) || "Chat")).filter((x) => x !== null), more: a.more === true,
+            hits: [...named.hits, ...a.hits.slice(0, HITS_MAX).map((x) => hitOf(x, (c) => names.get(c) || "Chat")).filter((x) => x !== null)], more: a.more === true || named.more,
             cut: new Set(Array.isArray(a.cut) ? a.cut.slice(0, HITS_MAX).filter(isId) : []),
             ...(a.reading ? { reading: total > 0 ? Math.min(1, done / total) : 0 } : {}), ...(Array.isArray(a.unread) && a.unread.length ? { unread: a.unread.length } : {}),
           };
