@@ -751,6 +751,8 @@ class _SeriesPolynomial(_TowerPolynomial):
     __radd__, __rmul__ = __add__, __mul__
 
     def __eq__(self, other):
+        if _parents.in_no_ring(other):
+            return NotImplemented
         if _several(other):
             return NotImplemented if hasattr(other, "nrows") else False
         if _series._reject_pole(self._ring._base, other):
