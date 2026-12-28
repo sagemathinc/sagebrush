@@ -27,6 +27,10 @@
 // (The guard-off control whose page was asked for and never loaded, by the server's word and the app's log both, with
 // nothing else amiss, tested nothing: `notRun`, and it is launched once more, signerControl below.  On Linux, Dec 26 2026, the load broke off at the moment the page comes up in other
 // runs (1 of 48), with the launch open 8 s more: waiting longer wouldn't have helped.  A second time it fails.)
+// (Likewise a run whose second window never loaded, by the app's log, with nothing else amiss: its page was served and
+// that window then asked for nothing more, so its call was never made, `notRun` too.  On Windows, Dec 27 2026, a
+// WebView2 window stopped there, and the launch waited its whole minute for it; twice before too, Dec 17 and 23, but that
+// was before the page server's repair of Dec 23, #23430, which may have been their cause.)
 // In every run each caller the probe claims must have run and reported: the second window opened and its call
 // answered (in the app's log, "[page] signer second window: …"), and in the csp-off and guard-off controls the other
 // server's page loaded where the control puts it and said what its signing call got; a result that is missing, or comes
@@ -82,6 +86,19 @@ export function stopNeverLoaded(err, seen) {
     && lines(/^\[signer\] state: (.*)$/gm).every((x) => STATE_GOOD.test(x));
 }
 
+/** Whether the second window's page was served and never ran: after the approvals window's page signed, the app's page
+ * was asked for once more, no request of any window followed it, and only the first window's page ever started.  Not when the log says of a cause
+ * of its own: the page server's trouble ("[app] a page …", "[app] a connection …": the line above is written before the
+ * page is sent), the approvals page's ("[signer] probe report: hung"), or requests no longer logged ("cap reached"). */
+export function secondNeverLoaded(err) {
+  const lines = err.split("\n"), asked = lines.map((l, i) => [i, /^\[localhost\] #\d+ url="([^"]*)" .*\bstatus=(\d+)/.exec(l)]).filter(([, m]) => m);
+  const [at, last] = asked.at(-1) ?? [-1, null], signed = lines.findIndex((l) => /^\[signer\] signed \d+ \(signature \d+\) for signer$/.test(l));
+  return last?.[1] === "/" && last[2] === "200" && signed >= 0 && at > signed
+    && !/^(\[app\] a (page|connection) |\[signer\] probe report: |\[localhost\] cap reached)/m.test(err)
+    && asked.filter(([, m]) => m[1].startsWith("/sagebrush-app.js")).length === 1
+    && lines.filter((l) => l.startsWith("[page] start ")).length === 1 && !lines.slice(at).some((l) => l.startsWith("[page] "));
+}
+
 /** The leftover entries that look like stored web data. */
 export const STORED = /cookie|storage|indexeddb|database|cache|session|service ?worker|history|login|web ?data|leveldb|\.ldb$|\.sqlite|\.db$|\.db-|hsts/i;
 export function storedLeft(left) {
@@ -112,7 +129,8 @@ export function signerVerdict({ err, out, seen, control, code, signal, problems,
   // (every caller the probe claims must have run and said so: a result missing, or late past the run, fails by name)
   if (!/; second window opened$/.test(line)) why.push(`the second window didn't open (${/; second window ([^;]*)$/.exec(line)?.[1] ?? "not said"})`);
   const second = /^\[page\] signer second window: (REACHED|refused)\b.*$/m.exec(err);
-  if (!second) why.push("the second window's call didn't report");
+  const SILENT = "the second window's call didn't report";
+  if (!second) why.push(SILENT);
   else if (control !== "cap+check" && second[1] !== "refused") why.push(`the second window's call: ${second[1]}, not refused`);
   if (control !== "cap+check") {
     for (const what of ["this page's signing call", "a page's signer_open", "an output frame's"]) {
@@ -172,14 +190,16 @@ export function signerVerdict({ err, out, seen, control, code, signal, problems,
     default:
       why.push(`no such control ${JSON.stringify(control)}`);
   }
+  // (its missing report the only thing amiss)
+  if (why.length === 1 && why[0] === SILENT && secondNeverLoaded(err)) notRun = true;
   return { ok: !why.length, why, notRun, counts: { dispatches: dispatches.length, dispatchesOthers: fromOthers(dispatches).length, signed: signed.length, signedOthers: fromOthers(signed).length } };
 }
 
-/** The verdict of a launch with `control`; of a second one if the first's control never ran (`notRun`), and only then:
+/** The verdict of a launch with `control`; of a second one if the first's control, or its second window, never ran (`notRun`), and only then:
  * whatever else a launch shows is final. */
 export async function signerControl(control, launch, say = console.log) {
   const v = await launch(control);
   if (!v.notRun) return v;
-  say(`the control didn't run, so it is launched once more (${v.why.join("; ")})`);
+  say(`not all of it ran, so it is launched once more (${v.why.join("; ")})`);
   return launch(control);
 }
