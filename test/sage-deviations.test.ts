@@ -306,7 +306,7 @@ test("an unevaluated integral has the digits asked for, or refuses, by every way
       "-0.0029439417559970751161078659265 t + 1.2470560582440029248838921341 -1.2470560582440029248838921341",
     "10.000000000000000000000000000 1.7724538509055160272981674833 0.34657359027997265470861606073 - 0.78539816339744830961566084582*I",
     "the value is 0 or too close to it for a number of correct digits", ...Array(2).fill("halving the step does not bring the digits: a kink, a pole or a fast oscillation inside"),
-    "the value in double precision is another one", "the integrand has a very narrow peak at about 0.313",
+    "the value in double precision is another one", "the integrand has a very narrow peak or a pole at about 0.313",
     "t + 3.1415926535897932384626433833", "3.1415926535897932385 == 3.0000000000000000000", "1.4142135623730950488*t",
     ...Array(4).fill("TypeError cannot evaluate symbolic expression numerically"),
   ]);
