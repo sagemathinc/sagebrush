@@ -84,7 +84,7 @@ test("the text means what lowerSage makes", () => {
     // (on purpose: f"{2^2=}" shows its text, which is Sage's here; f(x,) and f(x,y,) have var("x,") and var("x,y,"))
     if (r.options.file || r.options.do_time || r.options.numeric_literals === false || /=\}|^f\([^()]*,\s*\)/.test(r.input)) continue;
     const input = r.options.ignore_prompts ? r.input.replace(/^(sage:|>>>)\s*/, "") : r.input;
-    const want = tree(() => lowerSage(parseSage(input, "exec", { implicit: r.options.implicit })));
+    const want = tree(() => lowerSage(parseSage(input, "exec", { implicit: r.options.implicit, file: r.options.file })));
     if (want === null) continue;
     n++;
     const got = text(r.input, r.options), t = tree(() => parse(got));
@@ -108,6 +108,8 @@ test("line ends, blanks, options", () => {
     ["1".repeat(4301), {}, `Integer('${"1".repeat(4301)}')`],
     ["$ 2^3 ? 1__0 'a", {}, "$ Integer(2)**Integer(3) ? 1__0 'a"],
     ["time R.<x> = f(1); time y", { do_time: true, implicit: 0 }, text("time R.<x> = f(1)", { do_time: true }) + "; " + text("time y", { do_time: true })],
+    // (Sage's answer: the `else` after the ";" belongs to the next statement)
+    ["time if x; y if a else b", { do_time: true }, text("time if x", { do_time: true }) + "; y if a else b"],
     ["time is x; time.y; time = 1", { do_time: true }, "time is x; time.y; time = Integer(1)"],
     ["from __future__ import annotations; x = 1\n", { file: true }, "from __future__ import annotations; _sage_const_1 = Integer(1); x = _sage_const_1 "],
   ];
@@ -127,7 +129,7 @@ test("words in any order: never refused, and always an end", () => {
     for (let j = 1 + r(12); j > 0; j--) src += words[r(words.length)] + (r(3) === 0 ? " " : "");
     const options = { implicit: [0, 0, 5, 10][r(4)], do_time: r(4) === 0, file: r(4) === 0 };
     try {
-      const got = text(src, options), want = tree(() => lowerSage(parseSage(src, "exec", { implicit: options.implicit })));
+      const got = text(src, options), want = tree(() => lowerSage(parseSage(src, "exec", { implicit: options.implicit, file: options.file })));
       if (want === null || options.do_time || options.file || /=\s*\}|,\s*\)/.test(src)) continue;
       const t = tree(() => parse(got)), d = t === null ? "no Python" : differ(want, t);
       if (d !== null) failures.push(`${show([options, src])} ${show(got)}: ${d}`);
@@ -159,6 +161,12 @@ test("the text of long chains of powers and signs", () => {
   const n = 8000, text = preparseText(Array(n).fill("x").join("^-"));
   assert.equal(text, Array(n).fill("x").join("**-"));
   assert.equal(preparseText("- + ~ ".repeat(n / 4) + "x"), "- + ~ ".repeat(n / 4) + "x");
+});
+
+test("many timed statements on one line take linear time", () => {
+  const n = 40000, t0 = performance.now(), got = preparseText("time if x;".repeat(n), { do_time: true }), ms = performance.now() - t0;
+  assert.equal(got, (preparseText("time if x", { do_time: true }) + ";").repeat(n));
+  assert.ok(ms < 3000, `${ms.toFixed(0)} ms`);
 });
 
 // (300 and 3,000 of each kind in each other give Sage's text too.  A text that is deeper than the parser's stack is read

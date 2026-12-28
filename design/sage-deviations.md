@@ -84,7 +84,7 @@ origin.
 
 Pinned by the doctest of `MPolynomialIdeal.elimination_ideal` in `lib/_sage_mpoly.py`.
 
-## Strings are read as Python 3.14 reads them, t-strings too
+## Strings are read as Python 3.14 reads them
 
 Sagebrush's preparser finds the strings of a source as CPython's tokenizer does (PEP 701 and PEP 750). Sage 10.10 does
 the same for f-strings that reuse the quotes around them, but differs in the places below, where it changes the text of a
@@ -93,21 +93,18 @@ string, leaves Sage syntax in code or misses the end of a line. Each row below i
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `t"{d["1.5"]}"` | `t"{d["1.gen(5)"]}"` | `t"{d["1.5"]}"` |
-| `t"{1.5r} 2.5"` | `t"{1.5r} 2.5"`, a `SyntaxError` | `t"{1.5} 2.5"` |
 | `0r if"{1.5}"else 1r` | `0 if"{RealNumber('1.5')}"else 1` | `0 if"{1.5}"else 1` |
 | `f"{x:{x:{1.5r}}}"` | `f"{x:{x:{1.5r}}}"`, a `SyntaxError` | `f"{x:{x:{1.5}}}"` |
 | `f"{x:{1.5}{{1.5}}}"` | `f"{x:{RealNumber('1.5')}{{RealNumber('1.5')}}}"` | `f"{x:{RealNumber('1.5')}{{1.5}}}"` |
 | `f(t)=t`, a carriage return, `print(f(2))` | one definition with the `print` inside it, a `SyntaxError` | two lines: `2` |
 
 Sage does not know the prefix `t`, so the text and the fields of a t-string change places when a field reuses the
-quotes. In Sagebrush a t-string's fields are Sage code, as an f-string's are: `t"{1.5}"` holds a real number of Sage,
-where Sage 10.10 leaves a Python float, and the interpolation's `expression` is the preparsed text,
-`RealNumber('1.5')`. The `f` that ends the word `if` is no prefix, so the string after it is plain text. A field may be
-nested two format specs deep, and is code there too. After a field of a format spec has ended, `{{` in that spec is
+quotes. In Sagebrush a t-string's fields are plain Python, as Sage 10.10 leaves them where it doesn't lose its place:
+`t"{1.5}"` holds a Python float and `t"{2^3}"` an exclusive or; `t"{1.5r}"` is a `SyntaxError` in both. The `f` that ends the word `if` is no prefix, so the string
+after it is plain text. A field may be nested two format specs deep, and is code there too. After a field of a format spec has ended, `{{` in that spec is
 text, as in CPython. A carriage return alone ends a line, as it does for CPython.
 
-Pinned by `test/sage-deviations.test.ts`, and for both preparsers by `test/sagepre-strings.test.ts`, which also compares
-random nested f-strings with CPython.
+Pinned by `test/sage-deviations.test.ts`; `test/sagepre-strings.test.ts` compares random nested f-strings with CPython.
 
 ## Certified numerical approximations
 
@@ -1978,6 +1975,18 @@ A constant whose value the certified logarithms give, such as `log(27)/log(3)`, 
 of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
 `test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
 doesn't commute with the factors; Sage 10.10 moves the unit to the front.
+
+## A field with `=` shows what was typed
+
+In a formatted string, `{x=}` prints the text of the expression, then its value. Sage rewrites its own syntax into
+Python before Python reads it, so the text it prints is the rewritten one. Sagebrush reads Sage's syntax itself.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `A.<a,b> = ZZ[]; print(f"{A.0 in A=} {A.1=}")` | `A.gen(0) in A=True A.gen(1)=b` | `A.0 in A=True A.1=b` |
+| `print(f"{1_000.5=}")` | `RealNumber('1_000.5')=1000.50000000000` | `1_000.5=1000.50000000000` |
+
+Pinned by `test/sage-deviations.test.ts`.
 
 ## p-adic zeros keep their precision
 
