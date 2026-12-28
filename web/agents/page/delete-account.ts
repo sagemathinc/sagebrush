@@ -4,7 +4,7 @@
 // has the link that confirms it. What it says happened is only what the site itself answered, in its own JSON: an answer
 // that never came, or that something else gave, is said to be not known, and nothing of this browser's goes. Notes and board
 // posts that are in this browser only go with the account: the person is asked about them before the site is.
-import type { DeleteHost } from "../../workspace/account";
+import { loadAgain, STAYS as ONLY_THEY_CLOSE, type DeleteHost } from "../../workspace/account";
 
 export const DELETE_URL = "/api/share/delete-account";
 /** what the site asks for word for word (DELETE_ACCOUNT_PHRASE there); typed here in any case */
@@ -89,6 +89,8 @@ export function openDeleteAccount(host: DeleteHost): HTMLDialogElement {
   const go = async () => {
     if (busy || !typed(input.value)) return;
     busy = true;
+    // (from here it may be found in any tab that nobody is signed in: this dialog still says what happened)
+    dlg.classList.add(ONLY_THEY_CLOSE);
     confirmIt.hidden = true;
     say("Deleting your account…");
     draw();
@@ -108,25 +110,34 @@ export function openDeleteAccount(host: DeleteHost): HTMLDialogElement {
     }
     busy = false;
     if (!gone) {
+      dlg.classList.remove(ONLY_THEY_CLOSE);
       say(a ? SAID[a as keyof typeof SAID] : EDITS, a !== "sign_in" && a !== "kept");
+      // (signed out meanwhile: what the site said, and no more: nothing can be asked for again from here)
+      if (host.over()) {
+        body.replaceChildren();
+        cancel.textContent = "Close"; cancel.disabled = false;
+        foot.replaceChildren(cancel);
+        cancel.focus();
+        return;
+      }
       confirmIt.hidden = a !== "sign_in";
       draw();
       (a === "sign_in" ? confirmIt.querySelector("a")! : cancel).focus();
       return;
     }
-    // (closing it, however, loads the page again, signed out)
     const done = el("button", { type: "button", textContent: "Done" });
     done.onclick = () => dlg.close();
     body.replaceChildren();
     say(DONE);
     foot.replaceChildren(done);
     done.focus();
+    // (as it closes, however: signed out)
+    loadAgain();
   };
   input.oninput = draw;
   input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); void go(); } };
   cancel.onclick = () => dlg.close();
   main.onclick = () => void go();
-  dlg.addEventListener("close", () => { if (gone) location.reload(); });
   draw();
   dlg.showModal();
   // (read from its top, also where it is taller than the window)

@@ -760,9 +760,21 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   });
   const { src, gate, request } = E;
   // (TimeTravel: its versions here, as a notebook's, and its panel in the place of the source and the preview)
-  const ttModule = new URL("sagebrush-latex-timetravel.js", import.meta.url).href, own = (k: "key" | "who" | "earlier") => async (x?: any): Promise<any> => (await bundle(ttModule)).ownHistory(() => host.ws, () => host.fid, true)[k]!(x as never);
+  const ttModule = new URL("sagebrush-latex-timetravel.js", import.meta.url).href;
+  const own = async () => (await bundle(ttModule)).ownHistory(() => host.ws, () => host.fid, true);
   const tt = textHistory({
-    ...(host.history ?? { key: own("key"), who: own("who"), earlier: own("earlier"), mine: () => !host.ws?.others }), module: ttModule,
+    ...(host.history ?? {
+      key: async () => (await own()).key(), who: async (t) => (await own()).who!(t), mine: () => !host.ws?.others,
+      earlier: async (ms, after) => (await own()).earlier!(ms, after), had: async (after, since) => (await own()).had!(after, since),
+      clearCheck: async () => {
+        const rev = docRev, { lastKept } = await bundle(ttModule);
+        return async () => {
+          const at = await host.ws.pathOfFile(host.fid);
+          if (host.ws.others || !at.ok || at.entry.rev !== rev) throw new Error("This file has moved or changed. Open it again before clearing history.");
+          return lastKept(host.ws, at.path, host.fid);
+        };
+      },
+    }), module: ttModule,
     name: nameOf(where.path), text: () => src.value, may: () => saveable && !src.readOnly && !acting,
     revert: (t) => { E.setText(t); edits++; saver?.edited(); tt.typed(t); tt.flush(); },
     place: (p) => main.after(p), shown: (on) => { main.style.display = on ? "none" : ""; if (!on) request(); }, say,
@@ -1155,7 +1167,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     const bytes = encodeText(text, eol);
     if (bytes.length > EDIT_MAX) throw new Error("over the prototype's 4 MiB limit");
     saving = true;
-    tt.flush();
+    const written = tt.writing(text);
     try {
       const at = await host.ws.pathOfFile(host.fid);
       if (!at.ok) { goneSaid = true; throw new Error("this file isn't here any more" + (at.why === "trashed" ? " (it's in the Trash: restore it)" : "")); }
@@ -1170,6 +1182,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (c && !other) { again = true; return "blocked"; }
         throw other ? new Error("another file is at this path now") : err;
       }
+      written();
       savedText = text; docRev = w.rev ?? 0;
       const anchored = cm?.saved(snap);
       // (the test build only: the page test can wait until this save's anchors are written; elsewhere this folds away)

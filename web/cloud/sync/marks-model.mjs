@@ -14,7 +14,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const PASS = "correct horse battery staple";
 
 /** The volume's client, in memory. */
-function memClient(CloudError) {
+export function memClient(CloudError) {
   const objects = new Map(), bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
   let head = { generation: 0, snapshot: null, index: [] }, pushes = 0, key = null, config = null;
   const stale = () => new CloudError(409, "conflict", "HEAD moved", head);
@@ -481,6 +481,86 @@ export const KINDS = ["made", "written", "refused", "deleted", "deleted, not her
 
 /** What a random run comes to too rarely: each on its own. */
 const CASES = {
+  "a file that isn't here is deleted by the files' own account, another one signed in before": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x");
+    a.own.away = (t) => t === null;
+    await a.ws.remove("/x"); await a.sync(), await a.sync(), await b.sync(), await a.sync();
+    return state({ y: "two" });
+  },
+  "…or its folder is": async ({ a, b, state }) => {
+    await a.make("f/x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("f/x");
+    a.own.away = (t) => t === null;
+    await a.ws.remove("/f"); await a.sync(), await a.sync(), await b.sync(), await a.sync();
+    return state({ y: "two" });
+  },
+  "…deleted while the other account is in, it stays": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x");
+    a.own.away = (t) => true;
+    await a.ws.remove("/x"); a.own.away = (t) => t === null || t !== undefined; await a.sync(), await a.sync(), await b.sync(), await a.sync();
+    return state({ x: "one", y: "two" });
+  },
+  "…deleted by nobody knows whom, from Trash too, it stays": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x");
+    a.own.away = (t) => t === null;
+    await a.ws.remove("/x"); await a.ws.emptyTrash(); await a.sync(), await a.sync(), await b.sync(), await a.sync();
+    return state({ x: "one", y: "two" });
+  },
+  "…or it was fetched again, then deleted": async ({ a, b, state }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x");
+    const e = a.ws.entries.get("/x"); await a.ws.install(e.ident, e.cloud, enc.encode("one"));
+    a.own.away = (t) => t === null;
+    await a.ws.remove("/x"); await a.sync(), await a.sync(), await b.sync(), await a.sync();
+    return state({ y: "two" });
+  },
+  "a file deleted here, no answer; a pull is cut short before it writes a later version: what is renamed to it stays": async ({ a, b, state, client }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync();
+    await b.ws.remove("/x"), await b.unanswered(client);
+    await a.ws.write("/x", enc.encode("two")), await a.sync();
+    await b.cut("write"), await a.ws.remove("/x"), await a.sync();
+    await b.ws.rename("/y", "/x"), await b.sync(), await a.sync(), await b.sync();
+    return state({ x: "two" });
+  },
+  "…or before it is known to have written it, and the person puts another with the same text there": async ({ a, b, state, client }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync();
+    await b.ws.remove("/x"), await b.unanswered(client);
+    await a.ws.write("/x", enc.encode("two")), await a.sync();
+    await b.cut("write", true), await a.ws.remove("/x"), await a.sync();
+    await b.ws.remove("/x"), await b.ws.rename("/y", "/x"), await b.sync(), await a.sync(), await b.sync();
+    return state({ x: "two" });
+  },
+  "…a pull that wrote it, cut short before its record: deleted there, it goes": async ({ a, b, state, client }) => {
+    await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync();
+    await b.ws.remove("/x"), await b.unanswered(client);
+    await a.ws.write("/x", enc.encode("three")), await a.sync();
+    await b.cut("write", true), await a.ws.remove("/x"), await a.sync();
+    await b.sync(), await a.sync(), await b.sync();
+    return state({ y: "two" });
+  },
+  "…or that only listed it": async ({ a, browser, state, client }) => {
+    const b = await browser("l", { listOnly: true });
+    await a.make("x", "one"), await a.sync(), await b.sync();
+    await b.ws.remove("/x"), await b.unanswered(client);
+    await a.ws.write("/x", enc.encode("two")), await a.sync();
+    await b.cut("place", true), await a.ws.remove("/x"), await a.sync();
+    await b.sync(), await a.sync(), await b.sync();
+    return state({}, [a, b]);
+  },
+  "…or was about to, and another is renamed to it: once, under that name": async ({ a, browser, state, client }) => {
+    const b = await browser("l", { listOnly: true });
+    await a.make("x", "one"), await a.make("y", "other"), await a.sync(), await b.sync();
+    await b.ws.remove("/x"), await b.unanswered(client);
+    await a.ws.write("/x", enc.encode("two")), await a.sync();
+    await b.cut("place"), await a.ws.remove("/x"), await a.sync();
+    await b.ws.rename("/y", "/x"), await b.sync(), await a.sync(), await b.sync();
+    return state({ x: "other" }, [a, b]);
+  },
+  "a file sent, no answer, and deleted here: gone after 100 commits of others too": async ({ a, b, state, client }) => {
+    await a.make("y", "0"), await a.sync(), await b.sync();
+    await b.make("x", "sent"), await b.unanswered(client, true), await b.ws.remove("/x"), b.again();
+    for (let i = 1; i <= 100; i++) await a.ws.write("/y", enc.encode(`${i}`)), await a.sync();
+    await b.sync(), await a.sync(), await b.sync();
+    return state({ y: "100" });
+  },
   "a file that isn't here is moved, and its old name sent in another push": async ({ a, b, state }) => {
     await a.make("x", "one"), await a.sync(), await a.letGo("x");
     await a.ws.rename("/x", "/y"), await a.make("z", "two");
@@ -678,15 +758,17 @@ const CASES = {
       await a.sync(), await b.sync(), await a.sync();
       return state({ x: "one", ...(what.includes("another file") ? { z: "three" } : {}), ...(many ? { w: "four " + (many - 1) } : {}) });
     }])),
-  "a file is deleted, no answer comes for that, it is put back, and many others are sent since: its contents stay": async ({ a, b, state, client }) => {
+  ...Object.fromEntries([["", false], [" though Cloud no longer keeps that commit", true]].map(([what, gone]) => ["a file is deleted, no answer comes for that, it is put back, and many others are sent since: its contents stay" + what, async ({ a, b, state, client, CoreError }) => {
     await a.make("x", "one"), await a.sync(), await b.sync();
     const t = await a.ws.remove("/x"), { commit } = client;
     client.commit = async (...args) => { client.commit = commit; await commit(...args); throw new Error("no answer"); };
     await a.vs.sync(), await a.ws.restore(t.path);
+    const { snapshot } = await client.head(), { repo } = a.vs, read = repo.snapshot.bind(repo);
+    if (gone) repo.snapshot = (id, ...rest) => (id === snapshot ? Promise.reject(new CoreError("MissingBlob", id)) : read(id, ...rest));
     for (let i = 0; i < 40; i++) await (i ? b.ws.write("/w", enc.encode("four " + i)) : b.make("w", "four 0")), await b.sync();
     await a.sync(), await b.sync();
     return state({ x: "one", w: "four 39" });
-  },
+  }])),
   "the record is the one from before an answer that never came, and the list has a later version": async ({ a, b, state, client }) => {
     await a.make("x", "one"), await a.sync(), await b.sync(), await a.ws.write("/x", enc.encode("two"));
     const { commit } = client;
@@ -1063,7 +1145,7 @@ async function one(M, f) {
   const client = memClient(CloudError), vid = await VolumeSync.create(client, mockCore, PASS);
   let clock = 1e12;
   const browser = async (name, o = {}, max = 0, most = 0) => {
-    const m = new Map(), store = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, ws = memWorkspace(M, name, max, most), own = {}, files = myFilesFiles(ws, { scope: vid, store, owned: async (l) => (own.owned ? own.owned(l) : () => true), adopt: (e) => own.adopt?.(e) });
+    const m = new Map(), store = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, ws = memWorkspace(M, name, max, most), own = {}, files = myFilesFiles(ws, { scope: vid, store, owned: async (l) => (own.owned ? own.owned(l) : () => true), adopt: (e) => own.adopt?.(e), away: async (at) => own.away?.(at) ?? false });
     files.letGo = async (l) => l.map(({ path, sha, mark }) => ws.letGo("/" + path, sha, { vid, ...mark }));
     const repo = await VolumeSync.open(client, mockCore, vid, PASS), edit = repo.edit.bind(repo), b = { ws, files, own, map: m, most: Infinity };
     repo.edit = (from, changes, ...rest) => (changes.length > b.most ? Promise.reject(new CoreError("TooLarge", "split")) : edit(from, changes, ...rest));
@@ -1074,6 +1156,20 @@ async function one(M, f) {
     // (as my-files.ts does before a sign-out, `paths` read back from the volume; and then the page is another)
     b.clear = async (paths) => { const l = new Map(paths.map((p) => [p, ws.entries.get("/" + p).sha256])); await b.vs.forget(l), await files.wipe(l), b.again(); };
     b.sync = async () => { const s = await b.vs.sync(); if (s.state !== "idle") throw new Error(JSON.stringify(s)); };
+    // (a push without an answer: it never gets there, or it `lands`)
+    b.unanswered = async (client, lands = false) => {
+      const { commit } = client;
+      client.commit = async (...args) => { client.commit = commit; if (lands) await commit(...args); throw new CloudError(503, "unavailable", "no answer"); };
+      const s = await b.vs.sync();
+      if (s.state === "idle") throw new Error("answered");
+    };
+    // (a page closed just before the sync's first `write` or `place`, or just `after` it; and opened again)
+    b.cut = async (name, after = false) => {
+      const was = files[name];
+      const cut = await Promise.race([b.vs.sync(), new Promise((r) => { files[name] = async (...args) => { files[name] = was; if (after) await was.apply(files, args); r("cut"); return new Promise(() => {}); }; })]);
+      if (cut !== "cut") throw new Error(`no ${name}: ${JSON.stringify(cut)}`);
+      b.again();
+    };
     return b;
   };
   const a = await browser("a"), b = await browser("b"), c = await browser("c");
@@ -1084,7 +1180,7 @@ async function one(M, f) {
     for (const x of both) { const l = x.ws.files().map((e) => e.path.slice(1)).sort(); if (l.join() !== Object.keys(want).sort().join()) return `a browser lists ${l}`; }
     return null;
   };
-  return f({ a, b, state, browser, client });
+  return f({ a, b, state, browser, client, CoreError });
 }
 export const cases = async (M) => {
   for (const [what, f] of Object.entries(CASES)) {

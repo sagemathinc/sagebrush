@@ -9242,8 +9242,9 @@ function copyK(a: NDArray): NDArray {
 // SIMD lanes (2 of float64, 4 of float32, blocks of four vectors) and adds the lanes last; the rest in order.
 // The output starts at zeros and each kernel adds into it.
 // (the iterator's axes, innermost first, for operands with these labels: the output's then the summed ones in label
-// order, sorted by the operands' strides)
-function einsumOrder(ops: NDArray[], specs: string[], outSpec: string) {
+// order, sorted by the operands' strides, those of the array given as out= among them; or as order="C", "F" or "A" says)
+type EinsumHow = { order?: string; into?: NDArray | null };
+function einsumOrder(ops: NDArray[], specs: string[], outSpec: string, how: EinsumHow = {}) {
   const dims = new Map<string, number>();
   specs.forEach((s, o) => [...s].forEach((c, i) => {
     const m = ops[o].shape[i];
@@ -9256,19 +9257,22 @@ function einsumOrder(ops: NDArray[], specs: string[], outSpec: string) {
     const i = specs[o].indexOf(c);
     return i < 0 || x.shape[i] === 1 ? 0 : x.strides[i];
   }));
-  const perm = labels.length > 1 ? iterAxisOrder(labels.length, st) : labels.map((_, i) => i);
+  const { order = "K", into = null } = how, all = into ? [...ops, into] : ops;
+  const forced = order === "A" ? (all.every(fContig) ? "F" : "C") : order;
+  const outSt = into ? [labels.map((_, i) => (i < outSpec.length && into.shape[i] !== 1 ? into.strides[i] : 0))] : [];
+  const perm = forced === "F" || labels.length < 2 ? labels.map((_, i) => i) : forced === "C" ? labels.map((_, i) => labels.length - 1 - i) : iterAxisOrder(labels.length, [...st, ...outSt]);
   return { dims, summed, labels, st, perm };
 }
 // (a result computed some other way laid out as NumPy's einsum allocates it: its axes in the iterator's order)
-function einsumLaid(r: NDArray, ops: NDArray[], specs: string[], outSpec: string): NDArray {
+function einsumLaid(r: NDArray, ops: NDArray[], specs: string[], outSpec: string, how?: EinsumHow): NDArray {
   if (r.ndim < 2 || r.size === 0) return r;
-  const order = einsumOrder(ops, specs, outSpec).perm.filter((ax) => ax < outSpec.length);
+  const order = einsumOrder(ops, specs, outSpec, how).perm.filter((ax) => ax < outSpec.length);
   return copyLaid(r, order);
 }
 // (the zeros of an einsum whose summed letters are empty, allocated as NumPy's einsum allocates its output: its axes in
 // the iterator's order)
-function einsumZeros(ops: NDArray[], specs: string[], outSpec: string, ct: DType): NDArray {
-  const { dims, perm } = einsumOrder(ops, specs, outSpec);
+function einsumZeros(ops: NDArray[], specs: string[], outSpec: string, ct: DType, how?: EinsumHow): NDArray {
+  const { dims, perm } = einsumOrder(ops, specs, outSpec, how);
   const shape = [...outSpec].map((c) => dims.get(c)!);
   const out = empty(shape, ct);
   if (out.ndim < 2 || out.size === 0) return out;
@@ -9281,10 +9285,10 @@ function einsumZeros(ops: NDArray[], specs: string[], outSpec: string, ct: DType
   out.strides = st;
   return out;
 }
-function einsumSop(ops: NDArray[], specs: string[], outSpec: string, ct: DType): NDArray {
+function einsumSop(ops: NDArray[], specs: string[], outSpec: string, ct: DType, how?: EinsumHow): NDArray {
   const nop = ops.length, cplx = ct.cplx, R = ct === D.float32 || ct === D.complex64 ? Math.fround : (x: number) => x;
   const vstep = ct === D.float32 ? 4 : 2;
-  const { dims, summed, labels, st, perm } = einsumOrder(ops, specs, outSpec);
+  const { dims, summed, labels, st, perm } = einsumOrder(ops, specs, outSpec, how);
   const nOut = outSpec.length, shape = labels.map((c) => dims.get(c)!);
   // (conv: an operand's values converted to ct; cast: those the iterator buffers to convert. A 0-d operand of another
   // dtype is not: NumPy's iterator copies it into ct once, before iterating (npyiter_allocate_arrays), so it needs
@@ -9439,10 +9443,41 @@ function einsumSop(ops: NDArray[], specs: string[], outSpec: string, ct: DType):
   };
   const re = (o: number, k: number): number => {
     const x = ops[o], p = pos(o, k);
-    return x.dt.cplx ? x.data[2 * p] : conv[o] ? castv(x.data[p]) : x.data[p];
+    return x.dt.cplx ? R(x.data[2 * p]) : conv[o] ? castv(x.data[p]) : x.data[p];
   };
-  const im = (o: number, k: number): number => (ops[o].dt.cplx ? ops[o].data[2 * pos(o, k) + 1] : 0);
+  const im = (o: number, k: number): number => (ops[o].dt.cplx ? R(ops[o].data[2 * pos(o, k) + 1]) : 0);
   const re0 = (k: number) => re(0, k), re1 = (k: number) => re(1, k);
+  // (two operands of the result's own float type, over one axis: the same operations in the same order, in plain loops)
+  const direct = nop === 2 && !cplx && !conv[0] && !conv[1], F32 = ct === D.float32;
+  const direct2 = (cnt: number): boolean => {
+    const x = ops[0].data, y = ops[1].data, [sx, sy, so] = co[0].s;
+    let p = base[0], q = base[1], o = base[2];
+    if (kind === "each") {
+      if (F32) for (let k = 0; k < cnt; k++, p += sx, q += sy, o += so) od[o] += Math.fround(x[p] * y[q]);
+      else if (sx === 0 && sy === 1 && so === 1) for (let k = 0, v = x[p]; k < cnt; k++) od[o + k] += v * y[q + k];
+      else for (let k = 0; k < cnt; k++, p += sx, q += sy, o += so) od[o] += x[p] * y[q];
+      return true;
+    }
+    let a = 0, b = 0;
+    if (kind === "acc") {
+      if (F32) for (let k = 0; k < cnt; k++, p += sx, q += sy) a = Math.fround(a + Math.fround(x[p] * y[q]));
+      else for (let k = 0; k < cnt; k++, p += sx, q += sy) a += x[p] * y[q];
+      od[o] += a;
+      return true;
+    }
+    if (F32 || kind !== "b6") return false;
+    let k = 0;
+    for (; k + 8 <= cnt; k += 8) for (let j = 6; j >= 0; j -= 2) {
+      a = x[p + k + j] * y[q + k + j] + a;
+      b = x[p + k + j + 1] * y[q + k + j + 1] + b;
+    }
+    for (; k < cnt; k += 2) {
+      a = x[p + k] * y[q + k] + a;
+      b = (k + 1 < cnt ? x[p + k + 1] * y[q + k + 1] : 0) + b;
+    }
+    od[o] += a + b;
+    return true;
+  };
   calls((start, count, nax) => {
     // (a call over one axis: each offset from its start; over several: from the start of the lowest ones, the
     // element's place in them decomposed axis by axis)
@@ -9454,6 +9489,7 @@ function einsumSop(ops: NDArray[], specs: string[], outSpec: string, ct: DType):
       for (let d = nax === 1 ? 0 : nax; d < n; d++) b += start[d] * co[d].s[o];
       base[o] = b;
     }
+    if (direct && nax === 1 && direct2(count)) return;
     const o0 = pos(nop, 0);
     if (!cplx) {
       if (kind === "sum1") od[o0] = R(sumArr(re0, count) + od[o0]);
@@ -14711,19 +14747,26 @@ newBuiltinModule("_numpy", (m) => {
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
   fn("copy", (a: any, order = "K") => anyArray(a) ? orderedCopy(a, a.dt, order) : dtypeScope(() => construct(a, null, true, order)));
   // (einsum's sums of products, NumPy's order, for float and complex dtypes: einsumSop)
-  fn("einsum_sop", (ops: any, spec: any, dt: any) => {
+  const einsumHow = (order: any, into: any): EinsumHow => ({ order: String(order), into: into === null ? null : asarray(into) });
+  fn("einsum_sop", (ops: any, spec: any, dt: any, order: any = "K", into: any = null) => {
     const xs = O.toArray(ops).map((x: any) => loopArray(asarray(x)));
     const [ins, outSpec] = String(spec).split("->");
-    const r = einsumSop(xs, ins.split(","), outSpec, toDtype(dt));
+    const r = einsumSop(xs, ins.split(","), outSpec, toDtype(dt), einsumHow(order, into));
     return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : r;
   });
-  fn("einsum_laid", (r: any, ops: any, spec: any) => {
-    const [ins, outSpec] = String(spec).split("->");
-    return einsumLaid(asarray(r), O.toArray(ops).map((x: any) => asarray(x)), ins.split(","), outSpec);
+  // (the axes of a result, outermost first, in the order in which NumPy's einsum lays them out: for objects)
+  fn("einsum_axes", (ops: any, spec: any, order: any = "K", into: any = null) => {
+    const [ins, outSpec] = String(spec).split("->"), any = (x: any): NDArray => (anyArray(x) ? (x as any) : asarray(x));
+    const { perm } = einsumOrder(O.toArray(ops).map(any), ins.split(","), outSpec, { order: String(order), into: into === null ? null : any(into) });
+    return tuple(perm.filter((ax) => ax < outSpec.length).reverse());
   });
-  fn("einsum_zeros", (ops: any, spec: any, dt: any) => {
+  fn("einsum_laid", (r: any, ops: any, spec: any, order: any = "K", into: any = null) => {
     const [ins, outSpec] = String(spec).split("->");
-    const r = einsumZeros(O.toArray(ops).map((x: any) => asarray(x)), ins.split(","), outSpec, toDtype(dt));
+    return einsumLaid(asarray(r), O.toArray(ops).map((x: any) => asarray(x)), ins.split(","), outSpec, einsumHow(order, into));
+  });
+  fn("einsum_zeros", (ops: any, spec: any, dt: any, order: any = "K", into: any = null) => {
+    const [ins, outSpec] = String(spec).split("->");
+    const r = einsumZeros(O.toArray(ops).map((x: any) => asarray(x)), ins.split(","), outSpec, toDtype(dt), einsumHow(order, into));
     return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : r;
   });
   fn("copy_k", (a: any) => (a instanceof StrArray ? strCopy(a, a.dt, "K") : a instanceof ObjArray ? objCopy(a, "K") : copyK(asarray(a))));

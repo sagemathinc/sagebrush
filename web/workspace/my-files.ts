@@ -792,9 +792,9 @@ export class MyFiles {
       this.quiet();
       this.forgetPast();
       // (first: a file missing here is no removal from then on)
-      await sync.forget(files);
+      const go = await sync.forget(files);
       read.forget();
-      const wiped = await copy.wipe(files);
+      const wiped = await copy.wipe(go);
       await this.index?.drop().catch((e) => console.warn("my files: the index kept here", e));
       done = true;
       return { done, wiped, kept: await this.left(), open: stay };
@@ -1263,6 +1263,8 @@ export class MyFiles {
     if (!(await files.owned(rel))) throw new Error("this file isn't in My files yet");
     for (let tries = 0; tries < 3; tries++) {
       await this.flush();
+      // (one only listed here comes first: what is there now is what the version is written over, and what undoes it)
+      await this.h.ws.fetched(await this.h.ws.stat(path));
       files.fresh?.();
       const now = await files.sha(rel);
       if (now === to) return null;

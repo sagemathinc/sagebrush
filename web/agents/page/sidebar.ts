@@ -15,6 +15,8 @@ import { hasDraft } from "./drafts";
 import { filesOnWay } from "./md-composer";
 import { UNTITLED } from "../../workspace/agent-chat/title";
 import { uiNext } from "./ui-flag";
+import { whoWords } from "../dialog-head";
+import { aboutChat } from "./chat-about";
 import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
@@ -116,7 +118,7 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
 }
 async function deleteThread(t: Thread) {
   if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
-  if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
+  if (!confirm(`Delete the chat ${whoWords(aboutChat(t.id))}? Its messages are removed from this browser; files it made stay.`)) return;
   // (the next UI: from Home the chat isn't shown, so there is nothing of it to leave, and Home stays as it is)
   // (asked before anything of it is put away: Cancel leaves it as it was)
   if (!(await mayEndThread(t.id))) return;

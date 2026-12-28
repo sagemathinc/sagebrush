@@ -17,7 +17,7 @@ import type { TextHistoryOptions } from "../timetravel/text-history";
 
 /** The frame and the page are of the same origin. The page supplies just this document's history
  *  on its frame so it can check ownership synchronously and wait for the editor to close an old history. */
-export type PlaceHistory = Pick<TextHistoryOptions, "key" | "ready" | "another" | "who" | "earlier" | "saved" | "mine" | "clearCheck">;
+export type PlaceHistory = Pick<TextHistoryOptions, "key" | "ready" | "another" | "who" | "earlier" | "had" | "saved" | "mine" | "clearCheck">;
 export type PlaceFrame = HTMLIFrameElement & { placeHistory?: PlaceHistory };
 
 /** The place's verbs, asked of the page around the frame. */

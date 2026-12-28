@@ -3810,7 +3810,7 @@
   {
     "name": "numpy.einsum",
     "kind": "function",
-    "signature": "(subscripts, *operands)",
+    "signature": "(*operands, out=None, optimize=False, **kwargs)",
     "summary": "Products and sums written in Einstein's summation notation.",
     "examples": [
       {
@@ -3820,11 +3820,36 @@
       {
         "code": "np.einsum('ij,ij->', [[1, 2], [3, 4]], [[1, 0], [0, 1]])",
         "expected": "np.int64(5)\n"
+      },
+      {
+        "code": "np.einsum('...ij,...jk->...ik', np.ones((2, 1, 2)), np.arange(4).reshape(2, 2))",
+        "expected": "array([[[2., 4.]],\n\n       [[2., 4.]]])\n"
+      },
+      {
+        "code": "np.einsum([[1, 2], [3, 4]], [0, 1], [10, 1], [1], [0])",
+        "expected": "array([12, 34])\n"
       }
     ],
     "differs": [
-      "Does not accept the argument out, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Does not ask an operand's __array_function__ (NEP 18).",
+      "With optimize=, the sums are matmul's: for complex numbers, and for vectors that skip elements in memory, the last digits can differ."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.einsum_path",
+    "kind": "function",
+    "signature": "(*operands, optimize='greedy', einsum_call=False)",
+    "summary": "The order of pairwise products that costs an einsum of several arrays the least, and a printed account of it.",
+    "examples": [
+      {
+        "code": "np.einsum_path('ij,jk,kl->il', np.ones((2, 5)), np.ones((5, 3)), np.ones((3, 4)))[0]",
+        "expected": "['einsum_path', (0, 1), (0, 1)]\n"
+      }
+    ],
+    "differs": [
+      "Does not ask an operand's __array_function__ (NEP 18)."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"

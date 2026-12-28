@@ -7,11 +7,16 @@
 import "../own-home.mjs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { file, H, ok, sleep, suite } from "./notebook-behind-rig.mjs";
 
 const proj = dirname(file), put = (n, t) => writeFileSync(join(proj, n), t), has = (n) => readFileSync(join(proj, n), "utf8");
 const MD = "# Notes\n\nThe *first* line.\n\n- one\n- two\n", PY = "def f(x):\n    return x\n", TEX = "\\documentclass{article}\n\\begin{document}\nHello there.\n\\end{document}\n";
-put("notes.md", MD); put("prog.py", PY); put("first.py", PY); put("next.py", PY); put("paper.tex", TEX); put("only-read.md", "# Read\n"); put("both.py", "a = 1\nb = 2\nc = 3\nd = 4\ne = 5\n"); put("away.py", "was = 1\n");
+put("notes.md", MD); put("prog.py", PY); put("first.py", PY); put("next.py", PY); put("paper.tex", TEX); put("only-read.md", "# Read\n"); put("both.py", "a = 1\nb = 2\nc = 3\nd = 4\ne = 5\n"); put("away.py", "was = 1\n"); put("late.py", "X\nb\nc\n"); put("late2.py", "X\nb\nc\n");
+// (the host's answers for these files wait, till they are let go)
+let hold = null;
+const call = VerbTable.prototype.call;
+VerbTable.prototype.call = async function (name, ...a) { if (hold && /late2?\.py/.test(JSON.stringify(a[0] ?? ""))) await hold.promise; return call.call(this, name, ...a); };
 
 await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, chats, newChat }) => {
   const shot = async (name) => { if (!process.env.SHOTS) return; await sleep(400); writeFileSync(join(process.env.SHOTS, `tt-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
@@ -51,6 +56,27 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   await travel(); await look("source"); const newer = [await info(), await ev(`${P(0, ".tt-body pre")}.textContent`)]; await older();
   ok("TT-read-before", /^Version 2 of 2/.test(newer[0]) && newer[1] === "now = 2\n" && /^Version 1 of 2/.test(await info()) && await ev(`${P(0, ".tt-body pre")}.textContent`) === "was = 1\n", "…and TimeTravel, once it's opened, has the text this browser had of it before", [newer, await info(), await ev(`${P(0, ".tt-body pre")}?.textContent`)]);
   await leave();
+
+  // (TimeTravel opened, or something typed, while the file is still being read again, which another program changed: nothing is
+  //  kept till it's known what the file has, and nothing it never had)
+  const source = () => ev(`${P(0, ".tt-body pre")}.textContent`), all = async () => { const l = [await source()]; for (let i = 0; i < 30 && !(await ev(`${P(0, 'button[title="Older version"]')}.disabled`)); i++) { await older(); await sleep(50); l.unshift(await source()); } return l; };
+  for (const n of ["late.py", "late2.py"]) { await openFile(n); await until(`/X/.test(${q(".file-body")}?.innerText ?? "")`, 10000); }
+  await sleep(500); put("late.py", "a\nb\nc\n"); put("late2.py", "a\nb\nc\n"); hold = Promise.withResolvers(); await go(await ev("location.href"));
+  await openFile("late.py"); await until(`/X/.test(${q(".file-body")}?.innerText ?? "")`, 15000);
+  await until(`!!${more()} && !${more()}.hidden`, 10000); await press(more()); await until(`!!document.querySelector('[data-f="timetravel"]')`, 3000); await press(`document.querySelector('[data-f="timetravel"]')`); await until(`!!${P(0)}`, 10000); await sleep(800);
+  const early = await kept();
+  hold.resolve(); hold = null;
+  await until(`/^Version/.test(${P(0, ".tt-info")}.textContent) && /a\\nb/.test(${P(0, ".tt-body pre")}.textContent)`, 15000); await leave();
+  await edit(); await until(`!!${FIELD}`, 5000);
+  const lineThree = (t) => ev(`(() => { const f = ${FIELD}; f.focus(); f.value = f.value.replace("\\nc", "\\n${t}"); f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await lineThree("Y"); await sleep(1000); await saved(); await travel(); await look("source"); const late = await all(); await leave();
+  ok("TT-while-read", !early["host:/proj/late.py"] && has("late.py") === "a\nb\nY\n" && late.join("|") === "X\nb\nc\n|a\nb\nc\n|a\nb\nY\n", "TimeTravel opened while the file is still read: what this browser had of it, the file as it is, the edit, and nothing it never had", [early, late]);
+  hold = Promise.withResolvers(); await go(await ev("location.href"));
+  await openFile("late2.py"); await until(`/X/.test(${q(".file-body")}?.innerText ?? "")`, 15000); await edit(); await until(`!!${FIELD}`, 5000);
+  await lineThree("Y"); await sleep(900); const typed = await kept();
+  hold.resolve(); hold = null;
+  await until(`/^a\\nb\\nY/.test(${FIELD}.value)`, 15000); await sleep(1000); await saved(); await travel(); await look("source"); const late2 = await all(); await leave();
+  ok("TT-typed-while-read", !typed["host:/proj/late2.py"] && has("late2.py") === "a\nb\nY\n" && late2.join("|") === "X\nb\nc\n|X\nb\nY\n|a\nb\nc\n|a\nb\nY\n", "…or typed then: each as it was, here or in the file, once it's known", [typed, late2]);
 
   // ---- Markdown of a host
   await openFile("notes.md"); await edit(); await typeAtEnd(" and a half");
@@ -236,6 +262,43 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   await ev(`${mine}.rename("/replace.py", "/second.py").then(() => ${mine}.create("/replace.py", "second")).then(() => true)`);
   ok("TT-replaced-same", await seen(`!${P(0)} && !${q(".file-body")}.hidden`, 5000), "even with identical text the previous file's history closes and the editor returns");
   if (await ev(`!!${P(0)}`)) await leave();
+
+  // (another writes the third line twice as something is typed in the first, each time in the text it has just read, which may
+  //  have what is typed here by then: each is a version, in order, and nothing twice. `held`: the editor's own write is on its
+  //  way till both are there, and is refused)
+  for (const [n, later, held] of [["two480.py", 480], ["two500.py", 500], ["held480.py", 480, true], ["held500.py", 500, true]]) {
+    await ev(`${mine}.create("/${n}", "a\\nb\\nc\\n").then(() => true)`);
+    await until(`!!${ownRow(n)}`, 10000); await press(ownRow(n)); await until(`${q(".place-name")}?.textContent === ${JSON.stringify(n)}`, 10000);
+    await edit(); await until(`!!${FIELD}`, 5000); await sleep(300);
+    const wrote = await ev(`(async () => {
+      const L = ${mine}, write = L.writeIfUnchanged, f = ${FIELD}, wrote = [], wait = Promise.withResolvers();
+      const put = async (z) => { for (;;) { const r = await L.read("/${n}"), l = new TextDecoder().decode(r.bytes).split("\\n"); l[2] = z; if (!(await write.call(L, "/${n}", new TextEncoder().encode(l.join("\\n")), r.sha256)).conflict) return wrote.push(l.join("")); } };
+      if (${!!held}) L.writeIfUnchanged = async function (...a) { await wait.promise; return write.apply(this, a); };
+      f.focus(); f.value = "X\\nb\\nc\\n"; f.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 90)); await put("Y");
+      await new Promise((r) => setTimeout(r, ${later})); await put("Z");
+      L.writeIfUnchanged = write; wait.resolve();
+      return wrote; })()`);
+    await until(`${FIELD}?.value === "X\\nb\\nZ\\n"`, 10000); await sleep(900); await saved(); await travel(); await look("source");
+    const two = (await all()).map((t) => t.replace(/\n/g, "")), want = [...new Set(["abc", "Xbc", ...wrote, "XbZ"])]; await leave();
+    // (…with what the editor had in between, if it was that)
+    ok(`TT-${n.slice(0, -3)}`, wrote[0] === "abY" && (!held || wrote[1] === "abZ") && two.filter((t) => t !== "XbY" || want.includes(t)).join() === want.join() && new Set(two).size === two.length, `another's writes 90 and ${later} ms after what is typed here${held ? ", which waits to be written till then" : ""}: both are versions, and nothing twice`, [wrote, two]);
+  }
+
+  // (something typed and undone again before it is a version, another writing twice meanwhile: that one's two, in order)
+  await ev(`${mine}.create("/undo.py", "a\\nb\\nc\\n").then(() => true)`);
+  await until(`!!${ownRow("undo.py")}`, 10000); await press(ownRow("undo.py")); await until(`${q(".place-name")}?.textContent === "undo.py"`, 10000);
+  await edit(); await until(`!!${FIELD}`, 5000); await sleep(300);
+  await ev(`(async () => {
+    const L = ${mine}, f = ${FIELD}, put = async (t) => { const r = await L.read("/undo.py"); await L.writeIfUnchanged("/undo.py", new TextEncoder().encode(t), r.sha256); };
+    f.focus(); f.setSelectionRange(0, 1); document.execCommand("insertText", false, "X");
+    await new Promise((r) => setTimeout(r, 90)); await put("a\\nb\\nY\\n");
+    await new Promise((r) => setTimeout(r, 80)); await put("a\\nb\\nZ\\n");
+    await new Promise((r) => setTimeout(r, 100)); document.execCommand("undo");
+    return true; })()`);
+  await until(`${FIELD}?.value === "a\\nb\\nZ\\n"`, 10000); await sleep(900); await saved(); await travel(); await look("source");
+  const undone = (await all()).map((t) => t.replace(/\n/g, "")); await leave();
+  ok("TT-undo", undone.join("|") === "abc|abY|abZ", "typed and undone while another writes twice: the text as it was, and both of the other's", undone);
 
   await ev(`${mine}.create("/see.md", "[Read](near.py)").then(() => ${mine}.create("/near.py", "print(7)")).then(() => true)`);
   await until(`!!${ownRow("see.md")}`, 10000); await press(ownRow("see.md"));

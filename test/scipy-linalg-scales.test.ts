@@ -238,3 +238,43 @@ for seed in range(1, 6):
     print(abs(_expm_wide(np.diag(-k) + np.diag(k[:-1], 1), False).sum(axis=1) - 1).max() < 1e-14, end=" ")
 `), "True True True True\nTrue True True True True\nTrue True True True True\nTrue True True True\nTrue True True True True ");
 });
+
+test("expm of a heat equation of order 200, where parts of the way are out of float64's range: small entries too", () => {
+  // (from the eigenvectors, sines, in 1500-bit arithmetic; expm took 7 s here, #26117)
+  assert.equal(py(`
+import numpy as np
+from scipy.linalg import expm
+n = 200
+D = n * n * (np.diag(-2 * np.ones(n)) + np.diag(np.ones(n - 1), 1) + np.diag(np.ones(n - 1), -1))
+for t, want in ((0.01, [(0, 0, 3.5245313516317491e-5), (0, 119, 5.2815887861150595e-7), (0, 199, 4.2317026031285066e-14), (99, 119, 0.010984924509540888)]),
+                (0.0005, [(0, 0, 0.0031241114537221029), (0, 119, 1.3227410861454456e-58), (0, 199, 6.2106460608956046e-131), (99, 199, 2.712906879187448e-44)])):
+    E = expm(t * D)
+    print(all(abs(E[i, j] / x - 1) < 1e-9 and abs(E[j, i] / x - 1) < 1e-9 for i, j, x in want), end=" ")
+`), "True True ");
+});
+
+test("expm: a small entry beside large terms that cancel; no parts are made of entries of too many sizes", () => {
+  // (A @ A is 0, so expm(A) is I + A; and a triangular matrix whose exponentials reach from 1 to exp(-8.7e6): its squares
+  // once were split in 3,915 matrices each before the product of the counts was looked at)
+  assert.equal(py(`
+import numpy as np
+from scipy import linalg
+A = np.zeros((9, 9))
+A[:-1, -1] = 2.0 ** 560
+A[0, -1] = A[0, 2] = A[0, 3] = 1
+A[2:4, -1] = [2.0 ** 300, -2.0 ** 300]
+print((linalg.expm(A) == np.eye(9) + A).all())
+parts, part = [], linalg._Wide.part
+linalg._Wide.part = lambda self, p: parts.append(p) or part(self, p)
+times = linalg._Wide.times
+def counted(self, *args):
+    n = len(parts)
+    r = times(self, *args)
+    most.append(len(parts) - n)
+    return r
+most, linalg._Wide.times = [], counted
+n = 88
+R = linalg.expm(np.diag(np.full(n - 1, 1e-200), 1) - np.diag(1e5 * np.arange(n)) + 1e10 * np.outer(np.eye(n)[0], np.eye(n)[1]))
+print(np.allclose(R[0, :3], [1, 1e5, 5e-201], 1e-12, 0), len(most) > 9, max(most) <= n + 1)
+`), "True\nTrue True True\n");
+});

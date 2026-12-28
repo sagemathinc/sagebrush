@@ -23,7 +23,7 @@ export function mountSpaceView(h: Host, files: SpaceFiles, path: string, own: { 
     tt.more.hidden = false;
   };
   const kept: SpaceVersions = {
-    opened: begin, came: (t) => tt?.came(t), typed: (t) => { tt?.typed(t); tt?.flush(); },
+    opened: begin, came: (t) => tt?.came(t), typed: (t) => { tt?.typed(t); tt?.writing(t)(); },
     another: (t) => { void tt?.close(); tt = null; begin(t); },
   };
   h.copy = () => m?.copy() ?? "";

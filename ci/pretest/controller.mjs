@@ -67,11 +67,13 @@ export const DURATIONS = (() => {
 //  and a half is half of the Sage step with a setup of its own)
 // (checks: from the suites' and commands' times in run 52159813625 of Dec 27 2026, the setup and each part's own builds
 //  included; whole is their sum less four setups of 80 s)
+// (web-hosts: the suites' medians in 23 runs of Dec 28 2026, two at a time, and 86 s of setup in each part)
 export const SPLITS = {
   checks: { since: "2026-12-26", timeout_minutes: 35, whole: 3050, parts: { "host-1": 594, "host-2": 748, "host-3": 570, "site-1": 701, "site-2": 757 } },
   "engine-modes": { since: "2026-12-26", timeout_minutes: 35, runs: 2, whole: 2568, parts: { "sage-1": 1022, "sage-2": 1022, "magma, matlab": 569 } },
   "engine-native": { since: "2026-12-26", timeout_minutes: 45, runs: 3, whole: 3691, parts: { "sage-1": 966, "sage-2": 966, corpora: 826, node: 993 } },
   modes: { since: "2026-12-26", timeout_minutes: 40, runs: 2, whole: 2429, parts: { "sage-1": 869, "sage-2": 869, "magma, matlab, numeric, aux": 739 } },
+  "web-hosts": { since: "2026-12-28", timeout_minutes: 20, whole: 1163, parts: { 1: 643, 2: 621 } },
 };
 // (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
 //  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians

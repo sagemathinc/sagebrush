@@ -1045,7 +1045,7 @@ async function sessionsEnded(env: ShareEnv, account: string, sessions: EndedSess
 async function endAllSessions(env: ShareEnv, account: string, reason: "everywhere" | "disabled" | "deleted", disable = false): Promise<EndedSession[]> {
   const t = now(), db = env.SHARE_DB!, reading = endReading(env as HostDriveEnv, account);
   const all = [
-    db.prepare(`UPDATE accounts SET generation = generation + 1, signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = ?2" : ""} WHERE account_id = ?1`).bind(account, ...(disable ? [t] : [])),
+    db.prepare(`UPDATE accounts SET generation = generation + 1, signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = COALESCE(disabled, ?2)" : ""} WHERE account_id = ?1`).bind(account, ...(disable ? [t] : [])),
     db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, ?2, ?3, ?3 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL").bind(account, reason, t),
     db.prepare("DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE account_id = ?1)").bind(account),
     db.prepare("DELETE FROM sessions WHERE account_id = ?1 RETURNING token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends").bind(account),
@@ -1059,7 +1059,7 @@ async function endAllSessions(env: ShareEnv, account: string, reason: "everywher
   return ((rs[3] as D1Result<{ token_hash: string; ends: number }>).results ?? []).map((r) => ({ session: r.token_hash, ends: Number(r.ends) }));
 }
 
-/** Disable an account: no sign-in, every session ended at once (the admin action that needs I3's proof calls this).
+/** Disable an account: no sign-in, every session ended at once; one disabled already keeps the time it was (the admin action that needs I3's proof calls this).
  * The registered `ending` hook first; a disable always happens, even if it fails (D1's disable is the authoritative
  * stop, and `ended` still gets every deleted session). */
 export async function disableAccount(env: ShareEnv, account: string): Promise<void> {
@@ -1072,6 +1072,12 @@ export async function disableAccount(env: ShareEnv, account: string): Promise<vo
   await sessionsEnded(env, account, await endAllSessions(env, account, "disabled", true), before);
   // (and its hosts' own links: a disabled account's relay tokens admit nothing)
   await endHostRelay(env, account, "this account was disabled");
+}
+
+/** Undo disableAccount: the account can sign in again, and what it published is shown again. The sessions that ended stay
+ * ended. Nothing for an account being deleted. */
+export async function enableAccount(env: ShareEnv, account: string): Promise<void> {
+  await env.SHARE_DB!.prepare("UPDATE accounts SET disabled = NULL WHERE account_id = ?1 AND deleting IS NULL").bind(account).run();
 }
 
 async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: SignerContext): Promise<Response> {
@@ -1635,6 +1641,10 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
 
 // ---- reading
 
+/** Whether the owner of collection `c` is blocked (SQL, 0 or 1), which takes down what they published until it is undone.
+ * Only with WorkOS sign-in: a self-hosted site also disables an account while its password is being changed. */
+const ownerBlocked = (env: ShareEnv) => (workosMode(env) ? "EXISTS (SELECT 1 FROM accounts a WHERE a.account_id = c.owner AND a.disabled IS NOT NULL)" : "0");
+
 /**
  * A share's title for its page's link preview (share-ux-plan r2 §6): what
  * the page itself shows as its title.  D1 only (two reads), never the R2
@@ -1644,13 +1654,13 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
  * version), for a deployment without D1, and on any error: the caller then
  * serves the generic page.  Nothing is cached, so a deletion or a purge is
  * seen by the next request everywhere (a purge from its first step, which marks
- * the owner as being deleted).
+ * the owner as being deleted), as is a blocked owner.
  */
 export async function sharePreview(env: ShareEnv, cid: string, at: string | null): Promise<{ title: string; version: string } | null> {
   try {
     const db = env.SHARE_DB;
     if (!db || !/^[a-z2-7]{12}$/.test(cid) || (at !== null && !/^[0-9a-f]{8,64}$/.test(at))) return null;
-    const col = await db.prepare(`SELECT latest FROM collections c WHERE id = ?1 AND ${OWNER_PUBLIC}`).bind(cid).first<{ latest: string | null }>();
+    const col = await db.prepare(`SELECT latest FROM collections c WHERE id = ?1 AND ${OWNER_PUBLIC} AND NOT ${ownerBlocked(env)}`).bind(cid).first<{ latest: string | null }>();
     if (!col?.latest) return null;
     const v = await db.prepare("SELECT hash, title FROM versions WHERE collection = ?1 AND substr(hash, 1, length(?2)) = ?2 LIMIT 2").bind(cid, at ?? col.latest).all<{ hash: string; title: string | null }>();
     if (v.results.length !== 1) return null;
@@ -1663,8 +1673,10 @@ export async function sharePreview(env: ShareEnv, cid: string, at: string | null
 
 async function getCollection(env: ShareEnv, cid: string, at: string | null): Promise<Response> {
   const db = env.SHARE_DB!;
-  const col = await db.prepare(`SELECT title, latest FROM collections c WHERE id = ?1 AND ${OWNER_PUBLIC}`).bind(cid).first<{ title: string; latest: string | null }>();
+  const col = await db.prepare(`SELECT title, latest, ${ownerBlocked(env)} AS blocked FROM collections c WHERE id = ?1 AND ${OWNER_PUBLIC}`).bind(cid).first<{ title: string; latest: string | null; blocked: number }>();
   if (!col || !col.latest) return err(404, "no such collection, or it was deleted by its owner");
+  // (not a 404, which tells the owner's own page that the share is gone for good, and to forget it)
+  if (col.blocked) return err(403, "this collection isn't available");
   if (at && !/^[0-9a-f]{8,64}$/.test(at)) return err(400, "bad version");
   const v = await db.prepare("SELECT hash, manifest_key FROM versions WHERE collection = ?1 AND substr(hash, 1, length(?2)) = ?2 LIMIT 2").bind(cid, at ?? col.latest).all<{ hash: string; manifest_key: string }>();
   if (v.results.length !== 1) return err(404, "no such version");

@@ -15,7 +15,7 @@ import { homeOf } from "../../workspace/address";
 import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
 import { readOnlyWords } from "../../workspace/copied";
-import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
+import { LocationDoc, within, type DocState, type Sent } from "../../workspace/location-doc";
 import { joinTexts } from "../../workspace/merge-both";
 import { placesIn } from "../../workspace/text-place";
 import { drawTokens, tokensOf } from "../../code/tokens";
@@ -773,40 +773,44 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   //  shown while the file is read, is one only where the file is another by now, and once there is a history: its bundle
   //  isn't fetched to read a file)
   let copy: Earlier | null = null;
-  const withCopy = (src: ReturnType<typeof historySource>) => ({ ...src, earlier: async (ms: number) => [...((await src.earlier?.(ms)) ?? []), ...(copy ? [copy] : [])] });
+  const withCopy = (src: ReturnType<typeof historySource>) => ({ ...src, earlier: async (ms: number, after?: number) => [...((await src.earlier?.(ms, after)) ?? []), ...(copy ? [copy] : [])] });
   // (this browser's file: its history is its identity's, not its name's)
-  let fid: string | undefined;
+  let fid: string | undefined, rev: number | undefined;
   const startHistory = (src: ReturnType<typeof historySource>) => fileHistory(head.head, box, src, {
-    name, text: () => (doc.holds() ? doc.text() : null), may: () => !closing && doc.holds() && (doc.writable() || doc.waits()),
+    name, text: () => (doc.holds() ? doc.text() : null), sure: () => sure, may: () => !closing && doc.holds() && (doc.writable() || doc.waits()),
     revert: (t) => { edited(bd ? asWas(t, doc.text()) : t); tt.flush(); show(false); },
     ...(bd ? { board: () => { const b = boardLook(name); return { ...b, show: (t: string) => b.show(asWas(t, doc.text())) }; }, settled: () => bd.settle() } : {}),
     ...(isMd ? { looks: past.looks } : {}),
     source: (e, t) => paint(e, t),
   });
   let first: string | undefined;
-  const known = loc.kind === "browser" ? workspace?.stat(path).then((e) => { fid = first = e?.fid ?? undefined; }, () => {}) : undefined;
+  const known = loc.kind === "browser" ? workspace?.stat(path).then((e) => { fid = first = e?.fid ?? undefined; rev = e?.rev; }, () => {}) : undefined;
   let tt = startHistory(withCopy(known ? { ...historySource(loc, path, () => first), ready: () => known } : historySource(loc, path)));
   /** Another file took this one's name, moved away elsewhere: its versions are its own, from the text it has. */
   const another = async (): Promise<boolean> => {
     if (!known) return false;
     await known;
     const e = await workspace?.stat(path).catch(() => null);
-    if (gone || !fid || !e?.fid || e.fid === fid) return false;
-    const now = await workspace!.read(path).catch(() => null), id = now?.entry.kind === "file" ? now.entry.fid : undefined;
+    if (gone || !fid || !e?.fid) return false;
+    if (e.fid === fid) { if (rev !== e.rev && read) { rev = e.rev; tt.stirred(); } return false; }
+    const asked = Date.now(), now = await workspace!.read(path).catch(() => null), id = now?.entry.kind === "file" ? now.entry.fid : undefined;
     if (gone || !id || id === fid) return false;
     fid = id;
+    rev = now!.rev;
     copy = null;
     void tt.close();
     tt = startHistory(historySource(loc, path, () => id));
     const c = now!.content;
-    tt.opened((c instanceof Uint8Array ? formOf(c)?.text : lf(String(c))) ?? doc.text());
+    tt.opened((c instanceof Uint8Array ? formOf(c)?.text : lf(String(c))) ?? doc.text(), asked);
     paintState();
     return true;
   };
   let read = false, reads = 0, theirs: string | null = null; // (theirs: the file's own text, as it was last read there)
+  // (when it was asked for; the one of them that TimeTravel was told of last, and the one just read that it wasn't yet)
+  let asked = 0, told: string | null = null, unsaid: string | null = null, sure = false, wait = true;
   const doc = new LocationDoc(loc, path, {
     // (the copy shown first is what the file has: what comes from now on is a change)
-    reading: () => { const n = ++reads; theirs = null; return (t) => { if (n !== reads) return; theirs = t; if (t === doc.text()) { read = true; copy = null; } }; },
+    reading: () => { const n = ++reads, at = Date.now(); theirs = null; return (t) => { if (n !== reads) return; theirs = unsaid = t; asked = at; sure = true; if (t === doc.text()) { copy = null; told = t; if (!read) { read = true; tt.opened(t, at); } } }; },
     // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
     //  being written stay, so the next key goes where the last one did)
     text: (t) => {
@@ -816,11 +820,12 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
       if (!read) {
         if (theirs === null) copy = { text: t, by: { elsewhere: true, at: Date.now() }, copy: true };
         else if (copy?.text === t) copy = null;
-        tt.opened(t);
-      } else if (!known) tt.came(t, its);
+        read = theirs !== null;
+        tt.opened(t, read ? asked : undefined);
+      } else if (!known) tt.came(t, its, asked);
       // (typed in since: that version has this change too)
-      else void another().then(() => { if (!gone && doc.text() === t) tt.came(t, its); });
-      read ||= theirs !== null;
+      else { const at = asked; void another().then(() => { if (!gone && doc.text() === t) tt.came(t, its, at); }); }
+      told = theirs; unsaid = null;
       if (bd) show();
       else if (mode === "edit" && !isMd) {
         if (ta.value === t) return;
@@ -838,11 +843,27 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     //  several equal ones, asked)
     merge: (base, mine, theirs) => bd ? mergeBoards(base, mine, theirs) : joinTexts(path, base, mine, theirs),
     composing: () => composing && box.contains(document.activeElement),
+    // (what the file is about to have is a version, also where the typing goes on)
+    writing: async (text) => {
+      const written = tt.writing(text);
+      return (version) => {
+        if (version !== null) written(async () => {
+          const [v] = await within(loc.versions([path]), 5000, path);
+          return !!v && "version" in v && v.version === version;
+        });
+      };
+    },
     ...(isBoard ? { live: true as const } : {}),
     state: () => {
       if (gone) return;
       // (the copy that is shown proved to be what the file has)
-      if (!read && copy && doc.compared() && copy.text === doc.text()) { read = true; copy = null; }
+      if (copy && doc.compared()) { sure = true; if (!read && copy.text === doc.text()) { read = true; copy = null; tt.opened(doc.text()); } }
+      // (the file was changed there, and the person is asked, their text staying here: what it has is a version all the same)
+      const its = unsaid;
+      unsaid = null;
+      if (read && !known && its !== null && its !== told && doc.state().kind === "conflict") tt.came((told = its), undefined, asked);
+      // (TimeTravel opened, or something typed, before the file was read)
+      if (sure && wait) { wait = false; tt.sure(); }
       paintState(); keep(); lines.drawn();
     },
   });
@@ -909,7 +930,9 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   /** (what it's written over is a version too, where it was read) */
   async function keepMine() {
     await doc.keepMine();
-    if (!gone && theirs !== null && theirs !== doc.text() && doc.state().kind !== "conflict") tt.came(doc.text(), theirs);
+    if (gone || theirs === null || theirs === doc.text() || doc.state().kind === "conflict") return;
+    if (theirs !== told) tt.came(doc.text(), (told = theirs), asked);
+    else { tt.typed(doc.text()); tt.flush(); }
   }
   function paintState() {
     const st = doc.state();

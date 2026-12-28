@@ -124,8 +124,8 @@ await suite(async (first) => {
   put("plan.space.json", PLAN); await wordsAre(A, /^The first words\./, LIVE); const n0 = await A.all("/proj/plan.space.json");
   put("plan.space.json", NOTHING); await allAre(A, n0 + 1); put("plan.space.json", PLAN); await allAre(A, n0 + 2);
   await A.travel(); await wordsAre(A, /^The first words\./); await A.older();
-  await wait(() => A.ev(`/can't be shown/.test(${P0}.querySelector(".tt-body").innerText)`)); await revert();
-  ok("ST-refused", await A.seen(`/Not reverted/.test(document.body.innerText)`, 5000) && file("plan.space.json") === PLAN && await wordsAre(A, /^The first words\./, LIVE), "a version without objects: not reverted to, and the file is as it was", [file("plan.space.json").slice(0, 100), await words(A, LIVE)]);
+  await wait(() => A.ev(`/can't be shown/.test(${P0}.querySelector(".tt-body").innerText)`));
+  ok("ST-refused", await A.ev(`!!${REVERT}?.disabled && /can't be shown/.test(${P0}.querySelector(".tt-body").innerText)`) && file("plan.space.json") === PLAN && await wordsAre(A, /^The first words\./, LIVE), "a version without objects: not reverted to, and the file is as it was", [file("plan.space.json").slice(0, 100), await words(A, LIVE)]);
   if (await A.ev(`!!${T(".tt-bar")}`)) await A.leave();
 
   // ---- a folder's rooms: another version, looked at from in one of them, is that version
@@ -223,12 +223,16 @@ await suite(async (first) => {
     ok("ST-page-theirs", !over && await raw() === NOTHING && /was changed elsewhere/.test(edit.said) && await A.ev(`space3d.unsaved`) && /Not over it\./.test(await words(A, "window")), "changed elsewhere to one that can't be shown, TimeTravel opened and closed: the space as it was isn't saved over it, and what was typed stays", [over, edit.said, (await raw()).slice(0, 200), await words(A, "window")]);
     await undone(); await elsewhere(good);
     await past(); for (let i = 0; i < 6 && !(await A.ev(`/can't be shown/.test(${S(".tt-body")}.innerText)`)); i++) { await A.press(S('button[title="Older version"]')); await sleep(1500); }
-    await revert();
-    ok("ST-page-refused", await wait(() => A.ev(`/Not reverted/.test(document.body.innerText)`), 8000) && await raw() === good && await wordsAre(A, /Saved again\./, "window"), "a version that can't be shown: not reverted to, and the file is as it was", [(await raw()).slice(0, 200), await words(A, "window")]);
+    ok("ST-page-refused", await A.ev(`!!${REVERT}?.disabled && /can't be shown/.test(${S(".tt-body")}.innerText)`) && await raw() === good && await wordsAre(A, /Saved again\./, "window"), "a version that can't be shown: not reverted to, and the file is as it was", [(await raw()).slice(0, 200), await words(A, "window")]);
+    await back();
     if (await raw() !== good) await elsewhere(good);
     // (not saved yet here)
     await A.ev(`(${C("edit")}.click(), ${C("add")}.click(), true)`); await A.ev(`(${C("note")}.click(), true)`); await wait(() => A.ev(`space3d.unsaved`)); await A.ev(`(${C("edit")}.click(), true)`);
-    await past(); await A.press(S('button[title="Older version"]')); await sleep(1500); await revert();
+    // The immediately preceding version is the one that cannot be displayed. Choose a
+    // known good version so it is the unsaved edit that prevents reverting to it.
+    await past();
+    await A.ev(`(() => { const slider = ${S('input[aria-label="Version"]')}; slider.value = "0"; slider.dispatchEvent(new Event("input")); return true; })()`);
+    await wordsAre(A, /^The first words\./, LOOK2); await revert();
     ok("ST-page-unsaved", await wait(() => canRead(/Save or undo your changes/), 5000) && await raw() === good, "with changes that aren't saved: why it isn't reverted can be read", await A.ev(`${S(".tt-bar")}?.innerText`));
     await A.shot("space-page-unsaved");
     await back(); await undone();

@@ -2,6 +2,7 @@
 // The TimeTravel of a host's notebooks in a browser that several accounts use, one after the other, in two tabs: nobody sees a
 // version another account made, and nobody's version is lost, whatever still waited to be written, cleared or renamed as the
 // account changed. First each case by itself, then many in any order (SEEDS=1,2,3: those).
+//   CLEAR_SEEDS=1,2,3 runs only the two-tab clear orders for those seeds.
 //   CHROME=google-chrome bun web/agents/test-agents-host-history-accounts.mjs
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
@@ -63,6 +64,8 @@ async function cases(A, B) {
     ok("HA-came-between", J(seen) === J(["a", "b", "c"]), "…and one the view never had is there, before the one after it", seen);
     const ends = await A.T.changedElsewhere("/e.md", "a\n", ["b\r\n", "b\n"]);
     ok("HA-line-ends", J(ends) === J(["a\n", "b\n"]), "written with other line ends: one change, one version", ends);
+    const late = await A.T.toldLate("/l.md", false), more = await A.T.toldLate("/l2.md", true);
+    ok("HA-told-late", J(late) === J(["abc", "abZ", "XbZ"]) && J(more) === J(["abc", "abZ", "XbZ", "abZ"]), "told of what the file had once that and the next were read from what is kept of it: each once; and again where the file has it again", [late, more]);
   }
 
   { // ---- what waits
@@ -419,12 +422,60 @@ async function any(tabs, seed) {
   if (wrong.length && process.env.LOG) console.log(log.join("\n"), "\n" + (await tabs[0].T.rows()).map((r) => r.join(" ").replace("place:machine:a:", "")).join("\n"));
 }
 
+// Compare all the stored texts with a separate list after every action. A sleep misses the Clear message altogether.
+// The workspace keeps its old versions even as TimeTravel forgets them. Each edit uses a fresh word.
+async function orders(A, B, seeds) {
+  const url = site();
+  for (const t of [A, B]) {
+    await t.go(url);
+    await t.ev('window.BroadcastChannel = undefined');
+  }
+  for (const seed of seeds) {
+    let s = seed, i = 0;
+    const rnd = (n) => Math.floor(((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296) * n);
+    const key = 'file:r' + seed + ':text', file = [], said = [];
+    let want = [];
+    const write = () => {
+      const t = Date.now(), text = 'v' + seed + '_' + (++i);
+      if (file.length) Object.assign(file.at(-1), { id: i - 1, t, stays: undefined });
+      file.push({ t, text, by: { elsewhere: true, at: t }, stays: true });
+      want.push(text);
+    };
+    write();
+    for (const t of [A, B]) await t.T.beginTab(key, file);
+    let bad;
+    for (let j = 0; j < 18; j++) {
+      const [a, b] = rnd(2) ? [A, B] : [B, A], way = j === 0 ? 0 : j === 1 ? 3 : rnd(7);
+      said.push([a === A ? "A" : "B", way]);
+      if (way < 2) { write(); await a.T.stepTab("edit", file); }
+      else if (way === 2) { await a.T.stepTab("close", file); await a.T.beginTab(key, file); }
+      else if (way === 3 || way === 4) {
+        // A refresh asked for when the file had its former text, its result held until after another save and clear.
+        const late = { text: file.at(-1).text, asked: Date.now() };
+        if (way === 3) { write(); await b.T.stepTab("edit", file); }
+        want = want.slice(-1);
+        await b.T.versionsOf(key, want[0], i - 1);
+        if (way === 3) await a.T.stepTab("read", file, late);
+      } else if (way === 5) await a.T.stepTab("show", file);
+      else { write(); await a.T.stepTab("read", file); }
+      const got = await b.T.versionsOf(key);
+      if (J(got) !== J(want)) { bad = { want, got, said }; break; }
+    }
+    for (const t of rnd(2) ? [A, B] : [B, A]) await t.T.stepTab("close", file);
+    const got = await A.T.versionsOf(key);
+    ok("HA-clear-" + seed, !bad && J(got) === J(want), "all and only versions since the last clear, including after both tabs close", bad ?? { want, got, said });
+  }
+}
+
 let code = 1;
 try {
   const first = (await targets()).find((x) => x.type === "page"), A = await tab(first.webSocketDebuggerUrl);
   const { result } = await A.send("Target.createTarget", { url: "about:blank" }), B = await tab((await targets()).find((x) => x.id === result.targetId).webSocketDebuggerUrl);
-  if (!process.env.SEEDS) await cases(A, B);
-  for (const seed of (process.env.SEEDS ?? "1,2,3,4").split(",")) await any([A, B], Number(seed));
+  if (!process.env.CLEAR_SEEDS) {
+    if (!process.env.SEEDS) await cases(A, B);
+    for (const seed of (process.env.SEEDS ?? "1,2,3,4").split(",")) await any([A, B], Number(seed));
+  }
+  await orders(A, B, (process.env.CLEAR_SEEDS ?? "1,2,3,4").split(",").map(Number));
   ok("HA-quiet", !thrown.length, "nothing thrown in the pages", thrown.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

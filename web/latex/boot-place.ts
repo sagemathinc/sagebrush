@@ -93,7 +93,7 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
 function placeHistory(): PlaceHistory {
   const h = (window.frameElement as PlaceFrame | null)?.placeHistory;
   if (!h) return { key: () => null };
-  return { ...h, who: async (t) => structuredClone((await h.who?.(t)) ?? null), earlier: async (ms) => structuredClone((await h.earlier?.(ms)) ?? []) };
+  return { ...h, who: async (t) => structuredClone((await h.who?.(t)) ?? null), earlier: async (ms, after) => structuredClone((await h.earlier?.(ms, after)) ?? []), had: h.had ? async (after, since) => structuredClone(await h.had!(after, since)) : undefined };
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */
 function placeFileMenu(menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }, bridge: PlaceBridge, info: PlaceInfo) {

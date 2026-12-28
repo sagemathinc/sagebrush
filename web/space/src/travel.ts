@@ -1,6 +1,6 @@
 // TimeTravel of a person's own space on this page (/space/?file=...): the same history and panel as the space has beside a
 // chat (web/agents/page/space-view.ts), over the whole view. What keeps and shows it is fetched as it's first needed.
-import { ownHistory } from "../../timetravel/own-files.ts";
+import { lastKept, ownHistory } from "../../timetravel/own-files.ts";
 import { spaceLook } from "../../timetravel/space-look.ts";
 import { textHistory } from "../../timetravel/text-history.ts";
 import type { Own } from "./files.ts";
@@ -42,7 +42,7 @@ export function travel(own: Own, o: {
       // (one that can't be shown: the space stays as it is there, and isn't saved over that)
       if (o.may() === true) await o.load().catch((e) => o.say(`The file was changed elsewhere and can't be shown: ${String(e?.message ?? e)}`));
     },
-    clearCheck: async () => { await same(); return same; },
+    clearCheck: async () => { await same(); return async () => { await same(); return lastKept(own.ws, own.path, own.fid); }; },
     async revert(text) {
       checkShown(JSON.parse(text));
       let was = own.text;
@@ -63,7 +63,7 @@ export function travel(own: Own, o: {
   });
   // (the space under the panel moves by no key)
   const keys = (e: KeyboardEvent) => { if (!panel?.contains(e.target as Node)) e.stopImmediatePropagation(); };
-  own.wrote = (text) => { tt.typed(text); tt.flush(); };
+  own.wrote = (text) => { tt.typed(text); tt.writing(text)(); };
   tt.opened(own.text);
   o.button.hidden = false;
   o.button.onclick = () => void tt.show(true);

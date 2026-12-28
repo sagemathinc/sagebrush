@@ -1528,6 +1528,15 @@ jobs:
     needs: [changes, wasm-modules]
     # (the full tier only, as web-runner-sync)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-hosts,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true')) }}
+    # (two parts side by side since Dec 28 2026: as one job its green runs took 17 to 20 minutes of its 20, and 6 of the last
+    #  30 trains' were cut off with nothing failed.  Each part builds the site itself and runs every second suite,
+    #  web-tests.mjs --shard, so a new suite goes to one of them by itself.  The matrix keeps the job's id: ci's
+    #  needs.web-hosts.result is success only when both parts' are.  scripts/test-ci-runners.mjs checks that no suite is
+    #  left out)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
@@ -1565,7 +1574,7 @@ jobs:
           trap 'exit 143' TERM
           node scripts/wait-for-port.mjs 8765
           kill -0 "$server_pid"
-          node scripts/web-tests.mjs run web-hosts.1
+          node scripts/web-tests.mjs run web-hosts.1 --shard ${{ matrix.part }}/2
 
   # The agents chat's artifacts: their own job (split from web-runner-sync on Nov 2: with A14's cases the two steps
   # together passed that job's 20 minutes). The same setup and tier as web-runner-sync.

@@ -4,6 +4,19 @@
  *  is followed as newer ones come. */
 export type Chosen = { time: string; ms: number; end: boolean; says?: string | null };
 type One = { time: string; ms: number; same?: string[] };
+/** This browser's versions with every other's (everywhere.ts), as the whiteboard's page takes them: said here, so that the board's
+ *  package has its types without what keeps and reads them. */
+export interface AllVersions<D> {
+  readonly words: string;
+  readonly earlier: number;
+  versions(): (One & { index: number; where?: string; meta?: unknown })[];
+  goTo(n: number): One | null;
+  seeks(vs: One[], c: Chosen | null): boolean;
+  arrived(): One | null | undefined;
+  docAt(time: string): D | null | undefined;
+  says(time: string): string | null;
+  close(): void;
+}
 
 /** Whether the one chosen is from before `vs`, where others may be that aren't read: it, or one that says the same, is looked
  *  for there before another stands for it. */

@@ -1,7 +1,7 @@
 // TimeTravel of a text file in the pane (web/timetravel/): Markdown and code, of a place (location-file.ts) or this
 // browser's (files.ts); a place's whiteboard, a space; and what the LaTeX editor's frame asks this page for its own (place-views.ts).
 import { moreButton, textHistory, type TextHistory, type TextHistoryOptions } from "../../timetravel/text-history";
-import { ownHistory } from "../../timetravel/own-files";
+import { lastKept, ownHistory } from "../../timetravel/own-files";
 import { ownerNow } from "../../workspace/signed-in";
 import type { FileLocation } from "../../workspace/locations";
 import { historiesMoved, historyLeft, historyNamed, historyOf } from "../notebook-chrome";
@@ -12,7 +12,7 @@ import { openVersions } from "./host-versions";
 import { earlierVersions } from "./my-files";
 import { hostAgents, workspace } from "./state";
 
-type Source = Pick<TextHistoryOptions, "key" | "ready" | "another" | "who" | "earlier" | "saved" | "mine" | "clearCheck">;
+type Source = Pick<TextHistoryOptions, "key" | "ready" | "another" | "who" | "earlier" | "had" | "saved" | "mine" | "clearCheck">;
 /** Where a file's history is, and who changed it, where that's known. `fid`: this browser's file's identity; `follows`: its view
  *  stays with that file under another name (the LaTeX editor's). */
 export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: string, fid?: () => string | undefined, follows = false): Source {
@@ -26,6 +26,7 @@ export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: stri
         const now = await ws.stat(name);
         if (workspace !== ws || ws.others || fid?.() !== id || now?.fid !== id || now.rev !== file.rev)
           throw new Error("This file has moved or changed. Open it again before clearing history.");
+        return lastKept(ws, name, id);
       };
     };
     return { ...ownHistory(() => workspace, fid ?? (() => undefined), follows), clearCheck, saved: async (open) => { const show = await versions(); if (open) show?.(); return show && "Saved in Cloud: earlier versions…"; } };
@@ -60,7 +61,7 @@ export function travelMore(of: () => ((on?: boolean) => Promise<boolean>) | unde
   return b;
 }
 /** …and its ⋯ at the end of `head`, `box` the file's own view. */
-export function fileHistory(head: HTMLElement, box: HTMLElement, src: Source, o: Pick<TextHistoryOptions, "name" | "text" | "may" | "revert" | "looks" | "source" | "board" | "space" | "settled">): TextHistory & { more: HTMLButtonElement } {
+export function fileHistory(head: HTMLElement, box: HTMLElement, src: Source, o: Pick<TextHistoryOptions, "name" | "text" | "may" | "revert" | "looks" | "source" | "board" | "space" | "settled" | "sure">): TextHistory & { more: HTMLButtonElement } {
   const module = new URL("./timetravel.js", import.meta.url).href, say = (t: string) => toast(t, 3000);
   let closed = false, panel: HTMLElement | undefined;
   const h = textHistory({

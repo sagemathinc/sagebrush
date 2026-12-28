@@ -48,6 +48,17 @@ from fractions import Fraction as _Fraction
 from sys import modules as _modules
 from weakref import ref as _ref
 
+# The class of symbolic expressions: _sage_expr puts it here as it defines it, so nothing is a symbolic expression while
+# that module isn't loaded (Magma mode's start and Python's leave it out: some MB of heap).
+_EXPRESSION = ()
+
+
+def _is_expression(x):
+    """Whether x is a symbolic expression (an element of Sage's SR), asked
+    without loading the symbolic ring's module.  The library asks it here
+    only: test/sage-expression-question.test.ts."""
+    return isinstance(x, _EXPRESSION)
+
 __all__ = ["CoercionException", "Parent", "Element", "Map", "IdentityMorphism", "CompositeMap",
            "Action", "ConstructionFunctor", "FractionField", "SetPythonType", "parent_of",
            "pushout", "coercion_model"]

@@ -162,6 +162,8 @@ const writerModule = "data:text/javascript;base64," + btoa('export function keep
   ok("TO-key", h.key() === fileHistoryKey("f1") && !/:s\d+$/.test(fileHistoryKey("s12")) && ownHistory(() => ws, () => undefined).key() === null, "kept by the file, not its name", h.key());
   const e = await h.earlier(0), late = await h.earlier(20);
   ok("TO-earlier", e.length === 2 && e[0].by.step === "before" && e[1].by.at === 20 && e[1].text === "its\nown" && late.length === 0, "what agents here wrote before, with their names and when; nothing else, nor what is known already", e);
+  const cleared = await h.earlier(0, 2);
+  ok("TO-cleared", cleared.length === 1 && cleared[0].by.step === "after", "agents’ writes with the same time on both sides of a clear use the file version number", cleared);
   ok("TO-who", (await h.who("its\nown"))?.author?.label === "Claude Code" && (await h.who("something else")) === null, "a change is an agent's only if it's the text that agent wrote");
   ok("TO-gone", (await ownHistory(() => ws, () => "f2").who("its\nown")) === null && (await ownHistory(() => null, () => "f1").earlier(0)).length === 0, "a file that's gone, or no files open: nobody's");
   const marked = ownHistory(() => ({ ...ws, versionById: async () => enc.encode("\ufeffits\r\nown") }), () => "f1", true);
