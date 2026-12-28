@@ -121,7 +121,8 @@ export function dropFilesBeside(of: (place: string) => boolean) {
   save();
   if (!fileMode) renderAll();
 }
-function dropHost(k: string) { const h = hosts.get(k); if (!h) return; void h.dispose?.(); hosts.delete(k); h.el.remove(); }
+/** (a sign-out's, or with nothing unsaved in it) */
+function dropHost(k: string) { const h = hosts.get(k); if (!h) return; void h.dispose?.(true); hosts.delete(k); h.el.remove(); }
 /** A chat is gone (its host forgotten): what was typed and not saved in the files open beside it becomes tabs of Home,
  *  where it is still theirs to copy or save; its other files are let go. `shown`: the one that was shown there, opened in
  *  Home. `out`: a sign-out: nothing of the hosts' files stays, this browser's own do. */
