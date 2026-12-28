@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { retryAfter } from "./page/term-retry.ts";
 import { TermError } from "../../host/src/term/terms.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
 
@@ -23,6 +24,18 @@ const ok = (id, cond, msg, detail) => {
   if (!cond) fails++;
   console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : ""}`);
 };
+
+// Elapsed waits without the time spent connecting. A host that announced its shutdown may
+// already be back in the gap between 1.5 and 3.5 seconds. Later attempts stay where they were.
+{
+  const times = (restarting) => {
+    let at = 0;
+    return Array.from({ length: 9 }, (_, i) => (at += retryAfter(i, restarting)));
+  };
+  const again = times(true), broken = times(false);
+  ok("HT-sooner", again[3] === 2500 && !broken.includes(2500), "an extra attempt after two and a half seconds only for an announced restart", { again, broken });
+  ok("HT-later", again.filter((_, i) => i !== 3).every((t, i) => t === broken[i]) && broken[8] - broken[7] === 15_000, "the earlier and later attempts stay put, and a broken connection backs off as before", { again, broken });
+}
 
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;

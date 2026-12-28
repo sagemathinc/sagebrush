@@ -26,6 +26,7 @@ import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { hostAgents } from "./state";
+import { retryAfter } from "./term-retry";
 import { uiNext } from "./ui-flag";
 
 type Kit = Pick<typeof import("../../notebook/remote-terminal-view"), "attachXterm" | "predictor" | "ensureXtermCss" | "extraKeysRow" | "KEYS_CSS">;
@@ -33,7 +34,7 @@ type Kit = Pick<typeof import("../../notebook/remote-terminal-view"), "attachXte
 const CALL_MAX = 32 << 10, WAIT_MAX = 64 << 10, ACK_EVERY = 64 << 10;
 /** calls of typing on their way at once: a slow link's keys go out as they're typed, not one at a time */
 const AT_ONCE = 8;
-const ANSWER_MS = 15_000, AGAIN_MS = [500, 1000, 2000, 4000, 8000, 15_000];
+const ANSWER_MS = 15_000;
 const PLACE = "sb-host-term-place", LOOK = "sb-term-theme";
 const MIN_W = 320, MIN_H = 160;
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
@@ -261,7 +262,7 @@ class Session {
     // (by itself it tries no way in that the browser would ask the person about: only as they open it)
     const quiet = !this.pressed;
     this.pressed = false;
-    this.retry = setTimeout(() => { if (!this.over && !this.link.client) void openLink(this.record, this.link, quiet).then((up) => { if (!up) this.away(); }); }, this.tries ? AGAIN_MS[Math.min(this.tries, AGAIN_MS.length) - 1] : 0);
+    this.retry = setTimeout(() => { if (!this.over && !this.link.client) void openLink(this.record, this.link, quiet).then((up) => { if (!up) this.away(); }); }, retryAfter(this.tries, this.cutOff));
     this.tries++;
   }
   private gone() {
@@ -295,7 +296,7 @@ class Session {
     if (r.error && (this.run || this.back) && r.error.code !== -32601 && reasonOf(r) !== "gone") {
       this.say(`${r.error.message}: trying again…`);
       clearTimeout(this.retry);
-      this.retry = setTimeout(() => { if (!this.over && this.client === c) void this.join(c); }, AGAIN_MS[Math.min(this.tries++, AGAIN_MS.length - 1)]);
+      this.retry = setTimeout(() => { if (!this.over && this.client === c) void this.join(c); }, retryAfter(++this.tries, false));
       return;
     }
     if (r.error && this.quiet && !this.run) { this.quiet(); return; }
