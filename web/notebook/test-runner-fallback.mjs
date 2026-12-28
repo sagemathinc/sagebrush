@@ -167,6 +167,33 @@ for (const answered of [true, false]) {
   k.close(); k2.close();
 }
 
+// 6. through WorkerKernel, a run that waits for the kernel's own start (a project's files, say) when the runner is given up:
+// not run once the start is done, and its question skipped; asked again, before the start is done too, it runs
+{
+  const { WorkerKernel } = await import("./worker-kernel.js");
+  for (const early of [false, true]) {
+    reach = false;
+    let t, started;
+    const k = new WorkerKernel({ createWorker: () => (t = make()).w, onStart: () => new Promise((r) => (started = r)) });
+    k.start();
+    let skipped = null, asked;
+    k.execute("print('RAN')", { mode: "python" }, { out() {}, start() {}, done() {}, stopped() {}, skipped: (info) => (skipped = info) });
+    void k.ask({ complete: "pri" }, "python", null).then((r) => (asked = r));
+    fire(5000);
+    await settle();
+    check(t.made() === 1 && skipped?.notRun === "unstarted" && skipped.note === NOT_RUN && asked?.skipped && k.pending.size === 0, "a run and a question held for the kernel's start when the runner is given up: answered as not run");
+    const again = () => k.execute("print('AGAIN')", { mode: "python" }, { out() {}, start() {}, done() {}, stopped() {} });
+    if (early) again();
+    started();
+    await settle();
+    if (!early) again();
+    const ran = t.plain.filter((m) => m.id !== undefined).map((m) => m.code);
+    check(JSON.stringify(ran) === JSON.stringify(["print('AGAIN')"]), `…and only what is asked after that${early ? ", still before the start is done," : ""} runs in the fallback: ` + JSON.stringify(ran));
+    k.close();
+  }
+  reach = true;
+}
+
 globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear;
 if (fails.length) {
   console.error(`FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  "));

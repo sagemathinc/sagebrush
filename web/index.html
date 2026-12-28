@@ -1255,7 +1255,7 @@ function makeKernel(owner) {
   //  waits, and the new interpreter is asked itself)
   const PROJECT_ASK = "project", PROJECT_ASK_MS = 10000, projectAsked = new WeakMap(); // worker -> what its answers go to
   const projectMayRun = (w) => new Promise((go, no) => {
-    let silent = false, timer = 0;
+    let silent = false, asked = false, timer = 0;
     const refuse = (why) => { end(); no(Object.assign(new Error("Reload the page: " + why), { whole: true })); };
     const look = () => {
       if (w !== k.worker) return end();
@@ -1266,8 +1266,13 @@ function makeKernel(owner) {
     };
     const off = k.on("ready", look), end = () => { off(); clearTimeout(timer); };
     projectAsked.set(w, (m) => {
-      // (not an answer: an interpreter that couldn't start, or one given up, says so of each run itself)
-      if (m.more === undefined) return end(), go();
+      // (not an answer: a frame given up, whose waiting runs are answered as not run, and the page's own interpreter in its
+      //  place is asked the same; or an interpreter that couldn't start, which says so of each run itself)
+      if (m.more === undefined) {
+        if (!w.inner || asked) return end(), go();
+        asked = true;
+        return w.postMessage({ id: PROJECT_ASK, check: "" });
+      }
       silent = true;
       look();
     });

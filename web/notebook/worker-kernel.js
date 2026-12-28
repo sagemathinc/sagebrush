@@ -332,6 +332,11 @@ export class WorkerKernel {
     // if it fails, what waits is stopped, and the next one starts a new
     // worker: nothing ever runs in one whose start failed, the correctness review's CORR-PR68-3)
     this.startError = null;
+    // (a runner given up for the page's own interpreter meanwhile: what waits here is answered as not run, as what the
+    // runner itself held (web/notebook/runner-worker.js), and only what is asked after that runs there)
+    w.ongiveup = () => {
+      if (w === this.worker && !this.startDone) for (const [id, p] of [...this.pending]) w.refuse(p.reply ? { id } : { id, code: "" });
+    };
     // (with nothing to wait for, what is asked goes to the worker at once, as
     // before; else it is queued until the start is done)
     this.startDone = !this.onStart;

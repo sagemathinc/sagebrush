@@ -180,6 +180,9 @@ export class RunnerWorker {
   constructor(src, { name = "", fallback, files, notRun } = {}) {
     this.onmessage = null;
     this.onerror = null;
+    // (called as the frame is given up for the fallback, before anything is answered: worker-kernel.js, whose runs may wait
+    // for its own start, not yet asked of this)
+    this.ongiveup = null;
     this.queue = [];
     this.port = null;
     this.interruptible = false;
@@ -221,6 +224,7 @@ export class RunnerWorker {
         else w.postMessage(m);
       }
       this.queue = [];
+      this.ongiveup?.();
       for (const m of held) this.refuse(m);
     };
     // a frame that hasn't loaded: slow, or (WebKit and Firefox, whose frame has no load event then) its page couldn't be
