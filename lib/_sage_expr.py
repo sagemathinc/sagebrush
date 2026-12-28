@@ -2902,8 +2902,8 @@ class Expression:
             sage: erf(1).n(prec=53, digits=3)
             0.842700792949715
             sage: m = integrate(exp(-x^2)*log(x), x, 4, 5)
-            sage: m.n()
-            1.93316631591500e-8
+            sage: m.n()  # sagebrush only
+            1.9331663603428458e-08
             sage: m.n(100)  # sagebrush only
             1.9331663603428459630826807839e-8
             sage: integrate(exp(-x)*log(x), x, 0, oo, hold=True).n(150)  # sagebrush only
@@ -11974,9 +11974,9 @@ def _has_closed_sum(expr):
 def _integral_value(f, x, a, b, bits):
     """Machine evaluation of a held definite integral.
 
-    Two quadratic kernels have special-function primitives. Evaluate
-    these before the quadrature fallback, since a rapidly oscillating
-    transformed tail can require many subdivisions.
+    The tail of sin or cos of a square over x^2 has a special-function
+    primitive. Evaluate it before the quadrature fallback, since a rapidly
+    oscillating transformed tail can require many subdivisions.
     """
     # (15 digits are 54 bits by Sage's count, and a double has them)
     if bits is not None and bits > 54:
@@ -11999,10 +11999,6 @@ def _integral_value(f, x, a, b, bits):
                 scale *= float(c)
             for term, weight in (terms, terms[::-1]):
                 op = term._op()
-                if op[:2] == ["pow", "ce"] and weight._s == log(x)._s and _m.isfinite(b):
-                    rate = -Expression(op[2]) / x**2
-                    if not rate._names() and float(rate) > 0:
-                        return _real(scale * _log_gaussian(float(rate), a, b))
                 if op[0] in ("fun:sin", "fun:cos") and weight._s == (x**-2)._s:
                     rate = Expression(op[1]) / x**2
                     if not rate._names() and float(rate) > 0:
@@ -12535,28 +12531,6 @@ def _quadratic_tail(rate, a, b, sine):
         return ((1+1j) * root * z + (1-1j) * z.conjugate() * root) / 8
 
     return tail(a) - tail(b)
-
-
-def _log_gaussian(rate, a, b):
-    # Integration by parts gives sqrt(pi)/2 erf(u) log(x) - u H(u),
-    # divided by sqrt(rate), with u = sqrt(rate)*x and H a 2F2.
-    import mpmath as mp
-    root, half_gamma = _m.sqrt(rate), _m.sqrt(_m.pi) / 2
-
-    def primitive(t):
-        u = root * t
-        erf_u = _m.erf(u)
-        if erf_u == 1:
-            # The complementary tail is below roundoff. Use the limiting
-            # logarithmic moment, psi(1/2) = -EulerGamma - 2 log(2).
-            h = (half_gamma / u) * (_m.log(u) + float(mp.euler) / 2 + _m.log(2))
-        else:
-            h = float(mp.hyper([0.5, 0.5], [1.5, 1.5], -u*u))
-        return half_gamma * erf_u * _m.log(t) - u * h
-
-    with mp.workprec(53):
-        left, right = primitive(a), primitive(b)
-        return (right - left) / root
 
 
 class _IntegrationPoint(float):

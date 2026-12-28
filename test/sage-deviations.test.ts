@@ -273,6 +273,13 @@ test("integrals at assumed values, bounds by keyword, and N past a singular end 
   assert.deepEqual(out, ["x x", "1/(b - x)", "1/3", "integrate(1/x, x, 0, 1)", "2.03480531921", "0.28091937", "1.93338823006e-08"]);
 });
 
+test("the moments of a Gaussian with log(x) don't cancel far out (#26734)", () => {
+  const src = "for a, b in ((4, 5), (6, 7), (9, 11)): print('%.14g' % integrate(exp(-x^2)*log(x), x, a, b).n())";
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  // (Sage 10.10: 1.93316631591500e-8, 2.22044604925031e-16 and -4.44089209850063e-16)
+  assert.deepEqual(out, ["1.9331663603428e-08", "3.4425863211596e-17", "8.0780186268691e-37"]);
+});
+
 test("an unevaluated integral has the digits asked for, or refuses, by every way of asking; the precision goes to every constant", () => {
   const refused = ["I.n(100)", "I.n(55)", "I.n(digits=16)", "N(I, 100)", "N(I, digits=30)", "numerical_approx(I, 100)", "(1 + I).n(100)", "sin(I).n(100)", "abs(I).n(100)",
     "max_symbolic(I, 1).n(100)", "(t + I).n(100)", "(I == 1).n(100)", "RealField(100)(I)", "ComplexField(100)(I)", "RealField(100)(1 + I)", "vector([I, 1]).n(100)"];
