@@ -21,36 +21,36 @@
  },
  "lib/_sage_nthroot.py :: _minimal_polynomial :: if 200 * size > limit: #0": {
   "class": "2",
-  "owner": "Sage-mode polynomials (roots and radicals)",
-  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap",
   "disposition": {
    "2": {
     "route": "memguard"
    }
   },
-  "explained": true
+  "explained": true,
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap"
  },
  "lib/_sage_nthroot.py :: _minimal_polynomial :: limit, size = _capacity.heap_figure() // 4, 0 #0": {
   "class": "2",
-  "owner": "Sage-mode polynomials (roots and radicals)",
-  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap",
   "disposition": {
    "2": {
     "route": "memguard"
    }
   },
-  "explained": true
+  "explained": true,
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap"
  },
  "lib/_sage_nthroot.py :: _minimal_polynomial :: raise _memguard.memory_guard(\"The radical of an ideal with more than %d points, counted with multiplicity\" % k, 400 * size, limit, \"one ideal\") #0": {
   "class": "2",
-  "owner": "Sage-mode polynomials (roots and radicals)",
-  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap",
   "disposition": {
    "2": {
     "route": "memguard"
    }
   },
-  "explained": true
+  "explained": true,
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the exact linear algebra of a zero-dimensional ideal, its estimated bytes against a quarter of the available heap"
  },
  "lib/_sage_nthroot.py :: _over_qq :: raise NotImplementedError(\"the roots and radicals of polynomials with symbolic coefficients \" #0": {
   "class": "coverage",
@@ -71,6 +71,11 @@
   "class": "coverage",
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "an unsupported kind of ring, not a cap"
+ },
+ "lib/_sage_nthroot.py :: _simple :: for b in (a.limit_denominator(2 ** (p // 3)), *decimals): #0": {
+  "class": "none",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "the name of a method of Fraction, not a cap"
  },
  "lib/_sage_nthroot.py :: dense_root :: raise NotImplementedError(\"roots with symbolic coefficients are not available in sagebrush yet\") from None #0": {
   "class": "coverage",
@@ -96,5 +101,20 @@
   "class": "coverage",
   "owner": "Sage-mode polynomials (roots and radicals)",
   "reason": "an unsupported kind of ring or ideal, not a cap"
+ },
+ "lib/_sage_nthroot.py :: squarefree_rounded :: NotImplementedError: is_squarefree: a polynomial with a square factor may have these coefficients up to rounding #0": {
+  "class": "coverage",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "rounded coefficients for which neither answer is shown: refused in words, no size is limited"
+ },
+ "lib/_sage_nthroot.py :: squarefree_rounded :: that its coefficients are up to a few units (_simple). A NotImplementedError says that neither is shown. #0": {
+  "class": "coverage",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "rounded coefficients for which neither answer is shown: refused in words, no size is limited"
+ },
+ "lib/_sage_nthroot.py :: squarefree_rounded :: raise NotImplementedError(\"is_squarefree: a polynomial with a square factor may have these coefficients up to rounding\") #0": {
+  "class": "coverage",
+  "owner": "Sage-mode polynomials (roots and radicals)",
+  "reason": "rounded coefficients for which neither answer is shown: refused in words, no size is limited"
  }
 }
