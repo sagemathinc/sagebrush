@@ -4,7 +4,7 @@
 // a page on plain http, a notebook's cell undone or made Markdown while its save is on its way, an earlier text dropped or
 // typed on from. In headless Chrome on the built pages, and the keeper itself with stores of its own.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/page/test-typed-back-more.mjs
-// (ONLY=name,asked,full,bom,ends,plain,cells,drop,old,units: some of them)
+// (ONLY=name,asked,again,random,full,bom,ends,plain,cells,drop,old,units: some of them)
 import { check } from "../../host/test/kit.mjs";
 import { sleep, J, B, origin, plainOrigin, W, KEPT, seen, row, FIELD, TEXT, EDIT, PANE, A, read, write, kept, until, open, typeIn2, HOW, go, end } from "./typed-back-kit.mjs";
 import { backIn, keepCells } from "./cells-kept.ts";
@@ -101,6 +101,97 @@ try {
     await sleep(2000);
     ok(asks && still && (await read(f)) === "abc" && J(await kept(f)) === J(["mine"]), `${page ? "on its own page" : "a .py beside a chat"}: a text asked about, and the file made what it was before by another: asked still when it's opened again, nothing written`, { asks, still, file: await read(f), kept: await kept(f), bar: (await bar(Q, page)).slice(0, 200) });
     await close(Q);
+  }
+
+  // (deleted elsewhere before it's saved, the page loaded again, and then a file of that name made again)
+  if (on("again")) for (const ext of [".txt", ".py", ".md"]) {
+    const f = await make(ext, "abc"), P = await B.tab(), says = (re) => seen(P, `${re}.test(document.querySelector("#artifacts").innerText)`);
+    await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    await refuse(P, false, true); await type(P, false, "mine"); await until(async () => (await kept(f))[0] === "mine");
+    await A.ev(`${W}.remove(${J(f)}).then(() => 1)`);
+    const went = await says("/was deleted or moved/");
+    await HOW["a reload"](P); const still = await says("/was deleted or moved/");
+    await write(f, "theirs"); await sleep(1500);
+    const asks = await says("/was deleted or moved|changed elsewhere/"), there = /mine/.test(await P.ev(TEXT(false))), k = await kept(f), file = await read(f);
+    await HOW["a reload"](P);
+    const later = await says("/was deleted or moved|changed elsewhere/") && /mine/.test(await P.ev(TEXT(false)));
+    ok(went && still && asks && there && J(k) === J(["mine"]) && file === "theirs" && later, `a ${ext} beside a chat, deleted elsewhere before it's saved, the page loaded again, and a file of that name made again: asked still, the words there and kept, that file as it is; and after one more reload`, { went, still, asks, there, k, file, later, bar: (await bar(P, false)).slice(0, 300) });
+    await close(P);
+  }
+  // (…with nothing typed: the file is shown once it's there)
+  if (on("again")) {
+    const f = await make(".txt", "abc"), P = await B.tab();
+    await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000);
+    await A.ev(`${W}.remove(${J(f)}).then(() => 1)`); await HOW["a reload"](P); await P.until(`(${PANE})?.textContent.includes(${J(f.slice(1))})`, 15_000); await sleep(1000);
+    const none = !/abc|theirs/.test(await P.ev(TEXT(false)));
+    await write(f, "theirs");
+    ok(none && await seen(P, `/theirs/.test(${TEXT(false)})`), "a .txt beside a chat that isn't there as the page is loaded: shown once it's made", { none, text: await P.ev(TEXT(false)) });
+    await close(P);
+  }
+  // (…a notebook, and a LaTeX file: what was typed is kept, and the LaTeX editor asks)
+  if (on("again")) for (const ext of [".ipynb", ".tex"]) {
+    const f = `/m${++n}${ext}`, nb = ext === ".ipynb";
+    const put = (t) => (nb ? A.ev(`${W}.create(${J(f)}, { content: { name: "n", mode: "python", cells: [{ id: "c1", code: ${J(t)} }] } }).then(() => 1)`) : write(f, `\\documentclass{article}\n\\begin{document}\n${t}\n\\end{document}\n`));
+    const fields = `[document, ...[...document.querySelectorAll("#artifacts iframe")].map((x) => x.contentDocument)].flatMap((d) => [...(d?.querySelectorAll(d === document ? "#artifacts textarea" : "textarea") ?? [])])`, has = (t) => `${fields}.find((x) => x.value.includes(${J(t)}))`;
+    const text = `[document.querySelector("#artifacts"), ...[...document.querySelectorAll("#artifacts iframe")].map((x) => x.contentDocument?.body)].map((x) => x?.innerText ?? "").join(" ")`;
+    const store = () => A.ev(`Object.keys(localStorage).filter((k) => k.startsWith(${J(nb ? KEPT : "sb-tex-draft:")}) && /abcmine/.test(localStorage.getItem(k))).length`);
+    await put("abc"); await A.until(`!!${row(f)}`, 15_000); const P = await B.tab();
+    await open(P, f, false); await P.until(`!!${has("abc")}`, 20_000); await sleep(1200); await P.send("Page.bringToFront");
+    await P.ev(`(() => { const t = ${has("abc")}; t.focus(); const i = t.value.indexOf("abc") + 3; t.setSelectionRange(i, i); return 1; })()`);
+    await P.send("Input.insertText", { text: "mine" });
+    await A.ev(`${W}.remove(${J(f)}).then(() => 1)`);
+    const went = await until(async () => (await store()) === 1), said = await seen(P, `/was moved or removed|was deleted elsewhere/.test(${text})`);
+    await HOW["a reload"](P); const none = await seen(P, `/isn't in this browser's workspace|isn't here any more/.test(${text})`, 15_000);
+    await put("theirs");
+    const back = await seen(P, nb ? `!!${has("theirs")}` : `/changed elsewhere/.test(${text}) && !!${has("abcmine")}`, 15_000);
+    await sleep(1000);
+    ok(went && said && none && back && (await store()) === 1, nb ? "a notebook beside a chat, deleted elsewhere before a cell is saved, the page loaded again, and one of that name made: that one is shown, and what was typed is kept" : "a .tex beside a chat, deleted elsewhere before it's saved, the page loaded again, and one of that name made: the words are there, and it's asked", { went, said, none, back, store: await store(), text: (await P.ev(text)).slice(0, 300) });
+    await close(P);
+  }
+
+  // ---- at random: typed in beside a chat (its saves getting through or not), deleted elsewhere, made again, renamed and
+  //      another made with its name, written by another, the page loaded again, none of its questions answered: each word is
+  //      in a file or kept, unless it was saved and then another deleted or replaced that file (SEED=, ROUNDS=)
+  if (on("random")) {
+    const seed = Number(process.env.SEED ?? Date.now() % 1e6), rounds = Number(process.env.ROUNDS ?? 6);
+    let r = seed; const rnd = (k) => { r = (Math.imul(r, 1103515245) + 12345) >>> 0; return (r >>> 8) % k; };
+    let words = 0, went = 0;
+    for (let i = 0; i < rounds; i++) {
+      const ext = [".txt", ".py", ".md"][rnd(3)], f = await make(ext, "abc"), P = await B.tab(), did = [], here = new Set();
+      await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000);
+      // (what this page's saves have put in a file, whoever replaced it in the same moment)
+      const log = () => P.ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), f = l.writeIfUnchanged; if (l.__logged) return 1; l.__logged = true; l.writeIfUnchanged = async function (...a) { const x = await f.apply(this, a); if (!x?.ok) return x; const t = a.map((b) => (b instanceof Uint8Array ? new TextDecoder().decode(b) : "")).join(" "); sessionStorage.setItem("test-saved", (sessionStorage.getItem("test-saved") ?? "") + " " + (t.match(/w\\d+q/g) ?? []).join(" ")); return x; }; return 1; })()`);
+      await log();
+      // (saved there, and about to go with that file on purpose)
+      const other = async (what, then) => { did.push(what); for (const w of (await A.ev(`(async () => { const w = ${W}, t = await w.read(${J(f)}).then((x) => new TextDecoder().decode(x.content), () => ""); await (${then}); return t; })()`)).match(/w\d+q/g) ?? []) here.delete(w); };
+      const again = `w.putFile(${J(f)}, new TextEncoder().encode("theirs ${i}"))`, gone = `w.remove(${J(f)}).catch(() => {})`;
+      const words1 = async () => {
+        await P.send("Page.bringToFront");
+        if (!(await P.ev(`!!(${FIELD(false)})`))) { if (!(await seen(P, `!!(${EDIT(false)})`, 1500))) return; await P.ev(`(${EDIT(false)}.click(), 1)`); }
+        if (!(await seen(P, `!!(${FIELD(false)}) && !${FIELD(false)}.readOnly`, 2000))) return;
+        const w = `w${++words}q`, no = rnd(2) === 1;
+        await refuse(P, false, no); await type(P, false, " " + w, true);
+        if (!(await P.ev(`${TEXT(false)}.includes(${J(w)})`))) return;
+        here.add(w); did.push(`${no ? "typed, no save gets through" : "typed"} ${w}`);
+        if (rnd(3)) await sleep(rnd(1200));
+      };
+      const load = async () => { did.push("reload"); await sleep(600); await HOW["a reload"](P); await seen(P, `!!(${PANE})`, 15_000); await log(); };
+      const steps = [words1, words1, () => other("deleted", gone), () => other("made again", again), () => other("renamed, another made", `w.rename(${J(f)}, ${J(f.replace("/m", `/r${i}x${rnd(1000)}m`))}).catch(() => {}).then(() => ${again})`), load];
+      await words1();
+      // (the reported order in some, whole)
+      if (rnd(3) === 0) { await other("deleted", gone); await load(); if (rnd(2)) await sleep(1500); await other("made again", again); }
+      for (let k = 0; k < 7; k++) { await steps[rnd(steps.length)](); await sleep(rnd(900)); }
+      const missing = async () => {
+        const all = await A.ev(`(async () => { const w = ${W}, l = await w.list("/", { recursive: true }); return (await Promise.all(l.map((e) => w.read(e.path).then((x) => (x.content instanceof Uint8Array ? new TextDecoder().decode(x.content) : JSON.stringify(x.content)), () => "")))).join(" ") + Object.keys(localStorage).filter((k) => k.startsWith(${J(KEPT)})).map((k) => localStorage.getItem(k)).join(" "); })()`);
+        const saved = await P.ev(`sessionStorage.getItem("test-saved") ?? ""`);
+        return [...here].filter((w) => !all.includes(w) && !saved.split(" ").includes(w));
+      };
+      const all = await until(async () => !(await missing()).length, 5000), lost = await missing();
+      went += here.size;
+      if (!all) ok(false, `at random (SEED=${seed}, round ${i + 1}), a ${ext}: a word typed is nowhere`, { lost, did, bar: (await bar(P, false)).slice(0, 300) });
+      await close(P);
+    }
+    ok(went > 0, `at random (SEED=${seed}): ${rounds} rounds, ${words} words typed, the ${went} not deleted by another once saved are each in a file or kept`);
   }
 
   // ---- beside a chat with the browser's store full, then on its own page in the same tab with room again: put back, undone and saved, it's over

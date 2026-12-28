@@ -6,7 +6,7 @@
 // One that isn't the last text typed (that didn't fit) is never put in by itself: it's offered, and stays kept till that is
 // answered.
 // Only text, and a cell's kind (Markdown, code): a cell deleted or moved just before the page went is as it was, and what a run gave is not kept here.
-import { inTab, keepFile, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab } from "../agents/page/kept-files";
+import { flush, inTab, keepFile, keepInTab, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
 
@@ -54,8 +54,9 @@ export function askBar(name: string, answer: (put: boolean) => void): HTMLElemen
   return el;
 }
 /** Keeps what's typed in `nb` while it shows the notebook `ref` of this browser's (`shown()`: still), named `name()` to the
- *  person, and puts back what a page gone before this one left of it. `end(true)`: nothing of it is kept any more. */
-export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: () => boolean; back: () => void; /** shows askBar's */ ask: (bar: HTMLElement) => void }): { ref: string; end: (drop: boolean) => void } {
+ *  person, and puts back what a page gone before this one left of it. `end(true)`: nothing of it is kept any more; `wait()`: over, and what isn't
+ *  saved is for the notebook's next view, in this page or a later one. */
+export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: () => boolean; back: () => void; /** shows askBar's */ ask: (bar: HTMLElement) => void }): { ref: string; end: (drop: boolean) => void; wait: () => void } {
   const k = UNSAVED_PREFIX + JSON.stringify(["browser", `notebook:${o.ref}`]);
   let on = true, sent: Cell[][] = [], last: Kept | null = null, asking: HTMLElement | null = null;
   const typed = (): Kept | null => {
@@ -110,5 +111,6 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
     const its = takeTab(k, "notebook") ?? await takeLeft(k, "notebook");
     if (its && await put(its.text)) keep();
   })().catch((e) => console.warn("typed text:", e));
-  return { ref: o.ref, end(drop) { if (on && drop) keepFile(k, null); on = false; asking?.remove(); for (const f of offs.splice(0)) f(); } };
+  const end = (drop: boolean) => { if (on && drop) keepFile(k, null); on = false; asking?.remove(); for (const f of offs.splice(0)) f(); };
+  return { ref: o.ref, end, wait() { const v = typed(); if (v) { keepFile(k, v, keepInTab(k, v)); flush(); } end(!v); } };
 }

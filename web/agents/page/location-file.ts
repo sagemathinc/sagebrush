@@ -529,6 +529,8 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   };
   const look = () => void offer();
   const put = (v: Kept | null) => { if (takes || !handed.has(key)) writeKept(key, v); };
+  // (text of a view that ends before the person answered for it: the file's next view has it)
+  const waitHere = (v: Kept | null) => { if (v && (takes || !handed.has(key))) waitWith(key, v); };
   // (this tab drawn again for the place as it's registered now)
   const again = (c: Carry | null) => { h.el.replaceChildren(); mount(threadId, a, h, c); };
   drops.set(h, { key, end: () => {}, drop() { this.end(); setBar(null); again({ kept: null, edit: false, sel: null, focus: false }); }, look });
@@ -584,13 +586,13 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       return true;
     };
     h.release = async () => { if (before && !waits()) return { ok: false, why: say }; letGo(); return { ok: true }; };
-    h.dispose = async () => { letGo(); writeKept(key, null); };
+    h.dispose = async (drop) => { letGo(); if (before && !drop) waitWith(key, before); else writeKept(key, null); };
     h.download = () => before && { name: copyName(path), text: before.text, type: "text/plain;charset=utf-8" };
     return;
   }
   const ext = extOf(path), other = loc.kind !== "browser";
   const address = placeAddress(loc, path) ?? `${loc.label}: ${path}`;
-  const use = (f: { text: () => string; flush: () => Promise<void>; release: Host["release"]; dispose: () => Promise<void>; download: Host["download"]; leave?: Host["leave"]; unsaved?: Host["unsaved"] }) => {
+  const use = (f: { text: () => string; flush: () => Promise<void>; release: Host["release"]; dispose: Host["dispose"]; download: Host["download"]; leave?: Host["leave"]; unsaved?: Host["unsaved"] }) => {
     h.copy = f.text; h.flush = f.flush; h.release = f.release; h.dispose = f.dispose; h.download = f.download;
     h.leave = f.leave; h.unsaved = f.unsaved;
   };
@@ -638,7 +640,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       edit: async () => ({ ok: false, code: "busy", why: "a notebook of another place isn't edited by cell here" }),
       runCreated: () => false, canRun: () => false, pageRun: () => { throw new Error("not here"); },
     } as unknown as NotebookHost;
-    use({ text: nb.text, flush: nb.flush, leave: nb.leave, unsaved, release: async () => { const r = await nb.release(); if (r.ok) gone(); else guardLeave(); return r; }, dispose: async () => { gone(); await nb.dispose(); }, download: nb.download });
+    use({ text: nb.text, flush: nb.flush, leave: nb.leave, unsaved, release: async () => { const r = await nb.release(); if (r.ok) gone(); else guardLeave(); return r; }, dispose: async (drop) => { const v = drop ? null : nbKept(); gone(); waitHere(v); await nb.dispose(); }, download: nb.download });
     h.settle = nb.settle;
     h.stay = nb.stay;
     h.moved = (to) => {
@@ -691,14 +693,14 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   // (a board: the board's own frame, edited there and saved here as any text; its place followed, so one that's back is
   //  no new frame, and what's being written in it stays)
   const board = other && /\.board\.json$/i.test(path);
-  mountText(threadId, a, h, board ? following(loc) : loc, head, box, setBar, before, carry, again, put, board);
+  mountText(threadId, a, h, board ? following(loc) : loc, head, box, setBar, before, carry, again, put, waitHere, board);
 }
 
 /** The places whose whiteboards this page has said run their code here. */
 const toldRuns = new Set<string>();
 /** Markdown and code (any text): drawn (Markdown) or in colour (code), with ✎ Edit where the place is writable (the
  *  block editor, or the code editor with its colours behind the text); what isn't text is shown as it is. */
-function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typeof placeHead>, box: HTMLElement, setBar: (b: Host["bar"]) => void, before: Kept | null, carry: Carry | null, again: (c: Carry | null) => void, put: (v: Kept | null) => void, isBoard = false) {
+function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typeof placeHead>, box: HTMLElement, setBar: (b: Host["bar"]) => void, before: Kept | null, carry: Carry | null, again: (c: Carry | null) => void, put: (v: Kept | null) => void, waitHere: (v: Kept | null) => void, isBoard = false) {
   const path = a.path!, name = path.split("/").pop() || path, ext = extOf(path);
   const isMd = a.kind === "markdown" || TEXT_KINDS.has(ext);
   const toggle = head.toggle, saved = head.status;
@@ -971,7 +973,12 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     }
     return { ok: true };
   };
-  h.dispose = async () => { letGo(); put(null); doc.dispose(); await shownAsIs?.dispose(); };
+  h.dispose = async (drop) => {
+    const v = !drop && !shownAsIs && isUnsaved() ? keptNow() : null;
+    letGo(); put(null); doc.dispose();
+    waitHere(v && { ...v, as: "text" });
+    await shownAsIs?.dispose();
+  };
   h.handOver = async (place, to) => {
     const v = !shownAsIs && isUnsaved() ? keptNow() : null, out = doc.fileText();
     letGo(); put(null); doc.dispose();

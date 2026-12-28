@@ -60,7 +60,8 @@ export type NotebookHost = {
    * false: neither saved nor kept, so the notebook stays, with its bar saying so (the only copy is never dropped). */
   release(): Promise<{ ok: true } | { ok: false; why: string }>;
   /** Closed without keeping anything: detached, stopped, its kernel ended; nothing it started writes afterwards. */
-  dispose(): Promise<void>;
+  /** `letGo`: what's typed and not saved isn't kept (the person said so, or it is saved, or in a copy) */
+  dispose(letGo?: true): Promise<void>;
   /** After a failed close: the content it kept frozen, as a file to download (.ipynb), or null. */
   download(): DownloadFile | null;
   isRunning(): boolean;
@@ -319,13 +320,14 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       releasing ??= doRelease().finally(() => (releasing = null));
       return releasing;
     },
-    async dispose() {
+    async dispose(letGo) {
       if (!alive) return;
       unwatch();
       endRuns();
       watchRunning.disconnect();
       const comp = nb;
-      typedCells?.end(true); // (saved, kept as a copy, or let go of by the person)
+      // (saved, kept as a copy, or let go of by the person; else there for the notebook's next view)
+      if (letGo) typedCells?.end(true); else typedCells?.wait();
       alive = false;
       bound = false;
       if (comp) {
@@ -786,7 +788,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         clearTimeout(timer);
       }
     }
-    await host.dispose();
+    await host.dispose(true);
     return { ok: true };
   }
   // (no edits and no Run while it closes: the notebook inert (no focus, no input, no click) and read only, its popups

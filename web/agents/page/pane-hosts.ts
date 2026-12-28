@@ -48,7 +48,7 @@ export const closedHere = (a: Artifact) => !!a.path && !a.location && !workspace
 /** Whether My files may still bring files here. */
 const bringing = () => { const v = myFilesView(); return !!v && v.state !== "saved" && v.state !== "waiting"; };
 /** A file of this browser's shown before it is here (signed in again, My files' files come back one by one): shown anew once
- *  it is. */
+ *  it is (never over something typed). A view that watches its file itself (mountOwnText) needs none of this. */
 async function comesLater(path: string, h: Host) {
   const ws = workspace!, there = () => ws.stat(path).then((e) => !!e, () => false);
   if (await there()) return;
@@ -57,7 +57,7 @@ async function comesLater(path: string, h: Host) {
     if (hosts.get(h.key) !== h || workspace !== ws) return off();
     if (looking) return;
     looking = true;
-    void there().then((is) => { looking = false; if (is && hosts.get(h.key) === h) { off(); mountAnew(h); } });
+    void there().then((is) => { looking = false; if (is && hosts.get(h.key) === h && !h.unsaved?.()) { off(); mountAnew(h); } });
   });
 }
 /** Edited: a preview's tab is kept (page/tabs.ts). */
@@ -78,7 +78,6 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   if (a.path && filesWait) { filesWait.push(() => { if (hosts.get(h.key) === h) mountHost(threadId, a, h); }); return; }
   if (workspace && ownText(a)) {
     mountOwnText(threadId, a, h);
-    void comesLater(a.path!, h);
     keepFocus();
     return;
   }
