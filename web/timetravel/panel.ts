@@ -58,7 +58,7 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
   let all: Everywhere<string> | null = null;
   // (a board or a space is shown by the frame it is shown in, the same one from version to version)
   const looks = o.board ?? o.space, its = o.board ? "whiteboard" : o.space ? "space" : "file";
-  let look: ReturnType<NonNullable<typeof looks>> | null = null;
+  let look: ReturnType<NonNullable<typeof looks>> | null = null, /** whether it shows the one last drawn */ up = true;
   let sec: HTMLElement | null = null, /** the one chosen; none: the newest */ chosen: Chosen | null = null, /** one gone to that is still to come */ coming = false, /** what is on the screen, which Revert makes the file's */ seen: { time: string; text: string; n: number; of: number } | null = null, view: View = o.looks ? "looks" : "source", drawn = "";
   const prev = btn("◀", "Older version"), next = btn("▶", "Newer version"), slider = Object.assign(el("input"), { type: "range", min: "0", max: "0", value: "0", step: "1" });
   slider.setAttribute("aria-label", "Version");
@@ -117,14 +117,18 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
     if (chosen && text !== null && isAt(v, chosen.time)) chosen.says = text;
     // (only another version, comparison or look is drawn again: what's read stays where it is)
     const id = `${view} ${v.time} ${gap ? "gap" : prior ?? ""}`;
-    seen = text === null ? null : { time: v.time, text, n: before + v.index + 1, of };
-    if (id === drawn) return;
+    const is = text === null ? null : { time: v.time, text, n: before + v.index + 1, of };
+    if (id === drawn) { if (up) seen = is; else revert.disabled = true; return; }
+    seen = is; up = true;
     const y = drawn.startsWith(`${view} `) ? body.scrollTop : 0;
     drawn = id;
     if (looks && text !== null) {
       look ??= looks();
       if (body.firstChild !== look.el || body.childNodes.length > 1) body.replaceChildren(look.el);
-      return look.show(text);
+      // (what is in the frame till then is another version: nothing to revert to yet)
+      seen = null; up = false; revert.disabled = true;
+      void look.show(text).then(() => { if (drawn === id && !up) { up = true; draw(); } });
+      return;
     }
     const page = el("div");
     if (gap) page.append(el("p", "tt-note", "The version this one was made on isn't here, so its changes can't be shown."));

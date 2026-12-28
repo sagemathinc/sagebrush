@@ -124,6 +124,25 @@ export async function lookText(path: string): Promise<string[][]> {
   try { return log.versions().map((v) => { const t = log.textAt(v.time); return board(path) ? JSON.parse(t).nodes.map((x: { text: string }) => x.text) : [t.replace("# Notes", "").trim()]; }); } finally { await log.close(); db.close(); }
 }
 
+/** A text file open while others change it: `was` as it was opened, then each of `came` a while later; `known`: what is known of
+ *  it from elsewhere (own-files.ts), made that long after it was opened, by the time its history is first read. */
+export async function changedElsewhere(path: string, was: string, came: string[], known: { text: string; after: number }[] = []) {
+  const at = Date.now(), who = ownerNow(), by = { author: { kind: "agent", actor: "agent:claude", label: "Claude Code", place: "this browser", person: null } as any, step: "after" as const };
+  const h = textHistory({
+    module: "/agents/timetravel.js", name: path, key: () => historyNamed(historyOf(PLACE, path), who), text: () => came.at(-1) ?? was, may: () => true, revert() {}, place() {}, shown() {}, say() {},
+    who: () => by, earlier: async (ms) => known.map((k) => ({ text: k.text, by: { ...by, at: at + k.after } })).filter((k) => k.by.at > ms),
+  });
+  h.opened(was);
+  for (const t of came) { await sleep(20); h.came(t); }
+  await h.close();
+  const db = (await openHistoryDb())!, log = await new TextLog(history as any, new IdbPatchStore(db, await historyNamed(historyOf(PLACE, path), who))).init();
+  try { return log.versions().map((v) => log.textAt(v.time)); } finally { await log.close(); db.close(); }
+}
+/** A history brought under another name just as it is, as renames were before the kinds of files were told apart. */
+export async function broughtUnder(from: string, to: string) {
+  const db = (await openHistoryDb())!;
+  try { await new IdbPatchStore(db, await historyNamed(historyOf(PLACE, from), ownerNow())).renameTo(await historyNamed(historyOf(PLACE, to), ownerNow()), "over"); } finally { db.close(); }
+}
 /** `id` signs in here (null: signs out), as the site says it. */
 export async function account(id: string | null) {
   await sleep(4);

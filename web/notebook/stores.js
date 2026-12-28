@@ -543,13 +543,23 @@ export function setAside(db, id, at) {
     r.onsuccess = () => { const c = r.result; if (!c) ok(false); else if (c.value.env?.wall < at) ok(true); else c.continue(); };
   });
 }
+/** What the versions kept under a name are of, by the file's ending: a notebook's cells, or a text. */
+const recordsOf = (/** @type {string} */ id) => (/\.ipynb$/i.test(id) ? ".ipynb" : ".text");
+/** A history's name `id` once `from` has the name `to`. Where that makes a notebook a text file, or a text file a notebook, what
+ * was kept can't be read as the other's: it stays beside the file, goes along with it, and is the file's again once it is what
+ * it was. (A name no file has: nothing in a folder is called so.)
+ * @param {string} id @param {string} from @param {string} to */
+export function renamedHistory(id, from, to) {
+  const was = recordsOf(from), is = recordsOf(to), own = id.slice(from.length), kept = own ? /^\/\u0001as(\.\w+)$/.exec(own)?.[1] : was;
+  return !kept || was === is ? to + own : kept === is ? to : `${to}/\u0001as${kept}`;
+}
 /** The histories of `from`, and of what is in it if it's a folder, go on as those of `to`; those named in `open` have
  * gone there already, with the notebooks that a page has open: what is still here of them joins them. `who`'s, whose doing it is, go over what an earlier notebook of that name left;
  * any other account's go too where it has none of that name, and else both stay as they are.
  * @param {IDBDatabase} db @param {string} from @param {string} to @param {number} at when @param {string | undefined} who @param {Set<string>} open
  * @param {(id: string) => Promise<unknown>} settle settleHistory, of one notebook */
 export async function renameHistories(db, from, to, at, who, open, settle) {
-  const now = (/** @type {string} */ id) => to + id.slice(from.length);
+  const now = (/** @type {string} */ id) => renamedHistory(id, from, to);
   // (what is under the new name of one that has gone there is its own: given to whom it's of as it's opened, once theirs are there)
   const gone = new Set([...open].map((name) => now(name.replace(/^of:[^:]*:/, ""))));
   for (const id of new Set((await historiesOf(db, from, true)).flatMap((h) => [h.id, now(h.id)]))) if (!gone.has(id)) await settle(id);

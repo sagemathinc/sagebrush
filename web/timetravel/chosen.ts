@@ -5,6 +5,10 @@
 export type Chosen = { time: string; ms: number; end: boolean; says?: string | null };
 type One = { time: string; ms: number; same?: string[] };
 
+/** Whether the one chosen is from before `vs`, where others may be that aren't read: it, or one that says the same, is looked
+ *  for there before another stands for it. */
+export const isBefore = (vs: One[], c: Chosen | null): boolean => !!c && !c.end && !!vs.length && c.time < vs[0].time && !vs.some((v) => v.same?.includes(c.time));
+
 /** Where among `vs` the one chosen is, or one that stands for it. If it has gone (they were cleared in another tab, say), one that
  *  says the same (`says`: what one does, where that's known), or else the one nearest to it in time. None chosen: the newest. */
 export function placeOf<V extends One>(vs: V[], c: Chosen | null, says: (v: V) => string | null | undefined): number {

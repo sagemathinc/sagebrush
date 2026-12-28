@@ -10,7 +10,7 @@ import type { Opened } from "../workspace/tt-snap";
 import { needed, once, signOf, type Listed } from "./once";
 import { filesBound } from "../workspace/signed-in";
 import type { Kind } from "../workspace/tt-store";
-import { placeOf, type Chosen } from "./chosen";
+import { isBefore, placeOf, type Chosen } from "./chosen";
 import { serve, type FromWorker, type Theirs, type ToWorker } from "./worker";
 
 // This module doubles as the worker entry, in a browser bundle and when run directly by Bun.
@@ -24,7 +24,7 @@ type Own = { time: string; ms: number; index: number };
 export function sliderAt(slider: HTMLInputElement, vs: Shown[], was: Chosen | null, all?: Everywhere<any> | null): Shown | undefined {
   const before = all?.earlier ?? 0, last = vs.length - 1, got = all?.arrived();
   slider.max = String(Math.max(0, before + last));
-  if (got === null) return undefined;
+  if (got === null || (!got && all?.seeks(vs, was))) return undefined;
   const to = got ? vs.findIndex((x) => isAt(x, got.time)) : -1, at = to < 0 ? placeOf(vs, was, (v) => all?.says(v.time)) : to;
   slider.value = String(before + Math.max(0, at));
   return vs[at];
@@ -63,6 +63,8 @@ export class Everywhere<D> {
   private uncounted = false;
   private wanted: number | null = null;
   private comparison: (() => void) | null = null;
+  /** …how many were before the list as they were read for the one chosen; 0: they aren't */
+  private sought = 0;
   private opened: Opened | null = null;
   private from = "";
   private list: { key: string; l: Shown[] } | null = null;
@@ -241,6 +243,13 @@ export class Everywhere<D> {
     this.comparison = failed;
     if (failed) this.backTo();
   }
+  /** Whether those before the list are being read for the one chosen, which may be among them (`changed` is called). */
+  seeks(vs: Shown[], c: Chosen | null): boolean {
+    const n = this.earlier;
+    if (!n || this.words === NOT_NOW || !isBefore(vs, c)) { this.sought = 0; return false; }
+    if (this.sought !== n) { this.sought = n; this.backTo(); }
+    return true;
+  }
   /** Those before the list are read too, back to number `n` (`changed` is called); none: the last of them. */
   backTo(n = this.earlier - 1) {
     if (n < 0) return;
@@ -256,7 +265,7 @@ export class Everywhere<D> {
   }
   /** (it can't be read now: the version shown stays, and it's said) */
   private stay() {
-    if (this.closed || (this.wanted === null && !this.comparison)) return;
+    if (this.closed || (this.wanted === null && !this.comparison && !this.sought)) return;
     this.comparison?.();
     this.comparison = null;
     this.wanted = null;

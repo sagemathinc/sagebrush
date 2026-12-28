@@ -12,7 +12,7 @@ import { lineView } from "./to-line";
 import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
-import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
+import { fileLinks, inPlace, mdButtons, mdComing, mdFile, pastMarkdown, turned, type MdFile } from "./md-file";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
 import { FILES, homeRenamed, paneOf, saveHome } from "./home";
 import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, type Host } from "./pane";
@@ -152,7 +152,8 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
       text = savedText = all;
       draw(all);
       drew();
-      tt?.came(all);
+      // (what the other wrote is a version of its own first)
+      tt?.came(all, theirs !== null && theirs !== all ? theirs : undefined);
       return;
     }
     admit();
@@ -203,6 +204,8 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
   let apart = false; // Changes now go to a copy beside the original.
   // (its versions, TimeTravel's: what is typed, and each change that comes from elsewhere)
   let tt: ReturnType<typeof fileHistory> | null = null;
+  let pictures: ReturnType<typeof picturesOf> | null = null; // (a Markdown file's)
+  const hereNow = () => locations().find((l) => l.id === "browser"), past = pastMarkdown(hereNow, path, () => pictures);
   // Keep the identity fixed even while a last write to the previous history is still queued.
   const startHistory = (id: string | undefined) => {
     void tt?.close();
@@ -210,7 +213,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
     tt = fileHistory(saved.parentElement, box, historySource({ id: "browser", kind: "browser" }, path, () => id), {
       name: path.split("/").pop()!, text: () => (rev < 0 ? null : latest()), may: () => id === fid && open && !stopped && guard === "open" && rev >= 0,
       revert: (t) => { text = t; draw?.(t); changed(t); tt?.flush(); },
-      ...(a.kind === "markdown" ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t); typeset(e); fileLinks(e, () => locations().find((l) => l.id === "browser"), path); } } : {}),
+      ...(a.kind === "markdown" ? { looks: past.looks } : {}),
       source: (e, t) => (t.length <= FILE_COLOR_MAX ? drawTokens(e, tokensOf(t, langOf(path) ?? blockLang(t, /\.([^./]+)$/.exec(path)?.[1] ?? ""))) : (e.textContent = t)),
     });
     tt.opened(latest());
@@ -297,10 +300,10 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         // (the next UI: as in every other place, read, and written in after ✎ Edit, as the person last left it)
         const key = fid ? modeKey("file", fid) : null, format = mdButtons(toggle, () => ed);
         let mode: DocMode = key ? modeOf(key) : "view", ed: MdFile | null = null;
-        const view = document.createElement("div"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); typeset(view); };
-        const pictures = picturesOf(locations().find((l) => l.id === "browser"), path, () => { if (ed) ed.refresh(); else read(); });
+        const view = document.createElement("div"), read = () => { view.innerHTML = md(text, { picture: shown.get }); typeset(view); };
+        const shown = (pictures = picturesOf(hereNow(), path, () => { past.again(); if (ed) ed.refresh(); else read(); }));
         view.className = "doc board-text place-view";
-        fileLinks(box, () => locations().find((l) => l.id === "browser"), path);
+        fileLinks(box, hereNow, path);
         // (`tried`: its editor was waited for: as it is now, whichever is here)
         const show = (focus = false, tried = false) => {
           const wait = mode === "edit" && !tried ? mdComing() : null;
@@ -309,7 +312,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
           toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
           toggle.title = mode === "edit" ? "Back to reading it" : "Edit it here (saved as you type)";
           if (mode === "edit" && !wait) {
-            const f = (ed = mdFile(text, { label: path, scroller: box, pictures, changed, turned: () => format.show() }));
+            const f = (ed = mdFile(text, { label: path, scroller: box, pictures: shown, changed, turned: () => format.show() }));
             inPlace(box, f.el, was, f, focus);
           } else {
             read();
@@ -329,7 +332,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         });
         latest = () => ed?.value ?? text;
         draw = (t) => { if (ed) ed.follow(t); else show(); };
-        destroyEditor = () => { ed?.destroy(); pictures.end(); };
+        destroyEditor = () => { ed?.destroy(); shown.end(); };
         show();
       } else if (a.kind === "markdown") {
         let shown = text;

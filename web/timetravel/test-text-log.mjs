@@ -122,13 +122,35 @@ const writerModule = "data:text/javascript;base64," + btoa('export function keep
 {
   // (two tabs, both with "a b c" by lines open)
   const s = shelf(), A = await open(s), base = "a\nb\nc\n";
-  A.begin(base, null); A.typed("a1\nb\nc\n", base);
+  // (B had it open before A's edit)
+  const read = Date.now();
+  A.begin(base, null, read); A.typed("a1\nb\nc\n", base);
   const B = await open(s);
-  B.begin(base, null); B.typed("a\nb\nc2\n", base);
+  B.begin(base, null, read); B.typed("a\nb\nc2\n", base);
   ok("TL-tabs", B.head() === "a1\nb\nc2\n" && texts(B).length === 3, "another tab's version meanwhile: put together, neither's edit undone in it", texts(B));
   ok("TL-tabs-told", A.head() === B.head(), "…and the other tab has it", A.head());
   B.typed("X\nb\nc2\n", "a\nb\nc2\n");
   ok("TL-same-line", B.head() === "X\nb\nc2\n" && texts(B).includes("a1\nb\nc2\n"), "the same line in both: the text as it is here, the other's still a version", texts(B));
+}
+{
+  // (edited and closed; put back as it was by something else; opened again, and edited in another line)
+  const s = shelf(), A = await open(s), base = "a\nb\nc\n", t = Date.now() - 9000;
+  A.begin(base, null, t); A.typed("a1\nb\nc\n", base, t + 1000); await A.close();
+  const B = await open(s);
+  B.begin(base, null, t + 5000); B.typed("a\nb\nc2\n", base, t + 6000);
+  const l = texts(B);
+  ok("TL-put-back", l.join("|") === [base, "a1\nb\nc\n", base, "a\nb\nc2\n"].join("|") && B.versions()[2].by.elsewhere === true, "put back elsewhere while it was closed: a version, and what is typed is made on it, never a text the file never had", l);
+  await B.close();
+}
+{
+  // (two edits a minute apart, which waited and are written together)
+  const s = shelf(), l = await open(s), t = Date.now() - 600_000;
+  l.begin("a", null, t); l.typed("ab", "a", t + 1000); l.typed("abc", "ab", t + 61_000); l.came("abcd", { elsewhere: true }, t + 90_000);
+  const ms = (x) => x.versions().map((v) => v.ms - t), here = ms(l);
+  await l.close();
+  const m = await open(s), later = ms(m);
+  ok("TL-dated", here.join() === "0,1000,61000,90000" && later.join() === here.join(), "a version has the time it was typed or came at, not when it was written; opened again too", [here, later]);
+  await m.close();
 }
 {
   const enc = new TextEncoder(), kept = [
@@ -139,7 +161,7 @@ const writerModule = "data:text/javascript;base64," + btoa('export function keep
   const h = ownHistory(() => ws, () => "f1");
   ok("TO-key", h.key() === fileHistoryKey("f1") && !/:s\d+$/.test(fileHistoryKey("s12")) && ownHistory(() => ws, () => undefined).key() === null, "kept by the file, not its name", h.key());
   const e = await h.earlier(0), late = await h.earlier(20);
-  ok("TO-earlier", e.length === 2 && e[0].by.step === "before" && e[1].by.at === 20 && late.length === 0, "what agents here wrote before, with their names and when; nothing else, nor what is known already", e);
+  ok("TO-earlier", e.length === 2 && e[0].by.step === "before" && e[1].by.at === 20 && e[1].text === "its\nown" && late.length === 0, "what agents here wrote before, with their names and when; nothing else, nor what is known already", e);
   ok("TO-who", (await h.who("its\nown"))?.author?.label === "Claude Code" && (await h.who("something else")) === null, "a change is an agent's only if it's the text that agent wrote");
   ok("TO-gone", (await ownHistory(() => ws, () => "f2").who("its\nown")) === null && (await ownHistory(() => null, () => "f1").earlier(0)).length === 0, "a file that's gone, or no files open: nobody's");
   const replaced = ownHistory(() => ({ ...ws, history: async () => kept.map((v) => ({ ...v, fid: "other" })) }), () => "f1");

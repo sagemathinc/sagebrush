@@ -55,6 +55,16 @@ async function cases(A, B) {
   const made = async (who, path, ...texts) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); await A.T.opened("m", path); for (const t of texts) { await A.T.type("m", ...[t].flat()); await sleep(3); } await A.T.settled(); await sleep(60); await A.T.close("m"); };
   const looks = async (who, path) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); return A.T.look(path); };
 
+  { // ---- a text file open while others change it
+    await fresh(); await A.T.account("a");
+    const abc = await A.T.changedElsewhere("/t.md", "a", ["b", "c"], [{ text: "b", after: 10 }, { text: "c", after: 30 }]);
+    ok("HA-came-once", J(abc) === J(["a", "b", "c"]), "changed twice before its history is first read, where both are known from elsewhere too: each once, in order", abc);
+    const seen = await A.T.changedElsewhere("/s.md", "a", ["c"], [{ text: "b", after: 5 }, { text: "c", after: 10 }]);
+    ok("HA-came-between", J(seen) === J(["a", "b", "c"]), "…and one the view never had is there, before the one after it", seen);
+    const ends = await A.T.changedElsewhere("/e.md", "a\n", ["b\r\n", "b\n"]);
+    ok("HA-line-ends", J(ends) === J(["a\n", "b\n"]), "written with other line ends: one change, one version", ends);
+  }
+
   { // ---- what waits
     await fresh(); await A.T.account("a"); await A.T.hold(); await A.T.opened("m", X); await A.T.type("m", "a1"); await A.T.close("m");
     await A.T.account("b"); await A.T.opened("n", X); await A.T.free(); await A.T.settled();
@@ -78,6 +88,18 @@ async function cases(A, B) {
       const bx = await A.T.look(X), by = await A.T.look(Y), ax = await looks("a", X), ay = await A.T.look(Y);
       ok(`HA-rename-${open ? "open" : "closed"}`, has(bx, "b at x") && !has(bx, "b at y") && has(by, "b at y") && !has(by, "b at x") && has(ay, "a at x") && !has(ay, "a at y") && !has(ax, "a at x"), "a notebook renamed, the account changed before its history was: its own went along, over what an earlier one of that name had; the other's two stay as they were", { bx, by, ax, ay });
     }
+    // (a notebook that is a text file now, and one again: neither's versions are read as the other's)
+    await fresh(); await made("a", X, "a1", "a2"); await A.T.rename(X, "/x.json"); await A.T.settled();
+    const texts = async (path) => { const l = await A.T.lookText(path).catch((e) => String(e)); return Array.isArray(l) ? l.flat() : l; };
+    await A.T.openText("t", "/x.json"); await A.T.write("t", "as a text"); await A.T.closeText("t"); await A.T.settled();
+    const asText = await texts("/x.json"); await A.T.rename("/x.json", "/z.json"); await A.T.settled(); await A.T.rename("/z.json", Y); await A.T.settled();
+    const book = await A.T.look(Y); await A.T.rename(Y, "/w.json"); await A.T.settled();
+    ok("HA-kind", J(asText) === J(["as it was", "as a text"]), "a notebook renamed to a text file: that one's history begins with its text", asText);
+    ok("HA-kind-back", ["a1", "a2"].every((t) => has(book, t)) && J(await texts("/w.json")) === J(asText), "…and is a notebook again with its versions, and a text file again with its own", { book, text: await texts("/w.json") });
+    await fresh(); await made("a", X, ["a1", "c"], ["a2", "c"]); await A.T.broughtUnder(X, "/x.json");
+    await A.T.openText("t", "/x.json"); await A.T.write("t", "as a text"); await A.T.closeText("t"); await A.T.settled(); const brought = await texts("/x.json");
+    await A.T.rename("/x.json", X); await A.T.settled(); const found = await A.T.look(X);
+    ok("HA-kind-before", J(brought) === J(["as it was", "as a text"]) && ["a1", "a2"].every((t) => has(found, t)), "…also where one was renamed before the two were told apart", { brought, found });
     // (open twice in the page, in two chats; and one left open there by another account)
     await fresh(); await made("a", X, "a1"); await made("a", Y, "a at y"); await A.T.open("m", X); await A.T.opened("n", X); await A.T.type("m", "a2"); await A.T.type("n", "a3"); await A.T.rename(X, Y); await A.T.settled(); await sleep(80);
     const two = await A.T.look(Y);

@@ -11,7 +11,7 @@ import { file, H, ok, sleep, suite } from "./notebook-behind-rig.mjs";
 
 const proj = dirname(file), put = (n, t) => writeFileSync(join(proj, n), t), has = (n) => readFileSync(join(proj, n), "utf8");
 const MD = "# Notes\n\nThe *first* line.\n\n- one\n- two\n", PY = "def f(x):\n    return x\n", TEX = "\\documentclass{article}\n\\begin{document}\nHello there.\n\\end{document}\n";
-put("notes.md", MD); put("prog.py", PY); put("first.py", PY); put("next.py", PY); put("paper.tex", TEX); put("only-read.md", "# Read\n");
+put("notes.md", MD); put("prog.py", PY); put("first.py", PY); put("next.py", PY); put("paper.tex", TEX); put("only-read.md", "# Read\n"); put("both.py", "a = 1\nb = 2\nc = 3\nd = 4\ne = 5\n"); put("away.py", "was = 1\n");
 
 await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, chats, newChat }) => {
   const shot = async (name) => { if (!process.env.SHOTS) return; await sleep(400); writeFileSync(join(process.env.SHOTS, `tt-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
@@ -42,6 +42,15 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   // ---- only read: nothing kept, and nothing of it fetched
   await openFile("only-read.md"); await until(`!!${q(".place-view h1")}`, 10000); await sleep(700);
   ok("TT-read", !Object.keys(await kept()).length && !(await ev(`performance.getEntriesByType("resource").some((r) => /\\/timetravel\\.js/.test(r.name))`)), "a file that's only read: no history, and nothing fetched for one", await kept());
+
+  // (…nor where it was changed while it was closed; the text it had here before is there once TimeTravel is opened)
+  await openFile("away.py"); await until(`/was = 1/.test(${q(".file-body")}?.innerText ?? "")`, 10000); await sleep(500);
+  put("away.py", "now = 2\n"); await go(await ev("location.href"));
+  await openFile("away.py"); await until(`/now = 2/.test(${q(".file-body")}?.innerText ?? "")`, 15000); await sleep(1500);
+  ok("TT-read-changed", !Object.keys(await kept()).length && !(await ev(`performance.getEntriesByType("resource").some((r) => /\\/timetravel\\.js/.test(r.name))`)), "changed elsewhere since it was last read here: reading it still keeps and fetches nothing", await kept());
+  await travel(); await look("source"); const newer = [await info(), await ev(`${P(0, ".tt-body pre")}.textContent`)]; await older();
+  ok("TT-read-before", /^Version 2 of 2/.test(newer[0]) && newer[1] === "now = 2\n" && /^Version 1 of 2/.test(await info()) && await ev(`${P(0, ".tt-body pre")}.textContent`) === "was = 1\n", "…and TimeTravel, once it's opened, has the text this browser had of it before", [newer, await info(), await ev(`${P(0, ".tt-body pre")}?.textContent`)]);
+  await leave();
 
   // ---- Markdown of a host
   await openFile("notes.md"); await edit(); await typeAtEnd(" and a half");
@@ -84,6 +93,19 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   await sleep(300); await travel();
   ok("TT-elsewhere-name", /· changed elsewhere$/.test(await info()), "…which says so, and guesses nothing", await info());
   await leave();
+
+  // ---- typed here while another writes it: the other's text is a version too
+  await openFile("both.py"); await edit(); await until(`!!${FIELD}`, 5000);
+  await ev(`(() => { const t = ${FIELD}; t.focus(); t.setSelectionRange(5, 5); return true; })()`); await send("Input.insertText", { text: "0" });
+  await sleep(50); put("both.py", "a = 1\nb = 2\nc = 3\nd = 4\ne = 55\n");
+  const both = "a = 10\nb = 2\nc = 3\nd = 4\ne = 55\n";
+  for (const t = Date.now(); Date.now() - t < 10000 && has("both.py") !== both; await sleep(100));
+  await sleep(800); await travel(); await look("source");
+  const texts = [];
+  for (let i = +/of (\d+)/.exec(await info())[1]; i > 0; i--) { texts.unshift(await ev(`${P(0, ".tt-body pre")}.textContent`)); if (i > 1) await older(); }
+  ok("TT-theirs", has("both.py") === both && texts[0] === "a = 1\nb = 2\nc = 3\nd = 4\ne = 5\n" && texts.includes("a = 1\nb = 2\nc = 3\nd = 4\ne = 55\n") && texts.at(-1) === both && new Set(texts).size === texts.length, "typed while another writes the file: what each had is a version, and both together", texts);
+  await leave();
+  await openFile("notes.md");
 
   // ---- renamed, and the page loaded again: all there
   await rename(row("notes.md"), "ideas.md");
@@ -236,6 +258,13 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
     await forgetTex();
     ok("TT-tex-away", two && await keptIs(ownTex, 1), "a document moved in another tab: its versions are still that file's, and Clear clears them there", [two, ownTex, await kept(), await info(true)]);
   }
+
+  // (a picture beside it, as the file's own view shows it)
+  await ev(`(async () => { const c = Object.assign(document.createElement("canvas"), { width: 4, height: 4 }); c.getContext("2d").fillRect(0, 0, 4, 4); const b = await new Promise((r) => c.toBlob(r, "image/png")); await ${mine}.create("/dot.png", new Uint8Array(await b.arrayBuffer())); await ${mine}.create("/pic.md", "# Pic\\n\\n![dot](dot.png)\\n"); return true; })()`);
+  await until(`!!${ownRow("pic.md")}`, 10000); await press(ownRow("pic.md")); await until(`${q(".place-name")}?.textContent === "pic.md"`, 10000);
+  await travel();
+  ok("TT-picture", await seen(`(${P(0, ".tt-body img")}?.naturalWidth ?? 0) === 4`, 8000), "a picture beside this browser's own Markdown file is in its versions", await ev(`${P(0, ".tt-body")}?.innerHTML.slice(0, 300)`));
+  await leave();
 
   // ---- a sign-out in another tab: nothing kept of any file is taken away, a host's too (it's nowhere else), and none of a
   //      host's is in sight or can be opened while nobody is signed in

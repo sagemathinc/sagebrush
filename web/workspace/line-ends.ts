@@ -4,6 +4,17 @@ import { lineDiff, singleEdit } from "../latex/posmap";
 
 export const lf = (t: string) => t.replace(/\r\n?/g, "\n");
 
+/** A file's text: as the editors show it (text: "\n" line ends, no byte-order mark), and as the file has it (raw, and bom). */
+export type Form = { text: string; raw: string; bom: boolean };
+/** …of its bytes; null: they aren't text. The one place where a file's bytes become what an editor shows of them. */
+export function formOf(b: Uint8Array): Form | null {
+  let t: string;
+  try { t = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b); } catch { return null; }
+  if (t.includes("\0")) return null; // (a data file whose bytes happen to be valid UTF-8)
+  const bom = t.startsWith("\ufeff"), raw = bom ? t.slice(1) : t;
+  return { text: lf(raw), raw, bom };
+}
+
 /** `text` ("\n" ends), made from `raw` by edits anywhere in it, with `raw`'s own line ends. */
 export function withEnds(raw: string, text: string): string {
   if (!raw.includes("\r")) return text;

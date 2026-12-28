@@ -20,14 +20,14 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => (new 
 async function page() {
   const M = await import("/page.js"), db = await M.openHistoryDb(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   Object.assign(M.SNAPSHOTS, { every: 6, least: 3 });
-  window.start = async (key) => {
+  window.start = async (key, more = {}) => {
     const first = await new M.TextLog(M, new M.IdbPatchStore(db, key)).init();
     for (let i = 0; i < 40; i++) { first.came(`text ${i} of this`, i === 39 ? { author: { kind: "agent", actor: "agent:writer", label: "Writer", place: "paired", person: null } } : {}); await first.h.snapping; }
     await first.h.store.appending; await first.h.snapping; await first.close();
     const log = await new M.TextLog(M, new M.IdbPatchStore(db, key)).init(), read = log.h.store.loadFrom.bind(log.h.store), R = (window.R = { wrote: [], held: 0, broken: false, earlier: log.earlier() });
     let gate = Promise.withResolvers();
     log.h.store.loadFrom = async (o) => { R.held++; await gate.promise; if (R.broken) throw new Error("the database is closed"); return read(o); };
-    const p = M.panel(log, { name: "x.md", text: () => log.head(), place: (x) => document.body.append(x), shown() {}, may: () => true, revert: (x) => { R.wrote.push(x); }, say() {} }, { key, why: () => "", close() {} });
+    const p = M.panel(log, { name: "x.md", text: () => log.head(), place: (x) => document.body.append(x), shown() {}, may: () => true, revert: (x) => { R.wrote.push(x); }, say() {}, ...more }, { key, why: () => "", close() {} });
     p.show(true); await sleep(50);
     const q = (s) => document.querySelector(s), slider = q(".tt-bar input"), revert = [...document.querySelectorAll(".tt-bar button")].find((b) => /^Revert/.test(b.textContent));
     R.look = (v) => q(`[data-view=${v}]`).click();
@@ -76,8 +76,27 @@ async function page() {
       await other.close(); channel.close();
       return { was, left, now, wrote };
     };
+    /** The one before the last two chosen; every version forgotten in another tab, which makes that one again, and `n` more after it. */
+    R.pages = async (n) => {
+      log.h.store.loadFrom = read;
+      const other = await new M.TextLog(M, new M.IdbPatchStore(db, key)).init(), channel = new BroadcastChannel("sagebrush-history");
+      R.to(37);
+      const was = R.now();
+      await other.clear("cleared");
+      let base = "cleared";
+      for (const t of [was.text, ...Array.from({ length: n }, (_, i) => `later ${i}`)]) { await other.typed(t, base); base = t; }
+      await other.h.store.appending; await other.h.snapping;
+      channel.postMessage({ from: "another tab", id: key, clear: true });
+      for (let i = 0; i < 500 && !(/^Version/.test(R.now().info) && R.now().info.endsWith(` of ${n + 2}`)); i++) await sleep(20);
+      const now = R.now(), wrote = R.press();
+      await other.close(); channel.close();
+      return { was, now, wrote };
+    };
     return R.earlier;
   };
+  /** What shows a board or a space as it was, a while after it's asked to (`drawn()`); never one asked for before another. */
+  window.slowLook = () => { const el = document.createElement("div"); let nth = 0; return { el, end() { el.remove(); }, show(t) { const n = ++nth; return new Promise((ok) => { const f = () => { if (n === nth) { el.textContent = t; ok(); } }; if (window.slow) (window.late ??= []).push(f); else f(); }); } }; };
+  window.drawn = async () => { for (const f of (window.late ?? []).splice(0)) f(); await sleep(20); };
   return true;
 }
 
@@ -111,6 +130,20 @@ try {
   const j = await ev('window.start("file:bad:text")');
   const broken = await ev(`(R.broken = true, R.to(${j}), R.look("changes"), R.go().then(() => ({ ...R.now(), all: document.querySelector(".tt-info").textContent })))`);
   ok(/couldn't be read/.test(broken.all) && broken.info === `Version ${j + 1} of 40` && broken.text === `text ${j} of this` && !broken.off, "Changes can't read the preceding version: it says so, without comparing against an empty file", broken);
+  await ev("R.end()");
+
+  // ---- a board's look, which takes a while: nothing is reverted to that isn't on the screen
+  await ev('window.start("file:look:text", { board: window.slowLook })');
+  const newest = await ev("R.now()"), asked = await ev('(window.slow = true, R.to(37), { ...R.now(), wrote: R.press() })'), next = await ev('(R.to(36), { ...R.now(), wrote: R.press() })');
+  const shown = await ev('drawn().then(() => ({ ...R.now(), wrote: R.press() }))');
+  ok(newest.text === "text 39 of this" && asked.info === "Version 38 of 40" && asked.off && asked.wrote === null && next.off && next.wrote === null, "a board that isn't drawn yet can't be reverted to", { newest, asked, next });
+  ok(shown.info === "Version 37 of 40" && shown.text === "text 36 of this" && !shown.off && shown.wrote === shown.text, "…once it is, that one can", shown);
+  await ev("(window.slow = false, R.end())");
+
+  // ---- the version chosen is further back than what is read again
+  await ev('window.start("file:pages:text")');
+  const pages = await ev("R.pages(360)");
+  ok(pages.now.info === "Version 2 of 362" && pages.now.text === pages.was.text && pages.wrote === pages.was.text, "the version chosen was made again in another tab, 360 before the last: it's found there, and shown", pages);
   await ev("R.end()");
 
   // ---- "Changes" of the first one there is: what it was made on is read for it

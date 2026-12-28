@@ -9,6 +9,7 @@
 import "../own-home.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { hostAgain, ok, openPage, sleep, suite } from "./notebook-behind-rig.mjs";
 import { on, proj, put } from "./host-timetravel-rig.mjs";
 import { createImmerDbCodec, PatchHistory } from "../notebook/patch-history.js";
@@ -21,6 +22,13 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXklEQVR4nA3JIQEAQQh
 const board = (nodes, more = {}) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "Plan", nodes, edges: [], ...more }, null, 1) + "\n";
 const PLAN = board([{ id: "a", kind: "note", text: "The first words.", x: 0, y: 0 }, { id: "b", kind: "note", text: "Another note.", x: 420, y: 0 }, { id: "c", kind: "note", code: "print(6 * 7)", x: 0, y: 260 }],
   { edges: [{ id: "mine", from: "a", to: "b" }], images: { [PIC]: { w: 8, h: 6, src: SRC } }, mode: "python" });
+
+/** A picture of one colour, `w` by `h`. */
+const large = (w, h) => {
+  const part = (type, data) => { const b = Buffer.alloc(12 + data.length); b.writeUInt32BE(data.length, 0); b.write(type, 4, "latin1"); data.copy(b, 8); b.writeUInt32BE(crc32(b.subarray(4, 8 + data.length)), 8 + data.length); return b; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head.set([8, 0, 0, 0, 0], 8);
+  return "data:image/png;base64," + Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), part("IHDR", head), part("IDAT", deflateSync(Buffer.alloc((w + 1) * h, 90))), part("IEND", Buffer.alloc(0))]).toString("base64");
+};
 
 // ---- its history, without a page
 {
@@ -45,8 +53,13 @@ const PLAN = board([{ id: "a", kind: "note", text: "The first words.", x: 0, y: 
   ok("BT-one-history", d.nodes[0].text === "The first words." && d.edges[0].id === "mine" && own.versions().length === log.versions().length, "the board's own page reads the same history", d);
   const now = edit(two, (x) => { x.tools = ["note"]; x.images[PIC].src = SRC; }), bare = edit(log.textAt(vs[0].time), (x) => { delete x.images[PIC].src; }), back = asWas(bare, now);
   ok("BT-as-was", J(back).tools[0] === "note" && J(back).images[PIC].src === SRC && J(back).nodes[0].text === "The first words." && back.endsWith("}\n"), "put back: the file's toolbar as it is, and a picture that the version only names", J(back));
+  // (a version keeps no field that is null: history.ts keptRecord)
+  const unknown = asWas(board([{ id: "a", kind: "note", text: "before" }], { edges: [{ from: "a", to: "b" }] }), board([{ id: "a", kind: "note", text: "after", detail: "new", assignee: null, due: { on: null } }, { id: "b", kind: "note", text: "since", who: 1 }], { owner: null, edges: [{ from: "a", to: "b", seen: null }] }));
+  ok("BT-as-was-fields", JSON.stringify(J(unknown).nodes) === JSON.stringify([{ id: "a", kind: "note", text: "before", assignee: null, due: { on: null } }]) && J(unknown).owner === null && J(unknown).edges[0].seen === null, "…and what the file says of a note, an edge or itself that this editor doesn't know of; what it does know is as the version has it", J(unknown));
 }
 
+const WIDE = "i" + "cd".repeat(16);
+put("asked.board.json", board([{ id: "a", kind: "note", text: "One.", x: 0, y: 0, assignee: null }, { id: "q", kind: "ask", input: "check", text: "Agreed?", answer: false, x: 0, y: 200 }, { id: "p", kind: "note", image: WIDE, x: 500, y: 0 }], { images: { [WIDE]: { w: 2000, h: 2000, src: large(2000, 2000) } } }));
 put("plan.board.json", JSON.stringify({ ...JSON.parse(PLAN), tools: ["note"] }, null, 1) + "\n"); put("plain.md", "# Plain\n");
 
 await suite(async (first) => {
@@ -111,6 +124,29 @@ await suite(async (first) => {
   await A.openFile("renamed.board.json"); await A.travel();
   ok("BT-renamed", await A.manyAre(n) && (await A.kept())["/proj/renamed.board.json"] >= n, "renamed: its versions go along", [n, await A.info(), await A.kept()]);
   await A.leave();
+
+  // ---- a question, a large picture, and a version that takes a while to be drawn
+  await A.openFile("asked.board.json"); await wait(() => A.inFrame(EDIT, "true"));
+  await change(A, `d.nodes[0].text = "Two.";`); await change(A, `d.nodes[0].text = "Three.";`);
+  await A.travel(); await wordsAre(A, /^Three\./); await A.older(); await wordsAre(A, /^Two\./);
+  const off = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .tt-panel:not([hidden]) button")].find((b) => b.textContent === "Revert to this version").disabled`;
+  const box1 = `document.querySelector('.board-ask input[type="checkbox"]')`, asked = await wait(() => looks(A, `(${box1} && ({ off: ${box1}.disabled, on: (${box1}.click(), ${box1}.checked) }))`));
+  ok("BT-look-only", asked?.off === true && asked.on === false, "a question on a board as it was can't be answered", asked);
+  await A.until(`!(${off})`, 10000);
+  const pictures = () => looks(A, `[Object.keys(sagebrush.board.snapshot().doc.images ?? {}).length, sagebrush.board.snapshot().doc.nodes.some((n) => n.image)]`);
+  let left = await pictures(), looked = 0;
+  for (; looked < 26 && left[0] === 1; looked++) { const up = looked % 2 === 1; await A.press(T(`button[title="${up ? "Newer" : "Older"} version"]`)); await wordsAre(A, up ? /^Two\./ : /^One\./); left = await pictures(); }
+  ok("BT-look-picture", looked === 26 && left[0] === 1 && left[1], "back and forth 26 times: its picture of 2000 by 2000 is still there", [looked, left]);
+  // (its picture's bytes are read before it's drawn: that waits here)
+  await looks(A, `(() => { const d = crypto.subtle.digest.bind(crypto.subtle); crypto.subtle.digest = async (...a) => { if (window.__slow) await window.__slow; return d(...a); }; window.__slow = new Promise((r) => { window.__go = () => { window.__slow = null; r(); return true; }; }); return true; })()`);
+  await A.older(); await A.infoIs(/^Version 1 of 3/); await sleep(600);
+  const slow = [await A.ev(off), await words(A)];
+  await revert(A); await sleep(900); // (as somebody who had it under the finger)
+  ok("BT-look-slow", slow[0] === true && /^Two\./.test(slow[1]) && disk("asked.board.json").nodes[0].text === "Three.", "a version that isn't drawn yet: Revert is off, and does nothing", [slow, disk("asked.board.json").nodes[0].text]);
+  await looks(A, "window.__go()"); await wordsAre(A, /^One\./); await A.until(`!(${off})`, 10000);
+  await A.until(`!(${off})`, 10000); await revert(A);
+  const back = await wait(async () => { const d = disk("asked.board.json"); return d.nodes[0].text === "One." && d; });
+  ok("BT-revert-fields", !!back && back.nodes[0].assignee === null && back.nodes[1].answer === false && Object.values(back.images)[0].w === 2000, "put back: what the board says of a note that this editor doesn't know of is still there, and the answer as it was shown", back?.nodes ?? disk("asked.board.json").nodes);
 
   // ---- this browser's own
   const REG = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser")`, own = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === "browser" && r.dataset.path === "/Own.board.json")`;
