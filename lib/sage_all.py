@@ -5162,6 +5162,12 @@ def xgcd(a, b=None):
     if any(type(x).__name__ in _ALGEBRAIC or _inexact_number(x) for x in (a, b)) and all(
             type(x).__name__ in _ALGEBRAIC or isinstance(x, (int, _Fraction)) or _inexact_number(x) or _parents._numpy_kind(type(x)) for x in (a, b)):
         return _field_xgcd(_in_real_field(a), _in_real_field(b))
+    if type(a).__name__ == "PolynomialInexact":
+        return a.xgcd(b)
+    if type(b).__name__ == "PolynomialInexact" and not hasattr(a, "_is_rational"):
+        # (what b takes as an operand, and no string or symbol)
+        b, a = b._meeting(a, "xgcd")
+        return a.xgcd(b)
     if hasattr(a, "_is_rational") or hasattr(b, "_is_rational"):
         return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
@@ -5169,10 +5175,7 @@ def xgcd(a, b=None):
             if isinstance(c, _Polynomial) and _other_ring(d) and not (_poly_like(d) or type(d).__name__ == "FractionFieldElement" and not d.parent().characteristic()):
                 # (6.0, 2 + O(5^20) and the fraction 3 over GF(7) are units of their rings, not the integers 6, 2 and 3)
                 _no_other_ring((d,))
-        if type(b).__name__ == "PolynomialInexact" and type(a) is not type(b):
-            # (what b takes as an operand, and no string or symbol)
-            b, a = b._meeting(a, "xgcd")
-        elif not _poly_like(a):
+        if not _poly_like(a):
             R = b.parent()
             if isinstance(a, _Fraction):
                 # (a rational, QQ(3) too, meets a polynomial over ZZ over QQ, and one over GF(7) in no ring)
