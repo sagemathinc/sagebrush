@@ -883,13 +883,14 @@ function constantCopy(dv: DataView, little: boolean, dt: DType): Float64Array | 
 function eachRun(a: NDArray, f: ((p: number, step: number, n: number, q: number) => void) | null): { strides: number[]; offset: number; size: number } {
   const strides = a.shape.map(() => 0);
   if (a.size === 0) return { strides, offset: 0, size: 0 };
-  const axes = a.shape.map((_, i) => i).filter((i) => a.shape[i] > 1 && a.strides[i] !== 0)
+  const axes = a.shape.map((_, i) => i).filter((i) => a.strides[i] !== 0)
     .sort((i, j) => Math.abs(a.strides[j]) - Math.abs(a.strides[i]) || i - j);
   let size = 1, offset = 0, start = a.offset;
   const dims: number[] = [], steps: number[] = []; // (innermost first, runs that meet joined)
   for (let k = axes.length - 1; k >= 0; k--) {
     const i = axes[k], n = a.shape[i], back = a.strides[i] < 0, step = Math.abs(a.strides[i]);
     strides[i] = back ? -size : size;
+    if (n === 1) continue;
     if (back) {
       offset += (n - 1) * size;
       start -= (n - 1) * step;
@@ -3602,7 +3603,9 @@ function normAxis(ax: number, nd: number, prefix: string | null = null): number 
 
 // (scalarArr: a 0-d integer array among the indices, so a read gives a copy, never the view, as NumPy's
 // HAS_SCALAR_ARRAY: an element where every axis takes an integer and no ellipsis is given, else a new array)
-type IndexResult = { view: NDArray; scalarArr?: boolean } | { shape: number[]; pick?: Picked; strides?: number[]; block?: [number, number] };
+type IndexResult = { view: NDArray; scalarArr?: boolean } | { shape: number[]; pick?: Picked; strides?: number[]; block?: [number, number]; rest: Rest };
+// (of an index with arrays: how many elements the slices leave, and the strides of the axes they leave)
+type Rest = { size: number; strides: number[] };
 // (the elements an index with arrays reads or sets, in the memory order of its result: for each offset in at, over the axes
 // [length, stride] in left, outermost first)
 type Picked = { at: number[]; left: [number, number][] };
@@ -3849,7 +3852,7 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: a
   // broadcast index shape goes where the advanced indices are, if they are
   // next to each other, else first.
   // (scalar: an integer index, which NumPy leaves out of a shape mismatch's list; axis -1 for a boolean scalar's new axis)
-  type Ent = { axis: number; kind: "slice" | "adv" | "new"; n?: number; stride?: number; start?: number; step?: number; idx?: NDArray | RangeIndex; scalar?: boolean };
+  type Ent = { axis: number; kind: "slice" | "adv" | "new"; n?: number; stride?: number; start?: number; step?: number; exact?: bigint | null; idx?: NDArray | RangeIndex; scalar?: boolean };
   const ents: Ent[] = [];
   let d = 0;
   // (no offset is read from an array with no elements: a long axis's start or index moves it by nothing)
@@ -3859,8 +3862,8 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: a
     else if (k instanceof BoolIndex) ents.push({ axis: -1, kind: "adv", idx: k.v ? fromPy([0]) : new NDArray(D.int64, new D.int64.ctor(0), [0], [0]) });
     else if (k instanceof O.PySlice) {
       // (a long axis's slice exactly, longSlice: its start 0 where the axis is broadcast)
-      const [start, step, n] = a.shape[d] > Number.MAX_SAFE_INTEGER ? longSlice(k, a.shape[d], empty0 ? 0 : a.strides[d]) : O.sliceIndices(k, a.shape[d]);
-      ents.push({ axis: d, kind: "slice", n, start, step });
+      const [start, step, n, exact]: [number, number, number, bigint | null] = longSliceNeeded(k, a.shape[d]) ? longSlice(k, a.shape[d], empty0 ? 0 : a.strides[d]) : [...O.sliceIndices(k, a.shape[d]), null];
+      ents.push({ axis: d, kind: "slice", n, start, step, exact });
       d++;
     } else if (k instanceof RangeIndex) {
       ents.push({ axis: d++, kind: "adv", idx: k });
@@ -3957,12 +3960,19 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: a
     });
     return out;
   });
-  // (an output with no elements reads no offset: its axes, long ones too, are never walked; the indices were bounded)
-  if (prod(shape) === 0) return { shape };
-  const basics = axes.filter((ax): ax is { kind: "basic"; ent: Ent } => ax.kind === "basic").map((ax) => ax.ent);
   const at = axes.findIndex((ax) => ax.kind === "block"), block: [number, number] | undefined = at ? [at, bshape.length] : undefined;
+  const basics = axes.filter((ax): ax is { kind: "basic"; ent: Ent } => ax.kind === "basic").map((ax) => ax.ent);
+  // (an output with no elements reads no offset: its axes, long ones too, are never walked; the indices were bounded)
+  if (prod(shape) === 0) return { shape, block, rest: { size: basicN, strides: [] } };
+  // (as NumPy's, wrapped to 64 bits for a huge step)
+  const byteStride = (e: Ent): number => {
+    if (e.kind === "new") return 0;
+    const s = a.strides[e.axis] * e.step! * a.dt.itemsize, ex = Math.abs(s) > Number.MAX_SAFE_INTEGER ? exStrides(a) : null;
+    return ex === null ? s : Number(BigInt.asIntN(64, ex[e.axis] * (e.exact ?? BigInt(e.step!)) * BigInt(a.dt.itemsize)));
+  };
+  const rest: Rest = { size: basicN, strides: basics.map(byteStride) };
   // (an assignment goes over the index arrays in C order: the last value for a repeated index stays)
-  const order = inC ? null : gatheredOrder(before ? [] : adv.map((e) => e.idx!), bshape, at, basics.map((e) => (e.kind === "new" ? 0 : a.strides[e.axis] * e.step!)), basicN);
+  const order = inC ? null : gatheredOrder(before ? [] : adv.map((e) => e.idx!), bshape, at, rest.strides, basicN, a.ndim === 1 && items.length === 1 && ei < 0);
   // (in the order of the result's memory: the index arrays' offsets, then the axes left, those that lie together one)
   const nf = bshape.length, nd = shape.length, inner = order ?? shape.map((_, i) => nd - 1 - i), left: [number, number][] = [];
   let start = a.offset;
@@ -3984,12 +3994,12 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[], single: a
     const starts = runStarts([...outside.map((e): [number, number] => (e.kind === "new" ? [1, 0] : [e.n!, a.strides[e.axis] * e.step!])), [1, 0]]);
     pick.length = 0;
     for (const o of starts) for (let b = 0; b < bsize; b++) pick.push(sum(b) + o);
-    return { shape, pick: { at: pick, left } };
+    return { shape, pick: { at: pick, left }, rest };
   }
   const outer = inner.slice(nd - nf).map((i) => i - at);
   if (outer.every((v, i) => v === nf - 1 - i)) for (let b = 0; b < bsize; b++) pick[b] = sum(b);
   else loop1(bshape, stridesInOrder(bshape, outer), 0, (q, b) => (pick[q] = sum(b)));
-  return { shape, pick: { at: pick, left }, strides: order === null ? undefined : stridesInOrder(shape, order), block };
+  return { shape, pick: { at: pick, left }, strides: order === null ? undefined : stridesInOrder(shape, order), block, rest };
 }
 const wholeSlice = (k: any): boolean => k instanceof O.PySlice && (k.start ?? null) === null && (k.stop ?? null) === null && (k.step ?? null) === null;
 // (resolveIndex's short way for a small result of the commonest kinds: v[k], s[k], s[:, k] with one array or mask k of
@@ -4012,7 +4022,8 @@ function oneIndex(a: NDArray, items: any[], single: any, before?: (shape: number
   }
   const shape = nd === 1 ? [m] : at ? [n, m] : [m, n], p: Picked = { at: pick, left: nd === 1 ? [] : [[n, a.strides[1 - at]]] };
   before?.(shape, single);
-  return at ? { shape, pick: p, strides: [1, n], block: [1, 1] } : { shape, pick: p };
+  const rest: Rest = nd === 1 ? { size: 1, strides: [] } : { size: n, strides: [a.strides[1 - at]] };
+  return at ? { shape, pick: p, strides: [1, n], block: [1, 1], rest } : { shape, pick: p, rest };
 }
 // (od, the storage of the result, filled one element after the other with what p picks from ad, w words an element)
 function gather(od: any, ad: any, w: number, p: Picked): void {
@@ -4085,13 +4096,17 @@ function blockPlaced<A extends { shape: number[]; strides: number[] }>(out: A, b
 // (the axes, innermost first, in which NumPy lays out in memory what an index with arrays gives, or null for C order
 // (PyArray_MapIterNew, numpy/_core/src/multiarray/mapping.c): the axes left by the slices innermost, in the order of
 // the operand's strides; those of the index arrays, which stand at position at of the result, outermost, in C order or,
-// where the slices leave one element, in the order of the arrays' own strides)
-function gatheredOrder(idx: { shape: number[] }[], bshape: number[], at: number, slices: number[], left: number): number[] | null {
+// where the slices leave one element, in the order of the arrays' own strides. alone: one index of a 1-d array, whose
+// result NumPy lays out as an int64 array itself, so in F order for an F-contiguous one)
+function gatheredOrder(idx: { shape: number[] }[], bshape: number[], at: number, slices: number[], left: number, alone: boolean): number[] | null {
   const nf = bshape.length, nd = nf + slices.length;
   if (nd < 2) return null;
   const arrs = left === 1 && nf > 1 ? idx.filter((x): x is NDArray => x instanceof NDArray) : [];
-  const fancy = (arrs.length ? ufuncPerm(arrs, "K") : null) ?? bshape.map((_, i) => nf - 1 - i);
-  const kept = slices.map((_, i) => i).sort((i, j) => Math.abs(slices[i]) - Math.abs(slices[j]) || j - i);
+  const own = alone && arrs.length === 1 && arrs[0].dt.name === "int64" && !swappedKeys.has(arrs[0]) && fContig(arrs[0]) && !cContig(arrs[0]);
+  const fancy = own ? bshape.map((_, i) => i) : iterAxisOrder(nf, arrs.map((x) => bshape.map((_, i) => (i < nf - x.ndim || x.shape[i - nf + x.ndim] === 1 ? 0 : x.strides[i - nf + x.ndim]))));
+  // (-2**63 has no absolute value in 64 bits: C leaves it, the smallest)
+  const mag = slices.map((s) => (s === -(2 ** 63) ? s : Math.abs(s)));
+  const kept = slices.map((_, i) => i).sort((i, j) => mag[i] - mag[j] || j - i);
   const order = [...kept.map((i) => (i < at ? i : i + nf)), ...fancy.map((i) => i + at)];
   return order.every((v, i) => v === nd - 1 - i) ? null : order;
 }
@@ -4319,8 +4334,13 @@ function taken1d(a: NDArray, kd: Float64Array, shape: number[]): NDArray {
 }
 
 // An index as indexing reads it: a flat iterator, alone or in a tuple, its array; integers in a buffer's bytes in bulk
+const swappedKeys = new WeakSet<NDArray>(); // (index arrays that were in the other byte order: gatheredOrder)
 function indexKey(key: any): any {
-  if (key instanceof NDArray) return rawBytes && key.dt.isInt ? loopArray(key) : key;
+  if (key instanceof NDArray) {
+    const own = rawBytes && key.dt.isInt ? loopArray(key) : key;
+    if (key.dt.order === ">") swappedKeys.add(own);
+    return own;
+  }
   if (key instanceof FlatIter) {
     key = flatArray(key);
     if (!(key instanceof NDArray) || (key.dt.kind !== "b" && !key.dt.isInt)) raise(T.IndexError, BAD_INDEX);
@@ -11461,20 +11481,39 @@ function strSetitem(a: StrArray, key: any, value: any) {
   writable(N(a));
   key = indexKey(key);
   // (the value read after the index, before an advanced index's arrays are bounded, as setitem's)
-  let src: StrArray | null = null, skip = false;
+  let src: StrArray | null = null, skip = false, whole = false;
   // (a Rational into a part of the array: its array's text; one element takes none, strItem)
-  // (an array of objects: each one's text)
-  const text = (v: any): StrArray => (v instanceof ObjArray ? (objAstype(v, a.dt) as StrArray) : strOperand(v));
-  const conv = (): StrArray => src ?? (src = isRational(value) ? (fromPy(value, a.dt, undefined, true) as any) : text(readData(unflat(value), MAX_DIMS, a.dt)));
-  const r = resolveIndex(N(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv))));
-  if (skip || ("view" in r && r.view.size === 0 && isRational(value))) return;
-  const part = "view" in r ? r.view.shape : null;
+  const conv = (): StrArray => src ?? (src = isRational(value) ? (fromPy(value, a.dt, undefined, true) as any) : strOperand(readData(unflat(value), MAX_DIMS, a.dt)));
+  const r = resolveIndex(N(a), key, (shape, single) => {
+    skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv));
+    whole = wholeMask(a.shape, single);
+  });
+  const objs = unflat(value);
+  if ((skip && !(objs instanceof ObjArray && !whole)) || ("view" in r && r.view.size === 0 && isRational(value))) return;
+  const part = "view" in r ? r.view.shape : null, n = a.dt.n, d = a.data;
+  // (an array of objects: each one's text; one place takes only one of no dimensions, as strItem)
+  if (objs instanceof ObjArray && (objs === value || part?.length !== 0) && (part?.length !== 0 || hasEllipsis(key) || objs.ndim === 0)) {
+    if ("view" in r) {
+      viewValueCheck(r.view.shape, objs);
+      return objTextInto(d, r.view.shape, r.view.strides, r.view.offset, objs, n);
+    }
+    const tmp = new Array(prod(r.shape));
+    // (a mask over the whole array: each text stored as it is made, those before an error too)
+    if (whole && r.pick) gather(tmp, d, 1, r.pick);
+    try {
+      objTextInto(tmp, r.shape, r.strides ?? cStrides(r.shape), 0, objs, n, whole ? { size: 0, strides: [] } : r.rest, r.block?.[0] ?? 0);
+      whole = true;
+    } finally {
+      if (whole && r.pick) scatter(d, tmp, 1, r.pick);
+    }
+    return;
+  }
   if (part !== null && part.length === 0 && hasEllipsis(key) && Array.isArray(value)) tooDeep(0);
-  src = part === null ? conv() : part.length === 0 && !hasEllipsis(key) ? (value instanceof ObjArray && value.ndim === 0 ? text(value) : strItem(value))
-    : isRational(value) ? conv() : intoPart(part, value, a.dt, (value) => viewValueCheck(part, src ?? (part.length > 0 && !(value instanceof StrArray || value instanceof ObjArray) ? (strFromPy(value, strDtype(0)) as StrArray) : conv())));
+  src = part === null ? conv() : part.length === 0 && !hasEllipsis(key) ? strItem(value)
+    : isRational(value) ? conv() : intoPart(part, value, a.dt, (value) => viewValueCheck(part, src ?? (part.length > 0 && !(value instanceof StrArray) ? (strFromPy(value, strDtype(0)) as StrArray) : conv())));
   // (overlapping: read from a copy)
   if (src.data === a.data) src = strCopy(src);
-  const n = a.dt.n, d = a.data, sd = src.data;
+  const sd = src.data;
   if ("view" in r) {
     const v = r.view;
     loop2(v.shape, v.strides, v.offset, bstrides(N(src), v.shape), src.offset, (p, q) => (d[p] = strStore(sd[q], n)));
@@ -12313,6 +12352,45 @@ function toObj(a: NDArray | StrArray, order = "C"): ObjArray {
 // (whether an object is a sequence that is no text: a list, an array with axes, a buffer, a class of its own)
 const itemsOnly = (v: any): boolean => v !== null && typeof v === "object" && !(v instanceof Obj.FloatBox) && !strLike(v)
   && (Array.isArray(v) || (anyArray(v) ? v.ndim > 0 : isSeq(v) || bufferItems(v) !== null || seqLike(v)));
+// (an object, an array of no dimensions the element it holds)
+function unboxed0(v: any): any {
+  while (anyArray(v) && v.ndim === 0) v = v instanceof ObjArray ? v.data[v.offset] : v instanceof StrArray ? strScalarOf(v.data[v.offset]) : pyScalarOf(v.dt, v.data, v.offset);
+  return v;
+}
+// (its text as an element of a string array)
+function objText(v: any): string {
+  v = unboxed0(v);
+  if (itemsOnly(v) || isRational(v)) raise(T.ValueError, "setting an array element with a sequence");
+  return v instanceof Obj.PyBytes ? Ty.decode(v, "ascii") : strText(v);
+}
+// (the texts of an object array broadcast into the places given of d, as NumPy's cast: each asked for as it is stored,
+// in the order of the places in memory. rest: d is what an index with arrays, the axes at.. of shape, will store, its
+// first axes in C order, the others as the array assigned to and src have them in memory; where the slices leave one
+// element (size 1), an array of one object is asked once)
+function objTextInto(d: string[], shape: number[], strides: number[], offset: number, src: ObjArray, n: number, rest?: Rest, at = 0): void {
+  if (prod(shape) === 0) {
+    // (one text, for no places too, where no axis is left to the slices)
+    if (rest && rest.size === 1 && src.ndim === 0) objText(src.data[src.offset]);
+    return;
+  }
+  if (rest ? rest.size === 1 && src.size === 1 : src.ndim === 0) {
+    const s = strStore(objText(src.data[src.offset]), n);
+    return loop1(shape, strides, offset, (p) => (d[p] = s));
+  }
+  const from = bstrides(NO(src), shape), nf = rest ? shape.length - rest.strides.length : 0;
+  const left = shape.map((_, i) => i).filter((i) => i < at || i >= at + nf), own = rest ? rest.strides : strides;
+  const flat = (st: number[]) => st.map((x, k) => (shape[left[k]] === 1 ? 0 : x)), to = flat(own), by = flat(left.map((i) => from[i]));
+  const inner = rest ? iterAxisOrder(left.length, [to, by]) : left.map((_, k) => k).sort((i, j) => Math.abs(to[i]) - Math.abs(to[j]) || j - i);
+  const axes = [...Array.from({ length: nf }, (_, i) => at + i), ...inner.map((k) => left[k]).reverse()];
+  const back = new Set(left.filter((_, k) => to[k] < 0 && (!rest || by[k] <= 0)));
+  let q0 = src.offset;
+  for (const i of back) {
+    offset += (shape[i] - 1) * strides[i];
+    q0 += (shape[i] - 1) * from[i];
+  }
+  const turned = (st: number[]) => axes.map((i) => (back.has(i) ? -st[i] : st[i]));
+  loop2(axes.map((i) => shape[i]), turned(strides), offset, turned(from), q0, (p, q) => (d[p] = strStore(objText(src.data[q]), n)));
+}
 function objAstype(a: ObjArray, dtype: any, order = "K"): ObjArray | StrArray | NDArray {
   if (objSpec(dtype)) return objCopy(a, order);
   const sd = strSpec(dtype);
@@ -12320,13 +12398,11 @@ function objAstype(a: ObjArray, dtype: any, order = "K"): ObjArray | StrArray | 
     const vals: string[] = [];
     let width = 1;
     loop1(a.shape, a.strides, a.offset, (p) => {
-      const v = a.data[p];
-      if (itemsOnly(v) || isRational(v)) raise(T.ValueError, "setting an array element with a sequence");
-      const s = v instanceof Obj.PyBytes ? Ty.decode(v, "ascii") : strText(v);
+      const v = a.data[p], s = objText(v);
       vals.push(s);
       // NumPy scalars supply their dtype's width, Python numbers their text.
       const dt = sd.n ? null : pyScalar(v, true)?.dt;
-      if (!sd.n) width = Math.max(width, dt ? defaultLen(dt) : cpLen(s));
+      if (!sd.n) width = Math.max(width, dt ? defaultLen(dt) : cpLen(anyArray(v) ? strText(v) : s));
     });
     const n = sd.n || width;
     const out = strEmpty(a.shape, sd.n ? sd : strDtype(n));
