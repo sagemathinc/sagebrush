@@ -30,10 +30,7 @@ import * as RK from "./rk";
 import { ctrlCTakenCount } from "./interrupt";
 import { raiseCtrlC } from "./ctrlc";
 import { zetaArray } from "./zeta";
-import { hyp2f1Array } from "./hyp2f1";
-import * as OD from "./odeint";
-import { hyp1f1, hyperu, status as confluent } from "./hyp1f1";
-import * as RKO from "./rkode";
+import { special } from "./special-load";
 import { PyArray } from "./array";
 import * as SG from "./signal";
 
@@ -1027,6 +1024,11 @@ function wideRefuse(d: DType): never {
   return raise(T.NotImplementedError, `${d.name} values beyond 2**53 are not supported yet`);
 }
 const MASK64 = (1n << 64n) - 1n;
+const babs = (a: bigint): bigint => (a < 0n ? -a : a);
+const bgcd = (a: bigint, b: bigint): bigint => {
+  while (b !== 0n) [a, b] = [b, a % b];
+  return babs(a);
+};
 const bdiv = (a: bigint, b: bigint): bigint => {
   if (b === 0n) return 0n;
   const q = a / b;
@@ -1040,6 +1042,8 @@ const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
   floor_divide: bdiv,
   remainder: (a, b) => (b === 0n ? 0n : a - bdiv(a, b) * b),
   fmod: (a, b) => (b === 0n ? 0n : a % b),
+  gcd: bgcd,
+  lcm: (a, b) => (a === 0n || b === 0n ? 0n : babs(a / bgcd(a, b) * b)),
   bitwise_and: (a, b) => a & b,
   bitwise_or: (a, b) => a | b,
   bitwise_xor: (a, b) => a ^ b,
@@ -2362,7 +2366,7 @@ function checkWeak(dt: DType, w: Weak) {
 }
 function checkWeakRange(dt: DType, w: Weak) {
   if (w.big !== undefined) cLongRange(dt, w.big);
-  checkPyInt(dt, w.v);
+  checkPyInt(dt, w.v, w.big);
 }
 // (a Python int no C long holds: NumPy's OverflowError, whatever the integer dtype; uint32 and uint64 convert through
 // an unsigned long, up to 2**64 - 1)
@@ -2398,10 +2402,10 @@ function bigCompare(op: string, A: { arr: NDArray; weak: Weak | null }, B: { arr
   });
   return res;
 }
-function checkPyInt(dt: DType, v: number) {
+function checkPyInt(dt: DType, v: number, exact?: bigint) {
   const rg = RANGE[dt.name];
-  if (rg && (v < rg[0] || v > rg[1])) raise(T.OverflowError, `Python integer ${v} out of bounds for ${dt.name}`);
-  if (dt.kind === "u" && v < 0) raise(T.OverflowError, `Python integer ${v} out of bounds for ${dt.name}`);
+  if (rg && (v < rg[0] || v > rg[1])) raise(T.OverflowError, `Python integer ${exact ?? BigInt(v)} out of bounds for ${dt.name}`);
+  if (dt.kind === "u" && v < 0) raise(T.OverflowError, `Python integer ${exact ?? BigInt(v)} out of bounds for ${dt.name}`);
 }
 
 // The one admission of a Python value into int64 or uint64 storage
@@ -2413,13 +2417,13 @@ export function admitWide(v: any, dt: DType): number {
   if (typeof v === "boolean") return +v;
   if (typeof v === "number") {
     if (!Number.isInteger(v)) return castNum(dt, v);
-    if (dt.kind === "u" && v < 0) raise(T.OverflowError, `Python integer ${v} out of bounds for ${dt.name}`);
+    if (dt.kind === "u" && v < 0) raise(T.OverflowError, `Python integer ${BigInt(v)} out of bounds for ${dt.name}`);
     return v + 0;
   }
   if (typeof v === "bigint") {
     cLongRange(dt, v);
     const lo = dt.kind === "u" ? 0n : -(2n ** 63n), hi = dt.kind === "u" ? 2n ** 64n - 1n : 2n ** 63n - 1n;
-    if (v < lo || v > hi) raise(T.OverflowError, `Python integer ${v} out of bounds for ${dt.name}`);
+    if (v < lo || v > hi) raise(T.OverflowError, `Python integer ${BigInt(v)} out of bounds for ${dt.name}`);
     const n = Number(v);
     return BigInt(n) === v ? n : wideRefuse(dt);
   }
@@ -4446,6 +4450,8 @@ function setitem(a: NDArray, key: any, value: any) {
     if (flat instanceof FlatIter) return assign(r.view, fillValue(a.dt, flat));
     value = elementValue(a.dt, value);
   }
+  // (an Ellipsis' view of no dimensions takes an array of one element, but no sequence, as NumPy's)
+  else if ("view" in r && r.view.ndim === 0 && Array.isArray(value)) tooDeep(0);
   const put = fpWatch && fpStored(a.dt, value) ? assignRaw : assign;
   if (skip) return;
   // (an object or string array is cast to the target dtype only for a nonempty assignment, after the index
@@ -4690,6 +4696,13 @@ function cmaxmin(isMax: boolean, skip: boolean): CBin {
     return bBetter ? [br, bi] : [ar, ai];
   };
 }
+// (of integers a double holds; lcm32: the product modulo 2**32, as C's of 32 bits, exact where the double isn't)
+const igcd: Bin = (a, b) => {
+  while (b !== 0) [a, b] = [b, a % b];
+  return Math.abs(a);
+};
+const ilcm: Bin = (x, y) => (x === 0 || y === 0 ? 0 : Math.abs((x / igcd(x, y)) * y));
+const lcm32: Bin = (x, y) => (x === 0 || y === 0 ? 0 : Math.imul(Math.abs(x) / igcd(x, y), Math.abs(y)));
 const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin; noBool?: boolean }> = Obj.table({
   add: { f: (x, y) => x + y, c: (a, b, c, d) => [a + c, b + d] },
   subtract: { f: (x, y) => x - y, c: (a, b, c, d) => [a - c, b - d], noBool: true },
@@ -4699,6 +4712,8 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   remainder: { f: (x, y) => fremainder(x, y), int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
   // (C's fmod: the dividend's sign; an integer by zero is 0. Of two NaNs the first)
   fmod: { f: (x, y) => (x !== x ? x : y !== y ? y : y === 0 || x === Infinity || x === -Infinity ? INVALID_NAN[0] : x % y), int: (x, y) => (y === 0 ? 0 : x % y + 0) },
+  gcd: { f: igcd },
+  lcm: { f: ilcm },
   power: { f: glibcPow, c: cpow, int: ipow },
   // (maximum and minimum give the NaN operand itself, its sign kept, the first's if both are NaN, as NumPy's loops)
   maximum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.max(x, y)), c: cmaxmin(true, false) },
@@ -5704,6 +5719,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       (ct.cplx && (op === "floor_divide" || op === "remainder" || op === "fmod"))) {
     raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
   }
+  if ((op === "gcd" || op === "lcm") && !ct.isInt) unsupportedInput(op);
   // (a Python int past what a double or int64 holds, against an integer
   // array: compared exactly; in arithmetic with a float, NumPy's error)
   // (and, as NumPy 2 compares them, a Python int outside an integer array's dtype: exactly, never an
@@ -5846,6 +5862,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   }
   const f0 = kop !== op ? POW_ONE[kop] : op === "power" && ct.isInt && ct.ctor !== Float64Array ? ipow32
     : op === "left_shift" || op === "right_shift" ? shiftKernel(op, 8 * ct.itemsize)
+    : op === "lcm" && ct.itemsize <= 4 ? lcm32
     : ct.isInt || ct.kind === "b" ? (spec.int ?? spec.f) : spec.f;
   const f = wide ? (x: number, y: number) => wideExact(rt, op, f0(x, y), x, y) : f0;
   const store = rt.kind === "f" || (rt.isInt && rt.ctor !== Float64Array) ? null : rt;
@@ -10826,6 +10843,7 @@ function strSetitem(a: StrArray, key: any, value: any) {
   const r = resolveIndex(N(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv))));
   if (skip || ("view" in r && r.view.size === 0 && isRational(value))) return;
   const part = "view" in r ? r.view.shape : null;
+  if (part !== null && part.length === 0 && hasEllipsis(key) && Array.isArray(value)) tooDeep(0);
   src = part === null ? conv() : part.length === 0 && !hasEllipsis(key) ? strItem(value)
     : isRational(value) ? conv() : intoPart(part, value, a.dt, (value) => viewValueCheck(part, src ?? (part.length > 0 && !(value instanceof StrArray) ? (strFromPy(value, strDtype(0)) as StrArray) : conv())));
   // (overlapping: read from a copy)
@@ -12417,7 +12435,7 @@ const objPick = (max: boolean) => (u: any, v: any): any => (O.truth(max ? O.ge(u
 const objClip = (x: any, lo: any, hi: any): any => objPick(false)(objPick(true)(x, lo), hi);
 // (the identities, given only where there is no element; the ufuncs not here have none)
 const OBJ_IDENTITY = new Map<string, any>([["add", 0], ["multiply", 1], ["logical_or", false], ["logical_and", true], ["logical_xor", false], ["bitwise_or", 0], ["bitwise_xor", 0],
-  ["bitwise_and", -1], ["hypot", 0]]);
+  ["bitwise_and", -1], ["hypot", 0], ["gcd", 0]]);
 // The one reduction of objects, over the axes red: from start (NONE: from the first element, copied), then the operator
 // with each of the others where the mask holds, in the order NumPy's iterator visits them (iterAxisOrder over the strides
 // of the operand, out and the mask). Into an out of another dtype the partial results live in out: the first is cast into
@@ -12669,6 +12687,8 @@ function searchF64(d: ArrayLike<number>, o: number, s: number, n: number, x: num
   return d[o + pos * s] <= x ? pos + 1 : pos;
 }
 newBuiltinModule("_numpy", (m) => {
+  // (loaded here: a first use, deep in a recursion, has no room for it)
+  const S = special();
   // (a lib/numpy function made to dispatch __array_function__ on its parameters named in relevant, a tuple of str;
   // label its name in NumPy's error, 'numpy.diff')
   m.array_function_dispatch = Obj.builtin((f: any, relevant: any, label: any) => {
@@ -13292,6 +13312,10 @@ newBuiltinModule("_numpy", (m) => {
     if (op === "logical_and") return (u, v) => (O.truth(u) ? v : u);
     if (op === "logical_or") return (u, v) => (O.truth(u) ? u : v);
     if (OBJ_CMP[op]) return (u, v) => O.richCompare(u, v, OBJ_CMP[op]);
+    if (op === "gcd" || op === "lcm") {
+      const f = Obj.getattr(Obj.hooks.importModule("numpy._object_loops"), op);
+      return (u, v) => Obj.callObj(f, [u, v]);
+    }
     return /^(arctan2|hypot|fmod|logical_xor)$/.test(op) ? (u, v) => Obj.callObj(Obj.getattr(u, op), [v]) : objRefuse();
   };
   const objBinary = (op: string, x: any, y: any): any => objArith(x, y, objFunction(op));
@@ -14017,6 +14041,18 @@ newBuiltinModule("_numpy", (m) => {
     }));
   // Prove overlap by byte intervals for contiguous storage, including
   // a strided view wholly or partly inside its contiguous owner.
+  // (reduceat's sums of floats: over the last axis of a, in C order, for each of the places at the element there and
+  // NumPy's pairwise sum of those after it up to its end)
+  fn("sum_sections", (a: NDArray, at: number[], end: number[]) => {
+    const n = a.shape[a.ndim - 1], k = at.length, m = n ? a.size / n : 0, w = a.dt.cplx ? 2 : 1, d = a.data;
+    const out = empty([...a.shape.slice(0, -1), k], a.dt), od = out.data;
+    const sum = a.dt.cplx ? (a.dt === D.complex64 ? pairwiseCplx32 : pairwiseCplx) : a.dt === D.float32 ? pairwise32 : pairwise;
+    for (let r = 0; r < m; r++) for (let i = 0; i < k; i++) for (let p = 0; p < w; p++) {
+      const q = w * (a.offset + r * n + at[i]) + p, rest = end[i] - at[i] - 1;
+      od[w * (r * k + i) + p] = rest > 0 ? d[q] + sum(d, q + w, rest, w) : d[q];
+    }
+    return out;
+  });
   fn("shares_memory", (a: NDArray, b: NDArray) => {
     if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, "shares_memory requires numeric arrays");
     if (!a.size || !b.size || a.data.buffer !== b.data.buffer) return false;
@@ -15242,10 +15278,10 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (scipy.integrate.ode's Runge-Kutta integrators, one integrate() call's solver work, native and bit-identical to
   // lib/scipy/integrate.py's solver; rkode.ts, #12139)
-  RKO.bindRkOde(A, (n: number) => empty([n], D.float64));
-  fn("_rk_ode", RKO.rkOde);
-  fn("_ode_items", RKO.odeItems);
-  fn("_ode_same_items", RKO.odeSameItems);
+  S.bindRkOde(A, (n: number) => empty([n], D.float64));
+  fn("_rk_ode", S.rkOde);
+  fn("_ode_items", S.odeItems);
+  fn("_ode_same_items", S.odeSameItems);
   // np.interp's arr_interp (lib/numpy's interp, which converts and checks the arguments as NumPy's: xs float64 of any
   // shape; xp float64, fp float32 or float64, both 1-d of one length n; n >= 1 unless xs is empty; lo and hi the left
   // and right fill values as floats, None for fp's ends).  xp and fp read in place through their strides, never
@@ -15658,7 +15694,7 @@ newBuiltinModule("_numpy", (m) => {
       if (!(col instanceof NDArray) || col.ndim !== 1 || !cContig(col) ||
           (col.dt !== D.float64 && col.dt !== D.float32) || col.dt !== a.dt || col.size !== a.size) return null;
     }
-    const out = empty(a.shape, a.dt);
+    const out = empty(a.shape, a.dt), { hyp1f1, hyperu, confluent } = S;
     const f = name === "hyp1f1" ? hyp1f1 : hyperu;
     for (let i = 0; i < a.size; ++i) {
       // One element takes from under a microsecond to some 45 milliseconds.
@@ -15685,7 +15721,7 @@ newBuiltinModule("_numpy", (m) => {
       if (!(a instanceof NDArray) || a.ndim !== 1 || !cContig(a) || a.offset !== 0 || a.size !== a.data.length ||
           (a.dt !== D.float64 && a.dt !== D.float32) || a.dt !== x.dt || a.size !== x.size) raise(T.TypeError, "_hyp2f1_array: four dense columns of one dtype are required");
     }
-    const out = empty(x.shape, x.dt), bad = hyp2f1Array(args[0].data, args[1].data, args[2].data, x.data, out.data);
+    const out = empty(x.shape, x.dt), bad = S.hyp2f1Array(args[0].data, args[1].data, args[2].data, x.data, out.data);
     return bad < 0 ? out : BigInt(bad);
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
@@ -15712,8 +15748,8 @@ newBuiltinModule("_numpy", (m) => {
     return out;
   });
   // (scipy.integrate.odeint's LSODA core, native and bit-identical to lib/scipy/_lsoda.py's port; odeint.ts, #4276)
-  OD.bindOdeint(A, (n: number) => empty([n], D.float64));
-  fn("_odeint_drive", OD.odeintDrive);
+  S.bindOdeint(A, (n: number) => empty([n], D.float64));
+  fn("_odeint_drive", S.odeintDrive);
   fn("register_scalar", (name: string, cls: any) => {
     scalarCtors[name] = cls;
     typeDtypes.set(cls, D[name]);
