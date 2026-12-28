@@ -201,8 +201,7 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "ChangeRing(EllipticCurve([0, -1, 1, -10, -10]), Rationals());",
     "ChangeRing(Ep, GF(7));",
     "PermutationGroup<4 | (1,2)>;",
-    "PG := PermutationGroup<4 | (1,2,3,4)>; Generators(PG);",
-    "PH := PermutationGroup<40 | [i mod 40 + 1 : i in [1..40]]>; PH;",
+        "PH := PermutationGroup<40 | [i mod 40 + 1 : i in [1..40]]>; PH;",
     "IsAbelian(CyclicGroup(12000));",
     "ConjugacyClasses(Alt(4));",
     "IsSquare(Integers(64)!17);",
@@ -241,7 +240,6 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Runtime error in 'ChangeRing': ChangeRing of a CrvEll, FldRat is not supported yet",
     "Runtime error in 'ChangeRing': Argument 1 can not be coerced to scheme over argument 2.",
     "Runtime error in PermutationGroup< ... >: printing PermutationGroup< ... > itself (Magma prints its second value, a map, with it) is not supported yet: assign it, G := PermutationGroup< ... >",
-    "Runtime error in 'Generators': Generators of a GrpPerm is not supported yet",
     "A permutation group of degree 12000 with 1 generator (its stabilizer chain and working space) needs about",
   ]) assert.ok(flat.includes(said), said + "\n" + out);
   // Integers(F) is F's maximal order
@@ -2533,8 +2531,6 @@ test("DihedralGroup as Magma's: its printing, generators, order, membership, equ
     ["G:=DihedralGroup(4); x:=G.3;", "Runtime error in '.': Argument 2 (3) should be in the range [-2 .. 2]"],
     ["G:=DihedralGroup(4); x:=G!(1,2);", "Runtime error in '!': Illegal coercion LHS: GrpPerm RHS: GrpPermElt"],
     ["x:=DihedralGroup(4) eq DihedralGroup(5);", "Runtime error in 'eq': Could not find a covering group"],
-    // (refused: Magma's element order)
-    ["G:=DihedralGroup(4); x:=[g : g in G];", "iterating over a dihedral group is not supported yet"],
   ];
   for (const [e, m] of errs) {
     const o = run(e).replace(/\s+/g, " ");
@@ -2646,7 +2642,6 @@ test("VectorSpace, KSpace and RSpace as Magma's: unit vectors, coercion, members
     // (a full space over a finite field, a matrix row's parent: admitted by n^2 as the rational space's)
     ["x := Basis(Parent(Matrix(GF(2), 1, 10^4, [])[1]));", "Vectors with more than"],
     ["x := Generators(RSpace(Integers(), 10^4));", "Vectors with more than"],
-    ["x := Generators(Sym(3));", "Generators of a GrpPerm is not supported yet"],
     ["V := VectorSpace(Rationals(), 2); x := V![true, false];", "coercion of a sequence of these elements into a vector space is not supported yet"],
     ["V := VectorSpace(Rationals(), 3); x := [V| [1,2]];", "Runtime error in [ ... ]: Coerce failed for sequence element"],
     ["W := RSpace(Integers(), 2); x := [W| [1/2, 1]];", "Runtime error in [ ... ]: Coerce failed for sequence element"],

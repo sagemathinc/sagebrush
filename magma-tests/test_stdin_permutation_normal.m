@@ -1,0 +1,25 @@
+// normal subgroups, series, and yes/no questions
+G := Sym(5); g := G!(1,2,3); h := G!(1,2)(3,4);
+IsNormal(G, sub<G|g>); IsNormal(G, Alt(5));
+IsNormal(sub<G|g>, G);
+IsNormal(G, Sym(4));
+IsNormal(sub<G|h>, sub<G|g>);
+IsNormal(G);
+#NormalClosure(G, sub<G|h>); #NormalClosure(G, sub<G|>); #NormalClosure(G, sub<G|(1,2)>); #NormalClosure(Sym(4), sub<Sym(4)|(1,2)(3,4)>);
+NormalClosure(Sym(3), Sym(4));
+Core(G, sub<G|g,h>); #Core(Sym(4), sub<Sym(4) | (1,2,3,4),(1,3)>); #Core(G, Alt(5)); Core(G, G);
+Core(Alt(4), Sym(4));
+IsCyclic(G); IsCyclic(sub<G|(1,2,3),(4,5)>); IsCyclic(DirectProduct(CyclicGroup(2), CyclicGroup(3))); IsCyclic(Sym(1));
+IsCyclic(3);
+IsSimple(Alt(5)); IsSimple(Alt(4)); IsSimple(Alt(3)); IsSimple(sub<G|>); IsSimple(Sym(2)); IsSimple(G);
+IsNilpotent(DihedralGroup(4)); IsNilpotent(Sym(3)); IsNilpotent(sub<G|>); IsPerfect(Alt(5)); IsPerfect(G); IsPerfect(sub<G|>);
+[#H : H in DerivedSeries(Sym(4))]; [#H : H in DerivedSeries(Sym(5))]; [#H : H in LowerCentralSeries(DihedralGroup(8))]; [#H : H in LowerCentralSeries(Sym(4))]; [#H : H in LowerCentralSeries(sub<G|>)];
+NilpotencyClass(DihedralGroup(8)); NilpotencyClass(Sym(3)); NilpotencyClass(CyclicGroup(4)); NilpotencyClass(Sym(1)); DerivedLength(Sym(4)); DerivedLength(Sym(5)); DerivedLength(CyclicGroup(4)); DerivedLength(Sym(1));
+SolubleResidual(Sym(5)); DerivedSeries(CyclicGroup(4)); DerivedSeries(sub<G|>); DerivedSeries(Alt(5)); IsSoluble(Sym(4)); IsSoluble(Alt(5));
+IsTrivial(sub<G|>); IsTrivial(G); IsElementaryAbelian(sub<G|h>); IsElementaryAbelian(CyclicGroup(4)); IsElementaryAbelian(CyclicGroup(6)); IsElementaryAbelian(sub<G|>);
+CommutatorSubgroup(G); CommutatorSubgroup(G, sub<G|g>, sub<G|h>); #CommutatorSubgroup(sub<G|g>, sub<G|h>); #Centre(DihedralGroup(4)); Centre(Sym(4));
+H := sub<Sym(5) | (1,2,3),(1,2)>; a := IsCyclic(H); H; a := IsPrimitive(H); H; a := Fix(H); H; a := IsRegular(H); H; a := IsNilpotent(H); H;
+H := sub<Sym(5) | (1,2,3),(1,2)>; a := Transitivity(H); H;
+H := sub<Sym(5) | (1,2,3),(1,2)>; K := sub<H | (1,2,3)>; IsNormal(H,K); H; K; a := Core(H,K); a;
+H := sub<Sym(5) | (1,2,3),(1,2)>; a := DerivedSeries(H); H; a := IsSimple(H); a;
+G := Sym(4); a := NormalClosure(G, sub<G|(1,2)>); #a; G;

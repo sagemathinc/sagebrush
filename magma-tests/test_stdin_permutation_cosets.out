@@ -1,0 +1,117 @@
+{@
+    Id($),
+    (1, 2, 3),
+    (1, 3, 2)
+@}
+Mapping from: GrpPerm: $, Degree 3, Order 2 * 3 to SetIndx: T
+(1, 2, 3)
+3
+
+>> Transversal(Sym(3), Sym(4));
+              ^
+Runtime error in 'Transversal': Could not find a covering group
+
+
+>> Transversal(Alt(4), Sym(4));
+              ^
+Runtime error in 'Transversal': Argument is not a subgroup
+
+
+>> Transversal(Sym(3));
+              ^
+Runtime error in 'Transversal': Bad argument types
+Argument types given: GrpPerm
+
+{@
+    Id(G)
+@}
+{@
+    Id(G),
+    (1, 2, 3, 4)
+@}
+24
+{@
+    Id(G),
+    (1, 2),
+    (1, 3, 4)
+@}
+6
+4
+Mapping from: GrpPerm: G to GrpPerm: I
+3
+true
+true
+3
+Map
+true
+true
+1
+true
+true
+true
+Permutation group K acting on a set of cardinality 4
+Order = 1
+3
+2
+Permutation group acting on a set of cardinality 4
+Order = 1
+
+>> CosetAction(Sym(3), Alt(4));
+              ^
+Runtime error in 'CosetAction': Could not find a covering group
+
+
+>> CosetAction(Alt(4), Sym(4));
+              ^
+Runtime error in 'CosetAction': Argument is not a subgroup
+
+Permutation group acting on a set of cardinality 6
+Order = 48 = 2^4 * 3
+    (1, 3, 5)(2, 4, 6)
+    (1, 3)(2, 4)
+    (1, 2)
+Permutation group acting on a set of cardinality 6
+Order = 72 = 2^3 * 3^2
+    (1, 4)(2, 5)(3, 6)
+    (1, 2, 3)
+    (1, 2)
+Permutation group acting on a set of cardinality 6
+Order = 18 = 2 * 3^2
+    (1, 4)(2, 5)(3, 6)
+    (1, 2, 3)
+1296
+Permutation group acting on a set of cardinality 12
+Order = 5184 = 2^6 * 3^4
+    (1, 5, 9)(2, 6, 10)(3, 7, 11)(4, 8, 12)
+    (1, 2)(3, 4)
+    (1, 2, 3)
+Permutation group acting on a set of cardinality 8
+    (1, 3)(2, 4)
+    (5, 6)
+    (7, 8)
+    (1, 2)
+Permutation group acting on a set of cardinality 8
+    (1, 5)(2, 6)(3, 7)(4, 8)
+    (1, 2)
+Permutation group acting on a set of cardinality 9
+    (1, 2, 3)
+    (4, 5, 6)
+    (7, 8, 9)
+    (1, 2)
+    (4, 5)
+    (7, 8)
+Permutation group W acting on a set of cardinality 9
+Order = 1296 = 2^4 * 3^4
+    (1, 4, 7)(2, 5, 8)(3, 6, 9)
+    (1, 4)(2, 5)(3, 6)
+    (1, 2, 3)
+    (1, 2)
+false
+true
+true
+
+>> WreathProduct(3, Sym(2));
+                ^
+Runtime error in 'WreathProduct': Bad argument types
+Argument types given: RngIntElt, GrpPerm
+
