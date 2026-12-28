@@ -161,9 +161,9 @@ await hostPage("still-turn", { ms: 5 }, async (K) => {
     };
     const run = (call, tool = "Ran command") => emit({ type: "tool_call_started", call, tool, name: tool, summary: call });
     const done = (call, body) => emit({ type: "tool_call_finished", call, status: "ok", body });
-    const finish = async () => {
+    const finish = async (outcome = "completed") => {
       emit({ type: "turn_usage", usage: { input_tokens: 50, output_tokens: 10 } });
-      emit({ type: "turn_finished", outcome: "completed" });
+      emit({ type: "turn_finished", outcome });
       await until(`!document.querySelector('${last} .status.working')`, 8000);
       await sleep(200);
     };
@@ -196,6 +196,17 @@ await hostPage("still-turn", { ms: 5 }, async (K) => {
       await record(); await sleep(200); await finish();
       const r = await read();
       ok("SW-finish-" + what, r.n > 1 && !r.moves.length && r.y[0] === r.y[1], "finishing after " + what + " moves nothing", r);
+    }
+
+    // (a turn that fails or is stopped: what says so, and Retry, are in view)
+    for (const outcome of ["error", "interrupted"]) {
+      await begin("six edits, " + outcome);
+      for (const k of ["one", "two", "three", "four", "five", "six"]) { run(k, "Edit"); done(k, "saved"); }
+      await sleep(300);
+      if (outcome === "error") emit({ type: "turn_error", code: "claude", message: "The connection was lost." });
+      await finish(outcome);
+      const r = await ev(`(() => { const end = document.querySelector("#log").getBoundingClientRect().bottom; return [${outcome === "error" ? '".turn-error", ' : ""}"[data-retry]"].map((q) => { const e = [...document.querySelectorAll("#log " + q)].at(-1)?.getBoundingClientRect(); return e?.height ? Math.round(e.bottom - end) : null; }); })()`);
+      ok("SW-end-" + outcome, r.every((x) => x !== null && x <= 0), "a turn that ends so after six edits: what says it, and Retry, are in view at the chat's end", r);
     }
 
     await show("claude", "chat");

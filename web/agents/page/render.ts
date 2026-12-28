@@ -280,7 +280,8 @@ export function renderThread() {
   const end = thread.entries.at(-1);
   // On completion the files and thinking get their own rows. Follow a last reply that came with
   // the finish, but never scroll just to make room for those rows.
-  const finishing = sameChat && nearEnd && end?.kind === "turn" && end.outcome ? rendered.get(idOf(end))?.node : null;
+  // (an error or "Interrupted", with its Retry, is something new: followed to, as ever)
+  const finishing = sameChat && nearEnd && end?.kind === "turn" && end.outcome === "completed" ? rendered.get(idOf(end))?.node : null;
   later = end && shown?.length && !shown.includes(end) ? (end.kind === "turn" ? end.turn_id : end.id) : "";
   const all = (shown ?? thread.entries).filter((e) => e.kind !== "user" || !inline.has(e.id));
   // (the first one drawn: as it was, or the chat's last few; a chat a little longer than that is drawn whole)
