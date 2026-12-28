@@ -512,13 +512,6 @@ class Parser {
     flush();
     return out;
   }
-  ident() {
-    const t = this.next();
-    if (t.t !== "id") this.fail(`expected an identifier but found '${t.v}'`, t);
-    return t.v;
-  }
-  fresh(base = "_mt") { return `${base}${++this.tmp}`; }
-
   /** The values of a call kept in _mt0 while use() writes them into variables, and given back after that: the name would
    * keep them when the variables have others.  One name for all, and a try's handler clears it too, as an error in
    * use() leaves it. */
@@ -529,6 +522,12 @@ class Parser {
     this.holds = true;
   }
   private holds = false;
+  ident() {
+    const t = this.next();
+    if (t.t !== "id") this.fail(`expected an identifier but found '${t.v}'`, t);
+    return t.v;
+  }
+  fresh(base = "_mt") { return `${base}${++this.tmp}`; }
 
   /** A construct of Magma's that Sagebrush's parser doesn't have, among
    * the tokens of a statement up to its syntax error, and where: said

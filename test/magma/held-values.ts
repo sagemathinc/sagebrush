@@ -29,7 +29,7 @@ test("the values of references and of a multiple assignment stay in no name of t
   const py = magmaToPython("S := [1]; b := 0;\nAppend(~S, 2);\np(~S, ~b);\np(~S[1]);\nS, b := f(1);\ntry S, b := f(1); catch e b := 1; end try;\n").split("\n").map((l) => l.trim());
   assert.equal(py.filter((l) => /^_mt0 = (?!None)/.test(l)).length, 5);
   assert.equal(py.filter((l) => l === "_mt0 = None").length, 6, py.join("\n"));
-  assert.equal(py[py.findIndex((l) => l.startsWith("except ")) + 1], "_mt0 = None");
+  assert.equal(py[py.findIndex((l) => l === "except Exception as _mte:") + 1], "_mt0 = None");
 });
 test("a call with a reference allows an argument nested as deeply as before", () => {
   const { spawnSync } = require("node:child_process");
