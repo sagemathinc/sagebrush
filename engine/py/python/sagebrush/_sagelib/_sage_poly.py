@@ -2045,7 +2045,7 @@ def PolynomialRing(base, *args, **kwds):
     # The generic coefficient arithmetic also used by characteristic
     # polynomials of matrices over these exact fields.
     if getattr(base, "_use_generic_polynomials", False):
-        return _sage_ff.PolynomialRing_ff(base, names)
+        return _sage_ff.PolynomialRing_ff(base, names, sparse and type(base).__name__ in ("_AlgebraicRealField", "_AlgebraicField"))
     if _sage_ff._is_ff_base(base):
         return _sage_ff.PolynomialRing_ff(base, names, sparse, impl)
     import _sage_nfpoly

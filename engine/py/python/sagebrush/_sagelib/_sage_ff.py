@@ -6587,13 +6587,19 @@ class Polynomial_ff:
             return self._ring(0)
         b = self
         if _meets_inexact(self, mod):
-            a, mod = self._common(mod)
-            return pow(a, e, mod)
+            a, m = self._common(mod)
+            if m and self.degree() < 1:
+                # (the power of a constant is one, in its own ring)
+                return _sys.modules["_sage_rpoly"]._constant_power(self, e)
+            return pow(a, e, m)
         if mod is not None:
             # Extension polynomials reject a zero even in an unrelated parent.
             if isinstance(B, FiniteField_ext) and not mod:
                 raise ZeroDivisionError("modulus must be nonzero")
             a, mod = self._power_modulus(mod, binary)
+            if mod and (self or e >= 0) and self.degree() < 1 and type(B).__name__ in ("_AlgebraicRealField", "_AlgebraicField"):
+                # (the power of a constant is one, in its own ring)
+                return self._ring([self[0] ** e])
             if a._ring is not self._ring:
                 # Both operands now have the same parent. Apply its zero
                 # ring and GF2X rules, including a base that became zero.
@@ -7023,6 +7029,9 @@ class Polynomial_ff:
             sage: (2 + 4*x + 6*x^2).pseudo_quo_rem(2*x + 1), x.pseudo_quo_rem(2*x^3 + 1)
             ((2*x + 2, 1), (0, 3*x))
         """
+        if _meets_inexact(self, other):
+            a, b = self._common(other)
+            return a.pseudo_quo_rem(b)
         from _sage_polyops import _pseudo_quo_rem
         return _pseudo_quo_rem(self, other)
 
@@ -7848,7 +7857,12 @@ class Polynomial_ff:
             [1 0 1]
             [1 2 0]
             [0 1 2]
+            sage: x = RR['x'].gen(); AA['x']([1, 1]).sylvester_matrix(x^2 - 5*x + 6, x).det()
+            12.0000000000000
         """
+        if _meets_inexact(self, other):
+            a, b = self._common(other)
+            return a.sylvester_matrix(b)
         g = self._coerce(other)
         m, n = self.degree(), g.degree()
         N = m + n

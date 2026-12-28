@@ -1751,6 +1751,9 @@ The coefficients of a polynomial over `RR`, `CC`, `RDF`, `CDF`, `RealField(n)` o
 | `f = AA['x']([-4, 0, 1]); p = matrix(RR, [[2, 1], [0, 3]]).charpoly(); gcd(f, p), gcd(p, f)` | `1.00000000000000`, `x - 2.00000000000000` | `x - 2.00000000000000` twice |
 | `pow(p, -1, q)`, `pow(p, 2, 0*p)` | `1/p`, `p^2`: the modulus is ignored | the inverse of `p` modulo `q` or an error; `ZeroDivisionError` |
 | `p // AA['x']([1, 1])` over RDF, CC and CDF; `matrix(RR, [[2]]).charpoly()/QQbar['x']([1, 1])` | `TypeError` | the quotient, as Sage has it for the other fields |
+| `m = x + I` over `QuadraticField(-1, 'i')`, `RR['x']([3, 1]).inverse_mod(m)` | `0.100000000000000*x + 0.300000000000000`, which is no inverse | `0.300000000000000 + 0.100000000000000*I` |
+| `g = 7*x - 1000000; ((g*x^4 + g)/(3*g)).partial_fraction_decomposition()` | the constant `-21212.3710811956`, and a part `-3.03e9/(x - 142857.14...)` | `(0.333333333333333*x^4 + 0.333333333333333, [])` |
+| `pow(0*x, -1, x)`; `AA['x']([1, 1]).inverse_mod(x + 3)`; `inverse_mod(AA(1), x + 3)` | `+infinity`; errors | `ZeroDivisionError`; `-0.500000000000000`; `1` |
 
 Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage`, `test_inexact_poly_functions_dev.sage` and `test_inexact_poly_operands_dev.sage`; the answers that agree by `sage-tests/test_inexact_poly_gcd.sage`, `test_inexact_poly_functions.sage` and `test_inexact_poly_operands.sage`.
 
