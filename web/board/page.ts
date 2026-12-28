@@ -38,7 +38,7 @@
 // (§8.2), its changes credited to agent:page.
 import { synthetic } from "./board";
 import { termKeep } from "../shell/term-keep.ts";
-import { ITEM_MODES, anyCode, cleanDoc, formatError, isBoard, type BoardDoc, type BoardMode } from "./doc";
+import { ITEM_MODES, anyCode, carryFields, cleanDoc, formatError, isBoard, type BoardDoc, type BoardMode } from "./doc";
 import { FallbackKernel, fallbackMenus } from "../notebook/fallback-kernel.js";
 import { BoardCode, siteEngine } from "./code";
 import { createRunnerPill } from "../notebook/runner-pill.js";
@@ -915,6 +915,7 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
   if (journalOn && jstore && !jstore.writer && jstore.viewOnly) {
     throw no(new Error(`${jstore.viewOnly}: this tab can't save it`));
   }
+  if (wsAt) d = carryFields(wsAt, d);
   let journaled = true;
   const text = journalOn ? "" : JSON.stringify(d), header = bridge ?? `${SESSION}:${++wsSeq}:${wsRev}`, epoch = wsEpoch;
   if (bridge) wsBridge = { header: bridge, epoch };
@@ -1041,12 +1042,6 @@ async function journalRevision(w: Workspace, id: string) {
   const rec = await jstore.load();
   return rec?.proof ? w.journalRecord(id) : rec;
 }
-/** Don't accept a revision as our new base if showing it would silently discard fields. */
-function readable(d: BoardDoc) {
-  if (formatError(d)) return false;
-  const clean = cleanDoc(d);
-  return canon({ format: clean.format, version: clean.version, ...d }) === canon(clean);
-}
 /** The board changed elsewhere (an agent, another tab) since this page last
  * read or wrote it: both kept.  This page's version becomes a board of its
  * own; only once that is written is its pending copy dropped; then the
@@ -1068,7 +1063,7 @@ async function wsConflict(w: Workspace, id: string, d: BoardDoc, header: string,
       cur = path ? await w.read(path) : null;
     }
     if (!cur || !isBoard(cur.content)) return;
-    if (!readable(cur.content as BoardDoc)) {
+    if (formatError(cur.content)) {
       // This view keeps writing its own copy. Never advance the revision of the unreadable original.
       if (wsLatest.get(epoch) === d) wsLatest.delete(epoch);
       showBusyNotice(`This page can't read all of the other version. Your changes are kept separately in "${title}".`);
@@ -1123,12 +1118,13 @@ async function adoptWrite(w: Workspace, id: string): Promise<boolean> {
     cur = path ? await w.read(path) : null;
   }
   if (!cur || cur.rev === wsRev || !isBoard(cur.content)) return false;
-  if (!readable(cur.content as BoardDoc)) return false;
+  if (formatError(cur.content)) return false;
   const theirs = cleanDoc(cur.content as BoardDoc), was = wsAt && cleanDoc(wsAt), rev = cur.rev;
   // The editor sees embedded pictures by their content names. Compare like with like, including on first load.
   if (was) await host.images.absorb(was);
   let taken = false;
   const from: FromElsewhere = {
+    asRead: cur.content as BoardDoc,
     held: true,
     with: (mine) => {
       // (what this page last had to save isn't in the board shown, as when it is brought in while the board is loaded:
@@ -1145,7 +1141,7 @@ async function adoptWrite(w: Workspace, id: string): Promise<boolean> {
       taken = true;
       wsTaken = wsEpoch++;
       wsRev = rev;
-      wsAt = theirs;
+      wsAt = cur.content as BoardDoc;
     },
   };
   for (const f of wsSubs) await f(theirs, undefined, from);

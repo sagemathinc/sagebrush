@@ -524,6 +524,53 @@ try {
     await B.ev(`${W}.read(${J(branches[0])}).then(r => r.content.edges.map(e => e.label).join() === "here,also")`) &&
     await A.until(has("c", 'n.text === "next edit"'), 5000), "ambiguous parallel edits keep each board once and later writes still arrive", branches);
 
+  // An extra field can arrive while the board is open or already be there when it opens.
+  await start();
+  const beforeExtras = await boards();
+  await agent('d => { d.nodes[1].glow = true; d.nodes[2].text = "new light"; }');
+  check(await A.until(has("c", 'n.text === "new light"'), 3000), "a note with an extra field arrives with the other edits");
+  await A.go(`${base}board/?doc=local:${id}`);
+  await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc && ${S}.items.length === 3`, 60000);
+  await A.ev("window.sagebrush.board.editing(true), true");
+  await agent('d => { d.nodes[2].text = "after opening"; }');
+  check(await A.until(has("c", 'n.text === "after opening"'), 3000), "a board opened with that field keeps following writes");
+  await conflict('d.nodes[1].glow = { colors: ["red"] }; d.nodes.reverse(); d.edges[0].wave = true; d.nodes[0].text = "reordered"',
+    'd.nodes.find(n => n.id === "b").text = "here"');
+  const extended = await file();
+  check(node(extended, "b")?.text === "here" && node(extended, "b")?.glow?.colors?.[0] === "red" && extended.edges[0]?.wave &&
+    node(extended, "c")?.text === "reordered" && (await boards()).length === beforeExtras.length,
+    "an edit during a reorder keeps extra fields on their items in the same board", extended);
+  await agent('d => { d.nodes.find(n => n.id === "a").text = "later still"; }');
+  check(await A.until(has("a", 'n.text === "later still"'), 3000), "the next outside edit arrives after the save");
+
+  await start();
+  const countBefore = (await boards()).length;
+  await agent('d => { d.tint = { alpha: 0.5 }; d.nodes[1].glow = { colors: ["gold"] }; d.edges[0].wave = [2, 4]; d.nodes[2].text = "lit"; }');
+  const lit = await A.until(has("c", 'n.text === "lit"'), 3000);
+  await beginNote();
+  await finishNote();
+  const litFile = await file();
+  check(lit && node(litFile, "b").text.endsWith(" MINE") && node(litFile, "b").glow?.colors?.[0] === "gold" &&
+    litFile.tint?.alpha === 0.5 && litFile.edges[0].wave?.join() === "2,4" && (await boards()).length === countBefore,
+    "words typed after an outside edit are in the file with its board, note and arrow fields", litFile);
+  await agent('d => { d.pages = [{ id: "p", pattern: { lines: [1, 3] }, nodes: d.nodes, edges: d.edges }]; delete d.nodes; delete d.edges; }');
+  const onPage = await A.until(`${S}.doc.pages?.[0]?.id === "p"`, 3000);
+  if (onPage) { await local('d.pages[0].nodes[1].text = "on the page"'); await saved(); }
+  const pageFile = await file(), first = pageFile.pages?.[0];
+  check(onPage && first?.pattern?.lines?.join() === "1,3" && first.nodes[1].text === "on the page" &&
+    first.nodes[1].glow?.colors?.[0] === "gold" && first.edges[0].wave?.join() === "2,4" && pageFile.tint?.alpha === 0.5,
+    "the page has its own extra field, and the items theirs", pageFile);
+
+  await agent('d => { delete d.pages; delete d.tint; d.nodes = [{ id: "a", code: "print(20 + 22)", glow: true }]; }');
+  await A.go(`${base}board/?doc=local:${id}&runner=0`);
+  const runButton = 'document.querySelector("[data-sbb=runpaused]")';
+  const offered = await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc && !${runButton}.hidden`, 15000);
+  if (offered) await A.ev(`${runButton}.click(), true`);
+  check(offered && await A.until(`document.body.innerText.includes("can't be approved") && !${runButton}.hidden`, 3000),
+    "Run checks the fields on the item as read, including ones the editor does not show");
+  await A.go(`${base}board/?doc=local:${id}`);
+  await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc`, 60000);
+
   const existed = await boards();
   await start();
   await agent(`d => { d.version = 2; d.future = "kept"; d.nodes[0].text = "version two"; }`);

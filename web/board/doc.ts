@@ -708,6 +708,61 @@ export function* cleanDocSteps(d: any): Steps<BoardDoc> {
 // content, and its pictures (data: URLs, possibly large) last.
 const DOC_KEYS = ["format", "version", "title", "mode", "engine", "seed", "refBase", "tools", "intro", "layout", "columns", "direction", "slide", "background", "nodes", "edges", "steps", "pages", "images"];
 
+// Extra fields belong to the stored revision. Keep them out of the editor, including
+// its comparisons and Undo. Never put back a known field the person removed.
+const nodeFields = new Set(("id kind title text image code hideCode mode detail ref color shape fit x y w h preview layout columns direction children " +
+  "points size opacity emoji icon input options required min max step low high lines answer note check checkMs hints next decide example attempts wrongAttempts result").split(" "));
+const edgeFields = new Set(["from", "to", "label", "hidden", "arrow", "line"]);
+const pageFields = new Set(["id", "title", "template", "uses", ...PAGE_KEYS]);
+const boardFields = new Set([...DOC_KEYS, "id", "template", "uses"]);
+
+export function carryFields(base: BoardDoc, edit: BoardDoc): BoardDoc {
+  function extra<T extends object>(old: any, next: T, known: Set<string>): T {
+    if (!old) return next;
+    const keys = Object.keys(old).filter(k => !known.has(k) && !Object.hasOwn(next, k));
+    return keys.length ? { ...next, ...Object.fromEntries(keys.map(k => [k, old[k]])) } : next;
+  }
+  function items<T extends BoardPage | BoardDoc>(old: BoardPage | BoardDoc, next: T): T {
+    // Item ids belong to a page, even when the items move into or out of groups.
+    const byId = new Map<string, DocNode>();
+    function index(nodes?: DocNode[]) {
+      if (Array.isArray(nodes)) for (const n of nodes) if (n?.id != null) {
+        byId.set(String(n.id), n);
+        if (n.kind === "group") index(n.children);
+      }
+    }
+    index(old.nodes);
+    function node(n: DocNode): DocNode {
+      const out = extra(byId.get(n.id), n, nodeFields);
+      return out.kind === "group" ? { ...out, children: out.children.map(node) } : out;
+    }
+    const out = { ...next };
+    if (next.nodes) out.nodes = next.nodes.map(node);
+    if (next.edges && Array.isArray(old.edges)) {
+      // Match parallel arrows by their visible fields. After a label or style change
+      // use the endpoints alone only if they name one arrow on both sides.
+      const arrows = new Map<string, DocEdge | undefined>(), pairs = new Set<string>();
+      const pair = (e: DocEdge) => JSON.stringify([e.from, e.to]);
+      const exact = (e: DocEdge) => JSON.stringify([e.from, e.to, e.label, e.hidden, e.arrow, e.line]);
+      for (const e of old.edges) if (e) for (const key of [pair(e), exact(e)]) arrows.set(key, arrows.has(key) ? undefined : e);
+      for (const e of next.edges) {
+        if (pairs.has(pair(e))) arrows.delete(pair(e));
+        pairs.add(pair(e));
+      }
+      out.edges = next.edges.map(e => extra(arrows.get(exact(e)) ?? arrows.get(pair(e)), e, edgeFields));
+    }
+    return out;
+  }
+  const out = extra(base, edit, boardFields);
+  if (!edit.pages?.length) return items(base.pages?.[0] ?? base, out);
+  const pages = Array.isArray(base.pages) && base.pages.length ? base.pages : [{ id: paged(cleanDoc(base))[0].id, nodes: base.nodes, edges: base.edges }];
+  const byId = new Map(pages.filter(p => p?.id).map(p => [p.id, p]));
+  return { ...out, pages: edit.pages.map((p, i) => {
+    const old = p.id ? byId.get(p.id) : pages[i];
+    return old ? items(old, extra(old, p, pageFields)) : p;
+  }) };
+}
+
 /**
  * A document as its file holds it (foo.board.json): cleaned (cleanDoc), its
  * keys in a fixed order (format and version first), two spaces of indent,

@@ -74,6 +74,8 @@ const markdown = (s: string, o: Options = {}) => render(s, { texParens: true, ..
 
 /** How a document from elsewhere is shown (BoardStore's subscribe). */
 export interface FromElsewhere {
+  /** The stored revision, before taking out fields the editor does not display. */
+  asRead?: BoardDoc;
   /** its new and changed code waits for the person's Run (a write made elsewhere, whoever wrote it: write access isn't
    * leave to run code) */
   held?: true;
@@ -564,16 +566,23 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     $("runpaused").title = why === "unconfined" && usesFallback ? "This board uses a fallback runtime. Approve its code to run it." : why === "stopped" ? "This board's code was stopped the last time it ran: it hasn't run yet" : why === "unconfined" ? "Files can't be protected here, and this code hasn't been approved: it hasn't run yet" : "This board came from a file you brought in: its code hasn't run yet";
     $("runpaused").hidden = !any;
   }
+  // Cleaning a document for display can remove fields. Check the revision as
+  // read before allowing its code, and keep that decision through local edits
+  // and redraws until a new revision is actually shown.
+  let knownItems = true;
+  function digestOf(...args: Parameters<typeof codeDigest>) {
+    return knownItems ? codeDigest(...args) : Promise.resolve(null);
+  }
   async function gateSync(d: BoardDoc, order: CodeCell[], by: EditSource | "load", rememberOnly = false) {
     const cells = withPreviews(d, order, byPage), mode = d.mode ?? "python", gate = host.codeGate;
     let digest: string | null = null;
     if (gate) {
       const fallback = usesFallback;
-      const g = ++gateGen, before = decided, empty = !order.length && !runnableOf(d)?.length;
+      const g = ++gateGen, before = decided, empty = knownItems && !order.length && !runnableOf(d)?.length;
       let settle!: (x: Decision) => void;
       decided = new Promise<Decision>((r) => (settle = r));
       try {
-        digest = await codeDigest(cells, d, mode, d.seed ?? SEED);
+        digest = await digestOf(cells, d, mode, d.seed ?? SEED);
         if (rememberOnly) { await before; return; }
         // (one of Sagebrush's own examples, its code exactly as shipped: Sagebrush's code, allowed in this page, as it
         // is each time it is shown so, nothing written to the person's storage; any change to it, by anyone, gives
@@ -590,7 +599,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (g !== gateGen || destroyed) return;
       shownDigest = digest;
       lastIds = cells.map((x) => x.id);
-      const any = order.length > 0 || !empty;
+      const any = order.length > 0 || !!runnableOf(d)?.length;
       const sameBoard = codeEpoch === board.epoch;
       codeEpoch = board.epoch;
       const recoloured = shownMode !== null && shownMode !== mode;
@@ -623,7 +632,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const i = match >= 0 ? match : id && d.pages ? d.pages.findIndex((p) => p.id === id) : -1;
     return { id, index: i >= 0 ? i : Math.min(pageIx, pageCount(d) - 1) };
   }
-  async function show(d: BoardDoc, view = false, ifStill?: () => boolean, by: EditSource | "load" = "load"): Promise<boolean> {
+  async function show(d: BoardDoc, view = false, ifStill?: () => boolean, by: EditSource | "load" = "load", asRead?: BoardDoc): Promise<boolean> {
     const g = loadGen, over = () => destroyed || g !== loadGen;
     if (over()) return false;
     // (another document than the one shown, during a drag or resize: the
@@ -691,6 +700,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
           pageIx = index;
           host.address?.set(hashFor(at));
         }
+      }
+      if (host.codeGate && asRead) {
+        try { knownItems = runnableOf(asRead) !== null; } catch { knownItems = false; }
       }
       doc = d;
       // (an older version is being looked at: it stays on the screen; this is drawn as the bar is closed)
@@ -844,7 +856,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (viewing || !c || !a?.check) return;
     // (a check is the board's code too: unconfined, it runs only if the board's code as it is now may run)
     if (host.codeGate && (paused || !confinedNow())) {
-      const d0 = doc!, digest = await codeDigest(withPreviews(d0, codeOrder(d0), byPage), d0, d0.mode ?? "python", d0.seed ?? SEED);
+      const d0 = doc!, digest = await digestOf(withPreviews(d0, codeOrder(d0), byPage), d0, d0.mode ?? "python", d0.seed ?? SEED);
       if (paused || (!confinedNow() && !mayRun(digest))) return holdCode(stoppedHere ? "stopped" : "unconfined", true);
       if (doc !== d0) return;
     }
@@ -1268,7 +1280,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (tests only, on a loopback page: the first load held until the test lets it go, so it can act meanwhile)
     const held = loads === 1 && /^(127\.0\.0\.1|localhost)$/.test(globalThis.location?.hostname ?? "") ? (globalThis as any).__sbTestHoldLoad : undefined;
     if (held) { (globalThis as any).__sbTestLoadHeld = true; await held; }
-    if (!(await show(d))) return;
+    if (!(await show(d, false, undefined, "load", d))) return;
     if (boardHistory) remember();
     at = -1;
     const n = Number(m?.[2] ?? m?.[3] ?? 0);
@@ -1639,7 +1651,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         $("runpaused").title = "This board was changed elsewhere: its new and changed code hasn't run yet";
       }
       const fence = from?.with ? () => doc === prev && editor.isStill : undefined;
-      if (!(await show(d, false, fence, "elsewhere"))) {
+      if (!(await show(d, false, fence, "elsewhere", from?.asRead ?? given))) {
         paused = wasPaused;
         $("runpaused").title = wasTitle;
         return from?.with && !destroyed ? "again" : false;
@@ -2223,7 +2235,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (gate && d) {
       // (the person's Run: this code, as it is now, approved; and not opened paused again for a stop)
       const order = codeOrder(d), cells = withPreviews(d, order, byPage), mode = d.mode ?? "python";
-      const digest = await codeDigest(cells, d, mode, d.seed ?? SEED);
+      const digest = await digestOf(cells, d, mode, d.seed ?? SEED);
       if (doc !== d || destroyed) return;
       if (!digest) return say("This board's code can't be approved here: it has parts this page doesn't know, and files can't be protected here.");
       if (approve(digest)) gate.approved?.();
