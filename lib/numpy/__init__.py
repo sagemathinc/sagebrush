@@ -448,6 +448,9 @@ def _binop(name, rev=False, py=None):
             op = "//" if name == "floor_divide" else "%"
             raise TypeError(f"unsupported operand type(s) for {op}: '{a}' and '{b}'")
         if not isinstance(other, (int, float, complex, ndarray, generic, _np.flatiter)):
+            if getattr(type(other), "_meets_numpy", False):
+                # (a matrix or vector of Sage's: the operation with its array)
+                return other._with_numpy_number(pyop, self, not rev)
             if not rev and _np.is_rational(other):
                 # (a Sage Rational: as the NumPy scalar its array of no dimensions holds)
                 r = _np.scalar_rational(name, self, other)
@@ -8358,7 +8361,7 @@ def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
     return tuple(res)
 
 
-def unique(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True):
+def unique(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True, sorted=True):
     if axis is not None:
         # (the axis checked first, a 1-D array's too, as NumPy's; a 1-D array then takes the plain path)
         ar = asarray(ar)
@@ -10920,9 +10923,21 @@ def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None, descending=Non
     self[...] = sort(self, axis, kind, order, stable=stable, descending=descending)
 
 
+def _m_tofile(self, file, sep="", format="%s"):
+    from numpy._npyio import _tofile
+    return _tofile(self, file, sep, format)
+
+
 def _m_put(self, indices, values, mode="raise"):
     from numpy._manip import _put
     return _put(self, indices, values, mode)
+
+
+def _m_choose(self, *choices, out=None, mode="raise"):
+    from numpy._manip import choose
+    choices = choices[0] if len(choices) == 1 else choices
+    len(choices)  # (the method's error for one without a length)
+    return choose(self, choices, out, mode)
 
 
 def _m_partition(self, kth, axis=-1, kind="introselect", order=None):
@@ -11167,7 +11182,7 @@ def _m_tobytes(self, order="C"):
         self = _ravel_order(self, order)
         _np._admit_work(self.nbytes * 2, "tobytes")
         n = self.itemsize // 4
-        return "".join(v.ljust(n, "\0") for v in self.ravel().tolist()).encode("utf-32-le", "surrogatepass")
+        return b"".join([v.ljust(n, "\0").encode("utf-32-le", "surrogatepass") for v in self.ravel().tolist()])
     return _np._tobytes(self.T if _bytes_order(self, order) == "F" else self)
 
 
@@ -11696,6 +11711,20 @@ def polyder(p, m=1):
     return poly1d(val) if truepoly else val
 
 
+def _refit(vander, degrees, x, y, w, rcond, s, cov=False):
+    """A polynomial fit again, without the digits that a solution in doubles loses (lib/_packs/polyfit_lsq_polyfit.py), or None:
+    the singular values s say that it lost few (of a covariance: twice as many), or the kernel isn't there."""
+    # (a float32 basis has 7 digits to begin with, and singular values below 1e-7 are noise)
+    few = 1e-3 if s.dtype == float32 else 1e-4 if cov else 1e-7
+    if not (len(s) and s[-1] < few * s[0] or cov and x.dtype.kind == "c"):
+        return None
+    try:
+        from _packs.polyfit_lsq_polyfit import refit
+        return refit(vander, degrees, x, y, w, rcond, cov)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
+
+
 def polyfit(x, y, deg, rcond=None, full=False, w=None, cov=False):
     order = int(deg) + 1
     # (+ 0.0: float32 stays float32, and its eps sets rcond)
@@ -11722,6 +11751,7 @@ def polyfit(x, y, deg, rcond=None, full=False, w=None, cov=False):
         if w.shape[0] != y.shape[0]:
             raise TypeError("expected w and y to have the same length")
         lhs *= w[:, newaxis]
+        rhs = y.copy()
         if rhs.ndim == 2:
             rhs *= w[:, newaxis]
         else:
@@ -11731,16 +11761,24 @@ def polyfit(x, y, deg, rcond=None, full=False, w=None, cov=False):
     lhs /= scale
     c, resids, rank, s = linalg.lstsq(lhs, rhs, rcond)
     c = (c.T / scale).T
+    better = _refit(vander, arange(order), x, y, w, rcond, s, not full and cov) if rank == order else None
+    if better:
+        c, resids, s = better[0][::-1], *better[1:3]
     if rank != order and not full:
         import warnings
         warnings.warn("Polyfit may be poorly conditioned", exceptions.RankWarning, stacklevel=2)
     if full:
         return c, resids, rank, s, rcond
     elif cov:
-        Vbase = linalg.inv(dot(lhs.T, lhs))
-        Vbase /= outer(scale, scale)
+        if better:
+            Vbase = better[3][::-1, ::-1]
+        else:
+            Vbase = linalg.inv(dot(lhs.T, lhs))
+            Vbase /= outer(scale, scale)
         if cov == "unscaled":
             fac = 1
+        elif better:
+            fac = better[4]
         else:
             if len(x) <= order:
                 raise ValueError("the number of data points must exceed order to scale the covariance matrix")
@@ -12004,8 +12042,10 @@ class poly1d:
 
 # (functions few programs call, by the module of numpy they are in: it is imported at the first use of one)
 _ON_DEMAND = {
-    "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt", "load", "loadtxt", "save", "savetxt"),
-    "_manip": ("argpartition", "array_split", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split", "vsplit"),
+    "_on_demand": ("block", "copyto", "divmod", "einsum", "fix", "genfromtxt"),
+    "_manip": ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split",
+               "unique_all", "unique_counts", "unique_inverse", "unique_values", "vsplit"),
+    "_npyio": ("fromfile", "fromstring", "load", "loadtxt", "save", "savetxt", "savez", "savez_compressed"),
     "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
                       "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),
 }
