@@ -688,17 +688,30 @@ let mountedYet = false;
 const framedPane = fromParent && q.get("pane") === "1";
 // (…&look=1: boards only looked at there, one after another in this frame (TimeTravel's versions): their code shown, not run)
 const framedLook = framedPane && q.get("look") === "1";
-let lookNext: BoardDoc | null = null, looking = false;
-async function lookAt(d: BoardDoc) {
-  lookNext = d;
+type LookedAt = { doc: BoardDoc; no: unknown };
+let lookNext: LookedAt | null = null, looking = false;
+/** …`no`: the number it's asked for with, which is said once it's drawn (or can't be) */
+async function lookAt(doc: BoardDoc, no: unknown) {
+  lookNext = { doc, no };
   if (looking) return;
   looking = true;
   try {
     while (!mountedYet) await new Promise((r) => setTimeout(r, 20));
     await mounted.opened.catch(() => {});
-    while (lookNext) { const x = lookNext; lookNext = null; await Promise.all([...editSubs].map((f) => f(x))); }
-  } catch (e) { say1({ sagebrush: "error", message: String((e as Error)?.message ?? e) }); } finally { looking = false; }
+    while (lookNext) {
+      const x: LookedAt = lookNext;
+      lookNext = null;
+      try { await Promise.all([...editSubs].map((f) => f(x.doc))); looked(x.no); } catch (e) { looked(x.no, e); }
+    }
+  } finally { looking = false; }
 }
+/** (the first is the one the page opens with) */
+async function lookFirst(no: unknown) {
+  while (!mountedYet) await new Promise((r) => setTimeout(r, 20));
+  await mounted.opened.catch(() => {});
+  looked(no, mounted.shows() ? undefined : new Error("it can't be drawn"));
+}
+const looked = (look: unknown, e?: unknown) => { if (framedLook) say1({ sagebrush: "looked", look, ...(e ? { error: String((e as Error)?.message ?? e) } : {}) }); };
 // (what would do something with the board isn't there: it's another one than the file's)
 if (framedLook) document.head.append(Object.assign(document.createElement("style"), { textContent: '[data-sbb="top"] > :is(.menuwrap, [data-sbb="help"], [data-sbb="sharebtn"], [data-sbb="edit"]) { display: none !important; }' }));
 const say1 = (m: object) => parent.postMessage({ ...m, version: 1 }, "*");
@@ -728,6 +741,7 @@ if (fromParent) {
         if (!isBoard(doc)) throw new Error("not a board");
       } catch (err: any) {
         say({ sagebrush: "error", message: String(err?.message ?? err) });
+        lookNext = null; looked(m.look, err);
         return;
       }
       if (first) {
@@ -792,7 +806,8 @@ if (fromParent) {
           for (const n of names) pics.hostHas.add(n);
           void pics.fetch(names).then((missing) => fromParentDoc({ doc, notice: missing.length ? [notice, `**${missing.length} of this board's pictures couldn't be had from the host.**`].filter(Boolean).join("\n\n") : notice }), () => fromParentDoc({ doc, notice }));
         } else fromParentDoc({ doc, notice });
-      } else if (framedLook) void lookAt(doc);
+        if (framedLook) void lookFirst(m.look);
+      } else if (framedLook) void lookAt(doc, m.look);
       else location.reload();
       first = false;
     });
@@ -1409,6 +1424,7 @@ let storageHere: (() => void) | null = null;
 const fallbackPage = file ? "" : new URL("../fallback/", import.meta.url).href;
 let fallbackAvailable: Promise<boolean> | undefined;
 const host: BoardHost = {
+  ...(framedLook ? { look: true as const } : {}),
   ...(framedPane || paneHere ? { titleOf: (d: BoardDoc) => (!d.title || /^untitled( board)?$/i.test(d.title) ? fileTitle || undefined : undefined) } : {}),
   fallbacks: !NO_SYNC && !file && !TAURI && window === top && window.isSecureContext ? {
     enabled: fallbackMenus(),

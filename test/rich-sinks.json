@@ -1024,22 +1024,7 @@
    "owner": "phase-4",
    "readers": []
   },
-  "web/agents/page/files.ts :: startHistory :: ...(a.kind === \"markdown\" ? { looks: (e: HTMLElement, t: string) => { e.className = \"doc board-text\"; e.innerHTML = md(t); typeset(e); fileLinks(e, () => locations().find((l) => l.id === \"browser\"), path); } } : {}), #0": {
-   "kind": "rich",
-   "owner": "phase-4",
-   "readers": []
-  },
-  "web/agents/page/files.ts :: look :: const view = document.createElement(\"div\"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); typeset(view); }; #0": {
-   "kind": "rich",
-   "owner": "phase-4",
-   "readers": []
-  },
   "web/agents/page/location-file.ts :: drawView :: if (isMd) { view.className = \"doc board-text place-view\"; view.innerHTML = md(t, { picture: pictures.get }); typeset(view); } #0": {
-   "kind": "rich",
-   "owner": "phase-5",
-   "readers": []
-  },
-  "web/agents/page/location-file.ts :: startHistory :: ...(isMd ? { looks: (e: HTMLElement, t: string) => { e.className = \"doc board-text\"; e.innerHTML = md(t, { picture: pictures.get }); typeset(e); fileLinks(e, () => following(loc), path); } } : {}), #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
@@ -1141,6 +1126,16 @@
   "web/mdedit/from-html.ts :: fromHtml :: const body = new DOMParser().parseFromString(html, \"text/html\").body; #0": {
    "kind": "none",
    "owner": "host"
+  },
+  "web/agents/page/files.ts :: look :: const view = document.createElement(\"div\"), read = () => { view.innerHTML = md(text, { picture: shown.get }); typeset(view); }; #0": {
+   "kind": "rich",
+   "owner": "phase-4",
+   "readers": []
+  },
+  "web/agents/page/md-file.ts :: draw :: const draw = () => { const { el, text } = last!; el.innerHTML = md(text, { picture: (src) => its()?.get(src) ?? null }); typeset(el); }; #0": {
+   "kind": "rich",
+   "owner": "phase-4",
+   "readers": []
   }
  }
 }

@@ -8,6 +8,8 @@ export type Doc = { get(w: object): any[]; getOne(w: object): any; set(r: object
 export type Version = { time: string; ms: number; index: number; by: By };
 type Patches = {
   init(): Promise<unknown>; on(f: () => void): () => void; committed(): Doc | null; commit(d: Doc, meta?: object): { time: string } | null; emit(): void; metaOf(t: string): unknown;
+  /** (what has a version's patch: its `wall` is when it was made) */
+  holds(t: string): { getPatch(t: string): { wall?: number; meta?: unknown } } | null;
   versions(): { time: string; ms: number; index: number }[]; valueAt(t: string): Doc; earlier(): number; back(n: number): Promise<void>; clear(check?: () => Promise<void>): Promise<void>; close(): void;
   store: { appending?: Promise<unknown>; appended?(time: string): Promise<{ kept?: true; refused?: string }> };
 };
@@ -42,6 +44,8 @@ export class TextLog {
   private fresh = true;
   /** when what is written now was made (`at` below: none, now), which is kept with it: it may have waited */
   private made: number | null = null;
+  /** …of those written here: what the open history itself has of a version says when it was written */
+  private times = new Map<string, number>();
   /** `form`: none, a text */
   constructor(mod: HistoryModule, store: object, private form: Form = TEXT) {
     // A clear in another tab makes PatchHistory reopen the store. Queue that reload with our
@@ -49,7 +53,7 @@ export class TextLog {
     const ordered = new Proxy(store, { get: (target, key) => {
       const value = Reflect.get(target, key);
       if (typeof value !== "function") return value;
-      if (key === "append") return (env: object, ...more: unknown[]) => value.call(target, this.made === null ? env : { ...env, wall: this.made }, ...more);
+      if (key === "append") return (env: { wall?: number }, ...more: unknown[]) => { if (this.made !== null) env.wall = this.made; return value.call(target, env, ...more); };
       if (key === "onClear") return (reload: () => Promise<void>) => value.call(target, () => this.run(reload));
       return value.bind(target);
     } });
@@ -58,7 +62,8 @@ export class TextLog {
   }
   async init() { await this.h.init(); return this; }
   on(f: () => void) { return this.h.on(f); }
-  versions(): Version[] { return this.h.versions().map((v) => { const by = (this.h.metaOf(v.time) ?? {}) as By; return { ...v, by, ms: Number.isFinite(by.at) ? by.at! : v.ms }; }); }
+  /** (`ms`: when each was made, not when it was written, nor its id's time, which is after every one before it) */
+  versions(): Version[] { return this.h.versions().map((v) => { const p = this.h.holds(v.time)?.getPatch(v.time), by = (p?.meta ?? {}) as By; return { ...v, by, ms: [by.at, this.times.get(v.time), p?.wall].find((x) => Number.isFinite(x) && x! > 0) ?? v.ms }; }); }
   /** How many versions there are before those; and those too, back to number `n` (patch-history.js). */
   earlier(): number { return this.h.earlier(); }
   back(n: number): Promise<void> { return this.h.back(n); }
@@ -82,6 +87,7 @@ export class TextLog {
   problem = "";
   private commit(d: Doc, by?: By) {
     const env = this.h.commit(d, by && Object.keys(by).length ? by : undefined);
+    if (env && this.made !== null) this.times.set(env.time, this.made);
     if (!env || !this.h.store.appended) return;
     return this.h.store.appended(env.time).then(async (out) => {
       if (out.kept) {
@@ -102,6 +108,8 @@ export class TextLog {
     const d = this.form.put(c, text);
     if (d) return this.commit(d, by);
   }
+  /** Whether a text is one of the last versions. */
+  had(text: string): boolean { return this.h.versions().slice(-BACK).some((v) => this.same(this.textAt(v.time), text)); }
   /** What the file had as this page opened it, a version if it isn't one: changed since the last one, or the first. */
   begin(text: string, by: By | null, at?: number) {
     return this.run(() => this.dated(at, () => {
@@ -109,8 +117,9 @@ export class TextLog {
       this.fresh = false;
       const head = this.head();
       if (head !== null && this.same(head, text)) return;
-      // (one of the versions, not the last: another tab has it open, and went on from there)
-      if (head !== null && this.h.versions().slice(-BACK).some((v) => this.same(this.textAt(v.time), text))) return;
+      // (one of the versions, and the last was made since the file had it: another tab has it open, and went on from there. Had
+      //  after that one was made, it was put back elsewhere, and what is typed now is made on it, not on that one)
+      if (head !== null && (this.versions().at(-1)?.ms ?? 0) >= (at ?? Date.now()) && this.had(text)) return;
       return this.put(text, head === null ? by ?? undefined : by ?? { elsewhere: true });
     }));
   }

@@ -36,7 +36,8 @@ try {
   const ws = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map();
   await new Promise((r) => (ws.onopen = r));
   let n = 0;
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); waiting.get(m.id)?.(m.result ?? m.error); waiting.delete(m.id); };
+  const held = [];
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === "Fetch.requestPaused") held.push(m.params.requestId); waiting.get(m.id)?.(m.result ?? m.error); waiting.delete(m.id); };
   const send = (method, params = {}) => new Promise((ok, no) => { const id = ++n, t = setTimeout(() => no(new Error(`${method}: no answer within 60 s`)), 60_000); waiting.set(id, (r) => { clearTimeout(t); ok(r); }); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
   const until = async (expr, ms = 20_000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).catch(() => false)) return true; return false; };
@@ -142,6 +143,55 @@ try {
   await go(search);
   const fresh = await ev(`window.sagebrush.board.versions().then((l) => l.length)`);
   ok(rows === 761 && again && closed && same(said, [763, "yesterday", "my latest edit"]) && shown[0] && same(shown[2], ["Version 763 of 763", "762", "762"]) && title.startsWith("my latest edit") && fresh === 763, "edited while the list is made anew for a late version: TimeTravel ends with the edit, before any reload", [rows, again, closed, said, shown, title, fresh]);
+  // Every version forgotten in another tab, which makes the one looked at here again, and 360 more after it.
+  const again360 = async () => {
+    const h = await import("/sagebrush-history.js"), codec = h.createImmerDbCodec({ primaryKeys: ["type", "page", "id"], stringCols: ["title", "text", "code", "detail", "label", "intro"] }), envs = [];
+    const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-board-history"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const rows = await new Promise((ok, no) => { const r = db.transaction("history").objectStore("history").getAll(); r.onsuccess = () => ok(r.result.filter((x) => x.env && x.nb.startsWith("board:local:"))); r.onerror = () => no(r.error); }), nb = rows[0].nb;
+    const of = (patches, append) => new h.PatchHistory({ loadInitial: async () => ({ patches, hasMore: false }), append, subscribe: () => () => {} }, codec).init();
+    const old = await of(rows.map((x) => x.env), () => true), was = old.valueAt(old.versions()[11].time), p = await of([], (e) => { envs.push(JSON.parse(JSON.stringify(e))); });
+    p.commit(p.committed().set({ type: "doc", page: "", id: "", title: "cleared" })); p.commit(was);
+    for (let i = 0; i < 360; i++) p.commit(p.committed().set({ type: "doc", page: "", id: "", title: `later ${i}.` }));
+    await new Promise((ok, no) => { const tx = db.transaction("history", "readwrite"), st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([nb, ""], [nb, "\uffff"])); for (const env of envs) st.put({ nb, time: env.time, env }); tx.oncomplete = ok; tx.onabort = () => no(tx.error); });
+    db.close();
+    new BroadcastChannel("sagebrush-history").postMessage({ from: "another tab", id: nb, clear: true });
+    return true;
+  };
+  await travel(); await moved(11); await until(`/^Version 12 of/.test(${says}) && document.title.startsWith("mark 11.")`);
+  await ev(`(${again360})()`);
+  ok(await until(`/ of 362/.test(${says}) && /^Version/.test(${says})`, 10_000) && same(await bar(), ["Version 2 of 362", "1", "361"]) && (await ev("document.title")).startsWith("mark 11."), "the one looked at was made again in another tab, 360 before the last: it's found there, and shown", [await bar(), await ev("document.title")]);
+  await ev(`(${at("ttclose")}.click(), true)`);
+
+  // ---- a board of three versions, the first with math, which hasn't been fetched yet
+  await go("?new=python");
+  const note = (t) => ev(`window.sagebrush.board.edit((d) => { d.nodes = [{ id: "n", text: ${JSON.stringify(t)} }]; }).then(() => 1)`), body = "document.body.innerText";
+  for (const t of ["Math $x$", "Plain", "Current"]) { await note(t); await sleep(150); }
+  const three = await ev("location.search"), total = await ev("window.sagebrush.board.versions().then((l) => l.length)");
+  // (fetched again, whatever the browser has of it by now)
+  await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Network.setBypassServiceWorker", { bypass: true });
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-math*" }] });
+  await go(three); await travel(); await moved(total - 3);
+  await until(`/^Version ${total - 2} of/.test(${says})`); for (let i = 0; i < 100 && !held.length; i++) await sleep(50);
+  const early = await ev(`${at("ttrevert")}.disabled`);
+  ok(held.length === 1 && early, "a version that waits for its math: Revert is off till it's drawn", [held.length, early]);
+  await moved(total - 2); await until(`/^Version ${total - 1} of/.test(${says}) && /Plain/.test(${body})`, 5000);
+  for (const requestId of held.splice(0)) await send("Fetch.continueRequest", { requestId });
+  await sleep(1000);
+  const plain = [await ev(says), await ev(`/Plain/.test(${body})`), await ev(`${at("ttrevert")}.disabled`)];
+  await send("Fetch.disable");
+  ok(plain[0].startsWith(`Version ${total - 1} of`) && plain[1] && !plain[2], "…another chosen meanwhile: that one stays on the screen when the first one's math comes", plain);
+
+  // ---- the same board in another page, which writes while this one looks at an old version
+  const other = (await send("Target.createTarget", { url: `${base}board/${three}` })).targetId, sessionId = (await send("Target.attachToTarget", { targetId: other, flatten: true })).sessionId;
+  const there = async (expression) => { const id = ++n, r = await new Promise((ok, no) => { const t = setTimeout(() => no(new Error("no answer from the other page")), 30_000); waiting.set(id, (x) => { clearTimeout(t); ok(x); }); ws.send(JSON.stringify({ id, sessionId, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } })); }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  for (let i = 0; i < 300 && !(await there("window.sagebrush?.board?.snapshot?.().doc != null").catch(() => false)); i++) await sleep(100);
+  await there(`window.sagebrush.board.edit((d) => { d.nodes.push({ id: "new", text: "From the other page" }); }).then(() => 1)`);
+  const came = await until(`window.sagebrush.board.snapshot().doc.nodes.length === 2`, 15_000), stays = [await ev(`!${at("tt")}.hidden`), await ev(says), await ev(`/Plain/.test(${body}) && !/From the other/.test(${body})`)];
+  ok(came && stays[0] && stays[1].startsWith(`Version ${total - 1} of`) && stays[2], "a change from another page while an old version is looked at: that version stays, under its number", [came, stays]);
+  // (a page behind another draws nothing)
+  await send("Target.closeTarget", { targetId: other }); await send("Page.bringToFront");
+  await ev(`(${at("ttclose")}.click(), true)`);
+  ok(await until(`/Current/.test(${body}) && /From the other page/.test(${body})`, 10_000), "…and closed, the board is as that page left it", await ev(body));
 } catch (e) { ok(false, "the suite ran to its end: " + (e?.stack ?? e)); } finally { chrome.kill("SIGKILL"); await sleep(200); rmSync(profile, { recursive: true, force: true }); }
 console.log(failed ? `${failed} of ${count} FAILED` : `${count}/${count} checks passed`);
 process.exit(failed ? 1 : 0);

@@ -14,7 +14,7 @@ import type { Look } from "./space-look";
 /** Who a version is by, as it is kept with it: none, the person here. `at`: when, where that isn't when it was kept. */
 export type By = { author?: Author; step?: "before" | "after"; elsewhere?: true; at?: number };
 /** A text the file had before its history began, or while nobody had it open here. */
-export type Earlier = { text: string; by: By & { at: number } };
+export type Earlier = { text: string; by: By & { at: number }; /** the copy of it that was shown while it was read */ copy?: true };
 export type TextHistoryOptions = {
   /** the bundle (web/timetravel/main.ts) */
   module: string;
@@ -61,7 +61,8 @@ export type TextHistory = {
   /** the text as it was read: what the next edit starts from. Nothing is kept of it */
   opened(text: string): void;
   typed(text: string): void;
-  came(text: string): void;
+  /** `theirs`: what the other wrote, where `text` is that put together with what was typed here: a version too, before it */
+  came(text: string, theirs?: string): void;
   /** what was typed is a version now */
   flush(): void;
   readonly shown: boolean;
@@ -144,15 +145,17 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
       clearTimeout(timer);
       timer = window.setTimeout(flush, AFTER_MS);
     },
-    came(text) {
+    came(text, theirs) {
       if (over) return;
       flush();
-      if (text === last) return;
-      const base = last, baseAt = lastAt, at = Date.now();
-      last = text; lastAt = at;
-      // (asked at once: who is at work now may not be, a moment later)
-      const by = Promise.resolve(o.who?.(text)).catch(() => null);
-      if (base !== null) change(text, base, at, baseAt, same(), by);
+      for (const t of theirs === undefined ? [text] : [theirs, text]) {
+        if (t === last) continue;
+        const base = last, baseAt = lastAt, at = Date.now();
+        last = t; lastAt = at;
+        // (asked at once: who is at work now may not be, a moment later)
+        const by = theirs === undefined || t === theirs ? Promise.resolve(o.who?.(t)).catch(() => null) : undefined;
+        if (base !== null) change(t, base, at, baseAt, same(), by);
+      }
     },
     flush,
     get shown() { return on; },
