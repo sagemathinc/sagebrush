@@ -6,6 +6,7 @@
 // writer lock: the pane writes while it holds it, else follows the tab that does, as another tab of the page would
 // (web/page/handover.ts), and an agent's edit asks for it; remote pictures wait for a click whatever the document says.
 import { writerHandover } from "../page/handover";
+import { keepCells } from "../page/cells-kept";
 import { withCellIds } from "../notebook/nbformat.js";
 import { NB_HISTORY_HOOK, type AuthoredHistory, type Workspace } from "../workspace/api";
 import type { Author } from "../workspace/author";
@@ -61,7 +62,8 @@ export type NotebookHost = {
    * false: neither saved nor kept, so the notebook stays, with its bar saying so (the only copy is never dropped). */
   release(): Promise<{ ok: true } | { ok: false; why: string }>;
   /** Closed without keeping anything: detached, stopped, its kernel ended; nothing it started writes afterwards. */
-  dispose(): Promise<void>;
+  /** `letGo`: what's typed and not saved isn't kept (the person said so, or it is saved, or in a copy) */
+  dispose(letGo?: true): Promise<void>;
   /** After a failed close: the content it kept frozen, as a file to download (.ipynb), or null. */
   download(): DownloadFile | null;
   isRunning(): boolean;
@@ -271,6 +273,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let stored: (() => Promise<any>) | null = null; // (the record the store has now, read beside the page's writes)
   // (under sync's journal: the journal's store, the focus takeover with the page's other tabs, the page's controls for
   // the store, and whether the takeover's reload is under way)
+  let typedCells: ReturnType<typeof keepCells> | null = null;
   let jstore: any = null, handover: ReturnType<typeof writerHandover> | null = null, takingOver = false;
   let controlsOf: (st: any) => { readOnly: boolean; bar: string | null } = () => ({ readOnly: false, bar: null });
   let marked: { cells: string; by: { author: Author; step: "after" } } | null = null; // (an agent's edit just made here, till its save)
@@ -320,12 +323,14 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       releasing ??= doRelease().finally(() => (releasing = null));
       return releasing;
     },
-    async dispose() {
+    async dispose(letGo) {
       if (!alive) return;
       unwatch();
       endRuns();
       watchRunning.disconnect();
       const comp = nb;
+      // (saved, kept as a copy, or let go of by the person; else there for the notebook's next view)
+      if (letGo) typedCells?.end(true); else typedCells?.wait();
       alive = false;
       bound = false;
       if (comp) {
@@ -794,7 +799,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         clearTimeout(timer);
       }
     }
-    await host.dispose();
+    await host.dispose(true);
     return { ok: true };
   }
   // (no edits and no Run while it closes: the notebook inert (no focus, no input, no click) and read only, its popups
@@ -1005,6 +1010,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       try {
         const { name, but } = await keepCopy!(snap);
         copied = snap;
+        typedCells?.end(true);
         if (alive) ui.bar({ kind: "readonly", text: `Saved as ${name}${but}.` });
         else ui.notice(`Saved as ${name}${but}.`);
       } catch (e) {
@@ -1046,6 +1052,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     };
     // (what changed while the mount read and loaded: checked now)
     await check();
+
+    // (what's typed here and not saved as the page goes, back when the notebook is opened again: page/cells-kept.ts)
+    typedCells = keepCells(comp, { ref, name: () => path, shown: owned, back: () => ui.notice(`${path}: what you typed here before, and wasn't saved, is back.`), ask: (b) => nbRoot.before(b) });
 
     // Written by the agent: a text label on each cell it wrote, while the cell still has that source and hasn't run.
     // (not awaited by the mount: a slow read here never holds the notebook or its closing)

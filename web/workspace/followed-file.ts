@@ -1,0 +1,42 @@
+// A file of this browser's while the person types in it: a FileLocation that has that very file, wherever it is by now, so
+// what isn't saved yet goes to it, and never to another that has its name since. Renamed or moved elsewhere (another tab,
+// an agent) with nothing typed that it hasn't: what is at the path is the file to show, as ever.
+import type { FileLocation } from "./locations";
+
+export type Followed = FileLocation & {
+  /** the file, by its place's own word for it (fileOf); undefined: not read yet, or the place has none */
+  file(): string | undefined;
+  /** where it is, if that isn't the path it was opened at */
+  at(): string | null };
+
+/** `path`'s file of `loc`, followed while `unsaved()`; `loc` itself where it doesn't know its files but by their paths. */
+export function followed(loc: FileLocation, unsaved: () => boolean): Followed {
+  let file: string | undefined, to: string | null = null;
+  const where = async (path: string): Promise<string> => {
+    if (!file || !loc.where) return path;
+    if (to === null) {
+      if (!unsaved()) return path;
+      const v = (await loc.versions([path]))[0];
+      if (v && !("missing" in v) && loc.fileOf!(v.version) === file) return path;
+    }
+    const now = await loc.where(file);
+    to = now === path ? null : now;
+    return now ?? path;
+  };
+  return Object.assign(Object.create(loc) as FileLocation, {
+    file: () => file,
+    at: () => to,
+    async read(path: string, o?: Parameters<FileLocation["read"]>[1]) {
+      const p = await where(path), r = await loc.read(p, o);
+      if (to === null) file = loc.fileOf?.(r.version);
+      return r;
+    },
+    async versions(paths: string[]) { return loc.versions(await Promise.all(paths.map(where))); },
+    async writeIfUnchanged(path: string, bytes: Uint8Array, sha: string, by?: Parameters<FileLocation["writeIfUnchanged"]>[3]) {
+      const p = await where(path), r = await loc.writeIfUnchanged(p, bytes, sha, by, file);
+      // (it's gone, and another has its path: the one the person is asked about from here on)
+      if ("conflict" in r && file && p === path && (await loc.where?.(file)) === null) file = loc.fileOf?.(r.current.version);
+      return r;
+    },
+  });
+}
