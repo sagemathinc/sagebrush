@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
 import * as S from "../ci/pretest/service.mjs";
 import * as C from "../ci/pretest/controller.mjs";
-import { pretestVm } from "../ci/pretest/vm.mjs";
+import { pretestVm, SPOT_USD_PER_HOUR } from "../ci/pretest/vm.mjs";
 
 let failed = 0;
 const ok = (c, what) => { console.log(`${c ? "ok  " : "FAIL"} ${what}`); if (!c) failed++; };
@@ -1249,6 +1249,27 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
         const rN = await S.runReplay({ out }, mN.d, fN, { log: () => {} });
         ok(rN.skipped === "workers" && mN.ran.length === 0 && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fN).sha256))), `workers ${w}: no head runs, not marked done`);
       }
+    }
+    // (Codex on #26392: the reserve is a run's dearest case at the run's own shard count, so a replay starts a head only when
+    //  that fits: 11 workers for the 120-minute budget at $0.06 an hour are $1.32, and a cap of $1.25 let one in)
+    {
+      const dearest = (shards) => shards * (C.RUN_BUDGET_MIN / 60) * Math.max(...Object.values(SPOT_USD_PER_HOUR));
+      ok([1, 8, C.SHARDS, 12, 16].every((k) => S.runReserveUsd(k) >= dearest(k) && S.runReserveUsd(k) < 1.1 * dearest(k) + 0.01) && S.RUN_RESERVE_USD === S.runReserveUsd(C.SHARDS),
+        `a run's reserve holds its dearest case, and little more ($${S.RUN_RESERVE_USD} for $${dearest(C.SHARDS).toFixed(2)} at ${C.SHARDS} shards)`);
+      let pr = 900;
+      // (a list of its own each time: a replay keeps its progress by the list's text)
+      const at = async (cap, shards) => {
+        const m = mk({ cost: dearest(shards ?? C.SHARDS) });
+        const r = await S.runReplay({ out, ...(shards ? { shards } : {}) }, m.d, write({ ...head, usd_cap: cap, lanes: 1, max_runs: 1 }, [++pr]), { log: () => {} });
+        return { ran: m.ran.length, spent: await m.d.spentSince(), stopped: r.stopped ?? "" };
+      };
+      const low = await at(1.25), under = await at(S.RUN_RESERVE_USD - 0.01), fits = await at(S.RUN_RESERVE_USD), eight = await at(1.25, 8);
+      ok(low.ran === 0 && under.ran === 0 && /cap .* would be passed/.test(low.stopped), `a cap under a head's dearest case starts none (${low.stopped})`);
+      ok(fits.ran === 1 && fits.spent <= S.RUN_RESERVE_USD, `a cap that holds it starts the head, which at its dearest stays within ($${fits.spent.toFixed(2)})`);
+      ok(eight.ran === 1 && eight.spent <= 1.25, `... by the run's own shard count: 8 shards fit a cap of $1.25 ($${eight.spent.toFixed(2)})`);
+      const day = mk({ d: { budget: async () => S.RUN_RESERVE_USD - 0.01 } });
+      await S.runReplay({ out }, day.d, write(head, [1]), { log: () => {} });
+      ok(day.ran.length === 0, "... and a day's budget under it starts none");
     }
     // (Codex on #10395: the heads in flight and the new one, each at RUN_RESERVE_USD, must fit the day's budget left and
     //  what's left of usd_cap; a day that can't hold one more head waits for a head to end, and with none in flight the
