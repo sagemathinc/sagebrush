@@ -66,7 +66,16 @@ test("after a reload every new execution agrees with the editor", async () => {
     if (auto && !changed && !ended && running === "a" && !executed.includes("b")) fail("skipped an unchanged reader");
     back = false;
     if (when === 2) edit();
-    await r.reordered({ hold: true });
+    const update = r.reordered({ hold: true });
+    // Typing after a file edit gives the cell a local version. Its old
+    // registration still doesn't describe the text on the page.
+    if (changed && !move && edited.id === "c" && below(2)) {
+      const queued = below(2);
+      if (!queued) await update;
+      story.push(queued ? "type in c before processing the file" : "type in c after processing the file");
+      cells = cells.map((c) => c.id === "c" ? cell("c", "print(x + 1)") : c);
+    }
+    await update;
     for (let j = 0; j < 3; j++) {
       const id = cells[below(cells.length)].id;
       r.budget = below(2) ? Infinity : 0;

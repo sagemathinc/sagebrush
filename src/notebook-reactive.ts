@@ -532,6 +532,7 @@ export class Reactive {
     const back = opts.goesOn ? { ids: new Set(ids), opened: this.host.cells().map((c) => ({ ...c })), ...opts.goesOn } : null;
     const seen = back ? undefined : opts.seen ?? this.seenNow();
     return this.serial(async () => {
+      if (back) this.reconnected = true;
       this.goesOn = back;
       this.first = opts.first ? { asked: ids, tell: opts.first } : null;
       try {
@@ -1253,16 +1254,20 @@ export class Reactive {
     }
   }
 
-  // An automatic run must never use a registration replaced on disk.
+  // After taking over a running notebook, check the source itself even on
+  // later Runs. Typing over a file edit replaces the file's version marker
+  // before we necessarily get to see it.
+  private reconnected = false;
   private replaced(c: CellInfo): boolean {
-    return !!c.version && !!this.host.elsewhere?.(c.version) && this.registered.has(c.id) && this.submitted(c.id) !== c.code;
+    const source = this.submitted(c.id);
+    return this.reconnected && source !== undefined && source !== c.code;
   }
 
   // Another cell can wait on the host while the notebook changes. Check again
   // at dispatch. Only fetching the output of an existing run needs no check.
   private stillPlanned(id: string): boolean {
     const back = this.goesOn;
-    if (back?.ids.has(id) || (!back && !this.host.elsewhere)) return true;
+    if (!this.reconnected || back?.ids.has(id)) return true;
     const now = this.host.cells();
     if (back && (now.length !== back.opened.length || back.opened.some((c, i) =>
       c.id !== now[i].id || c.version !== now[i].version || c.code !== now[i].code))) return false;
@@ -1537,13 +1542,13 @@ export class Reactive {
     }
     // A file edit may leave the old registration in place. Its readers now need a
     // fresh value, even with Auto off and the old output still on the page.
-    if (hold) for (const id of waiting) if (inGraph.has(id)) auto.add(id);
+    if (hold && this.reconnected) for (const id of waiting) if (inGraph.has(id)) auto.add(id);
     const downstreamAll = this.graph.closure([...required, ...auto]);
     const optional = [...downstreamAll].filter((id) => !required.has(id) && !errors.has(id));
     if (hold) {
       if (initialForget && this.host.executeWave && this.actionSession === this.session) await this.forgetNames(initialForget.names, initialForget.cells);
       for (const id of optional) this.markStale(id, "changed");
-      await this.showFileCycles(cells, waiting);
+      if (this.reconnected) await this.showFileCycles(cells, waiting);
       return this.withLeft(this.report([], optional, [], []));
     }
     try {
