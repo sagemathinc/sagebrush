@@ -406,11 +406,18 @@ The host grants editing in the `board` message it posts with the port:
 - `{ sagebrush: "resync", version: 1 }`: the frame lost track of the
   revisions and asks for the whole board (`replace`).
 
-- `{ sagebrush: "writing", version: 1, on, kept? }`: `on` is whether the
+- `{ sagebrush: "page", version: 1, page }` on the editing port, only
+  if the host supplied a string `page` in its initial `board` message.
+  Each gives the id of the page to open or the one now shown. An empty
+  string starts at the first page or indicates a single canvas.
+
+- `{ sagebrush: "writing", version: 1, on, kept?, changed? }`: `on` is whether the
   user is writing something that isn't an edit yet (a note's words, a
   title); `kept`, whether the frame keeps changes that couldn't be saved,
-  for the user to download (a refused edit's, or `keepUnsaved` below). Sent
-  when either changes, at most about three times a second. Both start as
+  for the user to download (a refused edit's, or `keepUnsaved` below).
+  `changed` tells whether the open note has changes that have yet to
+  become an edit. Sent when any of the three changes, at most about
+  three times a second. All three start as
   `false`. The host uses it to ask before its page is left, and doesn't
   load the frame again while `kept` is `true`: they would go with it. It
   says nothing of what is written, and nothing is answered.

@@ -423,7 +423,7 @@ export function paged(d: BoardDoc): BoardPage[] {
     visit(d.nodes ?? []);
     let i = 1;
     while (taken.has("page-" + i)) i++;
-    const p: any = { id: "page-" + i, title: "Page 1" };
+    const p: any = { id: "page-" + i };
     for (const k of PAGE_KEYS) if (d[k] !== undefined) { p[k] = d[k]; delete d[k]; }
     p.nodes ??= [];
     d.pages = [p];

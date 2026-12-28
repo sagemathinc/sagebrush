@@ -208,6 +208,50 @@ try {
   const change = (js) => inBoard(`sagebrush.board.edit((d) => { ${js} }).then(() => true)`);
   const top = (part) => `document.querySelector('[data-sbb="top"] > [data-sbb="${part}"]')`;
 
+  // The page belongs to this tab. An insertion while it reloads changes
+  // the page number, but the same page of this board is still there.
+  // Reuse the file below. A second open file would leave a hidden
+  // board frame that could be mistaken for the live one on reconnect.
+  const plan = files.get("/plan.board.json");
+  const pair = [{ id: "east", nodes: [{ id: "a", text: "East" }] }, { id: "west", title: "West", nodes: [{ id: "b", text: "West" }] }];
+  const routes = (pages) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "Routes", pages });
+  files.set("/plan.board.json", { b: routes(pair), v: 1 });
+  await load(true);
+  await dbl("plan.board.json");
+  await editable();
+  const picker = 'document.querySelector("[data-sbb=pgsel]")';
+  await inBoard(`(${picker}.value = "1", ${picker}.dispatchEvent(new Event("change")))`);
+  await need("sagebrush.board.snapshot().page === 1", 10000, inBoard);
+  files.set("/plan.board.json", { b: routes([{ id: "north", nodes: [] }, ...pair]), v: 2 });
+  await load(false);
+  await dbl("plan.board.json");
+  await editable();
+  ok("PB-page", await until('sagebrush.board.snapshot().doc.pages?.[sagebrush.board.snapshot().page]?.id === "west"', 5000, inBoard),
+    "the same page after reload, even with another page inserted before it", await inBoard(`${picker}.value`));
+
+  // Add two pages at the same spot. The first one added is now third.
+  await inBoard('document.querySelector("[data-sbb=edit]").click()');
+  const pick = async (n) => {
+    await inBoard(`(${picker}.value = "${n}", ${picker}.dispatchEvent(new Event("change")))`);
+    await need(`sagebrush.board.snapshot().page === ${n}`, 10000, inBoard);
+  };
+  for (const count of [4, 5]) {
+    await pick(0);
+    await inBoard('document.querySelector("[data-sbb=addpage]").click()');
+    await need(`sagebrush.board.snapshot().doc.pages.length === ${count} && sagebrush.board.snapshot().page === 1`, 10000, inBoard);
+  }
+  await pick(2);
+  const labels = await inBoard(`(() => {
+    const get = k => document.querySelector('[data-sbb="' + k + '"]');
+    return [[...get("pgsel").options].map(o => o.text), get("pagecur").textContent,
+      get("say").querySelector("strong")?.textContent, window.board.linkLabel("#p3"), window.board.linkLabel("#p5")];
+  })()`);
+  ok("PB-labels", JSON.stringify(labels) === JSON.stringify([["Page 1", "Page 2", "Page 3", "Page 4", "5. West"], "Page 3", "Page 3", "Page 3", "West"]),
+    "untitled pages are numbered by position in the picker, menu, caption and links, and West keeps its title", labels);
+  files.set("/plan.board.json", plan);
+
+  // Give Chrome the touch device before it creates the board frame.
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
   await load(true);
   await dbl("plan.board.json");
   await editable();
@@ -218,6 +262,40 @@ try {
   await sleep(1200);
   ok("PB-looked-at", (await ev(`window.__host.writes`)) === 0, "a board only looked at isn't written");
   await shot("1-shown");
+
+  // A press that starts a drag cancels the browser's usual change of focus.
+  // The next Undo belongs to the board, even with a message being written.
+  await inBoard(`document.querySelector('[data-sbb="edit"]').click()`);
+  const box = 'document.querySelector("#editor [contenteditable=true], #editor textarea:not([hidden])")';
+  await ev(`${box}.focus()`);
+  await send("Input.insertText", { text: "Meet at noon." });
+  const draft = `[...document.querySelectorAll("#editor, #editor textarea")].some(e => (e.value ?? e.innerText).includes("Meet at noon."))`;
+  await need(draft);
+  const [fx, fy] = await ev(`(() => { const r = ${shown}.querySelector("iframe.board-frame").getBoundingClientRect(); return [r.x, r.y]; })()`);
+  const [ax, ay] = await inBoard(`(() => { const s = sagebrush.board.snapshot(), a = s.items.find(i => i.id === "a");
+    const c = s.camera, r = window.board.el.getBoundingClientRect();
+    return [r.x + (a.x + a.w / 2 - c.x) * c.z, r.y + (a.y + a.h / 2 - c.y) * c.z]; })()`);
+  for (const [type, dx] of [["mousePressed", 0], ["mouseMoved", 46], ["mouseReleased", 46]]) {
+    await send("Input.dispatchMouseEvent", { type, x: fx + ax + dx, y: fy + ay, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  }
+  const dragged = await inFile("d.nodes[0].x > 0");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: 2 });
+  ok("PB-undo-move", dragged && await inFile("d.nodes[0].x === 0", undefined, 5000) && await ev(draft), "Undo after a drag puts the note back and leaves the message alone");
+  // A touch gives the frame focus only on release. No soft keyboard.
+  const chatAt = await ev(`(() => { const r = document.querySelector("#editor .mb").getBoundingClientRect(); return { x: r.left + 12, y: r.top + 8 }; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...chatAt, button: "left", clickCount: 1 });
+  await need('document.querySelector("#editor").contains(document.activeElement)');
+  // Let the mouse gesture expire before testing what touch alone can do.
+  await need("!navigator.userActivation.isActive", 10000, inBoard);
+  for (const [type, dx] of [["touchStart", 0], ["touchMove", 20], ["touchMove", 62], ["touchEnd", 62]]) {
+    await send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: Math.round(fx + ax + dx), y: Math.round(fy + ay), id: 1 }] });
+  }
+  const touched = await inFile("d.nodes[0].x > 0");
+  const canvas = await inBoard("document.hasFocus() && document.activeElement === window.board.el");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: 2 });
+  ok("PB-touch-undo", touched && canvas && await inFile("d.nodes[0].x === 0", undefined, 5000) && await ev(draft), "Undo after a touch drag leaves the draft alone and no keyboard opens");
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await inBoard(`document.querySelector('[data-sbb="edit"]').click()`);
 
   await change(`d.nodes.find((n) => n.id === "a").text = "Changed here.";`);
   ok("PB-saved", await inFile(`d.nodes[0].text === "Changed here." && d.nodes[1].text === "Another." && d.tools.keep === "me"`), "a change is saved in the file on the host, the rest of it as it was", await file());
@@ -262,6 +340,7 @@ try {
   })();
   await sleep(700);
   ok("PB-writing", typed && (await file()).nodes.find((x) => x.id === "b").text === "By the agent, again.", "(a note open, its words not in the file yet)");
+  ok("PB-not-saved", await until(`${shown}.querySelector(".place-head .saved").textContent === "Not saved"`, 4000), "the header says Not saved while the note has unshared words", await line());
   await shot("3-typing");
   await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
   ok("PB-close", await inFile(`/Typed now/.test(d.nodes.find((n) => n.id === "b").text)`), "the tab closed in the middle of a note: its words are in the file", (await file()).nodes);

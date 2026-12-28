@@ -155,6 +155,8 @@ export interface BoardHost {
   dropHistory?: (id: string | null) => Promise<void>;
   /** where the page and step shown are kept (#p2-3: the address's hash) */
   address?: { get(): string; set(hash: string): void };
+  /** A board in a frame whose host remembers the page shown in this tab. */
+  page?: { id: string; show(id: string): void };
   /** this board's key for where its reader was: its page, position and zoom, kept in this browser and put back when
    * it opens again (design/view-state.md); none: not kept */
   view?: ViewKey;
@@ -795,6 +797,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     $("tour").hidden = view || (!v.steps?.length && !v.intro && !notice && pageCount(d) < 2);
     if (notice && !view && !v.steps?.length && !v.intro) caption(notice, "");
     pageBar();
+    if (!view) host.page?.show(d.pages?.[pageIx]?.id ?? "");
     // (compared with the original as it is shown: cleaned, so that its keys'
     // order, or the format's name and version added, are no edit)
     if (original && originalKey?.[0] !== original) originalKey = [original, shownKey(cleanDoc(original))];
@@ -1274,6 +1277,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     writtenHere = stored ? host.store?.writtenHere?.() ?? false : host.store?.writtenHere?.(false) ?? false;
     const m = /^#(?:p(\d+)(?:-(\d+))?|(\d+))$/.exec(host.address?.get() ?? "");
     pageIx = m?.[1] ? Number(m[1]) - 1 : 0;
+    if (!m && loads === 1 && host.page?.id && d.pages) pageIx = Math.max(0, d.pages.findIndex(p => p.id === host.page!.id));
     // (a page of the old document still being drawn: not shown over this one)
     pageGen++;
     closeTimeTravel(false);
@@ -1360,7 +1364,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   function pageBar() {
     const d = doc!, n = pageCount(d), sel = $("pgsel") as HTMLSelectElement;
     $("pages").hidden = n < 2;
-    const name = (i: number) => `${i + 1}. ${pageOf(d, i).title || "Page " + (i + 1)}${d.pages?.length && pageOf(d, i).template ? " (template)" : ""}`;
+    const name = (i: number) => {
+      const p = pageOf(d, i);
+      return (p.title ? `${i + 1}. ${p.title}` : `Page ${i + 1}`) + (d.pages?.length && p.template ? " (template)" : "");
+    };
     sel.replaceChildren(...Array.from({ length: n }, (_, i) => new Option(name(i), String(i))));
     sel.value = String(pageIx);
     // (on a narrow phone the page picker is ⋯'s Page item, its whole name, and its list of the pages, this one marked)
@@ -1983,7 +1990,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (made from the template the page shown uses, or is)
     await editor.commit((d) => {
       const ps = paged(d), cur = ps[pageIx], uses = cur?.template ? cur.id : cur?.uses;
-      ps.splice(pageIx + 1, 0, { id: "t" + uuid().replaceAll("-", ""), title: `Page ${ps.length + 1}`, nodes: [], ...(uses ? { uses } : {}) });
+      ps.splice(pageIx + 1, 0, { id: "t" + uuid().replaceAll("-", ""), nodes: [], ...(uses ? { uses } : {}) });
       n = pageIx + 1;
     });
     await page(n);
@@ -2899,6 +2906,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
      * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
     keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
+    noteChanged: () => editor.noteChanged,
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
     stop: () => code?.interrupt(),
