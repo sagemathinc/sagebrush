@@ -220,7 +220,7 @@ try {
     await reload();
     const at2 = await nowhere("BEES");
     ok(at2.length === 0, "signed in as the files' own account again: nothing of all that is in its files, nor in its other browser", at2);
-    // (nobody signed in, though: what is typed then comes along with the sign-in, whoever was in before)
+    // (what was typed while signed out goes into My files only if the person presses Add it)
     origins[0].session(await h.signIn(B));
     await go(P, 0, "/", `localStorage.getItem("sagebrush-signed-in") === ${J(hashOf(B))}`);
     origins[0].session("");
@@ -230,10 +230,15 @@ try {
     await sleep(500);
     origins[0].session(await h.signIn(A));
     await go(P, 0, "/", `localStorage.getItem("sagebrush-signed-in") === ${J(hashOf(A))}`); await sleep(1500);
-    await go(P, 0, "/", `!!window.__sbTestWs`); await sleep(2500);
+    const add = `document.querySelector("#typedbar:not([hidden]) button")`;
+    await go(P, 0, "/", `!!window.__sbTestWs && ${add}?.textContent === "Add it"`);
     await reload();
-    const mine = Object.entries(await all(a)).filter(([, v]) => v.includes("OWNSIGNEDOUT")).map(([p]) => p);
-    ok(mine.length === 1, "typed while nobody was signed in: a notebook of its own once the files' account is in", { mine, kept: await kept(P, "OWNSIGNEDOUT") });
+    const before = await nowhere("OWNSIGNEDOUT"), question = await P.ev(`${add}.parentElement.innerText`);
+    ok(/while you were signed out/.test(question) && before.length === 0, "typed while nobody was signed in: the page asks, and neither browser has it in My files yet", { question, before });
+    await P.ev(`(${add}.click(), true)`);
+    await P.until(`!(sessionStorage.getItem("sagebrush-typed") ?? "").includes("OWNSIGNEDOUT")`, 20000);
+    const mine = await nowhere("OWNSIGNEDOUT");
+    ok(mine.length === 2 && mine[0].startsWith("a/") && mine[0].endsWith(".ipynb") && mine[1] === "b" + mine[0].slice(1), "…after Add it: one notebook of its own in both browsers", mine);
     await P.send("Page.close").catch(() => {});
   }
   // ---- the page that sends this browser's changes, asleep while another account was in: awake, it leaves that to another
