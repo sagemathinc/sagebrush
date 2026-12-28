@@ -224,22 +224,27 @@ export type Limits = { maxFileBytes: number; maxBoardBytes: number; maxEntries: 
  * versions that a person wrote and its latest 20 that a program did, none older than 30 days, all of them at most 1 GB. */
 /** The ids of `fid`'s newest prunable versions past its newest `keep` that a person wrote, and past its newest `keep` that a
  * program did; -Infinity for a kind that has no more than `keep` among those looked at (it keeps what it has): the newest
- * 4 keep, 100 at most, or keep + 1. And how many that were. */
-function pastEach(pr: IDBObjectStore, fid: string, keep: number): Promise<{ past: [number, number]; looked: number }> {
+ * 4 keep, 100 at most, or keep + 1 (pastLook). And how many that were, and whether that was enough to say
+ * it of both (`all`): not where an older group of one kind may lie under a newer one of the other. */
+const pastLook = (keep: number) => Math.max(keep + 1, Math.min(4 * keep, 100));
+function pastEach(pr: IDBObjectStore, fid: string, keep: number): Promise<{ past: [number, number]; looked: number; all: boolean }> {
   return new Promise((ok, no) => {
-    const c = pr.openCursor(IDBKeyRange.bound([fid, -Infinity], [fid, Infinity]), "prev"), n = [0, 0], past: [number, number] = [-Infinity, -Infinity], most = Math.max(keep + 1, Math.min(4 * keep, 100));
+    const c = pr.openCursor(IDBKeyRange.bound([fid, -Infinity], [fid, Infinity]), "prev"), n = [0, 0], past: [number, number] = [-Infinity, -Infinity], most = pastLook(keep);
     let looked = 0;
     c.onsuccess = () => {
       const x = c.result?.value as Prunable | undefined;
-      if (!x || ++looked > most) return ok({ past, looked });
+      if (!x) return ok({ past, looked, all: true });
       const k = x.code ? 1 : 0;
       if (++n[k] === keep + 1) past[k] = x.id;
-      if (n[0] > keep && n[1] > keep) return ok({ past, looked });
+      if (n[0] > keep && n[1] > keep) return ok({ past, looked: looked + 1, all: true });
+      if (++looked === most) return ok({ past, looked, all: false });
       c.result!.continue();
     };
     c.onerror = () => no(c.error);
   });
 }
+/** The requests a slice of the versions' cleanup has for dropping, at least: 16 versions, 3 each */
+const VERSIONS_PAGE = 48;
 /** The id of `fid`'s newest prunable version past its newest `keep`, or -Infinity if it has no more than `keep`:
  * two requests, a key cursor from the newest advanced over `keep` keys. */
 function newestPast(pr: IDBObjectStore, fid: string, keep: number): Promise<number> {
@@ -1785,7 +1790,7 @@ export class Workspace {
   /** `opts.admit` (the host's, AdmitCheck): asked holding the lock, before anything is made. */
   /** `opts.ident` (the page's own sync's, newIdent): the new file's identity, chosen before it is made, so that a sync cut
    * off just after making it knows the file for its own. One in use is refused; never an agent's to give (forAgent). */
-  async create(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal; ident?: string } & Collect & Admitted = {}): Promise<Entry> {
+  async create(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal; ident?: string; code?: boolean } & Collect & Admitted = {}): Promise<Entry> {
     return this.createAs(p, opts, "elsewhere");
   }
   /** create(), made by the person in this site's own UI: provenance "person" (design/capabilities.md §6).
@@ -1824,13 +1829,13 @@ export class Workspace {
     return this.locked(async () => (await this.pathOf("notebook", ident)) ? null
       : this.make(q, "notebook", content, mode, undefined, undefined, async (tx) => { this.noteMaker(tx, { kind: "notebook", ref: ident } as Entry); return () => {}; }, ident));
   }
-  private async createAs(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal; ident?: string } & Collect & Admitted, made: Entry["made"], guard?: SaveGuard): Promise<Entry> {
+  private async createAs(p: string, opts: { content?: unknown; mode?: string; signal?: AbortSignal; ident?: string; code?: boolean } & Collect & Admitted, made: Entry["made"], guard?: SaveGuard): Promise<Entry> {
     const q = path(p), kind = kindOf(q), content = owned(opts.content, this.limits.maxFileBytes), collect = sinkOf(opts.collect), admit = admitOf(opts.admit);
     if (q === "/" || within(q, TRASH)) throw new WorkspaceError("invalid", `can't make ${q}`);
     return this.locked(async () => {
       await this.admitAt(admit, "create", "target", q);
       // (a guard: checked in the entry's own transaction, make()'s gate)
-      return this.make(q, kind, content, opts.mode, undefined, made, guard ? async (tx) => { await guardIn(tx, guard); return () => {}; } : undefined, opts.ident);
+      return this.make(q, kind, content, opts.mode, undefined, made, guard ? async (tx) => { await guardIn(tx, guard); return () => {}; } : undefined, opts.ident, opts.code || this.actor !== "person");
     }, opts.signal, { collect }).then((e) => { this.askToKeep(); return e; });
   }
 
@@ -2379,7 +2384,7 @@ export class Workspace {
         tx.objectStore("fileBytes").put(b, fid);
         if (oldMark) tx.objectStore("meta").put(oldMark, staleKey(where, e.ref!));
         const next: Entry = { ...cur, fid, ident: fid, migrated: true, rev, size: b.length, sha256, updated: t };
-        if (!same) { if (opts.code || author) next.code = sha256; else delete next.code; }
+        if (!same) { if (opts.code || author || this.actor !== "person") next.code = sha256; else delete next.code; }
         delete next.missing;
         delete next.unmoved;
         // (its own bytes now: a fetch of the server's (C5) finds another revision and is discarded)
@@ -3189,7 +3194,7 @@ export class Workspace {
   async putFile(p: string, bytes: unknown, opts: { keepEmpty?: boolean; code?: boolean } & Collect & Admitted = {}): Promise<Entry> {
     const q = path(p), admit = admitOf(opts.admit);
     const e = await this.stat(q);
-    if (!e) return this.create(q, { content: bytes, collect: opts.collect, ...(admit ? { admit } : {}) }).catch(async (err) => {
+    if (!e) return this.create(q, { content: bytes, collect: opts.collect, ...(opts.code ? { code: true } : {}), ...(admit ? { admit } : {}) }).catch(async (err) => {
       // (made meanwhile, by another tab: written over instead)
       if (err instanceof WorkspaceError && err.code === "exists" && (await this.stat(q))) return (await this.write(q, bytes, opts)).entry;
       throw err;
@@ -3204,7 +3209,7 @@ export class Workspace {
     const q = path(p);
     const over = async () => (await this.brought({}, () => this.writeLocked(q, owned(bytes, this.limits.maxFileBytes), { admit, code: true }, guard)).then((out) => { this.askToKeep(); return out; })).entry;
     const e = await this.stat(q);
-    if (!e) return this.createAs(q, { content: bytes, admit }, "elsewhere", guard).catch(async (err) => {
+    if (!e) return this.createAs(q, { content: bytes, admit, code: true }, "elsewhere", guard).catch(async (err) => {
       if (err instanceof WorkspaceError && err.code === "exists" && (await this.stat(q))) return over();
       throw err;
     });
@@ -3700,12 +3705,14 @@ export class Workspace {
    * for none, empty ones, or ones too large to keep (the download still goes on: the server's version is shown).  Read
    * only while the file still waits for the bytes `sha256`: they are then as large as its `had`, which is reserved. */
   async replacedVersion(fid: string, sha256: string): Promise<{ v: Version; bytes: Uint8Array } | null> {
+    let code: string | undefined;
     const bytes = await inTx(this.ws, ["entries", "fileBytes"], "readonly", async (tx) => {
       const e = (await req(tx.objectStore("entries").index("byIdent").get(fid))) as Entry | undefined;
+      code = e?.code;
       return e?.fetch === sha256 ? ((await req(tx.objectStore("fileBytes").get(fid))) as Uint8Array | undefined) : undefined;
     });
     if (!bytes?.length || bytes.length > this.limits.maxVersionBytes) return null;
-    const v = await this.versionOf({ fid } as Entry, bytes);
+    const v = await this.versionOf({ fid, code } as Entry, bytes);
     return v && { v, bytes };
   }
   /** …kept, in the download's transaction (with VERSION_STORES), unless the file's latest version is those bytes (and
@@ -3779,7 +3786,7 @@ export class Workspace {
     // most PRUNE_STEP dropped a save.  One is kept a save, so without sync at most one is due past the count;
     // versions released by sync together fall due together, as ones past the age do, and the cleanup drops the
     // rest (the file marked due).  What a program wrote is counted apart from what a person did, `keep` of each.
-    // At most 2 keep + PRUNE_STEP + 1 read, never the file's whole list: as many as that and more are past the count (the hardening review's LIMIT-E5C-2).  A file left alone keeps what it has until
+    // At most 2 keep + PRUNE_STEP + 1 read for each version kept, never the file's whole list: as many as that and more are past the count (the hardening review's LIMIT-E5C-2).  A file left alone keeps what it has until
     // its next save or the next cleanup that has it due)
     const keep = this.limits.maxVersions, oldest = t - this.limits.maxVersionAgeMs, look = 2 * keep + PRUNE_STEP + 1;
     const others = (await req(pr.getAll(IDBKeyRange.bound([fid, -Infinity], [fid, id], false, true), look))) as Prunable[];
@@ -3821,6 +3828,8 @@ export class Workspace {
   }
   private versionsDue = false;
 
+  /** What versionsSlice asks for at most before it drops anything, and a page to drop */
+  get versionsCost() { return 8 + pastLook(this.limits.maxVersions) + 1 + VERSIONS_PAGE; }
   /** The cleanup's step for versions (sync-pins.ts cleanSlice), in its transaction, within `left` requests: a file
    * a save left due (its versions not kept for sync past the count or the age, oldest first), else everyone's
    * past the bytes (VOVER).  Whether there may be more. */
@@ -3844,8 +3853,9 @@ export class Workspace {
       const oldest = this.now() - this.limits.maxVersionAgeMs;
       // (the newest maxVersions stay, a person's and a program's each: the ids just past them found by a cursor from the
       // newest, 4 maxVersions records at most; never a count of the file's whole list (the hardening review's LIMIT-563-1))
-      const { past, looked } = await pastEach(pr, fid, this.limits.maxVersions);
-      left -= looked;
+      const { past, looked, all } = await pastEach(pr, fid, this.limits.maxVersions);
+      // (a page always fits after it: what is left of a slice whose requests went elsewhere may be less than the look took)
+      left = Math.max(left - looked, VERSIONS_PAGE);
       const want = Math.min(PINS.slice.examine, Math.floor(left / 3));
       const list = (await req(pr.getAll(IDBKeyRange.bound([fid, after], [fid, Infinity], true, false), want))) as Prunable[];
       let done = list.length < want, last = after;
@@ -3855,7 +3865,10 @@ export class Workspace {
         if (x.id <= past[x.code ? 1 : 0] || x.t < oldest) drop(x);
         last = x.id;
       }
-      if (done) meta.delete(due);
+      // (one kind's versions past its count dropped, and the look ended among them: from the oldest again, as what the other
+      // kind has under them can be counted now)
+      if (done && !all && Math.max(...past) > -Infinity) meta.put(1, due);
+      else if (done) meta.delete(due);
       else meta.put({ after: last }, due);
       more = true;
     } else if ((await req(meta.get(VOVER))) !== undefined) {
@@ -4443,7 +4456,7 @@ export class Workspace {
    * the entry's writes: its reads, then the synchronous check it returns, called as the transaction's last act, after
    * every write and wait (if it throws, nothing is kept: the transaction aborted, the folders above with it, the
    * contents taken back). */
-  async make(q: string, kind: Exclude<Kind, "folder">, content: unknown, mode?: string, origin?: string, made?: Entry["made"], gate?: (tx: IDBTransaction) => Promise<() => void>, ident?: string): Promise<Entry> {
+  async make(q: string, kind: Exclude<Kind, "folder">, content: unknown, mode?: string, origin?: string, made?: Entry["made"], gate?: (tx: IDBTransaction) => Promise<() => void>, ident?: string, code = false): Promise<Entry> {
     if (await this.stat(q)) throw new WorkspaceError("exists", `${q} is there already`);
     if (ident !== undefined && (await inTx(this.ws, "entries", "readonly", (tx) => req(tx.objectStore("entries").index("byIdent").getKey(ident)))) !== undefined) throw new WorkspaceError("storage", "that identity is another file's");
     const t = this.now(), synced = ident !== undefined;
@@ -4494,7 +4507,7 @@ export class Workspace {
         const last = gate ? await gate(tx) : null;
         // (a data file's bytes with its entry, in this one transaction)
         if (fileBytes) tx.objectStore("fileBytes").put(fileBytes, fid!);
-        const e: Entry = { path: q, kind, ref, created: t, updated: t, ...(mode ? { mode } : {}), ...(kind === "file" ? { size, rev: 0, fid, migrated: true, ...(sha256 ? { sha256 } : {}) } : {}), ...(origin ? { origin } : {}), ...(kind !== "file" && made ? { made } : {}), nkey: nkeyOf(q) };
+        const e: Entry = { path: q, kind, ref, created: t, updated: t, ...(mode ? { mode } : {}), ...(kind === "file" ? { size, rev: 0, fid, migrated: true, ...(sha256 ? { sha256, ...(code ? { code: sha256 } : {}) } : {}) } : {}), ...(origin ? { origin } : {}), ...(kind !== "file" && made ? { made } : {}), nkey: nkeyOf(q) };
         const ident = identOf(e);
         if (ident) e.ident = ident;
         st.put(e);

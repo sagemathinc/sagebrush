@@ -589,11 +589,32 @@ async function codeVersions() {
   await w.write(p, "mine10");
   const v = (await rawAll(w.ws, "versions")).at(-1);
   check(!v.code && v.size === 6, "bytes that came another way count as a person's: " + JSON.stringify(v));
+  // (every way a program or an agent writes counts as one: what a person wrote stays; and so does the first version it made)
+  const by = { agent: (q, t) => w.forAgent("agent:x").write(q, t), run: (q, t) => w.runHost("agent:x", () => null).putFile(q, enc(t), () => {}), code: (q, t) => w.putFile(q, enc(t), { code: true }) };
+  for (const [k, put] of Object.entries(by)) {
+    const q = `/w-${k}.txt`, texts = async () => { const h = await w.history(q), out = []; for (let i = 0; i < h.length; i++) out.push(dec(await w.version(q, i))); return out.join(" "); };
+    await w.create(q, { content: "mine" });
+    for (let i = 1; i <= 6; i++) await put(q, "c" + i);
+    check((await texts()) === "mine c2 c3 c4 c5", `${k}: many saves keep what the person wrote: ` + (await texts()));
+    const m = `/m-${k}.txt`, made = k === "agent" ? (await w.forAgent("agent:x").create(m, { content: "c0" })) : (await put(m, "c0"), await w.stat(m));
+    check((await w.stat(m)).code === (await w.stat(m)).sha256 && !!made, `${k}: a file it makes is its own`);
+    for (let i = 1; i <= 6; i++) await w.write(m, "p" + i);
+    const h = await w.history(m), out = []; for (let i = 0; i < h.length; i++) out.push(dec(await w.version(m, i)));
+    check(out.join(" ") === "c0 p2 p3 p4 p5", `${k}: …and stays as the person saves many: ` + out.join(" "));
+  }
   // (many at once, as sync lets them go: the cleanup keeps as many of each)
   await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "prunable", "meta"], "readwrite"), vs = t.objectStore("versions"); for (let i = 0; i < 40; i++) { const x = { fid: e.fid, t: ++clock, size: 0, sha256: "0", by: "person", device: "d", ...(i % 3 ? { code: true } : {}) }, r = vs.add(x); r.onsuccess = () => t.objectStore("prunable").put({ fid: e.fid, id: r.result, t: x.t, size: 0, ...(x.code ? { code: true } : {}) }); } t.objectStore("meta").put(1, "versions:due:" + e.fid); t.oncomplete = ok; t.onerror = () => no(t.error); });
   for (let i = 0; i < 20; i++) { let more = false; await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "versionBytes", "prunable", "meta"], "readwrite"); w.versionsSlice(t, 400).then((m) => { more = m; }, no); t.oncomplete = ok; t.onerror = () => no(t.error); }); if (!more) break; }
-  const left = await rawAll(w.ws, "prunable"), due = (await rawKeys(w.ws, "meta")).some((k) => String(k).startsWith("versions:due"));
+  const left = (await rawAll(w.ws, "prunable")).filter((x) => x.fid === e.fid), due = (await rawKeys(w.ws, "meta")).some((k) => String(k).startsWith("versions:due"));
   check(left.filter((x) => x.code).length === 4 && left.filter((x) => !x.code).length === 4 && !due, "the cleanup leaves the latest of each, and ends: " + JSON.stringify([left.length, due]));
+  // (an older group of one kind under a newer one of the other, longer than one look: each comes down to its count)
+  for (const [older, newer] of [[25, 17], [5, 16], [40, 200]]) for (const flip of [false, true]) {
+    await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "prunable", "meta"], "readwrite"), vs = t.objectStore("versions"); t.objectStore("prunable").clear(); vs.clear(); for (let i = 0; i < older + newer; i++) { const c = (i >= older) !== flip ? { code: true } : {}, r = vs.add({ fid: e.fid, t: ++clock, size: 0, sha256: "0", by: "person", device: "d", ...c }); r.onsuccess = () => t.objectStore("prunable").put({ fid: e.fid, id: r.result, t: clock, size: 0, ...c }); } t.objectStore("meta").put(1, "versions:due:" + e.fid); t.oncomplete = ok; t.onerror = () => no(t.error); });
+    let turns = 0;
+    for (; turns < 40; turns++) { let more = false; await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "versionBytes", "prunable", "meta"], "readwrite"); w.versionsSlice(t, 400).then((m) => { more = m; }, no); t.oncomplete = ok; t.onerror = () => no(t.error); }); if (!more) break; }
+    const l = await rawAll(w.ws, "prunable"), still = (await rawKeys(w.ws, "meta")).some((k) => String(k).startsWith("versions:due"));
+    check(l.filter((y) => y.code).length === 4 && l.filter((y) => !y.code).length === 4 && !still && turns < 40, `${older} of one kind under ${newer} of the other: 4 of each stay: ` + JSON.stringify([l.length, still, turns]));
+  }
   w.close();
 }
 

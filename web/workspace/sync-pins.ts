@@ -746,7 +746,7 @@ async function cleanSlice(w: Workspace, tag?: Tag): Promise<boolean> {
     const at = (await req(meta.get("sync:pinCursor"))) as [string, number] | undefined;
     const list = (await req(pins.getAll(at ? IDBKeyRange.lowerBound(at, true) : null, n))) as Pin[];
     const seen = new Map<string, Pending | undefined>();
-    let done = 0;
+    let done = 0, released = false;
     for (const p of list) {
       if (!fits(1 + RELEASE_COST)) break;
       done++;
@@ -754,7 +754,7 @@ async function cleanSlice(w: Workspace, tag?: Tag): Promise<boolean> {
       if (!seen.has(p.id)) { spend(1); seen.set(p.id, (await req(ps.get(p.id))) as Pending | undefined); }
       const byNs = seen.get(p.id)?.byNs ?? {};
       const marks = tag ? (p.epoch <= tag.epoch && byNs[tag.ns] ? [byNs[tag.ns]] : []) : Object.values(byNs);
-      if (marks.some((s) => s.collapsed !== undefined && p.seq <= s.collapsed)) { await release(tx, p, true); spend(RELEASE_COST); }
+      if (marks.some((s) => s.collapsed !== undefined && p.seq <= s.collapsed)) { await release(tx, p, true); spend(RELEASE_COST); released = true; }
     }
     if (done < list.length || list.length === n) {
       meta.put([list[done - 1].id, list[done - 1].seq], "sync:pinCursor");
@@ -798,7 +798,9 @@ async function cleanSlice(w: Workspace, tag?: Tag): Promise<boolean> {
       } else meta.put({ at: page.last }, gone);
       return true;
     }
-    // (5) versions left due by saves (each save drops only a few: putVersion), in what is left of the budget
+    // (5) versions left due by saves (each save drops only a few: putVersion), in what is left of the budget; in the next slice's,
+    // if pins released here took what it needs (only then: what else a slice spends, the next one spends again)
+    if (released && !fits(w.versionsCost)) return true;
     return w.versionsSlice(tx, left);
   });
 }

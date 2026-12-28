@@ -1238,6 +1238,56 @@ async function deleteDuringBackfill() {
   check(out.reached === 10 && out.drop.freed === 300 && out.drop.left === 0 && out.drop.prunable === 0 && out.drop.total === 0 && out.dropInv.ok && out.empty.left === 0 && out.empty.prunable === 0 && out.emptyInv.ok, "deletions during an unfinished backfill (a reload part way): dropVersions(\"/\") and emptying Trash delete every version, from the versions store, without waiting for the backfill, done only then; nothing prunable left behind: " + J(out));
 }
 
+async function releasedAndDue() {
+  // (pins of collapsed writes released, and the file's versions due for it, in one cleanup: whatever the releases leave of
+  // the slice's requests, it ends, every pin released, and the latest versions of each kind stay)
+  const out = [];
+  for (const N of [8, 12, 16, 17, 18, 19, 20, 21, 39, 40]) {
+    const w = await fresh();
+    const f = await w.create("/both.txt", { content: "p" });
+    for (let i = 1; i <= 25; i++) { await w.write("/both.txt", "p" + i); await w.write("/both.txt", "c" + i, { code: true }); }
+    await w.pinsCleaning;
+    await on(w);
+    for (let i = 0; i <= N; i++) await w.write("/both.txt", "s" + i);
+    await w.pinsCleaning;
+    const pins = (await all(w.ws, "pins")).length;
+    await new Promise((ok, no) => {
+      const t = w.ws.transaction("pending", "readwrite"), st = t.objectStore("pending"), q = st.get(f.fid);
+      q.onsuccess = () => { const p = q.result; for (const k of Object.keys(p.byNs ?? {})) p.byNs[k].collapsed = p.latest.seq; if (!Object.keys(p.byNs ?? {}).length) p.byNs = { [NS_A]: { collapsed: p.latest.seq } }; st.put(p, st.keyPath ? undefined : f.fid); };
+      t.oncomplete = ok; t.onerror = () => no(t.error);
+    });
+    let err = "";
+    try { await W.cleanPins(w); } catch (e) { err = String(e).slice(0, 160); }
+    const v = await all(w.ws, "versions");
+    out.push({ N, pins, left: (await all(w.ws, "pins")).length, person: v.filter((x) => !x.code).length, code: v.filter((x) => x.code).length, err });
+    w.close();
+  }
+  check(out.every((x) => x.pins > x.N && !x.left && x.person === 20 && x.code === 20 && !x.err), "pins released and versions due in one cleanup: it ends, whatever the releases took: " + J(out));
+  // (the step alone, with every number of requests it may be given)
+  const bad = [], w = await fresh();
+  for (let left = 0; left <= 130; left += 1) {
+    const fid = "f" + left;
+    await new Promise((ok, no) => {
+      const t = w.ws.transaction(["prunable", "meta"], "readwrite");
+      t.objectStore("prunable").clear();
+      if (left) t.objectStore("meta").delete(W.VDUE + "f" + (left - 1));
+      for (let i = 1; i <= 90; i++) t.objectStore("prunable").put({ fid, id: i, t: Date.now(), size: 0, ...(i % 2 ? { code: true } : {}) });
+      t.objectStore("meta").put(1, W.VDUE + fid);
+      t.oncomplete = ok; t.onerror = () => no(t.error);
+    });
+    let more = true, turns = 0, err = "";
+    while (more && turns++ < 20 && !err) await new Promise((ok) => {
+      const t = w.ws.transaction(["meta", "versions", "versionBytes", "prunable"], "readwrite");
+      w.versionsSlice(t, left).then((m) => { more = m; }, (e) => { err = String(e).slice(0, 120); });
+      t.oncomplete = ok; t.onabort = t.onerror = () => { err ||= String(t.error); ok(); };
+    });
+    const kept = (await all(w.ws, "prunable")).filter((p) => p.fid === fid).length;
+    if (err || kept !== (left < 16 ? 90 : 40)) bad.push([left, kept, err]);
+  }
+  w.close();
+  check(!bad.length, "the versions' step with 0 to 130 requests left: never an error, and 16 are enough to end: " + J(bad.slice(0, 5)));
+}
+
 async function lateRelease() {
   // (the correctness review's CORR-FB0-2: versions kept for sync released behind the cleanup's cursor for their file, and after its due
   // mark has gone: each release marks the file due from its oldest, so the cleanup ends with the file within its
@@ -1540,7 +1590,7 @@ async function upgradeV5() {
 }
 
 export async function run() {
-  for (const f of [pinning, exemptions, lifecycle, held, successorGate, gone, baseEdge, quota, cleanup, tipBase, collapseInSave, deferredClean, txCache, pruneStep, ordering, slicedCleanup, longtaskControl, versionScale, unpinPrunable, caughtUp, bulkDrop, dueDrain, upgradeOpen, backfill, backfillLive, deleteLatency, deleteRaces, deleteDuringBackfill, lateRelease, backfillRewind, backfillGone, rangeEdges, storageInvariant, manyPins, upgradeV5, tail]) {
+  for (const f of [releasedAndDue, pinning, exemptions, lifecycle, held, successorGate, gone, baseEdge, quota, cleanup, tipBase, collapseInSave, deferredClean, txCache, pruneStep, ordering, slicedCleanup, longtaskControl, versionScale, unpinPrunable, caughtUp, bulkDrop, dueDrain, upgradeOpen, backfill, backfillLive, deleteLatency, deleteRaces, deleteDuringBackfill, lateRelease, backfillRewind, backfillGone, rangeEdges, storageInvariant, manyPins, upgradeV5, tail]) {
     try { await f(); } catch (e) { check(false, `${f.name} threw: ${e?.stack ?? e}`); } finally { restore(); }
   }
   return results;
