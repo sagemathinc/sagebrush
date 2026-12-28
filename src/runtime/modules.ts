@@ -18,6 +18,7 @@ import * as CR from "./crmath";
 import * as PG from "./pygamma";
 import { floatRepr, intDigits } from "./format";
 import { admitHeap, heapLimit } from "./heap";
+import { pause } from "./heap";
 import { documentBuiltin } from "./builtin-docs";
 
 export const sysModules = new PyDict();
@@ -649,10 +650,6 @@ newBuiltinModule("sys", (m) => {
   let low = Infinity, steps = 0;
   const host = (globalThis as any).process;
   const nodeV8 = host?.versions?.v8 && !host.versions.bun && !host.versions.deno ? (host.getBuiltinModule?.("node:v8") ?? null) : null;
-  const rest = () => {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(1000, 2 * (took || 25)));
-    rested = performance.now();
-  };
   let nearLimit = false;
   m._sagebrush_heap_used = builtin(() => {
     try {
@@ -663,7 +660,7 @@ newBuiltinModule("sys", (m) => {
         const now = v8.getHeapStatistics().used_heap_size;
         if (typeof now === "number" && now >= band) {
           if (!live) return Math.floor(now);
-          rest();
+          rested = pause(2 * (took || 25));
         }
         nearLimit = false;
       }
@@ -698,7 +695,7 @@ newBuiltinModule("sys", (m) => {
     steps++;
     if (performance.now() - rested < 4 * (took || 25)) return null;
     // (at one or two steps the heap may be full of what a collection would free)
-    if (nearLimit || (steps > 2 && low >= 0.75 * heapLimit())) rest();
+    if (nearLimit || (steps > 2 && low >= 0.75 * heapLimit())) rested = pause(2 * (took || 25));
     else rested = performance.now();
     low = Infinity;
     steps = 0;
