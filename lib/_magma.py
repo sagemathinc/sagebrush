@@ -435,6 +435,24 @@ def _frames(e):
     return frames, pos, lines
 
 
+def _frame_part(v):
+    """v with each long sequence, list or tuple of scalars and finite field elements only cut to its first members, which
+    print as the beginning of its text and fill what a frame shows (at least two characters each).  One with any other
+    member is kept whole: a matrix or a sequence in it, wherever it is, changes how all of it is laid out."""
+    if type(v) not in (MSeq, MTuple, MList) or not len(v):
+        return v
+    if all(t in _SCALARS or _is_ff(x) for t, x in {type(x): x for x in v}.items()):
+        if len(v) <= _FRAME_VALUE:
+            return v
+        xs = v[:_FRAME_VALUE]
+    else:
+        xs = [x if type(x) in _SCALARS else _frame_part(x) for x in v]
+    return MSeq(xs, v.universe, getattr(v, "sample", None)) if type(v) is MSeq else type(v)(xs)
+
+
+_FRAME_VALUE = 60
+
+
 def _frame_value(v):
     """v as a frame shows it: Magma's Minimal printing, its lines joined, cut at 60 characters."""
     if v is _UNASSIGNED:
@@ -453,11 +471,11 @@ def _frame_value(v):
             s = v
         else:
             # (a value printed over several lines is one line here: [ [ 1, 2 ], [ 3, 4 ] ])
-            s = _re.sub(r"\n\s*", " ", _str(v))
+            s = _re.sub(r"\n\s*", " ", _str(_frame_part(v)))
     except Exception:
         s = "<value>"
     s = s.replace("\n", " ")
-    return s if len(s) <= 60 else s[:60] + "..."
+    return s if len(s) <= _FRAME_VALUE else s[:_FRAME_VALUE] + "..."
 
 
 def _frames_text(frames):
@@ -4569,13 +4587,24 @@ def _global_name(obj):
     Magma names structures this way where it prints them inside others
     (checked against Magma: after `B := X; A := X; delete X;` a record of
     format X prints rec<B | ...>)."""
+    # (while a value is printed no name changes: each structure's is looked for once, not for each element)
+    if _print_depth[0]:
+        known = _print_names.get(id(obj))
+        if known is None:
+            known = _print_names[id(obj)] = obj, _find_global_name(obj)
+        return known[1]
+    return _find_global_name(obj)
+
+
+def _find_global_name(obj):
     # (inside a function Magma doesn't see the globals: none names it there, $.1 or the format's own name)
     if _in_magma_function():
         return None
     main = _sys.modules.get("__main__")
     # (one full space of each degree over a finite field, as Magma's: any variable that holds it names it)
     same = (lambda v: isinstance(v, _MFFVecSpace) and v.F is obj.F and v.n == obj.n) if isinstance(obj, _MFFVecSpace) else (lambda v: v is obj)
-    for k, v in (vars(main).items() if main is not None else ()):
+    # (a copy: each step of a loop over a module's own names counts them all again)
+    for k, v in (dict(vars(main)).items() if main is not None else ()):
         # (a Magma name may begin with _, as _local or __ring; the translator's own names are _m..., unless a
         # user's escaped one (_mx is _mx_, __ring is __ring_), and Python's __x__; _ alone discards, _<x> := ...)
         if k != "_" and same(v) and k not in _PY_MODULE_DUNDERS and not (k.startswith("_m") and not k.endswith("_")):
@@ -9527,6 +9556,7 @@ def RealField(prec=None):
 _PRINT_DEPTH_MAX = 100
 _print_depth = [0]
 _print_at = [None]  # the container the depth was last charged for
+_print_names = {}  # while a container is printed: {id: (structure, _global_name)}
 
 
 def _nested(v, f, *args):
@@ -9544,6 +9574,8 @@ def _nested(v, f, *args):
         return f(*args)
     finally:
         _print_depth[0], _print_at[0] = d, at
+        if not d:
+            _print_names.clear()
 
 
 def _user_fn(v):
