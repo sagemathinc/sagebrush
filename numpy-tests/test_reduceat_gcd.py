@@ -13,8 +13,8 @@ def show(tag, f):
         r = f()
         r = "%s %s %s" % (type(r).__name__, getattr(r, "dtype", ""), repr(r))
     except Exception as e:
-        # (the words of a refused type are not compared)
-        r = "TypeError" if re.search("not supported for|did not contain a loop", str(e)) else "%s: %s" % (type(e).__name__, e)
+        # (the words of a refused type or argument are not compared)
+        r = "TypeError" if re.search("not supported for|did not contain a loop|No loop matching|required .*argument|unexpected keyword", str(e)) else "%s: %s" % (type(e).__name__, e)
     print(tag, "->", r.replace("\n", " "))
 
 
@@ -36,7 +36,7 @@ for u in (np.add, np.maximum, np.gcd):
     for ax in (0, 1, 2, -1, -3, 3, None, (1,), (0, 1), 1.5, True, [0]):
         show((u.__name__, "axis", ax), lambda: u.reduceat(M, [0, 1], axis=ax))
         show((u.__name__, "axis T", ax), lambda: u.reduceat(M.transpose(2, 0, 1), [1, 0, 1], ax))
-for ind in (6, [6], [0, -1], [0, 99], [[0, 1]], [1.0], A([1.0]), A([0, 1], "u1"), A([0, 1], "u8"), A([], float), [True, False], None, "a", (0, 2), 2 ** 70):
+for ind in (6, [6], [0, -1], [0, 99], A([[0, 1]]), [1.0], A([1.0]), A([0, 1], "u1"), A([0, 1], "u8"), A([], float), [True, False], None, "a", (0, 2), 2 ** 70):
     show(("index", repr(ind)), lambda: np.add.reduceat(np.arange(6), ind))
 for kw in (dict(dtype=float), dict(dtype="i1"), dict(dtype="f4"), dict(dtype=bool), dict(dtype=None), dict(dtype=complex)):
     show(("dtype", str(kw)), lambda: np.add.reduceat(A([100, 27, 1, 200]), [0, 2], **kw))

@@ -367,6 +367,11 @@ def _reduceat(uf, a, indices, axis, dtype, out):
                          f"Found {out.ndim} but expected {len(want)}")
     # (the loop is that of accumulate: asked with an empty operand)
     none = np.empty((0,), a.dtype)
+    if a.dtype.kind == "U":
+        try:
+            uf.accumulate(none, 0, dtype)
+        except TypeError as e:
+            raise TypeError(str(e).replace(".accumulate", ".reduceat")) from None
     if out is None:
         loop = uf.accumulate(none, 0, dtype).dtype
     elif dtype is None and uf._op in ("logical_or", "logical_and", "logical_xor"):
