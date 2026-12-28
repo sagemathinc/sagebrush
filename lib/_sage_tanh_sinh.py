@@ -11,6 +11,11 @@ where that function is analytic and dies out double exponentially:
     from a to oo      x = a + r,  r = exp(pi/2 sinh t)
     from -oo to oo    x = r,      r = sinh(pi/2 sinh t)
 
+An integrand that dies out exponentially at oo needs no double exponential there, and fewer nodes with
+
+    from a to oo      x = a + r,  r = exp(t - exp(-t))
+    from -oo to oo    x = r,      r = sinh t
+
 Each sample is f of an exact number, a plus or minus an exact distance r, enclosed by ball arithmetic: neither a singular end
 nor cancellation in f costs digits.
 
@@ -67,6 +72,12 @@ def _node(kind, n, k, shift, w):
     pi, first = _constants(shift, p)
     grown = _power(n, k, p) * first >> p
     inverse = (1 << 2 * p) // grown
+    if kind == "line fast":
+        return _cut((grown - inverse, -p - 1), w), _cut((grown + inverse, -p - 1), w)
+    if kind == "half fast":
+        m, e = _exp(-inverse, -p, w + 40)
+        m *= grown
+        return _cut((m, e - p), w), _cut((m * ((1 << p) + inverse), e - 2 * p), w)
     c, s = pi * (grown + inverse) >> p + 1, pi * (grown - inverse) >> p + 1
     if kind == "finite":
         m, e = _exp(-abs(s), -p, w + 8)
@@ -125,7 +136,7 @@ class _Samples:
         from _sage_expr import _expr, _Fraction
         m, e = r
         r = _expr(_Fraction(m << e) if e >= 0 else _Fraction(m, 1 << -e))
-        if self.kind == "line":
+        if self.kind[:4] == "line":
             return r
         if self.kind == "finite":
             r = self.width * r
@@ -179,7 +190,7 @@ def _run(f, x, a, b, kind, shift, bits, w):
     for step in (-1, 1):
         n, small = (0 if step > 0 else -1), 0
         while small < 4 or abs(n) < 8:
-            if abs(n) > 40:
+            if abs(n) > (40 if kind in ("finite", "half", "line") else 160):
                 raise NoValue("the integrand does not die out at an end of the interval, or too slowly")
             v = sample(n, k)
             terms.append(v)
@@ -219,9 +230,35 @@ def _run(f, x, a, b, kind, shift, bits, w):
         terms.extend(sample(n, k) for n in range((ends[0] << k - 2) + 1, ends[1] << k - 2, 2))
 
 
+def _dies_fast(f, x, a, b, kind):
+    """Whether f seems to die out exponentially at the infinite ends: from 2^12 to 2^16 a power x^-p loses a third more bits."""
+    sides = ([(a, 1)] if a is not None else [(b, -1)]) if kind == "half" else [(0, 1), (0, -1)]
+    for end, side in sides:
+        try:
+            near, far = (max((_size(v) for v in _enclosed(f.subs({x: end + side * 2 ** k}), 64) if v[0]), default=-_INF) for k in (12, 16))
+        except NoValue:
+            continue  # (exp(-exp(x)), too small to be written: nearer nodes tell)
+        if not far < min(2 * near, -32) and far > -_INF:
+            return False
+    return True
+
+
 def integral(f, x, a, b, bits, runs=2):
     """The integral of f over x from a to b, an element of RealField(bits), or of ComplexField(bits) if it isn't real; NoValue
-    if the digits can't be had."""
+    if the digits can't be had.
+
+    EXAMPLES::
+
+        sage: from _sage_tanh_sinh import integral  # sagebrush only
+        sage: integral(x^(-1/2), x, SR(0), SR(1), 200)  # sagebrush only
+        2.0000000000000000000000000000000000000000000000000000000000
+        sage: integral(exp(-x)*log(x), x, SR(0), SR(oo), 100) + euler_gamma.n(100)  # sagebrush only
+        0.00000000000000000000000000000
+        sage: integral(1/x, x, SR(0), SR(1), 100)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        _sage_tanh_sinh.NoValue: the integrand does not die out at an end of the interval, or too slowly
+    """
     from _sage_real import ComplexField, ComplexNumberMP, RealField, RealNumberMP, _round_int
     ends = float(a), float(b)
     if ends == (-_INF, _INF):
@@ -230,6 +267,8 @@ def integral(f, x, a, b, bits, runs=2):
         kind, a, b = "half", None if ends[0] == -_INF else a, None if ends[1] == _INF else b
     else:
         kind = "finite"
+    if kind != "finite" and _dies_fast(f, x, a, b, kind):
+        kind += " fast"
     values, w = [], bits + 32
     # The error of a step h is a sum of terms F(2 pi j/h) cos(2 pi j t0/h) if f is even. Nodes from t0 = 1/3 or 1/5 on
     # keep each cosine away from 0 at every h = 2^-k. With t0 = 3/64 the first one is 0 at h = 1/16, and the sums for 1/16 and

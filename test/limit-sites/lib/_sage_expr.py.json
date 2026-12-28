@@ -88,10 +88,10 @@
   "owner": "Sage kernel",
   "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
  },
- "lib/_sage_expr.py :: Expression.n :: NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits... #0": {
+ "lib/_sage_expr.py :: Expression.n :: NotImplementedError: cannot evaluate integrate(abs(x - 1/3), x, 0, 1) at 100 bits... #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "Doctest for the named refusal of a double approximation at higher precision."
+  "reason": "Doctest for the named refusal of digits that two quadratures don't agree on."
  },
  "lib/_sage_expr.py :: Expression.n :: except (NotImplementedError, TypeError, ValueError, ArithmeticError): #0": {
   "class": "none",
@@ -367,10 +367,10 @@
   "owner": "sage kernel",
   "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"
  },
- "lib/_sage_expr.py :: _integral_value :: raise NotImplementedError( #0": {
+ "lib/_sage_expr.py :: _integrals_inside :: raise NotImplementedError( #0": {
   "class": "coverage",
   "owner": "Sage numerics",
-  "reason": "No certified high-precision evaluator for these held special-function moments."
+  "reason": "An expression whose value is 0 or too close to it for correct digits."
  },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",
@@ -460,6 +460,16 @@
  "lib/_sage_expr.py :: _log_form :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr.py :: _many_digits :: except (ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "A double precision value that is not to be had: a third run is asked for instead."
+ },
+ "lib/_sage_expr.py :: _many_digits :: raise NotImplementedError(\"cannot evaluate integrate(%s, %s, %s, %s) at %s bits: %s\" % (f, x, a, b, bits, why)) #0": {
+  "class": "coverage",
+  "owner": "Sage numerics",
+  "reason": "The digits asked for can't be had by quadrature; the message says why."
  },
  "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
   "class": "none",
