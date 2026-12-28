@@ -278,3 +278,6 @@ for k, f in enumerate((lambda: D.outer(np.matrix([[7, 8]]), 3), lambda: D.outer(
 for f in (lambda: np.nextafter(2., 3., ouput=None), lambda: np.spacing(2., ouput=None), lambda: np.nextafter(2., 3., axis=0),
           lambda: np.sqrt(2., ouput=1)):
     show("typo", f)
+m = np.matrix([[7., 8.]])
+print("matrix outputs", [type(x).__name__ for x in np.divmod(np.array([[7., 8.]]), 3, np.matrix([[0., 0.]]))],
+      [type(x).__name__ for x in np.divmod(m, 3, np.zeros((1, 2)))], [type(x).__name__ for x in np.divmod(m, 3)])
