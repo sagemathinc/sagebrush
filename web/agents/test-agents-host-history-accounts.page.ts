@@ -66,6 +66,13 @@ export async function seen(k: string): Promise<string[][] | string> {
   button(b, "Close TimeTravel").click();
   return l.length ? l : said;
 }
+/** What it says there of versions that are set aside, or null. */
+export async function aside(k: string) {
+  const b = books.get(k)!, p = [...b.chrome.top.querySelectorAll<HTMLElement>(".hnb-tt > .hnb-ttnote")].at(-1)!;
+  await seen(k);
+  b.item.click();
+  try { return !p.hidden && /not shown/.test(p.textContent!) ? p.textContent : null; } finally { button(b, "Close TimeTravel").click(); }
+}
 export const loading = (k: string) => { const b = books.get(k)!; b.item.click(); const t = info(b); button(b, "Close TimeTravel").click(); return t; };
 /** The same of a notebook opened for that. */
 export async function look(path: string) {

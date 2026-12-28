@@ -297,7 +297,7 @@ w^2;
   }
   assert.match(out, /No embedding known into LHS field LHS: FldFin RHS: FldFinElt/);
   assert.equal(out.match(/Argument 2 is not a subfield/g)?.length, 2, out);
-  assert.equal(out.match(/entries, rows or columns is not supported yet/g)?.length, 2, out);
+  assert.equal(out.match(/A matrix of more than \d+ entries, rows or columns needs about/g)?.length, 2, out);
   assert.match(out, / 2 $/);
 });
 
@@ -690,4 +690,38 @@ test("GF(9) doesn't stand for a tower's field of 9 elements in cat, join, nested
     const out = run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3)|x^2+1>;\n${line}\n`);
     assert.ok(out.includes(error), line + "\n" + out);
   }
+});
+
+test("a field made with ext<> is no part of the standard field of a multiple degree (Magma 2.18-5)", () => {
+  // (each of these answered: w as z, the generator of GF(81), a silent Embed, a splitting field without F)
+  const out = run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 2*x + 2>; K<z> := GF(9); H<b> := GF(81);
+R<t> := PolynomialRing(F); RK<s> := PolynomialRing(K);
+Generator(H, F);
+DefiningPolynomial(H, F);
+ChangeRing(R!w, K);
+ChangeRing(R!2 + t, K);
+ChangeRing(t - w, H);
+ChangeRing(RK!z, F);
+Roots(t - w, K);
+Roots(t^2 - t, H);
+Embed(F, H);
+r, L := RootsInSplittingField(t^2 + t + w);
+"--"; ChangeRing(R!0, H); ChangeRing(R!2 + t, GF(3)); ChangeRing(x + 1, F); Generator(F, GF(3)); Generator(H, K);
+r, L := RootsInSplittingField((t - w)^2*(t - 1)); r; L eq F; Embed(F, F); Embed(K, H); IsSubfield(F, H);
+r, L := RootsInSplittingField(s^2 + s + z); #r; IsSubfield(K, L);
+`);
+  const [errors, values] = out.split("--\n");
+  assert.deepEqual(errors.replace(/\n(?=\S)/g, "\n").match(/Runtime error in .*(\n\S.*)?/g)?.map((e) => e.replace(/\s+/g, " ")), [
+    "Runtime error in 'Generator': Argument 2 is not a subfield of argument 1",
+    "Runtime error in 'DefiningPolynomial': Argument 2 is not a subfield of argument 1",
+    "Runtime error in 'ChangeRing': Polynomial is not coercible",
+    "Runtime error in 'ChangeRing': Polynomial is not coercible",
+    "Runtime error in 'ChangeRing': Polynomial is not coercible",
+    "Runtime error in 'ChangeRing': Polynomial is not coercible",
+    "Runtime error in 'Roots': Argument 1 cannot be coerced to be over argument 2",
+    "Runtime error in 'Roots': Argument 1 cannot be coerced to be over argument 2",
+    "Runtime error in 'Embed': Embed between these field presentations is not supported yet",
+    "Runtime error in 'RootsInSplittingField': RootsInSplittingField in an extension of a field made with ext<> is not supported yet",
+  ]);
+  assert.equal(values, "0\nx + 2\nt + 1\nw\nb\n[ <1, 1>, <w, 2> ]\ntrue\nfalse\n2\ntrue\n");
 });

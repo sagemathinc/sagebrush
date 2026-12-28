@@ -203,3 +203,38 @@ for s in (1e200, 1e-200):
 print(np.abs(expm(1j * H) @ expm(-1j * H) - np.eye(3)).max() < 1e-14)
 `), "True True (1,)\nTrue True\nTrue True (1,)\nTrue True\nTrue\n");
 });
+
+test("expm of a decay chain whose rates span many powers of ten: every entry right, not only their sums", () => {
+  // [rates up to, order, seed, entries from 420-digit arithmetic: row, column, value] (#26110: column sums off by up to 1.3e-3)
+  const chains: [number, number, number, [number, number, number][]][] = [
+    [1e5, 62, 2, [[61, 0, 3.6295480647087544e-48], [61, 31, 3.812636025468732e-13], [31, 3, 2.762290204011464e-23], [60, 1, 1.306270357664259e-49]]],
+    [1e7, 52, 1, [[51, 0, 1.287979908056925e-36], [51, 26, 1.5360165953563762e-17], [26, 3, 9.377324739959826e-11], [50, 1, 2.798748564180268e-33]]],
+    [1e9, 42, 2, [[41, 0, 1.3625365140210755e-17], [41, 21, 1.6074436873207432e-8], [21, 3, 0.0005015627177099159], [40, 1, 4.774055093560447e-25]]],
+    [1e5, 100, 1, [[99, 0, 1.3415956517217087e-89], [99, 50, 4.60955411586442e-32], [50, 3, 1.5185996982184812e-39], [98, 1, 5.1422122410100104e-85]]],
+  ];
+  assert.equal(py(`
+import json
+import numpy as np
+from scipy.linalg import expm, _expm_wide
+from scipy.sparse.linalg import expm_multiply
+for top, n, seed, want in json.loads('''${JSON.stringify(chains)}'''):
+    k = 10.0 ** np.random.RandomState(seed).uniform(-2, np.log10(top), n)
+    k[-1] = 0
+    A = np.diag(-k) + np.diag(k[:-1], -1)
+    E = expm(A)
+    ok = [all(abs(F[i, j] / x - 1) < 1e-12 for i, j, x in want) for F in (E, expm(A.T).T if n < 60 else E)]
+    ok.append(abs(E.sum(axis=0) - 1).max() < 1e-14)
+    b = np.arange(1.0, n + 1)
+    # (each column's sum is 1, so the product's sum is b's)
+    ok.append(abs(expm_multiply(A, b).sum() / b.sum() - 1) < 1e-13)
+    # (the way for entries out of float64's range by itself, and with the chain closed to a cycle: a full matrix)
+    if n < 60:
+        A[0, -1], A[-1, -1] = 1, -1
+        ok.append(abs(_expm_wide(A, True).sum(axis=0) - 1).max() < 1e-14)
+    print(*ok)
+for seed in range(1, 6):
+    k = 10.0 ** np.random.RandomState(seed).uniform(-2, 7, 16)
+    k[-1] = 0
+    print(abs(_expm_wide(np.diag(-k) + np.diag(k[:-1], 1), False).sum(axis=1) - 1).max() < 1e-14, end=" ")
+`), "True True True True\nTrue True True True True\nTrue True True True True\nTrue True True True\nTrue True True True True ");
+});

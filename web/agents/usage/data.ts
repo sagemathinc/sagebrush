@@ -55,13 +55,14 @@ export type UsageOptions = Computers & { mine: () => Iterable<Turn>; changed: ()
 export function openUsage(o: UsageOptions) {
   const call = asker(o), tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   let range: Range = "7", gen = 0, places = new Map<string, Place>(), mine: Answer | null = null, again: ReturnType<typeof setTimeout> | undefined;
+  let span = stretch(range);
   async function ask(id: string, dial: boolean) {
     const p = places.get(id), g = gen, r = o.hosts()?.find((x) => x.id === id);
     if (!p || !r || p.asking) return;
     // (one that isn't connected is dialed as the window opens, and not again and again after)
     if (!dial && !o.link(r).client) { p.no = `${p.name} isn't connected`; return; }
     p.asking = true;
-    const a = await call<Answer>(id, "usage.get", { ...stretch(range), tz }, 30_000);
+    const a = await call<Answer>(id, "usage.get", { ...span, tz }, 30_000);
     if (g !== gen || places.get(id) !== p) return;
     p.asking = false;
     // (what it last said stays while it can't be reached, and that it can't is said beside it)
@@ -69,12 +70,16 @@ export function openUsage(o: UsageOptions) {
     if ("ok" in a && a.ok.reading) { clearTimeout(again); again = setTimeout(() => refresh(), 1500); }
     o.changed();
   }
-  const here = () => { const { from, to } = stretch(range); mine = mineOf(o.mine(), from, to).answer; };
   /** The places there are now, each asked again. */
   function refresh(dial = false) {
+    // The same choice can mean different days after local midnight. Don't keep
+    // a previous total or accept a reply still on its way for those days.
+    const next = stretch(range);
+    if (span.from !== next.from || span.to !== next.to) { gen++; places.clear(); }
+    span = next;
     const l = o.hosts() ?? [];
     for (const id of places.keys()) if (!l.some((r) => r.id === id)) places.delete(id);
-    here();
+    mine = mineOf(o.mine(), span.from, span.to).answer;
     for (const r of l) { const p = places.get(r.id); if (p) p.name = r.name; else places.set(r.id, { id: r.id, name: r.name, asking: false }); void ask(r.id, dial); }
     o.changed();
   }
