@@ -281,14 +281,22 @@ test("the moments of a Gaussian with log(x) don't cancel far out (#26734)", () =
     "row(10^16, 10^32, 1/10^17, 1)", // (a narrow peak at the lower end: the closed form has it)
     "row(1, 1, 3, 3 + 1/10^6)", // (the width isn't the difference of the ends as doubles)
     "row(1, 1, 9/10, 11/10)", // (log(x) changes sign)
-    "try: integrate(exp(-x^2)*log(x), x, 9, 9 + 1/10^16).n()",
-    "except NotImplementedError as e: print(str(e)[-43:])",
+    // (around 1 the parts below and above nearly cancel: 1/h of their digits went with ends rounded to doubles)
+    "for k in (3, 6, 8, 9): h = 1/10^k; row(1, 1, 1 - h, 1 + h); print('%.15g' % integrate(exp(-x^2)*log(x), x, 1 - h, 1 + h).n(digits=15))",
+    "def no(a, b):",
+    "    try: print(integrate(exp(-x^2)*log(x), x, a, b).n())",
+    "    except NotImplementedError as e: print(str(e).split(' in double precision')[-1])",
+    "no(9, 9 + 1/10^16); no(1 - 1/10^3, 1 + 1/10^3 + 5/3/10^6)",
   ].join("\n");
   // (mpmath, 50 digits, exp(-r*a^2) taken out)
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
   // (Sage 10.10: 1.93316631591500e-8, 2.22044604925031e-16 and -4.44089209850063e-16 for the first three)
   assert.deepEqual(out, ["1.933166360343e-08 53", "3.44258632116e-17 53", "8.078018626869e-37 53", "0.003270707235438 53", "1.529986018313e-218 53",
-    "-29.51858943227 53", "1.355791411422e-10 53", "-0.0006142372437373 53", "in double precision its ends are one number"]);
+    "-29.51858943227 53", "1.355791411422e-10 53", "-0.0006142372437373 53", 
+    // (mpmath, 100 digits: -6.13132512316247899...e-10, -6.13132401952514233...e-19, -6.13132401952403880...e-25, -6.13132401952403869...e-28)
+    "-6.131325123162e-10 53", "-6.13132512316248e-10", "-6.131324019525e-19 53", "-6.13132401952514e-19",
+    "-6.131324019524e-25 53", "-6.13132401952404e-25", "-6.131324019524e-28 53", "-6.13132401952404e-28",
+    " its ends are one number", ": its parts below and above 1 cancel"]);
 });
 
 test("n() of integrals and sums: 15 digits are a double, equal ends give 0, bound names are not free ones (review of #26765)", () => {
