@@ -1504,12 +1504,12 @@ def _substitution_base(B, P):
         return B
     if B is ZZ:
         return S
-    from _sage_padic import _is_padic_ring, _pushout
+    from _sage_padic import _is_padic_ring, _series_pushout
     if _is_padic_ring(B) or _is_padic_ring(S):
         if B is QQ or S is QQ:
             return (S if B is QQ else B).fraction_field()
         if _is_padic_ring(B) and _is_padic_ring(S) and B.prime() == S.prime():
-            return _pushout(B, S)
+            return _series_pushout(S, B)
         raise TypeError("incompatible coefficient rings for substitution")
     from _sage_ffmat import _vector_pushout, _num_kind, _complexified
     if getattr(B, "_emb", None) and _num_kind(S) is not None:
