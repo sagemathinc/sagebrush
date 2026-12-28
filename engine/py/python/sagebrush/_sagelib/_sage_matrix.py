@@ -1172,6 +1172,12 @@ class Vector(_FixedLength, _ToNumPy):
             return map(_qq_entry, list.__iter__(self))
         return list.__iter__(self)
 
+    def __reversed__(self):
+        # (the entries of the loop forward)
+        if self._ring is _sa().QQ:
+            return map(_qq_entry, list.__reversed__(self))
+        return list.__reversed__(self)
+
     def dict(self):
         """The nonzero entries, by position.
 
@@ -6618,12 +6624,27 @@ def _is_parent(R):
 
 
 def _int_dims(args):
-    """args with each integral Rational among the first three (a ring and
+    """args with each integral Rational and symbolic integer among the first three (a ring and
     two dimensions) as an int; a scalar entry there keeps its value (the
     third of matrix(2, 2, QQ(2)) is its entry, in QQ, no dimension)."""
-    ring = 1 if args and not (isinstance(args[0], int) or type(args[0]).__name__ == "Rational") else 0
+    ring = 1 if args and not (isinstance(args[0], int) or type(args[0]).__name__ in ("Rational", "Expression")) else 0
     last = ring + 2 if len(args) - ring >= 3 else 3
-    return tuple(int(a) if k < last and type(a).__name__ == "Rational" and a.denominator == 1 else a for k, a in enumerate(args))
+    if ring and len(args) == 4 and type(args[3]).__name__ == "Expression" and args[0] is not _sa().SR and _is_parent(args[0]):
+        args = args[:3] + (args[0](args[3]),)  # (the scalar in the ring)
+    return tuple(_int_dim(a) if k < last else a for k, a in enumerate(args))
+
+
+def _int_dim(a):
+    """a, a whole number of QQ or SR as an int."""
+    name = type(a).__name__
+    if name == "Rational" and a.denominator == 1:
+        return int(a)
+    if name == "Expression":
+        try:
+            return a.__index__()
+        except TypeError:
+            pass
+    return a
 
 
 def _dict_index(v):
@@ -6880,7 +6901,7 @@ def matrix(*args, **kwds):
             inferred = _inferred_field([[ent]])
             if _sage_ffmat._is_ff(inferred):
                 return _sage_ffmat.matrix(inferred, r, c, ent)
-        if isinstance(ent, (int, _F)) or type(ent).__name__ == "Rational" or _is_symbolic_function(ent) and not ent._vec:
+        if isinstance(ent, (int, _F)) or type(ent).__name__ in ("Rational", "Expression") or _is_symbolic_function(ent) and not ent._vec:
             if ent != 0 and r != c:
                 # (matrix(QQ, 2, 3, 1) was a 2 x 3 "diagonal" matrix)
                 raise TypeError("nonzero scalar matrix must be square")
@@ -7835,6 +7856,8 @@ def diagonal_matrix(*args):
     if len(args) != 1:
         raise NotImplementedError("diagonal_matrix with these arguments is not available in sagebrush yet")
     d = _bounded_list(args[0])
+    if base is not None:
+        d = [base(a) if _parents.in_no_ring(a) else a for a in d]  # (a cusp converts where that is asked for)
     _shape(len(d), len(d))
     rows = [[d[i] if i == j else 0 for j in range(len(d))] for i in range(len(d))]
     if base is None:

@@ -180,8 +180,9 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
 
   // (GitHub can answer "expected head oid does not match the current head oid" for a head it was just pushed and hasn't
   //  caught up with: master went red on it at d17f2510 and 5707fa21 on Dec 20 with the pull request already at that head.
-  //  On that error alone: re-read the pull request's head; if it is still this commit, wait and try again, ENQUEUE_TRIES
-  //  in all; if it moved, stop (a newer run owns it).  Each retry is logged; any other error fails at once, as before)
+  //  On that error alone: read the branch's head from git; if it is still this commit, wait and try again, ENQUEUE_TRIES
+  //  in all; if it moved, stop (a newer run owns it).  From git, not the API's pull request: that one lags too, and named
+  //  the head before the push as a newer one at f8ea90c9 on Dec 28.  Each retry is logged; any other error fails at once)
   const enqueue = (pr, oid) => {
     for (let attempt = 1; ; attempt++) {
       try {
@@ -190,8 +191,8 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
       } catch (e) {
         const why = String(e.stderr ?? e.message).trim().slice(0, 300);
         if (!HEAD_LAG.test(why) || attempt >= ENQUEUE_TRIES) throw new Error(`core-api-stamp: pull request #${pr.number} at ${oid} couldn't be queued: ${why}`);
-        const now = gh(["api", `repos/${repo}/pulls/${pr.number}`])?.head?.sha;
-        if (now !== oid) throw new Error(`core-api-stamp: pull request #${pr.number} moved to ${now ?? "an unreadable head"} while queuing ${oid}: not retried (${why})`);
+        const now = remoteHead(git, STAMP_BRANCH);
+        if (now !== oid) throw new Error(`core-api-stamp: pull request #${pr.number} moved to ${now || "no head"} while queuing ${oid}: not retried (${why})`);
         log(`core-api-stamp: #${pr.number} at ${oid.slice(0, 12)}: GitHub hasn't caught up with the head yet; retry ${attempt + 1}/${ENQUEUE_TRIES} in ${ENQUEUE_BACKOFF_S} s`);
         sleep(ENQUEUE_BACKOFF_S * 1000);
       }
@@ -233,7 +234,7 @@ export function stampCommit({ root = ROOT, env = process.env, git = realGit(root
     }
   }
   if (leasedPush({ git, branch: STAMP_BRANCH, commit: commit, lease, stillHead }) === "superseded") return { action: "superseded", lines: [...lines, `${STAMP_BRANCH} moved and ${sha.slice(0, 12)} is no longer master's head: the newer run's write stays, superseded`] };
-  const remote = git(["ls-remote", "origin", `refs/heads/${STAMP_BRANCH}`]).split(/\s/)[0];
+  const remote = remoteHead(git, STAMP_BRANCH);
   if (remote !== commit) throw new Error(`core-api-stamp: ${STAMP_BRANCH} reads ${remote || "nothing"} after the push, not the stamp commit ${commit}`);
   const body = `${title}\n\nThe core-api-stamp job's stamp: exactly core-api-surface.json and CORE_API_LEVEL in src/pkgset.ts, recording the Core API additions and widenings merged up to ${sha} at level ${level} (scripts/core-api-surface.mjs --stamp).`;
   pr = pr === null

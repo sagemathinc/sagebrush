@@ -157,7 +157,8 @@ T.holdTx = () => {
 };
 T.txHeld = async (ms = 10_000) => !!(await Promise.race([T.txGate.there.then(() => true), new Promise((r) => setTimeout(r, ms))]));
 T.txOn = () => { T.txGate.on(); return true; };
-/** This browser made My files' copy, as the person says so while this sync is on here; whether notebook `id` is held. */
+/** This browser made My files' copy, as the person says so while this sync is on here; whether notebook `id` is held (or, as
+ *  it is with my-files-bind.ts TAKE_OVER on, the account's). */
 T.myFiles = async (account, id) => {
   const hash = await P.accountHash(account), meta = async (mode, f) => { const tx = T.w.ws.transaction("meta", mode), r = f(tx.objectStore("meta")); await new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); }); return r.result; };
   await meta("readwrite", (s) => s.put({ ns: `${hash}:1:x`, gen: 1 }, "sync:current"));
@@ -165,7 +166,7 @@ T.myFiles = async (account, id) => {
   const said = await MO.sayInstead(T.w, hash, was, () => false);
   const b = await MO.bindHere(T.w, { account: hash, vid: "v" }, was, () => false, () => true, new Set());
   const lease = await meta("readonly", (s) => s.get("sync:current")), fid = (await T.w.stat(await T.w.pathOf("notebook", id)))?.fid;
-  return { said, held: Array.isArray(b?.held) && b.held.some((x) => J(x).includes(id) || (fid && J(x).includes(fid))), off: lease?.off === true, why: lease?.why ?? null };
+  return { said, bound: Array.isArray(b?.held), held: Array.isArray(b?.held) && b.held.some((x) => J(x).includes(id) || (fid && J(x).includes(fid))), off: lease?.off === true, why: lease?.why ?? null };
 };
 T.record = async (id) => { const r = await rawGet(T.w.main, "notebooks", id); return r ? { codes: codesOf(r), mark: r.unjournaled ?? null, j: r.j, hashOk: r.hash === (await N.docHash(r)), proof: r.proof ?? null, from: Array.isArray(r.from) ? r.from.length : 0, at: Array.isArray(r.at) ? r.at.length : 0, legacy: !!r.legacy } : null; };
 /** DEV's notebook sync turned off or on in this page (a notebook made and saved before sync was on, as a device has) */

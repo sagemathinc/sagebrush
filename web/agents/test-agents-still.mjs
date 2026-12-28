@@ -8,6 +8,7 @@ import "../own-home.mjs";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { hostPage, sleep } from "./host-page-kit.mjs";
 import { RECORDER } from "./still-kit.mjs";
 
@@ -16,12 +17,18 @@ process.env.SB_SAGEBRUSH ??= JSON.stringify(["bun", join(dirname(fileURLToPath(i
 const EARS = `window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { window.__hear = (t) => this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: t }], { isFinal: false })] }); } stop() { this.onend?.(); } abort() { this.stop(); } };`;
 const nb = (cells) => JSON.stringify({ cells: cells.map(([id, source]) => ({ cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
 
+// (what the hosts answer, held back or changed: `at[verb]` is given the way to the host's own answer)
+const at = {}, call0 = VerbTable.prototype.call;
+VerbTable.prototype.call = async function (name, raw, ctx) { const go = () => call0.call(this, name, raw, ctx); return (await at[name]?.(go)) ?? go(); };
+// (the header's words in a host's chat, and where the last of them are, in every frame)
+const WHO = `(() => { const l = window.__who = [], f = () => { const w = document.querySelector("#who"), s = w?.querySelector("small"); if (/^on /.test(s?.textContent ?? "") && s.getClientRects().length) { const now = [w.innerText.replace(/\\s+/g, " "), Math.round(s.getBoundingClientRect().left), Math.round(w.getBoundingClientRect().width)]; if (String(l.at(-1)) !== String(now)) l.push(now); } requestAnimationFrame(f); }; f(); })();`;
+
 await hostPage("still", { ms: 5 }, async (K) => {
   const { ok, ev, until, send, go, home, origin } = K, W = join(home, "work");
   writeFileSync(join(W, "notes.txt"), "hello\n");
   writeFileSync(join(home, "stub.log"), ""); // (the stand-in agent's, there from the start)
   writeFileSync(join(W, "run.ipynb"), nb([["a", "x = 1\nprint(x)"], ["b", "import time\nfor i in range(30):\n    print(x, i)\n    time.sleep(0.03)"], ["c", "x + 1"], ["d", "x + 2"]]));
-  for (const source of [RECORDER, EARS]) await send("Page.addScriptToEvaluateOnNewDocument", { source });
+  for (const source of [RECORDER, EARS, WHO]) await send("Page.addScriptToEvaluateOnNewDocument", { source });
 
   /** What moved while `f` ran and 400 ms after, but what `may` names: a part by its name, or [name, "xw"]: only its
    *  place across and its width count; or by a function of the move. */
@@ -60,10 +67,31 @@ await hostPage("still", { ms: 5 }, async (K) => {
   // ---- the page loading, before there is a host
   await still("ST-home", "Home: its buttons and words are in their place from the first frame", async () => { await go(`${origin}/agents/?speed=20&home`); }, [HEADS, /^div#threads|^(div|button)\.t/, /^button#who/]);
 
-  let H = K.host("lab box");
+  // (what a host says by itself of its models, or its programs, is held back too, till `tells`)
+  let tells = false, said;
+  const host = (name, o) => { const h = K.host(name, o), say = h.transport.notify; h.transport.notify = (m, ...a) => { if (m === "chat.models") said = a[0]; if (tells || !/^(chat\.models|accounts\.changed)$/.test(m)) return say(m, ...a); }; return h; };
+  const whole = (r) => !!r.result?.claude.models[0].defaultEffort, FULL = /^Claude Code · Opus 5\.6 · medium on lab box$/;
+  let H = host("lab box"), level;
+  const bare = (r) => { const x = structuredClone(r); for (const m of x.result.claude.models) delete m.defaultEffort; return x; };
+  // (asked first over the relay, it answers once the page has moved to the host's own port, and doesn't know the level yet)
+  let ways = 0, asks = 0;
+  { const held = new Promise((f) => (level = f)); at["chat.list"] = () => sleep(300); at.hello = () => void ways++;
+    at["chat.models"] = async (go) => { if (!asks++) { for (let i = 0; i < 60 && ways < 2; i++) await sleep(50); await sleep(200); return bare(await go()); } await held; for (;;) { const r = await go(); if (whole(r)) return r; await sleep(50); } }; }
   await go(`${origin}/agents/?speed=20&chat`);
   await still("ST-side", "a host comes: the search over the chats stays where it was", async () => { await K.pair(H); await until(ON); }, [HEADS, /^(?!button\.sb-cs-btn)/]);
   await until(`/Opus/.test(document.querySelector("#who").innerText)`);
+  await sleep(700); level(); tells = true;
+  await until(`/Opus.*medium/.test(document.querySelector("#who").innerText)`, 5000).catch(() => {});
+  await sleep(100); delete at.hello;
+  { const l = await ev("window.__who"); ok("ST-who", ways > 1 && asks > 1 && l.length >= 2 && !/medium/.test(l.at(-2)[0]) && FULL.test(l.at(-1)[0]) && l.every((x) => x[1] === l[0][1] && x[2] === l[0][2]), "a host for the first time in this browser, its chats known before its model's thinking level: the level comes into its room, and nothing of the header moves", { l, ways, asks }); }
+  // (what it says by itself, and right behind that an answer put together before it)
+  delete at["chat.list"];
+  { let was = 0;
+    at["chat.models"] = async (go) => { delete at["chat.models"]; const r = await go(); H.transport.notify("chat.models", r.result); was++; return bare(r); };
+    await ev("(window.__who.length = 0, true)"); H.transport.notify("accounts.changed", {});
+    for (let i = 0; i < 60 && !was; i++) await sleep(50);
+    await sleep(300);
+    const l = await ev("window.__who"); ok("ST-who-late", was > 0 && l.length === 1 && FULL.test(l[0][0]), "an answer older than what the host has said since: the level stays", { was, l }); }
   // (the files' places in one order, before a reload as after it)
   const places = () => ev(`[...document.querySelectorAll("#side-files-body .ft-place")].map((r) => r.dataset.place.split(":")[0]).join()`);
   await until(`document.querySelectorAll("#side-files-body .ft-place").length === 2`);
@@ -76,7 +104,10 @@ await hostPage("still", { ms: 5 }, async (K) => {
   await still("ST-turn", "a turn begins and ends: nothing but its own words", async () => { await say("slow again"); await enter(); await sleep(500); await quiet(); }, [LOG, /^button#send-mode/]);
   await still("ST-box", "words typed, then a press elsewhere: the box is as high as while it was typed in", async () => { await say("left here"); await ev(`(document.activeElement.blur(), document.querySelector("#log").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })), true)`); }, [LOG]);
   await still("ST-log-bar", "a chat grows past the window: its scrollbar moves no message sideways", async () => { await say("\n" + "line\n\n".repeat(30)); await enter(); await quiet(); }, [[LOG], /^div\.(composer|composer-wrap)|^div#editor|^button#(send|attach-add|mic|md-format)|^div#log /]);
-  await still("ST-reload", "reloaded in a host's chat: its header is as it will be, the terminal's button too", reload, [HEADS, LOG, /^button#who|^small/, /^div#log |^div\.composer|^div#editor|^(div|button)\.t|^div#(threads|empty)|^h1|^button "/, /^div\.ft-/]);
+  { let go1; const held = new Promise((f) => (go1 = f)); at["chat.models"] = () => held; tells = false;
+    await still("ST-reload", "reloaded in a host's chat: its header is as it will be, the terminal's button too", reload, [HEADS, LOG, /^button#who|^small/, /^div#log |^div\.composer|^div#editor|^(div|button)\.t|^div#(threads|empty)|^h1|^button "/, /^div\.ft-/]);
+    const l = await ev("window.__who"); go1(); delete at["chat.models"]; tells = true;
+    ok("ST-who-again", l.length >= 1 && l.every((x) => FULL.test(x[0]) && x[1] === l[0][1]), "…with its model and level from the first, before the host says them again", l); }
 
   // ---- dictation
   await click("#mic"); await click(`[...document.querySelectorAll("#mic-ask button")][0]`); await sleep(200);
@@ -121,7 +152,7 @@ await hostPage("still", { ms: 5 }, async (K) => {
   // (a host away is said in the bar under the notebook, in one line or two)
   { const r = await ev(`(() => { const bar = [...document.querySelectorAll("#artifacts .pane-bar")].find((b) => b.getClientRects().length && b.querySelector("button")), b = bar?.querySelector("button"), t = bar?.querySelector("span"); if (!t) return null; const was = [...t.childNodes], at = () => b.getBoundingClientRect().top, h = () => bar.getBoundingClientRect().height, out = []; for (const w of ["One line.", "Words that take more than one line of this bar, however wide it is here. ".repeat(4)]) { t.textContent = w; out.push([at(), h()]); } t.replaceChildren(...was); return out; })()`);
     ok("ST-bar", !!r && r[1][1] > r[0][1] + 8 && Math.abs(r[1][0] - r[0][0]) < 0.1, "the bar's button stays where it is as its words take a second line", r); }
-  await still("ST-back", "…and comes back: the same", async () => { H = K.host("lab box", { port }); await until(ON, 40000); await sleep(1500); }, [LOG, /^button#who|^small|^button\.ghost\.ht-open|^span\.hnb-(saved|link)|^div\.pane-body/]);
+  await still("ST-back", "…and comes back: the same", async () => { H = host("lab box", { port }); await until(ON, 40000); await sleep(1500); }, [LOG, /^button#who|^small|^button\.ghost\.ht-open|^span\.hnb-(saved|link)|^div\.pane-body/]);
   // (three files in this browser too, under the host's)
   const BROWSER = `[...document.querySelectorAll("#side-files-body .ft-place")].find((r) => r.dataset.place === "browser")`, HERS = `[...document.querySelectorAll("#side-files-body .ft-row")].some((r) => r.dataset.place === "browser" && r.dataset.path === "/a3.txt")`;
   await ev(`(() => { const dt = new DataTransfer(); for (const n of ["a1.txt", "a2.txt", "a3.txt"]) dt.items.add(new File([n], n, { type: "text/plain" })); ${BROWSER}.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true })); return true; })()`);
@@ -137,5 +168,61 @@ await hostPage("still", { ms: 5 }, async (K) => {
   ok("ST-places-same", (await places()) === "machine,browser", "…as they are now", await places());
   const listed = await ev("window.__listed");
   ok("ST-listed", listed < 1200, "this browser's files listed as soon as the tree is there", listed);
+
+  // ---- a host that never says the level
+  tells = false; said = undefined; at["chat.models"] = (go) => { void go(); return new Promise(() => {}); };
+  const old = host("old box"), WHO_OLD = `/on old box$/.test(document.querySelector("#who").innerText)`;
+  await K.pair(old); await until(`/Opus/.test(document.querySelector("#who").innerText) && ${WHO_OLD}`, 15000); await sleep(300);
+  await still("ST-who-none", "a host that doesn't say the level: its model is there alone after a moment, and nothing else moves", async () => { await sleep(4500); }, [/^small/]);
+  { const l = (await ev("window.__who")).filter((x) => /old box/.test(x[0])), xs = [...new Set(l.map((x) => x[1]))]; ok("ST-who-alone", /^Claude Code · Opus 5\.6 on old box$/.test(l.at(-1)[0]) && xs.length === 2 && xs[1] < xs[0] && l.every((x) => x[2] === l[0][2]), "…without a gap before the host's name", l); }
+  // (and its chat's settings, open before it says anything of Codex: each row is there, and only what's in it comes)
+  const DLG = `document.querySelector("dialog.host-chat-dlg[open]")`, rows = () => ev(`[...${DLG}.querySelectorAll("label.hcs-row, .row button")].map((x) => { const r = x.getBoundingClientRect(), s = x.querySelector("select"); return [s ? x.firstChild.textContent + ": " + s.selectedOptions[0].textContent : x.textContent, Math.round(r.top), Math.round(r.height)]; })`);
+  await click("#who"); await until(`!!${DLG}`);
+  const claude = await rows();
+  await ev(`(() => { const s = ${DLG}.querySelector("select"); s.value = "codex"; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  const unsaid = await rows(), wide = await ev("window.__who.at(-1)[2]");
+  for (let i = 0; i < 400 && !(said?.codex.models.length && whole({ result: said })); i++) await sleep(50);
+  tells = true; old.transport.notify("chat.models", said);
+  await until(`[...${DLG}.querySelectorAll("option")].some((o) => /Stub Mini/.test(o.textContent))`, 5000).catch(() => {});
+  const now = await rows(), words = (l) => l.map((x) => x[0]).slice(0, 3).join(), at3 = (l) => String(l.map((x) => x.slice(1)));
+  ok("ST-settings", words(claude) === "Agent: Claude Code,Model: Opus 5.6,Thinking: …" && words(unsaid) === "Agent: Codex,Model: …,Thinking: …" && words(now) === "Agent: Codex,Model: Stub (default),Thinking: medium (default)" && at3(claude) === at3(unsaid) && at3(unsaid) === at3(now), "the settings opened before the host has said its models: each row is in its place from the start, and what it says by itself comes into them", { claude, unsaid, now });
+  await sleep(100);
+  { const l = await ev("window.__who.at(-1)"); ok("ST-who-later", /^Claude Code · Opus 5\.6 · medium on old box$/.test(l[0]) && l[2] === wide, "…and the level, said after all, into the header, which is as wide", { l, wide }); }
+  await ev(`(${DLG}.close(), true)`);
+
+  // ---- a level that isn't the one its room was kept for, and one that comes after a reload which knew only the model
+  // (the terminal's button, in every frame its host's name is shown in)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const l = window.__term = [], f = () => { const b = document.querySelector(".ht-open"); if (/on third box$/.test(document.querySelector("#who")?.innerText ?? "") && b?.getClientRects().length) { const now = Math.round(b.getBoundingClientRect().left); if (l.at(-1) !== now) l.push(now); } requestAnimationFrame(f); }; f(); })();` });
+  const third = host("third box"), words3 = `document.querySelector("#who").innerText.replace(/\\s+/g, " ")`;
+  let full, tell, n3 = 0; tells = false;
+  const levels = (r, level, codex) => { const x = structuredClone(r); for (const m of x.claude.models) if (level) m.defaultEffort = level; else delete m.defaultEffort; x.codex = { models: codex ?? [] }; return x; };
+  // (all it says of its models is said by hand here; asked, it knows neither the level nor Codex's models)
+  const asked3 = async (go) => { full = (await go()).result; if (n3++) await new Promise((f) => (tell = f)); return { result: levels(full) }; };
+  const says = (level, codex) => { tells = true; third.transport.notify("chat.models", levels(full, level, codex)); tells = false; };
+  at["chat.models"] = asked3;
+  await K.pair(third); await until(`/^Claude Code · Opus 5\\.6 on third box$/.test(${words3})`, 15000); await sleep(300);
+  says("low"); await until(`/ · low on third box$/.test(${words3})`); await sleep(300);
+  { const l = await ev("window.__term"); ok("ST-term-low", l.length === 1, "a level shorter than the room kept for it: the terminal's button stays", l); }
+  const C3 = third.chats.create("claude", "Third").id;
+  // (…known here: its models, not their level)
+  await ev(`(() => { const k = Object.keys(localStorage).find((k) => { try { return !!JSON.parse(localStorage[k])[${JSON.stringify(third.transport.keys.id)}]?.claude?.models; } catch { return false; } }), all = JSON.parse(localStorage[k]); for (const m of all[${JSON.stringify(third.transport.keys.id)}].claude.models) delete m.defaultEffort; localStorage[k] = JSON.stringify(all); return true; })()`);
+  await go(`${origin}/agents/?speed=20&again&chat=${C3}`); await until(`/^Claude Code · Opus 5\\.6 on third box$/.test(${words3}) && ${ON} && window.__term.length`); await sleep(600);
+  says("medium"); await until(`/ · medium on third box$/.test(${words3})`); await sleep(300);
+  { const l = await ev("window.__term"); ok("ST-term-again", l.length === 1, "reloaded with the model known and not its level: the button stays as that comes", l); }
+
+  // ---- the settings, open as the host says more: the keyboard stays where it is, and so do the rows
+  says(""); await until(`/^Claude Code · Opus 5\\.6 on third box$/.test(${words3})`);
+  await click("#who"); await until(`!!${DLG}`);
+  const FIELD = (k) => `[...${DLG}.querySelectorAll("label.hcs-row")].find((x) => x.firstChild.textContent === ${JSON.stringify(k)})?.querySelector("select")`, focused = `document.activeElement?.closest("label.hcs-row")?.firstChild.textContent ?? document.activeElement?.tagName`;
+  await ev(`(window.__model = ${FIELD("Model")}, window.__model.focus(), true)`);
+  says("high"); await until(`/^high/.test(${FIELD("Thinking")}.selectedOptions[0].textContent)`);
+  ok("ST-focus", (await ev(focused)) === "Model" && await ev(`${FIELD("Model")} === window.__model`), "the thinking level comes with the keyboard in Model: it stays there, the menu the same one", await ev(focused));
+  await ev(`(${FIELD("Thinking")}.focus(), true)`); says("low"); await until(`/^low/.test(${FIELD("Thinking")}.selectedOptions[0].textContent)`);
+  ok("ST-focus-own", (await ev(focused)) === "Thinking", "…and in Thinking itself, whose rows are new", await ev(focused));
+  await ev(`(() => { const s = ${FIELD("Agent")}; s.value = "codex"; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  const before3 = await rows();
+  says("low", [{ slug: "plain", name: "Plain", isDefault: true, efforts: [] }]); await until(`/^Plain/.test(${FIELD("Model")}.selectedOptions[0].textContent)`);
+  { const after3 = await rows(); ok("ST-no-levels", words(before3) === "Agent: Codex,Model: …,Thinking: …" && words(after3) === "Agent: Codex,Model: Plain (default),Thinking: None to choose" && at3(before3) === at3(after3), "a model without thinking levels: its row says so, and nothing moves", { before3, after3 }); }
+  await ev(`(${DLG}.close(), true)`); delete at["chat.models"]; tell?.(); tells = true;
   ok("ST-errors", !K.exceptions.length, "no error in the page", K.exceptions.slice(0, 2));
 });
