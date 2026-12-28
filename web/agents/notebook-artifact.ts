@@ -910,7 +910,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       subscribe: (f: (d: unknown) => void) => inner.subscribe((d: any) => {
         const titleChanged = d.name !== comp.meta.name && (moving || d.name === path.split("/").pop()!.replace(/\.ipynb$/i, ""));
         try {
-          if (titleChanged && showsRecord(d, comp.snapshot())) retitled.add(d);
+          // The plain wrapper has no loadRecord. Compare with the previous record's counts
+          // even here: reactive cells show positions, including [1] on a new, unrun cell.
+          if (titleChanged && showsRecord(d, comp.storeSnapshot(true))) retitled.add(d);
         } finally { f(d); }
       }),
     };

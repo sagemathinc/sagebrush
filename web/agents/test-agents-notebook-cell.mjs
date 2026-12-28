@@ -95,6 +95,37 @@ try {
       ok("NC-interpreter", details.away && details.focus && details.top >= details.bar && details.bottom <= details.end, "⋯ > Interpreter brings the details into view below the toolbar and focuses them", details);
       for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
       ok("NC-dismiss", await P.ev(`${pane}.querySelector(".hnb-kpop").hidden && document.activeElement === ${pane}.querySelector(".hnb-kstate")`), "Escape closes the details and returns to the kernel button");
+      const kernel = `${pane}.querySelector(".hnb-kstate")`, pop = `${pane}.querySelector(".hnb-kpop")`;
+      await P.ev(`(${kernel}.click(), ${pop}.querySelector("button").click(), true)`);
+      await P.until(`${kernel}.dataset.state === "idle"`, 60000);
+      await P.send("Emulation.setDeviceMetricsOverride", { width: 375, height: 425, deviceScaleFactor: 1, mobile: true });
+      await P.until(`${pane}.clientWidth <= 375 && ${pane}.clientHeight <= 425`);
+      await P.ev(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`);
+      const phone = await P.ev(`(() => {
+        const p = ${pane}, bar = p.querySelector(".hnb-bar");
+        p.scrollTop = p.scrollHeight;
+        bar.querySelector("[data-nb=morebtn]").click();
+        document.querySelector("[data-nb=moremenu]:not([hidden]) [data-nb=kernel]").click();
+        const r = ${pop}.getBoundingClientRect();
+        return { top: r.top, bar: bar.getBoundingClientRect().bottom, bottom: r.bottom, end: p.getBoundingClientRect().bottom };
+      })()`);
+      ok("NC-short", phone.top >= phone.bar && phone.bottom <= phone.end, "the started interpreter's details fit below the sticky toolbar on a short phone", phone);
+      await P.ev(`(${kernel}.click(), true)`);
+      await P.send("Emulation.clearDeviceMetricsOverride");
+      const code = `${pane}.querySelector(".nb-root .cell:not(.markdown)")`;
+      await P.ev(`(${code}.querySelector("textarea").select(), true)`);
+      await P.send("Input.insertText", { text: "import time; print(41); time.sleep(2); print(42)" });
+      await P.ev(`(${code}.querySelector(".runb").click(), true)`);
+      await P.until(`${kernel}.dataset.state === "busy" && ${code}.querySelector(".out").innerText.includes("41")`, 30000);
+      await P.ev(`(${kernel}.click(), true)`);
+      const press = async (key, vk) => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk }); };
+      await press("Tab", 9);
+      const restart = `document.activeElement === ${pop}.querySelector("button") && document.activeElement.textContent === "Restart"`;
+      const during = await P.ev(`${kernel}.dataset.state === "busy" && ${restart}`);
+      await P.until(`${kernel}.dataset.state === "idle" && ${code}.querySelector(".out").innerText.includes("42")`, 30000);
+      const after = await P.ev(restart);
+      await press("Escape", 27);
+      ok("NC-finish", during && after && await P.ev(`${pop}.hidden && document.activeElement === ${kernel}`), "Restart keeps focus through the end of a run and Escape returns to the kernel button", { during, after });
       // ---- a picture pasted there is in the file downloaded
       await P.ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(${JS(PNG)}), (c) => c.charCodeAt(0))], "p.png", { type: "image/png" })); ${CELL}.querySelector(".me-c").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); return true; })()`);
       ok("NC-paste", await until(P, `/attachment:[0-9a-f]{24}\\.png/.test(${CELL}.querySelector("textarea").value)`), "a picture pasted into it");

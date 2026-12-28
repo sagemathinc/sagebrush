@@ -4535,9 +4535,9 @@ export function createNotebook(root, opts = {}) {
     }
     return doc;
   }
-  function storeSnapshot() {
+  function storeSnapshot(storedCounts = !!store?.loadRecord) {
     const doc = snapshot();
-    return reactive() && store?.loadRecord ? useCounts(doc, shown.synced?.cells) : doc;
+    return reactive() && storedCounts ? useCounts(doc, shown.synced?.cells) : doc;
   }
   // (`timed`: for a save made by the timer. A cell under way is in it with the result it had before; in any other, as on
   //  leaving the page, one that has started is there with what it has so far)

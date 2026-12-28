@@ -225,7 +225,15 @@ export function notebookChrome(o: {
     const cl = btn("✕", "Close the details"); cl.setAttribute("aria-label", "Close the details"); cl.onclick = () => closePop();
     acts.append(rs, cl);
     kids.push(acts);
+    // Stop leaves the dialog open. Cell and connection updates can redraw it again after
+    // focus has moved to Start. Keep the keyboard here only if it was here before the redraw.
+    const focused = kpop.querySelector<HTMLElement>(":focus");
     kpop.replaceChildren(...kids);
+    if (focused) {
+      const next = focused.matches(".hnb-kerr") ? kpop.querySelector<HTMLElement>(".hnb-kerr")
+        : Array.from(acts.querySelectorAll("button")).find((b) => b.textContent === focused.textContent);
+      (next ?? rs).focus({ preventScroll: true });
+    }
   }
   const closePop = () => { kpop.hidden = true; kbtn.setAttribute("aria-expanded", "false"); };
   const openPop = () => {
@@ -234,7 +242,11 @@ export function notebookChrome(o: {
     kbtn.setAttribute("aria-expanded", "true");
     // (⋯ stays in sight even when the kernel's line and these details are above the visible cells)
     kpop.scrollIntoView({ block: "center" });
-    (kpop.querySelector<HTMLElement>(".hnb-kerr") ?? kpop).focus();
+    // On a narrow screen the toolbar can wrap beyond the pane's scroll padding.
+    const pane = kpop.closest<HTMLElement>(".pane-host");
+    const covered = bar.getBoundingClientRect().bottom - kpop.getBoundingClientRect().top;
+    if (pane && covered > 0) pane.scrollTop -= Math.ceil(covered);
+    (kpop.querySelector<HTMLElement>(".hnb-kerr") ?? kpop).focus({ preventScroll: true });
   };
   kbtn.onclick = () => (kpop.hidden ? openPop() : closePop());
   kpop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(); kbtn.focus(); } });
