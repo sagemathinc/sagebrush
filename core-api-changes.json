@@ -1241,6 +1241,125 @@
    "new": "(x, *args=, **kwds=)",
    "reason": "Sage 10.10's own sqrt signature, from the oracle's inspect.signature: (x, *args, **kwds). In Sage the second argument by position is extend for a residue, an element of a finite field or a p-adic number, and prec by keyword: sqrt(GF(7)(2), True) is 3, sqrt(GF(7)(2), prec=True) is 1.0, and only a signature that keeps the two apart can answer both. prec, extend and all are still taken by position and by keyword. Of 9,679 calls (55 numbers of all kinds, None, True, False and 20 by position and by keyword) 34 change, each from a wrong answer or an error to Sage's.",
    "pr": 25761
+  },
+  {
+   "name": "matplotlib.collections.LineCollection.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.collections.PathCollection.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.legend.Text.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Circle.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Ellipse.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.FancyArrow.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.FancyArrowPatch.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Patch.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Polygon.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Rectangle.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Shadow.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Wedge.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Cell.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Patch.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Rectangle.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Text.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.text.Text.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
   }
  ]
 }

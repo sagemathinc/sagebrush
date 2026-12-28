@@ -17,6 +17,7 @@ import { PortableAssets } from "../assets";
 import { buildAssetManifest } from "../asset-manifest";
 import { bootstrap } from "../auth/store";
 import { makeOtp, makeVerifier, normalizeOtp } from "../auth/password";
+import { freePort } from "./free-port.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: site-browser.ts <run dir>");
@@ -31,13 +32,7 @@ const ok = (c: unknown, what: string) => {
   }
 };
 writeFileSync(join(dir, "assets/index.html"), "<!doctype html><title>home</title><h1>home</h1>");
-const free = () => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const p = l.port;
-  l.stop(true);
-  return p;
-};
-const port = free(), fport = free();
+const port = freePort(), fport = freePort();
 const origin = `http://site.localhost:${port}`, filesOrigin = `http://files.localhost:${fport}`;
 const arrived: { host: string; cookie: string | null; path: string }[] = [];
 const toWorker: { cookie: string | null }[] = [];

@@ -1,0 +1,54 @@
+// Rewritten from public sources: Magma 2.18's printed answers.
+// Prune, Include, Exclude: sequences, sets, lists, tuples, strings, ranges, as functions and with ~.
+Prune([1, 2, 3]); Prune([5]); Universe(Prune([1/2])); Prune(<1, "a", 2>); Prune([* 1, "a", {2} *]); Prune("abc"); #Prune("");
+S := [1, 2, 3]; Prune(~S); S; L := [* 1, 2 *]; Prune(~L); L; t := <1, 2>; Prune(~t); t; s := "ab"; Prune(~s); s;
+Prune([1..4]); Prune([10..1 by -3]); #Prune([1..10^6]); S := [1..10^6]; Prune(~S); S; S := [1, 2]; S[5] := 7; Prune(S);
+f := Factorization(12); Prune(f); Type(Prune(f)); T := Prune([[1], [2, 3]]); T;
+Include([3, 1], 2); Include([3, 1], 3); Include({1, 2}, 5); Include({@ 3, 1 @}, 2); Include({@ 3, 1 @}, 1); Include({* 1, 2 *}, 1); Include([], 4); Include({}, 4);
+Exclude([3, 1, 3, 2], 3); Exclude([3, 1], 7); Exclude({1, 2, 3}, 2); Exclude({1, 2}, 5); Exclude({* 1, 1, 2 *}, 1); Exclude({* 1, 2 *}, 1); Exclude([1/2, 1], 1/2);
+S := [3, 1]; Include(~S, 2); S; Exclude(~S, 3); S; S := {1, 2}; Include(~S, 7); S; Exclude(~S, 1); S; S := {* 1 *}; Include(~S, 1); S; Exclude(~S, 1); S;
+Include([1..3], 4); Include([1..3], 9); Include([1..3], 2); Include([1..1], 3); Exclude([1..5], 1); Exclude([1..5], 5); Exclude([1..5], 3); Exclude([1..10^6], 1); Include([1..10^6], 5);
+Include({1..3}, 4); Include({1..3}, 2); Exclude({1..3}, 3); S := [1..10^6]; Exclude(~S, 10^6); S;
+// x goes into the universe of S
+Include([1/2], 3); Include([1, 2], 6/2); Include([1, 2], 3.0); Include({Integers() | 1}, GF(5)!3); Include([GF(5) | 1], 7); Exclude([GF(5) | 1, 2], 6); Exclude({1/2, 1}, 1); Include([Rationals() | ], 2);
+Include([1, 2], [3]); Include({GF(5) | }, [6]); Include([GF(5) | 1], [0]); Include({GF(25) | }, [GF(5) | 2]); Exclude([1, 2, 3], [2]);
+U := {1, 2, 3}; Include({U | 1}, 3); S := {U | 1}; Include(~S, 2); S; Universe(S); Include([[1], [2]], [3, 4]); Include({<1, 2>}, <1, 3/1>);
+S := [1, 2]; T := S; Include(~T, 3); Exclude(~T, 1); S; T; S := {@ @}; Include(~S, 1); S;
+// errors: S stays as it was
+Prune([]);
+Prune([* *]);
+Prune(<>);
+Prune({1, 2});
+Prune({@ 1, 2 @});
+Prune(5);
+Prune([1], 2);
+S := []; Prune(~S);
+Prune(~never);
+Include([1, 2], 1/2);
+Include([1, 2], "a");
+Include([1, 2], 1.5);
+Include({1, 2}, "a");
+Include({1, 2}, 1/2);
+Include({1, 2}, GF(4).1);
+Include({GF(5) | 1}, GF(7)!1);
+Include({GF(5) | 1}, 1/5);
+Include({GF(5) | 1}, {1});
+Include([GF(5) | 1], <1, 2>);
+Include({GF(5) | 1}, [1, 2]);
+Include({Rationals() | }, [1, 2, 3]);
+Include({U | 1}, 4);
+Include([U | 1], 4);
+Include({[1, 2] | 1}, 4);
+Exclude({1, 2}, "a");
+Exclude([1, 2], 1/2);
+Exclude({@ 1, 2 @}, 1);
+Include([* 1 *], 2);
+Include(5, 2);
+Include([1]);
+Include(~never, 1);
+Exclude(~never, 1);
+S := {1, 2}; Include(~S, "a");
+S := [1, 2];
+Exclude(~S, "a");
+Include(~S, 1/2);
+S;

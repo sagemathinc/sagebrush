@@ -353,6 +353,27 @@ def _complex_order(op, x, y, where=True):
     return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
 
 
+def _complex_scalar_order(op, x, y):
+    """<, <=, > or >= of two scalars, one of them a NumPy complex number: NumPy's scalar operators order by the real
+    part, and by the imaginary part only where the real parts are equal, so a NaN in a part not compared changes nothing
+    (np.complex128(0) < complex(1, nan) is True), where np.less and the arrays' operators give False; no warning. Only
+    where one of the two has the result's type: a complex64 with a float64 or an int64 is the ufunc's."""
+    dt = result_type(x, y)
+    if dt not in [v.dtype for v in (x, y) if isinstance(v, (generic, ndarray))]:
+        return _complex_order(op, x, y)
+    if dt == complex64:
+        # (a Python number in single precision, as each side is read)
+        for v in (x, y):
+            if type(v) in (_builtins.float, _builtins.complex):
+                _fp_report("cast", over=_narrow_flags(asarray([v.real, v.imag]))[0])
+    # (the numbers' own values, whatever a subclass's __complex__ says; a Python number too small for single precision is
+    # not reported, as NumPy's scalar math doesn't, where an array's cast would be under np.errstate "raise")
+    with errstate(all="ignore"):
+        a, b = (asarray(v).astype(dt).astype(complex128)[()] for v in (x, y))
+    f = _LOOP_CMP[op]
+    return bool_(f(a.imag, b.imag) if a.real == b.real else f(a.real, b.real))
+
+
 def _other_sequence(other):
     """Whether other is a sequence of a class NumPy knows nothing of (a deque, a UserList), which it reads as an array."""
     t = type(other)
@@ -7961,13 +7982,31 @@ def tile(A, reps):
         if unknown:
             raise ValueError("cannot reshape array of size 0 into shape (%s)" % text[1:])
         return A.reshape(shape)
+    # (what can't be made is refused before any copy is, from the exact lengths and in NumPy's order: a count that is no
+    # C long while A has elements, then the result's shape and size)
+    if A.size and _builtins.any(r > (1 << 63) - 1 for r in reps):
+        raise OverflowError("Python int too large to convert to C long")
+    shape = tuple(s * r for s, r in zip(A.shape, reps))
+    if 0 in shape:
+        # (a reshape as NumPy's last step is, so the result has a base: A, or without any element of A new and writable)
+        return (empty(0, A.dtype) if A.size else A).reshape(shape)
+    size = _math.prod(shape) * A.dtype.itemsize
+    if size >= 1 << 63:
+        raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")
+    if size >= 1 << 28:
+        empty(shape, A.dtype)  # (whether there is room for it)
     for ax, r in enumerate(reps):
-        if r == 0:
-            # (no copies: the axis is empty, as NumPy's tile gives)
-            A = A[(slice(None),) * ax + (slice(0, 0),)]
-        elif r != 1:
-            A = _of_dtype(concatenate([A] * r, axis=ax), A.dtype)
+        if r != 1:
+            A = _of_dtype(_copies(A, r, ax), A.dtype)
     return A
+
+
+def _copies(a, n, axis):
+    """n copies of a after one another; many of them from copies of 64, not from a list as long as the result"""
+    if n <= 64:
+        return concatenate([a] * n, axis=axis)
+    q, m = divmod(n, 64)
+    return concatenate([_copies(a, q, axis)] * 64 + [a] * m, axis=axis)
 
 
 def flip(m, axis=None):
