@@ -194,17 +194,17 @@ _KEYWORDS = set("break case catch classdef continue else elseif end for function
 
 def make_valid_name(s):
     """matlab.lang.makeValidName: whitespace removed, the letter after it capitalized; other invalid characters
-    replaced by underscores; a name not starting with a letter, or a keyword, prefixed with x; at most 63
+    replaced by underscores; a name not starting with a letter, or a keyword, prefixed with x; at most 2048
     characters"""
-    if _NAME.match(s) and s not in _KEYWORDS and len(s) <= 63:
+    if _NAME.match(s) and s not in _KEYWORDS and len(s) <= 2048:
         return s
     if s in _KEYWORDS:
-        return ("x" + s[:1].upper() + s[1:])[:63]
+        return ("x" + s[:1].upper() + s[1:])[:2048]
     s = re.sub(r"\s+(\S)", lambda m: m.group(1).upper(), s.strip())
     s = re.sub(r"[^A-Za-z0-9_]", "_", s)
     if not s or not s[0].isalpha() or not s[0].isascii():
         s = "x" + s
-    return s[:63]
+    return s[:2048]
 
 
 def _admit(text):

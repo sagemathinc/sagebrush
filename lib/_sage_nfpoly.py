@@ -601,8 +601,12 @@ class Polynomial_nf:
             v^2 - a
             sage: (v^2 + 2).map_coefficients(lambda c: c + 1, QQ)
             2*v^2 + 3
+            sage: (a*v).map_coefficients(K.embeddings(CDF)[1])
+            1.7320508075688772*I*v
         """
         from _sage_poly import PolynomialRing
+        if new_base_ring is None and callable(getattr(f, "codomain", None)):
+            new_base_ring = f.codomain()  # (a homomorphism of the coefficients, over its codomain)
         R = self._ring if new_base_ring is None else PolynomialRing(new_base_ring, self._ring._name)
         B = R.base_ring()
         return R([B(f(c)) if c else 0 for c in self._c])
@@ -874,6 +878,8 @@ class Polynomial_nf:
 
     def __add__(self, b):
         _refuse_inexact(self, b, "+")
+        if type(b).__name__ == "FractionFieldElement" and not isinstance(self._ring, _PolynomialRingOverRing):
+            return b.__radd__(self)  # (x + x/x is in the field of fractions, as over QQ)
         b = self._coerce(b)
         if b is None:
             return NotImplemented
@@ -895,6 +901,8 @@ class Polynomial_nf:
 
     def __sub__(self, b):
         _refuse_inexact(self, b, "-")
+        if type(b).__name__ == "FractionFieldElement" and not isinstance(self._ring, _PolynomialRingOverRing):
+            return b.__rsub__(self)
         b = self._coerce(b)
         if b is None:
             return NotImplemented
@@ -1095,6 +1103,8 @@ class Polynomial_nf:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, b):
+        if type(b).__name__ in ("_TowerPolynomial", "Polynomial_nf") and b._ring is not self._ring and b.base_ring() == self._ring:
+            return b.degree() <= 0 and self == b[0]  # (a constant of K['x']['y'])
         if (_parents._is_a(b, _parents._POLYNOMIALS) and b.parent() is not self._ring
                 or _inexact_number(b) or _parents._is_a(b, _parents._ALGEBRAIC)):
             return self._order(b, _parents._op.eq)
@@ -1188,8 +1198,6 @@ class Polynomial_nf:
             (6, 2*a + 7)
         """
         from _sage_poly import _univariate_subs
-        if args and args[0] and kwds.get(self._ring._name, self) is None:
-            del kwds[self._ring._name]  # (f.subs(2, y=None) is f(2), as Sage)
         return _univariate_subs(self, args, kwds)
 
     substitute = subs

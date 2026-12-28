@@ -1,0 +1,36 @@
+Zp ZZ[x] x:T 1:T 0:T 1+2x:T O(3)x:T x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Zp QQ[x] x:T 1:T 0:T 1+2x:T O(3)x:T x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Zp ZZ[t] x:F 1:F 0:F 1+2x:F O(3)x:F x+O3:F 2-x+O3:F x/2+O3:F O3:F z:F z+O3:F
+Zp Zp[x] x:T 1:T 0:T 1+2x:T O(3)x:T x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Zp Qp[x] x:T 1:T 0:T 1+2x:T O(3)x:T x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Zp polynomials over ZZ in the ring [True, True, True, True, False] [(1 + O(3^4))*x, 2 + O(3^4) + (3 + O(3^5))*x]
+Qp ZZ[x] x:T 1:T 0:T 1+2x:T O(3)x:T x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Qp QQ[x] x:T 1:T 0:T 1+2x:T O(3)x:T x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Qp ZZ[t] x:F 1:F 0:F 1+2x:F O(3)x:F x+O3:F 2-x+O3:F x/2+O3:F O3:F z:F z+O3:F
+Qp Zp[x] x:T 1:T 0:T 1+2x:T O(3)x:T x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Qp Qp[x] x:T 1:T 0:T 1+2x:T O(3)x:T x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Qp polynomials over ZZ in the ring [True, True, True, True, False] [(1 + O(3^4))*x, 2 + O(3^4) + (3 + O(3^5))*x]
+Zq ZZ[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:F 2-x+O3:F x/2+O3:F O3:T z:F z+O3:F
+Zq ZZ[t] x:F 1:F 0:F 1+2x:F O(3)x:F x+O3:F 2-x+O3:F x/2+O3:F O3:F z:F z+O3:F
+Zq Zp[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Zq Qp[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Zq polynomials over ZZ in the ring [True, True, True, True, False] [(1 + O(3^4))*x, 2 + O(3^4) + (3 + O(3^5))*x]
+Qq ZZ[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:F 2-x+O3:F x/2+O3:F O3:T z:F z+O3:F
+Qq QQ[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Qq ZZ[t] x:F 1:F 0:F 1+2x:F O(3)x:F x+O3:F 2-x+O3:F x/2+O3:F O3:F z:F z+O3:F
+Qq Zp[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Qq Qp[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Qq polynomials over ZZ in the ring [True, True, True, True, False] [(1 + O(3^4))*x, 2 + O(3^4) + (3 + O(3^5))*x]
+Ze ZZ[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Ze QQ[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Ze ZZ[t] x:F 1:F 0:F 1+2x:F O(3)x:F x+O3:F 2-x+O3:F x/2+O3:F O3:F z:F z+O3:F
+Ze Zp[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Ze Qp[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Ze polynomials over ZZ in the ring [True, True, True, True, False] [(1 + O(e^8))*x, 2 + O(e^8) + (e^2 + O(e^10))*x]
+Qe ZZ[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Qe QQ[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Qe ZZ[t] x:F 1:F 0:F 1+2x:F O(3)x:F x+O3:F 2-x+O3:F x/2+O3:F O3:F z:F z+O3:F
+Qe Zp[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Qe Qp[x] x:F 1:F 0:T 1+2x:F O(3)x:F x+O3:T 2-x+O3:T x/2+O3:T O3:T z:F z+O3:F
+Qe polynomials over ZZ in the ring [True, True, True, True, False] [(1 + O(w^8))*x, 2 + O(w^8) + (w^2 + O(w^10))*x]
+False False False True

@@ -38,6 +38,24 @@ def _prime(p):
     return _sage_ff._is_prime(p)
 
 
+_EXTENSIONS = ("UnramifiedExtensionElement", "EisensteinExtensionElement")
+
+
+def _ground_member(R, x):
+    """Whether x, of an extension of Qp or Zp, is in R, that is ZZ or QQ: by its value in Qp.
+
+    Sage finds no number of positive valuation of a ramified extension there::
+
+        sage: W.<w> = Qp(3, 2).extension(QQ['y'].gen()^2 - 3); K.<t> = Qq(9, 2)
+        sage: [c in ZZ for c in (W(1), W(0), W(3), w^2, w, K(3), t)], W(1/3) in QQ
+        ([True, True, False, False, False, True, False], True)
+    """
+    if type(x).__name__ == _EXTENSIONS[1] and x and x.valuation() > 0:
+        return False
+    c = x._ground()
+    return c is not None and c in R
+
+
 def member(R, x):
     """Whether x is in the ring R: x converts into R and the result equals x
     (Sage's rule for `x in R`).
@@ -67,7 +85,13 @@ def member(R, x):
         if kind == "other" and not _is_a(x, _SERIES):
             return False
         if type(x).__name__ == "Polynomial_padic":
+            if type(R).__name__.startswith(("Unramified", "Eisenstein")):
+                from _sage_padic_ext import constant_value
+                c = constant_value(x, R)
+                return c is not None and c in R
             return x.degree() <= 0 and x[0] in R
+        if R is _ZZ[0] and type(x).__name__ in _EXTENSIONS:
+            return _ground_member(R, x)
     try:
         return bool(R(x) == x)
     except (TypeError, ValueError, ArithmeticError):
@@ -138,6 +162,8 @@ def value_member(R, x):
     """
     if type(x) is not int and not isinstance(x, _Fraction):
         symbolic = getattr(R, "_symbolic_ring", False)
+        if R is _parent_QQ() and type(x).__name__ in _EXTENSIONS:
+            return _ground_member(R, x)
         if x is None or isinstance(x, (str, bytes, list, tuple, dict)):
             return False
         if parent_of(x) is R:
@@ -266,10 +292,20 @@ def polynomial_member(R, x, B=None):
         (True, False, True)
         sage: QQ[['x']].gen() in QQ['x'], QQ['x,y'](2) in GF(5)['x,y'], ZZ['x,y'](2) in GF(5)['x,y']
         (True, False, True)
+        sage: u = QQ[['x']].gen(); u + O(u^2) in QQ['x'], u/2 + O(u^2) in ZZ['x'], u + O(u^2) in QQ['x,y']
+        (True, False, False)
+        sage: O(u^2) in GF(5)['x'], O(ZZ[['x']].gen()^2) in GF(5)['x'], O(GF(5)[['x']].gen()^2) in GF(7)['x']
+        (False, True, False)
         sage: t = GF(5)[['x']].gen(); O(t^2) in GF(5)['x'], 1 + t + O(t^3) in ZZ['x'], O(t^2) in GF(7)['x'], O(t^2) in GF(5)['y']
         (True, True, False, False)
         sage: x = SR.var('x'); x in QQ['x,y'], (x == 1) in QQ['x,y'], (x == 1) in QQ['x']['y']
         (True, False, False)
+
+    An exact power series over an extension of Zp or Qp is in none but 0; one that is cut off is where its terms are::
+
+        sage: x = PowerSeriesRing(Qq(9, 4, names='a'), 'x').gen(); f = x + O(x^3)
+        sage: x in ZZ['x'], x in QQ['x'], f in ZZ['x'], f in QQ['x'], x - x in ZZ['x'], 0*x in ZZ['x'], ZZ['x'].gen() in x.parent()
+        (False, False, False, True, False, True, True)
     """
     if B is None:
         B = R.base_ring()
@@ -281,6 +317,10 @@ def polynomial_member(R, x, B=None):
         return True
     if _over_series(x):
         return _over_series_member(R, x)
+    if _is_a(x, _SERIES) and not x._R._laurent and x._c:
+        E = type(x._R._base).__name__
+        if E.startswith("Unramified") and B is _ZZ[0] or x._prec is None and E.startswith(("Unramified", "Eisenstein")):
+            return False  # (Sage has no polynomial over ZZ for the first; of the others, it finds no exact one equal but 0)
     if _apart(R, x):
         return False
     if type(x).__name__ == "QuotientRingElement":
@@ -332,6 +372,8 @@ def polynomial_member(R, x, B=None):
             return x in B
         if _characteristic(x) and B is not _ZZ[0] and not _ring_characteristic(B):
             return False
+        if (x._prec is not None or not any(x._c)) and B is not _ZZ[0] and x._R._base is not _ZZ[0] and _ring_characteristic(B) != _ring_characteristic(x._R._base):
+            return False  # (O(x^2) of QQ[[x]] is not in GF(5)['x'])
         return _all_in(x._c, B)
     if _is_a(x, _POLYNOMIALS):
         P, C = x.parent(), x.base_ring()
@@ -364,8 +406,11 @@ def polynomial_member(R, x, B=None):
             return True
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
             return False
-    if type(x).__name__ == "Polynomial_padic" and x.parent().variable_name() not in _names(R):
-        return False
+    if type(x).__name__ == "Polynomial_padic":
+        if x.parent().variable_name() not in _names(R):
+            return False
+        if x.degree() > 0 and not several:
+            return not _ring_characteristic(B) and _all_in(x.list(), B)
     if _characteristic(x) == 1 and _ring_characteristic(B) > 1:
         return False  # (the zero ring's 0)
     return x in B

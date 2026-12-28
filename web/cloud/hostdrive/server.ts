@@ -262,9 +262,10 @@ async function token(req: Request, env: HostDriveEnv): Promise<Response> {
   const read = READ_GRANT_RE.test(given);
   if (!read && !GRANT_RE.test(given)) return err(401, "no such grant");
   const hash = await sha256hex(given), limit = limitOf(env);
-  const row = () => env.SHARE_DB!.prepare(`SELECT d.volume, d.account_id, d.host, d.budget, ${read ? "d.restore_until" : "NULL"} AS until, a.deleting IS NOT NULL AS busy FROM host_drives d JOIN accounts a ON a.account_id = d.account_id WHERE ${read ? "d.restore_hash = ?1 AND d.restore_until > ?2" : "d.grant_hash = ?1"} AND d.deleting IS NULL AND a.disabled IS NULL`).bind(...(read ? [hash, seconds() + MINT_MIN_S] : [hash])).first<{ until: number | null; volume: string; account_id: string; host: string; budget: number | null; busy: number }>();
-  // (its account's shares are being deleted, which the account and this copy outlive: a host told "no such grant" would
-  //  stop for good. An account that goes itself takes the grant with it)
+  const row = () => env.SHARE_DB!.prepare(`SELECT d.volume, d.account_id, d.host, d.budget, ${read ? "d.restore_until" : "NULL"} AS until, (a.deleting IS NOT NULL OR a.disabled IS NOT NULL) AS busy FROM host_drives d JOIN accounts a ON a.account_id = d.account_id WHERE ${read ? "d.restore_hash = ?1 AND d.restore_until > ?2" : "d.grant_hash = ?1"} AND d.deleting IS NULL`).bind(...(read ? [hash, seconds() + MINT_MIN_S] : [hash])).first<{ until: number | null; volume: string; account_id: string; host: string; budget: number | null; busy: number }>();
+  // (its account's shares are being deleted, which the account and this copy outlive, or it is blocked, which may be undone:
+  //  nothing is given out, but a host told "no such grant" would stop for good. An account that goes itself takes the grant
+  //  with it)
   const busy = () => err(503, "not right now; try again soon");
   const d = await row();
   if (d?.busy) return busy();

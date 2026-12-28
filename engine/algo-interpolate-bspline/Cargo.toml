@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-interpolate-bspline"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "B-spline basis kernel: knots, values, derivatives, band collocation and Gram matrices, band LU and Cholesky"
+
+[lib]
+name = "bspline"
+
+[lints]
+workspace = true
