@@ -10920,9 +10920,9 @@ def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None, descending=Non
     self[...] = sort(self, axis, kind, order, stable=stable, descending=descending)
 
 
-def _m_tofile(self, fid, sep="", format="%s"):
+def _m_tofile(self, file, sep="", format="%s"):
     from numpy._npyio import _tofile
-    return _tofile(self, fid, sep, format)
+    return _tofile(self, file, sep, format)
 
 
 def _m_put(self, indices, values, mode="raise"):

@@ -50,14 +50,15 @@ def fmt(v):
 
 
 # Not compared, where sagebrush's answer is another: files opened in text mode (refused here, in words), text that
-# genfromtxt or a gzip file refuses in other words, the place of the file after text that is no number, and converters
-# whose results are arrays or complex numbers.
+# genfromtxt or a gzip file refuses in other words, the place of the file after some text that is no number, converters
+# whose results are arrays or complex numbers, UTF-32 text that isn't any (NumPy: SystemError), and what
+# design/python-deviations.md lists: text that NumPy takes for a number though it is none.
 DIFFERENT = set("""
-    13d 15a 15b 15c 15e 40s 41a 41b 41e 41i 42a 42b 42c 53a 53b 54a 560 561 570 571 580 581 62f 630 631 67a
-    67b 67d 67e 67f 67g 67h 67i 67j 67k 67l 67n 67o 68a 68b 68c 68d 68e 68f 690 691 692 72a 72b 74d 74j 75a
-    75b 75c 75d 75e 75f 76a 76b 76c 76d 76e 76f 76g 780 781 791 802 81a 81b 81c 81d 81e 81f 81g 82a 82b 82d
-    82f 82g 82h 82i 82k 82l 82m 82n 830 831 832 833 834 835 836 837 840 841 842 845 85a 85b 860 861 862 863
-    864 870 871 872 873 874 880 881 882 883 890 891 892 90a 90b 91 920 921 922 923 9a 97""".split())
+    13d 15a 15b 15c 15e 40s 41a 41b 41e 41i 42a 42b 42c 53a 53b 54a 560 561 570 571 580 581 62f 67k 67l 67n 67o
+    68a 68b 68c 68d 68e 68f 690 691 692 72a 72b 74d 75a 75b 75c 75d 75e 75f 76a 76b 76c 76d 76e 76f 76g 780 781
+    791 802 81a 81b 81c 81d 81e 81f 81g 82a 82b 82d 82f 82g 82h 82i 82k 82l 82m 82n 830 831 832 833 834 835 836
+    837 85a 85b 860 861 862 863 864 870 871 872 873 874 880 881 882 883 890 891 892 90a 90b 91 920 921 922 923
+    9a 67c 9942 9952 10131 10191 10280-1 102801 102802 10282-1 102821 102822 1031-11 103111 103121 103151""".split())
 
 
 def show(label, f):
@@ -394,7 +395,7 @@ class IntOnly:
 
 
 for k, (dt, v) in enumerate([("int8", MyInt(128)), ("int8", Index(128)), ("int8", IntOnly()), ("int8", np.int16(300)),
-                             ("int8", np.int16(-128)), ("uint8", np.int16(-1)), ("uint8", np.float64(256)), ("uint8", MyInt(-1)),
+                             ("int8", np.int16(-128)), ("uint8", np.int16(-1)), ("uint8", np.float64(255)), ("uint8", MyInt(-1)),
                              ("int8", MyInt(5)), ("int8", 300.0), ("int64", np.uint64(2**64 - 1)), ("int8", Index(-3))]):
     show("62%s" % "abcdefghijkl"[k], lambda: L("x", dtype=dt, converters=lambda s: v))
 
@@ -700,3 +701,129 @@ def strict_rest(data, n, **k):
 
 for k, (data, n, enc) in enumerate([(b"\xef\xbb\xbfAB", 1, "utf-8-sig"), (b"\xef\xbb\xbfAB", 3, "utf-8-sig"), (b"A\xc3\xa9B", 2, "utf-8"), (b"A\xc3\xa9B", 3, "utf-8")]):
     show("92%d" % k, lambda: strict_rest(data, n, encoding=enc))
+
+
+# 93: the numeric review's cases: a gzip file's text is UTF-8 too; complex arrays with no rows
+show("93a", lambda: (np.savetxt(path("h1.gz"), [1, 2], header="é", fmt="%d"), _zlib.decompress(raw("h1.gz"), 31), np.loadtxt(path("h1.gz"))))
+show("93b", lambda: (np.savetxt(path("h2.gz"), [1, 2], header="μ", footer="→", fmt="%d"), _zlib.decompress(raw("h2.gz"), 31)))
+show("93c", lambda: (np.savetxt(path("h3.gz"), [1], header="é", fmt="%d", encoding="latin1"), _zlib.decompress(raw("h3.gz"), 31)))
+for k, shape in enumerate([(0,), (0, 2), (2, 0), (0, 0), (1, 1)]):
+    show("94%d" % k, lambda: (np.savetxt(path("c%d.txt" % k), np.zeros(shape, dtype=complex), header="h", fmt="%g"), raw("c%d.txt" % k)))
+
+
+# 95: every kind of open binary file, at the place where it is
+def through(mode, sep="", **k):
+    with open(path("k.bin", b"0123456789abcdef"), mode, **k) as f:
+        if "r" in mode:
+            f.seek(3)
+        f.write(b"<")
+        np.array([65, 66], dtype="u1").tofile(f, sep=sep)
+        t = f.tell()
+        f.write(b">")
+        if "+" not in mode:
+            return t, f.closed
+        f.seek(1)
+        a = np.fromfile(f, dtype="u1", count=3)
+        b = np.fromfile(f, dtype="<u2", count=1, offset=1)
+        return t, a, b, f.tell(), f.read(2), np.fromfile(f, dtype="<u4"), f.read()
+
+
+for k, mode in enumerate(["wb", "ab", "xb", "r+b", "w+b", "a+b"]):
+    for j, buffering in enumerate([-1, 0, 5]):
+        if mode == "xb":
+            show("95%d%d" % (k, j), lambda: (np.arange(3, dtype="u1").tofile(open(path("x%d.bin" % j), mode, buffering)), len(raw("x%d.bin" % j))))
+        else:
+            show("95%d%d" % (k, j), lambda: (through(mode, buffering=buffering), raw("k.bin")))
+            show("96%d%d" % (k, j), lambda: (through(mode, ", ", buffering=buffering), raw("k.bin")))
+
+
+def error_of(f):
+    try:
+        return f()
+    except Exception as e:
+        return "OSError" if isinstance(e, OSError) else type(e).__name__
+
+
+def wrong_way(mode, buffering):
+    with open(path("k2.bin", b"0123"), mode, buffering) as f:
+        r = error_of(lambda: np.fromfile(f, dtype="u1")) if mode != "rb" else error_of(lambda: np.zeros(2).tofile(f))
+    return r, raw("k2.bin"), error_of(lambda: np.zeros(2).tofile(f)), error_of(lambda: np.fromfile(f))
+
+
+for k, mode in enumerate(["wb", "ab", "rb"]):
+    show("97%d" % k, lambda: (wrong_way(mode, -1), wrong_way(mode, 0)))
+
+
+def big_through_small_buffer():
+    a = np.arange(50000.0)
+    with open(path("big.bin"), "wb", 100) as f:
+        f.write(b"head")
+        a.tofile(f)
+        f.write(b"tail")
+    with open(path("big.bin"), "rb", 0) as f:
+        return f.read(4), (np.fromfile(f, count=50000) == a).all(), f.read()
+
+
+show("98", big_through_small_buffer)
+
+
+# 99: the second reader's cases: separators that a number may hold, signs, how far a file is read
+def at_file(data, *a, **k):
+    with open(path("k3.bin", data), "rb") as f:
+        r = error_of(lambda: np.fromfile(f, *a, **k))
+        return r, f.tell(), f.read()
+
+
+for k, (t, sep) in enumerate([("1.2", "."), ("1e2", "e"), ("1.2.3.4", "."), ("1.5e3.5", "e"), ("1-2", "-"), ("1+2", "+"), ("1x2", "x"), ("1n2", "n")]):
+    for j, dt in enumerate(("f8", "i4", "c16")):
+        show("99%d%d" % (k, j), lambda: (error_of(lambda: np.fromstring(t, dtype=dt, sep=sep)), at_file(t.encode(), dtype=dt, sep=sep)))
+for k, t in enumerate(["-1", "+1", "-0", "300", "9223372036854775808", "7"]):
+    for dt in ("u1", "u2", "u4", "i1", "i2"):
+        show("100%d%s" % (k, dt), lambda: (error_of(lambda: np.fromstring(t, dtype=dt, sep=" ")), at_file(t.encode(), dtype=dt, sep=" ")))
+for k, t in enumerate(["1+2J", "1+2j", "2j", "1+2", "1j2", "nan(foo)", "NaN() 2", "nan(a-b)", "1+nan(x)j", "1+2 3", "1 +2j", "-infj"]):
+    for j, dt in enumerate(("f8", "c16")):
+        show("101%d%d" % (k, j), lambda: error_of(lambda: np.fromstring(t, dtype=dt, sep=" ")))
+for k, data in enumerate([b"1  ", b"1  x", b"1,  -q", b"1 , 2", b"1 ,", b"1,,2", b",1", b"", b"  ", b"q", b"  -", b"1 ; ; 2", b"1\x1c2", b"1,na", b"1, 2 3"]):
+    for j, sep in enumerate((",", " ", "; ;", ", ")):
+        for count in (-1, 1, 2):
+            show("102%d%d%d" % (k, j, count), lambda: at_file(data, dtype=[float, int][j % 2], sep=sep, count=count))
+for k, dt in enumerate(("i2", "U1", "u1", "f8")):
+    for count in (-1, 0, 1, 2, 5):
+        for offset in (0, 1, 2, 9, -1):
+            show("103%d%d%d" % (k, count, offset), lambda: (at_file(b"\x01\x00\x02\x00\x03", dtype=dt, count=count, offset=offset), at_file(b"", dtype=dt, count=count)))
+show("104", lambda: [error_of(lambda: np.fromfile(path("k4.bin", b"abc"), "u1", offset=o)) for o in (0.0, None, "1")])
+show("105", lambda: (at_file(b"abc", "U", count=0)[1:], at_file(b"abc", "U", count=2)[1:], at_file(b"abc", "U")))
+
+
+def into(a, *k, **kw):
+    path("k5.bin", b"keep")
+    return error_of(lambda: a.tofile(*k, **kw)), raw("k5.bin")
+
+
+k5 = path("k5.bin", b"keep")
+show("106", lambda: (into(np.array([5], "u1"), fid=k5), into(np.array([5], "u1"), file=k5), into(np.array([1, 2]), k5, sep="é"),
+                     into(np.array(["é"]), k5, sep=","), into(np.array([1, 2]), k5, ",", "%dé")))
+times10 = lambda s: 10 * float(s)
+for k, rows in enumerate((["1 2 3", "4 5"], ["4 5", "1 2 3"], ["1 2 3", "4 5 6"])):
+    show("107%d" % k, lambda: [np.loadtxt(rows, usecols=u, converters={c: times10}) for u, c in ((-1, -1), (1, 1), ([0, -1], -1), ([0, -1], 0), ([1, 0], 5), ([-2, -1], -2))])
+for k, f in enumerate((np.float32, np.float64, float, np.int64, lambda s: np.complex128(float(s)))):
+    for j, (t, dt) in enumerate((("300", "i1"), ("-7", "i1"), ("2.7" if k != 3 else "2", "u1"), ("nan" if k != 3 else "9", "i1"))):
+        show("108%d%d" % (k, j), lambda: np.loadtxt([t], dtype=dt, converters=f))
+for k, f in enumerate((np.int64, np.float32, np.bool_, float, str, lambda s: None, lambda s: [1], lambda s: np.array(5))):
+    show("109%d" % k, lambda: np.loadtxt(["0 1", "2 3"], dtype=str, converters=f))
+for k, (rows, kw) in enumerate([(['# "x"', "1,2"], {}), (['"" # "x"', "1"], dict(dtype=str)), (['"a//b",c'], dict(dtype=str, comments="//")), (["a,c"], dict(dtype=str, comments=["#", "%"])),
+                               (['"1",2\n3,4'], {}), (['"1",2\r3,4'], {}), (['"1",2\r\n'], {}), (['"1",2\n\n'], {}), (['"1",2#\n3'], {}), (['"a\nb",c'], dict(dtype=str)), (['"a"\r#b'], dict(dtype=str))]):
+    show("110%d" % k, lambda: np.loadtxt(rows, delimiter=",", quotechar='"', **kw))
+
+
+def rest_of(text, **k):
+    f = io.StringIO(text)
+    return np.loadtxt(f, **k), f.tell()
+
+
+for text in ("1\n2\n3\n", "#a\n1\n2\n", "\n\n1\n"):
+    show("111" + repr(text), lambda: [rest_of(text, skiprows=s, max_rows=m) for s in (0, 1, 2, 9) for m in (0, 1, 2, None)])
+for n in (0, 10, 8000, 20000, 100000):
+    show("112%d" % n, lambda: [err_type(lambda: np.loadtxt(path("late.txt", b"1\n" * n + b"\xff"), max_rows=m, encoding=e).sum()) for m in (1, 5000, None) for e in (None, "ascii")])
+for k, (a, v) in enumerate([(np.matrix([[1, 2], [3, 4]]), lambda a: a[0]), (np.array([[1, 2], [3, 4]]), lambda a: np.asmatrix(a)[0]), (np.matrix([[1, 2], [3, 4]]), lambda a: np.asarray(a)[0])]):
+    show("113%d" % k, lambda: (error_of(lambda: np.put(a, [1, 4], v(a))), np.asarray(a), error_of(lambda: np.put(a, [1, 2], v(a))), np.asarray(a)))

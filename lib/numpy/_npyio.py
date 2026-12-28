@@ -14,42 +14,60 @@ _UNMATCHED = "string or file could not be read to its end due to unmatched data"
 
 # ---- fromstring, fromfile, tofile
 
-_FLOAT = r"[+-]?(?:[iI][nN][fF](?:[iI][nN][iI][tT][yY])?|[nN][aA][nN]|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)"
+_FLOAT = r"[+-]?(?:[iI][nN][fF](?:[iI][nN][iI][tT][yY])?|[nN][aA][nN](?:\([0-9A-Za-z_]*\))?|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)"
 _SPACE = r"[ \t\n\v\f\r]*"
+
+
+def _real(s):
+    return float(s.partition("(")[0])
 
 
 def _complex(s):
     # (a number, a number and j, or two with a sign between)
-    if s[-1] not in "jJ":
-        return complex(float(s), 0.0)
+    if s[-1] != "j":
+        return complex(_real(s), 0.0)
     m = re.match(_FLOAT, s)
-    return complex(0.0, float(m[0])) if m.end() == len(s) - 1 else complex(float(m[0]), float(s[m.end():-1]))
+    return complex(0.0, _real(m[0])) if m.end() == len(s) - 1 else complex(_real(m[0]), _real(s[m.end():-1]))
 
 
-def _element(dtype):
-    """How the text of one element looks, and its value"""
+def _element(dtype, signed_text):
+    """How the text of one element looks, and its value. fromfile reads a sign before an unsigned integer too"""
     kind = dtype.kind
     if kind in "iu":
         bits, signed = dtype.itemsize * 8, kind == "i"
 
         def value(s):
             # (C's strtol, then a cast: the low bits)
-            v = max(-2 ** 63, min(int(s), 2 ** 63 - 1)) if signed or bits < 64 else min(int(s), 2 ** 64 - 1)
+            v = max(-2 ** 63, min(int(s), 2 ** 63 - 1 if signed else 2 ** 64 - 1))
             v &= (1 << bits) - 1
             return v - (1 << bits) if signed and v >> (bits - 1) else v
-        return "[+-]?[0-9]+", value
+        return "[+-]?[0-9]+" if signed or signed_text else "[0-9]+", value
     if kind == "b":
-        return _FLOAT, lambda s: float(s) != 0
+        return _FLOAT, lambda s: _real(s) != 0
     if kind == "c":
-        return "%s(?:[jJ]|(?=[+-])%s[jJ])?" % (_FLOAT, _FLOAT), _complex
-    return _FLOAT, float
+        # (a sign after the first number begins the second, which a j must end)
+        return "%s(?:j|(?=[+-])%sj|(?![+-]))" % (_FLOAT, _FLOAT), _complex
+    return _FLOAT, _real
 
 
-def _from_text(t, dtype, count, sep):
+def _after_sep(t, at, sep):
+    """How far the text goes along with sep, in which a blank stands for any number of them, from at on"""
+    for c in " " + re.sub(r"[ \t\n\v\f\r]+", " ", sep).lstrip(" "):
+        if c == " ":
+            at = re.compile(_SPACE).match(t, at).end()
+        elif t[at:at + 1] == c:
+            at += 1
+        else:
+            break
+    return at
+
+
+def _from_text(t, dtype, count, sep, file=False):
     """The numbers of the text t: the array, where the reading ended, and whether something there was no number"""
     blank = not sep.strip(" \t\n\v\f\r")
-    if count < 0 and t.isascii() and "_" not in t and dtype.kind in "iuf":
-        # (the usual case at once: every part a number that the dtype holds)
+    if (count < 0 and t.isascii() and dtype.kind in "iuf" and not re.search(r"[0-9A-Za-z+.\-]", sep)
+            and not re.search(r"[_\x1c-\x1f]" if dtype.kind != "u" else r"[_\x1c-\x1f+\-]", t)):
+        # (the usual case at once: every part a number that the dtype holds, sep nothing that a number may hold)
         parts = t.split() if blank else t.split(sep.strip())
         if not blank and len(parts) > 1 and not parts[-1].strip():
             parts.pop()
@@ -60,7 +78,7 @@ def _from_text(t, dtype, count, sep):
     # (a blank in sep stands for any number of them, none too; before sep there may always be some)
     gap = re.compile(_SPACE + _SPACE.join(re.escape(p) for p in re.split(r"[ \t\n\v\f\r]+", sep) if p) + (
         _SPACE if sep[-1:].isspace() else ""))
-    pattern, value = _element(dtype)
+    pattern, value = _element(dtype, file)
     one, blanks = re.compile(_SPACE + "(" + pattern + ")"), re.compile(_SPACE)
     values, at, end = [], 0, len(t)
     while len(values) != count:
@@ -69,17 +87,19 @@ def _from_text(t, dtype, count, sep):
             if blanks.match(t, at).end() == end:
                 at = end
                 break
-            return np.array(values, dtype=dtype), at, True
+            # (a file is left after what began a number)
+            m = re.compile(_SPACE + (r"[+-]?" if dtype.kind in "iu" else r"%s[+-]?(?:[nN][aA]?|[iI][nN]?|\.)?" % (
+                "(?:%s(?=[+-]))?(?:%s|)" % (_FLOAT, _FLOAT) if dtype.kind == "c" else ""))).match(t, at)
+            return np.array(values, dtype=dtype), m.end(), True
         values.append(value(m[1]))
         at = m.end()
         if len(values) == count and count >= 0:
-            m = gap.match(t, at)
-            at = m.end() if m else at
+            at = _after_sep(t, at, sep)
             break
         m = gap.match(t, at)
         if m is None or m.end() == at:
-            if blanks.match(t, at).end() == end:
-                at = end
+            at = _after_sep(t, at, sep)
+            if at == end:
                 break
             return np.array(values, dtype=dtype), at, True
         at = m.end()
@@ -125,21 +145,25 @@ def _open_file(file, mode, what):
         file = os.fspath(file)
     if isinstance(file, (str, bytes)):
         return open(os.fsdecode(file), mode), True
+    import io
     files = sys.modules.get("_pyjs_open")
-    if files is None or not isinstance(file, (files.BinaryFile, files.TextFile)):
-        import io
+    if files is None or not isinstance(getattr(file, "raw", None) if type(file) is io.BufferedReader else file,
+                                       (files.BinaryFile, files.TextFile, files.BufferedWriter, files.FileIO)):
         if isinstance(file, (io.BytesIO, io.StringIO)):
             raise io.UnsupportedOperation("fileno")
         file.fileno()  # (NumPy's error for an object that is no file)
         raise NotImplementedError("%s with a %s is not supported yet: use a file from open()" % (what, type(file).__name__))
     if isinstance(file, files.TextFile):
         raise NotImplementedError("%s with a file opened in text mode is not supported yet: open it in binary mode" % what)
+    if file.closed:
+        raise ValueError("I/O operation on closed file")
     return file, False
 
 
 def fromfile(file, dtype=None, count=-1, sep="", offset=0, *, like=None):
     dtype, count = np.dtype(float if dtype is None else dtype), operator.index(count)
     _text(sep, "fromfile", 4)
+    offset = operator.index(offset)
     if like is not None:
         np._check_like(like)
     if offset and sep:
@@ -151,18 +175,24 @@ def fromfile(file, dtype=None, count=-1, sep="", offset=0, *, like=None):
         if dtype.kind == "O":
             raise ValueError("Cannot read into object array")
         if not sep:
-            size = dtype.itemsize
+            size, at = 0 if dtype.str == "<U0" else dtype.itemsize, f.tell()
+            if count < 0 and (not size or offset and f.seek(0, 2) - at <= -size):
+                f.seek(at)
+                raise ValueError("negative dimensions are not allowed")
+            if not size:
+                return np.zeros(count, dtype)
+            f.seek(at)
             data = f.read() if count < 0 else f.read(count * size)
             n = len(data) // size
-            if len(data) != n * size and not own:
-                f.seek(n * size - len(data), 1)
+            if count < 0 and len(data) != n * size and not own:
+                f.seek(at + n * size)
             if dtype.kind == "U":
                 return np.array([data[k * size:(k + 1) * size].decode("utf-32-le", "surrogatepass").rstrip("\0") for k in range(n)], dtype=dtype)
             return np.frombuffer(data[:n * size], dtype=dtype).copy()
         if dtype.kind not in "biufc":
             raise ValueError("Unable to read character files of that array type")
         start = f.tell()
-        a, at, bad = _from_text(f.read().decode("latin1"), dtype, count, sep.encode().decode("latin1"))
+        a, at, bad = _from_text(f.read().decode("latin1"), dtype, count, sep.encode().decode("latin1"), True)
         f.seek(start + at)
         if bad:
             raise ValueError(_UNMATCHED)
@@ -172,18 +202,19 @@ def fromfile(file, dtype=None, count=-1, sep="", offset=0, *, like=None):
             f.close()
 
 
-def _tofile(a, fid, sep="", format="%s"):
+def _tofile(a, file, sep="", format="%s"):
     _text(sep, "tofile", 2)
     _text(format, "tofile", 3)
     if a.dtype.kind == "O" and not sep:
         raise OSError("cannot write object arrays to a file in binary mode")
-    f, own = _open_file(fid, "wb", "ndarray.tofile")
+    f, own = _open_file(file, "wb", "ndarray.tofile")
     try:
         if not sep:
             f.write(a.tobytes())
         else:
             items = a.ravel().tolist()
-            f.write(sep.join([format % (x,) for x in items] if format else map(str, items)).encode())
+            # (NumPy writes each element's text as ASCII, and refuses any other)
+            f.write(sep.encode().join([(format % (x,) if format else str(x)).encode("ascii") for x in items]))
     finally:
         if own:
             f.close()
@@ -220,7 +251,7 @@ def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", foote
     own = X.dtype.kind != "O" and re.search(r"%[^a-zA-Z%]*[sra]", line)
     out = [comments + header.replace("\n", "\n" + comments)] if header else []
     if cplx:
-        parts = np.stack([X.real, X.imag], axis=2).reshape(len(X), -1)
+        parts = np.stack([X.real, X.imag], axis=2).reshape(len(X), 2 * ncol)
         rows = map(tuple, parts if own else parts.tolist())
     else:
         rows = map(tuple, X if own else X.tolist())
@@ -244,7 +275,7 @@ def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", foote
     elif fname.endswith((".bz2", ".xz")):
         raise NotImplementedError("savetxt to a %s file is not supported yet" % fname.rpartition(".")[2])
     else:
-        data = text.encode(encoding or ("utf-8" if not fname.endswith(".gz") else "latin1"))
+        data = text.encode(encoding or "utf-8")
         with open(fname, "wb") as f:
             f.write(_gz_bytes(data) if fname.endswith(".gz") else data)
 
@@ -328,6 +359,9 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, converters=None, s
             comment, markers = markers[0], ()
         elif len(markers) > 1 and delimiter in markers:
             raise TypeError("Comment characters '%s' cannot include the delimiter '%s'" % (markers, delimiter))
+    if quotechar is not None and markers:
+        raise ValueError("when multiple comments or a multi-character comment is given, quotes are not supported.  "
+                         "In this case quotechar must be set to None.")
     for n in (skiprows,) if max_rows is None else (skiprows, max_rows):
         if isinstance(n, bool):
             raise TypeError("an integer is required")
@@ -373,6 +407,9 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, converters=None, s
     return a.T if unpack else a
 
 
+_NEWLINE = "Found an unquoted embedded newline within a single line of input.  This is currently not supported."
+
+
 def _quoted_fields(line, lines, delimiter, comment, quote, encoding):
     """The fields of a line with a quote in it: one that begins with a quote runs to the next one, over delimiters,
     comments and line ends, two quotes in it being one"""
@@ -397,7 +434,13 @@ def _quoted_fields(line, lines, delimiter, comment, quote, encoding):
                 inside = False
         elif c == quote and start:
             inside, start = True, False
-        elif c == comment or c in "\r\n":
+        elif c == comment:
+            if not parts and not field and start:
+                return []  # (a line of a comment only)
+            break
+        elif c in "\r\n":
+            if line[i - 1:] not in ("\n", "\r\n", "\r"):
+                raise ValueError(_NEWLINE)
             break
         elif c.isspace() if delimiter is None else c == delimiter:
             if delimiter is not None or not start:
@@ -410,17 +453,23 @@ def _quoted_fields(line, lines, delimiter, comment, quote, encoding):
     return parts
 
 
-def _column_converters(converters, width):
+def _column_converters(converters, width, usecols):
+    """The converter of each field that is read, in a row of width fields. A key is a column as usecols has it (-1 the
+    last one of this row), or any other number of the same column"""
     r = [None] * width
     for k, f in converters.items():
         try:
             c = operator.index(k)
         except TypeError:
             raise TypeError("keys of the converters dictionary must be integers; got %r" % (k,)) from None
-        if not -width <= c < width:
+        if usecols is not None:
+            if -width <= c < width and (r[c] is None or k in usecols):
+                r[c] = f
+        elif not -width <= c < width:
             raise ValueError("converter specified for column %d, which is invalid for the number of fields %d." % (c, width))
-        r[c] = f
-    return r
+        else:
+            r[c] = f
+    return r if usecols is None else [converters.get(c, r[c]) for c in usecols]
 
 
 def _converted(t, f, conv, dtype, row, col, as_bytes):
@@ -428,10 +477,12 @@ def _converted(t, f, conv, dtype, row, col, as_bytes):
         return t if conv is str else _loadtxt_field(t, conv, dtype, row, col)
     try:
         v = f(t.encode("latin1") if as_bytes else t)
-        if dtype.kind == "O":
+        if dtype.kind == "O" or dtype.str == "<U0":
             return v
-        if isinstance(v, np.integer) and dtype.kind in "iu":
-            v = v.item()  # (a NumPy integer that the dtype can't hold is refused, not cast)
+        if isinstance(v, np.number) and dtype.kind in "iu" and not v.imag:
+            v = v.real.item()  # (a NumPy number that the dtype can't hold is refused, not cast)
+        if type(v) is float and dtype.kind in "iu":
+            v = int(v)
         if np.ndim(v) or dtype.kind in "iuf" and type(v) is complex:
             raise ValueError
         return np.array(v, dtype=dtype)[()].item()
@@ -451,11 +502,11 @@ def _loadtxt_rows(lines, dtype, comment, markers, delimiter, skiprows, usecols, 
             raise TypeError("The values for control characters 'delimiter' and 'comment' are incompatible")
     kind = dtype.kind
     conv = str if kind in "UO" else _loadtxt_complex if kind == "c" else _loadtxt_int(dtype) if kind in "iub" else float
-    rows, ncols = [], None
+    rows, ncols, columns = [], None, {}
     # (as NumPy's C reader: a line ends at a newline only, not at str.splitlines' other ends; with a delimiter, a
     # line of blanks is a row, and a field's blanks are its own)
     i = -1
-    while max_rows is None or len(rows) < max_rows:
+    while i + 1 < skiprows or max_rows is None or len(rows) < max_rows:
         # (next, not a for loop, which would ask the iterator for its iterator again)
         try:
             line = next(lines)
@@ -483,7 +534,7 @@ def _loadtxt_rows(lines, dtype, comment, markers, delimiter, skiprows, usecols, 
                 if line[-1:] == "\r":
                     line = line[:-1]
             if "\r" in line or "\n" in line:
-                raise ValueError("Found an unquoted embedded newline within a single line of input.  This is currently not supported.")
+                raise ValueError(_NEWLINE)
             parts = line.split(delimiter) if line else []
         if not parts:
             continue
@@ -500,10 +551,9 @@ def _loadtxt_rows(lines, dtype, comment, markers, delimiter, skiprows, usecols, 
             raise ValueError("the number of columns changed from %d to %d at row %d; use `usecols` to select a subset and avoid this error" % (ncols, width, len(rows) + 1))
         if converters is not None:
             at = range(width) if usecols is None else [c + width if c < 0 else c for c in usecols]
-            if not callable(converters) and type(converters) is not list:
-                converters = _column_converters(converters, width)
-            rows.append([_converted(p, converters if callable(converters) else converters[j], conv, dtype, len(rows), j, as_bytes)
-                         for j, p in zip(at, parts)])
+            if width not in columns:
+                columns[width] = [converters] * len(at) if callable(converters) else _column_converters(converters, width, usecols)
+            rows.append([_converted(p, f, conv, dtype, len(rows), j, as_bytes) for f, j, p in zip(columns[width], at, parts)])
             continue
         try:
             # (float() also reads underscores and Unicode digits, and doesn't strip \x1c-\x1f: _loadtxt_field)
@@ -516,12 +566,15 @@ def _loadtxt_rows(lines, dtype, comment, markers, delimiter, skiprows, usecols, 
             rows.append([_loadtxt_field(p, conv, dtype, len(rows), j) for j, p in zip(at, parts)])
     # (no rows still have usecols' columns: shape (0, 2) for two of them)
     shape = (len(rows), len(rows[0]) if rows else 1 if usecols is None else len(usecols))
-    if kind == "O" and rows and rows[0]:
-        a = np.empty(shape, dtype=dtype)
+    own = kind == "U" and converters is not None and dtype.str == "<U0"  # (the text's length is what the results' types need)
+    if (kind == "O" or own) and rows and rows[0]:
+        if own and np._builtins.any(np.ndim(x) for row in rows for x in row):
+            raise ValueError("setting an array element with a sequence")
+        a = np.empty(shape, dtype=object)
         for i, row in enumerate(rows):
             for j, x in enumerate(row):
                 a[i, j] = x
-        return a
+        return a.astype(dtype) if own else a
     return np.array(rows, dtype=dtype) if rows and rows[0] else np.empty(shape, dtype=dtype)
 
 

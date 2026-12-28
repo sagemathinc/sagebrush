@@ -694,3 +694,19 @@ Where a line moves, automatic limits are computed again, also after a layout or 
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
+
+## NumPy: text that is no number, and the converter of a column
+
+| Input | NumPy 2.5.1 | Sagebrush | Why |
+|---|---|---|---|
+| `np.fromstring('1,2,\n', sep=',')` | `[1., 2., -1.]`, for integers `[1, 2, 0]`; `np.fromfile` refuses the same text | `[1., 2.]` in both | There is no third number: `'1,2,'` gives two in NumPy too |
+| `np.fromstring(' ', sep=' ')`, `np.fromstring('- 1', dtype=int, sep=' ')` | `[-1.]`, `[-1]` | `[]`, `ValueError` | Nothing there is a number |
+| `np.fromstring('1+2', dtype=complex, sep=' ')` | `[1.+0.j]` | `ValueError` | The 2 is dropped without a word |
+| `np.fromfile` of `1e,3` and `infin` | `[1., 3.]`, `[inf]`; `np.fromstring` refuses both | `ValueError` | `1e` and `infin` are not numbers |
+| `np.loadtxt(['1 2'], usecols=[1, 1], converters={1: f})` with `f = lambda s: 10*float(s)` | `[20., 2.]` | `[20., 20.]` | The converter is that of column 1 |
+| `np.loadtxt(['1 2'], usecols=-1, converters={1: f})` | `2.0` | `20.0` | Column -1 is column 1, whose converter NumPy leaves out |
+| `np.loadtxt(['300'], dtype='u1', converters=np.float32)`, and with `'-1'` and `np.int16` | `44`, `255` | `ValueError` | An unsigned integer of 8 bits holds neither, and `np.loadtxt(['300'], dtype='u1')` refuses it |
+| `np.savetxt(f, [1, 2], fmt='%d', encoding='utf-8-sig')` with an `io.BytesIO` | a byte order mark before each line | one, at the beginning | `np.loadtxt` can't read NumPy's file |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
