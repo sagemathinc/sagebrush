@@ -530,3 +530,25 @@ test("oldSpaceFlag: the percentage of the process's memory constraint where ther
   assert.equal(oldSpaceFlag(proc("--max-old-space-size=100", ["--max-old-space-size=+"], null)), 100 * 2 ** 20);
   assert.equal(oldSpaceFlag(proc("", [], 16 * GiB)), null);
 });
+
+// The heap's free figure is what V8 can still hand out: used_heap_size leaves out the gaps in its pages (350 MB of a
+// 4 GB heap full of 45 KB arrays).
+test("The heap's gaps count as used in the memory figure", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-heap-"));
+  try {
+    const stub = join(dir, "stub.js");
+    const used = (available: number) => {
+      writeFileSync(stub, `const v8 = require("node:v8"), real = v8.getHeapStatistics;
+v8.getHeapStatistics = () => ({ ...real(), heap_size_limit: 4000 * 2 ** 20, used_heap_size: 3000 * 2 ** 20, total_available_size: ${available} * 2 ** 20 });`);
+      const r = spawnSync(process.execPath, ["-r", stub, CLI, "-c", "import _capacity; print([b['used'] >> 20 for b in _capacity.capacity()['basis'] if b['source'] == 'js heap'])"],
+        { encoding: "utf8", timeout: 120000 });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    assert.equal(used(600), "[3400]");
+    // (never less than what is in use)
+    assert.equal(used(1100), "[3000]");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

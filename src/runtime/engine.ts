@@ -1635,8 +1635,14 @@ newBuiltinModule("_sbengine", (m) => {
     let used: number | null = null;
     try {
       const p = (globalThis as any).process;
-      if (p?.versions?.v8 && !p.versions.bun && !p.versions.deno) used = p.getBuiltinModule?.("node:v8")?.getHeapStatistics?.().used_heap_size ?? null;
-      else used = (globalThis as any).performance?.memory?.usedJSHeapSize ?? null;
+      if (p?.versions?.v8 && !p.versions.bun && !p.versions.deno) {
+        const h = p.getBuiltinModule?.("node:v8")?.getHeapStatistics?.();
+        used = h?.used_heap_size ?? null;
+        // (what V8 can't hand out any more counts as used: used_heap_size leaves out the gaps in its pages, 350 MB of a
+        // 4 GB heap full of 45 KB arrays, and V8 gave up while it still showed 435 MB free)
+        const taken = h?.heap_size_limit - h?.total_available_size;
+        if (used !== null && taken > used) used = taken;
+      } else used = (globalThis as any).performance?.memory?.usedJSHeapSize ?? null;
     } catch {
       used = null;
     }
