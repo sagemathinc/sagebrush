@@ -225,11 +225,12 @@ function accountDialog(title: string, opts: { parent?: HTMLElement; returnFocus?
 /** A dialog that only the person closes, whatever is hidden or drawn anew behind it (the one that deletes the account: what
  *  it says comes just as this browser finds nobody signed in): its class, while that holds. */
 export const STAYS = "sbacct-stays";
-/** The page loaded again: at once, or as such a dialog closes. */
-export function loadAgain(): void {
+/** The page loaded again: at once, or as such a dialog closes. Whether at once. */
+export function loadAgain(): boolean {
   const dlg = document.querySelector(`dialog.${STAYS}[open]`);
   if (dlg) dlg.addEventListener("close", () => location.reload(), { once: true });
   else location.reload();
+  return !dlg;
 }
 
 /** Account…: a modal dialog with the signed-in account's own settings (its email and Sagebrush account id, with a copy
@@ -328,7 +329,7 @@ async function followLock(back: boolean) {
   leaving = true;
   if (locked || others || opened.size > 0) {
     if (!others) await Promise.all([flushPage(3000), Promise.race([Promise.all(files.map(async (f) => f.flush?.())).catch(() => {}), new Promise((r) => setTimeout(r, 3000))])]);
-    if (!locked && !others) return loadAgain();
+    if (!locked && !others) return void loadAgain();
     const k = others ? 0 : files.reduce((n, f) => n + (f.unsaved?.() ?? 0), 0);
     const stay = others || (k > 0 && !confirm(unsavedQuestion(k, "Leave it anyway?")));
     // (before the page is loaded again: the browser may ask too, and what comes of that isn't told)

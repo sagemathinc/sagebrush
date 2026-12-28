@@ -73,10 +73,12 @@ async function page(what, run, { paired = false, files = false } = {}) {
   await P.ev(`(localStorage.clear(), true)`).catch(() => {});
   await P.close?.();
 }
-/** Closed: said, still said two seconds later on the same page; and Done loads it again. */
+/** Closed: said, still said two seconds later and with the side signed out, on the same page; and Done loads it again. */
 async function closed(P, what) {
   ok(await P.seen(`${SAID} === ${J(W.DONE)}`), `${what}: it says that the account is closed`, await P.ev(`document.body.innerText.slice(0, 300)`));
   await sleep(2000);
+  // (the side is read anew at most every five seconds: signed-out.ts SOON_MS. The dialog is looked at after that)
+  await P.seen(`!document.querySelector("#acctslot .sbacct-btn")`, 8000);
   const v = await P.ev(`({ same: window.same === true, said: ${SAID}, shown: !!${DLG}?.getClientRects().length, out: !document.querySelector("#acctslot .sbacct-btn") })`);
   ok(v.same && v.said === W.DONE && v.shown && v.out && posts === 1, "…and still two seconds later, on the same page, signed out behind it", v);
   await P.ev(`(${DLG} && ${button("Done")}?.click(), true)`);

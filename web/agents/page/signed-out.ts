@@ -203,7 +203,7 @@ function follow() {
     shutGlobal(); shut = true;
     had = letGoOfHosts() || opened || (!!was && had);
     draw();
-    if (now === "out" && had && !state.threads.some((t) => session.isRunning(t)) && !asks()) { loadAgain(); return; }
+    if (now === "out" && had && !state.threads.some((t) => session.isRunning(t)) && !asks() && loadAgain()) return;
     sideNow(true);
   }, 50);
 }
