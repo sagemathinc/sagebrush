@@ -1555,33 +1555,36 @@ def _own_names(D):
     return tuple(D._names) if isinstance(D, MPolynomialRing_) else (str(D.variable_name()),)
 
 
-def _all_names(f):
-    """The names of all variables of the ring of the polynomial or fraction f, its coefficients' too.
+def _name_order(f):
+    """The names of the variables of the ring of the polynomial or fraction f in their order, its coefficients' first.
 
     EXAMPLES::
 
-        sage: from _sage_mpoly import _all_names
-        sage: sorted(_all_names(QQ['s']['y,z'](2))), sorted(_all_names(Frac(RR['x'])(2)))
-        (['s', 'y', 'z'], ['x'])
+        sage: from _sage_mpoly import _name_order
+        sage: _name_order(QQ['s']['y,z'](2)), _name_order(Frac(RR['x'])(2))
+        (('s', 'y', 'z'), ('x',))
     """
     f = getattr(f, "_num", f)
-    names, q = set(), (f._ring if isinstance(f, MPolynomial) else f.parent(), False)
+    names, q = (), (f._ring if isinstance(f, MPolynomial) else f.parent(), False)
     while q:
-        names.update(_own_names(q[0]))
+        names = _own_names(q[0]) + names
         q = _nested(q[0].base_ring())
     return names
 
 
-def _in_names(o, f):
-    """Whether o is a number, or a polynomial or fraction in variables of f's ring only, of its characteristic.
+def _names_meet(o, f):
+    """Whether o is a number, or a polynomial or fraction of f's characteristic whose variables and f's have one order.
 
     EXAMPLES::
 
-        sage: from _sage_mpoly import _in_names
-        sage: f = Frac(QQ['s']['y,z'])(2); _in_names(2, f), _in_names(RDF['y'](2), f), _in_names(QQ['x'](2), f), _in_names(GF(5)['y'](2), f)
-        (True, True, False, False)
+        sage: from _sage_mpoly import _names_meet
+        sage: f = Frac(QQ['s']['y,z'])(2); _names_meet(2, f), _names_meet(RDF['y'](2), f), _names_meet(RR['z,w'](2), f)
+        (True, True, True)
+        sage: _names_meet(QQ['x'](2), f), _names_meet(RR['z,y'](2), f), _names_meet(GF(5)['y'](2), f)
+        (False, False, False)
     """
-    return not _parents._is_a(o, _parents._OF_POLYNOMIALS) or o.parent().characteristic() == f.parent().characteristic() and _all_names(o) <= _all_names(f)
+    return not _parents._is_a(o, _parents._OF_POLYNOMIALS) or (
+        o.parent().characteristic() == f.parent().characteristic() and _frac_more()._merge_names(_name_order(f), _name_order(o)) is not None)
 
 
 def _nested_base(B, P):
@@ -3347,6 +3350,8 @@ class MPolynomial:
                 return r
             t = self._pair(o, "==")
             if not t:
+                if type(o) is MFraction and _nested(o._num._ring._base) and not _nested(self._ring._base):
+                    return o.__eq__(self)  # (2 of RR['z,w'] and of the fractions over QQ['s']['y,z']: as from the other side)
                 return NotImplemented if t is None else False
             if t[0] is not self:
                 return t[0] == t[1]
@@ -7243,8 +7248,8 @@ class MFraction:
         if t is None:
             return NotImplemented
         if not t:
-            # (a number that has no ring with the coefficients; a constant of a ring in other variables is no equal of this one)
-            c = _number_of(self) if _nested(self._num._ring._base) and _number_parent(o) is not None and _in_names(o, self) else None
+            # (a number that has no ring with the coefficients; a constant of a ring whose variables have no order with this one's is no equal)
+            c = _number_of(self) if _nested(self._num._ring._base) and _number_parent(o) is not None and _names_meet(o, self) else None
             return c is not None and bool(c == o)
         a, b = t
         if not isinstance(a, MFraction):

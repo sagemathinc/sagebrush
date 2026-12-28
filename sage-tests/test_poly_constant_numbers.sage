@@ -89,3 +89,7 @@ s = SR['x'].gen(); i = SR['x'].quotient(s^2 + 1, 'i').gen()
 n = Frac(QQ['s']['y,z'])(2); h = Frac(GF(5)['y,z'])(2)
 print(i == s, s == i, i == i.lift(), n == QQ['x'](2), QQ['x'](2) == n, n == h, h == n, n == 2, n == CDF(2), CDF(2) == n, n == QQ['s'](2))
 print(where(lambda: n + SR[['t']].gen()), '|', where(lambda: SR[['t']].gen()*Frac(QQ['x,y']).gen(0)))
+
+# a constant of a ring whose variables have one order with the fraction's
+n = Frac(QQ['s']['y,z'])(2)
+print([(n == a, a == n, n != a) for a in (RR['z,w'](2), RDF['y'](2), CC['z'](2), RR['z,y'](2), QQ['x'](2), GF(5)['y'](2), RR['z,w'](3))])
