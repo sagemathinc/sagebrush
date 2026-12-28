@@ -8,9 +8,11 @@
 import { GIVEN_SO_FAR, type Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
+import { sender, type Sender } from "../om/kept-for";
 import { labelOf, normalizeSaved, type OMThread, type OpenModel } from "../om/label";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
+import { watchModelKeys } from "./model-keys";
 import { renderHeader } from "./header";
 import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
@@ -18,6 +20,7 @@ import { addMarker } from "./sidebar";
 import { linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
+import { knowOwner } from "../../workspace/account";
 import { locations, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { addressOf, resolve } from "../../workspace/address";
 import { mayUse, pinPlaces, placesFor } from "./may-use";
@@ -76,7 +79,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -84,8 +87,9 @@ function load() {
 
 /** A turn answered by the chunk's loop, started at once (the session needs its handle now): what the person does
  *  before the chunk is here (Stop; a steer, with the files open as they sent it) is kept and given to it. `opened`: the
- *  files open beside the chat as the person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads. */
-function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat)): LocalTurn {
+ *  files open beside the chat as the person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads;
+ *  `by`: who sent it. */
+function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat), by: Sender = sender()): LocalTurn {
   pinPlaces(chat);
   let inner: ReturnType<ReturnType<Chunk["openModels"]>["turn"]> | null = null, stopped = false;
   const end = (outcome: "interrupted" | "error") => { emit({ type: "turn_finished", outcome }); doneR(); };
@@ -94,7 +98,7 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
   const done = new Promise<void>((r) => (doneR = r));
   load().then(({ om }) => {
     if (stopped) return;
-    inner = om.turn(prompt, emit, chat, stillOpen(chat, opened));
+    inner = om.turn(prompt, emit, chat, stillOpen(chat, opened), by);
     for (const s of steers.splice(0)) inner.steer(s.text, stillOpen(chat, s.opened));
     void inner.done.then(doneR);
   }, (e) => {
@@ -210,5 +214,9 @@ setPageAgent({
   label: (chat) => { const m = modelOf(chat); return m ? labelOf(m) : null; },
   turn,
   opened: openFiles,
+  sender,
 });
-hooks.headerRender.push(drawForChat, (t) => { if (picking && picking.chat !== t.id) picking.gone.abort(); });
+// (who is here can be told while the page still loads, before there is a chat to draw it for)
+let drawn = false;
+hooks.headerRender.push((t) => { drawn = true; drawForChat(t); }, (t) => { if (picking && picking.chat !== t.id) picking.gone.abort(); });
+watchModelKeys(() => { if (drawn) drawForChat(current()); });

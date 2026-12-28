@@ -1969,7 +1969,7 @@ export async function runA14({ site, ok, want = () => true }) {
       const P = await B.tab({ retry: true });
       const chats = structuredClone(THREE);
       chats[0].openModel = { provider: "openrouter", model: "tiny/agent-1b", name: "Agent 1B", tools: false };
-      await seedNext(P, chats, `localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${model.port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" }));`);
+      await seedNext(P, chats, `localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${model.port}/api/v1"); localStorage.setItem("sb-open-model-keys-v2", JSON.stringify({ '': { openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" } }));`);
       const Q = await B.tab({ retry: true });
       await openNext(Q, "chat=two");
       await openNext(P, "chat=one");
@@ -2012,7 +2012,7 @@ export async function runA14({ site, ok, want = () => true }) {
     try {
       const P = await B.tab({ retry: true }), chats = structuredClone(THREE);
       chats[0].openModel = { provider: "openrouter", model: "tiny/agent-1b", name: "Agent 1B", tools: false };
-      await seedNext(P, chats, `localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${model.port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" }));`);
+      await seedNext(P, chats, `localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${model.port}/api/v1"); localStorage.setItem("sb-open-model-keys-v2", JSON.stringify({ '': { openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" } }));`);
       const Q = await B.tab({ retry: true });
       await openNext(Q, "chat=two");
       B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") held.push(m.params.requestId); });

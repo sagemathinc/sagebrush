@@ -6,7 +6,7 @@
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_KEY, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
-import { accountAsked, doubtHere, filesLocked, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_KEY } from "./signed-in";
+import { accountAsked, doubtHere, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_KEY } from "./signed-in";
 import { showReloadNotice } from "./notice";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
@@ -19,10 +19,12 @@ export type AccountState = { state: "none" } | { state: "out" } | { state: "in";
 
 /** The account, as the endpoint answers it within 10 s; anything but a 2xx with JSON or a 401 is "none" (hidden). */
 export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
+  const asked = Date.now();
   try {
     // (never from a cache, nor waiting for another tab's same question, which may have been asked for somebody else)
     const r = await fetch(ACCOUNT_URL, { credentials: "same-origin", cache: "no-store", signal });
     if (r.status === 401) return { state: "out" };
+    if (r.status === 404) noAccounts(asked);
     if (!r.ok) return { state: "none" };
     return signedIn((await r.json()) as { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown; delete_account?: unknown } | null);
   } catch {
