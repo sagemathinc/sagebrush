@@ -206,6 +206,7 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
     ok(got[0] === 0 && got[1] === "2.1.354" && got[3] === "2.1.354" && got[4] === 0 && sums(readFileSync(join(bin, "2.1.354"))) === sums(good), "the next start installs it whole, over what a closed page had left", got);
     rmSync(home, { recursive: true, force: true });
   }
+  ok(/\n  sync\nfi\nln -sfn "\$d\/bin\/codex"/.test(/const codexInstall = \(\) => (`set -eu[\s\S]*?\n`);/.exec(fjs)[1]), "Codex's install is written to the disk before anybody is asked to sign in");
   ok(/gpu: false, gl: false/.test(fjs), "no virtio-gpu or GL renderer: the GPU files are never fetched");
   ok(!/lp-stub|lp-test|lp-mem|lp-cpus|localStorage\.getItem\("lp-/.test(fjs), "no test hooks in the frame (stub agents, memory and CPU switches)");
   // (ch: the relay's channel, a BroadcastChannel: this origin only; and the relay's socket's word to itself, a 0)

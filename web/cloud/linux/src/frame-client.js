@@ -129,7 +129,7 @@ class ProvidedFs {
         if (res.status !== 206) {
           why = `HTTP ${res.status}`; bad ||= Date.now();
           void res.body?.cancel().catch(() => {});
-          if (res.status === 401) await relayToken(); // (this origin's session lapsed: the site gives another)
+          if (res.status === 401) await relayToken().catch((e) => { if (ENDS.has(e?.message)) throw e; }); // (this origin's session lapsed: the site gives another)
           else if (res.status < 500 && res.status !== 408 && res.status !== 429) break;
         } else {
           const r = res.body.getReader();
@@ -239,6 +239,8 @@ ${Object.entries(CODEX_PIN).map(([arch, p]) => `    ${arch}) url='${p.url}'; sum
   rm -f ~/.cache/codex-dl/codex.tgz
   rm -rf "$d.part" && mv ~/.cache/codex-dl/package/"$dir" "$d.part" && rm -rf "$d" && mv "$d.part" "$d"
   rm -rf ~/.cache/codex-dl
+  # (on the disk before anybody signs in: a phone may end the page while they do that in another)
+  sync
 fi
 ln -sfn "$d/bin/codex" ${CODEX}
 ${CODEX} --version
@@ -373,7 +375,7 @@ const ON = {
   filed: (r) => { const w = asked.get(r.id); if (w) { asked.delete(r.id); w(r); } },
   // (a page with a look for it shows it itself as it asks: the person may have hidden it again meanwhile)
   leave: () => { void alone(leave).catch((e) => { console.warn("Linux didn't leave:", e); return false; }).then((ok) => post({ left: { ok } })); },
-  terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); }, (e) => failed(e)); },
+  terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); if (broken) void ensureAgent(broken).catch(() => {}); }, (e) => failed(e)); },
   memory: (m) => { mib = m.mib; },
   look: (l) => {
     look = { light: l.light, colors: { ...l.colors } };
@@ -422,7 +424,8 @@ function status(text, frac, short, read = false) {
   post({ status: { text: String(text).slice(0, 2000), frac: frac === null ? null : Math.max(0, Math.min(1, frac)), short: String(short ?? "").slice(0, 80) } });
 }
 const show = (on) => post({ show: { on } });
-function failed(e) { if (over || e?.message === REMOVED) return; status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start", true); show(true); }
+/** (`told`: it's in a chat, as its turn's error with Retry: the terminal doesn't open over that) */
+function failed(e, told = false) { if (over || e?.message === REMOVED) return; status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start", true); show(!told); }
 
 // ---- the relay token and the asset session (as /linux/'s page): the site mints both for a signed-in, eligible account,
 // and says where the relay is
@@ -644,6 +647,20 @@ function holdDisk(name) {
   }));
 }
 
+const LOST_DISK = "This browser doesn't open its private storage now, and Linux's disk is in it. Load the page again, or start the browser anew. Nothing was removed.";
+/** Where this account's disk is kept: "opfs", the browser's file storage, for every new one (what is written to IndexedDB grows
+ *  WebKit's page by over a gigabyte while an agent is installed), and "idb" where a browser has none (a private window). One already
+ *  in IndexedDB is opened there, with the sign-ins on it. One that was made in the file storage is never passed over for a new,
+ *  empty one elsewhere because that can't be opened just now. */
+async function diskPlace(uk, name) {
+  if ((await uk.dataDiskInfo({ name, backend: "idb" })).exists) return "idb";
+  if (await uk.opfsAvailable().catch(() => false)) return "opfs";
+  if (madeInFiles(name)) throw new Error(LOST_DISK);
+  return "idb";
+}
+const FILES_KEY = (name) => `lf-disk-${name}`;
+const madeInFiles = (name) => { try { return localStorage.getItem(FILES_KEY(name)) === "opfs"; } catch { return false; } };
+
 // ---- Linux in this tab: booted once, at the first turn that needs an agent (or >_)
 let linux = null, xt = null, pty = null, watch = null;
 // (the page gives this frame the keyboard: it's the terminal's)
@@ -713,11 +730,15 @@ function startLinux() {
     let vm;
     const asked = mib;
     try {
-      vm = await withRelaySocket(() => uk.createKernel({
+      const start = (backend) => withRelaySocket(() => uk.createKernel({
         worker: true, distro: DEBIAN, memoryMiB: asked || Math.max(SIZES[0], uk.autoMemoryMiB().mib), gpu: false, gl: false,
-        disks: [{ kind: "data", template: "bundled", mode: "persistent", name: disk }],
+        disks: [{ kind: "data", template: "bundled", mode: "persistent", name: disk, backend }],
         net: { kind: "net", backend: { kind: "wisp", servers: [NOWHERE] } },
       }));
+      let place = await diskPlace(uk, disk);
+      // (the file storage answers here, and yet a worker isn't let use it: as where there is none)
+      vm = await start(place).catch((e) => { if (place !== "opfs" || !/OpfsUnavailable/.test(`${e?.name} ${e?.message}`)) throw e; if (madeInFiles(disk)) throw new Error(LOST_DISK); return start(place = "idb"); });
+      if (place === "opfs") try { localStorage.setItem(FILES_KEY(disk), "opfs"); } catch {}
     } catch (err) {
       if (/DataDiskFormatError|saved data disk is/.test(`${err?.name} ${err?.message}`)) throw new Error("Your saved Linux disk is from another version of this page.");
       throw err;
@@ -793,7 +814,7 @@ async function quit() {
   pty = null;
   $("term").replaceChildren();
   ready.clear(); procs.clear(); live.clear(); codexProcs.clear();
-  signing = null;
+  signing = broken = null;
   // (one that is starting has the disk: it's let go of once that has ended itself, startLinux)
   if (!vm && linux) return;
   linux = null;
@@ -856,7 +877,11 @@ function alone(f) {
   return p;
 }
 const freeLock = (name, ms) => navigator.locks.request(name, { signal: AbortSignal.timeout(ms) }, () => true).catch(() => false);
+// (the disks, both kinds: databases named "kwdisk:<name>-<version>", and folders <name>-<version> in the file storage's kwdisk)
 const databases = async () => (await indexedDB.databases()).map((d) => d.name).filter((n) => n?.startsWith("kwdisk:"));
+const diskFolder = async () => { try { return await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk"); } catch (e) { if (e?.name === "NotFoundError") return null; if (Object.keys(localStorage).some((k) => k.startsWith("lf-disk-"))) throw e; return null; } };
+const folders = async () => { const d = await diskFolder(), all = []; if (d) for await (const k of d.keys()) all.push(k); return all; };
+const dropFolder = async (name) => { try { await (await diskFolder())?.removeEntry(name, { recursive: true }); return true; } catch (e) { return e?.name === "NotFoundError"; } };
 const dropDatabase = (name) => within(new Promise((r) => { const q = indexedDB.deleteDatabase(name); q.onsuccess = () => r(true); q.onerror = () => r(false); }), LET_GO_MS, false);
 /** "" once it's gone, else why it isn't. */
 const forget = (what) => (what === "disk" ? forgetDisks() : forgetSignIn(what)).catch((e) => { console.warn("not removed:", e); return "failed"; });
@@ -866,14 +891,15 @@ async function forgetDisks() {
     await quit();
     // (one that was starting ends itself as it's there)
     if (starting && !(await within(starting.then(() => true, () => true), LET_GO_MS, false))) return "failed";
-    const names = await databases(), [{ why }, free] = await Promise.all([askTabs("disk"),
-      Promise.all(names.map((n) => freeLock(diskLock(n.replace(/^kwdisk:|-v\d+$/g, "")), LET_GO_MS)))]);
+    const names = await databases(), dirs = await folders(), [{ why }, free] = await Promise.all([askTabs("disk"),
+      Promise.all([...new Set([...names, ...dirs].map((n) => n.replace(/^kwdisk:|-v\d+$/g, "")))].map((n) => freeLock(diskLock(n), LET_GO_MS)))]);
     if (why || free.includes(false)) return why || "elsewhere";
-    const dropped = await Promise.all(names.map(dropDatabase));
-    // (which conversation each chat had there: they went with the disks)
-    for (const k of Object.keys(localStorage)) if (k.startsWith("lf-")) localStorage.removeItem(k);
+    const dropped = await Promise.all([...names.map(dropDatabase), ...dirs.map(dropFolder)]);
+    const left = dropped.includes(false) || (await databases()).length || (await folders()).length;
+    // (which conversation each chat had there: they went with the disks; and where each was, once it's gone)
+    for (const k of Object.keys(localStorage)) if (k.startsWith("lf-") && !(left && k.startsWith("lf-disk-"))) localStorage.removeItem(k);
     gone();
-    return dropped.includes(false) || (await databases()).length ? "failed" : "";
+    return left ? "failed" : "";
   });
 }
 async function forgetSignIn(id) {
@@ -883,7 +909,7 @@ async function forgetSignIn(id) {
     const name = await diskName();
     if (!machine && linux) await linux.catch(() => {});
     if (machine) { await signOutOf(machine, id); return ""; }
-    if (!(await databases()).some((n) => n.startsWith(`kwdisk:${name}-`))) return "";
+    if (![...await databases(), ...(await folders()).map((n) => `kwdisk:${n}`)].some((n) => n.startsWith(`kwdisk:${name}-`))) return "";
     const others = await askTabs(id, name);
     if (others.why || others.held) return others.why;
     // (no tab's Linux has the disk: this one's is started for it)
@@ -965,6 +991,8 @@ let napping = new Set();
 const nap = () => new Promise((r) => { const f = () => { clearTimeout(tm); napping.delete(f); r(); }; const tm = setTimeout(f, 2000); napping.add(f); });
 const wakeSignIns = () => { for (const f of [...napping]) f(); };
 const GAVE_UP = new Error("no turn waits for this sign-in");
+/** The agent that couldn't be installed last: tried again from the terminal's window too (its Try again asks for the terminal). */
+let broken = null;
 function ensureAgent(id, t) {
   let w = waiting.get(id);
   if (!w) waiting.set(id, (w = new Set()));
@@ -978,6 +1006,7 @@ function ensureAgent(id, t) {
     status(agent.installing, 0.2, `installing ${agent.product}`);
     const v = await agent.install(vm, (frac, what, label) => (label ? status(label, 0.2, label.replace(/…$/, "").toLowerCase()) : status(`${agent.installing} ${what}`, frac, `installing ${agent.product}`)));
     if (v.exitCode !== 0) throw new Error(`${agent.product} didn't install: ${(v.stderr || v.stdout).trim().slice(-300)}`);
+    if (broken === id) broken = null;
     mark(id);
     const ver = agent.versionOf(v.stdout);
     const signedIn = async () => (await vm.exec("bash", ["-c", agent.signedInTest]).catch(() => ({ exitCode: 1 }))).exitCode === 0;
@@ -993,7 +1022,7 @@ function ensureAgent(id, t) {
           status(`${agent.product}: sign-in stopped (no turn waits for it); the next message to ${agent.product} shows it again.`, null, `${agent.product}: not signed in`);
           show(false);
           wakeSignIns();
-        }
+        } else if (!signing) status(`${agent.product} is installed. Its sign-in comes with the next message to it, or Retry in the chat.`, null, `${agent.product}: not signed in`);
         throw GAVE_UP;
       }
       if (!signing) { signing = { id, ask, run }; await terminal(vm, agent.terminal, agent.env); ask(); }
@@ -1008,7 +1037,7 @@ function ensureAgent(id, t) {
     if (id === "codex") await codexCatalog(vm);
     return vm;
   })();
-  p.catch((e) => { if (ready.get(id) === p) ready.delete(id); if (signing?.run === run) { signing = null; wakeSignIns(); } if (e !== GAVE_UP) failed(e); });
+  p.catch((e) => { if (ready.get(id) === p) ready.delete(id); if (signing?.run === run) { signing = null; wakeSignIns(); } if (e !== GAVE_UP) { broken = id; failed(e, w.size > 0); } });
   ready.set(id, p);
   return p;
 }
