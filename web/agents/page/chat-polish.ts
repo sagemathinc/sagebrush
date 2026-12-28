@@ -98,8 +98,11 @@ export async function clearContext(t: Thread) {
     toast(session.marked(t) ? `${agentName()} on your computer keeps its own session: start a new chat for a fresh one.` : "This chat has no agent of its own yet: nothing to clear.", 5000);
     return;
   }
+  // (a turn in another tab goes on, and only that tab can stop it: a line put in now would stand above its answer)
+  const elsewhere = () => session.busyElsewhere(t) && (toast("This chat's agent is working in another tab. Stop it there, or clear once it's done.", 6000), true);
+  if (elsewhere()) return;
   const got = await clearDialog({ agent: who, host: null, sensors: null, running: isRunning(t) });
-  if (!got) return;
+  if (!got || elsewhere()) return;
   const clear = () => {
     // (an open model's context is cut at the line itself (om/open-model.ts historyOf), and a clone's summary not yet
     //  given goes; an agent in browser forgets its session)
