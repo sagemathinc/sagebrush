@@ -106,7 +106,7 @@ const PLANTS = [
   ["…or, moved back from where the volume has it too, for the volume's own", "now !== null && movedBack(p, now)", "false", 1],
   ["…or for one the volume let go of", "!movedBack(p, local.get(p))", "true", 1],
   ["…or, listed at both names as it was moved, for two files", "!!a && !!b && a[1] !== b[1]", "true", 8000335, true],
-  ["…or isn't known for one found there before the sync began again", "for (const sha of was) if (sha !== null) isFound(p, sha);", "void 0;", 11000117, true],
+  ["…or isn't known for one found there before the sync began again", "if (sha !== null)\n          isFound(p, sha);", "void 0;", 11000117, true],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
