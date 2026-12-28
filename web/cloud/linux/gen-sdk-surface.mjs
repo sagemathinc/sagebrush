@@ -16,7 +16,7 @@ const members = (name) => {
   return [...body.replace(/\/\*\*[\s\S]*?\*\//g, "").matchAll(/^  (?:readonly )?([A-Za-z]\w*)[?(:]/gm)].map((m) => m[1]).sort();
 };
 const { version } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-writeFileSync(new URL("./sdk-surface.json", import.meta.url), JSON.stringify({
+writeFileSync(new URL("./sdk-surface.json", import.meta.url), "{\n" + Object.entries({
   version,
   sha256: createHash("sha256").update(readFileSync(file)).digest("hex"),
   module: Object.keys(sdk).sort(),
@@ -24,5 +24,5 @@ writeFileSync(new URL("./sdk-surface.json", import.meta.url), JSON.stringify({
   pty: members("Pty"),
   process: members("Subprocess"),
   mount: members("Mount"),
-}, null, 1) + "\n");
+}).map(([k, v]) => `"${k}": ${JSON.stringify(v)}`).join(",\n") + "\n}\n");
 console.log("wrote web/cloud/linux/sdk-surface.json");
