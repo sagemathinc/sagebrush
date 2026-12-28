@@ -10,7 +10,7 @@ import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, 
 import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
-import { STEER_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
+import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
 import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
@@ -51,6 +51,8 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   ok(h.includes("Do not delete the original.") && !h.includes("From this host"), "a handover carries all of a message that came after the host's line, without the line", h.slice(0, 200));
   const late = handoverOf([{ role: "user", content: "a wake" }, { role: "user", content: STEER_PREFIX + LATE_STOP }, { role: "user", content: `${LATE_STOP}\n\nand look at this` }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
   ok(late.includes("Person: a wake") && late.includes("Person: and look at this") && !late.includes("From this host"), "nor does it have the host's word of a late Stop", late);
+  const told = handoverOf([{ role: "user", content: "go" }, { role: "user", content: `${TOLD_PREFIX}[A message from @alpha]\n> look here` }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
+  ok(told.includes("Not the person: [A message from @alpha]\n> look here") && !/Person: [^\n]*alpha/.test(told), "…and says of another agent's message that it isn't the person's", told);
 }
 
 // ================= the model store: keys stay here
@@ -265,7 +267,7 @@ const sse = (o) => {
   const chunks = [];
   const ch = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
   const calls = o.calls ?? (o.call ? [o.call] : null);
-  if (calls) chunks.push(ch({ role: "assistant", tool_calls: calls.map((c, i) => ({ index: i, id: `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
+  if (calls) chunks.push(ch({ role: "assistant", ...(o.text ? { content: o.text } : {}), tool_calls: calls.map((c, i) => ({ index: i, id: o.noIds ? undefined : `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
   else { for (const t of o.pieces ?? (o.text ? [o.text] : [])) chunks.push(ch({ role: "assistant", content: t, ...(o.annotations ? { annotations: o.annotations } : {}) })); chunks.push(ch({}, o.finish ?? "stop")); }
   chunks.push(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.001, ...(o.searches ? { server_tool_use_details: { web_search_requests: o.searches } } : {}) } })}\n\n`, "data: [DONE]\n\n");
   // (holds: what each piece waits for before it's sent)
@@ -485,6 +487,80 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(finished(L)[0].outcome === "completed" && events(L).some((e) => e.type === "text_delta" && /I stopped: the same ls call 5 times in a row/.test(e.text)) && events(L).filter((e) => e.type === "tool_call_finished" && e.status === "ok").length === REPEAT_STOP - 1, "the same call REPEAT_STOP times in a row ends the run, saying so (never a silent spin)", events(L).filter((e) => e.type === "text_delta").map((e) => e.text));
 }
 {
+  // Inspect both the saved Pi messages and the next request to the stand-in.
+  const ls = { name: "ls", args: { path: "." } }, bad = { name: "read", args: { path: "missing-loop.txt" } };
+  const reasonInChat = (L, reason) => events(L).some((e) => e.type === "text_delta" && e.text.includes("I stopped: " + reason));
+  const after = async (name, replies, tools, summary, check = () => true) => {
+    const { id, L } = newChat(name);
+    let i = 0;
+    script = () => replies(i++);
+    H.chats.send(id, { id: "repeat", text: "begin here" });
+    await until(() => finished(L).length === 1, 20_000);
+    const saved = JSON.parse(readFileSync(join(home, "state", "chats", id, "agent", "openmodel-session.json"), "utf8")).messages;
+    const calls = saved.flatMap((m) => m.role === "assistant" ? m.content.filter((c) => c.type === "toolCall") : []);
+    const results = saved.filter((m) => m.role === "toolResult");
+    const note = textOf(saved.at(-1).content);
+    script = () => ({ text: "new answer" });
+    H.chats.send(id, { id: "different", text: "a different task" });
+    const ended = await until(() => finished(L).length === 2);
+    const sent = seen.at(-1).body.messages, asked = sent.flatMap((m) => m.tool_calls ?? []), got = sent.filter((m) => m.role === "tool");
+    const ending = summary ? summary.test(note) && (saved.at(-1).role === "user" || !note.includes("\n"))
+      : saved.at(-1).role === "toolResult" && sent.at(-2).role === "tool";
+    ok(ended && calls.map((c) => c.name).join() === tools && calls.length === results.length && calls.every((c, j) => c.id === results[j].toolCallId)
+      && ending && textOf(saved[0].content).includes("begin here") && check(saved, results, L)
+      && asked.length === calls.length && got.length === asked.length && asked.every((c, j) => c.id === got[j].tool_call_id && textOf(got[j].content) === textOf(results[j].content))
+      && !sent.some((m, j) => m.role === "assistant" && sent[j - 1]?.role === "assistant")
+      && textOf(sent.at(-2).content) === note && sent.at(-1).role === "user" && textOf(sent.at(-1).content).endsWith("a different task"),
+      "after " + name + ", keep the matching calls and results and end with the new task", { n: calls.length, note, roles: sent.map((m) => m.role) });
+  };
+  await after("a long batch of failures", () => ({ calls: [...Array(12).fill(bad), ls] }), "read,ls", /read.*3 times.*same error.*9 more/,
+    (_, r) => r[0].isError && textOf(r[0].content).includes("missing-loop.txt") && textOf(r[1].content).includes("Not run"));
+  await after("a long batch of identical requests", () => ({ calls: Array(12).fill(ls) }), "ls", /ls.*5 times.*same result.*7 more/,
+    (_, r) => !r[0].isError && textOf(r[0].content).includes("hello.txt"));
+  await after("a sentence with every call", (i) => ({ text: "Trying again " + i, call: ls }), "ls", /ls.*5 times.*same result/,
+    (s) => s.filter((m) => textOf(m.content).includes("Trying again")).length === 1 && !s.some((m, i) => m.role === "assistant" && s[i - 1]?.role === "assistant"));
+  await after("a repeated call", (i) => ({ call: i ? ls : { name: "read", args: { path: "hello.txt" } } }), "read,ls", /ls.*5 times.*same result/,
+    (_, r, L) => textOf(r[0].content).includes("hi there") && textOf(r[1].content).includes("hello.txt") && events(L).filter((e) => e.type === "tool_call_finished" && e.status === "ok").length === REPEAT_STOP);
+  await after("three failures together", () => ({ text: "Checking one more thing.", calls: [bad, ls, bad, bad] }), "read,ls,read,read", null,
+    (s, r) => s.some((m) => textOf(m.content).includes("Checking one more thing.")) && r[0].isError && textOf(r[0].content).includes("missing-loop.txt") && !r[1].isError && r[2].isError && r[3].isError);
+  await after("text calls then native calls", (i) => i < 2 ? { text: JSON.stringify({ ls: ls.args }) } : { call: ls }, "", /ls.*5 times.*same result/,
+    (s, _, L) => reasonInChat(L, "the same ls call 5 times in a row")
+      && s.filter((m) => textOf(m.content).includes('{"ls"')).length === 1 && s.filter((m) => textOf(m.content).startsWith(TEXT_CALL_NUDGE) && textOf(m.content).includes("hello.txt")).length === 1);
+  await after("an earlier use of the same tool", (i) => i === 0 ? { calls: [ls, { name: "read", args: { path: "hello.txt" } }] } : { call: ls },
+    "ls,read,ls", /ls.*5 times.*same result/);
+  await after("a last call written as text", (i) => i === 2 ? { text: JSON.stringify({ read: bad.args }) } : { call: bad }, "read", /read.*3 times.*same error/,
+    (s, _, L) => reasonInChat(L, "read failed the same way three times") && !s.some((m) => textOf(m.content).includes('{"read"')));
+  const read = (path) => ({ name: "read", args: { path } });
+  await after("the result changed back", (i) => {
+    writeFileSync(join(work, "changing-loop.txt"), "value-" + "ABBAA"[i]);
+    return { call: read("changing-loop.txt") };
+  }, "read,read,read,read,read", null, (_, r) => r.slice(0, 4).every((m, j) => textOf(m.content).includes("value-" + "ABBA"[j])) && textOf(r[4].content).includes("Not run"));
+  await after("a success between failures", (i) => {
+    const path = join(work, "sometimes.txt");
+    if (i === 2) writeFileSync(path, "found it"); else rmSync(path, { force: true });
+    return { call: read("sometimes.txt") };
+  }, "read,read,read,read", null, (_, r) => r[0].isError && r[1].isError && textOf(r[2].content).includes("found it") && r[3].isError);
+  await after("three different failures", (i) => {
+    writeFileSync(join(work, "binary.txt"), Buffer.alloc(i + 1));
+    return { call: read("binary.txt") };
+  }, "read,read,read", null, (_, r, L) => reasonInChat(L, "read failed three times") && r.every((m, j) => textOf(m.content).includes(`${j + 1} bytes`)));
+  await after("a different last failure written as text", (i) => {
+    writeFileSync(join(work, "binary.txt"), Buffer.alloc(i === 1 ? 2 : 1));
+    return i === 2 ? { text: JSON.stringify({ read: { path: "binary.txt" } }) } : { call: read("binary.txt") };
+  }, "read,read", /Its result \(an error\):[\s\S]*1 bytes/, (s, r) => s.at(-1).role === "user" && textOf(r[1].content).includes("2 bytes"));
+  writeFileSync(join(work, "test file"), "one space");
+  writeFileSync(join(work, "test  file"), "two spaces");
+  await after("a second space in the path", (i) => i ? { text: "done" } : { calls: [...Array(4).fill(read("test file")), read("test  file")] },
+    "read,read,read,read,read", /^done$/, (_, r) => textOf(r[4].content).includes("two spaces"));
+  await after("a batch without call ids", () => ({ noIds: true, calls: [...Array(5).fill(read("hello.txt")), ls] }), "read,ls", /read.*5 times.*same result/,
+    (_, r, L) => reasonInChat(L, "the same read call 5 times") && textOf(r[0].content).includes("hi there") && r[1].isError && textOf(r[1].content) === "Operation aborted" && r[0].toolCallId && r[1].toolCallId && r[0].toolCallId !== r[1].toolCallId);
+  await after("the result changed", (i) => {
+    writeFileSync(join(work, "changing-loop.txt"), "value-" + i);
+    return { call: { name: "read", args: { path: "changing-loop.txt" } } };
+  }, "read,read,read,read,read", null, (_, r) => r.slice(0, 4).every((m, j) => textOf(m.content).includes("value-" + j)) && textOf(r[4].content).includes("Not run"));
+}
+
+{
   // (a :batch model can't be a chat's, even one kept from before)
   const { id, L } = newChat("gone", "om00000000");
   H.chats.send(id, { id: "g1", text: "hi" });
@@ -512,6 +588,18 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   await new Promise((r) => setTimeout(r, 500));
   const leftover = existsSync(join(home, "state", "chats", id)) ? execSync(`find ${join(home, "state", "chats", id)}`).toString() : "";
   ok(!leftover, "a conversation removed while its turn runs: its folder isn't made again (its session not kept)", leftover);
+}
+{
+  // (what comes during a turn's last step begins its next run: beside another agent's words, the person's say whose they are)
+  const was = H.chats.openModels.o.maxSteps, { id, L } = newChat("after the last step"), n0 = seen.length, other = H.chats.create("claude", "other").id;
+  let release; gate = new Promise((r) => (release = r)); H.chats.openModels.o.maxSteps = 1; script = () => ({ text: "done" });
+  H.chats.send(id, { id: "w1", text: "begin" });
+  await until(() => seen.length > n0);
+  H.chats.send(id, { id: "w2", text: "news of the build", from: "docs", fromConversation: other }); H.chats.send(id, { id: "w3", text: "stop after this", steer: true });
+  gate = null; release();
+  await until(() => finished(L).length === 1); H.chats.openModels.o.maxSteps = was;
+  const l = JSON.stringify(seen.at(-1)?.body?.messages ?? seen.at(-1)), at = l.indexOf("stop after this"), mark = JSON.stringify(STEER_PREFIX).slice(1, -1);
+  ok(l.includes("news of the build") && at > 0 && l.slice(0, at).endsWith(mark), "the person's words after a turn's last step, beside another agent's: said to be the person's", l.slice(-900));
 }
 {
   // (a free model's Retry-After of a millisecond: still at least a pause between tries, and only so many)
@@ -627,6 +715,17 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     await until(() => finished(c.L).length === 1);
     ok(H.chats.openQuestions(c.id).length === 1, "stopped before it replied: the question is open again");
   }
+  // (…and another agent's message as the model gives an empty reply, or writes a tool call as text: with its next request)
+  for (const [what, first, nudge] of [["an empty reply", { text: "" }, "Your last reply was empty"], ["a tool call written as text", { text: '{"name": "ls", "arguments": {"path": "."}}' }, TEXT_CALL_NUDGE]]) {
+    const n1 = seen.length; let more; const holds = new Promise((r) => (more = r));
+    script = () => (seen.length === n1 + 1 ? { ...first, holds: [holds] } : { text: "thanks" });
+    c = newChat(`meanwhile ${what}`);
+    H.chats.send(c.id, { id: "g1", text: "look around" }); await until(() => seen.length === n1 + 1);
+    const got = H.chats.send(c.id, { id: "am-w1", text: "from another agent", from: "alpha" });
+    more(); await until(() => finished(c.L).length === 1);
+    const next = seen[n1 + 1]?.body.messages.filter((x) => x.role === "user").map((x) => textOf(x.content)) ?? [];
+    ok(got === "delivered" && seen.length === n1 + 2 && next.at(-1).startsWith(TOLD_PREFIX) && next.at(-1).includes("from another agent") && next.at(-2).startsWith(nudge), `${what}: what came meanwhile is in the model's next request`, { got, n: seen.length - n1, next });
+  }
   // (5) the failure guard stops the rest of the same reply's calls
   script = (b) => (b.messages.at(-1)?.role === "tool" ? { text: "done" } : { calls: [{ name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "write", args: { path: "after-guard.txt", content: "x" } }] });
   c = newChat("c5");
@@ -716,6 +815,54 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   client.close?.();
 }
 H.stop();
+});
+
+// ================= the host's end cuts a turn off before its session is written
+await part("a turn that the host's end cuts off", async () => {
+  const opts = { name: "ends", work, origins: [], site: "https://sagebrush.space", port: 0, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {} };
+  for (const how of ["an update now", "killed", "killed in a call"]) {
+    const dir = join(home, `ends-${how.replaceAll(" ", "-")}`), S = startHost({ ...opts, dir }), m1 = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
+    const { id } = S.chats.create("open", "e"), L = S.chats.get(id); S.chats.set(id, { model: m1.id });
+    script = () => ({ text: "hello" }); S.chats.send(id, { id: "e0", text: "an earlier word" }); await until(() => finished(L).length === 1);
+    const n1 = seen.length;
+    script = () => (seen.length === n1 + 1 ? { text: "", calls: [{ name: "write", args: { path: "counted.txt", content: "forty-one" } }] } : { text: "x", holds: [new Promise(() => {})] });
+    if (how === "killed in a call") { const append = L.append; L.append = function (...a) { const r = append.apply(this, a); if (a[1]?.event?.type === "tool_call_started" && !existsSync(`${dir}-after`)) cpSync(dir, `${dir}-after`, { recursive: true }); return r; }; }
+    S.chats.send(id, { id: "e1", text: "count the quokkas" });
+    await until(() => seen.length === n1 + 2);
+    // (the host dies just as the turn is ended, or with no word)
+    if (how === "an update now") { S.chats.paused = "restarting"; S.chats.interruptAll(); }
+    if (how !== "killed in a call") cpSync(dir, `${dir}-after`, { recursive: true });
+    S.stop();
+    script = () => ({ text: "gone on" }); const n2 = seen.length;
+    const T = startHost({ ...opts, dir: `${dir}-after` });
+    if (how !== "an update now") T.chats.send(id, { id: "e2", text: "where were you?" });
+    await until(() => seen.length > n2 && !T.chats.busy(), 15_000);
+    const ms = seen[n2]?.body.messages ?? [], asked = ms.filter((x) => x.role === "user").map((x) => textOf(x.content)), result = ms.filter((x) => x.role === "tool").map((x) => textOf(x.content));
+    const well = asked.length === 3 && asked[0].includes("an earlier word") && asked[1].includes("count the quokkas") && ms.filter((x) => x.tool_calls?.[0]?.function?.name === "write").length === 1 && result.length === 1;
+    ok(well && asked[2].includes(how === "an update now" ? "[after the host's update] Go on" : "where were you?") && /not known: the host stopped while this ran/.test(result[0]) === (how === "killed in a call"), `${how}: the model has its task and what it did, once${how === "killed in a call" ? ", and that it isn't known what became of the call that ran" : ""}`, ms.map((x) => [x.role, textOf(x.content).slice(0, 90)]));
+    ok(!existsSync(join(`${dir}-after`, "chats", id, "agent", "openmodel-steps.jsonl")), "…and its session, once that turn is over, is one file", readdirSync(join(`${dir}-after`, "chats", id, "agent")));
+    T.stop();
+  }
+  // (before the model said a word: what it was asked is there, once, after as many turns as there were before; also where the
+  //  host gives it again itself, after an update)
+  for (const n of [1, 2]) for (const how of ["stopped", "killed", "an update now", "an update now, killed", "an update now, given up", "killed as it asks again", "an update now as it asks again, killed"]) {
+    const dir = join(home, `asked-${n}-${how.replace(/\W+/g, "-")}`), S = startHost({ ...opts, dir }), m1 = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
+    const { id } = S.chats.create("open", "a"), L = S.chats.get(id), before = ["June", "July"].slice(-n); S.chats.set(id, { model: m1.id });
+    for (const [i, w] of before.entries()) { script = () => ({ text: `${w}: ${i + 7}` }); S.chats.send(id, { id: `b${i}`, text: `Count orders in ${w}.` }); await until(() => finished(L).length === i + 1 && !S.chats.busy()); }
+    const empty = /asks again/.test(how), n1 = seen.length, at = n1 + (empty ? 2 : 1);
+    script = () => (empty && seen.length === n1 + 1 ? { text: "" } : { text: "x", holds: [new Promise(() => {})] });
+    S.chats.send(id, { id: "c", text: "Count orders in August." }); await until(() => seen.length === at);
+    script = () => ({ text: "August: 9" });
+    if (/killed/.test(how)) cpSync(dir, `${dir}-after`, { recursive: true });
+    if (/update/.test(how)) { S.chats.paused = "restarting"; S.chats.interruptAll(); if (/killed/.test(how)) cpSync(dir, `${dir}-after`, { recursive: true, force: true }); }
+    let T = S;
+    if (/given up/.test(how)) { await until(() => !S.chats.busy()); S.chats.paused = null; } else { S.stop(); T = startHost({ ...opts, dir: /killed/.test(how) ? `${dir}-after` : dir }); }
+    if (!/update/.test(how)) T.chats.send(id, { id: "d", text: "Continue." });
+    await until(() => seen.length > at && !T.chats.busy(), 15_000);
+    const asked = (seen[at]?.body.messages ?? []).filter((x) => x.role === "user").map((x) => textOf(x.content)), all = asked.join("\n"), where = [...before, "August"].map((w) => all.indexOf(`Count orders in ${w}.`));
+    ok(where.every((x, i) => x >= 0 && x > (where[i - 1] ?? -1)) && all.split("orders in August").length === 2 && (/update/.test(how) ? asked.at(-1).includes("[after the host's update] Go on") : asked.at(-1).includes("Continue.")) && seen.length === at + 1, `${how}, before the model said anything, ${n === 1 ? "a turn" : `${n} turns`} before it: the next request has what it was asked, once, in its place`, asked.map((x) => x.slice(-160)));
+    T.stop();
+  }
 });
 
 // ================= strict mode on a host

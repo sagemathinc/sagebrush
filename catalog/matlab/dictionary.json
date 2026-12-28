@@ -1,0 +1,249 @@
+[
+  {
+    "name": "dictionary",
+    "kind": "class",
+    "signature": "d = dictionary(keys, values)\nd = dictionary(k1, v1, ..., kN, vN)\nd = dictionary",
+    "summary": "A map from keys to values that keeps its entries in the order they came.",
+    "doc": "`d(keys)` looks values up, `d(keys) = values` adds or changes entries, and `d(keys) = []` removes them. All keys have one type and all values one type, set by the first entries; later ones are converted to it, and character vectors are strings. Values that are not scalars go into cells, `d(key) = {v}`, and `d{key}` is then the content. A key given twice has the last value. `keys`, `values`, `isKey` and `remove` take dictionaries too.",
+    "examples": [
+      {
+        "code": "d = dictionary([\"oak\" \"elm\"], [30 25]);\nd(\"ash\") = 21.5",
+        "expected": "\nd =\n\n  dictionary (string ⟼ double) with 3 entries:\n\n    \"oak\" ⟼ 30\n    \"elm\" ⟼ 25\n    \"ash\" ⟼ 21.5000\n\n"
+      },
+      {
+        "code": "d = dictionary; d(\"sizes\") = {[4 5 6]}; d{\"sizes\"}(2)",
+        "expected": "\nans =\n\n     5\n\n"
+      }
+    ],
+    "differs": [
+      "Refused where the documentation leaves the result open: removing a key that is not there, pairs `k1, v1, k2, v2` of different types, `isequal` of dictionaries whose entries are in different orders or whose types differ, and assigning with braces to several keys.",
+      "Keys that are function handles, objects of a class file, or dates and durations with a format of their own are refused.",
+      "The messages of errors are Sagebrush's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "configureDictionary",
+      "lookup",
+      "insert",
+      "entries",
+      "containers.Map"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "configureDictionary",
+    "kind": "function",
+    "signature": "d = configureDictionary(keyType, valueType)",
+    "summary": "A dictionary without entries whose key and value types are set.",
+    "doc": "`'char'` stands for `'string'`.",
+    "examples": [
+      {
+        "code": "d = configureDictionary(\"string\", \"int8\")",
+        "expected": "\nd =\n\n  dictionary (string ⟼ int8) with no entries.\n\n"
+      }
+    ],
+    "differs": [
+      "Only the numeric classes, logical, string, char, cell, struct, datetime, duration, and for values calendarDuration, function_handle and dictionary, can be named."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dictionary",
+      "isConfigured"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "isConfigured",
+    "kind": "function",
+    "signature": "tf = isConfigured(d)",
+    "summary": "Whether a dictionary's key and value types are set.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "disp([isConfigured(dictionary) isConfigured(dictionary(\"a\", 1))])",
+        "expected": "   0   1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "dictionary",
+      "types"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "numEntries",
+    "kind": "function",
+    "signature": "n = numEntries(d)",
+    "summary": "The number of entries of a dictionary.",
+    "doc": "It is 0 for a dictionary whose types are not set.",
+    "examples": [
+      {
+        "code": "d = dictionary([\"oak\" \"elm\"], [30 25]); numEntries(d)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "dictionary",
+      "keys"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "types",
+    "kind": "function",
+    "signature": "[keyType, valueType] = types(d)",
+    "summary": "The types of a dictionary's keys and values, as strings.",
+    "doc": "They are missing strings when the types are not set.",
+    "examples": [
+      {
+        "code": "d = dictionary([\"oak\" \"elm\"], [30 25]); [k, v] = types(d)",
+        "expected": "\nk = \n\n    \"string\"\n\n\nv = \n\n    \"double\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "dictionary",
+      "isConfigured"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "lookup",
+    "kind": "function",
+    "signature": "v = lookup(d, key)\nv = lookup(d, key, FallbackValue=f)",
+    "summary": "The values of a dictionary's keys, with a value for keys that have none.",
+    "doc": "The result has the size of `key`. Without `FallbackValue`, a key without an entry is an error; `f` is converted to the type of the values, and only looked at when it is needed.",
+    "examples": [
+      {
+        "code": "d = dictionary([\"oak\" \"elm\"], [30 25]); lookup(d, [\"elm\" \"fig\"], FallbackValue=-1)",
+        "expected": "\nans =\n\n    25    -1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "dictionary",
+      "insert",
+      "isKey"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "insert",
+    "kind": "function",
+    "signature": "d2 = insert(d, key, value)\nd2 = insert(d, key, value, Overwrite=tf)",
+    "summary": "A dictionary with entries added or changed.",
+    "doc": "With `Overwrite=false`, the entries that are there already keep their values.",
+    "examples": [
+      {
+        "code": "d = dictionary([\"oak\" \"elm\"], [30 25]); insert(d, [\"elm\" \"fig\"], [1 7], Overwrite=false)",
+        "expected": "\nans =\n\n  dictionary (string ⟼ double) with 3 entries:\n\n    \"oak\" ⟼ 30\n    \"elm\" ⟼ 25\n    \"fig\" ⟼ 7\n\n"
+      }
+    ],
+    "differs": [
+      "With `Overwrite=false`, a new key given twice is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dictionary",
+      "lookup",
+      "remove"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "entries",
+    "kind": "function",
+    "signature": "E = entries(d)\nE = entries(d, format)",
+    "summary": "A dictionary's entries as a table, a structure array or a cell array.",
+    "doc": "`format` is `\"table\"` (the default), `\"struct\"`, with the fields Key and Value, or `\"cell\"`, with two columns. There is a row for each entry, in the order they came.",
+    "examples": [
+      {
+        "code": "d = dictionary([\"oak\" \"elm\"], [30 25]); entries(d, \"cell\")",
+        "expected": "\nans =\n\n  2×2 cell array\n\n    {[\"oak\"]}    {[30]}\n    {[\"elm\"]}    {[25]}\n\n"
+      }
+    ],
+    "differs": [
+      "The table form needs tables, which Sagebrush doesn't have in every version; without them it is refused.",
+      "The struct and cell forms are refused for a dictionary whose keys or values are cells."
+    ],
+    "status": "partial",
+    "see_also": [
+      "dictionary",
+      "keys",
+      "values"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "keyMatch",
+    "kind": "function",
+    "signature": "tf = keyMatch(A, B)",
+    "summary": "Whether two values are the same key of a dictionary.",
+    "doc": "They match when their class, size and values are the same. NaN matches NaN, and missing values each other.",
+    "examples": [
+      {
+        "code": "disp([keyMatch(NaN, NaN) keyMatch(1, int8(1))])",
+        "expected": "   1   0\n"
+      }
+    ],
+    "differs": [
+      "Function handles, objects of a class file, and dates and durations with a format of their own are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "keyHash",
+      "dictionary",
+      "isequal"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "keyHash",
+    "kind": "function",
+    "signature": "h = keyHash(A)",
+    "summary": "A uint64 number, the same for values that are the same key.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "disp(keyHash({\"a\", [1 2]}) == keyHash({\"a\", [1 2]}))",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [
+      "The numbers are Sagebrush's own, below 2^53. MATLAB's change from session to session.",
+      "Function handles, objects of a class file, and dates and durations with a format of their own are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "keyMatch",
+      "dictionary"
+    ],
+    "tags": [
+      "data types"
+    ]
+  }
+]

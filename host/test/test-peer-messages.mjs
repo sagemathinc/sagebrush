@@ -122,6 +122,23 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(await until(() => !A.messages.held().length, 20_000) && came(B, tests).filter((m) => m.text === "Did this come?").length === 1, "…it goes again as that one is back, and is one message there", came(B, tests).slice(-3));
 }
 
+// ================= the other host waits to update
+{
+  await until(() => on(A) === "Big server" && on(B) === "Studio" && !B.chats.busy());
+  B.chats.paused = "the host is restarting";
+  const answers = () => log(B, tests).filter((e) => e.params.event?.type === "turn_started").length, n = answers(), s = await tool(A, docs, "send_message", { to: "tests@big-server", text: "Sent as you wait to update." });
+  ok(/^Delivered to @tests@big-server: it waits there/.test(s) && !A.messages.held().length && !B.chats.busy() && answers() === n, "the other host waits to update: it takes the message, and begins nothing", s);
+  B.stop(); B = start("b", "Big server");
+  ok(await until(() => answers() === n + 1 && !B.chats.busy(), 15_000), "…its agent reads it once the host has started again", came(B, tests).slice(-3));
+  await sleep(1500);
+  ok(answers() === n + 1 && new Set(came(B, tests).filter((m) => m.text === "Sent as you wait to update.").map((m) => m.id)).size === 1 && B.chats.messageState(tests, came(B, tests).at(-1).id)?.state === "started", "…once", [answers() - n, came(B, tests).slice(-3)]);
+  // (given up instead: it's read then)
+  B.chats.paused = "the host is restarting";
+  await tool(A, docs, "send_message", { to: "tests@big-server", text: "Sent before you gave it up." });
+  const waited = answers() === n + 1; B.chats.paused = null;
+  ok(waited && await until(() => answers() === n + 2 && !B.chats.busy(), 15_000), "…and at once where the update is given up", answers() - n);
+}
+
 // ================= the person's pause, and what they have to approve
 {
   await until(() => on(A) === "Big server" && on(B) === "Studio");

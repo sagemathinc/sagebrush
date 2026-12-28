@@ -525,16 +525,16 @@ def prune(args, refs):
     if isinstance(s, MSeq):
         if not s:
             raise _arg_error(name, "Sequence argument 1 must be non-empty")
-        t = _own(s)
+        t = _m._target(_m.Prune, s)
         _remember(t)
         t.pop()
-        return _trim(t)
+        return _m._done(_trim(t))
     if isinstance(s, MList):
         if not s:
             raise _arg_error(name, "Argument 1 is not non-empty")
-        t = _own(s)
+        t = _m._target(_m.Prune, s)
         t.pop()
-        return t
+        return _m._done(t)
     if type(s) is MTuple:
         if not s:
             raise _arg_error(name, "Length of argument 1 must be greater than 0")

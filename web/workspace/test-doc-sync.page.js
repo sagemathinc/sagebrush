@@ -163,7 +163,7 @@ T.myFiles = async (account, id) => {
   await meta("readwrite", (s) => s.put({ ns: `${hash}:1:x`, gen: 1 }, "sync:current"));
   const was = await MO.otherSync(T.w, hash);
   const said = await MO.sayInstead(T.w, hash, was, () => false);
-  const b = await MO.bindHere(T.w, { account: hash, vid: "v" }, was, () => false, () => true);
+  const b = await MO.bindHere(T.w, { account: hash, vid: "v" }, was, () => false, () => true, new Set());
   const lease = await meta("readonly", (s) => s.get("sync:current")), fid = (await T.w.stat(await T.w.pathOf("notebook", id)))?.fid;
   return { said, held: Array.isArray(b?.held) && b.held.some((x) => J(x).includes(id) || (fid && J(x).includes(fid))), off: lease?.off === true, why: lease?.why ?? null };
 };

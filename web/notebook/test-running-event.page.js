@@ -1266,3 +1266,68 @@ async function completeRun(make, action) {
   root.remove();
   return out;
 }
+
+// Take back b's output from the host while the file changes. Deliver an edit
+// inside the asynchronous seed calculation, the last wait before a reader runs.
+window.recoverFile = async (seed) => {
+  const below = (n) => (seed = seed * 48271 % 2147483647) % n;
+  const results = [];
+  for (const change of ["manual", "seed", "manual-seed", "opening", "both"]) {
+    const root = document.body.appendChild(document.createElement("div"));
+    const sent = [], a = { id: "a", code: change === "opening" ? "x = y + 1" : "x = 1" };
+    const b = { id: "b", code: "y = x + 1; print(y)" }, c = { id: "c", code: "print(y)", outputs: [{ output_type: "stream", name: "stdout", text: "old\n" }] };
+    const cells = [a, b, c];
+    if (below(2)) cells.reverse();
+    const doc = { id: crypto.randomUUID(), mode: "python", name: "file", autorun: "always", seed: "1".repeat(64), rev: 1, cells };
+    let tell, changed = false;
+    const edit = () => {
+      changed = true;
+      if (change.startsWith("manual")) c.metadata = { sagebrush: { manual: true } };
+      if (change === "seed") c.code = "print(99)";
+      if (change === "both") { a.code = "x = y + 1"; b.code = "y = x + 2; print(y)"; }
+      tell(structuredClone({ ...doc, rev: 2 }));
+    };
+    const worker = { terminate() {}, postMessage(m) {
+      if (m.code === undefined) return;
+      sent.push(m.code);
+      const say = (data) => worker.onmessage({ data: { id: m.id, ...data } });
+      say({ start: true });
+      if (m.code === "y = x + 1; print(y)") {
+        if (change === "both") edit();
+        say({ stream: "stdout", text: "2\n" });
+      }
+      say({ done: true, ms: 1 });
+    } };
+    const k = new WorkerKernel({ createWorker: () => worker });
+    k.start();
+    k.ran = new Set(["a"]);
+    const nb = createNotebook(root, { kernel: k, reactive: true, holdRemote: () => true,
+      analyzer: { rename: async () => null, analyze: async (code, mode) => analysisToWire(analyzeCell(code, "c", { mode })) } });
+    const digest = crypto.subtle.digest;
+    try {
+      await nb.attach({ id: doc.id, load: async () => structuredClone(doc), save: async () => "saved", subscribe: (f) => { tell = f; return () => {}; } });
+      crypto.subtle.digest = async function (alg, data) {
+        const pending = digest.call(this, alg, data);
+        if (!changed && change.endsWith("seed") && new TextDecoder().decode(data).endsWith(":c")) await Promise.resolve().then(edit);
+        return pending;
+      };
+      const taking = nb.runCells(["b"], { goesOn: { readers: change !== "opening" } });
+      if (change === "manual") edit();
+      await taking;
+      while (k.reactive.busy) await sleep(1);
+      const at = (id) => nb.cells().find((cell) => cell.id === id);
+      const result = { change, sent: sent.slice(), output: at("b").out.innerText, changed,
+        cycle: at("b").el.querySelector(".problem")?.innerText, stale: at("c").el.classList.contains("stale"), reader: at("c").out.innerText };
+      if (change === "seed") {
+        await nb.runCells(["c"]);
+        result.later = sent.at(-1);
+      }
+      results.push(result);
+    } finally {
+      crypto.subtle.digest = digest;
+      nb.destroy();
+      root.remove();
+    }
+  }
+  return results;
+};
