@@ -1233,17 +1233,17 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
     ok(existsSync(join(dR, S.REPLAY_DONE(sha256))) && readFileSync(out, "utf8").includes(`"event":"replay"`), "done: a marker keyed by the list's sha256, and a summary line");
     const m3 = mk();
     ok((await S.runReplay({ out }, m3.d, f, { log: () => {} })).skipped === "done" && m3.ran.length === 0, "a list already done doesn't run again");
-    // (heads at once never more than the workers hold whole: 16 workers / 8 shards = 2, under the header's 3 lanes; fewer
+    // (heads at once never more than the workers hold whole: 22 workers / 11 shards = 2, under the header's 3 lanes; fewer
     //  workers than one head's shards, or none known: not run, not marked done)
     {
-      const mW = mk({ d: { workers: 16 } });
+      const mW = mk({ d: { workers: 22 } });
       const fW = write(head, [1, 2, 3, 4, 5]);
       const rW = await S.runReplay({ out }, mW.d, fW, { log: () => {} });
       ok(rW.ran === 5 && mW.most() === 2, `at most floor(workers / shards) heads at once (${mW.most()} at once)`);
       const mS = mk({ d: { workers: 24 } });
       const rS = await S.runReplay({ out, shards: 12 }, mS.d, write(head, [1, 2, 3]), { log: () => {} });
       ok(rS.ran === 3 && mS.most() === 2, `the shards per head are the run's own (24 workers / 12 shards: ${mS.most()} at once)`);
-      for (const w of [7, 0, undefined, 8.5]) {
+      for (const w of [10, 0, undefined, 11.5]) {
         const mN = mk({ d: { workers: w } });
         const fN = write(head, [1, 2]);
         const rN = await S.runReplay({ out }, mN.d, fN, { log: () => {} });
