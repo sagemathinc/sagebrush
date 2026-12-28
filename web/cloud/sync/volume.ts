@@ -48,7 +48,7 @@ export const VOLUME = {
    * and staging's 2-day lifecycle rule removes it.)  The Worker's own PUT ends well within it (CLOUD.putMs)
    */
   settleMs: 3600_000,
-  /** a registry's next look at a volume its sweep kept, and at everything while CLOUD_DELETES is off */
+  /** a registry's next look at a volume its sweep kept, and at a job whose switch is off (CLOUD_DELETES, CLOUD_SWEEP) */
   sweepAgainMs: 24 * 3600_000,
   /** ...at a purge still waiting for the last upload to end, and at a delete with more to list */
   purgeAgainMs: 10 * 60_000,
@@ -125,8 +125,10 @@ export interface CloudBucket {
 export interface VolumeEnv extends SyncEnv, LimitsEnv {
   CLOUD_BUCKET?: CloudBucket;
   CLOUD_VOLUMES?: string;
-  /** "1": the registry's sweep and an account's purge may delete; otherwise they only wait */
+  /** "1": the deletion of an account deletes its volumes; otherwise its purge only waits */
   CLOUD_DELETES?: string;
+  /** "1": a registry's alarm sweeps the volumes nothing was ever committed to; otherwise they stay */
+  CLOUD_SWEEP?: string;
   SYNC_VOLUME?: Namespace<SyncVolume>;
   R2_ACCOUNT_ID?: string;
   R2_PARENT_ACCESS_KEY_ID?: string;
@@ -388,16 +390,16 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
 
   // ---- deleting them: the sweep of volumes nothing was ever committed to, and an account's purge.  Driven here, by this
   // object's alarm, from its own rows; the volume itself decides a sweep, in turn with its commits (sweep(), below), and does
-  // the deleting.  Nothing is asked to delete unless CLOUD_DELETES is "1".
-  private deletes(): boolean {
-    return this.env.CLOUD_DELETES === "1";
+  // the deleting.  Nothing is asked to delete unless its own switch is "1": CLOUD_DELETES for a purge, CLOUD_SWEEP for a
+  // sweep.
+  private on(why: string): boolean {
+    return (why === "purge" ? this.env.CLOUD_DELETES : why === "sweep" ? this.env.CLOUD_SWEEP : "") === "1";
   }
   /** When this object is next needed: for its earliest job, or for the first of the account's feeds to end (feed.ts),
    *  whichever comes first; null for neither.  It has one alarm for both, so it is only ever set from here. */
   private nextAlarm(): number | null {
-    const due = (this.sql.exec("SELECT MIN(due) AS due FROM jobs").toArray()[0] as { due: number | null }).due;
-    const job = due === null ? Infinity : Math.max(Number(due) - this.ahead, Date.now() + (this.deletes() ? 0 : VOLUME.sweepAgainMs));
-    const at = Math.min(job, this.accountFeed.nextEnd());
+    const jobs = this.sql.exec("SELECT why, MIN(due) AS due FROM jobs WHERE due IS NOT NULL GROUP BY why").toArray() as { why: string; due: number }[];
+    const at = Math.min(this.accountFeed.nextEnd(), ...jobs.map((j) => Math.max(Number(j.due) - this.ahead, Date.now() + (this.on(j.why) ? 0 : VOLUME.sweepAgainMs))));
     return at === Infinity ? null : at;
   }
   /** The alarm set for then, unless it already comes sooner. */
@@ -412,7 +414,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   private async registryAlarm(): Promise<void> {
     this.volumesTable();
     this.accountFeed.closeEnded();
-    if (this.deletes()) {
+    if (this.on("purge") || this.on("sweep")) {
       // (one set before the work, so a run that is cut off, however often, is still followed by another)
       await this.ctx.storage.setAlarm(Math.min(Date.now() + VOLUME.retryMs, this.accountFeed.nextEnd()));
       await this.inTurn(() => this.runJobs());
@@ -423,17 +425,17 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (at === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(at);
   }
-  /** The jobs that are due, one at a time (in turn: two runs at once could leave a kept volume claimable while the other
+  /** The jobs that are due and switched on, one at a time (in turn: two runs at once could leave a kept volume claimable while the other
    *  run is still asking it to delete itself). */
   private async runJobs(): Promise<void> {
     const now = Date.now() + this.ahead;
-    const due = this.sql.exec("SELECT v.vid, v.owner, v.created_ms FROM jobs j JOIN volumes v ON v.vid = j.vid WHERE j.due <= ? ORDER BY j.due LIMIT ?", now, VOLUME.jobsMax).toArray() as { vid: string; owner: string; created_ms: number }[];
+    const due = this.sql.exec("SELECT v.vid, v.owner, v.created_ms FROM jobs j JOIN volumes v ON v.vid = j.vid WHERE j.due <= ? AND j.why IN (?, ?) ORDER BY j.due LIMIT ?", now, this.on("purge") ? "purge" : "", this.on("sweep") ? "sweep" : "", VOLUME.jobsMax).toArray() as { vid: string; owner: string; created_ms: number }[];
     for (const v of due) await this.runJob(String(v.vid), String(v.owner), Number(v.created_ms));
   }
   private async runJob(vid: string, owner: string, created_ms: number): Promise<void> {
     const job = () => this.sql.exec("SELECT why, tries FROM jobs WHERE vid = ?", vid).toArray()[0] as { why: string; tries: number } | undefined;
     const why = job()?.why;
-    if (!why) return;
+    if (!why || !this.on(why)) return;
     // (the account's own volume is never swept, however long it stays empty: decided in the same step that marks a job
     // asked, and claimOwnVolume refuses a volume so marked, so one or the other wins)
     if (why === "sweep" && this.get("own_vid") === vid) {
@@ -489,7 +491,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     // (a volume being deleted is no longer the account's own)
     this.sql.exec("DELETE FROM meta WHERE k = 'own_vid' AND v IN (SELECT vid FROM jobs WHERE why = 'purge')");
     await this.arm();
-    if (this.deletes()) await this.inTurn(() => this.runJobs());
+    if (this.on("purge")) await this.inTurn(() => this.runJobs());
     await this.arm();
     return { left: Number((this.sql.exec("SELECT COUNT(*) AS n FROM volumes").toArray()[0] as { n: number }).n) };
   }

@@ -20,15 +20,17 @@ await withHostLine(async (T) => {
   await T.load();
   ok(await T.seen(OFF), "loaded while the host is away: not connected");
   await T.run(120_000);
-  const at = await T.tries(), gaps = at.slice(1).map((t, i) => t - at[i]);
+  const between = (at) => at.slice(1).map((t, i) => t - at[i]), at = await T.tries(), gaps = between(at);
   // (each wait: 1 s, 2 s, 4 s, then no longer than that for a minute, 8 s for ten and 15 s after; or as little as half of
   //  it, so that several don't come at once)
   const most = (t) => (t < 60_000 ? 4000 : t < 600_000 ? 8000 : MOST);
-  const right = (l, from) => l.every((g, i) => { const t = at[i + from] - at[0], w = Math.min(most(t), 1000 * 2 ** (i + from)), w2 = Math.min(most(t + 2 * STEP), 1000 * 2 ** (i + from)); return g >= w / 2 - 1 && g <= w2 + STEP; });
-  ok(gaps.length >= 20 && gaps.length <= 45 && right(gaps, 0), "it's tried again by itself: every few seconds for a minute, then less and less often", gaps);
+  // (a wait is as long as may be at the moment it began, which the page may see a step or two apart from here)
+  const right = (at) => between(at).every((g, i) => { const w = (d) => Math.min(most(at[i] - at[0] + d), 1000 * 2 ** i); return g >= w(-2 * STEP) / 2 - 1 && g <= w(2 * STEP) + STEP; });
+  ok(gaps.length >= 20 && gaps.length <= 50 && right(at), "it's tried again by itself: every few seconds for a minute, then less and less often", gaps);
   for (let i = 0; i < 10; i++) await T.run(60_000);
-  const later = (await T.tries()).slice(-10), last = later.slice(1).map((t, i) => t - later[i]);
-  ok(last.every((g) => g >= MOST / 2 - 1 && g <= MOST + STEP), "…and after ten minutes every 15 seconds at the most", last);
+  const all = await T.tries(), last = between(all).filter((_, i) => all[i] - all[0] >= 600_000);
+  // (and some of them longer than the 8 seconds of before: each is, nine times in ten)
+  ok(last.length >= 6 && right(all) && last.some((g) => g > 8000 + 2 * STEP), "…and after ten minutes every 15 seconds at the most", last);
   T.cut(false);
   const waited = await T.run(MOST + STEP, ON);
   ok(await T.seen(ON) && waited <= MOST + STEP, "back: connected by itself within 15 seconds, with nothing touched", waited);

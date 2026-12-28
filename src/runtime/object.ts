@@ -950,10 +950,11 @@ export function putAttr(o: any, name: string, v: any): void {
 // Instances with an attribute dict: objects created from a Python class or a
 // module, never runtime-internal objects.
 // (a class whose __slots__ give its instances none: $noDict, types.ts)
+// (a built-in type whose own instances have one: $hasDict, staticmethod and classmethod)
 // (nor a bare object(): object's instances have no __dict__, as CPython's, so setting an attribute on one is an
 // AttributeError)
 export function hasInstanceDict(o: any): boolean {
-  return o !== null && typeof o === "object" && o.$cls !== undefined && o.$cls.$ctor !== null && o.$cls.$noDict !== true && o.$cls !== T.object;
+  return o !== null && typeof o === "object" && o.$cls !== undefined && (o.$cls.$ctor !== null || o.$cls.$hasDict === true) && o.$cls.$noDict !== true && o.$cls !== T.object;
 }
 
 // d, found on t for the instance o.  (None is JS null, which a

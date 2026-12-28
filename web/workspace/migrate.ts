@@ -26,7 +26,7 @@
 //   gone is marked missing, never removed.
 import { inTx, req } from "./db";
 import { TRASH, nameOf, normPath, parentOf, safeName, splitExt, within } from "./paths";
-import { COPIES, LEGACY_MAX, WorkspaceError, type BoardRecord, type Entry, type OldBytes, type PlainBoardRecord, type Workspace } from "./api";
+import { COPIES, isLimit, LEGACY_MAX, WorkspaceError, type BoardRecord, type Entry, type OldBytes, type PlainBoardRecord, type Workspace } from "./api";
 import { reserve, type Release } from "./reserve";
 import { rewriting } from "./sync-rewrite";
 import { bytesHash, FENCE } from "../notebook/stores.js";
@@ -65,7 +65,7 @@ export function migrate(w: Workspace, storage: KeyValue, opts: { proceed?: () =>
       if (!(await rewriting(w.ws))) old.push(...(await reconcile(w, first, r)));
     } catch (e) {
       // (the workspace full: what fitted is in, the rest still where it was, said)
-      if (e instanceof WorkspaceError && e.code === "limit") r.full = e.message;
+      if (isLimit(e)) r.full = e.message;
       else throw e;
     }
     if (first) await inTx(w.ws, "meta", "readwrite", async (tx) => { tx.objectStore("meta").put(Date.now(), "migrated"); });
@@ -92,7 +92,7 @@ export async function adoptOld(w: Workspace, old: OldBytes[], r: MigrateReport):
       }
     }
   } catch (e) {
-    if (e instanceof WorkspaceError && e.code === "limit") r.full = e.message;
+    if (isLimit(e)) r.full = e.message;
     else throw e;
   }
   return r;
