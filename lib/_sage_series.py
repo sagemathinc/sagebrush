@@ -2656,6 +2656,11 @@ class Series:
         """
         if isinstance(n, slice):
             return self._slice(n)
+        if type(n).__name__ == "Expression":
+            try:
+                n = n.__index__()
+            except TypeError:
+                pass  # (no integer: as x[3/2], below)
         if not isinstance(n, int) and type(n).__name__ != "Integer" and not (type(n).__name__ == "Rational" and n.denominator() == 1):
             if hasattr(type(n), "_order"):
                 # (a polynomial, an element of a finite field, a complex number: ordered, but no place in the series)
@@ -3472,7 +3477,7 @@ class Series:
             return None
 
     def __truediv__(self, o):
-        if type(o) is not Series and _defers(self, o):
+        if type(o) is not Series and (_defers(self, o) or _parents.in_no_ring(o)):
             return NotImplemented
         o = _symbolic_factor(self._R, o)
         if isinstance(o, Series) and _inner_variable(self._R, o._R):
