@@ -205,10 +205,12 @@ const GONE = Symbol("gone");
 // times), compared in the form the notebook keeps it (showsRecord: its key order and a cell's stored form don't matter).
 const contentOf = (doc: any) => Object.fromEntries(Object.entries(doc ?? {}).filter(([k]) => !ENVELOPE.includes(k)));
 
+/** What Share… (share-client/notebook-pane.ts) is given of the notebook shown. */
+export type NotebookToShare = { ws: Workspace; ref: string; path: string; here: () => boolean; comp: any; mod: any; kernel: () => any; stored: () => Promise<any>; whole: () => Promise<Whole>; past: () => Promise<Past> };
 /** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
 export type NotebookExtras = {
-  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void>; past(): Promise<Past>; images(): object | null }) => NotebookChrome;
+  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void>; past(): Promise<Past>; images(): object | null; share(): Promise<void> }) => NotebookChrome;
   reactive?: boolean;
   /** the versions My files has of the notebook at `path` (null: it isn't in My files, or that isn't open) */
   cloud?: (path: string) => CloudPast | null;
@@ -243,16 +245,27 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   //  of it ("four copies of my empty notebook"))
   const onlyEdits = !!extras.reactive;
   let touched = false, unsaved = false;
-  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, stopKernel: () => host.stopKernel(), whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush(), past, images: () => (docRef ? { read: pictureBytes, folder: () => imageFolder("nb", docRef!) } : null) }) ?? null;
+  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, stopKernel: () => host.stopKernel(), whole: async () => { if (!attached || !nb) throw new Error("the notebook isn't loaded"); return whole(nb.snapshot(), { comp: nb }); }, flush: () => host.flush(), past: () => past(), images: () => (docRef ? { read: pictureBytes, folder: () => imageFolder("nb", docRef!) } : null), share }) ?? null;
   if (chrome) { box.insertBefore(chrome.top, el); el.after(chrome.warning); notice.remove(); }
   let cantRun: (mode: unknown) => string | null = () => null; // (the interpreter's, once it is loaded)
   /** Its TimeTravel, to look at: under sync's journal the store's own (every save is a version), else opened for it; My files' versions with it. */
-  async function past(): Promise<Past> {
+  async function past(cloud = extras.cloud?.(path)): Promise<Past> {
     const main = ws.main, may = () => alive && bound && !ws.others;
     if (!attached || !docRef || !main) throw new Error("the notebook isn't loaded yet");
     if (!may()) throw new Error("this notebook isn't saved here now");
     const hist = await import(new URL("sagebrush-history.js", SITE).href);
-    return hist.openPast({ ref: docRef, name: path.split("/").pop()!, main, mod: modRef, hist, missed: takeMissed, writing: agentWriting, may, own: jstore?.history, cloud: extras.cloud?.(path) });
+    return hist.openPast({ ref: docRef, name: path.split("/").pop()!, main, mod: modRef, hist, missed: takeMissed, writing: agentWriting, may, own: jstore?.history, cloud });
+  }
+  /** Share… (share-client/notebook-pane.ts): of this notebook, as long as it's saved from here. */
+  async function share(): Promise<void> {
+    const comp = nb, ref = docRef;
+    if (!attached || !ref || !comp || !ws.main) throw new Error("the notebook isn't loaded yet");
+    const here = () => alive && bound && !frozen && nb === comp && docRef === ref && !ws.others;
+    if (!here()) throw new Error("this notebook isn't saved here now");
+    if (comp.readOnly) throw new Error("it's open for editing in another tab: share it from there");
+    const m = (await import(new URL("sagebrush-share-notebook.js", SITE).href)) as { shareNotebook(o: NotebookToShare): Promise<void> };
+    if (!m.shareNotebook) throw new Error("the site was updated since this page was opened: reload it");
+    await m.shareNotebook({ ws, ref, path, here, comp, mod: modRef, kernel: () => kernel, stored: () => stored!(), whole: () => whole(comp.snapshot(), { comp }), past: () => past(null) });
   }
   const refuseRun = () => {
     const why = cantRun(nb?.mode) ?? "";
