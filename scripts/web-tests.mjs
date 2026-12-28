@@ -297,7 +297,8 @@ export function check(all, workflows) {
 // web-artifacts.1 (the Agents page's suites, each with its own server on
 // port 0 and temporary profile, reading the one web/dist) runs two at a time:
 // one at a time it took 16 minutes of the job's 20. web-artifacts-files.1 (the
-// page as it opens, and the files beside a chat) is the other half of them.
+// page as it opens, the files beside a chat, and since Dec 28 the two longest suites of web-hosts.1, which was cut off at
+// its 20 minutes with every suite green: a host that dies, and one that stands still) is the other half of them.
 // web-artifacts-hosts.1 (a host's notebooks, and the two longest suites of web-hosts.1, which passed its 20 minutes
 // with them: signed out, and a host's files; each suite with its own host, site and
 // temporary profile) runs two at a time for the same reason.

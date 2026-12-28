@@ -6,6 +6,9 @@
 // stripped AppImage's self-test hung 32 min and ejected its entry).  Controls:
 // the same check over the workflow with one step's timeout removed, and with
 // one raised to the job's, must fail.
+// Linux's green runs take 13.5 to 14.2 min since Dec 28 2026, so its steps go through app/selftest/bounded.sh SECONDS,
+// which ends a hung one and says what was running: SECONDS at most 1200, and the step's limit 2 minutes behind it at
+// most.  Controls: SECONDS raised to 1800, and the 22 minutes without bounded.sh, must fail.
 // And which self-tests run where (CI job cuts, cut 2, William Nov 24 2026): on a pull request and in the merge queue
 // the stripped AppImage's is the one Linux self-test; the unstripped AppImage's runs only on a push, a dispatch and the
 // schedule; macOS and Windows run theirs on every event.  Each step's `if:` is evaluated for each event (the only
@@ -42,7 +45,10 @@ function check(source) {
     const name = /^name: (.+)$/m.exec(step)?.[1] ?? step.split("\n")[0];
     const t = /^        timeout-minutes: (\d+)$/m.exec(step)?.[1];
     if (!t) findings.push(`"${name}": no timeout-minutes`);
-    else if (Number(t) > 15 || Number(t) >= jobTimeout) findings.push(`"${name}": timeout-minutes ${t}, not at most 15 and below the job's ${jobTimeout}`);
+    const bound = Number(/^        run: bash app\/selftest\/bounded\.sh (\d+) /m.exec(step)?.[1] ?? 0);
+    if (bound > 1200) findings.push(`"${name}": bounded.sh ends it after ${bound} s, not at most 1200`);
+    const most = bound ? Math.ceil(bound / 60) + 2 : 15;
+    if (t && (Number(t) > most || Number(t) >= jobTimeout)) findings.push(`"${name}": timeout-minutes ${t}, not at most ${most} and below the job's ${jobTimeout}`);
   }
   return findings;
 }
@@ -54,10 +60,12 @@ checks++;
 for (const f of findings) { console.log(`FAIL ${f}`); failed++; }
 
 // the controls: each must be caught
-const first = /^(        timeout-minutes: )(\d+)\n(        run: xvfb-run -a node app\/selftest\/run\.mjs)/m;
+const first = /^(        timeout-minutes: )(\d+)\n(        run: bash app\/selftest\/bounded\.sh \d+ xvfb-run -a node app\/selftest\/run\.mjs)/m;
 const controls = [
   ["a self-test step's timeout removed", text.replace(first, "$3")],
   ["a self-test step's timeout raised to the job's", text.replace(first, "$140\n$3")],
+  ["bounded.sh's own limit raised to 30 minutes", text.replace("bounded.sh 1200 ", "bounded.sh 1800 ")],
+  ["22 minutes without bounded.sh", text.replace("bash app/selftest/bounded.sh 1200 ", "")],
 ];
 for (const [label, mutated] of controls) {
   checks++;
@@ -104,4 +112,4 @@ if (failed) {
   console.log(`${failed} failure(s)`);
   process.exit(1);
 }
-console.log(`app self-test timeouts and events: ${checks} checks pass; all four controls caught`);
+console.log(`app self-test timeouts and events: ${checks} checks pass; all six controls caught`);

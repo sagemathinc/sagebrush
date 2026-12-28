@@ -432,6 +432,19 @@ if (process.getuid?.() !== 0) {
   d.close(); d = open(); const two = await stopped(), left = its();
   writeFileSync(at, bytes); d.saveNow(false);
   ok(one === "broken" && two === "broken" && left.length === was.length - 1 && left.every((p) => was.includes(p)) && (await until(() => d.status().state === "saved", 20_000)) && d.status().saved.files === 2, "a place with versions and no HEAD: the host stops, says so and writes nothing there", [one, two, was.length, left.length, d.status()]);
+  // (its copy removed just as a save, or one that puts it back, has been given access: it reads what's half gone)
+  const ends = [], rg = site.giveRead(vol), password = d.access().password;
+  for (const [end, start, says] of [
+    [() => { site.down = true; }, () => d.saveNow(false), stopped],
+    [() => site.grants.delete(grant), () => d.saveNow(false), stopped],
+    [() => site.grants.delete(rg), () => d.restore({ folder: join(root, "nohead-back"), site: site.url, volume: vol.volume, grant: rg, password, generation: 0, rate: 0 }), () => until(() => (d.status().restore?.state === "stopped" ? d.status().restore.why : null), 20_000)],
+  ]) {
+    site.given = () => { site.given = null; rmSync(at); end(); };
+    start(); ends.push(await says());
+    site.down = false; writeFileSync(at, bytes);
+    if (ends.length === 1) { d.saveNow(false); await until(() => d.status().state === "saved", 20_000); }
+  }
+  ok(ends.join() === "broken,ended,ended", "a copy that's being removed as it's read: the host says that its access has ended; that it can't be read, if the site can't be asked", ends);
   d.close(); site.stop();
 }
 {

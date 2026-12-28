@@ -1600,6 +1600,16 @@ class PolynomialRing_padic_:
     def __ne__(self, o):
         return self is not o
 
+    def is_field(self, proof=True):
+        """False: a polynomial ring is no field.
+
+        EXAMPLES::
+
+            sage: Qp(5)['v'].is_field(), vector([Zp(5, 4)['x'][['t']].gen(), 1]).parent()
+            (False, Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4)
+        """
+        return False
+
     def base_ring(self):
         return self._base
 

@@ -122,10 +122,7 @@ def _residue_lift(x):
     return int(x)
 
 
-def _is_expression(x):
-    """Whether x is an element of the symbolic ring (_sage_expr, loaded on demand)."""
-    m = _sys.modules.get("_sage_expr")
-    return m is not None and isinstance(x, m.Expression)
+from _parents import _is_expression  # (whether x is an element of the symbolic ring, _sage_expr, loaded on demand)
 
 
 def _is_mpolynomial(x):
@@ -2743,6 +2740,11 @@ class NumberFieldElement(_RationalValue):
             if e.base_ring().characteristic():
                 return NotImplemented
             raise NotImplementedError("matrix exponents are unavailable")
+        if _is_expression(e):
+            try:
+                e = e._integer_()  # (the power is in the field, as in Sage)
+            except TypeError:
+                pass
         if isinstance(e, _F) and type(e) is not _F and e.denominator != 1 or _is_expression(e):
             r = _more()._power(self, e)
             if r is not None:

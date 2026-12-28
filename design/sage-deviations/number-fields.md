@@ -9,7 +9,7 @@
 - A field without a chosen embedding has no numbers beside `RR`, `CC` and the like: refused in words.
 
 **Conversions between fields**
-- A rational number lies in every number field: `CyclotomicField(8)(CyclotomicField(5)(3))` is 3 (Sage: TypeError), and `in` agrees, also for relative fields.
+- Conversion takes a rational number from any number field into any other: `CyclotomicField(8)(CyclotomicField(5)(3))` is 3 (Sage: TypeError). `in` is narrower: it is True between two cyclotomic fields (Sage: TypeError), and for a relative field `T` when the field below `T` contains the number, as with `CyclotomicField(8)(2) in T` for `T` over `QuadraticField(2)` (Sage: False). Between other unrelated fields it is False, as in Sage: `QuadraticField(7)(2) in T` is False although `T(QuadraticField(7)(2))` is 2.
 - In a tower an element goes down again, at every depth, when its upper coordinates are constant: with `L = D.extension(...)`, `D(L(d) + 1)` is `d + 1` and `L(d) in D` is True. Sage does it for some equations only and otherwise raises ValueError, TypeError or NotImplementedError. A coordinate that isn't constant is a ValueError, and `in` is False.
 - A fraction of power series beside a number of a relative field is computed over that field; Sage raises TypeError in some of these cases. A matrix with numbers and series as entries has the right entries, but its ring is printed as the Symbolic Ring.
 - Residues are never lifted by arithmetic: `a^GF(5)(2)`, `divmod(a, GF(5)(2))`, `divmod(a, vector(GF(7), [2, 0]))` and `K['y'].gen() // GF(5)(2)` are TypeErrors.
