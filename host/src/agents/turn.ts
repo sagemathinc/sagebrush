@@ -77,16 +77,28 @@ export function agentEnv(env: Record<string, string | undefined> = process.env):
   return out;
 }
 
+const plain = (s: string) => s.replace(/\s+/g, " ").trim();
+
 /** The steers a program was given that it takes in at its next step (Claude Code, Codex): when each is read. One is, once
  *  the agent says or does something in answer to a request that has it.
  *  `step`: a tool's result, so the request after it has every steer given before; `next`: the reply's end, after which the
- *  first one waiting has a request of its own, and the others wait behind it; `took`: the program says it put this one in
- *  the conversation (false: none waits with that text), so whatever it answers after has it; `request`: a new request's
- *  answer began; `work`: the agent said or did something. */
+ *  first one waiting has a request of its own, and the others wait behind it; `request`: a new request's answer began;
+ *  `work`: the agent said or did something.
+ *  A program that says which it took (Codex): `sending`, before one is sent; `took`: it put this one in the conversation
+ *  (false: none waits with that text), so whatever it answers after has it; `inPrompt`, `prompt`: one that's part of what a
+ *  turn begins with, and that this has begun.
+ *  One that doesn't (Claude Code): what is read here may be older than a message, however late the host reads. `put`: it was
+ *  written; it's the next step's only once the program has answered a question written after it (`asked`; what it returns is
+ *  called at the answer). `found`: what the program's record of the conversation has, which says it for certain. */
 export function steerReads() {
-  type Steer = { read: () => void; text?: string; onConfirmation?: boolean };
+  // (known: read already, as the record says, which may be ahead of what is read here: it keeps its place in the order till that
+  //  has passed it, or the one behind it would be taken for it)
+  type Steer = { read: () => void; text?: string; onConfirmation?: boolean; known?: true };
   const pending: Steer[] = [];
-  let given: Steer[] = [], next: Steer[] = [], now: Steer[] = [];
+  let sent: Steer[] = [], given: Steer[] = [], next: Steer[] = [], now: Steer[] = [];
+  // (idle: its reply is over, and no request began since: what it takes in then has one of its own. had: the words of those read)
+  let idle = false, had: string[] = [];
+  const reads = (x: Steer) => { if (x.known) return; x.known = true; if (x.text !== undefined) had.push(x.text); x.read(); };
   return {
     // Codex can confirm the message and even act on it before turn/steer replies.
     // Listen from the start, but only include accepted messages in step().
@@ -101,7 +113,17 @@ export function steerReads() {
         return accepted;
       };
     },
+    /** one the program has for its next step, for certain */
     add(read?: () => void, text?: string) { if (read) given.push({ read, text }); },
+    /** (what it returns: it couldn't be written after all) */
+    put(read: (() => void) | undefined, text: string) { const x = { read: read ?? (() => {}), text }; if (read) sent.push(x); return () => { sent = sent.filter((y) => y !== x); }; },
+    asked() { const its = [...sent]; return () => { for (const x of its) if (sent.includes(x)) { sent = sent.filter((y) => y !== x); (idle && !next.length ? next : given).push(x); } }; },
+    /** `began`: what the turn itself began with, which the record has too. */
+    found(record: readonly string[], began: readonly string[]) {
+      const left = record.map(plain), take = (text = "") => { const i = left.indexOf(plain(text)); if (i >= 0) left.splice(i, 1); return i >= 0; };
+      for (const x of [...began, ...had]) take(x);
+      for (const x of [...now, ...next, ...given, ...sent].filter((x) => !x.known && take(x.text))) reads(x);
+    },
     inPrompt(read: (() => void) | undefined, onConfirmation: boolean) {
       if (read) now.push({ read, onConfirmation });
     },
@@ -110,7 +132,7 @@ export function steerReads() {
         const i = l.findIndex((x) => x.text === text);
         if (i < 0) continue;
         const [x] = l.splice(i, 1);
-        if (x.onConfirmation) x.read(); else now.push(x);
+        if (x.onConfirmation) reads(x); else now.push(x);
         return true;
       }
       return false;
@@ -119,13 +141,13 @@ export function steerReads() {
     prompt() {
       const confirmed = now.filter((x) => x.onConfirmation);
       now = now.filter((x) => !x.onConfirmation);
-      for (const x of confirmed) x.read();
+      for (const x of confirmed) reads(x);
     },
     step() { next.push(...given); given = []; },
-    next() { if (!next.length) next.push(...given.splice(0, 1)); },
-    request() { now.push(...next); next = []; },
+    next() { if (!next.length) next.push(...given.splice(0, 1)); idle = !next.length; },
+    request() { now.push(...next); next = []; idle = false; },
     /** some that the agent isn't known to have yet */
-    waits: () => pending.length + given.length + next.length + now.length > 0,
-    work() { const r = now; now = []; for (const x of r) x.read(); },
+    waits: () => [...sent, ...pending, ...given, ...next, ...now].some((x) => !x.known),
+    work() { const r = now; now = []; for (const x of r) reads(x); },
   };
 }
