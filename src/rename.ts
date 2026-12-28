@@ -68,8 +68,7 @@ function columns(line: string): Uint32Array | null {
     let b = 0;
     for (let i = 0; i < line.length; ) {
       const c = line.codePointAt(i)!, n = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
-      at.fill(i, b, b + n);
-      b += n;
+      for (const end = b + n; b < end; b++) at[b] = i;
       i += c < 0x10000 ? 1 : 2;
     }
     at[b] = line.length;
