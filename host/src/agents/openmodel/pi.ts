@@ -99,11 +99,12 @@ export function retryAfterMs(h: string | null, now = Date.now()): number | null 
   return Number.isFinite(t) ? Math.max(0, t - now) : null;
 }
 
-/** What a reply may have at most, thinking, words and a tool call's arguments together: on OpenRouter, and on an endpoint
+/** What a reply may have at most, thinking, words and a tool call's arguments together, where the catalogue doesn't say
+ *  (facts.ts): on OpenRouter, and on an endpoint
  *  of the person's own, whose models often have a small context. What isn't used costs nothing. An endpoint that refuses it
  *  is asked for less, ROOMS one after the other; what it took is what the run's next requests ask for. */
 export const ROOM = 32_000, ROOM_OWN = 8192;
-const ROOMS = [8192, 2048, 1024];
+const ROOMS = [ROOM, 8192, 2048, 1024];
 const MAX_ATTEMPTS = 8;
 /** A conversation of fewer bytes than this (6,000 letters of English, 2,000 Chinese characters) fits every context we
  *  serve: whatever a refusal says, nothing of it is left out, and no smaller limit is remembered. Only the reply's size
@@ -291,6 +292,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         if (attempts < MAX_ATTEMPTS && freeTries < FREE_TRIES && freeWaited + wait <= FREE_WAIT_MAX) { freeWaited += wait; freeTries++; await sleep(wait, init?.signal); continue; }
         fail(new WordsError("free_rate_limited", FREE_LIMITED(who)));
       }
+      // (the longest reply is set aside from the key's limit while a request runs: several at once ask for less each)
+      if (src === "openrouter_in_flight_budget" && attempts < MAX_ATTEMPTS && askedRoom() > ROOM) { original ||= askedRoom(); setRoom(ROOM); continue; }
       // (tried again only for a passing failure by its status (5xx, 429, 408) or OpenRouter's in-flight budget, never by
       //  a message's words; a wait asked for that's longer than RETRY_AFTER_MAX isn't waited)
       if ((r.status >= 500 || r.status === 429 || r.status === 408 || src === "openrouter_in_flight_budget") && attempts < MAX_ATTEMPTS && tries < MAX_RETRIES && (after === null || after <= RETRY_AFTER_MAX)) {
@@ -304,14 +307,14 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
 }
 
 /** How a run's model is called: pi-ai's Model, how a turn streams, and the last request's failure in our words. */
-export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature: number }): StreamFn; failure(): string | null; onWeb?: (w: WebUse) => void; webTurn(): void };
+export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; onWeb?: (w: WebUse) => void; webTurn(): void };
 
 /** An OpenAI-compatible model (OpenRouter, an endpoint of the person's) as a PiSpec. */
 export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; history?: History; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
   const base = o.base.replace(/\/+$/, ""), isOR = o.openrouter ?? base === OPENROUTER;
   const model = {
     id: o.model, name: o.name ?? o.model, api: "openai-completions", provider: isOR ? "openrouter" : "endpoint", baseUrl: base,
-    reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: o.context ?? 131072, maxTokens: 4096,
+    reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: Math.max(o.context ?? 0, 131072), maxTokens: 4096,
     compat: { maxTokensField: "max_tokens", supportsStore: false, supportsDeveloperRole: false, supportsStrictMode: false },
   } as Model<"openai-completions">;
   const api = openAICompletionsApi();
@@ -446,7 +449,7 @@ function afterLoop(messages: AgentMessage[], loop: Loop, parts: Map<Step, ToolCa
 
 export type RunOpts = {
   /** model turns at most (0: no cap; the repeat and failure guards still end a run that spins) */
-  maxSteps: number; maxTokens: number; temperature: number; signal: AbortSignal;
+  maxSteps: number; maxTokens: number; temperature?: number; signal: AbortSignal;
   system: string; specs: ToolSpec[];
   /** the conversation's Pi transcript so far (tool calls and results too) */
   session?: AgentMessage[];

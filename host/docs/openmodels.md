@@ -25,6 +25,10 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
 - OpenRouter requests carry the data policy (`data_collection: deny` unless the person allowed it for that model;
   zero-data-retention endpoints if asked), the usage with its cost, and web search (`openrouter:web_search`, on by
   default per model, at most 5 searches a turn). Each search shows as a "Searched the web" step with its pages and cost.
+- An OpenRouter model thinks at the level chosen for the conversation (`chat.set {effort}`), or at `high` if none is, or
+  at the nearest level it has. Which levels a model has, its context and its longest reply come from OpenRouter's public
+  catalogue, asked once a day without a key (`models.list` gives `levels`, `level` and `context`). If the catalogue can't
+  be had, the model's own defaults hold, and a reply may have 32,000 tokens.
 - A passing failure (5xx, 429, an overloaded provider) is tried again 4 times (after 2, 4, 8 and 16 s, or the
   provider's Retry-After up to 30 s). A `:free` model's rate limit is waited out for at most 20 s, then said plainly.
   A key's credit limit, an account out of credits, no provider under the data policy and a refused key are said in
