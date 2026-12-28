@@ -1237,14 +1237,16 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
 // The site's own pages at other addresses than here in web/dist, whose first page is the notebook page (the CLI, the apps and
 // the CoCalc entry are made of it): on the site, / is the Agents page and /notebook the notebook page; /agents/ is sent on to
 // / (web/agents-moved.ts). A file of web/site/public, by its name there -> its bytes here.
+const homeSite = (html: string) => Buffer.from(html.replace("<html ", "<html data-home-site "));
 const SITE_MOVED: Record<string, () => Uint8Array> = {
   "index.html": () => readFileSync(join(DIST, "agents", "index.html")),
   "notebook.html": () => readFileSync(join(DIST, "index.html")),
+  "s/index.html": () => homeSite(readFileSync(join(here, "share-client", "view.html"), "utf8")),
   // (the whiteboard's page fades to the notebook page alone, which asks for that as well)
   "board/index.html": () => {
     const html = readFileSync(join(DIST, "board", "index.html"), "utf8"), was = 'if (to !== "/" && to !== "/board/")';
     if (html.split(was).length !== 2) throw new Error("web/build.ts: the whiteboard's page doesn't say which pages it fades to");
-    return Buffer.from(html.replace(was, 'if (to !== "/notebook" && to !== "/board/")'));
+    return homeSite(html.replace(was, 'if (to !== "/notebook" && to !== "/board/")'));
   },
   // (a file opened with the installed app is opened by the notebook page)
   "manifest.webmanifest": () => {
