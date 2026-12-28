@@ -136,11 +136,11 @@ async function order(seed, told) {
     if (runsNow() || C.isRunning(id)) wrong.push("it never comes to rest");
     C.payOwed(C.get(id));
     const log = events(), of = (m, why) => log.some((e) => e.method === "chat.receipt" && e.params.id === m.id && e.params.state === "dropped" && e.params.reason === why);
-    // (not where it wasn't signed in for a day, the person took back what was to begin the next turn, or the host
+    // (not where it wasn't signed in for a day, or the host
     //  died as it told it to go on: that's said)
     // (nor where all it was given is too old to be given again, or its host is taken out: the person is told that it may not have been read)
     const over = owed === record.length && inIt(record.at(-1).said).every((m) => log.some((e) => e.params.not_again?.includes(m.id)));
-    if (owed === record.length && !over && !log.some((e) => /^Taken back: /.test(e.params.event?.text ?? "") || /isn't given again by itself/.test(e.params.text ?? "")) && !(log.some((e) => e.params.event?.waits) && log.some((e) => e.params.reason === "late"))) wrong.push("a turn that an update cut off, its agent at work on it, never went on");
+    if (owed === record.length && !over && !log.some((e) => /isn't given again by itself/.test(e.params.text ?? "") || /wasn't signed in here within a day/.test(e.params.event?.text ?? ""))) wrong.push("a turn that an update cut off, its agent at work on it, never went on");
     const notices = log.filter((e) => e.method === "chat.notice").map((e) => e.params), unsure = (m) => notices.some((n) => /may not have been|might not|couldn.t tell/.test(n.text) && (!m.host || n.wake || n.not_again?.includes(m.id) && n.text.includes(`@friend@${m.host} `)));
     const waits = new Set([...(C.queued.get(id) ?? []), ...(C.ungiven.get(id)?.msgs ?? [])].map((m) => m.id));
     // (a turn the host died in, not one it stopped itself, shows as cut off: the person sees that, and can go on)
@@ -198,6 +198,16 @@ if (MANY > 1) {
     async (DO, w) => { DO.person(); w.now().take(); DO.gone(); await DO.update(); await DO.update(); await DO.there(); await DO.update(); });
   await row("…or it isn't signed in, and once it is, an update comes before its agent has it", "given",
     async (DO, w) => { DO.person(); w.now().take(); DO.out(); await DO.update(); w.now().give(); DO.finish(); await DO.kill(); await DO.in(); w.now().give(); await DO.update(); });
+  for (const [words, how, end] of [["its host is taken out", (DO) => DO.unlink(true), "unlinked"], ["it's too old", (DO) => DO.hours(2), "late"]]) await row(`what waited behind a turn that an update cut off is refused, not signed in, and ${words} before that's done: the turn before goes on`, `given,${end}`,
+    async (DO, w) => { DO.person(); w.now().take(); DO.away(1); await DO.update(); DO.out(); DO.finish(); await w.tick(); how(DO); await DO.in(); });
+  await row("…or the person takes it back: the turn before goes on, and says that it isn't signed in", "given,taken back",
+    async (DO, w) => {
+      DO.person(); w.now().take(); await DO.update(DO.person); DO.out(); DO.finish(); await w.tick();
+      if (w.C().withdraw(w.id, "m1") !== "withdrawn") throw new Error("not taken back"); Object.assign(w.sent.get("m1"), { back: true, before: 0 });
+      if (!w.C().isRunning(w.id) && !w.C().ungiven.get(w.id)?.msgs.some((x) => x.id.startsWith("on-"))) throw new Error("it doesn't go on");
+    });
+  await row("…or the host stops, and once more a day later, before it's signed in: the turn before goes on, and the message is too old", "given,a day old",
+    async (DO, w) => { DO.person(); w.now().take(); await DO.update(DO.person); DO.out(); DO.finish(); await DO.update(); await DO.kill(); DO.hours(25); await DO.kill(); await DO.in(); if (!w.C().isRunning(w.id)) throw new Error("it doesn't go on"); });
   await row("a message that waits for its agent's program over a start of the host, and past its deadline: not given", "late",
     async (DO, w) => { DO.gone(); DO.away(1); await w.tick(); await DO.update(DO.hours); });
   await row("…also where the deadline passes only while the program is installed", "late", async (DO, w) => { DO.gone(); DO.away(1); await w.tick(); await DO.update(); DO.hours(); await DO.there(); });

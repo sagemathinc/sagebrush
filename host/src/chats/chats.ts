@@ -1008,12 +1008,14 @@ export class Chats {
     if (u && (at >= 0 || waits) && !(u.failed ? this.toTry(chat).length || this.queued.get(chat)?.length : u.msgs.length)) {
       this.ungiven.delete(chat);
       this.owe(l, { event: { turn_id: u.turn, agent: l.meta.agent, event: { type: "model_prep", state: "failed", program: u.program, step: "back", text: `Taken back: ${u.program} didn't get it` } } });
-      if (!u.failed) this.cutOff(chat, { by: "person", why: "stopped" }); else this.tidyWaits(l);
+      if (!u.failed) { this.takenBack.add(u.turn); this.cutOff(chat, { by: "person", why: "stopped" }); } else { this.tidyWaits(l); if (!this.paused) this.goesFirst(chat); }
     }
     if (waits || at >= 0) this.o.onList?.();
     no();
     return "withdrawn";
   }
+  /** turns that are ending before their agent had anything, all they were for taken back: that's no Stop of the turn before */
+  private takenBack = new Set<string>();
   /** the messages taken back: one that comes after, however much later, is refused. (Their receipts are in the logs, as the
    *  messages are: read again at the start, as another page of the person's may still have one to send.) */
   private withdrawn = new Set<string>();
@@ -1296,7 +1298,7 @@ export class Chats {
         stopped = by?.by === "person";
         if (event.outcome !== "completed" && by) event = { ...event, ended: (ended = by as Ended) };
       }
-      if (WORK.has(String(event.type))) worked = true;
+      if (WORK.has(String(event.type)) && !worked) { worked = true; goesNot(); }
       if (event.type === "model_prep" && event.state === "failed") ungiven = true;
       if (event.type === "turn_usage") event = priced(event as { models?: ModelUse[] }) as Record<string, unknown>;
       // (not signed in, and it did nothing: the messages wait for that (`waits`). One it had begun on is only told so)
@@ -1336,7 +1338,6 @@ export class Chats {
         }
       }
       handing();
-      goesNot();
       const c = this.cutSaid.get(turnId), now = this.endings.get(chat)?.line(agent, !!c?.person), first = !handed;
       handed = true;
       if (!first || !c || !now || now === c.line || !text.startsWith(c.line)) return text;
@@ -1394,7 +1395,7 @@ export class Chats {
       const run = (to: Emit) => (given = true, this.driver(agent).turn(key, turnId, make(), to, account ?? sub(), make, hands));
       t = ready ? preparedTurn(turnId, agent === "open" ? "" : agentName(agent), emit, ready, run, { again: !!again, held: () => this.hurried, off }) : run(emit);
     }
-    catch (e) { goesNot(); if (retried) this.begun.delete(chat); if (coming()) this.arriving.delete(chat); this.cutSaid.delete(turnId); this.freshRuns.delete(chat); try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }
+    catch (e) { if (retried) this.begun.delete(chat); if (coming()) this.arriving.delete(chat); this.cutSaid.delete(turnId); this.freshRuns.delete(chat); try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }
     if (notes.length) this.notes.set(chat, (this.notes.get(chat) ?? []).slice(notes.length));
     for (const x of msgs) { this.fate(chat, x.id, "started"); if (x.id !== own && !again) this.receipt(l, { id: x.id, state: "started", turn_id: turnId }); }
     const mine = t;
@@ -1455,7 +1456,9 @@ export class Chats {
       // (its program couldn't be installed, or isn't signed in: what waited goes on waiting, with what it was for)
       const cut = this.cut.has(mine);
       if (onward && !this.stopping && this.on.get(chat)?.turn === goes && this.seenIds(l).has(onId(goes)) && !this.ungiven.get(chat)?.failed) this.on.delete(chat);
-      if (!nothing && !cut && !this.stopping) goesNot();
+      // (refused for the sign-in, or its program not installed: its agent has had nothing)
+      const empty = this.takenBack.delete(turnId) || nothing;
+      if (!empty && !cut && !this.stopping && !this.ungiven.get(chat)?.failed) goesNot();
       if (!cut) { this.steered.delete(chat); this.tidyWaits(l); }
       if (outcome !== "completed" && !worked && notes.length) this.notes.set(chat, [...notes, ...(this.notes.get(chat) ?? [])]);
       if (ungiven) return this.o.onList?.();
@@ -1468,7 +1471,7 @@ export class Chats {
       }
       if (cut) return this.goOn([chat]);
       if (!lost) this.recheck(chat);
-      if (nothing && !lost && this.goesFirst(chat)) return this.o.onList?.();
+      if (empty && !lost && this.goesFirst(chat)) return this.o.onList?.();
       const q = this.queued.get(chat);
       this.queued.delete(chat);
       // (what waited runs next; but if this turn's events couldn't be written, the log isn't taking them, and what
@@ -1512,6 +1515,8 @@ export class Chats {
       catch (e) { this.queued.delete(chat); this.o.log?.(`[chats] ${chat}: the messages that waited didn't start (${(e as Error).message})`); this.drop(l, q, "not_started"); }
     }
   }
+  /** Whether `x` answers a question that's neither open nor closed by it, or by the message that has `turn` go on. */
+  private closedSince(chat: string, turn: string, x: Msg) { const qs = this.questions.get(chat)!; return !!x.answers && !qs.find(x.answers) && !qs.answered(x.id) && !qs.answered(onId(turn), x.answers); }
   /** The turn that an update cut off goes on now, unless a message that waits begins one (its first line says so itself): whether
    *  it does. */
   private goesFirst(chat: string): boolean {
@@ -1521,7 +1526,9 @@ export class Chats {
     // (what it would give again may be too old by now: with nothing left of that, it doesn't)
     const old = on.lost?.filter((x) => this.unfit(x)) ?? [];
     if (old.length) { this.notAgain(l, old)(); on.lost = on.lost!.filter((x) => !old.includes(x)); }
-    if (old.length && !on.lost!.length) { this.on.delete(chat); this.tidyWaits(l); return false; }
+    // (nor an answer to a question that the person has closed since)
+    if (on.lost) on.lost = on.lost.filter((x) => !this.closedSince(chat, on.turn, x));
+    if (on.lost && !on.lost.length) { this.on.delete(chat); this.tidyWaits(l); return false; }
     if (!q?.length || q[0].command || on.lost) this.goAfter(l, on);
     return this.running.has(chat);
   }
@@ -1587,9 +1594,8 @@ export class Chats {
       if (!u.go) continue;
       delete u.go;
       this.late(this.logs.get(chat)!);
-      if (!this.ungiven.has(chat)) continue;
-      this.saidSince(chat);
-      try { this.retry(chat, u.turn); } catch (e) { this.o.log?.(`[chats] ${chat}: a turn that waited for a sign-in didn't start (${(e as Error).message})`); }
+      if (this.ungiven.has(chat)) this.saidSince(chat);
+      try { if (!this.ungiven.has(chat) || !this.retry(chat, u.turn)) this.goesFirst(chat); } catch (e) { this.o.log?.(`[chats] ${chat}: a turn that waited for a sign-in didn't start (${(e as Error).message})`); }
     }
   }
   /** The person tries a turn again whose program couldn't be installed, or wasn't signed in: its messages (an answer too,
