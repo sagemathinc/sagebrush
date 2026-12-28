@@ -277,7 +277,7 @@ export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose Random " +
   "AbelianInvariants BaseChange BaseExtend aInvariants bInvariants cInvariants jInvariant Curve EllipticCurve Id Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing " +
   "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed Exclude " +
   "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
-  "NthPrime PrimesInInterval PrimesUpTo " +
+  "NthPrime PrimesInInterval PrimesUpTo Remove " +
   "Coefficient Exp Pi Precision " +
   "Abs DivisorSigma Floor Gamma0 IsPrime Seqint " +
   "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
@@ -2970,12 +2970,12 @@ class Parser {
       // (the variables they are: after an error in the procedure, what it did to them stays, _m._refs_given;
       // an intrinsic that changes its argument has done nothing then)
       const names = a.refs.map((r) => (r.kind === "name" ? r.py : null));
-      const inPlace = named && IN_PLACE.has(head.v) && !this.bindings.some((b) => b.has(pyName(head.v)));
+      const intrinsic = named && !this.bindings.some((b) => b.has(pyName(head.v))), inPlace = intrinsic && IN_PLACE.has(head.v);
       for (const n of names) if (n !== null) this.tryRefs?.add(n);
       const to = inPlace ? ""
         : `, _mto=(${this.atTop() ? "globals()" : "None"}, (${lp.line}, ${lp.col}), ${names.map((n) => (n === null ? "None" : JSON.stringify(n))).join(", ")})`;
-      // (Append(~S, x) writes into the variable's own sequence)
-      const refs = inPlace && head.v === "Append" && names.length === 1 && names[0] !== null && a.refPos[0] === 0 ? "_m._VAR" : `[${a.refPos.join(", ")}]`;
+      // (Append(~S, x), Include(~S, x) and the like write into the variable's own collection)
+      const refs = intrinsic && IN_OWN.has(head.v) && names.length === 1 && names[0] !== null && a.refPos[0] === 0 ? "_m._VAR" : `[${a.refPos.join(", ")}]`;
       e = `_m._refcall(${e}, ${refs}, ${a.code}${mal}${to})`;
     }
     else {
@@ -3937,6 +3937,8 @@ interface ChainMark {
 // Intrinsics that change their first argument, P(~S, ...), so that it has a value before the call (Magma's own error
 // otherwise); any other procedure may be the one that gives its reference argument one
 const IN_PLACE = new Set("Append AssignNames ChangeUniverse ExtractRep Insert Remove Reverse Rotate Undefine".split(" "));
+// Those that write into a variable's own sequence, list or set in place (lib/_magma.py _target)
+const IN_OWN = new Set("Append Exclude Include Insert Prune Remove".split(" "));
 // Intrinsics that only look at their first argument, and give a truth value or a number: S[i] there needs no copy of its own
 const LOOKS = new Set("Index IsDefined IsEmpty IsSubsequence Position".split(" "));
 
