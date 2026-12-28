@@ -3,12 +3,17 @@
 // has no accounts. The control itself is the notebook page's and the board's (web/workspace/account.ts), in its side
 // panel form (`side`, the prototype's): its menu opens upward.
 import { mountAccount } from "../../workspace/account";
+import { olderSync } from "../../workspace/page-sync";
 import { accountHash } from "../../sync-protocol/protocol";
 import type { OMThread } from "../om/label";
 import { openDeleteAccount } from "./delete-account";
 import { browsersLook, myBrowsers, onMyFiles, setAccount } from "./my-files";
 import { save, state } from "./session";
 import { sideRead, watchSignedOut } from "./signed-out";
+import { workspace } from "./state";
+
+/** The notebook page (web/build.ts SITE_MOVED: /notebook where this page is the first one). */
+const NOTEBOOK_PAGE = () => (location.pathname === "/" ? "/notebook" : "/");
 
 let mounted = false, signedInName: string | null = null;
 /** The account in the sidebar's foot (#acctslot), once. */
@@ -25,7 +30,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   let shows: string | null | undefined;
   const read = () => {
     shows = undefined;
-    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, deleteAccount: (o) => void openDeleteAccount(o, { threads: () => state.threads, models: () => state.threads.flatMap((t) => (t as OMThread).openModel ?? []), save }) }));
+    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, deleteAccount: (o) => void openDeleteAccount(o, { threads: () => state.threads, models: () => state.threads.flatMap((t) => (t as OMThread).openModel ?? []), save }), older: () => (workspace && olderSync(workspace) ? () => void window.open(NOTEBOOK_PAGE(), "_blank", "noopener") : null) }));
     m.look(browsersLook());
     void m.ready.then((a) => {
       signedInName = a.state === "in" ? a.name : null;

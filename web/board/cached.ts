@@ -320,7 +320,8 @@ function crossed(base: Map<string, any>, ...sides: Map<string, any>[]) {
   return moved;
 }
 
-function alignPageOrder(base: any[], ours: any[], theirs: any[]) {
+/** The pages of both sides in one order; also for a board that is open (take.ts). */
+export function alignPageOrder(base: any[], ours: any[], theirs: any[]) {
   const ids = (rs: any[]): string[] => rs.filter(r => r.type === "page").map(r => r.page);
   const old = ids(base);
   let a = ids(ours), b = ids(theirs);
