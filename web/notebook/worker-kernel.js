@@ -12,6 +12,8 @@
 const STOPPED = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 // the flush request's bit in the interrupt word (src/runtime/interrupt.ts INTR_FLUSH), and how often it is set
 const INTR_FLUSH = 16, FLUSH_MS = 200;
+// (how long an interpreter may take to be ready before its status says it is starting)
+const STARTING_MS = 3000;
 // (the longest a hold keeps this worker's messages back: a hold waits for a save, and a save that never settles must not
 // keep a run's done, and every message after it, from arriving: a cell that never finished, #4894)
 const HOLD_MS = 10000;
@@ -206,6 +208,8 @@ export class WorkerKernel {
   static count = 0;
   // (live data's admission for a kernel given none: set by web/notebook/kernel-live.js, which the pages import)
   static defaultLive = null;
+  /** The status of an interpreter that takes long to be ready. */
+  static STARTING = "Python is starting…";
   /** Why this interpreter doesn't run a mode (a fallback runtime's, nbformat.js FALLBACK_BASE, whose code it would take
    * for Python), or null for every mode it runs: its languages, none, or a name it doesn't know, which is Python as ever.
    * (Here, not in a module of its own: this file is also loaded alone, from its text. The runs' chunk has it by its
@@ -313,6 +317,9 @@ export class WorkerKernel {
     this.modeClaims.clear();
     const t0 = performance.now();
     const w = (this.worker = this.createWorker());
+    // (a slow start is said, once: its files may take a while to come on a slow line)
+    clearTimeout(this.startTimer);
+    this.startTimer = setTimeout(() => { if (w === this.worker && !this.ready) this.emit("status", WorkerKernel.STARTING); }, STARTING_MS);
     // (the worker's first message: its limits, web/worker.ts's init gate)
     try {
       w.postMessage({ init: { limits: this.limits } });
@@ -325,6 +332,11 @@ export class WorkerKernel {
     // if it fails, what waits is stopped, and the next one starts a new
     // worker: nothing ever runs in one whose start failed, the correctness review's CORR-PR68-3)
     this.startError = null;
+    // (a runner given up for the page's own interpreter meanwhile: what waits here is answered as not run, as what the
+    // runner itself held (web/notebook/runner-worker.js), and only what is asked after that runs there)
+    w.ongiveup = () => {
+      if (w === this.worker && !this.startDone) for (const [id, p] of [...this.pending]) w.refuse(p.reply ? { id } : { id, code: "" });
+    };
     // (with nothing to wait for, what is asked goes to the worker at once, as
     // before; else it is queued until the start is done)
     this.startDone = !this.onStart;
@@ -340,7 +352,8 @@ export class WorkerKernel {
     }, (e) => {
       if (w !== this.worker) return;
       this.startError = e ?? new Error("it did not start");
-      const message = `\nThe interpreter did not start: ${String(this.startError?.message ?? this.startError).slice(0, 300)}\n`;
+      // (`whole`: the error's words are all there is to say)
+      const message = `\n${this.startError.whole ? "" : "The interpreter did not start: "}${String(this.startError?.message ?? this.startError).slice(0, 300)}\n`;
       this.emit("status", "error: " + message.trim());
       const pending = [...this.pending.values()];
       this.pending.clear();
@@ -363,6 +376,7 @@ export class WorkerKernel {
         return;
       }
       if (m.ready) {
+        clearTimeout(this.startTimer);
         this.readyInfo = { seeded: !!m.seeded, startup: m.startup?.clock ?? [], ms: performance.now() - t0, version: m.version || "" };
         this.version = m.version || "";
         this.interruptFlag = m.interrupt ? new Int32Array(m.interrupt) : null;
@@ -417,6 +431,14 @@ export class WorkerKernel {
       }
       const p = this.pending.get(m.id);
       if (!p) return;
+      // (not run at all, its interpreter not started: a cell, whose sink can be skipped, keeps the output it has)
+      if (m.notRun && m.stream && p.skipped) {
+        this.settleMode(m.id, false);
+        this.pending.delete(m.id);
+        this.runs.delete(m.id);
+        this.interrupted.delete(m.id);
+        return p.skipped({ notRun: "unstarted", note: m.text });
+      }
       // live data (web/worker.ts's liveData): admitted, checked again and bound to this worker, its generation and
       // this run, here, for a plain worker (its buffer) and a runner's (its frame writes the answer) alike
       if (m.liveData !== undefined) {
@@ -490,10 +512,12 @@ export class WorkerKernel {
       h.then(() => { if (this.held === h) this.held = null; });
     };
     // (a worker that failed may never answer: what waits on it is told, and a
-    // new one starts, rather than waiting forever; `whole`: what it's told, all of it, from a kernel of another place)
+    // new one starts, rather than waiting forever; `whole`: what it's told, all of it, from a kernel of another place;
+    // `answered`: the worker itself answers what waits on it, web/notebook/runner-worker.js fail)
     w.onerror = (e) => {
+      if (w === this.worker) clearTimeout(this.startTimer);
       this.emit("status", "error: " + (e.message || e));
-      if (w === this.worker && this.pending.size) this.restart(e.whole ? `\n${e.whole}\n` : `\nThe interpreter failed (${e.message || "an error in its worker"}) and was restarted; variables are gone.\n`);
+      if (w === this.worker && this.pending.size && !e.answered) this.restart(e.whole ? `\n${e.whole}\n` : `\nThe interpreter failed (${e.message || "an error in its worker"}) and was restarted; variables are gone.\n`);
     };
   }
 
@@ -794,6 +818,10 @@ export class WorkerKernel {
    * without SharedArrayBuffer, where only ending the interpreter stops a run's changes at once. */
   get sharesEpoch() { return !!this.epochShared; }
 
+  /** Whether a Stop ends this interpreter and starts another, its variables gone (no shared memory to interrupt it by);
+   * known once it is ready. */
+  get stopRestarts() { return !!this.ready && !this.interruptFlag && !this.worker?.interrupt; }
+
   // Interrupt what is running: KeyboardInterrupt in the worker (Python loops
   // and the Rust engines check a flag shared with this page), keeping every
   // variable; queued runs are skipped.  Where that is impossible (no
@@ -864,6 +892,7 @@ export class WorkerKernel {
   /** Stop for good: what was running or queued is told `message`. */
   close(message = "\nThe interpreter was stopped.\n") {
     clearInterval(this.flushTimer);
+    clearTimeout(this.startTimer);
     this.live.abort();
     this.worker?.terminate();
     this.worker = null;

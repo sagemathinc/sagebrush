@@ -12,11 +12,16 @@
 // <-> frame by a MessagePort, frame <-> worker).  The interrupt flag stays in
 // the frame, so Stop is a message (interrupt()).
 //
-// With `fallback` (a function making a plain worker), a frame that doesn't
-// answer within a few seconds is given up for that worker: offline, the
-// frame can't load (a service worker doesn't serve a sandboxed frame), and
-// the notebook page still works with the user's own notebooks.  A page
-// running someone else's code (a shared collection) gives no fallback.
+// With `fallback` (a function making a plain worker), a frame whose page can't
+// be had is given up for that worker: offline, the frame can't load (a
+// service worker doesn't serve a sandboxed frame), and the notebook page
+// still works with the user's own notebooks.  Only then: the frame's page
+// says it is here before anything else (web/runner/index.html), and from
+// then on there is no fallback.  However long the interpreter takes to
+// download or start, it is waited for (Stop ends the wait); an error before
+// its first word is said, and what waited is answered as not run (fail).
+// A page running someone else's code (a shared collection) gives a fallback
+// that runs nothing.
 // Nothing asked of the runner runs in the fallback by itself: what was
 // waiting for it (a run, a question) is answered as not run, saying so, and
 // only what is asked after that, as the person runs it again, runs there
@@ -25,6 +30,12 @@
 
 /** What a run waiting for the runner is told when the runner is given up. */
 export const NOT_RUN = "This code wasn't run: the sandboxed runner didn't start, and code doesn't run outside it by itself. Run it again to run it in this page's own interpreter.\n";
+/** And when the runner is there but its interpreter couldn't start, `why`. */
+const notStarted = (why) => `Python couldn't start in its sandbox (${why}). Reload the page, or restart the interpreter, to try again.`;
+// (after the frame's page was sent the interpreter, how long it has to say it is here, which it did before that unless
+// it is an error page; how long a frame may load before this page asks for its page itself; and, that page had whole,
+// how much longer before the frame is said not to load)
+const HERE_MS = 3000, LOAD_MS = 5000, BLOCKED_MS = 30000;
 
 import { FILES_RUNNER } from "./files-runner.js";
 import { fetchMoving, fetchMovingRetried } from "../stall-fetch.js";
@@ -161,14 +172,17 @@ export class RunnerWorker {
    * @param {string} src the runner page's URL
    * @param {{name?: string, fallback?: () => any, files?: Record<string, ArrayBuffer>, notRun?: string}} [o]
    *   the worker's name (TimeTravel replay's parameters); a plain worker to use
-   *   if the frame doesn't answer; or, with src null, the engine's files
+   *   if the frame's page can't be had; or, with src null, the engine's files
    *   themselves (sagebrush-worker.js, sagebrush-engine.wasm and the
-   *   library's chunks, lib/...), for files mode; and what a run held when
-   *   the fallback is given says it wasn't run (NOT_RUN unless given)
+   *   library's chunks, lib/...), for files mode; and what a run that isn't
+   *   run says (NOT_RUN or notStarted unless given)
    */
-  constructor(src, { name = "", fallback, files, notRun = NOT_RUN } = {}) {
+  constructor(src, { name = "", fallback, files, notRun } = {}) {
     this.onmessage = null;
     this.onerror = null;
+    // (called as the frame is given up for the fallback, before anything is answered: worker-kernel.js, whose runs may wait
+    // for its own start, not yet asked of this)
+    this.ongiveup = null;
     this.queue = [];
     this.port = null;
     this.interruptible = false;
@@ -180,14 +194,24 @@ export class RunnerWorker {
     // is kept in the queue too, for a fallback to be given)
     this.alive = false;
     this.keep = !!fallback;
-    this.watchdog = null;
+    this.notRun = notRun;
+    // (why the interpreter couldn't start, once it said so before anything else: fail)
+    this.failed = null;
+    // (whether the frame's page is there: from then on it is never given up for the fallback)
+    this.here = false;
+    const here = () => {
+      this.here = true;
+      clearTimeout(this.timer);
+      this.deaf();
+    };
+    this.hello = (e) => { if (e.source && e.source === this.frame.contentWindow && e.data?.sagebrushRunnerHere === 1) here(); };
+    if (fallback) addEventListener("message", this.hello);
+    this.deaf = () => { if (fallback) removeEventListener("message", this.hello); };
     const giveUp = () => {
-      if (this.alive || this.closed || this.inner || !fallback) return;
+      if (this.here || this.closed || this.inner || this.failed || !fallback) return;
       console.warn("sagebrush: the runner did not start; Python runs in a plain worker");
       clearTimeout(this.timer);
-      clearTimeout(this.watchdog);
-      this.port?.close();
-      this.port = null;
+      this.deaf();
       this.frame.remove();
       const w = (this.inner = fallback());
       w.onmessage = (e) => this.onmessage?.(e);
@@ -200,20 +224,17 @@ export class RunnerWorker {
         else w.postMessage(m);
       }
       this.queue = [];
-      for (const m of held) {
-        const say = (d) => this.onmessage?.({ data: d });
-        if (m.code !== undefined || m.interact !== undefined) {
-          say({ id: m.id, stream: "stderr", text: notRun });
-          say({ id: m.id, done: true, error: true, ms: 0 });
-        } else say({ id: m.id, skipped: true });
-      }
+      this.ongiveup?.();
+      for (const m of held) this.refuse(m);
     };
-    this.timer = fallback ? setTimeout(giveUp, 10000) : null;
-    // a frame that answered but whose interpreter says nothing once it has
-    // something to do (a browser where the worker can't start in it: WebKit)
-    this.watch = () => {
-      if (fallback && !this.alive && !this.watchdog) this.watchdog = setTimeout(giveUp, 8000);
-    };
+    // a frame that hasn't loaded: slow, or (WebKit and Firefox, whose frame has no load event then) its page couldn't be
+    // had.  This page asks for it too, which tells: not had, the fallback; had, the frame is waited for, and one that
+    // still has nothing long after (something in the browser refuses it) is said, never the fallback
+    this.timer = fallback ? setTimeout(() => {
+      fetch(f.src, { cache: "no-store" }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))).then(() => {
+        if (!this.here && !this.closed && !this.loaded) this.timer = setTimeout(() => this.fail("its page didn't load"), BLOCKED_MS);
+      }, () => { if (!this.loaded) giveUp(); });
+    }, LOAD_MS) : null;
     // what the interpreter may ask this page to fetch: its own files under
     // base, and the files it was told to mount (by URL); in files mode,
     // nothing: it has its files already, and this page fetches nothing for
@@ -236,19 +257,19 @@ export class RunnerWorker {
       const d = e.data;
       if (!d || typeof d !== "object" || this.closed) return;
       if (d.runnerReady) {
-        if (this.inner) return;
-        clearTimeout(this.timer);
+        if (this.inner || this.failed) return;
+        here();
         this.port = ch.port1;
         for (const m of this.queue) this.port.postMessage(m, this.transfers?.get(m) ?? []);
         if (!fallback) this.queue = [];
-        else if (this.queue.length) this.watch();
         return;
       }
+      if (this.inner || this.failed) return;
       // (an error before the interpreter said anything: it didn't start)
-      if (typeof d.runnerError === "string" && !this.alive && fallback) return giveUp();
+      if (typeof d.runnerError === "string" && !this.alive && this.keep) return this.fail(d.runnerError.slice(0, 300) || "an error in the interpreter");
       if (!this.alive) {
         this.alive = true;
-        clearTimeout(this.watchdog);
+        here();
         this.queue = [];
       }
       if (typeof d.runnerFetch === "number") return void this.fetchFor(d.runnerFetch, d.url, d.again === true);
@@ -269,31 +290,61 @@ export class RunnerWorker {
       document.body.appendChild(f);
       return;
     }
-    f.setAttribute("allow", "cross-origin-isolated");
+    // ("*": the frame's origin is opaque, and newer WebKit (27.2) doesn't take it for its src's, which is what the word
+    //  alone allows: not isolated, the frame has no shared memory and its interpreter can't start)
+    f.setAttribute("allow", "cross-origin-isolated *");
     f.src = runner.href;
     const script = fetch(new URL("sagebrush-worker.js", this.base)).then((r) => {
       if (!r.ok) throw new Error(`the interpreter could not be loaded (HTTP ${r.status})`);
       return r.text();
     });
+    script.catch(() => {}); // (said where it is awaited, if the frame loads)
     // (the frame's origin is opaque, so "*" is the only target that reaches
     // it; what it carries, the port, is only useful to that frame)
     f.addEventListener("load", async () => {
-      // (a frame that loaded but doesn't answer is an error page: offline, say)
-      if (fallback) {
-        clearTimeout(this.timer);
-        this.timer = setTimeout(giveUp, 3000);
-      }
+      this.loaded = true;
+      clearTimeout(this.timer);
       try {
+        // (no clock on this download: a slow one is waited for)
         f.contentWindow?.postMessage({ sagebrushRunner: 1, name, base: this.base, script: await script }, "*", [ch.port2]);
       } catch (e) {
         // (not this runner's to say once it is given up or closed: a fallback
-        // runs now, CORR-FED-2; before that, with one, it is given up)
+        // runs now, CORR-FED-2)
         if (this.closed || this.inner) return;
-        if (fallback) return giveUp();
-        this.onerror?.({ message: String(e?.message ?? e) });
+        const why = String(e?.message ?? e);
+        return this.keep ? this.fail(why) : void this.onerror?.({ message: why });
       }
+      // (a frame that loaded but hasn't said it is here, nor answers now, is an error page: offline, say.  Counted from
+      // here, not from its load, as a runner page of an older build, kept by the browser, says nothing until it is sent
+      // the interpreter, and then answers at once)
+      if (fallback && !this.here && !this.closed) this.timer = setTimeout(giveUp, HERE_MS);
     }, { once: true });
     document.body.appendChild(f);
+  }
+  /** The interpreter couldn't start, `why`, though its frame may be there: said (onerror), and what waits, or is asked
+   * later, is answered as not run.  Never the fallback, and nothing of it runs later: the frame goes. */
+  fail(why) {
+    if (this.closed || this.inner || this.failed) return;
+    console.warn("sagebrush: the runner: " + why);
+    this.failed = why;
+    clearTimeout(this.timer);
+    this.deaf();
+    this.fetches.abort(new Error("the runner didn't start"));
+    this.port?.close();
+    this.port = null;
+    this.frame.remove();
+    for (const m of this.queue.splice(0)) this.refuse(m);
+    // (`answered`: what waits on it is, or will be, answered here, so nothing need be restarted for it)
+    this.onerror?.({ message: notStarted(why), answered: true });
+  }
+  /** Answer `m`, a run or a question, as not run (`notRun`: a cell keeps the output it has, web/notebook/worker-kernel.js). */
+  refuse(m) {
+    if (!m || typeof m !== "object" || m.id === undefined) return;
+    const say = (d) => this.onmessage?.({ data: d });
+    if (m.code !== undefined || m.interact !== undefined) {
+      say({ id: m.id, stream: "stderr", text: this.notRun ?? (this.failed ? `This code wasn't run: ${notStarted(this.failed)}\n` : NOT_RUN), notRun: true });
+      say({ id: m.id, done: true, error: true, ms: 0 });
+    } else say({ id: m.id, skipped: true });
   }
   /** The bytes at `raw`, a URL fetchFor allowed, in a buffer of their own; `reload`: past the browser's cache, one try. */
   async askFor(raw, reload) {
@@ -372,6 +423,7 @@ export class RunnerWorker {
   // may need the message again)
   postMessage(m, transfer = []) {
     if (this.inner) return this.inner.postMessage(m);
+    if (this.failed) return void queueMicrotask(() => this.closed || this.refuse(m));
     if (this.keep) transfer = [];
     // (a shared collection's files: the interpreter may ask for these)
     if (m && Array.isArray(m.mount)) for (const [, r] of m.mount) if (r && typeof r.url === "string") this.mounted.add(new URL(r.url).href);
@@ -379,11 +431,8 @@ export class RunnerWorker {
     if (m && /^[0-9a-f]{64}$/.test(m.pkgset) && this.base && !this.pkgset) this.indexes.set(new URL(`pkgset/${(this.pkgset = m.pkgset)}.json`, this.base).href, [m.pkgset, parsePkgsetIndex]);
     if (!this.port) { if (transfer.length) (this.transfers ??= new Map()).set(m, transfer); return void this.queue.push(m); }
     this.port.postMessage(m, transfer);
-    if (!this.alive && this.keep) {
-      // (kept for a fallback, until the interpreter answers)
-      this.queue.push(m);
-      this.watch();
-    }
+    // (kept until the interpreter answers: answered as not run if it can't start)
+    if (!this.alive && this.keep) this.queue.push(m);
   }
   /** Stop the run with this id (KeyboardInterrupt), if the frame has the flag. */
   get interrupt() {
@@ -399,7 +448,7 @@ export class RunnerWorker {
     this.closed = true;
     this.fetches.abort(new Error("the runner was closed"));
     clearTimeout(this.timer);
-    clearTimeout(this.watchdog);
+    this.deaf();
     this.inner?.terminate();
     this.port?.close();
     this.frame.remove();

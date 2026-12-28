@@ -120,6 +120,10 @@
    "owner": "phase-2",
    "role": "host"
   },
+  "web/notebook/notebook.js :: skipped :: if (info.notRun === \"unstarted\" && !cleared && cell.out.childNodes.length) { #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/notebook/notebook.js :: reactiveLoad :: const pending = as ? cells().filter((c) => ran.has(c.id) && c.out.firstChild) : []; #0": {
    "owner": "phase-2",
    "role": "host"
@@ -554,7 +558,7 @@
    "owner": "terminal",
    "readers": []
   },
-  "web/notebook/runner-worker.js :: say :: f.srcdoc = FILES_RUNNER; #0": {
+  "web/notebook/runner-worker.js :: giveUp :: f.srcdoc = FILES_RUNNER; #0": {
    "kind": "host",
    "owner": "host"
   },

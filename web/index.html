@@ -97,6 +97,9 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   button.stop { color: var(--err); }
+  /* (what Stop does where it restarts Python, stop-guard.js: on the button where nothing shows its title) */
+  button.stop small { display: none; font-size: 11px; line-height: 1; }
+  @media (hover: none) { button.stop small { display: block; } }
   button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   /* (after the name: it takes what room there is, so the toolbar below never moves) */
   #status { color: var(--muted); font-size: 12px; flex: 1 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -116,6 +119,10 @@
      cells; the rest of the tools in ⋯ (and its More tools row); everything else on the landing view */
   header #nbline { flex: 1 1 auto; min-width: 0; margin: 0; }
   header #status { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  /* (runner-pill.js: under the status, out of the flow: nothing moves for it) */
+  #nbline { position: relative; }
+  .runner-plain { position: absolute; right: 0; top: calc(50% + 8px); font-size: 11px; line-height: 1.1; white-space: nowrap; }
+  @media (max-width: 640px) { html:not(.phone) .runner-plain { top: 100%; } }
   #homelink { text-decoration: none; }
   /* (a select as tall as the buttons beside it, in the same font: decided Nov 2) */
   .bar > select { align-self: stretch; }
@@ -479,6 +486,7 @@
   html.phone .bar .sp, html.phone .bar #autorun { display: none; }
   html.phone .bar button, html.phone .bar select { flex: none; padding: 8px 12px; font-size: 15px; }
   html.phone .bar #runall, html.phone .bar #stop { flex: 1 0 auto; }
+  html.phone .bar #stop:has(small) { padding-block: 2px; } html.phone .bar #stop small { display: block; }
   /* (File and ⋯ always in view; what doesn't fit scrolls: the stale-cells button last) */
   html.phone .bar #add { order: 1; } html.phone .bar #filebtn { order: 2; } html.phone .bar #morebtn { order: 3; }
   html.phone .bar #agentbtn { display: none; }
@@ -884,7 +892,8 @@ import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
 import { RUNNER_BROWSER } from "./notebook/runner-browser.js";
 import { createRunnerPill } from "./notebook/runner-pill.js";
-const runnerPill = createRunnerPill({ mount: document.getElementById("nbline") });
+import { stopWords } from "./notebook/stop-guard.js";
+const runnerPill = createRunnerPill({ mount: document.getElementById("nbline"), before: document.getElementById("status") });
 // Python runs in the runner, an opaque-origin sandboxed frame (design/runner.md),
 // where the page is cross-origin isolated (the runner hands files to the
 // interpreter through a SharedArrayBuffer) and not the desktop app's (whose
@@ -893,8 +902,10 @@ const runnerPill = createRunnerPill({ mount: document.getElementById("nbline") }
 // In every browser (notebook/runner-browser.js): Chromium and Firefox start its worker from a blob:; WebKit (Safari,
 // and iOS browsers built on it) from a data: (runner/index.html; design/runner.md, How 2)
 const RUNNER = !(new URLSearchParams(location.search).get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && globalThis.crossOriginIsolated === true && RUNNER_BROWSER && !tauri();
-// (set once a runner in this page gives up: the interpreters made after it don't wait for one again)
+// (set once a runner in this page gives up, its page not to be had: the interpreters made after it don't wait for one
+// again, until the browser is online again)
 let runnerGaveUp = false;
+addEventListener("online", () => { runnerGaveUp = false; });
 import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSentDb, idb, getBlob, putBlob, bytesHash, setSaveGate, FENCE, onHistoryRefused, LOCK_WAIT, deleteNotebookRecord } from "./notebook/stores.js";
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
@@ -1237,6 +1248,37 @@ function makeKernel(owner) {
   };
   // (inside a cocalc.ai project: each worker's file channel onto the project's files, S10; web/project/notebook-files.ts)
   const projectAt = new Map(); // worker -> its channel
+  // (whether worker `w`, given a project's files, may run code: at once where it shares memory; elsewhere once it has said
+  //  that it reaches none of them (projectFilesOn), which an older one (its file is fetched apart from this page's) never
+  //  says: that one's answer to a question asked after them tells, and nothing runs in it, as its files would be its own;
+  //  no answer at all, PROJECT_ASK_MS after it is ready, and nothing runs either. A Stop or a restart meanwhile ends what
+  //  waits, and the new interpreter is asked itself)
+  const PROJECT_ASK = "project", PROJECT_ASK_MS = 10000, projectAsked = new WeakMap(); // worker -> what its answers go to
+  const projectMayRun = (w) => new Promise((go, no) => {
+    let silent = false, asked = false, timer = 0;
+    const refuse = (why) => { end(); no(Object.assign(new Error("Reload the page: " + why), { whole: true })); };
+    const look = () => {
+      if (w !== k.worker) return end();
+      if (!k.ready) return;
+      if (!k.stopRestarts) return end(), go();
+      if (silent) return refuse("Python here is an older version and can't reach this project's files.");
+      timer ||= setTimeout(() => w === k.worker && refuse("Python here didn't say whether it can reach this project's files."), PROJECT_ASK_MS);
+    };
+    const off = k.on("ready", look), end = () => { off(); clearTimeout(timer); };
+    projectAsked.set(w, (m) => {
+      // (not an answer: a frame given up, whose waiting runs are answered as not run, and the page's own interpreter in its
+      //  place is asked the same; or an interpreter that couldn't start, which says so of each run itself)
+      if (m.more === undefined) {
+        if (!w.inner || asked) return end(), go();
+        asked = true;
+        return w.postMessage({ id: PROJECT_ASK, check: "" });
+      }
+      silent = true;
+      look();
+    });
+    w.postMessage({ id: PROJECT_ASK, check: "" });
+    look();
+  });
   const inProject = (f) => (f === "/" ? "the project" : `${f} in the project`);
   // (each worker's writes not in the project yet: while any are, leaving the page asks first, as for a notebook's saves)
   const pendingAt = new Map();
@@ -1252,8 +1294,9 @@ function makeKernel(owner) {
       // (a document whose code can't change files never gets a plain worker, as the no-mutation review cleared)
       // (what the interpreter being made may change: `on`, a plain worker may run it; `scoped` only in the sandboxed
       // runner, never in a plain worker (no fallback to one); `off`, as before)
-      // (where there's no sandbox (the app has none; WebKit can't run it; it didn't start, or this page can't start it:
-      // not cross-origin isolated, ?runner=0 on the tests' loopback), the notebook runs anyway, whatever it may change:
+      // (where there's no sandbox (the app has none; its page can't be had, offline; or this page can't start it: not
+      // cross-origin isolated, ?runner=0 on the tests' loopback), the notebook runs anyway, whatever it may change; one
+      // that is there but whose interpreter can't start is said, and nothing runs (runner-worker.js fail):
       // in the app, the engine subprocess's interpreter where the app has one, else this page's own worker
       // (web/notebook/native-worker.js); its ceiling (onStart's fsWrite) and admit() hold its writes as the runner's)
       const own = () => new Worker("sagebrush-worker.js", { type: "module", name });
@@ -1268,6 +1311,8 @@ function makeKernel(owner) {
       gens.set(w, ++gen);
       // (a prompt open for the interpreter this one replaces is closed unanswered: PROMPT934-3)
       if (owner !== null && fbReq?.doc === owner) filesBar(false);
+      // (whether it reaches a project's files: each interpreter's own to say)
+      k.projectAway = false;
       // ("Allow once", before the ceiling: a scope that took effect in an earlier interpreter ends now)
       if (owner !== null) {
         const once = perms.onceScopes(owner, "write");
@@ -1356,6 +1401,7 @@ function makeKernel(owner) {
             box.append(item);
           },
         }));
+        await projectMayRun(w);
         return;
       }
       const old = await j?.replayFiles();
@@ -1365,6 +1411,13 @@ function makeKernel(owner) {
       await j?.filesSent([...diskFiles, ...(sent ?? [])]);
     },
     onMessage: (m, sender) => {
+      // (whether this interpreter reaches the project's files: where it can't, the page says so before anything runs)
+      if (m.projectFilesOn !== undefined) {
+        if (sender === k.worker) { k.projectAway = m.projectFilesOn === false; runnerPill.refresh(); }
+        projectAsked.get(sender)?.(m);
+        return true;
+      }
+      if (m.id === PROJECT_ASK) return projectAsked.get(sender)?.(m), true;
       // (a worker's file request onto a cocalc.ai project's files: served by its channel; from a worker without one,
       // dropped)
       if (m.fileReq !== undefined || m.fileTaken !== undefined) {
@@ -1500,6 +1553,7 @@ function makeKernel(owner) {
       reproducible: () => !REACTIVE && (current.id !== owner || nb.meta.reproducible !== false),
     });
   }
+  k.on("ready", () => { if (k === kernel) stopWords($("#stop"), k); });
   const stopRunnerInfo = LOCAL || TAURI ? () => {} : runnerPill.watch(k, w => w instanceof RunnerWorker && !w.inner);
   // (a change of the document's permissions: a narrowing reaches this interpreter at once (its epoch, stored before the
   // policy is posted; or a restart where that isn't possible: no shared memory, a change of the kind of interpreter, the
@@ -2628,6 +2682,7 @@ const showBusy = () => {
   const switching = runallBtn.hidden !== busy;
   runallBtn.hidden = busy;
   stopBtn.hidden = !busy;
+  stopWords(stopBtn, kernel); // (where Stop would restart Python, it says so first)
   // Run all is wider than Stop. Fit it before a reader can see the toolbar wrap and the cells jump.
   if (switching) fitBar?.();
 };

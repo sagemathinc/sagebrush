@@ -8,16 +8,41 @@
 
 export const STOP_GUARD_MS = 400;
 
+/** Stop's words where it can't interrupt the program (a kernel's `stopRestarts`), said before it is pressed. */
+export const STOP_RESTARTS = "Stop the running program: Python restarts and its variables will be gone (this browser can't interrupt it)";
+/** …and on the button itself, where nothing shows a title (a phone). */
+export const STOP_NOTE = "Python restarts, variables gone";
+/** A toolbar's Stop says which it is for `kernel`; where Stop interrupts, the button stays as the page made it. */
+export function stopWords(button, kernel) {
+  const note = button.querySelector("small"), on = !!kernel?.stopRestarts;
+  if (on === !!note) return;
+  if (on) {
+    button.dataset.title = button.title;
+    button.title = STOP_RESTARTS;
+    button.append(Object.assign(document.createElement("small"), { textContent: STOP_NOTE }));
+  } else {
+    button.title = button.dataset.title;
+    delete button.dataset.title;
+    note.remove();
+  }
+}
+
 /** The button turns into Stop: the time is kept only on the actual change from Run (a repeated queued or running update keeps it). */
-export function armStop(cell, now = performance.now()) {
+export function armStop(cell, now = performance.now(), kernel = null) {
   if (cell.runb.textContent !== "■") cell.stopArmedAt = now;
   cell.runb.textContent = "■";
+  if (kernel?.stopRestarts && cell.runTitle == null) {
+    cell.runTitle = cell.runb.title;
+    cell.runb.title = STOP_RESTARTS;
+  }
 }
 
 /** The button is Run again (the cell settled): no guard is held. */
 export function disarmStop(cell) {
   cell.stopArmedAt = null;
   cell.runb.textContent = "▶";
+  if (cell.runTitle != null) cell.runb.title = cell.runTitle;
+  cell.runTitle = null;
 }
 
 /** Whether a click on Stop is ignored: `detail` is the click's count (the event's detail; 0 from the keyboard). */
