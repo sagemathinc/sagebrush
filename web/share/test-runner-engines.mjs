@@ -16,10 +16,12 @@
 //      the service worker): the person's own notebook runs in a plain worker, with the line that says so, which moves
 //      nothing; a shared one doesn't run.
 //   5. what an interpreter without shared memory (WebKit 27.2) can't do is said before it is asked for: Stop's words, input(),
-//      a cocalc.ai project's files; and nothing changes where memory is shared.
+//      a cocalc.ai project's files, an older interpreter's script beside this page, or one that never answers, too; and nothing changes where memory
+//      is shared.
 //   BROWSER=firefox|webkit|chromium PLAYWRIGHT=<playwright's dir> node web/share/test-runner-engines.mjs   (CHROME=... for chromium)
 import { createRequire } from "node:module";
 import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { startDev } from "./serve-dev.mjs";
 
@@ -172,7 +174,7 @@ try {
     return { ctx, p };
   };
   // (what a page shows, the notebook page or the shared one: its first cell, its status, the line, its kernel's worker)
-  const shows = (p) => p.evaluate(() => { const k = window.shared?.kernel ?? window.sagebrush.kernel, c = document.querySelector(".cell"), line = document.querySelector(".runner-plain"); return { out: c.querySelector(".out").textContent.trim(), time: c.querySelector(".time")?.textContent ?? "", waits: c.classList.contains("queued") || c.classList.contains("running"), status: document.querySelector("#status").textContent, line: line && !line.hidden ? line.textContent : "", plain: !!k.worker?.inner, ready: k.ready }; });
+  const shows = (p) => p.evaluate(() => { const k = window.shared?.kernel ?? window.sagebrush.kernel, c = document.querySelector(".cell"), line = document.querySelector(".runner-plain"); return { out: c.querySelector(".out").textContent.trim(), time: c.querySelector(".time")?.textContent ?? "", waits: c.classList.contains("queued") || c.classList.contains("running"), status: document.querySelector("#status").textContent, line: line && !line.hidden ? line.textContent : "", plain: !!(k.worker?.inner || k.worker?.gaveUp), ready: k.ready }; });
   const press = (p) => p.evaluate(() => { void (window.sagebrush?.notebook ?? null)?.runAll?.(); if (window.shared) document.querySelector("#runall").click(); });
   const write = (p, code) => p.evaluate(async (code) => { const n = window.sagebrush.notebook; await n.applyEdits({ set: [{ id: n.cells()[0].id, code }] }, { run: false }); }, code);
   const until = async (p, f, ms) => { let s; for (const t = Date.now(); Date.now() - t < ms; await wait(200)) if (f((s = await shows(p)))) break; return s; };
@@ -267,7 +269,8 @@ try {
   const KEEPS = "Interrupt the running program (KeyboardInterrupt; variables are kept)", RESTARTS = /Python restarts and its variables will be gone/;
   const shares = (p) => p.evaluate(() => { const k = window.shared?.kernel ?? window.sagebrush.kernel; return !!(k.interruptFlag || k.worker?.interrupt); });
   const stopSays = (p) => p.evaluate(() => { const b = document.querySelector("#stop"), n = b.querySelector("small"), c = document.querySelector(".cell .runb"); return { title: b.title, html: b.innerHTML, note: n && n.getClientRects().length ? n.textContent : "", cell: c.title, hidden: b.hidden }; });
-  rows.push(row("Stop's words, and input()", [], async (p) => {
+  // (after the others, by itself: a Stop has 2 s to interrupt, and a dozen interpreters starting at once can take them)
+  const stopRow = () => row("Stop's words, and input()", [], async (p) => {
     await openOwn(p);
     await until(p, (s) => s.ready, 60000);
     const can = await shares(p);
@@ -295,7 +298,7 @@ try {
     await until(p, (s) => s.ready, 60000);
     await write(p, "print(6 * 7)\nname = input('Name? ')\nprint('got', name)");
     await press(p);
-    const s = await until(p, (s) => /EOFError/.test(s.out) || /Name\?/.test(s.out), 30000);
+    const s = await until(p, (s) => (can ? /Name\?/ : /EOFError/).test(s.out), 30000);
     if (can) {
       const field = await p.waitForSelector(".cell .out input", { timeout: 10000 }).catch(() => null);
       await field?.fill("Ada");
@@ -303,7 +306,7 @@ try {
       const got = await until(p, (s) => /got Ada/.test(s.out), 10000);
       ok(/got Ada/.test(got.out), "input() asks for its line: " + J(got.out));
     } else ok(/input\(\) can't ask for a line here: give the value in the cell instead\./.test(s.out), "input() says it can't ask here, and what to do: " + J(s.out.slice(-160)));
-  }));
+  });
   rows.push(row("a shared notebook's Stop", [], async (p) => {
     await openShared(p);
     const before = await stopSays(p);
@@ -314,23 +317,30 @@ try {
   }));
   // (a notebook inside a cocalc.ai project, its session's files a stand-in: read where Python can wait for them; where it
   // can't, the page says so before anything runs, and neither a read nor a write passes for one of the project's)
+  const inProject = (ctx) => ctx.addInitScript(() => {
+    const calls = (window.__calls = []), stat = { name: "data.txt", isDir: false, size: 6, version: "v1" }, bytes = new TextEncoder().encode("theirs");
+    const no = (code) => async (...a) => { calls.push([code, ...a.filter((x) => typeof x === "string")]); throw { code, message: code }; };
+    window.__sagebrushProject = { projectId: "P-test", accountId: "A-test", files: {
+      list: async (d) => { calls.push(["list", d]); if (d !== "") throw { code: "NOT_FOUND", message: d }; return [stat]; },
+      stat: async (f) => { if (f !== "data.txt") throw { code: "NOT_FOUND", message: f }; return stat; },
+      read: async (f) => { calls.push(["read", f]); if (f !== "data.txt") throw { code: "NOT_FOUND", message: f }; return { bytes: bytes.slice(), version: "v1", sha256: [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((x) => x.toString(16).padStart(2, "0")).join("") }; },
+      create: no("create"), writeIfUnchanged: no("writeIfUnchanged"), rename: no("rename"), trash: no("trash"),
+    } };
+    // (what a screen reader is told)
+    window.__told = [];
+    new MutationObserver((ms) => { for (const m of ms) if (m.target.nodeType === 1 && m.target.matches(".sbnb-sr")) window.__told.push(m.target.textContent); }).observe(document, { childList: true, subtree: true });
+  });
   rows.push(row("a project's files", [], async (p, ctx) => {
-    await ctx.addInitScript(() => {
-      const calls = (window.__calls = []), stat = { name: "data.txt", isDir: false, size: 6, version: "v1" }, bytes = new TextEncoder().encode("theirs");
-      const no = (code) => async (...a) => { calls.push([code, ...a.filter((x) => typeof x === "string")]); throw { code, message: code }; };
-      window.__sagebrushProject = { projectId: "P-test", accountId: "A-test", files: {
-        list: async (d) => { calls.push(["list", d]); if (d !== "") throw { code: "NOT_FOUND", message: d }; return [stat]; },
-        stat: async (f) => { if (f !== "data.txt") throw { code: "NOT_FOUND", message: f }; return stat; },
-        read: async (f) => { calls.push(["read", f]); if (f !== "data.txt") throw { code: "NOT_FOUND", message: f }; return { bytes: bytes.slice(), version: "v1", sha256: [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((x) => x.toString(16).padStart(2, "0")).join("") }; },
-        create: no("create"), writeIfUnchanged: no("writeIfUnchanged"), rename: no("rename"), trash: no("trash"),
-      } };
-    });
+    await inProject(ctx);
     await openOwn(p);
     await until(p, (s) => s.ready, 60000);
     await wait(1000);
     const can = await shares(p), first = await shows(p), AWAY = "Python can't reach this project's files in this browser";
     const run = async (code) => { await write(p, code); await press(p); await wait(500); return until(p, (s) => !s.waits && /AT:|Error/.test(s.out), 60000); };
     if (!can) ok(first.line === AWAY && first.out === "", "a project's notebook, before anything runs: the page says Python can't reach the project's files here: " + J([first.line, first.out]));
+    await press(p);
+    const plainly = await until(p, (s) => !s.waits && s.out !== "", 60000), told = await p.evaluate(() => window.__told);
+    ok(plainly.out === "42" && told.some((t) => /finished$/.test(t)) && !told.some((t) => /error/.test(t)), "...a cell that uses none of them: its own output alone, and finished, no error, to a screen reader: " + J([plainly.out, told]));
     const read = await run("print('AT:' + open('/data.txt').read())");
     if (can) return ok(/AT:theirs/.test(read.out) && first.line === "", "a project's notebook reads the project's file, and no line: " + J([read.out, first.line]));
     if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, `${ENGINE}-project.png`) });
@@ -339,6 +349,70 @@ try {
     const after = await p.evaluate(() => ({ calls: window.__calls.filter((c) => c[0] !== "list" && c[0] !== "read"), saved: document.querySelector("#saved").textContent }));
     ok(/^mine/m.test(wrote.out) && wrote.out.includes(`PermissionError: [Errno 13] ${AWAY}`) && !/AT:/.test(wrote.out) && !after.calls.length && !/wrote|out\.txt/.test(after.saved), "...a write is refused too, never answered as saved, and Python's own scratch and modules work: " + J([wrote.out.slice(-200), after]));
     ok((await shows(p)).line === AWAY, "...and the line stays");
+  }));
+  // (the interpreter's script is fetched apart from the page: one from before {projectFilesOn}, whose own files a project's
+  // notebook would read and write without shared memory, runs nothing there; with it, as it ever did.  Today's, deaf to
+  // {projectFiles}, stands in for it (OLD_WORKER: a real one); deaf to the page's question too, it never answers)
+  const MINE = "with open('/out.txt', 'w') as f: f.write('mine')\nprint('AT:' + open('/out.txt').read())";
+  const deafTo = (test) => async (route) => {
+    const r = await route.fetch(), real = process.env.OLD_WORKER && !/check/.test(test);
+    await route.fulfill({ response: r, body: real ? readFileSync(process.env.OLD_WORKER, "utf8") : (await r.text()) + `\n;{ const h = self.onmessage; self.onmessage = (e) => { const m = e.data; if (!(m && (${test}))) return h.call(self, e); }; }` });
+  };
+  const older = deafTo("m.projectFiles"), dumb = deafTo("m.projectFiles || m.check !== undefined");
+  const created = (p) => p.evaluate(() => window.__calls.filter((c) => c[0] === "create").length);
+  rows.push(row("a project's files, an older interpreter", [], async (p, ctx) => {
+    await inProject(ctx);
+    await ctx.route(SCRIPT, older);
+    await openOwn(p);
+    await until(p, (s) => s.ready, 60000);
+    const can = await shares(p);
+    await write(p, can ? "print(6 * 7)" : MINE);
+    for (const again of ["", ", again"]) {
+      await press(p);
+      await wait(500);
+      const s = await until(p, (s) => !s.waits && s.out !== "", 60000);
+      if (can) return ok(s.out === "42", `a project's notebook, an older interpreter that shares memory: it runs as before: ${J(s.out.slice(-200))}`);
+      ok(s.out === "Reload the page: Python here is an older version and can't reach this project's files." && !(await created(p)), `a project's notebook, an older interpreter that shares no memory: the code isn't run, and says what to do${again}: ${J(s.out)}`);
+    }
+    // (its newer script there: the page says what it can't do, set anew by each interpreter)
+    await ctx.unroute(SCRIPT, older);
+    await write(p, "print(6 * 7)");
+    await press(p);
+    const s = await until(p, (s) => s.out === "42", 60000);
+    ok(s.out === "42" && s.line === "Python can't reach this project's files in this browser", "...and once the script is today's, it runs, with the page's line: " + J([s.out, s.line]));
+    await ctx.route(SCRIPT, older);
+    await p.evaluate(() => window.sagebrush.kernel.restart());
+    await wait(500);
+    const back = await until(p, (s) => /older version/.test(s.status), 60000);
+    ok(back.line === "" && /older version/.test(back.status), "...and an older one after it isn't taken for it: " + J([back.line, back.status]));
+  }));
+  rows.push(row("a project's files, an interpreter that never answers", [], async (p, ctx) => {
+    await inProject(ctx);
+    await ctx.route(SCRIPT, dumb);
+    await openOwn(p);
+    await until(p, (s) => s.ready, 60000);
+    if (await shares(p)) return;
+    // (each a run of its own that waits: one to its end; one stopped; one whose interpreter is restarted)
+    await write(p, MINE);
+    await p.evaluate(() => window.sagebrush.kernel.restart());
+    await press(p);
+    const slow = await until(p, (s) => s.ready && s.waits, 60000), t = Date.now();
+    const s = await until(p, (s) => !s.waits && s.out !== "", 60000), ms = Date.now() - t;
+    ok(slow.waits && slow.out === "" && s.out === "Reload the page: Python here didn't say whether it can reach this project's files." && ms < 20000, `an interpreter that never answers: the run waits, and ends in words some seconds after it is ready: ${J([s.out, ms])}`);
+    for (const how of ["Stop", "a restart"]) {
+      await p.evaluate(() => window.sagebrush.kernel.restart());
+      await write(p, MINE);
+      await press(p);
+      await until(p, (s) => s.ready && s.waits, 60000);
+      const was = await p.evaluate(() => window.sagebrush.kernel.generation);
+      if (how === "a restart") await ctx.unroute(SCRIPT, dumb);
+      await p.evaluate((how) => (how === "Stop" ? document.querySelector("#stop").click() : window.sagebrush.kernel.restart()), how);
+      const s = await until(p, (s) => !s.waits, 5000);
+      await wait(13000);
+      const later = await shows(p), now = await p.evaluate(() => window.sagebrush.kernel.generation);
+      ok(!s.waits && !later.waits && now === was + 1 && !/AT:|Reload/.test(later.out) && !(await created(p)), `${how} while a run waits for that answer: the run ends, and nothing of it runs later: ${J([s.out, later.out, now - was])}`);
+    }
+    ok((await shows(p)).line === "Python can't reach this project's files in this browser", "...the new interpreter is asked itself, and answers: " + J((await shows(p)).line));
   }));
   // (offline, with the service worker: a sandboxed frame isn't served by it, so the runner's page can't be had)
   rows.push(row("offline", [], async (p, ctx) => {
@@ -369,6 +443,7 @@ try {
     ok(back.ready && !back.plain && back.line === "", `...and online again, a restart is sealed, the line gone: ${J(back)}`);
   }, { serviceWorkers: "allow" }));
   await Promise.all(rows);
+  await stopRow();
 } catch (e) {
   failures++;
   console.log("FAIL", e.message);

@@ -51,7 +51,7 @@ The runner moves the interpreter somewhere with **no storage, no page and no net
   - **An error** before the interpreter's first word (a missing ability, a script that can't be had): the page says it, and what waits, or is asked later, is answered as not run. A cell keeps the output it had.
   - **Slow:** the interpreter's download and its start have no time limit, as a slow line or computer can't be told from a stuck one. The status says "Python is starting…" after 3 s, and Stop ends the wait and starts a new interpreter.
   - **A frame that doesn't load though its page can be had** (something in the browser refuses it): said after 30 s more, as an error.
-- **Builds that don't match** (a page of one build and a runner page of another, kept by the browser): an older runner page doesn't say it is there, but answers at once when it is sent the interpreter, and the 3 s begin only then. A page of an older build ignores the new word.
+- **Builds that don't match** (a page of one build and a runner page of another, kept by the browser): an older runner page doesn't say it is there, but answers at once when it is sent the interpreter, and the 3 s begin only then. A page of an older build ignores the new word. An interpreter's script older than its page, in a cocalc.ai project and without shared memory, doesn't say that it reaches none of the project's files: the page runs nothing in it, and says to reload (web/index.html projectMayRun). A newer script beside an older page refuses each operation on them in words.
 
 ## Measured
 

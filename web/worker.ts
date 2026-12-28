@@ -285,9 +285,8 @@ function forgetChangedModules() {
 // (this worker's files are a cocalc.ai project's, on the page's file channel: {projectFiles}, at most once)
 let projectMode = false;
 // (…asked for where this worker shares no memory, so it can't wait for an answer: every path of the project's is refused
-// in these words, nothing read as missing and nothing written as if it were kept; said at the first run too)
+// in these words, nothing read as missing and nothing written as if it were kept)
 const AWAY = "Python can't reach this project's files in this browser";
-let sayAway = false;
 // (these folders are the page's ({liveRoots}: an agent's Python, My files), at most once)
 let liveRootsMode = false;
 let gate: "awaiting-init" | "validating" | "ready" | "failed" = "awaiting-init";
@@ -341,10 +340,6 @@ const session = notebookSession((m) => postMessage(m), {
       adopt();
       running = true;
       askRun = Number.isInteger(m.id) ? m.id : null;
-      if (sayAway && askRun !== null && typeof m.code === "string" && m.code.trim() && m.code !== "pass") {
-        sayAway = false;
-        postMessage({ id: askRun, stream: "stderr", target: null, text: `${AWAY}: it can't read them, and nothing it writes is saved.\n` });
-      }
       // (a reactive run is explicit only when the scheduler says so: the person's; a plain run, a non-reactive
       // notebook's or the Console's, is always the person's)
       explicitRun = !m.mangle || m.explicit === true;
@@ -630,9 +625,8 @@ self.onmessage = async (ev: MessageEvent) => {
     // (a notebook inside a cocalc.ai project, the Jan 4 plan's S10: every path but the scratch trees is the project's,
     // each operation asked of the page as input() asks for a line, on a buffer of its own (web/file-relay.ts); nothing
     // of the project is kept here.  Once, before any run; with no shared memory, every operation is refused (AWAY).
-    // Answered {projectFilesOn}, so the page says it before anything runs)
+    // Answered {projectFilesOn}: the page says it before anything runs, and runs nothing without shared memory until then)
     if (projectMode) return;
-    sayAway = !canWait;
     const away = { request() { throw Object.assign(new Error(AWAY), { code: "EACCES" }); } };
     mediate(canWait ? relayChannel((x) => postMessage(x), R.INTR) : away, () => {
       consumeCtrlC(R.INTR);

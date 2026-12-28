@@ -347,7 +347,8 @@ export class WorkerKernel {
     }, (e) => {
       if (w !== this.worker) return;
       this.startError = e ?? new Error("it did not start");
-      const message = `\nThe interpreter did not start: ${String(this.startError?.message ?? this.startError).slice(0, 300)}\n`;
+      // (`whole`: the error's words are all there is to say)
+      const message = `\n${this.startError.whole ? "" : "The interpreter did not start: "}${String(this.startError?.message ?? this.startError).slice(0, 300)}\n`;
       this.emit("status", "error: " + message.trim());
       const pending = [...this.pending.values()];
       this.pending.clear();

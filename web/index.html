@@ -1248,6 +1248,32 @@ function makeKernel(owner) {
   };
   // (inside a cocalc.ai project: each worker's file channel onto the project's files, S10; web/project/notebook-files.ts)
   const projectAt = new Map(); // worker -> its channel
+  // (whether worker `w`, given a project's files, may run code: at once where it shares memory; elsewhere once it has said
+  //  that it reaches none of them (projectFilesOn), which an older one (its file is fetched apart from this page's) never
+  //  says: that one's answer to a question asked after them tells, and nothing runs in it, as its files would be its own;
+  //  no answer at all, PROJECT_ASK_MS after it is ready, and nothing runs either. A Stop or a restart meanwhile ends what
+  //  waits, and the new interpreter is asked itself)
+  const PROJECT_ASK = "project", PROJECT_ASK_MS = 10000, projectAsked = new WeakMap(); // worker -> what its answers go to
+  const projectMayRun = (w) => new Promise((go, no) => {
+    let silent = false, timer = 0;
+    const refuse = (why) => { end(); no(Object.assign(new Error("Reload the page: " + why), { whole: true })); };
+    const look = () => {
+      if (w !== k.worker) return end();
+      if (!k.ready) return;
+      if (!k.stopRestarts) return end(), go();
+      if (silent) return refuse("Python here is an older version and can't reach this project's files.");
+      timer ||= setTimeout(() => w === k.worker && refuse("Python here didn't say whether it can reach this project's files."), PROJECT_ASK_MS);
+    };
+    const off = k.on("ready", look), end = () => { off(); clearTimeout(timer); };
+    projectAsked.set(w, (m) => {
+      // (not an answer: an interpreter that couldn't start, or one given up, says so of each run itself)
+      if (m.more === undefined) return end(), go();
+      silent = true;
+      look();
+    });
+    w.postMessage({ id: PROJECT_ASK, check: "" });
+    look();
+  });
   const inProject = (f) => (f === "/" ? "the project" : `${f} in the project`);
   // (each worker's writes not in the project yet: while any are, leaving the page asks first, as for a notebook's saves)
   const pendingAt = new Map();
@@ -1280,6 +1306,8 @@ function makeKernel(owner) {
       gens.set(w, ++gen);
       // (a prompt open for the interpreter this one replaces is closed unanswered: PROMPT934-3)
       if (owner !== null && fbReq?.doc === owner) filesBar(false);
+      // (whether it reaches a project's files: each interpreter's own to say)
+      k.projectAway = false;
       // ("Allow once", before the ceiling: a scope that took effect in an earlier interpreter ends now)
       if (owner !== null) {
         const once = perms.onceScopes(owner, "write");
@@ -1368,6 +1396,7 @@ function makeKernel(owner) {
             box.append(item);
           },
         }));
+        await projectMayRun(w);
         return;
       }
       const old = await j?.replayFiles();
@@ -1380,8 +1409,10 @@ function makeKernel(owner) {
       // (whether this interpreter reaches the project's files: where it can't, the page says so before anything runs)
       if (m.projectFilesOn !== undefined) {
         if (sender === k.worker) { k.projectAway = m.projectFilesOn === false; runnerPill.refresh(); }
+        projectAsked.get(sender)?.(m);
         return true;
       }
+      if (m.id === PROJECT_ASK) return projectAsked.get(sender)?.(m), true;
       // (a worker's file request onto a cocalc.ai project's files: served by its channel; from a worker without one,
       // dropped)
       if (m.fileReq !== undefined || m.fileTaken !== undefined) {
