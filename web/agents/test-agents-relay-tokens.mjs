@@ -252,9 +252,21 @@ try {
   come2(); held = null;
   for (const t = Date.now(); made.length === had && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 20));
   await new Promise((r) => setTimeout(r, 300));
-  ok(made.length === had + 1 && !(await P.ev(`(document.documentElement.outerHTML + window.was.outerHTML).includes("sbr_")`)) && (await P.ev(`!!${D}.querySelector(".sb-relay-row button")`)), "somebody else signed in while one was made: it's shown nowhere", await text(".sb-hosts-add"));
+  ok(made.length === had + 1 && !(await P.ev(`(document.documentElement.outerHTML + window.was.outerHTML).includes("sbr_")`)) && (await seen(`!!${D}.querySelector(".sb-relay-row button")`)), "somebody else signed in while one was made: it's shown nowhere", await text(".sb-hosts-add"));
+
+  // (the same where what this tab had open goes as at a sign-out, for it was somebody else's till now: the site's answer says so
+  //  to this tab, with the hosts kept as the next one's by another tab already; and another tab says who it is)
+  const theirs = `!!${D}.querySelector(".sb-relay-row button") && ![...${D}.querySelectorAll(".sb-relay-one b")].some((x) => x.textContent === "theirs")`;
+  who = "acct-1";
+  await P.ev(`(window.whys = [], addEventListener("sb-hosts-forgotten", (e) => window.whys.push(e.detail)), true)`);
+  await P.ev(`h.seen("acct-2", true).then(() => { localStorage.setItem("sb-hosts-owner", "acct-1"); window.whys = []; return h.seen("acct-1", true); })`);
+  const why1 = await P.ev(`window.whys.join()`);
+  ok(why1 === "taken over" && await seen(theirs), "…or learnt from the site by this tab: their own tokens, not asked to sign in", [why1, await text(".sb-hosts-add")]);
+  await P.ev(`h.seen("acct-2", true).then(() => { window.whys = []; new BroadcastChannel("sagebrush-hosts-forget").postMessage("other 3 acct-1"); return true; })`);
+  ok(await seen(`window.whys[0] === "taken over"`) && await seen(theirs), "…or said by another tab: the same", [await P.ev(`window.whys`), await text(".sb-hosts-add")]);
 
   // (a phone: one row, no wider than the dialog)
+  await open();
   await P.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
   await press("Make a token");
   await seen(`!!${D}.querySelector(".sb-relay-row code")`);
