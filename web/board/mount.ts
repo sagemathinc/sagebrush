@@ -1609,6 +1609,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (gen < 0) gen = loadGen;
       if (destroyed || !doc || gen !== loadGen) return false;
       if (from?.instead) closeTimeTravel(false);
+      const before = pageOf(doc, pageIx);
       const prev = doc, m = from?.with ? from.with(prev) : { doc: given, own: false, theirs: undefined };
       if (!m) return false;
       let d = m.doc, own = m.own;
@@ -1629,7 +1630,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         return from?.with && !destroyed ? "again" : false;
       }
       from?.shown?.();
-      if (from?.instead) editor.forget(); else editor.took(prev, doc!);
+      if (from?.instead) editor.forget(); else editor.took(prev, doc!, before);
       if (own) { try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); } }
       remember(prev, m.theirs);
       if (note) say(note);

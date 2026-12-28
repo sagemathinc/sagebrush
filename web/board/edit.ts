@@ -376,7 +376,7 @@ export class Editor {
   /** Forget the undo and redo steps (another version is shown than the one they were made on: an undo would write that one back). */
   forget() { this.undos = []; this.redos = []; this.outside = []; this.outsideGone = 0; }
   /** The board went `was` → `now` elsewhere, and is shown: the steps stay, each to have that in it, and so does what is selected. */
-  took(was: BoardDoc, now: BoardDoc) {
+  took(was: BoardDoc, now: BoardDoc, before = this.pg(was)) {
     const from = JSON.stringify(was), to = JSON.stringify(now);
     if (from === to) return;
     const steps = [...this.undos, ...this.redos], last = this.outside.at(-1);
@@ -390,7 +390,7 @@ export class Editor {
       this.undos = this.undos.filter((s) => s.at >= this.outsideGone);
       this.redos = this.redos.filter((s) => s.at >= this.outsideGone);
     }
-    if (this.edgeSel !== null) this.followEdge(this.pg(was), this.pg(now), this.edgeSel);
+    if (this.edgeSel !== null) this.followEdge(before, this.pg(now), this.edgeSel);
     if (this.selected.some((id) => !this.board.item(id))) this.select(this.selected.filter((id) => this.board.item(id)));
   }
   // A lone arrow can be renamed. For parallel arrows the match must be unique on both

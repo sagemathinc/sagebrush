@@ -38,7 +38,7 @@
 // (§8.2), its changes credited to agent:page.
 import { synthetic } from "./board";
 import { termKeep } from "../shell/term-keep.ts";
-import { ITEM_MODES, anyCode, cleanDoc, isBoard, type BoardDoc, type BoardMode } from "./doc";
+import { ITEM_MODES, anyCode, cleanDoc, formatError, isBoard, type BoardDoc, type BoardMode } from "./doc";
 import { FallbackKernel, fallbackMenus } from "../notebook/fallback-kernel.js";
 import { BoardCode, siteEngine } from "./code";
 import { createRunnerPill } from "../notebook/runner-pill.js";
@@ -932,7 +932,7 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
     // (what it holds is on the board shown since, whose own save comes after this one)
     if (epoch <= wsTaken) { wsLatest.delete(epoch); dropPending(id, header + "\n"); return logSave("taken in", d, epoch); }
     try {
-      if (epoch !== wsEpoch) {
+      if (epoch !== wsEpoch || wsCopy?.epoch === epoch) {
         // (made on the view before a conflict: into that conflict's copy,
         // never over the board; the copy is a board like any other: written
         // only over its own revision, else a new copy, CORR-105-1)
@@ -1025,11 +1025,20 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
         if (await adoptWrite(w, id)) { if (wsLatest.get(epoch) === d) wsLatest.delete(epoch); went(); dropPending(id, header + "\n"); }
         else await wsConflict(w, id, d, header, epoch);
       }
-      else wsRefused = e instanceof Error ? e : new Error(String(e));
+      else throw e;
     }
+  }).catch((e) => {
+    // A conflict read can fail too. Keep the pending edit and let the next save try again.
+    wsRefused = e instanceof Error ? e : new Error(String(e));
   });
   // (the board journal: the refusal's own words, "Not kept in this browser: …")
   if (refused && !journaled) throw journalOn ? refused : new Error(STORAGE_REFUSED);
+}
+/** Don't accept a revision as our new base if showing it would silently discard fields. */
+function readable(d: BoardDoc) {
+  if (formatError(d)) return false;
+  const clean = cleanDoc(d);
+  return canon({ format: clean.format, version: clean.version, ...d }) === canon(clean);
 }
 /** The board changed elsewhere (an agent, another tab) since this page last
  * read or wrote it: both kept.  This page's version becomes a board of its
@@ -1052,6 +1061,12 @@ async function wsConflict(w: Workspace, id: string, d: BoardDoc, header: string,
       cur = path ? await w.read(path) : null;
     }
     if (!cur || !isBoard(cur.content)) return;
+    if (!readable(cur.content as BoardDoc)) {
+      // This view keeps writing its own copy. Never advance the revision of the unreadable original.
+      if (wsLatest.get(epoch) === d) wsLatest.delete(epoch);
+      showBusyNotice(`This page can't read all of the other version. Your changes are kept separately in "${title}".`);
+      return;
+    }
     // (a new view from here, as the board is about to show the other
     // version: saves made on the old one, typed while this was handled,
     // carry the old epoch and go to the copy; only then the new base)
@@ -1101,7 +1116,10 @@ async function adoptWrite(w: Workspace, id: string): Promise<boolean> {
     cur = path ? await w.read(path) : null;
   }
   if (!cur || cur.rev === wsRev || !isBoard(cur.content)) return false;
+  if (!readable(cur.content as BoardDoc)) return false;
   const theirs = cleanDoc(cur.content as BoardDoc), was = wsAt && cleanDoc(wsAt), rev = cur.rev;
+  // The editor sees embedded pictures by their content names. Compare like with like, including on first load.
+  if (was) await host.images.absorb(was);
   let taken = false;
   const from: FromElsewhere = {
     held: true,

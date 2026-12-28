@@ -312,6 +312,72 @@ try {
   check([...mine, ...theirs].every((w) => shown.includes(w)), "…and the page shows what the file has", [...mine, ...theirs].filter((w) => !shown.includes(w)));
   check((await boards()).length === 1, "…in one board", await boards());
   await shot("takes-in-random");
+
+  // Changes made elsewhere while the editor is open.
+  const local = (f) => A.ev(`window.sagebrush.board.personEditForTests(d => { ${f} }).then(() => true)`);
+  const flush = () => A.ev("window.sagebrush.wsFlush().then(() => true, () => false)");
+  await start();
+  const src = "data:image/svg+xml;base64," + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4"/></svg>').toString("base64");
+  await agent(`d => { d.images = { photo: { w: 10, h: 10, src: ${J(src)} } }; d.nodes[0].image = "photo"; }`);
+  const picture = await A.until(has("a", 'n.image && n.image !== "photo"'));
+  await agent(`d => { delete d.images; delete d.nodes[0].image; d.nodes[2].text = "removed"; }`);
+  await A.until(has("c", 'n.text === "removed"'));
+  await saved();
+  const gone = (d) => !d.nodes[0].image && !Object.keys(d.images ?? {}).length;
+  check(picture && gone(await doc()) && gone(await file()), "removing an embedded picture elsewhere also removes its local name", (await doc()).nodes[0]);
+
+  await start();
+  await agent(`d => { d.pages = [{ id: "old", nodes: d.nodes, edges: d.edges }, { id: "last", nodes: [] }]; delete d.nodes; delete d.edges; }`);
+  await A.until(`${S}.doc.pages?.length === 2`);
+  const editArrow = async () => {
+    const pos = await A.ev(`(() => { const s = ${S}, e = s.edges[0], r = window.board.el.getBoundingClientRect(), c = s.camera; return { x: r.left + (e.lx - c.x) * c.z, y: r.top + (e.ly - c.y) * c.z }; })()`);
+    for (const n of [1, 2]) { await mouse("mousePressed", pos.x, pos.y, n); await mouse("mouseReleased", pos.x, pos.y, n); }
+    if (!await A.until('!!document.querySelector(".board-edge-editor .be-label")')) throw new Error("arrow editor did not open");
+    await A.ev('document.querySelector(".board-edge-editor .be-label").value = "mine"');
+  };
+  await editArrow();
+  await agent(`d => { d.pages.unshift({ id: "new", nodes: [] }); }`);
+  await A.until(`${S}.doc.pages?.length === 3`);
+  const doneArrow = async () => { await sleep(250); await A.ev('document.querySelector(".board-edge-editor .be-done").click(), true'); await A.until(`JSON.stringify(${S}.doc).includes('"mine"')`, 5000); await saved(); };
+  await doneArrow();
+  const arrows = (await file()).pages[1].edges;
+  check(arrows.length === 1 && arrows[0].label === "mine", "inserting a page before the arrow being edited leaves one arrow", arrows);
+
+  await start();
+  // Fail the write, then the read that would reconcile it. The following save must still reach the store.
+  await A.ev(`(() => {
+    const p = IDBObjectStore.prototype, put = p.put, get = p.get;
+    window.failures = [];
+    p.put = function(...args) {
+      if (this.name !== "boards") return put.apply(this, args);
+      p.put = put;
+      window.failures.push("write");
+      p.get = function(...args) {
+        if (this.name !== "boards") return get.apply(this, args);
+        p.get = get;
+        window.failures.push("read");
+        throw new Error("temporarily unavailable");
+      };
+      throw Object.assign(new Error("changed"), { code: "conflict" });
+    };
+  })()`);
+  await local('d.nodes[0].text = "retry"');
+  const flushed = await flush();
+  await local('d.nodes[1].text = "next"');
+  const next = await flush(), failures = await A.ev("window.failures"), after = await file();
+  check(failures.join() === "write,read" && flushed && next && after.nodes[0].text === "retry" && after.nodes[1].text === "next", "a failed read after a conflict leaves the next save working", { failures, flushed, next, log: await A.ev("window.sagebrush.saveLog().slice(-4)") });
+  await A.go(`${base}board/?doc=local:${id}`);
+  await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc`, 60000);
+
+  await start();
+  await agent(`d => { d.version = 2; d.future = "kept"; d.nodes[0].text = "version two"; }`);
+  await sleep(500);
+  await local('d.nodes[1].text = "local words"');
+  await saved();
+  const newer = await file(), copies = (await boards()).filter((p) => p !== path);
+  const separate = await B.ev(`Promise.all(${J(copies)}.map(p => ${W}.read(p).then(r => r.content)))`);
+  check(newer.version === 2 && newer.future === "kept" && newer.nodes[1].text === "a second note" && separate.length === 1 && separate[0].nodes[1].text === "local words", "a newer board format is left alone and the local edit kept separately", { newer, copies });
+
   check(!A.errors.length, "no errors in the page", A.errors.slice(0, 3));
   console.log(`steps: ${steps}, the person's words ${mine.size}, the agent's ${theirs.size}, taken in ${await A.ev(`window.sagebrush.saveLog().filter((x) => x.what === "taken in" || x.what === "conflict").length`)}`);
 } catch (e) { fails.push("stopped: " + String(e?.stack ?? e).slice(0, 900)); } finally {
