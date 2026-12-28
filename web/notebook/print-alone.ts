@@ -5,6 +5,7 @@
 export type Printed = { root: HTMLElement; name: string; line: string };
 
 const CSS = `#sb-printhead { display: none; }
+.sb-printwrap .katex { white-space: normal !important; }
 @media print {
   @page { margin: 14mm 12mm; }
   html.sb-printing:root:root { --bg: #fff; --ink: #111; --fg: #111; --muted: #555; --line: #ccc; --card: #fff; --cell: #fff; --code: #f4f4f1; --edbg: #f8f8f6; --accent: #4a6b49; --accent2: #8aa37b; --err: #b3261e;
@@ -20,24 +21,37 @@ const CSS = `#sb-printhead { display: none; }
   html.sb-printing .sb-printed a { color: inherit; }
   /* (an output wider than the page: all of it, smaller (fit), its cells broken where even that isn't enough) */
   html.sb-printing .sb-printed :is(.html-out, .md-out, .latex-out) { contain: none; overflow: visible; }
+  html.sb-printing .sb-printed .math.display { overflow: visible !important; }
   html.sb-printing .sb-printed .sb-printfit { zoom: var(--sb-printfit); }
   html.sb-printing .sb-printed .sb-printfit :is(td, th) { white-space: normal !important; overflow-wrap: anywhere; }
+  html.sb-printing .sb-printed .sb-printbreak .katex { white-space: normal !important; }
+  /* (a text's block of code: its long lines go on in the next one) */
+  html.sb-printing .sb-printed :is(.mdout, .mb, .me, .md-out) pre, html.sb-printing .sb-printed :is(.mdout, .mb, .me, .md-out) pre code { white-space: pre-wrap !important; overflow-wrap: anywhere; overflow: visible !important; max-height: none !important;
+    width: auto !important; min-width: 0 !important; max-width: 100% !important; box-sizing: border-box !important; }
+  /* (what is there to edit with, and an empty text's hint) */
+  html.sb-printing .sb-printed :is(.me-corner, .me-ch, .me-foldb, .mdout > p.hc, .fixes button, .upstream button) { display: none !important; }
 }`;
 
 /** What an output has on paper, in CSS pixels: a portrait A4 or Letter page less its margins and the cells' numbers. */
-const PAPER = 620;
-/** Outputs that are wider than that made to fit; returns how to undo it. */
+const PAPER = 620, READ = 0.6;
+const OUT = ".html-out, .md-out, .latex-out", TABLE = ":is(.mdout, .mb, .me) table", MATH = ".math.display";
+/** What is wider than that made to fit: an output, a text's table, a formula (one far too long goes on in the next line, where
+ *  it may be broken, before it gets too small to read); returns how to undo it. */
 function fit(root: HTMLElement): () => void {
   const undo: (() => void)[] = [];
-  for (const e of root.querySelectorAll<HTMLElement>(".html-out, .md-out, .latex-out")) {
-    const was = e.style.cssText;
+  for (const e of root.querySelectorAll<HTMLElement>(`${OUT}, ${TABLE}, ${MATH}`)) {
+    if (!e.getClientRects().length) continue;
+    const was = e.style.cssText, had = e.getAttribute("style"), back = () => { e.setAttribute("style", had ?? ""); if (had === null) e.removeAttribute("style"); }; // (set first: Chrome leaves an empty one else)
     e.style.cssText = `${was};width:${PAPER}px !important;max-width:none !important;overflow:auto !important`;
-    const wide = e.scrollWidth;
-    e.style.cssText = was;
+    const wide = e.scrollWidth, math = e.matches(MATH);
+    let least = wide;
+    if (math && wide * READ > PAPER) { e.classList.add("sb-printwrap"); least = e.scrollWidth; e.classList.remove("sb-printwrap"); }
+    back();
     if (wide <= PAPER + 1) continue;
     e.classList.add("sb-printfit");
-    e.style.setProperty("--sb-printfit", String(Math.max(0.4, PAPER / wide)));
-    undo.push(() => { e.classList.remove("sb-printfit"); e.style.cssText = was; });
+    if (math && wide * READ > PAPER) e.classList.add("sb-printbreak");
+    e.style.setProperty("--sb-printfit", String(math ? Math.max(0.1, PAPER / wide, Math.min(READ, PAPER / least)) : Math.max(0.4, PAPER / wide)));
+    undo.push(() => { e.classList.remove("sb-printfit", "sb-printbreak"); if (!e.className) e.removeAttribute("class"); back(); });
   }
   return () => undo.forEach((f) => f());
 }
@@ -51,7 +65,9 @@ export function printAlone(shown: () => Printed | null, signal: AbortSignal): vo
     const p = shown(), html = document.documentElement;
     // (another notebook of the page has it already)
     if (!p || !p.root.isConnected || html.classList.contains("sb-printing")) return;
-    if (!document.getElementById("sb-printcss")) document.head.append(Object.assign(document.createElement("style"), { id: "sb-printcss", textContent: CSS }));
+    // (there while it prints only: its margins are for every page that is printed)
+    const css = Object.assign(document.createElement("style"), { id: "sb-printcss", textContent: CSS });
+    document.head.append(css);
     const head = Object.assign(document.createElement("div"), { id: "sb-printhead" }), title = document.title, on: Element[] = [];
     head.append(Object.assign(document.createElement("h1"), { textContent: p.name }), Object.assign(document.createElement("p"), { textContent: p.line }));
     for (let e = p.root.parentElement; e && e !== document.body; e = e.parentElement) { e.classList.add("sb-printin"); on.push(e); }
@@ -66,6 +82,7 @@ export function printAlone(shown: () => Printed | null, signal: AbortSignal): vo
       p.root.classList.remove("sb-printed");
       for (const e of on) e.classList.remove("sb-printin");
       head.remove();
+      css.remove();
       if (document.title === p.name) document.title = title;
     };
   }, { signal });

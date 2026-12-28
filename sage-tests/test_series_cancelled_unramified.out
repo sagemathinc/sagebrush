@@ -1,0 +1,390 @@
+Qq42 e | (O(2^2) + (1 + O(2^2))*z, [(O(2^2), 2), (1 + O(2^2), 2), (0, +Infinity), (0, +Infinity)])
+Qq42 e/p | (O(2) + (2^-1 + O(2))*z, [(O(2), 1), (2^-1 + O(2), 1), (0, +Infinity), (0, +Infinity)])
+Qq42 h | (O(2) + (2^-1 + O(2))*z + O(z^4), [(O(2), 1), (2^-1 + O(2), 1), (0, +Infinity), (0, +Infinity)], [O(2), 2^-1 + O(2)], 1)
+Qq42 1+h | (1 + O(2) + (2^-1 + O(2))*z + O(z^4), [(1 + O(2), 1), (2^-1 + O(2), 1), (0, +Infinity), (0, +Infinity)])
+Qq42 h*p | (O(2^2) + (1 + O(2^2))*z + O(z^4), [(O(2^2), 2), (1 + O(2^2), 2), (0, +Infinity), (0, +Infinity)])
+Qq42 ((1+z)^3-1)/p | O(2) + (2^-1 + 1 + O(2))*z + O(z^2)
+Qq42 f | (O(2^2)*z + (1 + O(2^2))*z^2 + O(z^4), [(0, +Infinity), (O(2^2), 2), (1 + O(2^2), 2), (0, +Infinity)], 2, 2, False)
+Qq42 f(p*z+z^2) | [(0, +Infinity), (O(2^3), 3), (O(2^2), 2), (2^2 + O(2^3), 3)]
+Qq42 f(z+z^2) | [(0, +Infinity), (O(2^2), 2), (1 + O(2^2), 2), (2 + O(2^2), 2)]
+Qq42 g(p*z+z^2) | [(0, +Infinity), (O(2^3), 3), (O(2^2), 2), (2^2 + O(2^3), 3)]
+Qq42 g(p) | 2^2 + O(2^3)
+Qq42 f' | O(2^2) + (2 + O(2^3))*z + O(z^3)
+Qq42 f(2*z) | (2^2 + O(2^4))*z^2 + O(z^4)
+Qq42 e+f | (O(2^2) + (1 + O(2^2))*z + (1 + O(2^2))*z^2 + O(z^4), [(O(2^2), 2), (1 + O(2^2), 2), (1 + O(2^2), 2), (0, +Infinity)])
+Qq42 f*(1+z) | (1 + O(2^2))*z^2 + (1 + O(2^2))*z^3 + O(z^4)
+Qq42 -f | O(2^2)*z + (1 + 2 + O(2^2))*z^2 + O(z^4)
+Qq42 f/f | 1 + O(2^2) + O(z^2)
+Qq42 1/f | (1 + O(2^2))*z^-2 + O(1)
+Qq42 as L | [(0, +Infinity), (O(2^2), 2), (1 + O(2^2), 2), (0, +Infinity)]
+Qq42 == z^2 | (True, False)
+Qq42 v+v | [(0, +Infinity), (O(2^2), 2), (2 + O(2^2), 2), (0, +Infinity)]
+Qq42 p*v | [(0, +Infinity), (O(2^3), 3), (2 + O(2^3), 3), (0, +Infinity)]
+Zq42 e | (O(2^2) + (1 + O(2^2))*z, [(O(2^2), 2), (1 + O(2^2), 2), (0, +Infinity), (0, +Infinity)])
+Zq42 e/p | (O(2) + (2^-1 + O(2))*z, [(O(2), 1), (2^-1 + O(2), 1), (0, +Infinity), (0, +Infinity)])
+Zq42 h | (O(2) + (2^-1 + O(2))*z + O(z^4), [(O(2), 1), (2^-1 + O(2), 1), (0, +Infinity), (0, +Infinity)], [O(2), 2^-1 + O(2)], 1)
+Zq42 1+h | (1 + O(2) + (2^-1 + O(2))*z + O(z^4), [(1 + O(2), 1), (2^-1 + O(2), 1), (0, +Infinity), (0, +Infinity)])
+Zq42 h*p | (O(2^2) + (1 + O(2^2))*z + O(z^4), [(O(2^2), 2), (1 + O(2^2), 2), (0, +Infinity), (0, +Infinity)])
+Zq42 ((1+z)^3-1)/p | O(2) + (2^-1 + 1 + O(2))*z + O(z^2)
+Zq42 f | (O(2^2)*z + (1 + O(2^2))*z^2 + O(z^4), [(0, +Infinity), (O(2^2), 2), (1 + O(2^2), 2), (0, +Infinity)], 2, 2, False)
+Zq42 f(p*z+z^2) | [(0, +Infinity), (O(2^3), 3), (O(2^2), 2), (2^2 + O(2^3), 3)]
+Zq42 f(z+z^2) | [(0, +Infinity), (O(2^2), 2), (1 + O(2^2), 2), (2 + O(2^2), 2)]
+Zq42 g(p*z+z^2) | [(0, +Infinity), (O(2^3), 3), (O(2^2), 2), (2^2 + O(2^3), 3)]
+Zq42 g(p) | 2^2 + O(2^3)
+Zq42 f' | O(2^2) + (2 + O(2^3))*z + O(z^3)
+Zq42 f(2*z) | (2^2 + O(2^4))*z^2 + O(z^4)
+Zq42 e+f | (O(2^2) + (1 + O(2^2))*z + (1 + O(2^2))*z^2 + O(z^4), [(O(2^2), 2), (1 + O(2^2), 2), (1 + O(2^2), 2), (0, +Infinity)])
+Zq42 f*(1+z) | (1 + O(2^2))*z^2 + (1 + O(2^2))*z^3 + O(z^4)
+Zq42 -f | O(2^2)*z + (1 + 2 + O(2^2))*z^2 + O(z^4)
+Zq42 f/f | 1 + O(2^2) + O(z^2)
+Zq42 1/f | (1 + O(2^2))*z^-2 + O(1)
+Zq42 as L | [(0, +Infinity), (O(2^2), 2), (1 + O(2^2), 2), (0, +Infinity)]
+Zq42 == z^2 | (True, False)
+Zq42 v+v | [(0, +Infinity), (O(2^2), 2), (2 + O(2^2), 2), (0, +Infinity)]
+Zq42 p*v | [(0, +Infinity), (O(2^3), 3), (2 + O(2^3), 3), (0, +Infinity)]
+Qq93 e | (O(3^3) + (1 + O(3^3))*z, [(O(3^3), 3), (1 + O(3^3), 3), (0, +Infinity), (0, +Infinity)])
+Qq93 e/p | (O(3^2) + (3^-1 + O(3^2))*z, [(O(3^2), 2), (3^-1 + O(3^2), 2), (0, +Infinity), (0, +Infinity)])
+Qq93 h | (O(3^2) + (3^-1 + O(3^2))*z + O(z^4), [(O(3^2), 2), (3^-1 + O(3^2), 2), (0, +Infinity), (0, +Infinity)], [O(3^2), 3^-1 + O(3^2)], 1)
+Qq93 1+h | (1 + O(3^2) + (3^-1 + O(3^2))*z + O(z^4), [(1 + O(3^2), 2), (3^-1 + O(3^2), 2), (0, +Infinity), (0, +Infinity)])
+Qq93 h*p | (O(3^3) + (1 + O(3^3))*z + O(z^4), [(O(3^3), 3), (1 + O(3^3), 3), (0, +Infinity), (0, +Infinity)])
+Qq93 ((1+z)^3-1)/p | O(3^2) + (1 + O(3^2))*z + O(z^2)
+Qq93 f | (O(3^3)*z + (1 + O(3^3))*z^2 + O(z^4), [(0, +Infinity), (O(3^3), 3), (1 + O(3^3), 3), (0, +Infinity)], 2, 2, False)
+Qq93 f(p*z+z^2) | [(0, +Infinity), (O(3^4), 4), (3^2 + O(3^3), 3), (2*3 + O(3^4), 4)]
+Qq93 f(z+z^2) | [(0, +Infinity), (O(3^3), 3), (1 + O(3^3), 3), (2 + O(3^3), 3)]
+Qq93 g(p*z+z^2) | [(0, +Infinity), (O(3^4), 4), (3^2 + O(3^3), 3), (2*3 + O(3^4), 4)]
+Qq93 g(p) | 3^2 + O(3^4)
+Qq93 f' | O(3^3) + (2 + O(3^3))*z + O(z^3)
+Qq93 f(2*z) | (1 + 3 + O(3^3))*z^2 + O(z^4)
+Qq93 e+f | (O(3^3) + (1 + O(3^3))*z + (1 + O(3^3))*z^2 + O(z^4), [(O(3^3), 3), (1 + O(3^3), 3), (1 + O(3^3), 3), (0, +Infinity)])
+Qq93 f*(1+z) | (1 + O(3^3))*z^2 + (1 + O(3^3))*z^3 + O(z^4)
+Qq93 -f | O(3^3)*z + (2 + 2*3 + 2*3^2 + O(3^3))*z^2 + O(z^4)
+Qq93 f/f | 1 + O(3^3) + O(z^2)
+Qq93 1/f | (1 + O(3^3))*z^-2 + O(1)
+Qq93 as L | [(0, +Infinity), (O(3^3), 3), (1 + O(3^3), 3), (0, +Infinity)]
+Qq93 == z^2 | (True, False)
+Qq93 v+v | [(0, +Infinity), (O(3^3), 3), (2 + O(3^3), 3), (0, +Infinity)]
+Qq93 p*v | [(0, +Infinity), (O(3^4), 4), (3 + O(3^4), 4), (0, +Infinity)]
+Zq94 e | (O(3^4) + (1 + O(3^4))*z, [(O(3^4), 4), (1 + O(3^4), 4), (0, +Infinity), (0, +Infinity)])
+Zq94 e/p | (O(3^3) + (3^-1 + O(3^3))*z, [(O(3^3), 3), (3^-1 + O(3^3), 3), (0, +Infinity), (0, +Infinity)])
+Zq94 h | (O(3^3) + (3^-1 + O(3^3))*z + O(z^4), [(O(3^3), 3), (3^-1 + O(3^3), 3), (0, +Infinity), (0, +Infinity)], [O(3^3), 3^-1 + O(3^3)], 1)
+Zq94 1+h | (1 + O(3^3) + (3^-1 + O(3^3))*z + O(z^4), [(1 + O(3^3), 3), (3^-1 + O(3^3), 3), (0, +Infinity), (0, +Infinity)])
+Zq94 h*p | (O(3^4) + (1 + O(3^4))*z + O(z^4), [(O(3^4), 4), (1 + O(3^4), 4), (0, +Infinity), (0, +Infinity)])
+Zq94 ((1+z)^3-1)/p | O(3^3) + (1 + O(3^3))*z + O(z^2)
+Zq94 f | (O(3^4)*z + (1 + O(3^4))*z^2 + O(z^4), [(0, +Infinity), (O(3^4), 4), (1 + O(3^4), 4), (0, +Infinity)], 2, 2, False)
+Zq94 f(p*z+z^2) | [(0, +Infinity), (O(3^5), 5), (3^2 + O(3^4), 4), (2*3 + O(3^5), 5)]
+Zq94 f(z+z^2) | [(0, +Infinity), (O(3^4), 4), (1 + O(3^4), 4), (2 + O(3^4), 4)]
+Zq94 g(p*z+z^2) | [(0, +Infinity), (O(3^5), 5), (3^2 + O(3^4), 4), (2*3 + O(3^5), 5)]
+Zq94 g(p) | 3^2 + O(3^5)
+Zq94 f' | O(3^4) + (2 + O(3^4))*z + O(z^3)
+Zq94 f(2*z) | (1 + 3 + O(3^4))*z^2 + O(z^4)
+Zq94 e+f | (O(3^4) + (1 + O(3^4))*z + (1 + O(3^4))*z^2 + O(z^4), [(O(3^4), 4), (1 + O(3^4), 4), (1 + O(3^4), 4), (0, +Infinity)])
+Zq94 f*(1+z) | (1 + O(3^4))*z^2 + (1 + O(3^4))*z^3 + O(z^4)
+Zq94 -f | O(3^4)*z + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^2 + O(z^4)
+Zq94 f/f | 1 + O(3^4) + O(z^2)
+Zq94 1/f | (1 + O(3^4))*z^-2 + O(1)
+Zq94 as L | [(0, +Infinity), (O(3^4), 4), (1 + O(3^4), 4), (0, +Infinity)]
+Zq94 == z^2 | (True, False)
+Zq94 v+v | [(0, +Infinity), (O(3^4), 4), (2 + O(3^4), 4), (0, +Infinity)]
+Zq94 p*v | [(0, +Infinity), (O(3^5), 5), (3 + O(3^5), 5), (0, +Infinity)]
+Qq255 e | (O(5^5) + (1 + O(5^5))*z, [(O(5^5), 5), (1 + O(5^5), 5), (0, +Infinity), (0, +Infinity)])
+Qq255 e/p | (O(5^4) + (5^-1 + O(5^4))*z, [(O(5^4), 4), (5^-1 + O(5^4), 4), (0, +Infinity), (0, +Infinity)])
+Qq255 h | (O(5^4) + (5^-1 + O(5^4))*z + O(z^4), [(O(5^4), 4), (5^-1 + O(5^4), 4), (0, +Infinity), (0, +Infinity)], [O(5^4), 5^-1 + O(5^4)], 1)
+Qq255 1+h | (1 + O(5^4) + (5^-1 + O(5^4))*z + O(z^4), [(1 + O(5^4), 4), (5^-1 + O(5^4), 4), (0, +Infinity), (0, +Infinity)])
+Qq255 h*p | (O(5^5) + (1 + O(5^5))*z + O(z^4), [(O(5^5), 5), (1 + O(5^5), 5), (0, +Infinity), (0, +Infinity)])
+Qq255 ((1+z)^3-1)/p | O(5^4) + (3*5^-1 + O(5^4))*z + O(z^2)
+Qq255 f | (O(5^5)*z + (1 + O(5^5))*z^2 + O(z^4), [(0, +Infinity), (O(5^5), 5), (1 + O(5^5), 5), (0, +Infinity)], 2, 2, False)
+Qq255 f(p*z+z^2) | [(0, +Infinity), (O(5^6), 6), (5^2 + O(5^5), 5), (2*5 + O(5^6), 6)]
+Qq255 f(z+z^2) | [(0, +Infinity), (O(5^5), 5), (1 + O(5^5), 5), (2 + O(5^5), 5)]
+Qq255 g(p*z+z^2) | [(0, +Infinity), (O(5^6), 6), (5^2 + O(5^5), 5), (2*5 + O(5^6), 6)]
+Qq255 g(p) | 5^2 + O(5^6)
+Qq255 f' | O(5^5) + (2 + O(5^5))*z + O(z^3)
+Qq255 f(2*z) | (4 + O(5^5))*z^2 + O(z^4)
+Qq255 e+f | (O(5^5) + (1 + O(5^5))*z + (1 + O(5^5))*z^2 + O(z^4), [(O(5^5), 5), (1 + O(5^5), 5), (1 + O(5^5), 5), (0, +Infinity)])
+Qq255 f*(1+z) | (1 + O(5^5))*z^2 + (1 + O(5^5))*z^3 + O(z^4)
+Qq255 -f | O(5^5)*z + (4 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + O(5^5))*z^2 + O(z^4)
+Qq255 f/f | 1 + O(5^5) + O(z^2)
+Qq255 1/f | (1 + O(5^5))*z^-2 + O(1)
+Qq255 as L | [(0, +Infinity), (O(5^5), 5), (1 + O(5^5), 5), (0, +Infinity)]
+Qq255 == z^2 | (True, False)
+Qq255 v+v | [(0, +Infinity), (O(5^5), 5), (2 + O(5^5), 5), (0, +Infinity)]
+Qq255 p*v | [(0, +Infinity), (O(5^6), 6), (5 + O(5^6), 6), (0, +Infinity)]
+Zq83 e | (O(2^3) + (1 + O(2^3))*z, [(O(2^3), 3), (1 + O(2^3), 3), (0, +Infinity), (0, +Infinity)])
+Zq83 e/p | (O(2^2) + (2^-1 + O(2^2))*z, [(O(2^2), 2), (2^-1 + O(2^2), 2), (0, +Infinity), (0, +Infinity)])
+Zq83 h | (O(2^2) + (2^-1 + O(2^2))*z + O(z^4), [(O(2^2), 2), (2^-1 + O(2^2), 2), (0, +Infinity), (0, +Infinity)], [O(2^2), 2^-1 + O(2^2)], 1)
+Zq83 1+h | (1 + O(2^2) + (2^-1 + O(2^2))*z + O(z^4), [(1 + O(2^2), 2), (2^-1 + O(2^2), 2), (0, +Infinity), (0, +Infinity)])
+Zq83 h*p | (O(2^3) + (1 + O(2^3))*z + O(z^4), [(O(2^3), 3), (1 + O(2^3), 3), (0, +Infinity), (0, +Infinity)])
+Zq83 ((1+z)^3-1)/p | O(2^2) + (2^-1 + 1 + O(2^2))*z + O(z^2)
+Zq83 f | (O(2^3)*z + (1 + O(2^3))*z^2 + O(z^4), [(0, +Infinity), (O(2^3), 3), (1 + O(2^3), 3), (0, +Infinity)], 2, 2, False)
+Zq83 f(p*z+z^2) | [(0, +Infinity), (O(2^4), 4), (2^2 + O(2^3), 3), (2^2 + O(2^4), 4)]
+Zq83 f(z+z^2) | [(0, +Infinity), (O(2^3), 3), (1 + O(2^3), 3), (2 + O(2^3), 3)]
+Zq83 g(p*z+z^2) | [(0, +Infinity), (O(2^4), 4), (2^2 + O(2^3), 3), (2^2 + O(2^4), 4)]
+Zq83 g(p) | 2^2 + O(2^4)
+Zq83 f' | O(2^3) + (2 + O(2^4))*z + O(z^3)
+Zq83 f(2*z) | (2^2 + O(2^5))*z^2 + O(z^4)
+Zq83 e+f | (O(2^3) + (1 + O(2^3))*z + (1 + O(2^3))*z^2 + O(z^4), [(O(2^3), 3), (1 + O(2^3), 3), (1 + O(2^3), 3), (0, +Infinity)])
+Zq83 f*(1+z) | (1 + O(2^3))*z^2 + (1 + O(2^3))*z^3 + O(z^4)
+Zq83 -f | O(2^3)*z + (1 + 2 + 2^2 + O(2^3))*z^2 + O(z^4)
+Zq83 f/f | 1 + O(2^3) + O(z^2)
+Zq83 1/f | (1 + O(2^3))*z^-2 + O(1)
+Zq83 as L | [(0, +Infinity), (O(2^3), 3), (1 + O(2^3), 3), (0, +Infinity)]
+Zq83 == z^2 | (True, False)
+Zq83 v+v | [(0, +Infinity), (O(2^3), 3), (2 + O(2^3), 3), (0, +Infinity)]
+Zq83 p*v | [(0, +Infinity), (O(2^4), 4), (2 + O(2^4), 4), (0, +Infinity)]
+Zq P f^2 | O(3^4)*z + (1 + O(3^4))*z^2 + O(z^6)
+Zq P f^2 prec | 6
+Zq P g^2 | O(3^8) + O(3^4)*z + (1 + O(3^4))*z^2 + (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^3 + O(z^4)
+Zq P g^2 prec | 4
+Zq P f*g | O(3^4)*z + (1 + O(3^4))*z^2 + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^3 + O(z^4)
+Zq P f*g prec | 4
+Zq P f^3 | O(3^4)*z^2 + (1 + O(3^4))*z^3 + O(z^7)
+Zq P f^3 prec | 7
+Zq P h*f | O(3^4) + (1 + O(3^4))*z + O(z^5)
+Zq P h*f prec | 5
+Zq P f/h | (1 + O(3^4))*z + O(z^5)
+Zq P f/h prec | 5
+Zq P g/h | O(3^4) + (1 + O(3^4))*z + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^2 + O(z^3)
+Zq P g/h prec | 3
+Zq P f*f*g | O(3^4)*z^2 + (1 + O(3^4))*z^3 + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^4 + O(z^5)
+Zq P f*f*g prec | 5
+Zq P h(f) | 1 + O(3^4) + O(z^4)
+Zq P h(f) prec | 4
+Zq P f(z+O) | O(3^4) + (1 + O(3^4))*z + (1 + O(3^4))*z^2 + O(z^3)
+Zq P f(z+O) prec | 3
+Zq P g(f*z) | O(3^4) + (1 + O(3^4))*z^2 + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^4 + O(z^6)
+Zq P g(f*z) prec | 6
+Zq P 1/h | 1 + O(3^4) + O(z^4)
+Zq P 1/h prec | 4
+Zq P f^2+g | O(3^4) + (1 + O(3^4))*z + O(z^3)
+Zq P f^2+g prec | 3
+Zq P (f*z)^2 | (1 + O(3^4))*z^4 + O(z^8)
+Zq P (f*z)^2 prec | 8
+Zq L f^2 | (1 + O(3^4))*z^2 + O(z^6)
+Zq L f^2 prec | 6
+Zq L g^2 | (1 + O(3^4))*z^2 + (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^3 + O(z^4)
+Zq L g^2 prec | 4
+Zq L f*g | (1 + O(3^4))*z^2 + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^3 + O(z^4)
+Zq L f*g prec | 4
+Zq L f^3 | (1 + O(3^4))*z^3 + O(z^7)
+Zq L f^3 prec | 7
+Zq L h*f | (1 + O(3^4))*z + O(z^5)
+Zq L h*f prec | 5
+Zq L f/h | (1 + O(3^4))*z + O(z^5)
+Zq L f/h prec | 5
+Zq L g/h | (1 + O(3^4))*z + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^2 + O(z^3)
+Zq L g/h prec | 3
+Zq L f*f*g | (1 + O(3^4))*z^3 + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^4 + O(z^5)
+Zq L f*f*g prec | 5
+Zq L h(f) | (1 + O(3^4)) + O(z^4)
+Zq L h(f) prec | 4
+Zq L f(z+O) | (1 + O(3^4))*z + (1 + O(3^4))*z^2 + O(z^3)
+Zq L f(z+O) prec | 3
+Zq L g(f*z) | (1 + O(3^4))*z^2 + (2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4))*z^4 + O(z^6)
+Zq L g(f*z) prec | 6
+Zq L 1/h | (1 + O(3^4)) + O(z^4)
+Zq L 1/h prec | 4
+Zq L f^2+g | (1 + O(3^4))*z + O(z^3)
+Zq L f^2+g prec | 3
+Zq L (f*z)^2 | (1 + O(3^4))*z^4 + O(z^8)
+Zq L (f*z)^2 prec | 8
+Qq P h is | (True, True, 0, 0)
+Qq P h str | 1 + O(3^4) + O(3^4)*z
+Qq P h 1/h | 1 + O(3^4)
+Qq P h T(h) | (1 + O(3^4)) + O(3^4)*z
+Qq P h S(M)(h) | 1 + O(3^4) + O(3^4)*z
+Qq P h h^2 | 1 + O(3^4)
+Qq P h h/3 | 3^-1 + O(3^3) + O(3^3)*z
+Qq P h h(z^2) | 1 + O(3^4)
+Qq P h h*z | (1 + O(3^4))*z + O(3^4)*z^2
+Qq P h h - 1 | O(3^4) + O(3^4)*z
+Qq P hO is | (True, True, 0, 0)
+Qq P hO str | 1 + O(3^4) + O(z^4)
+Qq P hO 1/h | 1 + O(3^4) + O(z^4)
+Qq P hO T(h) | (1 + O(3^4)) + O(z^4)
+Qq P hO S(M)(h) | 1 + O(3^4) + O(z^4)
+Qq P hO h^2 | 1 + O(3^4) + O(z^4)
+Qq P hO h/3 | 3^-1 + O(3^3) + O(z^4)
+Qq P hO h(z^2) | 1 + O(3^4) + O(z^8)
+Qq P hO h*z | (1 + O(3^4))*z + O(z^5)
+Qq P hO h - 1 | O(z^4)
+Qq L h is | (True, True, 0, 0)
+Qq L h str | (1 + O(3^4)) + O(3^4)*z
+Qq L h 1/h | (1 + O(3^4))
+Qq L h T(h) | 1 + O(3^4) + O(3^4)*z
+Qq L h S(M)(h) | (1 + O(3^4)) + O(3^4)*z
+Qq L h h^2 | (1 + O(3^4))
+Qq L h h/3 | (3^-1 + O(3^3)) + O(3^3)*z
+Qq L h h(z^2) | (1 + O(3^4))
+Qq L h h*z | (1 + O(3^4))*z + O(3^4)*z^2
+Qq L h h - 1 | O(3^4) + O(3^4)*z
+Qq L hO is | (True, True, 0, 0)
+Qq L hO str | (1 + O(3^4)) + O(z^4)
+Qq L hO 1/h | (1 + O(3^4)) + O(z^4)
+Qq L hO T(h) | 1 + O(3^4) + O(z^4)
+Qq L hO S(M)(h) | (1 + O(3^4)) + O(z^4)
+Qq L hO h^2 | (1 + O(3^4)) + O(z^4)
+Qq L hO h/3 | (3^-1 + O(3^3)) + O(z^4)
+Qq L hO h(z^2) | (1 + O(3^4)) + O(z^8)
+Qq L hO h*z | (1 + O(3^4))*z + O(z^5)
+Qq L hO h - 1 | O(z^4)
+Zq P h is | (True, True, 0, 0)
+Zq P h str | 1 + O(3^4) + O(3^4)*z
+Zq P h 1/h | 1 + O(3^4)
+Zq P h T(h) | (1 + O(3^4)) + O(3^4)*z
+Zq P h S(M)(h) | 1 + O(3^4) + O(3^4)*z
+Zq P h h^2 | 1 + O(3^4)
+Zq P h h/3 | 3^-1 + O(3^3) + O(3^3)*z
+Zq P h h(z^2) | 1 + O(3^4)
+Zq P h h*z | (1 + O(3^4))*z + O(3^4)*z^2
+Zq P h h - 1 | O(3^4) + O(3^4)*z
+Zq P hO is | (True, True, 0, 0)
+Zq P hO str | 1 + O(3^4) + O(z^4)
+Zq P hO 1/h | 1 + O(3^4) + O(z^4)
+Zq P hO T(h) | (1 + O(3^4)) + O(z^4)
+Zq P hO S(M)(h) | 1 + O(3^4) + O(z^4)
+Zq P hO h^2 | 1 + O(3^4) + O(z^4)
+Zq P hO h/3 | 3^-1 + O(3^3) + O(z^4)
+Zq P hO h(z^2) | 1 + O(3^4) + O(z^8)
+Zq P hO h*z | (1 + O(3^4))*z + O(z^5)
+Zq P hO h - 1 | O(z^4)
+Zq L h is | (True, True, 0, 0)
+Zq L h str | (1 + O(3^4)) + O(3^4)*z
+Zq L h 1/h | (1 + O(3^4))
+Zq L h T(h) | 1 + O(3^4) + O(3^4)*z
+Zq L h S(M)(h) | (1 + O(3^4)) + O(3^4)*z
+Zq L h h^2 | (1 + O(3^4))
+Zq L h h/3 | (3^-1 + O(3^3)) + O(3^3)*z
+Zq L h h(z^2) | (1 + O(3^4))
+Zq L h h*z | (1 + O(3^4))*z + O(3^4)*z^2
+Zq L h h - 1 | O(3^4) + O(3^4)*z
+Zq L hO is | (True, True, 0, 0)
+Zq L hO str | (1 + O(3^4)) + O(z^4)
+Zq L hO 1/h | (1 + O(3^4)) + O(z^4)
+Zq L hO T(h) | 1 + O(3^4) + O(z^4)
+Zq L hO S(M)(h) | (1 + O(3^4)) + O(z^4)
+Zq L hO h^2 | (1 + O(3^4)) + O(z^4)
+Zq L hO h/3 | (3^-1 + O(3^3)) + O(z^4)
+Zq L hO h(z^2) | (1 + O(3^4)) + O(z^8)
+Zq L hO h*z | (1 + O(3^4))*z + O(z^5)
+Zq L hO h - 1 | O(z^4)
+Qq P reverse | ((1 + O(3^4))*z + O(z^4), 4, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Qq P reverse pole | ((1 + O(3^4))*z + O(z^20), 20, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Qq P g(e) | (1 + O(3^4) + (1 + O(3^4))*z + (1 + O(3^4))*z^2 + O(z^3), 3, [(1 + O(3^4), 4), (1 + O(3^4), 4), (1 + O(3^4), 4)])
+Qq P m^(1/2) | ((1 + O(3^4))*z, +Infinity, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Qq P nth_root | ((1 + O(3^4))*z, +Infinity, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Qq P m^(-1/2) | ((1 + O(3^4))*z^-1, +Infinity, [(0, +Infinity), (0, +Infinity), (0, +Infinity)])
+Qq L reverse | ((1 + O(3^4))*z + O(z^4), 4, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Qq L reverse pole | ((1 + O(3^4))*z + O(z^20), 20, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Qq L g(e) | ((1 + O(3^4)) + (1 + O(3^4))*z + (1 + O(3^4))*z^2 + O(z^3), 3, [(1 + O(3^4), 4), (1 + O(3^4), 4), (1 + O(3^4), 4)])
+Qq L m^(1/2) | ((1 + O(3^4))*z, +Infinity, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Qq L nth_root | ((1 + O(3^4))*z + O(z^21), 21, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Qq L m^(-1/2) | ((1 + O(3^4))*z^-1, +Infinity, [(0, +Infinity), (0, +Infinity), (0, +Infinity)])
+Zq L reverse | ((1 + O(3^4))*z + O(z^4), 4, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Zq L reverse pole | ((1 + O(3^4))*z + O(z^20), 20, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Zq L g(e) | ((1 + O(3^4)) + (1 + O(3^4))*z + (1 + O(3^4))*z^2 + O(z^3), 3, [(1 + O(3^4), 4), (1 + O(3^4), 4), (1 + O(3^4), 4)])
+Zq L m^(1/2) | ((1 + O(3^4))*z, +Infinity, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Zq L nth_root | ((1 + O(3^4))*z + O(z^21), 21, [(0, +Infinity), (1 + O(3^4), 4), (0, +Infinity)])
+Zq L m^(-1/2) | ((1 + O(3^4))*z^-1, +Infinity, [(0, +Infinity), (0, +Infinity), (0, +Infinity)])
+Qq P nth_root prec=1 | 1 + O(3^4) + O(z)
+Qq P e/z | ((1 + O(3^4))*z, 1 + O(3^4), 1 + O(3^4), 1 + O(3^4), 1 + O(3^4), O(z^3))
+Qq P pole | (0, 0, O(3^4)*z, O(3))
+Qq P sin g | (O(3^4)*z + (1 + O(3^4))*z^2 + O(z^5), (O(3^4), 4))
+Qq P x+f | ((1 + O(3^4))*z + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq P x-f | ((1 + O(3^4))*z + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq P x+g | ((1 + O(3^4))*z + (1 + O(3^4))*z^2 + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq P x*g | (O(3^4)*z^2 + (1 + O(3^4))*z^3 + O(z^6), 6, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq P g(x) | ((1 + O(3^4))*z^2 + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq P x+w | ((1 + O(3^4))*z, +Infinity, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq P x/(1+z*f) | ((1 + O(3^4))*z + O(z^7), 7, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq P ZZ+f | ((1 + O(3^4))*z + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq P x* | (O(z^6), 0)
+Qq P at x | (0, O(z^5), O(z^4), 0)
+Qq P [2] | [(1 + O(3^4), 4), (1 + O(3^4), 4), (0, +Infinity), (0, +Infinity), (0, +Infinity)]
+Qq P e | ((1 + O(3^4), 4), +Infinity)
+Qq P g kept | [(O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (O(3^5), 5), (O(3^3), 3), (O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (O(3^4), 4)]
+Qq P e kept | [(O(3^4), 4), (1 + O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (O(3^5), 5), (O(3^3), 3), (O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (0, +Infinity), (O(3^4), 4)]
+Qq P r[-1] | (0, +Infinity)
+Qq P e(3) | (3 + O(3^4), 4)
+Qq P e(3) | (3 + O(3^4), 4)
+Qq P e(9) | (3^2 + O(3^4), 4)
+Qq P e(3/2) | (2*3 + 3^2 + 3^3 + O(3^4), 4)
+Qq P e(3 + O(3^5)) | (3 + O(3^4), 4)
+Qq L nth_root prec=1 | (1 + O(3^4)) + O(z)
+Qq L e/z | AttributeError
+Qq L pole | (0, 0, O(3^4), O(3))
+Qq L sin g | AttributeError
+Qq L x+f | ((1 + O(3^4))*z + O(z^5), 5, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq L x-f | ((1 + O(3^4))*z + O(z^5), 5, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq L x+g | ((1 + O(3^4))*z + (1 + O(3^4))*z^2 + O(z^5), 5, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq L x*g | ((1 + O(3^4))*z^3 + O(z^6), 6, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq L g(x) | ((1 + O(3^4))*z^2 + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq L x+w | ((1 + O(3^4))*z, +Infinity, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq L x/(1+z*f) | ((1 + O(3^4))*z + O(z^7), 7, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq L ZZ+f | ((1 + O(3^4))*z + O(z^5), 5, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Qq L x* | (O(z^6), 0)
+Qq L at x | (0, O(z^5), O(z^4), 0)
+Qq L [2] | [(1 + O(3^4), 4), (1 + O(3^4), 4), (0, +Infinity), (0, +Infinity), (0, +Infinity)]
+Qq L e | ((1 + O(3^4), 4), +Infinity)
+Qq L map c+1 | ((2 + O(3^4))*z^2 + O(z^5), 0)
+Zq P nth_root prec=1 | 1 + O(3^4) + O(z)
+Zq P e/z | ((1 + O(3^4))*z, 1 + O(3^4), 1 + O(3^4), 1 + O(3^4), 1 + O(3^4), O(z^3))
+Zq P pole | (0, 0, O(3^4)*z, O(3))
+Zq P sin g | (O(3^4)*z + (1 + O(3^4))*z^2 + O(z^5), (O(3^4), 4))
+Zq P x+f | ((1 + O(3^4))*z + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq P x-f | ((1 + O(3^4))*z + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq P x+g | ((1 + O(3^4))*z + (1 + O(3^4))*z^2 + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq P x*g | (O(3^4)*z^2 + (1 + O(3^4))*z^3 + O(z^6), 6, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq P g(x) | ((1 + O(3^4))*z^2 + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq P x+w | ((1 + O(3^4))*z, +Infinity, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq P x/(1+z*f) | ((1 + O(3^4))*z + O(z^7), 7, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq P ZZ+f | ((1 + O(3^4))*z + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Ring in a defined by x^2 + 2*x + 2)
+Zq P x* | (O(z^6), 0)
+Zq P at x | (0, O(z^5), O(z^4), 0)
+Zq P [2] | [(1 + O(3^4), 4), (1 + O(3^4), 4), (0, +Infinity), (0, +Infinity), (0, +Infinity)]
+Zq P e | ((1 + O(3^4), 4), +Infinity)
+Zq P g kept | [(O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (O(3^5), 5), (O(3^3), 3), (O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (O(3^4), 4)]
+Zq P e kept | [(O(3^4), 4), (1 + O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (O(3^5), 5), (O(3^3), 3), (O(3^4), 4), (O(3^4), 4), (O(3^4), 4), (0, +Infinity), (O(3^4), 4)]
+Zq P r[-1] | (0, +Infinity)
+Zq P e(3) | (3 + O(3^4), 4)
+Zq P e(3) | (3 + O(3^4), 4)
+Zq P e(9) | (3^2 + O(3^4), 4)
+Zq P e(3/2) | (2*3 + 3^2 + 3^3 + O(3^4), 4)
+Zq P e(3 + O(3^5)) | (3 + O(3^4), 4)
+Zq P ^2 prec | [10, 16, 7, 7, 7, 7, 7, 7]
+Zq L nth_root prec=1 | (1 + O(3^4)) + O(z)
+Zq L e/z | AttributeError
+Zq L pole | (0, 0, O(3^4), O(3))
+Zq L sin g | AttributeError
+Zq L x+f | ((1 + O(3^4))*z + O(z^5), 5, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq L x-f | ((1 + O(3^4))*z + O(z^5), 5, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq L x+g | ((1 + O(3^4))*z + (1 + O(3^4))*z^2 + O(z^5), 5, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq L x*g | ((1 + O(3^4))*z^3 + O(z^6), 6, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq L g(x) | ((1 + O(3^4))*z^2 + O(z^5), 5, Power Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq L x+w | ((1 + O(3^4))*z, +Infinity, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq L x/(1+z*f) | ((1 + O(3^4))*z + O(z^7), 7, Laurent Series Ring in z over 3-adic Unramified Extension Field in a defined by x^2 + 2*x + 2)
+Zq L ZZ+f | ((1 + O(3^4))*z + O(z^5), 5, Laurent Series Ring in z over 3-adic Unramified Extension Ring in a defined by x^2 + 2*x + 2)
+Zq L x* | (O(z^6), 0)
+Zq L at x | (0, O(z^5), O(z^4), 0)
+Zq L [2] | [(1 + O(3^4), 4), (1 + O(3^4), 4), (0, +Infinity), (0, +Infinity), (0, +Infinity)]
+Zq L e | ((1 + O(3^4), 4), +Infinity)
+Zq L map c+1 | ((2 + O(3^4))*z^2 + O(z^5), 0)
+Zq L ^2 prec | [10, 16, 7, 7, 7, 7, 7, 7]
+Qq41 sin, cos e | ((O(2), 1), (1 + O(2), 1), (1 + O(2), 1))
+Qq41 sin, cos e+O | ((O(2), 1), (1 + O(2), 1), (1 + O(2), 1))
+Zq41 sin, cos e | ((O(2), 1), (1 + O(2), 1), (1 + O(2), 1))
+Zq41 sin, cos e+O | ((O(2), 1), (1 + O(2), 1), (1 + O(2), 1))
+Qq94 sin, cos e | ((O(3^4), 4), (1 + O(3^4), 4), (1 + O(3^4), 4))
+Qq94 sin, cos e+O | ((O(3^4), 4), (1 + O(3^4), 4), (1 + O(3^4), 4))
+Zq94 sin, cos e | ((O(3^4), 4), (1 + O(3^4), 4), (1 + O(3^4), 4))
+Zq94 sin, cos e+O | ((O(3^4), 4), (1 + O(3^4), 4), (1 + O(3^4), 4))
+Qq -> Qp P 1 + O(3^4) + (1 + O(3^4))*z + O(z^5) | (1 + O(3^4) + (1 + O(3^4))*z + O(z^5), 5, 1 + O(3^4) + (1 + O(3^4))*z + O(z^2), 1 + O(3^4) + (1 + O(3^4))*z + O(z^5))
+Qq -> Qp P O(z^5) | (O(z^5), 5, O(z^2), O(z^5))
+Qq -> Qp P 2 + O(3^4) + (1 + O(3^4))*z^3 + O(z^4) | (2 + O(3^4) + (1 + O(3^4))*z^3 + O(z^4), 4, 2 + O(3^4) + O(z^2), 2 + O(3^4) + (1 + O(3^4))*z^3 + O(z^4))
+Qq -> Qp L (1 + O(3^4)) + (1 + O(3^4))*z + O(z^5) | ((1 + O(3^4)) + (1 + O(3^4))*z + O(z^5), 5, (1 + O(3^4)) + (1 + O(3^4))*z + O(z^2), (1 + O(3^4)) + (1 + O(3^4))*z + O(z^5))
+Qq -> Qp L O(z^5) | (O(z^5), 5, O(z^2), O(z^5))
+Qq -> Qp L (2 + O(3^4)) + (1 + O(3^4))*z^3 + O(z^4) | ((2 + O(3^4)) + (1 + O(3^4))*z^3 + O(z^4), 4, (2 + O(3^4)) + O(z^2), (2 + O(3^4)) + (1 + O(3^4))*z^3 + O(z^4))
+Zq -> Zp P 1 + O(3^4) + (1 + O(3^4))*z + O(z^5) | (1 + O(3^4) + (1 + O(3^4))*z + O(z^5), 5, 1 + O(3^4) + (1 + O(3^4))*z + O(z^2), 1 + O(3^4) + (1 + O(3^4))*z + O(z^5))
+Zq -> Zp P O(z^5) | (O(z^5), 5, O(z^2), O(z^5))
+Zq -> Zp P 2 + O(3^4) + (1 + O(3^4))*z^3 + O(z^4) | (2 + O(3^4) + (1 + O(3^4))*z^3 + O(z^4), 4, 2 + O(3^4) + O(z^2), 2 + O(3^4) + (1 + O(3^4))*z^3 + O(z^4))
+Zq -> Zp L (1 + O(3^4)) + (1 + O(3^4))*z + O(z^5) | ((1 + O(3^4)) + (1 + O(3^4))*z + O(z^5), 5, (1 + O(3^4)) + (1 + O(3^4))*z + O(z^2), (1 + O(3^4)) + (1 + O(3^4))*z + O(z^5))
+Zq -> Zp L O(z^5) | (O(z^5), 5, O(z^2), O(z^5))
+Zq -> Zp L (2 + O(3^4)) + (1 + O(3^4))*z^3 + O(z^4) | ((2 + O(3^4)) + (1 + O(3^4))*z^3 + O(z^4), 4, (2 + O(3^4)) + O(z^2), (2 + O(3^4)) + (1 + O(3^4))*z^3 + O(z^4))

@@ -53,6 +53,7 @@ const HTML = `<form method="dialog" class="sharetop"><b id="sharetitle">Share</b
 </div>
 <div class="sharestaterow"><p class="sharestate" id="sharestate" aria-live="polite"></p><div class="shareaction"><button class="primary" id="shareupload">Publish link</button> <span id="shareprogress" class="note"></span></div></div>
 <div class="result" id="shareresult" aria-live="polite"></div>
+<p class="note" id="sharestatus" aria-live="polite"></p>
 <details id="shareopts">
 <summary>Options <span class="note" id="shareoptsum"></span></summary>
 <div class="shareoptsbody">
@@ -69,7 +70,6 @@ const HTML = `<form method="dialog" class="sharetop"><b id="sharetitle">Share</b
 <div id="sharelist" class="plist" role="group" aria-label="Files to include"><div id="sharelistinner"></div></div>
 </div>
 <div class="sharebar" hidden><button type="button" id="shareall">Select all</button> <button type="button" id="sharenone">Select none</button></div>
-<p class="note" id="sharestatus" aria-live="polite" hidden></p>
 <p class="note" id="sharesummary" hidden></p>
 <p class="note" id="sharecount"></p>
 </div>
@@ -125,6 +125,8 @@ const CSS = `#sharedlg { --cell: var(--card, #fff); --fg: var(--ink, #24231f); b
   .shareaction { margin: 0; }
   .shareaction:has(#shareupload[hidden]):not(:has(#shareprogress:not(:empty))) { display: none; }
   #sharewho.under { margin: -4px 0 10px; }
+  /* (which files it uses, as found: said when its code wasn't looked through, else with Options) */
+  &:not([data-files="not-analyzed"]):not(:has(#shareopts[open])) #sharestatus { display: none; }
   #shareopts { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
   #shareopts summary { cursor: pointer; font-size: 13.5px; }
   #shareopts summary .note { margin-left: 6px; }
@@ -176,7 +178,9 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
   d.innerHTML = HTML;
   document.body.append(d);
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => d.querySelector("#" + id) as T;
-  let me: Me | null = null, bytes = new Uint8Array(), db: Promise<IDBDatabase | null> | null = null;
+  // (tried: a first upload of it may have been published already; its files may be the site's, so only the site can say
+  //  whether they fit)
+  let tried = false, me: Me | null = null, bytes = new Uint8Array(), db: Promise<IDBDatabase | null> | null = null;
   const file = h.name.replace(/[\\/:*?"<>|]+/g, "_") || "notebook";
   const { ws } = h;
   const readFile = async (f: { path: string; fid?: string }) => {
@@ -209,9 +213,13 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
     },
     createWorker: () => new Worker(new URL("sagebrush-share-deps.js", import.meta.url)),
     fmtSize,
-    bounds: () => ({ maxFiles: 10000, maxFileBytes: me?.limits?.max_file_bytes, bytesLeft: me?.limits ? me.limits.storage_bytes - me.usage : undefined }),
+    bounds: () => ({ maxFiles: 10000, maxFileBytes: me?.limits?.max_file_bytes, bytesLeft: me?.limits && !tried ? me.limits.storage_bytes - me.usage : undefined }),
     published: () => { const id = h.shown().share_id; return id ? new URL("/s/" + id, location.href).href : null; },
-    unsure: async () => !!me && (await sent.get(me.account_id, h.ref)).tag === "attempt",
+    unsure: async () => {
+      const g = me ? await sent.get(me.account_id, h.ref) : null;
+      if (g?.tag === "unreadable") throw new Error("its record can't be read");
+      return (tried = g?.tag === "attempt" && g.asked);
+    },
     notebook: () => ({ path: file + ".ipynb", data: bytes }),
     prepareNotebook: prepare,
     history: async () => {
@@ -219,7 +227,7 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
       if (!a) return null;
       return { path: file + ".sbreplay", data: new Uint8Array(await new Response(new Blob([a.json]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()), versions: a.versions };
     },
-    upload: (o, progress) => publish({ ref: h.ref, account: () => me?.account_id ?? null, sent, here: h.here, shown: h.shown, stored: h.stored, setMeta: h.setMeta, saved: h.saved }, { ...o, title: o.title.trim() || h.name }, progress),
+    upload: (o, progress) => publish({ ref: h.ref, account: () => me?.account_id ?? null, sent, here: h.here, shown: h.shown, stored: h.stored, setMeta: h.setMeta, saved: h.saved }, { ...o, title: o.title.trim() || h.name }, progress).then((r) => { tried = false; return r; }, (e) => { if (e?.unsure) tried = !h.shown().share_id; else if (e?.settled) tried = false; throw e; }),
   });
   const over = new Promise<void>((r) => d.addEventListener("close", () => setTimeout(() => {
     // (an upload under way shows it again: dialog.ts)
@@ -269,7 +277,7 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
   if (me) {
     const title = $<HTMLInputElement>("sharetitlein");
     title.value = title.dataset.nameDefault = h.name;
-    void dialog.open();
+    dialog.open().catch(() => { $("shareresult").textContent = "This browser's files couldn't be listed, so it can't be published now. Close this and open Share again."; });
   }
   return over;
 }

@@ -18,7 +18,7 @@ const until = async (P, x, ms = 15000) => { const t = Date.now(); for (;;) { if 
 const PANE = `document.querySelector("#artifacts .pane-host:not([hidden])")`, TT = `${PANE}?.querySelector(".hnb-tt:not([hidden])")`, CELLS = `${PANE}.querySelector(":scope .file-body > .nb-artifact .nb-root")`;
 const REG = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser")`;
 const shown = (root) => `[...${root}.querySelectorAll(".cell")].map((c) => c.querySelector("textarea")?.value ?? "")`;
-const now = (P) => P.ev(shown(CELLS)), then = (P) => P.ev(shown(TT)), info = (P) => P.ev(`${TT}?.querySelector(".hnb-ttinfo").textContent ?? ""`);
+const now = (P) => P.ev(shown(CELLS)), then = (P) => P.ev(`${TT} ? ${shown(TT)} : []`), info = (P) => P.ev(`${TT}?.querySelector(".hnb-ttinfo").textContent ?? ""`);
 const press = (P, x) => P.ev(`(${x}.click(), true)`);
 const button = (t) => `[...${TT}.querySelectorAll("button")].find((b) => b.textContent === ${JS(t)} || b.getAttribute("aria-label") === ${JS(t)})`;
 const toggle = (P) => press(P, `[...document.querySelectorAll('[data-nb="timetravel"]')].at(-1)`);
@@ -27,10 +27,10 @@ const type = async (P, text) => {
   await P.send("Input.insertText", { text });
 };
 const saved = (P) => until(P, `${PANE}.querySelector(".hnb-saved")?.textContent === "Saved"`);
-const open = async (P) => {
+const open = async (P, file = "Past.ipynb") => {
   await until(P, `!!globalThis[Symbol.for("sagebrush.file-locations.v1")]?.registered.get("browser")`);
   return async () => {
-    const row = `[...document.querySelectorAll("nav.side *")].find((e) => !e.children.length && e.textContent.trim() === "Past.ipynb")`;
+    const row = `[...document.querySelectorAll("nav.side *")].find((e) => !e.children.length && e.textContent.trim() === ${JS(file)})`;
     await until(P, `!!${row}`);
     await press(P, row);
     await until(P, `!!${CELLS}?.querySelector(".cell textarea") && ${PANE}.querySelector(".hnb-saved")?.textContent === "Saved"`);
@@ -111,6 +111,56 @@ try {
   await press(P, button("Revert to this version"));
   ok("NP-refused", (await until(P, `/Not reverted: the notebook as it is now couldn't be kept as a version first/.test(document.body.innerText)`, 12000)) && /only here/.test((await now(P))[0]), "it can't be saved now: not gone back, said, and what was typed is still there", await now(P));
   await P.ev(`(window.__ok(), true)`);
+
+  // ---- a cell moved, one put between; the language; a pasted picture
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR42mM4EaBBU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAFMMAEyIPdnoAAAAAElFTkSuQmCC";
+  const cell = (id, source) => ({ cell_type: "code", execution_count: null, id, metadata: {}, outputs: [], source: [source] });
+  const more = JS({ cells: [cell("m1", "one = 1"), cell("m2", "two = 2")], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
+  await P.ev(`${REG}.createByPerson("/More.ipynb", new TextEncoder().encode(${JS(more)})).then(() => true)`);
+  await (await open(P, "More.ipynb"))();
+  const at = (i) => `[...${CELLS}.querySelectorAll(".cell")][${i}]`, tool = (d) => `${PANE}.querySelector('[data-nb="${d}"]')`;
+  const settled = async () => { await sleep(700); await saved(P); };
+  const looked = async () => { await toggle(P); await until(P, `/^Version (\\d+) of \\1 /.test(${TT}?.querySelector(".hnb-ttinfo").textContent ?? "")`); };
+  const revert = async (want) => { await press(P, button("Revert to this version")); const done = await until(P, `!${TT} && ${JS(JS(want))} === JSON.stringify(${shown(CELLS)})`, 6000); if (!done) await P.ev(`(${button("Close TimeTravel")}?.click(), true)`).catch(() => {}); return done; };
+  await press(P, `${at(0)}.querySelector('[data-a="down"]')`); await settled();
+  await looked(); await press(P, button("Older version"));
+  ok("NP-moved", JS(await then(P)) === JS(["one = 1", "two = 2"]) && await revert(["one = 1", "two = 2"]), "a cell moved down: gone back to before it was", [await now(P), await info(P), await then(P).catch(() => null), await P.ev(`/Not reverted.*/.exec(document.body.innerText)?.[0] ?? ""`)]);
+  await settled();
+  await press(P, `${at(0)}.querySelector('[data-a="addcode"]')`); await sleep(100);
+  await P.send("Input.insertText", { text: "between = 1.5" }); await settled();
+  await looked(); await press(P, button("Older version"));
+  // (while it shows, nothing acts on the notebook that's hidden)
+  const live = `[${tool("runall")}, ${tool("add")}].map((b) => b.disabled)`, n0 = (await now(P)).length;
+  const offNow = await P.ev(live);
+  await press(P, tool("runall")); await press(P, tool("add")); await sleep(200);
+  ok("NP-live-off", JS(offNow) === "[true,true]" && (await now(P)).length === n0 && !(await P.ev(`!!${CELLS}.querySelector(".running, .queued")`)), "an earlier version shows: Run all and + Code are off", [offNow, await now(P)]);
+  await press(P, button("Close TimeTravel"));
+  ok("NP-live-on", JS(await P.ev(live)) === "[false,false]", "…and on again once it's closed", await P.ev(live));
+  await looked(); await press(P, button("Older version"));
+  ok("NP-inserted", await revert(["one = 1", "two = 2"]) && JS(await P.ev(live)) === "[false,false]", "a cell put between two others: gone back to before it was, and they are on", [await now(P), await P.ev(live)]);
+  await settled();
+  await P.ev(`(window.confirm = () => true, true)`); // (another language is asked about first)
+  const lang = `${PANE}.querySelector('[data-nb="mode"]')`;
+  await P.ev(`(() => { const s = ${lang}; s.value = "sage"; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`); await settled();
+  await looked(); await press(P, button("Older version")); await press(P, button("Revert to this version"));
+  ok("NP-language", await until(P, `!${TT} && ${lang}.value === "python"`, 6000), "gone back to before the language was another: the toolbar says the one it's in", await P.ev(`${lang}.value`));
+  await settled();
+  await press(P, `${at(0)}.querySelector('[data-a="addmd"]')`); await sleep(150);
+  await P.ev(`(() => { const dt = new DataTransfer(), c = ${at(1)}; dt.items.add(new File([Uint8Array.from(atob(${JS(PNG)}), (x) => x.charCodeAt(0))], "p.png", { type: "image/png" })); (c.querySelector(".me-c") ?? c.querySelector("textarea")).dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); return true; })()`);
+  await until(P, `/attachment:/.test(${at(1)}.querySelector("textarea").value)`); await settled();
+  await looked();
+  ok("NP-picture", await until(P, `[...${TT}.querySelectorAll(".mdout img")].some((x) => x.naturalWidth === 32)`, 6000), "a pasted picture is in the version too", await P.ev(`[...(${TT}?.querySelectorAll(".mdout") ?? [])].map((x) => x.innerHTML.slice(0, 200))`));
+  // ---- an agent's changes while it's shown
+  const by = { kind: "agent", actor: "agent:claude", label: "Claude", place: "this browser", person: null };
+  for (const k of [1, 2, 3]) await P.ev(`(async () => { const w = window.__pageFiles.w.asAgent(${JS(by)}), c = (await w.read("/More.ipynb")).content; c.cells[0].code = "one = 1" + "  # by an agent ${k}"; const r = c.rev; delete c.historyAutosaveId; await w.write("/More.ipynb", c, { base: r, author: ${JS(by)} }); return true; })()`);
+  const whose = async () => { const l = []; for (let i = 0; i < 3; i++) { l.unshift([(await then(P))[0], await info(P)]); await press(P, button("Older version")); } return l; };
+  await until(P, `/agent 3/.test(${shown(TT)}[0])`, 8000); await sleep(500);
+  const w1 = await whose();
+  ok("NP-agent", w1.every(([c, i], k) => c.endsWith(`agent ${k + 1}`) && / · .*Claude/.test(i)), "an agent's changes, made while it's shown, say whose they are", w1);
+  await press(P, button("Close TimeTravel")); await looked();
+  const w2 = await whose();
+  ok("NP-agent-after", w2.every(([c, i], k) => c.endsWith(`agent ${k + 1}`) && / · .*Claude/.test(i)), "…also when it's opened again", w2);
+  await press(P, button("Close TimeTravel"));
   ok("NP-errors", !P.errors.length, "no error in the page", P.errors);
 } finally { await B.close(); server?.kill(); }
 console.log(failures ? `notebook-past: ${failures} of ${n} FAILED` : `notebook-past: all ${n} passed`);

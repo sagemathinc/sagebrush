@@ -468,6 +468,8 @@ export function mountPlaceNotebook(o: {
     const book = (mode: string, seen: Map<string, any>) => textMark(mode, JSON.stringify([...seen].map(([id, c]) => [id, c.code])));
     // (the cells whose runs of the page before are taken up again, and the kernel they're on)
     let resumed: { w: HostKernelWorker; cells: Set<string> } | null = null;
+    // A different result can arrive while this page is away, even under identical code.
+    const resultMark = (c: any) => textMark("", made.resultKey(c));
     const saveRan = () => {
       const w = k.worker, code = new Set(comp?.cells().filter((c: any) => c.type === "code").map((c: any) => c.id));
       if (alive && w instanceof HostKernelWorker) w.setRan(new Map([...ran].filter(([id]) => code.has(id) && !k.reactive?.stale?.has(id))));
@@ -491,7 +493,12 @@ export function mountPlaceNotebook(o: {
         const w = k.worker;
         // (till it ends, it isn't as it ran: a page that takes the kernel back meanwhile runs it again)
         ran.delete(cell); saveRan();
-        sink.done = (ms: number, info: any) => { endedHere.add(cell); if (w === k.worker) { if (info?.error) ran.delete(cell); else ran.set(cell, mark); } return done.call(sink, ms, info); };
+        sink.done = (ms: number, info: any) => {
+          endedHere.add(cell);
+          const result = done.call(sink, ms, info);
+          if (w === k.worker && c && !info?.error && k.ran.has(cell)) ran.set(cell, `${mark} ${resultMark(c)}`);
+          return result;
+        };
       }
       if (onHost && cell) {
         const c = comp.cells().find((x: any) => x.id === cell);
@@ -548,7 +555,7 @@ export function mountPlaceNotebook(o: {
     // (what the person runs before the kernel taken back has answered: it runs in another one if that one is gone.
     //  Null: it has answered)
     let early: Press[] | null = null;
-    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", timesOfCode: true, holdRemote: () => onHost, refuseRun, onExplicitRun: (ids?: string[], seen?: Map<string, unknown>) => { const p = pressedNow(ids, seen as Seen | undefined); early?.push(p); }, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
+    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, staleOnLoad: true, reactive: reactiveHere(), analyzer, remotePictures: "click", timesOfCode: true, holdRemote: () => onHost, refuseRun, onExplicitRun: (ids?: string[], seen?: Map<string, unknown>) => { const p = pressedNow(ids, seen as Seen | undefined); early?.push(p); }, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
     if (!alive) { made.destroy?.(); return; }
     // (a kernel this browser had for it, from before a reload or a closed tab, is taken back now, with its variables; none
     //  is started by opening a notebook. What it ran already isn't run again for a cell that uses it, if it would run the
@@ -556,7 +563,7 @@ export function mountPlaceNotebook(o: {
     const back0 = onHost ? await takeBack(host!, o.path) : null;
     if (!alive) { back0?.release(); return; }
     if (back0) {
-      ran = new Map(Object.entries(back0.ran ?? {}).filter(([id, m]) => (d.cells ?? []).some((c: any) => c.id === id && (c.type ?? "code") === "code" && sameText(m, d.mode ?? "python", String(c.code ?? "")))));
+      ran = new Map(Object.entries(back0.ran ?? {}).filter(([id, m]) => (d.cells ?? []).some((c: any) => c.id === id && (c.type ?? "code") === "code" && sameText(m, d.mode ?? "python", String(c.code ?? "")) && m.split(" ")[2] === resultMark(c))));
       k.ran = new Set(ran.keys());
       k.ranAs = (id: string, mode: string, sent: string) => sameSent(ran.get(id), mode, sent) || (ran.delete(id), false);
     }
@@ -595,6 +602,17 @@ export function mountPlaceNotebook(o: {
     comp.on("change", (dd: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd); });
     chrome.startHistory(!!o.kept);
     comp.on("saved", (t: unknown) => { if (!away() && typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
+    // Another page's result is stale here even if the source later
+    // matches our last run. Forget that run before a reload can reclaim it.
+    if (host) comp.on("remote", (_doc: unknown, replaced: string[]) => {
+      if (!onHost) return;
+      let changed = false;
+      for (const id of replaced) {
+        k.ran?.delete(id);
+        if (ran.delete(id)) changed = true;
+      }
+      if (changed) saveRan();
+    });
     if (host) comp.on("running", (on: boolean) => {
       if (!on) setTimeout(saveRan);
     });

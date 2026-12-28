@@ -5,7 +5,7 @@ import { canon } from "../board/merge";
 /** A version in the list: its log (a browser's own), who it's by, and its document's sign, where that's known. */
 export type Listed = { time: string; log: string; meta: unknown; sign?: string; same?: string[] };
 /** How far back a copy is looked for. */
-const BACK = 50;
+export const BACK = 50;
 /** The same for the same document (whatever order its fields came in), and for no other (cyrb53). */
 export function signOf(doc: unknown): string {
   const s = typeof doc === "string" ? doc : canon(doc);

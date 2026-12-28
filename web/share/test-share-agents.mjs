@@ -5,7 +5,8 @@
 //   - published: a link anybody opens, with the files its code reads and no others; its earlier versions only when asked;
 //   - published again after a change: a new version at the same link;
 //   - a try again after an answer that was lost, the page loaded anew in between, finds the share that was made, and makes no
-//     second one; no request goes when it can't be recorded here first;
+//     second one, also with hardly any storage left; what the site says for certain replaces "may have been published";
+//     not a byte goes when it can't be recorded here first;
 //   - a link that was deleted is let go, said, and the next is a new one;
 //   - the quick link holds the code and text, and opens as a notebook.
 // (The dialog's file list: test-share-dialog.mjs.)
@@ -16,7 +17,8 @@ import { device } from "../workspace/cloud-devices.mjs";
 
 const A = "a1a1a1a1-0011-4a1a-8a1a-a1a1a1a1a111", J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dev = await startDev({ sitePort: 0, filesPort: 0, limits: { [A]: { tier: "dev", storage_bytes: 1e8, max_file_bytes: 1e7, private_links: false } } });
-let failures = 0, count = 0;
+let failures = 0, count = 0, made = 0;
+const before = new Set(); // (the shares made before the one looked for)
 const ok = (id, c, msg, detail) => { count++; console.log(`${c ? "ok  " : "FAIL"} ${id}: ${msg}${!c && detail !== undefined ? "  " + J(detail).slice(0, 900) : ""}`); if (!c) failures++; };
 const D = await device();
 const PANE = `document.querySelector("#artifacts .pane-host:not([hidden])")`, CELLS = `${PANE}.querySelector(".file-body > .nb-artifact .nb-root")`, DLG = `document.querySelector("#sharedlg[open]")`;
@@ -41,7 +43,7 @@ const share = async (P) => {
 const publish = async (P) => {
   await P.until(`${DLG}.querySelector("#shareupload").offsetParent !== null && !${DLG}.querySelector("#shareupload").disabled`, 15000);
   await P.ev(`(${DLG}.querySelector("#shareupload").click(), true)`);
-  await P.until(`/^Published version \\d/.test(${text("#sharestate")}) && ${text("#shareresult")} || /failed|deleted|No answer/.test(${text("#shareresult")})`, 30000);
+  await P.until(`/^Published version \\d/.test(${text("#sharestate")}) && ${text("#shareresult")} || /failed|deleted|No answer|earlier try/.test(${text("#shareresult")})`, 30000);
   return P.ev(`({ state: ${text("#sharestate")}, result: ${text("#shareresult")}, button: ${text("#shareupload")}, url: ${DLG}.querySelector("#sharecardlink").getAttribute("href") })`);
 };
 const close = async (P) => { await P.ev(`(${DLG}.querySelector('[aria-label="Close"]').click(), true)`); await P.until(`!document.querySelector("#sharedlg")`, 5000); };
@@ -75,15 +77,20 @@ try {
   await load(P);
   await show(P, "First.ipynb");
   await share(P);
+  await P.until(`${text("#sharestate")} !== "Checking…"`, 15000).catch(() => {});
   ok("SA-unpublished", (await P.ev(text("#sharestate"))) === "Not published yet" && (await P.ev(`${DLG}.querySelector("#sharetitlein").value`)) === "First" && (await collections()) === 0, "signed in: not published, and nothing sent by opening it", await P.ev(`${DLG}.innerText`));
-  await P.until(`/its code wasn't analyzed/.test(${DLG}.textContent)`, 15000).catch(() => {});
-  ok("SA-not-run", /its code wasn't analyzed/.test(await P.ev(`${DLG}.textContent`)), "never run since it was opened: it says its files weren't looked for", await P.ev(`${DLG}.innerText`));
+  await P.until(`/its code wasn't analyzed/.test(${DLG}.innerText)`, 15000).catch(() => {});
+  const seenShut = await P.ev(`${DLG}.innerText`), seenOpen = await P.ev(`(${DLG}.querySelector("#shareopts").open = true, ${DLG}.querySelector("#shareaddfiles").click(), ${DLG}.innerText)`);
+  ok("SA-not-run", [seenShut, seenOpen].every((t) => /its code wasn't analyzed/.test(t)), "never run since it was opened: it says its files weren't looked for", await P.ev(`${DLG}.innerText`));
   await close(P);
   await P.ev(`(${CELLS}.querySelector(".cell .runb").click(), true)`);
   await P.until(`/a,b\\s+1,2|FileNotFoundError/.test(${CELLS}.querySelector(".cell").innerText)`, 40000).catch(async () => ok("SA-ran", false, "its cell runs", await P.ev(`${PANE}.innerText`)));
   await P.until(`${PANE}.querySelector(".hnb-saved")?.textContent === "Saved"`, 10000);
   await share(P);
   await P.until(`/and 1 more file/.test(${text("#sharefilesum")})`, 15000).catch(() => {});
+  await P.until(`/^Checked 1 file/.test(${text("#sharestatus")})`, 15000).catch(() => {});
+  const quiet = await P.ev(`${DLG}.innerText`), told = await P.ev(`(${DLG}.querySelector("#shareopts").open = true, ${DLG}.innerText)`);
+  ok("SA-ran-says", !/Checked 1 file/.test(quiet) && /Checked 1 file this notebook uses/.test(told), "looked through: which files it uses is said with Options, not before", [quiet, told]);
   const one = await publish(P), m1 = await manifest(one.url);
   ok("SA-published", /^Published version 1/.test(one.state) && J(m1.files.map((f) => f.path).sort()) === J(["First.ipynb", "data.csv"]) && m1.title === "First", "published with the file its code reads, and no other", [one, m1]);
   const s1 = await stored(P, "/First.ipynb");
@@ -103,6 +110,22 @@ try {
   ok("SA-again", two.url === one.url && /^Published version 2/.test(two.state) && (await collections()) === 1, "a new version at the same link", two);
   ok("SA-history", m2.files.some((f) => f.path === "First.sbreplay") && !m1.files.some((f) => /sbreplay/.test(f.path)), "its earlier versions are in it only when asked for", [await P.ev(text("#sharehistnote")), m2.files.map((f) => f.path)]);
   await close(P);
+
+  // ---- left while its files were on their way: it was never asked for, so it isn't "may have been published"
+  await make("/Left.ipynb", doc("l = 1"));
+  await show(P, "Left.ipynb");
+  await share(P);
+  await P.ev(`(() => { const f = window.fetch; window.fetch = (u, i) => (/share\\/(check|blob)/.test(String(u)) ? new Promise(() => {}) : f(u, i)); ${DLG}.querySelector("#shareupload").click(); return true; })()`);
+  for (let i = 0; i < 50 && !(await records(P)).length; i++) await sleep(100);
+  const going = await records(P);
+  await load(P);
+  await show(P, "Left.ipynb");
+  await share(P);
+  await P.until(`${text("#sharestate")} !== "Checking…"`, 5000).catch(() => {});
+  ok("SA-left", going.length === 1 && (await P.ev(text("#sharestate"))) === "Not published yet" && (await P.ev(text("#shareupload"))) === "Publish link" && (await collections()) === 1, "left while its files were on their way: recorded, and not published", [going, await P.ev(text("#sharestate"))]);
+  await close(P);
+  await records(P);
+  await P.ev(`new Promise((ok) => { const o = indexedDB.open("sagebrush-share-sent"); o.onsuccess = () => { const t = o.result.transaction("records", "readwrite"); t.objectStore("records").clear(); t.oncomplete = () => { o.result.close(); ok(true); }; }; })`);
 
   // ---- the answer lost
   await show(P, "Second.ipynb");
@@ -126,15 +149,60 @@ try {
   ok("SA-found", /^Published/.test(found.state) && (await collections()) === 2 && found.url.endsWith("/s/" + (await stored(P, "/Second.ipynb")).share_id), "tried again after a reload: that share is found, no second one made", [found, await collections()]);
   await close(P);
 
+  // ---- the answer lost, then hardly any storage left: the site has its files already, so it's asked
+  const lose = `(() => { const f = window.fetch; window.fetch = async (u, i) => { const r = await f(u, i); if (/first-upload/.test(String(u))) { window.fetch = f; throw new TypeError("Failed to fetch"); } return r; }; return true; })()`;
+  await make("/Tight.ipynb", doc("t = 1"));
+  await show(P, "Tight.ipynb");
+  await share(P);
+  await P.ev(lose);
+  await publish(P);
+  await close(P);
+  await P.ev(`(() => { const f = window.fetch; window.__full = () => (window.fetch = f); window.fetch = async (u, i) => { const r = await f(u, i); if (!/share\\/me$/.test(String(u))) return r; const m = await r.json(); return Response.json({ ...m, usage: m.limits.storage_bytes - 100 }); }; return true; })()`);
+  await share(P);
+  await sleep(500);
+  const tight = await publish(P).catch(async (e) => ({ state: String(e), said: await P.ev(`${DLG}.innerText`) }));
+  ok("SA-tight-found", /^Published/.test(tight.state) && (await collections()) === 3 && tight.url.endsWith("/s/" + (await stored(P, "/Tight.ipynb")).share_id), "its share is found with 100 bytes of storage left", [tight, await collections()]);
+  await close(P);
+  await make("/Tight2.ipynb", doc("t = 2"));
+  await show(P, "Tight2.ipynb");
+  await share(P);
+  await sleep(500);
+  ok("SA-tight-new", (await P.ev(`${DLG}.querySelector("#shareupload").disabled`)) && /more than your storage has left/.test(await P.ev(text("#sharecount"))), "one never sent, too large for what is left: not to be pressed", await P.ev(`${DLG}.innerText`));
+  await P.ev(`(window.__full(), true)`);
+  await close(P);
+
+  // ---- the answer lost, and that share deleted, or the notebook changed, before the next try: the site knows, so it's said
+  for (const r of (await dev.db.prepare("SELECT id FROM collections").all()).results) before.add(r.id);
+  for (const [name, what] of [["Retired", "deleted"], ["Used", "changed"]]) {
+    await make(`/${name}.ipynb`, doc(`${name.toLowerCase()} = 1`));
+    await show(P, `${name}.ipynb`);
+    await share(P);
+    await P.ev(lose);
+    const was = (await collections()), l = await publish(P), id = (await dev.db.prepare("SELECT id FROM collections").all()).results.map((r) => r.id).filter((x) => !(before.has(x)))[0];
+    before.add(id);
+    if (what === "deleted") await P.ev(`fetch("/api/share/collections/" + ${J(id)}, { method: "DELETE" }).then((r) => r.status)`);
+    else { await close(P); await type(P, "\nmore = 2"); await share(P); await sleep(300); }
+    const now = await publish(P);
+    await P.until(`!/^(Published|Checking…)$/.test(${text("#sharestate")})`, 8000).catch(() => {});
+    const all = await P.ev(`${DLG}.innerText`), button = await P.ev(text("#shareupload")), url = await P.ev(`(() => { const a = ${DLG}.querySelector("#sharecardlink"); return a.offsetParent ? a.href : ""; })()`);
+    ok(`SA-settled-${what}`, /^It may have been published/.test(l.state) && !/may have been published|Try again/.test(all) && (what === "deleted" ? /link was deleted/.test(all) && button === "Publish link" && !url : /An earlier try of this notebook was published/.test(all) && button === "Publish version 2" && url.endsWith("/s/" + id)) && (await collections()) >= was, `its share was ${what === "deleted" ? "deleted" : "made with what it had before"}: said, and no longer "may have been"`, [l, all, button, url]);
+    const next = await publish(P);
+    ok(`SA-next-${what}`, /^Published/.test(next.state) && (what === "deleted") === !next.url.endsWith("/s/" + id), "and the next is what it said it would be", next);
+    before.add(next.url.match(/\/s\/([a-z2-7]{12})/)[1]);
+    await close(P);
+  }
+  for (let i = 0; i < 40 && (await records(P)).length; i++) await sleep(100);
+  made = await collections();
+
   // ---- the answer broke off after its status: the same
   await make("/Cut.ipynb", doc("c = 6"));
   await show(P, "Cut.ipynb");
   await share(P);
   await P.ev(`(() => { const f = window.fetch; window.fetch = async (u, i) => { const r = await f(u, i); if (/first-upload/.test(String(u))) { window.fetch = f; return new Response((await r.text()).slice(0, 12), { status: r.status }); } return r; }; return true; })()`);
   const cut = await publish(P), s6 = await stored(P, "/Cut.ipynb"), kept6 = await records(P);
-  ok("SA-cut", /^It may have been published/.test(cut.state) && cut.button === "Try again" && s6.share_id === null && !!s6.share_attempt && kept6.length === 1 && (await collections()) === 3, "a 200 whose text is cut is no answer: it may have been published, and what was asked is kept", [cut, s6, kept6]);
+  ok("SA-cut", /^It may have been published/.test(cut.state) && cut.button === "Try again" && s6.share_id === null && !!s6.share_attempt && kept6.length === 1 && (await collections()) === made + 1, "a 200 whose text is cut is no answer: it may have been published, and what was asked is kept", [cut, s6, kept6]);
   const again6 = await publish(P);
-  ok("SA-cut-found", /^Published/.test(again6.state) && (await collections()) === 3 && again6.url.endsWith("/s/" + (await stored(P, "/Cut.ipynb")).share_id), "tried again: that share is found, no second one made", [again6, await collections()]);
+  ok("SA-cut-found", /^Published/.test(again6.state) && (await collections()) === made + 1 && again6.url.endsWith("/s/" + (await stored(P, "/Cut.ipynb")).share_id), "tried again: that share is found, no second one made", [again6, await collections()]);
   await close(P);
   for (let i = 0; i < 40 && (await records(P)).length; i++) await sleep(100);
 
@@ -149,7 +217,7 @@ try {
     await share(P);
     await sleep(500);
     const now = await P.ev(text("#sharestate"));
-    ok(`SA-no-${what}`, /^Publishing failed/.test(no.result) && !/may have been/.test(no.state) && now === "Not published yet" && (await collections()) === 3 && !(await records(P)).length, "it failed for certain: nothing was published, it says, also when it's opened again", [no, now, await records(P)]);
+    ok(`SA-no-${what}`, /^Publishing failed/.test(no.result) && !/may have been/.test(no.state) && now === "Not published yet" && (await collections()) === made + 1 && !(await records(P)).length, "it failed for certain: nothing was published, it says, also when it's opened again", [no, now, await records(P)]);
     await close(P);
   }
 
@@ -160,14 +228,15 @@ try {
   await show(P, "Third.ipynb");
   await share(P);
   const other = await publish(P);
-  ok("SA-recorded-attempt", /^Published/.test(other.state) && (await collections()) === 4, "an attempt recorded here is the one that is used", other);
+  ok("SA-recorded-attempt", /^Published/.test(other.state) && (await collections()) === made + 2, "an attempt recorded here is the one that is used", other);
   await close(P);
   await make("/Fourth.ipynb", doc("w = 4"));
   await records(P, Array.from({ length: 100 }, (_, i) => ({ key: `${A}|doc:${i}`, account: A, notebook: `doc:${i}`, attempt: "a".repeat(32), at: 1 })));
   await show(P, "Fourth.ipynb");
   await share(P);
-  const full = await publish(P);
-  ok("SA-full", /this browser has 100 first uploads whose outcome it hasn't confirmed yet, so nothing was shared/.test(full.result) && (await collections()) === 4, "no room for its record: refused in words, and nothing made", full);
+  await P.ev(`(() => { const f = window.fetch; window.__asked = []; window.__still = () => (window.fetch = f); window.fetch = (u, i) => { if ((i?.method ?? "GET") !== "GET") __asked.push(String(u)); return f(u, i); }; return true; })()`);
+  const full = await publish(P), asked = await P.ev(`(window.__still(), window.__asked)`);
+  ok("SA-full", /this browser has 100 first uploads whose outcome it hasn't confirmed yet, so nothing was shared/.test(full.result) && !asked.length && (await collections()) === made + 2, "no room for its record: refused in words, and nothing sent", [full, asked]);
   await close(P);
 
   // ---- its link deleted

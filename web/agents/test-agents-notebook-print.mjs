@@ -94,6 +94,61 @@ try {
   ok("PR-wide", cols.length === 3 && cols.every((c) => c.right <= c.page + 1 && c.seen) && cols[0].px > cols[1].px, "a table wider than the page is there up to its last column, smaller; one that fits is as it was", cols);
   ok("PR-wide-back", (await P.ev(styles)) === drawn, "…and on the page it is as it was after", await P.ev(styles));
 
+  // ---- long formulas, a long line of code in a text, a text's wide table, a text being written in, an empty one
+  const last = "12345", sum = Array.from({ length: 35 }, (_, i) => `x_{${i + 1}}`).join(" + ") + `= ${last}`, long = Array.from({ length: 160 }, (_, i) => `y_{${i + 1}}`).join(" + ") + `= ${last}`;
+  const mdc = (id, source) => ({ cell_type: "markdown", id, metadata: {}, source: [source] });
+  const textDoc = J({ cells: [mdc("t1", `$$${sum}$$`), mdc("t2", `$$${long}$$`), mdc("t3", "```python\nprint(\"" + "7".repeat(140) + "CHECKEND\")\n```\n\nAfter it"), mdc("t4", "|" + Array.from({ length: 30 }, (_, i) => `column${i}`).join("|") + "|\n|" + "-|".repeat(30) + "\n|" + Array.from({ length: 30 }, (_, i) => 1000 + i).join("|") + "|"), mdc("t5", "Being written\n\n```python\nmodel = f(" + "n_estimators=200, ".repeat(12) + "random_state=42)\n```\n\nAfter that"), mdc("t6", ""),
+    { cell_type: "code", id: "t7", metadata: {}, execution_count: 1, source: ["show(s)"], outputs: [{ output_type: "display_data", metadata: {}, data: { "text/latex": `$$${sum}$$`, "text/plain": "s" } }] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
+  await P.ev(`${REG}.createByPerson("/Texts.ipynb", new TextEncoder().encode(${J(textDoc)})).then(() => true)`);
+  const file = (name) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === ${J(name)})`;
+  const open = async (name, drawn) => { await P.until(`!!${file(name)}`, 15000); await P.ev(`(${file(name)}.click(), true)`); await P.until(`!!${PANE} && !!(${drawn})`, 20000); await sleep(500); };
+  await open("Texts.ipynb", `${ART}?.querySelectorAll(".katex-html").length >= 3 && ${ART}.querySelectorAll(".cell").length === 7`);
+  await P.ev(`(${ART}.querySelectorAll(".cell")[4].querySelector(".mdout").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`);
+  await P.until(`!!${ART}.querySelector(".me-corner button")`, 8000);
+  await P.ev(`(${ART}.querySelector(".me [contenteditable]")?.focus(), true)`);
+  const before2 = await P.ev(`${ART}.querySelector(".mdout").outerHTML`);
+  await begin();
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 703, height: 3000, deviceScaleFactor: 1, mobile: false });
+  const t = await P.ev(`(() => {
+    const root = document.querySelector(".sb-printed"), W = document.documentElement.clientWidth, cells = [...root.querySelectorAll(".cell")];
+    // (on the paper: inside the page, and inside whatever cuts off what is over its edge)
+    const on = (r, e) => { if (!r || !r.width || r.right > W + 1 || r.left < -1) return false; for (; e && e !== root; e = e.parentElement) { const b = e.getBoundingClientRect(); if (getComputedStyle(e).overflowX !== "visible" && (r.right > b.right + 1 || r.bottom > b.bottom + 1)) return false; } return true; };
+    const words = (el, text) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let x; (x = w.nextNode()); ) { const i = x.data.indexOf(text); if (i >= 0 && x.parentElement.getClientRects().length && !x.parentElement.closest(".katex-mathml, textarea")) { const g = document.createRange(); g.setStart(x, i); g.setEnd(x, i + text.length); return [...g.getClientRects()].every((r) => on(r, x.parentElement)) && g.getClientRects().length > 0; } } return null; };
+    const all = (el) => [...el.querySelectorAll(".katex-html .mord")].filter((e) => !e.querySelector(".mord")).every((e) => !e.getClientRects().length || on(e.getBoundingClientRect(), e));
+    const px = (el) => { const k = el.querySelector(".katex-html .mord"); let z = 1; for (let e = k; e; e = e.parentElement) z *= parseFloat(getComputedStyle(e).zoom) || 1; return parseFloat(getComputedStyle(k).fontSize) * z; };
+    const box = (el, sel) => [...el.querySelectorAll(sel)].filter((e) => e.getClientRects().length);
+    return { sum: words(cells[0], "12345") && all(cells[0]), long: words(cells[1], "12345") && all(cells[1]), longPx: px(cells[1]), code: words(cells[2], "CHECKEND"), after: words(cells[2], "After it"), table: words(cells[3], "1029"), out: words(cells[6], "12345") && all(cells[6]),
+      written: words(cells[4], "Being written"), writtenCode: words(cells[4], "random_state=42)"), writtenAfter: words(cells[4], "After that"), tools: box(root, "button, select, .me-corner, .me-ch").filter((e) => getComputedStyle(e).visibility !== "hidden").map((e) => e.className + ":" + e.textContent), empty: cells[5].innerText.trim() };
+  })()`);
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await end();
+  ok("PR-math", t.sum === true && t.out === true, "a formula wider than the page: all its terms, in a text and in an output", t);
+  ok("PR-math-long", t.long === true && t.longPx > 5, "a far longer one too, on several lines and still to be read", t);
+  ok("PR-code", t.code === true && t.after === true && t.table === true, "a text's long line of code and its wide table: to their ends", t);
+  ok("PR-editing-code", t.writtenCode === true && t.writtenAfter === true, "a long line of code in a text being written in: to its end too", t);
+  ok("PR-editing", t.written === true && !t.tools.length && !/Empty|double-click/.test(t.empty), "a text being written in, and an empty one: no buttons and no hints", t);
+  ok("PR-math-back", (await P.ev(`${ART}.querySelector(".mdout").outerHTML`)) === before2, "…and on the page they are as they were after");
+
+  // ---- the margins are the notebook's: gone with it
+  const margins = () => P.ev(`[...document.styleSheets].some((s) => { try { return [...s.cssRules].some(function has(r) { return r.type === CSSRule.PAGE_RULE || [...(r.cssRules ?? [])].some(has); }); } catch { return false; } })`);
+  await begin();
+  const during = await margins();
+  await end();
+  ok("PR-margins", during && !(await margins()), "its margins are there while it prints, and gone after", during);
+
+  // ---- asked for, and left for another before its pictures are ready: that other one isn't printed
+  const tabOfText = `[...document.querySelectorAll("#artifacts [data-tab]")].find((x) => /Texts/.test(x.textContent))`;
+  await P.ev(`(${tabOfText}?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`);
+  await sleep(300);
+  await P.ev(`(() => { const s = document.createElement("sb-plotly-output"); s.prepareImage = () => new Promise((r) => { window.__ready = r; }); ${ART}.querySelector(".nb-root, .cell").append(s); window.__printed = 0; [...document.querySelectorAll('[data-f="print"]')].at(-1).click(); return true; })()`);
+  await P.until(`!!window.__ready`, 5000);
+  await open("My work.ipynb", `${ART}?.querySelectorAll(".cell").length === 41`);
+  await P.ev(`(window.__ready(), true)`);
+  await sleep(500);
+  const left = await P.ev(`({ printed: window.__printed, first: !!${tabOfText} })`);
+  ok("PR-left", left.first && left.printed === 0, "left for another notebook while its pictures were made: nothing is printed", left);
+  await open("Wide.ipynb", `${ART}?.querySelectorAll(".html-out table").length === 3`);
+
   // ---- a version from before its language was changed says its own
   await P.ev(`(() => { window.confirm = () => true; const s = [...document.querySelectorAll('[data-nb="mode"]')].find((x) => x.offsetParent); s.value = "sage"; s.dispatchEvent(new Event("change")); return true; })()`);
   await P.until(`${PANE}.querySelector(".hnb-saved")?.textContent === "Saved"`, 10000); await sleep(1200);
@@ -104,6 +159,25 @@ try {
   const at = async (v) => { await P.ev(`(() => { const s = ${range}; s.value = ${v}; s.dispatchEvent(new Event("input")); return true; })()`); await sleep(500); await begin(); const x = await P.ev(`document.querySelector("#sb-printhead p")?.textContent`); await end(); return x; };
   const first = await at(0), latest = await at(`s.max`);
   ok("PR-mode", /^Python notebook/.test(first ?? "") && /^Sage notebook/.test(latest ?? ""), "a version from before its language was changed says its own language", [first, latest]);
+  // ---- its program not there yet: not the page around it
+  const held = [];
+  B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") held.push(m.params.requestId); });
+  // (not from the browser's cache, which nothing here holds)
+  await P.send("Network.enable");
+  await P.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await P.send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-notebook*" }] });
+  await P.send("Page.navigate", { url: `${site}/agents/?ui=next&chat&speed=20&setup=0&again` });
+  await P.until(`document.readyState === "complete" && !!${REG}`, 40000);
+  await P.ev(`(window.__printed = 0, window.print = () => { window.__printed++; }, true)`);
+  if (!(await P.ev(`!!document.querySelector('[data-f="print"]')`))) { await P.until(`!!${file("My work.ipynb")}`, 15000); await P.ev(`(${file("My work.ipynb")}.click(), true)`); }
+  await P.until(`!!document.querySelector('[data-f="print"]')`, 15000);
+  await P.ev(`([...document.querySelectorAll('[data-f="print"]')].at(-1).click(), true)`);
+  await sleep(400);
+  const early = await P.ev(`({ printed: window.__printed, said: document.body.innerText.includes("isn't loaded yet"), cells: document.querySelectorAll(".cell").length })`);
+  for (const requestId of held.splice(0)) await P.send("Fetch.continueRequest", { requestId });
+  await P.send("Fetch.disable");
+  const then = await P.until(`!!${ART}?.querySelector(".cell") && ${PANE}.querySelector(".hnb-saved")?.textContent === "Saved"`, 20000).then(() => sleep(300)).then(() => P.ev(`([...document.querySelectorAll('[data-f="print"]')].at(-1).click(), true)`)).then(() => P.until(`window.__printed === 1`, 5000)).then(() => true, () => false);
+  ok("PR-early", early.printed === 0 && early.said && !early.cells && then, "chosen before the notebook is there: not printed, it says; and printed once it is", { early, then });
   ok("PR-errors", !P.errors?.length, "no error in the page", P.errors);
 } catch (e) {
   ok("PR-run", false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
