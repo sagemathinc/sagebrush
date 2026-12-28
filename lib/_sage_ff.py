@@ -30,6 +30,11 @@ def _inexact_polynomial(x):
     return m is not None and m.is_inexact_polynomial(x)
 
 
+def _meets_inexact(f, x):
+    """Whether x is a polynomial over RR, CC, ... and f one over AA or QQbar."""
+    return _inexact_polynomial(x) and _sys.modules["_sage_rpoly"]._algebraic_base(f) is not None
+
+
 def _sa():
     import sage_all
     return sage_all
@@ -2721,6 +2726,61 @@ class _FieldTerm(_FieldExact):
         return _FieldExact.__truediv__(self, o)
 
 
+class _NestedTerm(_FieldTerm):
+    """The same over a ring A of polynomials over a finite field, each value in its own ring, A or A[x], as Sage's.
+
+    Where A has one variable, a polynomial in x divided by an integer is over the fractions of A, and these are a field
+    of characteristic p: a rational number beside one of its elements, or of a polynomial over it, is one too.  An
+    element of A divided by an integer stays in A, and so does every coefficient where A has several variables.
+
+    EXAMPLES::
+
+        sage: R = GF(5)['s']['x']; R('x/2 + 1/3'), R('1/2*(x/2)'), R('(x/2 + 1/3)^2*s'), R('x/2 - 4/2'), R('x*x^-1/2 + 1/3')
+        (3*x + 2, 4*x, 4*s*x^2 + 2*s*x + 4*s, 3*x + 3, 0)
+        sage: for T, t in ((R, 'x + 1/3'), (R, 's/2 + 1/3'), (GF(5)['s,t']['x'], 'x/2 + 1/3'), (R, 'x/2 + 1/5'), (R, 'x/5')):
+        ....:     try: T(t)
+        ....:     except (TypeError, ZeroDivisionError) as e: print(type(e).__name__)
+        TypeError
+        TypeError
+        TypeError
+        ZeroDivisionError
+        ZeroDivisionError
+    """
+
+    __slots__ = ()
+
+    def _pair(self, o):
+        if not isinstance(o, _ModnTerm):
+            raise TypeError("no operation of a polynomial with %r" % (o,))
+        a, b = self._v, o._v
+        number = [isinstance(v, (int, _F)) for v in (a, b)]
+        if number[0] == number[1]:
+            return a, b
+        q, v = (a, b) if number[0] else (b, a)
+        P = v.parent()
+        if isinstance(q, _F) and not (type(v).__name__ in ("FractionFieldElement", "MFraction") or getattr(P, "_field", False)):
+            raise TypeError("no common parent for a rational number and an element of %r" % (P,))
+        q = P(_residue(_F(q), self._R))
+        return (q, v) if number[0] else (v, q)
+
+    def __truediv__(self, o):
+        R, v = self._R, self._v
+        if isinstance(o, _ModnTerm) and type(o._v) is int and not isinstance(v, (int, _F)):
+            v = v * _residue(_F(1, o._v), R)
+            if v.parent() == R and hasattr(R._inner, "gen") and R._inner.ngens() == 1:
+                from _sage_tower import ring
+                v = ring(R._base.fraction_field(), R._name)(v)
+            return type(self)(R, v)
+        a, b = self._pair(o)
+        return type(self)(R, (_F(a) if isinstance(a, int) else a) / b)
+
+    def __pow__(self, e):
+        a, n = self._v, e._v if isinstance(e, _ModnTerm) else None
+        if isinstance(a, (int, _F)) or not isinstance(n, (int, _F)) or n != int(n) or n >= 0:
+            return _FieldTerm.__pow__(self, e)
+        return type(self)(self._R, a.parent()(1) / a ** -int(n))
+
+
 def _residue(q, R):
     """The integer that the rational number q is modulo R's characteristic, or q itself in characteristic 0."""
     p = int(R.characteristic())
@@ -2733,15 +2793,18 @@ def _residue(q, R):
 
 def _eval_str_field(x, R, names):
     """The string x in the polynomial ring R over a finite field, or over
-    polynomials with coefficients in one (examples: _FieldTerm)."""
+    polynomials with coefficients in one (examples: _FieldTerm, _NestedTerm)."""
+    nested = type(R).__name__ == "_TowerRing"
+    kind = _NestedTerm if nested else _FieldTerm
+
     def const(n, exponent=False):
         if not exponent and not isinstance(n, int):
             raise TypeError("unable to convert %r to an element of %r" % (x, R))
-        return _FieldTerm(R, int(n) if isinstance(n, int) else _F(n))
+        return kind(R, int(n) if isinstance(n, int) else _F(n))
     B = R.base_ring()
     while hasattr(B, "ngens") and not isinstance(B, (FiniteField_ext, IntegerModRing_)) and B.base_ring() is not B:
         B = B.base_ring()
-    r = _eval_str(x, R._name, _FieldTerm(R, R.gen()), const, {k: _FieldTerm(R, R(v)) for k, v in (names or {}).items()},
+    r = _eval_str(x, R._name, kind(R, R.gen()), const, {k: kind(R, v if nested else R(v)) for k, v in (names or {}).items()},
                   decimals=isinstance(B, FiniteField_ext), modn=True, implied=True)  # (x^2.0 is x^2 over GF(p^n))
     if isinstance(r, bool):
         return R(int(r))
@@ -6428,7 +6491,17 @@ class Polynomial_ff:
             Traceback (most recent call last):
             ...
             TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+
+        A polynomial over AA or QQbar meets one over a real or complex field there::
+
+            sage: x = AA['x'].gen(); y = RR['x'].gen(); (x^2 - 1).gcd(2*y - 2), (x^2 - 4).lcm(y + 2)
+            (x - 1.00000000000000, x^2 - 4.00000000000000)
+            sage: x.inverse_mod(y^2 + 1), pow(x, 3, y^2 + 1), (x^2).quo_rem(y - 1)
+            (-x, -x, (x + 1.00000000000000, 1.00000000000000))
         """
+        if _meets_inexact(self, b):
+            c, a = b._meeting(self, "+")
+            return a, c
         try:
             a, c = self._pair(b, "+")
         except TypeError:
@@ -6712,11 +6785,20 @@ class Polynomial_ff:
         if isinstance(B, IntegerModRing_) and B._n == 1:
             return self._ring(0)
         b = self
+        if _meets_inexact(self, mod):
+            a, m = self._common(mod)
+            if m and self.degree() < 1:
+                # (the power of a constant is one, in its own ring)
+                return _sys.modules["_sage_rpoly"]._constant_power(self, e)
+            return pow(a, e, m)
         if mod is not None:
             # Extension polynomials reject a zero even in an unrelated parent.
             if isinstance(B, FiniteField_ext) and not mod:
                 raise ZeroDivisionError("modulus must be nonzero")
             a, mod = self._power_modulus(mod, binary)
+            if mod and (self or e >= 0) and self.degree() < 1 and type(B).__name__ in ("_AlgebraicRealField", "_AlgebraicField"):
+                # (the power of a constant is one, in its own ring)
+                return self._ring([self[0] ** e])
             if a._ring is not self._ring:
                 # Both operands now have the same parent. Apply its zero
                 # ring and GF2X rules, including a base that became zero.
@@ -6834,6 +6916,9 @@ class Polynomial_ff:
             sage: (x^2 + 1).quo_rem(1/x), (x % (1/x)) + 7
             ((x^3 + x, 0), 7)
         """
+        if _meets_inexact(self, b):
+            a, b = self._common(b)
+            return a.quo_rem(b)
         if not (isinstance(b, Polynomial_ff) and b._ring is self._ring):
             P = self._outer_parent(b)
             if P is not None:
@@ -7143,6 +7228,9 @@ class Polynomial_ff:
             sage: (2 + 4*x + 6*x^2).pseudo_quo_rem(2*x + 1), x.pseudo_quo_rem(2*x^3 + 1)
             ((2*x + 2, 1), (0, 3*x))
         """
+        if _meets_inexact(self, other):
+            a, b = self._common(other)
+            return a.pseudo_quo_rem(b)
         from _sage_polyops import _pseudo_quo_rem
         return _pseudo_quo_rem(self, other)
 
@@ -7359,6 +7447,8 @@ class Polynomial_ff:
             v + 1
         """
         a, b = self._common(b)
+        if type(a) is not Polynomial_ff:
+            return a.gcd(b)
         if b._ring is not a._ring:
             R = a._common_ring(b)
             return R(a).gcd(R(b))
@@ -7464,6 +7554,8 @@ class Polynomial_ff:
             x^2 + 6
         """
         a, b = self._common(b)
+        if type(a) is not Polynomial_ff:
+            return a.lcm(b)
         if not a or not b:
             return a._common_ring(b)(0)
         return (a * b // a.gcd(b)).monic()
@@ -7521,6 +7613,8 @@ class Polynomial_ff:
         else:
             # (over AA and QQbar in the common ring, as Sage's)
             f, m = self._common(m)
+            if type(f) is not Polynomial_ff:
+                return f.inverse_mod(m)
         R, B = f._ring, f._ring._base
         if len(f._c) == 1 and (not m or not B.is_field()):
             # (a unit is one modulo anything)
@@ -7962,7 +8056,12 @@ class Polynomial_ff:
             [1 0 1]
             [1 2 0]
             [0 1 2]
+            sage: x = RR['x'].gen(); AA['x']([1, 1]).sylvester_matrix(x^2 - 5*x + 6, x).det()
+            12.0000000000000
         """
+        if _meets_inexact(self, other):
+            a, b = self._common(other)
+            return a.sylvester_matrix(b)
         g = self._coerce(other)
         m, n = self.degree(), g.degree()
         N = m + n

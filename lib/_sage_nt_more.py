@@ -448,6 +448,10 @@ def _own_pow(a):
 
 def _inverse_mod_general(a, m):
     # inverse_mod beyond a pair of ints with a nonzero modulus.
+    if type(m).__name__ == "PolynomialInexact" and type(a) is Rational and a or (
+            type(a).__name__ in ("AlgebraicReal", "AlgebraicNumber") and a and (type(m).__name__ == "PolynomialInexact" or _is_poly(m))):
+        # (a unit of its own field, whatever the polynomial)
+        return a.parent()(1) if m == 1 else ~a
     if _own_pow(a):
         if _is_modulus_one(m):
             return a.parent()(1)
@@ -1330,6 +1334,12 @@ def _rational_part(v):
     return v
 
 def _step_factorial(x, a, step):
+    if type(a).__name__ == "Expression":
+        try:
+            k = a._integer_()
+            a = k if k >= 0 else a  # (the value is in x's ring then, as in Sage)
+        except TypeError:
+            pass
     if isinstance(a, int) and a >= 0:
         if a == 0:
             return x**0

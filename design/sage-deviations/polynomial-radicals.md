@@ -8,7 +8,7 @@
 | `((x + 1)^2).radical()` over `ZZ['t']`, `QQ['s,t']` | `TypeError` | `x + 1` | |
 | `((x + 1/s)^2).nth_root(2)` over `Frac(RR['s'])` | a square root | refused in words | The coefficients are `1/s` and `s/s^2`: fractions over rounded numbers aren't reduced, and the square isn't recognized |
 | `radical(x^2)` over `RR['t']` with a coefficient that has `t` | `x + t` for `(x + t)^2` | refused in words | |
-| `radical(x + y/s)`, `radical(s*x^2)` over `Frac(RR['s,t'])['x,y']` and the like over `RDF`, `CC` | `NotImplementedError` | refused in words, and an answer where all coefficients are numbers: `x + 0.500000000000000*y` for `(2*x + y)^2` | The coefficients are read as the numbers stored, and the radical is monic. Common factors of fractions with rounded coefficients aren't recognized |
+| `radical(x + y/s)`, `radical(s*x^2)` over `Frac(RR['s,t'])['x,y']` and `radical(x + s*y)` over `Frac(RR['s,t']['u,v'])['x,y']`, and the like over `RDF`, `CC` | `NotImplementedError` | refused in words, and an answer where all coefficients are numbers: `x + 0.500000000000000*y` for `(2*x + y)^2` | The coefficients are read as the numbers stored, and the radical is monic. Common factors of fractions with rounded coefficients aren't recognized |
 | `radical((u - t*v)^2)` over `Frac(GF(5)['t'])` | `-u + t*v` | `u - t*v` (printed `u + (-t)*v`) | A radical is fixed up to a unit. In several variables over fractions ours has no denominators, and in characteristic `p` the leading coefficient of its leading coefficient is 1; a constant's is 1. In one variable over `GF(p)['t']` it has the primes of `factor(f)` and, for a degree below `p`, the constant of `f`. |
 
 Pinned by `sage-tests/test_poly_radical_inexact.sage`.

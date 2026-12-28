@@ -389,7 +389,7 @@ def _radical_over_fractions(f):
     if _ring_kind(A) not in ("real", "complex") or f.is_constant():
         return sa.prod([_own_part(h) for h, e in _layers(f)], sa.Integer(1))
     d = f.dict()
-    if not all(c.numerator().is_constant() and c.denominator().is_constant() for c in d.values()):
+    if not all(_is_number(c.numerator()) and _is_number(c.denominator()) for c in d.values()):
         raise NotImplementedError("the radical of a polynomial over %r is not available in sagebrush yet, where a coefficient isn't a number" % (K,))
     F, cs, back = _exact_numbers([_number(c.numerator(), A) / _number(c.denominator(), A) for c in d.values()])
     g = sa.PolynomialRing(F, R.variable_names(), order=R.term_order())(dict(zip(d, cs)))
@@ -411,7 +411,7 @@ def _real_radical(f):
     coefficients are all numbers, taken as they are stored: f itself when it is squarefree, else monic."""
     R = f.parent()
     K = R.base_ring()
-    if not all(c.is_constant() for c in f.list()):
+    if not all(_is_number(c) for c in f.list()):
         raise NotImplementedError("the radical of a polynomial over %r is not available in sagebrush yet" % (K,))
     if f.degree() == 0:
         return R(1)
@@ -421,6 +421,22 @@ def _real_radical(f):
     g, back = _exact(_sa().PolynomialRing(A, R.variable_name())([_number(c, A) for c in f.list()]))
     r = g.radical()
     return f if r.degree() == g.degree() else R([back(A, c) for c in r.monic().list()])
+
+
+def _is_number(c):
+    """Whether the polynomial c is a number: a constant, whatever layers of polynomials are below it.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import _is_number  # sagebrush only
+        sage: R = RR['s,t']['u,v']; [_is_number(c) for c in (R(2), R(RR['s,t'].gen(0)), R.gen(0))]  # sagebrush only
+        [True, False, False]
+    """
+    while hasattr(c, "constant_coefficient"):
+        if not c.is_constant():
+            return False
+        c = c.constant_coefficient()
+    return True
 
 
 def _number(c, A):

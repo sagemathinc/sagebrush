@@ -36,3 +36,11 @@
 [False, False, True, True]
 [False, False, False, False, False, False, False, False, False, False, False, False]
 [False, False, False, False, False, True, False, False, True, True, False, True]
+[False, False, False, False, False] False False | [False, False, False, False, False] False False | [True, True, True, True, True] True False | [True, True, True, True, True] False True | [True, True, True, True, True] False True | [True, True, True, True, True] False False | [False, False, False, False, False] False False | [False, False, False, False, False] False False | [False, False, False, False, False] False False | [False, False, False, False, False] False False | 1.00000000000000 3.00000000000000 0.500000000000000
+3 3
+TypeError TypeError TypeError .
+[False, False, False, False, False] False False | [False, False, False, False, False] False False | [True, True, False, True, True] True False | [True, True, False, True, True] False True | [True, True, False, True, True] False True | [True, True, False, True, True] False False | [False, False, False, False, False] False False | [False, False, False, False, False] False False | [False, False, False, False, False] False False | [False, False, False, False, False] False False | 1.00000000000000 3.00000000000000 0.500000000000000
+TypeError TypeError TypeError .
+[False, False, False, False, False] False False | [False, False, False, False, False] False False | [True, True, True, True, True] True False | [True, True, True, True, True] False True | [True, True, True, True, True] False True | [True, True, True, True, True] False False | [False, False, False, False, False] False False | [False, False, False, False, False] False False | [False, False, False, False, False] False False | [False, False, False, False, False] False False | 1.00000000000000 3.00000000000000 0.500000000000000
+3 3
+TypeError TypeError TypeError .

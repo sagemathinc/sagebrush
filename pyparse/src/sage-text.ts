@@ -15,7 +15,7 @@ import { KEYWORDS } from "./parser.gen";
 import { E_ERROR, E_OK, TokState, decodeBytes, type RawToken, type SageSyntax } from "./lexer";
 import { PegenError } from "./pegen";
 import { MAX_DIGITS, parseSage } from "./sage";
-import { numberParts } from "./sage-actions";
+import { namedPart, numberParts } from "./sage-actions";
 import * as T from "./sage-tokens.gen";
 
 /** preparse's own options, by its manual's names and with its defaults. */
@@ -169,7 +169,7 @@ function goesOn(tokens: Tokens, i: number): boolean {
     case "if": // (a value if there is an `else`, a statement if there is a ":")
       for (let k = i + 1; k < list.length && list[k].type !== T.NEWLINE; k++) {
         if (list[k].level > list[i].level) continue;
-        if (list[k].type === T.COLON) return false;
+        if (list[k].type === T.COLON || list[k].type === T.SEMI) return false;
         if (word(k) === "else") return true;
       }
   }
@@ -216,10 +216,10 @@ type Read = { body: any[]; lines: number };
 
 /** The statement of a text; null: it doesn't parse.  A text with more brackets, words or signs in each other than the
  *  parser has stack for is read in pieces, and "deep" is a piece that is still too deep. */
-function read(text: string, implicit: number, lines: number): Read | null | "deep" {
+function read(text: string, o: { implicit: number; file: boolean }, lines: number): Read | null | "deep" {
   const attempt = (t: string) => {
     try {
-      return parseSage(t, "exec", { implicit }).body as any[];
+      return parseSage(t, "exec", { implicit: o.implicit, file: o.file }).body as any[];
     } catch (e) {
       if (e instanceof PegenError) return null;
       if (stackFull(e)) return "deep";
@@ -235,7 +235,7 @@ function read(text: string, implicit: number, lines: number): Read | null | "dee
     return { body: [...inner[0].body, ...inner.slice(1)], lines: lines + 1 };
   }
   // ("..." before a statement: a prompt)
-  if (/^[ \t\n]*\.\.\./.test(text)) return read(text.replace("...", "   "), implicit, lines);
+  if (/^[ \t\n]*\.\.\./.test(text)) return read(text.replace("...", "   "), o, lines);
   return null;
 }
 
@@ -259,6 +259,7 @@ class Writer {
   private edits: Edit[] = [];
   private lineStarts: number[] = [0];
   private pythons = new Set<number>(); // where a pattern's numbers start
+  private named = new Map<number, string>(); // the ends of numbers and generators that get the names of R.<x> = v, for their ")"
   private products: Set<number> | null = null; // the places of implicit products; null: wherever the tokenizer sees one
   private quote: string | null; // for RealNumber('1.5'), null: no quote is safe
   constants: Map<string, string> | null; // a file's numbers, by name
@@ -302,6 +303,9 @@ class Writer {
     const [typed, suffix] = numberParts(this.tokens.text(t)), imaginary = suffix.includes("j");
     // (with implicit multiplication Sage prints 2E5 as 2e5, but 2.E5 as typed)
     const digits = this.o.implicit && !/^0[xX]/.test(typed) ? typed.replace(/([0-9])E/, "$1e") : typed;
+    if (/^[0-9_]+[rRlL]+\./.test(this.tokens.text(t)) && !/[rl]/.test(numberParts("0" + this.tokens.text(t).replace(/^[^.]+/, ""))[1])) {
+      return digits + (imaginary ? this.tokens.text(t).slice(-1) : "") + (this.o.file && !times ? " " : ""); // (5r.0j is 5.0j)
+    }
     if (/[rl]/.test(suffix)) {
       // ("5r.real" is 5 .real; a file has a blank after each number, but not before an implicit product's "*")
       const blank = (this.o.file && !times) || (!imaginary && /^[0-9_]+$/.test(digits) && next?.type === T.DOT && next.start === t.end);
@@ -318,6 +322,12 @@ class Writer {
     const name = "_sage_const_" + digits.replace(/\./g, "p").replace(/-/g, "n").replace(/\+/g, "") + (imaginary ? "j" : "");
     this.constants.set(name, made); // (1e1 and 1e+1 have one name: the last one's spelling, at the first one's place)
     return times ? name : name + " ";
+  }
+
+  /** Integer(5, names=('x',)) at the end of R.<x> = v; a file's number has no blank after it there. */
+  private numberNamed(t: Tok, made: string): string {
+    const names = this.named.get(t.end);
+    return names === undefined ? made : made.trimEnd().replace(/\)$/, () => names);
   }
 
   /** Whether an implicit product stands before token i. */
@@ -355,7 +365,7 @@ class Writer {
       switch (t.type) {
         case T.NUMBER:
           if (!this.o.numbers) break;
-          if (!this.pythons.has(t.start)) this.put(t.start, t.end, word + this.number(t, next, this.times(i + 1)));
+          if (!this.pythons.has(t.start)) this.put(t.start, t.end, word + this.numberNamed(t, this.number(t, next, this.times(i + 1))));
           else {
             const typed = this.tokens.text(t);
             if (/[rl]/.test(numberParts(typed)[1])) this.put(t.start, t.end, word + this.number(t, next, false));
@@ -369,7 +379,7 @@ class Writer {
         }
         case T.SAGE_GEN: {
           const typed = this.tokens.text(t), n = /^\.([0-9]+)/.exec(typed)![1];
-          this.put(t.start, t.end, `.gen(${n})` + (this.o.file && typed.length > n.length + 1 ? " " : ""));
+          this.put(t.start, t.end, `.gen(${n}${this.named.get(t.end) ?? ")"}` + (this.o.file && typed.length > n.length + 1 && !this.named.has(t.end) ? " " : ""));
           break;
         }
         case T.ELLIPSIS:
@@ -468,14 +478,14 @@ class Writer {
   /** What the trees of the whole text know, or of its pieces. */
   private trees(): void {
     for (let i = this.buf.indexOf(NL); i >= 0; i = this.buf.indexOf(NL, i + 1)) this.lineStarts.push(i + 1);
-    const whole = read(this.source, this.o.implicit, 0), products = new Set<number>();
+    const whole = read(this.source, this.o, 0), products = new Set<number>();
     if (whole === null) return;
     this.products = products;
     if (whole !== "deep") return this.walk(whole, products);
     const { list } = this.tokens, starts = this.pieces();
     starts.forEach((from, i) => {
       const line = this.lineOf(list[from].start), start = this.lineStarts[line], to = starts[i + 1] ?? list.length;
-      const piece = read(this.tokens.text({ start, end: to < list.length ? list[to].start : this.tokens.end }), this.o.implicit, -line);
+      const piece = read(this.tokens.text({ start, end: to < list.length ? list[to].start : this.tokens.end }), this.o, -line);
       if (piece !== null && piece !== "deep") this.walk(piece, products);
       else for (let k = from; k < to; k++) if (list[k].product || list[k].type === T.SAGE_TIMES) products.add(k);
     });
@@ -546,18 +556,21 @@ class Writer {
 
   /** R.<x,y> = v, R.<x>, phi = v, R.<x> = S = v. */
   private gens(n: any): void {
-    const { target, value: v } = n, ids: string[] = n.typed, end = this.last(v), list = ids.join(", ");
+    const { target } = n, v = namedPart(n.value), ids: string[] = n.typed, end = this.last(n.value), list = ids.join(", ");
+    const names = `names=(${ids.map((id) => `'${id}'`).join(", ")},)`;
     const signs = this.tokens.list, close = this.tokens.from(this.last(n.names_span)); // (the ">")
     let equal = close + 1;
     while (signs[equal].type !== T.EQUAL) equal++;
     // (", phi " as typed, blanks too)
     const more = n.more === null ? "" : this.tokens.text({ start: signs[close + 1].start, end: signs[equal].start }).replace(/\\\n/g, "");
     this.put(this.last(target), signs[equal + 1].start, more + " = ");
-    if (v._type === "SageEmpty") this.put(this.first(v.brackets), end, `['${list}']`);
+    if (v === null) {} // (it ends with a comma)
+    else if (v._type === "SageNumber" || v._type === "SageGen" || v._type === "Constant") this.named.set(end, `, ${names})`);
+    else if (v._type === "List" && v.elts.length === 0) this.put(this.first(v), end, `['${list}']`);
+    else if (v._type === "SageEmpty") this.put(this.first(v.brackets), end, `['${list}']`);
     else if (v._type === "Subscript" && v.slice._type === "List" && v.slice.elts.length === 0) this.put(this.first(v.slice), this.last(v.slice), `['${list}']`);
     else if (v._type === "Call") {
       const { list: tokens } = this.tokens, close = this.tokens.from(end - 1), before = tokens[close - 1].type;
-      const names = `names=(${ids.map((id) => `'${id}'`).join(", ")},)`;
       const only = this.isRange(close) ? null : v.args.length === 1 && v.keywords.length === 0 && v.args[0]._type === "GeneratorExp" ? v.args[0] : null;
       if (only && this.last(only) === end) { // (f(i for i in y): the brackets are the call's and the generator's)
         this.put(this.first(only), this.first(only) + 1, "((");

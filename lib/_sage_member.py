@@ -349,6 +349,10 @@ def polynomial_member(R, x, B=None):
             return False
         if d == 1:
             return polynomial_member(R, n, B)
+        if d.degree() > 0 and _is_a(n, _TOWER):
+            # (nothing is cancelled over rounded numbers: 0.5*y/y)
+            kind, c = _layer(x)
+            return kind == "constant" and c in R
         if d.degree() > 0 or not several and B is R.base_ring() and not hasattr(R, "_laurent"):
             return False
         d = d.constant_coefficient()

@@ -227,6 +227,8 @@ class MPermGroup:
 
     _lazy_magma_type = "GrpPerm"
     _lazy_ext_type = "GrpPerm"
+    _own_intrinsics = _MSymGroup._own_intrinsics
+    plain = False  # (True: one that Magma goes on calling a permutation group when it is all of Sym(n))
 
     def __init__(self, n, gens, order=None, kind="Permutation group", up=None, computed=False):
         self._n, self.gens, self._order, self.kind = n, [tuple(g) for g in gens], order, kind
@@ -253,7 +255,7 @@ class MPermGroup:
         gens = self.public_gens()
         name = _global_name(self)
         # (once its order is known to be n!, Magma names it the symmetric group; of degree 1 or 2, once its classes are)
-        kind = "Symmetric group" if self._symmetric or self.n > 2 and self._order == _m._math.factorial(self.n) else self.kind
+        kind = "Symmetric group" if self._symmetric or self.n > 2 and not self.plain and self._order == _m._math.factorial(self.n) else self.kind
         lines = ["%s %sacting on a set of cardinality %d" % (kind, name + " " if name else "", self.n)]
         if self._order is not None:
             lines.append(_order_text(self._order))
@@ -270,6 +272,10 @@ class MPermGroup:
 
     def _magma_card(self):
         return self._order_value()
+
+    def __iter__(self):
+        import _magma_groups_more
+        return _magma_groups_more.iterate(self)
 
     def _identity(self):
         return _MPerm(self, tuple(range(1, self._n + 1)))

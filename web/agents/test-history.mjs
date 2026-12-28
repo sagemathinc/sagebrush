@@ -22,6 +22,7 @@ ok(weekOf(Date.UTC(2026, 11, 28)) === "2026w53" && weekOf(Date.UTC(2027, 0, 3)) 
   ok(names(X) === "a.md,b.md" && recs(A).length === 1 && recs(A)[0].rec.data.items.length === 2 && X.all().every((x) => x.device.name === "Laptop" && x.here), "written, it's one record", [names(X), recs(A).length]);
   await X.flush(); clock.ahead += DAY; X.saw(thing("a.md")); await X.flush();
   ok(names(X) === "a.md,a.md,b.md", "another day has a line of its own", names(X));
+  clock.ahead += 1000; // (a moment later: the newest by its time)
   X.saw(thing("key.md", { title: `ghp_${"a1B2c3D4e5".repeat(4)}`, lines: "words of the file" })); await X.flush();
   ok(!JSON.stringify(recs(A).map((r) => r.rec.data)).match(/ghp_|words of the file/) && X.all()[0].title === "[key]", "no key, and none of its words", X.all()[0]);
 }

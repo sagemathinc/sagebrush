@@ -5,6 +5,7 @@ and numerical linear algebra for matrices over RDF, CDF, RR and CC
 
 import cmath
 import math
+import operator as _operator
 import sys as _sys
 from fractions import Fraction as _Fraction
 
@@ -241,6 +242,10 @@ class RealDoubleElement(float):
     _decline_fraction_comparison = True
 
     __slots__ = ()
+
+    def __round__(self, ndigits=None):
+        # (round(x, 0) is an integer too, as in Sage)
+        return float.__round__(self, ndigits) if ndigits is not None and _operator.index(ndigits) else round(float(self))
 
     def prec(self):
         """Return the precision in bits.

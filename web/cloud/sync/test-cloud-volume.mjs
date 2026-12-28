@@ -17,7 +17,7 @@ import { buildEntry, startCloud } from "./test-harness.mjs";
 import { fakeIndexedDB, KeyRange } from "../../workspace/fake-idb.mjs";
 
 const source = buildEntry("test-cloud-volume-entry.ts"), M = await import("data:text/javascript," + encodeURIComponent(source));
-const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY, INDEX, small, RecordStore, IndexStore, INDEX_STORE } = M;
+const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY, INDEX, small, RecordStore, IndexStore, INDEX_STORE, EARLIER } = M;
 globalThis.IDBKeyRange = KeyRange;
 
 const { myFilesFiles, Given, claimFor } = M;
@@ -25,11 +25,11 @@ const { workspaceFiles } = await import("data:text/javascript," + encodeURICompo
 
 const A = "c1c1c1c1-0005-4c1c-8c1c-c1c1c1c1c105", B = "c1c1c1c1-0006-4c1c-8c1c-c1c1c1c1c106";
 let count = 0, failures = 0;
-function ok(cond, what) {
+function ok(cond, what, got) {
   count++;
   if (!cond) {
     failures++;
-    console.log("FAIL", what);
+    console.log("FAIL", what, got === undefined ? "" : JSON.stringify(got));
   }
 }
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -1373,6 +1373,63 @@ try {
       const n = await reads(still), after = await (await open(fa, client1, "dev-a", { store: a.store })).sync(), h3 = await client1.head(v);
       ok(broke.state !== "idle" && JSON.stringify(still) === JSON.stringify(was) && n === fa.files.size - 1 && after.state === "idle" && (await reads(h3)) === fa.files.size && h3.index.length < was.index.length, "closed before its commit: HEAD as it was, all of it there; the next one does it: " + JSON.stringify([broke, still.index.length, h3.index.length]));
     } finally { INDEX.many = many; }
+  }
+  // ---- a file here as the volume had it many versions ago: looked for a while at a time, the others going on meanwhile, and
+  //      from where it was once the page is opened again
+  {
+    const was = { ...EARLIER }, base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fa = memFiles(), fb = memFiles();
+    // (which versions are looked into, of which file)
+    let looked = [];
+    const open = async (files, client, device, o = {}) => {
+      const repo = await VolumeSync.open(client, mockCore, v, pass), holds = repo.holds.bind(repo);
+      repo.holds = (snap, p, ...x) => { looked.push(`${snap.id} ${p}`); return holds(snap, p, ...x); };
+      return new VolumeSync(files, { vid: v, client, repo, device, store: memStore(), merge: () => null, ...o });
+    };
+    let clock = Date.now();
+    try {
+      // (each version of a time of its own: of two of one size made in one millisecond only the later is looked at)
+      const a = await open(fa, base, "dev-a", { now: () => (clock += 1000) });
+      for (let i = 0; i < 40; i++) { fa.put("x.txt", `version ${100 + i}`); await a.sync(); }
+      // (each read of a snapshot counted, and none answered past \`stop\`)
+      let n = 0, stop = Infinity;
+      const counted = new Proxy(base, { get: (t, k) => (k === "read" ? (vid, kind, ...x) => { if (kind === "snapshots" && ++n > stop) throw new Error("closed (test)"); return t.read(vid, kind, ...x); } : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
+      const kept = new Map(), past = { get: async (id) => kept.get(id) ?? null, put: (id, b) => void kept.set(id, b), only() {} }, store = memStore(), gone = [];
+      store.m = new Map(); store.get = (k) => store.m.get(k) ?? null; store.set = (k, v) => void store.m.set(k, v);
+      EARLIER.ms = 0;
+      fb.put("x.txt", "version 103"); fb.put("other.txt", "b's");
+      stop = 20;
+      const s1 = await (await open(fb, counted, "dev-b", { past, store, hooks: { beforeCommit: async () => void gone.push(fb.text("x.txt")) } })).sync(), first = n;
+      ok(gone.length === 1 && gone[0] === "version 103" && s1.state === "error" && (await a.sync()).state === "idle" && fa.text("other.txt") === "b's" && fb.text("x.txt") === "version 103" && fb.files.size === 2, "looking for an earlier version, a while at a time: the other files go up meanwhile, and closed in the middle nothing has changed", { gone, s1, first });
+      const before = looked; looked = []; n = 0; stop = Infinity;
+      const b2 = await open(fb, counted, "dev-b", { past, store }), s2 = await b2.sync();
+      ok(s2.state === "idle" && fb.text("x.txt") === "version 139" && [...fb.files.keys()].sort().join() === "other.txt,x.txt" && !s2.name_taken?.length && n <= 40 - 20 + 6, "…opened again, it goes on from there: the volume's, and no copy", { s2, n, files: [...fb.files.keys()] });
+      const twice = looked.filter((x) => before.includes(x));
+      ok(before.length >= 15 && looked.length >= 15 && twice.length === 0, "…and looks into no version again that it had looked into before", { before: before.length, since: looked.length, twice });
+      ok(![...store.m.keys()].some((k) => k.endsWith(":sought") && store.m.get(k)), "…and nothing is kept of the look back once it is known", [...store.m.keys()]);
+      // (no such version: both are kept)
+      const fc = memFiles(); fc.put("x.txt", "never there"); fc.put("other.txt", "b's");
+      const s3 = await (await open(fc, base, "dev-c")).sync(), copy = [...fc.files.keys()].find((p) => p.startsWith("x (conflict"));
+      ok(s3.state === "idle" && fc.text("x.txt") === "version 139" && fc.text(copy) === "never there" && fc.files.size === 3, "…and one it never had: both are kept, in the end", { s3, files: [...fc.files.keys()] });
+      // (many such files: one pass reads for its time, not each file for as long; and what waits no more is let go of)
+      const fd = memFiles(), many = ["m1.txt", "m2.txt", "m3.txt", "m4.txt", "m5.txt"];
+      for (let i = 0; i < 12; i++) { for (const p of many) fa.put(p, `version ${String(i).padStart(2, "0")}`); await a.sync(); }
+      for (const p of many) fd.put(p, "version 00"); fd.put("mine.txt", "d's");
+      const ds = memStore(), dm = new Map(); ds.get = (k) => dm.get(k) ?? null; ds.set = (k, v) => void dm.set(k, v);
+      looked = []; let first5 = null, waiting = null;
+      const d = await open(fd, counted, "dev-d", { store: ds, hooks: { beforeCommit: async () => { first5 ??= looked.length; if (waiting === null) { waiting = 0; for (const p of many) fd.put(p, "version 11"); } } } }), s4 = await d.sync();
+      ok(first5 === 1, "five files looked for: what else there is to send waits for one pass's time, not five", { first5 });
+      ok(s4.state === "idle" && fd.files.size === fa.files.size + 1 && ![...dm].some(([k, v]) => k.endsWith(":sought") && v) && d.snaps.size === 0, "…and once they are the volume's by an edit, nothing more is looked for or kept of it", { s4, kept: [...dm.keys()], snaps: d.snaps.size, files: [...fd.files.keys()] });
+      // (a path with no room for a conflict copy's name: none is needed where the volume had what is here)
+      const deep = ("d".repeat(252) + "/").repeat(4) + "x.txt", fe = memFiles(), ff = memFiles();
+      for (const t of ["old", "second", "third", "latest"]) { fa.put(deep, t); await a.sync(); }
+      const e1 = Object.assign(fe, { maxPath: 1024 }), es = memStore();
+      e1.put(deep, "old");
+      const s5 = await (await open(e1, base, "dev-e", { store: es })).sync();
+      ok(s5.state === "idle" && e1.text(deep) === "latest" && !s5.too_long && !s5.name_taken?.length, "a long path that waits for the look back: it comes, as any other", { s5, is: e1.text(deep) });
+      ff.maxPath = 1024; ff.put(deep, "never there");
+      const s6 = await (await open(ff, base, "dev-f")).sync();
+      ok(s6.state === "idle" && ff.text(deep) === "never there" && s6.too_long?.length === 1, "…one the volume never had stays, and is said", { s6, is: ff.text(deep) });
+    } finally { Object.assign(EARLIER, was); }
   }
   // (a volume that stands at the limit already, from before: out of it at the next change)
   {

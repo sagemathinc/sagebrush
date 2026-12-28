@@ -98,7 +98,10 @@ class _TowerRing(_poly.PolynomialRing_):
             k = None if self._symbolic else self._inner.base_ring()
             if _multi._ring_kind(k) in ("nf", "ff"):
                 names = {k.variable_name(): B(k.gen()), **names}
-            if not self._symbolic and x.strip() != "None" and (
+            if _multi._ring_kind(k) == "ff" and len(self._inner.variable_names()) == 1 and x.strip() != "None":
+                import re
+                x = re.sub(r"(?<![\w.])None(?!\w)", "(0*%s)" % k.variable_name(), x)  # (None is the zero of GF(p^n), as in Sage)
+            if not self._symbolic and not self._field and x.strip() != "None" and (
                     _multi._ring_kind(k) == "ff" or _multi._ring_kind(k) == "mod" and k.is_field()):
                 return _eval_str_field(x, self, names)
             return self(_eval_str(x, self._name, self.gen(), B, names, implied=True))
@@ -938,6 +941,8 @@ class _TowerPolynomial:
             sage: A = QQ['z']; z = A.gen(); t = A['t'].gen(); f = 4*z*t^3 + 5
             sage: f.subs(z=2), f.subs({t: 2}), f.subs(2, z=1), f.subs(z=t)
             (8*t^3 + 5, 32*z + 5, 37, 4*t^4 + 5)
+            sage: f(0*t), f(0*t, z=1), f(None) is f, f(None, z=1), f(t=None, z=1), f.subs({t: None}, z=1)
+            (5, 5, True, 4*t^3 + 5, 4*t^3 + 5, 4*t^3 + 5)
         """
         return _poly._univariate_subs(self, args, kwds, strict=True)
 
@@ -946,7 +951,10 @@ class _TowerPolynomial:
     def __call__(self, *args, **kwds):
         if len(args) > 1:
             return _poly._call_inner(self, args, kwds)
-        if args and args[0] is None or not self and not args and self.variable_name() not in kwds:
+        # (None is no value, as in Sage: f(None, z=1) is f with z = 1)
+        args = () if args and args[0] is None else args
+        kwds = {k: v for k, v in kwds.items() if v is not None or k != self.variable_name()}
+        if not args and (not kwds or not self and self.variable_name() not in kwds):
             return self
         if args and type(args[0]) in (list, tuple) and len(args[0]) == 1:
             args = tuple(args[0])
