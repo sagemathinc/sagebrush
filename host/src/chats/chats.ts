@@ -497,6 +497,11 @@ export class Chats {
           // If the message already belongs to that turn, this isn't a new opening.
           const previous = said.get(id)!.turn;
           if (st === "started" && typeof e.params.turn_id === "string") said.get(id)!.turn = e.params.turn_id;
+          // (it joined an open model's turn as that began again: it's part of what the turn began with, like what the log names there)
+          if (st === "started" && l.meta.agent === "open" && !r.host && e.params.turn_id === begun && begun !== previous) {
+            if (begun === starting && !opening.has(id)) opening.set(id, opening.size);
+            if (begun === on && !onFor.includes(id)) onFor.push(id);
+          }
           // (its turn began; that it was given is a receipt of its own, before or after this one)
           if (r.away && st === "started") { r.unsaid = false; if (r.s !== "ran" && r.s !== "dropped") { r.s = "unsettled"; r.turn = String(e.params.turn_id); turns.set(r.turn, [...(turns.get(r.turn) ?? []).filter((y) => y !== id), id]); } continue; }
           if (st === "started" && r.host && isOn(id) && r.s === "unsettled" && r.turn === e.params.turn_id) continue;
@@ -551,7 +556,9 @@ export class Chats {
     // (`restarts`: the turn that does. It may have been about to as the host stopped once more: what was to join it still is)
     const about = prep as { turn: string; failed: boolean } | null;
     let restarts = about && !about.failed && l.meta.agent === "open" ? about.turn : undefined;
-    const ids = [...opening.keys()], corrected = [...state.values()].some((r) => r.unread === starting && r.s === "ran" && !r.off);
+    const ids = [...opening.keys()], corrected = [...state.values()].some((r) => r.unread === starting && r.s === "ran" && !r.off) ||
+      // (…or the host stopped as it was saying so: some of it waits already)
+      ids.some((id) => state.get(id)!.s === "waiting");
     if (starting && prep?.turn !== starting && l.meta.agent === "open" && !stops.has(starting) && starting !== on &&
         ids.some((id) => { const x = state.get(id)!, p = said.get(id)!.p; return Date.now() - x.at < KEEP_MS && (x.host ? id.startsWith(onId("")) : (!x.away || x.given) && !p.command && !p.fresh && !x.off); }) &&
         !this.openModels?.keptOpening(l.meta.id, starting, ids.some((id) => state.get(id)!.front))) {

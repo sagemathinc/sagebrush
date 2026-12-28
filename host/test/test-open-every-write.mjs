@@ -68,6 +68,12 @@ const FIRST = {
 };
 // (they waited for the host's update, and begin its first turn: from another host's agent, alone and with others)
 for (const [name, waited, outside] of [["one from outside", ["first"], ["first"]], ["from outside, together", ["first", "A", "B"], ["first", "A", "B"]], ["from outside and the person", ["first", "A", "B"], ["first", "B"]]]) FIRST[name] = { waited, outside, asked: { 1: ["C"] }, answer: { 1: call } };
+// (the model refuses what the turn began with, each time: its corrections begin a turn of their own, and more go into that,
+// `joined`, as the model is asked for it)
+const refused = () => new Response('{"error":{"message":"No"}}', { status: 400 });
+FIRST["refused"] = { refuses: true, asked: { 1: ["A", "B"] }, joined: ["C"], every: 5 };
+FIRST["refused, from outside"] = { refuses: true, outside: ["A"], asked: { 1: ["A"] }, joined: ["B"], every: 5 };
+FIRST["refused, from both"] = { refuses: true, outside: ["A", "B"], asked: { 1: ["A"] }, joined: ["B", "C"], every: 5 };
 /** …and on the next host, up to the second kill. */
 const SECOND = {
   hangs: {},
@@ -85,7 +91,8 @@ const LETTERS = ["first", "A", "B", "C", "D"];
 async function run(dir, how, from, begin) {
   const states = [], accepted = new Set(from.accepted); let stopped = from.stopped, n = 0, C, last = "";
   const chat = from.chat;
-  const send = (x) => { const id = x.replace("q:", ""); if (accepted.has(id)) return; C.send(chat, { ...msgOf(id), ...(x.startsWith("q:") ? {} : { steer: true }) }); accepted.add(id); };
+  // (killed just after it was taken: the folder is as its last write left it)
+  const send = (x) => { const id = x.replace("q:", ""); if (accepted.has(id)) return; C.send(chat, { ...msgOf(id), ...(x.startsWith("q:") ? {} : { steer: true }) }); accepted.add(id); states.at(-1)?.accepted.add(id); };
   const note = (path) => {
     if (/\.(part|tmp)$/.test(path)) return;
     const now = JSON.stringify(fs.readdirSync(join(dir, chat), { recursive: true }).sort().map((f) => { const p = join(dir, chat, f); return [f, fs.statSync(p).isFile() ? fs.readFileSync(p, "utf8") : ""]; }));
@@ -96,16 +103,23 @@ async function run(dir, how, from, begin) {
   reply = async (its) => {
     n++; seen.push(its.join());
     for (const x of how.asked?.[n] ?? []) send(x);
+    if (how.refuses && !its.includes("Say-A")) return refused();
+    if (!joined) { joined = true; how.joined.forEach(send); }
     const a = how.answer?.[n] ?? how.otherwise;
     return a ? a() : never();
   };
-  const seen = [];
+  const seen = []; let joined = !how.joined;
   wrote = note;
   C = openAt(dir);
   C.resume();
   if (begin) send("first");
-  // (till it's done, or its request hangs)
-  let was = -1; for (let i = 0; i < 400; i++) { await wait(4); if (!C.busy()) { await wait(2); if (!C.busy()) break; } if (was === states.length + n && i > 6) break; was = states.length + n; }
+  // (till it's done, or its request hangs: not before the last request that something is to come of, however long the host takes)
+  const needs = Math.max(0, ...Object.keys({ ...how.asked, ...how.answer }).map(Number)), end = Date.now() + 10_000;
+  let was = -1; for (let i = 0; i < 400 || n < needs || !joined; i++) {
+    await wait(4); if (!C.busy()) { await wait(2); if (!C.busy()) break; }
+    if (n < needs || !joined) { if (Date.now() > end) throw new Error(`what was to come hasn't: the model was asked ${seen}`); continue; }
+    if (was === states.length + n && i > 6) break; was = states.length + n;
+  }
   if (how.then) { if (how.stops) stopped = true; how.then(C, chat); await idle(C); }
   wrote = null;
   C.stopAll();
@@ -149,7 +163,7 @@ for (const [name, how] of Object.entries(FIRST)) {
   outside = how.outside ?? [];
   if (how.waited) { C.paused = "restarting"; for (const id of how.waited) if (C.send(chat, msgOf(id)) !== "queued") throw new Error("it didn't wait"); }
   C.stopAll();
-  const { states } = await run(dir, how, { chat, accepted: how.waited ?? [], stopped: false }, !how.waited);
+  const { states, accepted } = await run(dir, how, { chat, accepted: how.waited ?? [], stopped: false }, !how.waited);
   const fails = [];
   for (const [i, s] of states.entries()) {
     if (w1 && +w1 !== i) continue;
@@ -162,7 +176,7 @@ for (const [name, how] of Object.entries(FIRST)) {
       const d2 = join(home, `s${count++}`); fs.cpSync(s.dir, d2, { recursive: true });
       const two = await run(d2, h2, s, false);
       for (const [k, s2] of two.states.entries()) {
-        if (second ? +w2 !== k || n2 !== second : (i * 31 + k + j++) % every) continue;
+        if (second ? +w2 !== k || n2 !== second : (i * 31 + k + j++) % Math.min(every, how.every ?? every) && !(how.every && n2 === "answers" && k < 6)) continue;
         seconds++;
         const r2 = await after(s2); if (second) show(s2, r2); if (r2.wrong) fails.push(`${i} (${s.path}), ${n2} ${k} (${s2.path}): ${r2.wrong}`);
         fs.rmSync(s2.dir, { recursive: true, force: true });
@@ -171,7 +185,7 @@ for (const [name, how] of Object.entries(FIRST)) {
     }
   }
   for (const s of states) fs.rmSync(s.dir, { recursive: true, force: true });
-  ok(states.length > 8 && !fails.length, `${name}: killed at any of ${states.length} writes, and once more: each message once, in order`, [fails.length, ...fails.slice(0, process.env.ALL ? 400 : 8)]);
+  ok(states.length > 8 && (how.joined ?? []).every((x) => accepted.has(x)) && !fails.length, `${name}: killed at any of ${states.length} writes, and once more: each message once, in order`, [fails.length, ...fails.slice(0, process.env.ALL ? 400 : 8)]);
 }
 // ================= a log whose turn had begun, with corrections "delivered" into it and a message waiting: a host that finds
 //                   that, killed at any write
@@ -196,6 +210,41 @@ for (const [name, first, more] of [["begun by the person", "person", "local"], [
     fs.rmSync(s.dir, { recursive: true, force: true });
   }
   ok(states.length > 8 && !fails.length, `${name}, its corrections not answered: killed at any of ${states.length} writes: each message once, in order`, [fails.length, ...fails.slice(0, 8)]);
+}
+// ================= whether all of a turn is given again: a correction that went with its prompt as the same turn began again is a part of it
+if (!one) {
+  const dir = join(home, `s${count++}`); fs.mkdirSync(dir);
+  const C = openAt(dir), chat = C.create("open", "it").id, l = C.get(chat), turn_id = "t0", was = [];
+  const receipt = (id, state) => { l.append("chat.receipt", { id, state, ...(state === "started" ? { turn_id } : {}) }); was.push(C.gaveAgain(chat, turn_id)); };
+  for (const id of ["F", "A"]) l.append("chat.message", { id, author: "person", text: `Say-${id}` });
+  l.append("turn.event", { turn_id, agent: "open", event: { type: "turn_started" }, messages: ["F"], marks: true });
+  receipt("F", "started"); receipt("A", "started"); receipt("F", "queued"); receipt("A", "queued");
+  C.stopAll();
+  ok(was.join() === "false,false,false,true", "a turn is given again once its prompt and what joined it both are", was);
+}
+// ================= a turn cut off before its model answered, as it's found by a host that…
+if (!one) {
+  const cut = async (how) => {
+    const dir = join(home, `s${count++}`); fs.mkdirSync(dir);
+    const C = openAt(dir), chat = C.create("open", "it").id; C.set(chat, { model }); C.stopAll(); outside = how.outside ?? [];
+    const { states } = await run(dir, how, { chat, accepted: [], stopped: false }, true);
+    return { chat, states };
+  };
+  /** what the model is asked at the next start, before anybody says more; and the log then */
+  const starts = async (s, first) => {
+    const asked = []; reply = async (its) => { asked.push(its.map((x) => x.slice(4)).join()); return words("Yes."); };
+    const D = openAt(s.dir); first?.(D); D.resume(); await idle(D); const log = D.get(s.chat).after(0, Number.MAX_SAFE_INTEGER); D.stopAll();
+    return { asked, log };
+  };
+  const late = await cut(FIRST["refused, from outside"]), s = late.states.at(-1), files = fs.readdirSync(join(s.dir, s.chat), { recursive: true }).filter((f) => /\.jsonl$/.test(f) && !f.includes("openmodel"));
+  for (const f of files) { const p = join(s.dir, s.chat, f); fs.writeFileSync(p, fs.readFileSync(p, "utf8").replace(/"t":(\d+)/g, (_, t) => `"t":${t - 25 * 3_600_000}`)); }
+  const old = await starts(s); ok(!old.asked.length, "…comes up more than a day later: nothing begins by itself", old.asked);
+
+  // (it begins again with what joined it, and can't)
+  const fails = await cut(FIRST["refused, from outside"]);
+  const { log } = await starts(fails.states.at(-1), (D) => { const start = D.start; D.start = function (...a) { if (a[4]?.joins?.length) { D.start = start; throw new Error("no room"); } return start.apply(D, a); }; });
+  const last = (id) => log.filter((x) => x.method === "chat.receipt" && x.params.id === id).at(-1)?.params.state;
+  ok(last("ap-A") === "dropped" && last("B") === "dropped", "…can't begin it again: it says so of the correction too", [last("ap-A"), last("B")]);
 }
 console.log(`${firsts} first kills, ${seconds} second ones`);
 server.stop(true);
