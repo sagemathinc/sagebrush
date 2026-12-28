@@ -37,6 +37,9 @@
 //     after them (src/notebook-graph.ts).
 //   - Files: the files each run read and wrote give writer-to-reader edges;
 //     readers of a file just written, or changed outside (filesChanged), rerun.
+//     One that then writes that file again, itself or through the cells below
+//     it, goes stale instead: open twice (two tabs, two devices), each copy
+//     would rerun for what the other's rerun wrote, for ever.
 //   - Output names: a cell reading `_`, `__` or `___` follows the 1st, 2nd or
 //     3rd nearest cell above it that showed a value in its last run (the
 //     graph's setShown); when a cell starts or stops showing one, every
@@ -1026,14 +1029,22 @@ export class Reactive {
     return { run, why };
   }
 
-  /** External file changes rerun data readers within budget, unless the notebook is parked. */
+  /** Whether cell `id`, or one that reruns with it, wrote one of `paths` in its last run */
+  private writesAny(id: string, paths: string[]): boolean {
+    return [...this.graph.closure([id])].some((x) => !!this.files.get(x)?.writes.some((f) => paths.includes(f)));
+  }
+
+  /** External file changes rerun data readers within budget, unless the notebook is parked. A reader whose rerun would
+   *  write such a file again, itself or through what reruns with it, waits for the person, with what is below it. */
   filesChanged(paths: string[], parked = false): Promise<RunReport> {
     return this.serial(async () => {
       const stale = this.modulesChanged(new Set(paths));
       const readers = new Set(paths.flatMap((p) => this.graph.readersOf(p)).filter((id) => !this.errors.has(id)));
-      const optional = [...this.graph.closure(readers)].filter((id) => !this.errors.has(id));
-      if (parked) for (const id of optional) this.staleFromElsewhere(id);
-      if (parked || !optional.length) return this.report([], [...new Set([...stale, ...optional])], [], []);
+      const all = [...this.graph.closure(readers)].filter((id) => !this.errors.has(id));
+      const waits = parked ? new Set(all) : this.graph.closure([...readers].filter((id) => this.writesAny(id, paths)));
+      const optional = all.filter((id) => !waits.has(id));
+      for (const id of all) if (waits.has(id)) { if (parked) this.staleFromElsewhere(id); else this.markStale(id, "changed"); stale.push(id); }
+      if (!optional.length) return this.report([], [...new Set(stale)], [], []);
       const r = await this.execute(new Set(), optional, this.budget, false);
       return { ...r, stale: [...new Set([...stale, ...r.stale])] };
     });

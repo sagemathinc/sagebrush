@@ -2475,3 +2475,38 @@ test("a cell another program wrote while a Run waited isn't run with its older t
   rep = await p;
   assert.ok(!rep.ran.includes("c2") && one.r.submitted("c2") === "l.append(2)", JSON.stringify(rep));
 });
+
+test("a file changed outside: its readers rerun, but not one whose rerun writes that file again", async () => {
+  const start = async (...codes: string[]) => { const nb = notebook(codes, [], false, true); nb.r.budget = Infinity; await nb.r.load(); await nb.r.runAll(); nb.log.length = 0; return nb; };
+  // a reader, and what is below it
+  const plain = await start("a = 1 # r:F", "b = a", "c = 2");
+  assert.deepEqual((await plain.r.filesChanged(["F"])).ran, ["c0", "c1"]);
+  // one that writes it too: it waits, with what is below it; another file's readers rerun
+  const self = await start("c = 2 # r:E", "d = c", "a = 1 # r:F # w:F", "b = a");
+  const rep = await self.r.filesChanged(["E", "F"]);
+  assert.deepEqual([rep.ran, rep.stale.sort()], [["c0", "c1"], ["c2", "c3"]]);
+  assert.deepEqual([self.states.get("c2"), self.states.get("c3")].map((s) => s?.state), ["stale", "stale"]);
+  assert.deepEqual((await self.r.run(["c2"])).ran.slice(0, 2), ["c2", "c3"]);
+  // …through a cell below it, by a name or by another file; another file's change is no such thing
+  for (const codes of [["a = 1 # r:F", "b = a # w:F"], ["a = 1 # r:F # w:G", "b = 2 # r:G # w:F"]]) {
+    const nb = await start(...codes);
+    const f = await nb.r.filesChanged(["F"]);
+    assert.deepEqual([f.ran, f.stale.sort()], [[], ["c0", "c1"]], codes.join(" / "));
+  }
+  const other = await start("a = 1 # r:E # w:F", "b = 2 # r:F");
+  assert.deepEqual((await other.r.filesChanged(["E"])).ran, ["c0", "c1"]);
+});
+
+test("one notebook open twice: what one's run writes doesn't rerun the other for ever", async () => {
+  for (const codes of [["a = 1 # r:F # w:F"], ["a = 1 # r:F # w:G", "b = 2 # r:G # w:F"], ["a = 1 # r:F", "b = a # w:F", "c = 3 # r:F"]]) {
+    const two = [0, 1].map(() => notebook(codes, [], false, true));
+    for (const nb of two) { nb.r.budget = Infinity; await nb.r.load(); await nb.r.runAll(); nb.log.length = 0; }
+    // (each is told of the files the other's runs wrote, as the page tells it, till nothing runs any more)
+    let ran = (await two[0].r.run(["c0"])).ran, hops = 0;
+    for (let i = 1; ran.length && hops < 20; i = 1 - i, hops++) {
+      const wrote = [...new Set(ran.flatMap((id) => [...codes[+id.slice(1)].matchAll(/# w:(\w+)/g)].map((m) => m[1])))];
+      ran = wrote.length ? (await two[i].r.filesChanged(wrote)).ran : [];
+    }
+    assert.ok(hops <= 2, `${codes.join(" / ")}: ${hops} rounds`);
+  }
+});

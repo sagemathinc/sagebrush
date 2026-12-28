@@ -569,6 +569,38 @@ try {
   const has2 = await run(3);
   ok("NF-only-older", kept2 === "moved" && saidLog && (await text("/uk/old/log.bin")) === "older\n" && has2 === "today's", "one there already whose new contents couldn't be saved, its folder renamed: Python has the new ones, not the older", [kept2, saidLog, has2, await text("/uk/old/log.bin")]);
 
+  // ---- one notebook in two tabs, whose cell reads a file and writes it: what one's run writes doesn't rerun the other's, which
+  // says that it isn't up to date
+  {
+    await go();
+    await put("/twice/n.txt", "0");
+    await put("/twice/count.ipynb", nb(`n = int(open("n.txt").read())\nopen("n.txt", "w").write(str(n + 1))\nprint("was", n)`));
+    await open("/twice/count.ipynb", 1);
+    await begin(0); await ask(); await press("Allow in /twice"); await idle();
+    const Q = await B.tab(), first = await out(0);
+    await Q.send("Page.navigate", { url: `${site}/agents/?ui=next&chat&speed=20&setup=0` });
+    await Q.until(`document.readyState === "complete" && !!document.querySelector("#editor textarea, #editor .mb-block") && !!${REG}`, 40000);
+    const row = (t) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === ${J(t)})`;
+    if (!(await Q.until(`!!${ART}?.querySelector(".cell")`, 1500).then(() => true, () => false))) {
+      await Q.until(`!!${row("twice")}`, 15000);
+      if (!(await Q.until(`!!${row("count.ipynb")}`, 1500).then(() => true, () => false))) await Q.ev(`(${row("twice")}.click(), true)`);
+      await Q.until(`!!${row("count.ipynb")}`, 15000);
+      await Q.ev(`(${row("count.ipynb")}.click(), true)`);
+      await Q.until(`!!${ART}?.querySelector(".cell")`, 20000);
+    }
+    await sleep(500);
+    await Q.ev(`(${cell(0)}.querySelector(".runb").click(), true)`);
+    await Q.until(`/was 1/.test(${cell(0)}.querySelector(".out")?.innerText ?? "")`, 60000).catch(() => {});
+    await sleep(3000);
+    const now = await text("/twice/n.txt"), stale = await P.until(`${cell(0)}.classList.contains("stale")`, 3000).then(() => true, () => false);
+    await sleep(2000);
+    ok("NF-two-tabs", first === "was 0" && now === "2" && (await text("/twice/n.txt")) === "2" && stale, "a cell that reads a file and writes it, in two tabs: run in one, it isn't run again in the other, which shows it as not up to date", { first, now, later: await text("/twice/n.txt"), stale });
+    await run(0);
+    ok("NF-two-tabs-again", (await settled("/twice/n.txt", "3")) === "3", "…till it's run there", await text("/twice/n.txt"));
+    await B.send("Target.closeTarget", { targetId: Q.targetId });
+    await P.send("Page.bringToFront");
+  }
+
   // ---- a finger: down and up on the button counts; not one from before the question could be read, nor one that slid off it
   await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   await go();
