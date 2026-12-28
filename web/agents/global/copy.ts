@@ -70,6 +70,8 @@ export async function openCopy(o: CopyOptions) {
   let newest = 0, top = 0, places: { rev: number; is: ReturnType<typeof placesOf> } | undefined;
   let bytes = 0, rev = 0, keys = new Set<string>(), /** whose word is whose changed: all versions are looked at again (`tidy`) */ turned = false, over = false, queue: Promise<unknown> = Promise.resolve();
   const key = await o.signer(), { id: me, ...stored } = await o.db.load(), shares = openShares(o.share), looked = new Map<string, number>();
+  // (Till this page has heard that a browser is out, it goes on taking what that one writes. Which browser added a thing is
+  // that browser's own word, as all it signs while it's the person's.)
   /** Rows that began to count (`was`): kept with them before any word that the browser which signed them isn't theirs. */
   const counted: string[] = [];
   const keepCounted = async () => { const l = counted.splice(0).filter((id) => rows.has(id)); if (l.length) try { await o.db.mark(l.map((id) => ({ id, was: true as const }))); } catch (e) { counted.push(...l); throw e; } };
