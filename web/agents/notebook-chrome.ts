@@ -609,35 +609,57 @@ export function notebookChrome(o: {
     };
     const written = () => { const p: Promise<void> = Promise.resolve(begun).then(() => store?.appending).catch(() => {}).finally(() => writing.delete(p)); writing.add(p); };
     const versions = () => (mine() && h?.versions()) || [];
+    /** The version chosen, by its id, when it was made and what it says; null: the newest, also as newer ones come. */
+    let chosen: { time: string; ms: number; key: string | null } | null = null;
+    /** What is shown: Revert takes that. */
+    let looked: { doc: any; index: number; of: number } | null = null;
+    /** Where the version chosen is among `vs` now: others may have been put in before it. If it has gone, one that says the
+     *  same (what was typed as the history was cleared is made again), or else the one nearest to it in time. */
+    const place = (vs: any[]): number => {
+      const c = chosen;
+      if (!c) return vs.length - 1;
+      const i = vs.findIndex((v) => v.time === c.time);
+      if (i >= 0) return i;
+      const same = c.key ? vs.filter((v) => h.keyAt(v.time) === c.key) : [];
+      return (same.length ? same : vs).reduce((a, v) => (Math.abs(v.ms - c.ms) < Math.abs(a.ms - c.ms) ? v : a)).index;
+    };
+    const choose = (i: number) => {
+      const vs = versions(), v = vs[Math.max(0, Math.min(i, vs.length - 1))];
+      if (v) chosen = v.index === vs.length - 1 ? null : { time: v.time, ms: v.ms, key: h.keyAt(v.time) };
+      draw();
+    };
     function draw(toEnd = false) {
-      const vs = versions(), atEnd = +slider.value === +slider.max;
+      const vs = versions();
+      if (toEnd) chosen = null;
       asideEl.hidden = !aside || !mine();
       slider.max = String(Math.max(0, vs.length - 1));
-      if (toEnd || atEnd) slider.value = slider.max;
+      if (vs.length) slider.value = String(place(vs));
       const v = vs[+slider.value];
+      looked = null;
       revert.disabled = !v || v.index === vs.length - 1;
       prev.disabled = !v || v.index === 0;
       next.disabled = !v || v.index === vs.length - 1;
       if (!v) { info.textContent = !mine() ? OTHER_NOW : why || (h && !h.clearing && !keeping.has(h) ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
       info.textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}${h.metaOf(v.time)?.elsewhere ? " · changed elsewhere" : ""}`;
       const doc = h.docAt(v.time);
+      looked = { doc: structuredClone(doc), index: v.index, of: vs.length };
       view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: doc.mode, assetBase: SITE.href, remotePictures: "click" });
       view.load(doc);
     }
-    slider.oninput = () => draw();
-    prev.onclick = () => { slider.value = String(Math.max(0, +slider.value - 1)); draw(); };
-    next.onclick = () => { slider.value = String(Math.min(+slider.max, +slider.value + 1)); draw(); };
+    slider.oninput = () => choose(+slider.value);
+    prev.onclick = () => choose(+slider.value - 1);
+    next.onclick = () => choose(+slider.value + 1);
     revert.onclick = () => {
-      const vs = versions(), v = vs[+slider.value], comp = o.comp();
-      if (!v || !comp) return;
-      const old = h.docAt(v.time);
+      const it = looked, comp = o.comp();
+      if (!it || !versions().length || !comp) return;
+      const old = it.doc;
       // (a cell whose code is unchanged keeps its output, until it is computed again)
       const now = new Map<string, any>(comp.snapshot().cells.map((c: any) => [c.id, c]));
       const cells = old.cells.map((c: any) => { const k = now.get(c.id); return k && c.type !== "markdown" && !k.type && k.code === c.code ? { ...c, outputs: k.outputs, n: k.n } : c; });
       show(false);
       comp.replace({ mode: old.mode, cells });
       showMode(comp.mode);
-      say(`Reverted to version ${v.index + 1} of ${vs.length}`, 3000);
+      say(`Reverted to version ${it.index + 1} of ${it.of}`, 3000);
     };
     clear.onclick = async () => {
       const comp = o.comp();
@@ -691,9 +713,12 @@ export function notebookChrome(o: {
           aside = some;
           h = hh;
           h.on(() => { void keep(hh, n); if (!sec.hidden) draw(false); });
-          await keep(hh, n);
+          const kept = keep(hh, n);
+          // (its versions can be looked at from here on)
+          if (!sec.hidden) draw(false);
+          await kept;
           if (h !== hh) return;
-          if (!sec.hidden) draw(true);
+          if (!sec.hidden) draw(false);
         } catch (e) { why = `TimeTravel couldn't load: ${String((e as Error)?.message ?? e).slice(0, 200)}`; if (!sec.hidden) draw(true); }
       },
       /** its file has another name now: its history goes on under that */
