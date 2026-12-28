@@ -278,6 +278,9 @@ export function renderThread() {
   let shown: (UserEntry | Turn)[] | null = null;
   for (const f of hooks.threadEntries) if ((shown = f(thread))) break;
   const end = thread.entries.at(-1);
+  // On completion the files and thinking get their own rows. Follow a last reply that came with
+  // the finish, but never scroll just to make room for those rows.
+  const finishing = sameChat && nearEnd && end?.kind === "turn" && end.outcome ? rendered.get(idOf(end))?.node : null;
   later = end && shown?.length && !shown.includes(end) ? (end.kind === "turn" ? end.turn_id : end.id) : "";
   const all = (shown ?? thread.entries).filter((e) => e.kind !== "user" || !inline.has(e.id));
   // (the first one drawn: as it was, or the chat's last few; a chat a little longer than that is drawn whole)
@@ -308,7 +311,9 @@ export function renderThread() {
     keepRoom(log, room > 0 && room < log.clientHeight / 2 ? room : 0);
     if (kept && !nearEnd && log.scrollTop < top) log.scrollTop = top;
   }
-  if (nearEnd) follow(); // (however much was added at once: a long message, a long part of a reply)
+  if (finishing?.classList.contains("going") && prev && sameReply(finishing, prev)) {
+    endTop = { chat: "", top: 0 };
+  } else if (nearEnd) follow(); // (however much was added at once: a long message, a long part of a reply)
   // (what the chat holds, not what is drawn of it: the Turns view draws a turn at a time, and nothing came by that)
   const now = furthest(thread);
   toEnd(endOf === thread.id && now !== endAt);
@@ -337,6 +342,11 @@ function focusNext({ ids, at }: { ids: string[]; at: number }) {
   else editor.focus();
 }
 
+function sameReply(before: HTMLElement, after: HTMLElement) {
+  const a = before.querySelectorAll(":scope > .msg"), b = after.querySelectorAll(":scope > .msg");
+  return a.length === b.length && a[a.length - 1]?.textContent === b[b.length - 1]?.textContent;
+}
+
 /** The button over the message box back to the chat's end: there while the end is out of view, with a dot once
  *  something was added or changed (`came`) since the person left it. */
 let endOf = "", endAt = "";
@@ -344,7 +354,7 @@ let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
   const log = $("#log"), b = $("#to-end");
-  if (log.scrollHeight - log.scrollTop - log.clientHeight <= 3) endTop = { chat: renderedThread, top: log.scrollTop };
+  if (log.scrollHeight - log.scrollTop - log.clientHeight <= 0.5) endTop = { chat: renderedThread, top: log.scrollTop };
   const away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = !away;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
@@ -378,7 +388,7 @@ export function mountToEnd() {
 let tall = 0;
 /** The chat is at its end: there, or what's in it has grown since it was put there. Not once the person has scrolled up,
  *  by however little: what they read stays where it is. */
-export const inEnd = (log: HTMLElement) => { const under = log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall); return under <= 3 || (under < 80 && endTop.chat === renderedThread && log.scrollTop >= endTop.top - 1); };
+export const inEnd = (log: HTMLElement) => { const under = log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall); return under <= 0.5 || (under < 80 && endTop.chat === renderedThread && log.scrollTop >= endTop.top); };
 /** how far it was scrolled as it was last at its end, and in which chat */
 let endTop = { chat: "", top: 0 };
 /** The room kept under the chat (its --kept), and for which chat. */

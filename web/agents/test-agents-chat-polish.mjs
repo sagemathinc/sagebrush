@@ -675,7 +675,7 @@ try {
   {
     await fresh({ speed: 0.6 });
     await say("fix the failing tests", `/^Running /.test(document.querySelector('#log .status.working .now')?.textContent ?? "")`);
-    const run = await ev(`({ row: !!document.querySelector('#log details.tool.running'), marks: document.querySelectorAll('#log .turn .spinner').length })`);
+    const run = await ev(`({ row: !!document.querySelector('#log details.tool.running')?.getClientRects().length, marks: [...document.querySelectorAll('#log .turn .spinner')].filter((e) => e.getClientRects().length).length })`);
     ok("TS-running", !run.row && run.marks === 1, "a call that runs: said in the turn's last line, with one mark, in no row of its own", run);
     await until(`/^2 steps/.test(document.querySelector('#log details.steps > summary')?.textContent ?? "")`, 30000);
     const S = `document.querySelector('#log details.steps')`;

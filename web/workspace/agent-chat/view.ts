@@ -203,8 +203,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   }
   const scope = `${thread.id}|${turn.turn_id}`, going = !turn.outcome && !turn.away && !h.lost;
   // (what goes on now is said in the turn's last line, not in a row that comes and goes)
-  const now = h.next ? nowAtEnd(parts, steps, keys, going, scope) : null;
-  if (h.next) foldSteps(parts, steps, going);
+  const now = h.next ? nowAtEnd(parts, steps, keys, going, scope) : [];
+  if (h.next) foldSteps(parts, steps, going, scope);
   // (its last line stands under a line of steps: that one takes the turn's own space below, so it moves nothing as it comes)
   if (h.next && /^<details class="(?:steps|tool)\b/.test(parts.at(-1) ?? "")) div.className += " step-last";
   if (h.next && going) div.className += " going";
@@ -276,18 +276,22 @@ type Step = ToolCall | "thinking" | "card" | undefined;
 /** The end of a running turn, what came since its last words: one line of steps, of whatever they are, the files it changes
  *  and their cards too (which have rows of their own as before once it says more, or ends); and nothing at all where
  *  there's only thinking, or one step that hasn't ended, unless the person opened it. The turn's last line says what goes
- *  on now, which is given back (its key): so a step that begins or ends moves nothing. */
-function nowAtEnd(parts: string[], steps: Step[], keys: string[], going: boolean, scope: string): string | null {
+ *  on now, so return all the running keys in order. */
+function nowAtEnd(parts: string[], steps: Step[], keys: string[], going: boolean, scope: string): string[] {
   const call = (x: Step): x is ToolCall => typeof x === "object";
   let from = parts.length;
   while (going && from > 0 && steps[from - 1]) from--;
   // (what isn't a step of its own outside that end; a card with no step beside it isn't one there either)
   if (!steps.slice(from).some(call)) from = Math.max(from, steps.lastIndexOf("card") + 1);
   for (let i = 0; i < from; i++) { const x = steps[i]; if (x === "card" || (call(x) && leaves(x))) steps[i] = undefined; }
-  if (from === parts.length) return null;
-  const at = steps.slice(from), runs = at.findIndex((x) => call(x) && x.status === "running"), calls = at.filter(call);
-  const now = runs >= 0 ? keys[from + runs] : at.at(-1) === "thinking" ? keys[parts.length - 1] : null;
-  if (!calls.length || (at.length === 1 && calls[0].status === "running")) {
+  const at = steps.slice(from);
+  const now = at.flatMap((x, i) => call(x) && x.status === "running" ? [keys[from + i]] : []);
+  if (!now.length && at.at(-1) === "thinking") now.push(keys[parts.length - 1]);
+  if (at.length === 1 && call(at[0]) && now.length && !openChoice.get(`${scope}|${keys[from]}`)) {
+    // No second visible row, but Find can still open the command to show its input or live output.
+    parts[from] = parts[from].replace("<details ", "<details data-live ");
+    steps[from] = undefined;
+  } else if (!at.some(call)) {
     for (let i = parts.length - 1; i >= from; i--) if (!openChoice.get(`${scope}|${keys[i]}`)) for (const l of [parts, steps, keys]) l.splice(i, 1);
   }
   return now;
@@ -296,14 +300,28 @@ function nowAtEnd(parts: string[], steps: Step[], keys: string[], going: boolean
 /** What each running turn's last line says now: a step only once it has gone on for a second, then for a second at least,
  *  so nothing flashes by. By chat and turn. */
 const NOW_MS = 1000;
-type Said = { want: string | null; since: number; shown: string | null; at: number; /** its words as it began: what came of it may change them */ words?: string };
+type Said = {
+  started: Map<string, number>;
+  want: string | null; since: number;
+  shown: string | null; at: number; fallback?: number;
+  /** Its words as it began. What came of it may change them. */
+  words?: string;
+};
 const nowSaid = new Map<string, Said>();
-function nowShown(scope: string, want: string | null): Said {
-  const t = performance.now(), s: Said = nowSaid.get(scope) ?? { want, since: t, shown: null, at: -Infinity };
-  if (s.want !== want) { s.want = want; s.since = t; }
-  if (s.shown !== want && (s.shown === null || t - s.at >= NOW_MS - 5)) {
-    const next = want !== null && t - s.since >= NOW_MS - 5 ? want : null;
-    if (next !== s.shown) { s.shown = next; s.at = t; s.words = undefined; }
+const changeAt = (s: Said) => Math.max(s.at + NOW_MS, Math.min(s.since + NOW_MS, s.fallback ?? Infinity));
+function nowShown(scope: string, now: string[]): Said {
+  const t = performance.now(), want = now[0] ?? null;
+  const s: Said = nowSaid.get(scope) ?? { started: new Map(), want, since: t, shown: null, at: -Infinity };
+  // A parallel call may already have run for a second by the time the first finishes.
+  s.started = new Map(now.map((key) => [key, s.started.get(key) ?? t]));
+  if (s.want !== want) { s.want = want; s.since = want ? s.started.get(want)! : t; }
+  // Wait for the replacement, including a return to Working, instead of flashing Working between calls.
+  // A stream of short calls mustn't leave a finished command's name up indefinitely.
+  if (s.shown && s.shown !== want) s.fallback ??= t + 2 * NOW_MS;
+  else s.fallback = undefined;
+  if (s.shown !== want && t >= changeAt(s) - 5) {
+    s.shown = t - s.since >= NOW_MS - 5 ? want : null;
+    s.at = t; s.words = undefined; s.fallback = undefined;
   }
   remember(nowSaid, scope, s);
   return s;
@@ -318,7 +336,7 @@ function nowWords(turn: Turn, s: Said, opens: boolean): string {
 }
 /** That line, as long as its turn's node is in the page: what it says changes by itself after a while (nowShown), and a
  *  click opens what it says. */
-function keepNow(div: HTMLElement, turn: Turn, scope: string, now: string | null, h: TurnHooks) {
+function keepNow(div: HTMLElement, turn: Turn, scope: string, now: string[], h: TurnHooks) {
   const line = div.querySelector<HTMLElement>(".status.working");
   if (!line) return;
   const press = () => {
@@ -326,6 +344,7 @@ function keepNow(div: HTMLElement, turn: Turn, scope: string, now: string | null
     if (b) b.onclick = () => {
       const key = b.dataset.now!, det = [...div.querySelectorAll<HTMLElement>("details")].find((d) => d.dataset.k === key)?.closest<HTMLElement>("details.steps");
       if (det) stepsLine(det, scope).choose(true);
+      else if (key.startsWith("tool:")) remember(openChoice, `${scope}|steps:${key.slice(5)}`, true);
       remember(openChoice, `${scope}|${key}`, true);
       h.redraw?.(turn);
     };
@@ -333,8 +352,8 @@ function keepNow(div: HTMLElement, turn: Turn, scope: string, now: string | null
   press();
   const again = () => {
     const s = nowSaid.get(scope);
-    if (!s || s.shown === now) return;
-    const t = performance.now(), due = Math.max(s.shown === null ? 0 : s.at + NOW_MS, s.shown === null && now !== null ? s.since + NOW_MS : 0);
+    if (!s || s.shown === s.want) return;
+    const t = performance.now(), due = changeAt(s);
     setTimeout(() => {
       if (!div.isConnected) return;
       const was = s.shown;
@@ -355,7 +374,7 @@ const secs = (ms: number) => (ms < 59_950 ? `${(ms / 1000).toFixed(1)} s` : `${M
 /** The next UI: calls one after the other, with any thinking before, between and after them, made one quiet line in
  *  `parts` ("3 steps, 1 failed · 0.9 s") that opens to their rows. One alone is a line already, except at the end of a running turn,
  *  where more may come: however many there are, and whatever comes between them, it's one line there. */
-function foldSteps(parts: string[], steps: Step[], going: boolean): void {
+function foldSteps(parts: string[], steps: Step[], going: boolean, scope: string): void {
   for (let i = parts.length - 1; i >= 0; i--) {
     if (typeof steps[i] !== "object") continue;
     let end = i, from = i;
@@ -363,7 +382,8 @@ function foldSteps(parts: string[], steps: Step[], going: boolean): void {
     while (from > 0 && steps[from - 1]) from--;
     i = from;
     const calls = steps.slice(from, end + 1).filter((x): x is ToolCall => typeof x === "object");
-    if (end === from && !(going && end === parts.length - 1)) continue;
+    // Keep the summary over an open row. Removing it when the reply arrives moves the output being read.
+    if (end === from && !(going && end === parts.length - 1) && !openChoice.get(`${scope}|steps:${calls[0].call}`)) continue;
     const n = (s: string) => calls.filter((t) => (s === "error" ? t.status === s : t.status !== "ok" && t.status !== "error" && t.status !== "running")).length;
     const bad = [[n("error"), "failed"], [n(""), "unknown"]].filter(([k]) => k).map(([k, w]) => `, <span class="bad">${k} ${w}</span>`).join("");
     const ms = calls.reduce((sum, t) => sum + (count(t.duration_ms) ?? 0), 0);

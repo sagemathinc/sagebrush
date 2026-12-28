@@ -145,6 +145,89 @@ await hostPage("still-turn", { ms: 5 }, async (K) => {
       ok("SW-ask", r.n > 30 && r.ends <= 1 && r.moves.length <= 1 && r.moves.every((m) => m.by > 0 && m.by <= card) && r.said > 1, "it asks for a command and is answered: the words above go up for the question, and down only by its card, as that goes with the answer", { moves: r.moves, said: r.said, ends: r.ends, card }); }
     { const r = await turn("claude", "chat", msg("6xrun-90,run-1500,10xrun-90"), async () => { await sleep(500); tell(chat.claude, "and look at the other one too"); });
       ok("SW-steer", r.ends <= 1 && !r.moves.length && r.said > 1, "a message given into the turn: only its own words push", { moves: r.moves.slice(0, 4), said: r.said, ends: r.ends }); }
+    // The log can deliver a step and its result between two frames. Keep them apart here,
+    // so we can see the last line both before and after each change.
+    await show("claude", "chat");
+    const log = H.chats.get(chat.claude), last = "#log > .turn:last-of-type";
+    let turn_id;
+    const emit = (event) => log.append("turn.event", { turn_id, agent: "claude", event });
+    const begin = async (id) => {
+      turn_id = id;
+      log.append("chat.message", { id: "ask-" + id, author: "person", text: id, turn_id });
+      emit({ type: "turn_started" });
+      await until(`!!document.querySelector('${last} .status.working')`, 8000);
+      await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`);
+      await sleep(200);
+    };
+    const run = (call, tool = "Ran command") => emit({ type: "tool_call_started", call, tool, name: tool, summary: call });
+    const done = (call, body) => emit({ type: "tool_call_finished", call, status: "ok", body });
+    const finish = async () => {
+      emit({ type: "turn_usage", usage: { input_tokens: 50, output_tokens: 10 } });
+      emit({ type: "turn_finished", outcome: "completed" });
+      await until(`!document.querySelector('${last} .status.working')`, 8000);
+      await sleep(200);
+    };
+    const reply = () => {
+      emit({ type: "message_revised", message: "reply", revision: 1 });
+      emit({ type: "text_delta", message: "reply", revision: 1, text: "Here is the answer.\n\nWith more words.\n\nAnd another line." });
+      return until(`!!document.querySelector('${last} .msg')`, 8000);
+    };
+    const record = () => ev("(__turns.begin(), true)"), read = () => ev("__turns.end()");
+    await begin("expanded");
+    run("list"); done("list", "output\n".repeat(9));
+    await until(`!!document.querySelector('${last} details.steps')`, 8000);
+    const y = () => ev(`document.querySelector('${last} pre.out')?.getBoundingClientRect().top`);
+    await ev(`(() => { const t = document.querySelector('${last}'); t.querySelector("details.steps > summary").click(); t.querySelector("details.tool > summary").click(); const l = document.querySelector("#log"); l.scrollTop = l.scrollHeight - l.clientHeight - 100; })()`);
+    await sleep(200);
+    const before = await y();
+    await reply(); await sleep(200);
+    const after = await y();
+    ok("SW-output", before > 0 && Math.abs(after - before) < 0.6, "the expanded output stays where it was as an answer arrives", { before, after });
+    await finish();
+
+    for (const what of ["edits", "thought"]) {
+      await begin(what);
+      if (what === "edits") for (const k of ["one", "two", "three"]) { run(k, "Edit"); done(k, "saved"); }
+      else emit({ type: "thinking_delta", text: "A thought" });
+      await sleep(300);
+      await record(); await sleep(200); await finish();
+      const r = await read();
+      ok("SW-finish-" + what, r.n > 1 && !r.moves.length && r.y[0] === r.y[1], "finishing after " + what + " moves nothing", r);
+    }
+
+    await begin("up two");
+    run("first"); await sleep(900); done("first", "ok");
+    await sleep(200);
+    await ev(`(document.querySelector("#log").scrollTop -= 2, true)`);
+    await record(); await sleep(200);
+    await reply(); run("next"); await sleep(1500); done("next", "ok"); await finish();
+    const up = await read();
+    ok("SW-two", up.said > 1 && up.y[0] === up.y[1] && !up.moves.length && up.ends > 1, "two pixels up stops following the reply", up);
+
+    await begin("in sequence");
+    await record();
+    for (const [k, ms] of [["first", 1200], ["second", 1300], ["third", 1350]]) { run(k); await sleep(ms); done(k, "ok"); await sleep(30); }
+    await finish();
+    const serial = await read();
+    ok("SW-serial", !serial.brief.length && serial.nows.some((s) => s.includes("second")) && serial.lineH.length === 1, "no flash of Working between long steps", serial);
+
+    await begin("parallel");
+    run("alpha"); run("beta");
+    await record(); await sleep(2100); done("alpha", "ok"); await sleep(300); done("beta", "ok"); await finish();
+    const parallel = await read();
+    ok("SW-parallel", parallel.nows.some((s) => s.includes("alpha")) && parallel.nows.some((s) => s.includes("beta")), "the second command has already been running for two seconds", parallel);
+
+    await begin("live output");
+    run("pytest"); emit({ type: "tool_output", call: "pytest", text: "collected 7 items\n" });
+    await sleep(300);
+    await ev(`(document.querySelector(".sb-find-btn").click(), true)`);
+    await send("Input.insertText", { text: "collected 7 items" });
+    const found = await seen(`(() => {
+      const r = [...(CSS.highlights.get("sb-find-cur") ?? [])][0], b = document.querySelector("#log").getBoundingClientRect(), a = r?.getBoundingClientRect();
+      return r?.toString() === "collected 7 items" && a.height > 0 && a.top >= b.top && a.bottom <= b.bottom;
+    })()`, 4000);
+    ok("SW-find", found, "Find reveals and highlights live output", await ev(`document.querySelector(".sb-find")?.textContent`));
+    done("pytest", "ok"); await finish();
     ok("SW-errors", !K.exceptions.length, "no error in the page", K.exceptions.slice(0, 2));
   } finally { server.stop(true); }
 });

@@ -876,6 +876,7 @@
   body.ui-next .turn > :is(details.steps, details.tool:not([open])) { margin-block: 0; border: 0; }
   body.ui-next .turn > :is(details.steps, details.tool:not([open])) > summary { box-sizing: border-box; height: 22px; line-height: 18px; padding: 2px 0; white-space: nowrap; }
   body.ui-next .turn > .status { margin-top: 4px; min-height: 22px; }
+  body.ui-next .turn > details[data-live]:not([open]) { display: none; }
   body.ui-next .turn.step-last:is(.going, :last-child) { margin-bottom: 0; }
   body.ui-next .status.working { box-sizing: border-box; height: 22px; white-space: nowrap; }
   body.ui-next .status.working > .now { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
