@@ -123,7 +123,9 @@ try {
   await go("about:blank").catch(() => {});
   await go(`${origin}/agents/connect/`).catch(() => {});
   await ev(`(localStorage.setItem("sagebrush-agents-preview-v1", ${J(J({ threads, current: "t-before" }))}), localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${router.address().port}/api/v1"), true)`);
-  await go(`${origin}/agents/?speed=20&next=2`);
+  await go(`${origin}/agents/?speed=20&next=2&chat=t-before`);
+  const summary = "#log details[data-k='meta:tokens'] > summary";
+  await until(`document.querySelector("${summary}")?.getBoundingClientRect().height > 0`);
   exceptions = [];
   ok("US-button", await seen(`!document.querySelector("#usage-btn").hidden`), "with chats that used something: the button beside Agents");
   ok("US-lazy", !(await ev(`performance.getEntriesByType("resource").some((x) => x.name.includes("/agents/usage.js"))`)), "its file isn't fetched before it's opened");
@@ -140,9 +142,12 @@ try {
   // The box was drawn before the window asked for the list. It must now show the same estimate, without a reload.
   await press("close");
   await until(`!document.querySelector("${D}")`);
-  await ev(`(document.querySelector("#log details[data-k='meta:tokens'] > summary").click(), true)`);
-  ok("US-window-first", await seen(`/Paid\\s+about \\$0\\.61/.test(document.querySelector("#log details[open] .use-box")?.innerText ?? "")`, 3000) && lists === 1,
-    "opening Usage first updates the already drawn message box with one price lookup", await text("#log .use-box"));
+  await ev(`(document.querySelector("${summary}").click(), true)`);
+  const estimated = `[...document.querySelectorAll("#log details[open] .use-box dt")].some((label) =>
+    label.innerText === "Paid" && label.getBoundingClientRect().height > 0 &&
+    label.nextElementSibling?.innerText === "about $0.61" && label.nextElementSibling.getBoundingClientRect().height > 0)`;
+  ok("US-window-first", await seen(estimated, 3000) && lists === 1,
+    "opening Usage first updates the already drawn message box with one price lookup", [await text("#log details[open] .use-box"), lists]);
   await ev(`(document.querySelector("#usage-btn").click(), true)`);
   await until(`!!document.querySelector("${D}[open] .use-big")`);
   await press("chat /t-free");
