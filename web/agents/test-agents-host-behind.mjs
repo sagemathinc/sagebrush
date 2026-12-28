@@ -27,12 +27,12 @@ await hostPage("agents-host-behind", { ms: 5 }, async (K) => {
   const button = (q, name) => `[...document.querySelectorAll(${js(`${q} button`)})].find((b) => b.textContent.trim() === ${js(name)})`;
   const LINE = "lab box needs an update to get this.", LATE = "lab box needs an update before its agents get this.";
   const says = (q, is, ms = 8000) => seen(`(document.querySelector(${js(q)})?.innerText.replace(/\\s+/g, " ") ?? "").includes(${js(is)})`, ms), not = (q, is, ms = 15000) => seen(`!(document.querySelector(${js(q)})?.innerText.replace(/\\s+/g, " ") ?? "").includes(${js(is)})`, ms);
-  /** where the reply's box is, in a window and on a phone, and whether the line under it is all to be seen there */
+  /** where the reply's box is, in a window, a narrow one and on a phone, and whether the line under it is all to be seen there */
   const places = async () => {
     const out = [];
-    for (const [width, height] of [[1280, 800], [320, 568]]) {
+    for (const [width, height] of [[1280, 800], [901, 700], [320, 568]]) {
       await K.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 500 }); await sleep(300);
-      out.push(await top(P + ".reply .box"), await ev(`(() => { const l = document.querySelector(${js(P + ".reply .late")}), r = l.getBoundingClientRect(); return r.bottom <= innerHeight && l.scrollHeight <= l.clientHeight && [...l.querySelectorAll(".limit, .limit > *")].every((x) => x.scrollWidth <= x.clientWidth || !x.clientWidth); })()`));
+      out.push(await top(P + ".reply .box"), await ev(`(() => { const l = document.querySelector(${js(P + ".reply .late")}), r = l.getBoundingClientRect(); return r.bottom <= innerHeight && l.scrollHeight <= l.clientHeight && [...l.querySelectorAll(".limit, .limit > *")].every((x) => x.scrollWidth <= x.clientWidth); })()`));
     }
     await K.send("Emulation.clearDeviceMetricsOverride"); await sleep(300);
     return js(out);
@@ -81,5 +81,5 @@ await hostPage("agents-host-behind", { ms: 5 }, async (K) => {
   await hosts(kept); await until(ON, 60000);
   await as(0);
   const gone = await not(P + ".reply", LINE), box2 = await places();
-  ok("HB-live", back && gone && !box0.includes("false") && box0 === box1 && box1 === box2, "the same page, the host rolled back and updated: said, then gone by itself, and the box stays where it is, on a phone too, with the line all to be seen", { back, gone, box: [box0, box1, box2] });
+  ok("HB-live", back && gone && !box0.includes("false") && box0 === box1 && box1 === box2, "the same page, the host rolled back and updated: said, then gone by itself, and the box stays where it is, in a narrow window and on a phone too, with the line all to be seen", { back, gone, box: [box0, box1, box2] });
 });

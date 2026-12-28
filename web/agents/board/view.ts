@@ -781,7 +781,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (host === EVERY || l.length) e.dataset.of = key; else delete e.dataset.of;
     if (!at.one) return e.replaceChildren(...l.map((h) => el("p", "limit", {}, `${h.name} needs an update before its agents get this.`)));
     const names = l.map((h) => h.name).join(", ");
-    e.replaceChildren(...(l.length ? [el("p", "limit", {}, el("span", "names", { title: names }, names), el("span", "", {}, ` ${l.length > 1 ? "need" : "needs"} an update to get this.`))] : []));
+    e.replaceChildren(...(l.length ? [el("p", "limit", {}, el("span", "names", { title: names }, names), el("span", "", {}, ` ${l.length > 1 ? "need" : "needs"} an update`, el("span", "more", {}, " to get this"), "."))] : []));
   }
   function drawLate() { for (const e of main.querySelectorAll<HTMLElement>(".late")) fillLate(e); }
 
