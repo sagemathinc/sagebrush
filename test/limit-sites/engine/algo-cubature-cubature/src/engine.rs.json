@@ -1,0 +1,107 @@
+{
+ "engine/algo-cubature-cubature/src/engine.rs ::  :: pub const NO_SPLIT: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs ::  :: use crate::{Control, CubatureError, Norm, Outcome, Regions, Status, MAX_BATCH, MAX_COMPONENTS}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: adapt :: break Status::MaxEvals; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: adapt :: break Status::MaxRegions; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: adapt :: break Status::MaxRegions; #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: adapt :: if count >= u32::MAX as usize || count > max_regions { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: adapt :: if needed > c.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: adapt :: if splits >= c.max_splits || evals.saturating_add(2 * points) > c.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: adapt :: if st.hint.len() >= max_regions || heap.try_reserve(1).is_err() || !st.grow() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: adapt :: let max_regions = max_regions(c, glen, m); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: adapt :: return Err(CubatureError::BudgetTooSmall { needed }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: check_control :: if m == 0 || m > MAX_COMPONENTS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: grow :: if self.hint.len() >= u32::MAX as usize - 1 #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: max_regions :: (c.max_bytes / (8 * geom_len + 24 * m + 4 + 16)).max(1) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: max_regions :: pub fn max_regions(c: &Control, geom_len: usize, m: usize) -> usize { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: new :: let block = MAX_BATCH.min((1usize << 20) / m).max(1).min(points.min(1 << 32) as usize).max(1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: norm_of :: Norm::Max | Norm::Individual | Norm::Complex => v.map(f64::abs).fold(0.0, f64::max), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: norm_of :: let big = v.clone().map(f64::abs).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: priority :: err.chunks_exact(k).zip(w.chunks_exact(k)).map(|(e, w)| size(e) * w[0]).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: size :: [x, y] => x.hypot(*y).min(f64::MAX), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/src/engine.rs :: test :: (_, true, _) => Some(Status::RoundoffLimit), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

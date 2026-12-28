@@ -1,0 +1,152 @@
+{
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: a_limit_near_the_largest_f64 :: fn a_limit_near_the_largest_f64() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: all_terms_moved_one_way :: assert!(max_terms == 1024 || (r.value - want).abs() > 0.99 * r.error, \"{r:?} {want}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: all_terms_moved_one_way :: for max_terms in [1024, 1 << 20] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: all_terms_moved_one_way :: let r = nsum(f, a, b, 2.0, Plain, &SumOptions { max_terms, rtol: 1e-5, ..Default::default() }, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: behind_terms_that_died_away :: let r = nsum(|x| if x > from { f64::NAN } else if x > from / 2.0 { 1e-25 } else { (-x).exp() }, 0.0, INF, 1.0, Alternating, &SumOptions { max_terms: 1024, ..Default::default() }, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: behind_terms_that_died_away :: let r = nsum(|x| if x > from { f64::NAN } else { (-x).exp() }, 0.0, INF, 1.0, Alternating, &SumOptions { max_terms: 1024, ..Default::default() }, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: exact_points :: for (rtol, max_terms) in [(1e-3, 1024), (1e-3, 1 << 20), (1e-6, 1 << 20), (o.rtol, 1 << 20)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: exact_points :: let r = nsum(|x| (-q * (x - a) / a).exp(), a, INF, step, Alternating, &SumOptions { rtol, max_terms, ..o }, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: exact_terms_as_before :: let o = SumOptions { max_terms: 1024, rtol: 1e-7, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: few_terms_allowed :: let o = SumOptions { max_terms: 128, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: finite_sums :: let o = SumOptions { max_terms: 1000, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: jumps_with_few_terms :: assert!(!r.status.success() || (r.value - want).abs() < 2.0 * rtol * want, \"{kind} {cut} {max_terms} {rtol}: {want} {r:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: jumps_with_few_terms :: for max_terms in [128, 170, 256] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: jumps_with_few_terms :: let l = nsum(|x| 1.0 / x, 1.0, INF, 1.0, Alternating, &SumOptions { max_terms: 128, ..Default::default() }, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: jumps_with_few_terms :: let r = r(&g, max_terms, rtol); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: jumps_with_few_terms :: let r = |f: &dyn Fn(f64) -> f64, max_terms: u64, rtol: f64| nsum(f, -INF, INF, 1.0, Alternating, &SumOptions { max_terms, rtol, ..Default::default() }, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: large_limits_and_rounded_points :: fn large_limits_and_rounded_points() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: rounded_terms :: for (a, step, n, scale, which, signs, max_terms, rtol, want, error) in cases { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: rounded_terms :: let all = nsum(f, a, b, step, signs, &SumOptions { max_terms: 1 << 22, rtol: 1e-9, ..Default::default() }, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: rounded_terms :: let r = nsum(f, a, b, step, signs, &SumOptions { max_terms, rtol, ..Default::default() }, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: rounded_terms_added :: assert!(max_terms > 4096 || (r.error / error - 1.0).abs() < 1e-3 && !r.status.success(), \"{step} {s} {signs:?}: {r:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: rounded_terms_added :: for (rtol, max_terms) in [(1e-9, 4096), (1e-3, 1 << 20), (1e-6, 1 << 20)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: rounded_terms_added :: let o = SumOptions { rtol, max_terms, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: rounded_terms_at_random :: for (max_terms, rtol) in [(200, 1e-3), (200, 1e-5), (1024, 1e-3), (1024, 1e-7), (1024, 1e-9), (1 << 20, 1e-3), (1 << 20, 1e-7)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: rounded_terms_at_random :: let r = nsum(f, a, b, step, signs, &SumOptions { max_terms, rtol, ..Default::default() }, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: rounded_terms_at_random :: wrong.push((a, step, n, which, signs, max_terms, rtol, r.value, want)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: rounded_terms_at_the_junction :: let o = SumOptions { max_terms: 128, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: rounded_terms_in_the_other_calls :: let o = SumOptions { max_terms: 4096, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: values_further_apart_than_the_largest_f64 :: for (a, max_terms) in [(100000.3, 128), (100000.7, 128), (100000.3, 512), (100000.1, 128)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/series.rs :: values_further_apart_than_the_largest_f64 :: let o = SumOptions { max_terms, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "engine/algo-quadrature-tanhsinh-check/tests/refuses.rs :: bad_arguments :: for n in [0, -1, i64::MIN, i64::MAX, (1 << 24) + 1] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

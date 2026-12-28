@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // A stand-in for Codex (no model), for the host's suites: --version, login status/logout, debug models, and `app-server` (JSON-RPC
 // 2.0, one message per line), as the driver (host/src/agents/codex.ts) uses it. Each run's argv and each method it's
-// asked go to $STUB_LOG. A turn's text picks what happens:
+// asked go to $STUB_LOG, and each turn's text to $STUB_LOG.told, {id, text}. A turn's text picks what happens:
 //   "slow …"   it completes after 1.5 s (a steer adds "steered: <text>" first; an interrupt ends it "interrupted"); "slower …": after 5 s
 //   "fail …"   the turn fails, with an error
 //   "cmd …"    a command runs (started, then completed with its output) before the reply
@@ -280,6 +280,7 @@ for await (const chunk of process.stdin) {
       const id = `tu${++turnN}`;
       // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
       const whole = String(p.input?.[0]?.text ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
+      if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: thread, text }) + "\n");
       log({ turnStart: { text, ...(whole === text ? {} : { runs: whole.slice(text.length).trim() }), model: p.model ?? null, effort: p.effort ?? null } });
       turns.set(id, { steers: [], interrupted: false, done: false });
       send({ id: m.id, result: { turn: { id } } });

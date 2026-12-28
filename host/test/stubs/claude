@@ -33,6 +33,7 @@
 //               does only when it ends by itself; get_usage says that, and get_settings what it runs on.
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
+// Each message it's given goes to $STUB_LOG.told, {id, text}: its session and the words.
 // What the host says after a message of what the agent runs as goes to $STUB_LOG.runs, {runs, text}, and isn't quoted.
 // While the file $STUB_OUT is there, it isn't signed in: auth status says so, and any message gets Claude Code's own words
 // for that (as 2.1.354 sends them: an "authentication_failed" message, then an error result); "apikey …" gets the ones
@@ -123,6 +124,7 @@ async function handle(given) {
   n++;
   const id = `msg${process.pid}-${n}`;
   if (text.startsWith("/model ")) model = text.slice(7).trim();
+  if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: session, text: given }) + "\n");
   if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text: given }) + "\n");
   if (text.startsWith("compact")) out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150000 } });
   if (text.startsWith("hold")) {

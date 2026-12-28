@@ -33,6 +33,8 @@ export type LinuxAgents = {
   setPreamble(chat: string, log: string): void;
   /** the chats with an in-tab turn running now (the reload guard) */
   running(): string[];
+  /** the chat shown is `chat`: a chooser open for another one goes, nothing chosen */
+  chooserFor(chat: string): void;
   /** what an agent may use changed: the frame told again */
   regrant(): void;
   /** no longer offered: the frame, its button, its menus and an open chooser go; a turn of its ends (`why`: in words) */
@@ -61,6 +63,8 @@ export type LinuxFrameDeps = {
   afresh?(chat: string): void;
   /** a chat on one of the person's hosts has its own terminal: true if the page opened it instead */
   terminal?(): boolean;
+  /** the agent, model or thinking level of the chat shown was changed in another tab: to be drawn again */
+  changed?(): void;
   /** a short notice to the person */
   say?(text: string): void;
   /** whether anything new may go to an agent now (page/linux-may.ts); release: that has changed */
@@ -86,7 +90,7 @@ export const claudeModel = (m: unknown) => {
   const line = /fable|sonnet|haiku/.exec(String(m ?? ""))?.[0] ?? "opus";
   return CLAUDE_MODELS.find(([v]) => v.includes(line))![0];
 };
-const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"], EFFORTS = ["low", "medium", "high"];
 // (its thinking level when none is chosen, till a turn here has said it: what this very version answers for each model
 //  offered; another version's isn't known)
 const CLAUDE_LEVEL: Record<string, string> = { "2.1.354": "medium" };
@@ -97,10 +101,14 @@ const claudeLevels = (): Record<string, string> => { try { const v = JSON.parse(
 //  kept, across reloads, until the frame has taken that turn's prompt)
 type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; forget?: number };
 const LAST = "lp-agent";
+/** The chat shown, with the agent it is shown with: one with none of its own yet has the agent last chosen as it's shown,
+ *  and keeps that one while it is, whatever another tab chooses meanwhile: a message goes to the agent the header names. */
+let shownAs: { id: string; agent: AgentId } | null = null;
 function chatOf(id: string): Chat {
   let c: Chat = {};
   try { if (okChat(id)) c = JSON.parse(localStorage.getItem(`lp-chat-${id}`) ?? "{}") ?? {}; } catch {}
   if (!c || typeof c !== "object") c = {};
+  if (!isAgent(c.agent) && shownAs?.id === id) c.agent = shownAs.agent;
   if (!isAgent(c.agent)) { let last: string | null = null; try { last = localStorage.getItem(LAST); } catch {} c.agent = isAgent(last) ? last : null; }
   return c;
 }
@@ -143,7 +151,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let dressed = false, unasked = false;
   /** where the keyboard was as the person opened it: the terminal's once it's there, if it's there still */
   let from: Element | null = null;
-  let shownChat: string | null = null;
+  let shownChat: string | null = null, drawnFor = ""; // (and what its menus were drawn for)
+  const saysOf = (c: Chat) => JSON.stringify([c.agent ?? "", c.model ?? "", c.effort ?? ""]);
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
   //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
   const forget = (id: string, c: Chat) => { d.afresh?.(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
@@ -246,15 +255,18 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     try { localStorage.setItem(LAST, agent); } catch {}
   }
   /** The chooser that is open, closed with nothing chosen. */
-  let unchoose: (() => void) | null = null;
+  let unchoose: (() => void) | null = null, choosing = "";
   function choose(id: string, opts: { history?: boolean; carry?: (on: boolean) => void } = {}): Promise<string | null> {
     return new Promise((done) => {
       const dlg = el("div", { className: "lp-dlg" });
       dlg.setAttribute("role", "dialog");
-      const close = (v: string | null) => { dlg.remove(); if (unchoose === none) unchoose = null; done(v); };
+      // (wherever the keyboard is, and taken: the Escape that closes the chooser doesn't also stop a running turn. One in a
+      //  dialog opened over it is that dialog's)
+      const esc = (e: KeyboardEvent) => { if (e.key !== "Escape" || (e.target instanceof Element && e.target.closest("dialog"))) return; e.preventDefault(); e.stopPropagation(); close(null); };
+      const close = (v: string | null) => { removeEventListener("keydown", esc, true); dlg.remove(); if (unchoose === none) unchoose = null; done(v); };
       const none = () => close(null);
       unchoose?.();
-      unchoose = none;
+      unchoose = none; choosing = id;
       const box = el("div", { className: "lp-box" });
       const cancel = () => { const b = el("button", { type: "button", textContent: "Cancel" }); b.onclick = () => close(null); return el("div", { className: "lp-row" }, b); };
       const step1 = () => {
@@ -283,7 +295,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         box.replaceChildren(el("h2", { textContent: a.short }), el("p", { textContent: "Where should it run?" }), here, there, ...(carryRow ? [carryRow] : []), why, el("div", { className: "lp-row lp-row2" }, back, cancel().firstChild!));
         here.focus();
       };
-      dlg.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key === "Escape") close(null); });
+      addEventListener("keydown", esc, true);
       dlg.onpointerdown = (e: PointerEvent) => { if (e.target === dlg) close(null); };
       dlg.append(box);
       document.body.append(dlg);
@@ -295,28 +307,43 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   /** Claude Code's thinking level for a model when none is chosen: as its latest turn said, else as this version has it. */
   const claudeLevel = (model: string | undefined): string | null => claudeLevels()[model ?? ""] ?? CLAUDE_LEVEL[version.claude] ?? null;
   const defaultCodex = () => codexModels.find((x) => x.isDefault) ?? null;
+  /** The model and thinking level a chat's settings come to: what its menus show, and what goes with its next message ("":
+   *  the default). One no longer offered counts as the default; Codex's are known from its list only, so until that is
+   *  here they are as chosen. Nothing is written: another tab, with the list, may show the same chat. */
+  function comesTo(c: Chat): { model: string; effort: string } {
+    const own = okArg(c.effort) ? c.effort ?? "" : "";
+    if (c.agent !== "codex") return { model: claudeModel(c.model), effort: CLAUDE_EFFORTS.includes(own) ? own : "" };
+    const as = okArg(c.model) ? c.model ?? "" : "";
+    if (!codexModels.length) return { model: as, effort: own };
+    const m = codexModels.find((x) => x.slug === as);
+    return { model: m ? as : "", effort: ((m ?? defaultCodex())?.efforts ?? EFFORTS).includes(own) ? own : "" };
+  }
   function drawOptions(id: string) {
     shownChat = id;
+    if (shownAs?.id !== id) shownAs = null;
+    const c = chatOf(id);
+    shownAs = c.agent ? { id, agent: c.agent } : null;
+    drawnFor = saysOf(c);
     const box = document.getElementById("agent-opts");
     if (!box) return;
-    const c = chatOf(id);
     if (!c.agent) { box.replaceChildren(); box.hidden = true; return; }
     const codex = c.agent === "codex";
     const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
     const dm = defaultCodex();
     const models: [string, string][] = codex ? rows(codexModels.map((m) => ({ v: m.slug, t: m.name })), dm ? { v: dm.slug, t: dm.name } : undefined, "Default model").map((x) => [x.v, x.t] as [string, string]) : CLAUDE_MODELS.map(([v, t]) => [v, `${t}`]);
     if (!codex && c.model !== claudeModel(c.model)) { c.model = claudeModel(c.model); putChat(id, c); }
-    const efforts = codex ? ((codexModels.find((m) => m.slug === c.model) ?? dm)?.efforts ?? ["low", "medium", "high"]) : CLAUDE_EFFORTS;
-    // (a model or thinking level no longer offered goes back to the default, and is saved so: what's shown is what's sent)
-    const was = `${c.model ?? ""}/${c.effort ?? ""}`;
-    if (!models.some(([v]) => v === (c.model ?? "")) && !(codex && dm && c.model === dm.slug)) c.model = "";
-    if (c.effort && !efforts.includes(c.effort)) c.effort = "";
-    if (`${c.model ?? ""}/${c.effort ?? ""}` !== was) putChat(id, c);
-    const de = codex ? ((codexModels.find((m) => (c.model ? m.slug === c.model : m.isDefault)))?.defaultEffort ?? null) : claudeLevel(c.model);
+    drawnFor = saysOf(c);
+    // (the default's own row stands for it, also when it's chosen by name)
+    const at = comesTo(c), as = codex ? rowOf(at.model, dm?.slug) : at.model;
+    if (!models.some(([v]) => v === as)) models.push([as, as]);
+    const listed = codexModels.find((m) => m.slug === at.model) ?? dm;
+    const efforts = [...(codex ? listed?.efforts ?? EFFORTS : CLAUDE_EFFORTS)];
+    if (at.effort && !efforts.includes(at.effort)) efforts.push(at.effort);
+    const de = codex ? listed?.defaultEffort ?? null : claudeLevel(at.model);
     const sel = (opts: [string, string][], value: string, label: string) => { const s = el("select"); s.setAttribute("aria-label", label); for (const [v, t] of opts) s.append(new Option(t, v, false, v === value)); return s; };
-    const m = sel(models, codex ? rowOf(c.model, dm?.slug) : c.model ?? "", "Model"), e = sel(rows(efforts.map((x) => ({ v: x, t: cap(x) })), de ? { v: de, t: cap(de) } : undefined, "Default thinking").map((x) => [x.v, x.t] as [string, string]), rowOf(c.effort, de ?? undefined), "Thinking level");
-    m.onchange = () => { const k = chatOf(id); k.model = m.value; putChat(id, k); drawOptions(id); };
-    e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); };
+    const m = sel(models, as, "Model"), e = sel(rows(efforts.map((x) => ({ v: x, t: cap(x) })), de ? { v: de, t: cap(de) } : undefined, "Default thinking").map((x) => [x.v, x.t] as [string, string]), rowOf(at.effort, de ?? undefined), "Thinking level");
+    m.onchange = () => { const k = chatOf(id); k.model = m.value; k.effort = comesTo(k).effort; putChat(id, k); drawOptions(id); };
+    e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); drawnFor = saysOf(k); };
     // (what runs, by its exact version: "Claude Code 2.1.354", "Codex 0.177.4")
     const ver = el("span", { className: "lp-ver", textContent: codex ? `Codex ${version.codex}` : `Claude Code ${version.claude}` });
     // (the classic page has no + menu: there, what this chat may read is one checkbox (page/may-use.ts))
@@ -329,6 +356,12 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     box.replaceChildren(ver, m, e, ...wide);
     box.hidden = false;
   }
+
+  // (each chat's settings are this browser's: changed in another tab, they're what the next message goes with, so shown;
+  //  looked at again as the person comes back to this tab too, for one in the background may not have been told)
+  const changed = () => { if (shownChat !== null && saysOf(chatOf(shownChat)) !== drawnFor) d.changed?.(); };
+  const TOLD = ["storage", "focus", "visibilitychange"];
+  for (const e of TOLD) addEventListener(e, changed);
 
   // (the turns that run, each by its chat, for tell)
   const telling = new Map<string, { emit: (d: ChatDraft) => void }>();
@@ -366,16 +399,20 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         if (preamble && k.preamble === preamble) delete k.preamble;
         putChat(id, k);
       };
-      const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
+      // (Codex keeps a thread's model and thinking level for its next turns, so a default is sent by name too, as the menus
+      //  name it: after another choice, nothing sent would go on with that one)
+      const at = comesTo(c), listed = c.agent === "codex" ? codexModels.find((m) => m.slug === at.model) ?? (at.model ? null : defaultCodex()) : null;
+      const model = at.model || (okArg(listed?.slug) ? listed!.slug : "");
+      const effort = at.effort || (okArg(listed?.defaultEffort) ? listed!.defaultEffort! : "");
       const told = (e: Record<string, unknown> & { type: string }) => {
         // (no level chosen: the one it says it runs at is that model's own)
-        if (e.type === "turn_info" && c.agent === "claude" && !c.effort && e.model === model && typeof e.effort === "string" && claudeLevel(model) !== e.effort) {
+        if (e.type === "turn_info" && c.agent === "claude" && !effort && e.model === model && typeof e.effort === "string" && claudeLevel(model) !== e.effort) {
           try { localStorage.setItem(LEVELS, JSON.stringify({ ...claudeLevels(), [model]: e.effort })); } catch {}
           if (shownChat) drawOptions(shownChat);
         }
         (emit as (d: Record<string, unknown> & { type: string }) => void)(e);
       };
-      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures, ...(more ? { more, still: () => d.still?.(id) ?? true } : {}) }, told, accepted);
+      const t = h.turn({ chat: id, agent: c.agent, model, effort, prompt, pictures, ...(more ? { more, still: () => d.still?.(id) ?? true } : {}) }, told, accepted);
       const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
       telling.set(id, mine);
       void t.done.then(over, over);
@@ -389,9 +426,10 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       return true;
     },
     choose,
+    chooserFor(id) { if (id !== choosing) unchoose?.(); },
     showChat(id) {
       if (id !== null) return drawOptions(id);
-      shownChat = null;
+      shownChat = shownAs = null;
       // (the line there may be an open model's own: only these menus are taken away)
       const box = document.getElementById("agent-opts");
       if (box?.querySelector(":scope > .lp-ver")) { box.replaceChildren(); box.hidden = true; }
@@ -411,6 +449,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       host?.close(why); host = null;
       tab?.gone(); tab = null;
       unchoose?.();
+      for (const e of TOLD) removeEventListener(e, changed);
       (document.getElementById("lp-reload") as HTMLDialogElement | null)?.close();
       termBtn.remove();
       const box = document.getElementById("agent-opts");
