@@ -9,16 +9,20 @@
 /** In an agent's lasting instructions. */
 export const TIME_RULE = "Give times in the person's time zone, and say today or tomorrow by it.";
 
-/** An IANA zone's name as Intl gives it back, or null. */
-export function zoneOf(v: unknown): string | null {
+/** What a browser says that hides where its person is: their time isn't known then. */
+const HIDES = /^(?:UTC|UCT|GMT(?:[+-]?0)?|Greenwich|Universal|Zulu|Etc\/.*)$/i;
+/** What a message's `tz` says: an IANA zone's name as Intl gives it back; "": that where the person is isn't known (any
+ *  more); or null: nothing (none was sent, or there's no such zone). */
+export function zoneSaid(v: unknown): string | null {
   // (a name, not an offset such as +02:00, which Intl takes too)
   if (typeof v !== "string" || v.length > 64 || !/^[A-Za-z][\w+\-/]*$/.test(v)) return null;
   try {
     const z = new Intl.DateTimeFormat("en-US", { timeZone: v }).resolvedOptions().timeZone;
-    // (what a browser says that hides where its person is: their time isn't known then)
-    return /^(?:UTC|UCT|GMT|Universal|Zulu|Etc\/.*)$/i.test(z) ? null : z;
+    return HIDES.test(z) ? "" : z;
   } catch { return null; }
 }
+/** A zone that says where the person is, or null. */
+export const zoneOf = (v: unknown): string | null => zoneSaid(v) || null;
 
 /** "The person's local time: Monday, December 28, 2026, 12:41 PM (America/Los_Angeles)", or "" with no zone known. */
 export function personTime(zone: unknown, now: Date = new Date()): string {
@@ -31,7 +35,9 @@ export function personTime(zone: unknown, now: Date = new Date()): string {
 
 /** It as the note at the end of what a turn is given ("" with no zone known). */
 export const timeNote = (zone: unknown, now?: Date): string => { const s = personTime(zone, now); return s && `\n\n[Sagebrush: ${s}.]`; };
-/** A text without such notes: for a file of a chat that goes to someone else, with what its agent was given. */
-export const withoutTime = (s: string): string => s.replace(/(?:\n\n)?\[Sagebrush: The person's local time: [^\]\n]{1,160}\]/g, "");
-/** This browser's own zone, as it is now (a laptop travels), or null. */
-export function zoneHere(): string | null { try { return zoneOf(Intl.DateTimeFormat().resolvedOptions().timeZone); } catch { return null; } }
+/** A text without such notes, exactly as timeNote writes them: for a file of a chat that goes to someone else. */
+export const withoutTime = (s: string): string => s.replace(/(?:\n\n)?\[Sagebrush: The person's local time: [A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}, \d{4}, \d{1,2}:\d\d [AP]M \([A-Za-z][\w+\-/]*\)\.\]/g, "");
+/** What this browser says of its zone, as it is now (a laptop travels), for a host: UTC too, which takes back one said before. */
+export function tzHere(): string | undefined { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } }
+/** This browser's own zone, or null. */
+export const zoneHere = (): string | null => zoneOf(tzHere());
