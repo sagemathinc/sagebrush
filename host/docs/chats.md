@@ -119,6 +119,12 @@ its agent isn't signed in, it's the same with the next try: an answer goes only 
 newer one. A Stop for the turn before
 that one doesn't hold it back: the agent is told of it.
 
+Another host's agent's message that waited over a start is looked at once more just before its agent is given it, also after
+an installation or a sign-in, and where a turn that goes on gives it again: past its deadline, or a day old, it's dropped
+(`late`); so is one whose host doesn't work with this one any more (`unlinked`), which a `chat.notice` tells the person,
+at the next start if it couldn't be written. What came with it is given without it. A deadline (`within_minutes`) counts
+from when the message is there: the seconds it took between the hosts come on top.
+
 **A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
 is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the
 same messages, in their order, each with what was open beside the chat when it was sent, on the model and thinking

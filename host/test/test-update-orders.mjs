@@ -1,0 +1,198 @@
+// Messages to an agent, whatever comes between: updates and kills of the host at any step of a turn, a sign-in that fails, a
+// program that takes hours to install, deadlines that pass, hosts taken out, messages taken back. In random orders, each
+// from its number: a message is given once, whole; or never, and then something says why; and none is given that shouldn't
+// be any more. With the real conversations, logs and restarts, and a stand-in for the agent's program.
+//   bun host/test/test-update-orders.mjs [how many, 1500] [the first, 0]      (one order, told step by step: … 1 NUMBER)
+// ci: checks.1 order=102 runner=bun
+import "../../web/own-home.mjs";
+import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { notSignedIn } from "../src/agents/turn.ts";
+import { Chats } from "../src/chats/chats.ts";
+import { check } from "./kit.mjs";
+
+const { ok, done } = check("update-orders");
+const MANY = Number(process.argv[2] ?? 1500), FIRST = Number(process.argv[3] ?? 0);
+const home = mkdtempSync(join(existsSync("/dev/shm") ? "/dev/shm" : tmpdir(), "sborders-")), tick = () => new Promise((r) => setImmediate(r));
+const clock = Date.now, HOUR = 3_600_000;
+let ahead = 0;
+Date.now = () => clock() + ahead;
+
+/** One order of steps, random or `told`: what went wrong in it (nothing, if all's well), its steps, and what became of its
+ *  messages. */
+async function order(seed, told) {
+  let r = Math.imul(seed + 7919, 2654435761) >>> 0;
+  const rnd = (n) => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return Math.floor((n * r) / 2 ** 32); };
+  for (let i = 0; i < 5; i++) rnd(2);
+  const agent = rnd(2) ? "claude" : "codex", steps = [], wrong = [], gone = new Set(), record = [], sent = new Map();
+  let dir = join(home, String(seed)), C, t = null, id, runs = 0, copies = 0, signedOut = false, missing = false, there = null, mute = false;
+  const events = () => C.get(id).after(0, 1e9);
+  /** the messages a prompt gives: the person's in their own words (quoted, they're only recalled), another agent's quoted
+   *  under a line that says whose it is */
+  const inIt = (text) => [...sent.values()].filter((m) => (m.host ? new RegExp(`\\[A message from @friend@${m.host}[^\\]]*\\]\\n> ${m.text}`).test(text) : text.split("\n").some((l) => l.includes(m.text) && !l.trimStart().startsWith(">"))));
+  const open = () => {
+    t = there = null; runs++; mute = false;
+    // (its program, while it's missing: `there` ends the wait for it, well or not. A host that died waits for ever)
+    const gate = () => new Promise((well, no) => (there = (why) => { there = null; if (why) no(new Error(why)); else well(); }));
+    let coming = null;
+    C = new Chats({
+      dir, alone: true, log: () => {}, onEvent: () => {}, account: () => ({ id: "default", configDir: home }),
+      claude: { cwd: home, bin: () => { throw new Error("no program here"); }, privateDir: home, mcp: () => "{}", system: "" },
+      codex: { cwd: home, bin: () => { throw new Error("no program here"); }, overrides: [] },
+      contextNote: (_m, c) => `\n(shown: ${c.path})`, works: (host) => !gone.has(host),
+      prepare: () => (missing ? async (say) => { say({ type: "model_prep", state: "load", program: "it", step: "download", text: "Installing it" }); await (there ? coming : (coming = gate())); } : null),
+    });
+    const D = C.driver(agent);
+    D.turn = (_chat, turn, prompt, emit, _account, _make, handing) => {
+      let over, text;
+      const mine = {
+        id: turn, done: new Promise((f) => (over = f)), ended: false, canSteer: () => false, steer: () => false,
+        interrupt() { this.end("interrupted"); },
+        end(outcome) { if (this.ended) return; this.ended = true; emit({ type: "turn_finished", outcome }); over(outcome); },
+        /** the program is there, and is about to be given it: false if it isn't to be */
+        give() {
+          if (text !== undefined) return true;
+          try { text = handing(prompt) ?? prompt; } catch (e) { emit({ type: "turn_error", code: "x", message: String(e) }); this.end("error"); return false; }
+          for (const m of inIt(text)) {
+            if (m.host && gone.has(m.host)) wrong.push(`${m.id} given though its host was taken out`);
+            if (m.host && m.run < runs && m.until < Date.now() - 1000) wrong.push(`${m.id} given after its deadline`);
+          }
+          return true;
+        },
+        /** …and has it */
+        take() {
+          if (this.took) return true;
+          if (!this.give()) return false;
+          this.took = true; record.push({ said: text });
+          const again = /You may not have got /.test(text);
+          // (one that may have been had is given again with a word that says so)
+          for (const m of inIt(text)) { if (!again || !m.had) m.had++; if (m.file && !text.includes(`(shown: ${m.file})`)) wrong.push(`${m.id} given without its file`); }
+          return true;
+        },
+        finish() { if (this.take()) { emit({ type: "text_delta", text: "done" }); this.end("completed"); } },
+        refuse() { if (this.give()) { emit(notSignedIn(agent, "default")); this.end("error"); } },
+      };
+      t = mine;
+      emit({ type: "turn_started" });
+      return mine;
+    };
+    if (id) { C.resume(); const l = C.get(id), append = l.append.bind(l); l.append = (method, ...x) => { if (mute && method === "chat.notice") throw new Error("the disk is full"); return append(method, ...x); }; }
+  };
+  const runsNow = () => t && !t.ended;
+  const DO = {
+    person() { const m = { id: `m${sent.size}`, text: `words-${sent.size}.`, had: 0, run: runs, file: rnd(2) ? `f${sent.size}.pdf` : undefined }; sent.set(m.id, m); C.send(id, { id: m.id, text: m.text, ...(m.file ? { context: { path: m.file } } : {}) }); },
+    away(hours) {
+      const host = `h${rnd(2)}`; if (gone.has(host)) return false;
+      const m = { id: `ap-${sent.size}`, text: `words-${sent.size}.`, had: 0, run: runs, host, until: hours ? Date.now() + HOUR * hours : rnd(2) ? Date.now() + HOUR * (1 + rnd(3)) : Infinity };
+      sent.set(m.id, m); C.send(id, { id: m.id, text: m.text, from: `friend@${host}`, away: { host, ...(m.until < Infinity ? { until: m.until } : {}) } });
+    },
+    answer() {
+      const q = C.openQuestions(id)[0]; if (!q || [...sent.values()].some((m) => m.q === q.id && !m.back)) return false;
+      const m = { id: `m${sent.size}`, text: `words-${sent.size}.`, had: 0, run: runs, q: q.id }; sent.set(m.id, m); C.answer(id, q.id, { id: m.id, text: m.text });
+    },
+    ask() { if (C.openQuestions(id).length) return false; C.ask(id, [{ text: "Which one?" }]); },
+    back() {
+      const all = [...sent.values()].filter((m) => !m.host && !m.back); if (!all.length) return false;
+      const m = all[rnd(all.length)]; if (C.withdraw(id, m.id) === "withdrawn") { m.back = true; m.before = m.had; }
+    },
+    give() { if (!runsNow()) return false; t.give(); },
+    take() { if (!runsNow()) return false; t.take(); },
+    finish() { if (!runsNow()) return false; if (signedOut && !t.took) t.refuse(); else t.finish(); },
+    out() { if (signedOut) return false; signedOut = true; },
+    async in() { if (!signedOut) return false; signedOut = false; await tick(); C.signedIn(agent); },
+    /** its program is gone (an update of the computer's, say): the next turn has it installed, which takes till `there` */
+    gone() { if (missing) return false; missing = true; },
+    async there() { if (!missing) return false; missing = false; there?.(); await tick(); await tick(); },
+    async fails() { if (!there) return false; there("no network"); await tick(); },
+    hours() { ahead += HOUR * (1 + rnd(3)); },
+    unlink(all) { if (all) { gone.add("h0"); gone.add("h1"); return; } const h = `h${rnd(2)}`; if (gone.has(h) || rnd(3)) return false; gone.add(h); },
+    /** no notice can be written until the host starts again */
+    mute() { mute = true; },
+    async update(meanwhile) { C.paused = "upgrading"; C.interruptAll(); await tick(); if (meanwhile) meanwhile(); else if (!told && !rnd(3)) DO.person(); C.stopAll(); await tick(); open(); },
+    /** (the old host's writes after it go to the old folder) */
+    async kill() { const next = join(home, `${seed}-${++copies}`); cpSync(dir, next, { recursive: true }); dir = next; open(); },
+  };
+  const names = ["person", "person", "away", "away", "answer", "answer", "ask", "back", "give", "give", "take", "finish", "finish", "out", "in", "gone", "there", "fails", "hours", "unlink", "update", "update", "update", "kill", "kill"];
+  const step = async (name) => { const at = t; if ((await DO[name]()) === false) return; steps.push(name); if (rnd(4)) await tick(); if (t !== at && MANY === 1) steps.push("→turn"); };
+  try {
+    open();
+    id = C.create(agent, "an order").id;
+    if (told) await told(DO, { tick, C: () => C, id, sent });
+    else await step("person");
+    if (!told) for (let i = 6 + rnd(14); i > 0; i--) await step(names[rnd(names.length)]);
+    // …then nothing more goes wrong: signed in, and every turn runs to its end
+    steps.push("|"); signedOut = false; await tick(); await DO.there(); C.signedIn(agent); await tick();
+    // (what couldn't be given as its program wasn't there goes with the person's next message)
+    if (!C.isRunning(id) && C.ungiven.get(id)) DO.person();
+    for (let i = 0; i < 60 && C.isRunning(id); i++) { if (runsNow()) t.finish(); await tick(); await tick(); }
+    if (runsNow() || C.isRunning(id)) wrong.push("it never comes to rest");
+    const log = events(), of = (m, why) => log.some((e) => e.method === "chat.receipt" && e.params.id === m.id && e.params.state === "dropped" && e.params.reason === why);
+    const notices = log.filter((e) => e.method === "chat.notice").map((e) => e.params), unsure = notices.some((n) => /may not have been|might not|couldn.t tell/.test(n.text));
+    const waits = new Set([...(C.queued.get(id) ?? []), ...(C.ungiven.get(id)?.msgs ?? [])].map((m) => m.id));
+    // (a turn the host died in, not one it stopped itself, shows as cut off: the person sees that, and can go on)
+    const cut = new Set(), for_ = new Map();
+    for (const { method, params: p } of log) {
+      if (method === "chat.message" && Array.isArray(p.its)) for_.set(p.id, p.its);
+      if (p.event?.type === "turn_started") t = { its: (p.messages ?? []).flatMap((x) => for_.get(x) ?? [x]) };
+      if (p.event?.type === "turn_finished") for (const x of t.its) if (p.event.outcome === "error" && p.event.ended?.by === "nobody") cut.add(x); else cut.delete(x);
+    }
+    const isOpen = (m) => !!m.q && C.openQuestions(id).some((q) => q.id === m.q);
+    for (const m of sent.values()) {
+      m.end = m.had ? "given" : m.back ? "taken back" : of(m, "late") ? "late" : of(m, "unlinked") ? "unlinked" : unsure ? "unsure" : cut.has(m.id) ? "cut off" : isOpen(m) ? "asked again" : waits.has(m.id) ? "waits" : "lost";
+      if (m.had > 1) wrong.push(`${m.id} given ${m.had} times`);
+      if (m.back && m.had > m.before) wrong.push(`${m.id} given though it was taken back`);
+      if (m.end === "lost" || m.end === "waits") wrong.push(`${m.id} ${m.end}`);
+      if (m.end === "unlinked" && !notices.some((n) => n.text.includes(`@friend@${m.host}`) && n.text.includes("doesn't work with this one any more"))) wrong.push(`${m.id}: its host was taken out, and nobody was told`);
+      // (answered, it's closed; an answer that its agent may not have had has it open again. Not where there was another)
+      if (m.q && isOpen(m) === (m.end === "given") && !unsure && !cut.has(m.id) && ![...sent.values()].some((x) => x.q === m.q && x !== m)) wrong.push(`${m.id} ${m.end}, and ${m.q} is ${isOpen(m) ? "open" : "closed"}`);
+    }
+    if (MANY === 1) console.log(log.map((e) => `${e.method} ${JSON.stringify(e.params).slice(0, 260)}`).join("\n"), "\n", record);
+  } catch (e) { wrong.push(String(e?.stack ?? e).slice(0, 400)); }
+  finally { try { C.stopAll(); } catch {} }
+  return { seed, agent, wrong, steps: steps.join(" "), ends: [...sent.values()].map((m) => m.end), dirs: copies };
+}
+
+// ---- what a review found, each by itself
+const row = async (words, want, told) => { const o = await order(`row${++rows}`, told); ok(!o.wrong.length && o.ends.join() === want, words, [o.wrong, o.ends]); };
+let rows = 0;
+if (MANY > 1) {
+  await row("an update cuts a turn off, and what waited behind it is too old by the time the host is up: the turn goes on all the same", "given,late",
+    async (DO) => { DO.person(); DO.away(1); await DO.update(DO.hours); });
+  await row("…or the host that it came from was taken out", "given,unlinked", async (DO) => { DO.person(); DO.away(); await DO.update(() => DO.unlink(true)); });
+  await row("a turn that goes on isn't signed in; signed in, a second update comes before its agent has it: it goes on again", "given",
+    async (DO, w) => { DO.person(); await DO.update(); DO.out(); DO.finish(); await w.tick(); await DO.in(); await DO.update(); });
+  await row("…or the host dies then", "given", async (DO, w) => { DO.person(); await DO.update(); DO.out(); DO.finish(); await w.tick(); await DO.in(); await DO.kill(); });
+  await row("a message that waits for its agent's program over a start of the host, and past its deadline: not given", "late",
+    async (DO, w) => { DO.gone(); DO.away(1); await w.tick(); await DO.update(DO.hours); });
+  await row("…also where the deadline passes only while the program is installed", "late", async (DO, w) => { DO.gone(); DO.away(1); await w.tick(); await DO.update(); DO.hours(); await DO.there(); });
+  await row("…and where its host is taken out in that time; what the person wrote is given", "unlinked,given,given",
+    async (DO, w) => { DO.gone(); DO.away(); await w.tick(); DO.person(); await DO.fails(); DO.person(); await w.tick(); DO.unlink(true); });
+  await row("a deadline that passes between a turn's start and the moment its agent is given it", "late", async (DO) => { DO.gone(); DO.away(1); await DO.update(); DO.hours(); await DO.there(); });
+  await row("another host's message is refused, not signed in, and tried again as the host dies: given after that (the turn of the person's own words shows as cut off)", "given,cut off",
+    async (DO, w) => { DO.away(); DO.out(); DO.finish(); await w.tick(); DO.person(); await DO.kill(); });
+  await row("an answer cut off by an update, sent once more as that waits, and then taken back: not given, and its question is open", "given,taken back",
+    async (DO, w) => {
+      DO.person(); DO.finish(); await w.tick(); DO.ask(); DO.answer();
+      await DO.update(() => { const m = w.sent.get("m1"); w.C().answer(w.id, m.q, { id: m.id, text: m.text }); m.back = w.C().withdraw(w.id, m.id) === "withdrawn"; m.before = 0; });
+      if (!w.C().openQuestions(w.id).length) throw new Error("its question is closed");
+    });
+  await row("the word that a host was taken out can't be written, and the host dies: it's said at the next start", "given,unlinked",
+    async (DO) => { DO.person(); DO.away(); DO.mute(); DO.unlink(true); DO.finish(); await tick(); await DO.kill(); });
+}
+
+const ends = {}, bad = [];
+try {
+  for (let i = FIRST; i < FIRST + MANY; i++) {
+    const o = await order(i);
+    for (const e of o.ends) ends[e] = (ends[e] ?? 0) + 1;
+    if (o.wrong.length) bad.push(o);
+    await tick(); rmSync(join(home, String(i)), { recursive: true, force: true });
+    for (let k = 1; k <= o.dirs; k++) rmSync(join(home, `${i}-${k}`), { recursive: true, force: true });
+  }
+} finally { rmSync(home, { recursive: true, force: true }); }
+console.log(JSON.stringify(ends));
+for (const o of bad.sort((a, b) => a.steps.length - b.steps.length).slice(0, process.env.SHOW ? Number(process.env.SHOW) : 5)) console.log(`${o.seed} ${o.agent}: ${o.wrong.join("; ")}\n    ${o.steps}`);
+ok(!bad.length, `${MANY} random orders: each message given once and whole, or never and it's said why`, `${bad.length} orders went wrong: ${bad.slice(0, 20).map((o) => o.seed).join(" ")}`);
+if (MANY > 1000) ok(["given", "taken back", "late", "unlinked", "unsure"].every((e) => ends[e] > 5), "…and every such end was among them", ends);
+done();
