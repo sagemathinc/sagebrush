@@ -6,6 +6,7 @@
 //   - Cancel ends a save at once: nothing is read after it, and nothing saved;
 //   - each file of a drive with more than one .zip takes can be found and saved by itself; Save all says that it's too much;
 //   - a dialog that is gone isn't kept, nor what was typed in it;
+//   - which browsers may be cleared by themselves: every one on an iPhone or iPad, but not from the home screen;
 //   - a sign-out asks first when something begun here may still make this browser one of the account's.
 //   CHROME=google-chrome node web/workspace/test-my-files-keys-ui.mjs
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -21,7 +22,7 @@ let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 600) : "")); if (!c) failures++; };
 
 const dir = mkdtempSync(join(tmpdir(), "sb-keys-ui-")), entry = join(dir, "entry.ts");
-writeFileSync(entry, [["KeysUI", "my-files-keys-ui.ts"], ["DriveKeys", "my-files-keys.ts"], ["signOutGuard", "account.ts"]].map(([n, f]) => `export { ${n} } from ${J(join(here, f))};`).join("\n"));
+writeFileSync(entry, [["KeysUI", "my-files-keys-ui.ts"], ["clearsItself", "my-files-keys-ui.ts"], ["DriveKeys", "my-files-keys.ts"], ["signOutGuard", "account.ts"]].map(([n, f]) => `export { ${n} } from ${J(join(here, f))};`).join("\n"));
 const js = execFileSync("bun", ["build", entry, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 rmSync(dir, { recursive: true, force: true });
 const html = `<!doctype html><script type="module">import * as m from "/s.js"; Object.assign(window, m);
@@ -54,6 +55,12 @@ try {
   const has = (t) => P.until(`(dlg()?.innerText ?? "").includes(${J(t)})`, 10000);
   const gone = () => P.until(`!dlg()`, 10000);
   const press = (l) => P.ev(`(press(${J(l)}), true)`);
+
+  {
+    const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15", IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/138.0 Mobile/15E148 Safari/604.1";
+    const is = await P.ev(`${J([[IPHONE, 5], [IPHONE, 5, true], [MAC, 5], [MAC, 0], ["Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/138.0 Mobile Safari/537.36", 5]])}.map(([userAgent, maxTouchPoints, standalone]) => clearsItself({ userAgent, maxTouchPoints, standalone })).join()`);
+    ok(is === "true,false,true,false,false", "cleared by itself: an iPhone's browser, an iPad's that says it's a Mac; not from the home screen, a Mac, or Android", is);
+  }
 
   // ---- Remove, while this browser hasn't looked whether a removal is unfinished; when looking failed; and with none
   for (const [seal, warns, when] of [[{ left: 1, why: "unseen" }, true, ""], [{ left: 1, why: "failed" }, true, " (also when looking failed)"], [{ left: 0 }, false]]) {

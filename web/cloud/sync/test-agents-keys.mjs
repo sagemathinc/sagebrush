@@ -21,6 +21,8 @@
 //   - the server names another account's volume as this one's: never opened, and nothing here is made its copy;
 //   - reloaded while it waits to be approved, no browser is asked about it; signed out while it's being added, that is said;
 //   - signed in long ago: asked to sign in again first; the code put off with Later is said until there is a saved one.
+//   - on an iPhone, the account's only browser: no Later; closed without the code, "not safe yet" stands where "saved" would,
+//     and it's asked once a visit, until the code was typed back or another browser opens the files too.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome node web/cloud/sync/test-agents-keys.mjs
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -30,7 +32,7 @@ import { startCloud } from "./test-harness.mjs";
 import { device, deviceOrigin, offline } from "../../workspace/cloud-devices.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), DIST = join(here, "../..", "dist");
-const A = "a9f2a9f2-0001-4a9f-8a9f-a9f2a9f2a901", OLD = "a9f2a9f2-0002-4a9f-8a9f-a9f2a9f2a902", LEFT = "a9f2a9f2-0003-4a9f-8a9f-a9f2a9f2a903", NAMED = "a9f2a9f2-0004-4a9f-8a9f-a9f2a9f2a904";
+const A = "a9f2a9f2-0001-4a9f-8a9f-a9f2a9f2a901", OLD = "a9f2a9f2-0002-4a9f-8a9f-a9f2a9f2a902", LEFT = "a9f2a9f2-0003-4a9f-8a9f-a9f2a9f2a903", NAMED = "a9f2a9f2-0004-4a9f-8a9f-a9f2a9f2a904", PHONE = "a9f2a9f2-0005-4a9f-8a9f-a9f2a9f2a905";
 const J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 900) : "")); if (!c) failures++; };
@@ -44,13 +46,13 @@ const DLG = `document.querySelector("dialog.mfk[open]")`;
 const NOTE = `(document.querySelector("#side-files-body .ft-notice")?.textContent ?? "")`;
 
 const R2 = { R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) };
-const h = await startCloud({ accounts: [A, OLD, LEFT, NAMED], cloud: true, bindings: { SYNC_E2E: "1", ...R2 } });
+const h = await startCloud({ accounts: [A, OLD, LEFT, NAMED, PHONE], cloud: true, bindings: { SYNC_E2E: "1", ...R2 } });
 const browsers = [], origins = [];
 try {
   // (as an account that signed in with an email has it)
   await (await h.mf.getD1Database("SHARE_DB", "sync")).prepare("UPDATE accounts SET email = ?2 WHERE account_id = ?1").bind(A, "person@example.com").run();
-  for (let i = 0; i < 10; i++) {
-    origins.push(await deviceOrigin({ target: h.url, cookie: await h.signIn(i === 3 || i === 8 ? OLD : i > 6 && i < 9 ? NAMED : i > 3 ? LEFT : A), files: DIST }));
+  for (let i = 0; i < 12; i++) {
+    origins.push(await deviceOrigin({ target: h.url, cookie: await h.signIn(i > 9 ? PHONE : i === 3 || i === 8 ? OLD : i > 6 && i < 9 ? NAMED : i > 3 ? LEFT : A), files: DIST }));
     browsers.push(await device());
   }
   const load = async (P, i, path = "/agents/?ui=next&chat&speed=20") => {
@@ -59,8 +61,9 @@ try {
     for (let t = 0; t < 150 && P.loads === n; t++) await new Promise((r) => setTimeout(r, 100));
     await P.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
   };
-  const tab = async (i, before = "") => {
+  const tab = async (i, before = "", ua = "") => {
     const P = await browsers[i].tab();
+    if (ua) await P.send("Emulation.setUserAgentOverride", { userAgent: ua });
     browsers[i].handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") void P.send("Page.handleJavaScriptDialog", { accept: true }); });
     // (what the page's tabs tell each other, for the check below)
     await P.send("Page.enable", {});
@@ -871,6 +874,64 @@ try {
     await gone(e);
     const known = await last();
     ok(known[1] === "Stay,Forget it too,Only sign out", "e: …with a new one saved there it can", known);
+  }
+  // ---- an iPhone, the account's only browser
+  {
+    const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
+    const f = await tab(10, "", IPHONE), choices = (P) => P.ev(`[...${DLG}.querySelectorAll(".mfk-acts button")].map((x) => x.textContent).join()`);
+    const unsafe = (P) => P.until(`/not safe yet: save your recovery code/.test((${PLACE})?.text ?? "")`, 40000).catch(async (e) => { throw new Error(`not said: ${J([await line(P), await text(P), await P.ev(NOTE)])}: ${e.message}`); });
+    await title(f, "Your recovery sheet");
+    ok((await choices(f)) === "Close,I saved it" && /as a note, not as this site's password/.test(await text(f)), "f: on an iPhone that is the only browser, the code can't be put off for later, and the sheet says how to keep it", await text(f));
+    await press(f, "Close");
+    await gone(f);
+    await unsafe(f);
+    await put(f, "/written.txt", "on the phone");
+    ok(/Not safe yet: save your recovery code/.test(await f.ev(NOTE)) && !/\bsaved\b/.test(await line(f)), "f: closed all the same: Files says not safe yet, where it would say saved", [await f.ev(NOTE), await line(f)]);
+    await sleep(3000);
+    ok((await text(f)) === null, "f: …and isn't asked about it again in that visit");
+    // (another visit: what sessionStorage has is gone with the tab)
+    await f.ev(`(sessionStorage.clear(), true)`);
+    await load(f, 10);
+    await title(f, "Not safe yet", 40000);
+    ok((await choices(f)) === "Close,Get a new code", "f: the next visit asks once, by itself", await text(f));
+    await press(f, "Close");
+    await gone(f);
+    await unsafe(f);
+    ok((await get(f, "/written.txt")) === "on the phone", "f: what was written stays, and goes on being saved");
+    await load(f, 10);
+    await unsafe(f);
+    await sleep(3000);
+    ok((await text(f)) === null, "f: closed, a reload doesn't ask again");
+    // (one more browser that opens them: no longer this one alone)
+    const g = await tab(11);
+    await approveFrom(f, g);
+    await saved(f);
+    await note(f, /You haven't saved a recovery code/);
+    ok(true, "f: with another browser that opens the files it's saved, and only the notice is left");
+    await menu(f, "Browsers and recovery…");
+    await f.until(`(${DLG}?.querySelectorAll(".mfk-row").length ?? 0) === 2`, 30000);
+    await press(f, "Remove");
+    await f.until(`/^Remove “/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`);
+    await press(f, "Remove");
+    await title(g, "This browser was removed", 60000);
+    await f.ev(`(${DLG}?.close(), true)`);
+    await gone(f);
+    await unsafe(f);
+    await f.ev(`(sessionStorage.clear(), true)`);
+    await load(f, 10);
+    await title(f, "Not safe yet", 40000);
+    await press(f, "Get a new code");
+    await title(f, "Your recovery sheet");
+    await savedIt(f);
+    await has(f, "Your new code works now");
+    await press(f, "Done");
+    await gone(f);
+    await saved(f);
+    await f.ev(`(sessionStorage.clear(), true)`);
+    await load(f, 10);
+    await saved(f);
+    await sleep(3000);
+    ok(!/recovery code/.test(await f.ev(NOTE)) && (await text(f)) === null && f.errors.length === 0, "f: alone again, a new code saved from there: saved, and nothing is asked in a later visit", [await f.ev(NOTE), await text(f), f.errors.slice(0, 3)]);
   }
   // ---- a removal never finished, and the browser that could is lost
   {
