@@ -26,6 +26,9 @@ export type OpenModel = {
   temperature?: number;
   /** how much it thinks before it answers (core-backends.ts levelsOf; unset: the browser's last choice, high at first) */
   think?: string;
+  /** the chat's name for OpenRouter (random: it says nothing of the chat or the person), which keeps a named chat with one
+   *  provider, so what that has read already isn't paid for in full again */
+  chatName?: string;
   maxSteps?: number;
   maxTokens?: number;
   context?: number;
@@ -76,10 +79,11 @@ export const unbatch = (id: string) => id.replace(/:batch$/, "");
 export const batchOnly = (m: { id: string; endpoints?: unknown }) => isBatch(m.id) || (Array.isArray(m.endpoints) && m.endpoints.length > 0 && !m.endpoints.includes("/api/v1/chat/completions"));
 /** A chat's saved model as it can run: a ":batch" choice made its base model ("(batch)" out of its name). */
 export function normalizeSaved(m: OpenModel): boolean {
-  // (a choice kept from when no model was let think: `reasoning` said so. How it thinks isn't known: any level)
+  // (a choice kept from when no model was let think: `reasoning` said so. How it thinks isn't known: on or off, till the
+  //  catalogue says)
   const old = m.caps as (Caps & { reasoning?: unknown; maxTokens?: number }) | undefined;
   if (old && "reasoning" in old) {
-    m.caps = { json: old.json, stop: old.stop, think: { must: !!old.maxTokens, efforts: ["high", "medium", "low"] } };
+    m.caps = { json: old.json, stop: old.stop, think: { must: !!old.maxTokens, efforts: [] }, guess: true };
     normalizeSaved(m);
     return true;
   }

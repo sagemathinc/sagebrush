@@ -153,6 +153,7 @@ function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | n
  *  The models IN this browser: only while this tab is open; the key stays here. `left`: it closes, nothing chosen. */
 export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone: AbortSignal }, left = to?.gone): Promise<(OpenModel & { _key?: string }) | null> {
   const toHost = to?.host;
+  wanted = now?.think;
   style();
   return new Promise((done) => {
     const dlg = el("div", { className: "om-dlg" });
@@ -343,8 +344,11 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
 //  "Newest", the catalogue's created; "Largest context"; ties by name. Another order (e.g. a ranking for agents) is one
 //  more entry here, put first: the menu and the list read only SORTS and sortBy.)
 const SORT = "sb-open-model-sort", DEFAULT_SORT = "best";
-export const stepCost = (m: Pick<CatModel, "inPerM" | "outPerM"> & { caps?: CatModel["caps"] }) => stepCostAt(m, thinkOf(m));
-const stepOf = (m: { caps?: CatModel["caps"] }) => { const n = STEP.think[thinkOf(m) ?? ""] ?? 0; return `${STEP.in / 1000}k in + ${STEP.out / 1000}k out${n ? ` + about ${n / 1000}k of thinking` : ""}`; };
+//  (how much it thinks is the chat's: a model chosen for it keeps that)
+let wanted: string | undefined;
+const levelNow = (m: { caps?: CatModel["caps"] }) => thinkOf({ caps: m.caps, think: wanted });
+export const stepCost = (m: Pick<CatModel, "inPerM" | "outPerM"> & { caps?: CatModel["caps"] }) => stepCostAt(m, levelNow(m));
+const stepOf = (m: { caps?: CatModel["caps"] }) => { const n = STEP.think[levelNow(m) ?? ""] ?? 0; return `${STEP.in / 1000}k in + ${STEP.out / 1000}k out${n ? ` + about ${n / 1000}k of thinking` : ""}`; };
 export const stepWords = (x: number) => (x <= 0 ? "free" : x < 0.00001 ? "<$0.00001" : `$${x >= 0.01 ? x.toFixed(3).replace(/0+$/, "").replace(/\.$/, "") : Number(x.toPrecision(2))}`);
 const byKey = (key: (m: CatModel) => number) => (ms: CatModel[]) => [...ms].sort((a, b) => key(a) - key(b) || a.name.localeCompare(b.name));
 /** "Best for agents" (model-rank.ts): each current line's newest version first, by agent quality for the price; its
@@ -357,7 +361,9 @@ export function bestRows(ms: CatModel[], query = ""): BestRow[] {
   // (its cost a step in the row's own words (as the row and Cheapest say), never a second
   //  estimate beside it)
   const stepSaid = (m: CatModel | undefined) => { if (!m) return null; const c = stepCost(m); return Number.isFinite(c) ? (c > 0 ? `≈${stepWords(c)} a step` : "free") : null; };
-  const why = (e: Ranked, m?: CatModel) => { const s = stepSaid(m); const reason = s ? e.reason.replace(/≈\S+ a step/, s) : e.reason; return `${reason}${e.basis !== "rated" && !/estimat/i.test(e.reason) ? " (quality estimated from related versions)" : ""}`; };
+  // (and how many times it the newest version costs, of the same)
+  const times = (e: Ranked, m?: CatModel) => { const n = m && by.get(e.newerVersion ?? ""), x = n ? stepCost(n) / stepCost(m!) : NaN; return Number.isFinite(x) ? `, ${x >= 10 ? Math.round(x) : Number(x.toFixed(1))}× the price` : null; };
+  const why = (e: Ranked, m?: CatModel) => { const s = stepSaid(m), x = times(e, m); const reason = (s ? e.reason.replace(/≈\S+ a step/, s) : e.reason).replace(/, \d+× the price/, (was) => x ?? was); return `${reason}${e.basis !== "rated" && !/estimat/i.test(e.reason) ? " (quality estimated from related versions)" : ""}`; };
   const seen = new Set<string>(), out: BestRow[] = [];
   for (const e of r.entries) {
     const m = by.get(e.id);

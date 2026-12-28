@@ -12,13 +12,15 @@ export type Caps = { json: "json_schema" | "json_object" | "none"; stop: boolean
   /** a model that thinks before it answers: whether it always does, and the levels it has (OpenRouter's words, as its catalogue lists them) */
   think?: { must: boolean; efforts: string[] };
   /** the longest reply it can give, thinking and all, and its context: tokens */
-  room?: number; window?: number };
+  room?: number; window?: number;
+  /** kept from before models were let think, so how it thinks isn't known: asked of the catalogue at its next use */
+  guess?: true };
 /** OpenRouter's model metadata (GET /api/v1/models), as Caps. */
 export function capsOf(m: { supported_parameters?: string[]; reasoning?: { mandatory?: boolean; supported_efforts?: string[] | null } | null; top_provider?: { max_completion_tokens?: number | null } | null; context_length?: number | null } | null | undefined): Caps {
   const sp = new Set(m?.supported_parameters ?? []), n = (x: unknown) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Math.floor(Number(x)) : 0);
   const json = sp.has("structured_outputs") ? "json_schema" : sp.has("response_format") ? "json_object" : "none";
   // (null: any level; none listed: only on or off)
-  const e = m?.reasoning?.supported_efforts, efforts = e === null ? ["high", "medium", "low"] : Array.isArray(e) ? e.filter((x) => LEVELS.includes(x)) : [];
+  const e = m?.reasoning?.supported_efforts, efforts = e === null ? LEVELS : Array.isArray(e) ? e.filter((x) => LEVELS.includes(x)) : [];
   const room = n(m?.top_provider?.max_completion_tokens), window = n(m?.context_length);
   return { json, stop: sp.has("stop"), ...(sp.has("reasoning") && m?.reasoning ? { think: { must: !!m.reasoning.mandatory, efforts } } : {}), ...(room ? { room } : {}), ...(window ? { window } : {}) };
 }
@@ -33,7 +35,7 @@ export function levelsOf(c: Caps | undefined): string[] {
 /** The level of `levels` for the one wanted: that one, else the nearest that thinks, the higher of two. */
 export function levelFor(levels: string[], want: string): string | null {
   if (!levels.length || levels.includes(want)) return levels.length ? want : null;
-  const at = LEVELS.indexOf(want), can = levels.filter((x) => x !== "none");
+  const at = LEVELS.indexOf(want === "on" ? "high" : want), can = levels.filter((x) => x !== "none");
   if (can.includes("on")) return "on";
   return can.reduce((a, b) => (Math.abs(LEVELS.indexOf(b) - at) <= Math.abs(LEVELS.indexOf(a) - at) ? b : a));
 }
@@ -42,6 +44,9 @@ export const reasoningOf = (c: Caps | undefined, level: string | null): Record<s
   !c?.think || !level ? undefined : level === "on" ? { enabled: true } : level !== "none" ? { effort: level } : c.think.efforts.includes("none") ? { effort: "none" } : { enabled: false };
 /** The longest reply asked for where the model's own isn't known: of OpenRouter, and of an endpoint of the person's own. */
 export const ROOM = 32_000, ROOM_OWN = 8192;
+/** …and at most, whatever a model says of itself: OpenRouter uses only the providers that allow the length asked for, and few
+ *  allow the longest. */
+export const ROOM_MOST = 65_536;
 /** …and what is asked for next where a request is refused as too long. */
 export const ROOMS = [65_536, 32_000, 16_384, 8192, 4096, 2048, 1024];
 /** What an agent's step costs is estimated with: tokens in, tokens out, and as many again of thinking by its level. */

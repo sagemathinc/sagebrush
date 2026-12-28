@@ -465,13 +465,18 @@ try {
     await until(`/thinks: high/.test(${line})`);
     ok("OM-think-price", /about 3k of thinking/.test(price), "its price counts what it's likely to think", price);
     await say("think of it", `/hello: think of it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
-    ok("OM-think", sent() === "high,200000,false", "a model that thinks is asked for high, and for a reply as long as it can give", sent());
+    ok("OM-think", sent() === "high,65536,false", "a model that thinks is asked for high, and for a long reply", sent());
     await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-dlg .om-think')`);
     const opts = await ev(`[...document.querySelectorAll('.om-set-dlg .om-think option')].map((o) => o.textContent).join()`);
     await ev(`(() => { const s = document.querySelector('.om-set-dlg .om-think'); s.value = "max"; s.dispatchEvent(new Event("change")); document.querySelector('.om-set-dlg .om-set-x').click(); return true; })()`);
     await until(`/thinks: highest/.test(${line})`);
     await say("more of it", `/hello: more of it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
-    ok("OM-think-set", opts === "Low,High,Highest" && sent() === "max,200000,false" && (await ev(`localStorage.getItem("sb-open-model-think")`)) === "max", "its settings offer the levels it has; the one chosen counts from the next message, and for the next chat", [opts, sent()]);
+    ok("OM-think-set", opts === "Low,High,Highest" && sent() === "max,65536,false" && (await ev(`localStorage.getItem("sb-open-model-think")`)) === "max", "its settings offer the levels it has; the one chosen counts from the next message, and for the next chat", [opts, sent()]);
+    // (the picker opened again, for this chat: the price at what it thinks, whatever another chat chose since)
+    await ev(`(localStorage.setItem("sb-open-model-think", "low"), document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-dlg .om-change')`); await ev(`(document.querySelector('.om-set-dlg .om-change').click(), true)`);
+    await until(`!!document.querySelector('.om-dlg .om-item[data-id="deep/think"] .om-step')`);
+    const again = await ev(`(() => { const e = document.querySelector('.om-dlg .om-item[data-id="deep/think"] .om-step'); return [e.textContent, e.title]; })()`);
+    ok("OM-think-price-own", again[0].includes("$0.028") && /about 8k of thinking/.test(again[1]), "the picker opened for a chat that thinks its highest: priced so", again);
   }
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint

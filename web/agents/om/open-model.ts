@@ -17,7 +17,7 @@
 //     not to remember it) and for their account alone (kept-for.ts), sent only to the endpoint they're for, in its Authorization header; never in a
 //     chat, never logged, never to a host.
 import type { RawModel } from "./model-rank";
-import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
+import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_MOST, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
@@ -53,8 +53,8 @@ import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, t
 export const DEFAULT_STEPS = 50, UNLIMITED = 0;
 /** A step's reply at most, on this browser's GPU (its output is the slow part: a few tokens a second on a laptop). */
 export const LOCAL_MAX_TOKENS = 512;
-/** The longest reply asked for: the model's own (OpenRouter's catalogue), nothing shorter of ours. */
-const roomOf = (m: OpenModel) => m.maxTokens ?? (m.provider === "webllm" ? LOCAL_MAX_TOKENS : m.caps?.room ?? (m.provider === "openrouter" ? ROOM : ROOM_OWN));
+/** The longest reply asked for: the model's own (OpenRouter's catalogue), up to ROOM_MOST. */
+const roomOf = (m: OpenModel) => m.maxTokens ?? (m.provider === "webllm" ? LOCAL_MAX_TOKENS : Math.min(ROOM_MOST, m.caps?.room ?? (m.provider === "openrouter" ? ROOM : ROOM_OWN)));
 export const stepCap = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UNLIMITED ? Infinity : m.maxSteps ?? DEFAULT_STEPS);
 /** Web search for new chats: on unless the person last turned it off (William, Dec 20: "YES" on by default, "a
  *  checkbox so the user can turn it off, either to save money or for privacy or benchmarking"). */
@@ -266,7 +266,7 @@ export function piSpecOf(m: OpenModel, by: Sender): PiSpec {
   const base = m.provider === "openrouter" ? openRouterBase() : endpointBase(String(m.base ?? ""));
   if (!base) throw new Error("This chat's endpoint URL isn't allowed (https, or http only to this computer or a private address): choose its model again.");
   const slot = keySlot(m);
-  return piOpenAI({ base, key: keyForTurn(slot, by), model: m.model, caps: m.caps ?? DEFAULT_CAPS, think: thinkOf(m), name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: mayTrain(m), zdr: m.zdr }), web: () => webOn(m) } : {}) });
+  return piOpenAI({ base, key: keyForTurn(slot, by), model: m.model, caps: m.caps ?? DEFAULT_CAPS, think: thinkOf(m), name: m.name, label: labelOf(m), chat: m.chatName, context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: mayTrain(m), zdr: m.zdr }), web: () => webOn(m) } : {}) });
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
  *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
@@ -282,7 +282,7 @@ export const modelKey = (m: OpenModel) => `${m.provider}|${m.base ?? ""}|${m.mod
 const clearsOf = (t: Thread) => t.entries.filter((e) => e.kind === "user" && e.marker === "context-cleared").length;
 
 // ---- a chat's conversation so far, as the model's own turns (its answers as the final calls it made)
-const MAX_HISTORY = 10, HISTORY_CHARS = 16_000;
+const MAX_HISTORY = 10, HISTORY_CHARS = 16_000, ANSWER_CHARS = 9000, ASKED_CHARS = 3000;
 const textOf = (t: Turn) => t.parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
 /** The conversation before the message being answered, as one marked block of plain text (the person's messages and
  *  the agent's FINAL answers of completed turns only: no failed tool chatter, no "I stopped" notes), capped; never as
@@ -312,8 +312,11 @@ export function historyOf(t: Thread): Msg[] {
     // (a completed turn's answer only: a failed or interrupted one, and our own "_I stopped …_" notes, aren't history)
     if (e.outcome !== "completed") continue;
     const text = textOf(e).split("\n\n").filter((x) => !/^_.*_$/s.test(x.trim())).join("\n\n").trim();
-    if (text) out.push({ role: "assistant", content: JSON.stringify({ thought: "", tool: "final", args: { answer: text } }) });
+    // (a very long one: its end, where the next message goes on from, and never without the message it answers)
+    if (text) out.push({ role: "assistant", content: JSON.stringify({ thought: "", tool: "final", args: { answer: text.length > ANSWER_CHARS ? `(its beginning left out)\n${text.slice(-ANSWER_CHARS)}` : text } }) });
   }
+  const asked = out.at(-2);
+  if (asked?.role === "user" && asked.content.length > ASKED_CHARS) asked.content = `${asked.content.slice(0, ASKED_CHARS)}\n(the rest of it left out)`;
   // (two user messages in a row (one whose turn failed): kept, the model sees both; at most the last exchanges, capped)
   let msgs = out.slice(-MAX_HISTORY * 2);
   while (msgs.length > 1 && msgs.reduce((a, m) => a + m.content.length, 0) > HISTORY_CHARS) msgs = msgs.slice(1);
@@ -343,6 +346,17 @@ export function openModels(d: OMDeps) {
     addEventListener("beforeunload", () => { leaving = true; setTimeout(() => { leaving = false; }, 3000); });
     addEventListener("pagehide", () => { leaving = true; });
     addEventListener("pageshow", () => { leaving = false; });
+  }
+
+  /** What a model kept from before models were let think can do, asked of the catalogue once: whether that changed anything. */
+  let listed: Promise<CatModel[]> | null = null;
+  async function factsOf(m: OpenModel): Promise<boolean> {
+    if (!m.caps?.guess || m.provider !== "openrouter") return false;
+    const asked = (listed ??= catalogue(openRouterBase(), AbortSignal.timeout(8000)));
+    const row = await asked.then((c) => c.find((x) => x.id === m.model), () => { if (listed === asked) listed = null; return undefined; });
+    if (!row || !m.caps?.guess) return false;
+    m.caps = row.caps; d.save();
+    return true;
   }
 
   /** A turn answering `prompt`; `opened`: the files that were open beside the chat as the person sent it (else now's); `by`:
@@ -423,10 +437,20 @@ export function openModels(d: OMDeps) {
       const ticker = setInterval(live, 1000);
       void done.then(() => clearInterval(ticker));
       const speeds = () => ({ ...(inMs ? { prefill_tps: inTok / (inMs / 1000) } : {}), ...(outMs ? { decode_tps: outTok / (outMs / 1000) } : {}) });
+      if (m.provider !== "webllm") {
+        if (await orStop(factsOf(m)).catch(() => false)) emit({ type: "turn_info", effort: thinkOf(m) ?? undefined });
+        if (ac.signal.aborted) return finish("interrupted");
+        // (how much it thinks is the chat's from its first turn on: a choice made in another chat isn't this one's)
+        if (m.think === undefined && levelsOf(m.caps).length) m.think = thinkPref();
+        m.chatName ??= [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+        d.save();
+      }
       // (the chat's own model's transcript (Pi's), while it's the same model and no "Context cleared" came since; else
       //  what the chat said so far, one marked block before the message)
       const key = modelKey(m), clears = clearsOf(t);
-      const known = answeredIn(t), own = ownTranscript(t.omSession, key, clears, known);
+      const known = answeredIn(t), kept = ownTranscript(t.omSession, key, clears, known);
+      // (one kept from before what a model thought was left out)
+      const own = kept && withoutThought(kept);
       // (a model with the tools: the files open beside the chat as the person sent this, a note after their words (the
       //  current request: never cut to fit a context))
       const withTools = !!d.files && m.tools !== false;
@@ -489,7 +513,7 @@ export function openModels(d: OMDeps) {
       const think = (_turn: number, delta: string) => {
         const left = THOUGHT_SHOWN - thought;
         thought += delta.length;
-        if (left > 0 && delta) emit({ type: "thinking_delta", text: delta.length < left ? delta : `${delta.slice(0, left)}\n\n(It thinks on; no more of it is shown.)` });
+        if (left >= 0 && delta) emit({ type: "thinking_delta", text: delta.length <= left ? delta : `${delta.slice(0, left)}\n\n(It thinks on; no more of it is shown.)` });
       };
       // (a streamed reply that tells the person to run open(<address>): shown again with the address alone (tidy))
       const tidyStreamed = () => { for (const [id, t0] of texts) { const t1 = tidy(t0); if (t1 !== t0) { texts.set(id, t1); emit({ type: "message_revised", message: id, revision: 3 }); emit({ type: "text_delta", message: id, revision: 3, text: t1 }); } } };
@@ -695,8 +719,8 @@ export function openModels(d: OMDeps) {
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
         const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";
-        if (!answered) say(r.stop === "cap" && r.turns >= stepCap(m) ? `_I stopped after ${stepCap(m)} steps without an answer${why ? ` (${why.replace(/\.$/, "")})` : ""}. Ask again, or raise Max steps in the model's settings (the line under the composer)._` : worst ? `_Stopped: ${why}_` : r.cut === "thinking" ? "_The model used the longest reply it can give for thinking alone. Ask again with less thinking (the line under the composer), or for a smaller step._" : "_The model ended its turn without an answer (an empty reply). Ask again, or try another model._");
-        else if (r.cut === "text") say("_The reply ended here: it's the longest this model can give, or your credit pays for. Ask it to go on._");
+        if (!answered) say(r.cut === "thinking" ? "_The model used the longest reply it may give for thinking alone. Ask again with less thinking (the line under the composer), or for a smaller step._" : r.stop === "cap" && r.turns >= stepCap(m) ? `_I stopped after ${stepCap(m)} steps without an answer${why ? ` (${why.replace(/\.$/, "")})` : ""}. Ask again, or raise Max steps in the model's settings (the line under the composer)._` : worst ? `_Stopped: ${why}_` : "_The model ended its turn without an answer (an empty reply). Ask again, or try another model._");
+        else if (r.cut === "text") say("_The reply ended here: it's the longest one reply may be, or your credit pays for. Ask it to go on._");
         finish("completed");
       } catch (e) {
         finish(ac.signal.aborted ? "interrupted" : "error", ac.signal.aborted ? undefined : { code: "harness", message: errText(e) });
@@ -723,6 +747,7 @@ export function openModels(d: OMDeps) {
     // (what's already known of the key's limit, at once: a redraw paints the line as it was)
     const key = or ? keyFor("openrouter") : "";
     paint(keyInfoKnown(key));
+    if (m.caps?.guess) void factsOf(m).then((got) => { if (got && lineOf(box, chat) && of(chat) === m) drawOptions(box, chat, change); });
     // (an OpenRouter key's limit: asked of OpenRouter with the key, which stays in this browser; the line repainted if
     //  it's still this chat's)
     if (key) askCredit(key, (i) => { if (lineOf(box, chat) && of(chat) === m && keyFor("openrouter") === key) paint(i); });
