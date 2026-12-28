@@ -2855,7 +2855,7 @@
   {
     "name": "numpy.nanpercentile",
     "kind": "function",
-    "signature": "(a, q, axis=None)",
+    "signature": "(a, q, axis=None, out=None, overwrite_input=False, method='linear', keepdims=False, *, weights=None)",
     "summary": "The q-th percentile (0 to 100) of the elements that are not NaN, along an axis.",
     "examples": [
       {
@@ -2868,6 +2868,7 @@
       }
     ],
     "differs": [
+      "One weight for each place along axis serves every slice, where NumPy raises an IndexError; the dimensions of a q of two or more dimensions come first, as np.quantile has them; and the precision doesn't depend on whether the first slice is all NaN.",
       "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
@@ -2876,7 +2877,7 @@
   {
     "name": "numpy.nanquantile",
     "kind": "function",
-    "signature": "(a, q, axis=None)",
+    "signature": "(a, q, axis=None, out=None, overwrite_input=False, method='linear', keepdims=False, *, weights=None)",
     "summary": "The q-th quantile (0 to 1) of the elements that are not NaN, along an axis.",
     "examples": [
       {
@@ -2885,6 +2886,7 @@
       }
     ],
     "differs": [
+      "One weight for each place along axis serves every slice, where NumPy raises an IndexError; the dimensions of a q of two or more dimensions come first, as np.quantile has them; and the precision doesn't depend on whether the first slice is all NaN.",
       "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
@@ -2931,7 +2933,7 @@
   {
     "name": "numpy.nancumsum",
     "kind": "function",
-    "signature": "(a, axis=None, dtype=None)",
+    "signature": "(a, axis=None, dtype=None, out=None)",
     "summary": "The cumulative sum along an axis, with NaN counted as 0.",
     "examples": [
       {
@@ -2952,7 +2954,7 @@
   {
     "name": "numpy.nancumprod",
     "kind": "function",
-    "signature": "(a, axis=None, dtype=None)",
+    "signature": "(a, axis=None, dtype=None, out=None)",
     "summary": "The cumulative product along an axis, with NaN counted as 1.",
     "examples": [
       {
@@ -2986,7 +2988,7 @@
   {
     "name": "numpy.nanargmax",
     "kind": "function",
-    "signature": "(a, axis=None)",
+    "signature": "(a, axis=None, out=None, *, keepdims=False)",
     "summary": "The index of the largest element along an axis, NaN left out; a slice of NaNs only is a ValueError.",
     "examples": [
       {
@@ -3007,7 +3009,7 @@
   {
     "name": "numpy.nanargmin",
     "kind": "function",
-    "signature": "(a, axis=None)",
+    "signature": "(a, axis=None, out=None, *, keepdims=False)",
     "summary": "The index of the smallest element along an axis, NaN left out; a slice of NaNs only is a ValueError.",
     "examples": [
       {
