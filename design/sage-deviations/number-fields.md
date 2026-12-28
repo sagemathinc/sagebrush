@@ -4,7 +4,7 @@
 - An element is rounded once, to the nearest number of the other parent, so the last digit can differ: with $a^2 = 2$, $a > 0$, `RR(a)` is 1.41421356237310 (Sage 1.41421356237309). In mixed arithmetic the element is rounded first and the operation is the other parent's: `a - RR(a)` is 0.
 - Comparison uses that same rounded value. `a == RR(2).sqrt()` is True and `a < RR(2).sqrt()` is False; in Sage the other way round.
 - `w + w^4` with a fifth root of unity `w` is real: `QQbar(w + w^4)` prints 0.618033988749895? without an imaginary rest, and `RR`, `RDF`, `float` and `AA` take it. Sage raises TypeError for some of these.
-- A power with exponent 0.5, 0.1 and the like is rounded once from the exact root. A principal square root of a negative number has real part zero.
+- A power with exponent 0.5, 0.1 and the like is rounded once from the exact root. A principal square root of a negative number has real part zero. So is one with a large exponent, whatever its size: `AA(2)^RDF(1000)` is 1.0715086071862673e+301 (Sage 1.0715086071861939e+301), and `QQbar(2)^CDF(1e9)` is `+infinity` (Sage: `+infinity + NaN*I`).
 - Zero to a negative real exponent is a ZeroDivisionError, zero to a nonzero imaginary exponent a ValueError, for the complex doubles too. Sage gives 0.
 - A field without a chosen embedding has no numbers beside `RR`, `CC` and the like: refused in words.
 

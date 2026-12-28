@@ -1397,8 +1397,11 @@ class AlgebraicNumber:
         if P is None:
             return NotImplemented
         z = _exact_of_inexact(e)
+        def complexified(P):
+            # (a field with directed rounding has the complex field of its precision, which rounds to nearest)
+            return _complexified(P) if getattr(P, "_rnd", "RNDN") == "RNDN" else _sa().ComplexField(P.precision())
         if type(self) is AlgebraicNumber:
-            P = _complexified(P)
+            P = complexified(P)
         if type(e) is complex or type(e) is float and type(self) is AlgebraicReal:
             if z is False or not self or not z._is_rational():
                 return (complex(self) if type(e) is complex else float(self)) ** e
@@ -1406,12 +1409,17 @@ class AlgebraicNumber:
             return P(self) ** P(e)
         q = z._q()
         if q.denominator > 1 and self._is_real() and self.real() < 0:
-            P = _complexified(P)
+            P = complexified(P)
         value = _round_power(self, q, P)
         if type(e) is complex:
-            return complex(value)
+            return _python_complex(value)
         if type(e) is float and type(self) is AlgebraicReal:
-            return float(value) if P is _sa().RDF else complex(value)
+            if P is not _sa().RDF:
+                return complex(value)
+            if math.isinf(float(value)):
+                # (a Python float's own power, as Sage: a finite base to a finite power past the doubles)
+                raise OverflowError(34, "Numerical result out of range")
+            return float(value)
         return value
 
     def __rpow__(self, b):
@@ -1682,7 +1690,8 @@ class AlgebraicNumber:
     # ---- conversions
     def __float__(self):
         if not self._is_real():
-            raise ValueError("a nonreal algebraic number has no real floating value")
+            # (a TypeError too: a real field's power then gives way to this number's __rpow__, RDF(2)^QQbar(I))
+            raise _NonrealFloat("a nonreal algebraic number has no real floating value")
         return _double(self._rounded(_double, 53)[0])
 
     def __round__(self, n=None):
@@ -2134,6 +2143,15 @@ class AlgebraicNumber:
         return type(self) is not AlgebraicReal or self >= 0
 
 
+class _NonrealFloat(ValueError, TypeError):
+    """float() of a nonreal algebraic number: Sage's ValueError (by name too), and a TypeError for the operations that
+    then try the other operand."""
+
+
+_NonrealFloat.__name__ = _NonrealFloat.__qualname__ = "ValueError"
+_NonrealFloat.__module__ = "builtins"
+
+
 def _isolate_pair(left, right):
     """Display intervals for two rational roots of a square-free quadratic.
 
@@ -2181,6 +2199,15 @@ def _apply(op, a, b, rev):
     if rev:
         a, b = b, a
     return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b if op == "/" else a ** b
+
+
+def _python_complex(value):
+    """value as a Python complex, which Python's own complex power gives, as Sage: one past the doubles is its
+    OverflowError."""
+    c = complex(value)
+    if math.isinf(c.real) or math.isinf(c.imag):
+        raise OverflowError("complex exponentiation")
+    return c
 
 
 def _complex_like(o):
@@ -2726,6 +2753,319 @@ def _power_box(a, q, bits):
 
 
 def _round_power(a, q, P):
+    """The principal a^q (a a nonzero algebraic number, q a dyadic rational) correctly rounded in P (each part of a
+    complex P), with P's overflow and underflow.  A small power by an enclosure of the whole power (_power_box); any
+    other by exp(q log a) with the binary exponent kept apart (_round_power_log), at a cost that grows with the bits
+    of q and P's precision, never with the size of q.
+
+    EXAMPLES::
+
+        sage: AA(2)^RR(1e18), AA(1/2)^RDF(-1e9), QQbar(I)^RR(1e18), AA(4)^RR(10^6 + 0.5)  # sagebrush only
+        (1.63583273508510e301029995663981195, +infinity, 1.00000000000000, 1.96045987541391e602060)
+        sage: (QQbar(1 + I)^RDF(1e9)).parent(), AA(2).sqrt()^RR(2^60), RealField(10)(AA(3)^RR(1e9))
+        (Complex Double Field, 2.41969581976150e173531977766354910, 5.2e477121254)
+    """
+    n = abs(q.numerator)
+    if n <= 64:
+        # (|log2 |a|| <= bits, from bit lengths only: of a rational a, or of the ends of a's cached display interval,
+        # which bound |a| above and, for an interval clear of 0, below)
+        if a._gen is None:
+            x = a._q()
+            bits = abs(x.numerator.bit_length() - x.denominator.bit_length()) + 1
+        else:
+            c = a._civ
+            ivs = [iv for iv in (c.re, c.im) if not iv.lo <= 0 <= iv.hi]
+            ends = [x for iv in (c.re, c.im) for x in (iv.lo, iv.hi) if x] + [min(abs(iv.lo), abs(iv.hi)) for iv in ivs]
+            bits = max(abs(x.numerator.bit_length() - x.denominator.bit_length()) for x in ends) + 2 if ivs else None
+        if bits is not None and n * bits <= 64 * q.denominator:
+            return _round_power_box(a, q, P)
+    return _round_power_log(a, q, P)
+
+
+def _fr(x):
+    """The exact value of a finite RealNumberMP, a Fraction."""
+    return _F(x._m) * _F(2) ** x._e if x._m else _F(0)
+
+
+def _abs_root_form(a):
+    """(r, D) with |a| = r^(1/D), r > 0 rational, when |a| has such a form (D its degree), else None.  If |a|^n is
+    rational for some n, so is |a|^d for the least such d, and x^d - |a|^d is then irreducible (Vahlen-Capelli: Lang,
+    Algebra VI.9.1; neither |a|^d is a p-th power for p | d, as |a|^(d/p) would be rational, nor of the form -4b^4,
+    being positive), so it is the minimal polynomial of |a|."""
+    b = a.abs() if not a._is_rational() else a
+    f = b._minpoly_coeffs()
+    if any(f[1:-1]):
+        return None
+    r = _F(-f[0], f[-1])
+    return (r, len(f) - 1) if r > 0 else None
+
+
+def _unity_turn(a):
+    """s with a/|a| = e^(i pi s) exactly, s rational in (-1, 1], when a/|a| is a root of unity, else None: then
+    a/conj(a) = e^(2 pi i s) is one, of order m with phi(m) its degree (m <= 2 deg^2, as phi(m) >= sqrt(m/2)), and s is
+    the multiple of 1/m nearest the angle of a ball, certified within 1/(4m)."""
+    from _sage_nf import _cyclotomic
+    from _sage_integer import euler_phi
+    u = a / a.conjugate()
+    f = u._minpoly_coeffs()
+    d = len(f) - 1
+    m = next((m for m in range(1, 2 * d * d + 3) if int(euler_phi(m)) == d and [int(c) for c in _cyclotomic(m)] == [int(c) for c in f]), None)
+    if m is None:
+        return None
+    t, e = _angle(a, 8 * m.bit_length() + 40)
+    i = round(t * m)
+    if abs(t * m - i) + e * m >= _F(1, 4):
+        return None
+    return _F(i, m) if i != -m else _F(1)
+
+
+def _angle(a, G):
+    """(t, e): the angle of a over pi within e, from a ball with relative radius 2^-G."""
+    from _sage_real import RealField_
+    d = int(G * 0.302) + 10
+    while True:
+        re, im, err = a._ball(d)
+        if (re * re + im * im) >= (err * err) * _F(4) ** G and (re > 0 or abs(im) > err):
+            break
+        d *= 2
+    R = RealField_(G + 8)
+    pi0 = _fr(R.pi())
+    th, eth = _arg(re, im, R, pi0)
+    eth += 2 * _F(1, 2 ** G)
+    return th / pi0, (eth + abs(th) * _F(1, 2 ** (G + 6))) / 3
+
+
+def _arg(re, im, R, pi0):
+    """(theta0, e): the principal angle of re + im I (re > 0 or im != 0) within e, by R's arctangent (correctly
+    rounded): the conversion of t moves the arctangent by |t| 2^-H at most (its derivative is at most 1), its rounding
+    by |A| 2^-H, and pi0 (pi rounded to H bits) is within 4 2^-H of pi."""
+    u = _F(1, 2 ** R._prec)
+    if abs(im) <= abs(re):
+        t = im / re
+        A = _fr(R(t).arctan())
+        th = A if re > 0 else A + pi0 if im >= 0 else A - pi0
+        return th, u * (abs(t) + abs(A) + (0 if re > 0 else 4))
+    t = re / im
+    A = _fr(R(t).arctan())
+    return (pi0 if im > 0 else -pi0) / 2 - A, u * (abs(t) + abs(A) + 2)
+
+
+def _round_power_log(a, q, P):
+    """a^q = 2^E M (cos phi + i sin phi), E an integer, M and phi from a ball of a at working precision W, each with
+    a rigorous bound on its error; accepted when both ends of every part round alike (Ziv's strategy: Muller,
+    Elementary Functions, 3rd ed., section 12.3), else W doubles.  After two doublings, the parts that may be exactly
+    0 or a rounding boundary are decided exactly (_unity_turn, _abs_root_form): then the loop ends."""
+    from _sage_real import RealField_, RealNumberMP, _round_q, _rr53
+    sa = _sa()
+    p = int(P.precision())
+    complex_result = P is sa.CDF or type(P).__name__.startswith("Complex")
+    double = P is sa.RDF or P is sa.CDF
+    if double:
+        R = None
+    elif P is sa.RR or (complex_result and p == 53):
+        R = _rr53()
+    else:
+        R = RealField_(p) if complex_result else P
+
+    def rounded(v, E):
+        # v 2^E rounded in P (v a Fraction): a double, or a RealNumberMP of R
+        if not v:
+            return 0.0 if double else RealNumberMP(R, 0, 0)
+        if double:
+            b = v.numerator.bit_length() - v.denominator.bit_length() + E
+            if b > 1026:
+                return math.copysign(math.inf, v)
+            if b < -1078:
+                return math.copysign(0.0, v)
+            return _double(v * _F(2) ** E)
+        m, e = _round_q(v.numerator, v.denominator, p, R._rnd, E)
+        return RealNumberMP(R, m, e)
+
+    def key(x):
+        return x if double else (x._m, x._e, x._special)
+
+    n, k = q.numerator, q.denominator
+    nb = abs(n).bit_length()
+    real = a._is_real()
+    d = 20
+    while True:
+        re, im, err = a._ball(d)
+        if real and abs(re) > err or not real and (re > err or abs(im) > err):
+            break
+        d *= 2
+    # the angle of a over pi, exactly where known (a real), else None
+    turn = (_F(0) if re > 0 else _F(1)) if real else None
+    exact = {}      # part index -> its exact value v (with the scale 2^E of the last pass: None until known)
+    plain = set()   # parts shown not to be 0 or a rounding boundary
+    turned = False  # (whether _unity_turn was asked)
+    W = p + 24
+    rounds = 0
+    while True:
+        G = W + nb + 16
+        d = int(G * 0.302) + 10
+        while True:
+            re, im, err = a._ball(d)
+            m2 = re * re + im * im
+            if m2 >= (err * err) * _F(4) ** G and (re > 0 or abs(im) > err or real):
+                break
+            d *= 2
+        eps = _F(1, 2 ** G) if err else _F(0)
+        # ln|a| = ln(m2)/2 + eta, |eta| <= 2 eps
+        if m2 == 1 and not err:
+            L0, eL = _F(0), _F(0)
+        else:
+            H = G + 8 + max(1, m2.numerator.bit_length() - m2.denominator.bit_length()).bit_length()
+            lm = _fr(RealField_(H)(m2).log())
+            L0, eL = lm / 2, 2 * eps + _F(1, 2 ** H) * (1 + abs(lm))
+        X0, eX = q * L0, abs(q) * eL
+        if X0 or eX:
+            H2 = G + 8 + abs(int(X0)).bit_length()
+            R2 = RealField_(H2)
+            C0 = _fr(R2(2).log())
+            E = math.floor(X0 / C0)
+            f0 = X0 - E * C0
+            ef = eX + abs(E) * C0 * _F(1, 2 ** H2)
+            H = G + 8
+            M0 = _fr(RealField_(H)(f0).exp())
+            rho = ef + _F(3, 2 ** H)
+            if rho > _F(1, 4):
+                W *= 2
+                continue
+            Mlo, Mhi = M0 * (1 - rho), M0 * (1 + 2 * rho)
+        else:
+            E, Mlo, Mhi = 0, _F(1), _F(1)
+        # the angle phi in (-pi, pi]: from the turn s (phi = pi (q s mod 2)) or from the ball
+        H = G + 8
+        RH = RealField_(H)
+        if turn is not None:
+            sg = (q * turn) % 2
+            if sg > 1:
+                sg -= 2
+            special = {0: (1, 0), 1: (-1, 0), _F(1, 2): (0, 1), _F(-1, 2): (0, -1)}.get(sg)
+            if special is None:
+                phi0, ephi = sg * _fr(RH.pi()), abs(sg) * _F(4, 2 ** H)
+        else:
+            special = None
+            pi0 = _fr(RH.pi())
+            th, eth = _arg(re, im, RH, pi0)
+            eth += 2 * eps
+            Phi0, ePhi = q * th, abs(q) * eth
+            H3 = G + 8 + abs(int(Phi0)).bit_length()
+            pi3 = _fr(RealField_(H3).pi())
+            j = round(Phi0 / (2 * pi3))
+            phi0 = Phi0 - 2 * j * pi3
+            ephi = ePhi + 2 * abs(j) * pi3 * _F(1, 2 ** H3)
+        if special is not None:
+            cs = [(_F(special[0]), _F(0)), (_F(special[1]), _F(0))]
+        else:
+            # (the conversion of phi0 moves it by |phi0| 2^-H, the rounding of cos and sin is |value| 2^-H at most)
+            x = RH(phi0)
+            c0, s0 = _fr(x.cos()), _fr(x.sin())
+            u = _F(1, 2 ** H)
+            cs = [(c0, ephi + u * (abs(phi0) + abs(c0))), (s0, ephi + u * (abs(phi0) + abs(s0)))]
+        out, done = [], True
+        parts = 2 if complex_result or turn is None or special is None or special[1] else 1
+        for i in range(parts):
+            c0, ec = cs[i]
+            if i in exact:
+                out.append(rounded(*exact[i]))
+                continue
+            if c0 == 0 and ec == 0:
+                out.append(rounded(_F(0), 0))
+                continue
+            corners = [Mlo * (c0 - ec), Mlo * (c0 + ec), Mhi * (c0 - ec), Mhi * (c0 + ec)]
+            lo, hi = min(corners), max(corners)
+            if lo > 0 or hi < 0:
+                x1, x2 = rounded(lo, E), rounded(hi, E)
+                if key(x1) == key(x2):
+                    out.append(x1)
+                    continue
+            done = False
+            if rounds >= 2 and i not in plain:
+                v = _power_part(a, q, i, turn, lo, hi, E, p)
+                if v is None and turn is None and not turned:
+                    turned, turn = True, _unity_turn(a)
+                    if turn is not None:
+                        v = "later"
+                if isinstance(v, tuple):
+                    exact[i] = v
+                    out.append(rounded(*v))
+                    continue
+                if v is False or v is None and lo <= 0 <= hi:
+                    # (no turn: q theta/pi is irrational, so neither part is 0)
+                    plain.add(i)
+                elif v is None:
+                    return _round_power_exact(a, q, P)
+            out.append(None)
+        if done or all(x is not None for x in out):
+            break
+        W *= 2
+        rounds += 1
+    if len(out) == 1:
+        out.append(0.0 if double else RealNumberMP(R, 0, 0))
+    if double:
+        return P(out[0], out[1]) if complex_result else P(out[0])
+    conv = sa.RR if R is _rr53() else (lambda x: x)
+    return P(conv(out[0]), conv(out[1])) if complex_result else conv(out[0])
+
+
+def _power_part(a, q, i, turn, lo, hi, E, p):
+    """Part i (0 real, 1 imaginary) of a^q decided exactly: its value (a Fraction), False when it is neither 0 nor a
+    rounding boundary in [lo, hi] 2^E (then the (p+1)-bit number nearest its centre, once the interval is narrower than
+a quarter of their spacing; "later" before), None when not decided here.  With the turn s
+    of a known, the part is |a|^q times cos or sin of pi (q s mod 2): 0, +-1/2 or +-1 are known, and
+    |a|^q = r^(n/(D 2^k)) with |a| = r^(1/D) rational exactly when c^(D 2^k) = r^n (_pow_eq: unique factorization,
+    roots no larger than the operands)."""
+    from _sage_real import _round_q, _odd2, _pow_eq
+    if not lo <= 0 <= hi:
+        centre = (lo + hi) / 2
+        cm, ce = _round_q(abs(centre).numerator, abs(centre).denominator, p + 1, "RNDN")
+        if 4 * (hi - lo) >= _F(2) ** ce:
+            return "later"
+    if turn is None:
+        return None
+    sg = (q * turn) % 2
+    if sg > 1:
+        sg -= 2
+    t = sg if i == 0 else sg - _F(1, 2)
+    # (cos(pi t) for the real part; sin(pi sg) = cos(pi (sg - 1/2)) for the imaginary one)
+    t = (t + 1) % 2 - 1
+    factor = {0: 1, 1: -1, -1: -1, _F(1, 2): 0, _F(-1, 2): 0, _F(1, 3): _F(1, 2), _F(-1, 3): _F(1, 2),
+              _F(2, 3): _F(-1, 2), _F(-2, 3): _F(-1, 2)}.get(t)
+    if factor == 0:
+        return _F(0), 0
+    if lo <= 0 <= hi:
+        return False   # (cos(pi t) is not 0 and |a|^q > 0)
+    if factor is None:
+        return None
+    form = _abs_root_form(a)
+    if form is None:
+        return False   # (|a|^q is irrational: _abs_root_form)
+    r, D = form
+    c = abs(_F(cm) / factor)
+    if not _pow_eq(_odd2(c.numerator, c.denominator, ce + E), D * q.denominator, _odd2(r.numerator, r.denominator), q.numerator):
+        return False
+    return _F(cm if centre > 0 else -cm), ce + E
+
+
+def _round_power_exact(a, q, P):
+    """The exact power, rounded: only for a part that may be a rounding boundary and is not decided otherwise (a base
+    whose direction is not a root of unity); its cost grows with q."""
+    from _sage_real import RealField
+    from _sage_logforms import _power_budget
+    sa = _sa()
+    p = int(P.precision())
+    complex_result = P is sa.CDF or type(P).__name__.startswith("Complex")
+    rnd = _double if P is sa.RDF or P is sa.CDF else RealField(p) if complex_result else P
+    root = a.nth_root(q.denominator)
+    _power_budget(root, q.numerator)
+    exact = root ** q.numerator
+    re, im = exact._rounded(rnd, p)
+    return P(rnd(re), rnd(im)) if complex_result else P(rnd(re))
+
+
+def _round_power_box(a, q, P):
+    """a^q by an enclosure that holds the whole power (its size grows with |q log a|: small powers only)."""
     # rewritten from public sources: IEEE 754-2019 §§4.3, 5.4, Lang V §§1–3
     from _sage_real import RealField
     sa = _sa()

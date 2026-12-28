@@ -64,6 +64,10 @@ def power(a, e):
         if B is RDF:
             raise ValueError("a fractional real double power requires a nonnegative base")
         P = ComplexField(B.precision())
+    if type(e) is complex:
+        # (Python's complex power, as Sage: past the doubles its OverflowError)
+        from _sage_qqbar import _python_complex
+        return _python_complex(_round_power(x, q, P))
     return _native(_round_power(x, q, P), e, P)
 
 
