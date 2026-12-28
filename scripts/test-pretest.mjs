@@ -2023,6 +2023,20 @@ try {
     const at = (name, conclusion, m) => ({ name, conclusion, started_at: "2026-12-01T00:00:00Z", completed_at: new Date(Date.parse("2026-12-01T00:00:00Z") + m * 60000).toISOString() });
     const ds = D0.durations([{ id: 1, jobs: [at("m (1)", "success", 10), at("m (2)", "success", 21.5), at("m (3)", "failure", 40)] }, { id: 2, jobs: [at("m (1)", "success", 12)] }]);
     ok(ds.minutes.m === 12 && ds.slowest_seconds.m === 1290 && ds.samples.m === 3, `durations.json: each job's median and its slowest green run (${ds.minutes.m}, ${ds.slowest_seconds.m} s)`);
+    // (Codex's backlog on #26393: a job split since weighs a raise against its parts' slowest run, not the undivided job's:
+    //  checks, 2,991 s in one, then five parts under 35 minutes, raised to 60)
+    {
+      const run = (id, sha, day, jobs) => ({ id, head_sha: sha.repeat(40), created_at: `2026-12-${day}T00:00:00Z`, jobs });
+      const runs = [run(2, "b", 28, [at("checks (host-1)", "success", 11), at("checks (site-1)", "success", 13)]), run(1, "a", 25, [at("checks", "success", 49.85)])];
+      const sp = D0.windowTimeouts(runs, { workflowAt: (h) => h[0], plan: (t) => ({ jobs: [{ name: "checks", runs: t === "a" ? 1 : 5, timeout_minutes: 35 }] }) });
+      const rec = (o) => JSON.parse(JSON.stringify(D0.durations(runs, { timeouts: sp.short, ...o })));
+      const now5 = rec({ parts: sp.parts }), all = rec({});
+      const each = (d, timeout) => C.planShards({ jobs: [{ name: "checks", runs: 5, timeout_minutes: timeout }] }, 1, { durations: d, splits: {} })[0].weight / 5;
+      ok(now5.slowest_seconds.checks === 780 && all.slowest_seconds.checks === 2991 && now5.samples.checks === 3, `a split job's slowest run is its parts' (${now5.slowest_seconds.checks} s); without the parts known, any run's (${all.slowest_seconds.checks} s)`);
+      ok(each(now5, 60) === 45 && each(now5, 35) === 13 && each(all, 60) === 13, `... so its parts' timeout raised from 35 to 60 is seen (${each(now5, 60)} each, not ${each(all, 60)})`);
+      const none = JSON.parse(JSON.stringify(D0.durations([run(3, "b", 28, [at("checks (host-1)", "failure", 11)]), runs[1]], { timeouts: sp.short, parts: sp.parts })));
+      ok(none.slowest_seconds.checks === undefined && each(none, 60) >= 45, "... and with no green run of the parts yet there is none, and no room");
+    }
     // (Codex round 1 #1 on #24755: to the second, as a tenth of a minute put a raise on the wrong side: 1799 s allow 47.97
     //  minutes, not 48; 1688 s allow 45.01, not 44.8)
     const edge = (last, timeout) => C.planShards({ jobs: [{ name: "m", runs: 1, timeout_minutes: timeout }] }, 1, { durations: JSON.parse(JSON.stringify(
