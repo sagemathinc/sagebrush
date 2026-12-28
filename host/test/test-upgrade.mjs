@@ -411,10 +411,11 @@ adm.stop();
 ok(!existsSync(af) && !readdirSync(join(A, "state")).some((n) => n.endsWith(".sock")), "stopping removes the admin file and the socket");
 adm = startAdmin({ dir: A, version: "0.1.2", chats, updater: ready, service: true, exit: (c) => exits.push(c) });
 a = await call(adm, "upgrade", { when: "idle" });
-ok(a.json.ok && a.json.to === "0.1.3" && a.json.waiting === 1 && /restarting/.test(chats.paused), "under a service: the upgrade starts, waits for the running turn, and takes no new messages", a.json);
+ok(a.json.ok && a.json.to === "0.1.3" && a.json.waiting === 1 && /restarting/.test(chats.paused), "under a service: the upgrade starts, waits for the running turn, and begins no other", a.json);
+ok(chats.refuses === false && (await call(adm, "status")).json.keeps === true, "…what's sent is kept for after it, and its status says so");
 a = await call(adm, "upgrade", { cancel: true });
-ok(a.json.ok && a.json.cancelled && chats.paused === null && linkVersion(layout(A).current) === "0.1.2", "cancelled: messages are taken again, nothing switched");
-// (notebooks that hold variables: waited for first, while messages are still taken)
+ok(a.json.ok && a.json.cancelled && chats.paused === null && linkVersion(layout(A).current) === "0.1.2", "cancelled: turns begin again, nothing switched");
+// (notebooks that hold variables: waited for first, while turns still begin)
 {
   adm.stop();
   let nbs = 2;
@@ -424,16 +425,16 @@ ok(a.json.ok && a.json.cancelled && chats.paused === null && linkVersion(layout(
   a = await call(adm, "upgrade", { when: "idle" });
   await new Promise((r) => setTimeout(r, 700));
   let st = (await call(adm, "status")).json;
-  ok(a.json.notebooks === 2 && st.notebooks === 2 && st.draining?.paused === false && chats.paused === null, "idle, with notebooks that hold variables: it waits, says how many, and messages are still taken", st);
+  ok(a.json.notebooks === 2 && st.notebooks === 2 && st.draining?.paused === false && chats.paused === null, "idle, with notebooks that hold variables: it waits, says how many, and turns still begin", st);
   const { adminCall } = await import("../src/release/ask.ts");
   st = await adminCall(A, "status");
   a = { json: await adminCall(A, "upgrade", { when: "idle" }) };
   ok(st?.notebooks === 2 && st.draining?.paused === false && a.json?.notebooks === 2, "and the command line is told so too", [st, a.json]);
   nbs = 0; chats.n = 1;
-  ok(!!(await until(() => chats.paused, 3000)) && (await call(adm, "status")).json.draining?.waiting === 1, "once they're closed: no new messages, and it waits for the running turn");
+  ok(!!(await until(() => chats.paused, 3000)) && (await call(adm, "status")).json.draining?.waiting === 1, "once they're closed: no new turn, and it waits for the running one");
   // (one given something to run meanwhile)
   nbs = 1; chats.n = 0;
-  ok(!!(await until(() => chats.paused === null, 3000)) && (await call(adm, "status")).json.notebooks === 1, "a notebook given something to run while the last turns end: waited for too, and messages are taken again");
+  ok(!!(await until(() => chats.paused === null, 3000)) && (await call(adm, "status")).json.notebooks === 1, "a notebook given something to run while the last turns end: waited for too, and turns begin again");
   await new Promise((r) => setTimeout(r, 700));
   ok(!logsU.some((l) => /no longer checks out/.test(l)), "…and the restart doesn't go on without it", logsU);
   nbs = 0;
@@ -442,13 +443,13 @@ ok(a.json.ok && a.json.cancelled && chats.paused === null && linkVersion(layout(
   await call(adm, "upgrade", { when: "idle" });
   const free = chats.paused === null;
   await call(adm, "upgrade", { when: "now" });
-  ok(free && /restarting/.test(chats.paused ?? ""), "now: it no longer waits for notebooks, and takes no new messages at once");
+  ok(free && /restarting/.test(chats.paused ?? ""), "now: it no longer waits for notebooks, and no turn begins from there on");
   await until(() => chats.paused === null, 5000);
   adm.stop();
   chats.n = 0;
   adm = startAdmin({ dir: A, version: "0.1.2", chats, notebooks: () => 1, notebooksMs: 300, updater: { ...ready, releasable: () => false }, service: true, exit: (c) => exits.push(c), log: (l) => logsN.push(l) });
   await call(adm, "upgrade", { when: "idle" });
-  ok(!!(await until(() => logsN.some((l) => /no new messages/.test(l)), 3000)), "it doesn't wait for them forever");
+  ok(!!(await until(() => logsN.some((l) => /new messages wait for it/.test(l)), 3000)), "it doesn't wait for them forever");
   await until(() => chats.paused === null, 3000);
   adm.stop();
   ok(exits.length === 0, "(nothing was restarted)");
@@ -573,7 +574,7 @@ chats.paused = null;
   ok(ad.upgrading === null && ch.paused === null && linkVersion(layout(H).current) === "0.1.1", "(cancelled: nothing switched)");
   ad.stop();
 
-  // (8) the pending record can't be written: nothing is switched, messages are taken again, no exit
+  // (8) the pending record can't be written: nothing is switched, turns begin again, no exit
   if (process.getuid?.() !== 0) {
     H = host("pend"); u2 = upd(H); publishV("0.1.2"); await u2.check();
     ch = { n: 0, paused: null, busy() { return 0; }, interruptAll() {} }; ex = [];

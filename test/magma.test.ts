@@ -237,9 +237,9 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Runtime error in 'IsIrreducible': Argument 1 is not non-zero",
     "Runtime error: printing the conjugacy classes inside another value or in a string is not supported yet",
     "conjugacy classes of Sym(80) needs about",
-    "Runtime error in 'Conductor': Conductor of an elliptic curve over a finite field is not supported yet",
+    "Runtime error in 'Conductor': Bad argument types Argument types given: CrvEll[FldFin]",
     "Runtime error in 'ChangeRing': ChangeRing of a CrvEll, FldRat is not supported yet",
-    "Runtime error in 'ChangeRing': ChangeRing of an elliptic curve over a finite field is not supported yet",
+    "Runtime error in 'ChangeRing': Argument 1 can not be coerced to scheme over argument 2.",
     "Runtime error in PermutationGroup< ... >: printing PermutationGroup< ... > itself (Magma prints its second value, a map, with it) is not supported yet: assign it, G := PermutationGroup< ... >",
     "Runtime error in 'Generators': Generators of a GrpPerm is not supported yet",
     "A permutation group of degree 12000 with 1 generator (its stabilizer chain and working space) needs about",
@@ -2202,8 +2202,8 @@ test("an intrinsic of several signatures refuses in words those Magma has and Sa
   const index = JSON.parse(spawnSync(process.execPath, [cli, "-m", "_magma_docsearch", "--index"], { encoding: "utf8" }).stdout);
   const trace = index.filter((e: any) => e.name === "Trace");
   assert.deepEqual(trace.map((e: any) => e.signature),
-    ["(<RngIntElt> x) -> RngIntElt", "(<FldRatElt> x) -> FldRatElt", "(<FldFinElt> x) -> FldFinElt", "(<FldFinElt> x, <FldFin> F) -> FldFinElt", "(<FldAlgElt> x) -> RngElt", "(<RngOrdElt> x) -> RngElt", "(<MtrxS> a) -> RngElt"]);
-  assert.equal(new Set(trace.map((e: any) => e.summary)).size, 7);
+    ["(<RngIntElt> x) -> RngIntElt", "(<FldRatElt> x) -> FldRatElt", "(<FldFinElt> x) -> FldFinElt", "(<FldFinElt> x, <FldFin> F) -> FldFinElt", "(<FldAlgElt> x) -> RngElt", "(<RngOrdElt> x) -> RngElt", "(<MtrxS> a) -> RngElt", "(<CrvEll>)"]);
+  assert.equal(new Set(trace.map((e: any) => e.summary)).size, 8);
   assert.match(trace[5].summary, /number field order/);
   assert.match(trace[6].summary, /square matrix/);
   assert.match(trace[4].doc, /The signatures of Trace:\n\n[\s\S]*Trace\(<RngUPolElt> x1\) -> RngUPolElt    \(not supported yet\)/);

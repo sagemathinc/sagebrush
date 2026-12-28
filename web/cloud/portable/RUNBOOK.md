@@ -473,6 +473,16 @@ It changes nothing yet: it says how many files are gone. Run it again with that 
 - Files that people synced on an earlier release are listed in each account's own database, not in the site's. `check` counts them too, but this command leaves those lists as they are. If such files are gone for good, `check` says so in a `note` line, with how many files and whose, which doesn't hold up an upgrade; it ends when that account is deleted (section 8). If the store has files that its index doesn't name, `check` fails instead, since the missing ones may be among them: put the right index back or, if there is none, move the unnamed files to a folder outside the site's directory, and keep them.
 - It needs a disk-state record that says "clean", as `backup` does.
 
+### When the database is older than the files
+
+If `data/share.sqlite` is replaced by an older one, or copied without its `share.sqlite-wal`, it doesn't list what people added since: their links fail, though their files are still in the store. The server sees this when it starts, and says so in its log; `check` says it too. From then on its daily jobs remove no file only because no list names it, and the cleanup after a deletion (section 8) waits, for as long as this database is used.
+
+- If you know that a database is older, copy the site's `bucket` folder before you start the server with it. One saved in the middle of an upload may not be noticed if nothing else was added after it, and that upload's files are then removed a day later.
+- Stop the server, and put the right `share.sqlite` back, with its `share.sqlite-wal` if there is one. If you started the server in between, what people added in that time isn't listed in the right one: `check` says so. Do it before people go on working: if somebody deletes a share in the older database, files go that a later share of theirs may use too, and only the right database knows of that one.
+- If there is no other, restore a backup into a new folder (above) and compare, or go on with the older database: people add again what is missing. The files that nothing lists take up space, and no command removes them yet.
+- An account made after the older database was saved isn't there any more either, so `delete` can't remove what it had. Keep that in mind if somebody asks you to.
+- The other way round, what was deleted after the older database was saved is listed again: an account with its email and its sign-in, and shares whose files are gone. If you go on with the older database, run `delete` again for the accounts that you had deleted (section 8).
+
 ## 13. After a disk error
 
 The server keeps a record of what its disk may hold, in `/var/lib/sagebrush/site/state/disk-state.json`:

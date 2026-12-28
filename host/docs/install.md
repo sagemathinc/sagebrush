@@ -162,10 +162,12 @@ browser on that same computer. For a server, or any computer you use over ssh, e
 Run the same command again, with or without options at its end. What it had stays unless you give it again: `--relay`, `--site`,
 `--origin` (new ones replace all the old), `--port`, `--work`, `--name-host`, `--direct`, `--name` and the update URL. An empty value
 drops one: `--relay=`. If nothing changed, the running host isn't restarted; a new update URL is used from its next check
-on, without one either. Otherwise it restarts as for an upgrade (below): it takes no new messages and its running turns
-end first. While it waits, `install` says for how many turns, and how to stop them (`upgrade --now`) or leave the host as
+on, without one either. Otherwise it restarts as for an upgrade (below): its running turns
+end first, and what's sent to it meanwhile goes after. While it waits, `install` says for how many turns, and how to stop them (`upgrade --now`) or leave the host as
 it was (`upgrade --cancel`: `install`, if it's still waiting, puts the options back too); Ctrl-C only stops the waiting, and
-the host still restarts (on a Mac, new options then need the same install again). `install --now` stops running turns at
+the host still restarts (on a Mac, new options then need the same install again). The same install run once more meanwhile
+says what the host waits for, and ends well (with `--new-path` too, where the PATH is the one it has): there's nothing more to do (with `--now`, it stops the waiting). One that asks
+for something else changes nothing, and says to run it again after. `install --now` stops running turns at
 once. It exits 0 only if the version installed is the one running.
 
 If the host doesn't come up as asked, the options from before are put back: a new version that won't start is rolled
@@ -241,9 +243,12 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/start`, a
   anything not newer than itself (never a downgrade), and downloads its platform's executable into `versions/<v>/`,
   checking its size and sha256 while it comes and at the end. Nothing is installed by a download.
 - **Installing:** `sagebrush-host upgrade` installs the version downloaded; right after an install, or to not wait for the
-  hourly check, run `sagebrush-host upgrade --check` first, which looks for one and downloads it. `upgrade` (or the page's "Update", on the host's page there and in "Your hosts"; its "Check now" is `host.check`) drains: no new messages
-  are taken, and the running turns end (or, with `--now`, are cut off: what waits in their chats runs once the host is
-  back). Then `bin/current` switches to the new
+  hourly check, run `sagebrush-host upgrade --check` first, which looks for one and downloads it. `upgrade` (or the page's "Update", on the host's page there and in "Your hosts"; its "Check now" is `host.check`) drains: no other turn
+  begins, and the running ones end (or, with `--now`, are cut off, and go on once the host is back: each agent is told that
+  the host did it, and to check what its commands did; not one the person had stopped). What's sent meanwhile, by the
+  person, an agent or a watch, is kept on disk and begins once the host is back, in its order (chats.md); the person can
+  take a message back until then. `host.status` says so (`keeps`). Before an older version is put back nothing is taken:
+  that one may not know what waited. Then `bin/current` switches to the new
   version (`bin/previous` keeps the old one), the pending upgrade is written (first: if it can't be, nothing is
   switched), and the host exits with 75 for its service to start the new one. Only under a service: otherwise nothing
   would start it again. While it drains, the version it's going to isn't pruned; an upgrade and a rollback never turn
