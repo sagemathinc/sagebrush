@@ -99,6 +99,7 @@
   "test_iteration_live.py",
   "test_joined_shape.py",
   "test_lexsort.py",
+  "test_lib.py",
   "test_linalg.py",
   "test_linalg_basic.py",
   "test_linalg_cholesky.py",

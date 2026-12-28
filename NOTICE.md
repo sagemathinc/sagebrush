@@ -300,6 +300,9 @@ order of the elements, `_axes`, from `npyiter_find_best_axis_ordering` in `numpy
 functions NumPy writes in Python, from `numpy/lib` and `numpy/_core/numeric.py`), `lib/numpy/_npyio.py` (`savetxt`, `loadtxt`'s arguments, `NpzFile` and
 the .npy files, from `numpy/lib/_npyio_impl.py` and `numpy/lib/_format_impl.py`), `lib/numpy/_on_demand.py` (`histogram`'s named rules, from
 `numpy/lib/_histograms_impl.py`),
+`lib/numpy/lib/` (`stride_tricks`, `scimath`, `mixins`, `NumpyVersion` and `Arrayterator`, from `_stride_tricks_impl.py`,
+`_scimath_impl.py`, `mixins.py`, `_version.py` and `_arrayterator_impl.py` in `numpy/lib/`), `lib/numpy/_pyfunc.py`
+(`frompyfunc` and `broadcast`, from `numpy/_core/src/umath/umathmodule.c` and `numpy/_core/src/multiarray/iterators.c`),
 `lib/numpy/random.py` and `lib/numpy/_random_more.py` (the conversions, checks and their order, `choice` and the seeding), `src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow

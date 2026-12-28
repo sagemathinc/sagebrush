@@ -148,13 +148,14 @@ def reduce(uf, a, axis, dtype, out, keepdims, initial, where):
             np._reduce_out_check(uf.__name__, a, axis, keepdims, out, where)
         return uf._reduce(a.astype(dtype), axis, dtype, out, keepdims, initial, where)
     name = uf.__name__
-    if uf._op not in np._REORDERABLE and len(axes) > 1:
+    if uf._op not in np._REORDERABLE and len(axes) > 1 and not getattr(uf, "_any_order", False):
         raise ValueError("reduction operation '%s' is not reorderable, so at most one axis may be specified" % name)
     if out is not None:
         np._reduce_out_check(name, a, axis, keepdims, out, where)
     mask = None if where is True else np._where_mask(a, where, axis)
     # (initial= is an object as it is given; without it, the identity only where there is no element)
-    start = None if initial is None else (initial,) if initial is not np._NoValue else _np.obj_identity(uf._op) if not a.size else None
+    start = (None if initial is None else (initial,) if initial is not np._NoValue else None if a.size else
+             _np.obj_identity(uf._op) if isinstance(uf._op, str) else None if uf.identity is None else (uf.identity,))
     if start is None and mask is not None:
         raise ValueError("reduction operation '%s' does not have an identity, so to use a where mask one has to specify "
                          "'initial'" % name)

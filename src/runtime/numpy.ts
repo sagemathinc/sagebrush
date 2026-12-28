@@ -4669,6 +4669,21 @@ function diagView(a: NDArray, i: number, j: number): NDArray {
   return viewOf(new NDArray(a.dt, a.data, keep.map((d) => a.shape[d]).concat([a.shape[i]]), st, a.offset, a.base ?? a), a);
 }
 
+const memoryAt = new WeakMap<object, number>();
+let nextMemory = 4096;
+// (a's elements under another shape and other strides, in elements: np.lib.stride_tricks.as_strided. One that would reach
+// past the ends of the memory that a's owner holds is refused, in bytes, as NumPy's check_bounds=True)
+function stridedView(a: NDArray, shape: number[], strides: number[]): NDArray {
+  let low = 0, high = 0;
+  shape.forEach((n, d) => (strides[d] < 0 ? (low += (n - 1) * strides[d]) : (high += (n - 1) * strides[d])));
+  if (shape.every((n) => n > 0)) {
+    const its = a.dt.itemsize, held = a.data.length / (a.dt.kind === "c" ? 2 : 1), out = "Given shape and strides would access memory out of bounds. View ";
+    if (a.offset + low < 0) raise(T.ValueError, `${out}starts ${-(a.offset + low) * its} bytes before lowest address`);
+    if (a.offset + high >= held) raise(T.ValueError, `${out}ends ${(a.offset + high + 1 - held) * its} bytes after highest address`);
+  }
+  return viewOf(new NDArray(a.dt, a.data, shape, strides, a.offset, a.base ?? a), a);
+}
+
 // ------------------------------------------------------------------ elementwise operations
 
 type Bin = (x: number, y: number) => number;
@@ -14867,6 +14882,27 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : permArg(axes)));
   fn("diagonal_view", (a: any, i: any, j: any) => (isS(a) ? strView(diagView(N(a), Number(i), Number(j))) : isO(a) ? objView(diagView(NO(a), Number(i), Number(j))) : diagView(asarray(a), Number(i), Number(j))));
+  // (np.lib.array_utils.byte_bounds: numbers in place of addresses, each memory having a range of its own)
+  fn("byte_bounds", (x: any) => {
+    const a = isS(x) ? N(x) : isO(x) ? NO(x) : asarray(x), its = a.dt.itemsize;
+    const typed = ArrayBuffer.isView(a.data), key: object = typed ? a.data.buffer : a.data;
+    let at = memoryAt.get(key);
+    if (at === undefined) {
+      memoryAt.set(key, (at = nextMemory));
+      nextMemory += Math.ceil((typed ? a.data.buffer.byteLength : a.data.length * its) / 4096 + 1) * 4096;
+    }
+    let low = at + (typed ? a.data.byteOffset : 0) + a.offset * its, high = low;
+    if (a.isC()) high += a.size * its;
+    else {
+      a.shape.forEach((n, d) => (a.strides[d] < 0 ? (low += (n - 1) * a.strides[d] * its) : (high += (n - 1) * a.strides[d] * its)));
+      high += its;
+    }
+    return tuple([low, high]);
+  });
+  fn("strided", (a: any, shape: any, strides: any) => {
+    const sh = shapeNums(shapeBig(shape)), st = O.toArray(strides).map(Number);
+    return isS(a) ? strView(stridedView(N(a), sh, st)) : isO(a) ? objView(stridedView(NO(a), sh, st)) : stridedView(asarray(a), sh, st);
+  });
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
   fn("copy", (a: any, order = "K") => anyArray(a) ? orderedCopy(a, a.dt, order) : dtypeScope(() => construct(a, null, true, order)));
   // (einsum's sums of products, NumPy's order, for float and complex dtypes: einsumSop)

@@ -11981,6 +11981,7 @@ _ON_DEMAND = {
               "place", "putmask", "require", "rollaxis", "setxor1d", "trim_zeros", "typename", "unpackbits",
               "unstack", "unwrap"),
     "_more_ufuncs": ("bitwise_count", "frexp", "ldexp", "matvec", "modf", "vecdot", "vecmat"),
+    "_pyfunc": ("broadcast", "frompyfunc"),
     "_npyio": ("fromfile", "fromstring", "load", "loadtxt", "save", "savetxt", "savez", "savez_compressed"),
     "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
                       "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),
@@ -11997,8 +11998,14 @@ def __getattr__(name):
     if name == "dtypes":
         import numpy.dtypes
         return numpy.dtypes
-    if name == "matrix":
-        return _load_matrix().matrix
+    if name in ("matrix", "bmat"):
+        return getattr(_load_matrix(), name)
+    if name == "lib":
+        import numpy.lib
+        return numpy.lib
+    if name == "emath":
+        import numpy.lib.scimath
+        return numpy.lib.scimath
     where = _unbound.get(name)
     if where:
         from importlib import import_module
@@ -12013,7 +12020,7 @@ def __getattr__(name):
 
 
 def __dir__():
-    return list(set(globals()) | {"polynomial", "dtypes", "matrix", *_unbound})
+    return list(set(globals()) | {"polynomial", "dtypes", "matrix", "bmat", "lib", "emath", *_unbound})
 
 
 # (the functions that keep NumPy's matrix subclass; the ufuncs and the reductions ask the matrix itself)
@@ -12074,9 +12081,9 @@ def _vectorize_keeps(call):
 vectorize.__call__ = _vectorize_keeps(vectorize.__call__)
 del _n
 
-# (so that `from numpy import *` gives polynomial, dtypes and matrix too, as NumPy's does: the public names, and the
+# (so that `from numpy import *` gives polynomial, dtypes, matrix, bmat, lib and emath too, as NumPy's does: the public names, and the
 # lazy ones)
-__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes", "matrix", *_unbound]
+__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes", "matrix", "bmat", "lib", "emath", *_unbound]
 
 
 # (C functions in NumPy, written here in Python: the scalar types' methods, ndarray's (_m_*, marked as installed above),

@@ -27,7 +27,9 @@ class _Loops(np.ufunc):
         np.ufunc.__init__(self, name, len(ins))
         self.nout, self._types, self._kernel, self._plain = len(outs), types, kernel, False
 
-    def __call__(self, *args, out=_omitted, **kw):
+    def _read(self, args, out, kw):
+        # (a call's arguments as NumPy checks them, in its order: (True, the inputs, a tuple of outs, where, casting, order,
+        # subok, whether a scalar may be given), or (False, an operand's __array_ufunc__'s answer))
         name, nin, nout = self.__name__, self.nin, self.nout
         if not nin <= len(args) <= nin + nout:
             raise TypeError(f"{name}() takes from {nin} to {nin + nout} positional arguments but {len(args)} "
@@ -63,7 +65,7 @@ class _Loops(np.ufunc):
             found = np._overriders(args + tuple(o for o in outs if o is not None) + ((kw["where"],) if "where" in kw else ()))
             if found:
                 given = {} if _builtins.all(o is None for o in outs) else {"out": outs}
-                return np._dispatch(self, "__call__", args, dict(given, **kw), found)
+                return False, np._dispatch(self, "__call__", args, dict(given, **kw), found)
         for o in outs:
             if o is Ellipsis:
                 raise TypeError("must use `...` as `out=...` and not per-operand/in a tuple")
@@ -77,7 +79,14 @@ class _Loops(np.ufunc):
         order = "K" if order is None else order
         if not isinstance(order, str) or order.upper() not in ("C", "F", "A", "K"):
             raise ValueError(f"order must be one of 'C', 'F', 'A', or 'K' (got {order!r})")
-        order = order.upper()
+        return True, (args, outs, where, casting, order.upper(), subok, scalar)
+
+    def __call__(self, *args, out=_omitted, **kw):
+        name, nin, nout = self.__name__, self.nin, self.nout
+        own, got = self._read(args, out, kw)
+        if not own:
+            return got
+        args, outs, where, casting, order, subok, scalar = got
         inputs = args
         # (integers past what an array here holds: one by one)
         args = [x if isinstance(x, (np.ndarray, np.generic)) or type(x) in (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex)
