@@ -2128,20 +2128,21 @@ try {
   ok(C.planShards({ ...plan, units: false }, 4, { units: true, durations }).flatMap((s) => s.jobs).every((n) => !n.includes(".")), "a plan whose ci-local can't take job#i isn't split");
   ok(C.SHARDS === 8 && C.parseArgs(["--prs", "1", "--bare", "/b", "--master-checkout", "/m", "--out", "/o"]).shards === 8, "8 shards by default");
 
-  // (the coordinator: the current ci.yml at 8 shards, by GitHub's medians: no shard over 96 GitHub-minutes, so a job's growth
+  // (the coordinator: the current ci.yml at 8 shards, by GitHub's medians: no shard over 98 GitHub-minutes, so a job's growth
   //  that breaks the 120-minute budget fails here, in review.  The medians are those of Dec 25 2026: with Dec 13's the same
   //  jobs weighed 72, and the guard had gone from 70 to 91 by raised timeouts, which no longer count while they are room for
   //  a slow machine (controller.mjs ROOM).  So it moves with the time the jobs take: with a refresh of durations.json, a new
   //  job, or a timeout past that room.  (94, and the long tier's 106, until web-artifacts-hosts left web-artifacts, Dec 26
   //  2026: web-artifacts' median still counts its suites, so they count twice until the next refresh, which lowers both.
   //  95 and 107 until web-artifacts-files left it the same way, Dec 27 2026: the time limit of no job is raised, there is
-  //  one more setup, about 2 minutes, and its 8 of suites count twice until the refresh)
+  //  one more setup, about 2 minutes, and its 8 of suites count twice until the refresh.  96 and 108 until web-hosts'
+  //  limit went from 20 to 30 minutes, Dec 28 2026: its green runs take 17 to 20, and it weighs 1.7 and 1.7 more here)
   const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: root, encoding: "utf8" });
   const cur = JSON.parse(r.stdout);
   const s8 = C.planShards(cur, 8, { units: true, engineBuild: true });
   const max = Math.max(...s8.map((s) => s.weight));
   // (comes down with the next refresh of durations.json, which measures the .sage files' halves and the split jobs)
-  ok(s8.length === 8 && max <= 96, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 96): ${s8.map((s) => s.weight).join(", ")}`);
+  ok(s8.length === 8 && max <= 98, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 98): ${s8.map((s) => s.weight).join(", ")}`);
   {
     // (#6181: node-tests made 75 minutes slower, its timeout raised to 120, against medians recorded under this ci.yml's
     //  timeouts: the guard sees it, where the medians alone left the heaviest shard as it was)
@@ -2172,14 +2173,14 @@ try {
     const unit = C.planShards({ ...slow, jobs: slow.jobs.filter((j) => j.name === "node-tests") }, 1, { units: true })[0].weight / slow.jobs.find((j) => j.name === "node-tests").runs;
     ok(unit === 45 && nt.length > 0 && nt.every((s) => s.weight >= 45), `node-tests raised to 120 against the checked-in snapshot: each of its units weighs 45 (${unit}), each shard holding one at least that (${nt.map((s) => s.weight)})`);
   }
-  // (the long tier's plan, which trains use: its own guard, 108, as it has more jobs; and every shard count
+  // (the long tier's plan, which trains use: its own guard, 110, as it has more jobs; and every shard count
   //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (the test review on #6177))
   // (long: as masterPlan's, so planShards weighs it against the long tier's recorded timeouts)
   const curLong = { ...JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout), long: true };
   const l8 = C.planShards(curLong, 8, { units: true, engineBuild: true });
   const maxL = Math.max(...l8.map((s) => s.weight));
   // (comes down with the next refresh of durations.json, which measures the .sage files' halves and the split jobs)
-  ok(maxL <= 108, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 108)`);
+  ok(maxL <= 110, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 110)`);
   for (const [tier, p] of [["short", cur], ["long", curLong]]) {
     const bad = [2, 3, 4, 5, 6, 7, 8, 16].filter((k) => {
       try { const x = C.planShards(p, k, { units: true, engineBuild: true }); return !x.every((sh) => !(sh.engine && sh.jobs.includes("engine-wasm"))) || x.flatMap((sh) => sh.jobs).length !== new Set(x.flatMap((sh) => sh.jobs)).size; } catch { return true; }
