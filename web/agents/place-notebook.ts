@@ -467,6 +467,8 @@ export function mountPlaceNotebook(o: {
     const book = (mode: string, seen: Map<string, any>) => textMark(mode, JSON.stringify([...seen].map(([id, c]) => [id, c.code])));
     // (the cells whose runs of the page before are taken up again, and the kernel they're on)
     let resumed: { w: HostKernelWorker; cells: Set<string> } | null = null;
+    // A different result can arrive while this page is away, even under identical code.
+    const resultMark = (c: any) => textMark("", made.resultKey(c));
     const saveRan = () => {
       const w = k.worker, code = new Set(comp?.cells().filter((c: any) => c.type === "code").map((c: any) => c.id));
       if (alive && w instanceof HostKernelWorker) w.setRan(new Map([...ran].filter(([id]) => code.has(id) && !k.reactive?.stale?.has(id))));
@@ -489,7 +491,12 @@ export function mountPlaceNotebook(o: {
         const w = k.worker;
         // (till it ends, it isn't as it ran: a page that takes the kernel back meanwhile runs it again)
         ran.delete(cell); saveRan();
-        sink.done = (ms: number, info: any) => { endedHere.add(cell); if (w === k.worker) { if (info?.error) ran.delete(cell); else ran.set(cell, mark); } return done.call(sink, ms, info); };
+        sink.done = (ms: number, info: any) => {
+          endedHere.add(cell);
+          const result = done.call(sink, ms, info);
+          if (w === k.worker && c && !info?.error && k.ran.has(cell)) ran.set(cell, `${mark} ${resultMark(c)}`);
+          return result;
+        };
       }
       if (onHost && cell && code) {
         const c = comp.cells().find((x: any) => x.id === cell);
@@ -554,7 +561,7 @@ export function mountPlaceNotebook(o: {
     const back0 = onHost ? await takeBack(host!, o.path) : null;
     if (!alive) { back0?.release(); return; }
     if (back0) {
-      ran = new Map(Object.entries(back0.ran ?? {}).filter(([id, m]) => (d.cells ?? []).some((c: any) => c.id === id && (c.type ?? "code") === "code" && sameText(m, d.mode ?? "python", String(c.code ?? "")))));
+      ran = new Map(Object.entries(back0.ran ?? {}).filter(([id, m]) => (d.cells ?? []).some((c: any) => c.id === id && (c.type ?? "code") === "code" && sameText(m, d.mode ?? "python", String(c.code ?? "")) && m.split(" ")[2] === resultMark(c))));
       k.ran = new Set(ran.keys());
       k.ranAs = (id: string, mode: string, sent: string) => sameSent(ran.get(id), mode, sent) || (ran.delete(id), false);
     }

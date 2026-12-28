@@ -5135,7 +5135,12 @@ export function createNotebook(root, opts = {}) {
       // (`ranAs`: an interpreter taken back from an earlier page: a cell is as it ran only if it would be sent as the same
       // code, in the same language)
       const ran = kernel.ran ?? new Set(), as = kernel.ranAs, r = engine();
-      r.load({ fresh: as ? { has: (id) => ran.has(id) && (as(id, mode, r.effective(id)) || (ran.delete(id), false)) } : ran });
+      // Until analysis knows the dependencies, even matching results may read a changed cell.
+      const pending = as ? cells().filter((c) => ran.has(c.id) && c.out.firstChild) : [];
+      for (const c of pending) c.el.classList.add("stale");
+      r.load({ fresh: as ? { has: (id) => ran.has(id) && (as(id, mode, r.effective(id)) || (ran.delete(id), false)) } : ran }).then(() => {
+        for (const c of pending) if (kernel?.ran === ran && ran.has(c.id) && !r.stale.has(c.id) && !r.errors.has(c.id)) c.el.classList.remove("stale");
+      });
     }
     seedTimes();
     emit("budget", budget); // (after: a listener may ask for the engine)
@@ -5733,6 +5738,7 @@ export function createNotebook(root, opts = {}) {
     /** `doc` with its file images embedded as Jupyter's {mime: base64}, from the bytes loaded (imagesReady first), and
      * the names of any that couldn't be (image-store.ts embedAttachmentsWith): for an export that leaves this browser. */
     embedImages: (doc) => embedAttachmentsWith(doc, fileFolder, (p) => imageUrls?.bytes(p) ?? null),
+    resultKey: (c) => outputKey(c.out ? cellOutputs(c) : c.outputs ?? [], true),
     get kernel() { return kernel; },
     get mode() { return mode; },
     get meta() { return meta; },

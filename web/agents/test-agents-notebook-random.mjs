@@ -98,10 +98,11 @@ const show = async (p) => {
     await p.press(p.row("run.ipynb"));
   }
   await p.until(`!!${p.nb} && !!${cell(p, "older")}`);
-  const c = (await snapshot(p)).find((cell) => cell.id === "older");
+  const first = await snapshot(p), c = first.find((cell) => cell.id === "older");
   const held = await p.ev("releaseAnalysis()");
   ok("NR-opening", held > 0 && c.out.includes("saw-old") && /\bstale\b/.test(c.state),
     "a result from the file is stale before even the first analysis comes back", { held, c });
+  return first;
 };
 const run = (p, id) => at(p, id, 'el.querySelector(".runb").click()');
 const type = (p, id, tag) => replace(p, id, code(tag));
@@ -202,7 +203,7 @@ async function reload(p) {
   await p.ev("(window.oldPage = true)");
   await p.send("Page.reload");
   await p.until("!window.oldPage && !!window.sent", 30000);
-  await show(p);
+  return show(p);
 }
 
 async function returningResults(a, b) {
@@ -232,11 +233,34 @@ async function returningResults(a, b) {
   ok("NR-replaced", again.out.includes("saw-other") && /stale/.test(again.state),
     "another browser's result stays stale across reload even when the code is back to what ran here", again);
 
+  await run(a, "again");
+  await output(b, "again", "saw-newer");
+  await checkRuns(a);
+  const url = await a.ev("location.href");
+  // Open from the file on return, without a cached copy arriving first.
+  await a.send("IndexedDB.deleteDatabase", { securityOrigin: new URL(url).origin, databaseName: "sagebrush-place-files-v1" });
+  await a.send("Page.navigate", { url: "about:blank" });
+  await a.until('location.href === "about:blank"');
+  await type(b, "again", "away");
+  await run(b, "again");
+  await output(b, "again", "saw-away");
+  await type(b, "again", "newer");
+  await settle([b]);
+  await a.go(url);
+  await show(a);
+  await output(a, "again", "saw-away");
+  await a.until(`${cell(a, "older")}.cell.staleWhy === "loaded"`);
+  const back = (await snapshot(a)).find((c) => c.id === "again");
+  ok("NR-away", back.out.includes("saw-away") && /stale/.test(back.state),
+    "a result replaced while away stays stale even with the original code", back);
+
   const changed = "x = 2\nprint(x)";
   await replace(a, "writer", changed);
   await shows(b, "writer", changed);
-  await reload(a);
-  const stale = await a.seen(`${cell(a, "reader")}.classList.contains("stale")`);
+  const first = (await reload(a)).find((c) => c.id === "reader");
+  ok("NR-before", first.out.includes("42") && /stale/.test(first.state),
+    "a possible reader is dimmed while analysis is still held", first);
+  const stale = await a.seen(`${cell(a, "reader")}.cell.staleWhy === "ancestor"`);
   const reader = (await snapshot(a)).find((c) => c.id === "reader");
   ok("NR-reader", stale && reader.out.includes("42"), "a reader of an edited cell is stale after reloading", reader);
 }
