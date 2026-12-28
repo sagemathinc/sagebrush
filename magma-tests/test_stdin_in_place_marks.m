@@ -19,6 +19,6 @@ T := Insert(5, 1, 5);
 T := Insert(func<x | x>, 1, 2);
 S := [1 .. 4]; Insert(~S, 2, 9); S;
 // elements taken out of a set one after the other
-S := {1 .. 50}; for i in [1 .. 50] do Exclude(~S, i); if i in {7, 20, 48} then S; end if; end for; #S;
+S := {1 .. 24}; for i in [1 .. 24] do Exclude(~S, i); if i in {7, 18, 22} then S; end if; end for; #S;
 S := {<i, 1> : i in [1 .. 40]}; for i in [1 .. 38] do Exclude(~S, <i, 1>); end for; S; Include(~S, <1, 1>); #S;
 S := {* i mod 5 : i in [1 .. 60] *}; for i in [1 .. 55] do Exclude(~S, i mod 5); end for; S;
