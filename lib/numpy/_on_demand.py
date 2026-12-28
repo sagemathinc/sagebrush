@@ -1612,21 +1612,22 @@ def copyto(dst, src, casting="same_kind", where=True):
     # (a Python int, float or complex is weak: its kind alone has to fit, but for 'equiv' its own type)
     weak, to = type(src) in (int, float, complex), dst.dtype
     v = np.asarray(src)
+    own = np.dtype(type(src)) if weak else v.dtype
     if weak and to.kind in "biufcO" and casting != "unsafe":
-        fits = to.kind == "O" or (to == v.dtype if casting == "equiv" else np._can_cast_rule(v.dtype, to, "same_kind")
-                                  or v.dtype.kind == "i" and to.kind == "u")
+        fits = to.kind == "O" or (to == own if casting == "equiv" else np._can_cast_rule(own, to, "same_kind")
+                                  or type(src) is int and to.kind == "u")
     else:
-        fits = np._can_cast_rule(v.dtype, to, casting)
+        fits = np._can_cast_rule(own, to, casting)
     if not fits:
         raise TypeError("Cannot cast %s from %r to %r according to the rule '%s'" % (
-            "scalar" if v.ndim == 0 else "array data", v.dtype, dst.dtype, casting))
-    # (one value is converted first: an error of its conversion leaves dst as it was)
-    if type(src) is int and to.kind in "iufc":
-        v = np.asarray(src, dtype=to)
-    elif v.ndim == 0 and v.dtype != to and to.kind != "O":
-        v = v.astype(to)
+            "scalar" if v.ndim == 0 else "array data", own, dst.dtype, casting))
+    if weak and to.kind in "biufc":
+        v = np.asarray(src, dtype=to) if type(src) is int and to.kind != "b" else v.astype(to)
     if not dst.flags.writeable:
         raise ValueError("assignment destination is read-only")
+    # (one value for several elements is converted once, before any is written)
+    if v.ndim == 0 and dst.size > 1 and v.dtype != to and to.kind != "O":
+        v = v.astype(to)
     while v.ndim > dst.ndim and v.shape[0] == 1:
         v = v[0]  # (assignment drops the value's leading dimensions of 1)
     if v.ndim > dst.ndim or np.broadcast_shapes(v.shape, dst.shape) != dst.shape:
