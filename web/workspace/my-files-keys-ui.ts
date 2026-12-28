@@ -11,7 +11,8 @@
 //   A dot on the account's button says when to look (needsLook); nothing opens by itself for it.
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
-import { canSayYes, type Shown } from "./my-files-other";
+import { ROOM, type Setting } from "./my-files-room";
+import { canSayYes, takes, type Shown } from "./my-files-other";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
 import { download, leftWords, saveBlob } from "./place-download";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
@@ -165,7 +166,7 @@ function wrong(e: unknown): string {
 }
 
 /** What the questions need of My files; a page that runs none gives a stand-in (cloud-boot.ts bootAsker). */
-export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & { readonly view: Pick<MyFilesView, "state" | "need" | "vid" | "pending" | "other"> };
+export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & Partial<Pick<MyFiles, "space" | "setSpace">> & { readonly view: Pick<MyFilesView, "state" | "need" | "vid" | "pending" | "other"> };
 
 /** Why a dialog opens: the person chose it, nobody did, or it is this tab's whatever another one asks. */
 type How = "chosen" | "auto" | "here";
@@ -304,10 +305,15 @@ export class KeysUI {
             p(o.half === "stuck" ? `A folder's move isn't finished in this browser, and doesn't get on. Reload ${o.on ? "the notebook page" : "this page"}, then try again.`
               : !o.coming ? "The notebook page is still moving your files here. Open it until that's done, then try again." : `${files(o.coming, "isn't", "aren't")} in this browser yet. Open the notebook page until ${o.coming === 1 ? "it is" : "they are"}, then try again.`),
           ] : [
-            p("Your files here stay in this browser, and only here until you move them to Cloud."),
+            p(takes(o) ? "Your files here go into My files, encrypted. Every browser where you use it has them." : "Your files here stay in this browser, and only here until you move them to Cloud."),
+            ...(takes(o) && o.older ? [p(`${files(o.older, "has", "have")} a newer version that isn't in this browser. The older ${o.older === 1 ? "one stays" : "ones stay"} in this browser until you move ${o.older === 1 ? "it" : "them"} to Cloud.`)] : []),
+            ...(takes(o) && o.others ? [p(`${files(o.others, "was", "were")} made here while another account was signed in, or may have been. ${o.others === 1 ? "It stays" : "They stay"} in this browser until you move ${o.others === 1 ? "it" : "them"} to Cloud.`)] : []),
+            ...(takes(o) && o.early ? [p(`${files(o.early, "is", "are")} from before this browser kept who was signed in. ${o.early === 1 ? "It goes" : "They go"} too.`),
+              h("details", { className: "mfk-which" }, h("summary", { textContent: "Which" }), h("div", { className: "mfk-list" }, ...o.earlyNames.map((n) => h("div", { textContent: n.slice(1) })), ...(o.early > o.earlyNames.length ? [h("div", { textContent: `and ${o.early - o.earlyNames.length} more` })] : [])))] : []),
             ...(o.on ? [p(`The notebook page stops syncing them in this browser${o.otherAccount ? " (to another account)" : ""}.`)] : []),
             p("Nothing on the server is deleted."),
-            ...(o.away ? [p(`${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
+            ...(o.away ? [p(takes(o) ? `${files(o.away, "is", "are")} only listed here. ${o.away === 1 ? "It comes once a browser that has it" : "They come once a browser that has them"} uses My files too.`
+              : `${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
           ], !canSayYes(o) ? [{ label: "Close", run: () => choose(null) }] : [{ label: no, run: () => choose(null) }, { label: yes, primary: true, run: () => choose(shown) }]);
         };
         draw(await this.mf.lookOther());
@@ -735,6 +741,19 @@ export class KeysUI {
       if (yes === "Add it") return add(b);
       await d.dropEnrollment(x);
     }, "auto");
+  }
+
+  // ---- how much of the files this device holds (my-files-room.ts)
+  space(): Promise<void> {
+    return this.flow("Files on this device", async (b) => {
+      const s = await this.mf.space?.();
+      if (!s) return;
+      const size = (n: number) => (n >= 2 ** 30 ? `${+(n / 2 ** 30).toFixed(1)} GB` : `${Math.round(n / 2 ** 20)} MB`);
+      const all: [string, Setting][] = [[`Automatic (${size(s.auto)})`, null], ...[...new Set([...ROOM.choices, ...(typeof s.chosen === "number" ? [s.chosen] : [])])].sort((x, y) => x - y).map((n): [string, Setting] => [size(n), n]), ["Everything", "all"]];
+      const pick = h("select", { ariaLabel: "Space for files" }, ...all.map(([label, v], i) => h("option", { value: String(i), textContent: label, selected: v === s.chosen }))) as HTMLSelectElement;
+      const row = h("label", { className: "mfk-tick" }, "Space for files", pick);
+      if ((await b.ask([p("Files you haven't used for a while stay in Cloud, and come back when you open them."), row, p(`${size(s.taken)} here now.`, "mfk-small")], [{ label: "Cancel" }, { label: "Save", primary: true }])) === "Save") this.mf.setSpace?.(all[Number(pick.value)][1]);
+    });
   }
 
   // ---- the account's browsers, and its recovery code

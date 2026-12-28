@@ -1,0 +1,3 @@
+SciPy's `BarycentricInterpolator` and `KroghInterpolator` (`scipy/interpolate/_polyint.py`): arguments, checks,
+shapes, the formula for given weights and Newton's form for high derivatives, in `lib/_packs/chebyshev_barycentric.py`: see
+the section SciPy. The crate itself adapts no code.

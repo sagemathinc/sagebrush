@@ -8,6 +8,7 @@ import { chmodSync, closeSync, constants, copyFileSync, existsSync, lstatSync, m
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { sampleRecord } from "../cli.ts";
+import { freePort } from "./free-port.ts";
 
 const root = process.argv[2];
 if (!root) throw new Error("usage: auth-cli.ts <run-dir>");
@@ -303,19 +304,9 @@ ok(resumed.status === 0 && otpOf(resumed.stdout) && JSON.parse(readFileSync(join
 }
 
 // ---- serve: the lock, the control socket
-const port = await new Promise<number>((res) => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const n = l.port;
-  l.stop(true);
-  res(n);
-});
+const port = freePort();
 const c = JSON.parse(cfg0);
-const fport = await new Promise<number>((res) => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const n = l.port;
-  l.stop(true);
-  res(n);
-});
+const fport = freePort();
 c.listen = `127.0.0.1:${port}`;
 c.public_url = `http://site.localhost:${port}`;
 c.listen_files = `127.0.0.1:${fport}`;

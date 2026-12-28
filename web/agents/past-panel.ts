@@ -1,7 +1,7 @@
 // TimeTravel of a notebook of this browser's own, in its chrome (notebook-chrome.ts): the versions there are
 // (notebook-past.ts), looked at one by one in place of the notebook, and one made the notebook again. It looks as a place's
 // (the chrome's timeTravel), which this browser keeps by itself. Here only what is kept already is shown, and nothing forgotten.
-import type { Past, PastVersion } from "./notebook-past";
+import { cellsBack, type Past, type PastVersion } from "./notebook-past";
 import { versionLine } from "../workspace/author";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
@@ -12,7 +12,7 @@ const btn = (label: string, title: string, f: () => void, name = "") => {
 };
 const words = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 200);
 
-export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any; mod(): any; flush(): Promise<void>; past(): Promise<Past>; say(text: string, ms?: number): void; toggled(on: boolean): void }) {
+export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any; mod(): any; flush(): Promise<void>; past(): Promise<Past>; say(text: string, ms?: number): void; images?(): object | null; toggled(on: boolean): void; language(mode: string): void }) {
   const sec = el("section", "hnb-tt"), viewRoot = el("div", "nb-root"), viewEl = el("div", "nb-artifact"), line = el("p", "muted hnb-ttnote hnb-ttcloud"), info = el("span", "hnb-ttinfo");
   sec.setAttribute("aria-label", "TimeTravel");
   sec.hidden = true;
@@ -50,7 +50,7 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
       drawn = v.time; doc = null;
       const put = (d: any) => {
         doc = d;
-        view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: d.mode, assetBase: o.assetBase, remotePictures: "click" });
+        view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: d.mode, assetBase: o.assetBase, remotePictures: "click", images: o.images?.() ?? undefined });
         view.load(d);
       };
       let d: any;
@@ -64,7 +64,7 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
     }
     info.textContent = doc ? of : `${of} · reading it…`;
     // (what the notebook is already is nothing to go back to)
-    revert.disabled = !doc || !!o.comp()?.readOnly || p!.versionKey(doc) === p!.headKey();
+    revert.disabled = !doc || !!o.comp()?.readOnly || p!.isHead(doc, true);
   }
   /** Versions came: the one looked at stays that one, but the newest made here (`newest`, before) gives way to a newer. */
   function came(newest: string) {
@@ -105,16 +105,15 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
     try {
       await o.flush();
       await its.catchUp();
-      if (its.headKey() !== its.versionKey(comp.snapshot())) no = "";
+      if (!its.isHead(comp.snapshot())) no = "";
     } catch (e) { no = ` (${words(e)})`; }
     if (p !== its || sec.hidden) return;
     if (no === null && comp.readOnly) no = " (it can't be changed here now)";
     if (no !== null) { draw(); return o.say(`Not reverted: the notebook as it is now couldn't be kept as a version first${no}.`, 8000); }
-    // (a cell whose code is unchanged keeps its output, until it is computed again)
-    const now = new Map<string, any>(comp.snapshot().cells.map((c: any) => [c.id, c]));
-    const cells = old.cells.map((c: any) => { const k = now.get(c.id); return k && c.type !== "markdown" && !k.type && k.code === c.code ? { ...c, outputs: k.outputs, n: k.n } : c; });
+    const cells = cellsBack(old.cells, comp.snapshot().cells, old.made);
     show(false);
     comp.replace({ mode: old.mode, cells });
+    o.language(comp.mode);
     o.say(`Reverted to version ${v.index + 1} of ${n}`, 3000);
   }
   slider.oninput = () => { at = versions()[+slider.value]?.time ?? at; draw(); };

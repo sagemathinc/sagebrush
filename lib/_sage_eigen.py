@@ -554,6 +554,16 @@ def _nearest(p, sums):
 
 # ------------------------------------------------------------------ eigenvalues
 
+def _known_algorithm(K, algorithm, names):
+    """Refuse an algorithm that Sage doesn't have (names: those for real and
+    complex fields only)."""
+    if algorithm not in (None, "sage"):
+        if algorithm not in names:
+            raise ValueError("algorithm value not recognized")
+        if not _is_float(K):
+            raise NotImplementedError("eigenvalue algorithm '%s' is not available over %r" % (algorithm, K))
+
+
 def eigenvalues(A, extend=True, algorithm=None):
     """The eigenvalues with multiplicity; with extend=False only those in the
     base field.  Over QQ and ZZ they are ordered by the degree of their
@@ -574,11 +584,7 @@ def eigenvalues(A, extend=True, algorithm=None):
         [1.3819660112501051517954132, 3.6180339887498948482045868]
     """
     K, sa = A._base, _sa()
-    if algorithm not in (None, "sage"):
-        if algorithm not in ("flint", "mpmath", "pari", "pari_charpoly"):
-            raise ValueError("algorithm value not recognized")
-        if not _is_float(K):
-            raise NotImplementedError("eigenvalue algorithm '%s' is not available over %r" % (algorithm, K))
+    _known_algorithm(K, algorithm, ("flint", "mpmath", "pari", "pari_charpoly"))
     if _is_float(K):
         return _float_eigenvalues(A, extend)
     if A.nrows() != A.ncols():
@@ -654,9 +660,10 @@ def _pari_error(A):
 
 # ------------------------------------------------------------------ eigenvectors
 
-def eigenvectors(A, side, other=None, *, extend=True):
+def eigenvectors(A, side, other=None, *, extend=True, **kwds):
     """[(value, basis of its eigenspace, multiplicity)], in the order of
-    eigenvalues(); side is "right" (A v = value v) or "left".
+    eigenvalues(); side is "right" (A v = value v) or "left" (which alone has
+    Sage's algorithm=, that changes nothing here).
 
     EXAMPLES::
 
@@ -671,9 +678,13 @@ def eigenvectors(A, side, other=None, *, extend=True):
     """
     if extend is not True and extend is not False:
         raise TypeError("extend must be True or False")
+    algorithm = kwds.pop("algorithm", None) if side == "left" else None
+    if kwds:
+        raise TypeError("eigenvectors_%s() got an unexpected keyword argument '%s'" % (side, next(iter(kwds))))
     if other is not None:
         raise NotImplementedError("generalized eigenvector decomposition is implemented for RDF and CDF, but not for %s" % (A.base_ring(),))
     K = A._base
+    _known_algorithm(K, algorithm, ("flint", "mpmath", "pari"))
     if _is_float(K):
         return _float_eigenvectors(A, side, extend)
     _square(A, _not_square(A, side))

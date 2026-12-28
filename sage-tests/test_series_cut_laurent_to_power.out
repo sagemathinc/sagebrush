@@ -1,0 +1,220 @@
+ZZ R(1+z+O(z^3)) | 1 + z + O(z^3) | Power Series Ring in z over Integer Ring
+ZZ R(1+z+O(z^3), prec=2) | 1 + z + O(z^2) | Power Series Ring in z over Integer Ring
+ZZ 1+z+O(z^3) in R | False | <class 'bool'>
+ZZ R(1+O(z)) | 1 + O(z) | Power Series Ring in z over Integer Ring
+ZZ R(1+O(z), prec=2) | 1 + O(z) | Power Series Ring in z over Integer Ring
+ZZ 1+O(z) in R | False | <class 'bool'>
+ZZ R(O(z^3)) | O(z^3) | Power Series Ring in z over Integer Ring
+ZZ R(O(z^3), prec=2) | O(z^2) | Power Series Ring in z over Integer Ring
+ZZ O(z^3) in R | False | <class 'bool'>
+ZZ R(1/z+O(z^3)) | TypeError
+ZZ R(1/z+O(z^3), prec=2) | TypeError
+ZZ 1/z+O(z^3) in R | False | <class 'bool'>
+QQ R(1+z+O(z^3)) | 1 + z + O(z^3) | Power Series Ring in z over Rational Field
+QQ R(1+z+O(z^3), prec=2) | 1 + z + O(z^2) | Power Series Ring in z over Rational Field
+QQ 1+z+O(z^3) in R | False | <class 'bool'>
+QQ R(1+O(z)) | 1 + O(z) | Power Series Ring in z over Rational Field
+QQ R(1+O(z), prec=2) | 1 + O(z) | Power Series Ring in z over Rational Field
+QQ 1+O(z) in R | False | <class 'bool'>
+QQ R(O(z^3)) | O(z^3) | Power Series Ring in z over Rational Field
+QQ R(O(z^3), prec=2) | O(z^2) | Power Series Ring in z over Rational Field
+QQ O(z^3) in R | False | <class 'bool'>
+QQ R(1/z+O(z^3)) | TypeError
+QQ R(1/z+O(z^3), prec=2) | TypeError
+QQ 1/z+O(z^3) in R | False | <class 'bool'>
+GF(5) R(1+z+O(z^3)) | 1 + z + O(z^3) | Power Series Ring in z over Finite Field of size 5
+GF(5) R(1+z+O(z^3), prec=2) | 1 + z + O(z^2) | Power Series Ring in z over Finite Field of size 5
+GF(5) 1+z+O(z^3) in R | False | <class 'bool'>
+GF(5) R(1+O(z)) | 1 + O(z) | Power Series Ring in z over Finite Field of size 5
+GF(5) R(1+O(z), prec=2) | 1 + O(z) | Power Series Ring in z over Finite Field of size 5
+GF(5) 1+O(z) in R | False | <class 'bool'>
+GF(5) R(O(z^3)) | O(z^3) | Power Series Ring in z over Finite Field of size 5
+GF(5) R(O(z^3), prec=2) | O(z^2) | Power Series Ring in z over Finite Field of size 5
+GF(5) O(z^3) in R | False | <class 'bool'>
+GF(5) R(1/z+O(z^3)) | TypeError
+GF(5) R(1/z+O(z^3), prec=2) | TypeError
+GF(5) 1/z+O(z^3) in R | False | <class 'bool'>
+RR R(1+z+O(z^3)) | 1.00000000000000 + 1.00000000000000*z + O(z^3) | Power Series Ring in z over Real Field with 53 bits of precision
+RR R(1+z+O(z^3), prec=2) | 1.00000000000000 + 1.00000000000000*z + O(z^2) | Power Series Ring in z over Real Field with 53 bits of precision
+RR 1+z+O(z^3) in R | False | <class 'bool'>
+RR R(1+O(z)) | 1.00000000000000 + O(z) | Power Series Ring in z over Real Field with 53 bits of precision
+RR R(1+O(z), prec=2) | 1.00000000000000 + O(z) | Power Series Ring in z over Real Field with 53 bits of precision
+RR 1+O(z) in R | False | <class 'bool'>
+RR R(O(z^3)) | O(z^3) | Power Series Ring in z over Real Field with 53 bits of precision
+RR R(O(z^3), prec=2) | O(z^2) | Power Series Ring in z over Real Field with 53 bits of precision
+RR O(z^3) in R | False | <class 'bool'>
+RR R(1/z+O(z^3)) | TypeError
+RR R(1/z+O(z^3), prec=2) | TypeError
+RR 1/z+O(z^3) in R | False | <class 'bool'>
+Zp R(1+z+O(z^3)) | 1 + O(5^4) + (1 + O(5^4))*z + O(z^3) | Power Series Ring in z over 5-adic Ring with capped relative precision 4
+Zp R(1+z+O(z^3), prec=2) | 1 + O(5^4) + (1 + O(5^4))*z + O(z^2) | Power Series Ring in z over 5-adic Ring with capped relative precision 4
+Zp 1+z+O(z^3) in R | False | <class 'bool'>
+Zp R(1+O(z)) | 1 + O(5^4) + O(z) | Power Series Ring in z over 5-adic Ring with capped relative precision 4
+Zp R(1+O(z), prec=2) | 1 + O(5^4) + O(z) | Power Series Ring in z over 5-adic Ring with capped relative precision 4
+Zp 1+O(z) in R | False | <class 'bool'>
+Zp R(O(z^3)) | O(z^3) | Power Series Ring in z over 5-adic Ring with capped relative precision 4
+Zp R(O(z^3), prec=2) | O(z^2) | Power Series Ring in z over 5-adic Ring with capped relative precision 4
+Zp O(z^3) in R | False | <class 'bool'>
+Zp R(1/z+O(z^3)) | TypeError
+Zp R(1/z+O(z^3), prec=2) | TypeError
+Zp 1/z+O(z^3) in R | False | <class 'bool'>
+Qp R(1+z+O(z^3)) | 1 + O(5^4) + (1 + O(5^4))*z + O(z^3) | Power Series Ring in z over 5-adic Field with capped relative precision 4
+Qp R(1+z+O(z^3), prec=2) | 1 + O(5^4) + (1 + O(5^4))*z + O(z^2) | Power Series Ring in z over 5-adic Field with capped relative precision 4
+Qp 1+z+O(z^3) in R | False | <class 'bool'>
+Qp R(1+O(z)) | 1 + O(5^4) + O(z) | Power Series Ring in z over 5-adic Field with capped relative precision 4
+Qp R(1+O(z), prec=2) | 1 + O(5^4) + O(z) | Power Series Ring in z over 5-adic Field with capped relative precision 4
+Qp 1+O(z) in R | False | <class 'bool'>
+Qp R(O(z^3)) | O(z^3) | Power Series Ring in z over 5-adic Field with capped relative precision 4
+Qp R(O(z^3), prec=2) | O(z^2) | Power Series Ring in z over 5-adic Field with capped relative precision 4
+Qp O(z^3) in R | False | <class 'bool'>
+Qp R(1/z+O(z^3)) | TypeError
+Qp R(1/z+O(z^3), prec=2) | TypeError
+Qp 1/z+O(z^3) in R | False | <class 'bool'>
+Zq R(1+z+O(z^3)) | 1 + O(3^4) + (1 + O(3^4))*z + O(z^3) | Power Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq R(1+z+O(z^3), prec=2) | 1 + O(3^4) + (1 + O(3^4))*z + O(z^2) | Power Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq 1+z+O(z^3) in R | False | <class 'bool'>
+Zq R(1+O(z)) | 1 + O(3^4) + O(z) | Power Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq R(1+O(z), prec=2) | 1 + O(3^4) + O(z) | Power Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq 1+O(z) in R | False | <class 'bool'>
+Zq R(O(z^3)) | O(z^3) | Power Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq R(O(z^3), prec=2) | O(z^2) | Power Series Ring in z over 3-adic Unramified Extension Ring in t defined by x^2 + 2*x + 2
+Zq O(z^3) in R | False | <class 'bool'>
+Zq R(1/z+O(z^3)) | TypeError
+Zq R(1/z+O(z^3), prec=2) | TypeError
+Zq 1/z+O(z^3) in R | False | <class 'bool'>
+Qq R(1+z+O(z^3)) | 1 + O(3^4) + (1 + O(3^4))*z + O(z^3) | Power Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq R(1+z+O(z^3), prec=2) | 1 + O(3^4) + (1 + O(3^4))*z + O(z^2) | Power Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq 1+z+O(z^3) in R | False | <class 'bool'>
+Qq R(1+O(z)) | 1 + O(3^4) + O(z) | Power Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq R(1+O(z), prec=2) | 1 + O(3^4) + O(z) | Power Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq 1+O(z) in R | False | <class 'bool'>
+Qq R(O(z^3)) | O(z^3) | Power Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq R(O(z^3), prec=2) | O(z^2) | Power Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+Qq O(z^3) in R | False | <class 'bool'>
+Qq R(1/z+O(z^3)) | TypeError
+Qq R(1/z+O(z^3), prec=2) | TypeError
+Qq 1/z+O(z^3) in R | False | <class 'bool'>
+QQ[x] R(1+z+O(z^3)) | 1 + z + O(z^3) | Power Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+QQ[x] R(1+z+O(z^3), prec=2) | 1 + z + O(z^2) | Power Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+QQ[x] 1+z+O(z^3) in R | False | <class 'bool'>
+QQ[x] R(1+O(z)) | 1 + O(z) | Power Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+QQ[x] R(1+O(z), prec=2) | 1 + O(z) | Power Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+QQ[x] 1+O(z) in R | False | <class 'bool'>
+QQ[x] R(O(z^3)) | O(z^3) | Power Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+QQ[x] R(O(z^3), prec=2) | O(z^2) | Power Series Ring in z over Univariate Polynomial Ring in x over Rational Field
+QQ[x] O(z^3) in R | False | <class 'bool'>
+QQ[x] R(1/z+O(z^3)) | TypeError
+QQ[x] R(1/z+O(z^3), prec=2) | TypeError
+QQ[x] 1/z+O(z^3) in R | False | <class 'bool'>
+QQ(x) R(1+z+O(z^3)) | 1 + z + O(z^3) | Power Series Ring in z over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ(x) R(1+z+O(z^3), prec=2) | 1 + z + O(z^2) | Power Series Ring in z over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ(x) 1+z+O(z^3) in R | False | <class 'bool'>
+QQ(x) R(1+O(z)) | 1 + O(z) | Power Series Ring in z over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ(x) R(1+O(z), prec=2) | 1 + O(z) | Power Series Ring in z over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ(x) 1+O(z) in R | False | <class 'bool'>
+QQ(x) R(O(z^3)) | O(z^3) | Power Series Ring in z over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ(x) R(O(z^3), prec=2) | O(z^2) | Power Series Ring in z over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ(x) O(z^3) in R | False | <class 'bool'>
+QQ(x) R(1/z+O(z^3)) | TypeError
+QQ(x) R(1/z+O(z^3), prec=2) | TypeError
+QQ(x) 1/z+O(z^3) in R | False | <class 'bool'>
+ZZ[[z]] R(f) | TypeError
+ZZ[[z]] f in R | False | <class 'bool'>
+GF(5)[[z]] R(f) | TypeError
+GF(5)[[z]] f in R | False | <class 'bool'>
+QQ[[w]] R(f) | TypeError
+QQ[[w]] f in R | False | <class 'bool'>
+K[[z]] R(f) | TypeError
+K[[z]] f in R | False | <class 'bool'>
+Zq P 1/(1+x) z+h | (O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Zq P 1/(1+x) h+z | (O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Zq P 1/(1+x) z-h | (2 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 4) | <class 'tuple'>
+Zq P 1/(1+x) h-z | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Zq P 1/(1+x) z*h | (1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 5) | <class 'tuple'>
+Zq P 1/(1+x) h*z | (1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 5) | <class 'tuple'>
+Zq P 1/(1+x) z/h | (1 + O(3^4), 1 + O(3^4), O(3^4), 5) | <class 'tuple'>
+Zq P 1/(1+x) h/(1+z) | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 3 + O(3^4), 2 + 3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Zq P (1+2*x)/(1-x) z+h | (1 + 3 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Zq P (1+2*x)/(1-x) h+z | (1 + 3 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Zq P (1+2*x)/(1-x) z-h | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Zq P (1+2*x)/(1-x) h-z | (2 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Zq P (1+2*x)/(1-x) z*h | (1 + O(3^4), 3 + O(3^4), 3 + O(3^4), 5) | <class 'tuple'>
+Zq P (1+2*x)/(1-x) h*z | (1 + O(3^4), 3 + O(3^4), 3 + O(3^4), 5) | <class 'tuple'>
+Zq P (1+2*x)/(1-x) z/h | (1 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + O(3^4), 5) | <class 'tuple'>
+Zq P (1+2*x)/(1-x) h/(1+z) | (2 + O(3^4), 1 + O(3^4), 2 + O(3^4), 4) | <class 'tuple'>
+Zq L 1/(1+x) z+h | (O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Zq L 1/(1+x) h+z | (O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Zq L 1/(1+x) z-h | (2 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 4) | <class 'tuple'>
+Zq L 1/(1+x) h-z | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Zq L 1/(1+x) z*h | (1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 5) | <class 'tuple'>
+Zq L 1/(1+x) h*z | (1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 5) | <class 'tuple'>
+Zq L 1/(1+x) z/h | (1 + O(3^4), 1 + O(3^4), O(3^4), 5) | <class 'tuple'>
+Zq L 1/(1+x) h/(1+z) | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 3 + O(3^4), 2 + 3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Zq L (1+2*x)/(1-x) z+h | (1 + 3 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Zq L (1+2*x)/(1-x) h+z | (1 + 3 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Zq L (1+2*x)/(1-x) z-h | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Zq L (1+2*x)/(1-x) h-z | (2 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Zq L (1+2*x)/(1-x) z*h | (1 + O(3^4), 3 + O(3^4), 3 + O(3^4), 5) | <class 'tuple'>
+Zq L (1+2*x)/(1-x) h*z | (1 + O(3^4), 3 + O(3^4), 3 + O(3^4), 5) | <class 'tuple'>
+Zq L (1+2*x)/(1-x) z/h | (1 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + O(3^4), 5) | <class 'tuple'>
+Zq L (1+2*x)/(1-x) h/(1+z) | (2 + O(3^4), 1 + O(3^4), 2 + O(3^4), 4) | <class 'tuple'>
+Qq P 1/(1+x) z+h | (O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Qq P 1/(1+x) h+z | (O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Qq P 1/(1+x) z-h | (2 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 4) | <class 'tuple'>
+Qq P 1/(1+x) h-z | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Qq P 1/(1+x) z*h | (1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 5) | <class 'tuple'>
+Qq P 1/(1+x) h*z | (1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 5) | <class 'tuple'>
+Qq P 1/(1+x) z/h | (1 + O(3^4), 1 + O(3^4), O(3^4), 5) | <class 'tuple'>
+Qq P 1/(1+x) h/(1+z) | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 3 + O(3^4), 2 + 3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Qq P (1+2*x)/(1-x) z+h | (1 + 3 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Qq P (1+2*x)/(1-x) h+z | (1 + 3 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Qq P (1+2*x)/(1-x) z-h | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Qq P (1+2*x)/(1-x) h-z | (2 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Qq P (1+2*x)/(1-x) z*h | (1 + O(3^4), 3 + O(3^4), 3 + O(3^4), 5) | <class 'tuple'>
+Qq P (1+2*x)/(1-x) h*z | (1 + O(3^4), 3 + O(3^4), 3 + O(3^4), 5) | <class 'tuple'>
+Qq P (1+2*x)/(1-x) z/h | (1 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + O(3^4), 5) | <class 'tuple'>
+Qq P (1+2*x)/(1-x) h/(1+z) | (2 + O(3^4), 1 + O(3^4), 2 + O(3^4), 4) | <class 'tuple'>
+Qq L 1/(1+x) z+h | (O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Qq L 1/(1+x) h+z | (O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Qq L 1/(1+x) z-h | (2 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 4) | <class 'tuple'>
+Qq L 1/(1+x) h-z | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Qq L 1/(1+x) z*h | (1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 5) | <class 'tuple'>
+Qq L 1/(1+x) h*z | (1 + O(3^4), 2 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 1 + O(3^4), 5) | <class 'tuple'>
+Qq L 1/(1+x) z/h | (1 + O(3^4), 1 + O(3^4), O(3^4), 5) | <class 'tuple'>
+Qq L 1/(1+x) h/(1+z) | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 3 + O(3^4), 2 + 3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Qq L (1+2*x)/(1-x) z+h | (1 + 3 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Qq L (1+2*x)/(1-x) h+z | (1 + 3 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Qq L (1+2*x)/(1-x) z-h | (1 + 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 4) | <class 'tuple'>
+Qq L (1+2*x)/(1-x) h-z | (2 + O(3^4), 3 + O(3^4), 3 + O(3^4), 4) | <class 'tuple'>
+Qq L (1+2*x)/(1-x) z*h | (1 + O(3^4), 3 + O(3^4), 3 + O(3^4), 5) | <class 'tuple'>
+Qq L (1+2*x)/(1-x) h*z | (1 + O(3^4), 3 + O(3^4), 3 + O(3^4), 5) | <class 'tuple'>
+Qq L (1+2*x)/(1-x) z/h | (1 + O(3^4), 2*3 + 2*3^2 + 2*3^3 + O(3^4), 2*3 + O(3^4), 5) | <class 'tuple'>
+Qq L (1+2*x)/(1-x) h/(1+z) | (2 + O(3^4), 1 + O(3^4), 2 + O(3^4), 4) | <class 'tuple'>
+Eisenstein P 1/(1+x) z+h | (O(e^8), 1 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 4) | <class 'tuple'>
+Eisenstein P 1/(1+x) h+z | (O(e^8), 1 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 4) | <class 'tuple'>
+Eisenstein P 1/(1+x) z-h | (2 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 1 + O(e^8), 4) | <class 'tuple'>
+Eisenstein P 1/(1+x) h-z | (3 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 1 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 4) | <class 'tuple'>
+Eisenstein P 1/(1+x) z*h | (1 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 1 + O(e^8), 5) | <class 'tuple'>
+Eisenstein P 1/(1+x) h*z | (1 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 1 + O(e^8), 5) | <class 'tuple'>
+Eisenstein P 1/(1+x) h/(1+z) | (3 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 3 + O(e^8), 1 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 4) | <class 'tuple'>
+Eisenstein P (1+2*x)/(1-x) z+h | (4 + O(e^8), 3 + O(e^8), 3 + O(e^8), 4) | <class 'tuple'>
+Eisenstein P (1+2*x)/(1-x) h+z | (4 + O(e^8), 3 + O(e^8), 3 + O(e^8), 4) | <class 'tuple'>
+Eisenstein P (1+2*x)/(1-x) z-h | (3 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 2 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 2 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 4) | <class 'tuple'>
+Eisenstein P (1+2*x)/(1-x) h-z | (2 + O(e^8), 3 + O(e^8), 3 + O(e^8), 4) | <class 'tuple'>
+Eisenstein P (1+2*x)/(1-x) z*h | (1 + O(e^8), 3 + O(e^8), 3 + O(e^8), 5) | <class 'tuple'>
+Eisenstein P (1+2*x)/(1-x) h*z | (1 + O(e^8), 3 + O(e^8), 3 + O(e^8), 5) | <class 'tuple'>
+Eisenstein P (1+2*x)/(1-x) h/(1+z) | (2 + O(e^8), 1 + O(e^8), 2 + O(e^8), 4) | <class 'tuple'>
+Eisenstein L 1/(1+x) z+h | (O(e^8), 1 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 4) | <class 'tuple'>
+Eisenstein L 1/(1+x) h+z | (O(e^8), 1 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 4) | <class 'tuple'>
+Eisenstein L 1/(1+x) z-h | (2 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 1 + O(e^8), 4) | <class 'tuple'>
+Eisenstein L 1/(1+x) h-z | (3 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 1 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 4) | <class 'tuple'>
+Eisenstein L 1/(1+x) z*h | (1 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 1 + O(e^8), 5) | <class 'tuple'>
+Eisenstein L 1/(1+x) h*z | (1 + O(e^8), 4 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 1 + O(e^8), 5) | <class 'tuple'>
+Eisenstein L 1/(1+x) h/(1+z) | (3 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 3 + O(e^8), 1 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 4) | <class 'tuple'>
+Eisenstein L (1+2*x)/(1-x) z+h | (4 + O(e^8), 3 + O(e^8), 3 + O(e^8), 4) | <class 'tuple'>
+Eisenstein L (1+2*x)/(1-x) h+z | (4 + O(e^8), 3 + O(e^8), 3 + O(e^8), 4) | <class 'tuple'>
+Eisenstein L (1+2*x)/(1-x) z-h | (3 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 2 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 2 + 4*e^2 + 4*e^4 + 4*e^6 + O(e^8), 4) | <class 'tuple'>
+Eisenstein L (1+2*x)/(1-x) h-z | (2 + O(e^8), 3 + O(e^8), 3 + O(e^8), 4) | <class 'tuple'>
+Eisenstein L (1+2*x)/(1-x) z*h | (1 + O(e^8), 3 + O(e^8), 3 + O(e^8), 5) | <class 'tuple'>
+Eisenstein L (1+2*x)/(1-x) h*z | (1 + O(e^8), 3 + O(e^8), 3 + O(e^8), 5) | <class 'tuple'>
+Eisenstein L (1+2*x)/(1-x) h/(1+z) | (2 + O(e^8), 1 + O(e^8), 2 + O(e^8), 4) | <class 'tuple'>

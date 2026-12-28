@@ -444,7 +444,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       const ran = code && d.runCells && !other ? await d.runCells(codeCells, signal, mode).catch(() => null) : null;
       const failed = ran ? ran.map((x, i) => ({ ...x, n: i + 1 })).filter((x) => !x.ok) : [];
       const runWords = !code ? "" : ran ? `; code cells run on a copy: ${failed.length ? `${failed.length} failed` : "none failed"}` : other ? `; code cells NOT run: the notebook is set to ${other}, which this check doesn't run, so its code is unchecked` : "; code cells aren't run here, so its code is unchecked";
-      const runLines = failed.slice(0, 20).map((x) => `code cell ${x.n}: ${(x.error || "failed").replace(/\s+/g, " ").slice(0, 300)}`);
+      const runLines = failed.slice(0, 20).map((x) => `code cell ${x.n}: ${(x.error || "failed").replace(/[^\S\n]+/g, " ").replace(/\s*\n\s*/g, "\n  ")}`);
       const lines = [...runLines, ...mdLines];
       // (what fits in one answer: the rest counted, never cut off mid-line)
       const shown: string[] = [];

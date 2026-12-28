@@ -1,0 +1,44 @@
+Power Series Ring in q over Integer Ring
+s + k | (2, 4 + q) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+k + s | (2, 4 + q) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+s - k | (2, 2 - q) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+k - s | (-2, -2 + q) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+s*k | 3 + 3*q | Power Series Ring in q over Symbolic Ring
+k*s | 3 + 3*q | Power Series Ring in q over Symbolic Ring
+s*(1+Q) | TypeError
+(1+Q)*s | TypeError
+s/(1+Q) | TypeError
+s == k1 | True | <class 'bool'>
+k1 == s | True | <class 'bool'>
+s != k1 | False | <class 'bool'>
+s == 2*k1 | False | <class 'bool'>
+Power Series Ring in q over Rational Field
+s + k | (2, 4 + q) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+k + s | (2, 4 + q) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+s - k | (2, 2 - q) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+k - s | (-2, -2 + q) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+s*k | 3 + 3*q | Power Series Ring in q over Symbolic Ring
+k*s | 3 + 3*q | Power Series Ring in q over Symbolic Ring
+s*(1+Q) | TypeError
+(1+Q)*s | TypeError
+s/(1+Q) | TypeError
+s == k1 | True | <class 'bool'>
+k1 == s | True | <class 'bool'>
+s != k1 | False | <class 'bool'>
+s == 2*k1 | False | <class 'bool'>
+Laurent Series Ring in q over Integer Ring
+s + k | TypeError
+k + s | TypeError
+s - k | TypeError
+k - s | TypeError
+s*k | TypeError
+k*s | TypeError
+s*(1+Q) | TypeError
+(1+Q)*s | TypeError
+s/(1+Q) | TypeError
+s == k1 | False | <class 'bool'>
+k1 == s | False | <class 'bool'>
+s != k1 | True | <class 'bool'>
+s == 2*k1 | False | <class 'bool'>
+lengths | TypeError
+names | TypeError

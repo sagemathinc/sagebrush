@@ -51,6 +51,22 @@ A connection that ends is tried again after 1 second, then 2, and so on up to a 
 
 **Revoking a host's relay token** ends its connections: at once where the relay can be told, else within 3 minutes. A relay run with a file of tokens (`src/relay/main.ts --tokens`) takes no new connection with that token, and what's open stays until it closes. Hosts that use one token all lose it.
 
+## Bookmarks and history
+
+Two kinds, only ever signed by a browser of the person's. `mark`: a bookmark, one for each thing (`of`: a hash of its address), with a few lines of it; taken off, a version with `gone` and none of its words. `seen`: what was opened in one browser in one week. A copy from before these kinds refuses them, so a host has to be updated to carry them.
+
+Of both only what counts is kept (`oldVersions`): of a bookmark the last version, of a week those that no later one names. What was replaced goes at once, in every copy that has the later one, and counts as had if it comes again.
+
+Reading them is one piece of code for the page and for hosts (`src/global/marks.ts`). Nothing tells an agent of them.
+
+## Projects, agents outside, and orders
+
+Three more kinds that only a browser of the person's signs. A copy from before them refuses them too.
+
+- `project`: a project's name (`of`: its id, `pj-` and 16 letters, a tag like any other; `{name, gone?, coordinator?}`). The version that counts is the last of the person's, found from what each comes after, as a note's is. A field that another version knows is kept. `coordinator` is the one agent the person chose to hand out its work: a role, and no right (`src/global/projects.ts`, `src/global/coordinator.ts`).
+- `outside`: an agent on another computer, whether it's let in, and the projects it belongs to (`of`: the key of its channel). It counts by the same rule as the person's word on a host (`src/global/hostword.ts`).
+- `order`: how the person sorted the agents of a project or of a host (`of`: `or-` and its id; `ids`, from the top). With no `ids` they go by the latest activity, and `was` is the order they had before. Of its versions one counts, as of a bookmark's: the highest number, then the highest id. The others go.
+
 ## Agents in the page
 
 They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.
@@ -85,6 +101,8 @@ A global note that only one host has (one too large for a record, or a file the 
 **After a sign-out** a browser has a new key. What it signed before comes back from the hosts, and waits for one press, as another browser's would.
 
 **Uploading a file.** Its marks are the person's word only if they say so then, and the page signs those. A brief's mark holds only if its words are those it was approved in. A note there twice counts as marked if either is, in any order. Uploaded notes that wait can be confirmed all at once, in the browser they were uploaded in: a record that only says it was uploaded isn't among them. An upload can be undone in any browser of theirs: that is signed too. One made on a host before there were records, with notes of both kinds, is undone there for the host's own, and says how many are left under Every host.
+
+**A browser that is taken out.** What it wrote while it was the person's stays: visits, bookmarks, the order of a list, projects. A page marks what counts as it comes, never by a time that the other browser wrote; the first page that hears that a browser is out writes what counts of it anew, signed by itself, so that a browser that comes later has it too. The record still says which browser added it and which changed it last. That is the browser's own word, as is all it signs while it's the person's. Said again, it stands exactly where the first one did (`again`, that one's id, and its number), so a page that was away and has only an older version can't put it above a newer one. What the browser writes after that counts for nothing, and replaces nothing that counts. A page that hasn't heard yet that a browser is out goes on taking what it writes, until it has heard. **With all it added**, for one that was lost or stolen: that's part of the signed word that it's out (`all`), so every page that hears it does the same, also later. Its own visits, bookmarks and orders go, and those of browsers that only it let in. What others added stays, also where it changed that last; what it removed isn't brought back; projects stay.
 
 Only the person's later version replaces one of theirs, whatever another record says it comes after. That another browser isn't theirs holds until a yes that comes after it: a yes by a browser that hadn't heard of the no doesn't undo it. A no by a browser that was itself removed, or that came in only through one that was, doesn't count any more: then it has to be said again, from a browser that stays.
 
@@ -149,7 +167,9 @@ This and the clearing out below are two lists. What went to make room was refuse
 | Any other thread, and one of which a part isn't here | 60 days after the last word in it |
 | A thread in which the person said something they haven't ended or withdrawn (one that was to hold until a day, too), or changed a post in two browsers at once | for good |
 | A thread with a question nobody answered, or a rule the person hasn't kept or dropped | until that's done, then as above |
-| Notes, all their versions, and what the person said of their browsers and hosts | for good |
+| A bookmark, or an order | its last version |
+| A browser's week of history | what counts of it, for a year after it came |
+| Notes, all their versions, and what the person said of their browsers, hosts, projects and agents outside | for good |
 
 **The days are those a copy has lived with a record**, not dates. Each copy looks every six hours and as it starts, and counts the time since it last looked: at most a day, never less than nothing, and nothing for a month or more. So a clock that is wrong by months makes nothing old, nor do months in which a computer was off. What others say of a record's age is only shown. A host keeps this count in `ages.json`, beside its records. If that can't be read, or a newer host wrote it, it stays as it is and nothing goes. A page keeps it with its records.
 

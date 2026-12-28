@@ -62,3 +62,18 @@ A refusal of Sagebrush's own (an intrinsic, a type or a form it doesn't have yet
 ``e`Traceback`` of an error caught inside a function lists the calls from that function on. Magma's lists the calls around it too: with `h` catching the error and `k` calling `h`, Magma shows `k`, `h`, and Sagebrush `h`.
 
 An undeclared name in a `try` is reported when it is reached, after what the statements before it printed; Magma rejects the whole statement before it runs.
+
+## The quadratic twist and the generators that Magma chooses at random
+
+`QuadraticTwist(E)` twists by a non-square, and `Generators(E)` gives points that generate the group of `E`. Magma 2.18-5 chooses both at random: two calls can give different answers. Sagebrush gives the same answer on every call. Both are right answers.
+
+| Input, with `E := EllipticCurve([GF(7) \| 1, 3])` | Magma 2.18-5 | Sagebrush |
+|---|---|---|
+| `Generators(E);` | `[ (4 : 1 : 1) ]` or `[ (4 : 6 : 1) ]` | `[ (4 : 6 : 1) ]` |
+| `#QuadraticTwist(E); IsIsomorphic(E, QuadraticTwist(E));` | `10`, `false` | the same |
+
+`QuadraticTwist(E, d)`, with `d` given, and `AbelianGroup(E)` print the same in both, with one exception: over a field of characteristic 2 larger than GF(2), when the trace of `d` is 1, Magma 2.18-5 adds an element of trace 1 to the equation that it chooses at random. Sagebrush adds `d` itself. The two curves are isomorphic.
+
+| | Magma 2.18-5 | Sagebrush |
+| --- | --- | --- |
+| `K<w> := GF(4); Eltseq(QuadraticTwist(EllipticCurve([K \| 1, 0, 0, 0, 1]), w));` | `[ 1, w, 0, 0, 1 ]` or `[ 1, w^2, 0, 0, 1 ]` | `[ 1, w, 0, 0, 1 ]` |

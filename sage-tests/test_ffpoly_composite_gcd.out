@@ -1,0 +1,105 @@
+Z/12 sparse: (2*z + 3).gcd(0) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 sparse: 0.gcd(z + 1) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 sparse: 0.gcd(0) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 sparse: (z^2 - 1).gcd(z + 1) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 sparse: gcd(z^2 - 1, z + 1) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 sparse: (z + 1).gcd(1) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12 sparse: 1.gcd(z + 1) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12 sparse: 1.gcd(0) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12 sparse: (z + 1).gcd(5) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 sparse: (z + 1).xgcd(z) | NotImplementedError | Ring of integers modulo 12 does not provide an xgcd implementation for univariate polynomials
+Z/12 sparse: z.xgcd(0) | NotImplementedError | Ring of integers modulo 12 does not provide an xgcd implementation for univariate polynomials
+Z/12 sparse: 1.xgcd(z + 1) | NotImplementedError | Ring of integers modulo 12 does not provide an xgcd implementation for univariate polynomials
+Z/12 sparse: (z + 1).inverse_mod(z^2) | 11*z + 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12 sparse: (z^2 - 1)//(z + 1) | z + 11 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12 sparse: (z^2 - 1) % (z + 1) | 0 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12 NTL: (2*z + 3).gcd(0) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 NTL: 0.gcd(z + 1) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 NTL: 0.gcd(0) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 NTL: (z^2 - 1).gcd(z + 1) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 NTL: gcd(z^2 - 1, z + 1) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 NTL: (z + 1).gcd(1) | 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12 (using NTL)
+Z/12 NTL: 1.gcd(z + 1) | 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12 (using NTL)
+Z/12 NTL: 1.gcd(0) | 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12 (using NTL)
+Z/12 NTL: (z + 1).gcd(5) | NotImplementedError | Ring of integers modulo 12 does not provide a gcd implementation for univariate polynomials
+Z/12 NTL: (z + 1).xgcd(z) | NotImplementedError | Ring of integers modulo 12 does not provide an xgcd implementation for univariate polynomials
+Z/12 NTL: z.xgcd(0) | NotImplementedError | Ring of integers modulo 12 does not provide an xgcd implementation for univariate polynomials
+Z/12 NTL: 1.xgcd(z + 1) | NotImplementedError | Ring of integers modulo 12 does not provide an xgcd implementation for univariate polynomials
+Z/12 NTL: (z + 1).inverse_mod(z^2) | 11*z + 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12 (using NTL)
+Z/12 NTL: (z^2 - 1)//(z + 1) | z + 11 | Univariate Polynomial Ring in z over Ring of integers modulo 12 (using NTL)
+Z/12 NTL: (z^2 - 1) % (z + 1) | 0 | Univariate Polynomial Ring in z over Ring of integers modulo 12 (using NTL)
+Z/12: (2*z + 3).gcd(0) | 2*z + 3 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12: 0.gcd(z + 1) | z + 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12: 0.gcd(0) | 0 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12: (z^2 - 1).gcd(z + 1) | z + 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12: gcd(z^2 - 1, z + 1) | z + 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12: (z + 1).gcd(1) | 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12: 1.gcd(z + 1) | 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12: 1.gcd(0) | 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12: (z + 1).gcd(5) | 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12: (z + 1).xgcd(z) | (1, 1, 11) | <class 'tuple'>
+Z/12: z.xgcd(0) | (z, 1, 0) | <class 'tuple'>
+Z/12: 1.xgcd(z + 1) | (1, 1, 0) | <class 'tuple'>
+Z/12: (z + 1).inverse_mod(z^2) | 11*z + 1 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12: (z^2 - 1)//(z + 1) | z + 11 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/12: (z^2 - 1) % (z + 1) | 0 | Univariate Polynomial Ring in z over Ring of integers modulo 12
+Z/9 sparse: (2*z + 3).gcd(0) | NotImplementedError | Ring of integers modulo 9 does not provide a gcd implementation for univariate polynomials
+Z/9 sparse: 0.gcd(z + 1) | NotImplementedError | Ring of integers modulo 9 does not provide a gcd implementation for univariate polynomials
+Z/9 sparse: 0.gcd(0) | NotImplementedError | Ring of integers modulo 9 does not provide a gcd implementation for univariate polynomials
+Z/9 sparse: (z^2 - 1).gcd(z + 1) | NotImplementedError | Ring of integers modulo 9 does not provide a gcd implementation for univariate polynomials
+Z/9 sparse: gcd(z^2 - 1, z + 1) | NotImplementedError | Ring of integers modulo 9 does not provide a gcd implementation for univariate polynomials
+Z/9 sparse: (z + 1).gcd(1) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 9
+Z/9 sparse: 1.gcd(z + 1) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 9
+Z/9 sparse: 1.gcd(0) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 9
+Z/9 sparse: (z + 1).gcd(5) | NotImplementedError | Ring of integers modulo 9 does not provide a gcd implementation for univariate polynomials
+Z/9 sparse: (z + 1).xgcd(z) | NotImplementedError | Ring of integers modulo 9 does not provide an xgcd implementation for univariate polynomials
+Z/9 sparse: z.xgcd(0) | NotImplementedError | Ring of integers modulo 9 does not provide an xgcd implementation for univariate polynomials
+Z/9 sparse: 1.xgcd(z + 1) | NotImplementedError | Ring of integers modulo 9 does not provide an xgcd implementation for univariate polynomials
+Z/9 sparse: (z + 1).inverse_mod(z^2) | 8*z + 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 9
+Z/9 sparse: (z^2 - 1)//(z + 1) | z + 8 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 9
+Z/9 sparse: (z^2 - 1) % (z + 1) | 0 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 9
+Z/10^30 sparse: (2*z + 3).gcd(0) | NotImplementedError | Ring of integers modulo 1000000000000000000000000000000 does not provide a gcd implementation for univariate polynomials
+Z/10^30 sparse: 0.gcd(z + 1) | NotImplementedError | Ring of integers modulo 1000000000000000000000000000000 does not provide a gcd implementation for univariate polynomials
+Z/10^30 sparse: 0.gcd(0) | NotImplementedError | Ring of integers modulo 1000000000000000000000000000000 does not provide a gcd implementation for univariate polynomials
+Z/10^30 sparse: (z^2 - 1).gcd(z + 1) | NotImplementedError | Ring of integers modulo 1000000000000000000000000000000 does not provide a gcd implementation for univariate polynomials
+Z/10^30 sparse: gcd(z^2 - 1, z + 1) | NotImplementedError | Ring of integers modulo 1000000000000000000000000000000 does not provide a gcd implementation for univariate polynomials
+Z/10^30 sparse: (z + 1).gcd(1) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 1000000000000000000000000000000
+Z/10^30 sparse: 1.gcd(z + 1) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 1000000000000000000000000000000
+Z/10^30 sparse: 1.gcd(0) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 1000000000000000000000000000000
+Z/10^30 sparse: (z + 1).gcd(5) | NotImplementedError | Ring of integers modulo 1000000000000000000000000000000 does not provide a gcd implementation for univariate polynomials
+Z/10^30 sparse: (z + 1).xgcd(z) | NotImplementedError | Ring of integers modulo 1000000000000000000000000000000 does not provide an xgcd implementation for univariate polynomials
+Z/10^30 sparse: z.xgcd(0) | NotImplementedError | Ring of integers modulo 1000000000000000000000000000000 does not provide an xgcd implementation for univariate polynomials
+Z/10^30 sparse: 1.xgcd(z + 1) | NotImplementedError | Ring of integers modulo 1000000000000000000000000000000 does not provide an xgcd implementation for univariate polynomials
+Z/10^30 sparse: (z + 1).inverse_mod(z^2) | 999999999999999999999999999999*z + 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 1000000000000000000000000000000
+Z/10^30 sparse: (z^2 - 1)//(z + 1) | z + 999999999999999999999999999999 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 1000000000000000000000000000000
+Z/10^30 sparse: (z^2 - 1) % (z + 1) | 0 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 1000000000000000000000000000000
+Z/7 sparse: (2*z + 3).gcd(0) | z + 5 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+Z/7 sparse: 0.gcd(z + 1) | z + 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+Z/7 sparse: 0.gcd(0) | 0 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+Z/7 sparse: (z^2 - 1).gcd(z + 1) | z + 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+Z/7 sparse: gcd(z^2 - 1, z + 1) | z + 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+Z/7 sparse: (z + 1).gcd(1) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+Z/7 sparse: 1.gcd(z + 1) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+Z/7 sparse: 1.gcd(0) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+Z/7 sparse: (z + 1).gcd(5) | 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+Z/7 sparse: (z + 1).xgcd(z) | (1, 1, 6) | <class 'tuple'>
+Z/7 sparse: z.xgcd(0) | (z, 1, 0) | <class 'tuple'>
+Z/7 sparse: 1.xgcd(z + 1) | (1, 1, 0) | <class 'tuple'>
+Z/7 sparse: (z + 1).inverse_mod(z^2) | 6*z + 1 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+Z/7 sparse: (z^2 - 1)//(z + 1) | z + 6 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+Z/7 sparse: (z^2 - 1) % (z + 1) | 0 | Sparse Univariate Polynomial Ring in z over Ring of integers modulo 7
+GF(4) sparse: (2*z + 3).gcd(0) | 1 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2
+GF(4) sparse: 0.gcd(z + 1) | z + 1 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2
+GF(4) sparse: 0.gcd(0) | 0 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2
+GF(4) sparse: (z^2 - 1).gcd(z + 1) | z + 1 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2
+GF(4) sparse: gcd(z^2 - 1, z + 1) | z + 1 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2
+GF(4) sparse: (z + 1).gcd(1) | 1 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2
+GF(4) sparse: 1.gcd(z + 1) | 1 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2
+GF(4) sparse: 1.gcd(0) | 1 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2
+GF(4) sparse: (z + 1).gcd(5) | 1 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2
+GF(4) sparse: (z + 1).xgcd(z) | (1, 1, 1) | <class 'tuple'>
+GF(4) sparse: z.xgcd(0) | (z, 1, 0) | <class 'tuple'>
+GF(4) sparse: 1.xgcd(z + 1) | (1, 1, 0) | <class 'tuple'>
+GF(4) sparse: (z + 1).inverse_mod(z^2) | z + 1 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2
+GF(4) sparse: (z^2 - 1)//(z + 1) | z + 1 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2
+GF(4) sparse: (z^2 - 1) % (z + 1) | 0 | Sparse Univariate Polynomial Ring in z over Finite Field in a of size 2^2

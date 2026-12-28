@@ -698,6 +698,9 @@ test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() 
   // (the museum-tour orders: f(x) = ... above or between the two R.<x>)
   assert.deepEqual(run(["R.<x> = QQ[]\nprint(x^2)", "f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^3)"]), ["x^2", "29", "x^3"]);
   assert.deepEqual(run(["f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^2)", "R.<x> = QQ[]\nprint(x^3)"]), ["29", "x^2", "x^3"]);
+  // (a ring keeps the name as written: its elements print it, and it equals the ring of that name)
+  assert.deepEqual(run(["R.<x> = QQ[]", "S.<x> = ZZ[]", "print(S == ZZ['x'], x^3)", "P.<x,y> = GF(7)[]", "print(P, x*y)", "K.<x> = NumberField(polygen(QQ)^2 - 2)", "print(K.gen(), x^3)"]),
+    ["", "", "True x^3", "", "Multivariate Polynomial Ring in x, y over Finite Field of size 7 x*y", "", "x 2*x"]);
   // (Codex on #5599: an ordinary u, a var('u') cell, an `except ... as u` that does not run, then u: Sage prints u)
   assert.deepEqual(run(["u = 7", "a = var('u')", "try:\n    int('1')\nexcept ValueError as u:\n    pass", "print(u)"]), ["", "", "", "u"]);
 });

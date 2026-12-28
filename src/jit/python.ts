@@ -130,8 +130,18 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     return i;
   };
   const len = (x: Value) => b.emit("len", [x, constant(0)]);
-  const bin = (op: string, x: Value, y: Value) => op === "@" ? defer([x, y], ts => product(ts, null)) :
-    b.emit(binary[op] ?? refuse(`the operator ${op} is not supported`), [x, y], { flavor: op.startsWith("sage") ? "sage" : "py", deopt: op });
+  // (operators of Sage source beside a literal, which is no smaller NumPy type's: runtime/index.ts, besideNumPy)
+  const bin = (op: string, x: Value, y: Value, sage = 0) => {
+    if (op === "@") return defer([x, y], ts => product(ts, null));
+    const i = b.emit(binary[op] ?? refuse(`the operator ${op} is not supported`), [x, y], { flavor: op.startsWith("sage") ? "sage" : "py", deopt: op });
+    if (sage) i.sage = sage;
+    return i;
+  };
+  const kindsOf = (t: Ty) => (t.k === "union" ? t.members : [t.k === "arr" ? t.el : t]).map(tyKey);
+  const besideNumPy = (side: number, ts: Ty[]) => {
+    const [x, y] = ts.map(kindsOf), small = (k: string) => k === "f32:np" || k === "i32:np", number = (k: string) => k === "int:py" || k === "f64:py";
+    if ((side & 2 && x.some(small) && y.some(number)) || (side & 1 && x.some(number) && y.some(small))) refuse("a Sage number beside float32 or int32");
+  };
   // (these take a whole Rational: what does not say so is not compiled for one)
   const takesQ = new Set<Inst>();
   const deferQ = (args: Value[], rule: Rule, op?: Op) => {
@@ -215,12 +225,14 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
         return refuse(`${({ str: "strings are", bytes: "bytes are", complex: "complex numbers are" } as Record<string, string>)[v.t] ?? "this constant is"} not supported`);
       }
       case "Tuple": return b.emit("tuple", e.elts.map(expr), { flavor: "py" });
-      case "BinOp": return bin(e.op, expr(e.left), expr(e.right));
+      case "BinOp": return bin(e.op, expr(e.left), expr(e.right), e.sage);
       case "UnaryOp": {
         const x = expr(e.operand);
         // (+x of a float is x itself)
         if (e.op === "+") return deferQ([x], ([t]) => t.k === "arr" && t.el.rep !== "bool" ? { ty: t, imm: (_: Ctx, a: any) => O.pos(a) } : t.k === "scalar" && !(t.rep === "bool" && t.box === "np") ?
           { op: "cast", ty: t.rep === "bool" ? PY_INT : t } : refuse("+ of this value"));
+        // ("sage~", Sage's ~x, is 1/x for a number and flips the bits of an array: left to the interpreter)
+        if (e.op !== "not" && e.op !== "~" && e.op !== "-") return refuse("the operator " + e.op);
         return b.emit(e.op === "not" ? "not" : e.op === "~" ? "inv" : "neg", [x]);
       }
       case "IfExp": return choose(expr(e.test), () => expr(e.body), () => expr(e.orelse));
@@ -310,6 +322,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     const xs = method ? [f.value, ...(ofInt ? e.args : [])].map(expr) : e.args.map(expr);
     if (sage) {
       if (kw) refuse(`a keyword argument of ${sage} is not supported`);
+      if (sage === "pow" && xs.length === 2) return bin("sage**", xs[0], xs[1]);
       if (["ZZ", "Integer", "QQ", "floor", "ceil"].includes(sage)) return deferQ(xs, ts => convert(sage, ts));
       return deferQ(xs, ts => sageCall(sage, value, ts));
     }
@@ -553,7 +566,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     if (name !== "ellipsis_range" && name !== "ellipsis_iter") return null;
     // [a..b] and [a, b..c]
     const at = e.args.length - 2, dots = e.args[at];
-    if ((at !== 1 && at !== 2) || dots.k !== "Name" || dots.id !== "Ellipsis" || resolve(dots).value !== R.builtins.Ellipsis) return refuse("this list of integers is not supported");
+    if ((at !== 1 && at !== 2) || !(dots.k === "Const" && dots.value.t === "Ellipsis") && !(dots.k === "Name" && dots.id === "Ellipsis" && resolve(dots).value === R.builtins.Ellipsis)) return refuse("this list of integers is not supported");
     const xs = [...e.args.slice(0, at), e.args[at + 1]].map(expr);
     const last = xs[at];
     if (at === 1) return { bounds: [xs[0], bin("+", last, constant(1)), constant(1)] };
@@ -672,14 +685,14 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
         const t = s.target;
         if (s.op === "@") return refuse("@= is not supported");
         if (t.k === "Name") {
-          const v = bin(s.op, expr(t), expr(s.value));
+          const v = bin(s.op, expr(t), expr(s.value), s.sage);
           v.flavor = inSage(v) ? "sage inplace" : "inplace";
           assign(t, v);
         }
         else if (t.k === "Subscript") {
           const addr = address(t);
           const x = defer(addr.args, ts => pythonIndex(addr.args, ts, addr.slices));
-          put(addr, bin(s.op, x, expr(s.value)));
+          put(addr, bin(s.op, x, expr(s.value), s.sage));
         } else refuse(`${s.op.replace("sage", "")}= on ${spell(t)} is not supported`);
         break;
       }
@@ -690,6 +703,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
   if (!b.block.term) b.ret(null);
   infer(b.fn, { ...SAGE, deferred: rules, result(i, ts) {
     const rule = rules.get(i);
+    if (i.sage && !(ts[0].k === "arr" && i.flavor?.endsWith("inplace"))) besideNumPy(i.sage, ts);
     if (rule && !takesQ.has(i) && ts.some(hasRational)) return refuse("a Rational is used where compiled code takes none");
     if (!rule && ts.some(t => t.k === "arr") &&
         ["neg", "abs", "inv", "cmp", "add", "sub", "mul", "div", "fdiv", "mod", "pow", "band", "bor", "bxor", "shl", "shr"].includes(i.op)) {

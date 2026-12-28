@@ -24,7 +24,7 @@ import sys as _sys
 import re as _re
 from collections.abc import MappingView as _MappingView, Sequence as _Sequence
 from _graphics import image_rgba as _image_rgba, png_url as _png_url, rgb_bytes as _rgb
-from _graphics import Primitive as _Primitive, _fmt as _svg_num, _finite
+from _graphics import Primitive as _Primitive, _far_scales, _fmt as _svg_num, _finite
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, AxLine, Image, Quiver, render_svg, render_frame,
                        show as _show, save_svg, TAB10, to_color as _css, colormap, describe_svg, mpl_ticks, DASHES,
                        LEGEND_LOCS as _LEGEND_LOCS, pixel_size as _pixel_size)
@@ -33,6 +33,7 @@ from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, 
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
 from matplotlib import style
+from matplotlib._zorder import Zordered as _Zordered
 try:
     from matplotlib import _names
 except ImportError:  # (this file under CPython, loaded by path: matplotlib's own package, without _names)
@@ -876,12 +877,13 @@ def _text_column(v, j):
     return v.given[:, min(j, v.given.shape[1] - 1)] if v.given.ndim > 1 else v.given
 
 
-class Line2D:
+class Line2D(_Zordered):
     """matplotlib.lines.Line2D: what plot returns, or one made directly, Line2D(xdata, ydata, **props), as a legend
     handle (legend(handles=[...])); color, linestyle, linewidth, marker, markersize, markerfacecolor,
     markeredgecolor, markeredgewidth, alpha and label as matplotlib's, other properties refused by name."""
 
     __module__ = "matplotlib.lines"  # (matplotlib's: the class plot's lines are, matplotlib.lines.Line2D)
+    _class_zorder = 2
 
     def __init__(self, xdata, ydata=_NO_Y, **kw):
         if isinstance(xdata, _Primitive) and ydata is _NO_Y and not kw:
@@ -1119,12 +1121,6 @@ class Line2D:
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
 
-    def get_zorder(self):
-        return _Artist.get_zorder(self)
-
-    def set_zorder(self, z):
-        _Artist.set_zorder(self, z)
-
     def set_alpha(self, a):
         # (the alpha replaces the color's while it is set, as matplotlib's;
         # the color as given is kept for set_alpha(None))
@@ -1136,6 +1132,9 @@ class Line2D:
     def set_linewidth(self, w):
         self._prim.options["thickness"] = w * PT
         self._spec()["linewidth"] = w
+
+    def get_clip_on(self):
+        return self._prim.options.get("clip") is not False
 
     def set_clip_on(self, b):
         """Whether the line is cut at the Axes' edges, as matplotlib's."""
@@ -1204,7 +1203,7 @@ class _StemContainer(tuple):
 _StemContainer.__name__ = _StemContainer.__qualname__ = "StemContainer"
 
 
-class _LineCollection:
+class _LineCollection(_Zordered):
     """What hlines and vlines return, as matplotlib's LineCollection: each segment drawn as a line (one with a
     nonfinite end empty), the first (an undrawn one when there are none) carrying the legend entry."""
 
@@ -1314,6 +1313,9 @@ class _LineCollection:
         self._visible = bool(b)
         self._paint()
 
+    def get_clip_on(self):
+        return all(p.options.get("clip") is not False for p in self._prims)
+
     def set_clip_on(self, b):
         _clip(self._prims, b)
 
@@ -1324,14 +1326,8 @@ class _LineCollection:
             ax._moved(self._prims, t)
         self._given_transform = {"transform": t}
 
-    def set_zorder(self, z):
-        # (drawn by it among the Axes' artists, as matplotlib's: _graphics._z_order; None the Artist class's 0)
-        self._z = 0 if z is None else z
-        for p in self._prims:
-            p.options["zorder"] = self._z
-
-    def get_zorder(self):
-        return getattr(self, "_z", 2)
+    def _zorder_prims(self):
+        return self._prims
 
     def set_cmap(self, cmap):
         # (a name looked up now, as matplotlib's: an unknown one its ValueError)
@@ -1519,12 +1515,15 @@ def _proxy_line(xdata, ydata, kw):
     return p
 
 
-def _zed(p, kw, by=0.0):
+def _zed(p, kw, by=0.0, none=None):
     """the primitive p at the zorder given in kw (and by over it), if one is: what _graphics._z_order draws it by; and
-    drawn past the Axes too, if kw has a false clip_on"""
+    drawn past the Axes too, if kw has a false clip_on. none: the zorder a None given is (a collection's 0, where one not
+    given is 1 or 2, as matplotlib's); None, the kind's own"""
     z = kw.get("zorder") if kw else None
+    if z is None and kw and "zorder" in kw:
+        z = none
     if z is not None:
-        p.options["zorder"] = float(z) + by
+        p.options["zorder"] = z + by if by else z
     if kw and "clip_on" in kw:
         _clip([p], kw["clip_on"])
     if kw and "visible" in kw:
@@ -2509,15 +2508,23 @@ def _text_size_arg(fontdict, kw):
 _OWN_TEXT = ("fontsize", "color", "visible", "position", "horizontalalignment", "verticalalignment", "rotation", "fontstyle", "bbox")
 
 
-class _Artist:
+class _Artist(_Zordered):
     def __init__(self, prim, kind):
         self._prim, self._kind = prim, kind
+
+    @property
+    def _class_zorder(self):
+        # (a collection's and an image's 0, whatever they are drawn at when none is given, as matplotlib's)
+        return 3 if self._prim.kind == "text" else 1 if self._kind.startswith("patches.") else 0
 
     def set_text(self, s):
         self._prim.string = str(s)
         # (a blank text hidden for being blank (a pie's) drawn once it has some, as matplotlib's)
         if self._prim.string and self._prim.options.pop("_hidden_blank", False):
             self._prim.options["hidden"] = False
+
+    def get_clip_on(self):
+        return self._prim.options.get("clip") is not False
 
     def set_clip_on(self, b):
         """Whether what is drawn is cut at the Axes' edges, as matplotlib's."""
@@ -2551,18 +2558,6 @@ class _Artist:
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
         self._prim.options.pop("_hidden_blank", None)  # (its visibility set: kept, whatever text it gets)
-
-    def get_zorder(self):
-        from _graphics import _Z_DEFAULT
-        z = self._prim.options.get("zorder")
-        return z if z is not None else _Z_DEFAULT.get(self._prim.kind, 2)
-
-    def set_zorder(self, z):
-        # (drawn by it among the Axes' artists, as matplotlib's: _graphics._z_order; None its class's default)
-        if z is None:
-            from _graphics import _Z_DEFAULT
-            z = _Z_DEFAULT.get(self._prim.kind, 2)
-        self._prim.options["zorder"] = z
 
     def __repr__(self):
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
@@ -2619,9 +2614,9 @@ def _hist_props(kw, step):
         if n in by:
             raise TypeError("Got both %r and %r, which are aliases of one another" % (by[n], k))
         by[n] = k
-        if n in ("facecolor", "edgecolor", "linewidth", "linestyle", "alpha", "zorder", "fill", "visible", "clip_on"):
+        if n in ("facecolor", "edgecolor", "linewidth", "linestyle", "alpha", "zorder", "fill", "visible", "clip_on", "transform"):
             out[n] = v
-        elif n in patches._PATCH_LATER and n != "gapcolor" or n == "transform":
+        elif n in patches._PATCH_LATER and n != "gapcolor":
             if n == "hatch" and isinstance(v, (list, tuple)) and not v:
                 raise TypeError("hatch must not be an empty sequence")
             if v is not None:
@@ -3397,11 +3392,11 @@ def _by_zorder(p):
     levels = sorted({s["zorder"] for s in styles}) if styles else ()
     import copy
     if len(levels) < 2:
-        from _graphics import _z_of
+        from _graphics import NoZorder, _z_of
         if levels and levels[0] != _z_of(p):
             # (all of them at one since: drawn there, among the others)
             p = copy.copy(p)
-            p.options = dict(p.options, zorder=levels[0])
+            p.options = dict(p.options, zorder=NoZorder if levels[0] is None else levels[0])
         return [p]
     parts = []
     for z in levels:
@@ -3467,6 +3462,15 @@ def _axes_style():
 
 # (a tick's length, width, direction and pad by default, as matplotlib's rcParams have them)
 _TICK_GEO = {"major": (3.5, 0.8, "out", 3.5), "minor": (2.0, 0.6, "out", 3.4)}
+
+
+# (tick_params' keywords, in the order matplotlib names them)
+_TICK_KEYS = """size width color tickdir pad labelsize labelcolor labelfontfamily zorder gridOn tick1On tick2On label1On label2On
+length direction left bottom right top labelleft labelbottom labelright labeltop labelrotation labelrotation_mode""".split()
+_GRID_KEYS = """agg_filter alpha animated antialiased clip_box clip_on clip_path color dash_capstyle dash_joinstyle dashes data
+drawstyle figure fillstyle gapcolor gid in_layout label linestyle linewidth marker markeredgecolor markeredgewidth
+markerfacecolor markerfacecoloralt markersize markevery mouseover path_effects picker pickradius rasterized sketch_params snap
+solid_capstyle solid_joinstyle transform url visible xdata ydata zorder aa c ds ls lw mec mew mfc mfcalt ms""".split()
 
 
 def _rc_tick_colors(a):
@@ -3745,6 +3749,7 @@ class Axes:
         # _sharex/_sharey)
         self._shared = {"x": None, "y": None}
         self._share_lead = {"x": None, "y": None}
+        self._tick_sides_rc()
 
     def _cycle(self):
         return self._style.get("_cycle", TAB10)
@@ -4021,6 +4026,7 @@ class Axes:
         (x0, x1), (y0, y1) = other.__dict__.get("_views_then", {}).get(id(self)) or (self._shown("x"), self._shown("y"))
         q = _Placed(left + box[0] * k, P.fig[1] - up - (h - box[1]) * k, box[2] * k, box[3] * k, x0, x1, y0, y1,
                     self._opts.get("xscale") == "log", self._opts.get("yscale") == "log")
+        q.far = _far_scales(self._opts) if q.xlog or q.ylog else None
         for a in ("x", "y"):
             if self._opts.get(a + "warp"):
                 q.warp(a, self._opts[a + "warp"])
@@ -4841,7 +4847,7 @@ class Axes:
                               % ", ".join("'%s'" % k for k in extra), UserWarning, stacklevel=2)
         from matplotlib._live import _PathCollection, _recolors
         self._unstale()  # (matplotlib's add_collection reads the view before the collection's data is in)
-        art = _PathCollection(self._add(_zed(p, kw), kw=kw, blended=False), value_array, *(mapped_by or (None, None)))
+        art = _PathCollection(self._add(_zed(p, kw, none=0), kw=kw, blended=False), value_array, *(mapped_by or (None, None)))
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None
         # (the colors as given (c, else color, else the cycle's as it was given: 'g' is (0, 0.5, 0), not its drawn
@@ -4988,6 +4994,10 @@ class Axes:
         its color, style its own keywords (_hist_props' names, _style_cycles' values), place where it is; first: whether
         this is the first dataset"""
         nb = len(counts)
+        # (its transform set once it is drawn, as matplotlib's: the data limits are those of the data)
+        moved = "transform" in style
+        by = style.get("transform")
+        style = {k: v for k, v in style.items() if k != "transform"}
         flat, floor = place["flat"], _hist_bottom(place["bottom"], nb)
         if place["log"]:
             self.set_xscale("log") if flat else self.set_yscale("log")
@@ -4997,8 +5007,8 @@ class Axes:
                 base = [a + b for a, b in zip(base, floor)] if base else floor
             if place["align"] != 0.5 and nb:
                 # (the whole outline moved by half of the first bin, as matplotlib's)
-                by = (place["align"] - 0.5) * (edges[1] - edges[0])
-                edges = [e + by for e in edges]
+                shift = (place["align"] - 0.5) * (edges[1] - edges[0])
+                edges = [e + shift for e in edges]
             # (matplotlib's step path: from the base at the first edge, along the tops, down to the base at the
             # last; a filled step closes back along the base)
             base = base or [0.0] * nb
@@ -5022,6 +5032,8 @@ class Axes:
             p._set_props(style)
             prim = _patch_prim(p, p._face_default)
             p._prim, prim._patch, p.axes = self._add(prim), p, self
+            if moved:
+                p.set_transform(by)
         else:
             if rects is None:
                 if place.get("stacked") and place["bottom"] is not None:
@@ -5063,6 +5075,8 @@ class Axes:
                 None if label is None else [label] + ["_nolegend_"] * (nb - 1), [r[2 if flat else 3] for r in rects],
                 None, style)
             self._hold_container(c, prim)
+            if moved:
+                self._moved([prim], by)
         self._opts.setdefault("_barsh" if flat else "_bars", True)
         sticky = "_xsticky" if flat else "_ysticky"
         if p is not None:
@@ -5318,7 +5332,7 @@ class Axes:
             at += len(r)
         # (opaque unless alpha is given, as matplotlib's)
         col = self._color(color if color is not None else kw.get("facecolor"), True)
-        p = Polygon(xs, ys, color=col if alpha is None else _opaque(col), alpha=alpha, label=label, rings=starts,
+        p = Polygon(xs, ys, color=col if alpha is None else _opaque(col), alpha=alpha, label=label, rings=starts, log_clip=True,
                     data_bbox=data_bbox)
         # (a log axis's limits from the points filled, not the polygons' crossings, as matplotlib's data limits)
         p._plotted_xs, p._plotted_ys = points
@@ -5330,7 +5344,7 @@ class Axes:
             # (numpy floats, as a collection's facecolors are an array)
             p.options["face_given"] = tuple(np.float64(v) for v in g) if isinstance(g, tuple) else g
         self._unstale()  # (matplotlib's add_collection reads the view before the collection's data is in)
-        a = _FillBetween(self._add(_zed(p, kw), kw=kw), "collections.FillBetweenPolyCollection")
+        a = _FillBetween(self._add(_zed(p, kw, none=0), kw=kw), "collections.FillBetweenPolyCollection")
         a._rings = rings
         return a
 
@@ -6101,7 +6115,7 @@ class Axes:
                        rotation_mode=kw.get("rotation_mode") or "default",
                        coords=coords, place=None if coords else place, clip=bool(kw.get("clip_on", False)), box=box, later=later,
                        **_text_look(kw),
-                       zorder=None if kw.get("zorder") is None else float(kw["zorder"]), weight=_weight_opt(weight),
+                       zorder=kw.get("zorder"), weight=_weight_opt(weight),
                        no_layout=not kw.get("in_layout", True))), rot, ma_error), "text.Text")._weighted(weight), kw, self)
 
     @property
@@ -6147,13 +6161,16 @@ class Axes:
         weight = _text_weight(kw)
         rot = _text_rotation(kw.get("rotation", 0))
         ma, ma_error = _text_multialignment(kw)
-        return _text_more(_Annotation(_text_draw_errors(self._add(annotation(
+        a = _text_more(_Annotation(_text_draw_errors(self._add(annotation(
             "" if text is None else text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt,
             fontsize=size_pt * PT, color=to_color(kw.get("color", kw.get("c", rcParams._given("text.color")))), rotation=rot,
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
             vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")),
             multialignment=ma, weight=_weight_opt(weight),
             rotation_mode=kw.get("rotation_mode") or "default", **_text_look(kw))), rot, ma_error), "text.Text")._weighted(weight), kw, self)
+        if "clip_on" in kw:
+            a._clip_on = kw["clip_on"]
+        return a
 
     def pie(self, x, explode=None, labels=None, colors=None, autopct=None, pctdistance=0.6, shadow=False,
             labeldistance=1.1, startangle=0, radius=1, counterclock=True, wedgeprops=None, textprops=None,
@@ -6658,13 +6675,36 @@ class Axes:
                 self._style.pop(a + k, None)
             self._style.update(_rc_tick_colors(a))
 
+    def _tick_sides_rc(self):
+        # (which sides have ticks and labels, as rcParams' xtick.top, ytick.labelright... say when the Axes is made)
+        for a, own, far in (("x", "bottom", "top"), ("y", "left", "right")):
+            for part, name in (("", "marks"), ("label", "labels")):
+                near, other = (rcParams["%stick.%s%s" % (a, part, side)] for side in (own, far))
+                for kind, k in (("major", "tick"), ("minor", "minor")):
+                    on, more = (v and rcParams["%stick.%s.%s" % (a, kind, side)] for v, side in ((near, own), (other, far)))
+                    if not on:
+                        self._opts[a + k + "_" + name] = False
+                    if more:
+                        self._far_ticks(a, k, name, True)
+
+    def _far_ticks(self, a, kind, name, on, side=None):
+        # (the marks or the labels of axis a on the side that isn't its own: above, on the right, or side)
+        side = side or ("top" if a == "x" else "right")
+        if name == "labels":
+            self._opts["_%s%s_labels_other" % (a, kind)] = on
+            if a == "y":
+                self._opts["y%s_labels_%s" % (kind, side)] = on
+        else:
+            self._opts["%s%s_%s" % (a, kind, side)] = on
+
     def _ticks_shown(self, a):
         # (axis a's ticks and their labels shown on its own side only, whatever tick_params set)
         for k in ("tick_labels", "tick_marks", "minor_labels", "minor_marks"):
             self._opts.pop(a + k, None)
             self._opts.pop("_" + a + k + "_other", None)
-        for k in ("left", "right", "labels_left", "labels_right"):
+        for k in ("top", "bottom", "left", "right", "labels_left", "labels_right"):
             self._opts.pop(a + "tick_" + k, None)
+            self._opts.pop(a + "minor_" + k, None)
 
     def _tick_geo_set(self, axes, which, kw):
         # (tick_params' length= (size=), width=, direction= (tickdir=) and pad= in points, of the major ticks, the minor
@@ -6729,6 +6769,11 @@ class Axes:
             o["_" + k + "_labels_other"] = props["visible"]
             if props["visible"] and a == "y":
                 _not_drawn("set_yticks()", "visible=True (the labels on the right)")
+        if "clip_on" in props:
+            # (the labels there are now: _axes_geometry.clipped)
+            key, there = "_" + k + "_clip_on", o.get("_" + a + "minor" if minor else a + "ticks")
+            n = len(self._minor_ticks(a)[0]) if minor else len(self._ticklabels(a) if there is None else there)
+            o[key] = [props["clip_on"]] * n + (o.get(key) or [])[n:]
         if any(n in props for n in ("ha", "va", "mode")):
             old = o.get(k + "_place") or ("center", None, "default")
             o[k + "_place"] = tuple(props.get(n, v) for n, v in zip(("ha", "va", "mode"), old))
@@ -6776,18 +6821,12 @@ class Axes:
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         rot = kw.get("labelrotation", kw.get("rotation", _K))  # (rotation: its other name, as matplotlib's)
         rot = None if rot is _K else _labelrotation(rot)
+        bad = [k for k in kw if k not in _TICK_KEYS and k not in ("reset", "which", "colors", "rotation", "rotation_mode")
+               and not (k.startswith("grid_") and k[5:] in _GRID_KEYS)]
+        if bad:
+            raise ValueError("keyword %s is not recognized; valid keywords are %s" % (bad[0], _TICK_KEYS + ["grid_" + k for k in _GRID_KEYS]))
         if kw.get("reset"):
             self._tick_rc("xy" if axis == "both" else axis)
-            for a in "xy" if self._opts.get("_colorbar") and which != "minor" else "":
-                side = self._opts.get(a + "axis_side")
-                if axis in (a, "both") and side:
-                    # (a bar's on the right or on top: their labels on the usual side then, marks on both sides of a
-                    # vertical one, as matplotlib's)
-                    self._ticks_shown(a)
-                    self._opts.update({"xtick_labels": True, "_xtick_labels_other": False} if a == "x" else
-                                      {"ytick_right": True} if side == "left" else
-                                      {"ytick_labels": False, "_ytick_labels_other": True, "ytick_left": True,
-                                       "ytick_labels_left": True})
         if kw.get("reset") or any(k in kw for k in ("color", "labelcolor", "colors")):
             self._tick_colors_set("xy" if axis == "both" else axis, which, kw)
         self._tick_geo_set("xy" if axis == "both" else axis, which, kw)
@@ -6805,7 +6844,7 @@ class Axes:
             if kw.get("reset"):
                 # (the ticks of both kinds remade: what set_ticks gave their labels is lost, another kind's labelsize kept)
                 for kind, k in (("major", "tick"), ("minor", "minor")):
-                    for name in (a + k + "_place", "_" + a + k + "_weight"):
+                    for name in (a + k + "_place", "_" + a + k + "_weight", "_" + a + k + "_clip_on"):
                         self._opts.pop(name, None)
                     kept, key = "_" + a + k + "_size_kw", a + k + "_size"
                     if which in (kind, "both"):
@@ -6845,8 +6884,11 @@ class Axes:
         # (the y tick labels on the right, a twin's (twinx) or a vertical colorbar's: labelright)
         twin = "_twin_host" in self.__dict__ or bool(self._opts.get("_colorbar")) and self._opts.get("yaxis_side") == "right"
         # (bottom/left: whether the tick marks are drawn, as matplotlib's; those on the right: right)
-        marks = {"major": ("tick_marks",), "minor": ("minor_marks",), "both": ("tick_marks", "minor_marks")}[which]
-        for a, name in (("x", "bottom"), ("y", "right" if twin else "left")):
+        kinds = {"major": ("tick",), "minor": ("minor",), "both": ("tick", "minor")}[which]
+        marks = tuple(k + "_marks" for k in kinds)
+        over = self._opts.get("xaxis_side") == "top"
+        near = {"x": "top" if over else "bottom", "y": "right" if twin else "left"}
+        for a, name in near.items():
             # (reset=True: those of which= drawn again first, as matplotlib's remade ticks)
             if kw.get("reset") and axis in (a, "both"):
                 for k in marks + (() if twin or self._opts.get(a + "axis_side") else keys):
@@ -6854,22 +6896,28 @@ class Axes:
             if kw.get(name) is not None and axis in (a, "both"):
                 for k in marks:
                     self._opts[a + k] = bool(kw[name])
-        for a, name, other in (("x", "labelbottom", "labeltop"),
-                               ("y", "labelright" if twin else "labelleft", "labelleft" if twin else "labelright")):
-            if kw.get(name) is not None and axis in (a, "both"):
-                for k in keys:
-                    self._opts[a + k] = bool(kw[name])
-            # (labels moved to the other side (labeltop, labelright) are still the Axis' tick labels: not drawn
-            # here, but read back, as matplotlib's)
-            if kw.get(other) is not None and axis in (a, "both"):
-                for k in keys:
-                    self._opts["_" + a + k + "_other"] = bool(kw[other])
-        if self._opts.get("_colorbar") and which != "minor" and axis != "x" and self._opts.get("yaxis_side"):
-            # (a vertical bar's ticks on its other side)
-            for k, on in (("left", kw.get("left")), ("labels_left", kw.get("labelleft"))) if twin else \
-                    (("right", kw.get("right")), ("labels_right", kw.get("labelright"))):
-                if on is not None:
-                    self._opts["ytick_" + k] = bool(on)
+        # (the ticks on the side that isn't the axis's own: above the plot, on its right, a twin's or a vertical bar's on
+        # its left, a bar's with its axis on top below it; the x labels above are _xtick_labels_other)
+        for a, far in (("x", "bottom" if over else "top"), ("y", "left" if twin else "right")):
+            if axis not in (a, "both"):
+                continue
+            for kind in kinds:
+                if kw.get("reset"):
+                    # (marks on both sides then, whatever rcParams say, labels below and on the left, a colorbar's too, as
+                    # matplotlib's)
+                    self._far_ticks(a, kind, "marks", True, far)
+                    self._opts[a + kind + "_marks"] = kw.get(near[a]) is None or bool(kw[near[a]])
+                    self._opts[a + kind + "_labels"] = not (a == "y" and twin)
+                    self._far_ticks(a, kind, "labels", a == "y" and twin, "top" if a == "x" else far)
+                for part, name in (("", "marks"), ("label", "labels")):
+                    side = "top" if part and a == "x" else far
+                    if kw.get(part + side) is not None:
+                        self._far_ticks(a, kind, name, bool(kw[part + side]), side)
+                name = "labelbottom" if a == "x" else "labelright" if twin else "labelleft"
+                if kw.get(name) is not None:
+                    if a == "x" and over:
+                        self._opts.setdefault("_x%s_labels_other" % kind, True)  # (those above, as they were)
+                    self._opts[a + kind + "_labels"] = bool(kw[name])
 
     def _draw_rect(self):
         """where the panel is drawn, (left, top, width, height) fractions of the figure, after _panel(): its rect;
@@ -7039,11 +7087,10 @@ class Axes:
         x0_, x1_, y0_, y1_ = box = (x0, x1, y0, y1) if t is None else self._contour_box(t, placed, (x0, x1, y0, y1))
         place = (x0, y0, False, False)
         idx = bands(*place)
-        prim = self._add(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
-                        pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))),
+        prim = self._add(_zed(Image(url(), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
+                        pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))), kw, none=0),
                          request=False)
-        if "clip_on" in kw:
-            _clip([prim], kw["clip_on"])
+        prim._z_line = 1  # (filled regions, as a patch: over the images)
         prim.options["place"], cs._prim = placed, prim
         prim.options["no_layout"] = True  # (unclipped, matplotlib's tight box doesn't count it)
 
@@ -7369,10 +7416,11 @@ class Axes:
         if not near and not far:
             return []
         labels = self._minor_ticklabels(a) if minor else self._ticklabels(a)
+        from matplotlib._axes_geometry import TickText, clipped
+        clipped(self, a, "minor" if minor else "tick", labels)
         if near and far:
             # (shown on both sides: those of the near side, then of the far one, as matplotlib's label1 and label2)
-            from matplotlib._axes_geometry import TickText
-            labels = labels + [TickText(t._v, t._text, t._rot, a, True) for t in labels]
+            labels = labels + [TickText(t._v, t._text, t._rot, a, True, t._clip_on) for t in labels]
         return labels
 
     def _minor_ticklabels(self, a):
@@ -7580,6 +7628,18 @@ class Axes:
         if self._opts.get("exact"):
             tw._opts["exact"] = self._opts["exact"]
         tw._twin_host = self
+        # (its ticks and labels on the right only, its host's on the left, a twin's own too: labels there if there were any,
+        # as matplotlib's)
+        for ax in (tw, self):
+            shown = ax._opts.get("ytick_labels") is not False or bool(ax._opts.get("_ytick_labels_other"))
+            ax._ticks_shown("y")
+            if ax is self and "_twin_host" in self.__dict__:
+                for kind in ("tick", "minor"):
+                    ax._opts["y%s_marks" % kind] = ax._opts["y%s_labels" % kind] = False
+                    ax._far_ticks("y", kind, "marks", True, "left")
+                    ax._far_ticks("y", kind, "labels", shown, "left")
+            elif not shown:
+                ax._opts["ytick_labels"] = ax._opts["yminor_labels"] = False
         # (its place and options, which plt.subplot compares; and the twins, one list for all of them)
         tw._projection_init = (Axes, {"sharex": self})
         group = self.__dict__.setdefault("_twin_group", [self])
@@ -8087,8 +8147,15 @@ class Axes:
             a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
         # (a pie's frame stays off (_frameon, which matplotlib's cla keeps); the ticks are drawn again)
         colors, geo = self._opts.get("_tick_colors"), self._opts.get("_tick_geo")
+        # (and tick_params' sides, label size and rotation)
+        ticks = {} if self._opts.get("_colorbar") else {k: self._opts[k] for a in "xy" for k in (
+            *(a + t + p for t in ("tick", "minor") for p in ("_marks", "_labels", "_top", "_left", "_right", "_labels_left", "_labels_right")),
+            *("_" + a + t for t in ("tick_labels_other", "minor_labels_other", "tick_size_kw", "minor_size_kw", "tick_rotation_kw",
+                                    "minor_rotation_kw", "tick_space_size"))) if k in self._opts}
+        ticks.update((k[1:-3] if "minor_rot" not in k else k[:-3], v) for k, v in list(ticks.items()) if k.endswith("_kw"))
         self._opts = {k: v for k, v in self._opts.items() if k in (
             "_adjustable", "aspect_ratio", "fit_aspect", "exact", "_xview", "_yview", "_xstale", "_ystale", "_xauto", "_yauto")}
+        self._opts.update(ticks)
         if geo:
             self._opts["_tick_geo"] = geo
         if colors:
@@ -8324,7 +8391,7 @@ class Axes:
         if self._opts.get("_xminor_labels_other"):
             o["xminor_labels_top"] = True
         # (labeltop as set (None if not): a top x axis's labels are matplotlib's label2, shown by it)
-        o["xtick_label2"] = self._opts.get("_xtick_labels_other")
+        o["xtick_label2"], o["xminor_label2"] = self._opts.get("_xtick_labels_other"), self._opts.get("_xminor_labels_other")
         o.setdefault("frame", True)
         if self._pie_ticks():
             o["axes"], o["frame_hidden"] = True, True
@@ -8332,6 +8399,7 @@ class Axes:
             o["facecolor"] = "none"  # (the frame or the axis off: matplotlib's background patch isn't drawn either)
         o.setdefault("margins", 0.05)
         o.setdefault("autoscale", "matplotlib")
+        o["far"] = _far_scales(self._opts)
         # (the minor ticks set, with their labels: drawn where no major tick is)
         for a in ("x", "y"):
             mn = self._opts.get("_" + a + "minor")
@@ -8419,12 +8487,12 @@ _AxesBase = Axes
 
 # (the Text properties tick labels take that change nothing drawn here, and those matplotlib draws and this doesn't; the
 # rest are read: _tick_text_props)
-_TICK_SILENT = frozenset("""animated antialiased clip_box clip_on clip_path figure gid in_layout label language mouseover parse_math
+_TICK_SILENT = frozenset("""animated antialiased clip_box clip_path figure gid in_layout label language mouseover parse_math
     picker rasterized snap sketch_params transform_rotates_text url wrap zorder""".split())
 _TICK_UNDRAWN = frozenset("""agg_filter alpha backgroundcolor bbox family font_features fontfamily fontfeatures fontname
     fontstretch fontstyle fontvariant linespacing ma math_fontfamily multialignment name path_effects position stretch style text
     transform usetex variant x y""".split())
-_TICK_READ = frozenset("""c color font font_properties fontproperties fontsize fontweight ha horizontalalignment rotation
+_TICK_READ = frozenset("""c clip_on color font font_properties fontproperties fontsize fontweight ha horizontalalignment rotation
     rotation_mode size va verticalalignment visible weight""".split())
 
 
@@ -8441,6 +8509,8 @@ def _tick_text_props(a, kw):
             out["rotation"] = _text_rotation(v)
         elif k == "visible":
             out["visible"] = bool(v)
+        elif k == "clip_on":
+            out["clip_on"] = v
         elif k == "rotation_mode":
             out["mode"] = T._rotation_mode(v) or "default"
         elif k in ("ha", "horizontalalignment"):
@@ -9139,12 +9209,12 @@ class Figure:
         # (render_svg's title_size and title_weight)
         t = self._suptitle_text
         return {} if t is None or getattr(self, "_markup", None) else {
-            "title_size": t._size * PT, "title_weight": "bold" if t._bold() else "normal", **self._suptitle_own(t)}
+            "title_size": t._size * PT, "title_weight": "bold" if t._bold() else "normal", "title_z": t.zorder, **self._suptitle_own(t)}
 
     def _suptitle_own(self, t):
         # (one with a place, color, turn or box of its own: matplotlib._titles)
         if t._page_color and (t._x, t._y, t._ha, t._va) == (0.5, 0.98, "center", "top") and t._visible and not t._rotation \
-                and t._alpha is None and t._bbox is None and t._slant == "normal":
+                and t._alpha is None and t._bbox is None and t._slant == "normal" and "\n" not in self._suptitle:
             return {}
         from matplotlib._titles import figure_title
         return {"title_own": figure_title(t, self._suptitle)}
@@ -9334,7 +9404,7 @@ class Figure:
             p = over._panel()
             # (the legend alone: none of an Axes' background or grid, which rcParams would give its overlay)
             p.options.pop("facecolor", None)
-            p.options.update(exact=True, axes=False, overlay=True, grid=False, panel_z=5)  # (a Legend's zorder)
+            p.options.update(exact=True, axes=False, overlay=True, grid=False, panel_z=leg.zorder)
             panels.append((p, (0, 0, 1, 1)))
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
 
@@ -9373,6 +9443,7 @@ class Figure:
             row, col = min(nrows - 1, int(round(fy * nrows))), min(ncols - 1, int(round(fx * ncols)))
             # (the box render_frame gives it)
             w, h = fw * width - 8, fh * (height - top) - 4
+            p._fig = (width, height)
             m = p.margins(fx * width + 4, top + fy * (height - top) + 2, w, h)
             cells.append((p, (nrows, ncols, row, col), m, (w, h)))
         cols, rows = {}, {}
@@ -10824,6 +10895,7 @@ for _name in ("imshow", "scatter"):
     globals()[_name] = _forward_sci(_name)
 
 title = _forward("set_title")
+tick_params = _forward("tick_params")
 xlabel = _forward("set_xlabel")
 ylabel = _forward("set_ylabel")
 xscale = _forward("set_xscale")

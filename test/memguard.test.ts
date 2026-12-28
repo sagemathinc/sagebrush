@@ -204,14 +204,14 @@ test("field vector allocation refuses one byte below its allowance", () => {
 
 test("Magma reports a memory guard's refusal as a runtime error in the guard's words, never as 'not supported yet', and its error keeps the six fields", () => {
   const r = spawnSync(process.execPath, [cli, "--magma"], {
-    input: "T := [ <x, y> : x, y in [1..3000] ];\n\"end\";\n", encoding: "utf8", timeout: WALL(120000),
+    input: "T := [ <x, y> : x, y in [1..100000] ];\n\"end\";\n", encoding: "utf8", timeout: WALL(120000),
   });
   assert.equal(r.stderr, "");
   const out = r.stdout;
   assert.doesNotMatch(out, /not supported yet/);
-  // (an ordinary heap: the bound is the 10^6 ceiling, a fixed limit)
-  assert.match(out, /Runtime error: This computation is larger than Sagebrush allows\.\nA collection of more than 1000000 elements needs about 1\.1 GB, but Sagebrush has\s+a\s+fixed\s+limit\s+of\s+about\s+1\.0 GB for one collection\.\nThis limit is the same whatever memory there is: more memory or a larger\nmachine won't help\.\n/);
-  assert.doesNotMatch(out, /To run it with more memory/);
+  // (the bound is what the heap has room for, in any heap: the message says how to give it more)
+  assert.match(out, /Runtime error: Not enough memory for this computation\.\nA collection of more than \d+ elements needs about .*, but Sagebrush\s+allows\s+about .* for one collection here\.\nTo run it with more memory:\n/);
+  assert.doesNotMatch(out, /fixed\s+limit|won't help/);
   assert.match(out, /\nend\n$/);
   const f = run("--sage", [
     "import _magma, _memguard",
@@ -219,7 +219,7 @@ test("Magma reports a memory guard's refusal as a runtime error in the guard's w
     "print(type(e).__name__, e.what, e.need_bytes == (_magma._COLLECT_MAX + 1) * 1024, e.limit_bytes == _magma._COLLECT_MAX * 1024, e.allowance_for, e.record, e.partial, e.checkpoint, e.fixed)",
     // (D0's record beside them: the memory observed free, which decided nothing)
     "import _capacity; print(type(e.capacity) is dict and sorted(e.capacity) == sorted(_capacity.capacity()))",
-    // (below the ceiling, a bound the heap sets: the routes to more memory)
+    // (another bound: the routes to more memory too)
     "_magma._COLLECT_MAX = 37000; e = _magma._collect_refusal()",
     "print(e.fixed, str(e).splitlines()[0], 'To run it with more memory:' in str(e))",
     "p = object(); g = _magma._memory_error(_memguard.memory_guard('X', 2, 1, 'y', partial=p, checkpoint=p))",
@@ -230,7 +230,7 @@ test("Magma reports a memory guard's refusal as a runtime error in the guard's w
     "_magma._report(_memguard.memory_guard('A 100000 x 100000 matrix', 8 * 10**10, 2**25, 'one matrix'), 0, 0)",
   ].join("\n") + "\n", ".sage");
   assert.equal(f.stderr, "");
-  assert.match(f.stdout, /^MagmaError A collection of more than 1000000 elements True True one collection None None None True\nTrue\nFalse Not enough memory for this computation\. True\nTrue True\n\n>> \n  \^\nRuntime error: Not enough memory for this computation\.\nA 100000 x 100000 matrix needs about 80 GB, but Sagebrush allows about 33 MB for\s+one\s+matrix here\.\nTo run it with more memory:\n/);
+  assert.match(f.stdout, /^MagmaError A collection of more than \d+ elements True True one collection None None None False\nTrue\nFalse Not enough memory for this computation\. True\nTrue True\n\n>> \n  \^\nRuntime error: Not enough memory for this computation\.\nA 100000 x 100000 matrix needs about 80 GB, but Sagebrush allows about 33 MB for\s+one\s+matrix here\.\nTo run it with more memory:\n/);
   assert.doesNotMatch(f.stdout, /not supported yet/);
 });
 

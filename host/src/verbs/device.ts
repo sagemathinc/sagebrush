@@ -11,11 +11,19 @@
 //       Another host of the person's says the kind "host" (peers/peers.ts). Which of the two a caller is goes by its key,
 //       never by what it says: a host's key never pairs, and one that's both is refused as both.
 //       Its answer has the host's time (`beat`, beat.ts) and how the host is deployed (`deployment`, protocol.ts).
+//       `identity`: who a browser is in the person's account, {of, key, sig, voucher?} (link/vouch.ts, sessions.ts). A host
+//       that takes it says so, `identities: 1`, in the answer and in a refusal's data. One from before it reads past the
+//       field and says neither: it knows a paired browser as before, and no other can be vouched for there until it's
+//       updated.
+//   device.identify {identity}                 -> {}: the same `identity`, said later on a connection that has said hello
+//                                                without it (the page's keys were slower than its connection)
 //   ping {}                                    -> {beat}: the connection is alive, and the host's time
 //   device.add {key, name?, kind?}             -> {state: "waiting", fingerprint, expires}   (step 1: nothing added)
 //   device.add {key, confirm: <fingerprint>}   -> {state: "added", device}                   (step 2: the person's yes)
-//   device.remove {key}                        -> {removed}: the key refused from then on, its connections ended, and what runs here for
-//                                                 it alone (its notebooks); agents' work goes on. The other devices are told (device.removed)
+//   device.remove {key, forget?}               -> {removed}: the key refused from then on, its connections ended, and what runs here for
+//                                                 it alone (its notebooks); agents' work goes on. The other devices are told (device.removed).
+//                                                 Its identity is refused too, unless `forget`: the person forgets this host, not that browser
+//   device.refuse {identities}                 -> {removed: how many were known}: browsers the account has removed
 //   device.leave {}                            -> {}: the caller is signed out: its key is refused from then on, and it stays in the list
 //   device.list {}                             -> {devices: [...with fingerprint, lastUsed, current], left: [...and since when], waiting: [...], ends: true}
 //       (left: with no way in any more, signed out or let go as idle; device.remove takes one from there too)
@@ -23,6 +31,8 @@
 import type { Beats } from "../beat.ts";
 import type { DirectMode } from "../link/direct-offer.ts";
 import { DEPLOYMENT, ERR, negotiate, PROTOCOL } from "../protocol.ts";
+import { DEFAULTS } from "../defaults.ts";
+import { isKey, readIdentity } from "../link/vouch.ts";
 import { DeviceError, fingerprint, type Sessions } from "../sessions.ts";
 import { AND_HOSTS, CLIENT_KINDS, obj, str, VerbError, type CallContext, type ClientKind, type VerbTable } from "../verbs.ts";
 
@@ -46,7 +56,9 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
     params: (raw) => {
       const o = obj(raw);
       const c = obj(o.client);
-      return { protocol: o.protocol, kind: c.kind === "host" ? "host" as const : kindOf(c.kind), name: str(c, "name", { max: 80, def: "" }), page: typeof o.page === "string" && o.page.length <= 200 ? o.page : undefined, code: o.code === undefined ? undefined : str(o, "code", { max: 64 }) };
+      const identity = o.identity === undefined ? undefined : readIdentity(o.identity);
+      if (identity === null) throw new VerbError(ERR.BAD_PARAMS, "identity: {of, key, sig, voucher?}, as a browser signs it");
+      return { identity, protocol: o.protocol, kind: c.kind === "host" ? "host" as const : kindOf(c.kind), name: str(c, "name", { max: 80, def: "" }), page: typeof o.page === "string" && o.page.length <= 200 ? o.page : undefined, code: o.code === undefined ? undefined : str(o, "code", { max: 64 }) };
     },
     handler: (p, ctx) => {
       const conn = ctx.conn;
@@ -61,11 +73,24 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
         conn.pair("host", v);
         return { protocol: v, host: d.host, beat: d.beats.now() };
       }
-      const r = d.sessions.hello(conn.key, { code: p.code, kind: p.kind, name: p.name });
-      if (!r.ok) throw new VerbError(ERR.NOT_ALLOWED, r.message, { reason: r.reason, ...(r.fingerprint ? { fingerprint: r.fingerprint } : {}) });
+      const r = d.sessions.hello(conn.key, { code: p.code, kind: p.kind, name: p.name, identity: p.identity });
+      if (!r.ok) throw new VerbError(ERR.NOT_ALLOWED, r.message, { identities: 1, reason: r.reason, ...(r.fingerprint ? { fingerprint: r.fingerprint } : {}) });
       conn.pair(r.device.kind, v);
       const port = d.loopback?.();
-      return { ...(port ? { loopback: { port: port.port, ...(p.page === undefined ? {} : { page: port.takes(p.page) }) } } : {}), ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, deployment: DEPLOYMENT, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, beat: d.beats.now() };
+      return { ...(port ? { loopback: { port: port.port, ...(p.page === undefined ? {} : { page: port.takes(p.page) }) } } : {}), ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, deployment: DEPLOYMENT, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, identities: 1, beat: d.beats.now() };
+    },
+  });
+  t.register({
+    name: "device.identify",
+    params: (raw) => {
+      const identity = readIdentity(obj(raw).identity);
+      if (!identity) throw new VerbError(ERR.BAD_PARAMS, "identity: {of, key, sig}, as a browser signs it");
+      return { identity };
+    },
+    handler: (p, ctx) => {
+      const r = d.sessions.identify(by(ctx), p.identity);
+      if (!r.ok) throw new VerbError(ERR.NOT_ALLOWED, r.message, { reason: r.reason });
+      return {};
     },
   });
   t.register({ name: "ping", peers: AND_HOSTS, params: (raw) => (obj(raw ?? {}), {}), handler: () => ({ beat: d.beats.now() }) });
@@ -83,8 +108,21 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
   });
   t.register({
     name: "device.remove",
-    params: (raw) => ({ key: str(obj(raw), "key", { max: 64 }) }),
-    handler: (p, ctx) => asVerbError(() => ({ removed: d.sessions.remove(by(ctx), p.key) })),
+    params: (raw) => {
+      const o = obj(raw);
+      if (o.forget !== undefined && typeof o.forget !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "forget: true or false");
+      return { key: str(o, "key", { max: 64 }), forget: o.forget === true };
+    },
+    handler: (p, ctx) => asVerbError(() => ({ removed: d.sessions.remove(by(ctx), p.key, { forget: p.forget }) })),
+  });
+  t.register({
+    name: "device.refuse",
+    params: (raw) => {
+      const l = obj(raw).identities;
+      if (!Array.isArray(l) || l.length > DEFAULTS.maxRefused || !l.every(isKey)) throw new VerbError(ERR.BAD_PARAMS, `identities: at most ${DEFAULTS.maxRefused} browsers' keys`);
+      return { identities: l };
+    },
+    handler: (p, ctx) => asVerbError(() => ({ removed: d.sessions.refuse(by(ctx), p.identities) })),
   });
   t.register({
     name: "device.leave",

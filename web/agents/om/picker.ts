@@ -12,12 +12,14 @@
 // one "Details" disclosure, closed. Keys are typed into a masked TEXT field (-webkit-text-security: Chrome, Safari,
 // Firefox 114+), never a password field, so no browser offers to save or update a "password" after using it.
 import { PERMISSIVE, type KeyInfo } from "./core-backends";
+import { allowAlways, allowedAlways, allowTraining, FULL, offered, onKept, take } from "./kept-for";
+import { signedInHere, whoseNow } from "../../workspace/signed-in";
 import { focusBack } from "../../workspace/focus-back";
 import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
 import { fitOf, gpuInfo, theEngine, withEngine, WEBLLM_MODELS } from "./webllm/engine";
 import { cacheState, items, totalBytes } from "./webllm/pins";
-import { catalogue, endpointBase, forgetKey, unbatch, keyFor, keyInfoCached, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, openRouterBase, setKey, shortName, type CatModel, type OpenModel, type Provider } from "./open-model";
+import { askCredit, catalogue, endpointBase, forgetKey, unbatch, keyFor, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, openRouterBase, setKey, shortName, UNKNOWN, type CatModel, type OpenModel, type Provider } from "./open-model";
 
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k): k is Node | string => k !== null)); return e; }
@@ -55,6 +57,7 @@ function style() {
   .om-masked { -webkit-text-security: disc; }
   .om-key-saved, .om-key-confirm { font-size: 13px; color: var(--muted, #666); gap: 6px 8px; }
   .om-key-saved .om-key-state { margin-right: auto; }
+  .om-row.om-key-before { flex-wrap: nowrap; margin-bottom: 8px; font-size: 13px; } .om-key-before > button { flex: none; }
   .om-key-confirm > span { margin-right: auto; color: var(--ink, #111); }
   .om-small { padding: 3px 10px; border-radius: 7px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
   .om-small.om-key-forget { border-color: #b3412f; color: #b3412f; }
@@ -131,10 +134,6 @@ type Picked = OpenModel & { _key?: string; _allow?: "chat" | "model" };
  *  one inline yes (for this chat, or for this model always). */
 const zeroPriced = (m: { inPerM: number; outPerM: number }) => m.inPerM === 0 && m.outPerM === 0;
 const freeModel = (m: { id: string; inPerM?: number; outPerM?: number; name?: string }) => /:free$/.test(m.id) || (m.inPerM === 0 && m.outPerM === 0) || /\(free\)\s*$/i.test(m.name ?? "");
-/** The models this browser allows, always, to use providers that may store or train on its prompts. */
-const ALWAYS = "sb-open-model-allow-always";
-export const allowedAlways = (): string[] => { try { const v = JSON.parse(localStorage.getItem(ALWAYS) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
-const allowAlways = (id: string) => { try { localStorage.setItem(ALWAYS, JSON.stringify([...new Set([...allowedAlways(), id])])); } catch {} };
 /** The one inline question, one short line (the row above already names the model; the advice in its tooltip): allow
  *  for this chat (the primary), or always for this model; × (or another row) picks another. */
 function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | null) => void, toHost?: string) {
@@ -151,8 +150,8 @@ function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | n
 /** The picker: resolves with the model chosen (and its key kept as the person said), or null. `now`: the chat's model.
  *  `to`: one for a host of the person's, which calls it: the model comes with the key typed (`_key`), nothing of it is
  *  kept in this browser, and it closes if the host is forgotten (`gone`).
- *  The models IN this browser: only while this tab is open; the key stays here. */
-export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone: AbortSignal }): Promise<(OpenModel & { _key?: string }) | null> {
+ *  The models IN this browser: only while this tab is open; the key stays here. `left`: it closes, nothing chosen. */
+export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone: AbortSignal }, left = to?.gone): Promise<(OpenModel & { _key?: string }) | null> {
   const toHost = to?.host;
   style();
   return new Promise((done) => {
@@ -160,8 +159,14 @@ export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone:
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Open model");
     // (closed: nothing holds on to it, or to a key typed in it; the keyboard is where it was before)
     const from = document.activeElement as HTMLElement | null, gone = () => close(null);
-    const close = (v: OpenModel | null) => { to?.gone.removeEventListener("abort", gone); dlg.remove(); if (to) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
-    to?.gone.addEventListener("abort", gone, { once: true });
+    // (all in it is of who was in as it opened, or was last while that isn't known: somebody else is now, and it closes.
+    //  The same one, or the first ever: what's typed stays, and the key's row says what is theirs)
+    let whose = whoseNow() ?? signedInHere(), row: Key | null = null;
+    const still = () => { const now = whoseNow(); if (now === null || now === whose || whose === null) { whose = now ?? whose; return true; } gone(); return false; };
+    const off = onKept(() => { if (still()) row?.refresh(); });
+    dlg.addEventListener("click", (e) => { if (!still()) e.stopPropagation(); }, true);
+    const close = (v: OpenModel | null) => { off(); left?.removeEventListener("abort", gone); dlg.remove(); if (to || v === null) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
+    left?.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
     const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
@@ -193,9 +198,8 @@ export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone:
       const sp = (f: (() => Picked | null) | null, w?: string) => { if (live()) setPick(f, w); };
       detBody.replaceChildren(para(about, "om-about"));
       const go = () => { if (live()) use.click(); };
-      if (tab === "openrouter") drawOpenRouter(pane, now, sp, go, det, toHost);
-      else if (tab === "webllm") drawWebLLM(pane, now, sp, det);
-      else drawEndpoint(pane, now, sp, det, toHost);
+      row = tab === "openrouter" ? drawOpenRouter(pane, now, sp, go, det, toHost) : tab === "endpoint" ? drawEndpoint(pane, now, sp, det, toHost) : null;
+      if (tab === "webllm") drawWebLLM(pane, now, sp, det);
     };
     box.append(el("h2", { textContent: toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
       el("p", { className: "om-sub", textContent: toHost ? `${toHost} runs it. Your key goes there and stays there.` : "Runs in this tab. Your key stays in this browser." }),
@@ -219,6 +223,7 @@ const rememberFor = (slot: string) => (keyFor(slot) ? keyRemembered(slot) : remC
  *  A key belongs to one slot (an endpoint's base): the row is of the slot shown (setSlot, as the URL changes), a key
  *  typed for one slot is cleared when another is shown, Remember starts as the person left it for that slot, and only
  *  that slot is ever written; an empty field forgets nothing (Clear does). */
+type Key = ReturnType<typeof keyRow>;
 function keyRow(slot0: string, label: string, where: string, optional = false, toHost?: string, info = false) {
   let slot = slot0;
   let stored = toHost ? "" : keyFor(slot);
@@ -238,10 +243,20 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
   // (a key too short to be one: said under the field, and the model not chosen)
   const bad = el("p", { className: "om-err om-key-bad", hidden: true });
   k.addEventListener("input", () => { bad.hidden = true; });
-  const block = el("div", { className: "om-key-block" }, savedRow, inputRow, bad);
+  // (one that doesn't say whose it is, or typed signed out: kept-for.ts offered)
+  const useIt = el("button", { type: "button", className: "om-key-take om-small", textContent: "Use it" });
+  const before = el("div", { className: "om-row om-key-before" }, el("span", { textContent: "This browser has a key from before. Is it yours?" }), useIt);
+  const say = (words: string) => { bad.textContent = words; bad.hidden = false; };
+  useIt.onclick = () => {
+    const typed = k.value;
+    bad.hidden = true; k.value = "";
+    if (!take({ keys: [slot] })) { k.value = typed; return say(FULL); }
+    typedFor = null; (saved ? clear : k).focus();
+  };
+  const block = el("div", { className: "om-key-block" }, savedRow, before, inputRow, bad);
   let saved = !!stored;
   const listeners: (() => void)[] = [];
-  const show = () => { savedRow.hidden = !saved; inputRow.hidden = saved; for (const f of listeners) f(); };
+  const show = () => { savedRow.hidden = !saved || !!block.querySelector(".om-key-confirm"); inputRow.hidden = saved; before.hidden = saved || !!toHost || !offered().keys.includes(slot); for (const f of listeners) f(); };
   // (the line: kept where, and (OpenRouter) its limit, what's left and its expiry, asked of OpenRouter; warnings amber)
   const paint = (i: KeyInfo | null | undefined) => {
     const head = keyRemembered(slot) ? "Key saved in this browser" : "Key kept until this tab closes";
@@ -251,7 +266,15 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
     const warns = i ? [...(i.limit === null ? ["no credit limit"] : []), ...lineWarnings({ keyInfo: i })] : [];
     state.replaceChildren(parts.join(" · "), ...warns.map((w) => el("span", { className: "om-warn om-key-warn", textContent: ` · ${w}` })));
   };
-  if (saved) { paint(undefined); if (info) void keyInfoCached(stored).then((i) => { if (saved) paint(i); }); }
+  const said = () => { const key = stored; paint(undefined); if (info) askCredit(key, (i) => { if (saved && stored === key) paint(i); }); };
+  if (saved) said();
+  /** what whoever is here has now, or has no longer (a key being typed stays) */
+  const refresh = () => {
+    const now = toHost || !slot ? "" : keyFor(slot);
+    if (whoseNow() !== null && bad.textContent === UNKNOWN) bad.hidden = true;
+    if (now !== stored) { stored = now; saved = !!now && !k.value.trim(); if (saved) said(); }
+    show();
+  };
   replace.onclick = () => { saved = false; k.value = ""; typedFor = null; show(); k.focus(); };
   clear.onclick = () => {
     // (the key asked about is the slot's shown now: Forget it forgets that one, even if the URL names another meanwhile)
@@ -262,7 +285,7 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
     savedRow.hidden = true; block.prepend(ask);
     no.onclick = () => { ask.remove(); show(); clear.focus(); };
     yes.onclick = () => {
-      ask.remove(); forgetKey(of);
+      ask.remove(); if (!forgetKey(of)) say(UNKNOWN);
       if (slot === of) { stored = ""; saved = false; k.value = ""; typedFor = null; rem.checked = rememberFor(slot); }
       show(); (saved ? clear : k).focus();
     };
@@ -275,10 +298,23 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
     /** the key a model chosen now uses: the one typed, else the one kept (only while it's shown as kept) */
     value: () => k.value.trim() || (saved ? stored : ""),
     /** whether the key typed (if any) can be one: else NOT_A_KEY said under the field, and it focused */
-    ok: () => { const v = k.value.trim(); if (!v || keyAllowed(slot, v)) { bad.hidden = true; return true; } bad.textContent = NOT_A_KEY; bad.hidden = false; k.focus(); return false; },
+    ok: () => {
+      const v = k.value.trim(), unknown = !toHost && whoseNow() === null && (!!v || !optional);
+      if (!unknown && (!v || keyAllowed(slot, v))) { bad.hidden = true; return true; }
+      say(unknown ? UNKNOWN : NOT_A_KEY); k.focus(); return false;
+    },
+    refresh,
     /** kept as the person said, for this row's slot only (`s`, the slot of the model chosen, must be it): a key typed
-     *  replaces what was kept there; an empty field changes nothing */
-    keep: (s = slot) => { if (toHost || saved || s !== slot || !slot) return; const v = k.value.trim(); if (keyAllowed(slot, v)) setKey(slot, v, rem.checked && v.length >= KEY_MIN); },
+     *  replaces what was kept there; an empty field changes nothing. False: there was no room to remember it, which the
+     *  row says, and that it's kept in this tab */
+    keep: (s = slot): boolean => {
+      const v = k.value.trim(), remember = rem.checked && v.length >= KEY_MIN;
+      if (toHost || saved || s !== slot || !slot || !keyAllowed(slot, v)) return true;
+      setKey(slot, v, remember);
+      if (!remember || keyRemembered(slot)) return true;
+      stored = v; saved = true; k.value = ""; typedFor = null; said(); show(); say("This browser's storage is full, so the key is kept until this tab closes.");
+      return false;
+    },
     /** the slot shown now (an endpoint's URL changed): a key typed for another slot cleared; this slot's kept key
      *  shown as kept (never put in the field); Remember as the person left it for this slot */
     setSlot: (s: string) => {
@@ -359,9 +395,9 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   // (in this browser: its limit, asked of OpenRouter with it as it's typed; on a host, the host asks once it has it)
   const kinfo = el("p", { className: "om-note om-keyinfo" });
   // (no key yet: where to make one, in a few words (the advice in Details))
-  const noKey = () => { kinfo.classList.remove("om-warn"); kinfo.replaceChildren(...(toHost ? [] : ["No key yet: ", el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", className: "om-make-key", textContent: "Make a key" }), " (with a credit limit)."])); };
+  const noKey = () => { if (whoseNow() === null) return; kinfo.classList.remove("om-warn"); kinfo.replaceChildren(...(toHost || offered().keys.includes("openrouter") ? [] : ["No key yet: ", el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", className: "om-make-key", textContent: "Make a key" }), " (with a credit limit)."])); };
   let kt = 0;
-  const askInfo = () => { clearTimeout(kt); kinfo.hidden = key.saved(); if (toHost || key.saved()) return; kt = window.setTimeout(() => { const k = key.input.value.trim(); if (!k) { noKey(); return; } void keyInfoCached(k).then((i) => { if (key.input.value.trim() !== k) return; const w = keyInfoWords(i); kinfo.textContent = w.text; kinfo.classList.toggle("om-warn", w.warn); }); }, 400); };
+  const askInfo = () => { clearTimeout(kt); kinfo.hidden = key.saved(); if (toHost || key.saved()) return; kt = window.setTimeout(() => { const k = key.input.value.trim(); if (!k) { noKey(); return; } askCredit(k, (i) => { if (key.input.value.trim() !== k) return; const w = keyInfoWords(i); kinfo.textContent = w.text; kinfo.classList.toggle("om-warn", w.warn); }); }, 400); };
   key.input.addEventListener("input", askInfo); key.onShow(askInfo); askInfo();
   const q = el("input", { type: "text", placeholder: "Filter: a name or id (qwen, llama, 3b…)", spellcheck: false });
   q.setAttribute("aria-label", "Filter models");
@@ -404,13 +440,15 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     sel = m;
     for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", String(x.dataset.id === m.id));
     const pickWith = (allow: "chat" | "model" | null) => setPick(() => {
-      if (!key.value()) { key.input.focus(); key.input.placeholder = "Enter your OpenRouter key first"; return null; }
       if (!key.ok()) return null;
+      if (!key.value()) { key.input.focus(); key.input.placeholder = "Enter your OpenRouter key first"; return null; }
       // (Free only: a model that isn't priced at nothing is never given (its prices unknown, or not free))
       if (freeOnly.checked && !zeroPriced(m)) return null;
-      key.keep();
-      if (allow === "model" && !toHost) allowAlways(m.id);
-      return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(toHost ? { _key: key.value() } : {}), ...(allow ? { allowCollection: true, _allow: allow } : {}) };
+      if (!key.keep()) return null;
+      const leave: Pick<Picked, "model" | "allowCollection" | "allowBy"> = { model: m.id, ...(allow ? { allowCollection: true } : {}) };
+      // (always: no room to keep that, and it's for this chat)
+      if (allow && !toHost && !(allow === "model" && allowAlways(m.id))) allowTraining(leave, true);
+      return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(toHost ? { _key: key.value() } : {}), ...leave, ...(allow ? { _allow: allow } : {}) };
     }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${toHost ? `on ${toHost}` : allow === "model" ? "for this model, always" : "for this chat"})` : ""}`);
     // (a free model: once, inline, whether its providers may store or train on the prompts; never for one allowed always)
     if (freeModel(m) && !(!toHost && allowedAlways().includes(m.id))) {
@@ -501,6 +539,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   };
   if (!key.value() && !toHost) noKey();
   setTimeout(() => (key.value() ? q : key.input).focus(), 0);
+  return key;
 }
 
 
@@ -573,8 +612,7 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
       if (key.slot() !== keySlot(m)) return null;
       if (!key.ok()) return null;
       if (toHost && key.value()) m._key = key.value();
-      key.keep(keySlot(m));
-      return m;
+      return key.keep(keySlot(m)) ? m : null;
     }, `${id} at ${new URL(base).host}`);
   };
   // (a key belongs to the endpoint it was typed or kept for: the key row follows the URL's endpoint (its kept key shown
@@ -588,4 +626,5 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
   det(toHost ? `${toHost} calls it, so ${toHost} must reach it.` : "It's called from this tab, so it must allow this page's origin (CORS).", key.note);
   refresh();
   setTimeout(() => url.focus(), 0);
+  return key;
 }

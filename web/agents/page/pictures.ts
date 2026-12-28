@@ -184,16 +184,22 @@ export const shown = (src: string): Shown | null => {
   if (!it) now.missing.add(src);
   return it;
 };
-const redrawn = new Map<string, number>();
+/** Each entry: when it was last drawn again for a picture read, and those asked for so far. */
+const redrawn = new Map<string, { at: number; asked: Set<string> }>();
 export function drawing<T>(chat: string, entry: string, draw: () => T, again: () => void): T {
   const was = now, me = (now = { chat, missing: new Set<string>() });
   try { return draw(); } finally {
     now = was;
     const ask = [...me.missing].filter((s) => { const at = place(chat, s); return !at || !held.has(at.key); });
-    // (one drawn again a moment ago isn't read for again: with more pictures than are held it would never end)
-    const id = `${chat}\n${entry}`, just = Date.now() - (redrawn.get(id) ?? 0) < 5000;
-    // (each as it comes: one that can't be read keeps none of the others waiting)
-    if (!just) for (const s of ask) void load(chat, s).then((ok) => { if (ok) { redrawn.set(id, Date.now()); again(); } });
+    const id = `${chat}\n${entry}`, its = redrawn.get(id) ?? { at: 0, asked: new Set<string>() }, just = Date.now() - its.at < 5000;
+    if (ask.length) redrawn.set(id, its);
+    // (one asked for already isn't read again a moment after the entry was drawn again: with more pictures than are held it
+    //  would never end. One that's new to it, a second picture sent right after the first, always is; and each is shown as
+    //  it comes: one that can't be read keeps none of the others waiting)
+    for (const s of ask) if (!just || !its.asked.has(s)) {
+      its.asked.add(s);
+      void load(chat, s).then((ok) => { if (ok) { its.at = Date.now(); again(); } else its.asked.delete(s); });
+    }
   }
 }
 // (another person, or the hosts let go: nothing of a host's stays)

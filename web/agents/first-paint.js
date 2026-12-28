@@ -59,7 +59,7 @@
   cl.add("ui-next");
   if (home) {
     const h = json("sb-home-tabs-v1"), f = q.get("file"), tabs = Array.isArray(h?.tabs) ? h.tabs.map((t) => t?.id) : [];
-    cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length) ? "has-artifact" : "home-empty");
+    cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length && !q.has("tex") && !q.has("code")) ? "has-artifact" : "home-empty");
   } else if (here && S.pane === true) cl.add("has-artifact");
   if (here && S.full === true && S.pane === true) cl.add("fullscreen");
   if (q.has("board")) cl.add("board-on");
@@ -94,6 +94,7 @@
       if (a.o === true && e.tagName === "DETAILS") e.open = true;
       if (e.tagName === "OL" && Number.isInteger(num(a.s, 0, 1e6))) e.start = a.s;
       if (/^T[HD]$/.test(e.tagName)) for (const [k, p] of [["cs", "colSpan"], ["rs", "rowSpan"]]) if (Number.isInteger(num(a[k], 1, 100))) e[p] = a[k];
+      if (/^T[HD]$/.test(e.tagName) && ["left", "center", "right"].includes(a.al)) e.align = a.al;
       if (typeof a.i === "string" && a.i.length <= 200) e.dataset.was = a.i;
     }
     for (const k of x.slice(a ? 3 : 2)) { const n = node(k, deep + 1); if (n) e.append(n); }

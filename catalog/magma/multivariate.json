@@ -149,7 +149,7 @@
     "name": "Evaluate",
     "kind": "function",
     "signature": "(<RngMPolElt> f, <SeqEnum> values) -> RngElt",
-    "summary": "The value of f at the given coordinates in generator order.",
+    "summary": "The value of f at the point given by a sequence or a tuple, one coordinate for each variable, in generator order.",
     "examples": [
       {
         "code": "P<x,y> := PolynomialRing(Rationals(), 2); f := x^2*y + 3*x*y^2 - 1; Evaluate(f, [1, 2]);",
@@ -157,7 +157,7 @@
       }
     ],
     "differs": [
-      "Requires one scalar per variable in the coefficient ring or an integer."
+      "Numbers, finite field elements, polynomials and rational functions as coordinates; other values are refused in words."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18-5",
@@ -218,6 +218,60 @@
       "Requires a nonzero polynomial over the rationals. Factors with different monomial supports are refused because their order is uncertain."
     ],
     "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "LeadingMonomial",
+    "kind": "function",
+    "signature": "(<RngMPolElt> f) -> RngMPolElt",
+    "summary": "The first monomial of a nonzero polynomial in several variables, with coefficient one.",
+    "examples": [
+      {
+        "code": "P<x,y> := PolynomialRing(Rationals(), 2); LeadingMonomial(3*x*y^2 - 5*x);",
+        "expected": "x*y^2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "Degree",
+    "kind": "function",
+    "signature": "(<RngMPolElt> f, <RngIntElt> i) -> RngIntElt",
+    "summary": "The degree of f in one variable, given by its number or as the variable itself; -1 for the zero polynomial.",
+    "examples": [
+      {
+        "code": "P<x,y> := PolynomialRing(Rationals(), 2); f := x^2*y + 3*x*y^3 - 1; Degree(f, 1); Degree(f, y);",
+        "expected": "2\n3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "Evaluate",
+    "kind": "function",
+    "signature": "(<RngMPolElt> f, <RngMPolElt> v, <RngElt> x) -> RngMPolElt",
+    "summary": "The polynomial with x put for one variable v, given as the variable or by its number.",
+    "examples": [
+      {
+        "code": "P<x,y> := PolynomialRing(Rationals(), 2); f := x^2*y + 3*x*y^2 - 1; Evaluate(f, y, 2); Evaluate(f, 1, x + y);",
+        "expected": "2*x^2 + 12*x - 1\nx^2*y + 5*x*y^2 + 4*y^3 - 1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
     "upstream_version": "Magma 2.18-5",
     "tags": [
       "polynomials"

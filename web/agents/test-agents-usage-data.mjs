@@ -61,7 +61,7 @@ ok(csv(["a", "b"], [["=1+1", 2], [' "x", y', -3], ["@SUM", 0], ["\t=2", 1], ["pl
   const asked = [];
   const box = (id, answer) => { const link = { client: null, down: "it's asleep" }; link.client = answer && { call: async (m, p) => { asked.push([id, m, p]); return answer(m, p); } }; return { r: { id, name: id }, link }; };
   let hold = null;
-  const l = [box("one", async (m, p) => { if (hold && p.to - p.from < 8 * 24 * H) await hold; return { result: m === "usage.get" ? say(p.to - p.from < 8 * 24 * H ? 1 : 4) : { rows: [{ ...say(1).days[0], chat: `r${p.at}` }], next: p.at < 2 ? p.at + 1 : null } }; }),
+  const l = [box("one", async (m, p) => { const result = m === "usage.get" ? say(p.to - p.from < 8 * 24 * H ? 1 : 4) : { rows: [{ ...say(1).days[0], chat: `r${p.at}` }], next: p.at < 2 ? p.at + 1 : null }; if (hold && p.to - p.from < 8 * 24 * H) await hold; return { result }; }),
     box("old", async () => ({ error: { code: -32601, message: "no such method" } })), box("away", null)];
   let dials = 0, drawn = 0;
   const U = openUsage({ hosts: () => l.map((x) => x.r), link: (r) => l.find((x) => x.r === r).link, open: async () => { dials++; return false; }, mine: () => turns, changed: () => drawn++ });
@@ -85,6 +85,22 @@ ok(csv(["a", "b"], [["=1+1", 2], [' "x", y', -3], ["@SUM", 0], ["\t=2", 1], ["pl
   l[0].link.client = was; U.set("7"); await settle();
   const f = await U.rows(["one", "away", ""]);
   ok(f.not.join() === "away" && f.rows.filter((r) => r.place === "one").map((r) => r.chat).join() === "r0,r1,r2", "the file: page after page of each, and who couldn't be asked", [f.not, f.rows.length]);
+  // A computer's old answer (even one still on the way) must not become today's.
+  const realNow = Date.now;
+  try {
+    Date.now = () => at(2026, 12, 24, 23, 59);
+    U.set("today"); await settle();
+    let release;
+    hold = new Promise((r) => { release = r; });
+    U.refresh();
+    l[0].link.client = null;
+    Date.now = () => at(2026, 12, 25, 0, 0);
+    U.refresh();
+    const away = of("one");
+    ok(!away.answer && /isn't connected/.test(away.no), "yesterday's total isn't today's while a computer is away", away);
+    release(); hold = null; await settle();
+    ok(!of("one").answer, "an answer sent before midnight and received after it stays out of Today", of("one"));
+  } finally { Date.now = realNow; }
   U.forget();
   ok(U.places().length === 1 && !U.places()[0].answer, "forgotten: nothing of it stays");
   U.stop();

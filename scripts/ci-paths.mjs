@@ -133,6 +133,8 @@ const latexBudgetPaths = [
   /^web\/code\/(?:langs|url)\.ts$/,
   // (and what the pages keep for work without a connection)
   /^web\/keep-offline\.ts$/,
+  // (and where the pages' About and share links lead, the notebook page or the site's first page: page.ts)
+  /^web\/workspace\/about-url\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
   // (and the editor's own page's, /tex-frame/, frame.ts: its comments' Markdown, its File menu and split, and the classes its

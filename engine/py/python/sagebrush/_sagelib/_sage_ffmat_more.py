@@ -9,7 +9,7 @@ import itertools
 from fractions import Fraction as _F
 
 import _sage_ff as _ff
-from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring, _inexact_kind,
+from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring, _inexact_kind, _own_poly,
                          _mod_pushout, _mod_ring, _never_meets, _num_kind, _pushout, _real_numeric_kind, _real_part_field, _rhs_entries,
                          _ring_class, _scalar_parent, _vector_matrix, _vector_pushout, identity_matrix, _sa, _vec_base)
 
@@ -1278,7 +1278,7 @@ class FFMatrixMethods:
             x + 5
         """
         n = self.nrows()
-        R = _ff.PolynomialRing_ff(self._base, var)
+        R = _sa().PolynomialRing(self._base, var) if _nf_ring(self._base) else _ff.PolynomialRing_ff(self._base, var)
         powers = [identity_matrix(self._base, n)]
         for d in range(1, n + 1):
             powers.append(powers[-1] * self)
@@ -1287,7 +1287,7 @@ class FFMatrixMethods:
             if k.dimension() > 0:
                 c = k._basis[-1]
                 f = R(list(c))
-                return f.monic()
+                return _own_poly(f.monic())
         return self.charpoly(var)
 
     def multiplicative_order(self):

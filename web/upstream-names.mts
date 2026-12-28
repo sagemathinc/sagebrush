@@ -27,7 +27,7 @@ export const UPSTREAM_CAPS = Object.freeze({
   fileBytes: 192 * 1024,
   allBytes: 640 * 1024,
   /** a mode's areas (web/coverage-areas.mts), and the UTF-8 bytes of an area's id, title and line */
-  areas: 32,
+  areas: 40,
   areaIdBytes: 32,
   areaTitleBytes: 120,
   areaLineBytes: 600,

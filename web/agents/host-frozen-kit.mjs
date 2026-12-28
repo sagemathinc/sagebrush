@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { Beats } from "../../host/src/beat.ts";
 import { startHost } from "../../host/src/main.ts";
 import { plainBox } from "./plain-box.mjs";
 
@@ -20,8 +21,55 @@ const ok = (id, cond, msg, detail) => {
   console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : ""}`);
 };
 
+// Only the tab with the unanswered send skips time. Between steps the clock runs at
+// normal speed, including during reload, reconnect and all the races between tabs.
+// Keep native timers, but track when each callback is due so we can run the next
+// one and return to the event loop (including its microtasks) before stepping again.
+function pageClock() {
+  if (window !== top) return;
+  const wall = Date.now, steady = performance.now.bind(performance);
+  const before = Number(sessionStorage.getItem("__skipped"));
+  let skip = 0, n = 1e9;
+  Date.now = () => wall() + before + skip;
+  performance.now = () => steady() + skip;
+  const later = window.setTimeout.bind(window), clear = window.clearTimeout.bind(window), timers = new Map();
+  const arm = (t) => { t.handle = later(t.run, Math.max(0, t.at - performance.now())); };
+  function timer(repeat, f, ms = 0, ...args) {
+    const id = ++n, delay = Math.max(0, Number(ms) || 0);
+    const t = { at: performance.now() + delay, run() {
+      if (!repeat) timers.delete(id);
+      else { t.at = Math.max(t.at + delay, performance.now()); arm(t); }
+      f.apply(window, args);
+    } };
+    timers.set(id, t);
+    arm(t);
+    return id;
+  }
+  window.setTimeout = timer.bind(null, false);
+  window.setInterval = timer.bind(null, true);
+  window.clearInterval = window.clearTimeout = (id) => {
+    clear(timers.get(id)?.handle ?? id);
+    timers.delete(id);
+  };
+  window.__step = (limit) => {
+    let next;
+    for (const t of timers.values()) if (!next || t.at < next.at) next = t;
+    if (!next) return null;
+    const ms = Math.max(0, Math.ceil(next.at - performance.now()));
+    if (ms > limit) return null;
+    skip += ms;
+    sessionStorage.setItem("__skipped", before + skip);
+    for (const t of timers.values()) {
+      clear(t.handle);
+      if (t !== next) arm(t);
+    }
+    next.run();
+    return ms;
+  };
+}
+
 /** `suite(K, line)`: the page, paired with a host through a line that it can freeze, one chat (A) begun there. */
-export async function frozenHost(suite) {
+export async function frozenHost(suite, { clock = false } = {}) {
   let server;
   const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
   const origin = `http://127.0.0.1:${port}`;
@@ -35,6 +83,11 @@ export async function frozenHost(suite) {
   process.env.STUB_LOG = join(home, "stub.log");
   process.env.STUB_HOLD = join(home, "hold");
   const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+  // While the line holds the bytes, the host's deadline clock must advance by
+  // just as much. Leave the epoch and the actual check for a late call alone.
+  let skipped = 0;
+  const now = Beats.prototype.now;
+  if (clock) Beats.prototype.now = function () { const b = now.call(this); return { ...b, t: b.t + skipped }; };
   const H = startHost({ ...hostOpts, port: 0 });
 
   // (the line to it: while `frozen`, what's sent into any of its connections lies there, and comes out when it's let go;
@@ -69,6 +122,30 @@ export async function frozenHost(suite) {
     const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
     const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
     const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+    // Keep the original deadline, counting both elapsed and skipped time.
+    const whileFrozen = async (expr, ms, words) => {
+      if (!clock || !line.frozen) throw new Error("clock needs a frozen line");
+      const end = Date.now() + skipped + ms;
+      // Let the page post the message and bytes reach the proxy in real time.
+      if (words) {
+        await until(`!!${row(words)}`, ms);
+        while (!held.length && Date.now() + skipped < end) await sleep(10);
+      }
+      while (Date.now() + skipped < end) {
+        if (await ev(expr)) return;
+        const step = await ev(`__step(${end - Date.now() - skipped})`);
+        if (step === null) {
+          // No timer left within the budget. A paint or other event can still arrive.
+          const left = end - Date.now() - skipped;
+          if (left > 0) return until(expr, left);
+          break;
+        }
+        skipped += step;
+      }
+      throw new Error("timeout: " + expr);
+    };
+
+    if (clock) await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${pageClock})()` });
     await send("Runtime.enable");
     await send("Page.enable"); await plainBox(send);
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -131,12 +208,14 @@ export async function frozenHost(suite) {
     const idle = async () => { for (const t = Date.now(); Date.now() - t < 20000; await sleep(50)) { const c = H.chats.list().find((x) => x.id === A); if (!c.running && !c.queued) return; } throw new Error("timeout: the host still runs something"); };
     const settled = () => idle().then(() => until(turns(count()), 20000)).then(() => sleep(300));
     const connected = () => until(`!!document.querySelector("#threads .thost .conn.on")`, 60000);
-    await suite({ ok, sleep, origin, H, held, thaw, send, ev, until, seen, go, text, log, click, enter, box, say, turns, type, inBox, said, row, press, inDoubt, once, A, watch, withdrawn, count, settled, connected, cdpPort, drafts }, line);
+    const otherClock = () => `{ const wall = Date.now; Date.now = () => wall() + ${skipped}; }`;
+    await suite({ whileFrozen, otherClock, ok, sleep, origin, H, held, thaw, send, ev, until, seen, go, text, log, click, enter, box, say, turns, type, inBox, said, row, press, inDoubt, once, A, watch, withdrawn, count, settled, connected, cdpPort, drafts }, line);
     ok("HZ-errors", !exceptions.length, "no errors on the page", exceptions);
     code = fails ? 1 : 0;
   } catch (e) {
     console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 600));
   } finally {
+    if (clock) Beats.prototype.now = now;
     try { H.stop(); } catch {}
     chrome.kill("SIGKILL");
     server?.kill("SIGKILL");

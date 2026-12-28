@@ -114,12 +114,14 @@ try {
   // ---- Stop, sent for a turn that has just ended because its agent isn't signed in: what waited behind it goes with it
   for (const agent of ["claude", "codex"]) {
     writeFileSync(out, "");
+    const hold = `${out}.hold`; // (its answer waits till the second message waits behind it: else that one begins a turn with the first)
     const x = H.chats.create(agent, "stopped late"), y = H.chats.create(agent, "and started again"), texts = (id) => evs(id).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("");
     const gone = (id, m) => evs(id).some((e) => e.method === "chat.receipt" && e.params.state === "dropped" && e.params.id === m);
     const behind = {};
     for (const c of [x, y]) {
-      await say(c.id, "the first words"); const turn = await until(() => evs(c.id).find((e) => e.params.event?.type === "turn_started")?.params.turn_id);
-      await say(c.id, "the words behind"); behind[c.id] = `m${k}`; await ends(c.id, 1);
+      writeFileSync(hold, ""); await say(c.id, "the first words"); const turn = await until(() => evs(c.id).find((e) => e.params.event?.type === "turn_started")?.params.turn_id);
+      const sent = await say(c.id, "the words behind"); behind[c.id] = `m${k}`; rmSync(hold); await ends(c.id, 1);
+      ok(sent.result?.state === "queued", `${agent}: (the second message waits behind the turn)`, sent);
       const r = await client.call("chat.interrupt", { conversation: c.id, turn });
       ok(r.result?.interrupted === true && gone(c.id, behind[c.id]), `${agent}: Stop for the turn that wasn't signed in, just after it ended: the message behind it is dropped`, [r, evs(c.id).slice(-4)]);
     }

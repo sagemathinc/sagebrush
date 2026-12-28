@@ -92,7 +92,7 @@ print(refused(lambda: 1/x + Zp(5)(2)), refused(lambda: QQ['x'](Qp(5)(2))), refus
 print(refused(lambda: lcm(GF(7)(3), ZZ['x'].fraction_field()(6))), refused(lambda: crt(QQ['x'](6), 2, GF(7)(3), 5)))
 `);
   assert.equal(out, `TypeError PariError True
-TypeError TypeError TypeError
+TypeError (1.00000000000000, 0.166666666666667, 0) TypeError
 1 True True
 False TypeError TypeError TypeError
 False TypeError TypeError TypeError

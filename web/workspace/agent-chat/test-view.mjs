@@ -3,7 +3,7 @@
 // the thread is checked as it's applied (states and kinds from their sets, an artifact's language a short name, counts
 // numbers), and the view escapes and checks again what it draws, for a thread kept from before (localStorage).
 //   bun web/workspace/agent-chat/test-view.mjs
-const fakeEl = (tagName) => { const e = { tagName, className: "", innerHTML: "", children: [], append: (...x) => void e.children.push(...x), querySelectorAll: () => [] }; return e; };
+const fakeEl = (tagName) => { const e = { tagName, className: "", innerHTML: "", children: [], append: (...x) => void e.children.push(...x), querySelectorAll: () => [], querySelector: () => null }; return e; };
 globalThis.document = { createElement: fakeEl };
 const { apply, newThread, errorLine, codeLine, dropWithheldInputs, withoutWithheld, TOOL_INPUT_MAX } = await import("./events.ts");
 const { turnNode, userNode, toolHtml, artifactLabel, liveWords, prepHtml, keepDetails, forgetDetails } = await import("./view.ts");
@@ -61,6 +61,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     const delivered = { kind: "user", id: "s", mode: "steer", text: "go", receipt: "delivered", context: "[<updates>]" };
     const inline = turnNode({ ...t, entries: [delivered] }, { ...turn, parts: [{ kind: "steer", id: "s" }] }, hooks).innerHTML;
     check(inline.includes("inline-steer") && inline.includes("<pre>[&lt;updates&gt;]</pre>"), "delivered steer keeps its disclosure inside the turn", inline);
+    const other = { ...delivered, theirs: true };
+    const steered = turnNode({ ...t, entries: [other] }, { ...turn, parts: [{ kind: "steer", id: "s" }] }, hooks).innerHTML;
+    check(userNode({ ...other, mode: "sent" }, hooks.md).innerHTML.includes("Someone else") && steered.includes("Someone else") && !inline.includes("Someone else"), "someone else's words are marked in ordinary messages and inside turns", steered);
     const busy = userNode({ kind: "user", id: "r", mode: "steer", text: "go", receipt: "rejected", receipt_reason: "busy", context: "[updates]" }, hooks.md).innerHTML;
     check(busy.includes("Task updates weren’t sent to the agent") && !busy.includes("also told") && busy.includes("<pre>[updates]</pre>"), "busy steer disclosure says the updates were not sent", busy);
     check(/<details class="told" data-k="told:c"><summary>Sagebrush also told the agent: task updates \(from the task agents' work\)<\/summary><pre>\[Sagebrush: &lt;b&gt;task&lt;\/b&gt; merged\]<\/pre><\/details>/.test(html) && !/<details[^>]* open/.test(html), "a message with a preface: shown folded under it, as text (its markup escaped)", html);
@@ -74,6 +77,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(tag({ receipt: "queued", receipt_reason: "not_steerable" }) === "Queued until this turn ends: this turn can't take guidance", "queued by a turn that refuses guidance (a review or a compaction): said so");
   check(tag({ receipt: "queued", receipt_reason: HOSTILE }) === "Queued, runs next" && tag({ receipt: HOSTILE }) === "Steering: the agent reads it at its next step", "a hostile receipt or reason: fixed words only");
   check(userNode({ kind: "user", id: "s", mode: "steer", text: "go" }, hooks.md).className === "user steer", "class steer");
+  check(tag({ mode: "sent", receipt: "rejected", receipt_reason: "busy" }) === "Not delivered: the agent had too many messages waiting" && tag({ mode: "sent", receipt: "rejected" }) === "Not delivered: the agent didn't take it" && tag({ mode: "sent" }) === undefined, "a message refused before its turn: said so under it", tag({ mode: "sent", receipt: "rejected" }));
   {
     // (a message only the person may send again: said, with Send where the page can)
     const e = { kind: "user", id: "u", mode: "queued", unsent: true, text: "go" };
@@ -287,11 +291,13 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(!turn.parts.some((p) => p.kind === "thinking") && !/Thinking/.test(turnNode(th, turn, hooks).innerHTML), "#1789: thinking deltas with no text make no part and no Thinking disclosure", turn.parts);
   e({ type: "thinking_delta", text: "Let me look at the files." });
   e({ type: "thinking_delta", text: " Then plot." });
-  const html = turnNode(th, turn, { ...hooks, next: true }).innerHTML;
+  // (while there's nothing but it, the turn's last line says so and opens it; a row of its own after)
+  check(!/<details/.test(turnNode(th, turn, { ...hooks, next: true }).innerHTML), "a turn that has only thought so far: no row that comes and goes", turnNode(th, turn, { ...hooks, next: true }).innerHTML);
+  const html = turnNode(th, { ...turn, outcome: "completed" }, { ...hooks, next: true }).innerHTML;
   check(/<details class="thinking" data-k="think:\d+"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
   // (a host puts a blank line before a thought that follows another; the person's steer may have come between them)
   apply(th, { seq: ++n, type: "user_message", id: "s1", text: "also", mode: "steer", turn_id: "k1" }, 1000);
-  const two = { ...turn, parts: [{ kind: "thinking", text: "\n\nThen plot.", at: 9 }] };
+  const two = { ...turn, outcome: "completed", parts: [{ kind: "thinking", text: "\n\nThen plot.", at: 9 }] };
   check(/<div>Then plot\.<\/div><\/details>/.test(turnNode(th, two, { ...hooks, next: true }).innerHTML), "a thought drawn with no empty lines above it", turnNode(th, two, { ...hooks, next: true }).innerHTML);
   // (as a host sends them, a file between two of them: one the chat has already, written again, leaves nothing between)
   {
@@ -299,7 +305,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     let q = 0; const send = (id, ...es) => { const to = thoughtsApart((x) => apply(t, { seq: ++q, turn_id: id, ...x }, 1000)); for (const x of [{ type: "turn_started" }, ...es]) to(x); };
     const file = { type: "artifact", id: "f.md", kind: "markdown", title: "f.md", body: "x" }, think = (text) => ({ type: "thinking_delta", text });
     send("n1", think("One."), file, think("**Two**")); send("n2", think("One."), file, think("**Two**"));
-    const shown = t.entries.filter((x) => x.kind === "turn").map((x) => [...turnNode(t, x, { ...hooks, next: true }).innerHTML.matchAll(/<summary>Thinking<\/summary><div>([^<]*)<\/div>/g)].map((m) => m[1]));
+    const shown = t.entries.filter((x) => x.kind === "turn").map((x) => [...turnNode(t, { ...x, outcome: "completed" }, { ...hooks, next: true }).innerHTML.matchAll(/<summary>Thinking<\/summary><div>([^<]*)<\/div>/g)].map((m) => m[1]));
     check(JSON.stringify(shown) === JSON.stringify([["One.", "**Two**"], ["One.\n\n**Two**"]]), "a file between two thoughts: a new one stands between them; one written again doesn't, and a blank line does", shown);
   }
   const kept = newThread("t-th2", "T");
@@ -572,7 +578,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   k({ type: "text_delta", message: "m", revision: 1, text: "a" });
   k({ type: "thinking_delta", text: "think B" });
   const turn = tk.entries.find((x) => x.kind === "turn");
-  const keyOf = (txt) => new RegExp(`data-k="(think:[^"]+)"[^>]*><summary>Thinking</summary><div>${txt}<`).exec(turnNode(tk, turn, { ...hooks, next: true }).innerHTML)?.[1];
+  const keyOf = (txt) => new RegExp(`data-k="(think:[^"]+)"[^>]*><summary>Thinking</summary><div>${txt}<`).exec(turnNode(tk, { ...turn, outcome: "completed" }, { ...hooks, next: true }).innerHTML)?.[1];
   const before = keyOf("think B");
   // (a revision drops the message part before it: B moves up one place)
   turn.parts.splice(turn.parts.findIndex((p) => p.kind === "message"), 1);

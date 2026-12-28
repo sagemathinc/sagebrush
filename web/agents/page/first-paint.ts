@@ -17,7 +17,7 @@ import { ourHosts } from "./host-live";
 import { over } from "./left";
 import { lastOpen, renderArtifacts } from "./pane";
 import { placeAt, toPlace } from "./read-place";
-import { drawAbove, loadMath, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
+import { drawAbove, loadMath, mathNow, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
 import { current, isRunning, live, state } from "./session";
 import { renderSidebar } from "./sidebar";
 import { delegateUi, draftOf, editor, hostAgents, linuxClaude, linuxOf, openArtifact, pageAgent, setOpenArtifact } from "./state";
@@ -77,6 +77,7 @@ function takeChat() {
   const was = [...log.querySelectorAll<HTMLElement>(":scope > .first-was")], at = was.find((n) => n.dataset.was && n.getBoundingClientRect().bottom > top + 1), y = at ? at.getBoundingClientRect().top : 0;
   for (const n of was) n.remove();
   log.removeAttribute("aria-busy");
+  if (F?.math) mathNow();
   renderThread();
   document.body.classList.remove("first-chat");
   if (!end && at) drawAbove(at.dataset.was!);
@@ -348,7 +349,7 @@ function shape(n: Node, from: number, to: number): Item | null {
   if (!inline && kids.some((k) => Array.isArray(k) && k[1] === "first-gap") && !/^T/.test(n.tagName)) a.h = round(r.height);
   if (n instanceof HTMLDetailsElement && n.open) a.o = true;
   if (n instanceof HTMLOListElement && n.start !== 1) a.s = n.start;
-  if (n instanceof HTMLTableCellElement) { if (n.colSpan > 1) a.cs = n.colSpan; if (n.rowSpan > 1) a.rs = n.rowSpan; }
+  if (n instanceof HTMLTableCellElement) { if (n.colSpan > 1) a.cs = n.colSpan; if (n.rowSpan > 1) a.rs = n.rowSpan; if (/^(left|center|right)$/.test(n.align)) a.al = n.align; }
   return [n.tagName === "A" ? "span" : n.tagName.toLowerCase(), cls, ...(Object.keys(a).length ? [a] : []), ...kids];
 }
 

@@ -59,6 +59,8 @@ export const HOST_MODELS = "sb-host-models-v1";
 export const HOST_COPIES_DB = "sagebrush-host-copies-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
+/** What was marked in the hosts' chats just before a page went: stars, unread marks, the view (agents/page/host-reader.ts). */
+export const HOST_READER = "sb-host-reader-v1";
 /** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
  *  agents/page/questions.ts). */
 export const HOST_ANSWERS = "sb-host-answers-v1";
@@ -67,6 +69,8 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
 /** Where the person was reading in each chat, in the tab's storage: a list of [chat, place] (agents/page/read-place.ts). */
 export const READ_PLACES = "sb-read-places-v1";
+/** File in front by chat, in this tab (agents/page/pane-tab.ts). */
+export const PANE_TAB = "sb-pane-tab-v1";
 /** The terminals of this tab's own on the computers, in the tab's storage: a list of {host, id, name, what}
  *  (agents/page/host-term.ts). */
 export const HOST_TERMS = "sb-host-terms-v1";
@@ -85,10 +89,12 @@ export const HOST_FACTS = "sb-host-facts-v1";
 export const HOST_KERNELS = "sb-host-kernels-v1";
 /** The files moved whose other traces here haven't all followed yet (agents/moves.ts): a list, each with where it was and is. */
 export const FILES_MOVED = "sb-files-moved-v1";
+/** Dispatched on window when the person moves a section of the chat list. */
+export const HOSTS_ARRANGED = "sb-hosts-arranged";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). FILE_KEPT_PREFIX: the same of the
- *  hosts' files in localStorage, for after the tab is closed (kept-files.ts; the page's name third in the JSON). */
+ *  hosts' files in localStorage, for after the tab is closed (kept-files.ts; the draft's id third in the JSON). */
 export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:", FILE_KEPT_PREFIX = "sb-host-file-kept:";
 /** The Files tree's own (files-tree.ts): the listings last seen, the folders open, the places seen, the large folders,
  *  and the addresses of the files opened last. */
@@ -120,6 +126,8 @@ const without = (v: any, gone: (k: string) => boolean) => Object.fromEntries(Obj
 function forgetFiles(host: string | undefined, edit: Edit) {
   const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
   const its = (k: unknown) => typeof k === "string" && at(k.split("\u0000")[0]);
+  // A host file may also be open in a chat of this browser.
+  edit(PANE_TAB, (v) => without(v, (id) => typeof v[id] === "string" && v[id].startsWith(host === undefined ? "loc:machine:" : `loc:machine:${host}:`)), () => sessionStorage);
   edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
   edit(FILES_BIG_KEY, (v) => without(v, its));
   edit(HOST_KERNELS, (v) => without(v, its));
@@ -155,12 +163,13 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(HOST_TERMS, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []), () => sessionStorage);
   edit(NOTE_DRAFTS, (v) => without(v, (k) => host === undefined || k === `new ${host}` || k.startsWith(`${host}/`)), () => sessionStorage);
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
+  edit(PANE_TAB, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))), () => sessionStorage);
   edit(READ_PLACES, (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.[0] === "string" && !(ids.has(x[0]) || chat(x[0]) || (host === undefined && (isNewHostChat(x[0]) || isHostChat(x[0]))))) : []), () => sessionStorage);
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
   edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
   edit(HOST_ANSWERS, (v) => without(v, (k) => host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0])));
   if (host !== undefined) edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !ids.has(x?.chat) && !chat(x?.chat)) : []));
-  edit(HOST_SENT, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));
+  for (const k of [HOST_SENT, HOST_READER]) edit(k, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));
   // (a file's tab with text typed and not saved stays, as the text does)
   const unsaved = (place: string, path: unknown) => { try { const k = UNSAVED_PREFIX + JSON.stringify([place, path]); return Object.keys(sessionStorage).some((x) => x === k || x.startsWith(`${k.slice(0, -1)},`)); } catch { return false; } };
   const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
@@ -210,7 +219,8 @@ export const copySettled = () => { if (links.unmarked) links.unmarked.waits = fa
 export const dropCopy = () => deleteDb(GLOBAL_DB, true);
 
 /** Dispatched on window once this tab has dropped its host links, for whatever shows the hosts. Its detail is "other"
- *  when that was because another account is signed in here now (ownerSeen), else "signed out". */
+ *  when that was because another account is signed in here now (ownerSeen); "taken over" when that is so too, and this tab
+ *  was somebody else's till now, so what they had open goes as at a sign-out; else "signed out". */
 export const HOSTS_FORGOTTEN = "sb-hosts-forgotten";
 
 /** Whose this browser's hosts are, once asked: the signed-in account's ("in"); nobody is signed in ("out") or the site
@@ -258,11 +268,11 @@ export const linkEpoch = (): number => links.epoch;
 
 /** Close every host connection in this tab: its own sign-out, or (`heard`) another tab's, when this tab's own late
  *  writes are taken back too. */
-function dropLinks(heard = false, why: "signed out" | "other" = "signed out") {
+function dropLinks(heard = false, why: "signed out" | "taken over" | "other" = "signed out") {
   links.epoch++;
   links.whose = undefined;
   // (what this tab knew of who is signed in may be over: asked again at the next use)
-  if (why === "signed out") { links.me = links.said = undefined; if (!links.asking) links.owner = undefined; }
+  if (why !== "other") { links.me = links.said = undefined; if (!links.asking) links.owner = undefined; }
   // (the latest write first: a key goes only once the record made with it has. A moment later, for this tab may hear of
   //  the sign-out before its own view of the storage has: a list written from the old view would bring records back)
   const undo = links.undo.splice(0).reverse(), now = links.undoNow.splice(0);
@@ -291,7 +301,7 @@ function heard(word: unknown) {
   if (id && links.asking) links.named = id;
   // (nobody's in particular (ownerLeft), or still being asked: the answer says whose this tab is; or it's who the site
   //  told this tab too, so a link they're asked about here is their own. Else it's somebody else's, left open)
-  dropLinks(true, id === "" || (id !== undefined && (links.asking || id === links.said)) ? "other" : "signed out");
+  dropLinks(true, id === undefined ? "signed out" : id === "" || links.asking || id === links.said ? "other" : "taken over");
 }
 
 /** Another tab says that the sign-out begun at `from` is over: nobody is signed in. An answer on its way here is asked for
@@ -423,7 +433,7 @@ function forgetNow(id?: string) {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_ANSWERS, HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
+  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_READER, HOST_ANSWERS, HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
@@ -649,9 +659,9 @@ async function settle(read: () => Promise<Answer>, first?: Promise<Answer>): Pro
     if (links.left !== left) { at = stamp(); continue; }
     const id = a.state === "in" ? a.id : "";
     // (no answer, but another tab has one: somebody else is signed in now)
-    if (a.state === "none" && me && links.named && links.named !== me) { dropLinks(false); return "none"; }
+    if (a.state === "none" && me && links.named && links.named !== me) { dropLinks(false, "taken over"); return "none"; }
     // (this tab was somebody else's a moment ago: what they had open goes)
-    if (me && id && id !== me) { const was = stamp(); dropLinks(false); if (at === was) at = stamp(); }
+    if (me && id && id !== me) { const was = stamp(); dropLinks(false, "taken over"); if (at === was) at = stamp(); }
     me = id || me;
     if (a.state !== "none") links.said = id || undefined;
     if (stamp() === at) {

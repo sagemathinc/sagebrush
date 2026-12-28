@@ -10,7 +10,9 @@ import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
 import { toast } from "./dom";
 import { md } from "./render";
-import { askFrame, filesTree, type Released } from "./files";
+import { askFrame, TEX_READY, filesTree, type Released } from "./files";
+import { FILE_VERBS, type FileOp } from "../../latex/place-ws";
+import type { Workspace } from "../../workspace/api";
 import { sha256Hex } from "../../workspace/sha256-hex";
 import { signedInHere } from "../../workspace/signed-in";
 
@@ -105,7 +107,7 @@ async function readToShow(loc: FileLocation, path: string, kept: boolean, give: 
   give(await loc.read(path));
 }
 
-type FileHost = { text: () => string; flush: () => Promise<void>; leave?: () => Promise<boolean>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; leave?: () => Promise<boolean>; saved?: () => Promise<boolean>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 
 /** how long an answer about a file of the place stands before the place is asked again, where nothing says it changed */
 const STANDS_MS = 2_000;
@@ -171,18 +173,27 @@ function texFrameIn(host: HTMLElement): TexFrame {
   return f;
 }
 
+/** A file or folder renamed; those open that have a file by its id (mountPlaceTexFrame), told of each in turn; and the
+ *  changes they were told of. */
+type Move = { path: string; to?: string; fid?: string };
+const goings = new Set<(m: Move) => void>(), movesTold = new WeakSet<object>();
+
 // A .tex of another place in the pane: the LaTeX editor on its own page, /tex-frame/?tex=<fid>&place=1&embed=1
-// (latex/frame.ts), in a frame of this site: the same editor as a workspace .tex's (files.ts mountTexFrame), with its
-// toolbar and its File menu. The file is
+// (latex/frame.ts), in a frame of this site, with its toolbar and its File menu. The file is
 // read and written here, for it, through the place's own verbs (its FileLocation: read with its sha, writeIfUnchanged on
 // that sha), asked by message ({t: "place", fid, id, op}) and answered only to that frame, of this very origin; only
 // within the document's folder (reads: it and what's under it, as \input and pictures need; writes: the document and
 // the files beside it, its results and comments). A change to the place's files is told to the frame.
-export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string; edited?: () => void }): FileHost & { settle: () => Promise<void>; stay: () => void } {
+// A .tex of this browser's own (`ws`, its files): that file, by its id, wherever it is renamed or moved to, and never another
+// put at its name; the workspace's own verbs are asked for it ({op: "files", verb, args}: latex/place-ws.ts pageWorkspace).
+export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; path: string; address: string; edited?: () => void; ws?: Workspace; renamed?: (from: string, to: string) => void }): FileHost & { settle: () => Promise<void>; stay: () => void; follow: () => Promise<boolean>; named: (path: string) => void } {
   let alive = true;
   const writing = new Set<Promise<boolean>>(); // (each: whether it was written)
-  const loc = o.loc;
+  const loc = o.loc, ws = o.ws;
   const folder = folderOf(o.path);
+  // (its id, if it has one yet: one from before there were ids is known by its name till it does)
+  let own: string | undefined;
+  const found = ws?.stat(o.path).then((e) => { own = e?.kind === "file" ? e.fid : undefined; }, () => {});
   const ok = (p: unknown): p is string => typeof p === "string" && p.startsWith("/") && !p.split("/").some((x) => x === "." || x === "..");
   const inside = (p: unknown): p is string => ok(p) && (p === o.path || p.startsWith(folder === "/" ? "/" : folder + "/"));
   const beside = (p: unknown): p is string => inside(p) && p.slice(0, p.lastIndexOf("/")) === (folder === "/" ? "" : folder);
@@ -261,7 +272,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     // (`doc`: the same each time the file of this name is opened, for this account: what was typed and not saved is found again
     //  by it, also when the sync has meanwhile kept both versions, and the file of this name is the other one. The frame's own
     //  fid is another each time: it may have been loaded before the file was chosen)
-    hello: async () => ({ path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [], doc: (await sha256Hex(new TextEncoder().encode(`${signedInHere() ?? ""}\0${loc.id}\0${o.path}`))).slice(0, 16) }),
+    hello: async () => (await found, own && ((frame.contentWindow as any).__sbOthersWhy = () => ws!.othersWhy), { path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [], ...(own ? { file: own } : {}), doc: (await sha256Hex(new TextEncoder().encode(`${signedInHere() ?? ""}\0${loc.id}\0${o.path}`))).slice(0, 16) }),
     read: async (d) => {
       if (!inside(d.path)) throw new Error("not in this document's folder");
       const r = await readOf(d.path);
@@ -282,7 +293,15 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
       try { return await writeAt(d); } finally { askAgain(); }
     },
     list: async (d) => { if (!inside(d.path) && d.path !== folder) return []; return (await listing(d.path)).map((e) => ({ name: e.path.slice(e.path.lastIndexOf("/") + 1), kind: e.kind === "folder" ? "dir" : "file", size: e.size })); },
-    act: async (d) => { if (d.what === "copy") copyAddress(o.address); return true; },
+    files: async (d) => {
+      if (!own || !FILE_VERBS.includes(d.verb) || !Array.isArray(d.args)) throw new Error("not here");
+      return (ws as any)[d.verb](...d.args);
+    },
+    act: async (d) => {
+      const at = own ? await ws!.pathOfFile(own).catch(() => null) : null;
+      if (d.what === "copy") copyAddress((at?.ok && placeAddress(loc, at.path)) || o.address);
+      return true;
+    },
   };
   const writeAt = async (d: any): Promise<unknown> => {
     if (d.create === true) {
@@ -308,9 +327,10 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   };
   const answer = (d: any) => {
     // (the document written: the person edited it)
-    if (d.op === "write" && d.path === o.path) o.edited?.();
+    const verb = d.op === "files" ? d.verb : d.op;
+    if (verb === "write" && (d.op === "files" ? d.args?.[2]?.fid === own : d.path === o.path)) o.edited?.();
     const p = ops[d.op](d);
-    if (d.op === "write") { const w: Promise<boolean> = p.then((v) => !(v as { conflict?: boolean })?.conflict, () => false).finally(() => writing.delete(w)); writing.add(w); }
+    if (/^(write|createByPerson|keepVersion)$/.test(verb)) { const w: Promise<boolean> = p.then((v) => !(v as { conflict?: boolean })?.conflict, () => false).finally(() => writing.delete(w)); writing.add(w); }
     p.then((value) => reply(d.id, { value }), (err) => reply(d.id, { error: String((err as Error)?.message ?? err).slice(0, 300), ...((err as any)?.code ? { code: String((err as any).code) } : {}) }));
   };
   addEventListener("message", onMessage);
@@ -318,10 +338,34 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   for (const id of asked) answer({ op: "hello", id });
   // (the place says something changed, not which file: the document's folder told, so what the page read there is looked
   //  at again)
-  const unwatch = loc.onChange(() => { askAgain(); if (large) void smaller(); else if (loc.status() === "online") changed(folder); }, o.path);
-  // (as a workspace .tex: files.ts mountTexFrame)
-  const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
-  const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };
+  const told = (ops: FileOp[]) => { if (alive) frame.contentWindow?.postMessage({ t: "place-ops", fid, ops: ops.map(({ path, to, fid, by, origin }) => ({ path, to, fid, by, origin })) }, location.origin); };
+  // (renamed elsewhere, or a folder it's in: its tab goes with it. All that are open told of one rename before the next, so
+  //  none takes a name another still has. In the Trash it keeps its name)
+  let at = o.path;
+  const isAt = (path: string) => { if (alive && path !== at && !/^\/Trash(\/|$)/.test(path)) o.renamed?.(at, path); };
+  const goes = (m: Move) => {
+    if (!own || !m.to) return;
+    if (m.fid === own) isAt(m.to); else if (at.startsWith(m.path + "/")) isAt(m.to + at.slice(m.path.length));
+  };
+  const follow = async () => {
+    await found;
+    const r = own && (await ws!.pathOfFile(own).catch(() => null));
+    if (!r) return true;
+    if (r.ok) { isAt(r.path); return true; }
+    const there = await ws!.stat(at).catch(() => undefined);
+    return !there || there.fid === own;
+  };
+  if (ws) { goings.add(goes); void found!.then(follow); }
+  const unwatchOps = ws?.watch((c) => {
+    if (!movesTold.has(c)) {
+      movesTold.add(c);
+      for (const m of [...(c.renamed ?? []).map((r) => ({ path: r.from, to: r.to, fid: r.fid })), ...c.ops]) for (const f of [...goings]) f(m);
+    }
+    if (own) told(c.ops as FileOp[]);
+  });
+  const unwatch = loc.onChange(() => { if (own) return; askAgain(); if (large) void smaller(); else if (loc.status() === "online") changed(folder); }, o.path);
+  const mayClose = () => askFrame(frame, TEX_READY);
+  const dispose = async () => { alive = false; goings.delete(goes); removeEventListener("message", onMessage); unwatch(); unwatchOps?.(); frame.remove(); };
   let releasing: Promise<Released> | null = null;
   return {
     text: () => frame.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? "",
@@ -329,6 +373,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     settle: async () => { if (!(await mayClose())) throw new Error(`${o.path.split("/").pop()}'s last edit isn't written yet`); await Promise.all(writing); },
     // (kept: the editor says so, and what it was still writing through this page is written, not only sent)
     leave: async () => (await mayClose()) && (await Promise.all(writing)).every(Boolean),
+    saved: async () => (await askFrame(frame, TEX_READY, "saved")) && (await Promise.all(writing)).every(Boolean),
     stay: () => frame.contentWindow?.postMessage({ t: "stay" }, location.origin),
     release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
       if (!ok) return { ok: false, why: `${o.address}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
@@ -336,6 +381,8 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
       return { ok: true };
     }).finally(() => (releasing = null))),
     dispose,
+    follow,
+    named: (path) => { at = path; frame.title = path.split("/").pop()!; },
     download: () => null,
   };
 }

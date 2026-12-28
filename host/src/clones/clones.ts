@@ -100,7 +100,7 @@ export const shaOfRequest = (r: Pick<CloneRequest, "id" | "at" | "reason" | "fac
 
 /** Whether the agent did anything in a turn it was given the summary with: any but a command's own ("/context" goes
  *  alone, with nothing added to it, and what it prints shows nothing of the summary) or a sensor's new session's. */
-function hadIt(events: readonly LogEvent[]): boolean {
+export function hadIt(events: readonly LogEvent[]): boolean {
   const commands = new Set<unknown>(), alone = new Set<unknown>();
   for (const { method, params: p } of events) {
     if (method === "chat.message" && (p.command === true || p.fresh)) { commands.add(p.id); if (p.turn_id) alone.add(p.turn_id); }

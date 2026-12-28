@@ -147,6 +147,7 @@ const expectedPython = {
     "python3 engine/py/test_pairing.py",
     "python3 engine/py/test_chat.py",
     "python3 engine/py/test_sage_names.py",
+    "python3 engine/py/test_integers.py",
     "python3 engine/py/test_limits.py",
     "python3 engine/py/test_engine_errors.py",
     "python3 engine/py/test_bernoulli.py",
@@ -203,15 +204,16 @@ ok(cp.steps.every((s) => !s.run || s === build || step("a").includes(s) || step(
 
 // ---- engine-modes: each mode's test files in one part
 const em = ci.jobs["engine-modes"];
-ok(JSON.stringify(em.strategy) === '{"fail-fast":false,"matrix":{"part":["sage-1","sage-2","magma, matlab"]}}', "engine-modes: the matrix is sage-1; sage-2; magma, matlab, none cancelling another");
+ok(JSON.stringify(em.strategy) === '{"fail-fast":false,"matrix":{"part":["sage-1","sage-2","sage-3","magma, matlab"]}}', "engine-modes: the matrix is sage-1; sage-2; sage-3; magma, matlab, none cancelling another");
 const modeRuns = em.steps.filter((s) => /-tests\//.test(s.run ?? "")).map((s) => [s.if, s.run.trim().split("\n")]);
 assert.deepEqual(modeRuns, [
-  ["matrix.part == 'sage-1'", ["python3 sage-tests/run.py -v --shard 1/2"]],
-  ["matrix.part == 'sage-2'", ["python3 sage-tests/run.py -v --shard 2/2", "python3 sage-tests/run_calculus.py"]],
+  ["matrix.part == 'sage-1'", ["python3 sage-tests/run.py -v --shard 1/3"]],
+  ["matrix.part == 'sage-2'", ["python3 sage-tests/run.py -v --shard 2/3", "python3 sage-tests/run_calculus.py"]],
+  ["matrix.part == 'sage-3'", ["python3 sage-tests/run.py -v --shard 3/3"]],
   ["matrix.part == 'magma, matlab'", ["python3 magma-tests/run.py -v", "python3 matlab-tests/run.py -v"]],
-], "engine-modes: the five runs, each in one part");
+], "engine-modes: the six runs, each in one part");
 n++;
-ok(em.steps.filter((s) => "if" in s).length === 3, "engine-modes: every other step runs in every part");
+ok(em.steps.filter((s) => "if" in s).length === 4, "engine-modes: every other step runs in every part");
 
 // ---- modes: the .sage files in two parts, the other groups in the third (test-ci-loops runs their loop)
 const md = ci.jobs.modes;
@@ -232,5 +234,5 @@ ok(md.steps.filter((s) => "if" in s).length === 3, "modes: every other step runs
 // ---- make test packs each part as a unit of its own: ci-local plans one run per part
 const plan = JSON.parse(execFileSync("python3", [join(root, "scripts/ci-local.py"), "--list-json"], { cwd: root, encoding: "utf8" }));
 const runs = Object.fromEntries(plan.jobs.map((j) => [j.name, j.runs]));
-ok(runs["engine-native"] === 4 && runs["engine-cpython"] === 2 && runs["engine-modes"] === 3 && runs.modes === 3, `ci-local plans 4 runs of engine-native, 2 of engine-cpython, 3 of engine-modes and 3 of modes (${runs["engine-native"]}, ${runs["engine-cpython"]}, ${runs["engine-modes"]}, ${runs.modes})`);
+ok(runs["engine-native"] === 4 && runs["engine-cpython"] === 2 && runs["engine-modes"] === 4 && runs.modes === 3, `ci-local plans 4 runs of engine-native, 2 of engine-cpython, 4 of engine-modes and 3 of modes (${runs["engine-native"]}, ${runs["engine-cpython"]}, ${runs["engine-modes"]}, ${runs.modes})`);
 console.log(`engine parts: ${n} checks ok`);
