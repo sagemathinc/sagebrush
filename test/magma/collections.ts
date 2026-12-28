@@ -82,7 +82,7 @@ test("membership, coercion, map application and incomplete sequences: Magma's er
     ["Integers(6)!(GF(3)!2);", "Runtime error in '!': Illegal coercion LHS: RngIntRes RHS: FldFinElt"],
     ["Integers(3)!(GF(5)!4);", "Runtime error in '!': Illegal coercion LHS: RngIntRes RHS: FldFinElt"],
     // (a range of more than a machine word's elements: refused for its size, never walked)
-    ["f([1..2^63]);", "This limit is the same whatever memory there is: more memory or a larger machine won't help."],
+    ["f([1..2^63]);", "rented through cocalc.ai."],
     ["Rationals()![1..2^63];", "Runtime error in '!': Sequence must have length 2 to lift into this field LHS: FldRat RHS: [RngIntElt]"],
     ["Integers()![1..2^63];", "Runtime error in '!': Illegal coercion LHS: RngInt RHS: [RngIntElt]"],
     ["{FunctionField(Integers()) | 1} join {FunctionField(GF(5)) | 1};", "elements of function fields over the integers and over a finite field in one collection are not supported yet"],
@@ -115,6 +115,45 @@ test("rows shared many times in a sequence are read once when it is made", () =>
     ["B := [[1] : i in [1..1500]]; #([B : j in [1..3000]] cat [A]);", "3001"],
   ]);
   assert.deepEqual(parts.slice(0, 2), ["3000", "3001"]);
+});
+
+test("a structure is no sequence or set: &+, Max, Setseq and Seqset refuse it, Set takes it", () => {
+  checkErrors([
+    ["&+Integers(10);", "Runtime error in '&+': Bad argument types Argument types given: RngIntRes"],
+    ["&*GF(5);", "Runtime error in '&*': Bad argument types Argument types given: FldFin"],
+    ["&cat Integers(5);", "Runtime error in '&cat': Bad argument types Argument types given: RngIntRes"],
+    ["&+Sym(3);", "Runtime error in '&+': Bad argument types Argument types given: GrpPerm"],
+    ["&+Integers();", "Runtime error in '&+': Bad argument types Argument types given: RngInt"],
+    ["&+5;", "Runtime error in '&+': Bad argument types Argument types given: RngIntElt"],
+    ["&+<1,2>;", "Runtime error in '&+': Bad argument types Argument types given: Tup"],
+    ["&and<true,false>;", "Runtime error in '&and': Bad argument types Argument types given: Tup"],
+    ["&cat<[1],[2]>;", "Runtime error in '&cat': Bad argument types Argument types given: Tup"],
+    ["&*<3,1>; &*<1/2,3>; Type(&*<1/2,2>); &*<5>; T := <2,3,4>; &*T; T; &*<x[1]^x[2] : x in Factorization(12)>;", "3 3/2 FldRatElt 5 24 <2, 3, 4> 12"],
+    ["&*<GF(5)!2,3>; &*<Sym(3)!(1,2), Sym(3)!(1,3)>; &*<Matrix(1,2,[1,2]), Matrix(2,1,[3,4])>;", "1 (1, 2, 3) [11]"],
+    ["#Set(Sym(4)); #Set(GF(9)); Set(Integers(3));", "24 9 { 0, 1, 2 }"],
+    ["Setseq(Integers(3));", "Runtime error in 'Setseq': Bad argument types Argument types given: RngIntRes"],
+    ["Seqset(Integers(3));", "Runtime error in 'Seqset': Bad argument types Argument types given: RngIntRes"],
+    ["Max(Integers(3));", "Runtime error in 'Max': Bad argument types Argument types given: RngIntRes"],
+    ["Min(Sym(3));", "Runtime error in 'Min': Bad argument types Argument types given: GrpPerm"],
+    ["SetToSequence(Sym(3));", "Runtime error in 'SetToSequence': Bad argument types Argument types given: GrpPerm"],
+    ["SequenceToSet(Integers(3));", "Runtime error in 'SequenceToSet': Bad argument types Argument types given: RngIntRes"],
+    ["Random(Integers(10^9)) in Integers(10^9);", "true"],
+    ["&+[1,2]; &+{1,2}; &*[1..5]; &cat[[1],[2]]; &join{{1},{2}}; &and[true,false]; Max([1,5,2]); Max({1,5}); Setseq({3}); Seqset([1,1]); &+[Integers()|]; &+{*1,1*};", "3 3 120 [ 1, 2 ] { 1, 2 } false 5 2 5 [ 3 ] { 1 } 0 2"],
+    ["#[g : g in Sym(4)]; #{x : x in Integers(12)}; [x : x in Integers(4) | x ne 0];", "24 12 [ 1, 2, 3 ]"],
+    ["Random(Sym(10)) in Sym(10); Random(Sym(200)) in Sym(200); Random(Sym(1));", "true true Id($)"],
+  ]);
+});
+
+test("what would hold every element of a large structure is refused in a small heap, and the session goes on", () => {
+  // (each of them ended the program with the heap full, or refused at a number of our own)
+  const refused = ["S := Set(Integers(10^9));", "S := Set(Sym(10));", "S := { x : x in Sym(10) };", "for g in Sym(60) do g; break; end for;",
+    "R<x> := PolynomialRing(GF(3)); a := [R|x]; a[1] := [1..10^8];"];
+  const src = refused.map((l) => `"--"; ${l}\n`).join("") + `"--"; R := Integers(10^9); Random(R) in R; for x in R do x; break; end for;\n"end";\n`;
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  const parts = r.stdout.split(/^--\n/m).slice(1);
+  refused.forEach((l, i) => assert.match(parts[i], /Not enough memory for this computation/, l));
+  assert.equal(parts[refused.length], "true\n0\nend\n");
 });
 
 // Sort, Prune, Include and Exclude: rewritten from public sources: Magma 2.18's printed answers (the

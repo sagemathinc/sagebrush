@@ -1,0 +1,71 @@
+[ (4 : 1 : 1), (5 : 0 : 1) ]
+
+>> f([[1,2],[5,0]]);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+[ (5 : 0 : 1), (5 : 0 : 1) ]
+(5 : 0 : 1)
+(5 : 0 : 1)
+[ (5 : 0 : 1) ]
+(5 : 0 : 1)
+
+>> E![[1,2,2],[5,0,1]];
+    ^
+Runtime error in '!': Illegal coercion
+
+>> E![[1,2,2],[5,0,1],[1]];
+    ^
+Runtime error in '!': Illegal coercion
+[ (5 : 0 : 1) ]
+[ (5 : 0 : 1), (4 : 1 : 1) ]
+(5 : 0 : 1)
+(5 : 0 : 1)
+
+>> D![[5,0],[4,1]];
+    ^
+Runtime error in '!': Illegal coercion
+
+>> D![[5,0,1],[4,1,1]];
+    ^
+Runtime error in '!': Illegal coercion
+
+>> f("a");
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+[ 2, 3 ]
+
+>> print f("a");
+          ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+g(
+    x: a
+)
+>> g := func<x | x+1>;
+                  ^
+Runtime error in '+': Bad argument types
+Argument types given: MonStgElt, RngIntElt
+
+
+>> h(7);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>>   h(7);
+      ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> h(7) + 1;
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> k(3);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
