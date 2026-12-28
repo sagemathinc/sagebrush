@@ -210,18 +210,21 @@ try {
 
   // The page belongs to this tab. An insertion while it reloads changes
   // the page number, but the same page of this board is still there.
+  // Reuse the file below. A second open file would leave a hidden
+  // board frame that could be mistaken for the live one on reconnect.
+  const plan = files.get("/plan.board.json");
   const pair = [{ id: "east", nodes: [{ id: "a", text: "East" }] }, { id: "west", title: "West", nodes: [{ id: "b", text: "West" }] }];
   const routes = (pages) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "Routes", pages });
-  files.set("/routes.board.json", { b: routes(pair), v: 1 });
+  files.set("/plan.board.json", { b: routes(pair), v: 1 });
   await load(true);
-  await dbl("routes.board.json");
+  await dbl("plan.board.json");
   await editable();
   const picker = 'document.querySelector("[data-sbb=pgsel]")';
   await inBoard(`(${picker}.value = "1", ${picker}.dispatchEvent(new Event("change")))`);
   await need("sagebrush.board.snapshot().page === 1", 10000, inBoard);
-  files.set("/routes.board.json", { b: routes([{ id: "north", nodes: [] }, ...pair]), v: 2 });
+  files.set("/plan.board.json", { b: routes([{ id: "north", nodes: [] }, ...pair]), v: 2 });
   await load(false);
-  await dbl("routes.board.json");
+  await dbl("plan.board.json");
   await editable();
   ok("PB-page", await until('sagebrush.board.snapshot().doc.pages?.[sagebrush.board.snapshot().page]?.id === "west"', 5000, inBoard),
     "the same page after reload, even with another page inserted before it", await inBoard(`${picker}.value`));
@@ -245,6 +248,8 @@ try {
   })()`);
   ok("PB-labels", JSON.stringify(labels) === JSON.stringify([["Page 1", "Page 2", "Page 3", "Page 4", "5. West"], "Page 3", "Page 3", "Page 3", "West"]),
     "untitled pages are numbered by position in the picker, menu, caption and links, and West keeps its title", labels);
+  files.set("/plan.board.json", plan);
+
   // Give Chrome the touch device before it creates the board frame.
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
   await load(true);
