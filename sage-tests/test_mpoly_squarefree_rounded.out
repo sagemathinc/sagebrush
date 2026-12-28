@@ -17,7 +17,7 @@ Real Field with 100 bits of precision [False, False, False, False, False, False,
 Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Real Field with 53 bits of precision [False, False, False, False, False, False, False, False, False] [True, True, True, True, True, True, False, True, True]
 False
 [False, True, True]
-False True True False
+False True True True
 False True
 ValueError is_squarefree is not decided for a polynomial with infinite or undefined coefficients
 ValueError is_squarefree is not decided for a polynomial with infinite or undefined coefficients
@@ -30,3 +30,10 @@ ArithmeticError factorization of 0 is not defined
 [False, True, False, False, True, False, True]
 [False, True, False, False, True, False, True]
 [False, True, False, False, True, False, True]
+[False, False, False, False, False, False, False] [True, True, True, True]
+[False, False, False, False, False, False, False] [True, True, True, True]
+[False, False, False, False, False, False, False] [True, True, True, True]
+[False, False, False, False, False, False, False] [True, True, True, True]
+[False, False, False, False, False, False, False] [True, True, True, True]
+[False, False, True]
+['refused', 'refused']
