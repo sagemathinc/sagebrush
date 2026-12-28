@@ -162,7 +162,7 @@ _LOST = set()  # the top-level variables that had a value in the running stateme
 
 
 def _here(line, col):
-    global _cat_credit
+    global _cat_credit, _cat_free, _cat_grew
     _pos[0], _pos[1] = line, col
     del _pos[2:]  # (the time statements that an error ended)
     # (each top-level statement starts outside any permutation group's context: one an interrupt (Ctrl-C, not an
@@ -171,6 +171,8 @@ def _here(line, col):
     del _UNIVS[:]
     _LOST.clear()
     _cat_credit = None
+    if _cat_grew < 2:
+        _cat_free, _cat_grew = None, 0  # (what one statement keeps doesn't tell of the next one)
 
 
 _src = ["<magma>", [], None]  # name, lines, mode
@@ -8059,8 +8061,10 @@ _cat_credit = None
 # A result that is dropped counts too, as nothing tells it from one that a function returns and a list keeps: a loop that
 # keeps nothing is read more often, and never refused, for its live heap doesn't grow.
 _cat_small = _HEAP_CHECK_BYTES
-# What such a reading found free when it last differed by more than 0.5 MiB, and whether that was less than before.
-_cat_free, _cat_grew = None, False
+# What such a reading found free when it last differed by more than 1 MiB, in this statement, and what is known: 1, that was
+# less than before; 2, a cat was refused, so that the heap is nearly full with what the program keeps.
+# _cat_reads: the readings since, each after at least 1 MiB of results.
+_cat_free, _cat_grew, _cat_reads = None, 0, 0
 # The length of the last small cat's result, until a copy of it is made.
 _cat_fresh = None
 # What a saved sequence takes beside its slots: 250 to 420 bytes measured.
@@ -8068,11 +8072,11 @@ _SAVED_SEQ_BYTES = 320
 
 
 def _live_reserve():
-    """What a reading of the live heap leaves free. V8 counts the collections that leave 80% of the heap live, and
-    ends the process after four that take most of the time: a loop was ended with 78.4 of 96 MiB live on a busy
-    computer. In a larger heap they are too far apart for that."""
+    """What a reading of the live heap leaves free of a program that keeps growing. V8 counts the collections that leave
+    80% of the heap live, and ends the process after four that take most of the time."""
     import _capacity
-    return max(2 * _cat_reserve(), min(_capacity.heap_figure() // 5, 32 << 20))
+    heap = _capacity.heap_figure()
+    return max(_cat_reserve(), min(heap * 11 // 100, 32 << 20))
 
 
 def _saved_field_seq(n, name=None):
@@ -8088,7 +8092,7 @@ def _saved_field_seq(n, name=None):
 # of the sequence that a cat:= grows (0 for an empty one or a range), None
 # for an ordinary cat.
 def _admit_field_cat(n, replacing=None, made=0):
-    global _cat_credit, _cat_small, _cat_free, _cat_grew, _cat_fresh
+    global _cat_credit, _cat_small, _cat_free, _cat_grew, _cat_reads, _cat_fresh
     need = n * _CAT_SLOT_BYTES
     allow = _COLLECT_MAX * _COLLECT_COST
     what = "A concatenation of %d finite field entries" % n
@@ -8105,16 +8109,19 @@ def _admit_field_cat(n, replacing=None, made=0):
             credit = _cat_credit
             # (this reading is of what is live, without the garbage that others near the limit count: _live_reserve)
             reserve = _live_reserve()
-            free = _heap_admit(need + made + 2 * _cat_reserve(), what, True)
+            free = _heap_admit(need + made, what, True)
             if free is not None:
-                # (nor is a loop refused that only overwrites what it saved: its live heap was measured to grow once, by
-                # 1.6 to 2.2 MiB, and then to stay)
-                # (a loop that keeps every third or tenth of its results grows by less at each reading: its growth adds up)
+                # Beside what fits, only a program whose live heap grew twice in one statement is refused. A loop that only
+                # overwrites what it saved was measured to grow it once, by 1.6 to 2.2 MiB, and one that keeps every
+                # third or tenth of its results grows it little by little: that adds up, unless it took more than 32
+                # readings (some heaps were measured to drift by 0.01 MiB at each).
+                _cat_reads += 1
                 grown = 0 if _cat_free is None else _cat_free - free
-                if grown > _HEAP_CHECK_BYTES // 2 and _cat_grew and free < need + made + reserve:
+                if free < need + made + reserve and (_cat_grew > 1 or _cat_grew and grown > _HEAP_CHECK_BYTES and _cat_reads <= 32):
+                    _cat_free, _cat_grew, _cat_reads = free, 2, 0
                     raise _heap_refusal(what, need + made + reserve, free)
-                if _cat_free is None or abs(grown) > _HEAP_CHECK_BYTES // 2:
-                    _cat_free, _cat_grew = free, grown > 0
+                if _cat_free is None or abs(grown) > _HEAP_CHECK_BYTES:
+                    _cat_free, _cat_grew, _cat_reads = free, max(_cat_grew, 1) if grown > 0 else 0, 0
             _cat_credit = credit  # (a larger cat's own, as it was)
             _cat_small = max(_HEAP_CHECK_BYTES, 0 if free is None else (free - need - reserve - made) // 2)
         return

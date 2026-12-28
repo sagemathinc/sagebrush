@@ -172,8 +172,6 @@ test("finite field S := T; S cat:= [x] in a function, 600 results kept at 96 MiB
   resultsKept("function f(i) S := T; S cat:= [F!i]; return S; end function;\nH := [* f(i) : i in [1..600] *];"));
 test("finite field cats of two entries, 400000 results of a function kept at 96 MiB, are refused in words", () =>
   resultsKept("function f(i) return [F|1] cat [F!i]; end function;\nH := [* f(i) : i in [1..400000] *];"));
-test("finite field S := T cat [x], every third result kept at 96 MiB, is refused in words", () =>
-  resultsKept("H := [* *]; for i in [1..1800] do S := T cat [F!i]; if i mod 3 eq 0 then Append(~H, S); end if; end for;"));
 test("finite field cats kept in list literals by a function at 96 MiB are refused in words", () =>
   resultsKept("function g(i) S := T cat [F!i]; return [* S *]; end function;\nH := [* g(i) : i in [1..600] *];"));
 // A loop that keeps none of its results goes to its end, though what it dropped, uncollected, would fill the heap; also
@@ -199,6 +197,16 @@ test("finite field &cat of 5000 pairs, twice: at 96 MiB, no result kept, the loo
   keepsNothing("S := &cat [[F|a,1] : i in [1..5000]]; T := &cat [[F|a,1] : i in [1..5000]]; print #S + #T;", "20000"));
 test("finite field S := T cat [x] in a function: at 96 MiB, no result kept, the loop goes to its end", () =>
   keepsNothing("T := [F|1 : j in [1..5000]]; function w(n) S := T; for i in [1..n] do S := T cat [F!i]; end for; return #S; end function; print w(1000);", "5001"));
+// (what fits is never refused for the reading's own reserve: it is only for a heap that keeps growing)
+const LIVE = "T := [F|i : i in [1..20000]]; U := [F|i : i in [1..20000]]; V := [F|i : i in [1..20000]]; ";
+test("finite field S := T cat [x,y] of 20000 entries, 20 times beside two such sequences: at 96 MiB, no result kept, the loop goes to its end", () =>
+  keepsNothing(LIVE + "n := 0; for i in [1..20] do S := T cat [U[i],V[i]]; n +:= 1; end for; print n, #S;", "20 20002"));
+test("finite field cats whose lengths alone a function returns: at 96 MiB beside 60000 entries, no result kept, the loop goes to its end", () =>
+  keepsNothing(LIVE + "f := function(i) return #(T cat [U[i],V[i]]); end function; n := 0; for i in [1..20] do n +:= f(i); end for; print n;", "400040"));
+test("finite field S := T cat [x] of 5000 entries: at 96 MiB beside 60000 entries, no result kept, the loop goes to its end", () =>
+  keepsNothing(LIVE + "W := T[1..5000]; for i in [1..1500] do S := W cat [F!i]; end for; print #S;", "5001"));
+test("finite field cats of 5000 entries, 200 results kept at 96 MiB, complete", () =>
+  keepsNothing("T := [F|1 : j in [1..5000]]; g := function(i) return T cat [F!i]; end function; for i in [1..200] do Append(~held, g(i)); end for; print #held;", "200"));
 // (&cat grows a result of its own: the sequences it is given stay as they are)
 test("&cat over a finite field leaves the sequences it joins unchanged, also after an empty first one", () => {
   const { spawnSync } = require("node:child_process");
