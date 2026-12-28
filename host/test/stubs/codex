@@ -22,7 +22,7 @@
 //   What a turn used is said as Codex says it: the thread's total, and its last request's; a thread that's resumed says
 //   the same again, and so does a compaction, before what it used itself.
 //   (while the file $STUB_OUT is there, it isn't signed in: any message fails as Codex's own does then; "elsewhere …" as
-//   another service's would)
+//   another service's would; while $STUB_OUT.hold is there too, that answer waits)
 //   "errnote"  an error notification, then the turn fails with no words of its own
 //   "as whom"  the reply names the sign-in it began with ($CODEX_HOME/stub-signin); with another one there by now, that
 //              one is refused, as Codex says it ("unauthorized"), on this process for good; "as whom, by note": said in an
@@ -223,6 +223,7 @@ async function runTurn(id, given) {
   // (Codex writes the thread's rollout as it goes: it's there before the turn is said to be over)
   rollout();
   // (not signed in, as 0.177.4 says it: it tries again a few times, then gives up)
+  while (process.env.STUB_OUT && existsSync(process.env.STUB_OUT) && existsSync(`${process.env.STUB_OUT}.hold`)) await new Promise((r) => setTimeout(r, 10));
   if (process.env.STUB_OUT && existsSync(process.env.STUB_OUT)) {
     const says = (where) => `unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: ${where}, cf-ray: stub`, error = { message: says(text.startsWith("elsewhere") ? "https://models.example.com/v1/responses" : "https://api.openai.com/v1/responses"), codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 401 } } };
     note("error", { turnId: id, willRetry: true, error: { message: "Reconnecting... 1/5", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 401 } }, additionalDetails: says("wss://api.openai.com/v1/responses") } });

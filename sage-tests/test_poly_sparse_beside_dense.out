@@ -1,0 +1,124 @@
+over Finite Field of size 5
+2*x | Univariate Polynomial Ring in x over Finite Field of size 5
+2*x | Univariate Polynomial Ring in x over Finite Field of size 5
+0 | Univariate Polynomial Ring in x over Finite Field of size 5
+0 | Univariate Polynomial Ring in x over Finite Field of size 5
+x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+0 | Univariate Polynomial Ring in x over Finite Field of size 5
+over Finite Field in c of size 2^2
+0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+x^2 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+x^2 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+over Ring of integers modulo 12
+2*x | Univariate Polynomial Ring in x over Ring of integers modulo 12
+2*x | Univariate Polynomial Ring in x over Ring of integers modulo 12
+0 | Univariate Polynomial Ring in x over Ring of integers modulo 12
+0 | Univariate Polynomial Ring in x over Ring of integers modulo 12
+x^2 | Univariate Polynomial Ring in x over Ring of integers modulo 12
+x^2 | Univariate Polynomial Ring in x over Ring of integers modulo 12
+0 | Univariate Polynomial Ring in x over Ring of integers modulo 12
+over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+2*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+2*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+over Complex Field with 53 bits of precision
+2.00000000000000*x | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+2.00000000000000*x | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+0 | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+0 | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+x^2 | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+x^2 | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+0 | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+over Real Field with 53 bits of precision
+2.00000000000000*x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+2.00000000000000*x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+0 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+0 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+x^2 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+x^2 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+0 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+remainders, the dense one on the left
+0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+0 | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+0 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+gcd
+x + 4 | Univariate Polynomial Ring in x over Finite Field of size 5
+x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+x - 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+over QQ
+3/2*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+3/2*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1.50000000000000*x | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1.50000000000000*x | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+x^2 | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+x^2 | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+fractions
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(x^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+(x^2 + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(x^2 + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(x^2 + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(x^2 + 1.00000000000000)/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1.00000000000000/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1.00000000000000/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+both sparse, and refused
+2*x | Sparse Univariate Polynomial Ring in x over Finite Field of size 5
+x^2 | Sparse Univariate Polynomial Ring in x over Finite Field of size 5
+TypeError
+TypeError
+2*x | Sparse Univariate Polynomial Ring in x over Ring of integers modulo 12
+x^2 | Sparse Univariate Polynomial Ring in x over Ring of integers modulo 12
+TypeError
+TypeError
+2*x | Sparse Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+x^2 | Sparse Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+TypeError
+TypeError
+2.00000000000000*x | Sparse Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1.00000000000000*x^2 | Sparse Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+beside a ring made with NTL
+2*x | Univariate Polynomial Ring in x over Finite Field of size 5 (using NTL)
+x^2 | Univariate Polynomial Ring in x over Finite Field of size 5 (using NTL)
+1 | Univariate Polynomial Ring in x over Finite Field of size 5 (using NTL)
+1 | Univariate Polynomial Ring in x over Finite Field of size 5 (using NTL)
+0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+x^2 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+1 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+2*x | Univariate Polynomial Ring in x over Ring of integers modulo 12 (using NTL)
+x^2 | Univariate Polynomial Ring in x over Ring of integers modulo 12 (using NTL)
+NotImplementedError
+1 | Univariate Polynomial Ring in x over Ring of integers modulo 12 (using NTL)
