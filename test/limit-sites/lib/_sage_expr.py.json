@@ -88,7 +88,7 @@
   "owner": "Sage kernel",
   "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
  },
- "lib/_sage_expr.py :: Expression.n :: NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits #0": {
+ "lib/_sage_expr.py :: Expression.n :: NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits... #0": {
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Doctest for the named refusal of a double approximation at higher precision."
@@ -367,7 +367,7 @@
   "owner": "sage kernel",
   "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"
  },
- "lib/_sage_expr.py :: _integral_value :: raise NotImplementedError(\"cannot evaluate integrate(%s, %s, %s, %s) at %s bits\" % (f, x, a, b, bits)) #0": {
+ "lib/_sage_expr.py :: _integral_value :: raise NotImplementedError( #0": {
   "class": "coverage",
   "owner": "Sage numerics",
   "reason": "No certified high-precision evaluator for these held special-function moments."
