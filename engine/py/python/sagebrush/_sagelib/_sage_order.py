@@ -150,7 +150,7 @@ def embedded_sign(number, expr):
 def field_pair(a, b):
     """Two exact images in a common parent, or None for incompatible fields."""
     from _sage_nf import _cyclo_order, _cyclo_maps
-    from _sage_nf_more import _algebraic, _embedded_image
+    from _sage_nf_more import _algebraic, _changed, _embedded_image
     A, B = a._K, b._K
     if A is B or A == B:
         return a, b
@@ -159,8 +159,9 @@ def field_pair(a, b):
     if B._embedding_key == ("rational", 0):
         return a, A(b)
     if not model._has_embedding(A) or not model._has_embedding(B):
-        if A._into_field is not None and A._into_field[0] is B:
-            return B(a), b
+        c = _changed(a, B)
+        if c is not None:
+            return c, b
         if B._into_field is not None and B._into_field[0] is A:
             return a, A(b)
         return None

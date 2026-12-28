@@ -52,7 +52,7 @@
   "owner": "number fields",
   "reason": "A tower has separate relative and absolute discriminants."
  },
- "lib/_sage_nf_relative.py :: _TowerField.hom :: except (AttributeError, TypeError, NotImplementedError): #0": {
+ "lib/_sage_nf_relative.py :: _TowerField.hom.others :: except (AttributeError, TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage number fields",
   "reason": "catches the refusal of a conversion: the answer is False or a named ValueError; refuses no size"
@@ -80,9 +80,9 @@
   "owner": "number fields",
   "reason": "The mathematical term maximal order in a docstring, a name or a map."
  },
- "lib/_sage_nf_relative.py :: _tower :: raise NotImplementedError(\"embedding the generators of a tower of three or more fields\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "Embeddings given for a tower of three or more fields are refused rather than ignored."
+ "lib/_sage_nf_relative.py :: _place_of :: TypeError: unsupported operand parent(s) for -: 'Number Field in v with defining polynomial x^2 - 3 over its base field' and 'Number Field in v with defining polynomial x^2 - 3 over its base field' #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a line of a docstring example; nothing is capped"
  }
 }

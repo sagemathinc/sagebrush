@@ -37,3 +37,5 @@
 - With both maps asked for, the second map of two towers starts at the field that was given, and its images satisfy both equations (Sage's second map starts at another field, and applying it is a TypeError).
 - `x^2 - 2` with an embedding `QQbar(2).sqrt()` or `sqrt(2)`, composed with `QuadraticField(3)`, keeps the exact image of the generator (Sage: None).
 - A free symbolic variable is in no absolute number field: `in` is False (Sage: NotImplementedError).
+- Towers with an embedding for each generator are fields of their own, as in Sage. An embedded generator needs an equation with rational coefficients (else TypeError); `NumberField(y^2 - 3, 'b', embedding=1.7)` over a number field is refused, and Sage returns the field.
+- The maps in a homset of relative fields have our own order. Homsets from towers into `QQbar`, `CC` and `GF(p)` aren't there yet, nor are products, powers and inverses of such maps.

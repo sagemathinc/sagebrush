@@ -5997,6 +5997,13 @@ def _not_invertible(B):
     return ArithmeticError("element is non-invertible") if _is_ff_base(B) else ValueError("Impossible inverse modulo")
 
 
+def _apart_towers(A, B):
+    """Whether A and B are relative number fields of which neither coerces into the other."""
+    nf = _sys.modules.get("_sage_nf")
+    return (nf is not None and nf._is_tower_field(A) and nf._is_tower_field(B)
+            and not A.has_coerce_map_from(B) and not B.has_coerce_map_from(A))
+
+
 class Polynomial_ff:
     """A polynomial over GF(q) or Z/nZ.
 
@@ -6882,6 +6889,8 @@ class Polynomial_ff:
             # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)
             return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
         if _is_ff_base(self._ring._base) and (type(b).__name__ == "Expression" or _foreign_series(b, self._ring._name)):
+            return False
+        if isinstance(b, Polynomial_ff) and _apart_towers(self._ring._base, b._ring._base):
             return False
         self, b = self._pair(b, "==")
         if b is None:

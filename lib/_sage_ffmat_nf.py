@@ -111,6 +111,9 @@ def _nf_pushout(R, S):
     NotImplementedError where one holds the other by their embeddings
     (QuadraticField(5) in CyclotomicField(5)): not modelled."""
     import _sage_nf
+    F = _cyclo_meet(R, S)
+    if F is not None:
+        return F
     for L, K in ((R, S), (S, R)):
         if _rel_base(L):
             if _tower_over(L, K):
@@ -128,9 +131,6 @@ def _nf_pushout(R, S):
                 return None
             break
     else:
-        F = _cyclo_meet(R, S)
-        if F is not None:
-            return F
         if not (_sage_nf._nf_embedded(R) and _sage_nf._nf_embedded(S)):
             return None
         if not (_sage_nf._more()._nf_inside(R, S) or _sage_nf._more()._nf_inside(S, R)):

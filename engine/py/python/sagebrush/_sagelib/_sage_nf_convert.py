@@ -23,8 +23,14 @@ def _descends(x, F):
         return False
 
 
-def _restore_extension(base, coefficients, variable, name):
-    return base.extension(base[variable](coefficients), name)
+def _restore_extension(base, coefficients, variable, name, place=None):
+    S = base.extension(base[variable](coefficients), name)
+    if place is None:
+        return S
+    from _sage_nf_relative import _interned
+    P = _Extension(S._R, S._f, name)
+    P._place = place
+    return _interned(P, lambda: True)
 
 
 class _Extension(_TowerOverTower):
@@ -36,7 +42,9 @@ class _Extension(_TowerOverTower):
         return super().__call__(x)
 
     def __reduce__(self):
-        return _restore_extension, (self.base_field(), self._f.list(), self._f.variable_name(), self._name)
+        if self._source is not None:
+            return super(_TowerOverTower, self).__reduce__()
+        return _restore_extension, (self.base_field(), self._f.list(), self._f.variable_name(), self._name, self._place)
 
 
 class _PolynomialMod:

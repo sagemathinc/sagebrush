@@ -137,6 +137,9 @@ def _generator_image(A, T):
         sage: M.<v> = NumberField(x^4 - 2, embedding=CC(0, 1)); M(a), M.coerce(a)
         (-v^2, -v^2)
     """
+    if A._into_field is not None:
+        from _sage_nf_more import _changed
+        return _changed(A.gen(), T)
     if _embedded_real(A) is None or _embedded_real(T) is None or T._n % A._n:
         return None
     m, n = _order(A), _order(T)

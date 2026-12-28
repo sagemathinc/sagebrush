@@ -182,12 +182,14 @@ def _common_field(a, b):
 
 def _cyclo_meet(a, b):
     """The one of two cyclotomic fields that the other maps into, a when each does (Q(zeta_3) and
-    Q(zeta_6)), as Sage; None otherwise, and for other rings."""
+    Q(zeta_6)), as Sage, and the same for the fields of a chain of changed generators; None otherwise, and
+    for other rings."""
     import sys
     nf = sys.modules.get("_sage_nf")
     if nf is None:
         return None
-    return a if nf._cyclo_maps(b, a) else b if nf._cyclo_maps(a, b) else None
+    maps = lambda S, K: nf._cyclo_maps(S, K) or nf._more()._chained(S, K)
+    return a if maps(b, a) else b if maps(a, b) else None
 
 
 def _never_meets(P, B):

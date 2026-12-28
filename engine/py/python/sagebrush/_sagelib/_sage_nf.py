@@ -535,8 +535,9 @@ class NumberField_absolute(_ParentMethods):
                 return self(x._c[0])
             if self._source is x._K or x._K._source is self:
                 return self._from_model(x._c)
-            if x._K._into_field is not None and x._K._into_field[0] is self:
-                return x._K.coerce_embedding()(x)
+            y = _more()._changed(x, self)
+            if y is not None:
+                return y
             if self._into_field is not None and self._into_field[0] is x._K:
                 from _sage_nf_embed import _in_power_basis
                 return self(_in_power_basis(x, self.gen_embedding()))
@@ -841,7 +842,7 @@ class NumberField_absolute(_ParentMethods):
                 return x._is_rational()
             if not (_nf_embedded(x._K) and _nf_embedded(self)):
                 return (x._K == self or self._into_field is not None and self._into_field[0] is x._K
-                        or x._K._into_field is not None and x._K._into_field[0] is self)
+                        or _more()._changed(x, self) is not None)
             if x._is_rational() and not (_cyclo_order(self) and _cyclo_order(x._K)):
                 from _sage_order import field_pair
                 return field_pair(self.gen(), x._K.gen()) is not None
@@ -1069,7 +1070,7 @@ class NumberField_absolute(_ParentMethods):
         f = self.polynomial()
         return f.parent().quotient(f, self._name)
 
-    def extension(self, polynomial, name=None, names=None):
+    def extension(self, polynomial, name=None, names=None, embedding=None):
         """Adjoin a root of a polynomial irreducible over this field."""
         if names is not None:
             name = names
@@ -1082,8 +1083,8 @@ class NumberField_absolute(_ParentMethods):
         else:
             c, var = _int_coeffs(polynomial)
             f = self[var](c)
-        from _sage_nf_relative import _extension
-        return _extension(self, f, name)
+        from _sage_nf_relative import _extension, _place_of
+        return _extension(self, f, name, _place_of(f, name, embedding))
 
     def _nfdata(self):
         if self._data is None:
@@ -3627,7 +3628,7 @@ def __getattr__(name):
                 "UnitGroup", "_SUnitGroup"):
         import _sage_nf_classgroup
         return getattr(_sage_nf_classgroup, name)
-    if name in ("_TowerField", "_TowerElement", "_FieldMap", "_Embedding", "_RelativeEmbedding",
+    if name in ("_TowerField", "_TowerElement", "_FieldMap", "_Embedding",
                 "_MapList", "_NumberFieldHomset", "QuotientRing_", "QuotientElement"):
         import _sage_nf_relative
         return getattr(_sage_nf_relative, name)

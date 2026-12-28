@@ -6,7 +6,7 @@ import math as _math
 from fractions import Fraction as _F
 
 from _sage_poly import hash_key
-from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order, _cyclo_power,
+from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order, _cyclo_power, _is_tower_field,
                       _cyclotomic, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial,
                       _nf_embedded, _real_order, _prime_divisors, _refuse_inexact, _sa)
 
@@ -128,8 +128,9 @@ def _embedded_image(x, K):
     S = x._K
     if S._embedding_key == ("rational", 0):
         return K(x._c[0])
-    if S._into_field is not None and S._into_field[0] is K:
-        return S.coerce_embedding()(x)
+    y = _changed(x, K)
+    if y is not None:
+        return y
     if not (type(S) is type(K) is NumberField_absolute and _nf_embedded(S) and _nf_embedded(K)):
         return None
     images = K.__dict__.setdefault("_images", {})
@@ -143,6 +144,40 @@ def _embedded_image(x, K):
     for c in reversed(S._to_user(x._c)):
         r = r * g + K(c)
     return r
+
+
+def _changed(x, K):
+    """x, of a field that change_generator made, in K: the field at the start of its chain of changes, or another field
+    of a chain from there; else None.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ, 'x'); K.<a> = NumberField(x^3 - 2); J.<t> = K.change_generator(a + 1)[0]
+        sage: N.<u> = J.change_generator(t^2)[0]; N, u == (a + 1)^2, u in K, K(u), N(a), J(u)
+        (Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = a^2 + 2*a + 1, True, True, a^2 + 2*a + 1, -1/6*u^2 + u + 1/2, t^2)
+        sage: u + t, t + u, u + a
+        (-1/6*u^2 + 2*u + 3/2, t^2 + t, a^2 + 3*a + 1)
+    """
+    F = x._K._into_field
+    G = getattr(K, "_into_field", None)
+    if F is None or not (F[0] is K or G is not None and G[0] is F[0]):
+        return None
+    return K(x._K.coerce_embedding()(x))
+
+
+def _chained(S, K):
+    """Whether _changed takes S into the number field K or, for a relative one, into the absolute field under it::
+
+        sage: x = polygen(QQ, 'x'); K.<a> = NumberField(x^2 - 2); T.<b> = K.extension(x^2 - 3)
+        sage: J.<t> = K.change_generator(a + 1)[0]; N.<u> = J.change_generator(t - 1)[0]
+        sage: b + u, vector([t, u, a]), T.has_coerce_map_from(N), N.has_coerce_map_from(K)
+        (b + a, (a + 1, a, a), True, False)
+    """
+    if getattr(S, "_into_field", None) is None:
+        return False
+    while _is_tower_field(K):
+        K = K.base_field()
+    return S is not K and _changed(S.gen(), K) is not None
 
 
 def _same_number(x, y):

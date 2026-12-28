@@ -140,7 +140,9 @@ def _change_generator(K, alpha, name):
     f = _sa().QQ["x"](relation)
     if K.specified_complex_embedding() is None:
         L = NumberField_absolute(f, name, irreducible=True)
-        L._into_field = K, tuple(alpha._c)
+        # (a chain of changes keeps the map into its first field)
+        first = alpha if K._into_field is None else K.coerce_embedding()(alpha)
+        L._into_field = first._K, tuple(first._c)
         L = _unique(L)
     else:
         L = _transport(K, f, name, alpha)
