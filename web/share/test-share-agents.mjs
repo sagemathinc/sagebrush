@@ -77,6 +77,7 @@ try {
   await load(P);
   await show(P, "First.ipynb");
   await share(P);
+  await P.until(`${text("#sharestate")} !== "Checking…"`, 15000).catch(() => {});
   ok("SA-unpublished", (await P.ev(text("#sharestate"))) === "Not published yet" && (await P.ev(`${DLG}.querySelector("#sharetitlein").value`)) === "First" && (await collections()) === 0, "signed in: not published, and nothing sent by opening it", await P.ev(`${DLG}.innerText`));
   await P.until(`/its code wasn't analyzed/.test(${DLG}.innerText)`, 15000).catch(() => {});
   const seenShut = await P.ev(`${DLG}.innerText`), seenOpen = await P.ev(`(${DLG}.querySelector("#shareopts").open = true, ${DLG}.querySelector("#shareaddfiles").click(), ${DLG}.innerText)`);
