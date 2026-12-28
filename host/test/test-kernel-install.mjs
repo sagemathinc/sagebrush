@@ -7,8 +7,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sagebrushCommand } from "../src/kernels/kernels.ts";
-import { ownCopy } from "../src/kernels/copy.ts";
+import { openKernels, sagebrushCommand } from "../src/kernels/kernels.ts";
+import { olderVersion, ownCopy } from "../src/kernels/copy.ts";
 import { notebookProgram } from "../src/kernels/program.ts";
 import PINNED from "../src/kernels/program.json";
 import { startedAt } from "../src/kernels/started.ts";
@@ -134,6 +134,34 @@ ok(r.state === "failed" && /doesn't run here/.test(r.error) && !r.left.length, "
   notebookProgram({ dir: d, log: () => {}, ...v });
   ok(!existsSync(part) && readFileSync(join(kept, "other.txt"), "utf8") === "mine" && others.every((o) => existsSync(join(d, "agents", o))), "a half-done install is cleared at the next start, and nothing else", readdirSync(join(d, "agents")));
   ok(ownEntries(d).other.includes(join(d, "agents", "sagebrush-2.0.0.backup")), "a folder with a name like it isn't uninstall's to remove");
+}
+// the oldest version notebooks run with
+{
+  const d = mkdtempSync(join(root, "o-")), v = R.put("3.0.0", program("3.0.0")), own = join(d, "agents", "sagebrush-3.0.0", "sagebrush"), h = mkdtempSync(join(root, "oh-"));
+  r = await tries(v, d);
+  ok(r.state === "installed" && ownCopy(d, "3.0.0") === own && ownCopy(d, "3.0.1") === null, "the host's own copy runs from the oldest version on, and an older one doesn't", r);
+  ok(ownEntries(d).own.includes(join(d, "agents")), "…which is uninstall's still", ownEntries(d));
+  const put = (name, v) => { const p = join(h, name); mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, `#!/bin/sh\npwd >> '${h}/asked'\necho 'sagebrush ${v}'\n`, { mode: 0o755 }); return p; };
+  const theirs = put("theirs", "3.0.0"), local = put(".local/bin/sagebrush", "3.0.2"), use = (oldest, w = theirs) => sagebrushCommand(d, {}, () => w, h, oldest)?.[0] ?? null;
+  ok(use("3.0.0") === own && use("3.0.1") === local && use("3.0.3") === null, "older ones on the PATH and in ~/.local/bin are passed by", [use("3.0.0"), use("3.0.1"), use("3.0.3")]);
+  put("theirs", "3.10.0");
+  ok(use("3.0.3") === theirs, "…and used once they're updated");
+  const asked = () => readFileSync(join(h, "asked"), "utf8").trim().split("\n"), n = asked().length;
+  use("3.0.3");
+  ok(asked().length === n && asked().every((x) => x === "/"), "one new enough is asked its version once, and none in a folder of the person's", asked());
+  ok(olderVersion([put("other", "of theirs")], "3.0.0") === null && olderVersion([join(h, "none")], "3.0.0") === null, "one that doesn't say a version is used as it was");
+  r = await tries(R.put("3.0.1", program("3.0.1")), d);
+  ok(r.state === "installed" && ownCopy(d, "3.0.1") === join(d, "agents", "sagebrush-3.0.1", "sagebrush"), "the version this host names installs beside the older copy, and is the one that runs", r);
+  // the person's own setting is never passed by: it's said, and nothing is offered
+  const e = mkdtempSync(join(root, "e-")), bin = join(e, "bin", "sagebrush"), page = { id: "p", device: "d", notify: () => {} }, nb2 = join(home, "work", "b.ipynb");
+  mkdirSync(join(e, "bin")); writeFileSync(bin, program("3.0.0"), { mode: 0o755 });
+  const K = openKernels({ dir: e, home: h, log: () => {}, place: { whyNot: () => null }, program: { pinned: { ...v.pinned, oldest: "3.0.1" }, url: v.url } });
+  const refused = () => { try { K.start(page, "o", nb2); return null; } catch (x) { return x; } };
+  const x = refused();
+  ok(x?.reason === "no_program" && x.message.includes("need sagebrush 3.0.1 or later, and this is 3.0.0") && x.message.includes(bin) && !x.more?.offer, "an older one the person set: refused, with its version and where it is", [x?.message, x?.more]);
+  writeFileSync(bin, program("3.0.1"));
+  ok(refused() === null, "…and a newer one put there runs without a restart of the host");
+  K.stopAll();
 }
 r = await tries({ ...R.put("1.0.5", program("1.0.5")), url: `${R.url}/none` });
 ok(r.state === "failed" && /404/.test(r.error), "not at its address: said", r);

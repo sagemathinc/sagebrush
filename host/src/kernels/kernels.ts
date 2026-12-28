@@ -25,7 +25,7 @@ import { absOf, FsError, type Place } from "../files/place.ts";
 import { MAX_TEXT } from "../link/channel.mjs";
 import { noMemory, placeFor } from "../share.ts";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
-import { ownCopy } from "./copy.ts";
+import { OLDEST, olderVersion, ownCopy } from "./copy.ts";
 import { notebookProgram, type ProgramOptions } from "./program.ts";
 import { startedAt } from "./started.ts";
 
@@ -94,8 +94,9 @@ export function setCommand(dir: string, env: Record<string, string | undefined> 
 
 /** The command that runs a kernel: SB_SAGEBRUSH (a command, or a JSON list of its words), else <host folder>/bin/sagebrush, else the copy this host installed (program.ts),
  *  else sagebrush on the PATH, else where its installer puts it (~/.local/bin: a service's PATH may not have it); null
- *  when there's none. Looked for at each start, so one installed meanwhile is found without a restart. */
-export function sagebrushCommand(dir: string, env: Record<string, string | undefined> = process.env, which: (n: string) => string | null = (n) => Bun.which(n), home = homedir()): string[] | null {
+ *  when there's none. One of the last two that's older than `oldest` is passed by, so the page offers to install this host's.
+ *  Looked for at each start, so one installed meanwhile is found without a restart. */
+export function sagebrushCommand(dir: string, env: Record<string, string | undefined> = process.env, which: (n: string) => string | null = (n) => Bun.which(n), home = homedir(), oldest = OLDEST): string[] | null {
   const v = env.SB_SAGEBRUSH?.trim();
   if (v) {
     if (!v.startsWith("[")) return v.split(/\s+/);
@@ -103,10 +104,11 @@ export function sagebrushCommand(dir: string, env: Record<string, string | undef
   }
   const mine = join(dir, "bin", "sagebrush");
   if (existsSync(mine)) return [mine];
-  const own = ownCopy(dir);
+  const own = ownCopy(dir, oldest);
   if (own) return [own];
   const w = which("sagebrush"), local = join(home, ".local", "bin", "sagebrush");
-  return w ? [w] : existsSync(local) ? [local] : null;
+  for (const p of [w, existsSync(local) ? local : null]) if (p && !olderVersion([p], oldest)) return [p];
+  return null;
 }
 
 // ---- the servers running, on disk, for the next start of a host that was killed
@@ -150,7 +152,8 @@ export type KernelsOptions = {
 };
 
 export function openKernels(o: KernelsOptions) {
-  const L = { ...LIMITS, ...o.limits }, command = o.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, o.home));
+  const L = { ...LIMITS, ...o.limits }, oldest = o.program?.pinned ? o.program.pinned.oldest : OLDEST;
+  const command = o.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, o.home, oldest));
   const setHere = () => (o.command ? null : badOverride() ?? setCommand(o.dir));
   const program = notebookProgram({ ...o.program, dir: o.dir, log: o.log });
   const kernels = new Map<string, Kernel>(), file = join(o.dir, "kernels.json");
@@ -331,6 +334,9 @@ export function openKernels(o: KernelsOptions) {
       const cmd = command();
       const bad = cmd || o.command ? null : badOverride();
       if (bad) throw new KernelError(bad, "no_program");
+      // (one the person set is never passed by, so it's said)
+      const set = cmd && setHere(), old = set ? olderVersion(cmd, oldest) : null;
+      if (old) throw new KernelError(`Notebooks here need sagebrush ${oldest} or later, and this is ${old}. ${set}`, "no_program");
       if (!cmd) { const offer = program.offer(); throw new KernelError(NO_PROGRAM, "no_program", offer ? { offer } : {}); }
       // (at the host's limit: the oldest that no page is with and that runs nothing makes room)
       if (kernels.size >= L.perHost) { const old = [...kernels.values()].find((k) => !k.pages.size && !k.busy.size); if (old) end(old, "no page was open on it, and it made room for another notebook"); }
