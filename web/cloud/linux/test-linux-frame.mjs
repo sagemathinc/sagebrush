@@ -219,8 +219,10 @@ export async function createKernel(opts) {
   }
   return held("kernel", {
     memoryMiB: globalThis.__gives ?? opts.memoryMiB,
-    async exec(cmd, args = []) {
+    async exec(cmd, args = [], o = {}) {
       const s = [cmd, ...args].join(" ");
+      // (the loop that writes to the disk: it runs for as long as Linux does)
+      if (s.includes("nr_dirty")) { (F.savers ??= []).push(o.user ?? "user"); return new Promise(() => {}); }
       if (cmd === "uname") return { exitCode: 0, stdout: "aarch64\n", stderr: "" };
       if (/claude --version|\.local\/bin\/claude --version/.test(s)) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
       if (s.includes("its()")) {
@@ -1169,7 +1171,10 @@ try {
   N = await started(99, "", true);
   ok(await until(() => steerOn(99)) && (await mounts()) === 1, "offered before Linux starts: mounted as it starts");
   N = await started(100, "globalThis.__noMount = true", true);
-  ok(await until(() => steerOn(100)) && (await mounts()) === 0 && (await evalIn(N.X, "__fake.refused")) === 1, "a Linux that can't mount it: the agent works without");
+  ok(await until(() => steerOn(100)) && (await mounts()) === 0 && (await evalIn(N.X, "__fake.refused")) >= 1, "a Linux that can't mount it: the agent works without");
+  await evalIn(N.X, "(globalThis.__noMount = false, true)"); await turn(101, "n1", "", "hello");
+  ok(await until(async () => (await mounts()) === 1), "  ...and the next turn tries again: mounted (it was refused, say, as Linux was started from the terminal)");
+  ok(await evalIn(N.X, "JSON.stringify(__fake.savers)") === '["root"]', "what is written goes to the disk at once: the loop that does it runs in each Linux, once, as root");
 
   // ---- a sign-in, or all of Linux, taken out of this browser
   /** Another tab of the same browser, as far as the Linux origin can tell: a second frame, with a port of its own. */
@@ -1327,6 +1332,19 @@ try {
   await sleep(500); await evalIn(X, "(__goOn(), true)");
   ok(await going === OK && await finished(222, "error") && await fake(X, "stopped") === "true" && await disks(X) === 0, "taken out while Linux starts: it ends as it's there, and leaves no disk", [await going, await disks(X)]);
 
+  // ---- the loop that writes to the disk, in a real shell: only while something is unsaved, and within a second
+  {
+    const src = await Bun.file(new URL("./src/frame-client.js", import.meta.url)).text(), { mkdirSync, writeFileSync, existsSync, readFileSync: read } = await import("node:fs");
+    const loop = /const SAVER = `([^`]*)`;/.exec(src)?.[1] ?? "", dir = mkdtempSync(join(tmpdir(), "sb-saver-")), at = (f) => join(dir, f);
+    mkdirSync(at("bin")); writeFileSync(at("bin/sync"), `#!/bin/sh\necho "$@" >> "${at("synced")}"\n`, { mode: 0o755 });
+    const stat = (n) => writeFileSync(at("vmstat"), `nr_free_pages 5\nnr_dirty ${n}\nnr_writeback 7\n`), synced = () => (existsSync(at("synced")) ? read(at("synced"), "utf8").trim().split("\n") : []);
+    stat(0);
+    const p = spawn("bash", ["-c", loop.replace("/proc/vmstat", at("vmstat"))], { env: { PATH: `${at("bin")}:${process.env.PATH}` }, stdio: "ignore" });
+    await sleep(1600); const idle = synced().length;
+    stat(3); await sleep(1300); const busy = synced(); stat(0); await sleep(700); const then = synced().length; await sleep(1200);
+    ok(loop.includes("/proc/vmstat") && idle === 0 && busy.length >= 1 && busy.length <= 3 && busy.every((l) => l === "-f /data") && synced().length === then && p.exitCode === null, "nothing unsaved: no sync; something is: Linux's disk synced within a second, till nothing is", [idle, busy, then, synced().length, p.exitCode]);
+    p.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true });
+  }
   // ---- the script that takes a sign-in off, in a real shell
   {
     const src = await Bun.file(new URL("./src/frame-client.js", import.meta.url)).text(), cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));

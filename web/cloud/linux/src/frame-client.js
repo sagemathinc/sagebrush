@@ -691,6 +691,15 @@ function extraKeys() {
   }
   $("term").after(row);
 }
+// What was written goes to the disk at once: looked for twice a second in Linux itself, whoever wrote it, with no program started
+// while there is nothing. Left to the kernel, it's written a second or more later, and a file being appended to (an agent's
+// record of its chat) was found cut at a block, or with zero bytes in place of its last lines, when the page went away between.
+const SAVER = `exec 3<> <(:)
+while :; do
+  read -rt 0.5 -u 3
+  while read -r k v; do [ "$k" = nr_dirty ] && break; done < /proc/vmstat
+  [ "$v" = 0 ] || sync -f /data
+done`;
 const T = { t0: 0 };
 const mark = (k) => (T[k] = ((performance.now() - T.t0) / 1000).toFixed(1));
 // (not while something is being taken out of this browser: after it)
@@ -767,6 +776,7 @@ function startLinux() {
     addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
     addEventListener("pagehide", save);
     void vm.exec("bash", ["-c", "sed -i 's#http://deb.debian.org#https://deb.debian.org#g' /etc/apt/sources.list.d/debian.sources"], { user: "root" }).catch(() => {});
+    void vm.exec("bash", ["-c", SAVER], { user: "root" }).catch(() => {});
     // (each agent's own MCP command, its stdio served here; its calls go to the page under that agent's actor)
     for (const a of Object.values(AGENTS)) await vm.addCommand(a.mcp, (ctx) => mcpServe(ctx, a.actor));
     await mountCloud(vm);
@@ -1373,6 +1383,8 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
     if (t.ended) return;
     if (!ready.has("claude")) t.emit({ type: "thinking_delta", text: "Starting Claude Code in this tab…" });
     const vm = await ensureAgent("claude", t);
+    // (refused when Linux was started from the terminal, for the page answers only while a turn is at work: tried again now)
+    await mountCloud(vm);
     if (t.ended) return;
     mine = await ensureClaude(vm, t, id, model, effort);
     if (!mine) return;
@@ -1576,6 +1588,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if (t.ended) return;
     if (!ready.has("codex")) t.emit({ type: "thinking_delta", text: "Starting Codex in this tab…" });
     const vm = await ensureAgent("codex", t);
+    await mountCloud(vm);
     if (t.ended) return;
     mine = await ensureCodex(vm, id, t);
     if (t.ended) { if (mine.stale && !mine.turn) { mine.dead = true; try { mine.p.kill("SIGKILL"); } catch {} } return; }
