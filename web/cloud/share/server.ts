@@ -1849,7 +1849,7 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
           db.prepare("INSERT INTO billing_ends (id, created_at) SELECT customer_id, ?2 FROM billing_accounts WHERE account_id = ?1 ON CONFLICT DO NOTHING").bind(account, t),
           db.prepare("DELETE FROM billing_accounts WHERE account_id = ?1").bind(account),
           db.prepare("DELETE FROM billing_checkouts WHERE account_id = ?1").bind(account),
-          db.prepare("UPDATE billing_trial_cards SET account_id = ?2, closed_at = ?3 WHERE account_id = ?1").bind(account, h, t),
+          db.prepare("UPDATE billing_trial_cards SET account_id = ?2, subscription_id = NULL, closed_at = ?3 WHERE account_id = ?1").bind(account, h, t),
         ]
       : []),
     // (the admin page's log keeps its visits, as it keeps the accounts an admin looked at: by hash)

@@ -4,7 +4,7 @@
 // - The key is a restricted one (rk_...), never the Stripe account's secret key, and of this site's mode; every answer's
 //   mode must be the same.
 // - Ids are checked before they go into an address.  Every request names the version of the API whose answers are read
-//   here, follows no redirect, has a deadline, and reads at most 256 KiB.
+//   here, follows no redirect, has a deadline, and reads at most 1 MiB.
 // - Amounts are whole cents, and US dollars; anything else is refused.
 // - "unavailable" (not reached, 5xx, 429, or our key refused) is never "invalid" (an answer that isn't what was asked
 //   for), nor the reverse: after the first one asks again later, and nothing is concluded about the customer from either.
@@ -17,7 +17,7 @@ export interface StripeConfig {
   live: boolean;
 }
 export const STRIPE_VERSION = "2024-06-20";
-export const ANSWER_MAX_BYTES = 256 * 1024;
+export const ANSWER_MAX_BYTES = 1024 * 1024;
 const DEADLINE_MS = 10_000;
 
 export class StripeError extends Error {
@@ -27,7 +27,7 @@ export class StripeError extends Error {
 }
 const invalid = (why: string) => new StripeError("invalid", why);
 const unavailable = (why: string) => new StripeError("unavailable", why);
-export const SUBSCRIPTION = /^sub_[A-Za-z0-9]{1,251}$/;
+export const SUBSCRIPTION = /^sub_[A-Za-z0-9]{1,150}$/;
 
 const STATUSES = ["active", "trialing", "past_due", "incomplete", "incomplete_expired", "unpaid", "canceled", "paused"] as const;
 export interface Subscription {
@@ -38,8 +38,10 @@ export interface Subscription {
   trialEnd: number | null;
   periodStart: number;
   periodEnd: number;
-  /** it ends with the time already paid for, or with the trial */
-  ending: boolean;
+  /** when it ends, where that is set already (cancelled, but still running); null: it goes on */
+  endsAt: number | null;
+  /** the country of the card that the next month would be taken from, where Stripe says it */
+  country: string | null;
 }
 export interface Charge {
   id: string;
@@ -48,8 +50,9 @@ export interface Charge {
   captured: number;
   refunded: number;
   disputed: boolean;
-  /** Stripe's fingerprint of the card and the country that issued it; null for another way to pay */
-  card: { fingerprint: string; country: string | null } | null;
+  /** Stripe's fingerprint of the card and the country that issued it, each null where Stripe has none; null for another
+   * way to pay */
+  card: { fingerprint: string | null; country: string | null } | null;
 }
 
 type Obj = Record<string, unknown>;
@@ -64,6 +67,12 @@ const whole = (v: unknown, what: string): number => {
 };
 const yesNo = (v: unknown, what: string): boolean => {
   if (typeof v !== "boolean") throw invalid(`${what} is neither true nor false`);
+  return v;
+};
+/** A country's two letters, or null where Stripe says null. */
+const country = (v: unknown): string | null => {
+  if (v === null) return null;
+  if (typeof v !== "string" || !/^[A-Z]{2}$/.test(v)) throw invalid("no country");
   return v;
 };
 const id = (v: unknown, re: RegExp, what: string): string => {
@@ -81,10 +90,10 @@ export class Stripe {
     this.#fetch = f;
   }
 
-  async #get(path: string, object: string, method = "GET"): Promise<Obj> {
+  async #get(path: string, object: string, method = "GET", form?: string): Promise<Obj> {
     let r: Response, text = "";
     try {
-      r = await this.#fetch("https://api.stripe.com/v1/" + path, { method, headers: { authorization: `Bearer ${this.#c.key}`, "stripe-version": STRIPE_VERSION }, redirect: "manual", signal: AbortSignal.timeout(DEADLINE_MS) });
+      r = await this.#fetch("https://api.stripe.com/v1/" + path, { method, headers: { authorization: `Bearer ${this.#c.key}`, "stripe-version": STRIPE_VERSION, ...(form === undefined ? {} : { "content-type": "application/x-www-form-urlencoded" }) }, body: form, redirect: "manual", signal: AbortSignal.timeout(DEADLINE_MS) });
     } catch {
       throw unavailable("Stripe wasn't reached");
     }
@@ -117,11 +126,12 @@ export class Stripe {
     if (o.livemode !== this.#c.live) throw invalid("the answer is of the other mode");
     return o;
   }
-  /** Every entry of a list of `object`, page after page: a part of it is no answer. */
+  /** Every entry of a list of `object`, page after page: a part of it is no answer.  Pages of ten, as an invoice with its
+   * charge can be 10 KiB and more; a hundred of them is eighty years of months. */
   async #list(path: string, object: string): Promise<Obj[]> {
     const all: Obj[] = [];
-    for (let page = 0, after = ""; page < 10; page++) {
-      const l = await this.#get(`${path}&limit=100${after}`, "list");
+    for (let page = 0, after = ""; page < 100; page++) {
+      const l = await this.#get(`${path}&limit=10${after}`, "list");
       if (!Array.isArray(l.data)) throw invalid("no list");
       for (const x of l.data) {
         const o = this.#mode(obj(x, "an entry"));
@@ -135,14 +145,20 @@ export class Stripe {
   }
 
   async subscription(sub: string): Promise<Subscription> {
-    const s = await this.#get("subscriptions/" + id(sub, SUBSCRIPTION, "the subscription"), "subscription");
+    // (with the card that the next month is taken from: the subscription's own, or else the customer's)
+    const s = await this.#get("subscriptions/" + id(sub, SUBSCRIPTION, "the subscription") + "?expand[]=default_payment_method&expand[]=customer.invoice_settings.default_payment_method", "subscription");
     if (id(s.id, SUBSCRIPTION, "the answer") !== sub) throw invalid("another subscription");
     if (!(STATUSES as readonly unknown[]).includes(s.status)) throw invalid("a status we don't know");
+    const periodEnd = whole(s.current_period_end, "the period's end"), stops = yesNo(s.cancel_at_period_end, "cancel_at_period_end");
+    const of = obj(s.customer, "its customer"), pays = s.default_payment_method ?? (of.deleted === true ? null : obj(of.invoice_settings, "the customer's settings").default_payment_method);
+    if (s.default_payment_method === undefined || pays === undefined) throw invalid("no word on the card");
+    const card = pays === null ? null : obj(pays, "the card").card;
     return {
-      id: sub, customer: id(s.customer, CUSTOMER, "its customer"), status: s.status as Subscription["status"],
+      id: sub, customer: id(of, CUSTOMER, "its customer"), status: s.status as Subscription["status"],
       trialEnd: s.trial_end === null ? null : whole(s.trial_end, "the trial's end"),
-      periodStart: whole(s.current_period_start, "the period's start"), periodEnd: whole(s.current_period_end, "the period's end"),
-      ending: yesNo(s.cancel_at_period_end, "cancel_at_period_end") || (s.cancel_at !== null && s.cancel_at !== undefined),
+      periodStart: whole(s.current_period_start, "the period's start"), periodEnd,
+      endsAt: s.cancel_at !== null ? whole(s.cancel_at, "its end") : stops ? periodEnd : null,
+      country: card ? country(obj(card, "the card").country) : null,
     };
   }
 
@@ -152,17 +168,20 @@ export class Stripe {
     const l = await this.#list(`invoices?subscription=${id(sub, SUBSCRIPTION, "the subscription")}&status=paid&expand[]=data.charge`, "invoice");
     return l.flatMap((i) => {
       if (id(i.subscription, SUBSCRIPTION, "an invoice's subscription") !== sub) throw invalid("another subscription's invoice");
+      if (i.status !== "paid") throw invalid("an invoice that isn't paid");
       if (i.charge === null) return [];
       const c = this.#mode(obj(i.charge, "an invoice's charge"));
-      return c.status === "succeeded" && yesNo(c.captured, "captured") ? [c] : [];
+      if (!["succeeded", "pending", "failed"].includes(c.status as string)) throw invalid("a charge's status we don't know");
+      return yesNo(c.captured, "captured") && c.status === "succeeded" ? [c] : [];
     }).map((c) => {
       if (id(c.customer, CUSTOMER, "a charge's customer") !== customer) throw invalid("another customer's charge");
       if (c.currency !== "usd") throw invalid("a charge that isn't in US dollars");
-      const card = (c.payment_method_details as { card?: { fingerprint?: unknown; country?: unknown } } | null)?.card;
+      const by = c.payment_method_details === null ? {} : obj(c.payment_method_details, "how it was paid"), card = by.card ? obj(by.card, "its card") : null;
+      if (card && card.fingerprint !== null && !(typeof card.fingerprint === "string" && /^[A-Za-z0-9]{1,100}$/.test(card.fingerprint))) throw invalid("no fingerprint");
       return {
         id: id(c.id, CHARGE, "a charge"), at: whole(c.created, "a charge's time"), captured: whole(c.amount_captured, "a charge's amount"), refunded: whole(c.amount_refunded, "a refund's amount"),
         disputed: yesNo(c.disputed, "disputed"),
-        card: typeof card?.fingerprint === "string" && /^[A-Za-z0-9]{1,100}$/.test(card.fingerprint) ? { fingerprint: card.fingerprint, country: typeof card.country === "string" ? card.country : null } : null,
+        card: card && { fingerprint: card.fingerprint as string | null, country: country(card.country) },
       };
     }).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   }
@@ -182,8 +201,23 @@ export class Stripe {
     throw invalid(`the ${object} hasn't ended`);
   }
 
+  /** Lets a subscription run to the end of the period it is in, and no further: nothing more is taken for a next one. */
+  async endWithPeriod(sub: string): Promise<void> {
+    const path = "subscriptions/" + id(sub, SUBSCRIPTION, "what is to stop");
+    const stops = (o: Obj) => o.id === sub && (o.cancel_at_period_end === true || o.status === "canceled" || o.status === "incomplete_expired");
+    try {
+      if (stops(await this.#get(path, "subscription", "POST", "cancel_at_period_end=true"))) return;
+    } catch (e) {
+      if (!(e instanceof StripeError) || e.kind !== "invalid") throw e;
+      if (stops(await this.#get(path, "subscription"))) return;
+    }
+    throw invalid("the subscription goes on");
+  }
+
   /** Whether the card's bank has warned that this charge is a fraud. */
   async warned(charge: string): Promise<boolean> {
-    return (await this.#list(`radar/early_fraud_warnings?charge=${id(charge, CHARGE, "the charge")}`, "radar.early_fraud_warning")).length > 0;
+    const l = await this.#list(`radar/early_fraud_warnings?charge=${id(charge, CHARGE, "the charge")}`, "radar.early_fraud_warning");
+    for (const w of l) if (id(w.charge, CHARGE, "what it warns of") !== charge) throw invalid("a warning about another charge");
+    return l.length > 0;
   }
 }
