@@ -65,8 +65,10 @@ export const DURATIONS = (() => {
 //  was split already: its median is then one part's, and whole is all of them together)
 // (web-hosts: the suites' medians in 23 runs of Dec 28 2026, two at a time, and 86 s of setup in each part)
 // (web-artifacts: the same, in 18 runs, with 130 s of setup and builds in each.  language-node: three shards' medians of
-//  that day, 60 s of setup in each, in four)
+//  that day, 60 s of setup in each, in four.  engine-modes: the medians of 20 runs, 53 s of setup in each; the .sage
+//  files in three parts for two)
 export const SPLITS = {
+  "engine-modes": { since: "2026-12-28T06:30", timeout_minutes: 35, runs: 3, whole: 3998, parts: { "sage-1": 1081, "sage-2": 1081, "sage-3": 1081, "magma, matlab": 802 } },
   "language-node": { since: "2026-12-28T06:30", timeout_minutes: 30, runs: 3, whole: 3924, parts: { 1: 996, 2: 996, 3: 996, 4: 996 } },
   "web-artifacts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1060, parts: { 1: 633, 2: 594 } },
   "web-hosts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1163, parts: { 1: 643, 2: 621 } },
