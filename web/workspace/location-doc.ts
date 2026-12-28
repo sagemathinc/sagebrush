@@ -132,6 +132,7 @@ export class LocationDoc {
   private unknown = false; // (one of them since the file was last looked at: what it has isn't known)
   private undone = false; // (asked about a file that may have in it a write of ours that the person has undone since: what they have is in no file, and nothing's merged)
   private disputed: string | null = null; // (the version the view can't show, asked about: the text here didn't come from it)
+  private asking = false; // (the person's question isn't answered: their text is of no version till it is, whatever the file has or can't be read meanwhile)
   private choice = 0; // (each click on the question numbered: the last one counts)
   private asks = 0; // (each time the person is asked numbered)
   /** Close kept what wasn't in the file as the copy `as` beside it, `text` in words for the person; null: it made none. */
@@ -182,16 +183,16 @@ export class LocationDoc {
   text(): string { return this.latest; }
   /** the person's text now, as the file would have it (its line endings and byte-order mark): for a download */
   fileText(): string { return this.form ? (this.form.bom ? BOM : "") + withEndings(this.form, this.latest) : this.latest; }
-  /** the sha the person's text came from (to keep unsaved text across a reload: restore) */
-  baseSha(): string | null { return this.draft ? this.draft.base : this.base && this.base.sha !== this.disputed ? this.base.sha : null; }
+  /** the sha the person's text came from (to keep unsaved text across a reload: restore); null: not known, or they're asked: only their answer writes it */
+  baseSha(): string | null { return this.asking ? null : this.draft ? this.draft.base : this.base && this.base.sha !== this.disputed ? this.base.sha : null; }
   /** whether some of the person's text isn't in the file */
   unsaved(): boolean { return this.draft !== null || (this.base !== null && (this.latest !== this.saved || this.unknown || this.undone)); }
   /** the last write of ours that hasn't answered, if any (kept with unsaved text over a reload of the page: restore) */
-  unanswered(): Sent | null { const x = this.sent.at(-1); return x ? { text: x.text, on: x.on } : null; }
+  unanswered(): Sent | null { const x = this.sent.at(-1); return x && !this.asking ? { text: x.text, on: x.on } : null; }
   /** whether a write of ours may still land, on the file as it was last seen */
   private flying(): boolean { return this.sent.some((x) => x.over === null || x.over > Date.now()); }
 
-  private set(s: DocState) { if (s.kind === "conflict") this.asks++; this.st = s; if (this.alive) this.ev.state(); }
+  private set(s: DocState) { if (s.kind === "conflict") { this.asks++; this.asking = true; } else if (s.kind === "saving" || s.kind === "clean") this.asking = false; this.st = s; if (this.alive) this.ev.state(); }
   /** A click on the question: whether it's still the person's answer to the question still asked.  One waiting in line
    *  never answers a later question, about a version they weren't asked about, and gives way to a later click. */
   private choose(): () => boolean {
@@ -226,13 +227,15 @@ export class LocationDoc {
     if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
     this.hear();
     const f = dec(r.bytes);
+    // (another file, at its path now: none of what the person has here came from it, though it has the very same text)
+    const file = this.loc.fileOf, another = this.base !== null && !!file && (file(this.base.version) ?? "") !== (file(r.version) ?? "") && !!file(this.base.version);
     // (`saved` is what both sides began with, and nothing else of ours may be in theirs)
-    const known = this.base !== null && !this.draft && !this.unknown && !this.undone && !this.sent.length && this.base.sha !== this.disputed;
+    const known = !another && !this.asking && this.base !== null && !this.draft && !this.unknown && !this.undone && !this.sent.length && this.base.sha !== this.disputed;
     const unsure = this.unknown || this.sent.length > 0;
     // (the version the person's text came from: by its name before too)
-    const same = f !== null && (r.sha256 === this.baseSha() || (this.renamed && this.base !== null && this.disputed === null && !this.draft && f.text === this.saved));
+    const same = f !== null && !another && (r.sha256 === this.baseSha() || (this.renamed && !this.asking && this.base !== null && this.disputed === null && !this.draft && f.text === this.saved));
     this.renamed = false;
-    const ours = f !== null && this.sent.some((x) => x.text === f.text && x.on !== r.sha256);
+    const ours = f !== null && !another && this.sent.some((x) => x.text === f.text && x.on !== r.sha256);
     if (f && !ours && !chosen && f.text !== this.latest && !same && this.ev.composing?.()) { this.recheck = true; return false; }
     // (everything typed was undone, and a write of it that never answered may be in what's there now, with a change of
     //  theirs: it isn't only where that has the place as it was before the write)
