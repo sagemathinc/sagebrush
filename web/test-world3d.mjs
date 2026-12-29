@@ -70,6 +70,18 @@ try {
     ok(all > 20000 && rough < all / 50, `${material}: a flat face is even (${rough} of ${all} pixels stand out from both beside them)`);
   }
 
+  // …and so is one where the plot's box cuts the solid, in front, behind, and across the formula's own edges
+  for (const [what, f, bounds, elevation] of [
+    ["a half ball cut in front", [...ball(1).f, "z", "neg", "max"], [-1.2, 1.2, -1.2, 1.2, -1.2, 0.75], 89],
+    ["a half ball cut behind", [...ball(1).f, "z", "neg", "max"], [-1.2, 1.2, -1.2, 1.2, -1.2, 0.75], -85],
+    ["a cube cut in front", ["x", "abs", "y", "abs", "max", "z", "abs", "max", 0.8, "-"], [-1.2, 1.2, -1.2, 1.2, -1.2, 0.2], 85],
+    ["a cube cut behind", ["x", "abs", "y", "abs", "max", "z", "abs", "max", 0.8, "-"], [-1.2, 1.2, -1.2, 1.2, -1.2, 0.2], -85],
+  ]) {
+    await mount(scene([ball(1, { material: "crystal", f, bounds })], { background: "#070813", alive: false, projection: "orthographic", azimuth: -90, elevation }));
+    const [least, most] = await ev(`(() => { const [w, h, p] = ${PIXELS}; const all = []; for (let y = -40; y <= 40; y++) for (let x = -40; x <= 40; x++) all.push(p[4 * (((h >> 1) + y) * w + (w >> 1) + x) + 1]); return [Math.min(...all), Math.max(...all)]; })()`);
+    ok(least > 20 && most - least <= 2, `crystal, ${what}: its flat face is even (green ${least} to ${most})`);
+  }
+
   // a view that goes on with another scene shows what a new one would, to the pixel, and can do so again and again
   {
     const b64 = (a) => Buffer.from(a.buffer).toString("base64");
