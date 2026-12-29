@@ -94,6 +94,11 @@ export interface FileLocation {
 
   /** Include the entry at `wanted` (a full location path) even when the folder listing is cut short. */
   list(dir: string, wanted?: string): Promise<LocationEntry[]>;
+  /** `list`, with whether it was cut short: more is in the folder than `entries` (absent: `list` is always whole). */
+  listing?(dir: string, wanted?: string): Promise<{ entries: LocationEntry[]; truncated?: boolean }>;
+  /** Every entry of the folder, or refused in words: never a part of it (absent: `list` is always whole). `live`: as the
+   *  place has it now, never its saved copy's. `left`: how many links aren't among them, as they can't be followed. */
+  listWhole?(dir: string, o?: { live?: boolean }): Promise<{ entries: LocationEntry[]; left: number }>;
   /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read.
    *  `copied`: the bytes are its saved copy's, not the place's own. */
   read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string; copied?: true }>;

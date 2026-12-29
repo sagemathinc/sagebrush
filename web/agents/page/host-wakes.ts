@@ -21,12 +21,22 @@ export function wakesOf(link: HostLink) {
   const box = el("input", { type: "text", inputMode: "numeric", autocomplete: "off", disabled: true });
   box.setAttribute("aria-label", `Wakes a day on ${host}, at most`);
   const press = (textContent: string, onclick: () => void) => el("button", { type: "button", textContent, onclick, disabled: true });
-  const set = press("Set", () => void typed()), more = press("1,000 more for 24 hours", () => void change({ raise: true })), usual = press("Usual number", () => void change({ daily: null }));
+  // (each chat on a paid model has its own limit within the host's; a host from before it has none, and no line for it)
+  const paid = el("input", { type: "text", inputMode: "numeric", autocomplete: "off", disabled: true }), setPaid = press("Set", () => void typed(paid));
+  paid.setAttribute("aria-label", `Wakes a day on ${host} for each chat with a paid OpenRouter model, at most`);
+  const paidRow = el("div", { className: "hp-wakes-paid", hidden: true }, el("div", { className: "hp-wakes-set" }, "At most", paid, setPaid), el("small", { textContent: "for each chat with a paid OpenRouter model, within the number above." }));
+  // (asked for on a host that hasn't it: said here, and no other number gets the caret)
+  const noPaid = el("small", { className: "hp-wakes-old", hidden: true, tabIndex: -1, textContent: `${host} runs an older host program, which has no limit for each paid chat. Update it there to set one.` });
+  const set = press("Set", () => void typed(box)), more = press("1,000 more for 24 hours", () => void change({ raise: true })), usual = press("Usual number", () => void change({ daily: null }));
   const used = el("small"), said = el("small", { className: "ha-note" }), pause = el("input", { type: "checkbox", disabled: true });
   said.setAttribute("role", "status");
-  let now: { budget: Budget; paused: boolean } | null = null, typing = false, busy = false, asked = 0, changes = 0, gen = -1;
+  let now: { budget: Budget; paused: boolean } | null = null, busy = false, asked = 0, changes = 0, gen = -1;
   /** why there is no number, once it was asked for; and whether something changed there while a change of ours was sent */
   let none = "", missed = false;
+  /** the paid chats' limit was asked for */
+  let wantsPaid = false;
+  /** the boxes the person is typing in */
+  const typing = new Set<HTMLInputElement>();
   /** it was asked for: so it is again on each new connection */
   let shown = false;
   /** the person's number, or the host's own, without what was allowed for 24 hours */
@@ -36,12 +46,15 @@ export function wakesOf(link: HostLink) {
     if (shown && link.client && link.gen !== gen) void read();
     const on = !!now && !!link.client && !busy;
     // (the box keeps the caret while it's saved)
-    box.disabled = !now || !link.client; box.readOnly = busy;
-    for (const b of [set, more, usual]) b.disabled = !on;
+    for (const b of [box, paid]) { b.disabled = !now || !link.client; b.readOnly = busy; }
+    for (const b of [set, setPaid, more, usual]) b.disabled = !on;
     pause.disabled = !on;
     if (now) {
       const { budget: b } = now, extra = b.limit - daily(b);
-      if (!typing) box.value = String(daily(b));
+      if (!typing.has(box)) box.value = String(daily(b));
+      paidRow.hidden = b.paidDaily === undefined;
+      noPaid.hidden = !wantsPaid || !paidRow.hidden;
+      if (!typing.has(paid)) paid.value = String(b.paidDaily ?? "");
       used.textContent = `${num(b.used)} used in the last 24 hours${extra > 0 ? `, of ${num(b.limit)}: ${num(extra)} more are allowed for now` : ""}.`;
       pause.checked = now.paused;
       usual.hidden = b.daily === null;
@@ -58,7 +71,7 @@ export function wakesOf(link: HostLink) {
     const l = r.result as { budget?: Budget; paused?: unknown } | undefined;
     if (l && Number.isSafeInteger(l.budget?.limit)) {
       // (what was said of a change made here goes once the number is another)
-      if (now?.budget.limit !== l.budget!.limit) said.textContent = "";
+      if (now?.budget.limit !== l.budget!.limit || now.budget.paidDaily !== l.budget!.paidDaily) said.textContent = "";
       now = { budget: l.budget!, paused: l.paused === true }; none = "";
     } else { now = null; none = r.error?.code === NO_METHOD ? `${host} runs an older host program, which has no such limit. Update it there.` : `Not read from ${host}: ${why(r)}.`; }
     draw();
@@ -75,28 +88,33 @@ export function wakesOf(link: HostLink) {
     else if (missed) { missed = false; void read(); }
     return !!r.result;
   }
-  const change = (p: { daily?: number | null; raise?: true }) => send("sensor.budget", p, (r: { budget: Budget }) => { typing = false; now = { ...now!, budget: r.budget }; said.textContent = `Saved: ${num(r.budget.limit)} for now.`; });
-  function typed() {
-    const n = whole(box.value);
-    if (n === null || n < 1 || n > MOST) { said.textContent = `Give a whole number from 1 to ${num(MOST)}.`; box.focus(); return; }
-    return change({ daily: n });
+  const change = (p: { daily?: number | null; paidDaily?: number; raise?: true }) => send("sensor.budget", p, (r: { budget: Budget }) => {
+    typing.delete("paidDaily" in p ? paid : box); now = { ...now!, budget: r.budget };
+    said.textContent = "paidDaily" in p ? `Saved: ${num(r.budget.paidDaily ?? 0)} for each of those chats.` : `Saved: ${num(r.budget.limit)} for now.`;
+  });
+  function typed(b: HTMLInputElement) {
+    const n = whole(b.value), least = b === paid ? 100 : 1;
+    if (n === null || n < least || n > MOST) { said.textContent = `Give a whole number from ${least} to ${num(MOST)}.`; b.focus(); return; }
+    return change(b === paid ? { paidDaily: n } : { daily: n });
   }
-  box.oninput = () => { typing = true; };
-  box.onkeydown = (e) => {
-    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!set.disabled) void typed(); }
-    // (Escape gives back the number that holds, and leaves the window open)
-    else if (e.key === "Escape" && typing) { e.preventDefault(); e.stopPropagation(); typing = false; said.textContent = ""; draw(); }
-  };
+  for (const b of [box, paid]) {
+    b.oninput = () => { typing.add(b); };
+    b.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!set.disabled) void typed(b); }
+      // (Escape gives back the number that holds, and leaves the window open)
+      else if (e.key === "Escape" && typing.has(b)) { e.preventDefault(); e.stopPropagation(); typing.delete(b); said.textContent = ""; draw(); }
+    };
+  }
   pause.onchange = async () => {
     const on = pause.checked;
     if (await send("sensor.pause", { paused: on }, () => { now = { ...now!, paused: on }; })) toast(on ? `Nothing on ${host} wakes an agent until you untick this. What comes up is kept.` : `Wake-ups on ${host} are on again.`, 5000);
   };
   return {
-    el: el("dd", { className: "hp-wakes" }, el("div", { className: "hp-wakes-set" }, "At most", box, set), used, el("small", { textContent: WAKES_ARE }), el("div", { className: "hp-wakes-more" }, more, usual),
+    el: el("dd", { className: "hp-wakes" }, el("div", { className: "hp-wakes-set" }, "At most", box, set), used, el("small", { textContent: WAKES_ARE }), el("div", { className: "hp-wakes-more" }, more, usual), paidRow, noPaid,
       el("label", { className: "clq-tick" }, pause, el("span", {}, "Pause all wake-ups", el("small", { textContent: "What comes up is kept until you untick this." }))), said),
     draw, read,
-    /** its controls, to go to */
-    box, pause,
+    /** its controls, to go to; `noPaid`: what stands there in place of `paid`, once it was asked for on a host without it */
+    box, paid, pause, noPaid, askPaid: () => { wantsPaid = true; draw(); },
     told: (method: string) => { if (method !== "sensor.changed" || !now) return; if (busy) missed = true; else void read(); },
   };
 }

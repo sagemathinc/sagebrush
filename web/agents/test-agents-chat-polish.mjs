@@ -529,7 +529,7 @@ try {
   await mouse(row[0], row[1], "mouseReleased", { button: "right" });
   await maybe(`!!document.querySelector('.tmenu')`, 3000);
   const rc = await ev(`(() => { const m = document.querySelector('.tmenu'); if (!m) return null; const r = m.getBoundingClientRect(); return { items: [...m.querySelectorAll('button')].map((b) => b.textContent), x: Math.round(r.left), y: Math.round(r.top), focus: document.activeElement?.textContent }; })()`);
-  ok("CM-right-click", rc && Math.abs(rc.x - Math.round(row[0])) <= 2 && rc.items.join() === "Rename,Pin,Clone…,Delete" && rc.focus === "Rename", "right-click on a chat: its menu there, first item focused; Clone… (no Clear context… for the scripted agent)", rc);
+  ok("CM-right-click", rc && Math.abs(rc.x - Math.round(row[0])) <= 2 && rc.items.join() === "Rename,Pin,Clone…,Project…,Delete" && rc.focus === "Rename", "right-click on a chat: its menu there, first item focused; Clone… (no Clear context… for the scripted agent)", rc);
   await key("ArrowDown", 0, "ArrowDown", 40);
   await key("ArrowDown", 0, "ArrowDown", 40);
   ok("CM-arrows", (await ev(`document.activeElement?.textContent`)) === "Clone…", "↓ moves through the items");
@@ -643,7 +643,7 @@ try {
   }
   await click("#threads .thread-more");
   await until(`!!document.querySelector('.tmenu')`, 3000);
-  ok("CC-menu", (await menuItems()).join() === "Rename,Pin,Clone…,Clear context…,Delete", "an open model's chat: Clone… and Clear context…", await menuItems());
+  ok("CC-menu", (await menuItems()).join() === "Rename,Pin,Clone…,Clear context…,Project…,Delete", "an open model's chat: Clone… and Clear context…", await menuItems());
   await click(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Clear context…'))`);
   await until(`!!document.querySelector('.cl-dlg')`, 3000);
   const cd = await ev(`({ h: document.querySelector('.cl-dlg h2')?.textContent, go: document.querySelector('.cl-dlg .cl-clear-go')?.textContent, p: document.querySelector('.cl-dlg p')?.textContent })`);
