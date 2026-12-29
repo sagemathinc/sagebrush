@@ -372,6 +372,19 @@ pub fn terms_needed(n: u64, s0_re: f64, t: f64, wp: u64) -> u64 {
     ((x / b).ceil() as u64).max(a.ceil() as u64 + 1)
 }
 
+/// About log2 |1/Gamma(s0)| for a large |Im s0| (e^(pi |Im s0| / 2): under
+/// 2.3 |Im s0| bits), which L(E, s) loses from Lambda(s).
+fn gamma_loss(s0: &CBall) -> u64 {
+    (2.3 * s0.im.to_f64_approx().abs()) as u64
+}
+
+/// terms_needed for L(E, s0) at working precision wp: the tail left out is
+/// multiplied by 1/Gamma(s0) in the end, so it has to be smaller by that much
+/// (terms_needed's own 8 bits to spare cover the first of them).
+fn terms_at(n: u64, s0: &CBall, t: f64, wp: u64) -> u64 {
+    terms_needed(n, s0.re.to_f64_approx(), t, wp + gamma_loss(s0).saturating_sub(8))
+}
+
 /// Lambda(s0 + e) as a jet of length k+1, for the curve with coefficients
 /// an = [_, a_1, ..., a_M], conductor n and root number eps, splitting at
 /// t (an exact positive ball; s0 exact too: None otherwise).  Err(M) if
@@ -820,7 +833,7 @@ pub fn lambda_parts_m(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u6
         return Ok(None);
     }
     let tf = t.to_f64_approx();
-    let m = terms_needed(n, s0.re.to_f64_approx(), tf, wp).max(m_min);
+    let m = terms_at(n, s0, tf, wp).max(m_min);
     if (an.len() as u64) <= m {
         return Err(m);
     }
@@ -829,7 +842,7 @@ pub fn lambda_parts_m(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u6
     // shrinks like e^(-pi |Im s| / 2)
     let af = (n as f64).sqrt() / (2.0 * std::f64::consts::PI);
     let b4 = 4.0 * tf.max(1.0 / tf) / af;
-    let extra = (b4 * std::f64::consts::LOG2_E) as u64 + (2.3 * s0.im.to_f64_approx().abs()) as u64;
+    let extra = (b4 * std::f64::consts::LOG2_E) as u64 + gamma_loss(s0);
     // the fixed-width path: its arithmetic is 120 bits whatever wp is, and
     // needs the target, the M terms' rounding and the cancellation
     let arith = wp + (64 - m.leading_zeros() as u64) + extra + 16;
@@ -982,7 +995,7 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
         // evaluation uses.  A passed check is recorded only when the whole
         // evaluation succeeds; a later evaluation needing no more a_n and no
         // more precision, with the same a_n, reuses it.
-        let m1 = (terms_needed(n, s0.re.to_f64_approx(), 1.0, wp).max(terms_needed(n, s0.re.to_f64_approx(), 1.125, wp)) as usize).min(an.len() - 1);
+        let m1 = (terms_at(n, s0, 1.0, wp).max(terms_at(n, s0, 1.125, wp)) as usize).min(an.len() - 1);
         let known = VERIFIED.with(|v| v.borrow().iter().find(|x| x.0 == n && x.1 >= m1 && x.4 >= wp && an.len() > x.1 && fingerprint(an, n, x.1) == x.2).map(|x| x.3));
         let check = check && (always || !(known.is_some() && (eps.is_none() || eps == known)));
         let eps = eps.or(known);
@@ -1018,11 +1031,16 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
         let gap = if check { lam(&cp1, &cq1, e)[0].sub(&lam(&cp2, &cq2, e)[0], wp).upper_abs() } else { Mag::ZERO };
         let lam = lam(&p1, &q1, e);
         let len = k + 1;
-        let a_ = Ball::from_i64(n as i64).sqrt(wp).and_then(|r| r.div(&pi(wp).mul_2exp(1), wp)).ok_or(LfunError::Unsupported)?;
-        let la = a_.log(wp).ok_or(LfunError::Unsupported)?;
-        let ainv = jscale(&exp_lin(&la.neg(), len, wp), &s0.scale(&la.neg(), wp).exp(wp).ok_or(LfunError::Unsupported)?, wp);
-        let g = gamma_jet(s0, len, wp).ok_or(LfunError::Unsupported)?;
-        let l = jmul(&jmul(&lam, &ainv, wp), &g.rgamma, wp);
+        // The closing factor A^(-s) / Gamma(s) is made once, so it gets more bits
+        // than the sums: at the sums' precision 1/Gamma(s) alone lost about 20
+        // bits (its shift and exponential, and gamma_loss), more than the 16 to
+        // spare, and the sums were done again at twice the precision.
+        let cp = wp + 64 + gamma_loss(s0);
+        let a_ = Ball::from_i64(n as i64).sqrt(cp).and_then(|r| r.div(&pi(cp).mul_2exp(1), cp)).ok_or(LfunError::Unsupported)?;
+        let la = a_.log(cp).ok_or(LfunError::Unsupported)?;
+        let ainv = jscale(&exp_lin(&la.neg(), len, cp), &s0.scale(&la.neg(), cp).exp(cp).ok_or(LfunError::Unsupported)?, cp);
+        let g = gamma_jet(s0, len, cp).ok_or(LfunError::Unsupported)?;
+        let l = jmul(&jmul(&lam, &ainv, cp), &g.rgamma, cp);
         // L^(j) = j! [e^j] L
         let mut f = Ball::one();
         let derivs: Vec<CBall> = l
@@ -1350,6 +1368,22 @@ mod tests {
                 let d = diff.upper_abs();
                 assert!(d > Mag::pow2(-60), "the test needs a visible tail: {}", diff);
                 assert!(tail >= d, "s {} t {}: tail bound {:?} below the actual tail {}", s, t, tail, diff);
+            }
+        }
+    }
+
+    /// The first working precision is enough (twice as much took up to 27 times
+    /// as long: at 120 bits the sums leave the fixed-width arithmetic).
+    #[test]
+    fn the_first_precision_reaches_the_target() {
+        let an = anlist([0, 1, 1, -2, 0], 4000, &[(389, 1)]);
+        for prec in [53u64, 120] {
+            for re in [0.5, 1.0, 2.25] {
+                for i in 0..=12 {
+                    let y = 2.0 * i as f64 + 0.125 * (i % 3) as f64;
+                    let r = l_values(&an, 389, Some(1), &cb(re, y), 0, prec).unwrap();
+                    assert_eq!(r.wp, prec + 16, "s = {re} + {y}i at {prec} bits");
+                }
             }
         }
     }

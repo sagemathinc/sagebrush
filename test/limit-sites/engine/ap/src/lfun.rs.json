@@ -24,22 +24,22 @@
   "owner": "elliptic curves",
   "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
  },
- "engine/ap/src/lfun.rs :: l_values_checked :: let a_ = Ball::from_i64(n as i64).sqrt(wp).and_then(|r| r.div(&pi(wp).mul_2exp(1), wp)).ok_or(LfunError::Unsupported)?; #0": {
+ "engine/ap/src/lfun.rs :: l_values_checked :: let a_ = Ball::from_i64(n as i64).sqrt(cp).and_then(|r| r.div(&pi(cp).mul_2exp(1), cp)).ok_or(LfunError::Unsupported)?; #0": {
   "class": "coverage",
   "owner": "elliptic curves",
   "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
  },
- "engine/ap/src/lfun.rs :: l_values_checked :: let ainv = jscale(&exp_lin(&la.neg(), len, wp), &s0.scale(&la.neg(), wp).exp(wp).ok_or(LfunError::Unsupported)?, wp); #0": {
+ "engine/ap/src/lfun.rs :: l_values_checked :: let ainv = jscale(&exp_lin(&la.neg(), len, cp), &s0.scale(&la.neg(), cp).exp(cp).ok_or(LfunError::Unsupported)?, cp); #0": {
   "class": "coverage",
   "owner": "elliptic curves",
   "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
  },
- "engine/ap/src/lfun.rs :: l_values_checked :: let g = gamma_jet(s0, len, wp).ok_or(LfunError::Unsupported)?; #0": {
+ "engine/ap/src/lfun.rs :: l_values_checked :: let g = gamma_jet(s0, len, cp).ok_or(LfunError::Unsupported)?; #0": {
   "class": "coverage",
   "owner": "elliptic curves",
   "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
  },
- "engine/ap/src/lfun.rs :: l_values_checked :: let la = a_.log(wp).ok_or(LfunError::Unsupported)?; #0": {
+ "engine/ap/src/lfun.rs :: l_values_checked :: let la = a_.log(cp).ok_or(LfunError::Unsupported)?; #0": {
   "class": "coverage",
   "owner": "elliptic curves",
   "reason": "L-function inputs the method does not take (inexact s or t, a root number other than 1 or -1) or ball operations it cannot decide, and the Stirling series guard: refusals of coverage, not caps"
