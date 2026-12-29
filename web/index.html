@@ -1448,11 +1448,15 @@ function makeKernel(owner) {
       // this generation's ceiling (widenFor). `live`, asked now and again before anything is granted or widened: still
       // that run's open request (no Stop, not over), this document's current interpreter, and the epoch the request was
       // made at still this page's (a permission change since: no). Anything else is answered no at once)
+      // (one that can't be asked about, another notebook being shown: refused, and nothing after its run is run; but not where
+      // Don't allow was said before: that is silent)
+      const away = (w, path) => owner !== null && owner !== current.id && w === k.worker && fsCanon(path) && !/^\/(tmp|\$pyjs)(\/|$)/.test(path) && !perms.deniedWrite(owner, path);
       if (m.fsAsk !== undefined) {
         const a = m.fsAsk, sender_ = sender, g = gens.get(sender);
         let settled = false;
         const reply = (policy, declined) => { if (settled) return; settled = true; k.answerAsk(m, sender_, policy, declined); };
         const live = () => owner !== null && owner === current.id && sender_ === k.worker && g === gen && a.epoch === epoch && k.askLive(m);
+        if (away(sender_, a.path) && a.epoch === epoch && k.askLive(m)) { reply(null, notAsked(owner, a.path)); return true; }
         if (!live() || !fsCanon(a.path) || /^\/(tmp|\$pyjs)(\/|$)/.test(a.path)) { reply(null); return true; }
         // (the tests' switch: refused at once, the prompt saying to run again, as where the run can't wait)
         if (!ASK_WAIT) { reply(null); filesPrompt(owner, g, a.path, false, a.what); return true; }
@@ -1462,7 +1466,8 @@ function makeKernel(owner) {
       // (a change the interpreter refused: the prompt for that path, for the document shown)
       if (m.fsRefused !== undefined) {
         // (a refusal the interpreter reports: a prompt only for a canonical path of this document's current interpreter)
-        if (owner !== null && owner === current.id && sender === k.worker && fsCanon(m.fsRefused)) filesPrompt(owner, gens.get(sender), m.fsRefused, m.why === "changed", m.what);
+        if (m.what !== undefined && away(sender, m.fsRefused)) k.endRuns(notAsked(owner, m.fsRefused));
+        else if (owner !== null && owner === current.id && sender === k.worker && fsCanon(m.fsRefused)) filesPrompt(owner, gens.get(sender), m.fsRefused, m.why === "changed", m.what);
         return true;
       }
       if (m.fsChanged === undefined && m.fsRename === undefined) return false;
@@ -1669,6 +1674,9 @@ function useKernel(id) {
   // (one that couldn't start, as when it was restarted while its notebook wasn't shown (notebookPkgset): tried again)
   else if (e.started && kernel.startError) kernel.retryStart();
   else if (e.started && kernel.unready) statusEl.textContent = `error: ${kernel.unready}`;
+  // (what it couldn't ask about while another was shown)
+  if (unasked.has(id)) statusEl.textContent = unasked.get(id);
+  unasked.delete(id);
   return e;
 }
 // Writes to the computer's files, in one order for each file, whoever makes them: a notebook's saves, and what Python
@@ -2969,7 +2977,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   if (current.id !== id || current.kind !== kind) inputNotAppliedCount = 0;
   current = { id, kind };
   unshown = store.initial && madeNow.has(store.initial) ? { id, initial: store.initial } : unshown?.id === id ? unshown : null;
-  if (fbReq && fbReq.doc !== id) filesBar(false); // (another document shown: its prompt closed unanswered)
+  if (fbReq && fbReq.doc !== id) { if (fbReq.ask) notAsked(fbReq.doc, fbReq.path); filesBar(false, true); } // (another document shown: its prompt closed unanswered)
   perms.provenance(id, how);
   filesBar(false);
   filesShown();
@@ -3168,6 +3176,14 @@ const FS_DOING = {
 };
 // (what is said beside the cells that a refused change ends: WorkerKernel.endRuns)
 const notAllowed = (name) => `not run: the change to ${name} wasn't allowed`;
+// (a change nobody could be asked about, as another notebook was shown: said once its own is again (useKernel), and beside
+// its cells that aren't run)
+const unasked = new Map();
+function notAsked(doc, path) {
+  const full = path.slice(path.lastIndexOf("/") + 1), name = full.length > 120 ? "…" + full.slice(-119) : full;
+  unasked.set(doc, `The change to ${name} wasn't made: another notebook was shown, so you couldn't be asked`);
+  return `not run: the change to ${name} wasn't made, as you couldn't be asked`;
+}
 // (`ask`: the change waits on this prompt (web/worker.ts fsAsk): {key, live(), reply(policy | null), widen(folder, once),
 // grant(f): f, the Allow's own grant, made without ending this request}; answered
 // once, by an Allow there (the policy widenFor gives) or no, and the change then goes ahead or is refused in that run.
@@ -3200,8 +3216,8 @@ function filesPrompt(doc, generation, path, changed, what, ask = null, where = w
   }
   if (perms.deniedWrite(doc, path)) { ask?.reply(null); return; } // (Don't allow: silent for the rest of the session)
   // (the app's grants set aside while its permissions file can't be read: refused, saying why, nothing to allow)
-  if (perms.suspended()) { ask?.reply(null); fbReq = { open: false }; return say(perms.suspended(), ["fbok"]); }
-  const req = { open: true, id: ++fbSeq, doc, generation, path, folder, trees: now.join("\n"), rev: revOf(doc), armedAt: performance.now() + FB_ARM, pressed: null, ask: ask ? { ...ask, claimed: false, why, decline() { ask.reply(null, this.why); statusEl.textContent = `Not allowed: ${shown(name)} stays as it is, and nothing after this cell is run`; } } : null };
+  if (perms.suspended()) { end(); fbReq = { open: false }; return say(perms.suspended(), ["fbok"]); }
+  const req = { open: true, id: ++fbSeq, doc, generation, path, folder, trees: now.join("\n"), rev: revOf(doc), armedAt: performance.now() + FB_ARM, pressed: null, ask: ask ? { ...ask, claimed: false, why, decline() { ask.reply(null, this.why); if (doc === current.id) statusEl.textContent = `Not allowed: ${shown(name)} stays as it is, and nothing after this cell is run`; } } : null };
   fbReq = req;
   if (!ask) end();
   if (folder === "/") return say(`This notebook is trying to ${doing} ${shown(name)} at the top of ${where("/")}. To allow that, use File > Permissions…`, ["fbperms", "fbdeny"]);
@@ -6689,6 +6705,7 @@ function agentPageRun(ref, path, gone) {
       const images = { count: 0, bytes: 0 };
       const c = here() ? nb.cells().find((x) => x.id === id && x.type === "code") : null;
       if (!c || runsPlain(kernel)) return { status: "stopped", images };
+      const k = kernel, asked = k.refusals;
       // (this cell alone: in a reactive notebook its descendants aren't rerun, as each runs here in its turn)
       const ran = await nb.runCells([id], { budget: 0 });
       const r = Array.isArray(ran) ? ran[0] : ran;
@@ -6707,7 +6724,9 @@ function agentPageRun(ref, path, gone) {
       const has = (k) => Array.isArray(r[k]) && r[k].includes(id);
       const stopped = r.stopped || r.interrupted || has("stale") || has("cancelled") || (Array.isArray(r.ran) && !r.ran.includes(id) && !has("failed"));
       const failed = r.ok === false || has("failed") || c.el.classList.contains("error");
-      return { status: stopped ? "stopped" : failed ? "error" : "ok", images };
+      // (a file change the person didn't allow, or a start refused: nothing after this cell is run, though it may end well)
+      const ends = k.refusedSince?.(asked)?.trim();
+      return { status: stopped ? "stopped" : failed ? "error" : "ok", images, ...(ends ? { ends } : {}) };
     },
     // (saved only if the workspace's copy now has what is shown: the notebook's save can end in a refusal it only says
     //  (a quarantine, no storage), so its end alone is no proof)

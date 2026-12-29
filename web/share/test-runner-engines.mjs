@@ -636,6 +636,25 @@ try {
       ok(n === 1 && again.outs[3] === "44", "...and the last one pressed by itself runs: " + J(again.outs));
     }));
   }
+  // (another notebook shown while the cell before the change still runs: nobody can be asked, so the same, and said on return)
+  for (const reactive of [true, false]) rows.push(row(`Run all, ${reactive ? "reactive" : "not reactive"}, a file question with another notebook shown`, [], async (p, ctx) => {
+    await several(p, ctx, reactive, ["print(11)", "import time\nprint('WAIT')\nfor _ in range(50): time.sleep(0.1)\nopen('late.csv', 'w').close()", "", "print(44)"]);
+    await until(p, (s) => s.ready, 60000);
+    const id = await p.evaluate(() => { const id = localStorage.getItem("sagebrush-current"); void window.sagebrush.notebook.runAll(); return id; });
+    for (const t = Date.now(); Date.now() - t < 30000 && (await all(p)).outs[0] !== "11"; ) await wait(100);
+    await wait(500);
+    await p.evaluate(() => document.querySelector("#filemenu [data-f=new]").click());
+    await p.waitForFunction((id) => localStorage.getItem("sagebrush-current") !== id && document.querySelectorAll(".cell").length === 1, id, { timeout: 30000 });
+    await wait(8000);
+    const asked = await p.evaluate(() => !!document.querySelector("#filesbar[open]"));
+    await p.evaluate((id) => window.sagebrush.open(id), id);
+    await p.waitForFunction((id) => localStorage.getItem("sagebrush-current") === id && document.querySelectorAll(".cell .out").length === 4, id, { timeout: 30000 });
+    const said = await p.evaluate(() => document.querySelector("#status").textContent);
+    await wait(1500);
+    const s = await allDone(p), file = await reopened(p, 4);
+    ok(!asked && [s.outs, file].every((x) => x[0] === "11" && J(x.slice(2)) === J(["OLD-2", "OLD-3"])), `Run all, ${reactive ? "reactive" : "not reactive"}, another notebook shown when a file is to change: the later cells keep their output, in the file too: ${J([asked, s.outs, file])}`);
+    ok(said === "The change to late.csv wasn't made: another notebook was shown, so you couldn't be asked", "...and it is said on return: " + J(said));
+  }));
   rows.push(row("a stop before the start", [], async (p, ctx) => {
     await several(p, ctx, true);
     await ctx.route(RUNNER, async (route) => { await wait(20000); await route.abort().catch(() => {}); });

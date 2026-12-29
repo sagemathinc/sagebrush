@@ -638,6 +638,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           const c = told || halted ? null : find();
           if (!c || told || halted || !modRef.sandboxed(kernel)) return { status: "stopped" as const, images };
           inKernel = true;
+          const asked = kernel.refusals;
           const ran = await byAgent<any>(comp.runCells([id], { budget: 0 })).finally(() => { inKernel = false; });
           const r = Array.isArray(ran) ? ran[0] : ran;
           if (!here() || !r) return { status: "stopped" as const, images };
@@ -655,7 +656,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           const has = (k: string) => Array.isArray(r[k]) && r[k].includes(id);
           const stopped = r.stopped || r.interrupted || has("stale") || has("cancelled") || (Array.isArray(r.ran) && !r.ran.includes(id) && !has("failed"));
           const failed = r.ok === false || has("failed") || c.el.classList.contains("error");
-          return { status: stopped ? ("stopped" as const) : failed ? ("error" as const) : ("ok" as const), images };
+          // (a file change the person didn't allow, or a start refused: nothing after this cell is run, though it may end well)
+          const ends = kernel.refusedSince?.(asked)?.trim();
+          return { status: stopped ? ("stopped" as const) : failed ? ("error" as const) : ("ok" as const), images, ...(ends ? { ends } : {}) };
         },
         // (saved only if the workspace's copy has the shown code cells and their outputs: a save can end in a refusal it
         //  only says)
