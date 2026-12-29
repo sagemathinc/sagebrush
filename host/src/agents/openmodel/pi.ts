@@ -16,7 +16,7 @@
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Model, ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { CREDIT_LIMIT, errText, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, WordsError, type Privacy } from "./words.ts";
+import { CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CREDIT_WAIT_MAX, CREDIT_WAITS, creditOf, errText, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, WordsError, type Privacy } from "./words.ts";
 import { chargedOf } from "../../../../web/workspace/agent-chat/prices.ts";
 
 /** A tool as the model is told it (its arguments as JSON Schema properties). */
@@ -144,7 +144,7 @@ function refusalOf(status: number, said: unknown[], had: number): Refusal | null
   if (reply) return { kind: "reply" };
   return { kind: text ? "unknown" : "unsaid" };
 }
-type History = { chars?: number; shortened?: () => void };
+type History = { chars?: number; shortened?: () => void; /** it waits for the account's credit (or no longer) */ waits?: (on: boolean) => void };
 type Message = { role: string; content: string | { text?: string }[] };
 
 const wordsOf = (m: Message) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((p) => p.text ?? "").join(""));
@@ -188,7 +188,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
   let took = 0, noReasoning = false;
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
-    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0;
+    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, creditWaited = 0, creditTries = 0;
     const freeModel = (() => { try { return /:free$/.test(String(JSON.parse(body ?? "{}")?.model ?? "")); } catch { return false; } })();
     // (the OpenAI SDK's own x-stainless-* headers dropped: nothing needs them, and an endpoint of the person's own
     //  (a proxy) may refuse them)
@@ -239,18 +239,31 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       // (what's left of the credits, or of the key's limit, pays for less than the whole room: asked for what it does pay)
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(msg)?.[1])) : 0;
       if (attempts < MAX_ATTEMPTS && afford > 0 && afford < askedRoom()) { original = afford; setRoom(afford); continue; }
+      const after = retryAfterMs(r.headers.get("retry-after"));
+      // (the credit is set aside for requests that run beside this one, or have just run: a passing state, whatever else
+      //  the words say. The longest reply is set aside while a request runs: several at once ask for less each, after the wait)
+      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && /in[- ]flight/i.test(msg)))) {
+        if (askedRoom() > ROOM) { original ||= askedRoom(); setRoom(ROOM); }
+        const least = CREDIT_WAITS[creditTries]! * retryMs(), wait = after !== null && creditTries === 0 ? after : Math.max(after ?? 0, least);
+        if (creditTries >= CREDIT_WAITS.length || creditWaited + wait > CREDIT_WAIT_MAX * retryMs()) fail(new WordsError("credit_busy", CREDIT_BUSY));
+        creditTries++; creditWaited += wait; attempts--;
+        history.waits?.(true);
+        try { await sleep(wait, init?.signal); } finally { history.waits?.(false); }
+        continue;
+      }
       // (credits or a key's limit that don't pay for the longest reply can pay for the usual one: that's known by asking)
       if (attempts < MAX_ATTEMPTS && askedRoom() > ROOM && (r.status === 402 || r.status === 403) && (src === "openrouter_credits" || src === "openrouter_key_limit" || (r.status === 402 && !src))) { original ||= askedRoom(); setRoom(ROOM); continue; }
-      if ((r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new WordsError("credit_limit", CREDIT_LIMIT));
-      if (r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new WordsError("credit_limit", NO_CREDITS));
+      // (another endpoint's 402 is its own error, in its own words)
+      const spent = isOR ? creditOf(r.status, src, msg, (j?.error?.metadata?.raw ?? null) !== null || !!j?.error?.metadata?.provider_name) : null;
+      if (spent) fail(spent === "key" ? new WordsError("credit_limit", CREDIT_LIMIT) : spent === "account" ? new WordsError("no_credits", NO_CREDITS) : new WordsError("credit", CREDIT_SAID + msg));
       if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // An endpoint may name the field in a validation error or pass on its provider's refusal.
       const why = refusalOf(r.status, [j?.error?.message, j?.message, typeof j?.error === "string" ? j.error : "", j?.detail, j?.error?.metadata?.raw, !j || typeof j === "string" ? raw.slice(0, 1000) : "", j?.error?.code, j?.error?.type, j?.code, j?.type], askedRoom());
       // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words;
       //  OpenRouter can have the provider's own words apart, in `raw`)
-      const dropReasoning = () => {
-        if (attempts >= MAX_ATTEMPTS || !refused || !body || noReasoning || !(/reason/i.test(msg) || /reasoning|thinking/i.test(JSON.stringify(j?.error?.metadata?.raw ?? "")))) return false;
+      const dropReasoning = (sure = false) => {
+        if (attempts >= MAX_ATTEMPTS || !refused || !body || noReasoning || !(sure || /reason/i.test(msg) || /reasoning|thinking/i.test(JSON.stringify(j?.error?.metadata?.raw ?? "")))) return false;
         let b: any = null;
         try { b = JSON.parse(body); } catch {}
         if (!b || typeof b !== "object" || !Object.hasOwn(b, "reasoning")) return false;
@@ -258,6 +271,9 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         plain?.();
         return true;
       };
+      // (it's the thinking that has no room in the reply: a shorter one wouldn't have it either; not where the words give
+      //  the most a reply may have)
+      if (/max_tokens.{0,60}\b(?:must|should|needs? to|ha(?:s|ve) to) be (?:strictly )?(?:greater|larger|more|higher) than.{0,60}(?:thinking|reasoning)/i.test(`${msg}\n${JSON.stringify(j?.error?.metadata?.raw ?? "")}`) && dropReasoning(true)) continue;
       if (why?.kind === "other" || why?.kind === "unknown") {
         if (dropReasoning()) continue;
         if (body && !small && attempts < MAX_ATTEMPTS && askedRoom() > 2048) { small = true; original ||= askedRoom(); setRoom(2048); continue; }
@@ -292,19 +308,14 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         }
       }
       if (dropReasoning()) continue;
-      const after = retryAfterMs(r.headers.get("retry-after"));
       if (freeModel && (r.status === 429 || (r.status >= 500 && /rate.?limit/i.test(msg)))) {
         // (at least a second between tries, and at most FREE_TRIES of them, whatever Retry-After says)
         const wait = Math.max(after ?? retryMs() * 2 ** freeTries, FREE_MIN_WAIT());
         if (attempts < MAX_ATTEMPTS && freeTries < FREE_TRIES && freeWaited + wait <= FREE_WAIT_MAX) { freeWaited += wait; freeTries++; await sleep(wait, init?.signal); continue; }
         fail(new WordsError("free_rate_limited", FREE_LIMITED(who)));
       }
-      // (the longest reply is set aside from the budget while a request runs: several at once ask for less each, after the
-      //  wait below)
-      if (src === "openrouter_in_flight_budget" && askedRoom() > ROOM) { original ||= askedRoom(); setRoom(ROOM); }
-      // (tried again only for a passing failure by its status (5xx, 429, 408) or OpenRouter's in-flight budget, never by
-      //  a message's words; a wait asked for that's longer than RETRY_AFTER_MAX isn't waited)
-      if ((r.status >= 500 || r.status === 429 || r.status === 408 || src === "openrouter_in_flight_budget") && attempts < MAX_ATTEMPTS && tries < MAX_RETRIES && (after === null || after <= RETRY_AFTER_MAX)) {
+      // (tried again only for a passing failure by its status (5xx, 429, 408), never by a message's words; a wait asked for that's longer than RETRY_AFTER_MAX isn't waited)
+      if ((r.status >= 500 || r.status === 429 || r.status === 408) && attempts < MAX_ATTEMPTS && tries < MAX_RETRIES && (after === null || after <= RETRY_AFTER_MAX)) {
         tries++;
         await sleep(after ?? retryMs() * 2 ** tries, init?.signal);
         continue;

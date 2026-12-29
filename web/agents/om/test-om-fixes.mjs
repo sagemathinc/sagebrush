@@ -9,6 +9,8 @@
 // end of the current request, is never cut to fit a small context. Fake keys only, and stand-ins on this computer.
 //   bun web/agents/om/test-om-fixes.mjs
 import { createServer } from "node:http";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 // (this browser's storage, as the page has it: the keys, and OpenRouter's base pointed at a stand-in)
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
@@ -120,7 +122,7 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     const evs = [], h = om.turn("again", (d) => evs.push(d), "c"), t1 = Date.now(); while (!evs.some((x) => x.phase === "credit") && Date.now() - t1 < 5000) await new Promise((r) => setTimeout(r, 5)); const t2 = Date.now(); h.interrupt(); await h.done;
     ok(Date.now() - t2 < 500 && evs.at(-1).outcome === "interrupted" && chats.length - from === 1, "Stop ends the wait at once", [Date.now() - t2, evs.at(-1)]);
     from = chats.length; answer = () => ({ status: 402, body: { error: { code: 402, message: "Insufficient credits. Add more using https://openrouter.ai/settings/credits" } } });
-    ev = await turn("again"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && /out of credits/.test(ev.find((x) => x.type === "turn_error").message), "no credit at all: said at once", ev.find((x) => x.type === "turn_error"));
+    ev = await turn("again"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && ev.find((x) => x.type === "turn_error").code === "no_credits", "no credit at all: said at once, and that it's the account's", ev.find((x) => x.type === "turn_error"));
     // (said by its limit alone, whatever the status; and an endpoint of one's own that says as much isn't OpenRouter)
     process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined;
     for (const status of [402, 403, 429]) {
@@ -130,7 +132,21 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     { const or = t.openModel; t.openModel = { provider: "endpoint", base: s.base, model: "m", name: "m", tools: false }; t.omSession = undefined;
       from = chats.length; answer = () => ({ status: 402, body: { error: { message: "Too many in-flight requests on your plan" } } });
       ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && e?.code !== "credit_busy" && /Too many in-flight requests on your plan/.test(e?.message) && !/OpenRouter/.test(e.message), "an endpoint of one's own: asked once, its own words, nothing of OpenRouter's credit", [chats.length - from, e]);
+      from = chats.length; answer = () => ({ status: 402, body: { error: { message: "Insufficient credits on your plan" } } });
+      ev = await turn("again"); const e2 = ev.find((x) => x.type === "turn_error"); ok(chats.length - from === 1 && e2?.code !== "credit_limit" && /Insufficient credits on your plan/.test(e2?.message) && !/OpenRouter/.test(e2.message), "…nor where it says its credits are used up", e2);
+      for (const message of ["This request would exceed your available credits.", "Your account is out of credits: see https://openrouter.ai/settings/credits", "Key limit exceeded"]) {
+        answer = () => ({ status: 402, body: { error: { message } } });
+        ev = await turn("again"); const e3 = ev.find((x) => x.type === "turn_error"); ok(!/credit/.test(e3?.code) && e3?.message.includes(message), `…its error is none of OpenRouter's credit, whatever it says: ${message}`, e3); }
       t.openModel = or; t.omSession = undefined; }
+    from = chats.length; answer = () => ({ status: 402, body: { error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 12. To increase, visit https://openrouter.ai/settings/keys and raise the key's limit" } } });
+    ev = await turn("again"); ok(/This key's credit limit is used up/.test(ev.find((x) => x.type === "turn_error")?.message) && ev.find((x) => x.type === "turn_error").code === "credit_limit", "the key's own limit, not the account's balance, where OpenRouter points to the keys", ev.find((x) => x.type === "turn_error"));
+    // (which it is, only if OpenRouter says so: by its limit, its page, or in so many words. Else its own words)
+    for (const [status, message, limit_source, code, raw, behind] of [[402, "Something", "openrouter_key_limit", "credit_limit"], [403, "Key limit exceeded (total limit)", "", "credit_limit"], [402, "Something", "openrouter_credits", "no_credits"],
+      [402, "Insufficient credits", "", "credit"], [402, "Your account or API key has insufficient credits", "", "credit"], [402, "The credit limit is reached", "", "credit"], [402, "See https://openrouter.ai/settings/keys or https://openrouter.ai/settings/credits", "", "credit"],
+      [402, "Provider returned error", "", "model", "Insufficient Balance"], [402, "Insufficient credits", "", "model", undefined, "P"], [403, "This model needs an account with credits", "", "model"]]) {
+      answer = () => ({ status, body: { error: { code: status, message, metadata: { ...(limit_source ? { limit_source } : {}), ...(raw ? { raw, provider_name: "P" } : behind ? { provider_name: behind } : {}) } } } }); t.omSession = undefined;
+      ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(e?.code === code && (code !== "credit" || e.message === `OpenRouter says: ${message}`) && (!raw || e.message.includes(raw)), `HTTP ${status} "${message}"${limit_source ? ` (${limit_source})` : ""}: ${code}`, e);
+    }
     // (told "in a moment" each time: the first time as it says, then no sooner than these)
     process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined; from = chats.length; answer = () => ({ ...busy, headers: { "retry-after": "0.02" } });
     const t3 = Date.now(); ev = await turn("again"); ok(chats.length - from === 5 && Date.now() - t3 >= 600 && ev.some((x) => x.code === "credit_busy"), "told each time to try in a moment: the waits grow all the same", [chats.length - from, Date.now() - t3]);
@@ -145,7 +161,7 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
   from = chats.length;
   answer = () => ({ status: 402, body: { error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 200000 tokens, but can only afford 12." } } });
   ev = await turn("again");
-  ok(chats.length - from === 1 && ev.some((e) => e.code === "credit_limit"), "…for no reply at all: said at once", ev.at(-2));
+  ok(chats.length - from === 1 && ev.some((e) => e.code === "credit" && /^OpenRouter says: This request requires more credits.*can only afford 12\.$/.test(e.message)), "…for no reply at all: said at once, in its own words, for it doesn't say whose limit it is", ev.at(-2));
   // (a provider that takes less than the catalogue says; one that refuses whatever it's asked)
   from = chats.length;
   answer = () => (chats.at(-1).max_tokens > 20000 ? { status: 400, body: { error: { message: "max_tokens is too large: this model's maximum output is 16384" } } } : sse({ role: "assistant", content: "fits" }, { end: "stop" }));
