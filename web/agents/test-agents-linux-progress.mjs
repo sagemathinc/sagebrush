@@ -39,7 +39,8 @@ const ok = (id, cond, msg, detail) => { checks++; if (!cond) fails++; console.lo
   const shown = c({ type: "thinking_delta", text: "Waiting for another chat's turn to end (at most 2 Claude Code processes run in this tab)…" }); await sleep(700);
   const waits = last(); P.status({ text: "x", frac: null, short: "Claude Code 2.1.354 · signed in" }); await sleep(600);
   ok("LP-place", !shown && waits.state === "load" && waits.turns === true && last() === waits, "no place for one more program in this tab: it waits for another chat's turn, and isn't said to be ready", [shown, waits, last()]);
-  c({ type: "text_delta", text: "x" }); ok("LP-place-had", /^Claude Code began after \d s, once another chat's turn had ended\.$/.test(last().text) && last().state === "ready", "…and then says so", last());
+  P.had("a"); const same = last() === waits; P.had("c"); ok("LP-place-had", same && /^Claude Code began after \d s, once another chat's turn had ended\.$/.test(last().text) && last().state === "ready", "…and says so once the program has the message, not only when it answers", last());
+  const had = said.length; c({ type: "text_delta", text: "x" }); ok("LP-place-once", said.length === had, "…once", said.slice(had));
 }
 
 let server;
@@ -204,10 +205,14 @@ try {
   await draft(T2.id, { type: "turn_finished", outcome: "completed" });
   await fUntil(`__f.seen.filter((m) => m.turn).length > 1`); const T3 = await turnIn(); await sleep(1500);
   ok("LP-behind", T3.prompt === "do the next step", "the message that waited behind it goes next, by itself", T3);
+  await draft(T3.id, { type: "message_revised", message: "m", revision: 1 }); await draft(T3.id, { type: "text_delta", message: "m", revision: 1, text: "Then twins." });
   await draft(T3.id, { type: "turn_finished", outcome: "completed" }); await until(`document.querySelector('#stop').hidden`);
+  // (both answers stand under the later message: each says which one it's of)
+  const under = () => ev(`[...document.querySelectorAll('#log .turn')].map((t) => [t.querySelector('.tag.answers')?.textContent ?? '', /Infinitely many|Then twins/.exec(t.textContent)?.[0] ?? ''])`), which = await under(), asked = await ev(`[...document.querySelectorAll('#log .user')].map((u) => u.textContent.trim())`);
+  ok("LP-which", which.length === 3 && which[0][0] === "" && which[1][0].startsWith("Answers: ") && asked[0].includes(which[1][0].slice(9)) && which[1][1] === "Infinitely many" && which[2][0] === "Answers: do the next step" && which[2][1] === "Then twins", "an answer that doesn't stand under its own question says which it is", [which, asked]);
   const cards = await ev(`document.querySelectorAll('#log .model-prep').length`);
   await say("and twins?"); await fUntil(`__f.seen.filter((m) => m.turn).length > 2`); await sleep(1500);
-  ok("LP-next", await ev(`document.querySelectorAll('#log .model-prep').length`) === cards && await ev(`!!document.querySelector('#log .status.working')`), "the chat's next turn: the Working line, no card");
+  ok("LP-next", await ev(`document.querySelectorAll('#log .model-prep').length`) === cards && (await under()).at(-1)[0] === "" && await ev(`!!document.querySelector('#log .status.working')`), "the chat's next turn: the Working line, no card");
   await shot("after");
   // ---- the page ends while a turn runs in it
   const status = () => ev(`[...document.querySelectorAll('#log .status')].at(-1)?.textContent ?? ''`), retry = () => ev(`!!document.querySelector('#log [data-retry="same"]')`);
