@@ -58,7 +58,17 @@ export async function look(o: Opened, now = Date.now()): Promise<Look> {
   for (const n of Object.keys(o.manifest.files)) if (n !== "log.jsonl" && n !== c) await member(o, n);
   let messages = 0, first = "", last = "";
   const { events: log, unsent } = asSeen((await events(o, now)).all);
-  for (const e of log) if (e.method === "chat.message") { messages++; if (e.params.author === "person" && !unsent.has(e.params.id as string)) { last = line(String(e.params.text).replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => `(a picture${alt ? `: ${alt}` : ""})`).replace(/`agentfile:files\/([^\s`]+)`/g, (_, f) => plain(f)).replace(REFS, (_, f) => plain(f)), 160); first ||= last; } }
+  for (const { method, params } of log) {
+    const event = params.event as { type?: string; text?: string } | undefined;
+    if (method === "chat.message") {
+      messages++;
+      if (params.author !== "person" || unsent.has(params.id as string)) continue;
+    } else if (method !== "turn.event" || event?.type !== "text_delta") continue;
+    const text = method === "chat.message" ? params.text as string : event?.text;
+    if (!text?.trim()) continue;
+    last = line(text.replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => `(a picture${alt ? `: ${alt}` : ""})`).replace(/`agentfile:files\/([^\s`]+)`/g, (_, f) => plain(f)).replace(REFS, (_, f) => plain(f)), 160);
+    first ||= last;
+  }
   const x = o.zip.has(c) ? contextOf(o.manifest.agent.program, await lines(o, c), { id: "x", cwd: "/", now }) : null;
   return { manifest: o.manifest, bytes: o.bytes, messages, first, last, context: x && { messages: x.messages, compacted: x.compacted } };
 }
@@ -99,7 +109,7 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
     if (Array.isArray(params.messages)) params.messages = params.messages.map(local);
   }
   // (a Markdown address with a space or a bracket in it has to stand in <>)
-  const here = (match: string, rest: string, at: number, all: string) => {
+  const here = (match: string, rest: string, at: number, all: string, attached?: Set<string>) => {
     // Try the whole address first, including an older file's unescaped name. What follows a refOf
     // address belongs to the sentence (even a dot: attachmentName doesn't allow one at the end).
     let end = rest.length, n = names.get("files/" + plain(rest));
@@ -109,15 +119,25 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
     }
     if (!n) return match;
     const p = join(to.files, n);
+    attached?.add(p);
     return (all[at - 1] === "(" && all[at - 2] === "]" && /[\s()]/.test(p) ? `<${p}>` : p) + rest.slice(end);
   };
   let seq = 0, cleared: number | undefined, chunk: string[] = [];
   const close = () => { if (chunk.length) put(join(to.chat, "chunks", `${pad(seq - chunk.length + 1)}-${pad(seq)}.jsonl`), chunk.join("\n") + "\n"); chunk = []; };
   const questions = new Map<string, string>();
+  // Only record paths resolved from this file, after naming them here. eventOf drops any
+  // list supplied by the file itself. Keep these with answers and incoming agent messages.
+  const relocate = (p: { text?: unknown; attached?: string[] }, remember: boolean) => {
+    if (typeof p.text !== "string" || !p.text.includes(FILE_REF)) return;
+    const attached = remember ? new Set<string>() : undefined;
+    p.text = p.text.replace(REFS, (m, rest, at, all) => here(m, rest, at, all, attached));
+    if (attached?.size) p.attached = [...attached];
+  };
   const add = (e: Event) => {
-    for (const p of [e.params, e.params.event] as { text?: unknown }[]) if (typeof p?.text === "string" && p.text.includes(FILE_REF)) p.text = p.text.replace(REFS, here);
+    relocate(e.params, e.method === "chat.message" && e.params.author === "agent");
+    const ev = e.params.event as { type: string; text?: string; attached?: string[]; picture?: { path: string } } | undefined;
+    if (ev) relocate(ev, ev.type === "text_delta");
     // (a picture it drew: only one that came with it)
-    const ev = e.params.event as { picture?: { path: string } } | undefined;
     if (ev?.picture) { const p = ev.picture.path.replace(REFS, here); if (p !== ev.picture.path && !p.startsWith(FILE_REF)) ev.picture.path = p; else delete ev.picture; }
     const x = { seq: ++seq, t: e.t, method: e.method, params: { ...e.params, conversation: to.conversation } };
     // Questions are separate events. Keep them in the quotation too, so that an answer like “yes” makes sense.

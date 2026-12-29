@@ -22,6 +22,7 @@ import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./
 import { LocationDoc } from "../location-doc.ts";
 import { spaceFilesOf } from "../../agents/page/space-view.ts";
 import { addressOf, HomeUnknown, names as nameable, OutsideHome, resolve, resolveSoon } from "../address.ts";
+import { placeIOOf } from "../place-io.ts";
 import { fileTools } from "../../agents/om/file-tools.ts";
 import { download, DOWNLOAD_MAX, leftWords } from "../place-download.ts";
 import { ENTRIES_MAX, walk } from "./host-download.ts";
@@ -609,6 +610,28 @@ try {
     const soon3 = await Promise.race([r3, new Promise((r) => setTimeout(r, 1000, "still waiting"))]);
     ok(soon3 === "stopped", "\u2026and while the host is being reached: at once", soon3);
     up(false); L1.close(); L2.close(); L3.close();
+  }
+
+  // ---- a folder of more files than the host gives at once: its list says it isn't whole; the whole one has every file, or is refused
+  {
+    mkdirSync(join(home, "great-many"));
+    for (let i = 0; i < 5200; i++) writeFileSync(join(home, "great-many", `f${i}.txt`), "x");
+    const io = placeIOOf(L), some = await io.list("/great-many"), { entries: all } = await io.listWhole("/great-many", { live: true });
+    ok(some.truncated === true && some.entries.length === 5000, "a folder of 5,200 files: its list says it isn't whole", [some.truncated, some.entries.length]);
+    ok(all.length === 5200 && new Set(all.map((e) => e.name)).size === 5200 && all.every((e) => e.kind === "file" && e.version), "\u2026and the whole one has every file, each with its version", all.length);
+    writeFileSync(join(home, "great-many", "one-more.txt"), "x");
+    ok((await io.listWhole("/great-many", { live: true })).entries.some((e) => e.name === "one-more.txt"), "\u2026one added since is in the next");
+    mkdirSync(join(home, "linked"));
+    writeFileSync(join(home, "linked", "a.txt"), "x");
+    symlinkSync(join(home, "linked", "a.txt"), join(home, "linked", "to-a")); symlinkSync(join(home, "nowhere"), join(home, "linked", "to-nothing")); symlinkSync(join(home, ".sagebrush-host"), join(home, "linked", "to-host"));
+    const linked = await io.listWhole("/linked", { live: true });
+    ok(linked.left === 2 && linked.entries.map((e) => e.name).join() === "a.txt,to-a", "\u2026and says how many links in it can't be followed (one leads nowhere, one into the host's own folder)", linked);
+    ok(!("truncated" in (await io.list("/"))), "a list that is whole doesn't say otherwise");
+    // (hosts that answer otherwise: `answer` is what they say to fs.list)
+    const entries = Array.from({ length: 5 }, (_, i) => ({ name: `f${i}`, kind: "file", size: 1, mtime: 1, etag: "e" }));
+    const from = async (answer) => { const c = { online: () => true, ensure: async () => true, onNotify: () => () => {}, onState: () => () => {}, call: async (m) => (m === "fs.list" ? answer() : { result: { home: "/h" } }) }; const X = hostLocation(c, { id: "whole", label: "old host", place: "o" }); try { return await placeIOOf(X).listWhole("/d", { live: true }).then((l) => l.entries.length, (e) => e.message); } finally { X.close(); } };
+    const is = [await from(() => ({ result: { entries, total: 5, version: "1" } })), await from(() => ({ result: { entries, truncated: true } })), await from(() => ({ result: { entries } })), await from(() => ({ result: { entries, total: 5, version: "1", truncated: true } })), await from(() => { throw new Error("no answer in time"); })];
+    ok(is[0] === 5 && /more than the host lists/.test(is[1]) && /doesn't say whether/.test(is[2]) && /more than the host lists/.test(is[3]) && typeof is[4] === "string", "a list cut short, one from a host that doesn't say how many there are, and one that doesn't come: none is taken for whole", is);
   }
 
   // ---- a folder's listing, by a stand-in for the host: pages of at most 5000, a version that changes with the folder

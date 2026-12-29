@@ -33,7 +33,7 @@ const running = () => [
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./activity.js", import.meta.url).href) as Promise<Mod>).then((m) => (view = m.mountActivity({
-    activity, running, things: things.list, look: () => void things.look(), openThing: things.open, stopThing: things.stop,
+    activity, running, limit, things: things.list, look: () => void things.look(), openThing: things.open, stopThing: things.stop,
     async stop(r) {
       const l = hostAgents?.about(r.id);
       if (!l) { const t = state.threads.find((x) => x.id === r.id); if (t) session.interrupt(t); return null; }
@@ -47,14 +47,15 @@ async function load(): Promise<View | null> {
   })), () => { opening = null; return null; });
   return opening;
 }
+/** How many wakes a day a computer allows, to be changed: in its own window, the one place for it. */
+const limit = (host: string, paid: boolean) => hostAgents?.panel(host, paid ? "paid-wakes" : "wakes");
 async function resume(host: string) {
   const a = await activity.call(host, "sensor.pause", { paused: false });
   if ("no" in a) toast(a.no, 5000); else void activity.load(host);
 }
-/** `raise`: with how many wake-ups a day are allowed (for a paid model's chat, or for all of that computer) to change. */
-async function show(where?: Where, sensor?: string, raise?: "all" | "chat") {
+async function show(where?: Where, sensor?: string) {
   const v = await load();
-  if (v) v.open(where, sensor, raise); else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
+  if (v) v.open(where, sensor); else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 
 /** The computer of the chat shown, and what's its own there. */
@@ -101,8 +102,8 @@ function drawList() {
   const ul = el("ul", "wl-rows"), at = list.box.querySelector(".wl-rows")?.scrollTop ?? 0;
   ul.tabIndex = 0; ul.setAttribute("aria-label", "What can start this agent by itself");
   for (const r of w.rows) { const li = el("li", r.paused ? "off" : "", r.words); li.title = r.title; if (r.paused && !l.host.paused) li.append(el("small", "", "paused")); ul.append(li); }
-  const chat = state.current, host = l.host.id, act = (words: string, title: string, onclick: () => void) => Object.assign(el("button", "wl-act", words), { type: "button", title, onclick });
-  const note = (t: Wait) => { const p = el("p", t.holds ? "wl-note holds" : "wl-note", t.words); if (t.act) p.append(" ", t.act === "resume" ? act("Resume", `Wake-ups on ${l.host.name} go on`, () => void resume(host)) : act("Raise…", "Allow more a day, in Activity", () => { list?.shut(); show({ host, conversation: chat }, undefined, t.act === "raise" ? "all" : "chat").catch(() => {}); })); return p; };
+  const host = l.host.id, act = (words: string, title: string, onclick: () => void) => Object.assign(el("button", "wl-act", words), { type: "button", title, onclick });
+  const note = (t: Wait) => { const p = el("p", t.holds ? "wl-note holds" : "wl-note", t.words); if (t.act) p.append(" ", t.act === "resume" ? act("Resume", `Wake-ups on ${l.host.name} go on`, () => void resume(host)) : act("Raise…", `Allow more a day, in the window of ${l.host.name}`, () => { list?.shut(); limit(host, t.act === "raise-chat"); })); return p; };
   const more = Object.assign(el("button", "wl-more", "Change them…"), { type: "button", title: "Pause, run or delete them, in Activity", onclick: () => { list?.shut(); show({ host: l.host.id, conversation: state.current }).catch(() => {}); } });
   const on = document.activeElement as HTMLElement | null, inside = !!on && list.box.contains(on), focused = inside && !list.jobs.contains(on) && on !== list.box ? on!.className : "";
   // (what it started that goes on after its turns: each can be ended here. A job's row stays the same one as its words

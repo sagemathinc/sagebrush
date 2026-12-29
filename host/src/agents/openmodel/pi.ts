@@ -17,6 +17,7 @@ import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamF
 import type { AssistantMessage, Model, ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CREDIT_WAIT_MAX, CREDIT_WAITS, creditOf, errText, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, WordsError, type Privacy } from "./words.ts";
+import { chargedOf } from "../../../../web/workspace/agent-chat/prices.ts";
 
 /** A tool as the model is told it (its arguments as JSON Schema properties). */
 export type ToolSpec = { name: string; args: Record<string, unknown>; required: string[]; doc: string };
@@ -84,7 +85,7 @@ export function webTap(done: (w: WebUse) => void): (ev: any) => void {
     if (us && !sent) {
       sent = true;
       const searches = Number(us.server_tool_use_details?.web_search_requests) || 0;
-      const cost = Number.isFinite(Number(us.cost)) ? Number(us.cost) : null;
+      const cost = chargedOf(us) ?? null;
       if (searches > 0 || sources.size) done({ searches: Math.max(searches, sources.size ? 1 : 0), sources: [...sources].map(([url, title]) => ({ url, title })), cost });
     }
   };
@@ -325,7 +326,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
 }
 
 /** How a run's model is called: pi-ai's Model, how a turn streams, and the last request's failure in our words. */
-export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; onWeb?: (w: WebUse) => void; webTurn(): void };
+export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; onWeb?: (w: WebUse) => void; webTurn(): void; /** what the last request cost the person, if OpenRouter said */ searches?: number; charged?: number };
 
 /** An OpenAI-compatible model (OpenRouter, an endpoint of the person's) as a PiSpec. */
 export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; /** the conversation's name for OpenRouter, which then keeps to one provider for it: another has none of it in its cache, and reads it all again at the full price */ session?: string; history?: History; /** its reasoning setting was refused, and left out */ plain?: () => void; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
@@ -339,11 +340,11 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
   let last: string | null = null, turnSearches = 0;
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
   const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m) => (last = m), o.history ?? {}, o.plain,
-    (body) => (body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null));
+    (body) => { const web = body?.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null; return isOR ? (ev) => { if (ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); } : web; });
   const spec: PiSpec = {
     model, failure: () => last, webTurn: () => { turnSearches = 0; },
     stream: ({ maxTokens, temperature }) => (m, ctx, opts) => {
-      last = null;
+      last = null; spec.searches = spec.charged = undefined;
       return api.streamSimple(m, ctx, {
         ...opts, ...(isOR && o.session ? { sessionId: o.session } : {}), apiKey: o.key() || "none", temperature, maxTokens: o.caps?.maxTokens ?? maxTokens, maxRetries: 0, fetch: f, identity: null as any,
         onPayload: (p: any) => ({
@@ -395,11 +396,12 @@ export function textToolCall(text: string, tools: Map<string, Set<string>>): { n
 }
 
 /** What one request used, as its provider said (meters.mjs's words for it). Its cost only when the provider says it. */
-export type RequestUse = { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; cost_usd?: number };
-/** pi-ai's usage of a request, in those words. (It writes 0 for the thinking and the cache a provider says nothing of: those are left out.) */
-export const requestUse = (u: AssistantMessage["usage"] | undefined): RequestUse | null => {
-  if (!u || !(u.input || u.output || u.cacheRead || u.cacheWrite)) return null;
-  return { input_tokens: u.input ?? 0, output_tokens: u.output ?? 0, ...(u.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(u.cost?.totalFromProvider ? { cost_usd: u.cost.total } : {}) };
+export type RequestUse = { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; searches?: number; cost_usd?: number };
+/** pi-ai's usage of a request, in those words. `charged`: its cost as OpenRouter's stream said it (chargedOf), as pi-ai
+ *  passes one on only when it also says whose key it was. (It writes 0 for the thinking and the cache a provider says nothing of: those are left out.) */
+export const requestUse = (u: AssistantMessage["usage"] | undefined, charged = u?.cost?.totalFromProvider ? u.cost.total : undefined, searches?: number): RequestUse | null => {
+  if (!u || !(u.input || u.output || u.cacheRead || u.cacheWrite || searches || charged !== undefined)) return null;
+  return { input_tokens: u.input ?? 0, output_tokens: u.output ?? 0, ...(u.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(searches ? { searches } : {}), ...(charged !== undefined ? { cost_usd: charged } : {}) };
 };
 
 const textResult = (r: ToolOut): AgentMessage => ({ role: "user", content: `${TEXT_CALL_NUDGE}\nIts result${r.isError ? " (an error)" : ""}:\n${clip(r.text) || "(no output)"}`, timestamp: Date.now() });
@@ -611,10 +613,10 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         used.add(c.id);
       }
       o.onMessage?.(m);
-      const u = m.usage, use = requestUse(u);
+      const u = m.usage, use = requestUse(u, spec.charged, spec.searches);
       if (use) o.onUse?.(use);
       const pin = (u?.input ?? 0) + (u?.cacheRead ?? 0) + (u?.cacheWrite ?? 0);
-      tokensIn += pin; tokensOut += u?.output ?? 0; cost += u?.cost?.total ?? 0;
+      tokensIn += pin; tokensOut += u?.output ?? 0; cost += use?.cost_usd ?? 0;
       if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }
       const text = textOf(m);
       if (m.stopReason === "error" || m.stopReason === "aborted") {

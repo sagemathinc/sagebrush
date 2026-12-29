@@ -181,4 +181,38 @@ await rig("agents-bookmarks-files", async (K) => {
   ok(saved && same.every(Boolean) && i1 === "1,3,4", "…saved, which gives the cells ids: there, and only their icons say so", [saved, same, i1]);
   await K.press("#close"); await K.open(); const after = await each(), i2 = await icons();
   ok(after.every(Boolean) && i2 === "1,3,4", "…and in a page opened anew", [after, i2, marks().filter((m) => /older/.test(m.to))]);
+
+  // ---- on a phone a file lies over the whole chat: the bookmark of a message in that chat shows the message all the same
+  writeFileSync(join(home, "over.txt"), "Lies over the chat.\n".repeat(40));
+  await K.size(390, 844, true); await K.open(); await P.ev(`(document.querySelector(${js(K.row(sums))}).click(), true)`); await P.until(`!!document.querySelector("#log .turn .mark-msg")`, 20_000);
+  await P.ev(`(document.querySelector("#log .turn .mark-msg").click(), document.querySelector(".top .mark-chat").click(), true)`);
+  await until(() => ["message", "chat"].every((k) => marks().some((m) => m.kind === k)), 15_000);
+  const over = `!!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("#artifacts")`, its = `[...document.querySelectorAll("#marks-page .k-e")].filter((e) => e.innerText.includes("Partial sums"))`;
+  for (const [w, h] of [[390, 844], [360, 740]]) {
+    await K.size(w, h, true); await sleep(200); const got = [];
+    for (const i of [0, 1]) {
+      await open("/over.txt"); await P.until(over, 10_000);
+      await P.ev(`(document.querySelector(${js(ROW)}).click(), true)`); await P.until(`${its}.length === 2`, 15_000); await P.ev(`(${its}[${i}].querySelector(".k-go").click(), true)`);
+      const chat = await seen(`!document.body.classList.contains("marks-on") && !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("main") && !(${over})`, 5000);
+      got.push({ chat, marked: await seen(`!!document.querySelector("#log .msg-here")?.checkVisibility()`, 1000) });
+      await seen(`!document.querySelector("#log .msg-here")`, 5000);
+    }
+    ok(got.every((x) => x.chat) && got.filter((x) => x.marked).length === 1, `${w} px, a file over the chat: the bookmarks of its message and of the chat itself show the chat, the message marked`, got);
+    await K.shot(`phone-over-${w}`);
+  }
+  // (typed in the file and the bookmark pressed at once: written as the file is put away, not a moment later as it saves
+  //  itself, and there as it's opened again)
+  const words = "Typed just before. ", ED = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) textarea")].find((t) => /Lies over/.test(t.value))`;
+  await open("/over.txt"); await P.until(over, 10_000);
+  if (!(await seen(`!!${ED}`, 1500))) await P.ev(`([...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .mode-toggle")].find((b) => !b.hidden && /Edit/.test(b.textContent)).click(), true)`);
+  await P.until(`!!${ED}`, 10_000);
+  const put = await P.ev(`(async () => {
+    const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${js(PLACE)}), w = l.writeIfUnchanged, t = ${ED}, t0 = performance.now(); let written = 0, away = 0;
+    l.writeIfUnchanged = function (...a) { written ||= performance.now() - t0; return w.apply(l, a); };
+    t.focus(); t.setSelectionRange(0, 0); document.execCommand("insertText", false, ${js(words)}); ${its}[0].querySelector(".k-go").click();
+    while (performance.now() - t0 < 5000 && !(written && away)) { if (!document.body.classList.contains("has-artifact")) away ||= performance.now() - t0; await new Promise((r) => setTimeout(r, 5)); }
+    l.writeIfUnchanged = w; return { written, away }; })()`);
+  const onDisk = await until(() => readFileSync(join(home, "over.txt"), "utf8").startsWith(words), 10_000);
+  await open("/over.txt"); await P.until(over, 10_000);
+  ok(put.away > 0 && put.written > 0 && put.written - put.away < 400 && onDisk && await seen(`${ED}?.value.startsWith(${js(words)})`, 5000), "typed in the file and gone to the message at once: written as the file is put away, and there as it's opened again", [put, onDisk]);
 });
