@@ -1,8 +1,11 @@
 // The messaging tools every agent on this host has (P6, part 2; messages/messages.ts). Who sends is the calling
 // conversation (the tool endpoint's token), never anything in the call.
 //   list_agents {}                                   the agents this one may write to (sharing a tag), with handles
-//   send_message {to, text, within_minutes?}         a message to an agent's handle; says what became of it
+//   send_message {to, text, within_minutes?, person_said?}  a message to an agent's handle; says what became of it.
+//                                                    person_said: the person's own messages that it's about, by address:
+//                                                    this host shows them to the other agent itself (xchat/word.ts)
 import type { Messages } from "../messages/messages.ts";
+import { WORDS_MAX } from "../xchat/word.ts";
 import type { ToolTable } from "./table.ts";
 
 export function registerMessageTools(t: ToolTable, msgs: Messages) {
@@ -22,17 +25,18 @@ export function registerMessageTools(t: ToolTable, msgs: Messages) {
   t.register({
     name: "send_message",
     uses: ["messages"],
-    description: "Send a message to another of the person's agents, by its handle (list_agents shows who). It arrives in that agent's conversation as yours. Say what you need plainly; don't send the same message again and again. Never send a secret.",
+    description: "Send a message to another of the person's agents, by its handle (list_agents shows who). It arrives in that agent's conversation as yours. Say what you need plainly; don't send the same message again and again. If it rests on something the person said, name their message in person_said instead of retelling it. Never send a secret.",
     inputSchema: {
       type: "object",
       properties: {
         to: { type: "string", description: "the agent's handle, e.g. @lite-docs, or @lite-docs@studio on another host" },
         text: { type: "string", description: "the message" },
         within_minutes: { type: "number", description: "if it can't be delivered within this many minutes (messages paused, its host not connected), discard it" },
+        person_said: { type: "array", items: { type: "string" }, description: `the person's own messages this rests on, at most ${WORDS_MAX}, each by its address (message:<chat>/<message>, from find_message): this host shows the other agent the person's words, when they were written, and what they answered, from its own record` },
       },
       required: ["to", "text"],
       additionalProperties: false,
     },
-    handler: (chat, a) => msgs.send(chat, a.to, a.text, a.within_minutes),
+    handler: (chat, a) => msgs.send(chat, a.to, a.text, a.within_minutes, a.person_said),
   });
 }

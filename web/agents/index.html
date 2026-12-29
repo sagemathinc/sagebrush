@@ -20,7 +20,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%23AE472A%22/%3E%3Cpath fill=%22%23FADEB6%22 d=%22M4.4 30.8 L7.4 30.8 L10.6 30.6 L13.7 30.2 L16.7 29.6 L19.3 28.8 L21.6 27.7 L23.3 25.9 L23.9 23.4 L22.9 21.3 L21.2 20.1 L19.5 19.4 L17.7 18.9 L16.1 18.4 L14.9 18.0 L14.4 17.6 L14.2 17.1 L14.3 16.8 L14.5 16.4 L14.8 16.1 L15.4 15.6 L16.0 15.2 L16.7 14.8 L17.4 14.3 L18.0 13.7 L18.3 13.3 L18.4 12.8 L18.3 12.4 L18.1 12.0 L17.7 11.7 L17.2 11.6 L16.8 11.7 L16.4 11.9 L15.9 12.3 L15.4 12.6 L14.7 13.0 L13.9 13.5 L13.1 14.0 L12.3 14.8 L11.7 15.8 L11.4 17.3 L11.9 19.2 L13.3 20.5 L14.9 21.4 L16.6 22.0 L18.3 22.6 L19.5 23.2 L20.1 23.7 L20.1 23.8 L20.1 23.9 L19.5 24.3 L18.0 24.9 L15.8 25.4 L13.2 25.7 L10.3 25.8 L7.4 25.8 L4.6 25.6 L3.6 25.8 L2.7 26.3 L2.1 27.1 L1.9 28.1 L2.1 29.1 L2.6 30.0 L3.4 30.6 Z%22/%3E%3Cpath fill=%22%23BAC49E%22 d=%22M16.4 13.8C13.6 8.6 17.6 4.2 28.4 3C28.2 10.4 24 15 16.4 13.8Z%22/%3E%3C/svg%3E">
 <meta name="description" content="Chat with AI agents beside your notebooks, documents and files, in Sagebrush.">
 <style>
-  :root { --ink: #24231f; --muted: #5f5e57; --line: #e3e0d6; --bg: #faf9f5; --side: #f2f0e8; --card: #fff; --accent: #c2410c; --accent2: #4a6b49; --ok: #2f7d3a; --bad: #b3412f; --code: #f4f2ec; }
+  :root { --ink: #24231f; --muted: #5f5e57; --line: #e3e0d6; --bg: #faf9f5; --paper: #fff; --side: #f2f0e8; --card: #fff; --accent: #c2410c; --accent2: #4a6b49; --ok: #2f7d3a; --bad: #b3412f; --code: #f4f2ec; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; }
@@ -330,6 +330,8 @@
     @container sb-top (max-width: 600px) { .top .wordmark { display: none; } }
   }
   .demo.live { color: var(--ok); border-color: #b9d7b5; } body.ui-next .demo.live { color: var(--muted); border: 0; padding: 0; }
+  /* (a lot of text is read here: on white, and in the dark on the darkest, which also shows where the log ends) */
+  #log, #task-view { background: var(--paper); }
   #log { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 24px 16px calc(8px + var(--kept, 0px)); }
   /* (in line with the box under it, and where it was as its scrollbar comes) */
   body.ui-next #log { scrollbar-gutter: stable both-edges; }
@@ -349,6 +351,7 @@
   /* (a chat nobody answers yet: how to start, in the place of "Ask anything", page/no-agent.ts) */
   #empty-start { display: none; margin: 0; } body.no-agent #empty-start { display: block; } body.no-agent #empty > div { display: none; }
   #empty-start button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent2); text-decoration: underline; cursor: pointer; }
+  #empty-start .linux-invitation { display: block; margin-top: 14px; font-size: 13.5px; overflow-wrap: anywhere; } #who-info .linux-invitation { margin: 8px 0 0; overflow-wrap: anywhere; }
   #empty .try-end { display: none; } body.ui-next #empty .try-end { display: inline; }
 
   .user { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 18px; }
@@ -538,6 +541,7 @@
   .composer .row:has(#stop:not([hidden])) #delegate span { display: none; }
   .composer .row:has(#stop:not([hidden])) #delegate svg { display: block; }
   #send-hint { order: 99; flex-basis: 100%; text-align: right; font-size: 12px; color: var(--muted); }
+  #send-hint.long { text-align: left; overflow-wrap: anywhere; }
   #send-hint button { font-size: 12px; margin-left: 4px; }
   #attach-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
   /* (the connection's bar, A14: after the composer in tab order; its two live regions are always in the page, empty
@@ -588,6 +592,7 @@
   .pane-head .open-full { flex: none; margin: 0 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; font-size: 13px; color: var(--ink); text-decoration: none; white-space: nowrap; }
   .pane-head .open-full:hover { background: var(--side); }
   .pane-head .open-full[hidden] { display: none; }
+  .pane-head .notebook-link[hidden] { display: block; visibility: hidden; }
   /* (a code or text file: View in colour, ✎ Edit with the colours behind the text typed; one font and padding for both
      layers, so they line up, #1618) */
   .file-path .mode-toggle { font: 12px system-ui, sans-serif; border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 1px 8px; cursor: pointer; }
@@ -624,6 +629,7 @@
     .nb-artifact .sbnb .cell .adder button { padding: 1px 8px; }
   }
   /* (the label spans the cell's grid, the gutter and the code: in the gutter column alone it squeezed the code, BAC-1) */
+  .nb-written { grid-column: 2; font-size: 13px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
   .nb-agent-mark { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); margin: 0 0 2px var(--gutter, 44px); }
   /* (a dot over the icon's corner: a tab is as wide and as high while its notebook runs as before and after) */
   .tab { position: relative; } .tab-ic { position: relative; display: inline-block; }
@@ -842,6 +848,7 @@
   .sb-relay-row { display: flex; align-items: center; gap: 8px; height: 36px; } .sb-relay-row code { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; }
   .sb-relay-msg { margin: 2px 0 12px; min-height: 1.4em; } .sb-relay-tokens { margin: 10px 0; } .sb-relay-tokens summary { cursor: pointer; color: var(--muted); }
   .sb-hosts-add { position: relative; display: flow-root; } .sb-hosts-room { visibility: hidden; } .sb-hosts-wait { position: absolute; margin: 0; }
+  .sb-hosts-closed, .sb-hosts-msg { overflow-wrap: anywhere; }
   .sb-hosts-signin button { margin-left: 4px; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 13px; padding: 4px 11px; cursor: pointer; }
   .sb-relay-list { max-height: 30vh; overflow-y: auto; } .sb-relay-one { display: flex; align-items: center; gap: 8px; min-height: 34px; } .sb-relay-one > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .sb-relay-acts { display: flex; gap: 6px; flex: none; }
   /* (a folded section is its heading, never less: without this a long open Files list shrank a folded Agents below its
@@ -911,6 +918,11 @@
   .model-prep.install { max-width: 460px; }
   .model-prep.install .prep-line { justify-content: space-between; }
   .model-prep.install .prep-line b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .model-prep.linux { max-width: 460px; }
+  .model-prep.linux .prep-note { display: block; margin-top: 6px; color: var(--muted); }
+  .model-prep.linux .retry-row { margin-top: 8px; }
+  .model-prep.linux .prep-quiet { margin-top: 8px; }
+  .model-prep.linux .prep-quiet[hidden] { display: none; }
   .model-prep.ready { padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; }
   .model-prep.stopped { color: var(--muted); }
   .model-prep.failed { color: var(--bad); border-color: var(--bad); }
@@ -1071,6 +1083,7 @@
   .copy-code[hidden] { display: none; }
   .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .retry-row button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .retry-row a.credit-link { font-size: 13px; padding: 4px 6px; align-self: center; color: inherit; } .hcs-key a { color: inherit; }
   .retry-row button.retry:hover { border-color: #b5b0a0; }
   .status.retried { color: var(--muted); }
   .avatar[data-agent="open"] { color: inherit; font-size: 14px; }

@@ -18,6 +18,7 @@ import * as CR from "./crmath";
 import * as PG from "./pygamma";
 import { floatRepr, intDigits } from "./format";
 import { admitHeap, heapLimit } from "./heap";
+import { pause } from "./heap";
 import { documentBuiltin } from "./builtin-docs";
 
 export const sysModules = new PyDict();
@@ -28,7 +29,15 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // grading allowance is armed, check a module sys.modules already holds
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
-  load: (name: string) => any | null;
+  // (from: the globals of the code whose import this is; null for an import by name at a program's request, __import__
+  // or importlib; undefined for the runtime's own)
+  load: (name: string, from?: any) => any | null;
+  /** Plain Python: an import by one of the library's files searches the program's folder too, as Python's does. In the
+   * other languages it does not (src/compile.ts searched), as their programs never named the library's Python files.
+   * False until a Python program or cell runs: what comes before (a warm-up, a completion) is the library's own. */
+  plain: boolean;
+  /** The program's or session's folder, as given to sys.path; null if there is none. */
+  folder: string | null;
   // Notebook import dependencies, including negative searches and sys.modules hits.
   search?: (base: string, isPackage: boolean) => void;
   cached?: (module: any, name?: string) => void;
@@ -45,6 +54,8 @@ export const loader: {
   nsPath: (m: any) => any;
 } = {
   load: () => null,
+  plain: false,
+  folder: null,
   exec: () => null,
   localNames: () => new Set(),
   graded: () => {},
@@ -193,7 +204,7 @@ export function memoryGuard(what: string, needBytes: number | bigint, limitBytes
   throw raiseExc(e);
 }
 
-export function importModule(name: string): any {
+export function importModule(name: string, from?: any): any {
   // (a module's name is never one of the runtime's own, checked before the
   // lookup so a pre-seeded sys.modules entry cannot smuggle one in: rule 6)
   // (no `$` anywhere, no empty part; no allocation, as this runs on every import)
@@ -220,7 +231,7 @@ export function importModule(name: string): any {
       e.name = name;
       throw e;
     }
-    importModule(name.slice(0, dot));
+    importModule(name.slice(0, dot), from);
     // The parent's __init__ may have imported this module already.
     const now = dictGet(sysModules, name);
     if (now !== undefined) return now === null ? halted(name) : now;
@@ -272,7 +283,7 @@ export function importModule(name: string): any {
       if (typeof value === "function" && !isType(value)) documentBuiltin(value, name, k);
     }
   } else {
-    m = loader.load(name);
+    m = loader.load(name, from);
     if (m === null) {
       const e = T.ModuleNotFoundError(`No module named '${name}'`);
       e.name = name;
@@ -331,7 +342,7 @@ function handleFromlist(m: any, fromlist: any, recursive: boolean): void {
 // are recomputed after it advances even if its parent's path is unchanged; compile.ts's nsRefresh)
 export const importEpoch = { n: 0 };
 newBuiltinModule("_pyjs_import", (m) => {
-  m.find_and_load = builtin((name: any) => importModule(name), "find_and_load");
+  m.find_and_load = builtin((name: any) => importModule(name, null), "find_and_load");
   m.invalidate_caches = builtin(() => {
     importEpoch.n++;
     return null;
@@ -371,7 +382,7 @@ export function defaultImport(name: any, globals: any = null, _locals: any = nul
     const pkg = globals instanceof PyDict ? dictGet(globals, "__package__") ?? dictGet(globals, "__name__") : null;
     full = resolveRelative(name, lv, pkg);
   }
-  const m = importModule(full);
+  const m = importModule(full, globals instanceof PyDict ? { __file__: dictGet(globals, "__file__") } : null);
   if (fromlist !== null && O.truth(fromlist)) {
     if (hasAttr(m, "__path__")) handleFromlist(m, fromlist, false);
     return m;
@@ -475,13 +486,13 @@ const gdict = (g: any) => (g === undefined || g === null ? null : globalsDict(g)
 export function importTop(name: string, g?: any, b?: any): any {
   const c = customImport(b);
   if (c !== null) return callObj(c, [name, gdict(g), null, null, 0]);
-  importModule(name);
+  importModule(name, g);
   return dictGet(sysModules, name.split(".")[0]);
 }
 // `import a.b.c as x`
 export function importAs(name: string, g?: any, b?: any): any {
   const c = customImport(b);
-  if (c === null) return importModule(name);
+  if (c === null) return importModule(name, g);
   let m = callObj(c, [name, gdict(g), null, null, 0]);
   for (const part of name.split(".").slice(1)) m = getattr(m, part);
   return m;
@@ -491,7 +502,7 @@ export function importFromStmt(module: string, names: string[], level: number, g
   const c = customImport(b);
   if (c !== null) return callObj(c, [module, gdict(g), null, tuple(names), level]);
   // (the globals' __package__, never exec's locals')
-  return importModule(level ? resolveRelative(module, level, realGlobals(g).__package__) : module);
+  return importModule(level ? resolveRelative(module, level, realGlobals(g).__package__) : module, g);
 }
 
 export function resolveRelative(name: string, level: number, pkg: any): string {
@@ -638,33 +649,39 @@ newBuiltinModule("sys", (m) => {
   // from it refuses in words, at worst something that a collection would have made fit.
   //
   // _sagebrush_heap_live() makes one collection there too, for a loop that drops what it makes. The program's share of
-  // the time is what V8 looks at, so this one first waits until 1.5 times the last collection's time has passed since.
-  let live = false, collected = 0, took = 0;
+  // the time is what V8 looks at, so this one first pauses for twice the last collection's time, also right after one
+  // of V8's own, whose times aren't known here.
+  //
+  // _sagebrush_heap_rest() is for the steps of such a loop between those readings and before the first: once four
+  // collections' time has passed, it pauses likewise where the last reading found the heap that full, or where it was
+  // that full at each step since, as V8's own collections didn't empty it. Up to eight of those were seen between two
+  // readings, 30 ms apart; one that follows a pause makes V8 count from 0 again.
+  let live = false, rested = 0, took = 0;
+  let low = Infinity, steps = 0;
+  const host = (globalThis as any).process;
+  const nodeV8 = host?.versions?.v8 && !host.versions.bun && !host.versions.deno ? (host.getBuiltinModule?.("node:v8") ?? null) : null;
   let nearLimit = false;
   m._sagebrush_heap_used = builtin(() => {
     try {
       const v8 = (globalThis as any).process?.getBuiltinModule?.("node:v8");
       if (!v8) return null;
       const band = 0.75 * heapLimit();
-      if (nearLimit) {
+      if (nearLimit || (live && nodeV8 !== null)) {
         const now = v8.getHeapStatistics().used_heap_size;
         if (typeof now === "number" && now >= band) {
           if (!live) return Math.floor(now);
-          const rest = Math.min(1000, collected + 1.5 * took - performance.now());
-          if (rest > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, rest);
+          rested = pause(2 * (took || 25));
         }
         nearLimit = false;
       }
       // (Node only, and only where the collections ran: gc.ts)
       const start = performance.now();
       if (!fullGc()) return null;
-      collected = performance.now();
-      took = collected - start;
+      took = performance.now() - start;
       let n = v8.getHeapStatistics().used_heap_size;
       if (!(typeof n === "number" && n >= band)) {
         if (!fullGc()) return null;
         n = v8.getHeapStatistics().used_heap_size;
-        collected = performance.now();
       }
       // (after either collection: a heap the second leaves three quarters full is near the limit too)
       nearLimit = typeof n === "number" && n >= band;
@@ -681,6 +698,19 @@ newBuiltinModule("sys", (m) => {
       live = false;
     }
   }, "_sagebrush_heap_live");
+  m._sagebrush_heap_rest = builtin(() => {
+    // (0.4 microseconds a call in Node; where it isn't Node there is nothing to do, and Bun takes up to 73 ms)
+    if (nodeV8 === null) return null;
+    low = Math.min(low, nodeV8.getHeapStatistics().used_heap_size);
+    steps++;
+    if (performance.now() - rested < 4 * (took || 25)) return null;
+    // (at one or two steps the heap may be full of what a collection would free)
+    if (nearLimit || (steps > 2 && low >= 0.75 * heapLimit())) rested = pause(2 * (took || 25));
+    else rested = performance.now();
+    low = Infinity;
+    steps = 0;
+    return null;
+  }, "_sagebrush_heap_rest");
   // the external memory now (ArrayBuffer backing stores: bytes, typed arrays), in bytes, read
   // without a collection of its own: right after _sagebrush_heap_used() (its full collections),
   // the two are the live total (the interrupt matrix's leak measure, web/test-interrupt-matrix.mjs).
@@ -3494,6 +3524,7 @@ newBuiltinModule("os", (m) => {
   wrap("chdir", (p: any) => (chdir(pathStr(p)), null));
   wrap("listdir", (p: any = ".") => {
     const dir = at(pathStr(p === null ? "." : p));
+    fs.listed?.(dir);
     let names: string[] = fs.readdirSync(dir);
     // (a name that isn't UTF-8, which node gives as U+FFFD: its odd bytes as surrogates, os.fsdecode's, so that it names the file)
     if (!shimFs && names.some((n) => n.includes("\ufffd"))) {

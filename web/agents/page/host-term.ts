@@ -45,13 +45,13 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => 
 /** The line icon of a terminal: a prompt. */
 const icon = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("width", "15"); s.setAttribute("height", "15"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.5"); s.setAttribute("aria-hidden", "true"); const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", "M3 4.5 6.5 8 3 11.5M8.5 11.5H13"); s.append(p); return s; };
 
-/** The terminal's own look, light or dark, whatever the page's: dark until the person says otherwise (each colour is
+/** The terminal's own look, light or dark: the page's until the person says otherwise (each colour is
  *  drawn at a readable contrast: xterm-view.ts). */
 const THEMES = {
   dark: { background: "#0e1116", foreground: "#e6edf3", cursor: "#e6edf3", selectionBackground: "#3b4a5f" },
   light: { background: "#fbfbf8", foreground: "#1f2328", cursor: "#1f2328", selectionBackground: "#c8d7ee", black: "#1f2328", brightBlack: "#57606a", white: "#6e7781", brightWhite: "#8c959f", yellow: "#9a6700", brightYellow: "#7d4e00" },
 };
-const look = (): keyof typeof THEMES => (get(LOOK) === "light" ? "light" : "dark");
+const look = (): keyof typeof THEMES => { const own = get(LOOK); return own === "light" || own === "dark" ? own : document.documentElement.dataset.theme === "dark" ? "dark" : "light"; };
 const theme = () => THEMES[look()];
 
 /** A terminal the page has itself, in an element of its own (Linux in this tab), as the panel shows it. */
@@ -65,6 +65,9 @@ export type OwnTerminal = {
   shown?(on: boolean): void;
   /** the button beside its words was pressed */
   again?(): void;
+  /** the least height it needs now, at the width it has (0: any): the panel is at least that high while it's shown, and
+   *  the size that is kept stays the person's */
+  least?(): number;
 };
 export type OwnTab = {
   /** `asked`: by the person. One that comes by itself takes neither the keyboard from where they are typing, nor the
@@ -73,8 +76,12 @@ export type OwnTab = {
   /** gone from sight: back to the tab it took the place of, or the panel hidden */
   hide(): void;
   readonly shown: boolean;
+  /** its least height is another now */
+  placed(): void;
   /** what the panel says beside its tabs, and a button there */
   say(words: string, again?: string | null): void;
+  /** out of sight for good, its tab too; its element is there still, till it's gone */
+  going(): void;
   /** taken out of the panel for good, and its element with it */
   gone(): void;
 };
@@ -557,7 +564,8 @@ const CSS = `
 #host-term .ht-body[hidden], #host-term .ht-body[hidden] + .ht-keys { display: none; }
 #host-term .ht-keys { background: var(--t-head); border-color: var(--t-line); }
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
-#host-term .ht-menu button { text-align: left; }`;
+#host-term .ht-menu button { text-align: left; }
+@media (max-width: 640px) { #host-term .ht-head { flex-wrap: wrap; } #host-term .ht-tabs { flex: 1; } #host-term .ht-say { order: 1; flex: 1 0 100%; white-space: normal; padding-bottom: 2px; } #host-term .ht-say:empty { display: none; } }`;
 /** The buttons that open it, there before it is. */
 const OPEN_CSS = `.ht-open:not([hidden]), body.ui-next #lp-term-btn { display: inline-flex; align-items: center; margin-left: 6px; }
 body.chat-on-host #lp-term-btn { display: none !important; }`;
@@ -586,7 +594,10 @@ function makeDock() {
   const place = (b?: Box, save = false) => {
     if (!b) { try { const k = JSON.parse(get(PLACE) ?? "null"); if (k && [k.x, k.y, k.w, k.h].every(Number.isFinite)) b = k as Box; } catch {} }
     b ??= first();
-    const w = Math.max(Math.min(MIN_W, innerWidth), Math.min(b.w, innerWidth)), h = Math.max(Math.min(MIN_H, innerHeight), Math.min(b.h, innerHeight));
+    const w = Math.max(Math.min(MIN_W, innerWidth), Math.min(b.w, innerWidth));
+    root.style.width = `${w}px`;
+    const its = !root.hidden && shown instanceof Own ? shown.o.least?.() ?? 0 : 0, least = its && its + root.offsetHeight - stage.offsetHeight;
+    const h = Math.max(Math.min(Math.max(MIN_H, least), innerHeight), Math.min(b.h, innerHeight));
     const x = Math.max(0, Math.min(b.x, innerWidth - w)), y = Math.max(0, Math.min(b.y, innerHeight - h));
     Object.assign(root.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
     if (save) set(PLACE, JSON.stringify({ x, y, w, h }));
@@ -636,7 +647,7 @@ function makeDock() {
     { const u = its && !its.over && !root.hidden ? { host: its.record.id, up: its.key, ...(root.classList.contains("full") ? { full: true } : {}) } : null; if (u || !wanted) keepUp(u); }
     again.hidden = !held && !shown?.again; again.textContent = held ? "Type again" : shown?.again ?? "";
   };
-  const show = (s: Session | Own, focus = true) => { shown = s; if (s instanceof Own) s.listed = true; draw(); s.tab.scrollIntoView({ block: "nearest", inline: "nearest" }); s.fit(); if (focus) s.term?.focus(); };
+  const show = (s: Session | Own, focus = true) => { shown = s; if (s instanceof Own) s.listed = true; draw(); if (!root.hidden) place(); s.tab.scrollIntoView({ block: "nearest", inline: "nearest" }); s.fit(); if (focus) s.term?.focus(); };
   const hideIt = () => {
     wanted = undefined;
     root.hidden = true; root.classList.remove("full"); dress(); hidden++;
@@ -749,7 +760,9 @@ function makeDock() {
         },
         hide() { s.tab.classList.remove("asks"); if (root.hidden || shown !== s) return; const b = before; before = null; if (b && sessions.includes(b)) show(b, false); else hideIt(); },
         get shown() { return !root.hidden && shown === s; },
+        placed() { if (!root.hidden && shown === s) place(); },
         say(words, again = null) { if (s.words === words && s.again === again) return; s.words = words; s.again = again; draw(); },
+        going() { this.hide(); s.listed = false; s.tab.onclick = null; draw(); s.box.inert = true; s.box.style.visibility = "hidden"; },
         gone() { if (!sessions.includes(s)) return; off.abort(); remove(s); root.classList.toggle("keeps", sessions.some((x) => x instanceof Own)); },
       };
     },
