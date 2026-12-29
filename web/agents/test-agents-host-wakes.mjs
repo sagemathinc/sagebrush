@@ -6,7 +6,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-wakes.mjs
 //   SHOTS=<folder>: pictures of it, wide and on a phone
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../host/src/main.ts";
@@ -39,7 +39,7 @@ try {
   const D = `document.querySelector("dialog.host-page-dlg[open]")`, W = `${D}.querySelector(".hp-wakes")`, box = `${W}.querySelector("input[type=text]")`;
   const name = `document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name')`;
   const size = (w, h, mobile = false) => P.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile });
-  const shot = async (n) => { if (!process.env.SHOTS) return; mkdirSync(process.env.SHOTS, { recursive: true }); await sleep(150); writeFileSync(join(process.env.SHOTS, `${n}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
+  const shot = async (n) => { if (!process.env.SHOTS) return; await sleep(150); writeFileSync(join(process.env.SHOTS, `${n}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
   const press = (label) => P.ev(`(() => { const b = [...${W}.querySelectorAll("button")].find((x) => x.textContent === ${JSON.stringify(label)} && !x.disabled && !x.hidden); b?.click(); return !!b; })()`);
   const type = async (t) => { await P.ev(`(${box}.focus(), ${box}.select(), true)`); await P.send("Input.insertText", { text: t }); };
   const enter = async (key = "Enter", code = 13) => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code, ...(key === "Enter" && type === "keyDown" ? { text: "\r" } : {}) }); };
