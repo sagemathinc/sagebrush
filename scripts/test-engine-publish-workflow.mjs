@@ -1,6 +1,6 @@
 // ci: checks.6 order=37
-// .github/workflows/engine-publish.yml: the bucket credential is reached only after ci succeeded for a push to master in
-// this repository, or a dispatch on master, and only by the publish job, which installs nothing and runs only
+// .github/workflows/engine-publish.yml: the bucket credential is reached only after ci succeeded for a push to master or
+// of the one release commit it names in this repository, or a dispatch on master, and only by the publish job, which installs nothing and runs only
 // scripts/engine-publish.mjs; the build job holds no secret and pins CI's Bun and Node (an engine's id is its bytes).
 //   node scripts/test-engine-publish-workflow.mjs
 import { readFileSync } from "node:fs";
@@ -21,8 +21,8 @@ const jobOf = (name, next) => {
 const head = wf.slice(0, wf.indexOf("\njobs:\n"));
 const build = jobOf("build", "publish"), publish = jobOf("publish");
 
-// (the triggers: ci's completion on master, and a dispatch; nothing a pull request or a fork can start)
-check(/\non:\n  workflow_run:\n    workflows: \[ci\]\n    types: \[completed\]\n    branches: \[master\]\n  workflow_dispatch:\n\n/.test(wf), "triggers must be exactly ci's completion on master and a dispatch");
+// (the triggers: ci's completion on master or the release branch, and a dispatch; nothing a pull request or a fork can start)
+check(/\non:\n  workflow_run:\n    workflows: \[ci\]\n    types: \[completed\]\n    branches: \[master, track\/release-\d+\.\d+\.\d+\]\n  workflow_dispatch:\n\n/.test(wf), "triggers must be exactly ci's completion on master or one release branch and a dispatch");
 for (const t of ["pull_request", "pull_request_target", "merge_group", "push:", "schedule", "workflow_call", "repository_dispatch"])
   check(!head.includes(t), `no ${t} trigger`);
 check(/\npermissions: \{\}\n/.test(head), "the workflow's default permissions are none");
@@ -40,6 +40,37 @@ for (const c of [
   "github.event.workflow_run.head_repository.full_name == 'sagemathinc/sagebrush'",
   "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')",
 ]) check(build.includes(c), `build must require ${c}`);
+// (and what the gate says, evaluated)
+const RELEASE = /head_branch == '(track\/release-\d+\.\d+\.\d+)' &&\s+github\.event\.workflow_run\.head_sha == '([0-9a-f]{40})'\)\)/.exec(build);
+check(RELEASE && head.includes(`\n    branches: [master, ${RELEASE[1]}]\n`) && (build.match(/track\/release-/g) ?? []).length === 1, "one release branch, the same under `branches`, only with its commit");
+const [, rel, commit] = RELEASE, other = "1".repeat(40), own = "sagemathinc/sagebrush";
+const expr = /\n    if: >-\n((?: {6}.*\n)+)/.exec(build)?.[1].replace(/\s+/g, " ").trim() ?? "";
+const gate = (e, github) => Boolean(new Function("github", `return ${e.replaceAll(" == ", " === ")}`)(github));
+const run = (head_branch, head_sha, o = {}) => ({ repository: own, event_name: "workflow_run", ref: "refs/heads/master", event: { workflow_run: { conclusion: "success", event: "push", head_branch, head_sha, head_repository: { full_name: own }, ...o } } });
+const dispatch = (b) => ({ repository: own, event_name: "workflow_dispatch", ref: `refs/heads/${b}`, event: {} });
+const TABLE = [
+  ["master, green push", run("master", other), true],
+  ["the release's commit on its branch, green push", run(rel, commit), true],
+  ["master, red", run("master", other, { conclusion: "failure" }), false],
+  ["the release's commit, red", run(rel, commit, { conclusion: "failure" }), false],
+  ["the release's branch, another commit", run(rel, other), false],
+  ["the release's commit on another branch", run("track/math", commit), false],
+  ["another release branch", run("track/release-9.9.9", other), false],
+  ["another branch", run("batch/x", other), false],
+  ["a pull request from the release's branch", run(rel, commit, { event: "pull_request" }), false],
+  ["a pull request from a branch named master", run("master", other, { event: "pull_request" }), false],
+  ["a dispatch of ci on the release's branch", run(rel, commit, { event: "workflow_dispatch" }), false],
+  ["a fork's push of that name and commit", run(rel, commit, { head_repository: { full_name: "someone/sagebrush" } }), false],
+  ["the workflow in a fork", { ...run("master", other), repository: "someone/sagebrush" }, false],
+  ["a dispatch on master", dispatch("master"), true],
+  ["a dispatch on the release's branch", dispatch(rel), false],
+];
+const wrong = (e) => TABLE.filter(([, g, want]) => gate(e, g) !== want).map(([n]) => n);
+check(expr && wrong(expr).length === 0, `the gate is wrong for: ${wrong(expr).join("; ")}`);
+// (each condition taken out turns a row of the table over)
+for (const c of ["github.repository == 'sagemathinc/sagebrush'", "github.event.workflow_run.conclusion == 'success'", "github.event.workflow_run.event == 'push'", `github.event.workflow_run.head_branch == '${rel}'`, `github.event.workflow_run.head_sha == '${commit}'`, "github.event.workflow_run.head_repository.full_name == 'sagemathinc/sagebrush'", "github.ref == 'refs/heads/master'"])
+  check(expr.split(c).length === 2 && wrong(expr.replace(c, "true")).length > 0, `no row notices the loss of ${c}`);
+check(build.includes("          release: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'master' }}\n"), "a release's modules are only fetched, as release.yml's: a pending pin ends the build");
 check(publish.includes("needs: build"), "publish runs only after build (and so only through build's gate)");
 
 // (no secret outside the publish job's one step; the publish job installs nothing and runs only the publisher)
