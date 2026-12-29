@@ -181,7 +181,7 @@
     // (whether it's connected isn't known: no green dot)
     const s = document.createElement("small");
     s.textContent = h.where.slice(0, 200);
-    $("#who").replaceChildren(el("span", "conn"), `${h.name.slice(0, 200)} `, s);
+    $("#who").replaceChildren(el("span", "conn"), el("span", "who-agent", `${h.name.slice(0, 200)} `), s);
     F.head = true;
   }
   const clear = (log) => { for (const n of log.querySelectorAll(":scope > .first-was")) n.remove(); $("#log-tools").hidden = true; F.log = false; };

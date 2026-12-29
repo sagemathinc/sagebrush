@@ -1438,16 +1438,24 @@
   body.first #first-note.failed { animation: none; visibility: visible; color: var(--ink); padding: 8px 14px; border-radius: 10px; } #first-note button { margin-left: 6px; font: inherit; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 2px 10px; cursor: pointer; }
   /* (a narrow header has two rows once its buttons are there: the first one where it stays, its last button not before) */
   @media (max-width: 900px) { #first-note { left: 50%; } body:is(.first, .first-head) .top { align-content: flex-start; } body.first .top #chat-close, body.first-head .top:has(#who:empty) #chat-close { visibility: hidden; } }
-  /* (a narrow header names the chat first, then what it runs on in what is left of the line: one line, as tall before
-     either is known. The dot has its own place, before the name) */
-  @media (max-width: 900px) {
-    body.ui-next:not(.host-opening) .top #who[data-chat] { display: block; text-align: left; padding-left: 26px; font-weight: 400; color: var(--muted); min-height: calc(1lh + 8px); }
-    body.ui-next:not(.host-opening) .top #who[data-chat]::before { content: attr(data-chat); position: static; visibility: visible; display: inline; width: auto; height: auto; background: none; margin-right: 8px; font-weight: 600; color: var(--ink); }
-    body.ui-next:not(.host-opening) .top #who[data-chat] .conn { position: absolute; left: 10px; top: calc(50% - 4px); margin: 0; }
-    body.ui-next:not(.host-opening) .top #who[data-choose] { display: flex; align-items: center; }
-    /* (the name gives way where there's no room for both, down to its first letters; then "Choose an agent" does) */
-    body.ui-next:not(.host-opening) .top #who[data-choose]::before { display: block; flex: 0 1000 auto; min-width: min(2.8em, var(--chat-letters, 9) * .9ch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    body.ui-next:not(.host-opening) .top #who[data-choose] > .who-choose { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The button names the chat. Keep its connection dot and the choice of agent in sight.
+     The program and model are under the composer and still part of the button's accessible name. */
+  body.ui-next .top #who[data-chat] > :is(.who-agent, small) { position: absolute; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  body.ui-next:not(.host-opening) .top #who[data-chat] { display: block; text-align: left; padding-left: 26px; font-weight: 400; color: var(--muted); min-height: calc(1lh + 8px); }
+  body.ui-next:not(.host-opening) .top #who[data-chat]::before { content: attr(data-chat); position: static; visibility: visible; display: inline; width: auto; height: auto; background: none; font-weight: 600; color: var(--ink); }
+  body.ui-next:not(.host-opening) .top #who[data-chat] .conn { position: absolute; left: 10px; top: calc(50% - 4px); margin: 0; }
+  body.ui-next:not(.host-opening) .top #who[data-choose] { display: flex; align-items: center; }
+  /* (the name gives way where there's no room for both, down to its first letters; then "Choose an agent" does) */
+  body.ui-next:not(.host-opening) .top #who[data-choose]::before { display: block; margin-right: 8px; flex: 0 1000 auto; min-width: min(2.8em, var(--chat-letters, 9) * .9ch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.ui-next:not(.host-opening) .top #who[data-choose] > .who-choose { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Keep the terminal button beside the title in place when the first message names a chat. */
+  @media (min-width: 901px) {
+    body.ui-next .top #who { flex-basis: 320px; }
+    body.ui-next .top #who[data-chat] > small.who-status { position: static; clip-path: none; margin-left: 6px; }
+  }
+  /* Give the choice two short lines where one would lose its last word. */
+  @media (pointer: coarse) and (min-width: 360px) and (max-width: 600px) {
+    body.ui-next:not(.host-opening) .top #who[data-choose] > .who-choose { font-size: 13px; line-height: 14px; white-space: normal; }
   }
   /* (under a finger its buttons are 36 px high: so are its rows, before they're there) */
   @media (pointer: coarse) and (max-width: 900px) { body.ui-next:not(.host-opening) .top:not(.x) #who { min-height: 36px; box-sizing: border-box; align-content: center; } body.ui-next .top .top-actions { min-height: 38px; box-sizing: border-box; } }
