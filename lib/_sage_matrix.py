@@ -2444,8 +2444,10 @@ def _set_matrix_entries(M, ij, v, entry):
     h, w = _count(i, m), _count(j, n)
     _shape(h, w)
     _admit_plain_vector(w)
-    ff = _ffmat()
-    if isinstance(M, ff.FFMatrix):
+    # (where the module of the other matrices isn't loaded, neither M nor v is one of them)
+    ff = _sys.modules.get("_sage_ffmat")
+    other = ff is not None and isinstance(M, ff.FFMatrix)
+    if other:
         ff._admit_size(M._base, h, w)
     rs, one_row = _select(i, m, "index out of range", h)
     cs, one_col = _select(j, n, "index out of range", w)
@@ -2461,11 +2463,11 @@ def _set_matrix_entries(M, ij, v, entry):
         if size != expected:
             raise IndexError("value does not have the right number of " + axis)
 
-    if isinstance(v, (Matrix, ff.FFMatrix)):
+    if isinstance(v, Matrix) or ff is not None and isinstance(v, ff.FFMatrix):
         check(v.nrows(), h, "rows")
         check(v.ncols(), w, "columns")
         values = v._rows
-    elif isinstance(v, (Vector, ff.FFVector)):
+    elif isinstance(v, Vector) or ff is not None and isinstance(v, ff.FFVector):
         if one_row:
             check(len(v), w, "columns")
             values = [v]
@@ -2484,7 +2486,7 @@ def _set_matrix_entries(M, ij, v, entry):
         values = None
 
     if values is not None:
-        charge = ff._entry_charge(M._base) if isinstance(M, ff.FFMatrix) else None
+        charge = ff._entry_charge(M._base) if other else None
         values = [[values[a][b] for b in range(w)] for a in range(h)]
     rows = M._rows
     for a, r in enumerate(rs):
