@@ -1,0 +1,9 @@
+(2, 7, True)
+(1, True)
+(True, True, True, True)
+(0, 0, 0, 0)
+(True, True, False, False)
+TypeError
+Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Rational Field
+(s, 0)
+(s, 1, 2)

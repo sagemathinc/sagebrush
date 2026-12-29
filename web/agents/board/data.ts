@@ -7,9 +7,10 @@
 // changes comes one thread at a time (board.changed), never the whole list again.
 import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { HostLink } from "../page/host-live";
+import { comingWords } from "../page/host-state";
 
 export type Who = { person: true } | { conversation: string; handle?: string; /** in a thread for every host: where it is */ place?: string; /** it says it's the person, which isn't known */ claims?: true };
-export type Head = { id: string; title: string; scope: string; created: number; updated: number; state?: "open" | "claimed" | "done" | "quiet"; by: Who; replies?: number; waiting?: boolean; claim?: { by: Who; at: number; until: number }; done?: { by: Who; at: number }; untrusted?: boolean };
+export type Head = { id: string; title: string; scope: string; created: number; updated: number; state?: "open" | "claimed" | "done" | "quiet"; by: Who; replies?: number; /** what became of the questions agents asked there */ asks?: "waits" | "answered"; /** …as a host from before that says it: one waits */ waiting?: boolean; claim?: { by: Who; at: number; until: number }; done?: { by: Who; at: number }; untrusted?: boolean };
 export type Post = {
   id: string; n: number; at: number; by: Who; text: string;
   kind?: "note" | "question" | "proposal";
@@ -18,17 +19,17 @@ export type Post = {
   /** the person's */
   /** one to say yes or no to: its text with what doesn't show written out */
   reads?: string;
-  thread?: string; title?: string; scope?: string; to?: string[]; until?: number; version?: number; holds?: boolean; unpaired?: boolean; doubt?: boolean; changed?: { at: number }; ended?: { at: number; how: "withdrawn" | "done" }; seen?: { n: number; of: number };
+  thread?: string; title?: string; scope?: string; to?: string[]; /** the conversation behind each of those names (none from an older host) */ for?: string[]; until?: number; version?: number; holds?: boolean; unpaired?: boolean; doubt?: boolean; changed?: { at: number }; ended?: { at: number; how: "withdrawn" | "done" }; seen?: { n: number; of: number };
 };
 export const isPerson = (w: Who): w is { person: true } => "person" in w;
 export type Note = { id: string; kind: string; scope: string; description: string; body: string; updated: number; author?: { by: string }; provenance?: string };
 
 /** One computer's board. */
 export type Board = {
-  id: string; name: string; on: boolean;
+  id: string; name: string; on: boolean; /** …what it does while it isn't: "connecting…"; "": offline */ readonly coming: string;
   /** whether that computer has a board (an older host has none); undefined until it said */
   has?: boolean;
-  loaded: boolean; failed?: string;
+  loaded: boolean; failed?: string; /** its host let this browser go */ readonly removed: boolean;
   threads: Map<string, Head>; more: boolean;
   mine: Post[]; proposals: { thread: Head; post: Post }[];
   trouble: string | null; limit: string;
@@ -37,10 +38,11 @@ const NO_METHOD = -32601, PAGE = 200;
 /** the board for every agent on every host: the page's own */
 export const EVERY = "global";
 
-/** The threads of a board that need the person: a question waits, a rule waits, or a post may not be theirs. */
-export function needs(b: Board): Map<string, { question?: true; rules?: number; doubt?: true }> {
-  const out = new Map<string, { question?: true; rules?: number; doubt?: true }>(), at = (id: string) => { let x = out.get(id); if (!x) out.set(id, (x = {})); return x; };
-  for (const t of b.threads.values()) if (t.waiting && t.state !== "done") at(t.id).question = true;
+/** What became of the questions in a thread. They're for agents, never for the person: those come in the agent's own chat. */
+export const asksOf = (t: Head) => (t.state === "done" ? undefined : t.asks ?? (t.waiting ? "waits" as const : undefined));
+/** The threads of a board that need the person: a rule waits, or a post may not be theirs. */
+export function needs(b: Board): Map<string, { rules?: number; doubt?: true }> {
+  const out = new Map<string, { rules?: number; doubt?: true }>(), at = (id: string) => { let x = out.get(id); if (!x) out.set(id, (x = {})); return x; };
   for (const p of b.proposals) { const x = at(p.thread.id); x.rules = (x.rules ?? 0) + 1; }
   for (const p of b.mine) if (p.doubt) at(p.thread!).doubt = true;
   return out;
@@ -53,6 +55,8 @@ export type BoardsOptions = {
   open: (r: HostRecord, quiet?: boolean) => Promise<boolean>;
   /** a computer's board changed: a thread's id, or all of it */
   changed: (host: string | null, thread?: string) => void;
+  /** a computer's chats, with what their agents are called now */
+  renamed?: (host: string, chats: { id: string; handle?: string }[]) => void;
   /** what the page has of its own ("global", page/global.ts) and so isn't listed once more for each computer that has it */
   hide?: { thread: (t: Head) => boolean; note: (n: Note) => boolean };
 };
@@ -142,6 +146,8 @@ export function openBoards(o: BoardsOptions) {
   }
   // (the page's own is there, or soon)
   const isOn = (id: string, l: HostLink) => !!l.client || (id === EVERY && !l.down);
+  /** how many calls wait for that computer's answer (Infinity: it can't be asked now) */
+  const waiting = (id: string) => { const r = o.hosts()?.find((x) => x.id === id), l = r && o.link(r); return !l?.client || l.quiet ? Infinity : l.client.waiting ?? 0; };
   /** The computers there are now: a new one's board is read once it's connected; one gone takes its board with it. */
   function sync() {
     const l = o.hosts() ?? [];
@@ -149,18 +155,21 @@ export function openBoards(o: BoardsOptions) {
     for (const r of l) {
       const was = boards.get(r.id), link = o.link(r);
       if (was) { was.name = r.name; continue; }
-      const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), loaded: false, threads: new Map(), more: false, mine: [], proposals: [], trouble: null, limit: "" };
+      const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), get coming() { return comingWords(link); }, get removed() { return link.removed && !link.client; }, loaded: false, threads: new Map(), more: false, mine: [], proposals: [], trouble: null, limit: "" };
       boards.set(r.id, b);
       let gen = -1;
       // (signed out: nothing of the page's own stays)
       const state = () => { b.on = isOn(r.id, link); if (r.id === EVERY && !link.client) Object.assign(b, { loaded: false, has: undefined, more: false, threads: new Map(), mine: [], proposals: [] }); if (!link.client) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
-      const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
-      link.state.add(state); link.notify.add(notify);
-      off.set(r.id, () => { link.state.delete(state); link.notify.delete(notify); });
+      const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if (m === "chat.list" && Array.isArray(p?.chats)) o.renamed?.(r.id, p.chats); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
+      // (as it's tried for the first time, and as that ends: `state` isn't told of one that fails)
+      let coming = b.coming;
+      const tried = () => { if (coming !== (coming = b.coming)) state(); };
+      link.state.add(state); link.notify.add(notify); link.tried.add(tried);
+      off.set(r.id, () => { link.state.delete(state); link.notify.delete(notify); link.tried.delete(tried); });
       if (link.client) state();
     }
     o.changed(null);
   }
-  return { sync, call, load, all: () => [...boards.values()], get: (id: string) => boards.get(id), ensure: (quiet = false) => { for (const r of o.hosts() ?? []) if (!o.link(r).client) void o.open(r, quiet); }, need: () => [...boards.values()].reduce((n, b) => n + needs(b).size, 0) };
+  return { sync, call, load, waiting, all: () => [...boards.values()], get: (id: string) => boards.get(id), ensure: (quiet = false) => { for (const r of o.hosts() ?? []) if (!o.link(r).client) void o.open(r, quiet); }, need: () => [...boards.values()].reduce((n, b) => n + needs(b).size, 0) };
 }
 export type Boards = ReturnType<typeof openBoards>;

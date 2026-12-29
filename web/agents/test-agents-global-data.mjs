@@ -8,6 +8,7 @@ import { idOf as hostId, openGlobal } from "../../host/src/global/store.ts";
 import { COPY_MAX, textOf, THREAD_MAX, WORDS_MAX } from "../../host/src/global/records.ts";
 import { HOST_DAY_BYTES, HOST_HOUR, LetGo } from "../../host/src/global/shares.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { openCarry } from "../../host/src/global/carry.ts";
 import { codeOf, idOf } from "./global/copy.ts";
 import { EVERY, openMemory, replaced } from "./memory/data.ts";
@@ -229,7 +230,7 @@ for (const share of [3, 2]) {
   const later = (ms = 60) => new Promise((r) => setTimeout(r, ms)), n = (id, x = {}) => ({ id, kind: "fact", scope: "host", description: id, body: "", created: 1, updated: 1_000_000, version: 1, author: { by: "agent", host: "h" }, provenance: "agent", ...x });
   // (each one's memory.list, answered when `held` is let go, with what it had when it was asked)
   const place = (notes) => {
-    const l = { client: null, gen: 0, down: undefined, state: new Set(), notify: new Set() }, p = { l, notes, asked: [], held: null };
+    const l = { client: null, gen: 0, down: undefined, state: new Set(), notify: new Set(), tried: new Set() }, p = { l, notes, asked: [], held: null };
     p.on = () => { l.gen++; l.client = { call: async (_m, q) => { p.asked.push(q.since ?? 0); const all = structuredClone(p.notes), notes = all.filter((x) => x.updated >= (q.since ?? 0)); await p.held; return { result: { notes, more: false, count: all.length, versions: all.reduce((s, x) => s + x.version, 0) } }; } }; l.state.forEach((f) => f()); };
     p.off = (why) => { l.client = null; l.down = why; l.state.forEach((f) => f()); };
     return p;
@@ -601,6 +602,8 @@ try {
     const L = await browser(), l1 = await pair(H1), left = () => [...L.copy.rows()].filter((r) => !r.there).map((r) => r.rec.of);
     await L.carry.met(l1);
     for (const more of [false, true]) {
+      // (not connected as it's written: what's new goes to a connected host by itself a moment later)
+      L.carry.left(l1.id);
       const id = (await L.call("memory.write", { kind: "fact", description: `Said once${more ? " more" : ""}` })).result.note.id;
       let gone = false;
       await L.carry.met({ ...l1, call: async (m, p) => { const r = gone ? null : await l1.call(m, p); gone ||= m === "global.give"; return gone ? { closed: true } : r; } });
@@ -690,8 +693,15 @@ try {
     const w = (await P.call("board.post", { title: "Tonight", text: "No long jobs tonight", wake: true })).result;
     ok(w.wakes === 0 && [H1, H2].every((H) => /From the person[^]*No long jobs tonight/.test(H.board.forTurn("dddddddddddddddd", G))), "what the person posts in the page (and asks to wake them): on both hosts, an instruction, at once", w);
     H1.board.startedTurn("dddddddddddddddd", true);
-    const t1 = (await P.call("board.thread", { thread: w.thread.id })).result;
-    ok(t1.posts[0].holds && typeof t1.posts[0].seen?.of === "number" && typeof (await P.call("board.reach", { scope: "global" })).result.agents === "number", "how many have it, and whom it would reach, are the hosts' answers together", t1.posts[0]);
+    const t1 = (await P.call("board.thread", { thread: w.thread.id })).result, g1 = (await P.call("board.seen", { thread: w.thread.id })).result;
+    ok(t1.posts[0].holds && typeof t1.posts[0].seen?.of === "number" && typeof g1.given[w.post.id]?.of === "number" && g1.given[w.post.id].version === w.post.version && typeof (await P.call("board.reach", { scope: "global" })).result.agents === "number", "how many have it, and whom it would reach, are the hosts' answers together", [t1.posts[0], g1]);
+    { // (a host that doesn't answer)
+      const l = VerbTable.prototype.call; let go1; const never = new Promise((r) => (go1 = r));
+      VerbTable.prototype.call = async function (name, ...a) { if (name === "board.thread") await never; return l.call(this, name, ...a); };
+      const from = performance.now(), t2 = (await P.call("board.thread", { thread: w.thread.id, seen: false })).result, ms = performance.now() - from;
+      let said = false; const g2 = P.call("board.seen", { thread: w.thread.id }).then((r) => { said = true; return r.result; }); await new Promise((r) => setTimeout(r, 300)); const early = said; go1();
+      ok(t2.posts[0].text === "No long jobs tonight" && ms < 300 && !early && (await g2).given[w.post.id]?.of === g1.given[w.post.id].of, "a thread for every host is there at once while the hosts haven't answered; how many have it comes once they have", [Math.round(ms), early]);
+      VerbTable.prototype.call = l; }
     ok((await P.call("board.withdraw", { post: w.post.id })).result && (await over(), !/From the person, [^]*No long jobs/.test(H1.board.forTurn("eeeeeeeeeeeeeeee", G))), "withdrawn: on the hosts too");
   }
   {

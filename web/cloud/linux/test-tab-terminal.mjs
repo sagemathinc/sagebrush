@@ -29,6 +29,8 @@ const GUEST = String.raw`
 const enc = new TextEncoder();
 const F = globalThis.__guest = { shells: 0, booted: 0, cols: 0, rows: 0 };
 export async function checkSupport() { return { ok: true, problems: [] }; }
+export const autoMemoryMiB = () => ({ mib: 2048, why: "auto" });
+export const opfsAvailable = async () => false, dataDiskInfo = async () => ({ exists: false });
 export class MemoryFs { writeFile() {} }
 export async function createKernel() {
   if (globalThis.__fails) throw new Error("no room");
@@ -36,6 +38,7 @@ export async function createKernel() {
   // (its worker, from a blob: URL of its own text, as the SDK starts it)
   URL.revokeObjectURL(URL.createObjectURL(new Blob([""], { type: "text/javascript" })));
   return {
+    disks: [{ index: 0, persistent: true }],
     async exec(cmd, args = []) {
       const s = [cmd, ...args].join(" ");
       if (s.includes("claude --version")) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
@@ -188,7 +191,7 @@ try {
   slow = 700;
   await press(B);
   const p0 = await rect(), wait = await ev(`(() => { const f = ${OWN}.querySelector('iframe'); return { frame: getComputedStyle(f).visibility, bg: getComputedStyle(${D}).backgroundColor, say: ${said} }; })()`);
-  ok("TT-opens", p0.w > 500 && p0.h > 300 && wait.frame === "hidden" && wait.bg === "rgb(14, 17, 22)" && wait.say === "Loading…", "the button opens the panel at once; the frame isn't seen before it's drawn as the panel is", { p0, wait });
+  ok("TT-opens", p0.w > 500 && p0.h > 300 && wait.frame === "hidden" && wait.bg === "rgb(251, 251, 248)" && wait.say === "Loading…", "the button opens the panel at once; the frame isn't seen before it's drawn as the panel is: light, as the page is", { p0, wait });
   ok("TT-shell", await has(/^person@linux:~\$/m, 20000), "Linux starts, and its shell is there");
   slow = 0;
   ok("TT-no-jump", near(await rect(), p0, 0.5) && (await ev(`JSON.stringify(${B}.getBoundingClientRect())`)) === b0 && (await ev(said)) === "", "nothing moved as it opened, the button neither; running, it says nothing", { p0, now: await rect(), said: await ev(said) });
@@ -201,6 +204,7 @@ try {
   // ---- the very colours of a host's terminal, both looks readable
   const looks = () => fe(`(() => { const v = document.querySelector('.xterm-scrollable-element') ?? document.querySelector('.xterm-viewport'), rows = document.querySelector('.xterm-rows'), spans = [...rows.querySelectorAll('span')].filter((s) => /yellow|red|green|blue|grey|bold white/.test(s.textContent)); return { page: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(rows).color, term: getComputedStyle(v).backgroundColor, words: spans.map((s) => [s.textContent, getComputedStyle(s).color]) }; })()`);
   const readable = (l) => l.words.length >= 6 && [l.ink, ...l.words.map((w) => w[1])].every((c) => contrast(c, l.page) >= 4.4);
+  await press(btn("Dark")); await sleep(400);
   const dark = await looks();
   await shot("after-dark");
   await press(btn("Light")); await sleep(400);
@@ -359,11 +363,24 @@ try {
   await again(`${APP}/agents/?speed=26`);
   await press(B);
   await has(/^person@linux:~\$/m, 20000);
-  const ph = await rect(), keys = await fe(`(() => { const k = document.getElementById('keys'), t = document.querySelector('.xterm-screen').getBoundingClientRect(); return k && { n: k.children.length, top: k.getBoundingClientRect().top, bottom: k.getBoundingClientRect().bottom, end: t.bottom, room: innerHeight }; })()`);
+  const ph = await rect(), keys = await fe(`(() => { const k = document.getElementById('keys'), t = document.querySelector('.xterm-screen').getBoundingClientRect(); return k && { n: k.children.length, h: k.offsetHeight, top: k.getBoundingClientRect().top, bottom: k.getBoundingClientRect().bottom, end: t.bottom, room: innerHeight }; })()`);
   await shot("after-phone");
-  ok("TT-phone", ph.x >= 0 && ph.x + ph.w <= 391 && ph.y + ph.h <= 781 && keys?.n === 8 && keys.top >= keys.end - 1 && keys.bottom <= keys.room + 1, "on a phone: whole on the screen, with the keys its keyboard lacks", { ph, keys });
+  ok("TT-phone", ph.x >= 0 && ph.x + ph.w <= 391 && ph.y + ph.h <= 781 && keys?.n === 13 && keys.h <= 48 && keys.top >= keys.end - 1 && keys.bottom <= keys.room + 1, "on a phone: whole on the screen, with the keys its keyboard lacks", { ph, keys });
   await fe(`([...document.querySelectorAll('#keys button')].find((b) => b.textContent === 'Esc').click(), true)`);
   ok("TT-phone-keys", await has(/\^\[/), "…which go to its shell");
+  // (pasting: a long press on the terminal offers none on a phone, so there is a text field for it)
+  const P = (t) => `[...document.querySelectorAll('#keys button')].find((b) => !b.hidden && b.textContent === '${t}')`, F = `document.querySelector('#keys textarea')`;
+  const keysHigh = `document.getElementById('keys').offsetHeight`, high = await fe(keysHigh);
+  ok("TT-paste", await fe(`!!${P("Paste")} && ${F}.hidden && !!${P("Esc")}`), "…and Paste, first in the same row");
+  await fe(`(${P("Paste")}.click(), true)`);
+  await shot("paste-field");
+  ok("TT-paste-field", await fe(`document.activeElement === ${F} && !${F}.hidden && parseFloat(getComputedStyle(${F}).fontSize) >= 16 && !${P("Paste")} && !${P("Esc")} && ${keysHigh} <= ${high + 6}`), "…which opens a text field, in the keys' own row, in letters an iPhone doesn't zoom in to");
+  await fe(`(() => { const d = new DataTransfer(); d.setData("text/plain", "code\\x1b[201~\\x03#1\\r\\n"); ${F}.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`);
+  ok("TT-paste-given", await has(/code\[201~#1$/m) && await fe(`${F}.hidden && ${F}.value === "" && document.activeElement.classList.contains('xterm-helper-textarea')`), "…what is pasted is at the prompt at once, without control characters and not run; nothing of it stays in the field");
+  await fe(`(${P("Paste")}.click(), ${F}.value = "-two", ${P("Send")}.click(), true)`);
+  ok("TT-paste-send", await has(/code\[201~#1-two$/m) && await fe(`${F}.value === ""`), "…or typed there, and sent");
+  await fe(`(${P("Paste")}.click(), ${F}.value = "-three", ${P("Cancel")}.click(), ${P("Paste")}.click(), true)`);
+  ok("TT-paste-cancel", await fe(`${F}.value === ""`) && !(await has(/-three/, 300)), "…or given up: nothing sent, nothing kept");
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await size(1500, 900);
 

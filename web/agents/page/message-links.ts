@@ -17,7 +17,8 @@ import { $, toast } from "./dom";
 import { fileMode, stateOfNew } from "./home";
 import { hooks } from "./hooks";
 import { onOurs } from "./host-live";
-import { letGo } from "./read-place";
+import { renderArtifacts, uncoverChat } from "./pane";
+import { keepShown, letGo } from "./read-place";
 import { copyText, drawnThread, renderedNode, scrollToEnd } from "./render";
 import { revealEntry, showChatAt } from "./search-turns";
 import { current, state } from "./session";
@@ -67,12 +68,15 @@ async function hold(el: () => HTMLElement | null, y: (r: DOMRect, room: number) 
   const log = $("#log"), a = acts(), t0 = Date.now(), chat = state.current;
   let marked: HTMLElement | null = null;
   const off = () => { marked?.classList.remove("msg-here"); marked?.style.removeProperty("animation-delay"); };
+  let kept = false;
   while (my === going && shows(chat) && Date.now() - t0 < (mark ? MARK_MS : HOLD_MS)) {
     const e = el();
     if (e && !a.done && Date.now() - t0 < HOLD_MS) {
       const r = e.getBoundingClientRect(), L = log.getBoundingClientRect(), by = r.top - L.top - y(r, L.height);
       if (Math.abs(by) > 1) log.scrollTop += by;
     }
+    // (from then on only a window of another size moves it: read-place.ts)
+    else if (e && mark && !a.done && !kept) { kept = true; keepShown(el, y); }
     // (drawn again meanwhile, by a turn still running: marked again, as far on as it was)
     if (mark && e && e !== marked) { off(); marked = e; e.style.animationDelay = `${t0 - Date.now()}ms`; e.classList.add("msg-here"); }
     await frame();
@@ -107,9 +111,17 @@ const stay = (more: object) => history.replaceState({ ...(history.state ?? {}), 
 const drawnOf = (id: string): Thread | null => (shows(id) ? drawnThread() : threadOf(id));
 const there = (id: string) => state.threads.some((t) => t.id === id) || !!hostAgents?.has(id);
 
+/** Why a message can't be gone to, as far as this browser knows; null: it may be there. */
+export function whyNot(address: string): string | null {
+  const ref = parseMessageLink(address), id = ref && chatOf(ref);
+  if (!ref || !id) return GONE;
+  if (!there(id)) return noChat(id);
+  const t = threadOf(id);
+  return !(t && messageAt(t, ref)) && (!hostAgents?.has(id) || hostAgents.whole(id)) && !(shows(id) && messageAt(drawnThread(), ref)) ? GONE : null;
+}
 /** The message an address names, shown. `back`: Back or Forward went to where it was shown (home.ts shows the chat), or the
  *  page opened on it: no entry of the history's own. */
-async function goTo(address: string, back = false) {
+export async function goTo(address: string, back = false) {
   const ref = parseMessageLink(address);
   if (!ref) return;
   const my = ++going, id = chatOf(ref), hosted = !!hostAgents?.has(id), has = (t: Thread | null) => !!t && !!messageAt(t, ref);
@@ -129,6 +141,8 @@ async function goTo(address: string, back = false) {
   if (!has(drawnOf(id)) && !(await look(id, ref, my))) return;
   // (in the same chat, an entry of its own once it's found)
   if (!back && same) { if (spot) stay({ sbSpot: spot }); history.pushState({ ...(stateOfNew() ?? {}), sbTo: address }, "", location.href); }
+  // (a file over the chat, as on a phone: put away)
+  if (uncoverChat()) renderArtifacts();
   await land(ref, my);
 }
 /** What shows a host's chat at an entry; null: its host doesn't say where that is (it's older than this, say), and the
@@ -191,10 +205,11 @@ async function arrive(address: string) {
 }
 const isSpot = (s: any): s is Spot => !!s && typeof s === "object" && typeof s.chat === "string" && typeof s.entry === "string" && Number.isFinite(s.dy);
 function onPop() {
+  if (document.querySelector(".sb3d-view[popover]")) return; // (as home.ts onPopState)
   hidePeek();
   going++;
   const q = new URLSearchParams(location.search), s = history.state?.sbSpot, to = history.state?.sbTo;
-  if (q.has("board") || q.has("home")) return;
+  if (q.has("board") || q.has("bookmarks") || q.has("home")) return;
   if (isSpot(s) && s.chat === q.get("chat")) void returnTo(s);
   else if (typeof to === "string") void goTo(to, true);
 }
@@ -226,7 +241,7 @@ function showPeek(link: HTMLElement) {
     const x = t && messageAt(t, ref);
     if (!t || !x) { card("", "", all ? GONE : hosted ? "Click to open its chat there." : NO_CHAT, here || hosted ? where : ""); return; }
     const e = x.entry, p = e.kind === "turn" && x.part !== undefined ? e.parts[x.part] : undefined, time = p?.kind === "message" ? p.time : undefined;
-    card(e.kind === "user" ? (e.marker ? "" : "You") : agentOf(t, e), e.kind === "user" ? timeWords(e.time) : time ? timeWords(time) : `${x.part === undefined ? "" : "in the turn of "}${timeWords(e.started)}`, firstWords(saysAt(x), 200) || "(no words)", where);
+    card(e.kind === "user" ? (e.marker ? "" : e.theirs ? "Someone else" : "You") : agentOf(t, e), e.kind === "user" ? timeWords(e.time) : time ? timeWords(time) : `${x.part === undefined ? "" : "in the turn of "}${timeWords(e.started)}`, firstWords(saysAt(x), 200) || "(no words)", where);
   };
   const whole = !hosted || hostAgents!.whole(id), found = !!here && !!messageAt(here, ref);
   say(here, !!here && whole);

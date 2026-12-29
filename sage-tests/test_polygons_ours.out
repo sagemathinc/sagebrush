@@ -1,0 +1,25 @@
+True
+[False, False, False, False, False] [False, False, False, False, False]
+[False, False, False, False, False] [False, False, False, False, False]
+[False, False, False, False, False] [False, False, False, False, False]
+[False, True, True] [True, True, False]
+[False, True, True] [True, True, False]
+[False, True, True] [True, True, False]
+5 5 (1, 5, 5, 1) True True True 5
+5 5 (1, 5, 5, 1) True True True 5
+5 5 (1, 5, 5, 1) True True True 5
+5 5 (1, 5, 5, 1) True True True 5
+5 5 (1, 5, 5, 1) True True True 5
+5 5 5
+A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 5 vertices 5 True True
+[True, True, True, False, False] [True, False]
+True False True False
+A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 8 vertices A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 4 vertices
+(A vertex at (-1/2, 0), A vertex at (0, -1/2), A vertex at (0, 1/2), A vertex at (1/2, 0))
+(An inequality (-1, 1) x + 1 >= 0, An inequality (-1, -1) x + 1 >= 0, An inequality (1, 1) x + 1 >= 0, An inequality (1, -1) x + 1 >= 0)
+NotImplementedError: the regular polygon with 8 vertices has irrational coordinates, and polyhedra over the algebraic reals aren't available; exact=False or base_ring=RDF gives it in floating point
+NotImplementedError: the regular polygon with 5 vertices has irrational coordinates, and polyhedra over the algebraic reals aren't available; exact=False or base_ring=RDF gives it in floating point
+NotImplementedError: a negative power of a Newton polygon and an ordinary Newton polygon can't be combined: the one is bounded from above, the other from below
+NotImplementedError: a negative power of a Newton polygon and an ordinary Newton polygon can't be combined: the one is bounded from above, the other from below
+True Finite Newton polygon with 3 vertices: (0, 2), (1, 4), (2, 5) Finite Newton polygon with 2 vertices: (-2, -3), (2, 5) Finite Newton polygon with 3 vertices: (-2, -5), (-1, -4), (0, -2) Finite Newton polygon with 2 vertices: (-2, -5), (2, 3) True True
+SignError: a Newton polygon with last slope 0 has no value at infinity

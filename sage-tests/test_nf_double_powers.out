@@ -1,0 +1,25 @@
+(1.189207115002721, Real Double Field)
+(Complex Double Field, 0.56123102415, 0.97208064862)
+ValueError
+(<class 'complex'>, 0.0, 1.189207115)
+(<class 'float'>, 1.189207115, 0.0)
+(Complex Double Field, 0.56123102415, 0.97208064862)
+(Complex Double Field, 0.0, 1.189207115)
+(Complex Double Field, 0.89089871814, 0.0)
+(Complex Double Field, 0.0, 0.20787957635)
+(Complex Double Field, -0.80901699437, 0.58778525229)
+(Complex Double Field, 1.41421356237, 0.0)
+(Real Double Field, 8.0, 0.0)
+(Real Double Field, 0.0, 0.0)
+(Real Double Field, 0.64359425291, 0.0)
+(<class 'complex'>, 1.09868411347, 0.45508986056)
+(Complex Double Field, 1.24650470277, 0.0)
+NotImplementedError
+True
+TypeError
+TypeError
+ValueError
+ZeroDivisionError
+(Complex Double Field, 1.0, 0.0)
+(Complex Double Field, 0.0, 0.0)
+(Complex Double Field, 1.0, 0.0)

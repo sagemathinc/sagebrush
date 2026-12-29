@@ -235,8 +235,10 @@ for (const line of cfg.split("\n")) {
   pos += line.length + 1;
 }
 ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config's code names SYNC_TEST_ACCOUNTS only inside the dev branch (${at.length} mention(s))`);
-// (the recorded ids, in order: the end-to-end check's, then the sync fuzz harness's two scratch accounts, plan-fuzz-F3b A4)
-const RECORDED = [ID, "623fcb7a-2eab-4172-9f29-f2a7554031dd", "3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8"];
+// (the recorded ids, in order: the end-to-end check's, then the sync fuzz harness's two scratch accounts, plan-fuzz-F3b A4,
+//  then the six whose deletion is tried)
+const RECORDED = [ID, "623fcb7a-2eab-4172-9f29-f2a7554031dd", "3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8",
+  "9f8f907d-dcb3-42c2-bee3-540c8eaa0304", "c6720ca2-ab5a-4424-addd-735c07ca05d2", "53ce7890-725b-465b-b046-9c809f48c5bb", "aff4d612-47bc-4a96-912d-635f885b3d8c", "8d6684b7-5180-4b3e-bcc4-4caf9fdde7f6", "c82d1759-9c8e-4e2a-a145-9546445643b4"];
 ok(cfg.includes(`SYNC_TEST_ACCOUNTS: bindings.text("${RECORDED.join(",")}")`), "DEV's binding is a text binding with exactly the recorded synthetic ids: " + RECORDED.join(","));
 // (every entry a lowercase v4 UUID: no stray case, space or partial id can widen or miss the list, auth)
 const listed = (cfg.match(/SYNC_TEST_ACCOUNTS: bindings\.text\("([^"]*)"\)/)?.[1] ?? "").split(",");
@@ -391,8 +393,8 @@ Bun.plugin({ name: "entry-marker", setup(b) {
   b.onLoad({ filter: /[\\/]web[\\/]cloud[\\/]site[\\/]src[\\/](index|dev|prod)\.ts$/ }, (a) => ({ contents: `export const __entry = ${JSON.stringify(a.path.match(/(index|dev|prod)\.ts$/)[1])};`, loader: "ts" }));
 } });
 const config = (await import(join(here, "cloudflare.config.ts"))).default;
-// (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1), connected computers and the host relay: exactly these bindings, and none of dev's, the probe's or the tests')
-const PROD_BINDINGS = ["ACTIVE_LIMIT", "ADMIN_ACCOUNTS", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "HOST_RELAY", "HOST_RELAY_ACCOUNTS", "HOST_RELAY_PREAUTH", "HOST_RELAY_REG", "REFRESH_KEYS", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
+// (production has sharing (Oct 25), sync (Nov 1), active users' ACTIVE_LIMIT (phase 1), connected computers, the host relay, and Linux in a tab (its origin and its relay): exactly these bindings, and none of dev's, the probe's or the tests')
+const PROD_BINDINGS = ["ACTIVE_LIMIT", "ADMIN_ACCOUNTS", "ASSETS", "AUTH_ENV", "AUTH_ORIGIN", "AUTH_PROVIDER", "ENGINES", "FILES_ORIGIN", "HOST_RELAY", "HOST_RELAY_ACCOUNTS", "HOST_RELAY_ACCOUNTS_PRIVATE", "HOST_RELAY_PREAUTH", "HOST_RELAY_REG", "LINUX_ASSET_HMAC", "LINUX_ORIGIN", "REFRESH_KEYS", "RELAY_ACCOUNTS", "RELAY_HMAC", "RELAY_LIMIT", "RELAY_URL", "REMOTE_ACCOUNT", "REMOTE_ACCOUNTS", "REMOTE_CHAL_KEY", "REMOTE_PREAUTH", "REMOTE_RELAY", "SESSION_KEY", "SHARE_BUCKET", "SHARE_DB", "SIGNER_ORIGIN", "SITE_ORIGIN", "SYNC_ACCOUNT", "SYNC_ACCOUNTS", "SYNC_ACCOUNT_INGRESS", "SYNC_ADMIT", "SYNC_DOC", "SYNC_EMAILS", "SYNC_INGRESS_IP", "SYNC_LAPSED_DELETES", "SYNC_PREAUTH", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const FORBIDDEN = /^(SYNC_TEST_|SYNC_DOC_PROBE$|SHARE_DEV$|DEV_AUTH_TOKEN$|CF_VERSION_METADATA$|REMOTE_TIERS$|REMOTE_CHAL_DERIVE$)/;
 const DEV_NAMESPACES = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109", "4110", "4111", "4112", "4113"];
 const PROD_D1 = "45ab1876-8005-4aeb-a6bb-dce86856eb2f";
@@ -411,6 +413,9 @@ for (const mode of [undefined, "production"]) {
   ok(["SYNC_ACCOUNTS", "SYNC_URL_KEY", "SYNC_EMAILS"].every((k) => val(w.env?.[k]) === val(w.env?.SESSION_KEY)), "production's sync secrets (the interim plan's list too) are secret bindings, like SESSION_KEY: no value in the config");
   // (who may ask to sync: every signed-in account (sagebrush#4142); only a plan, from SYNC_EMAILS or a class, gives sync)
   ok(val(w.env?.SYNC_ADMIT).includes('"all"') && val(w.env?.SYNC_ADMIT) !== val(w.env?.SESSION_KEY), `production's SYNC_ADMIT is the reviewed text "all" (${val(w.env?.SYNC_ADMIT)})`);
+  // (nobody's synced data is deleted by a clock after a plan ends: off by a written "0", here and on DEV)
+  const off = [w, config.worker({ mode: "dev" })].map((x) => val(x.env?.SYNC_LAPSED_DELETES));
+  ok(off.every((x) => x.includes('"0"') && !x.includes('"1"')), `SYNC_LAPSED_DELETES is the text "0" on production and on DEV (${off})`);
   // (sign-in with WorkOS, production, as DEV's: its client id, issuer and API key and the refresh-token keys secrets, like
   // SESSION_KEY; nothing of CoCalc's bound: no origin, client secret, purge key or plan key)
   ok(val(w.env?.AUTH_PROVIDER).includes('"workos"') && val(w.env?.AUTH_ENV).includes('"prod"') && val(w.env?.AUTH_ORIGIN).includes('"https://sagebrush.space"') && !val(w.env?.AUTH_ORIGIN).includes("dev."), `production signs in with WorkOS, its own environment and origin (${val(w.env?.AUTH_PROVIDER)}, ${val(w.env?.AUTH_ENV)}, ${val(w.env?.AUTH_ORIGIN)})`);
@@ -420,6 +425,9 @@ for (const mode of [undefined, "production"]) {
   // the allow-list a value with no synthetic account)
   ok(val(w.env?.REMOTE_RELAY).includes('"sagebrush-site"') && val(w.env?.REMOTE_ACCOUNT).includes('"sagebrush-site"') && !val(w.env?.REMOTE_RELAY).includes("-dev") && !val(w.env?.REMOTE_ACCOUNT).includes("-dev"), `production's remotes objects are sagebrush-site's (${val(w.env?.REMOTE_RELAY)}, ${val(w.env?.REMOTE_ACCOUNT)})`);
   ok(!DEV_NAMESPACES.some((n) => val(w.env?.REMOTE_PREAUTH).includes(`"${n}"`)) && /"42\d\d"/.test(val(w.env?.REMOTE_PREAUTH)), `production's remotes limit is in a namespace of its own (${val(w.env?.REMOTE_PREAUTH)})`);
+  // (Linux in a tab: its keys and its list of accounts are secrets, its limit and its addresses production's own)
+  ok(["RELAY_HMAC", "RELAY_ACCOUNTS", "LINUX_ASSET_HMAC"].every((k) => k in (w.env ?? {}) && val(w.env?.[k]) === val(w.env?.SESSION_KEY)), "production's relay key, its accounts and the Linux asset key are secret bindings, like SESSION_KEY: no value in the config");
+  ok(val(w.env?.RELAY_LIMIT) === val({ type: "rate-limit", namespace: "4212", simple: { limit: 10, period: 60 } }) && val(w.env?.RELAY_URL).includes('"wss://relay.sagebrush.space"') && val(w.env?.LINUX_ORIGIN).includes('"https://linux.sagebrush.space"'), `production's relay limit is 10 tokens a minute in namespace 4212, and its relay and Linux origin are production's (${val(w.env?.RELAY_LIMIT)}, ${val(w.env?.RELAY_URL)}, ${val(w.env?.LINUX_ORIGIN)})`);
   ok(val(w.env?.REMOTE_CHAL_KEY) === val(w.env?.SESSION_KEY), "production's challenge key is a secret binding, like SESSION_KEY: no value in the config");
   ok(!val(w.env?.REMOTE_ACCOUNTS).includes("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5"), `production's allow-list has no synthetic account (${val(w.env?.REMOTE_ACCOUNTS)})`);
   // (who may connect a computer on production is a reviewed decision, pinned here by its hash: the account ids the
@@ -429,10 +437,10 @@ for (const mode of [undefined, "production"]) {
   ok(prodIds.length === 1 && hashOf(prodIds.join(",")) === PROD_ACCOUNTS_SHA256, `production's allow-list is exactly the reviewed one (${prodIds.length} account(s), sha256 ${hashOf(prodIds.join(",")).slice(0, 12)}…)`);
   // (who may see /admin: exactly that same one account, the owner's)
   ok(val(w.env?.ADMIN_ACCOUNTS) === val(w.env?.REMOTE_ACCOUNTS), `production's admin is exactly the reviewed account (${val(w.env?.ADMIN_ACCOUNTS)})`);
-  // (the host relay: production's own objects and limit namespaces, and exactly connected computers' reviewed account)
+  // (the host relay: production's own objects and limit namespaces; who may use it a secret, like SESSION_KEY)
   ok(val(w.env?.HOST_RELAY).includes('"sagebrush-site"') && !val(w.env?.HOST_RELAY).includes("-dev"), `production's host relay objects are sagebrush-site's (${val(w.env?.HOST_RELAY)})`);
   ok(["HOST_RELAY_PREAUTH", "HOST_RELAY_REG"].every((k) => /"42\d\d"/.test(val(w.env?.[k])) && !DEV_NAMESPACES.some((n) => val(w.env?.[k]).includes(`"${n}"`))), `production's host relay limits are in namespaces of its own (${val(w.env?.HOST_RELAY_PREAUTH)}, ${val(w.env?.HOST_RELAY_REG)})`);
-  ok(val(w.env?.HOST_RELAY_ACCOUNTS) === val(w.env?.REMOTE_ACCOUNTS), `production's host relay is for exactly the account connected computers are (${val(w.env?.HOST_RELAY_ACCOUNTS)})`);
+  ok(val(w.env?.HOST_RELAY_ACCOUNTS_PRIVATE) === val(w.env?.SESSION_KEY) && /"value":""/.test(val(w.env?.HOST_RELAY_ACCOUNTS)) && !("HOST_RELAY_ADMIT" in (w.env ?? {})), "production's list of who may use the host relay is a secret binding, the list in the config names nobody, and nothing lets everyone in");
   ok(JSON.stringify(bound) === JSON.stringify(PROD_BINDINGS), `the config's production worker (mode ${JSON.stringify(mode)}): exactly the reviewed bindings [${bound}]`);
   ok(val(w.env?.FILES_ORIGIN).includes('"https://files.cocalcusercontent.com"') && val(w.env?.SHARE_DB).includes(PROD_D1) && val(w.env?.SHARE_DB).includes('"sagebrush-share"') && val(w.env?.SHARE_BUCKET).includes('"sagebrush-share"'), `production's sharing is production's: files at files.cocalcusercontent.com, D1 and R2 sagebrush-share (${val(w.env?.SHARE_DB)})`);
   ok(!val(w.env?.SHARE_DB).includes("-dev") && !val(w.env?.SHARE_BUCKET).includes("-dev") && !val(w.env?.FILES_ORIGIN).includes(".dev"), "production's storage and files origin are never DEV's");

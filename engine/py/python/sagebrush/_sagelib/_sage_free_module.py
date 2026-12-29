@@ -442,6 +442,16 @@ class FreeModule_:
     def coordinates(self, v):
         return list(self.coordinate_vector(v))
 
+    def _first_ngens(self, n):
+        """The first n generators: V.<a,b> = QQ^2 in a file asks for them.
+
+        EXAMPLES::
+
+            sage: (QQ^3)._first_ngens(2)
+            ((1, 0, 0), (0, 1, 0))
+        """
+        return tuple(self.gens()[:n])
+
     def gen(self, i=0):
         """The i-th generator, also written V.i."""
         from operator import index
@@ -598,6 +608,8 @@ def FreeModule(base, rank, **kwds):
             return module
         if base is _sa().QQ:
             return VectorSpace_QQ(rank)
+        if _ffmat()._nf_ring(base):
+            return VectorSpace(base, rank)
     raise NotImplementedError("FreeModule over %r with options %s is not available in sagebrush yet" % (base, sorted(kwds)))
 
 

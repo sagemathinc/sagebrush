@@ -128,10 +128,10 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(await until(() => finished(L).length === 2), "(a turn its subscription limits)");
   const pool = JSON.parse(readFileSync(join(dir, "pool-claude.json"), "utf8")).data.members;
   const lim = pool.find((m) => m.limited_until);
-  ok(lim?.five_hour?.resets_at === 1800000000 && lim.limited_by === "five_hour" && lim.limited_until > Date.now() + 6 * 86_400_000, "the limit Claude Code reported is kept: its own window and reset (held at most a week), not a guessed five hours", lim);
+  ok(lim?.five_hour?.resets_at === 1800000000 && lim.limited_by === "five_hour" && lim.limited_until > Date.now() + 6 * 86_400_000, "the limit Claude Code reported is kept: its own window and reset, not a guessed five hours", lim);
   H.chats.send(c.id, { id: "m3", text: "continue" });
   ok(await until(() => finished(L).length === 3), "(the next turn, on the other subscription)");
-  ok(finished(L).at(-1).params.event.outcome === "completed" && textsOf(L).includes("stub reply to: continue"), "on the other subscription the conversation resumes (its transcript kept and put back)", L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_error").map((e) => e.params.event.message));
+  ok(finished(L).at(-1).params.event.outcome === "completed" && /^stub reply to: \nThe person had written:\n> limit me\n[\s\S]*\ncontinue$/.test(textsOf(L).at(-1)), "on the other subscription the conversation resumes (its transcript kept and put back), told of what the limit cut short", [textsOf(L).at(-1), ...L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_error").map((e) => e.params.event.message)]);
   ok(existsSync(join(dir, "chats", c.id, "agent", "claude-transcript.jsonl")), "…the transcript kept in the conversation's own folder");
   // (switched to the other program while its only subscription is limited: a turn starts there, never a stranded one)
   H.chats.set(c.id, { agent: "codex" });

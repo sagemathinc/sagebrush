@@ -50,6 +50,23 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   await shutDown("n1.ipynb");
   ok("NM-state", await left(1, 5000) && await seen(`${state}.textContent === "not started"`, 3000), "shut down in Activity: its own line says so", await ev(`${state}?.textContent`));
   await shut();
+  // ---- the kernel's own dialog (its state clicked) has Stop beside Restart: the same as Activity's Shut down
+  const inPop = (what) => `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .hnb-kacts button")].find((b) => b.offsetParent && b.textContent === ${JSON.stringify(what)})`;
+  const pop = `document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-kpop")?.innerText`;
+  await start();
+  await until(`${state}.textContent === "idle"`, 60000);
+  await press(state);
+  ok("NM-stop-there", await ev(`!!${inPop("Restart")} && ${inPop("Restart")}.nextElementSibling === ${inPop("Stop")} && /variables are gone; the next run/.test(${inPop("Stop")}.title)`), "a kernel's dialog: Stop beside Restart, and what it loses", await ev(pop));
+  const key = async (key, vk) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk, text: type === "keyDown" && vk === 13 ? "\r" : "" }); };
+  await ev(`(${inPop("Stop")}.focus(), true)`);
+  await key("Enter", 13);
+  ok("NM-stop", await left(1, 5000) && await seen(`${state}.textContent === "not started" && /next run starts it/.test(${pop}) && !${inPop("Stop")} && !!${inPop("Start")}`, 3000), "…it ends the kernel, and the dialog says so and how it starts again", [await kernels(), await ev(pop)]);
+  const focused = await ev(`document.activeElement === ${inPop("Start")}`);
+  await key("Escape", 27);
+  ok("NM-stop-focus", focused && await ev(`document.activeElement === ${state} && !${inPop("Start")}`), "Stop takes the keyboard to Start and Escape closes details", [focused, await ev("document.activeElement.className")]);
+  await act();
+  ok("NM-stop-activity", await seen(`!!${book("run.ipynb")}`, 5000) && !(await ev(`!!${book("n1.ipynb")}`)), "…and Activity no longer lists it", await ev(`document.querySelector(".act-notebooks")?.innerText`));
+  await shut();
 
   // ---- the first chat again, another notebook shown there: the tab of the one that runs says it
   await toChat(A);
@@ -71,6 +88,7 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   await left(0, 5000);
   await shut();
   await open("run.ipynb"); await first();
+  await open("n2.ipynb"); // (the file this chat shows again: not that notebook, which would be taken back)
   await toChat(A);
   await pick("run.ipynb"); await opened();
   await run("after");
@@ -96,6 +114,47 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   await act();
   await press(inBook("n1.ipynb", "Open"));
   ok("NM-board", await seen(`!document.body.classList.contains("board-on") && !!${nb} && ${nb}.getBoundingClientRect().width > 0`, 5000), "opened from Activity with the board over it: the board goes");
+
+  // ---- on a phone, one touch on a cell's text, another cell chosen before: the cursor is in it, and nothing covers it
+  await send("Emulation.setDeviceMetricsOverride", { width: 402, height: 874, deviceScaleFactor: 1, mobile: true });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await sleep(500);
+  const touched = [];
+  for (const part of [0.1, 0.5, 0.9]) {
+    await ev(`(${cell("first")}.querySelector("textarea").focus(), true)`);
+    await sleep(100);
+    const at = await ev(`(() => { const t = ${cell("after")}.querySelector("textarea"); t.scrollIntoView({ block: "center" }); const b = t.getBoundingClientRect(); return { x: b.left + b.width * ${part}, y: b.top + 12 }; })()`);
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await sleep(60);
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(300);
+    touched.push(await ev(`(() => { const c = ${cell("after")}, t = c.querySelector("textarea"), b = t.getBoundingClientRect(), h = c.querySelector(".head"); return { cursor: document.activeElement === t, tools: getComputedStyle(h).visibility === "visible" && h.getBoundingClientRect().bottom <= b.top, free: [0.1, 0.5, 0.9].every((x) => c.querySelector(".ed").contains(document.elementFromPoint(b.left + b.width * x, b.top + 12))) }; })()`));
+  }
+  ok("NM-touch", touched.every((x) => x.cursor && x.tools && x.free), "on a phone: one touch at the left, the middle or the right of a cell's text puts the cursor in it, its toolbar above it", touched);
+  // (each cell chosen in turn, on two widths: all of its text can be touched, and + Code and + Text)
+  const over = [];
+  for (const width of [402, 320]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 874, deviceScaleFactor: 1, mobile: true });
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 }); // (no cell is under a pointer)
+    await sleep(400);
+    over.push(...await ev(`(async () => {
+      // (as if none had run: with no result under it, the controls are right below the text)
+      const out = [], bare = document.createElement("style"); bare.textContent = ".sbnb .cell :is(.out, .time) { display: none !important }"; document.head.append(bare);
+      for (const c of ${nb}.querySelectorAll(".cell:not(.markdown):not(.raw)")) {
+        const t = c.querySelector("textarea"), a = c.querySelector(".adder"), h = c.querySelector(".head");
+        t.focus(); c.scrollIntoView({ block: "center" }); await new Promise((r) => setTimeout(r, 80));
+        const b = t.getBoundingClientRect(), covers = (x, y, e) => { const at = document.elementFromPoint(x, y); return e.contains(at) ? null : at?.outerHTML.slice(0, 60) ?? "nothing"; };
+        for (const x of [b.left + 5, (b.left + b.right) / 2, b.right - 55, b.right - 5]) for (const y of [b.top + 3, b.bottom - 3]) { const by = covers(x, y, c.querySelector(".ed")); if (by) out.push([${width}, c.dataset.id ?? "", "text", Math.round(x - b.left), Math.round(y - b.top), by]); }
+        if (a.offsetParent) for (const e of [...a.querySelectorAll("button"), ...h.querySelectorAll("button, select")]) { const r = e.getBoundingClientRect(); if (!r.width) continue; const by = covers((r.left + r.right) / 2, (r.top + r.bottom) / 2, e); if (by) out.push([${width}, c.dataset.id ?? "", e.textContent.slice(0, 8), by]); }
+      }
+      bare.remove();
+      return out;
+    })()`));
+  }
+  ok("NM-touch-all", !over.length, "…and in every cell, on a screen 402 or 320 wide: no control covers its text or another control", over.slice(0, 8));
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(300);
 
   // ---- signed out in another tab just after a new chat on the host had its first message, its notebook left behind
   const was = await current();

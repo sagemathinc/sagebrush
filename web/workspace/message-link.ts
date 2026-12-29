@@ -24,11 +24,13 @@ export function parseMessageLink(s: unknown): MessageRef | null {
 /** The same message as a web address of the Agents page at `page` (its address, with no query), which opens there: what
  *  Copy link copies. */
 export const messageUrl = (page: string, link: string): string => link.replace(/^message:([^/]+)\/(.+)$/, (_, chat, at) => `${page}?chat=${chat}&msg=${at}`);
+/** (the page is the site's first page; its address was /agents/, which a link copied earlier has) */
+const pageOf = (at: string) => at.replace(/\/agents\/$/, "/");
 /** The message:… address of a web address like that, or null. `page`: only one of that page's. */
 export function fromMessageUrl(s: string, page?: string): string | null {
   let u: URL;
   try { u = new URL(s.trim()); } catch { return null; }
-  if (!/^https?:$/.test(u.protocol) || (page === undefined ? !u.pathname.endsWith("/agents/") : u.origin + u.pathname !== page)) return null;
+  if (!/^https?:$/.test(u.protocol) || (page === undefined ? !/^\/(.*\/)?agents\/$|^\/$/.test(u.pathname) : pageOf(u.origin + u.pathname) !== pageOf(page))) return null;
   return messageIn(u.searchParams);
 }
 /** The message a page's own query names (?chat=…&msg=…), as a message:… address, or null. */

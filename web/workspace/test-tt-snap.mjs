@@ -89,6 +89,26 @@ const TT0 = { ...L.TT }, SNAP0 = { ...S.SNAP }, stats = { versions: 0, snaps: 0,
     r.close();
   }
   {
+    const p = place(), text = "x".repeat(40_000), log = L.newId();
+    const last = codec.fromString(JSON.stringify({ type: "text", text }));
+    await p.add(log, [...rows(0, 40), envLine({ ...edit(40), patch: codec.makePatch(doc(39), last) })]);
+    await save(p);
+    const sizes = await Promise.all([...p.files.values()].map(async (x) => (await L.unpack(x.bytes)).size));
+    const exact = sizes.reduce((a, b) => a + b, 0);
+    const reads = async (opened, limit, replay = false) => {
+      let r;
+      try {
+        r = await Reader.open(opened, codec, limit);
+        const at = textOf(await r.value(id(40)));
+        if (replay) while (await r.back());
+        return at === text && r.whole;
+      } catch (e) { if (!/too long/.test(e.message)) throw e; return false; }
+      finally { r?.close(); }
+    };
+    const raw = await reads(p.opened(new Map()), 35_000), snap = await reads(p.opened(), 35_000);
+    ok(!raw && !snap && sizes.includes(40_000) && await reads(p.opened(), exact, true), "a separate long text read through a snapshot counts against the limit, once", { raw, snap, sizes });
+  }
+  {
     const { p } = await start(12);
     await p.add(L.newId(), rows(12, 24));
     const sizes = await Promise.all([...p.files.values()].map(async (x) => (await L.unpack(x.bytes)).size));

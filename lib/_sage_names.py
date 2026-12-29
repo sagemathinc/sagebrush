@@ -256,6 +256,7 @@ NAMES = {
     'heaviside': '_sage_expr',
     'histogram': 'sage_plot',
     'hurwitz_zeta': '_sage_expr',
+    'i': '_sage_expr',
     'icosahedron': 'sage_plot3d',
     'ideal': '_sage_mpoly',
     'identity_matrix': '_sage_matrix',
@@ -363,6 +364,7 @@ NAMES = {
     'text3d': 'sage_plot3d',
     'text_control': '_interact',
     'transpose': '_sage_matrix',
+    'units': '_sage_units',
     'var': '_sage_expr',
     'vector': '_sage_matrix',
     'victor_miller_basis': '_sage_modular',
@@ -394,6 +396,7 @@ DEPS = {
     '_sage_padic_qq': ('_sage_padic',),
     '_sage_poly': ('_sage_frac',),
     '_sage_real': ('_sage_cc',),
+    '_sage_units': ('_sage_expr',),
     'sage_plot_fields': ('sage_plot',),
 }
 
@@ -419,7 +422,6 @@ ALIASES = {
     'FractionField': 'Frac',
     'Matrix': 'matrix',
     'Reals': 'RealField',
-    'i': 'I',
 }
 
 # the names `from sage_all import *` gives (sage_all.__all__)
@@ -934,6 +936,7 @@ ALL = (
     'trial_division',
     'true',
     'two_squares',
+    'units',
     'valuation',
     'var',
     'vector',

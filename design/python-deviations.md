@@ -373,7 +373,7 @@ if it had one dimension.  Sagebrush gives the value the function has for the sam
 | Input | NumPy 2.5.1 | Sagebrush |
 |---|---|---|
 | `np.median(m)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
-| `np.nanmedian(m)`, `np.percentile(m, 50)`, `np.quantile(m, 0.5)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
+| `np.nanmedian(m)`, `np.percentile(m, 50)`, `np.quantile(m, 0.5)`, `np.nanpercentile(m, 50)`, `np.nanquantile(m, 0.5)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
 | `np.linalg.vector_norm(m)` | `array([1., 2., 3., 4.])` | `5.477225575051661` |
 | `np.vdot(m, m)` | `matrix([[1]])` | `30` |
 | `np.roll(m, 1)` | `matrix([[1, 2], [3, 4]])` | `matrix([[4, 1], [2, 3]])` |
@@ -383,6 +383,50 @@ if it had one dimension.  Sagebrush gives the value the function has for the sam
 
 Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
 ruling on this item.  The check is the value for `np.asarray(m)`.  Pinned by `test/python-deviations.test.ts`.
+
+## np.log1p of a small complex number keeps its digits
+
+NumPy 2.5.1 computes the real part of a complex `log1p(z)` as `log(hypot(1 + x, y))`, which loses a small `z`: the digits that
+`1 + x` rounds away, which `log1p` is there to keep.  Its real `log1p` keeps them, and so does Sagebrush's complex one.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.log1p(1e-20 + 0j)` | `0j` | `(1e-20+0j)` |
+| `np.log1p(1e-10 + 1e-5j)` | `(1.5000001239980566e-10+9.999999998666668e-06j)` | `(1.4999999998249999e-10+9.999999998666668e-06j)` |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The check is the power series, z - z^2/2 + z^3/3 - z^4/4.  Pinned by `test/python-deviations.test.ts`.
+
+## np.log1p, np.expm1 and np.exp2 of large complex numbers
+
+NumPy 2.5.1 takes the hypot of `1 + x` and `y` in `log1p`, which overflows where the logarithm is small; multiplies an infinite
+exponential by the sine of 0 in `expm1`; and reduces the angle of `exp2` after rounding `y log 2`, in complex64 and in complex128.
+Sagebrush gives the values of the functions.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.log1p(1.3e308 + 1.3e308j)` | `(inf+0.7853981633974483j)` | `(709.8051464969135+0.7853981633974483j)` |
+| `np.log1p(np.complex64(3e38 + 3e38j))` | `(inf+0.78539819j)` | `(88.943420+0.78539819j)` |
+| `np.expm1(np.complex64(90))`, `np.expm1(800 + 0j)` | `(inf+nanj)`, with "invalid value" | `(inf+0j)` |
+| `np.exp2(np.complex64(2.0**69 * 1j))` | `-0.378836-0.925464j` | `-0.376763-0.926310j` |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The checks are the definitions in 80 digits.  Pinned by `test/python-deviations.test.ts`.
+
+## np.einsum of a matrix in three dimensions, and in a dtype of the other byte order
+
+An optimized `np.einsum` in NumPy 2.5.1 reshapes its operands with their own `reshape`, which a `numpy.matrix` answers with
+two dimensions: a product with three axes loses one, and most of its numbers.  With a `dtype=` whose bytes are in the other
+order, NumPy's sum has the right bytes, read in the wrong order.  `m = np.matrix([[1, 2], [3, 4]])`:
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.einsum('ij,jk->ijk', m, m, optimize=True)` | `matrix([[1, 4], [9, 16]])` | `array([[[1, 2], [6, 8]], [[3, 6], [12, 16]]])` |
+| `np.einsum('i->', np.array([100, 100], np.int8), dtype='>i4')` | `-939524096` | `200` |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The check is the same call for `np.asarray(m)`, and with `dtype='i4'`.  Pinned by
+`test/python-deviations.test.ts`.
 
 ## scipy.spatial.distance: integer vectors do not wrap around
 
@@ -569,6 +613,10 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 
 | Input | Reference | Sagebrush | Why |
 |---|---|---|---|
+| `np.floor_divide(np.float32(3e7), np.float32(1.3))`, and so `np.divmod` | `23076922.0` | `23076924.0` | The floor of the exact quotient is 23076923; the nearest float32, even in a tie, is 23076924 |
+| `np.nanquantile([[1., nan, 3.], [4., 5., nan]], .5, axis=1, method="inverted_cdf", weights=[1, 2, 3])` | `IndexError` | `array([3., 5.])` | One weight for each column, as `np.quantile` takes them |
+| `np.nanquantile(np.arange(12.).reshape(2, 2, 3), [[.25, .75]], axis=(0, 2)).shape` | `(2, 2, 1)` | `(1, 2, 2)` | The dimensions of `q` come first, as the documentation of NumPy says and `np.quantile` gives |
+| `np.nanquantile(np.array([[nan, nan], [1, 4]], "f"), [.1], axis=1)[0, 1]` | `np.float32(1.3)` | `np.float64(1.3)` | The type is that of `np.quantile` for the same `q`. NumPy takes it from the first slice alone, here one of NaNs only |
 | `np.fft.irfft(np.array([7+0j])[:0], n=4)` | four times `1.75`, but four times `2.25` with 9 in place of 7 | four zeros | The input is empty in both cases; padded with zeros, as documented, its transform is zero |
 | `np.power(-0.0, 0.5)` | `-0.0` | `0.0` | IEEE 754's `pow(-0, y)` is `+0` for $y > 0$ that isn't an odd integer. (`np.power([-0., -0.], 0.5)` is `-0.0` in both, which that rule makes wrong in both.) |
 | `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
@@ -578,8 +626,10 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 | `plt.hist([0, 0], bins=1, weights=[True, True])[0]` | `[1.]` | `[2.]` | A bin's height is the sum of its weights; the reference adds them as Booleans |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
 | `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
+| `np.unique_values(['b', 'a', 'c'])` | `['b', 'c', 'a']` or another order: that of its hash table | `['a', 'b', 'c']` | NumPy documents no order, and one that depends on nothing can be relied on; sorted, as `np.unique` gives |
+| `np.unpackbits(np.zeros(0, 'uint8'), count=8)` | whatever was in the memory, for instance `[1, 0, 0, 1, 0, 0, 0, 0]` | `[0, 0, 0, 0, 0, 0, 0, 0]` | NumPy leaves the places past an empty array's bits unwritten; its manual says they are zeros |
 
-The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the two rows of `np.unique` neither answer is more right
 than the other; Sagebrush's doesn't depend on the CPU.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
@@ -689,6 +739,33 @@ list there is stays and new categories come after it.
 
 Where bars or points were drawn by strings on both axes before they are joined, the places are as Matplotlib's.
 Where a line moves, automatic limits are computed again, also after a layout or a draw; limits set by hand stay.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy: text that is no number, and the converter of a column
+
+| Input | NumPy 2.5.1 | Sagebrush | Why |
+|---|---|---|---|
+| `np.fromstring('1,2,\n', sep=',')` | `[1., 2., -1.]`, for integers `[1, 2, 0]`; `np.fromfile` refuses the same text | `[1., 2.]` in both | There is no third number: `'1,2,'` gives two in NumPy too |
+| `np.fromstring(' ', sep=' ')`, `np.fromstring('- 1', dtype=int, sep=' ')` | `[-1.]`, `[-1]` | `[]`, `ValueError` | Nothing there is a number |
+| `np.fromstring('1+2', dtype=complex, sep=' ')` | `[1.+0.j]` | `ValueError` | The 2 is dropped without a word |
+| `np.fromfile` of `1e,3` and `infin` | `[1., 3.]`, `[inf]`; `np.fromstring` refuses both | `ValueError` | `1e` and `infin` are not numbers |
+| `np.loadtxt(['1 2'], usecols=[1, 1], converters={1: f})` with `f = lambda s: 10*float(s)` | `[20., 2.]` | `[20., 20.]` | The converter is that of column 1 |
+| `np.loadtxt(['1 2'], usecols=-1, converters={1: f})` | `2.0` | `20.0` | Column -1 is column 1, whose converter NumPy leaves out |
+| `np.loadtxt(['300'], dtype='u1', converters=np.float32)`, and with `'-1'` and `np.int16` | `44`, `255` | `ValueError` | An unsigned integer of 8 bits holds neither, and `np.loadtxt(['300'], dtype='u1')` refuses it |
+| `np.savetxt(f, [1, 2], fmt='%d', encoding='utf-8-sig')` with an `io.BytesIO` | a byte order mark before each line | one, at the beginning | `np.loadtxt` can't read NumPy's file |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy: the array of a part of an `np.lib.Arrayterator`
+
+| Input | NumPy 2.5.1 | Sagebrush | Why |
+|---|---|---|---|
+| `np.asarray(np.lib.Arrayterator(np.arange(4), 2)[1:3])` | `[0, 1, 2, 3]` | `[1, 2]` | The part holds two elements: its `shape` is `(2,)`, its `flat` gives 1 and 2 and its `__array__()` is `[1, 2]` in NumPy too |
+
+NumPy finds the whole array's `__array_interface__` through the iterator before it asks the iterator for its own array.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
