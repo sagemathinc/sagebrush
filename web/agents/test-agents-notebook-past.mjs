@@ -161,6 +161,49 @@ try {
   const w2 = await whose();
   ok("NP-agent-after", w2.every(([c, i], k) => c.endsWith(`agent ${k + 1}`) && / · .*Claude/.test(i)), "…also when it's opened again", w2);
   await press(P, button("Close TimeTravel"));
+  // ---- its language changed in another tab: the toolbar says so here too, and in both directions
+  await settled();
+  const R = await B.tab();
+  await R.navigate(`${site}/agents/?ui=next&speed=20&setup=0`);
+  await until(R, `document.readyState === "complete" && !!document.querySelector("#editor textarea, #editor .mb-block")`);
+  await (await open(R, "More.ipynb"))();
+  await R.ev(`(window.confirm = () => true, true)`);
+  const choose = (T, m) => T.ev(`(() => { const s = ${lang}; s.value = ${JS(m)}; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), says = (T) => T.ev(`${lang}.value`);
+  const langs = [await says(P), await says(R)];
+  await choose(R, "sage");
+  await until(P, `${lang}.value === "sage"`, 8000); langs.push(await says(P));
+  await P.send("Page.bringToFront"); await choose(P, "python");
+  await until(R, `${lang}.value === "python"`, 8000); langs.push(await says(R));
+  ok("NP-language-tabs", JS(langs) === '["python","python","sage","python"]', "the language changed in another tab: this one's toolbar says the new one", langs);
+  // (a version looked at says its own, whatever the notebook's becomes meanwhile)
+  await looked(); const count = async () => +(/ of (\d+) /.exec(await info(P))?.[1] ?? 0), had = await count(), seen = [];
+  for (let i = 0; i < 9 && (await says(P)) !== "sage"; i++) { await press(P, button("Older version")); await sleep(100); }
+  seen.push(await says(P)); // (Sage's, from a moment ago)
+  await press(P, button("Older version")); seen.push(await says(P)); // (Python's, from before that)
+  await choose(R, "sage");
+  const grew = await until(P, `+(/ of (\\d+) /.exec(${TT}.querySelector(".hnb-ttinfo").textContent)?.[1] ?? 0) > ${had}`, 8000); seen.push(await says(P));
+  await press(P, button("Close TimeTravel")); seen.push(await says(P));
+  ok("NP-language-looked", grew && JS(seen) === '["sage","python","python","sage"]', "TimeTravel: the toolbar says the language of the version shown, not one that another tab chooses meanwhile; closed, the notebook's", seen);
+  await R.close?.();
+  // ---- an earlier version in a language that the menu doesn't offer (Python (CPython), as files of before may have): there
+  // while that version shows, and choosing it changes nothing; closed, it's gone
+  await P.send("Page.bringToFront");
+  const older = JS({ cells: [cell("o1", "one = 1")], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" }, sagebrush: { mode: "cpython" } }, nbformat: 4, nbformat_minor: 5 });
+  await P.ev(`${REG}.createByPerson("/Older.ipynb", new TextEncoder().encode(${JS(older)})).then(() => true)`);
+  await (await open(P, "Older.ipynb"))();
+  const offered = () => P.ev(`[...${lang}.options].map((x) => x.value).join()`), kept = () => P.ev(`window.__pageFiles.w.read("/Older.ipynb").then((r) => r.content.mode)`), was = await says(P);
+  await choose(P, "python"); await settled();
+  const chosen = [await says(P), await offered(), await kept()];
+  await looked(); await press(P, button("Older version"));
+  const old = [await says(P), await offered()];
+  await choose(P, "cpython"); await sleep(700);
+  const still = [await says(P), await kept()];
+  await press(P, button("Close TimeTravel"));
+  const closed = [await says(P), await offered()];
+  // (as a person can: only what the list has)
+  if (closed[1].includes("cpython")) await choose(P, "cpython");
+  await settled();
+  ok("NP-language-old", was === "cpython" && JS(chosen) === '["python","python,sage,magma,matlab,r","python"]' && JS(old) === '["cpython","python,sage,magma,matlab,r,cpython"]' && JS(still) === '["cpython","python"]' && JS(closed) === '["python","python,sage,magma,matlab,r"]' && (await kept()) === "python", "an older version in a language no longer offered: the menu has it only while that version shows, and choosing it changes nothing", { was, chosen, old, still, closed, kept: await kept() });
   ok("NP-errors", !P.errors.length, "no error in the page", P.errors);
 } finally { await B.close(); server?.kill(); }
 console.log(failures ? `notebook-past: ${failures} of ${n} FAILED` : `notebook-past: all ${n} passed`);
