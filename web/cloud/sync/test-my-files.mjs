@@ -2575,9 +2575,11 @@ try {
     await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`);
     for (const P of [u, v]) { await open(P, origins[1].origin + "/"); await P.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); }
     const others = (P) => P.ev(`m.accountHash(${J(A)}).then((me) => m.signedIn.othersSince(seen0, me))`);
-    await u.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`); const early = await others(v); await v.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`);
+    // (what one tab writes in localStorage is there for another a few ms later: asked once it is)
+    const wrote = async (by, ...tabs) => { const n = await by.ev(`localStorage.getItem("sagebrush-signed-in-count")`); for (const P of tabs) await P.until(`localStorage.getItem("sagebrush-signed-in-count") === ${J(n)}`, 5000).catch(() => {}); };
+    await u.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`); await wrote(u, v, p); const early = await others(v); await v.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`);
     const first = [await others(u), await others(v)];
-    await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true)`);
+    await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true)`); await wrote(p, u, v);
     const then = [await others(u), await others(v)];
     // (one that was B's, signed out, then A's)
     await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`); await open(u, origins[1].origin + "/");
