@@ -86,7 +86,7 @@ export function failedInStream(ev: any, who: string, ms: number): string | null 
   const e = ev?.error, md = e?.metadata, src = String(md?.limit_source ?? ""), said = String(e?.message ?? "").slice(0, 400), status = Number(e?.code);
   if (!e || typeof e !== "object") return null;
   const theirs = (md?.raw ?? null) !== null || !!md?.provider_name;
-  if (src === "openrouter_in_flight_budget" || (!theirs && status === 402 && /in[- ]?flight/i.test(said))) return CREDIT_BUSY;
+  if (src === "openrouter_in_flight_budget" || (!theirs && !src && status === 402 && /in[- ]?flight/i.test(said))) return CREDIT_BUSY;
   const spent = creditOf(status, src, said, theirs);
   if (spent) return spent === "key" ? CREDIT_LIMIT : spent === "account" ? NO_CREDITS : CREDIT_SAID + said;
   // (a provider's own words are never taken for one of these: its name is before them)

@@ -115,6 +115,15 @@ try {
     const before = await text(".sb-hosts-add");
     await ended();
     ok(before === INVITED && await seen(`!/@example|invit/.test(${D}?.textContent ?? "")`, 4000) && await seen(`!!${D}?.querySelector(".sb-hosts-add")?.textContent && !${D}.querySelector(".sb-hosts-wait")`), "…nor does Add a host, which says anew how one is added", { before, now: await text(".sb-hosts-add") });
+    // Here the site still offers its own relay to signed-out visitors.
+    who = "acct-1"; asks401 = false;
+    await open();
+    const account = await text(".sb-hosts-add");
+    who = null;
+    await S.ev("h.forget()");
+    const back = await seen(`!!${D}?.querySelector(".sb-hosts-signin button")`, 4000);
+    const now = await text(".sb-hosts-add");
+    ok(account === INVITED && back && !/@example|this account/.test(now) && now.includes("Connecting a computer through this site is by invitation for now."), "sign-out in another tab removes the account and leaves the invitation notice before Sign in", { account, now });
     who = "acct-1"; asks401 = false;
     await S.send("Page.navigate", { url: "about:blank" });
     await P.send("Page.bringToFront");

@@ -30,7 +30,7 @@ const js = await page("/agent-host"), bare = await page();
 let installer = true;
 // (the chunk with the dialog of Sign out everywhere)
 const e2eChunk = async () => { const b = await Bun.build({ entrypoints: [join(here, "..", "e2e-start.ts")], target: "browser", format: "esm" }); if (!b.success) throw new Error(b.logs.join("\n")); return b.outputs[0].text(); };
-const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"><button id="sb-hosts-home" type="button" hidden>Add a host</button></div></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
+const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"><button id="sb-hosts-home" type="button" hidden>Connect a computer</button></div></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
 // (the site's account: signed in or out, and its sign-out, as the account menu (../account.ts) asks them)
 // (`meAnswer`: the site's own answer about itself instead, and what the page dials at its origin: self-hosted sites, S- below)
 let meAnswer = null;
@@ -271,7 +271,7 @@ try {
     await go(P, `${site}/agents/?ui=next`);
     await P.ev(`localStorage.removeItem("sb-hosts-preview")`);
     const here = await ways();
-    ok(here.files === "+ Host" && here.home === "Add a host", "W-0: a site with the installer: a way in, with nothing switched on", here);
+    ok(here.files === "Connect a computer" && here.home === "Connect a computer", "W-0: a site with the installer: a way in, with nothing switched on", here);
     installer = false;
     await go(P, `${site}/agents/?ui=next`);
     const off = await ways();
@@ -280,7 +280,7 @@ try {
     await go(P, `${site}/agents/?ui=next`);
     await P.ev(`localStorage.setItem("sb-hosts-preview", "1")`);
     const next = await ways();
-    ok(next.files === "+ Host" && next.home === "Add a host" && next.header === "", "W-2: the switch on, the next UI: beside the Files heading and on Home, each once, none in its hidden header", next);
+    ok(next.files === "Connect a computer" && next.home === "Connect a computer" && next.header === "", "W-2: the switch on, the next UI: beside the Files heading and on Home, each once, none in its hidden header", next);
     for (const id of ["sb-hosts-btn", "sb-hosts-home"]) {
       await P.ev(`document.getElementById(${JSON.stringify(id)}).click()`);
       await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-cmd") && !document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-wait")`, 5000);

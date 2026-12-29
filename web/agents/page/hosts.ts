@@ -205,10 +205,11 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const relay = await relayHere();
   if (stop.aborted) return;
   // (a relay token of the person's, for this site's own relay: made here, where an account may use it)
-  let got = !relay || relay !== own ? null : left ? "out" : await import("./relay-tokens").then((m) => m.relayTokens(!!RELEASE), () => null);
+  let got = !relay || relay !== own ? null : await import("./relay-tokens").then(
+    (m) => left ? m.signedOutRelay() : m.relayTokens(!!RELEASE), () => left ? "out" as const : null);
   if (got && typeof got === "object") { if (stop.aborted) got.close(); else stop.addEventListener("abort", got.close, { once: true }); }
   // (whose account it isn't open to is said; signed out since: that)
-  if ((got === "invitation" || got === "closed") && ((await knowOwner()) === "out" || signedInHere() === "")) got = "out";
+  if ((got === "invitation" || got === "closed") && ((await knowOwner()) === "out" || signedInHere() === "")) got = got === "invitation" ? "out-invitation" : "out";
   if (stop.aborted) return;
   // Reserve the installer's room, except for the short sign-in prompt on a phone.
   box.style.setProperty("--installer-height", `${box.getBoundingClientRect().height}px`);
@@ -408,8 +409,8 @@ function refused(message: string) {
 export const hostsOffered = () => preview() || (uiNext() && (!!RELEASE || !!hostRecords().length));
 const preview = () => { try { return localStorage.getItem("sb-hosts-preview") === "1"; } catch { return false; } };
 
-// (the way in, behind the preview switch, each once. The next UI: "+ Host" beside the Files heading, where a host's files
-//  then are, and "Add a host" among Home's buttons where the page has a Home; the classic UI: Hosts in the header)
+// (the way in, behind the preview switch, each once. The next UI: "Connect a computer" beside the Files heading, where a host's files
+//  then are, and "Connect a computer" among Home's buttons where the page has a Home; the classic UI: Hosts in the header)
 function entry(id: string, at: Element | null, text: string, title: string, cls = "") {
   const there = document.getElementById(id) as HTMLButtonElement | null;
   if (!at || there?.onclick) return;
@@ -440,7 +441,7 @@ hooks.headerRender.push(() => {
   // (in the next UI, also once a host is paired (its link works without the switch): it's shown, so it can be managed)
   if (!hostsOffered()) return;
   if (!uiNext()) return entry("sb-hosts-btn", document.querySelector(".top .top-actions"), "Hosts", "The hosts this browser is paired with", "ghost");
-  entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "+ Host", "Add a host, and the ones you have", "sb-hosts-plus");
+  entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "Connect a computer", "Connect a computer or manage your hosts", "sb-hosts-plus");
 });
 
 // (copies that couldn't be deleted as their host was forgotten go at the page's next start: here in the classic UI, by

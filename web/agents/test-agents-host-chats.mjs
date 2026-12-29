@@ -117,7 +117,7 @@ try {
   ok("HC-section", await seen(`/On lab box/.test(${side}) && !!document.querySelector("#threads .thost .conn.on")`, 15000), "paired: a section for the host, connected", await ev(side));
   ok("HC-here", await ev(`/In this browser/.test(${side})`), "…and one for this browser's own chats", await ev(side));
   ok("HC-new", await seen(`/Claude Code/.test(${who}) && /on lab box/.test(${who})`), "…and on to a new chat there", await ev(who));
-  ok("HC-plus", await seen(`document.getElementById("sb-hosts-btn")?.textContent === "+ Host"`), "…and + Host by the Files heading");
+  ok("HC-plus", await seen(`document.getElementById("sb-hosts-btn")?.textContent === "Connect a computer"`), "…and Connect a computer by the Files heading");
 
   // ---- its first message
   await say("hello host");

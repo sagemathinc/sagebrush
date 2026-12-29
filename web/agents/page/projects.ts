@@ -272,7 +272,7 @@ function nameWindow(title: string, value: string, label: string, run: (name: str
   const name = el("input", { type: "text", maxLength: 60, value, placeholder: "Its name" });
   name.setAttribute("aria-label", "The project's name");
   const fields = el("div", { className: "hcs" }, row("Name", name));
-  if (!value) fields.prepend(el("p", { textContent: "A project groups chats. Agents in the same project can write to each other." }));
+  if (!value) fields.prepend(el("p", { textContent: "A project groups chats. Agents on connected computers can message each other in the project. Browser-only chats are listed here and receive no messages from agents." }));
   form(dialog(title, fields), label, () => run(name.value));
   name.select();
 }

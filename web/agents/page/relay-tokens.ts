@@ -11,16 +11,16 @@ import { hostRecords } from "../../workspace/hostlink/hosts";
 
 type Token = { id: string; label: string; created: number; last_used: number | null; last_host: string | null; revoked: number | null };
 const PATH = "/api/relay/v1/tokens";
-const ask = (path: string, body?: object) => fetch(path, { credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
+const ask = (path: string, body?: object, anonymous = false) => fetch(path, { credentials: anonymous ? "omit" : "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
   ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) });
 
 /** Why this site's relay gives nobody here a token: "out", not signed in; "out-invitation", also by invitation; "invitation", the site lets in the accounts it has
  *  listed, and this isn't one; "closed", not open to this account, and no more said. */
 export type NoTokens = "out" | "out-invitation" | "invitation" | "closed";
 /** The account's live tokens, newest first, or why it has none; null: this site has no relay of its own, or can't say now. */
-async function tokens(): Promise<Token[] | NoTokens | null> {
+async function tokens(anonymous = false): Promise<Token[] | NoTokens | null> {
   try {
-    const r = await ask(PATH);
+    const r = await ask(PATH, undefined, anonymous);
     if (!/^application\/json\b/.test(r.headers.get("content-type") ?? "")) return null;
     if (r.status === 401) return (await r.json().catch(() => null))?.invitation === true ? "out-invitation" : "out";
     if (r.status === 403) return (await r.json().catch(() => null))?.invitation === true ? "invitation" : "closed";
@@ -28,6 +28,12 @@ async function tokens(): Promise<Token[] | NoTokens | null> {
     return Array.isArray(all) ? all.filter((t: Token) => typeof t?.id === "string" && !t.revoked) : null;
   } catch { return null; }
 }
+// After sign-out only ask for the site's public invitation policy. A late
+// account change must never put a list of tokens back into the dialog.
+export async function signedOutRelay(): Promise<"out" | "out-invitation"> {
+  return await tokens(true) === "out-invitation" ? "out-invitation" : "out";
+}
+
 /** Whether the relay is closed to who is signed in here for want of an invitation. */
 export const notInvited = async () => (await tokens()) === "invitation";
 
