@@ -1762,7 +1762,8 @@ const hostAgents: import("./state").HostAgents = {
   doubt(id, mid) {
     const l = hostOf(id);
     if (!l) return undefined;
-    return { host: l.record.name, back: () => void takeBack(l, id, mid), ...(l.link.client && !l.catching ? { again: () => void sendAgain(l, id, mid) } : {}) };
+    const going = l.chats.goesAgain(mid);
+    return { host: l.record.name, back: () => void takeBack(l, id, mid), going, ...(l.link.client && !l.catching && !going ? { again: () => void sendAgain(l, id, mid) } : {}) };
   },
   waiting(id, e) {
     const l = e.receipt_reason === "update" ? hostOf(id) : undefined;
