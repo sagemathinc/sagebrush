@@ -611,8 +611,8 @@ try {
       const kept11 = await keptHere(), after = await inTab("base11b.csv");
       ok("HF-moved-renamed", [before, after].every(([text, bar]) => /base closed draft/.test(text) && /earlier|changed elsewhere/.test(bar)), "a closed tab's text of a file moved to this browser, the file renamed while it asks and that tab crashed: there again under the new name", { before, kept11, after });
       ok("HF-moved-whose", /"from":"machine:/.test(await keptHere()), "…and still known to be text of its host's, which a sign-out takes away", await keptHere());
-      // (run last, below: signed out while a tab shows it)
-      const rec11 = await ev(`(() => { const k = Object.keys(localStorage).find((k) => k.startsWith("sb-host-file-kept:") && k.includes("base11b")); return [k, localStorage.getItem(k)]; })()`);
+      // (run last, below: signed out while a tab shows it; with no file's id, for it is put under other names too)
+      const rec11 = await ev(`(() => { const k = Object.keys(localStorage).find((k) => k.startsWith("sb-host-file-kept:") && k.includes("base11b")); return [k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), fid: undefined })]; })()`);
       signedOut = async () => {
         await ev(`(localStorage.setItem(${JSON.stringify(rec11[0])}, ${JSON.stringify(rec11[1])}), true)`);
         const X = await anotherTab(), ours = `Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => k + sessionStorage.getItem(k)).join(" ")`;
@@ -915,8 +915,8 @@ try {
         for (const f of readdirSync(join(home, "proj"))) if (/^base2[0-3]/.test(f)) rmSync(at(f));
       }
 
-      // (moved to this browser, where the page's own editors open them (code, a notebook): a copy beside the file; none can
-      //  be made: kept, and those editors offer it)
+      // (moved to this browser: code and the like is kept, and there again as its file is opened. Where an editor of the
+      //  page's own opens it (a notebook, LaTeX): a copy beside the file; none can be made: kept, and those editors offer it)
       {
         const B = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
         const inB = (P, re) => P.ev(`(async () => { const out = {}; for (const e of await ${B}.list("/")) if (${re}.test(e.path)) out[e.path] = new TextDecoder().decode((await ${B}.read(e.path)).bytes); return out; })()`);
@@ -944,28 +944,31 @@ try {
         } finally { chmodSync(at(""), 0o755); }
         await inProj(X, "base24.py"); await inProj(X, "base25.ipynb");
         for (const f of ["base26.py", "base24.py", "base25.ipynb"]) await move(X, f);
-        const made = [await has(X, "base24.py", /^closed code draft$/), await has(X, "base25.ipynb", /closed notebook draft/), await has(X, "base26.py", /^open code draft base$/)];
+        const made = await has(X, "base25.ipynb", /closed notebook draft/);
         await sleep(500);
-        const kept24 = [await rec(X, "base24"), await rec(X, "base25"), await rec(X, "base26")].join("");
-        await openB(X, "base24.py"); const quiet = !(await X.until(OFFERS, 2500).catch(notYet));
-        ok("HF-moved-own-editor", made.every(Boolean) && kept24 === "" && quiet, "files moved to this browser, where its own editors open them: a closed tab's text, a notebook's and an open tab's are each a copy beside the file, and kept no more", { made, kept24, quiet, there: await inB(X, "/base2[4-8]/") });
+        const kept24 = [await rec(X, "base24"), await rec(X, "base25"), await rec(X, "base26")].join(""), files = await inB(X, "/base2[4-8]/");
+        const opened = [];
+        for (const [f, re] of [["base24.py", /closed code draft/], ["base26.py", /open code draft base/]]) {
+          await openB(X, f); opened.push(await X.until(`${re}.test(${shown})`, 10000).catch(notYet));
+        }
+        ok("HF-moved-own-editor", made && !/base25/.test(kept24) && /closed code draft/.test(kept24) && /open code draft base/.test(kept24) && files["/base24.py"] === "base" && files["/base26.py"] === "theirs" && opened.every(Boolean), "files moved to this browser: a closed tab's text of code and an open tab's are there again as each is opened, neither file written over before; a notebook's is a copy beside it, and kept no more", { made, opened, kept24, files, shown: (await X.ev(shown)).slice(0, 200) });
         // (no copy can be made)
-        writeFileSync(at("base27.py"), "base"); await left("base27.py", "no copy draft");
+        writeFileSync(at("base27.tex"), "base"); await left("base27.tex", "no copy draft");
         writeFileSync(at("base28.ipynb"), book("x = 1")); await leftAs("base28.ipynb", "left28", book("x = 1 # no copy notebook"), 60000, { as: "notebook" });
-        await inProj(X, "base27.py"); await inProj(X, "base28.ipynb");
-        await X.ev(`((r) => { const c = r.create.bind(r); r.create = async (p, ...a) => { if (${JSON.stringify([copyOf("base27.py"), copyOf("base28.ipynb")])}.includes(p)) throw new Error("no room, for the test"); return c(p, ...a); }; })(${B}), true`);
-        await move(X, "base27.py"); await move(X, "base28.ipynb"); await sleep(1500);
+        await inProj(X, "base27.tex"); await inProj(X, "base28.ipynb");
+        await X.ev(`((r) => { const c = r.create.bind(r); r.create = async (p, ...a) => { if (${JSON.stringify([copyOf("base27.tex"), copyOf("base28.ipynb")])}.includes(p)) throw new Error("no room, for the test"); return c(p, ...a); }; })(${B}), true`);
+        await move(X, "base27.tex"); await move(X, "base28.ipynb"); await sleep(1500);
         const saw = [];
-        for (const [f, words] of [["base27.py", "no copy draft"], ["base28.ipynb", "no copy notebook"]]) {
+        for (const [f, words] of [["base27.tex", "no copy draft"], ["base28.ipynb", "no copy notebook"]]) {
           await openB(X, f); saw.push(await X.until(OFFERS, 10000).catch(notYet), (await rec(X, f.slice(0, 6))).includes(words));
         }
-        const Y = await anotherTab(); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
-        await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await openB(Y, "base27.py"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
-        await openB(X, "base27.py"); await X.until(OFFERS, 10000).catch(notYet);
+        const Y = await anotherTab(); await openB(Y, "base27.tex"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
+        await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await openB(Y, "base27.tex"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
+        await openB(X, "base27.tex"); await X.until(OFFERS, 10000).catch(notYet);
         await Y.ev(`(() => { const c = URL.createObjectURL; window.__saved = ""; URL.createObjectURL = (b) => { void b.text().then((t) => { window.__saved = t; }); return c.call(URL, b); }; })(), true`);
         await Y.press(`[...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")`);
         const got = await Y.until(`window.__saved === "no copy draft"`, 5000).catch(notYet), over = [await X.until(`!(${OFFERS})`, 5000).catch(notYet), await Y.until(`!(${OFFERS})`, 5000).catch(notYet)], rest = await rec(X, "base27");
-        ok("HF-moved-own-offer", saw.every(Boolean) && got && Y.downloads.length === 1 && over.every(Boolean) && rest === "", "…no copy can be made: kept, and offered as a download in the code editor and the notebook, in each tab, also after a reload; downloaded in one, no more", { saw, got, downloads: Y.downloads, over, rest });
+        ok("HF-moved-own-offer", saw.every(Boolean) && got && Y.downloads.length === 1 && over.every(Boolean) && rest === "", "…no copy can be made: kept, and offered as a download in the LaTeX editor and the notebook, in each tab, also after a reload; downloaded in one, no more", { saw, got, downloads: Y.downloads, over, rest });
         await X.die(); await Y.die(); await forget("base28");
         for (const f of readdirSync(join(home, "proj"))) if (/^base2[4-8]/.test(f)) rmSync(at(f));
       }
@@ -1082,6 +1085,34 @@ try {
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   ok("HF-rename-reload", await seen(`/second third fourth/.test(${artText}) && /plan\\.txt/.test(${tabs})`, 20000), "…a reload: open still, by its new name", await ev(artText));
+
+  // ---- this browser's own file open beside this host chat, moved as My files moves it at a sign-in, while it's typed in
+  {
+    const W = `window.__pageFiles.w`, read = (p) => ev(`${W}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.content), (e) => "ERR " + e.message)`), seenOne = (sel) => `[...document.querySelectorAll('#artifacts ${sel}')].find((x) => x.offsetParent)`, field = seenOne("textarea.lf-edit");
+    const holds = async (p, t) => { let s = ""; for (const t0 = Date.now(); Date.now() - t0 < 6000; await sleep(100)) if ((s = await read(p)) === t) return true; return s; };
+    await ev(`${W}.mkdir("/kept").then(() => ${W}.putFile("/own.txt", new TextEncoder().encode("one"))).then(() => true)`);
+    if (!(await seen(`!!${row("own.txt", "browser")}`, 5000))) await press(`[...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.dataset.place === "browser" && r.dataset.path === "/")`);
+    await press(row("own.txt", "browser"));
+    await until(`/own\\.txt/.test(${seenOne(".place-name")}?.textContent ?? "") && (!!${field} || !!${toggle})`, 10000);
+    if (await ev(`!${field}`)) await press(toggle);
+    await until(`!!${field}`, 5000);
+    await ev(`(() => { const ta = window.own = ${field}; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+    await send("Input.insertText", { text: " two" });
+    // (a move that didn't come about: written where it is)
+    await ev(`(window.back = window.__pageFiles.moving("/own.txt"), true)`);
+    await send("Input.insertText", { text: " three" });
+    await ev(`(window.back(null), true)`);
+    const there = await holds("/own.txt", "one two three");
+    ok("HF-own-stays", there === true, "this browser's file beside a host chat, about to be moved and then not: what is typed is saved where it is", there);
+    await ev(`(window.back = window.__pageFiles.moving("/own.txt"), true)`);
+    await send("Input.insertText", { text: " four" });
+    await ev(`${W}.rename("/own.txt", "/kept/own.txt").then(() => (window.back("/kept/own.txt"), true))`);
+    await send("Input.insertText", { text: " five" });
+    const went = await holds("/kept/own.txt", "one two three four five"), same = await ev(`window.own.isConnected && document.activeElement === window.own`), where = await ev(`${seenOne(".place-where")}?.textContent ?? ""`);
+    ok("HF-own-moved", went === true && same && /\/kept/.test(where) && /^ERR/.test(await read("/own.txt")), "…and moved: the keyboard stays in it, all that is typed is in the file where it is now, its tab says so", { went, same, where, said: await ev(`${seenOne(".saved")}?.textContent`) });
+    await press(row("plan.txt"));
+    await until(`/plan\\.txt/.test(${seenOne(".place-name")}?.textContent ?? "")`, 10000);
+  }
 
   // (renamed once more, and the page loaded again at once, before its host is reached: what it shows first)
   await until(`!!${row("plan.txt")}`, 15000);
