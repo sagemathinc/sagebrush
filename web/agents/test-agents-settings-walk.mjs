@@ -21,7 +21,7 @@ const { ok, done } = check("agents-settings-walk");
 /** What has the focus: `is`, the words of the control itself (its label, its group's); `in`, the title of the window it's in. */
 const WANT = {
   "Appearance": { is: /^Appearance/ }, "Terminal colours": { is: /^Terminal/ }, "Voice": { is: /Dictate with the microphone/ },
-  "Wakes a day": { is: /^Wakes a day on lab box, at most/ }, "Pause all wake-ups": { is: /^Pause all wake-ups/ },
+  "Wakes a day": { is: /^Wakes a day on lab box, at most/ }, "Wakes a day for each paid chat": { is: /^Wakes a day on lab box for each chat with a paid OpenRouter model/ }, "Pause all wake-ups": { is: /^Pause all wake-ups/ },
   "Agents may read each other's chats": { is: /^They may read each other's chats/ }, "Hold agents' messages to each other": { is: /^Hold their messages to each other/ },
   "Works with your other hosts": { is: /^Its agents share notes and the board with your other hosts/ }, "Paired browsers": { is: /\(this browser\)/ }, "Forget this host": { is: /^Forget this host$/ },
   "Sign-ins": { in: /^Sign-ins on lab box/ }, "Version and updates": { in: /^Version on lab box/ }, "Memory": { in: /Memory/ },
@@ -67,6 +67,8 @@ async function walk(W, HT) {
       await seen(`!!document.querySelector("dialog[open] .sb-yes")`, 15000); await P.ev(`(document.querySelector("dialog[open] .sb-yes")?.click(), true)`);
       if (!(await seen(`!!document.querySelector("#threads .thost .conn.on")`, 20000))) throw new Error("not paired: " + await P.ev("document.body.innerText.slice(0, 300)"));
     } finally { paired(); }
+    // (made as the page would: once it has asked the host for something itself, a moment after it's connected)
+    for (const t = Date.now(); !ctx0 && Date.now() - t < 20_000; ) await sleep(50);
     chat ??= call0.call(table, "chat.create", { agent: "claude", title: "harbor" }, ctx0).then((r) => r.result.conversation.id);
     const its = `document.querySelector('#threads .thread[data-thread="${await chat}"]')`;
     await P.send("Emulation.setDeviceMetricsOverride", { width: W, height: HT, deviceScaleFactor: 1, mobile: W < 600 });
