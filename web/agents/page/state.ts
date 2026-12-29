@@ -109,7 +109,7 @@ export type HostAgents = {
   waiting(id: string, message: import("../../workspace/agent-chat/events").UserEntry): import("../../workspace/agent-chat/view").Unsent["update"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
-  label(id: string): { agent: string; /** what it lacks there ("not installed here"), else "" */ lacks: string; model: string; /** its thinking level, if known */ effort: string; /** the words of these its host is still to say: their room is kept */ rest: string; /** …it didn't in time: they aren't waited for */ late: boolean; host: string; state: "on" | "wait" | ""; words: string } | null;
+  label(id: string): { agent: string; /** what it lacks there ("not installed here"), else "" */ lacks: string; /** it lacks a sign-in, and this one can be signed in from here */ signIn?: { agent: "claude" | "codex"; id: string }; model: string; /** its thinking level, if known */ effort: string; /** the words of these its host is still to say: their room is kept */ rest: string; /** …it didn't in time: they aren't waited for */ late: boolean; host: string; state: "on" | "wait" | ""; words: string } | null;
   /** a file or folder was moved: the files open beside each chat of the hosts follow it (`f`: a chat's, true if one did),
    *  those of chats kept in this browser and not opened yet too (`shut`: nothing of theirs is on the page) */
   follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean, liveOnly?: boolean): Promise<void>;
@@ -178,7 +178,7 @@ export type HostAgents = {
   /** the chat list's sections: each host's chats (`row` draws one; `all`: also the empty ones, which it doesn't list), and
    *  how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; pinned?: boolean; running: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; /** it has said which chats it has, since the page was loaded */ listed: boolean; words: string; /** connected: what's sent now gets there, also while its answers are slow ("not answering…") */ linked: boolean; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; /** one not made yet: when it was last typed in, or begun */ typed?: number; pinned?: boolean; running: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; /** …or it ended without an answer: that, cut off, or the person stopped it */ noAnswer?: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */

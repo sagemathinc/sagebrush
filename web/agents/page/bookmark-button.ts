@@ -12,6 +12,7 @@ import { messageLink } from "../../workspace/message-link";
 import type { Thing } from "../global/marks";
 import { saysAt } from "../find-message";
 import { toast } from "./dom";
+import { keepersNow, notKept, saidLater } from "./keeps";
 import { askedAt, globalNow, onMarks, onProjects, onShut, pressedPart } from "./global";
 import { hooks } from "./hooks";
 import "./message-links"; // (its button beside each message is there first)
@@ -81,7 +82,19 @@ async function press(of: Of, thing: Thing | null) {
   read();
   const was = on.get(key), r = was ? await Promise.all(was.map((to) => p.marks.remove(to))).then((l) => l.find((x) => "why" in x) ?? l[0]) : await p.marks.set(thing);
   if ("why" in r) toast(`It wasn't ${was ? "taken off" : "kept"}: ${r.why}.`, 5000);
+  else if (!was) void saidKept();
   marksChanged();
+}
+let told = false, later = false;
+/** A bookmark was made: said, once in this page, where it isn't kept as the person may think. */
+export async function saidKept() {
+  if (told) return;
+  const no = notKept(await keepersNow("mark"), "bookmarks");
+  if (told || later && !no) return;
+  if (!later) { later = true; saidLater("mark", "bookmarks", (words) => { told = true; toast(words, 12_000); }); }
+  if (!no) return;
+  told = true;
+  toast(`Bookmarked. ${no}`, 12_000);
 }
 /** Every icon made here as the bookmarks now are (the list of them draws its own: bookmarks/view.ts). */
 export function marksChanged() {

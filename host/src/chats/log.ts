@@ -361,6 +361,18 @@ export class ConversationLog {
   private filesAt = new Map<string, LogEvent>();
   private filesTo = 0;
 
+  /** The ids of all the messages it says anything of: what came, and what was taken back before it did. Read as files() is. */
+  async messages(): Promise<ReadonlySet<string>> {
+    for (const { events, upto } of this.having(this.idsTo, ['"method":"chat.message"', '"method":"chat.receipt"'])) {
+      for (const e of events) if ((e.method === "chat.message" || e.method === "chat.receipt") && typeof e.params.id === "string") this.ids.add(e.params.id);
+      this.idsTo = Math.max(this.idsTo, upto);
+      await new Promise<void>((r) => setImmediate(r));
+    }
+    return this.ids;
+  }
+  private ids = new Set<string>();
+  private idsTo = 0;
+
   /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest
    *  is had by asking again after the last one given. `as`: each as it's given. */
   after(n: number, max = 2000, maxBytes = Infinity, as?: (e: LogEvent) => LogEvent): LogEvent[] {

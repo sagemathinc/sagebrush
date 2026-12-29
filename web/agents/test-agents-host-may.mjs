@@ -138,11 +138,42 @@ try {
 
   // ---- the choice
   await showChat(A);
+  const warning = "#agent-opts .no-ask";
+  const warned = `document.querySelector("${warning}")?.innerText === "Doesn't ask first"`;
+  for (const font of ["system", "dejavu"]) {
+    if (font === "dejavu") await ev('document.body.style.fontFamily = "DejaVu Sans"');
+    for (const width of [1280, 390, 320]) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height: 840, deviceScaleFactor: 1, mobile: false });
+      const fit = await ev(`(() => {
+        const b = document.querySelector("${warning}"), m = document.querySelector("#agent-opts .om-line");
+        if (!b || !m) return false;
+        const r = b.getBoundingClientRect(), left = m.getBoundingClientRect();
+        return ${warned} && r.width > 0 && r.right <= innerWidth && left.left >= 0 && left.width >= 60 && left.right <= r.left && r.top < left.bottom && b.scrollWidth <= b.clientWidth;
+      })()`);
+      ok(`HM-first-${font}-${width}`, fit, "the model and whether it asks fit together");
+      if (process.env.SHOTS) { await sleep(200); writeFileSync(join(process.env.SHOTS, font + "-" + width + ".png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); }
+    }
+  }
+  await ev('document.body.style.fontFamily = ""');
+  await click(warning);
+  const opened = await seen('!!document.querySelector("dialog.use-dlg[open]")', 1500);
+  ok("HM-first-opens", opened && (await chosen()) === "bypassPermissions", "its own button opens the same choices as +");
+  if (opened) await shut();
+  // (closed, the keyboard is on that button again; but not taken from the message box pressed in the same moment)
+  const on = () => ev(`(document.activeElement?.closest("#editor") ? "box" : document.activeElement?.className)`);
+  await sleep(100); const again = await on();
+  await click(warning); await until('!!document.querySelector("dialog.use-dlg[open]")', 3000);
+  await ev(`(() => { document.querySelector("dialog.use-dlg .use-x").click(); const box = document.querySelector("#editor [contenteditable='true'], #editor .mb-block"); for (const t of ["mousedown", "mouseup", "click"]) box.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, detail: 1 })); if (box.isContentEditable) box.focus(); return true; })()`);
+  await sleep(300);
+  ok("HM-first-focus", again === "no-ask" && (await on()) === "box", "closed: the keyboard is on its button again, or stays in the message box pressed meanwhile", [again, await on()]);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const l = await sheet();
   ok("HM-menu", l?.length === 2 && l[0] === "Attach files…" && l[1] === "What it may do… | Bypass permissions", "+ on a host's chat: files, and what its agent may do, with what's chosen", l);
   const words = await ev(text("dialog.use-dlg"));
   ok("HM-sheet", (await chosen()) === "bypassPermissions" && /What it may do/.test(words) && ["Manual", "Accept edits", "Plan", "Auto", "Don't ask"].every((x) => words.includes(x)) && /From its next turn\. Claude Code keeps to this itself: the host doesn't check it\. A command you allow can do anything you can on that host, and use the host's own tools\./.test(words), "Claude Code's own modes by name, the default chosen, and who keeps to it", words);
+  const bypassShown = await ev(warned);
   await pick("default");
+  ok("HM-first-manual", bypassShown && await seen(`!(${warned})`), "Manual takes that line away");
   ok("HM-kept", modeOf(A) === "default" && (await chosen()) === "default", "chosen: the host keeps it");
   await ev(`(document.activeElement.closest("dialog") || document.querySelector('dialog.use-dlg input[value="bypassPermissions"]').focus(), true)`);
   at["chat.set"] = () => ({ error: { code: -32000, message: "the disk is full" } });
@@ -344,7 +375,10 @@ try {
   await showChat(B);
   const lb = await sheet();
   ok("HM-codex", lb?.[1] === "What it may do… | Full access, approvals never" && (await chosen()) === "danger-full-access/never", "Codex: its sandbox and its approvals", lb);
-  await pick("read-only"); await pick("on-request");
+  await pick("read-only");
+  const never = await ev(warned);
+  await pick("on-request");
+  ok("HM-first-never", never && await seen(`!(${warned})`), "Codex follows Approvals even when its folder is read only");
   ok("HM-codex-kept", modeOf(B) === "read-only/on-request" && (await chosen()) === "read-only/on-request", "both kept", modeOf(B));
   await shut();
   say(B, "patch p"); await until(`!!document.querySelector("#host-approvals .apq")`);

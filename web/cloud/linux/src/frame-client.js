@@ -295,6 +295,8 @@ const AGENTS = {
     },
     versionOf: (out) => out.trim().split(" ")[0],
     terminal: "claude; exec bash -l",
+    // (on a phone: a card, over Claude Code's own command for signing in and nothing else)
+    card: { command: "claude auth login --claudeai", site: "claude.ai", reach: "https://platform.claude.com/", hosts: /(^|\.)(claude\.ai|claude\.com|anthropic\.com)$/ },
     signIn: "Sign in to Claude: choose a theme, then your account, open the link, and paste the code here.",
     signedInTest: "test -s ~/.claude/.credentials.json",
     firstAnswer: "the first answer takes about 20-30 s while Claude Code starts",
@@ -383,7 +385,7 @@ const ON = {
   filed: (r) => { const w = asked.get(r.id); if (w) { asked.delete(r.id); w(r); } },
   // (a page with a look for it shows it itself as it asks: the person may have hidden it again meanwhile)
   leave: () => { void alone(leave).catch((e) => { console.warn("Linux didn't leave:", e); return false; }).then((ok) => post({ left: { ok } })); },
-  terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); if (broken) void ensureAgent(broken).catch(() => {}); }, (e) => failed(e)); },
+  terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); const id = broken ?? (signing ? null : Object.keys(AGENTS).find(marked)); if (id) void ensureAgent(id, broken ? undefined : resumed(id)).catch(() => {}); }, (e) => failed(e)); },
   memory: (m) => { mib = m.mib; },
   look: (l) => {
     look = { light: l.light, colors: { ...l.colors } };
@@ -522,9 +524,12 @@ async function dialWith() {
   return BY_QUERY ? { url: `${t.relay}?t=${encodeURIComponent(t.token)}`, protocols: [] } : { url: t.relay, protocols: ["sagebrush-wisp.v1", `t.${t.token}`] };
 }
 let dials = null;
+/** The connection there is, ended: the next thing Linux asks for makes a new one. */
+let redial = () => {};
 function answerDials() {
   if (dials) return;
   const ch = (dials = new BroadcastChannel(DIAL));
+  redial = () => { ch.postMessage({ drop: true }); };
   ch.onmessage = async ({ data: m }) => {
     if (m.up) { if (lost && $("say").textContent === lost) say(""); lost = ""; return net(NETWORK); }
     if (m.down) return m.down === 4403 ? turnedOff() : net("Network: not connected. It connects again when Linux next needs it.");
@@ -569,8 +574,8 @@ function endLinux() {
  */
 function relaySocket(name, nowhere) {
   const Real = globalThis.WebSocket, ch = new BroadcastChannel(name), asked = new Map();
-  let n = 0;
-  ch.onmessage = ({ data: m }) => { const f = asked.get(m.to); asked.delete(m.to); f?.(m); };
+  let n = 0, last = null;
+  ch.onmessage = ({ data: m }) => { if (m.drop) return last?.drop(); const f = asked.get(m.to); asked.delete(m.to); f?.(m); };
   const ask = () => new Promise((r) => { const id = `${++n}-${Math.random()}`; asked.set(id, r); ch.postMessage({ ask: id }); });
   class RelaySocket extends EventTarget {
     #ws = null; #state = 0; #taken = false; #failed = false; #again = 0; #next = []; #tasks = new MessageChannel(); #on = {};
@@ -589,6 +594,7 @@ function relaySocket(name, nowhere) {
     constructor() {
       super();
       this.#tasks.port1.onmessage = () => this.#next.shift()();
+      last = this;
       void this.#dial(0);
     }
     get readyState() { return this.#state; }
@@ -613,6 +619,8 @@ function relaySocket(name, nowhere) {
     }
     /** `f` in a task of its own, after those before it: a handler's promises go on, and its error is reported, first */
     #then(f) { this.#next.push(f); this.#tasks.port2.postMessage(0); }
+    /** One that may be dead without saying so (a phone cut it while another tab was in front): ended here, and not waited for */
+    drop() { if (this.#state !== 1) return; try { this.#ws?.close(); } catch {} this.#failed = true; this.#end({ code: 1006 }); }
     /** it ends without having been open */
     #none(said) { this.#failed = true; this.#end({ code: 1006 }, said); }
     #end({ code, reason, wasClean }, said = false) {
@@ -735,7 +743,7 @@ let linux = null, xt = null, pty = null, watch = null;
 // (the page gives this frame the keyboard: it's the terminal's)
 addEventListener("focus", () => { if (document.activeElement === document.body || !document.activeElement) xt?.focus(); });
 /** On a touch screen, the keys its keyboard lacks (as web/term/xterm-view.ts has them). */
-const KEYS = [["Esc", "Escape", "\x1b"], ["Tab", "Tab", "\t"], ["^C", "Control+C", "\x03"], ["`", "Backtick", "`"], ["←", "Left arrow", "\x1b[D"], ["↑", "Up arrow", "\x1b[A"], ["↓", "Down arrow", "\x1b[B"], ["→", "Right arrow", "\x1b[C"]];
+const KEYS = [["Enter", "Enter", "\r"], ["Esc", "Escape", "\x1b"], ["Tab", "Tab", "\t"], ["^C", "Control+C", "\x03"], ["`", "Backtick", "`"], ["←", "Left arrow", "\x1b[D"], ["↑", "Up arrow", "\x1b[A"], ["↓", "Down arrow", "\x1b[B"], ["→", "Right arrow", "\x1b[C"]];
 function extraKeys() {
   if ($("keys") || !matchMedia("(pointer: coarse)").matches) return;
   const row = Object.assign(document.createElement("div"), { id: "keys" });
@@ -743,12 +751,176 @@ function extraKeys() {
   for (const [label, title, data] of KEYS) {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, title });
     b.setAttribute("aria-label", title);
-    // (never the focus from the terminal, so the phone's keyboard stays up)
-    b.addEventListener("pointerdown", (e) => e.preventDefault());
+    // (never the focus from the terminal, so the phone's keyboard stays up. Not at pointerdown: WebKit then gives a tap no click)
+    b.addEventListener("mousedown", (e) => e.preventDefault());
     b.addEventListener("click", () => { void pty?.write(data); xt?.focus(); });
     row.append(b);
   }
   $("term").after(row);
+  pasteInto(row);
+}
+/** Pasting on a touch screen, where a long press on the terminal offers no Paste (xterm.js issue 3727): a real text field, where it
+ *  does, in the keys' own row, which it takes over meanwhile. What is pasted goes to the terminal only, at once: not kept here, not
+ *  logged, not told to the page. */
+const make = (tag, props) => Object.assign(document.createElement(tag), props);
+const button = (textContent, className = "") => make("button", { type: "button", textContent, className });
+function pasteField(placeholder, label) {
+  const field = make("textarea", { rows: 1, placeholder, autocomplete: "off", autocapitalize: "none", spellcheck: false });
+  field.setAttribute("autocorrect", "off"); field.setAttribute("aria-label", label);
+  return field;
+}
+let closePaste = () => {};
+function pasteInto(row) {
+  const keys = [...row.children];
+  const open = button("Paste", "main"), send = button("Send", "main"), cancel = button("Cancel"), field = pasteField("Hold to paste", "Text for the terminal");
+  const show = (on) => { field.value = ""; for (const k of [open, ...keys]) k.hidden = on; field.hidden = send.hidden = cancel.hidden = !on; };
+  closePaste = () => show(false);
+  // (as a paste: a program that asks for it is told that this is one. No control characters but tab and new line, so nothing in it
+  //  can pass for keys; and no new line at its end: its last line is run by the person's own Enter)
+  const give = (text) => {
+    if (!xt || !pty) return false;
+    text = text.replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "").replace(/\n+$/, "");
+    if (!text) return false;
+    closePaste();
+    xt.paste(text); xt.focus();
+    return true;
+  };
+  open.addEventListener("click", () => { show(true); field.focus(); });
+  cancel.addEventListener("click", () => { closePaste(); xt?.focus(); });
+  send.addEventListener("click", () => { if (!give(field.value)) field.focus(); });
+  field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); give(field.value); } else if (e.key === "Escape") cancel.click(); });
+  // (pasted into the empty field: on its way with no Send. Where there is no terminal to take it, it stays in the field)
+  field.addEventListener("paste", (e) => { if (!field.value && give(e.clipboardData?.getData("text/plain") ?? "")) e.preventDefault(); });
+  row.prepend(open, field); row.append(send, cancel);
+  closePaste();
+}
+
+/** Signing in on a touch screen: no terminal, but a card with the agent's link and a field for its code. The agent's own command runs
+ *  behind it and does all of it; what that prints isn't put in the terminal, for the code is in it. The code goes to that command
+ *  only: not kept, not logged, not told to the page. */
+const CODE = /^[\w.~-]{10,}#[\w.~-]{10,}$/;
+/** (…and what may be one, given by the person's own hand: whether it is, the agent's program says) */
+const MAY_BE_CODE = /^[\w.~#%+=/-]{10,}$/;
+/** That a sign-in is open in this tab, and nothing else of it: a phone may drop the page while the agent's site is in front, and a
+ *  code from there fits only the sign-in that asked for it. */
+const OPEN_KEY = "lf-signing-in";
+const marked = (id) => { try { const [its, times] = (sessionStorage.getItem(OPEN_KEY) ?? "").split(" "); return its === id ? +times || 1 : 0; } catch { return 0; } };
+const markOpen = (id, times = 1) => { try { if (id) sessionStorage.setItem(OPEN_KEY, `${id} ${times}`); else sessionStorage.removeItem(OPEN_KEY); } catch {} };
+/** What a sign-in opened again after that waits for, instead of a turn (its own ended with the page): until another agent is asked for. */
+let aside = () => {};
+function resumed(id) {
+  aside();
+  const t = { agent: id, ended: false };
+  t.done = new Promise((over) => { aside = () => { t.ended = true; aside = () => {}; over(); }; });
+  return t;
+}
+let closeCard = () => {};
+/** Linux started anew, its disk written, once an agent was installed: that leaves the page twice as large (WebKit, measured on Dec 29:
+ *  918 MB, and 442 MB after this, in under a second), and a phone drops a large page as soon as the agent's site is in front, the
+ *  sign-in that waits for the code with it. Not where anything else goes on there, or where the disk would go with it. */
+let renewing = null;
+async function lighter(vm, id) {
+  // (asked again once the disk is written, which takes a while: another chat's turn may have begun, or this one's been stopped)
+  const may = () => !unkept && machine === vm && waiting.get(id)?.size > 0 && ![...ready.keys()].some((k) => k !== id) && ![...turns.values()].some((t) => t.agent !== id);
+  if (!may() || !(await vm.sync({ timeout: 15000 }).catch(() => false)) || !may()) return vm;
+  // (what begins from here on waits for the new one)
+  await (renewing = endMachine().finally(() => { renewing = null; }));
+  return bootLinux();
+}
+function signInCard(vm, id, again, isIn, toTerminal) {
+  const agent = AGENTS[id], { command, site, hosts, reach } = agent.card;
+  closeCard();
+  const card = make("div", { id: "signin" }), words = make("p"), link = make("a", { className: "main", textContent: `1. Open ${site}`, target: "_blank", rel: "noopener noreferrer" });
+  const field = pasteField("2. Paste the code here", "The code from " + site), send = button("Send", "main"), other = button("Use the terminal instead");
+  words.setAttribute("role", "status");
+  let mine = null, given = false, open = true, out = "";
+  const tell = (t) => { words.textContent = t; };
+  const ready = (url) => { if (url) link.href = url; else link.removeAttribute("href"); link.setAttribute("aria-disabled", String(!url)); field.disabled = !url; send.hidden = true; field.value = ""; its.textContent = url ?? ""; copy.disabled = !url; copy.textContent = "Copy the link"; };
+  // (whether the agent's site answers Linux: a phone cuts the connection while another tab is in front, and a code given to the
+  //  agent's program then is used up for nothing. Asked again for a minute, each time on a new connection)
+  let asking = null;
+  const reached = () => (asking ??= (async () => {
+    for (let i = 0; open && i < 10; i++) {
+      if ((await soon(vm.exec("curl", ["-s", "-o", "/dev/null", "--max-time", "5", reach])).catch(() => null))?.exitCode === 0) return true;
+      redial();
+      if (given && i) tell("No connection yet: trying again…");
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return false;
+  })().finally(() => { asking = null; }));
+  const back = () => { if (document.visibilityState === "visible" && link.href) void reached(); };
+  document.addEventListener("visibilitychange", back);
+  closeCard = () => { if (!open) return; open = false; document.removeEventListener("visibilitychange", back); field.value = ""; card.remove(); closeCard = () => {}; };
+  const begin = async (why) => {
+    given = false; ready(null);
+    tell(`${why ? `${why} ` : ""}Getting the link…`);
+    const run = (mine = {}), dec = new TextDecoder();
+    let url;
+    out = "";
+    run.pty = await terminal(vm, command, agent.env, {
+      data(b) {
+        if (!open || mine !== run) return;
+        out = (out + dec.decode(b, { stream: true })).slice(-20000);
+        if (url || !/prompted/.test(out)) return;
+        // (its link, as the program marks it: whole, however narrow the terminal is)
+        for (const [, u] of out.matchAll(/\x1b\]8;[^;]*;(https:[^\x07\x1b]+)(?:\x07|\x1b\\)/g)) { try { const x = new URL(u); if (x.protocol === "https:" && hosts.test(x.hostname)) url = x.href; } catch {} }
+        if (!url) return toTerminal();
+        ready(url);
+        tell(why || `Sign in there and copy the code it shows. Then come back here.`);
+      },
+      // (the command has ended: it's signed in, or the code didn't fit, and the next one is for a link of its own)
+      async end() {
+        if (!open || mine !== run) return;
+        if (await isIn().catch(() => false)) { markOpen(null); tell("Signed in."); wakeSignIns(); return; }
+        if (!open || mine !== run) return;
+        // (in the program's own words, after the code)
+        const why = /wasn't accepted/.test(out) ? "That code didn't fit: it may be incomplete, or from an earlier try."
+          : /internet connection|answer from|\bE[A-Z]{5,}\b/.test(out) ? `The connection to ${site} broke off, and a code works only once.` : "That didn't work.";
+        if (given) return void begin(why).catch(toTerminal);
+        toTerminal();
+      },
+    });
+  };
+  const give = (text, like = CODE) => {
+    const code = text.trim();
+    if (!like.test(code)) return false;
+    if (!open || given || !link.href || !mine?.pty) return true;
+    // (to the login that asked for it, and to nothing that came after it)
+    const run = mine, url = link.href;
+    given = true; ready(null);
+    tell("Connecting…");
+    void reached().then((there) => {
+      if (!open || mine !== run) return;
+      if (!there) { given = false; ready(url); return tell(`No connection to ${site}. The code is still good: look at your connection, then paste it here again.`); }
+      tell("Signing in…");
+      out = "";
+      return run.pty.write(code + "\r");
+    }).catch(() => {});
+    return true;
+  };
+  const NOT_IT = `That doesn't look like ${site}'s code. Copy all of it there.`;
+  link.addEventListener("click", (e) => { if (!link.href) e.preventDefault(); });
+  // (one tap where the browser gives this frame the clipboard, after a question of its own; elsewhere the field's own Paste. What
+  //  was read this way is let go of unless it is such a code: that it's something else is said, not what)
+  field.addEventListener("click", () => { if (!field.value) void navigator.clipboard?.readText?.().then((t) => { if (open && !given && !field.value && t.trim() && !give(t)) tell(`What you copied last doesn't look like ${site}'s code. Copy all of it there, or type it here.`); }, () => {}); });
+  field.addEventListener("paste", (e) => { e.preventDefault(); const t = e.clipboardData?.getData("text/plain") ?? ""; if (!give(t, MAY_BE_CODE)) tell(NOT_IT); });
+  // (typed, it goes with Send or Enter: only the person knows when all of it is there)
+  field.addEventListener("input", () => { send.hidden = !field.value; });
+  send.addEventListener("click", () => { if (!give(field.value, MAY_BE_CODE)) tell(NOT_IT); });
+  field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send.click(); } });
+  other.addEventListener("click", () => toTerminal());
+  // (dropped each time the person leaves this page: a way to stay on it)
+  const away = make("p", { className: "away", hidden: again < 2, textContent: "Or open this link on another device, and type its code here: " }), its = make("code"), copy = button("Copy the link");
+  copy.addEventListener("click", () => {
+    const t = make("textarea", { value: its.textContent, readOnly: true });
+    card.append(t); t.select();
+    copy.textContent = document.execCommand("copy") ? "Copied" : "Copy the link";
+    t.remove();
+  });
+  away.append(its, " ", copy);
+  card.append(make("b", { textContent: `Sign in to ${agent.product}` }), words, link, field, send, away, other);
+  $("term").after(card);
+  return begin(again ? "This page was loaded again meanwhile, so an earlier code doesn't fit any more. Open the link once more." : "");
 }
 // What was written goes to the disk at once: looked for twice a second in Linux itself, whoever wrote it, with no program started
 // while there is nothing. Left to the kernel, it's written a second or more later, and a file being appended to (an agent's
@@ -766,7 +938,7 @@ done`;
 const T = { t0: 0 };
 const mark = (k) => (T[k] = ((performance.now() - T.t0) / 1000).toFixed(1));
 // (not while something is being taken out of this browser: after it)
-const bootLinux = async () => { while (removing) await removing; return startLinux(); };
+const bootLinux = async () => { while (removing || renewing) await (removing ?? renewing); return startLinux(); };
 /** A Linux that isn't there in time: said. Should it come later, it is ended, and till then no other has the disk. */
 const intoTime = (late) => inTime(late, START_MS, "Linux didn't start within 6 minutes. Try again; closing other tabs and apps gives it more memory. If that doesn't help, reload this page.", () => {
   unended = true;
@@ -941,8 +1113,10 @@ async function endMachine() {
   if (machine !== vm) return;
   machine = linux = pty = null;
   $("term").replaceChildren();
-  ready.clear(); procs.clear(); live.clear(); codexProcs.clear();
-  signing = broken = null;
+  closePaste(); closeCard();
+  // (an agent being made ready goes on in the Linux that comes next, where that is why this one ended)
+  if (!renewing) { ready.clear(); signing = broken = null; }
+  procs.clear(); live.clear(); codexProcs.clear();
   // (nothing is there any more that would go with the page)
   if (unkept) post({ lasts: { on: true } });
   letDiskGo();
@@ -1105,12 +1279,13 @@ function mountCloud(vm) {
   return cloudAt.done;
 }
 /** The terminal's shell: `cmd` in a new pty (the one before ended). */
-async function terminal(vm, cmd, env) {
+async function terminal(vm, cmd, env, to = null) {
   try { pty?.kill("SIGKILL"); } catch {}
   // (on a line of its own, not after the last shell's prompt)
-  if (xt.buffer?.active.cursorX) xt.write("\r\n");
+  if (!to && xt.buffer?.active.cursorX) xt.write("\r\n");
   const me = pty = await begun(vm.spawn("bash", ["-lc", cmd], { env, cols: xt.cols, rows: xt.rows }), QUICK_MS, DEAF);
-  (async () => { const rd = me.output.getReader(); for (;;) { const { value, done } = await rd.read().catch(() => ({ done: true })); if (done) break; if (pty === me) xt.write(value); } })();
+  (async () => { const rd = me.output.getReader(); for (;;) { const { value, done } = await rd.read().catch(() => ({ done: true })); if (done) break; if (pty === me) { if (to) to.data(value); else xt.write(value); } } if (pty === me) void to?.end(); })();
+  return me;
 }
 
 // ---- an agent made ready: installed (the pinned release, at first use) and signed in, once per frame
@@ -1130,13 +1305,14 @@ let broken = null;
 function ensureAgent(id, t) {
   let w = waiting.get(id);
   if (!w) waiting.set(id, (w = new Set()));
+  if (signing && signing.id !== id) aside();
   if (t && !t.ended) { w.add(t); void t.done.then(() => { w.delete(t); wakeSignIns(); }); }
   // (a turn waiting on this agent's sign-in, again (Stop, then a retry): the sign-in is shown again)
   if (ready.has(id)) { if (signing?.id === id) signing.ask(); return ready.get(id); }
   const agent = AGENTS[id];
   const run = {};
   const p = (async () => {
-    const vm = await bootLinux();
+    let vm = await bootLinux(), fresh = true;
     status(agent.installing, 0.2, `installing ${agent.product}`);
     const stop = new AbortController();
     let off, was;
@@ -1146,7 +1322,7 @@ function ensureAgent(id, t) {
       let said, at = 0, told = 0;
       const moves = (frac, ms = INSTALL_MS) => { if (off && frac === was) return; was = frac; off?.(); off = after(ms, () => { no(new Error(`${agent.product} wasn't installed: nothing moved for ${ms / 60_000} minutes. Look at your connection, then try again, or reload this page first.`)); stop.abort(); }); };
       moves();
-      agent.install(vm, (frac, what, label) => { moves(frac, what === "installing" ? LAST_MS : INSTALL_MS); if (label) return status(label, 0.2, label.replace(/…$/, "").toLowerCase()); if (what === said && (frac === at || Date.now() - told < 2000)) return; said = what; at = frac; told = Date.now(); status(`${agent.installing} ${what}`, frac, `installing ${agent.product}`); }, stop.signal).then(yes, no);
+      agent.install(vm, (frac, what, label) => { if (label?.startsWith("Starting ")) fresh = false; moves(frac, what === "installing" ? LAST_MS : INSTALL_MS); if (label) return status(label, 0.2, label.replace(/…$/, "").toLowerCase()); if (what === said && (frac === at || Date.now() - told < 2000)) return; said = what; at = frac; told = Date.now(); status(`${agent.installing} ${what}`, frac, `installing ${agent.product}`); }, stop.signal).then(yes, no);
     }).finally(() => off());
     if (v.exitCode !== 0) throw new Error(`${agent.product} didn't install: ${(v.stderr || v.stdout).trim().slice(-300)}`);
     if (broken === id) broken = null;
@@ -1155,11 +1331,14 @@ function ensureAgent(id, t) {
     const signedIn = async () => (await soon(vm.exec("bash", ["-c", agent.signedInTest])).catch((e) => { if (e.message === DEAF) throw e; return { exitCode: 1 }; })).exitCode === 0;
     // (the keyboard is the page's to give, where it draws the window: the person may be typing elsewhere)
     // (its own sign-in in the terminal, here on the Linux origin: the turn waits for it)
-    const ask = () => { show(true); status(agent.signIn, null, `${agent.product}: sign in`, true); if (!look) xt.focus(); };
+    let carded = false, asked = false, again;
+    const ask = () => { show(true); status(carded ? `Sign in to ${agent.product}.` : agent.signIn, null, `${agent.product}: sign in`, !carded); if (!look && !carded) xt.focus(); };
+    const inTerminal = async () => { closeCard(); carded = false; await terminal(vm, agent.terminal, agent.env); ask(); };
     while (!(await signedIn())) {
       if (!w.size) {
         if (ready.get(id) === p) ready.delete(id);
         if (signing?.run === run) {
+          closeCard(); markOpen(null);
           await terminal(vm, "exec bash -l", {});
           signing = null;
           status(`${agent.product}: sign-in stopped (no turn waits for it); the next message to ${agent.product} shows it again.`, null, `${agent.product}: not signed in`);
@@ -1168,12 +1347,27 @@ function ensureAgent(id, t) {
         } else if (!signing) status(`${agent.product} is installed. Its sign-in comes with the next message to it, or Retry in the chat.`, null, `${agent.product}: not signed in`);
         throw GAVE_UP;
       }
-      if (!signing) { signing = { id, ask, run }; await terminal(vm, agent.terminal, agent.env); ask(); }
+      if (!signing || (signing.run === run && !asked)) {
+        signing = { id, ask, run };
+        carded = !!agent.card && matchMedia("(pointer: coarse)").matches;
+        if (carded) {
+          ask();
+          // (marked before anything is waited for: the page may go at any moment)
+          markOpen(id, (again ??= marked(id)) + 1);
+          if (fresh) { const had = vm; vm = await lighter(vm, id); fresh = vm === had; }
+          // (stopped meanwhile: no sign-in begins)
+          if (!w.size) continue;
+          asked = true;
+          await signInCard(vm, id, again, signedIn, () => { if (signing?.run === run && carded) void inTerminal().catch((e) => console.warn(e)); });
+        } else { asked = true; await inTerminal(); }
+      }
       await nap();
     }
     if (!unkept) markUsed(await diskName());
+    // (also where the sign-in was on the disk already as the page came back)
+    if (marked(id)) markOpen(null);
     // (the terminal back to a shell before another agent's sign-in may take it)
-    if (signing?.run === run) { await terminal(vm, "exec bash -l", {}); signing = null; wakeSignIns(); }
+    if (signing?.run === run) { closeCard(); markOpen(null); await terminal(vm, "exec bash -l", {}); signing = null; wakeSignIns(); }
     if (!signing) {
       status(`${agent.product} ${ver} is signed in and running (Linux in ${T.boot} s, ${agent.product} ready at ${T[id]} s). Chat in the Agents page; ${agent.firstAnswer}.`, null, `${agent.product} ${ver} · signed in`);
       show(false);
@@ -1181,7 +1375,7 @@ function ensureAgent(id, t) {
     if (id === "codex") await codexCatalog(vm);
     return vm;
   })();
-  p.catch((e) => { if (ready.get(id) === p) ready.delete(id); if (signing?.run === run) { signing = null; wakeSignIns(); } if (e !== GAVE_UP) { broken = id; failed(e, w.size > 0); } });
+  p.catch((e) => { if (ready.get(id) === p) ready.delete(id); if (signing?.run === run) { closeCard(); signing = null; wakeSignIns(); } if (e !== GAVE_UP) { broken = id; failed(e, w.size > 0); } });
   ready.set(id, p);
   return p;
 }
