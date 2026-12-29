@@ -2,7 +2,7 @@
 // Where and why an agent stopped. Two paired hosts and stand-in programs in headless Chrome.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-turn-ended.mjs
 import { spawn } from "node:child_process";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../host/src/main.ts";
@@ -28,6 +28,7 @@ async function rig(suite, run) {
   const origin = `http://127.0.0.1:${site.port}`, home = tempHome(`sb-${suite}-`);
   chmodSync(join(STUBS, "claude"), 0o755);
   process.env.STUB_LOG = join(home, "stub.log");
+  process.env.STUB_DOWN = join(home, "down");
   const start = (name, port = 0) => startHost({ dir: join(home, name), name, home, work: join(home, `${name}-w`), port, origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: null }, log: () => {} });
   const H1 = start("lite"), H2 = start("big-server"), stopped = new Set(), B = await browser();
   try {
@@ -76,7 +77,11 @@ await rig("agents-turn-ended", async (K) => {
   const click = async (sel) => { const p = await K.at(sel); await K.mouse("mousePressed", p); await K.mouse("mouseReleased", p); };
 
   // ---- a passing fault, on the other host, in a chat nobody looks at
-  await seen(`${row(docs)} && ${row(far)}`); await shown(docs); await say(H2, far, "do:step,overloaded Rebuild them");
+  await seen(`${row(docs)} && ${row(far)}`); await shown(docs);
+  // The program begins the work, then fails. The provider is back by the time Go on repeats the request.
+  writeFileSync(process.env.STUB_DOWN, "");
+  await say(H2, far, "hold then rebuild the kernels");
+  rmSync(process.env.STUB_DOWN);
   ok(await seen(`${mark(far)} === "Stopped: the provider was overloaded" && ${words(far)} === "overloaded"`), "TE-row: its row in the list says that it stopped, and why", await P.ev(`${row(far)}.outerHTML`));
   ok(await P.ev(`${mark(docs)} === "" && ${mark(relay)} === ""`), "…and no other's");
   const side = `[...document.querySelectorAll("button")].find((b) => /^Activity: /.test(b.title))`;
@@ -89,6 +94,9 @@ await rig("agents-turn-ended", async (K) => {
   await K.shot("te-chat");
   await click(`#log [data-go-on]`);
   ok(await until(() => texts(H2, far, "person").at(-1) === "Go on. Your last turn was cut short.", 5000) && await seen(`${mark(far)} === "" && ${words(far)} === "" && !document.querySelector('[data-stopped]')`), "…pressed: the agent is asked to go on, and nothing says stopped any more", texts(H2, far, "person"));
+  await until(() => !H2.chats.isRunning(far), 10_000);
+  const next = JSON.parse(readFileSync(process.env.STUB_LOG + ".told", "utf8").trim().split("\n").at(-1)).text;
+  ok(next.split("hold then rebuild the kernels").length === 2 && next.includes("Go on. Your last turn was cut short."), "TE-request: the recovered provider receives the task once", next.slice(-350));
   await say(H1, relay, "do:step,filter Test the relay");
   ok(await seen(`${mark(relay)} === "Stopped: flagged by the provider"`) && !(await P.ev(`!!document.querySelector("#threads .asks-h")`)), "TE-filter: flagged once: its row says so");
   await shown(docs); await say(H1, relay, "do:step,filter Once more");
