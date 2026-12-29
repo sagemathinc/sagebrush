@@ -516,6 +516,39 @@ const turnOf = async (script, { L = browserLoc(), id = "t1", more = {}, deps = {
   ok(filesMade(x.t).join("|") === "browser:/Agents/Plot t1/done, [1].txt", "the files a chat's runs made: one saved before an error too; none that a file's or a run's text only names", filesMade(x.t));
 }
 {
+  // (run_notebook, run_file, latex_build: given where the page runs its files, as the chat's model, with the call's Stop)
+  const { RUN_SPECS, runText } = await import("./run-tools.ts"), asked = [];
+  const run = async (chat, name, args, by, signal) => { asked.push([chat, name, args, by.actor, by.label, by.person, signal instanceof AbortSignal]); return name === "run_file" ? { result: { ok: true, ended: "done", ms: 1234, stdout: "42\n", stderr: "" } } : { error: { code: "invalid", message: "My files is off for this chat." } }; };
+  const x = await turnOf([{ run_file: { path: "browser:/a.py" } }, { run_notebook: { path: "browser:/n.ipynb", timeout_s: 9 } }, "done"], { deps: { run } });
+  const names = (y) => y.bodies[0].tools.map((t) => t.function.name), system = (y) => y.bodies[0].messages[0].content;
+  ok(["run_notebook", "run_file", "latex_build"].every((n) => names(x).includes(n)) && /Run what you make/.test(system(x)), "a page that runs its files: the model has run_notebook, run_file and latex_build", names(x));
+  ok(JSON.stringify(asked) === JSON.stringify([["t1", "run_file", { timeout_s: 600, path: "browser:/a.py" }, "agent:stand-in-1b", "Stand-in 1B", "Pat", true], ["t1", "run_notebook", { timeout_s: 9, path: "browser:/n.ipynb" }, "agent:stand-in-1b", "Stand-in 1B", "Pat", true]]), "…run for its chat, by its author, with the time it gave (else the most there is)", asked);
+  ok(x.results[0] === "Ran: browser:/a.py, 1.2 s\n42\n" && /My files is off for this chat/.test(x.results[1]), "…a script's output; a refusal's words", x.results);
+  ok(Object.values(x.turn.tools).map((t) => `${t.name} ${t.summary} ${t.status}`).join("|") === "Ran browser:/a.py ok|Ran browser:/n.ipynb error", "…each a row with the file's address", Object.values(x.turn.tools).map((t) => [t.name, t.summary, t.status]));
+  const y = await turnOf(["done"]);
+  ok(!names(y).some((n) => RUN_SPECS.some((t) => t.name === n)) && !/run_notebook/.test(system(y)), "…a page that doesn't: not offered, not named", names(y));
+
+  // (a notebook's answer: each cell, its error, what's saved; long outputs share the room, short ones whole)
+  const cell = (n, status, out = "", count = 0) => ({ index: n, n, status, out, images: { count, bytes: 0 } });
+  const nb = (cells, more = {}, max) => runText("run_notebook", "browser:/n.ipynb", { result: { ok: true, ended: "done", ms: 500, saved: "saved", refused: { paths: [] }, cells, ...more } }, max);
+  const good = nb([cell(1, "ok", "7\n"), cell(2, "ok", "", 1)]);
+  ok(good.text === "Ran: browser:/n.ipynb, 2 of 2 code cells, 0.5 s. Its outputs are saved in it: read it again before you edit it.\n\n[1] ok\n7\n\n\n[2] ok, no output (1 picture: read the notebook to see it)" && !good.isError, "a notebook's cells, its pictures counted", good.text);
+  const bad = nb([cell(1, "ok", "x"), cell(2, "error", "ZeroDivisionError: division by zero"), cell(3, "skipped")], { ok: false, ended: "error", saved: "not saved: main" });
+  ok(bad.isError && /^Code cell 2 failed: browser:\/n\.ipynb, 2 of 3 code cells/.test(bad.text) && /not saved in it \(it ran on a copy\)/.test(bad.text) && /ZeroDivisionError/.test(bad.text) && /Not run: the 1 cell after it\.$/.test(bad.text), "a cell's error: which one, what wasn't run, that nothing is saved", bad.text);
+  const huge = nb([cell(1, "ok", "a".repeat(50000)), cell(2, "ok", "short"), cell(3, "ok", `${"b".repeat(50000)}\nthe end`)], {}, 6000);
+  ok(huge.text.length <= 6000 && huge.text.length > 5000 && huge.text.includes("[2] ok\nshort") && huge.text.endsWith("the end"), "long outputs share the room, a short one whole", huge.text.length);
+  const many = nb(Array.from({ length: 300 }, (_, i) => cell(i + 1, "ok", "c".repeat(400))), {}, 20000);
+  ok(many.text.length <= 20000 && many.text.includes("[300] ok"), "a notebook of many cells: every one named, within the room", many.text.length);
+  ok(["stopped", "timeout", "revoked"].every((ended) => { const r = runText("run_notebook", "browser:/n.ipynb", { result: { ok: false, ended } }); return r.isError && !/saved in it/.test(r.text); }) && /at most 600 s/.test(runText("run_file", "a", { result: { ok: false, ended: "timeout" } }).text), "a run stopped, over its time or no longer allowed: said, no result");
+  const tex = (report, more = {}, max) => runText("latex_build", "browser:/x.tex", { result: { ok: true, ended: "done", ms: 100, report, sagetex: { ran: 0, failed: 0 }, pages: [{ n: 1, w: 9, h: 9, png: "iVBORw0KGgo=" }], overflow: [], refused: { paths: [] }, ...more } }, max);
+  const built = tex({ class: "other", frames: [], problems: [{ severity: "warning", line: 2, message: "W" }, { severity: "error", line: 9, message: "E", file: "sec/a.tex" }] });
+  ok(built.text === "Built: browser:/x.tex, 0.1 s, 1 error and 1 warning.\nerror in sec/a.tex, line 9: E\nwarning, line 2: W" && built.images[0] === "data:image/png;base64,iVBORw0KGgo=" && !built.isError, "a LaTeX build: its problems by line, the errors first, its page a picture", built);
+  const none = tex(null, { ok: false, ended: "error", reason: "no document", pages: undefined });
+  ok(none.isError && none.text === "Not built: browser:/x.tex, 0.1 s. no document", "…one that couldn't be made says why", none);
+  const lots = tex({ class: "beamer", frames: [1, 2], problems: Array.from({ length: 500 }, (_, i) => ({ severity: "error", line: i + 1, message: "m".repeat(100) })) }, { overflow: [2] }, 6000);
+  ok(lots.text.length <= 6000 && /2 slides\. More than fits on: slide 2\./.test(lots.text) && /more problems: fix these first\]$/.test(lots.text), "…many problems: the first ones, and how many more", lots.text.slice(-80));
+}
+{
   // (out of steps: the call that kept failing named)
   const x = await turnOf([1, 2, 3, 1, 2, 3].map((offset) => ({ read: { path: "browser:/missing.md", offset } })), { more: { maxSteps: 6 } });
   ok(/^_I stopped after 6 steps without an answer \(read browser:\/missing\.md failed 6 times: browser:\/missing\.md isn't there/.test(x.answer), "out of steps: its last words name the call that kept failing, and why", x.answer);

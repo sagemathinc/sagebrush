@@ -41,6 +41,10 @@ const SCRIPTS = {
   NOTEBOOK: [{ write: { path: "browser:/spiral.ipynb", content: NB_TEXT } }, { notebook_check: { path: "browser:/spiral.ipynb" } }],
   NBEDIT: [{ read: { path: "browser:/spiral.ipynb" } }, { edit: { path: "browser:/spiral.ipynb", old_string: "x = 1", new_string: "x = 2", expected_revision: "@REV@" } }],
   OPENIT: [{ open: { path: "browser:/notes.md" } }],
+  RUNNB: [{ run_notebook: { path: "browser:/runs.ipynb" } }],
+  RUNPY: [{ write: { path: "browser:/primes.py", content: "print([p for p in range(2, 10) if all(p % q for q in range(2, p))])\n" } }, { run_file: { path: "browser:/primes.py" } }],
+  RUNOFF: [{ run_file: { path: "browser:/primes.py" } }],
+  BUILDTEX: [{ write: { path: "browser:/talk.tex", content: "\\documentclass{article}\n\\begin{document}\nHello \\nosuchcommand{x}\n\\end{document}\n" } }, { latex_build: { path: "browser:/talk.tex" } }],
   READUP: [{ read: { path: "@UPLOAD@" } }],
   READNB: [{ read: { path: "@UPLOADNB@" } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
@@ -381,6 +385,29 @@ try {
   await say("Now this one instead"); release();
   await until(`document.querySelector('#stop').hidden`);
   const steered = asked.at(-1).text; ok("F-note-steer", /Now this one instead\n\n\[Sagebrush: [\s\S]*shown \(you're looking at this\): browser:\/revised\.md/.test(steered), "a message sent into the running turn, another file shown since: its note names that one", steered.slice(-500));
+
+  // ---- run_notebook, run_file, latex_build: as Claude and Codex in the browser have them. A notebook runs beside the chat,
+  //      its outputs saved in it; a script's output comes back; a LaTeX document is built; My files off: nothing runs
+  const doneRuns = (k) => `/done ${k} after/.test([...document.querySelectorAll('#log .turn')].at(-1)?.innerText ?? '') && document.querySelector('#stop').hidden`;
+  await ev(`${REG}.create('/runs.ipynb', new TextEncoder().encode(${JSON.stringify(JSON.stringify({ name: "runs", mode: "python", cells: [{ id: "a", code: "x = 6\nprint(x * 7)" }, { id: "b", code: "print(1/0)" }, { id: "c", code: "print('never')" }] }))})).then(() => true)`);
+  await say("RUNNB", doneRuns("RUNNB"), 180000);
+  const ranNb = await fileText("/runs.ipynb");
+  ok("F-run-nb", /Code cell 2 failed: browser:\/runs\.ipynb, 2 of 3 code cells/.test(results.at(-1) ?? "") && /\[1\] ok\n42/.test(results.at(-1) ?? "") && /ZeroDivisionError/.test(results.at(-1) ?? "") && /Not run: the 1 cell after it/.test(results.at(-1) ?? ""), "run_notebook: each cell's output, the one that failed, what wasn't run", results.at(-1));
+  // (the person was looking at another file: it stays, the notebook run behind it, there at a press of its tab)
+  const stayed = await ev(`document.querySelector('#artifacts .tab.on')?.dataset.tab ?? ''`);
+  await click(`[data-tab="/runs.ipynb"]`);
+  ok("F-run-nb-saved", /42\\n/.test(ranNb ?? "") && /outputs are saved in it/.test(results.at(-1) ?? "") && /revised\.md$/.test(stayed) && await until(`/42[^]*ZeroDivisionError/.test(document.getElementById('artifacts').innerText)`, 10000).catch(() => false), "…its outputs saved in it and shown beside the chat; another file the person looks at isn't taken away", { stayed, tabs: await tabs(), text: await ev(`document.getElementById('artifacts').innerText.slice(0, 400)`) });
+  ok("F-run-row", /Ran[\s\S]{0,40}browser:\/runs\.ipynb/.test(await ev(`${TEXT}([...document.querySelectorAll('#log .turn')].at(-1))`)), "…a row in the turn");
+  await say("RUNPY", doneRuns("RUNPY"), 180000);
+  ok("F-run-file", /^Ran: browser:\/primes\.py, [\d.]+ s\n\[2, 3, 5, 7\]\n$/.test(results.at(-1) ?? ""), "run_file: a script written, then run: what it prints", results.at(-1));
+  await say("BUILDTEX", doneRuns("BUILDTEX"), 180000);
+  ok("F-build", /^Built: browser:\/talk\.tex, [\d.]+ s, \d+ (error|warning)/.test(results.at(-1) ?? "") && /line 3: .*nosuchcommand/.test(results.at(-1) ?? ""), "latex_build: a document written, then built: its problem by line", results.at(-1));
+  // (the chat's + says My files is off for it: nothing runs)
+  const place = `'sb-may-use:' + (document.querySelector('#threads .thread.on')?.dataset.thread ?? '')`, had = await ev(`localStorage.getItem(${place})`);
+  await ev(`(localStorage.setItem(${place}, '{"all":"off"}'), true)`);
+  await say("RUNOFF", doneRuns("RUNOFF"));
+  ok("F-run-off", /My files is off for this chat/.test(results.at(-1) ?? "") && !/7/.test(results.at(-1) ?? ""), "My files off for the chat: nothing is run, and why", results.at(-1));
+  await ev(`(${had === null ? `localStorage.removeItem(${place})` : `localStorage.setItem(${place}, ${JSON.stringify(had)})`}, true)`);
 
   // ---- the classic UI: images only, as before
   await open("&ui=classic", null);

@@ -28,6 +28,7 @@ import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice
 import { FIND_MESSAGE, findMessage } from "../find-message";
 import { FIND_RULE } from "../../workspace/message-link";
 import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, KEPT_OUTPUT, languageOf, LANGUAGES, PY_TOOLS, PY_TOOLS_LEAN, runCells, canAsk, runPython, search, withCloud, withEyes, type PyFolder } from "./py-tools";
+import { RUN_RULE, RUN_SECONDS, RUN_SPECS, RUNS, runText, withPages, type RunAnswer } from "./run-tools";
 import { MY_FILES_AT } from "../../workspace/cloud-at";
 import { PyCloud } from "./py-cloud";
 import { PAGE_READ_MAX } from "./read-format";
@@ -217,6 +218,9 @@ export type OMDeps = {
   files?: FileToolsDeps;
   /** which places a chat may use now, as the file tools ask it (page/may-use.ts); none: as they do by themselves */
   places?(chat: string): Pick<FileToolsDeps, "locations" | "closed" | "may">;
+  /** runs a file of this browser's for a chat (page/linux.ts pageRun: run_notebook, run_file, latex_build), as the agent
+   *  `by`; `signal`: the call's, aborted by Stop; none: those tools aren't given */
+  run?(chat: string, name: string, args: Record<string, unknown>, by: Author, signal: AbortSignal): Promise<RunAnswer>;
   /** what reads a message's pictures (pictures.ts) */
   pictures: MessageReader;
   /** the files open beside a chat now (its context note: the shown one marked); none: no note */
@@ -228,6 +232,8 @@ export type OMDeps = {
 export const TURN_META: ToolSpec = { name: "turn_meta", args: { subject: { type: "string" }, priority: { type: "string", enum: ["high", "normal", "low"] } }, required: [], doc: `Say what this turn is about, for the person's list of turns: subject, one line saying what it did or asks (at most 120 characters; "" clears it); priority: high when it needs the person (a decision, results they asked for), normal, or low. The last call wins.` };
 /** The tools a model is told (the same executor whichever list): the full docs, or short ones for a small context. */
 export const OM_TOOLS: ToolSpec[] = [...FILE_TOOLS, ...PY_TOOLS, TURN_META, FIND_MESSAGE];
+/** …and these, where the page runs its own files (OMDeps.run). */
+export const OM_TOOLS_RUN: ToolSpec[] = [...OM_TOOLS, ...RUN_SPECS];
 export const OM_TOOLS_LEAN: ToolSpec[] = [...FILE_TOOLS_LEAN, ...PY_TOOLS_LEAN];
 
 /** The history's budget on this browser's GPU (characters, about 3 a token): the context less a step's reply and a
@@ -257,7 +263,7 @@ export function tidyReply(t: string, address: (a: string) => boolean = isAddress
 /** What the browsers call a request that ended before its answer did. */
 const LOST = /^(TypeError: )?(network error|Failed to fetch|Load failed|NetworkError\b.*|The network connection was lost)\.?$/i;
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
-const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject", find_message: "Looked in this chat" };
+const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_notebook: "Ran", run_file: "Ran", latex_build: "Built", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject", find_message: "Looked in this chat" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
 const codeLine = (c: unknown) => { const l = String(c ?? "").split("\n").map((x) => x.trim()).filter((x) => x && !/^(#|%|\/\/)/.test(x) && !/^(import|from) /.test(x)); return (l[0] ?? "").slice(0, 120) + (l.length > 1 ? " …" : ""); };
 export function toolRow(tool: string, args: Record<string, unknown> | undefined): { name: string; summary: string } {
@@ -720,6 +726,8 @@ export function openModels(d: OMDeps) {
         get sees() { return eyes(); }, seesPlots: true,
       } : null;
       const ft = files ? fileTools(files) : null;
+      // (a model on this browser's GPU has a small context: not told of them)
+      const runsFiles = !!ft && !local && !!d.run;
       // (Python's working folder: the chat's own in this browser; its files given to the run, what it saved kept by the
       //  file tools' rules (who it's by, never over a version it wasn't given))
       const browserLoc = () => (files?.locations ?? allLocations)().find((l) => l.kind === "browser" && l.place?.name === BROWSER_PLACE) ?? null;
@@ -765,6 +773,11 @@ export function openModels(d: OMDeps) {
           if (ms === null) return { text: BAD_SECONDS, isError: true };
           return runPython(pyFolder, String(args.code ?? ""), signal, ms, undefined, { mode, max: most });
         }
+        if (RUNS.has(name)) {
+          const by = authorFor(m, d.files?.person?.() ?? null);
+          if (!runsFiles || !by) return { text: `no tool ${name}`, isError: true };
+          return runText(name, String(args.path ?? ""), await d.run!(chat, name, { timeout_s: RUN_SECONDS, ...args }, by, signal), most);
+        }
         if (name === "search") return search(args.query);
         if (name === "find_message") return findMessage(d.thread(chat), args);
         if (name === "turn_meta") {
@@ -779,7 +792,7 @@ export function openModels(d: OMDeps) {
       // (Stop: a tool that only reads is let go at once; one that changes something has STOP_MS to say what it did, as
       //  what it began may still be made)
       const orStopped = async (name: string, p: Promise<ToolOut>): Promise<ToolOut> => {
-        const changes = !!OM_TOOLS.find((x) => x.name === name)?.changes;
+        const changes = !!OM_TOOLS_RUN.find((x) => x.name === name)?.changes;
         try { return await orStop(p); }
         catch (e) {
           if (!ac.signal.aborted) throw e;
@@ -803,7 +816,7 @@ export function openModels(d: OMDeps) {
           // (this browser's model has the same file tools as any other; the lean prompt only when it has none, as every
           //  prompt token is prefill time on a laptop)
           // (the same tools whichever: on this browser's GPU said in a few words each, with the lean prompt that uses them)
-          specs: files ? (eyes() ? withEyes : (x: ToolSpec[]) => x)((cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : OM_TOOLS)) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
+          specs: files ? (eyes() ? (x: ToolSpec[]) => withPages(withEyes(x)) : (x: ToolSpec[]) => x)((cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : runsFiles ? OM_TOOLS_RUN : OM_TOOLS)) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : runsFiles ? `${OM_SYSTEM_FILES}\n- ${RUN_RULE}` : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
           onCall: (s: Step) => {
             if (!s.tool || s.tool === "final") return;
             const id = `t${runs}-${++callNo}`; rowOf.set(s, id); startOf.set(s, Date.now());
@@ -826,7 +839,7 @@ export function openModels(d: OMDeps) {
               const body = s.result.text;
               emit({ type: "tool_call_finished", call: rid, status: s.result.isError ? "error" : "ok", duration_ms: s.toolMs ?? Date.now() - (startOf.get(s) ?? Date.now()),
                 // (a run's output: its beginning and its end, where its error is)
-                ...(s.tool === "run_python" ? { body: ends(body, 8000) } : { body: body.slice(0, 8000) }), ...(s.tool !== "run_python" && body.length > 8000 ? { body_cut: true as const } : {}), ...(s.tool === "run_python" ? { saved: s.result.saved ?? [] } : {}) });
+                ...(s.tool === "run_python" || RUNS.has(s.tool!) ? { body: ends(body, 8000) } : { body: body.slice(0, 8000), ...(body.length > 8000 ? { body_cut: true as const } : {}) }), ...(s.tool === "run_python" ? { saved: s.result.saved ?? [] } : {}) });
               if (s.result.isError && s.tool) { const k = callWords(s.tool, s.args ?? {}), f = fails.get(k) ?? { n: 0, err: "", what: k }; f.n++; f.err = body.replace(/^Error: /, "").split("\n")[0].slice(0, 300); fails.set(k, f); }
             }
             if (s.tool !== "final") return;

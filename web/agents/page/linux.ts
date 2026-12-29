@@ -6,7 +6,7 @@ import { RUN_VERBS } from "../../workspace/agent-pair";
 import { runVerbsFor } from "../../workspace/run-holder";
 import type { Workspace } from "../../workspace/api";
 import { handoffMarkdown } from "../../workspace/agent-chat/transcript";
-import { authorOf } from "../../workspace/author";
+import { authorOf, type Author } from "../../workspace/author";
 import type { FrameCall, ToolResult } from "../../workspace/agent-frame-host";
 import { linuxOrigin } from "../../workspace/linux-origin";
 import { FIND_MESSAGE, findMessage } from "../find-message";
@@ -14,6 +14,7 @@ import { messagePictures, type MessagePictures } from "../../workspace/message-p
 import { modelPicture } from "../../workspace/model-picture";
 import { fileTools, FILE_TOOLS, missedNotice, type FileToolsDeps } from "../om/file-tools";
 import { PAGE_READ_MAX } from "../om/read-format";
+import type { RunAnswer } from "../om/run-tools";
 import { linuxCloudSide } from "./linux-cloud";
 import { frameRunSide, linuxGrant, RUN_NAMES, runArgs } from "./linux-grant";
 import { ask, mayUse, MINE, mountOf, onMayUse, openMounts, placesFor } from "./may-use";
@@ -104,7 +105,7 @@ export async function frameCall(c: FrameCall, signal: AbortSignal): Promise<Tool
   if (RUN_NAMES.has(c.name)) {
     let params;
     try { params = runArgs(c.name, c.args); } catch (e) { return text(String((e as Error).message), true); }
-    const r = await linuxRun(c.actor, `workspace.${c.name}`, params, c.chat, signal) as { result?: Record<string, unknown>; error?: { code: string; message: string } };
+    const r = /^agent:(claude|codex)-in-browser$/.test(c.actor) ? await runFor({ actor: c.actor, agent: linuxOf(c.chat)?.name ?? "agent in browser", open: () => !!linuxClaude }, `workspace.${c.name}`, params, c.chat, signal) : { error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } } as RunAnswer;
     if (r?.error) return text(`${r.error.code}: ${r.error.message}`, true);
     if (c.name === "latex_build") {
       // (the report as text, the pages as images: what the agent made, seen)
@@ -164,15 +165,15 @@ const mounted = (ws: Pick<Workspace, "list">) => ws.list("/Cloud").then((es) => 
 const placeOf = (chat: string, path: string) => { const vid = mayUse(chat, HERE) === "off" ? null : mountOf(path); return vid ? locations().find((l) => l.id === `cloud:${vid}`)?.label ?? `/Cloud/${vid}` : "My files"; };
 // (the run verbs for the workspace they were made for: made again when the page's workspace is another)
 let linuxRunVerbs: { ws: Workspace; verbs: ReturnType<typeof runVerbsFor> } | null = null;
-/** The run verbs the in-browser agent's tools offer, and no others. */
+/** The run verbs an agent's tools offer here, and no others. */
 const LINUX_RUN_VERBS = new Set(["workspace.run_notebook", "workspace.run_file", "workspace.latex_build"]);
-/** An in-browser agent's run verb call, bound to the chat that called it and that chat's running turn (as a pairing's
+/** A run verb call of an agent in this browser (Claude or Codex in its Linux, or an open model: `by`), bound to the chat that called it and that chat's running turn (as a pairing's
  *  run.context binds it): its result, or { error: { code, message } }. The grant is this browser's files as the person
  *  has them for the chat (may-use.ts), with "May run code", for this page only, and only while that turn runs: `signal`,
  *  aborted when it ends, ends the run at its next step (linux-grant.ts frameRunSide). Files only read, or a mounted
  *  Cloud volume that's off: run on a copy, without that volume, never in the person's own notebook (whose code can read
  *  and change them all). */
-async function linuxRun(actor: string, method: string, params: unknown, chat: string, signal: AbortSignal): Promise<unknown> {
+async function runFor(by: { actor: string; agent: string; id?: string; open(): boolean }, method: string, params: unknown, chat: string, signal: AbortSignal): Promise<RunAnswer> {
   const path = (params as { path?: unknown } | null)?.path;
   const may = () => (typeof path === "string" ? mayUse(chat, HERE, path) : "off");
   if (may() === "off") return { error: { code: "invalid", message: `${typeof path === "string" ? placeOf(chat, path) : "My files"} is off for this chat. ${ask()}` } };
@@ -184,7 +185,7 @@ async function linuxRun(actor: string, method: string, params: unknown, chat: st
   // (one it was given that's off since: the run ends)
   const shutLater = () => openMounts(chat, open).length < open.length;
   return new Promise((resolve) => {
-    if (!workspace || !/^agent:(claude|codex)-in-browser$/.test(actor)) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
+    if (!workspace) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
     if (!LINUX_RUN_VERBS.has(method) || !(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
     const thread = state.threads.find((t) => t.id === chat);
     const turn = thread ? runningTurn(thread, "page") : null;
@@ -192,10 +193,18 @@ async function linuxRun(actor: string, method: string, params: unknown, chat: st
     if (linuxRunVerbs?.ws !== workspace) linuxRunVerbs = { ws: workspace, verbs: runVerbsFor(agentRuns(workspace)) };
     const verbs = linuxRunVerbs.verbs;
     let done = false;
-    const end = (v: unknown) => { if (!done) { done = true; resolve(v); } };
-    const side = frameRunSide({ actor, agent: linuxOf(thread.id)?.name ?? "agent in browser", signal, open: () => !!linuxClaude, folders, may: () => (shutLater() ? "off" : mayUse(chat, HERE)), changed: onMayUse, ...(whole ? { context: { conversation: thread.id, turnId: turn.turn_id } } : {}), done: end });
+    const end = (v: { result?: unknown; error?: RunAnswer["error"] }) => { if (!done) { done = true; resolve(v as RunAnswer); } };
+    const side = frameRunSide({ ...by, signal, folders, may: () => (shutLater() ? "off" : mayUse(chat, HERE)), changed: onMayUse, ...(whole ? { context: { conversation: thread.id, turnId: turn.turn_id } } : {}), done: end });
     verbs.serve(method, params, side).catch((e) => end({ error: { code: "internal", message: String((e as Error)?.message ?? e) } }));
   });
+}
+
+/** …for an open model's chat (om/run-tools.ts), as its author's: only while that chat still has an open model. */
+export async function pageRun(chat: string, name: string, args: Record<string, unknown>, by: Author, signal: AbortSignal): Promise<RunAnswer> {
+  let params;
+  try { params = runArgs(name, args); } catch (e) { return { error: { code: "invalid", message: String((e as Error).message) } }; }
+  // (a grant of its own for each chat: a run of another chat's is another's, never "yours")
+  return runFor({ id: `open-model:${chat}`, actor: by.actor, agent: by.label, open: () => hasOpenModel(chat) }, `workspace.${name}`, params, chat, signal);
 }
 
 /** The prototype's agent chooser for the chat shown (the header's status opens it; a first message with no agent too):

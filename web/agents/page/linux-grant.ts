@@ -36,14 +36,14 @@ export function runArgs(name: string, a: Record<string, unknown>): { path: strin
   if (Object.keys(a).some((k) => !["path", "timeout_s", ...(name === "latex_build" ? ["pages"] : [])].includes(k))) throw new Error(`${name} takes path${name === "latex_build" ? ", pages" : ""} and timeout_s only`);
   return { path, ...(a.timeout_s !== undefined ? { timeout_s: a.timeout_s as number } : {}), ...(a.pages !== undefined ? { pages: a.pages as number[] } : {}) };
 }
-/** The run verbs' side for an agent in the browser's run (page/linux.ts linuxRun): "May run code" with `folders` of this
+/** The run verbs' side for an agent in the browser's run (page/linux.ts runFor), an open model's too: "May run code" with `folders` of this
  *  browser's files, bound to the chat's running turn. The grant is in force only while the page's agents are (`open`),
  *  that turn runs (`signal`, aborted when the turn ends, by Stop, its finish or the frame going) and the person still
  *  has the files open to the chat (`may`): once it isn't, the run is told (onChange) and ends at its next step, as a
  *  pairing's run ends when its grant does. Files only read: its code changes none, nor from when they became so. */
-export function frameRunSide(o: { actor: string; agent: string; signal: AbortSignal; open(): boolean; folders: string[]; may(): "off" | "read" | "write"; changed(f: () => void): () => void; context?: { conversation: string; turnId: string }; done(v: unknown): void }): RunSide {
+export function frameRunSide(o: { id?: string; actor: string; agent: string; signal: AbortSignal; open(): boolean; folders: string[]; may(): "off" | "read" | "write"; changed(f: () => void): () => void; context?: { conversation: string; turnId: string }; done(v: { result?: unknown; error?: { code: string; message: string } }): void }): RunSide {
   const now = Date.now();
-  let grant: Grant = { id: "linux-frame", agent: o.agent, client: /codex/.test(o.actor) ? "codex" : "claude-code", folders: o.folders, write: o.may() === "write", run: true, expires: null, created: now, lastUsed: now };
+  let grant: Grant = { id: o.id ?? "linux-frame", agent: o.agent, client: /codex/.test(o.actor) ? "codex" : "claude-code", folders: o.folders, write: o.may() === "write", run: true, expires: null, created: now, lastUsed: now };
   const first = grant;
   // (only ever narrowed while it runs)
   const on = () => { const l = o.may(); if (grant.write && l !== "write") grant = { ...grant, write: false }; return !o.signal.aborted && o.open() && l !== "off"; };
