@@ -159,6 +159,7 @@ async function handle(x) {
   const ends = {
     full: ["Prompt is too long", {}, "invalid_request"],
     filter: ["API Error: Claude Code is unable to respond to this request, which appears to violate our Usage Policy (https://www.anthropic.com/legal/aup).", { stop_reason: "refusal" }, "invalid_request"],
+    soon: ["Usage limit reached · resets soon, error 429", { api_error_status: 429 }, "rate_limit"],
     limit: ["You've hit your session limit · resets 7pm (UTC)", { api_error_status: 429 }, "rate_limit"], credit: ["Credit balance is too low", {}, "billing_error"],
     overloaded: ["API Error: Repeated 529 Overloaded errors", { api_error_status: 529 }, "overloaded"], network: ["API Error: Unable to connect to API (ECONNRESET)", {}, "unknown"], odd: ["Something nobody has seen", {}, "unknown"],
   };

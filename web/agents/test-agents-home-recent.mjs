@@ -114,4 +114,27 @@ await rig("agents-home-recent", async (K) => {
   ok(await seen(`${names} === "Heat flow on a plate|A walk on the unit circle|Old notes"`, 3000), "a removed chat makes room for the next one", await P.ev(names));
   await K.signed(null);
   ok(await seen(`${names} === "A walk on the unit circle|Old notes" && !document.querySelector("#home").outerHTML.includes("Heat flow")`), "signing out leaves only this browser's chats, no name of a host's");
+
+  // ---- a chat of this browser whose agent waits for Allow, with a note under it, and three others answered since
+  await P.open(origin + "/robots.txt"); await P.until('location.pathname === "/robots.txt"');
+  await P.ev('(localStorage.clear(), sessionStorage.clear(), true)');
+  await P.navigate(origin + "/agents/?ui=next&speed=20&chat");
+  const on = 'document.querySelector("#threads .thread.on")?.dataset.thread', type = async (text) => { await P.ev('(document.querySelector("#editor").querySelector("textarea, [contenteditable]") ?? document.querySelector("#editor")).focus()'); await P.send("Input.insertText", { text }); };
+  const begin = async (text) => { const was = await P.ev(on); await press("#new"); await seen(`${on} !== ${JSON.stringify(was)} && !document.querySelector("#log .turn")`, 3000); await type(text); await press("#send"); await P.until('!!document.querySelector("#log .turn")'); return P.ev(on); };
+  const asker = await begin("Please fix the failing tests in src/stats.py");
+  await P.until('!!document.querySelector("#log .att-actions")', 20_000);
+  await type("look at this later");
+  for (const t of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type: t, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 2 });
+  ok(await seen('document.querySelector("#log").innerText.includes("look at this later")', 3000), "(a note under what the agent asked)");
+  for (const text of ["hello one", "hello two", "hello three"]) { await begin(text); await P.until('document.querySelector("#stop").hidden', 30_000); }
+  await press("#brand");
+  const first = `${rows}[0]?.dataset.was === "${asker}"`;
+  ok(await seen(`${first} && ${rows}[0].innerText.includes("Waiting for you") && ${rows}.length === 3`, 3000), "a chat of this browser that waits for Allow comes first, before three newer ones", await P.ev(rows + ".map(b => b.innerText)"));
+  await K.shot("waiting-here");
+  await P.ev(`${rows}[0]?.click()`);
+  const there = await seen(`${on} === "${asker}" && !!document.querySelector("#log .att-actions button")`, 3000);
+  await P.ev('([...document.querySelectorAll("#log .att-actions button")].find(b => /Allow/.test(b.textContent))?.click(), true)');
+  await P.until('document.querySelector("#stop").hidden && !document.querySelector("#log .att-actions")', 30_000);
+  await press("#brand");
+  ok(there && await seen(`${first} && !${rows}[0].innerText.includes("Waiting for you")`, 3000), "a press opens it; allowed and done last, it's first by that, though its note is older", await P.ev(rows + ".map(b => b.innerText)"));
 });

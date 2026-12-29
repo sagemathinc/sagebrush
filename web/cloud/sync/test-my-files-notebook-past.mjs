@@ -81,6 +81,29 @@ try {
     ok(/^Version [12] of [23] /.test(step[1]) && (await a.ev(code(TT))) === "x = 1", "an older one that turns out to be the one after it: it stays while it's looked at, and the arrows go on from it", [step, await a.ev(info), await a.ev(code(TT))]);
     await a.ev(press("Close TimeTravel"));
 
+    // ---- three languages, and Cloud away once the second is read: the first, a large one, can't be, and the menu says the
+    // notebook's then
+    await first("/l.ipynb");
+    await put(over("x = 1", `c.mode = "magma"; c.cells[0].outputs = [{ output_type: "stream", name: "stdout", text: "many words ".repeat(250000) }]`, "/l.ipynb"));
+    await put(over("x = 2", `c.mode = "sage"; c.cells[0].outputs = []`, "/l.ipynb"));
+    await put(over("x = 3", `c.mode = "python"`, "/l.ipynb"));
+    await show("l.ipynb");
+    await a.ev(toggle);
+    await looked(a);
+    const lang = `${PANE}.querySelector('[data-nb="mode"]').value`, langs = [await a.ev(lang)];
+    for (let i = 0; i < 5 && (await a.ev(code(TT))) !== "x = 2"; i++) { await a.ev(press("Older version")); await a.until(read, 10000); }
+    langs.push(await a.ev(lang));
+    await a.ev(`(window.__f1 = window.fetch, window.fetch = (u, i) => (/api\\/cloud\\/v1/.test(String(u?.url ?? u)) ? Promise.reject(new TypeError("Failed to fetch")) : window.__f1(u, i)), true)`);
+    r.origins[0].rewrite((url) => (/api\/cloud\/v1/.test(url) ? 503 : null));
+    await a.ev(press("Older version"));
+    const unread = await a.until(`/couldn't be read/.test(${info})`, 30000).then(() => true, () => false);
+    langs.push(await a.ev(lang));
+    const unreadInfo = await a.ev(info);
+    await a.ev(`(window.fetch = window.__f1, true)`);
+    r.origins[0].rewrite(null);
+    ok(unread && J(langs) === '["python","sage","python"]', "a version that can't be read: the menu says the notebook's language, not that of the version looked at before", [langs, unreadInfo]);
+    await a.ev(press("Close TimeTravel"));
+
     // ---- typed here, and in Cloud after each: TimeTravel opened for the first time
     await first("/s.ipynb");
     await show("s.ipynb");

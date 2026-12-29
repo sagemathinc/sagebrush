@@ -116,10 +116,17 @@ an operation into another preview. Assets and CSP sidecars upload before HTML;
 stale objects are deleted only after every PUT succeeds. Nothing outside the
 exact name plus slash prefix is listed for deletion. The final line is the URL.
 
+### Releasing a new sagebrush-agent
+
+After the new version and SHA-256 in `web/agents/release-sha256.json` reach
+`master`, run the `agent-releases-publish` workflow on `master`. It keeps the
+reviewed tarball in the releases bucket. Copies in the preview bucket expire
+after 14 days. Run `node scripts/check-agent-download.mjs` to check the
+production Connect command and both download hosts.
+
 On the `agents` preview only, a sagebrush-agent release tarball
-(`agents/sagebrush-agent-X.Y.Z.tgz`) is never in the stale deletion: once on that
-host it stays, so a release something pins (the desktop app's) can't vanish
-because a later publish's tree lacked it. On any other preview such a tarball is
+(`agents/sagebrush-agent-X.Y.Z.tgz`) is never in the stale deletion: a later publish
+leaves the tarball alone even if its tree lacks it. On any other preview such a tarball is
 an ordinary object: it counts toward the 6,000-object listing limit and is
 deleted as stale when a later publish's tree lacks it. Publishing
 `agents` also checks, after the build and before any write, that every reviewed

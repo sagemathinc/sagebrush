@@ -471,8 +471,8 @@ Sage code then runs natively (the engines compiled for your machine, the
 Gröbner bases over QQ on every core):
 
 ```sh
-.venv/bin/python -m sagebrush FILE.sage        # or -c "CODE"
-.venv/bin/python -m sagebrush -c 'R = PolynomialRing(QQ, "x", 8)
+.venv/bin/sagebrush FILE.sage                  # or -c "CODE"
+.venv/bin/sagebrush -c 'R = PolynomialRing(QQ, "x", 8)
 print(len(sage.rings.ideal.Katsura(R).groebner_basis()))'
 ```
 

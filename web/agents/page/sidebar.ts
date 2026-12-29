@@ -20,8 +20,9 @@ import { UNTITLED } from "../../workspace/agent-chat/title";
 import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { hostRecords } from "../../workspace/hostlink/hosts";
-import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
+import { HOST_ANSWERED, SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
+import { answered } from "./answered";
 import { arranged, byActivity, byHand, onAgentOrder, orderOf, type Place, place } from "./agent-order";
 import { listedIn as inKnown, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
@@ -189,7 +190,8 @@ const chatScroller = (list: HTMLElement) => {
 const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBoundingClientRect(), l = list.getBoundingClientRect(); return r.bottom > l.top && r.top < l.bottom; };
 /** A chat of this browser's own whose agent asked for the person's Allow and still waits for it, in this tab or another
  *  (as its card in the chat has it: workspace/agent-chat/view.ts). */
-const asksHere = (t: Thread) => t.entries.some((e) => e.kind === "turn" && !e.outcome && !e.away && Object.values(e.attention ?? {}).some((a) => a.state === "open"));
+const askedHere = (t: Thread) => { for (const e of t.entries) if (e.kind === "turn" && !e.outcome && !e.away) { const a = Object.values(e.attention ?? {}).find((x) => x.state === "open"); if (a) return { text: a.title, at: e.started }; } return null; };
+const asksHere = (t: Thread) => !!askedHere(t);
 const howHere = (t: Thread) => ({ waiting: asksHere(t), running: isRunning(t), stopped: isRunning(t) ? null : stoppedHere(t) });
 const stopMark = (title: string, textContent = "!", off = false) => { const s = Object.assign(document.createElement("span"), { className: `twait tstop${textContent.length > 1 ? " tasks" : ""}${off ? " off" : ""}`, textContent, title }); s.setAttribute("role", "img"); s.setAttribute("aria-label", title); return s; };
 const titleLater = () => { setTimeout(sayTitle); };
@@ -290,13 +292,22 @@ function recentChats(chats: Thread[], hosts: ListedHosts, questions: ReturnType<
     top.splice(i < 0 ? top.length : i, 0, { id: t.id, title: t.title, at, computer });
     if (top.length > 3) top.pop();
   }
+  const asked: RecentChat[] = [];
   for (const t of chats) {
-    const e = t.entries.at(-1);
-    if (e) add(t, e.kind === "user" ? e.time : e.finished ?? e.started);
+    // (back to the last turn: a note, or a message that waits, stands after one that ends later)
+    let at = 0;
+    for (let i = t.entries.length - 1; i >= 0; i--) {
+      const e = t.entries[i], x = e.kind === "user" ? e.time : e.finished ?? e.started;
+      if (Number.isFinite(x)) at = Math.max(at, x);
+      if (e.kind === "turn") break;
+    }
+    add(t, at);
+    const q = askedHere(t);
+    if (q) asked.push({ id: t.id, title: t.title, at: q.at, waiting: { text: q.text } });
   }
   for (const h of hosts) for (const c of h.chats) add(c, c.updated, h.name);
-  // The same agents first as in Waiting for you, whether or not that section is folded.
-  const recent: RecentChat[] = questions.slice(0, 3).map(({ h, c, q }) => ({ id: c.id, title: c.title, at: q.at, computer: h.name, waiting: q }));
+  // The same agents first as in Waiting for you, whether or not that section is folded, and this browser's own that ask.
+  const recent: RecentChat[] = [...questions.map(({ h, c, q }): RecentChat => ({ id: c.id, title: c.title, at: q.at, computer: h.name, waiting: q })), ...asked].sort((a, b) => a.at - b.at).slice(0, 3);
   for (const x of top) if (recent.length < 3 && !recent.some((f) => x.id === f.id)) recent.push(x);
   recentForPaint = recent.map((x) => x.computer === undefined ? [x.id, x.at] : null);
   if (fileMode) renderRecent(recent, hosts.length > 0, agoNode);
@@ -304,18 +315,22 @@ function recentChats(chats: Thread[], hosts: ListedHosts, questions: ReturnType<
 export function renderSidebar() {
   for (const f of hooks.sideRender) f();
   sayTitle();
-  const list = $("#threads");
+  const list = $("#threads"), hosts = hostAgents?.hosts() ?? [], told = (h: { state: string; listed: boolean }) => h.state === "on" && h.listed;
+  // (those with an answer the person hasn't seen, also of one that comes while the list isn't redrawn; a chat not made yet has none;
+  //  one whose messages aren't here, with its host away, shows nothing that could be seen)
+  const news = answered([...hosts.flatMap((h) => h.chats.filter((c) => c.updated !== Infinity).map((c) => ({ id: c.id, host: h.id, said: told(h), running: c.running, noAnswer: !!c.noAnswer }))), ...state.threads.map((t) => ({ id: t.id, host: "", said: true, running: isRunning(t), noAnswer: (t.entries.findLast((e) => e.kind === "turn")?.outcome ?? "completed") !== "completed" }))],
+    new Set(hosts.filter(told).map((h) => h.id)), fileMode || document.hidden ? "" : state.current, () => current().entries.length > 0 && $("#log").checkVisibility());
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed || dragged) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
-  const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id, hosts); return [g.id, c?.here && c.chat]; }));
+  const groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id, hosts); return [g.id, c?.here && c.chat]; }));
   const questions = waiting(hosts);
   if (uiNext()) recentChats(chats, hosts, questions.filter((x) => x.h.linked));
   // Without a computer New chat runs here in one press. Offer New project beside it instead of in its menu.
   $("#new-project").hidden = !uiNext() || hosts.length > 0 || hostRecords().length > 0;
   const all = ownNow(chats), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned), parts: [string, { id: string; pinned?: boolean }[]][] = [["browser", pinned], ["browser", rest], ...hosts.map((h): [string, OnHost[]] => [`host:${h.id}`, onlyOn(h)]), ...groups.map((g): [string, Thread[]] => [`project:${g.id}`, g.its.map((x) => x.t)])], shown = parts.map(([part, l]) => [calm(part, l).map((t) => t.id), !!orderOf(part)]);
-  const asks = asksNow(questions), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" || k === "typed" ? undefined : v));
+  const asks = asksNow(questions), key = JSON.stringify([asks.map((x) => x.c.id), [...news], shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" || k === "typed" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -495,6 +510,8 @@ export function renderSidebar() {
     // (the dot has its room also when it isn't there: what's before it stays where it is, one row under the other)
     const end = Object.assign(document.createElement("span"), { className: "tend" });
     if (on ? on.running : isRunning(t)) end.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
+    // (it asks, or its last turn didn't end well: that is said already)
+    else if (news.has(t.id) && !stop && !(on ? on.waiting : asksHere(t))) { const m = Object.assign(document.createElement("span"), { className: "tnew", title: "It has answered since you were last here" }); m.setAttribute("role", "img"); m.setAttribute("aria-label", "New answer"); end.append(m); }
     a.append(end);
     a.onclick = () => {
       if (on) { hostAgents!.open(t.id); return; }
@@ -636,6 +653,7 @@ export function watchSidebarPress() {
   onAgentOrder(renderSidebar);
   addEventListener("storage", (e) => {
     if (e.key === SIDE_FOLDED_KEY || e.key === null) foldedHere = undefined;
+    if (e.key === HOST_ANSWERED) renderSidebar();
   });
   new ResizeObserver(() => bringUp()).observe($("#threads"));
   // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile
@@ -662,6 +680,6 @@ export function watchSidebarPress() {
   addEventListener("pointerup", up, true);
   addEventListener("pointercancel", up, true);
   addEventListener("blur", up);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) up(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) up(); else renderSidebar(); });
   for (const t of ["pointermove", "pointerleave"]) $("#threads").addEventListener(t, overList as EventListener);
 }
