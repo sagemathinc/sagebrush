@@ -13,6 +13,8 @@ export type HostModel = {
   id: string; provider: "openrouter" | "endpoint"; model: string; name: string; label: string; where: string; key: string | null;
   web: boolean; run: boolean; readChats: boolean; ghReads: boolean; /** (not said by a host from before it) */ readMarks?: boolean; warnings: string[]; allowCollection?: boolean;
   keyInfo?: KeyFacts | null; keyAs?: string;
+  /** its thinking levels, the least first, and the one that runs when none is chosen (none: it has none, or its host doesn't say) */
+  levels?: string[]; level?: string;
 };
 /** `keyOf`: a new model there can use the key of one it has. */
 export type OpenModels = { models: HostModel[]; strict: boolean; keyOf?: boolean };
@@ -40,17 +42,21 @@ function keysOf(open: OpenModels | null | undefined) {
   return [...by.values()];
 }
 /** Another one, chosen by the person: its id there, or why not (`no`); null: none was chosen. `gone`: the host was
- *  forgotten meanwhile. `open`: those it has, whose keys are shown. `other`: another key for that one instead. */
-export async function addModel(call: Call, host: string, gone: AbortSignal, open?: OpenModels | null, other?: HostModel): Promise<{ id: string } | { no: string } | null> {
+ *  forgotten meanwhile. `open`: those it has, whose keys are shown. `other`: another key for that one instead.
+ *  `pressed`: told as soon as one is chosen, before its host has it, with what comes of that. */
+export async function addModel(call: Call, host: string, gone: AbortSignal, open?: OpenModels | null, other?: HostModel, pressed?: (adding: Promise<{ id: string } | { no: string }>) => void): Promise<{ id: string } | { no: string } | null> {
   const keys = keysOf(open).filter((k) => !other || k.ids.includes(other.id)), has = (open?.models ?? []).filter((m) => m.provider === "openrouter").map((m) => m.model);
   const ask = async (id: string) => { const l = await readModels(call, id), m = l?.models.find((x) => x.id === id); return m ? m.keyInfo ?? null : undefined; };
   const m = await pickForHost({ host, gone, has, keys, ask, lends: open?.keyOf === true, ...(other ? { other: true } : {}) }, other ? { provider: "openrouter", model: other.model, name: other.name } : null);
   if (!m || gone.aborted) return null;
   // (another key: for that model, and nothing else of it is another)
   if (other && !m._key) return null;
-  const r = await call("models.add", other ? { provider: "openrouter", model: other.model, name: other.name, key: m._key } : { provider: m.provider, model: m.model, name: m.name, ...(m.base ? { base: m.base } : {}), ...(m._key ? { key: m._key } : m._keyOf ? { keyOf: m._keyOf } : {}), ...(m.allowCollection ? { allowCollection: true } : {}) });
-  const id = (r.result as { model?: { id?: string } } | undefined)?.model?.id;
-  return id ? { id } : { no: r.error ? `Not added: ${why(r, host)}` : why(r, host) };
+  const adding = call("models.add", other ? { provider: "openrouter", model: other.model, name: other.name, key: m._key } : { provider: m.provider, model: m.model, name: m.name, ...(m.base ? { base: m.base } : {}), ...(m._key ? { key: m._key } : m._keyOf ? { keyOf: m._keyOf } : {}), ...(m.allowCollection ? { allowCollection: true } : {}) }).then((r) => {
+    const id = (r.result as { model?: { id?: string } } | undefined)?.model?.id;
+    return id ? { id } : { no: r.error ? `Not added: ${why(r, host)}` : why(r, host) };
+  });
+  pressed?.(adding);
+  return adding;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };

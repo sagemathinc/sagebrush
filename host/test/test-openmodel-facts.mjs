@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { factsFrom, factsIn, levelsOf, replyRoom, thinkingOf, usualLevel } from "../src/agents/openmodel/facts.ts";
 import { ModelStore } from "../src/agents/openmodel/models.ts";
 import { startHost } from "../src/main.ts";
+import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("openmodel-facts");
@@ -41,10 +42,11 @@ const LIST = [
 }
 
 let up = true, lists = 0, late = null, script = () => ({}), hold = null, ones = [], slow = null;
-const seen = [], auths = [], names = [];
+let rate = 1;
+const seen = [], auths = [], names = [], priced = () => [{ ...model("a/priced", null), pricing: { prompt: String(rate / 1e6), completion: String(4 * rate / 1e6), web_search: "0.01" } }, { ...model("a/router", null), pricing: { prompt: "-1", completion: "-1" } }];
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const path = new URL(req.url).pathname;
-  if (path.endsWith("/models")) { lists++; auths.push(req.headers.get("authorization")); if (hold) await hold; return up ? Response.json({ data: late ? [...LIST, late] : LIST }) : new Response("no", { status: 503 }); }
+  if (path.endsWith("/models")) { lists++; auths.push(req.headers.get("authorization")); if (hold) await hold; return up ? Response.json({ data: [...LIST, ...priced(), ...(late ? [late] : [])] }) : new Response("no", { status: 503 }); }
   if (path.includes("/api/v1/model/")) { ones.push(path.split("/model/")[1]); auths.push(req.headers.get("authorization")); return path.endsWith("/a/on-off") ? Response.json({ data: { ...model("a/onoff", { mandatory: false }, { context: 1_000_000, reply: 64_000 }) } }) : path.endsWith("/a/slow") ? (await slow, new Response("no", { status: 503 })) : path.endsWith("/a/late") ? (await slow, Response.json({}, { status: 404 })) : path.endsWith("/a/ill") ? new Response("no", { status: 503 }) : Response.json({ error: { message: "Not Found", code: 404 } }, { status: 404 }); }
   if (req.method === "GET") return Response.json({ data: {} });
   const body = await req.json(); seen.push(body); names.push(req.headers.get("x-session-id"));
@@ -52,7 +54,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (no?.status) return Response.json({ error: no.error }, { status: no.status, headers: no.headers });
   if (no?.call) return new Response(`data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, id: `t${seen.length}`, type: "function", function: { name: "ls", arguments: "{\"path\":\".\"}" } }] }, finish_reason: "tool_calls" }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
   const ch = (delta, finish = null) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-  return new Response(ch({ role: "assistant", content: "done" }) + ch({}, "stop") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+  return new Response(ch({ role: "assistant", content: "done" }) + ch({}, "stop") + (no?.usage ? `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [], usage: no.usage })}\n\n` : "") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
 } });
 const OR = `http://127.0.0.1:${server.port}/api/v1`, KEY = "sk-or-v1-0123456789abcdef0123456789abcdef";
 
@@ -295,6 +297,43 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   ok(Date.now() - t2 < 2500 && lists === lists0 && names.at(-1) === null && !seen.at(-1).reasoning, "an endpoint of one's own: the catalogue isn't asked for it, and it's given no name of the conversation", { ms: Date.now() - t2, asked: lists - lists0, name: names.at(-1) });
   go2(); hold = null; await E.stop?.();
   await D.stop?.();
+}
+// ---- what a turn cost when OpenRouter didn't say: by its list of that day, kept with the turn, whatever a later list says
+{
+  const { keepOpenPrices } = await import("../../web/workspace/agent-chat/prices.ts"), { openUsage } = await import("../../web/agents/usage/data.ts");
+  const store = new Map(), day = () => new Date().toISOString().slice(0, 10);
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const used = (c) => events(c).findLast((e) => e.type === "turn_usage")?.models?.[0];
+  const uses = (more) => () => ({ usage: { prompt_tokens: 10_000, completion_tokens: 1000, ...more } });
+  // (the list is as one just read, then as one read again the next day)
+  const relist = async (n) => { rate = n; H.models.save(H.models.all.map((m) => (m.facts ? { ...m, facts: { ...m.facts, at: m.facts.at - 2 * 86_400_000 } } : m))); await H.models.refreshFacts(); };
+  await relist(1);
+  const id = add("a/priced"), c = chat(id), said = chat(id), web = chat(id), nitro = chat(add("a/priced:nitro")), router = chat(add("a/router"));
+  script = uses({}); await turn(c); await turn(nitro); await turn(router);
+  script = uses({ cost: 0.5 }); await turn(said);
+  script = uses({ server_tool_use_details: { web_search_requests: 2 } }); await turn(web);
+  const m = used(c);
+  ok(m?.est_usd === 0.014 && m.prices === day() && m.cost_usd === undefined, "a turn OpenRouter gave no cost of: an estimate by its list, and the list's day", m);
+  ok(used(said)?.cost_usd === 0.5 && used(said).est_usd === undefined, "…none beside what it did say", used(said));
+  ok(used(web)?.est_usd === 0.028 && used(web).searches === 2 && !used(web).missingSearchPrice, "…its searches at Exa's rate, not at the model's own", used(web));
+  ok([nitro, router].every((x) => used(x)?.input_tokens === 10_000 && used(x).est_usd === undefined), "…never at the price of another variant, nor where the list has no fixed one", [used(nitro), used(router)]);
+  // The list changes, on the host and in the browser, before Usage and its file are looked at for the first time.
+  await relist(2); keepOpenPrices([["a/priced", { in: 2, out: 8, at: day() }]], day());
+  const { client } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
+  const U = openUsage({ hosts: () => [{ id: "lab", name: "lab" }], link: () => ({ client }), mine: () => [], changed: () => {} });
+  const look = async () => { U.refresh(true); await until(() => { const p = U.places()[0]; return p.answer && !p.asking && !p.answer.reading; }); return U.places()[0].answer.chats.find((x) => x.chat === c); };
+  const file = async () => (await U.rows(["lab"])).rows.find((x) => x.chat === c);
+  const costs = (x) => [x?.usd, x?.spent, x?.guess, x?.none ?? 0].join();
+  const shown = await look(), row = await file();
+  ok(costs(shown) === "0.014,0.014,0.014,0" && costs(row) === "0.014,0.014,0.014,0", "after the list changed: Usage and its file still have the turn's cost by the list of its day", [shown, row]);
+  script = uses({}); const later = chat(id); await turn(later);
+  ok(used(later)?.est_usd === 0.028 && used(c).est_usd === 0.014, "…and a new turn is at the new prices", used(later));
+  // (facts an older version kept have no price: the list is asked again, beside the turn, and its answer still counts)
+  H.models.save(H.models.all.map((x) => { if (x.id !== id) return x; const { price: _, ...facts } = x.facts; return { ...x, facts }; }));
+  const n0 = lists, old = chat(id); script = async () => { await until(() => H.models.get(id).facts.price); return uses({})(); }; await turn(old); script = () => null;
+  const n1 = lists; await H.models.refreshFacts();
+  ok(used(old)?.est_usd === 0.028 && n1 === n0 + 1 && lists === n1, "facts kept without a price: the list is asked once more, and that turn has its estimate", [used(old), n1 - n0, lists - n1]);
+  U.stop(); client.close?.(); delete globalThis.localStorage;
 }
 await H.stop?.(); server.stop(true);
 done();
