@@ -72,7 +72,7 @@ Three more kinds that only a browser of the person's signs. A copy from before t
 - A press on a project's name shows its agents, what a project gives them and what it doesn't.
 - Dragging within a part sorts it by hand. Until then it goes by the latest activity.
 - A host's list of chats says each agent's name and what it's in, as soon as either changes. An older host is asked beside it (`messages.list`). One that gives an agent no name by itself is told one, from the chat's title, as the agent is put in a project.
-- Who coordinates a project can be chosen only among agents whose hosts tell the others.
+- What not every host can do for its agents, `chat.list` says in `can`: `rename` (one that has a name gets another), `lead` (a project's agents are told who coordinates it). The page offers either only there.
 
 ## Agents in the page
 

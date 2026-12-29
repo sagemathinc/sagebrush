@@ -10,7 +10,7 @@ await rig("agents-project-window", async (K) => {
   const relay = K.chat(H1, "Relay tests"), up = K.chat(H2, "Upgrade the kernels"), loose = K.chat(H1, "Try something");
   await K.pair(H1); await K.pair(H2);
   const S = await K.project("Sagebrush"), C = await K.project("CoCalc");
-  H1.messages.setAgent(relay, { handle: "relay-tests", tags: [S] }); H2.messages.setAgent(up, { tags: [S] });
+  H1.messages.setAgent(relay, { handle: "relay-tests", tags: [S] }); H2.messages.setAgent(up, { handle: "upgrade-the-kernels", tags: [S] });
   await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]);
   const D = `document.querySelector("dialog.project-page[open]")`, shut = () => seen(`!${D}`), name = (id) => P.ev(`(document.querySelector('${K.sec(id)} .thost-name').click(), true)`);
   /** each agent's line, as it's read out */
@@ -105,7 +105,7 @@ await rig("agents-project-window", async (K) => {
   // long name, in a wide panel and a narrow one, with the page larger and smaller; and so do the headings' counts
   await K.press(`${K.sec(S)} .tcaret`);
   const alone = K.chat(H1, "In no project"), idle = K.chat(H2, "Notes");
-  H2.messages.setAgent(idle, { tags: [S] });
+  H2.messages.setAgent(idle, { handle: "notes", tags: [S] });
   H1.chats.set(relay, { title: "Relay suites with a name longer than the panel is wide" });
   H2.chats.send(up, { id: "goes-on", text: "cutoff" });
   await seen(`!!document.querySelector('${K.row(up)} .dot') && !!document.querySelector('${K.row(idle)} .tplace') && !!document.querySelector('${K.row(alone)}') && /longer/.test(document.querySelector('${K.row(relay)}').textContent)`, 15_000);
@@ -134,7 +134,7 @@ await rig("agents-project-window", async (K) => {
   // ---- a heading stays as it is, whatever its agents do: a long name, eleven of them, a wide panel and a narrow one, open
   // and closed; how many there are is in sight always
   const L = await K.project("A project with a name that is longer than the panel"), many = Array.from({ length: 11 }, (_, i) => K.chat(H1, `Agent number ${i + 1}`));
-  for (const x of many) H1.messages.setAgent(x, { tags: [L] });
+  many.forEach((x, i) => H1.messages.setAgent(x, { handle: `agent-number-${i + 1}`, tags: [L] }));
   await seen(`document.querySelector('${K.sec(L)} .tcount')?.textContent === "11"`, 15_000);
   const head = () => P.ev(`(() => { const h = document.querySelector('${K.sec(L)}'), box = (q) => { const r = h.querySelector(q).getBoundingClientRect(); return [r.left, r.right].map((x) => Math.round(x * 10) / 10); }, list = document.querySelector("#threads"), t = h.querySelector(".tcount"), r = t.getBoundingClientRect();
     return { at: { name: box(".thost-name"), count: box(".tcount"), add: box(".tnew-host") }, name: box(".thost-name")[1] - box(".thost-name")[0], says: [h.querySelector(".truns").textContent, t.textContent].join(" "), marks: h.querySelector(".tmarks")?.textContent ?? "", seen: r.right <= list.getBoundingClientRect().right && document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) === t && list.scrollWidth <= list.clientWidth }; })()`);
@@ -165,20 +165,11 @@ await rig("agents-project-window", async (K) => {
 
   // ---- a name for messages: changed in the window; beside a title that says otherwise in the list, whose row stays as high
   {
-    const it = `${D}.querySelector('.pp-item:has([data-agent="${relay}"])')`, high = (sel) => P.ev(`document.querySelector('${sel}').getBoundingClientRect().height`), nameIn = (v) => P.ev(`(() => { const i = ${it}.querySelector(".pp-naming input"); i.value = ${JSON.stringify(v)}; ${it}.querySelector(".pp-naming .primary").click(); return true; })()`);
+    const it = `${D}.querySelector('.pp-item:has([data-agent="${relay}"])')`;
     H1.chats.set(relay, { title: "Relay tests" }); await seen(`!document.querySelector('${K.row(relay)} .tas') && document.querySelector('${K.row(relay)}').textContent.includes("Relay tests")`);
-    const plain = await high(K.row(relay));
     await name(S); await are(["x"], 300);
-    const rowHigh = await P.ev(`${it}.getBoundingClientRect().height`);
-    await P.ev(`(${it}.querySelector(".pp-edit").click(), true)`);
-    ok(await P.ev(`${it}.querySelector(".pp-naming input").value === "relay-tests" && ${it}.getBoundingClientRect().height === ${rowHigh}`), "PW-name: an agent's name can be changed in its row, which stays as high");
-    await nameIn("tries");
-    ok(await seen(`/@tries already there/.test(${it}.querySelector(".pp-naming small")?.textContent ?? "")`), "PW-name-taken: one another there has: said in the row, and it stays open", await P.ev(`${it}.innerText`));
-    await nameIn("relay");
-    ok(await seen(`!${it}.querySelector(".pp-naming") && / @relay/.test(${it}.querySelector(".pp-as").textContent)`) && H1.messages.directory().find((a) => a.conversation === relay).handle === "relay", "PW-name-saved: it's so on its computer, and in the row", await rows());
+    ok(await P.ev(`!${it}.querySelector(".pp-edit")`), "PW-name: a host that gives a name once: no other one is offered in the row");
     await P.ev(`(${D}.close(), true)`);
-    ok(await seen(`document.querySelector('${K.row(relay)} .tas')?.textContent === "@relay"`) && (await high(K.row(relay))) === plain, "PW-beside: the list says @relay beside the title Relay tests, in a row as high as before", [plain, await high(K.row(relay))]);
-    H1.messages.setAgent(relay, { handle: "relay-tests" });
     ok(await seen(`!document.querySelector('${K.row(relay)} .tas')`), "PW-one: a name that is the title isn't said twice");
     await K.press(`.trow:has([data-thread="${relay}"]) .thread-more`); await K.item("Rename");
     await seen(`!!document.querySelector("#threads .trow input")`);
@@ -235,13 +226,9 @@ await rig("agents-project-window", async (K) => {
     const field = (label) => `[...${W}.querySelectorAll("label.hcs-row")].find((l) => l.firstChild.textContent === ${JSON.stringify(label)}).lastElementChild`, put = (label, v, type) => P.ev(`(() => { const i = ${field(label)}; i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event("${type}", { bubbles: true })); return true; })()`);
     const save = async () => { await P.ev(`(${W}.querySelector(".row .primary").click(), true)`); return seen(`!${W}`); };
     await open();
-    H1.messages.setAgent(one, { handle: "lemma-three" }); await sleep(600);
-    await put("Project", C, "change");
-    ok(await save() && of().handle === "lemma-three" && of().tags.join() === C, "PW-save-name: named while its window was open: a Save of another project leaves that name", of());
-    H1.messages.setAgent(one, { tags: [S] }); await seen(`${K.LIST}.some((l) => l[0] === "Sagebrush" && l.includes("Lemma three"))`);
-    await open();
-    H1.messages.setAgent(one, { tags: [C] }); await sleep(600);
-    await put("Name for messages", "lemma-3", "input");
-    ok(await save() && of().handle === "lemma-3" && of().tags.join() === C, "PW-save-project: moved while its window was open: a Save of another name leaves it where it is", of());
+    ok(await P.ev(`${field("Name for messages")}.disabled && ${field("Name for messages")}.value === "agent-one"`), "PW-name-once: a host that gives a name once: it's shown, and can't be changed");
+    H1.messages.setAgent(one, { tags: [C, "night"] }); await sleep(600);
+    await put("Tags", "day", "input");
+    ok(await save() && of().handle === "agent-one" && [...of().tags].sort().join() === [C, "day", "night"].sort().join(), "PW-save-project: moved while its window was open: a Save of another tag leaves it where it is", of());
   }
 });

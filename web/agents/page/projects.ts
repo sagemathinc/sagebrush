@@ -65,6 +65,8 @@ export function projectWindow(chat: string, to?: string, why?: string) {
   const pick = el("select"), fresh = el("input", { type: "text", maxLength: 60, placeholder: "Its name" }), says = el("p", { className: "pj-says" });
   // (none: a new chat its host hasn't made yet, or a host from before every agent had one)
   const name = el("input", { type: "text", maxLength: 41, spellcheck: false, autocapitalize: "off", value: on?.handle ?? "", placeholder: "from its first message" });
+  // (a host that gives a name once: others may have written it down)
+  if (on?.handle && !hostAgents?.can(chat, "rename")) { name.disabled = true; name.title = "This name never changes"; name.style.opacity = ".55"; }
   const tags = el("input", { type: "text", maxLength: 450, spellcheck: false, autocapitalize: "off", value: plain.join(", "), placeholder: "none" });
   const others = el("div", { className: "pj-others" }), othersRow = el("div", { className: "pj-also" }, el("span", { textContent: "Also writes to" }), others), also = new Set(its.filter((t) => t !== was && PROJECT_TAG.test(t))), freshRow = row("New project", fresh);
   const all = el("p", { className: "muted pj-all" }, `What all agents on ${on?.host ?? ""} may do (read each other's chats, write to each other) is set in `, el("button", { type: "button", className: "linkish", textContent: `${on?.host ?? ""}'s own window`, onclick: () => { d.close(); const h = hostAgents?.hosts().find((x) => x.name === on?.host); if (h) hostAgents!.panel(h.id, "agents"); } }), ".");
@@ -141,7 +143,7 @@ export async function nameAgent(chat: string, name: string): Promise<string | nu
 export function retitled(chat: string, was: string) {
   const on = hostAgents?.agentIn(chat);
   if (!on?.handle || !on.tags.length || !nameBeside(on.title, on.handle) || nameBeside(was, on.handle)) return;
-  toast(`Other agents still write to it as @${on.handle}.`, 8000, { label: "Change…", run: () => projectWindow(chat) });
+  toast(`Other agents still write to it as @${on.handle}.`, 8000, hostAgents!.can(chat, "rename") ? { label: "Change…", run: () => projectWindow(chat) } : undefined);
 }
 /** how often that was said here, of each project */
 const chosen = new Map<string, number>();

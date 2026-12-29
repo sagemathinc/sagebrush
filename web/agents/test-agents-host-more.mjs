@@ -148,7 +148,7 @@ try {
     ok("HM-names-write", !(await H.tools.call(A, "send_message", { to: "builder", text: "hello builder" })).isError, "…and its agent can write to the one with a tag in common");
     ok("HM-names-list", await seen(`document.querySelector('#threads .thread[data-thread="${A}"] .tas')?.textContent === "@writer"`), "where its name isn't its title, the list says it beside that");
     await open();
-    ok("HM-names-kept", await ev(`${box("Name for messages")}.value === "writer" && ${box("Tags")}.value === "paper, data" && ${dlg}.querySelector("details").open`), "opened again: its name and its tags");
+    ok("HM-names-kept", await ev(`${box("Name for messages")}.value === "writer" && ${box("Name for messages")}.disabled && ${box("Tags")}.value === "paper, data" && ${dlg}.querySelector("details").open`), "opened again: its name, there for good, and its tags");
     await fill("Tags", ""); await save();
     ok("HM-names-none", await closed() && !mine().tags.length && mine().handle === "writer", "no tag any more, and the name stays", mine());
     await open(); await ev(`(${dlg}.querySelector("details").open = true, ${dlg}.querySelector(".pj-all button").click(), true)`);

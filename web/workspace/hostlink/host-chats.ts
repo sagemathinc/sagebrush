@@ -238,8 +238,9 @@ export class HostChats {
   /** The agents' names and what they're in, where the host's list doesn't say (one from before it did): asked for beside it. */
   private agents = new Map<string, In>();
   private saysNames = false;
-  /** whether the host tells a project's agents who coordinates it (none does yet: host/src/global/coordinator.ts) */
-  tellsLead = false;
+  /** What the host says it can do for its agents, that not every host can: "rename" (one that has a name for messages gets
+   *  another), "lead" (a project's agents are told who coordinates it). */
+  can: ReadonlySet<string> = new Set();
   private named(l: ChatSummary[]): ChatSummary[] {
     if (l.some((c) => c.handle || c.tags)) this.saysNames = true;
     return this.saysNames ? l : l.map((c) => ({ ...c, ...this.agents.get(c.id) }));
@@ -281,7 +282,8 @@ export class HostChats {
     this.listGot = n;
     this.heardNames(a);
     this.chats = this.named((r.result as { chats?: ChatSummary[] }).chats ?? []);
-    this.tellsLead = (r.result as { tellsLead?: unknown }).tellsLead === true;
+    const can = (r.result as { can?: unknown }).can;
+    this.can = new Set(Array.isArray(can) ? can.filter((x) => typeof x === "string") : []);
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
     if (Array.isArray(cm)) this.claudeModels = cm.filter((x): x is ClaudeModel => !!x && typeof x.id === "string" && typeof x.label === "string");
     const ms = (r.result as { modes?: Record<string, unknown> }).modes;

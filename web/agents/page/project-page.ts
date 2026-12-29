@@ -37,7 +37,7 @@ export function openProjectPage(id: string) {
       }, "pp-row");
       b.dataset.agent = a.chat;
       b.append(name, as, at, now, line);
-      const box = el("div", { className: "pp-item" }, b, ...(a.host.id ? [Object.assign(button("Name…", () => naming(a.chat), "pp-edit"), { title: "Change its name for messages" })] : []));
+      const box = el("div", { className: "pp-item" }, b, ...(a.host.id && (!a.handle || hostAgents?.can(a.chat, "rename")) ? [Object.assign(button("Name…", () => naming(a.chat), "pp-edit"), { title: "Change its name for messages" })] : []));
       rows.set(a.chat, (r = { box, el: b, now, line, name, as, at, said: "", called: "" }));
       list.append(box);
     }
@@ -85,7 +85,7 @@ export function openProjectPage(id: string) {
   pick.setAttribute("aria-label", "Coordinator"); leads.setAttribute("role", "status");
   let busy = false, no = "", offered = "";
   function drawLead(l: Agent[]) {
-    const c = coordinatorOf(id), may = l.filter((a) => a.host.id && a.handle && a.updated !== Infinity && !!hostAgents?.tellsLead(a.chat) && (!openModel(a.chat) || a.chat === c?.chat)), v = c && !c.gone ? c.chat : "";
+    const c = coordinatorOf(id), may = l.filter((a) => a.host.id && a.handle && a.updated !== Infinity && !!hostAgents?.can(a.chat, "lead") && (!openModel(a.chat) || a.chat === c?.chat)), v = c && !c.gone ? c.chat : "";
     const options = [["", "None"], ...may.map((a) => [a.chat, `@${a.handle} on ${a.host.name}`]), ...(v && !may.some((a) => a.chat === v) ? [[v, `@${c!.name} on a host that is offline`]] : [])], sig = JSON.stringify([options, v]);
     if (sig !== offered && !busy) { offered = sig; pick.replaceChildren(...options.map(([value, textContent]) => el("option", { value, textContent }))); pick.value = v; }
     pick.disabled = busy || options.length < 2;
