@@ -34,6 +34,7 @@ import { cellId } from "./ipynb.js";
 import { FALLBACK_BASE, fitCells, fitSource, joinNote, splitNote, withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
 import "../plotly/output.js";
+import { SAGE_NAMES } from "./sage-names.js";
 import { Reactive, SCOPE_SEP, renameFlags, renameTaken } from "../../src/notebook-reactive.ts";
 
 // A remote kernel's rich output (HTML, Markdown, SVG), isolated (OUT-ISO phase 2 for host kernels, issue #3539): the
@@ -426,6 +427,11 @@ export function createNotebook(root, opts = {}) {
   root.classList.toggle("runonly", !!opts.runOnly);
   // (nothing may be edited: read-only, or run-only)
   const locked = () => !!(opts.readOnly || opts.runOnly);
+  // "Run this notebook as Sage" (offerSage) is shown while the language can be changed from Python: not while edits are locked, nor in another language
+  const canBeSage = () => lang() === "python" && !locked(), sageBars = new Set();
+  function followSage() {
+    for (const bar of sageBars) if (bar.isConnected) bar.style.display = canBeSage() ? "" : "none"; else sageBars.delete(bar);
+  }
   // (read-only as asked (setReadOnly), or while an edit lock is held (lockEdits))
   let wantReadOnly = !!opts.readOnly, editLocks = 0, lockedBefore = false, reopen = false;
   // (the numbers of a notebook loaded while it was read-only, still to be stored (load): once it can be edited)
@@ -447,6 +453,7 @@ export function createNotebook(root, opts = {}) {
     lockedBefore = held;
     dropGestures();
     guard();
+    followSage();
     if (!ro) { const go = renumberLater; renumberLater = null; go?.(); }
     // (the page's own controls of the notebook, its title and settings, follow)
     if (changed) emit("readonly", ro);
@@ -2211,17 +2218,28 @@ export function createNotebook(root, opts = {}) {
       ?? found.slice(0, i).find(([c]) => /\bimport\s+\*|\bexec\s*\(|\bglobals\s*\(\s*\)|\bload\s*\(|\battach\s*\(/.test(c.version.text));
     return may ? { cell: may[0], sure: false } : null;
   }
-  async function offerDefiner(cell) {
+  // (`again`: what is run once a name of Sage's is offered and taken: this cell and what it needs, or Run all)
+  async function offerDefiner(cell, again = () => run(cell, true, true)) {
     if (opts.readOnly || cell.out.querySelector(".definer")) return;
-    const m = /NameError: name '([^']+)' is not defined\s*$/.exec(cell.out.textContent);
+    const m = /NameError: name '([^']+)' is not defined(?:\. Did you mean[^\n]*)?\s*$/.exec(cell.out.textContent);
     const name = m?.[1] && kernel?.reactive ? kernel.reactive.written(m[1]) : null;
     if (!name) return;
     const found = await definerOf(cell, name);
-    if (!found || !cell.el.isConnected || !/NameError/.test(cell.out.textContent)) return;
+    if (!cell.el.isConnected || !/NameError/.test(cell.out.textContent) || cell.out.querySelector(".definer")) return;
+    if (!found) return offerSage(cell, name, again);
     const d = found.cell, bar = cell.out.appendChild(h("div", "fixes definer"));
     const b = bar.appendChild(h("button", "", { title: `Run ${label(d.id)}, then try this cell again` }));
     b.append(found.sure ? "Run the cell that defines " : "Run a cell that may define ", h("code", "", { textContent: name }));
     b.onclick = async () => { b.disabled = true; await run(d, true); await run(cell, true); };
+  }
+  // A Python notebook's name that Sage has and no cell defines: the notebook in Sage is one press away, and never comes by
+  // itself.  (Not for a single letter other than x: n, i or e is a variable not set yet)
+  function offerSage(cell, name, again) {
+    if (!canBeSage() || opts.cantRun?.("sage") || !SAGE_NAMES.has(name) || (name.length === 1 && name !== "x")) return;
+    const bar = cell.out.appendChild(h("div", "fixes definer"));
+    const b = bar.appendChild(h("button", "", { textContent: "Run this notebook as Sage", title: `Sage has ${name}. The notebook's language changes from Python to Sage: 1/2 is exact there, and 2^3 is 8` }));
+    sageBars.add(bar);
+    b.onclick = () => { if (!canBeSage()) return followSage(); b.disabled = true; setMode("sage"); void again(); };
   }
 
   // (`gesture`: a person's Run, from its handler: their consent to run the cell as shown is captured)
@@ -2616,6 +2634,8 @@ export function createNotebook(root, opts = {}) {
   // (a blank cell, which runs nothing and is cleared (execCell), is cleared only once the group's cells before it have
   // all succeeded: one after a failed cell keeps its outputs and count, as the cells Run all doesn't reach do)
   const runAll = (gesture = false, seen = undefined) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll({ ...(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}), stopAtFailure: true, ...(seen ? { seen } : {}) }) : seen ? runSeen(cells().filter((c) => c.type === "code"), seen, [...seen.keys()]) : runEach(mode === "r" || mode === "gnur" ? { stopGroup: `all${++runAllGroups}` } : null));
+  /** Run all, as its button does it: `start`, then the first failed cell's offer, which starts it again. */
+  const runAllPressed = (start) => start().then((report) => { const c = cellById(report?.failed?.[0]); if (c) void offerDefiner(c, () => runAllPressed(start)); return report; });
   /** What the person sees now, for a Run that starts later: its `seen` (run, runAll, runCells). */
   const seenNow = () => new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, { code: c.version.text, version: c.version }]));
   // Cells whose Run was pressed earlier, in a notebook that isn't reactive: what each needs isn't known here, so none runs
@@ -5557,6 +5577,7 @@ export function createNotebook(root, opts = {}) {
     const before = mode, wasReactive = reactive();
     mode = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur", "octave"].includes(m) ? m : "python";
     gateCfg = null;
+    followSage();
     for (const c of cells()) paint(c);
     // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: only they are highlighted
     // again, in place, so nothing else in the cell (its pictures, their gates and budgets) is drawn again)
@@ -5811,7 +5832,7 @@ export function createNotebook(root, opts = {}) {
     get meta() { return meta; },
     get active() { return active; },
     // (run and runAll: programmatic, so with no person's consent; runAllGesture: only from a person's Run all handler)
-    cells, addCell, seenNow, leaveEdited, run: (cell, { seen } = {}) => (opts.onExplicitRun?.([cell.id], seen), seen && !reactive() ? runSeen([cell], seen) : run(cell, false, false, null, seen)), runAll: ({ seen } = {}) => (opts.onExplicitRun?.(undefined, seen), runAll(false, seen)), runAllGesture: () => runAll(true), interrupt, clearOutputs,
+    cells, addCell, seenNow, leaveEdited, run: (cell, { seen } = {}) => (opts.onExplicitRun?.([cell.id], seen), seen && !reactive() ? runSeen([cell], seen) : run(cell, false, false, null, seen)), runAll: ({ seen, pressed = false } = {}) => { const start = () => (opts.onExplicitRun?.(undefined, seen), runAll(false, seen)); return pressed ? runAllPressed(start) : start(); }, runAllGesture: () => runAllPressed(() => runAll(true)), interrupt, clearOutputs,
     /** A fresh interpreter; the outputs stay, marked stale until their cells run again. */
     restart() { kernel?.restart(); },
     /** Use another interpreter (each notebook its own, on the full page): the outputs shown become stale unless it made them. */
@@ -6098,6 +6119,7 @@ export function createNotebook(root, opts = {}) {
       for (const c of cells()) c.ta.readOnly = changed ? locked() : (c.ta.readOnly || locked());
       dropGestures();
       guard();
+      followSage();
     },
     get runOnly() { return !!opts.runOnly; },
     // outputs, for other places (a console's picture panel) and agents

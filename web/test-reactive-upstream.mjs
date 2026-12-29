@@ -247,6 +247,51 @@ try {
   const fz = await ev("sagebrush.notebook.cells()[0].out.querySelector('.definer button')?.textContent ?? null");
   ok(JSON.stringify(rb?.ran) === "[0]" && /NameError: name 'z' is not defined/.test(await out(0)) && fz === "Run the cell that defines z", `a name defined only below: not run first; the NameError offers its cell (${JSON.stringify([rb, fz])})`);
 
+  // a name Sage has in a Python notebook: one press, and the notebook is Sage's and the cell run; nothing without it
+  {
+    const offer = (i) => ev(`sagebrush.notebook.cells()[${i}].out.querySelector('.definer button')?.textContent ?? null`), mode = () => ev("sagebrush.notebook.mode");
+    const shown = (i) => until(`/NameError/.test(sagebrush.notebook.cells()[${i}].out.textContent)`, 20000).then(() => sleep(1500)).then(() => offer(i));
+    const press = (i) => ev(`(sagebrush.notebook.cells()[${i}].out.querySelector('.definer button').click(), 1)`);
+    const AS = "Run this notebook as Sage";
+    await fresh("python", ["a = 1/2", "E = EllipticCurve([0,1,1,-2,0])\nprint(E.rank(), a)"]);
+    await run(1);
+    const o1 = await shown(1), m1 = await mode();
+    ok(o1 === AS && m1 === "python", `EllipticCurve in a Python notebook: the cell offers Sage, and nothing changes by itself (${JSON.stringify([o1, m1])})`);
+    await ev("window.__asked = 0, window.confirm = () => (window.__asked++, false), 1");
+    await press(1);
+    await until("/^2 /.test(sagebrush.notebook.cells()[1].out.textContent.trim())", 60000).catch(() => {});
+    ok((await out(1)) === "2 1/2" && (await mode()) === "sage" && (await ev("document.querySelector('#mode').value")) === "sage" && !(await ev("window.__asked")) && (await offer(1)) === null, `\u2026one press: it runs, with the cell above that it needs, both as Sage; the language menu says so (${JSON.stringify([await out(1), await mode()])})`);
+    await fresh("python", ["print(factor(12))", "factor = str"]);
+    await run(0);
+    const o2 = await shown(0);
+    ok(o2 === "Run the cell that defines factor", `a name both Sage and another cell have: the cell that defines it is offered, not Sage (${JSON.stringify(o2)})`);
+    await fresh("python", ["print(n + 1)", "print(no_such_name)"]);
+    await run(0); const o3 = await shown(0); await run(1); const o4 = await shown(1);
+    ok(o3 === null && o4 === null, `a name that isn't set yet, one letter or one Sage doesn't have: no offer (${JSON.stringify([o3, o4])})`);
+    await fresh("python", ["print(1)", "print(ZZ(5).factor())", "print(3)"]);
+    await ev("(document.querySelector('#runall').click(), 1)");
+    const o5 = await shown(1);
+    await press(1);
+    await until("sagebrush.notebook.cells().map((c) => c.out.textContent.trim()).join() === '1,5,3'", 60000).catch(() => {});
+    ok(o5 === AS && (await out(0)) === "1" && (await out(1)) === "5" && (await out(2)) === "3", `Run all: offered under the cell it stopped at, and all of it runs (${JSON.stringify([o5, await out(0), await out(1), await out(2)])})`);
+    await fresh("python", ["print(EllipticCurve)"]);
+    await ev("(sagebrush.notebook.setRunOnly?.(true), 1)");
+    await run(0); const o6 = await shown(0);
+    ok(o6 === null, `a notebook whose edits are locked: its language isn't offered (${JSON.stringify(o6)})`);
+    await ev("(sagebrush.notebook.setRunOnly?.(false), 1)");
+    // (offered, and then the edits locked, or another language chosen: the button is away, and a press of it does nothing)
+    const seen = () => ev("(sagebrush.notebook.cells()[0].out.querySelector('.definer')?.getBoundingClientRect().height ?? 0) > 0");
+    for (const [what, on, off] of [["read-only", "setReadOnly(true)", "setReadOnly(false)"], ["its edits held", "lockEdits(true)", "lockEdits(false)"], ["only runs allowed", "setRunOnly(true)", "setRunOnly(false)"], ["another language chosen", "setMode('r')", "setMode('python')"]]) {
+      await fresh("python", ["print(EllipticCurve)"]);
+      await run(0); const o = await shown(0), was = await seen(), text = await out(0);
+      await ev(`(sagebrush.notebook.${on}, 1)`);
+      const then = await seen(), m0 = await mode(); await press(0); await sleep(700);
+      const m1 = await mode(), t1 = await out(0);
+      await ev(`(sagebrush.notebook.${off}, 1)`); const back = await seen();
+      ok(o === AS && was && !then && m1 === m0 && m1 !== "sage" && t1 === text && back, `offered, then ${what}: the offer is away, a press changes neither the language nor the output, and it's back after (${JSON.stringify([o, was, then, m0, m1, t1 === text, back])})`);
+    }
+  }
+
   // a name several cells define, as a run from the top reads it: each use, its nearest definition above. A helper
   // pasted twice with IPython's magic lines (the same code, then different), the data defined again between uses
   const H = "%reload_ext autoreload\n%autoreload 2\nimport math\ndef helper(p, e):\n    return len(p) * 10 + len(e)";

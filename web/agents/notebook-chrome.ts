@@ -284,7 +284,7 @@ export function notebookChrome(o: {
   const signal = ac.signal;
   const toggleFile = menuOf(T.fileBtn, T.fileMenu, signal), toggleMore = menuOf(T.moreBtn, T.moreMenu, signal);
   fitBar(bar, T.search, () => false, signal);
-  T.runAll.onclick = () => o.comp()?.runAll();
+  T.runAll.onclick = () => o.comp()?.runAll({ pressed: true });
   T.stop.onclick = () => o.comp()?.interrupt();
   T.add.onclick = () => o.comp()?.addCell("", null, true);
   // (the function search: the notebook's language's functions; a result's examples go into a new cell)

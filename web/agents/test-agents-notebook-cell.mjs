@@ -195,6 +195,20 @@ try {
       })()`);
       ok("NC-wrap", wrapped, "in a browser with automatic sizing the cell fits wrapped text immediately");
     }
+    if (!first) {
+      // (a name Sage has, in a Python notebook: offered under Run all's first error, one press)
+      const cells = ["1/2", "print(EllipticCurve([0,1,1,-2,0]).rank())"].map((source, k) => ({ cell_type: "code", id: `s${k}`, metadata: {}, source: [source], execution_count: null, outputs: [] }));
+      await P.ev(`(async () => { await globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").createByPerson("/Curve.ipynb", new TextEncoder().encode(${JS(JS({ cells, metadata: {}, nbformat: 4, nbformat_minor: 5 }))})); return true; })()`);
+      const row = `[...document.querySelectorAll("nav.side *")].find((e) => !e.children.length && e.textContent.trim() === "Curve.ipynb")`, pane = `document.querySelector("#artifacts .pane-host:not([hidden])")`;
+      const mode = `${pane}.querySelector('[data-nb="mode"]').value`, outs = `[...${pane}.querySelectorAll(".nb-root .cell .out")].map((o) => o.innerText.trim())`, offer = `${pane}.querySelector(".nb-root .definer button")`;
+      await until(P, `!!${row}`); await P.ev(`(${row}.click(), true)`);
+      await until(P, `${pane}?.querySelectorAll(".nb-root .cell").length === 2 && /EllipticCurve/.test(${pane}.querySelectorAll(".nb-root .cell textarea")[1].value)`);
+      await P.ev(`(${pane}.querySelector('[data-nb="runall"]').click(), true)`);
+      const offered = await until(P, `${offer}?.textContent === "Run this notebook as Sage"`, 60000), was = await P.ev(`[${mode}, ...${outs}]`);
+      await P.ev(`(${offer}?.click(), true)`);
+      const ran = await until(P, `${outs}[1] === "2"`, 60000), now = await P.ev(`[${mode}, ...${outs}]`);
+      ok("NC-as-sage", offered && was[0] === "python" && was[1] === "0.5" && ran && now[0] === "sage" && now[1] !== "0.5" && now[1] !== "" && !(await P.ev(`!!${offer}`)), "a name Sage has, in a Python notebook: Run this notebook as Sage is offered, and one press runs all of it so", { was, now });
+    }
     ok("NC-errors", !P.errors.length, "no error in the page", P.errors);
   }
 } finally { await B.close(); server?.kill(); }

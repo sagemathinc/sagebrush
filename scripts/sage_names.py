@@ -2,7 +2,7 @@
 each public name of Sage mode's namespace, so a name can be loaded the first
 time it is used.
 
-    python3 scripts/sage_names.py --write    rewrite lib/_sage_names.py
+    python3 scripts/sage_names.py --write    rewrite lib/_sage_names.py, and web/notebook/sage-names.js from it
     python3 scripts/sage_names.py --check    fail if it is stale or inconsistent (CI)
 
 lib/_sage_names.py is the source of truth: pure data, no imports.
@@ -46,6 +46,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.path.join(ROOT, "lib")
 OUT = os.path.join(LIB, "_sage_names.py")
+# (ALL, for a notebook page: a name Python doesn't have that Sage does)
+PAGE = os.path.join(ROOT, "web", "notebook", "sage-names.js")
 
 
 # the modules not named as Sage's that supply names of its session too
@@ -395,12 +397,24 @@ def compute():
     return render(names, deps, overrides, aliases, all_names, shim_names), problems
 
 
+def page_text(text):
+    """web/notebook/sage-names.js, from lib/_sage_names.py's text."""
+    ns = {}
+    exec(compile(text, OUT, "exec"), ns)
+    return """// The names Sage mode has (`from sage_all import *`: lib/_sage_names.py's ALL), written by
+// `python3 scripts/sage_names.py --write`; CI runs --check.
+export const SAGE_NAMES = new Set("%s".split(" "));
+""" % " ".join(ns["ALL"])
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "--check"
     text, problems = compute()
     if mode == "--write":
         with open(OUT, "w", encoding="utf-8") as f:
             f.write(text)
+        with open(PAGE, "w", encoding="utf-8") as f:
+            f.write(page_text(text))
         for p in problems:
             print("sage_names:", p)
         print("sage_names: wrote %s" % os.path.relpath(OUT, ROOT))
@@ -410,6 +424,8 @@ def main():
     old = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
     if old != text:
         problems.append("lib/_sage_names.py is out of date: run python3 scripts/sage_names.py --write")
+    if (open(PAGE, encoding="utf-8").read() if os.path.exists(PAGE) else "") != page_text(text):
+        problems.append("web/notebook/sage-names.js is out of date: run python3 scripts/sage_names.py --write")
     for p in problems:
         print("sage_names:", p)
     if problems:

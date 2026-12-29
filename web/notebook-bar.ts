@@ -189,14 +189,20 @@ export function runOrStop(cells: HTMLElement, runAll: HTMLElement, stop: HTMLEle
 }
 
 // A notebook's language changes only when its user chooses another, and for
-// one with code only once they confirm it: its code is written in the old
-// language and won't run in the new one until rewritten.  Nothing else
-// changes it (search, an agent): only opening or receiving a document.
+// one with code only once they confirm it, or press "Run this notebook as
+// Sage" under a cell's error (notebook/notebook.js).  Nothing else changes it (search, an agent): only opening or receiving a document.
 /** Whether the notebook may go from language `from` to `to`: asked first when it has code (`base`: a language's base,
  *  the same language on another runtime, whose code still runs as it is). */
 export function mayChangeLanguage(from: string, to: string, hasCode: boolean, base = (m: string) => m): boolean {
   if (to === from) return false;
-  return !(hasCode && base(to) !== base(from) && !confirm(`Change this notebook's language from ${LANG_NAME[from] ?? from} to ${LANG_NAME[to] ?? to}?\n\nIts code is written in ${LANG_NAME[from] ?? from}: it won't run as ${LANG_NAME[to] ?? to} until it is rewritten.`));
+  return !(hasCode && base(to) !== base(from) && !confirm(languageQuestion(from, to, base)));
+}
+/** The question a change of language asks, by what happens to the code: Sage runs most Python as it is. */
+export function languageQuestion(from: string, to: string, base = (m: string) => m): string {
+  const was = LANG_NAME[from] ?? from, will = LANG_NAME[to] ?? to, pair = `${base(from)} ${base(to)}`;
+  return `Change this notebook's language from ${was} to ${will}?\n\n${pair === "python sage" ? "Most Python code runs in Sage too. There, 1/2 is exact and 2^3 is 8."
+    : pair === "sage python" ? "Python doesn't have Sage's functions. There, 1/2 is 0.5 and 2^3 is 1."
+    : `Its code is written in ${was}: it won't run as ${will} until it is rewritten.`}`;
 }
 
 /** Auto's About…: what makes the notebook reactive, in a few lines (index.html's #reactivedlg says the same). */
