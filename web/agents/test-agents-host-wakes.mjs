@@ -93,7 +93,14 @@ try {
   await P.ev(`(${D}.close(), true)`);
   const S = `document.querySelector("dialog.om-set-dlg[open]")`, find = `${S}.querySelector(".set-find input")`, found = () => P.ev(`[...${S}.querySelectorAll(".set-found button")].map((b) => b.innerText.replace(/\\s+/g, " "))`);
   const settings = async (q) => { await P.ev(`(document.querySelector("#side-settings").click(), true)`); await P.until(`!!${S}`); await P.ev(`(${find}.focus(), true)`); if (q) await P.send("Input.insertText", { text: q }); };
+  await P.navigate(`${site}/agents/?speed=20&n=${Math.random()}`); await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
+  const fetched = () => P.ev(`performance.getEntriesByType("resource").filter((x) => x.name.includes("/agents/settings.js")).length`);
+  ok((await fetched()) === 0, "HK-lazy: Settings' own file isn't fetched before it's opened", await fetched());
+  await P.ev(`(document.querySelector("#side-settings").click(), document.querySelector("#side-settings").click(), true)`); await P.until(`!!${S}`); await sleep(300);
+  ok((await P.ev(`document.querySelectorAll("dialog.om-set-dlg").length`)) === 1 && (await fetched()) === 1, "HK-twice: pressed twice while it loads, it opens once", await fetched());
+  await P.ev(`(${S}.close(), true)`); await P.until(`!document.querySelector("dialog.om-set-dlg")`);
   await settings("");
+  ok((await fetched()) === 1, "HK-again: opened again without fetching it again", await fetched());
   ok(await P.ev(`[...${S}.querySelectorAll(".om-set-sec")].some((s) => /^lab box/.test(s.innerText.trim()) && !!s.querySelector("button"))`), "HK-settings: Settings has a line for the computer", await P.ev(`${S}.innerText`));
   await P.send("Input.insertText", { text: "how often may my agents wake" });
   ok((await found())[0] === "Wakes a day lab box, Details", "HK-find: a question in plain words finds the wakes a day, and says where they stand", await found());

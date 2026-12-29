@@ -1,4 +1,4 @@
-// Which settings a person means by their own words (page/settings-list.ts has them all; the box in Settings asks here).
+// Which settings a person means by their own words (list.ts has them all; the box in Settings, box.ts, asks here).
 // Pure: no page. Every word typed must begin a word of a setting's name, of its place, or of what else people call it, so
 // "how often wake" and "limit lab box" both find a computer's wakes a day. The setting whose own name has the words comes
 // first, of those the shortest.

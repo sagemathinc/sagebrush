@@ -1,6 +1,6 @@
-// The box at the top of Settings: every setting there is (settings-list.ts) by plain words, wherever it stands; pressed, it
+// The box at the top of Settings: every setting there is (list.ts) by plain words, wherever it stands; pressed, it
 // is gone to. While something is typed its answers take the place of the window's own sections.
-import { find, type Setting } from "./settings-find";
+import { find, type Setting } from "./find";
 
 const MOST = 12;
 const CSS = `

@@ -1,13 +1,13 @@
 // ci: web-runner order=184 runner=bun
-// Which setting is found by the words a person would type (page/settings-find.ts), over the list as page/settings-list.ts
+// Which setting is found by the words a person would type (settings/find.ts), over the list as settings/list.ts
 // has it: read from its text, so that a setting renamed there is renamed here.
 //   bun web/agents/test-settings-find.mjs
 import { readFileSync } from "node:fs";
-import { find } from "./page/settings-find.ts";
+import { find } from "./settings/find.ts";
 
 let fails = 0, n = 0;
 const ok = (c, m, d) => { n++; if (!c) fails++; console.log(`${c ? "ok  " : "FAIL"} ${m}${c || d === undefined ? "" : `  ${JSON.stringify(d)}`}`); };
-const src = readFileSync(new URL("./page/settings-list.ts", import.meta.url), "utf8");
+const src = readFileSync(new URL("./settings/list.ts", import.meta.url), "utf8");
 const list = [
   ...[...src.matchAll(/^    at\("\w+", ("[^"]+"), ("[^"]+")/gm)].map((m) => ({ name: JSON.parse(m[1]), also: `computer host machine ${JSON.parse(m[2])}`, where: "lab box, Details" })),
   ...[...src.matchAll(/l\.push\(\{ name: ("[^"]+"), where: ([^,]+(?:, this chat[^,]*)?), also: ("[^"]+")/g)].map((m) => ({ name: JSON.parse(m[1]), also: JSON.parse(m[3]), where: "This chat" })),

@@ -915,7 +915,11 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const us = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "usage", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "usage.js", target: "browser", format: "esm", minify: true });
   if (!us.success) { for (const l of us.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's usage (agents/usage.js)", us]);
-  // (the memory of the person's computers, the next UI's window: as the two above)
+  // (Settings, the next UI's window: as the two above)
+  const se = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "settings", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "settings.js", target: "browser", format: "esm", minify: true });
+  if (!se.success) { for (const l of se.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's Settings (agents/settings.js)", se]);
+  // (the memory of the person's computers, the next UI's window: as the three above)
   const me = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "memory", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "memory.js", target: "browser", format: "esm", minify: true });
   if (!me.success) { for (const l of me.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's memory (agents/memory.js)", me]);
@@ -1186,6 +1190,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   copyFileSync(join(DIST, ".agents-om", "board.js"), join(DIST, "agents", "board.js"));
   copyFileSync(join(DIST, ".agents-om", "activity.js"), join(DIST, "agents", "activity.js"));
   copyFileSync(join(DIST, ".agents-om", "usage.js"), join(DIST, "agents", "usage.js"));
+  copyFileSync(join(DIST, ".agents-om", "settings.js"), join(DIST, "agents", "settings.js"));
   copyFileSync(join(DIST, ".agents-om", "memory.js"), join(DIST, "agents", "memory.js"));
   copyFileSync(join(DIST, ".agents-om", "global.js"), join(DIST, "agents", "global.js"));
   copyFileSync(join(DIST, ".agents-om", "older-files.js"), join(DIST, "agents", "older-files.js"));
@@ -1235,7 +1240,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
     // (the Agents page itself is the site's first page: SITE_MOVED)
     rmSync(join(siteDir, "public", "agents", "index.html"), { force: true });
-    for (const f of ["agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js", "older-files.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "older-files.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // The site's own pages at other addresses than here in web/dist, whose first page is the notebook page (the CLI, the apps and
@@ -1273,7 +1278,7 @@ const { agentsPagePolicy, machinePagePolicy, pagePolicy, frameOptions } = await 
 // with the notebook it opens beside a chat, and the whiteboard; and the LaTeX editor, which starts in the notebook
 // page, by its first script, with the page of its own it has in a pane.
 // (not the open models' two chunks: they are of use only with a model, gigabytes the browser keeps by itself or not)
-const AGENTS_FILES = [...readdirSync(join(DIST, "agents")).filter((f) => /^(agents|notebook-sync)-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory|older-files|usage)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"];
+const AGENTS_FILES = [...readdirSync(join(DIST, "agents")).filter((f) => /^(agents|notebook-sync)-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory|older-files|settings|usage)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"];
 const OTHER_PAGES: Record<string, string[]> = {
   "board/": ["board/board.js"],
   ...(existsSync(join(DIST, "sagebrush-latex.js")) ? { "sagebrush-latex.js": [...readdirSync(DIST).filter((f) => /^sagebrush-latex-[a-z-]+\.js$/.test(f)).sort(), "tex-frame/"] } : {}),
