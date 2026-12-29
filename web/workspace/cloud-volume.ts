@@ -1660,7 +1660,8 @@ export class VolumeSync {
       const ids = new Map<string, string>(), l = await this.files.list(skipped, others, apart, ids, marks, empty, back);
       for (const [p, id] of ids) if (l.has(p)) whose.set(p, [l.get(p)!, id]);
       // (one left out is there, and no more is said of it: as one that is still to be listed)
-      for (const p of leftOut) if (l.delete(p) || apart?.delete(p)) skipped?.add(p);
+      // (…nor is one of them said to be taken back: it is still in the volume, and goes once it isn't left out)
+      for (const p of leftOut) { if (l.delete(p) || apart?.delete(p)) skipped?.add(p); back?.delete(p); }
       return l;
     };
     // (what the person took back: gone from the volume by their word, though a file is here, which isn't its any more)
