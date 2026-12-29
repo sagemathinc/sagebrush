@@ -18,6 +18,7 @@ import { qualityControl, soundControl } from "./preferences.ts";
 import { waypoint } from "./waypoint.ts";
 import { navigation } from "./navigation.ts";
 import { sizeOf } from "./sizes.ts";
+import { theme as siteTheme, THEME_KEY } from "../../workspace/theme.ts";
 import { treeRoom, resolveImport } from "./treeroom.ts";
 import { checkSpace, readText, readable, sameSite, utf8Bytes, validRunTime, ROOM_TEXT, LIMITS } from "./read.ts";
 import { clearOutput, editSpace, hasOutput } from "./edit.ts";
@@ -84,7 +85,7 @@ canvas.tabIndex = 0;
 canvas.setAttribute("aria-label", "3D view. Press Enter for mouse look, Escape to release.");
 ui.view.appendChild(canvas);
 const scene = new THREE.Scene();
-// the theme: light (a white space), or dark; Auto follows the system (prefers-color-scheme)
+// the theme: light (a white space), or dark; Auto follows the site's setting (workspace/theme.ts), and that the system
 const THEMES = {
   light: { bg: 0xffefe4, edge: 0x2762bc, edgeOpacity: 0.75, label: "rgba(255, 255, 255, 0.85)", labelFg: "#1f2328", code: "#f6f8fa", plot: "#eef1f5",
     fg: "#1f2328", fileL: 0.86, sideL: 0.72, out: "#dff3e6", outFg: "#116329" },
@@ -93,7 +94,8 @@ const THEMES = {
 };
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
 let themeSetting = (() => { try { const v = localStorage.getItem("space3d:theme"); return ["light", "dark"].includes(v) ? v : "auto"; } catch { return "auto"; } })();
-const themeName = () => (themeSetting === "auto" ? (darkQuery.matches ? "dark" : "light") : themeSetting);
+const siteDark = () => { const t = siteTheme(); return t === "system" ? darkQuery.matches : t === "dark"; };
+const themeName = () => (themeSetting === "auto" ? (siteDark() ? "dark" : "light") : themeSetting);
 let T = THEMES[themeName()];
 root.dataset.theme = themeName();
 const background = new THREE.Color(T.bg), fog = new THREE.Fog(T.bg, 60, 400);
@@ -2212,13 +2214,14 @@ function applyTheme() {
   if (space) buildLandmarks();
 }
 ui.theme.onclick = () => {
-  // (Auto, then the other theme than the system's, then the system's own, then Auto again: the first click changes it)
-  const other = darkQuery.matches ? "light" : "dark", own = darkQuery.matches ? "dark" : "light";
+  // (Auto, then the other theme than the site's, then the site's own, then Auto again: the first click changes it)
+  const other = siteDark() ? "light" : "dark", own = siteDark() ? "dark" : "light";
   themeSetting = themeSetting === "auto" ? other : themeSetting === other ? own : "auto";
   try { localStorage.setItem("space3d:theme", themeSetting); } catch {}
   applyTheme();
 };
 darkQuery.addEventListener("change", () => themeSetting === "auto" && applyTheme());
+addEventListener("storage", (e) => { if (e.key === THEME_KEY && themeSetting === "auto") applyTheme(); });
 applyTheme();
 
 ui.quality.addEventListener("change", () => {

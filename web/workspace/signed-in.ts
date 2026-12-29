@@ -83,6 +83,8 @@ function unread(): { first: number; last: number } | null {
 export const signedInHere = (): string | null => get(SIGNED_IN_KEY);
 /** When that was read (what was made here before isn't that account's by it), or 0. */
 export const signedInSince = (): number => turns().at(-1)?.read ?? 0;
+/** Whether another account than the one that is in now was ever signed in here. */
+export const othersEver = (): boolean => { const who = signedInHere(); return turns().some((t) => t.who !== "" && t.who !== who); };
 /** What is made here from this time on is undecided: a page asked for the account and has no answer yet (Infinity: none). */
 export const unreadSince = (): number => unread()?.first ?? Infinity;
 
@@ -98,6 +100,21 @@ export function accountsSeen(): Seen {
 export function seenThen(kept: string | null): Seen {
   const m = /^(\d+) (\S+)(?: \d+)?$/.exec(kept ?? "");
   return m ? { n: Number(m[1]), who: m[2] } : { n: 0, who: "" };
+}
+const BROWSER_KEY = "sagebrush-signed-in-record";
+/** Which record of the accounts that were here this is: gone with it, so that a new one, which knows of none, isn't taken for the
+ *  same (null: none, or it can't be written). `make`: one is begun where there is none. */
+export function recordHere(make = false): string | null {
+  const now = get(BROWSER_KEY);
+  if (now || !make) return now;
+  const id = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return put(BROWSER_KEY, id) ? id : null;
+}
+/** Whether `account` is the first that was ever read in this browser, and the only one: it is in, and no answer has said
+ *  otherwise since. */
+export function onlyEver(account: string): boolean {
+  const { n, who } = accountsSeen();
+  return n === 1 && who === account && signedInHere() === account && !doubted(account);
 }
 /** Whether another account than `owner` was in here since `before`, whoever is in now. (Nobody had ever been, and `owner` is
  *  the first: no.) */

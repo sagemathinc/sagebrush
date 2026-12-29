@@ -59,7 +59,7 @@ const ALLOWED = {
   "notebook/output-frames.js": [
     "export function createOutputFrames({ srcdoc = null, url = null, cap = DEFAULT_CAP, root = null, onEvent = () => {}, loadMs = LOAD_MS, commitMs = COMMIT_MS } = {}) {",
     "if ((srcdoc === null) === (url === null)) throw new Error(\"output frames: exactly one of srcdoc and url\");",
-    "f.style.cssText = `border:0;width:100%;display:block;height:${a.height ?? INITIAL_PX}px`;",
+    "f.style.cssText = `border:0;width:100%;display:block;color-scheme:light;height:${a.height ?? INITIAL_PX}px`;",
     "if (srcdoc !== null) f.srcdoc = srcdoc; else f.src = url;",
     // (mathSrcdoc, issue #3601: this site's own two math files, by their fixed names, with their pinned integrity)
     "const r = await fetcher(new URL(\"/\" + f, base), { integrity, credentials: \"same-origin\" });",

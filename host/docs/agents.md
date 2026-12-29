@@ -223,7 +223,7 @@ left in its place.
 
 Codex is told about the host's MCP server with `-c` overrides, which are on its argv, so they carry no secret:
 - the overrides name the server's program and list the variables it inherits **by name only**
-  (`mcp_servers.sagebrush.env_vars=["SB_HOST_URL","SB_HOST_TOKEN"]`);
+  (`mcp_servers.sagebrush_host.env_vars=["SB_HOST_URL","SB_HOST_TOKEN"]`);
 - the values are in Codex's own environment (the driver's `env` option), which other users can't read
   (`/proc/<pid>/environ` is the process owner's only);
 - `test/test-tools.mjs` checks that no element of Codex's argv contains the token.
