@@ -483,8 +483,11 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
       const a = thread !== current() ? thread.artifacts.find((x) => x.id === id) : undefined, now = current();
       if (a && !now.artifacts.some((x) => x.id === id)) now.artifacts.push({ ...a, turn_id: "" });
       setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
-    // (the person's own words within it: their lines, and the pictures they attached. An agent's show none of these)
+    // An imported answer can show only its own attachments, never other paths the agent wrote.
     md: chatMd, said,
+    mdWithFiles: (src, attached) => hostAgents?.has(thread.id)
+      ? md(src, { links: uiNext(), picture: (path) => attached.includes(path) ? pictures.shown(path) : null })
+      : chatMd(src),
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ...(!turn.outcome && hostAgents?.lost(thread.id) ? { lost: hostAgents.lost(thread.id)! } : {}),
