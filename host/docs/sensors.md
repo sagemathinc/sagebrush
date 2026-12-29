@@ -111,14 +111,28 @@ A sensor is the agent on a schedule. Things that execute are written only throug
 - **The overview:** sensors (scripts) and schedules (prompts) join `sensor.list` beside the watches, and their wakes go through the same delivery, pause and budget.
 - **Not built yet:** a watch whose wakes start fresh runs.
 
+## Jobs (`src/jobs/jobs.ts`)
+
+A job is a command an agent starts that goes on after its turn: a long build, a test run, a server. The host runs it, not the agent's program, so it goes on over the turn's end, the person's Stop, and a change of model, thinking level or sign-in.
+
+- **Who may start one:** an agent that runs commands without asking (the default mode; an open model with "Run commands" on), in its own folder. Not a fresh run's.
+- **Limits:** four at once in a conversation. There is no limit on how long one runs.
+- **Its end** reaches its agent once, as a wake does (held, paused and counted as wakes are; while a turn runs, after it): how it ended, and its last 15 lines, quoted as untrusted text. An end the agent asked for itself isn't told, nor one it has seen before it was told (`jobs` showed it as ended).
+- **Quiet:** one that has printed nothing for three hours is said to its agent once, and shown so to the person. It goes on.
+- **Its output** goes to `<host>/jobs/<id>.log`: the first 256 KB and the last 1 to 2 MB, with a line between them that says how much is left out. The files of a conversation's last 20 ended jobs are kept, for a week.
+- **Ending one** (`job_end`; for the person `job.end`, of one or of all in a conversation) asks its whole process group to end, and after 5 s makes it. Only a group this host started, while its leader is known to be the same process.
+- **With its conversation:** removed, all its jobs end, and nothing of them is kept.
+- **A restart** ends every job. None is run again by itself: the next start tells its agent that a restart ended it, with its last lines. After a host that was killed, the next start ends what's left of them first (`agents/left.ts`).
+
 ## Kept
 
 - **Files:**
   - `<host>/watches/watches.json`: the watches, the pause, held wakes;
   - `<host>/watches/budget.json`: the wake budget;
+  - `<host>/jobs/jobs.json` and `<host>/jobs/<id>.log`: the jobs, and what they printed;
   - `<host>/sensors/sensors.json`: the sensors and their runs;
   - `<host>/sensors/approved/<id>.<sha>.json`: each sensor's approved copy (0600). A new approval writes its copy first and then the state that names it, so a crash between leaves the approved one running; copies no sensor names, and run files a stopped host left, are removed at start.
 
-  The three state files are versioned; one that isn't one is refused at start and left as it is.
+  The state files are versioned; one that isn't one is refused at start and left as it is.
 - **Adding, ending and the pause** are written before they apply. A sensor's next run is written before a run starts, so a host stopped mid-run doesn't run it again.
 - **What a watch has seen** (a PR's head, the comments and labels known, a file's offset) is saved shortly after. A failure to save it is logged, and a restart may then see that change again. Where a file ends as its watch is set is saved with the watch itself, and how far a file was read is saved before the message with its lines goes.

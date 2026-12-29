@@ -369,6 +369,17 @@ export function openWatches(o: WatchesOptions) {
     changed();
     return false;
   }
+  /** What an agent has been shown when it asked, before it was told: held wakes with these keys aren't sent any more. One
+   *  on its way stays: its message must be the same message. */
+  function shown(chat: string, keys: string[]) {
+    const { held, taken } = st, all = held[chat] ?? [], n = st.sending[chat] ?? 0, mine = all.filter((h, i) => i >= n && keys.includes(h.key));
+    if (stopped || !mine.length) return;
+    const { [chat]: _, ...others } = held, rest = all.filter((h) => !mine.includes(h));
+    st = { ...st, held: rest.length ? { ...others, [chat]: rest } : others, taken: [...(taken ?? []), ...mine.filter((h) => h.once).map((h) => ({ key: h.key, at: now() }))].slice(-MAX_TAKEN) };
+    // (not written: it stays as it was, and is told in its turn)
+    if (!flush()) st = { ...st, held, taken };
+    changed();
+  }
   /** Whether one with this key is held, or was delivered (as far back as those are kept). */
   const hasWake = (chat: string, key: string) => !!st.held[chat]?.some((h) => h.key === key) || !!st.taken?.some((x) => x.key === key);
   function hold(chat: string, lines: Held[]) {
@@ -860,7 +871,7 @@ export function openWatches(o: WatchesOptions) {
       }));
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
-    wake, wakeSaved, hasWake,
+    wake, wakeSaved, hasWake, shown,
     isPaused: () => st.paused,
     /** The person's pause of every wake on this host: held (listed), sent on resume. Written before it applies. */
     setPaused(on: boolean) {
