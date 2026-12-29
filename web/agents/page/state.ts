@@ -40,7 +40,7 @@ export const linuxFor = (id: string): boolean => LINUX_PROTO && !demoStill.has(i
 type LinuxAgents = {
   regrant(): void;
   agentOf(chat: string): { name: string; short: string } | null;
-  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
+  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string, zone?: string | null): import("../../workspace/agent-chat/session").LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
   showChat(chat: string | null): void;
   chooserFor(chat: string): void;
@@ -63,7 +63,7 @@ export type PageAgent = {
   name(chat: string): string | null;
   /** its short name, for the header, the composer's placeholder and Stop ("Qwen3.5-9B · OpenRouter") */
   label(chat: string): string | null;
-  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string, opened?: OpenFile[], by?: () => string | null): import("../../workspace/agent-chat/session").LocalTurn;
+  turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string, opened?: OpenFile[], by?: () => string | null, zone?: string | null): import("../../workspace/agent-chat/session").LocalTurn;
   /** the files open beside a chat now, by address: taken as the person sends a message, given to its turn */
   opened(chat: string): OpenFile[];
   /** who sends a message in a chat now (om/kept-for.ts sender), given to its turn */
