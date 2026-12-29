@@ -71,7 +71,7 @@ function keyboard() {
 // ---- the header: away while the person reads on, back at the first move up
 function sliding() {
   const log = $("#log"), top = $("main > .top");
-  let last = 0, went = 0, by = 0, chat = "";
+  let last = 0, went = 0, by = -1e9, chat = "";
   const away = (on: boolean) => { went = 0; if (is("top-away") !== on) is("top-away", on); };
   for (const t of ["touchmove", "wheel"]) log.addEventListener(t, () => { by = performance.now(); }, { passive: true });
   log.addEventListener("scroll", () => {
@@ -100,7 +100,7 @@ function offered(b: HTMLElement) {
 function items(): Item[] {
   const top = $("main > .top"), out: Item[] = [];
   const seg = top.querySelector<HTMLElement>(".rd-toggle");
-  if (seg && offered(seg)) { const to = [...seg.querySelectorAll<HTMLElement>("button")].find((b) => b.getAttribute("aria-pressed") !== "true"); if (to) out.push({ words: `Show ${(to.textContent ?? "").trim().toLowerCase()}`, press: () => to.click() }); }
+  if (seg && offered(seg)) { const to = [...seg.querySelectorAll<HTMLElement>("button")].find((b) => b.getAttribute("aria-pressed") !== "true"); if (to) out.push({ words: `Show ${(to.textContent ?? "").replace(/[\d\s]+$/, "").trim().toLowerCase()}`, press: () => to.click() }); }
   const arts = $("#arts-top");
   const rest = [...top.querySelectorAll<HTMLElement>("button, a")].filter((b) => !b.matches("#menu, #who, #new-top, #top-more, .wordmark, #chat-close") && !b.closest("#who-info, .top-menu") && !(seg && seg.contains(b)) && offered(b));
   const rank = (b: HTMLElement) => (b.id === "review" ? 0 : b === arts ? 1 : b.matches(".sb-find-btn") ? 2 : b.matches(".mark-b") ? 3 : 4);
@@ -139,11 +139,12 @@ function menu() {
     all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
   }, true);
   // (a dot on it once the chat has another artifact, till the menu has been opened)
-  let chat = "", had = 0;
+  let chat = "", had = 0, worked = false;
   const count = () => {
     const t = current(), n = t.artifacts.length;
-    if (t.id !== chat) { chat = t.id; is("arts-new", false); shut(); } else if (n > had) is("arts-new", true);
-    had = n;
+    if (t.id !== chat) { chat = t.id; is("arts-new", false); shut(); } else if (n > had && worked) is("arts-new", true);
+    // (one made here, not one of a chat that is still being read in)
+    had = n; worked = !$("#stop").hidden;
   };
   hooks.headerRender.push(count); hooks.threadRender.push(count);
 }

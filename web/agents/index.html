@@ -1605,7 +1605,7 @@
     body.ui-next #composer-grip { display: none; }
     body.ui-next:not(.box-open) .composer-wrap > .composer { display: flex; flex-wrap: wrap; align-items: center; padding: 0; border: 0; border-radius: 22px; box-shadow: inset 0 0 0 1px light-dark(#d5d1c4, #444744); min-height: 44px; }
     body.ui-next:not(.box-open) .composer > .row { display: contents; }
-    body.ui-next:not(.box-open) .composer > .row > :not(#attach-add, #stop, #send, #queued, #send-hint) { display: none; }
+    body.ui-next:not(.box-open) .composer > .row > :not(#attach-add, #stop, #send, #queued:not(:empty), #send-hint) { display: none; }
     body.ui-next:not(.box-open) #editor { order: 2; flex: 1 1 0; min-width: 0; box-sizing: border-box; min-height: 0 !important; height: 1.6em; max-height: 1.6em !important; font-size: 16px; line-height: 1.6; overflow: hidden; }
     body.ui-next:not(.box-open) #attach-add { order: 1; }
     body.ui-next:not(.box-open) #stop { order: 3; }
