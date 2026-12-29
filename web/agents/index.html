@@ -1431,8 +1431,14 @@
     body.ui-next:not(.host-opening) .top #who[data-chat] { display: block; text-align: left; padding-left: 26px; font-weight: 400; color: var(--muted); min-height: calc(1lh + 8px); }
     body.ui-next:not(.host-opening) .top #who[data-chat]::before { content: attr(data-chat); position: static; visibility: visible; display: inline; width: auto; height: auto; background: none; margin-right: 8px; font-weight: 600; color: var(--ink); }
     body.ui-next:not(.host-opening) .top #who[data-chat] .conn { position: absolute; left: 10px; top: calc(50% - 4px); margin: 0; }
-    body.ui-next:not(.host-opening) .top #who[data-choose]::before { display: inline-block; vertical-align: bottom; max-width: calc(100% - 9.5em); overflow: hidden; text-overflow: ellipsis; }
+    body.ui-next:not(.host-opening) .top #who[data-choose] { display: flex; align-items: center; }
+    /* (the name gives way where there's no room for both, down to its first letters; then "Choose an agent" does) */
+    body.ui-next:not(.host-opening) .top #who[data-choose]::before { display: block; flex: 0 1000 auto; min-width: min(2.8em, var(--chat-letters, 9) * .9ch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    body.ui-next:not(.host-opening) .top #who[data-choose] > .who-choose { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
+  /* (under a finger its buttons are 36 px high: so are its rows, before they're there) */
+  @media (pointer: coarse) and (max-width: 900px) { body.ui-next:not(.host-opening) .top:not(.x) #who { min-height: 36px; box-sizing: border-box; align-content: center; } body.ui-next .top .top-actions { min-height: 38px; box-sizing: border-box; } }
+  @media (pointer: coarse) and (max-width: 480px) { body.ui-next:is(.first, .first-head) .top .top-actions { min-width: 60%; justify-content: flex-end; } } /* (in the second row from the start) */
   /* (a section's heading is as tall before its buttons are there; "Use your own Claude" is the classic page's) */
   body.ui-next nav.side .sec-hrow { min-height: 28px; } body:not(.ui-classic) #howto { display: none; }
   /* ==== the next UI under a finger: what is pressed is as large as a finger needs, and nothing is only a pointer's or a
@@ -1452,6 +1458,12 @@
     body.ui-next #side-settings:not([hidden]) { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; margin: 0; justify-content: center; } #side-settings > span { display: none; }
   }
   @media (pointer: coarse) and (max-height: 599.98px) and (min-width: 901px) { body.ui-next nav.side { position: relative; } }
+  /* (…and while somebody waits for the person: "New chat" scrolls with the list, and nothing is dragged between two sections
+     that have no room, so that who waits is in sight: side.ts) */
+  @media (max-height: 480px) {
+    body.ui-next nav.side #side-agents:has(.asks-h) #threads { flex: none; overflow: visible; }
+    body.ui-next nav.side #side-agents:has(.asks-h) ~ .side-split { display: none; }
+  }
   /* (the list's, where the window is high enough: on a phone on its side the chats and the files need the room themselves) */
   @media (pointer: coarse) and (min-height: 600px) {
     body.ui-next nav.side { gap: 4px; } body.ui-next nav.side .sec-hrow { min-height: 38px; }

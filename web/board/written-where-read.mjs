@@ -2,7 +2,7 @@
 // Every block is tapped in turn. The words of all blocks stay as high as they were read, and as far to the left where no
 // Markdown sign stands before them on their line; the field's own letters, asked of the browser (which letter is at this
 // point?), are where the highlighted ones are seen; and the field's letters are 16 pixels or more, for an iPhone.
-export const TEXT = "# Big title\n\nPlain words and **bold ones** here\n\n### Third one\n\n- first item\n- second item\n\n> a quote here\n\n```\nlet code = 1\nnext line\n```\n\nThe last words\n";
+export const TEXT = "# Big title\n\nPlain and **bold ones**\n\n### Third one\n\n- first item\n- second item\n\n> a quote here\n\nthen playing\n\n```\nlet code = 1\nnext line\n```\n\nThe last words\n";
 /** Each word of a text as it's shown: how high its letters' line is, how far left, by its place among the same words. */
 const WORDS = `(root) => { const at = {}, w = document.createTreeWalker(root, 4); for (let t; (t = w.nextNode()); ) { if (t.parentElement.closest("textarea, button")) continue; for (const m of t.data.matchAll(/[A-Za-z]+/g)) { const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + 1); const r = g.getBoundingClientRect(); if (!r.width) continue; let n = 0; while (m[0] + n in at) n++; at[m[0] + n] = [r.top + r.height / 2, r.left]; } } return at; }`;
 export const words = (ev, root) => ev(`(${WORDS})(${root})`);
@@ -32,6 +32,16 @@ export async function writtenWhereRead({ ev, tap, sleep, root, read, by = 0.5 })
       const signed = line.some((l) => new RegExp(`(^\\s*(#|-|>)|\\*\\*).*\\b${name}\\b`).test(l));
       if (!b || Math.abs(a[0] - b[0]) > by || (!signed && Math.abs(a[1] - b[1]) > by)) if (!seen.has(word + k)) { seen.add(word + k); off.push([`writing ${word}`, k, a, b]); }
     }
+  }
+  // (the code being written, a tap on the lowest part of the line above it and on the highest of the one below: those lines')
+  for (const [word, side] of [["playing", "bottom"], ["last", "top"]]) {
+    const c = await ev(`(() => { const a = (${WORDS})(${root}).code0; return { x: a[1] + 2, y: a[0] }; })()`);
+    await tap(c.x, c.y); await sleep(350);
+    const p = await ev(`(() => { const w = document.createTreeWalker(${root}, 4); for (let t; (t = w.nextNode()); ) { const i = t.data.indexOf("${word}"); if (i < 0 || t.parentElement.closest("textarea")) continue; const g = document.createRange(); g.setStart(t, i); g.setEnd(t, i + 1); const r = g.getBoundingClientRect(); return { x: r.left + 2, y: ${side === "top" ? "r.top + 1.5" : "r.bottom - 1.5"} }; } })()`);
+    const was = await ev(`(${root}).querySelector(".mb-edit textarea")?.value`);
+    await tap(p.x, p.y); await sleep(350);
+    const now = await ev(`(${root}).querySelector(".mb-edit textarea")?.value`);
+    if (!was?.includes("code") || !now?.includes(word)) off.push([`a tap on the ${side} of "${word}", beside the code being written`, now]);
   }
   return { off, looked };
 }

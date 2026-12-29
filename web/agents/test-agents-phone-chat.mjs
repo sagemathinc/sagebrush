@@ -17,9 +17,11 @@ await rig("agents-phone-chat", async (K) => {
   const say = async (id, text) => { const was = H1.chats.get(id)?.last ?? 0; H1.chats.send(id, { id: `said-${++n}`, text }); for (let i = 0; i < 200 && !((H1.chats.get(id)?.last ?? 0) > was && !H1.chats.isRunning(id)); i++) await sleep(50); };
   await say(relay, "hello"); await say(notes, "hello");
   await K.pair(H1);
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   const click = (sel) => P.ev(`(document.querySelector(${js(sel)}).click(), true)`);
   const load = async (id) => { await P.navigate(`${origin}/agents/?chat=${id}&n=${Math.random()}`); await P.until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(id)}`, 20_000); await sleep(1000); };
 
+  const PHONES = [[320, 568], [360, 740], [390, 844], [430, 932]];
   // ---- the chat's name in the narrow header, first, in one line that is as tall before it is known
   const long = "A long talk about elliptic curves and what they are good for";
   const talk = K.chat(H1, long); await say(talk, "hello");
@@ -35,9 +37,19 @@ await rig("agents-phone-chat", async (K) => {
     const a = await head(), o = await P.ev(OVER); await load(talk); await letters(font); await sleep(200); await K.shot(`phone-name-long-${tag}`); const b = await head(), p = await P.ev(OVER);
     ok(a.name === '"Relay tests"' && a.shown && /^Claude Code/.test(a.words) && b.name === js(long) && b.cut && a.h === b.h && a.top === b.top && !o.length && !p.length, `ST-name-${tag}: the chat's name first in the header, then what it runs on; a long one is cut, the line as tall, nothing over anything  ${js([a, b, o, p])}`);
   }
+  // (a chat with no agent yet: its name whole where there's room, else cut, and "Choose an agent" beside it whole)
+  const LONG = "A chat of this browser about elliptic curves, and what they are good for in the end";
+  await P.ev(`(() => { const k = "sagebrush-agents-preview-v1", v = JSON.parse(localStorage.getItem(k)); v.threads.push(...${js([["trip", "Trip"], ["short", "A longer name than most"], ["lengthy", LONG]].map(([id, title]) => ({ ...plainChat, id, title })))}); localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
+  const NAME = `(() => { const w = document.querySelector("#who"), b = getComputedStyle(w, "::before"), c = Object.assign(document.createElement("canvas").getContext("2d"), { font: b.font }), full = c.measureText(w.dataset.chat).width, r = document.createRange(), t = w.querySelector(".who-choose") ?? [...w.childNodes].find((x) => x.nodeType === 3 && x.data.trim()); r.selectNode(t); const q = (t.getBoundingClientRect ? t : r).getBoundingClientRect(), o = w.getBoundingClientRect(); return { words: w.textContent.trim(), name: Math.round(parseFloat(b.width)), whole: !(t.scrollWidth > t.clientWidth), full: Math.round(full), beside: q.left >= o.left && q.right <= o.right + 1, right: Math.round(q.right), h: Math.round(o.height) }; })()`;
+  for (const [width, height] of [[800, 844], [500, 390], [780, 390], ...PHONES, ...PHONES.map(([w, h]) => [h, w]).filter(([w]) => w <= 900)]) for (const font of ["", "DejaVu Sans"]) {
+    await K.size(width, height, true);
+    const at = []; for (const id of ["short", "lengthy", "trip"]) { await load(id); await letters(font); await sleep(200); at.push(await P.ev(NAME)); await K.shot(`phone-choose-${id}-${width}${font && "-dejavu"}`); }
+    const [a, b, c] = at, o = await P.ev(OVER);
+    ok(at.every((x) => x.words === "Choose an agent" && x.beside && x.right <= width && (x.whole || width <= 320 || width === 500)) && a.name >= 36 && b.name >= 36 && a.h === b.h && (width < 800 || a.name >= a.full - 2) && b.name < b.full && c.name >= c.full - 2 && !o.length, `ST-choose-${width}x${height}${font && "-dejavu"}: no agent yet: the chat's name is cut only where there's no room for it, and "Choose an agent" is beside it  ${js([a, b, c, o])}`);
+  }
   // (every frame of a load: the header's height, once it's drawn, and where the chat begins)
   const s = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__h = []; { const look = () => { const t = document.querySelector("main > .top"), l = document.querySelector("#log"); if (t && l && document.readyState !== "loading") { const x = Math.round(document.querySelector("#who").getBoundingClientRect().top) + "/" + Math.round(l.getBoundingClientRect().top); if (__h.at(-1) !== x) __h.push(x); } requestAnimationFrame(look); }; look(); }` });
-  for (const [k, id] of [["browser", "plain"], ["host", talk]]) { await load(id); await load(id); const h = await P.ev("window.__h"); ok(h.length === 1, `ST-name-still-${k}: nothing in the header or under it moves as the name comes  ${js(h)}`); }
+  for (const [w, h] of [[390, 844], [780, 390]]) for (const [k, id] of [["browser", "plain"], ["host", talk]]) { await K.size(w, h, true); await load(id); await load(id); const h1 = await P.ev("window.__h"); ok(h1.length === 1, `ST-name-still-${w}-${k}: nothing in the header or under it moves as the name comes  ${js(h1)}`); }
   await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s.identifier });
   await K.size(1400, 900); await load(relay);
   ok((await head()).name === "none", `ST-name-wide: a wide header is as it was  ${js(await head())}`);
@@ -45,9 +57,13 @@ await rig("agents-phone-chat", async (K) => {
   // ---- somebody waits for the person: in sight as the list is opened, wherever the chat shown is in it
   for (let i = 0; i < 25; i++) { const id = K.chat(H1, `Chat ${i}`); await say(id, "hello"); }
   await H1.tools.call(notes, "ask_person", { questions: [{ title: "Branch", question: "Which branch?", options: [{ label: "main" }, { label: "next" }] }] });
-  await K.size(390, 844, true); await load(relay); await seen(`!!document.querySelector("#threads .asks-h")`);
-  await click("#menu"); await sleep(600);
-  const ASKS = `(() => { const l = document.querySelector("#threads"), r = document.querySelector("#threads .asks-row").getBoundingClientRect(), b = l.getBoundingClientRect(); return { inSight: r.top >= b.top && r.bottom <= b.bottom && r.left >= 0, long: l.scrollHeight > l.clientHeight * 2 }; })()`, w = await P.ev(ASKS);
-  await K.shot("phone-waiting");
-  ok(w.inSight && w.long, `ST-waits: an agent asked: "Waiting for you" is in sight as the list opens  ${js(w)}`);
+  const ASKS = `(() => { const l = document.querySelector("#threads"), r = document.querySelector("#threads .asks-row").getBoundingClientRect(); let top = 0, bottom = innerHeight; for (let e = l; e; e = e.parentElement) if (getComputedStyle(e).overflowY !== "visible") { const b = e.getBoundingClientRect(); top = Math.max(top, b.top); bottom = Math.min(bottom, b.bottom); } return { inSight: r.top >= top - 1 && r.bottom <= bottom + 1 && r.left >= 0, row: [r.top, r.bottom].map(Math.round), list: [top, bottom].map(Math.round), rows: l.querySelectorAll(".thread").length }; })()`;
+  for (const [w, h] of [...PHONES, ...PHONES.map(([w, h]) => [h, w]), [780, 360]]) for (const font of ["", "DejaVu Sans"]) {
+    await K.size(w, h, true); await load(relay); await letters(font); await seen(`!!document.querySelector("#threads .asks-h")`);
+    // (beside the chat, where there's room: put away and taken out again)
+    await click(await P.ev(`document.querySelector("#sidetoggle").getBoundingClientRect().left >= 0`) ? "#sidetoggle" : "#menu"); await sleep(600);
+    if (w > 900) { await click("#menu"); await sleep(600); }
+    const a = await P.ev(ASKS); await K.shot(`phone-waiting-${w}${font && "-dejavu"}`);
+    ok(a.inSight && a.rows > 25, `ST-waits-${w}x${h}${font && "-dejavu"}: an agent asked: it's in sight as the list opens  ${js(a)}`);
+  }
 });

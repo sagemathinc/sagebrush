@@ -195,7 +195,7 @@ export function sayTitle() {
   if (document.title !== title) document.title = title;
   // (and in a narrow window's header, before what it runs on: index.html draws it, #who[data-chat])
   const who = $("#who"), chat = uiNext() ? current().title : "";
-  if ((who.dataset.chat ?? "") !== chat) { if (chat) who.dataset.chat = chat; else delete who.dataset.chat; }
+  if ((who.dataset.chat ?? "") !== chat) { if (chat) who.dataset.chat = chat; else delete who.dataset.chat; who.style.setProperty("--chat-letters", String(chat.length)); }
 }
 /** The chat whose row the list was last scrolled to: once for each chat shown, then the list is the person's to scroll. */
 let scrolledTo = "";

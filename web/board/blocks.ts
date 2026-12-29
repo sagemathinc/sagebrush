@@ -189,7 +189,9 @@ export function fitHeight(ta: HTMLTextAreaElement) {
   const above = parseFloat(cs.marginTop), was = copy && lettersAt(copy);
   for (const e of drawn) enlarge(e, by);
   const h = tall(ta), less = h * (1 - by);
-  for (const e of drawn) e.style.height = h + "px";
+  ta.style.height = h + "px";
+  // (as tall as its own letters: it may have a space of its own above them, as a note's detail does)
+  if (copy) copy.style.height = "auto";
   // (its room is its height as it's seen. Taken off above it: a margin below would be one with the next thing's)
   ta.style.marginTop = above - less + "px";
   ta.style.transform = `translateY(${less}px) scale(${by})`;
