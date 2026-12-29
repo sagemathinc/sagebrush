@@ -218,8 +218,9 @@ try {
   const before = new Set(H.chats.list().map((c) => c.id));
   await ev(`(document.querySelector('#threads .tnew-host[title="New chat on lab box"]').click(), true)`); await until(`!document.querySelector("#log .turn") && !!document.querySelector("${LINE}")`, 5000); await sleep(300);
   await openMenu(); await item("Agent and model…").then((x) => x || item("Model settings…")); await until(`!!document.querySelector('${D} [data-k="Agent"]')`, 5000); await row("Agent", "claude"); await button("Save"); await closed();
-  await press(`document.querySelector("#editor .mb")`); await send("Input.insertText", { text: "Hello again" }); await sleep(200); await lag(1500); await press(`document.querySelector("#send")`);
-  await until(`!!document.querySelector("#log .turn, #log .user")`, 5000).catch(() => {});
+  await ev(`document.querySelector("#editor .mb-block, #editor textarea").focus()`).catch(() => {}); await press(`document.querySelector("#editor .mb")`); await send("Input.insertText", { text: "Hello again" });
+  await until(`/Hello again/.test(document.querySelector("#editor").innerText + (document.querySelector("#editor textarea")?.value ?? ""))`, 5000); await sleep(200); await lag(1500);
+  await press(`document.querySelector("#send")`); await until(`/Hello again/.test(document.querySelector("#log").innerText)`, 5000);
   await press(`document.querySelector("${LINE}")`); await sleep(150);
   const while0 = [await menu(), await ev(`(() => { const t = document.querySelector("#toast"); return t && !t.hidden ? t.innerText : ""; })()`)];
   ok("ML-making", while0[0] === null && /^The chat is being made on lab box: choose it once it is\.$/.test(while0[1]), "a chat on its way to its host: the menu doesn't open, and it says why", while0);
