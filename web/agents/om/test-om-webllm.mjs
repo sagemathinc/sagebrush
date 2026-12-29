@@ -183,8 +183,9 @@ Object.defineProperty(globalThis.navigator, "gpu", { value: {}, configurable: tr
     await om.turn("hi", (d) => evs.push(d), "w").done;
     const sent = FakeWorker.script.chats.at(-1);
     const names = (sent?.schema?.anyOf ?? []).map((a) => a.properties?.tool?.enum?.[0]);
+    const board = (x) => x.name.startsWith("whiteboard_");
     const sys = String(sent?.messages?.[0]?.content ?? "");
-    ok(FILE_TOOLS_LEAN.length > 0 && OM_TOOLS_LEAN.every((x) => names.includes(x.name)) && ["run_python", "search", "write", "edit"].every((n) => names.includes(n)) && names.includes("final"), "this browser's model: its step offers the file tools, run_python and search, as any model's does", { names, end: evs.find((d) => d.type === "turn_finished" || d.type === "turn_error") });
+    ok(FILE_TOOLS_LEAN.length > 0 && OM_TOOLS_LEAN.every((x) => names.includes(x.name) !== board(x)) && OM_TOOLS_LEAN.filter(board).length === 3 && ["run_python", "search", "write", "edit"].every((n) => names.includes(n)) && names.includes("final"), "this browser's model: its step offers the file tools, run_python and search, as any model's does (the whiteboard's from 4,096 tokens on: they don't fit beside a turn in 2,048)", { names, end: evs.find((d) => d.type === "turn_finished" || d.type === "turn_error") });
     ok(sys.includes(OM_SYSTEM_LEAN_TOOLS) && !sys.includes(OM_SYSTEM_FILES) && !sys.includes(OM_SYSTEM_LEAN) && /Your working folder is browser:\/Agents\/x w\/\./.test(sys), "…its system prompt the lean one that uses them (not the full one, nor the tool-less one), naming its working folder", sys.slice(0, 300));
     // (tokens at about 3 characters each: the system prompt with its tools, a step's reply and the margin leave room for
     //  the person's turn (at least 1,500 characters of it) in 2,048 tokens; the history's budget counts the tools)

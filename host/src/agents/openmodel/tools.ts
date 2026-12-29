@@ -15,6 +15,7 @@
 // A notebook (.ipynb) is read and written as MyST Markdown text (notebook-text.ts), never its JSON: LaTeX in a
 // Markdown string inside the notebook's JSON inside a tool call's JSON is two levels of escaping, which models get wrong.
 import { type ChildProcess, spawn } from "node:child_process";
+import { type HostWhiteboards, notByWrite, WHITEBOARD_TOOLS } from "../../tools/whiteboard-tools.ts";
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
@@ -88,6 +89,8 @@ export type OpenToolsOptions = {
   secrets: () => string[];
   /** a command's process started, or ended (the host keeps which run: agents/left.ts) */
   onProcess?: (pid: number | undefined, runs: boolean) => void;
+  /** the whiteboard tools (tools/whiteboard-tools.ts), on the files these tools may reach; running code only where run is */
+  boards?: HostWhiteboards;
   /** the host's own folder: never reached by the file tools (run, on a shared host, can) */
   hostDir?: string;
 };
@@ -100,7 +103,8 @@ export function toolSpecs(o: OpenToolsOptions): ToolSpec[] {
     const s = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description };
   });
-  return [...FILE_TOOLS, ...(o.strict() ? [] : [RUN_TOOL]), ...host.filter((h) => !FILE_TOOLS.some((f) => f.name === h.name) && h.name !== "run")];
+  const own = [...FILE_TOOLS, ...(o.boards ? WHITEBOARD_TOOLS.filter((t) => t.name !== "whiteboard_run" || !o.strict()) : [])];
+  return [...own, ...(o.strict() ? [] : [RUN_TOOL]), ...host.filter((h) => !own.some((f) => f.name === h.name) && h.name !== "run")];
 }
 
 /** The tools for `chat`. Every call answers (a failure is a result the model reads), never a throw. */
@@ -116,6 +120,11 @@ export function openTools(chat: string, o: OpenToolsOptions): Tools {
           case "write": return write(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
           case "edit": return edit(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
           case "run": return await run(String(args.command ?? ""), o, signal);
+          case "whiteboard_read": case "whiteboard_add": case "whiteboard_change": case "whiteboard_delete": case "whiteboard_run": {
+            const p = pathFor(args.path, o.cwd, o.strict(), o.hostDir), b = o.boards!, stop = () => b.stop(chat);
+            signal.addEventListener("abort", stop, { once: true });
+            try { return { text: await b.call(name, chat, args, { abs: p, addr: p }, READ_OUT) }; } finally { signal.removeEventListener("abort", stop); }
+          }
           default: return await o.table!.call(chat, name, args);
         }
       } catch (e) { return { text: errText(e), isError: true }; }
@@ -214,6 +223,8 @@ function write(p: string, a: Record<string, unknown>): ToolOut {
   const bad = checkRevision(p, a, true);
   if (bad) return bad;
   const old = existsSync(p) ? bytesOf(p).toString("utf8") : null;
+  const why = notByWrite(p, p, old, a.content);
+  if (why) return { text: why, isError: true };
   let text = a.content;
   if (isNotebook(p)) {
     // (JSON that parses: a notebook's own, checked; anything else is the Markdown form (even one that starts with "{"))
@@ -237,6 +248,8 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   if (raw === null) return { text: `${p} isn't UTF-8 text (another encoding, or binary): edit would change bytes it shouldn't; write it whole, or change it with run`, isError: true };
   // (a notebook is edited in its text form when that round-trips, then written back as .ipynb, its unchanged cells'
   //  outputs kept; otherwise as its JSON, which is then checked to still be a notebook)
+  const not = notByWrite(p, p, raw, null);
+  if (not) return { text: not, isError: true };
   const nb = isNotebook(p) ? notebookForm(p, raw) : null;
   const form = nb ?? raw;
   const at = form.indexOf(a.old_string);

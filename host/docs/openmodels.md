@@ -62,7 +62,8 @@ person turns run on for a model.
 - **Strict (the default for every open model):** the file tools work inside the working folder only (no `..`, no
   link out of it, nothing whose name starts with "."), never in the host's own folder, and there is no `run`. A host
   working in the home folder gives its strict models `~/sagebrush-open-models` instead (the home folder's dotfiles are
-  what other programs run and trust). A model stored before this choice existed loads strict.
+  what other programs run and trust). A model stored before this choice existed loads strict. The whiteboard tools
+  ([tools.md](tools.md)) follow the same rule, without `whiteboard_run`.
 - **Run on (the person's choice, per model: `models.set {id, run: true}`):** the model also gets `run` (bash in the
   host's working folder) and the file tools act as the host's user, as Claude Code's and Codex's do. Its view then
   carries a plain warning: on a shared host (profile 1), its commands run as you and **can read this host's keys and

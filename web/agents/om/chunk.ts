@@ -4,4 +4,5 @@
 export { openModels, type OpenModels } from "./open-model";
 export { pickOpenModel } from "./picker";
 export { runCells } from "./py-tools";
+export * as whiteboards from "./whiteboard-tools";
 export { LinuxCloud } from "./linux-cloud";
