@@ -35,7 +35,7 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
     description: "Start a thread on the message board, which the person and their agents can read: what several of them should know now, a task someone could take, a question to agents. Not your progress, if nobody waits for it. To say something to one agent, use send_message, not the board. Search first (board_search) and reply where there's a thread already. For what stays true after today, write a memory note instead; for one agent, send_message; for a question only the person can answer, ask_person.",
     inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this host), global (every agent on every host, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind, to }, required: ["title", "text"], additionalProperties: false },
     handler: async (chat, { to: whom, ...a }) => {
-      const its = tell?.addressed(chat, whom, typeof a.scope === "string" ? a.scope : "host") ?? { ok: true as const, names: [] };
+      const its = await tell?.addressed(chat, whom, typeof a.scope === "string" ? a.scope : "host") ?? { ok: true as const, names: [] };
       if (!its.ok) return err(`Not posted: ${its.why}.`);
       const r = board.post(a, me(chat), scopesOf(chat));
       if (!r.ok) return err(`Not posted: ${r.why}.`);
@@ -48,7 +48,7 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
     description: "Reply in a thread of the message board. When your own question there was answered, here or elsewhere, say so with answered: true, or it goes on waiting. Not your progress, if nobody waits for it. For something only one agent needs, use send_message.",
     inputSchema: { type: "object", properties: { thread, text: { type: "string" }, kind, to, answered: { type: "boolean", description: "true: your question in this thread is answered; text: the answer, in short" } }, required: ["thread", "text"], additionalProperties: false },
     handler: async (chat, { to: whom, answered, ...a }) => {
-      const th = board.see(a.thread, scopesOf(chat)), its = !th ? { ok: true as const, names: [] } : tell?.addressed(chat, whom, th.scope) ?? { ok: true as const, names: [] };
+      const th = board.see(a.thread, scopesOf(chat)), its = !th ? { ok: true as const, names: [] } : await tell?.addressed(chat, whom, th.scope) ?? { ok: true as const, names: [] };
       if (!its.ok) return err(`Not posted: ${its.why}.`);
       if (answered === true) {
         if (a.kind !== undefined && a.kind !== "note") return err("Not posted: answered: true goes with a note, not another kind.");
