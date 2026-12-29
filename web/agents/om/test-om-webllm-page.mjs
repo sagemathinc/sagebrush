@@ -1,7 +1,7 @@
 // ci: web-runner-sync.1 order=43 runner=bun chrome
 // The next UI's in-browser models (WebLLM, om/webllm/) in the Agents page, against a stand-in for WebLLM's worker (the
 // same messages worker.ts speaks, served at /agents/webllm-worker.js; WebGPU stood in too): no GPU, no download.
-// - the picker's "This browser (WebLLM)" tab: the pinned models, each with its size, its weights' licence and whether
+// - the picker's "On this device" tab: the pinned models, each with its size, its weights' licence and whether
 //   it likely fits this GPU;
 // - a turn: the model's download and load on ONE card in the turn (its line and bar replaced, never appended), then a
 //   quiet "ready" line with how long it took and its context; nothing of it in Thinking; the answer; the footer's speeds
@@ -181,7 +181,7 @@ try {
   await open("", "");
   ok("W-classic", workerFetches() === 0, "the classic UI fetches nothing of WebLLM");
 
-  // ---- the next UI: the picker's "This browser (WebLLM)" tab
+  // ---- the next UI: the picker's "On this device" tab
   await open("&ui=next", "");
   await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-use').click(), true)`);
   await until(`!!document.querySelector('.om-dlg .om-tabs [data-tab="webllm"]')`);

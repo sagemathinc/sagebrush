@@ -35,7 +35,8 @@ import { submit } from "./send";
 import { current, state } from "./session";
 import { addMarker } from "./sidebar";
 import { demoStill, editor, linuxClaude, linuxOf, linuxOpen, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
-import { changeOpenModel, hasOpenModel, linuxCloudHere, runCellsHere, stopOpenModel } from "./open-models";
+import { labelOf, type OpenModel } from "../om/label";
+import { changeOpenModel, hasOpenModel, lastModel, linuxCloudHere, runCellsHere, stopOpenModel } from "./open-models";
 import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
 import type { Thread } from "../../workspace/agent-chat/events";
@@ -218,9 +219,9 @@ export async function chooseLinuxAgent(sendAfter = false): Promise<boolean> {
   let carry: boolean | null = null;
   const asked = linuxClaude.choose(chat, { history, carry: (on) => { carry = on; } });
   // (the next UI: "Open model" beside Claude and Codex in the chooser: it closes it, and the open models' picker opens)
-  const open = uiNext() ? offerOpenModelIn() : { wanted: false };
+  const open = uiNext() ? offerOpenModelIn(hasOpenModel(chat) ? null : lastModel(thread)) : { wanted: false, last: null };
   const got = await asked;
-  if (open.wanted) { await chooseOpenModelIn(thread, sendAfter); return true; }
+  if (open.wanted) { await chooseOpenModelIn(thread, sendAfter, open.last); return true; }
   // (from an open model back to Claude or Codex (William, Dec 20: "no way to switch back"): the open model goes, and a
   //  line says so)
   if (got && hasOpenModel(chat)) {
@@ -245,17 +246,17 @@ export async function chooseLinuxAgent(sendAfter = false): Promise<boolean> {
 
 /** The open models' picker for chat `t` (the chooser's Open model): its model set (or changed), the header and composer
  *  drawn for it, and the message that opened the chooser sent. A chat that had another agent says so with a line. */
-async function chooseOpenModelIn(t: Thread, sendAfter = false) {
-  const picked = await changeOpenModel(t);
+async function chooseOpenModelIn(t: Thread, sendAfter = false, last: OpenModel | null = null) {
+  const picked = await changeOpenModel(t, last);
   renderComposer(); renderHeader();
   if (picked && sendAfter && current().id === t.id && pendingFirst && editor.value.trim() === pendingFirst) submit("sent");
   setPendingFirst(null);
 }
 /** "Open model" beside Claude and Codex in the agent in browser's chooser (client.mjs's, open now): an option of its own
  *  in its first step (put back if that step is drawn again), with Pi's mark; chosen, the chooser closes as Cancel closes
- *  it, and `wanted` says so. */
-function offerOpenModelIn(): { wanted: boolean } {
-  const r = { wanted: false };
+ *  it, and `wanted` says so. The one used last (`used`) in a line of its own under them: chosen with that press, it's `last`. */
+function offerOpenModelIn(used: OpenModel | null): { wanted: boolean; last: OpenModel | null } {
+  const r: { wanted: boolean; last: OpenModel | null } = { wanted: false, last: null };
   const dlg = [...document.querySelectorAll<HTMLElement>(".lp-dlg")].at(-1);
   if (!dlg) return r;
   const close = () => ([...dlg.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent === "Cancel") ?? null)?.click() ?? dlg.remove();
@@ -264,7 +265,7 @@ function offerOpenModelIn(): { wanted: boolean } {
     if (!two || two.querySelector(".om-open-opt") || !two.querySelector(".lp-agent")) return;
     const b = Object.assign(document.createElement("button"), { className: "lp-opt lp-agent om-open-opt", type: "button" });
     const logo = Object.assign(document.createElement("span"), { className: "lp-logo", innerHTML: PI_MARK, title: PI_TITLE });
-    b.append(logo, Object.assign(document.createElement("b"), { textContent: "Open model" }), Object.assign(document.createElement("span"), { textContent: "OpenRouter, your own endpoint, or WebLLM" }), Object.assign(document.createElement("span"), { className: "om-on-pi", textContent: "on Pi" }));
+    b.append(logo, Object.assign(document.createElement("b"), { textContent: "Open model" }), Object.assign(document.createElement("span"), { textContent: "OpenRouter, your own endpoint, or on this device" }), Object.assign(document.createElement("span"), { className: "om-on-pi", textContent: "on Pi" }));
     b.onclick = () => { r.wanted = true; close(); };
     two.append(b);
     // (one line under the three cards, true of all of them)
@@ -273,6 +274,12 @@ function offerOpenModelIn(): { wanted: boolean } {
       const pi = Object.assign(document.createElement("a"), { href: "https://pi.dev/", target: "_blank", rel: "noopener", textContent: "Pi" });
       note.append("These all run in this browser, only while this tab is open. Open models run on ", pi, ", an open-source agent harness.");
       two.after(note);
+      if (used) {
+        const again = Object.assign(document.createElement("button"), { type: "button", className: "lp-opt om-last-opt" });
+        again.append(Object.assign(document.createElement("b"), { textContent: labelOf(used) }), Object.assign(document.createElement("span"), { textContent: "The open model you used last" }));
+        again.onclick = () => { r.wanted = true; r.last = used; close(); };
+        two.after(again);
+      }
     }
   };
   put();

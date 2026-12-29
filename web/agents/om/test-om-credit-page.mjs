@@ -193,6 +193,9 @@ try {
   await change("deep/think"); await ev(`(${cdlg('.om-use')}.click(), true)`);
   ok("CP-other", await soon(`${over} && /Interrupted/.test(${last}.innerText)`) && /Think/.test(await ev(`document.getElementById('who').textContent`)), "another ends it, as the picker says", await turn());
 
+  // (this chat's providers may train: said in its settings)
+  await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-dlg .om-train-toggle')`); await ev(`(() => { const b = document.querySelector('.om-set-dlg .om-train-toggle'); (b.matches("input") ? b : b.querySelector("input")).click(); document.querySelector('.om-set-x').click(); return true; })()`); await until(`!document.querySelector('.om-set-dlg')`);
+
   // ---- the list, asked again
   CATALOGUE.data = CATALOGUE.data.filter((m) => m.id !== "open/coder-7b"); CATALOGUE.data[0].pricing = { prompt: "0.000004", completion: "0.00002" };
   await change();
@@ -208,6 +211,21 @@ try {
   await send("Page.reload"); await until(`window.shut !== undefined && !!document.querySelector('#editor .mb')`);
   ok("CP-early", await ev("window.shut") && await soon(`!document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-change')`), "the header's status pressed before the page is ready opens once it is", await ev("[window.shut, document.getElementById('who-info').hidden, document.getElementById('who').textContent]"));
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+
+  // ---- a new chat: the model used last, with one press; what was allowed for the other chat isn't for this one
+  await until(`!document.querySelector('.om-dlg')`);
+  // (without ?speed, which has the scripted stand-in answer a new chat)
+  await ev(`(async () => { await window.__sbChatStore.flush(); location.href = location.href.replace(/speed=20&?/, ""); return true; })()`); await sleep(500);
+  await until(`!/speed/.test(location.search) && !!document.querySelector('#editor .mb') && /Think/.test(document.getElementById('who').textContent) && !!window.__sbChatStore`); await sleep(500);
+  await ev(`(document.getElementById('new').click(), true)`);
+  await until(`document.body.classList.contains('no-agent') && /Think/.test(document.getElementById('empty-start').textContent)`);
+  const start = await ev(`document.getElementById('empty-start').textContent`);
+  await ev(`(document.getElementById('who').click(), true)`); const inMenu = await ev(`document.querySelector('#who-info .om-who-last')?.textContent`); await ev(`(document.getElementById('who').click(), true)`);
+  await ev(`([...document.querySelectorAll('#empty-start button')].find((b) => /Think/.test(b.textContent)).click(), true)`);
+  ok("CP-last", /use Think · OpenRouter again or choose another open model\.$/.test(start) && inMenu === "Use Think · OpenRouter" && await soon(`/Think · OpenRouter/.test(document.getElementById('who').textContent) && !!document.querySelector('#agent-opts .om-line')`) && !(await ev(`!!document.querySelector('.om-dlg')`)), "a new chat offers the open model used last, and one press takes it", [start, inMenu, await ev(`document.getElementById('who').textContent`)]);
+  await say("a new start", `${over} && /hello: a new start/.test(${last}.innerText)`);
+  const sent = JSON.parse(seen.findLast((x) => x.method === "POST" && x.url === "/api/v1/chat/completions").body);
+  ok("CP-last-goes", sent.model === "deep/think" && sent.provider.data_collection === "deny", "...and it answers there, no provider that may train", sent.provider);
   ok("CP-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

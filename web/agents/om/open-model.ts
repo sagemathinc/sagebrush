@@ -38,7 +38,7 @@ import { authorOf, plainName, type Author } from "../../workspace/author";
 import { BROWSER_PLACE, names } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
-import { batchOnly, labelOf, normalizeSaved, seesOf, whereOf, type OMThread, type OpenModel } from "./label";
+import { batchOnly, isFree, labelOf, normalizeSaved, seesOf, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, seesOf, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import { messageKey } from "../../workspace/agent-chat/preface";
@@ -46,7 +46,7 @@ import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
 import type { ModelUse } from "../../workspace/agent-chat/usage";
 import { estimatedOpen, keepOpenPrices, openPriceIn, openPriceOf, type OpenPrice } from "../../workspace/agent-chat/prices";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
-import { allowTraining, everyKey, keepKey, mayTrain, offered, onKept, sender, takesKey, theirKey, type Sender } from "./kept-for";
+import { allowedAlways, allowTraining, everyKey, keepKey, mayTrain, offered, onKept, sender, takesKey, theirKey, type Sender } from "./kept-for";
 import { onWhose, whoseNow } from "../../workspace/signed-in";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
 
@@ -115,6 +115,9 @@ export const notAKey = (key: string) => { const x = NO_KEYS.exec(key.trim())?.[0
 export const loopbackSlot = (slot: string) => { if (slot === "openrouter") return false; try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(slot).hostname); } catch { return false; } };
 /** Whether `key` may be kept and sent for `slot`: KEY_MIN characters or more, or (an endpoint on this computer) any. */
 export const keyAllowed = (slot: string, key: string) => !NO_KEYS.test(key.trim()) && (key.trim().length >= KEY_MIN || (!!key.trim() && loopbackSlot(slot)));
+/** Whether a model chosen before can answer at once in another chat: its key is here, and there's nothing to ask first (a
+ *  free one's providers may train on what they're sent, which is allowed chat by chat, or for that model always). */
+export const canAnswer = (m: OpenModel): boolean => (m.provider !== "openrouter" || !!keyFor("openrouter")) && (!isFree(m) || allowedAlways().includes(m.model));
 /** The key whoever is signed in here now keeps for a slot, or "" (kept-for.ts: never another account's). */
 export function keyFor(slot: string): string {
   const k = theirKey(slot);

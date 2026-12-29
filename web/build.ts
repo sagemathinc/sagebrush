@@ -1213,9 +1213,11 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
   // index so that every host serves it without a .html: the site's assets and the preview Worker alike)
   mkdirSync(join(DIST, "agents", "connect"), { recursive: true });
+  // (where OpenRouter sends the person back to: om/or-signin.ts)
+  mkdirSync(join(DIST, "agents", "openrouter"), { recursive: true });
   // (its Copy buttons' script, connect/copy.js, a file of the site's own: the page has no inline script; and the full
   //  reference for agents, connect.md, the long text the page's boxes stand on)
-  for (const f of ["index.html", "chats-early.js", "connect/index.html", "connect/copy.js", "connect.md"]) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
+  for (const f of ["index.html", "chats-early.js", "connect/index.html", "connect/copy.js", "connect.md", "openrouter/index.html", "openrouter/answer.js"]) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
   // (the page's first scripts, small, put into it: they wait for no request; their hashes are in the page's policy, csp.ts)
   {
     const page = join(DIST, "agents", "index.html");

@@ -3,7 +3,7 @@
 //   - OpenRouter: its live catalogue (public, no key), filterable by name, open weights and a permissive licence, each
 //     model's context, prices and per-step cost, ordered "Best for agents" by default (model-rank.ts), and (open
 //     weights) its Hugging Face card and licence; the person's key, kept only in this browser;
-//   - This browser (WebLLM): the pinned models (webllm/models.json, permissively licensed weights only), each with its
+//   - On this device (WebLLM, in this browser): the pinned models (webllm/models.json, permissively licensed weights only), each with its
 //     download size, the GPU memory it needs and whether it likely fits this GPU; downloaded once, kept in this browser;
 //   - Your endpoint: any OpenAI-compatible URL (Ollama, LM Studio, vLLM, llama.cpp's server), a model id, an optional key.
 // Plain DOM; it resolves with the chosen model (no key in it), or null.
@@ -17,6 +17,7 @@ import { askedNow, keyLabel, keyLine, OPENROUTER_KEYS, type Asked, type KeyFacts
 import { signedInHere, whoseNow } from "../../workspace/signed-in";
 import { focusBack } from "../../workspace/focus-back";
 import { leftWords, lineWarnings } from "./settings";
+import { canSignIn, DAYS, LIMIT, signInLink } from "./or-signin";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
 import { fitOf, gpuInfo, theEngine, withEngine, WEBLLM_MODELS } from "./webllm/engine";
 import { cacheState, items, totalBytes } from "./webllm/pins";
@@ -62,6 +63,8 @@ function style() {
   .om-note { color: var(--muted, #666); font-size: 12px; margin: 0; }
   .om-dlg [hidden] { display: none !important; }
   .om-masked { -webkit-text-security: disc; }
+  .om-signin-row { gap: 4px 10px; } .om-signin { flex: none; padding: 7px 14px; border-radius: 8px; background: var(--accent2, #4a6b49); color: #fff; font-weight: 600; text-decoration: none; } .om-signin-row > .om-note { flex: 1 1 220px; }
+  .om-signin-says:empty { display: none; }
   .om-key-saved, .om-key-confirm { font-size: 13px; color: var(--muted, #666); gap: 6px 8px; }
   .om-key-saved .om-key-state { margin-right: auto; }
   .om-row.om-key-before { flex-wrap: nowrap; margin-bottom: 8px; font-size: 13px; } .om-key-before > button { flex: none; }
@@ -83,6 +86,9 @@ function style() {
   .om-details p { margin: 0; }
   .om-list { overflow: auto; border: 1px solid var(--line, #ddd); border-radius: 10px; min-height: 120px; max-height: 46vh; }
   .om-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 7px 10px; border-bottom: 1px solid var(--line, #eee); cursor: pointer; }
+  .om-list.om-or { height: 46vh; } /* (as high before its models are there: what's under it stays where it is) */
+  .om-item b, .om-item .om-id { overflow-wrap: anywhere; min-width: 0; }
+  @media (max-width: 640px) { .om-item .om-id { grid-column: 1 / -1; } .om-tabs button { padding: 7px 8px; } }
   .om-item:last-child { border-bottom: 0; }
   .om-item.om-older { padding-left: 26px; background: color-mix(in srgb, var(--side, #f4f6f8) 55%, transparent); }
   .om-more { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line, #eee); background: none; color: var(--muted, #666); font: inherit; font-size: 12px; padding: 3px 10px 3px 26px; cursor: pointer; }
@@ -187,7 +193,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
     const close = (v: OpenModel | null) => { off(); left?.removeEventListener("abort", gone); dlg.remove(); if (to || v === null) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
     left?.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
-    const tabs: [Provider, string][] = other ? [[to ? "openrouter" : now!.provider, "OpenRouter"]] : [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
+    const tabs: [Provider, string][] = other ? [[to ? "openrouter" : now!.provider, "OpenRouter"]] : [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "On this device"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const tabBar = el("div", { className: "om-tabs", role: "tablist" });
@@ -252,7 +258,7 @@ const manage = () => el("a", { href: OPENROUTER_KEYS, target: "_blank", rel: "no
 /** The keys a host has for OpenRouter, in place of the empty field: each in one line, with what's left on it asked for now.
  *  The field comes for another one; a host whose keys a new model can't use needs it again, which is said. */
 function hostKeys(to: ToHost, keys: HostKey[], key: Key) {
-  let use = to.other || !to.lends ? null : keys[0].id, last = keys[0].id;
+  let use = to.other || !to.lends ? null : keys[0].id, last = keys[0].id, used: (() => void) | null = null;
   const many = keys.length > 1, group = `om-host-key-${Math.random().toString(36).slice(2)}`;
   const lines = keys.map((k) => {
     const words = el("span"), radio = many && to.lends && !to.other ? el("input", { type: "radio", name: group, checked: k.id === use }) : null;
@@ -263,7 +269,7 @@ function hostKeys(to: ToHost, keys: HostKey[], key: Key) {
   });
   const other = el("button", { type: "button", className: "om-small om-other-key", hidden: !to.lends || !!to.other });
   const draw = () => {
-    key.row.hidden = use !== null;
+    key.row.hidden = use !== null; used?.();
     other.textContent = use === null ? "Use the one that's there" : "Use another key";
     for (const r of row.querySelectorAll<HTMLInputElement>("input")) { r.disabled = use === null; r.checked = !r.disabled && lines.indexOf(r.closest("label")!) === keys.findIndex((k) => k.id === use); }
   };
@@ -271,7 +277,7 @@ function hostKeys(to: ToHost, keys: HostKey[], key: Key) {
   const row = el("div", { className: "om-host-keys" }, el("div", { className: "om-host-lines" }, ...lines), el("div", { className: "om-row om-host-acts" }, manage(), other),
     to.lends || to.other ? null : el("p", { className: "om-note om-key-again", textContent: `To add another model, ${to.host} needs the key again, or a new one.` }));
   draw();
-  return { row, /** the model whose key there is used; null: the one typed */ using: () => use };
+  return { row, /** the model whose key there is used; null: the one typed */ using: () => use, /** told as that changes */ onUse: (f: () => void) => { used = f; } };
 }
 function keyRow(slot0: string, label: string, where: string, optional = false, toHost?: string, info = false) {
   let slot = slot0;
@@ -384,6 +390,14 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
     bind: () => { if (typedFor === "" && slot) typedFor = slot; },
     slot: () => slot,
     saved: () => saved,
+    /** a key that came by itself (or-signin.ts): as one typed and chosen with, so kept at once; on a host's form, in the field */
+    give: (key: string) => {
+      if (toHost) { k.value = key; k.dispatchEvent(new Event("input")); return; }
+      const remember = rem.checked;
+      if (!setKey(slot, key, remember)) return say(UNKNOWN);
+      stored = key; saved = true; k.value = ""; typedFor = null; bad.hidden = true; said(); show();
+      if (remember && !keyRemembered(slot)) say("This browser's storage is full, so the key is kept until this tab closes.");
+    },
     onShow: (f: () => void) => listeners.push(f),
   };
 }
@@ -462,8 +476,14 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   const mk = el("p", { className: "om-key-advice" }, el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", textContent: "Make a key" }), toHost ? ` just for ${toHost}, with a credit limit (e.g. $5) and an expiry. Any agent on ${toHost} can read it, so the limit is what it's worth.` : " just for this browser, with a credit limit (e.g. $5) and an expiry. Pages of this site in this browser could read it, so the limit is what it's worth.");
   // (in this browser: its limit, asked of OpenRouter with it as it's typed; on a host, the host asks once it has it)
   const kinfo = el("p", { className: "om-note om-keyinfo" });
-  // (no key yet: where to make one, in a few words (the advice in Details))
-  const noKey = () => { if (whoseNow() === null) return; kinfo.classList.remove("om-warn"); kinfo.replaceChildren(...(toHost || offered().keys.includes("openrouter") ? [] : ["No key yet: ", el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", className: "om-make-key", textContent: "Make a key" }), " (with a credit limit)."])); };
+  // (no key yet: OpenRouter's sign-in first, which makes one; below it the field, for one made by hand)
+  const sign = canSignIn() ? signInLink({ host: toHost, who: whoseNow, live: () => pane.isConnected && key.row.isConnected, give: (k) => { key.give(k); if (toHost) sign!.says.textContent = `OpenRouter made the key. It goes to ${toHost} as you add the model.`; } }) : null;
+  const signRow = el("div", { className: "om-row om-signin-row" }, sign?.link ?? null, el("span", { className: "om-note", textContent: `It makes a key for ${toHost ?? "this browser"}: at most $${LIMIT}, for ${DAYS} days, unless you choose otherwise there.` }));
+  const noKey = () => { if (whoseNow() === null) return; kinfo.classList.remove("om-warn"); kinfo.replaceChildren(...(toHost || offered().keys.includes("openrouter") ? [] : [...(sign ? [] : ["No key yet: "]), el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", className: "om-make-key", textContent: sign ? "Make a key by hand" : "Make a key" }), " (with a credit limit)."])); };
+  // (none for a key that's there: this browser's, or one of the host's that the model will use)
+  const offer = () => { const has = key.saved() || !!there?.using() || (!toHost && offered().keys.includes("openrouter")); signRow.hidden = !sign || has; if (sign && has && toHost) sign.says.textContent = ""; };
+  key.onShow(offer); offer(); there?.onUse(offer);
+  if (sign) key.input.placeholder = "Or paste your OpenRouter key";
   let kt = 0;
   const askInfo = () => { clearTimeout(kt); kinfo.hidden = key.saved(); if (toHost || key.saved()) return; kt = window.setTimeout(() => { const k = key.input.value.trim(); if (!k) { noKey(); return; } askCredit(k, (i) => { if (key.input.value.trim() !== k) return; const w = keyInfoWords(i); kinfo.textContent = w.text; kinfo.classList.toggle("om-warn", w.warn); }); }, 400); };
   key.input.addEventListener("input", askInfo); key.onShow(askInfo); askInfo();
@@ -477,7 +497,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   freeOnly.onchange = () => fill();
   const freeNote = el("p", { className: "om-note om-warn om-free-note", textContent: "Free models are rate-limited, and their providers may train on your prompts.", hidden: true });
   const count = el("p", { className: "om-note", textContent: "Loading OpenRouter's list…" });
-  const list = el("div", { className: "om-list", role: "listbox" });
+  const list = el("div", { className: "om-list om-or", role: "listbox" });
   list.setAttribute("aria-label", "OpenRouter's models");
   let sel: CatModel | null = null;
   // (a free model's question, open: asked again in its row each time the list is drawn (a licence that lands redraws it))
@@ -492,7 +512,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   sort.value = (() => { try { const v = localStorage.getItem(SORT); return v && SORTS.some((x) => x.v === v) ? v : DEFAULT_SORT; } catch { return DEFAULT_SORT; } })();
   sort.onchange = () => { try { localStorage.setItem(SORT, sort.value); } catch {} fill(); };
   const catWords = el("p", { className: "om-cat-words" });
-  pane.replaceChildren(...(there ? [there.row] : []), key.row, kinfo,
+  pane.replaceChildren(...(there ? [there.row] : []), signRow, sign?.says ?? "", key.row, kinfo,
     el("div", { className: "om-row om-q-row" }, q, sort),
     el("div", { className: "om-row om-filters" }, el("label", {}, openOnly, "Open weights"), el("label", {}, perm, "Permissive licence"), el("label", { className: "om-free-only-row" }, freeOnly, "Free only")),
     freeNote, el("p", { className: "om-note", textContent: "A step is one thing the agent does, such as reading a file or running a cell. Its price is an estimate." }), count, list);

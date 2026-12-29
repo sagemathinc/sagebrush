@@ -7,7 +7,8 @@ import { linuxInvitation, linuxWords } from "./by-invitation";
 import { goneHere, inert, otherTabLive } from "./connection";
 import { hooks } from "./hooks";
 import { hostsOffered, openHostsDialog } from "./hosts";
-import { chooseOpenModel } from "./open-models";
+import { labelOf } from "../om/label";
+import { chooseOpenModel, lastModel } from "./open-models";
 import { session } from "./session";
 import { LINUX_PROTO, connectedHere, pageAgent } from "./state";
 import { DEMO, uiNext } from "./ui-flag";
@@ -34,10 +35,10 @@ hooks.headerRender.push((t) => {
   if (!on) { if (at.dataset.key) { at.dataset.key = ""; at.querySelector(".linux-invitation")?.remove(); } return; }
   const host = !hostsOffered() ? "" : hostRecords().length ? "choose a host" : "add a host";
   // (somebody signed in whom Claude and Codex in the browser aren't open to: why they aren't among the ways)
-  const words = linuxInvitation(), key = `${host}\n${words}`;
+  const words = linuxInvitation(), last = lastModel(t as Thread), key = `${host}\n${words}\n${last ? labelOf(last) : ""}`;
   if (at.dataset.key === key) return;
   at.dataset.key = key;
   // (＋ New chat asks which, once there are hosts)
-  const ways: Node[] = host ? [link(host, () => (hostRecords().length ? document.getElementById("new")!.click() : openHostsDialog())), document.createTextNode(" or ")] : [];
-  at.replaceChildren("To start, ", ...ways, link("use an open model in this browser", () => void chooseOpenModel()), ".", ...(words ? [" ", linuxWords("span")] : []));
+  const ways: Node[] = host ? [link(host, () => (hostRecords().length ? document.getElementById("new")!.click() : openHostsDialog())), document.createTextNode(last ? ", " : " or ")] : [];
+  at.replaceChildren("To start, ", ...ways, ...(last ? [link(`use ${labelOf(last)}`, () => void chooseOpenModel(undefined, last)), " again or ", link("choose another open model", () => void chooseOpenModel())] : [link("use an open model in this browser", () => void chooseOpenModel())]), ".", ...(words ? [" ", linuxWords("span")] : []));
 });
