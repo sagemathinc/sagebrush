@@ -1548,6 +1548,41 @@ class Vector(_FixedLength, _ToNumPy):
 
     integrate = integral
 
+    def apply_map(self, phi, R=None):
+        """The vector of phi(e) for each entry e, over R or the ring where the images meet.
+
+        EXAMPLES::
+
+            sage: vector([1, 2]).apply_map(lambda e: e/2), vector([1, 2]).apply_map(lambda e: e + 1, QQ).base_ring()
+            ((1/2, 1), Rational Field)
+        """
+        if not len(self):
+            return self if R is None else vector(R, [])
+        entries = [phi(e) for e in self]
+        return vector(entries) if R is None else vector(R, entries)
+
+    def pairwise_product(self, right):
+        """The vector of the products of the entries at the same place.
+
+        EXAMPLES::
+
+            sage: vector([1, 2]).pairwise_product(vector(QQ, [1/2, 4]))
+            (1/2, 8)
+        """
+        if len(self) != len(right):
+            raise ArithmeticError("degrees (%d and %d) must be the same" % (len(self), len(right)))
+        return vector([a * b for a, b in zip(self, right)]) if len(self) else self
+
+    def inner_product(self, right):
+        """The sum of the products of the entries at the same place.
+
+        EXAMPLES::
+
+            sage: vector([1, 2]).inner_product(vector([3, 4]))
+            11
+        """
+        return self.dot_product(right)
+
     def n(self, prec=None, digits=None):
         """The numerical values of the entries.
 
@@ -3136,9 +3171,127 @@ class Matrix(_ToNumPy):
         _shape(len(ri), len(ci))
         if any(i < 0 or i >= self.nrows() for i in ri):
             raise IndexError("row index out of range")
-        if any(i < 0 or i >= self._nc for i in ci):
+        if any(i < 0 or i >= self.ncols() for i in ci):
             raise IndexError("column index out of range")
         return _as_held(self, Matrix(self._base, [[self._rows[i][j] for j in ci] for i in ri], len(ci)))
+
+    def submatrix(self, row=0, col=0, nrows=-1, ncols=-1):
+        """The nrows by ncols matrix whose upper left entry is at (row, col); without a size, all that is below and to
+        the right.
+
+        EXAMPLES::
+
+            sage: M = matrix(QQ, 3, 4, range(12))
+            sage: M.submatrix(1, 1), M.submatrix(0, 1, 2, 2), M.submatrix(1)
+            (
+            [ 5  6  7]  [1 2]  [ 4  5  6  7]
+            [ 9 10 11], [5 6], [ 8  9 10 11]
+            )
+            sage: M.submatrix(1, 2, 2, 3)
+            Traceback (most recent call last):
+            ...
+            IndexError: column index out of range
+        """
+        return _submatrix(self, row, col, nrows, ncols)
+
+    def matrix_from_rows(self, rows):
+        """The matrix of the given rows, in that order (repeats allowed).
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1, 2], [3, 4]]).matrix_from_rows([1, 1, 0])
+            [3 4]
+            [3 4]
+            [1 2]
+        """
+        return self.matrix_from_rows_and_columns(rows, range(self.ncols()))
+
+    def matrix_from_columns(self, columns):
+        """The matrix of the given columns, in that order (repeats allowed).
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1, 2], [3, 4]]).matrix_from_columns([1, 0])
+            [2 1]
+            [4 3]
+        """
+        return self.matrix_from_rows_and_columns(range(self.nrows()), columns)
+
+    def delete_rows(self, drows, check=True):
+        """The matrix without the rows in drows; without check, an index that no row has is passed over.
+
+        EXAMPLES::
+
+            sage: M = matrix(QQ, 3, 3, range(9)); M.delete_rows([0]), M.delete_rows([0, 2, 7], check=False)
+            (
+            [3 4 5]
+            [6 7 8], [3 4 5]
+            )
+            sage: M.delete_rows([5])
+            Traceback (most recent call last):
+            ...
+            IndexError: [5] contains invalid indices
+        """
+        return self.matrix_from_rows(_without(self.nrows(), drows, check))
+
+    def delete_columns(self, dcols, check=True):
+        """The matrix without the columns in dcols, as delete_rows().
+
+        EXAMPLES::
+
+            sage: matrix(QQ, 3, 3, range(9)).delete_columns([0, 2])
+            [1]
+            [4]
+            [7]
+        """
+        return self.matrix_from_columns(_without(self.ncols(), dcols, check))
+
+    def with_swapped_rows(self, r1, r2):
+        """A copy with the rows r1 and r2 swapped.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1, 2], [3, 4]]).with_swapped_rows(0, 1)
+            [3 4]
+            [1 2]
+        """
+        return self.matrix_from_rows(_swapped(self.nrows(), r1, r2, "row"))
+
+    def with_swapped_columns(self, c1, c2):
+        """A copy with the columns c1 and c2 swapped.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1, 2], [3, 4]]).with_swapped_columns(0, 1)
+            [2 1]
+            [4 3]
+        """
+        return self.matrix_from_columns(_swapped(self.ncols(), c1, c2, "column"))
+
+    def nonpivots(self):
+        """The columns without a pivot, in increasing order.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, 3, 4, range(12)).nonpivots()
+            (2, 3)
+        """
+        pivots = set(self.pivots())
+        return tuple(j for j in range(self.ncols()) if j not in pivots)
+
+    def n(self, prec=None, digits=None, algorithm=None):
+        """The numerical values of the entries: over the real field, or the complex one if a value isn't real.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, 1, 2, [1/3, 2]).n(digits=5), matrix([[sqrt(2), 1]]).n(30)
+            ([0.33333  2.0000], [1.4142136 1.0000000])
+            sage: matrix([[I, 1]]).n().base_ring()
+            Complex Field with 53 bits of precision
+        """
+        return _numerical(self, prec, digits)
+
+    numerical_approx = n
 
     def maxspin(self, v):
         """The independent initial segment of v, v A, v A^2, ..."""
@@ -4279,8 +4432,8 @@ class Matrix(_ToNumPy):
         """
         return self._symbolic("factor").entrywise(self, lambda e: e.factor())
 
-    def apply_map(self, phi):
-        """The matrix of phi(e) for each entry e (over SR).
+    def apply_map(self, phi, R=None):
+        """The matrix of phi(e) for each entry e, over R or the ring where the images meet.
 
         EXAMPLES::
 
@@ -4289,8 +4442,15 @@ class Matrix(_ToNumPy):
             sage: matrix([[x, 1], [1, y]]).apply_map(lambda e: e^2)
             [x^2   1]
             [  1 y^2]
+            sage: M = matrix(ZZ, [[1, 2]]); M.apply_map(lambda e: e/2), M.apply_map(lambda e: e + 1, QQ).base_ring()
+            ([1/2   1], Rational Field)
         """
-        return self._symbolic("apply_map").entrywise(self, phi)
+        if R is None and self._base is _sa().SR:
+            return self._symbolic("apply_map").entrywise(self, phi)
+        if not self._rows or not self.ncols():
+            return self.__copy__() if R is None else self.change_ring(R)
+        rows = [[phi(e) for e in r] for r in self.rows()]
+        return _sa().matrix(rows) if R is None else _sa().matrix(R, rows)
 
     def variables(self):
         """The variables of the entries, sorted.
@@ -6119,6 +6279,56 @@ def _polynomials_ring(A):
 
 def _in_ring(P, r):
     return _mp()._in_ring(P, r)
+
+
+def _submatrix(A, row, col, nrows, ncols):
+    """A.submatrix(row, col, nrows, ncols), A over any ring."""
+    row, col, nrows, ncols = (_operator.index(i) for i in (row, col, nrows, ncols))
+    m, n = A.nrows(), A.ncols()
+    rows = range(row, m if nrows == -1 else row + nrows)
+    cols = range(col, n if ncols == -1 else col + ncols)
+    for r, size, what in (cols, n, "column"), (rows, m, "row"):
+        if r and (r[0] < 0 or r[-1] >= size):
+            raise IndexError("%s index out of range" % what)
+    return A.matrix_from_rows_and_columns(rows, cols)
+
+
+def _without(n, drop, check=True):
+    """The indices 0, ..., n - 1 that aren't in drop."""
+    drop = [_operator.index(i) for i in drop]
+    wrong = sorted({i for i in drop if not 0 <= i < n})
+    if check and wrong:
+        raise IndexError("%s contains invalid indices" % (wrong,))
+    drop = set(drop)
+    return [i for i in range(n) if i not in drop]
+
+
+def _swapped(n, i, j, what):
+    """The indices 0, ..., n - 1 with i and j swapped."""
+    i, j = _operator.index(i), _operator.index(j)
+    if not (0 <= i < n and 0 <= j < n):
+        raise IndexError("matrix %s index out of range" % what)
+    r = list(range(n))
+    r[i], r[j] = j, i
+    return r
+
+
+def _numerical(A, prec, digits):
+    """A.n(prec, digits), A over any ring: complex numbers that are all real give a real matrix, as in Sage."""
+    from _sage_real import RealField, digits_to_prec
+    sa = _sa()
+    if prec is None:
+        prec = 53 if digits is None else digits_to_prec(digits)
+    R = RealField(prec)
+    rows = [[sa.n(e, prec=prec) for e in r] for r in A.rows()]
+    if not rows or not rows[0]:
+        return sa.matrix(R, len(rows), A.ncols(), [])
+    entries = [e for r in rows for e in r]
+    if any(type(e).__name__ == "Expression" for e in entries):
+        raise TypeError("cannot evaluate symbolic expression to a numeric value")
+    if all(not e.imag() for e in entries):
+        return sa.matrix(R, [[e.real() for e in r] for r in rows])
+    return sa.matrix(rows)
 
 
 def _as_held(A, M):

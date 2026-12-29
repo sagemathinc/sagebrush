@@ -300,7 +300,7 @@ __all__ = [
     "srange",
     "sxrange",
     "xsrange",
-    "prod",
+    "prod", "product", "det",
     "continued_fraction",
     "numerator",
     "denominator",
@@ -6499,6 +6499,40 @@ def catalan_number(n):
     return Integer(_math.comb(2 * n, n) // (n + 1))
 
 
+def product(x, *args, **kwds):
+    """The product of the elements of x, as prod(); or product(f, k, a, b), that of the values of f for k = a, ..., b.
+
+    EXAMPLES::
+
+        sage: product([1, 2, 3]), product([2, 3], 7), product([])
+        (6, 42, 1)
+        sage: var('k'); product(1 + 1/k, k, 1, 4), product(k, k, 3, 1)
+        k
+        (5, 1)
+    """
+    if len(args) < 3:
+        return prod(x, *args, **kwds)
+    v, a, b = args
+    try:
+        a, b = _index_value(a), _index_value(b)
+    except (TypeError, ValueError):
+        raise NotImplementedError("a symbolic product with bounds that aren't integers is not available in Sagebrush yet") from None
+    f = _ex().SR(x)
+    r = _ex().SR(prod([f.subs({v: i}) for i in range(a, b + 1)]))
+    return r.pyobject() if r.is_numeric() else r
+
+
+def det(x):
+    """The determinant of the matrix x.
+
+    EXAMPLES::
+
+        sage: det(matrix(QQ, [[1, 2], [3, 4]])), det(matrix(GF(7), [[1, 2], [3, 5]]))
+        (-2, 6)
+    """
+    return x.det()
+
+
 def sum(*args, **kw):
     """Python's sum of an iterable, or Sage's symbolic sum: sum(f, k, a, b).
 
@@ -7822,6 +7856,26 @@ class _ContinuedFraction(tuple):
             return _cf_negative_convergent(n, "convergent")
         return _cf_convergent(self, min(n, len(self) - 1))
 
+    def preperiod(self):
+        """The partial quotients before the period: all of them, for the period is empty.
+
+        EXAMPLES::
+
+            sage: c = continued_fraction(3/7); c.preperiod(), c.period(), c.preperiod_length(), c.period_length()
+            ((0, 2, 3), (), 3, 0)
+        """
+        return tuple(self)
+
+    def period(self):
+        """The period of a rational number's continued fraction: empty."""
+        return ()
+
+    def preperiod_length(self):
+        return Integer(len(self.preperiod()))
+
+    def period_length(self):
+        return Integer(len(self.period()))
+
     def convergents(self):
         return [_cf_convergent(self, n) for n in range(len(self))]
 
@@ -8001,6 +8055,43 @@ class _ContinuedFractionReal:
     def _rational(self):
         t = self._algebraic()
         return -t[1][0] / t[1][1] if t is not None and len(t[1]) == 2 else None
+
+    def _whole_period(self):
+        t = self._algebraic() if self._periodic is None else None
+        if self._periodic is None and (t is None or len(t[1]) != 3):
+            raise ValueError("the continued fraction of %r is not periodic, or not known to be" % (self._x,))
+        while self._periodic is None:
+            q = self._next()
+            if self._periodic is None:
+                self._qs.append(q)
+        return self._periodic
+
+    def preperiod(self):
+        """The partial quotients before the period, of a quadratic irrational.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(7); c = continued_fraction((3 + a)/5)
+            sage: c.preperiod(), c.period(), c.preperiod_length(), c.period_length()
+            ((1, 7), (1, 2, 1, 8, 13, 8), 2, 6)
+        """
+        return tuple(self._whole_period()[0])
+
+    def period(self):
+        """The partial quotients that repeat, of a quadratic irrational; ValueError for any other number.
+
+        EXAMPLES::
+
+            sage: continued_fraction(QuadraticField(7).gen()).period()
+            (1, 1, 1, 4)
+            sage: continued_fraction(pi).period()  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: the continued fraction of pi is not periodic, or not known to be
+        """
+        return tuple(self._whole_period()[1])
+
+    preperiod_length, period_length = _ContinuedFraction.preperiod_length, _ContinuedFraction.period_length
 
     def _quotients(self):
         t = self._algebraic()

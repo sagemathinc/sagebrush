@@ -596,6 +596,11 @@
   "owner": "sage layer (prime_pi engine route)",
   "reason": "the engine route's range and its tables' fit in the prime sieve's heap share: otherwise the sieve answers, with its own admission (_admit_prime_sieve); refuses nothing"
  },
+ "lib/sage_all.py :: product :: raise NotImplementedError(\"a symbolic product with bounds that aren't integers is not available in Sagebrush yet\") from None #0": {
+  "class": "coverage",
+  "owner": "integers and arithmetic",
+  "reason": "a symbolic product whose bounds aren't integers is refused; not a cap"
+ },
  "lib/sage_all.py :: view :: raise NotImplementedError(\"view requires an external LaTeX installation and viewer\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

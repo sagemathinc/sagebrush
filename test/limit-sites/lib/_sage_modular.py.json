@@ -13,6 +13,11 @@
   "owner": "sage kernel",
   "reason": "a TypeError for points on different curves, Sage's comparison message (ECTORS-ENG-2); refuses nothing for size"
  },
+ "lib/_sage_modular.py :: EllipticCurvePoint.height :: raise NotImplementedError(\"height(precision=%s): only 53 bits are available in Sagebrush yet\" % (precision,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "a height in more than 53 bits is refused; not a cap"
+ },
  "lib/_sage_modular.py :: EllipticCurve_rational_field._gens_saturated :: def _gens_saturated(self, r, height_limit=None, max_prime=None, proof=None): #0": {
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",

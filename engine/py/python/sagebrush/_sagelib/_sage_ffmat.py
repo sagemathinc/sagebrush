@@ -6051,7 +6051,7 @@ _MORE_MATRIX = frozenset([
     "_uncoerced", "_eigen_roots", "is_diagonalizable", "diagonalization", "_pivot_kernel",
     "_solve_right_complex", "solve_left", "minpoly", "multiplicative_order", "_rdivide",
     "_eigenspaces", "_jordan_chains", "_invariant_factors", "_square_for",
-    "apply_map", "dense_matrix", "dict", "is_mutable",
+    "apply_map", "dense_matrix", "dict", "is_mutable", "submatrix", "n", "numerical_approx",
 ])
 _MORE_SPACE = frozenset([
     "intersection", "is_subspace", "is_submodule", "subspace_with_basis", "span_of_basis", "echelonized_basis",
@@ -6060,7 +6060,7 @@ _MORE_SPACE = frozenset([
 ])
 _MORE_VECTOR = frozenset([
     "inner_product", "pairwise_product", "outer_product", "monic", "normalized", "lift", "lift_centered", "concatenate",
-    "numerical_approx", "n", "N", "dict", "subs",
+    "numerical_approx", "n", "N", "dict", "subs", "apply_map",
 ])
 
 

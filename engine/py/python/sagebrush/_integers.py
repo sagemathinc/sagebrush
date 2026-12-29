@@ -103,7 +103,7 @@ METHODS = {
         "Vector": "__getitem__ __iter__:* __mul__ __reversed__:* dict:v dot_product list:*",
     },
     "_sage_modsym": {
-        "_ModularSymbolsSubspace": "dimension level rank",
+        "_ModularSymbolsSubspace": "dimension level rank sturm_bound",
         "ModularSymbolsMethods": "sturm_bound",
     },
     "_sage_modular": {
@@ -222,8 +222,8 @@ for _name in ("eigenvectors_left", "eigenvectors_right", "left_eigenvectors", "r
 # that reads an iterable, whose elements decide; # converts only for an integer as first argument; ! not for Python's own
 # numbers there; ? not if all arguments are Python ints; % is pow; ^ is factor; = and != convert into the ring of
 # the first argument
-FUNCTIONS = ("add:+ ceil ceiling conjugate:!= derivative:s diff:s dim:@dimension divisors:=* euler_phi factor:^ falling_factorial fibonacci floor"
-             " gcd imag:!= imag_part:!= isqrt lcm ln:? log:? moebius:# mul:+ norm:@ number_of_divisors pow:% prime_pi:! prod:+"
+FUNCTIONS = ("add:+ ceil ceiling conjugate:!= derivative:s det:@ diff:s dim:@dimension divisors:=* euler_phi factor:^ falling_factorial fibonacci floor"
+             " gcd imag:!= imag_part:!= isqrt lcm ln:? log:? moebius:# mul:+ norm:@ number_of_divisors pow:% prime_pi:! prod:+ product:+"
              " rank:@ real:!= real_part:!= rising_factorial sigma sqrt:,* squarefree_part sum:+ valuation:@ xgcd:=*")
 
 Integer = Rational = _ZZ = _QQ = None  # sage_all's, once that module is loaded

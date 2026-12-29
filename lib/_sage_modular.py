@@ -6211,16 +6211,21 @@ class EllipticCurvePoint:
                 pts = out
         return sorted(EllipticCurvePoint(E, m._move_to(P, E) if m != E else P) for P in pts)
 
-    def height(self):
-        """The canonical (Neron-Tate) height, normalized as in Sage and Cremona's tables.
+    def height(self, precision=None, normalised=True, algorithm="pari"):
+        """The canonical (Neron-Tate) height, normalized as in Sage and Cremona's tables, in 53 bits.  Over QQ the
+        height that isn't normalised (divided by the degree of the field) is the same.
 
         EXAMPLES::
 
             sage: EllipticCurve('37a1')(0, 0).height()  # abs tol 1e-12
             0.0511114082399688
-            sage: EllipticCurve('389a1')(-1, 1).height()  # abs tol 1e-12
+            sage: EllipticCurve('389a1')(-1, 1).height(normalised=False)  # abs tol 1e-12
             0.686667083305587
         """
+        if algorithm not in ("pari", "mwrank"):
+            raise ValueError("unknown algorithm %r" % (algorithm,))
+        if precision is not None and precision != 53:
+            raise NotImplementedError("height(precision=%s): only 53 bits are available in Sagebrush yet" % (precision,))
         import _sage_ec as _ec
         from sage_all import RR
         m = self._E.minimal_model()
