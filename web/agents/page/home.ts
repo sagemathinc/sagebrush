@@ -212,7 +212,7 @@ const NARROW = matchMedia("(max-width: 900px)"), FILE = " file";
 let front: string | null = null; // (the chat whose file is in front, or was opened by the person where both have room)
 let step = false; // (…by an entry of its own)
 /** A file to be in front once its chat is shown. `entry`: the address says it already (Back, Forward, a page loaded). */
-let due: { chat: string; file: string; entry: boolean } | null = null;
+let due: { chat: string; file: string; entry: boolean; shown?: boolean } | null = null;
 let gone = false; // (the person went to something in a chat before the page's start was done: the address's file isn't due any more)
 let backing = false; // (a file closed by its own ✕: its entry being left)
 /** The chat's file isn't shown: the chat is in front of it (its card and "☰ Artifacts" open it). */
@@ -241,10 +241,10 @@ export function toBack(): boolean {
 }
 function dueSoon(d: { chat: string; file: string; entry: boolean }) {
   // (a host's chat has its files once it's read, on a slow line in a while: given up a moment after that, or once the
-  //  person goes elsewhere, or does anything in the chat after the first seconds)
+  //  person goes elsewhere, writes something, or does anything in the chat after the first seconds)
   const mine = (due = d);
   let here = false, last = false;
-  const acts = ["pointerdown", "keydown"], over = () => {
+  const acts = ["pointerdown", "keydown", "input"], over = () => {
     clearTimeout(timer); for (const t of acts) removeEventListener(t, over, true);
     if (due === mine) { due = null; syncPlaceUrl(); }
   };
@@ -254,11 +254,15 @@ function dueSoon(d: { chat: string; file: string; entry: boolean }) {
     last = !!hostAgents && (hostAgents.whole(d.chat) || !(hostAgents.has(d.chat) || hostAgents.keptUnread(d.chat)));
     timer = window.setTimeout(look, 500);
   };
+  addEventListener("input", over, { capture: true, passive: true });
   let timer = window.setTimeout(() => { for (const t of acts) addEventListener(t, over, { capture: true, passive: true }); look(); }, 5000);
 }
 /** As the pane is drawn: what is due is put in front, and nothing is of a chat that was left, or with no file open. */
 export function takeFront() {
   if (!uiNext()) return;
+  // (its chat shown and left again, however soon: the file isn't due when the person comes back)
+  if (due && !fileMode && state.current === due.chat) due.shown = true;
+  else if (due?.shown) due = null;
   const d = due;
   if (d && !fileMode && state.current === d.chat && current().artifacts.some((x) => x.id === d.file)) {
     if (!d.entry) queueMicrotask(() => { if (due === d) { setOpenArtifact(d.file); toFront(d.chat, d.file); renderArtifacts(); } }); // (after the chat's own step)

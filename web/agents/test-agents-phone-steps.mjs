@@ -181,19 +181,21 @@ await rig("agents-phone-steps", async (K) => {
   }
 
   // ---- a file's own address on a slow line, its chat read for the first time: the file, once the chat is here; not once
-  //  the person has done something in the chat meanwhile
+  //  the person has done something in the chat meanwhile, been at another, or begun to write
   {
     const call = VerbTable.prototype.call; let slow = "", asked = 0;
     VerbTable.prototype.call = async function (method, params, ...rest) { if (method === "chat.events" && params?.conversation === slow) { asked++; await sleep(8000); } return call.call(this, method, params, ...rest); };
     try {
-      for (const act of [false, true]) {
-        const id = K.chat(H1, act ? "Slow and touched" : "Slow to come"), file = act ? "slow-two.md" : "slow-one.md"; await say(id, `tool ${file}`);
+      for (const act of ["", "touched", "left", "typed"]) {
+        const id = K.chat(H1, `Slow to come ${act}`), file = `slow-one${act}.md`; await say(id, `tool ${file}`);
         slow = id; asked = 0;
         await P.navigate(`${origin}/agents/?chat=${id}&file=${encodeURIComponent("host:/" + file)}&n=${Math.random()}`);
         for (let i = 0; i < 200 && !asked; i++) await sleep(50);
-        if (act) { await sleep(6500); await P.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 195, y: 420, button: "left", clickCount: 1 }); await P.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 195, y: 420, button: "left", clickCount: 1 }); }
+        if (act === "left") { await is(id, ""); await row("other"); await is("other", ""); await row(id); }
+        if (act === "typed") { await is(id, ""); await P.until(`!!document.querySelector("#editor .mb")`); await P.ev(`(document.querySelector("#editor .mb").focus(), true)`); await P.send("Input.insertText", { text: "abc" }); }
+        if (act === "touched") { await sleep(6500); await P.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 195, y: 420, button: "left", clickCount: 1 }); await P.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 195, y: 420, button: "left", clickCount: 1 }); }
         const came = await seen(`/\\(1\\)/.test(document.querySelector("#arts-top")?.innerText ?? "") || document.body.classList.contains("has-artifact")`, 20_000), s = act ? await stays(id) : await is(id, file);
-        ok(asked > 0 && came && s, `ST-slow-file${act ? "-touched" : ""}: a file's address, its chat read 8 s later${act ? ", the person at the chat by then: the chat stays in front" : ": the file is in front"}  ${js([asked, came, s])} ${await said()}`);
+        ok(asked > 0 && came && s, `ST-slow-file${act && `-${act}`}: a file's address, its chat read 8 s later${{ "": ": the file is in front", touched: ", the person at the chat by then: the chat stays in front", left: ", the person at another chat and back by then: the chat stays in front", typed: ", a message begun at once: the chat stays in front" }[act]}  ${js([asked, came, s])} ${await said()}`);
       }
     } finally { VerbTable.prototype.call = call; }
   }
