@@ -128,6 +128,15 @@ const SB = "crew-a", CC = "crew-c";
   }
 }
 
+{ // ================= a host with many chats from before, as it first comes up
+  const dir = join(home, "many"), ids = Array.from({ length: 1500 }, (_, i) => `c${String(i).padStart(15, "0")}`); mkdirSync(dir);
+  let reads = 0; const keys = Array.from({ length: 40 }, (_, i) => `key-${i}-0123456789abcdef`), begun = performance.now();
+  const M = openMessages({ dir, chats: { ids: () => ids, get: (c) => ({ meta: { title: "Chat", created: ids.indexOf(c) }, queue: () => [] }), exists: () => true, titleOf: (c) => (Number(c.slice(-1)) % 2 ? "Another chat" : `Chat ${c}`), send: () => "sent", messageState: () => null, became: () => null }, known: () => { reads++; return keys; }, retryMs: 3_600_000 });
+  ok(new Set(M.directory().map((x) => x.handle)).size === 1500 && reads < 10, "each of 1,500 has a name of its own, and the keys the host knows aren't read again for each", [reads, Math.round(performance.now() - begun)]);
+  console.log(`     (${Math.round(performance.now() - begun)} ms)`);
+  M.stop?.();
+}
+
 // ================= the whole host: a handoff, and an instruction of the person's, are kept for the agent they were for
 const H = startHost({ dir: join(home, "state"), name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: () => {} });
 try {
@@ -138,6 +147,7 @@ try {
   await set(a, { handle: "tests", tags: [SB] }); await set(b, { handle: "docs", tags: [SB] }); await set(c, { handle: "tests", tags: [CC] });
   ok(H.tools.names().every((n) => !/handle|rename|tag/.test(n)) && (await tool(a, "messages.set", { conversation: a, handle: "x" })).startsWith("NO"), "no tool names an agent, or gives it a tag");
   const hand = /[a-z0-9]{6,12}-[0-9a-f]{8}/.exec(await tool(b, "memory_write", { kind: "handoff", to: "tests", description: "Rerun heron" }))[0];
+  ok((await client.call("chat.list", {})).result.can?.includes("rename"), "a page is told that a name can be changed on this host");
   ok(H.memory.get(hand).for === a && (await tool(a, "memory_read", { id: hand })).includes("Rerun heron") && (await tool(c, "memory_read", { id: hand })).startsWith("NO"), "a handoff to @tests: the one in its writer's group, never the other of that name");
   await set(a, { handle: "checks" });
   ok((await tool(a, "memory_read", { id: hand })).includes("Rerun heron") && H.memory.forTurn(a, "x", H.memory.scopesFor([SB]), { handle: "checks" }).includes("Rerun heron"), "…its own under a new name too");

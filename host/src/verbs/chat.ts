@@ -5,7 +5,9 @@
 //                                                             it: the same one again gives the conversation it made)
 //   chat.list {}                                           -> {chats: [meta + last, running, turn?, queued, cut?],
 //                                                             claudeModels,
-//                                                             modes, folder, home, work}   (turn: the one that runs; cut: {turn, by, why?}, the
+//                                                             modes, folder, can, home, work}   (can: what not every
+//                                                             host does for its agents: "rename", one that has a name for
+//                                                             messages gets another; turn: the one that runs; cut: {turn, by, why?}, the
 //                                                             last turn, if it was cut off and none has run since, and
 //                                                             who did it: person, host, program or nobody (the host was
 //                                                             killed);

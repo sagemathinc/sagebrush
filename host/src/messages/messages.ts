@@ -295,8 +295,8 @@ export function openMessages(o: MessagesOptions) {
   /** stand-ins that no agent and no other host was given yet, since this host started */
   const unknown = new Set<string>();
   /** A name of the host's making for a conversation: its title's, or a stand-in; no other agent's here, now or before. */
-  function made(conversation: string, used = usedBut(conversation)): { handle: string; auto: "title" | "plain" } {
-    const known = o.known?.() ?? [], free = (h: string) => !used.has(h) && !inName([h], known);
+  function made(conversation: string, used = usedBut(conversation), known = o.known?.() ?? []): { handle: string; auto: "title" | "plain" } {
+    const free = (h: string) => !used.has(h) && !inName([h], known);
     let title = "";
     try { title = o.chats.titleOf(conversation, (s) => scrubCredentials(s, known)); } catch (e) { log(`[messages] ${conversation}: its title couldn't be read (${(e as Error).message})`); }
     const base = hasCredential(title, known) ? "" : nameFrom(title);
@@ -316,8 +316,9 @@ export function openMessages(o: MessagesOptions) {
   }
   // (those from before every agent had one, together; also one whose name couldn't be written as it was made)
   {
-    const without = [...new Set([...(o.chats.ids?.() ?? []), ...Object.keys(st.agents)])].filter((c) => !entry(c)?.handle).map((c) => [o.chats.get(c)?.meta.created ?? 0, c] as const).sort((x, y) => x[0] - y[0]).map(([, c]) => c), used = usedBut(""), agents = { ...st.agents };
-    for (const c of without) { const n = made(c, used); used.add(n.handle); agents[c] = { ...n, tags: agents[c]?.tags ?? [] }; }
+    const without = [...new Set([...(o.chats.ids?.() ?? []), ...Object.keys(st.agents)])].filter((c) => !entry(c)?.handle).map((c) => [o.chats.get(c)?.meta.created ?? 0, c] as const).sort((x, y) => x[0] - y[0]).map(([, c]) => c), used = usedBut(""), agents = { ...st.agents }, known = without.length ? o.known?.() ?? [] : [];
+    // (the keys this host knows are read once for all of them: with a thousand chats that's most of what a first start takes)
+    for (const c of without) { const n = made(c, used, known); used.add(n.handle); agents[c] = { ...n, tags: agents[c]?.tags ?? [] }; }
     if (without.length) try { commit({ ...st, agents }); log(`[messages] ${without.length} agent${without.length === 1 ? " was" : "s were"} given a name`); } catch (e) { log(`[messages] agents couldn't be given their names: ${(e as Error).message}`); }
     if (kept.newer()) try { commit(st); } catch (e) { log(`[messages] the agents' names couldn't be written so that an older host can come next: ${(e as Error).message}`); }
   }
@@ -519,6 +520,8 @@ export function openMessages(o: MessagesOptions) {
     held: () => { const kn = o.known?.() ?? []; return st.held.filter((x) => !x.there && !x.over).map((x) => { const { fromConversation: _f, toConversation: _t, sent: _s, went: _w, there: _th, place, host, ...m } = mask(x, kn); return { ...m, ...(host ? { to: `${m.to}@${away.placeNow(host) ?? place}` } : {}), text: m.text.slice(0, 200) }; }); },
     directory: () => Object.entries(st.agents).map(([conversation, e]) => ({ conversation, ...e })),
     handleOf: (conversation: string) => entry(conversation)?.handle,
+    /** whether its name is of this host's making, and nobody's choice */
+    isAuto: (conversation: string) => !!entry(conversation)?.auto,
     tagsOf: (conversation: string) => entry(conversation)?.tags ?? [],
     /** the conversations with that handle that a scope reaches: host, or group:<tag> */
     agentsNamed: (handle: string, scope: string) => (scope === "host" ? named(handle) : scope.startsWith("group:") ? named(handle, [scope.slice(6)]) : []),
@@ -526,8 +529,16 @@ export function openMessages(o: MessagesOptions) {
     handleFree: (h: string, tags: readonly string[] = []) => !taken(h, tags),
     /** the conversation an agent hands off to by a handle, if it may (memory's handoffs: the same rule as a message) */
     /** Whose a name was before names could change. */
-    whoseWas: (handle: string): string | undefined => (st.was && Object.hasOwn(st.was, handle) ? st.was[handle] : undefined),
-    handOffTo: (conversation: string, to: string) => { const c = meant(conversation, to); return c && mayWrite(conversation, c) ? c : undefined; },
+    whoseWas: (handle: string): string | undefined => {
+      if (st.was && Object.hasOwn(st.was, handle)) return st.was[handle];
+      // (one that came while an earlier host ran here again: the only one that has or had it)
+      const l = hadName(handle);
+      return l.length === 1 && !st.retired.some((r) => r.handle === handle && !r.by) ? l[0] : undefined;
+    },
+    handOffTo: (conversation: string, to: string, scope = "host") => {
+      const tag = scope.startsWith("group:") ? scope.slice(6) : undefined, l = named(to, entry(conversation)?.tags ?? []).filter((c) => c !== conversation && (tag === undefined || entry(c)!.tags.includes(tag)) && mayWrite(conversation, c));
+      return l.length === 1 ? l[0] : undefined;
+    },
     /** A conversation is about to be removed: which of other hosts' messages its agents had, kept from before it goes. If
      *  that can't be written it isn't removed (this throws): nothing else says that they came. */
     keepHad(conversation: string, had: Iterable<string>) {
