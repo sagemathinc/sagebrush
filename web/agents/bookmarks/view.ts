@@ -21,7 +21,7 @@ export type ViewOptions = {
   go: (m: Mark) => void;
   projects: () => { id: string; name: string }[];
   /** why some may not be here (page/missing.ts); none: all are */
-  missing: () => { text: string; do?: true; how?: () => void }[];
+  missing: () => { text: string; do?: true; how?: { says: string; run: () => void } }[];
   /** what they opened; off: nothing is noted in this browser. remove: one thing, or (null) all of it, on every device */
   history: { all: () => Seen[] | null; off: () => boolean; /** why something isn't kept, in words; "": all is */ trouble: () => string; setOff: (on: boolean) => void; remove: (to: string | null) => Promise<void> };
   /** the tab shown: "" the bookmarks, "history" */
@@ -155,7 +155,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
       out.push(line(m as Seen, n));
     }
     list.replaceChildren(...out);
-    const lines = miss.map((x) => { const p = el("p", "k-none k-miss", {}, x.text); if (x.how) { const b = el("button", "k-more", { type: "button" }, "How to update"); b.onclick = x.how; p.append(" ", b); } return p; });
+    const lines = miss.map((x) => { const p = el("p", "k-none k-miss", {}, x.text); if (x.how) { const b = el("button", "k-more", { type: "button" }, x.how.says); b.onclick = x.how.run; p.append(" ", b); } return p; });
     if (!its.length && (narrowed || !lines.length || (his && o.history.off()))) list.append(el("p", "k-none", {}, narrowed ? (his ? "Nothing you opened fits that." : "No bookmark fits that.") : his ? (o.history.off() ? "Nothing is noted here." : "Nothing yet. The chats and files you open are listed here.") : "Nothing yet. Use the bookmark icon on a message, notebook cell, chat, file or whiteboard. To see bookmarks from another browser, pair both browsers with the same host."));
     if (its.length > most) { const b = el("button", "k-more", { type: "button" }, `Show more (${its.length - most})`); b.onclick = () => { most += SHOWN; draw(); }; list.append(b); }
     if (other) { const b = el("button", "k-more", { type: "button" }, `${other} in ${his ? "Bookmarks" : "History"}`); b.onclick = () => to(his ? "" : "history", true); list.append(b); }
