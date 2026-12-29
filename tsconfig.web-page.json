@@ -29,6 +29,7 @@
     "web/agents/memory/view.ts",
     "web/agents/usage/view.ts",
     "web/agents/bookmarks/view.ts",
+    "web/agents/projects/window.ts",
     "web/agents/global/index.ts",
     "web/agents/page/older-files.ts",
     "web/agents/fleet/page.ts",
