@@ -1,12 +1,12 @@
 // What an agent is told of a board it just wrote, in the browser and on a host, by the file tools' write and edit and by
 // the whiteboard tools (agents/om/whiteboard-tools.ts, host/src/tools/whiteboard-tools.ts): why a text isn't a board the
 // page can open (nothing is written then), and else what's wrong with it: `sagebrush board check`'s problems
-// (check-text.ts) and formulas damaged on the way (a lost JSON escape, "\frac" become a form feed: nb-check.ts), each
+// (board-text.ts) and formulas damaged on the way (a lost JSON escape, "\frac" become a form feed: nb-check.ts), each
 // with the item it's in by id. Of a step of the whiteboard tools, only what the step brought is told.
 import { formatError, isBoard } from "./doc";
-import { checkText, isObj, MAX_DEPTH, tooDeep } from "./check-text";
+import { checkText, isObj, MAX_DEPTH, tooDeep } from "../board-text";
 import type { Own } from "./agent-ops";
-import { besideMath, LINES_MAX, markdownProblems, mathSpans, tooLong } from "../agents/om/nb-check";
+import { besideMath, markdownProblems, mathSpans, tooLong } from "../agents/om/nb-check";
 
 type Katex = { renderToString(tex: string, o: Record<string, unknown>): string };
 export type BoardLook = {
@@ -93,10 +93,9 @@ const TIME_MAX = 3000;
 /** How much of round items' texts is read to say whether they are cut: the sum of their lengths' squares, one of 5,000
  *  characters or 250 of 300. */
 const CUTS_MAX = 5000 ** 2;
-const UNREAD = `than ${LINES_MAX.toLocaleString("en-US")} lines, so its formulas weren't checked.`;
-/** `unread`: the texts too long for their formulas to be looked for; `late`: how many there was no time for; `deep`: it
+/** `unread`: the texts too long for their formulas to be looked for, and in what; `late`: how many there was no time for; `deep`: it
  *  nests too deep to be checked, though it opens. */
-type Look = { doc: any; refused: string | null; list: Found[]; unread: string[]; late: number; deep?: boolean };
+type Look = { doc: any; refused: string | null; list: Found[]; unread: { path: string; over: string }[]; late: number; deep?: boolean };
 const refusal = (d: any) => formatError(d) ?? (isBoard(d) ? null : "not a board: a document needs nodes (or pages of them)");
 /** `skip`: whether a text's formulas aren't looked at (one the change left as it was), for a step: all its problems, to be
  *  compared with those there were. */
@@ -125,13 +124,13 @@ function found(text: string, katex: Katex | null, skip?: (d: any, t: { path: str
   const refused = refusal(doc);
   if (refused) return { doc, refused, ...none };
   const list: Found[] = problems.map((p) => ({ path: p.path, message: p.message, line: `${p.path || "the board"}${itemAt(doc, p.path)}: ${p.message}`, warning: p.level === "warning" }));
-  const unread: string[] = [], until = performance.now() + TIME_MAX;
+  const unread: Look["unread"] = [], until = performance.now() + TIME_MAX;
   let late = 0;
   for (const t of texts(doc)) {
     if (skip?.(doc, t)) continue;
     if (performance.now() > until) { late++; continue; }
     const over = tooLong(t.text), of = markdownProblems(t.text, katex), n = over ? null : lostN(t.text);
-    if (over) unread.push(t.path);
+    if (over) unread.push({ path: t.path, over });
     if (n) of.push(`a line break in a formula before "${n}" (a lost \\n: \\n${n}?)`);
     for (const m of of) list.push({ path: t.path, message: m, line: `${t.path}${itemAt(doc, t.path)}: ${m}`, warning: false, text: true });
   }
@@ -139,7 +138,7 @@ function found(text: string, katex: Katex | null, skip?: (d: any, t: { path: str
 }
 
 /** That the formulas of a text or more weren't checked, the first by name ("": all were). */
-const unreadSaid = ({ unread: l, late, deep }: Look, name: (path: string) => string) => (deep ? `\nIt wasn't checked: its frames nest more than ${MAX_DEPTH} levels of JSON deep.` : "") + (late ? `\nThe formulas of ${late} more text${late === 1 ? "" : "s"} weren't checked: that took too long.` : "") + (l.length ? `\n${name(l[0]!)} has more ${UNREAD}${l.length > 1 ? ` So have ${l.length - 1} more.` : ""}` : "");
+const unreadSaid = ({ unread: l, late, deep }: Look, name: (path: string) => string) => (deep ? `\nIt wasn't checked: its frames nest more than ${MAX_DEPTH} levels of JSON deep.` : "") + (late ? `\nThe formulas of ${late} more text${late === 1 ? "" : "s"} weren't checked: that took too long.` : "") + (l.length ? `\n${name(l[0]!.path)} has ${l[0]!.over}, so its formulas weren't checked.${l.length > 1 ? ` Nor were those of ${l.length - 1} more long text${l.length === 2 ? "" : "s"}.` : ""}` : "");
 /** Problems as an answer lists them, the errors first. */
 function listed(l: Found[], line: (f: Found) => string): string {
   const lines = [...l.filter((f) => !f.warning), ...l.filter((f) => f.warning)].slice(0, LISTED).map(line).map((x) => `\n- ${x.length > LONG ? x.slice(0, LONG - 1) + "…" : x}`);

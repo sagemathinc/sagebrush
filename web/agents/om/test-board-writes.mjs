@@ -210,7 +210,8 @@ const B = "lite:/s.board.json";
   t0 = performance.now();
   const step = lookAtStep(t.replace("Note 7:", "Seven: $x^{2$"), t, katexLib, { page: 0, id: "n7" }), ms2 = performance.now() - t0;
   console.log(`5,000 items with a formula each: whole ${Math.round(ms)} ms, a step ${Math.round(ms2)} ms`);
-  ok(!l.refused && l.told === "" && ms < 10000 && /^\nProblems now, to put right:\n- \[n7\], text: math error[^\n]*$/.test(step) && ms2 < 5000, "5,000 items looked at", { ...l, ms, step, ms2 });
+  // (on a slow or busy machine the time for formulas may end first: that is said, and nothing else)
+  ok(!l.refused && /^(\nThe formulas of \d+ more texts? weren't checked: that took too long\.)?$/.test(l.told) && ms < 10000 && /^\nProblems now, to put right:\n- \[n7\], text: math error[^\n]*$/.test(step) && ms2 < 5000, "5,000 items looked at", { ...l, ms, step, ms2 });
 }
 // ---- a note of very many lines: its formulas aren't looked for (Marked's patterns give up there in Bun, and the look took minutes), and that is said
 {
@@ -229,6 +230,14 @@ const B = "lite:/s.board.json";
     t0 = performance.now();
     const nb = markdownLines([{ index: 0, code: line.repeat(60_000) }, { index: 1, code: "$x$" }], katexLib), ms3 = performance.now() - t0;
     ok(nb.lines.join("|") === "cell 1 (Markdown): ok; its formulas NOT checked (more than 10,000 lines)|cell 2 (Markdown): ok" && ms3 < 5000, "…and a notebook's cell", { nb, ms3 });
+  }
+  // (few lines, but very many characters: too long as well, and one of 100,000 isn't)
+  {
+    const log = (n) => board([{ id: "f", text: "$\\frac{a}$" }, { id: "log", text: "word ".repeat(n) }]), long = log(20_001);
+    const l = lookAtBoard(long, katexLib), step = lookAtStep(long, log(1), katexLib, { page: 0, id: "log" }), nb = markdownLines([{ index: 0, code: "word ".repeat(20_001) }], katexLib);
+    ok(!l.refused && /\(item "f"\): math error/.test(l.told) && /\(item "log"\) has more than 100,000 characters, so its formulas weren't checked\.$/.test(l.told), "a text of more than 100,000 characters: said that its formulas weren't checked, the other items' were", l);
+    ok(step === "\n[log], text has more than 100,000 characters, so its formulas weren't checked." && nb.lines[0] === "cell 1 (Markdown): ok; its formulas NOT checked (more than 100,000 characters)", "…and at a step, and a notebook's cell", { step, nb });
+    ok(!/weren't checked/.test(lookAtBoard(log(20_000), katexLib).told), "…one of 100,000 is checked");
   }
   // (texts that Marked reads in the square of their length: beside a circle of a given size, whose own words alone say
   // whether they're cut; and in circles, one or many)

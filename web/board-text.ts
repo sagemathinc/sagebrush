@@ -2,14 +2,15 @@
 // each field against the format's JSON Schema, and what a schema can't say (ids once on their page, edges and tour steps
 // naming items of their page, templates, pictures, stickers, questions, previews). For `sagebrush board check`
 // (src/board-check.ts), which runs its code items too, and for the agents' file tools in the page (a file of its own
-// there), which tell an agent what's wrong with the board it wrote. No Node here.
-import { cleanDoc, formatError, isBoard, isRound, oneEmoji, pageView, VERSION, type BoardDoc, type DocAsk, type DocNode } from "./doc";
-import { cutNotes, type MathRenderer } from "./svg";
-import { cleanPreview } from "./preview";
-import { askProblems } from "./ask";
-import { BOARD_SCHEMA } from "./format-schema";
-import { b64Bytes, pictureSize, pictureUrl, PixelBudget, SVG_MAX_BYTES, svgDataUrl } from "../image-size";
-import { SchemaValidator, didYouMean, step } from "../../src/json-schema";
+// there), which tell an agent what's wrong with the board it wrote. No Node here. (Beside web/board/, not in it: that
+// folder reads nothing from src/, test/modes.test.ts.)
+import { cleanDoc, formatError, isBoard, isRound, oneEmoji, pageView, VERSION, type BoardDoc, type DocAsk, type DocNode } from "./board/doc";
+import { cutNotes, type MathRenderer } from "./board/svg";
+import { cleanPreview } from "./board/preview";
+import { askProblems } from "./board/ask";
+import { BOARD_SCHEMA } from "./board/format-schema";
+import { b64Bytes, pictureSize, pictureUrl, PixelBudget, SVG_MAX_BYTES, svgDataUrl } from "./image-size";
+import { SchemaValidator, didYouMean, step } from "../src/json-schema";
 
 /** Who reads the board, for a later version's message (doc.ts formatError): the page's words when not given. */
 export type Reader = { reader?: string; remedy?: string };

@@ -20,7 +20,7 @@ import { closeSync, openSync, readSync } from "fs";
 import { basename } from "path";
 import { cleanDoc, formatError, isBoard } from "../web/board/doc";
 import type { MathRenderer } from "../web/board/svg";
-import { checkText as checkBoardText, isObj, show, type Problem } from "../web/board/check-text";
+import { checkText as checkBoardText, isObj, show, type Problem } from "../web/board-text";
 import { step } from "./json-schema";
 import { CLI_READER } from "./board-cli";
 import { oneLine, textLines } from "./terminal-text";
@@ -42,8 +42,8 @@ const USAGE = `usage: sagebrush board check FILE [--json] [--no-run] [--timeout 
 
 /** The largest file the board opens (web/board/mount.ts FILE_MAX; the test compares them). */
 export const FILE_MAX = 128 * 2 ** 20;
-export type { Problem } from "../web/board/check-text";
-/** The problems of a board's text without running it (web/board/check-text.ts), this command its reader. */
+export type { Problem } from "../web/board-text";
+/** The problems of a board's text without running it (web/board-text.ts), this command its reader. */
 export const checkText = (text: string, o: { math?: MathRenderer } = {}) => checkBoardText(text, { ...o, ...CLI_READER });
 
 const say = (msg: string) => process.stderr.write(`sagebrush board check: ${oneLine(msg)}\n`);
