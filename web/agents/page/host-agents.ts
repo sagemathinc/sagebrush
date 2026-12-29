@@ -31,7 +31,7 @@ import { locations } from "../../workspace/locations";
 import { NOT_SENT, unsentShown } from "./first-paint";
 import { kindOf } from "../../workspace/paths";
 import { hooks, saysWaits } from "./hooks";
-import { bringChat, fileMode, leaveFiles, boardPlace, placeMoves, syncPlaceUrl, toHomeUnsaved } from "./home";
+import { bringChat, fileMode, leaveFiles, overPlace, placeMoves, syncPlaceUrl, toHomeUnsaved } from "./home";
 import { over, ran } from "./left";
 import { CLAUDE_MODELS } from "./linux-frame";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
@@ -865,14 +865,14 @@ let paneChat = "";
 function waitForPane(t: Thread) {
   if (paneChat === t.id) return;
   paneChat = t.id;
-  firstPane = !fileMode && !boardPlace.on && delegateUi?.showing() == null && isHostChat(t.id) && !t.artifacts.length && openArtifact === null && !hostOf(t.id)?.chats.lastOf(t.id)
+  firstPane = !fileMode && !overPlace() && delegateUi?.showing() == null && isHostChat(t.id) && !t.artifacts.length && openArtifact === null && !hostOf(t.id)?.chats.lastOf(t.id)
     ? { chat: t.id, place: placeMoves(), pane: paneChanges } : null;
 }
 function firstFiles(t: Thread) {
   const wanted = firstPane;
   if (wanted?.chat !== t.id) return;
   firstPane = null;
-  if (t.id === state.current && !fileMode && !boardPlace.on && wanted.place === placeMoves() && wanted.pane === paneChanges) setOpenArtifact(lastOpen(t));
+  if (t.id === state.current && !fileMode && !overPlace() && wanted.place === placeMoves() && wanted.pane === paneChanges) setOpenArtifact(lastOpen(t));
 }
 /** A chat changed: its files are the host's, a new one of the running turn is shown, and it's drawn if it's the one shown. */
 function drawn(l: Live, id: string) {
@@ -1627,7 +1627,11 @@ const hostAgents: import("./state").HostAgents = {
     });
   },
   places: () => searcher.places(toSearch),
-  away: () => (ourHosts() ?? []).filter((r) => { const k = live.get(r.id); return !k?.listed && !!k?.link.down && !k.link.client; }).map((r) => r.name).sort(),
+  away: () => hostAgents.unheard()?.away ?? [],
+  unheard() {
+    const l = ourHosts()?.filter((r) => !live.get(r.id)?.listed), down = (r: HostRecord) => { const k = live.get(r.id); return !!k?.link.down && !k.link.client; };
+    return l ? { asked: l.filter((r) => !down(r)).map((r) => r.name).sort(), away: l.filter(down).map((r) => r.name).sort() } : null;
+  },
   searched: () => searcher.closed(),
   keptHere: () => searcher.size(),
   async isOn(host, id) {

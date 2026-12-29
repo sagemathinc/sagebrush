@@ -6,7 +6,7 @@
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 import { accountHash } from "../sync-protocol/protocol";
-import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_FORGOTTEN, HOSTS_KEY, inDoubt, LEAVING_KEY, linkEpoch, onlyHere, OWNER_KEY, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
+import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_FORGOTTEN, HOSTS_KEY, inDoubt, LEAVING_KEY, linkEpoch, lossAtSignOut, OWNER_KEY, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
 import { accountAsked, doubtHere, DOUBT_EVENT, DOUBT_KEY, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "./signed-in";
 import { showReloadNotice } from "./notice";
 
@@ -158,7 +158,7 @@ export interface DeleteHost {
   /** runs `go` once the page's pending edits are saved, or not at all; `go` says whether the account is gone (if not, what
    *  was put away to leave the page comes back) */
   leave(go: () => Promise<boolean>): Promise<void>;
-  /** whether to go on, asked before the site is: the person, where notes or board posts are in this browser only, or that
+  /** whether to go on, asked before the site is: the person, where bookmarks, notes or board posts are in this browser only, or that
    *  can't be told, as `forget` deletes them */
   mayForget(): Promise<boolean>;
   /** what this browser forgets with a sign-out: who was signed in, its paired hosts, its copies of what they have (notes and
@@ -510,7 +510,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     //  answer is yes)
     item("Sign out", () => void (pageHooks().asks?.() ? Promise.resolve(true) : askSignOut({ parent: slot, returnFocus: btn })).then((yes) => (yes ? navigate(signOut, false) : undefined)));
     if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
-    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget, forget: forgetHere, dialog: (title, mayClose) => (deleting = accountDialog(title, { returnFocus: btn }, mayClose)), over: () => gone }));
+    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget: () => mayForget(true, confirm), forget: forgetHere, dialog: (title, mayClose) => (deleting = accountDialog(title, { returnFocus: btn }, mayClose)), over: () => gone }));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       if (browsers) browsers.hidden = !host.browsers!();
@@ -597,20 +597,27 @@ export const BEGUN_QUESTION = "Setting up My files, begun here, may still finish
 
 /** What a sign-out asks when something all the person's agents share, written here, is on no host yet (agents/global/db.ts). */
 export const ONLY_HERE_QUESTION =
-  "Some notes or board posts are only in this browser: none of your hosts has them yet. Signing out deletes them. Sign out anyway?";
+  "Some changes, such as notes or board posts, are saved only in this browser. Signing out deletes them. Sign out anyway?";
 /** …and when this browser can't say whether anything is (it's slow to answer, or can't read it). */
 export const MAYBE_ONLY_HERE_QUESTION =
-  "This browser can't tell now whether your hosts have all your notes and board posts. Signing out deletes any that are only here. Sign out anyway?";
+  "This browser can't tell whether your hosts have all your bookmarks, notes and board posts. Signing out deletes any that are only here. Sign out anyway?";
 
 /** What the account's deletion asks in the same cases, before the site is asked for anything. */
 export const DELETE_ONLY_HERE_QUESTION =
-  "Some notes or board posts are only in this browser: none of your hosts has them yet. Deleting your account deletes them too, and nothing brings them back. Delete it anyway?";
+  "Some changes, such as notes or board posts, are saved only in this browser. Deleting your account deletes them too, and nothing brings them back. Delete it anyway?";
 export const DELETE_MAYBE_ONLY_HERE_QUESTION =
-  "This browser can't tell now whether your hosts have all your notes and board posts. Deleting your account deletes any that are only here, and nothing brings them back. Delete it anyway?";
-/** Whether this browser may forget what forgetHere deletes: at once where hosts have it all, else as the person says. */
-async function mayForget(): Promise<boolean> {
-  const here = await onlyHere().catch(() => null);
-  return here === false || confirm(here ? DELETE_ONLY_HERE_QUESTION : DELETE_MAYBE_ONLY_HERE_QUESTION);
+  "This browser can't tell whether your hosts have all your bookmarks, notes and board posts. Deleting your account deletes any that are only here, and nothing brings them back. Delete it anyway?";
+
+/** Keeping a bookmark at sign-in makes it yours here. Only a host can carry it to another browser. */
+async function mayForget(deleting: boolean, ask: (text: string) => boolean): Promise<boolean> {
+  const here = await lossAtSignOut().catch(() => null);
+  if (!here) return ask(deleting ? DELETE_MAYBE_ONLY_HERE_QUESTION : MAYBE_ONLY_HERE_QUESTION);
+  const n = here.bookmarks;
+  if (!n) return !here.other || ask(deleting ? DELETE_ONLY_HERE_QUESTION : ONLY_HERE_QUESTION);
+  const what = n === 1 ? "1 bookmark is" : `${n} bookmarks are`, them = n === 1 ? "it" : "them";
+  const more = here.other ? " Other changes saved only here, such as notes or board posts, will also be lost." : "";
+  const action = deleting ? "Deleting your account" : "Signing out";
+  return ask(`${what} saved only in this browser. ${action} deletes ${them} for good.${more} ${deleting ? "Delete your account" : "Sign out"} anyway?`);
 }
 
 /** My files is still opening, and only it can delete this browser's copies of the account's files: waited for, shown, for as
@@ -645,7 +652,7 @@ function untilOpen(opening: Promise<boolean>): Promise<"on" | "keep" | "stay"> {
 }
 
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
- *  reached Cloud, the person asked (what wasn't sent stays here); and asked last about notes and posts that go with a
+ *  reached Cloud, the person asked (what wasn't sent stays here); and asked last about bookmarks, notes and posts that go with a
  *  sign-out, as no host has them or that can't be told. Whether to sign out. */
 export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number; leave?: () => Promise<boolean> } = {}): Promise<boolean> {
   const hooks = pageHooks();
@@ -659,7 +666,7 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   //  once what's open is let go of, which keeps such an edit in a copy)
   const drops = () => { let k = 0; try { k = unsaved ? unsaved() : 0; } catch {} return k > 0 && !ask(unsavedQuestion(k)); };
   // (asked last, but before anything open is let go of)
-  const leave = async () => { const here = await onlyHere(); return (here === false || ask(here ? ONLY_HERE_QUESTION : MAYBE_ONLY_HERE_QUESTION)) && (!o.leave || ((await o.leave()) && !drops())); };
+  const leave = async () => (await mayForget(false, ask)) && (!o.leave || ((await o.leave()) && !drops()));
   if (!o.leave && drops()) return false;
   // (what stays here was said, and what wasn't sent)
   if (open === "keep") return leave();
