@@ -16,6 +16,10 @@
 /* (its line is kept from the start: what's under it stays where it is as it fills) */
 .win .use-sub { color: var(--muted); font-size: 13.5px; min-height: 1.45em; }
 .win .use-not { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--side); font-size: 13px; }
+.win .use-subscription { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 2px 20px; padding: 8px 0; font-size: 13.5px; }
+.win .use-subscription + .use-subscription { border-top: 1px solid var(--line); }
+.win .use-subscription small { display: block; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.win .use-subscription .lim { max-width: none; }
 .win .use-line { font-size: 13.5px; min-height: 1.45em; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .win .use-plot { position: relative; height: 132px; padding-left: 52px; border-radius: 2px; touch-action: pan-y; }
 .win .use-plot:focus-visible { outline: 2px solid var(--accent2); outline-offset: 6px; }
@@ -52,6 +56,7 @@
   .win .use-place { flex: 1; max-width: none; min-height: 40px; margin: 0; }
   .win .use-table :is(th, td) { padding-left: 8px; font-size: 13px; } .win .use-table.chats :is(th, td) { width: 72px; }
   .win .use-big { font-size: 21px; }
+  .win .use-subscription { grid-template-columns: minmax(0, 1fr); }
   .win .use-foot { flex-direction: column; align-items: stretch; }
 }
 /* (a phone: the cache's column is left to the file, so the models keep their names) */

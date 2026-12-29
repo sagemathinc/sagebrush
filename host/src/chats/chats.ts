@@ -1839,7 +1839,10 @@ export class Chats {
       }
       if (WORK.has(String(event.type)) && !worked) { worked = true; goesNot(); }
       if (event.type === "model_prep" && event.state === "failed") { ungiven = true; said = "program"; }
-      if (event.type === "turn_usage") event = priced(event as { models?: ModelUse[] }) as Record<string, unknown>;
+      if (event.type === "turn_usage") {
+        event = priced(event as { models?: ModelUse[] }) as Record<string, unknown>;
+        if (account?.subscription) event = { ...event, subscription: account.subscription };
+      }
       // (not signed in, and it did nothing: the messages wait for that (`waits`). One it had begun on is only told so)
       if (event.type === "turn_error" && event.code === NOT_SIGNED_IN && !worked) { ungiven = out = true; event = { ...event, waits: true }; }
       if (!live()) return false;
@@ -1938,7 +1941,7 @@ export class Chats {
     // (its program is installed first, if it isn't here: the subscription is chosen after)
     const opts = again?.opts ?? { model: modelOf(l.meta), effort: l.meta.effort };
     const ready = this.o.prepare?.(agent) ?? (again ? async () => {} : null), sub = () => this.o.account?.(l.meta) ?? { id: "default" };
-    const account = ready ? null : sub();
+    let account: Account | null = ready ? null : sub();
     // (what a restart needs to go on as it was: on disk before it waits. While it does, one may be taken back: withdraw)
     if (ready) {
       this.ungiven.set(chat, { turn: turnId, program: agent === "open" ? "" : agentName(agent), msgs, failed: false, opts });
@@ -1985,7 +1988,16 @@ export class Chats {
         this.ungiven.delete(chat);
         try { this.keepWaits(l); return true; } catch { this.ungiven.set(chat, u); return false; }
       };
-      const run = (to: Emit) => (given = true, this.driver(agent).turn(key, turnId, make(), to, account ?? sub(), make, hands));
+      const run = (to: Emit) => {
+        given = true;
+        account ??= sub();
+        const name = (id: string) => id === "default" ? "this host's own sign-in" : `“${id}”`, nearly = account.nearlyFrom;
+        if (nearly) this.notice(chat, `${name(nearly.id)[0].toUpperCase()}${name(nearly.id).slice(1)} is nearly full (${Math.min(99, Math.round(nearly.used * 100))}% of its ${nearly.of === "five" ? "5 hours" : "week"} used). Switched to ${name(account.id)}.`);
+        if (account.limitedFrom) {
+          this.notice(chat, `The usage limit for ${name(account.limitedFrom)} was reached. Switched to ${name(account.id)}.`);
+        }
+        return this.driver(agent).turn(key, turnId, make(), to, account, make, hands);
+      };
       t = ready ? preparedTurn(turnId, agent === "open" ? "" : agentName(agent), emit, ready, run, { again: !!again, held: () => this.hurried, off }) : run(emit);
     }
     catch (e) { this.goesOnWith.delete(turnId); if (retried) this.begun.delete(chat); this.its.delete(chat); if (coming()) this.arriving.delete(chat); this.cutSaid.delete(turnId); this.freshRuns.delete(chat); try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }

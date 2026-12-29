@@ -10,6 +10,7 @@ import type { Turn } from "../usage/data";
 import { $, toast } from "./dom";
 import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
+import { factsOf, text } from "./host-facts";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { openPricesSoon } from "./open-models";
 import { drawAnew } from "./render";
@@ -49,13 +50,17 @@ async function load(): Promise<View | null> {
     usage,
     // (a chat is its own computer's: one that names another's has no name here)
     title: (place, id) => { if (!place) return state.threads.find((t) => t.id === id)?.title ?? null; const l = hostAgents?.about(id); return l?.host === place ? l.title : null; },
+    subs: () => (ourHosts() ?? []).flatMap((r) => factsOf(linkOf(r)).programs.flatMap((p) => (p.installed ? p.accounts : []).flatMap((s) => (s.usage && s.signedIn ? [{ place: r.id, where: r.name, program: p.name, name: s.id === "default" ? `${r.name}'s own` : text(s.id, 64), own: s.id === "default", who: s.who, usage: s.usage }] : [])))),
     openChat(id) { leavePlaces(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
   })); }, () => { opening = null; return null; });
   return opening;
 }
+const subsChanged = () => view?.changed();
 async function show() {
   const at = forgotten, v = await load();
   if (at !== forgotten) return;
+  // (how much of the subscriptions is used: as it's known, and asked for now)
+  if (v) for (const r of ourHosts() ?? []) { const f = factsOf(linkOf(r)); f.told.add(subsChanged); if (linkOf(r).client) void f.afresh(); }
   if (v) { v.open(); priceOld(state.threads.filter((t) => !hostAgents?.has(t.id))); } else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 
@@ -78,6 +83,44 @@ if (typeof window !== "undefined" && uiNext()) {
   // (signed out, here or in another tab: nothing of it stays on the page)
   window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; view?.gone(); side.hidden = true; row(); });
   // (the box a click on a turn's tokens opens: a turn of before with no cost gets its estimate)
-  document.addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement; if (d.open && d.dataset?.k === "meta:tokens") priceOld([current()]); }, true);
+  document.addEventListener("toggle", async (e) => {
+    const d = e.target as HTMLDetailsElement;
+    if (!d.open || !["meta:time", "meta:tokens"].includes(d.dataset?.k ?? "")) return;
+    if (d.dataset.k === "meta:tokens") priceOld([current()]);
+    // Keep addresses out of the thread, exports and usage reports. A missing answer leaves just the recorded name.
+    const slot = d.querySelector<HTMLElement>("[data-identity]");
+    if (!slot || slot.textContent) return;
+    const host = hostAgents?.about(current().id)?.host, record = ourHosts()?.find((h) => h.id === host);
+    if (!record) return;
+    const link = linkOf(record), client = link.client;
+    if (!client) return;
+    const r = await client.call("accounts.who", { identity: slot.dataset.identity });
+    const who = text((r.result as { who?: unknown } | undefined)?.who, 120);
+    if (who && slot.isConnected && client === link.client) slot.textContent = ` · ${who}`;
+  }, true);
   document.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.("[data-use-all]")) void show(); });
+  boxesOver();
+}
+
+/** What a click on a turn's time or tokens opens lies over the page (index.html): over its line where there's no room under
+ *  it, and within the messages' width; shut by a press anywhere else, and by Escape. */
+function boxesOver() {
+  const OPEN = 'details.meta[open][data-k^="meta:"]', log = $("#log");
+  // (before the messages' own listener, which looks where their end is: render.ts mountToEnd)
+  document.addEventListener("toggle", (e) => {
+    const d = e.target as HTMLElement;
+    if (!d.matches?.(OPEN) || !log.contains(d)) return;
+    const box = d.lastElementChild as HTMLElement, line = d.parentElement!.getBoundingClientRect(), all = log.getBoundingClientRect();
+    d.classList.remove("over"); box.style.marginLeft = "";
+    const r = box.getBoundingClientRect(), at = d.getBoundingClientRect();
+    d.classList.toggle("over", r.bottom > all.bottom - 4 && at.top - r.height - 10 > all.top);
+    if (r.right > line.right) box.style.marginLeft = `${Math.max(line.left - r.left, line.right - r.right)}px`;
+  }, true);
+  document.addEventListener("pointerdown", (e) => { for (const d of log.querySelectorAll<HTMLDetailsElement>(OPEN)) if (!d.contains(e.target as Node)) d.open = false; }, true);
+  document.addEventListener("keydown", (e) => {
+    const d = e.key === "Escape" ? document.activeElement?.closest<HTMLDetailsElement>(OPEN) : null;
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    d.open = false; d.querySelector("summary")!.focus();
+  }, true);
 }

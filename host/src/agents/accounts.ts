@@ -32,7 +32,7 @@ import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, 
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { ChatMeta } from "../chats/log.ts";
-import { availableAt, Pool } from "../pool.ts";
+import { limitedUntil, nearlyFull, Pool, type Used, usedOf } from "../pool.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import { AGENT_KINDS, agentName, type AgentKind, type AgentPrograms, type SignInStatus } from "./programs.ts";
 import type { Account } from "./turn.ts";
@@ -42,16 +42,32 @@ const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const MAX_ACCOUNTS = 32;
 const isSpec = (a: any): a is AccountSpec => !!a && typeof a === "object" && typeof a.id === "string" && ID_RE.test(a.id) && AGENT_KINDS.includes(a.agent)
   && (a.configDir === undefined || (typeof a.configDir === "string" && a.configDir.length > 0 && a.configDir.length <= 1024 && !a.configDir.includes("\0")));
-export const ACCOUNTS: StateFormat<{ accounts: AccountSpec[] }> = {
+export const ACCOUNTS: StateFormat<{ accounts: AccountSpec[]; identities?: Record<string, string>; signIns?: Record<string, string[]> }> = {
   name: "accounts",
   version: 1,
   initial: () => ({ accounts: [] }),
   check(d: any) {
     if (!d || !Array.isArray(d.accounts) || d.accounts.length > MAX_ACCOUNTS || !d.accounts.every(isSpec)) throw new Error("accounts: a list of {id, agent, configDir?}");
     if (new Set(d.accounts.map((a: AccountSpec) => `${a.agent}/${a.id}`)).size !== d.accounts.length) throw new Error("accounts: an id is listed twice");
+    if (d.identities !== undefined && (!d.identities || typeof d.identities !== "object" || Array.isArray(d.identities) || !Object.entries(d.identities).every(([id, who]) => /^[a-f0-9]{32}$/.test(id) && typeof who === "string"))) throw new Error("accounts: invalid sign-in identities");
+    if (d.signIns !== undefined && (!d.signIns || typeof d.signIns !== "object" || Array.isArray(d.signIns) || !Object.entries(d.signIns).every(([id, of]) => /^[a-f0-9]{32}$/.test(id) && Array.isArray(of) && of.every((x) => typeof x === "string")))) throw new Error("accounts: invalid sign-ins of an identity");
     return d;
   },
 };
+
+/** Which sign-in each conversation's turns run on, kept over a restart of the host. `key`: which sign-in the id was (keyOf). */
+type Mine = { chat: string; agent: AgentKind; id: string; key: string };
+export const CHAT_ACCOUNTS: StateFormat<{ chats: Mine[] }> = {
+  name: "chat-accounts",
+  version: 1,
+  initial: () => ({ chats: [] }),
+  check(d: any) {
+    if (!d || !Array.isArray(d.chats) || !d.chats.every((c: any) => c && AGENT_KINDS.includes(c.agent) && [c.chat, c.id, c.key].every((x) => typeof x === "string"))) throw new Error("chats: a list of {chat, agent, id, key}");
+    return d;
+  },
+};
+
+type Names = { identities: Record<string, string>; /** the sign-ins (agent/id) a name was seen on */ signIns: Record<string, string[]> };
 
 export const DEFAULT_ACCOUNT: Account = { id: "default" };
 /** The name of a folder the host makes for an added sign-in, and the file in it that says so (the folder's name). */
@@ -74,10 +90,12 @@ export function isAccountFolder(p: string): boolean {
 const ASK_IN_MS = 10 * 60_000, ASK_OUT_MS = 60_000;
 /** Shown to a client as last heard, it's asked again behind that, but not within this of the last time. */
 const BEHIND_MS = 5000;
+/** What was reported of a subscription is told to the clients this long after. */
+const TELL_MS = 500;
 
 /** A sign-in as the person's clients see it. `unknown`: the program couldn't say whether it's signed in (it failed, or was
  *  too slow), and nothing was known of it before. `key`: which sign-in it is, whatever its name: one added under a removed one's name has another. */
-export type AccountView = { id: string; key: string; signedIn: boolean; unknown?: true; who?: string; removable: boolean; inUse: boolean; /** now() only: the program is being asked */ asking?: true };
+export type AccountView = { id: string; key: string; signedIn: boolean; unknown?: true; who?: string; removable: boolean; inUse: boolean; chats?: string[]; /** how much of it is used (pool.ts); {}: its program has said nothing of that yet */ usage: Used; /** now() only: the program is being asked */ asking?: true };
 /** A program and its sign-ins. `managed`: false for a program given as the host started (SB_CLAUDE, SB_CODEX), whose
  *  sign-in isn't the host's to change. */
 export type AgentAccounts = { agent: AgentKind; name: string; installed: boolean; managed: boolean; accounts: AccountView[]; /** now() only: the program is still looked for */ asking?: true };
@@ -102,7 +120,9 @@ export type AccountsOptions = {
 
 export function accountChoice(stateDir: string, log: (s: string) => void = () => {}, o: AccountsOptions = {}) {
   const file = join(stateDir, "accounts.json"), root = join(stateDir, "accounts");
-  let specs = readState(file, ACCOUNTS).accounts.map((a) => (a.configDir ? { ...a, configDir: resolve(o.work ?? ".", a.configDir) } : a));
+  const saved = readState(file, ACCOUNTS);
+  let names: Names = { identities: saved.identities ?? {}, signIns: saved.signIns ?? {} };
+  let specs = saved.accounts.map((a) => (a.configDir ? { ...a, configDir: resolve(o.work ?? ".", a.configDir) } : a));
   /** a program's own sign-in on this computer, while none is listed for it */
   const own: Record<AgentKind, AccountSpec> = { claude: { id: DEFAULT_ACCOUNT.id, agent: "claude" }, codex: { id: DEFAULT_ACCOUNT.id, agent: "codex" } };
   const listed = (k: AgentKind) => { const mine = specs.filter((a) => a.agent === k); return mine.length ? mine : [own[k]]; };
@@ -181,7 +201,11 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     there.set(k, { installed: !!f, managed: f?.how !== "given", at: Date.now() });
     return f;
   }
-  const viewOf = (s: AccountSpec, managed: boolean) => ({ id: s.id, key: keyOf(s), removable: managed && ["ours", "gone", "replaced"].includes(folderOf(s)), inUse: inUse(s) });
+  const usageOf = (s: AccountSpec) => usedOf(poolOf(s.agent).members.find((m) => m.id === s.id));
+  const viewOf = (s: AccountSpec, managed: boolean) => {
+    const chats = runningOn(s);
+    return { id: s.id, key: keyOf(s), removable: managed && ["ours", "gone", "replaced"].includes(folderOf(s)), inUse: !!chats.length, ...(chats.length && listed(s.agent).length > 1 ? { chats } : {}), usage: usageOf(s) };
+  };
   const heard = (): AgentAccounts[] => AGENT_KINDS.map((agent) => {
     const t = there.get(agent);
     if (!t) return { agent, name: agentName(agent), installed: false, managed: true, accounts: [], asking: true };
@@ -190,9 +214,9 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       return { ...v, signedIn: t.installed && c?.signedIn === true, ...(t.installed && c?.signedIn && c.who ? { who: c.who } : {}), ...(!t.installed || c?.signedIn !== undefined ? {} : c ? { unknown: true } : { asking: true }) };
     }) };
   });
-  /** (who is in use changes with the turns: every client hears those anyway) */
-  const said = (a: AgentKind) => JSON.stringify(heard().find((x) => x.agent === a), (k, v) => (k === "inUse" ? undefined : v));
-  let behind: Promise<void> | null = null;
+  /** (who is in use changes with the turns: every client hears those anyway; of what's used they're told by report()) */
+  const said = (a: AgentKind) => JSON.stringify(heard().find((x) => x.agent === a), (k, v) => (k === "inUse" || k === "chats" || k === "usage" ? undefined : v));
+  let behind: Promise<void> | null = null, telling: ReturnType<typeof setTimeout> | undefined;
   /** Ask the programs again, one round at a time; the clients are told only if something is otherwise than they were
    *  told. */
   function askBehind() {
@@ -209,7 +233,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   let line: Promise<unknown> = Promise.resolve();
   const inLine = <T>(f: () => Promise<T>): Promise<T> => { const p = line.then(f, f); line = p.catch(() => {}); return p; };
   const refuse = (why: string): never => { throw new AccountError(why); };
-  const inUse = (s: AccountSpec) => { const p = placeOf(s); return [...turnOn].some(([c, x]) => x === p && !!o.running?.(c)); };
+  const runningOn = (s: AccountSpec) => { const p = placeOf(s); return [...turnOn].filter(([c, x]) => x === p && o.running?.(c)).map(([c]) => c); };
   /** The program, if the host may change its sign-ins. */
   const mayChange = async (k: AgentKind) => {
     const f = (await o.programs?.findAsync(k)) ?? null;
@@ -227,10 +251,35 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   };
   /** One the host made and someone deleted is made again before a program uses it (it would make its own, unmarked). */
   const ready = (s: AccountSpec) => { if (folderOf(s) === "gone") try { mkdirSync(root, { recursive: true, mode: 0o700 }); makeFolder(s.configDir!); } catch (e) { log(`[accounts] the folder of the ${s.agent} sign-in ${s.id} couldn't be made (${(e as NodeJS.ErrnoException).code})`); } };
-  const write = (next: AccountSpec[]) => { if (!next.every(isSpec)) refuse("a sign-in's folder has too long a path to be kept: nothing was changed"); writeState(file, ACCOUNTS, { accounts: next }); specs = next; };
+  const write = (next: AccountSpec[], as = names) => { if (!next.every(isSpec)) refuse("a sign-in's folder has too long a path to be kept: nothing was changed"); writeState(file, ACCOUNTS, { accounts: next, ...as }); names = as; specs = next; saved.accounts = next; };
+  // A turn keeps only a random reference. The host's private account state remembers each distinct display string once
+  // (what the page's list of sign-ins shows, never a token or an account's id), and whose it was: it outlives a
+  // sign-out, and goes with the last sign-in that had it. Only the person's client can ask for it.
+  function identityOf(s: AccountSpec) {
+    const c = known.get(kid(s)), { identities, signIns } = names;
+    if (!c?.signedIn || !c.who) return;
+    const id = Object.keys(identities).find((id) => identities[id] === c.who) ?? randomBytes(16).toString("hex"), of = signIns[id] ?? [];
+    if (of.includes(kid(s))) return id;
+    const next: Names = { identities: { ...identities, [id]: c.who }, signIns: { ...signIns, [id]: [...of, kid(s)] } };
+    try { writeState(file, ACCOUNTS, { accounts: saved.accounts, ...next }); }
+    catch { log("[accounts] couldn't save the turn's sign-in identity"); return identities[id] && id; }
+    names = next;
+    return id;
+  }
+  /** The names without those only this sign-in had (`who`: its name now, for one kept before it was written whose it was). */
+  function namesWithout(s: AccountSpec, who?: string): Names {
+    const next: Names = { identities: {}, signIns: {} };
+    for (const [id, name] of Object.entries(names.identities)) {
+      const was = names.signIns[id], of = was?.filter((x) => x !== kid(s)) ?? [];
+      if (was ? was.length && !of.length : name === who) continue;
+      next.identities[id] = name;
+      if (of.length) next.signIns[id] = of;
+    }
+    return next;
+  }
   /** Do `f` while no turn can start on this sign-in; refused if one runs on it. */
   async function leave<T>(s: AccountSpec, f: () => Promise<T>): Promise<T> {
-    if (inUse(s)) refuse(`"${s.id}" is in use: a chat is working on it now`);
+    if (runningOn(s).length) refuse(`"${s.id}" is in use: a chat is working on it now`);
     const p = placeOf(s);
     leaving.add(p);
     try {
@@ -254,6 +303,19 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   }
   /** (its folder's name is random; a hash of it says nothing of where it is) */
   const keyOf = (s: AccountSpec) => createHash("sha256").update(`${s.agent}\0${s.configDir ?? ""}`).digest("hex").slice(0, 16);
+  // (kept over a restart: a conversation stays on its subscription, and is told why when it's moved off it. An id that is
+  //  another sign-in by now isn't its own. A file that can't be read, or is a newer host's, is left as it is: a host starts
+  //  without it)
+  const chatsFile = join(stateDir, "chat-accounts.json");
+  let keeps = true;
+  try {
+    for (const c of readState(chatsFile, CHAT_ACCOUNTS).chats) { const s = spec(c.agent, c.id); if (s && keyOf(s) === c.key) current.set(`${c.agent}/${c.chat}`, c.id); }
+  } catch (e) { keeps = false; log(`which subscription each conversation is on couldn't be read, and isn't kept: ${(e as Error).message}`); }
+  function keepCurrent() {
+    if (!keeps) return;
+    const chats = [...current].flatMap(([c, id]): Mine[] => { const at = c.indexOf("/"), agent = c.slice(0, at) as AgentKind, s = spec(agent, id); return s ? [{ chat: c.slice(at + 1), agent, id, key: keyOf(s) }] : []; });
+    try { writeState(chatsFile, CHAT_ACCOUNTS, { chats }); } catch (e) { log(`which subscription each conversation is on couldn't be saved: ${(e as Error).message}`); }
+  }
   /** `was`: the key of the one the person chose (the verbs always give it: an id alone may be another's by now). */
   const find = (k: AgentKind, id: string, was?: string) => {
     const s = spec(k, id) ?? refuse(`there's no ${agentName(k)} sign-in "${id}" on this host`);
@@ -266,7 +328,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     account(meta: ChatMeta): Account {
       const k = meta.agent as AgentKind, pool = pools.get(k);
       if (!AGENT_KINDS.includes(k)) { turnOn.delete(meta.id); return DEFAULT_ACCOUNT; } // (an open model has no sign-in)
-      const on = (s: AccountSpec) => { ready(s); current.set(key(meta), s.id); turnOn.set(meta.id, placeOf(s)); return toAccount(s); };
+      const on = (s: AccountSpec) => { ready(s); if (current.get(key(meta)) !== s.id) { current.set(key(meta), s.id); keepCurrent(); } turnOn.set(meta.id, placeOf(s)); return toAccount(s); };
       // (one with something else, a link say, in its folder's place is no sign-in: no turn runs there)
       const there = listed(k).filter((s) => folderOf(s) !== "replaced"), free = there.filter((s) => !leaving.has(placeOf(s)));
       // (said in the conversation; the message is dropped, so it can be sent again)
@@ -275,15 +337,31 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       refreshOld(k);
       const mine = current.get(key(meta)), isFree = (id?: string) => !!id && free.some((s) => s.id === id);
       const usable = (id: string) => known.get(`${k}/${id}`)?.signedIn !== false && isFree(id);
+      const now = Date.now();
       let p: ReturnType<Pool["pick"]> = {};
-      try { p = pool.pick(isFree(mine) ? mine : undefined, Date.now(), usable); } catch (e) { log(`the subscription pool couldn't pick: ${(e as Error).message}`); }
+      try { p = pool.pick(isFree(mine) ? mine : undefined, now, usable); } catch (e) { log(`the subscription pool couldn't pick: ${(e as Error).message}`); }
       // (none can take a turn now: its own, but never one signed out while another is there, nor one on its way out)
       const kept = isFree(mine) && usable(mine!) ? mine : undefined, next = "next" in p && isFree(p.next) ? p.next : undefined;
-      return on(spec(k, "id" in p && isFree(p.id) ? p.id : kept ?? next ?? free[0].id)!);
+      const chosen = spec(k, "id" in p && isFree(p.id) ? p.id : kept ?? next ?? free[0].id)!;
+      const account = on(chosen);
+      if (listed(k).length > 1) {
+        account.subscription = { id: chosen.id, identity: identityOf(chosen) };
+        // The pool can also move for a better score or a sign-out. Only explain a move forced by a limit.
+        const previous = kept && kept !== chosen.id ? pool.members.find((m) => m.id === kept) : undefined;
+        if (previous && "id" in p) {
+          const nearly = nearlyFull(previous, pool.cost(), now);
+          if (limitedUntil(previous, now)) account.limitedFrom = previous.id;
+          else if (nearly) account.nearlyFrom = { id: previous.id, ...nearly };
+        }
+      }
+      return account;
     },
     /** What the program said of a subscription's windows (as it says it, any time). */
     report(agent: AgentKind, id: string, info: unknown) {
+      const shown = () => { const u = usedOf(poolOf(agent).members.find((m) => m.id === id)); return JSON.stringify([u.five, u.week].map((w) => w && [Math.round(w.used * 100), w.resets]).concat([[u.limited ?? 0]])); }, was = shown();
       for (const x of together(agent, id)) saving(`${agent}/${x}`, () => poolOf(agent).report(x, info));
+      // (the clients are told as what they show changes: the windows of one report come one by one, so once for them)
+      if (shown() !== was && !telling) { telling = setTimeout(() => { telling = undefined; o.changed?.(); }, TELL_MS); telling.unref?.(); }
     },
     /** Its turn ended limited by that subscription: marked limited, unless the program already said until when. */
     limited(meta: ChatMeta) {
@@ -295,15 +373,16 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       for (const m of members) if (!(m.limited_until && m.limited_until > Date.now())) saving(`${meta.agent}/${m.id}`, () => pool.report(m.id, { status: "rejected" }));
       log(`the subscription ${id} (${meta.agent}) is limited: the next turns use another while there is one`);
     },
+    who: (id: string) => Object.hasOwn(names.identities, id) ? names.identities[id] : undefined,
     /** …when a turn of its can run again (ms): now, if another subscription has room. null: its program didn't say until when
-     *  this one is limited, and there's no other. Asked before `limited` marks it so for a while of our own guessing. */
+     *  this one is limited, and there's no other. One that's only nearly full has room. Asked before `limited` marks it so for a while of our own guessing. */
     freeAt(meta: ChatMeta): number | null {
       const k = meta.agent as AgentKind, id = current.get(key(meta));
       if (!id || !AGENT_KINDS.includes(k)) return null;
       const pool = poolOf(k), mine = together(k, id), now = Date.now();
       const at = pool.members.filter((m) => { const s = spec(k, m.id); return !!s && !leaving.has(placeOf(s)) && folderOf(s) !== "replaced" && known.get(kid(s))?.signedIn !== false; })
         .map((m) => {
-          const at = availableAt(m, pool.cost(), now);
+          const at = limitedUntil(m, now) ?? now;
           if (m.limited_until && m.limited_until > now) return Math.max(at, pool.resetAt(m) ?? Infinity);
           return mine.includes(m.id) ? Infinity : at;
         });
@@ -312,7 +391,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     },
     accounts: () => specs.map((a) => ({ ...a })),
     /** A conversation is gone. */
-    forget(chat: string) { turnOn.delete(chat); for (const k of AGENT_KINDS) current.delete(`${k}/${chat}`); },
+    forget(chat: string) { turnOn.delete(chat); if (AGENT_KINDS.filter((k) => current.delete(`${k}/${chat}`)).length) keepCurrent(); },
 
     /** Every program and its sign-ins, each asked now whether it's signed in. */
     async list(): Promise<AgentAccounts[]> {
@@ -321,7 +400,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
         const accounts = await Promise.all(listed(agent).map(async (s): Promise<AccountView> => {
           const st: SignInStatus = f ? await ask(s) : { signedIn: false };
           const v = viewOf(s, managed);
-          return { id: v.id, key: v.key, signedIn: st.signedIn, ...(st.unknown ? { unknown: true as const } : {}), ...(st.signedIn && st.who ? { who: st.who } : {}), removable: v.removable, inUse: v.inUse };
+          return { id: v.id, key: v.key, signedIn: st.signedIn, ...(st.unknown ? { unknown: true as const } : {}), ...(st.signedIn && st.who ? { who: st.who } : {}), removable: v.removable, inUse: v.inUse, ...(v.chats ? { chats: v.chats } : {}), usage: v.usage };
         }));
         return { agent, name: agentName(agent), installed: !!f, managed, accounts };
       }));
@@ -364,22 +443,24 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       await leave(s, () => signedOut(s));
       log(`[accounts] signed the ${agent} sign-in ${id} out`);
     }),
-    /** Signed out, off the list, and its folder deleted (`folderLeft`: that couldn't be done). */
+    /** Signed out, off the list, its names forgotten, and its folder deleted (`folderLeft`: that couldn't be done). */
     remove: (agent: AgentKind, id: string, was?: string): Promise<{ folderLeft: boolean }> => inLine(async () => {
       const s = find(agent, id, was);
       await mayChange(agent);
       const at = folderOf(s);
       if (at === "listed" || at === "theirs") refuse(`"${id}" wasn't added here: only a sign-in added here can be removed`);
       let folderLeft = false;
+      const who = known.get(kid(s))?.who;
       await leave(s, async () => {
         // (with something else in its folder's place there's nothing of this sign-in to sign out, or delete; and another
         //  entry of the same folder goes on using it)
         const only = same(s).length === 1;
         if (at !== "replaced" && only) await signedOut(s);
         // (off the list first: a crash here leaves a folder nothing uses, never an entry without one)
-        write(specs.filter((x) => x !== s));
+        write(specs.filter((x) => x !== s), namesWithout(s, who));
         forgetKnown(s);
         for (const [c, x] of [...current]) if (x === id && c.startsWith(`${agent}/`)) current.delete(c);
+        keepCurrent();
         const pool = pools.get(agent);
         if (specs.some((x) => x.agent === agent)) saving(kid(s), () => pool!.remove(id)); else pools.delete(agent);
         try { if (only && folderOf(s) === "ours") rmSync(s.configDir!, { recursive: true, force: true }); } catch { folderLeft = true; }

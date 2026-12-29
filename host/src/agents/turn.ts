@@ -47,7 +47,7 @@ export const endOf = (p: { exitCode: number | null; signalCode?: string | null }
 
 /** A subscription: its id, and its own config folder (CLAUDE_CONFIG_DIR, CODEX_HOME), or none for the program's
  *  default. */
-export type Account = { id: string; configDir?: string };
+export type Account = { id: string; configDir?: string; subscription?: { id: string; identity?: string }; limitedFrom?: string; /** …moved to from this one, not at its limit but nearly (0..1 of that window) */ nearlyFrom?: { id: string; of: "five" | "week"; used: number } };
 
 /** A turn that ended because its program isn't signed in on this host (or its sign-in is no longer good): the error's code,
  *  with the sign-in it was (`agent`, `account`), in the host's words. The program's own ("Please run /login") name a way

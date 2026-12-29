@@ -5,20 +5,25 @@
 //   - eligible: a heavy turn still fits its 5-hour window, a typical one its week, and it isn't marked limited;
 //   - score: the weekly capacity that would otherwise expire unused, per hour until the week resets, weighted by 5-hour
 //     headroom ((1 - week) / hours-until-week-reset * (1 - five)): use first what would be lost soonest;
-//   - sticky: the conversation's current subscription is kept while it's eligible and the best isn't more than 3x
-//     better (switching loses the prompt cache: the next turn reads the whole context again);
-//   - none eligible: hold until the earliest one is (and which).
+//   - sticky: the conversation's current subscription is kept while it's eligible, however much better another scores
+//     (switching loses the prompt cache: the next turn reads the whole context again; and its idle process is ended, with
+//     what that left running). So the score chooses for a conversation that has none yet, or whose own is out of room;
+//   - none eligible: one that isn't at its limit yet, however little is left of it, the conversation's own first
+//     (Pool.pick); when every one is, hold until the earliest one is eligible (and which).
 // Usage comes from Claude Code's own rate_limit_event (rate_limit_info: status, resetsAt in seconds, rateLimitType
-// five_hour or seven_day, utilization 0..1); a "rejected" one marks the subscription limited until its reset.
+// five_hour or seven_day, utilization 0..1); a "rejected" one marks the subscription limited until its reset. Most of
+// those say no utilization: that comes from its answer to get_usage (agents/claude.ts), given here in the same shape.
 // Turn costs (the 5-hour share a turn used) are sampled per turn, to tell a typical turn from a heavy one.
 import { readState, writeState, type StateFormat } from "./state-file.ts";
 
-export const STICKY_FACTOR = 3;
 const HOUR_MS = 3_600_000, FIVE_HOURS_MS = 5 * HOUR_MS, WEEK_MS = 7 * 24 * HOUR_MS, RESERVATION_MS = 10 * 60_000;
 const DEFAULT_TURN_COST = 0.02, DEFAULT_HEAVY_TURN_COST = 0.1, MAX_TURN_COST = 0.5, MIN_SAMPLES = 5;
 
 export type Window = { utilization: number; resets_at: number }; // (resets_at in seconds)
-export type Member = { id: string; five_hour?: Window; seven_day?: Window; limited_until?: number; /** the window that is used up: "five_hour", "seven_day", or one of another length, "minutes_43200" */ limited_by?: string; reserved?: number };
+export type Member = { id: string; five_hour?: Window; seven_day?: Window; limited_until?: number; /** the window that is used up: "five_hour", "seven_day", or one of another length, "minutes_43200" */ limited_by?: string; /** when its program last said something of it (ms) */ seen?: number; reserved?: number };
+/** What a client is told of a subscription's use: how much of each window (0..1) and when that resets, until when it's
+ *  limited, and when that was heard (ms, all of them). {}: its program has said nothing yet. */
+export type Used = { five?: { used: number; resets: number }; week?: { used: number; resets: number }; limited?: number; at?: number };
 export type Cost = { typical: number; heavy: number };
 export type Pick = { id: string } | { hold_until?: number; next?: string };
 
@@ -33,11 +38,17 @@ export function turnCost(samples: number[]): Cost {
   return { typical, heavy: Math.max(typical, clamp(p95)) };
 }
 
-/** Utilization now: a window whose reset has passed is at 0; never reported is unused. */
+/** Utilization now: a window whose reset has passed is at 0; never reported is unused. However long ago it was heard it
+ *  counts till that reset: what's used of a window only grows until then. */
 function windows(m: Member, now: number) {
   const r = (w?: Window) => (!w || w.resets_at * 1000 <= now ? { u: 0, at: undefined } : { u: w.utilization, at: w.resets_at * 1000 });
   const f = r(m.five_hour), w = r(m.seven_day);
   return { five: f.u, fiveAt: f.at, week: w.u, weekAt: w.at };
+}
+
+export function usedOf(m: Member | undefined, now = Date.now()): Used {
+  const w = (x?: Window) => (x ? { used: x.utilization, resets: x.resets_at * 1000 } : undefined), five = w(m?.five_hour), week = w(m?.seven_day);
+  return { ...(five ? { five } : {}), ...(week ? { week } : {}), ...(m?.limited_until && m.limited_until > now ? { limited: m.limited_until } : {}), ...(m?.seen ? { at: m.seen } : {}) };
 }
 
 /** When the member could take a heavy turn (now if it can). */
@@ -50,6 +61,20 @@ export function availableAt(m: Member, cost: Cost, now = Date.now()): number {
   // (turns reserved but not yet reported: wait for them, or for the window's reset if that comes first)
   else if (w.five + (m.reserved ?? 0) + cost.heavy > 1) at = Math.max(at, Math.min(now + RESERVATION_MS, w.fiveAt ?? Infinity));
   return at;
+}
+
+/** Until when it takes no turn at all: the end of its limit, and the reset of a window that's all used. undefined: it takes
+ *  one now, if perhaps not a heavy one. */
+export function limitedUntil(m: Member, now = Date.now()): number | undefined {
+  const w = windows(m, now), at = Math.max(m.limited_until ?? 0, w.five >= 1 ? w.fiveAt ?? 0 : 0, w.week >= 1 ? w.weekAt ?? 0 : 0);
+  return at > now ? at : undefined;
+}
+
+/** The window that leaves no room for the next turn as they are, though it isn't all used: how much of it is, 0..1. */
+export function nearlyFull(m: Member, cost: Cost, now = Date.now()): { of: "five" | "week"; used: number } | undefined {
+  if (limitedUntil(m, now)) return undefined;
+  const w = windows(m, now);
+  return w.week + cost.typical >= 1 ? { of: "week", used: w.week } : w.five + cost.heavy > 1 ? { of: "five", used: w.five } : undefined;
 }
 
 export function score(m: Member, now = Date.now()): number {
@@ -65,10 +90,8 @@ export function pick(members: Member[], cost: Cost, current?: string, now = Date
     const next = members.map((m) => ({ m, at: availableAt(m, cost, now) })).reduce((a, b) => (b.at < a.at ? b : a));
     return { hold_until: next.at, next: next.m.id };
   }
-  const best = eligible.reduce((a, b) => (b.s > a.s ? b : a)); // (ties: the earlier member)
-  const kept = eligible.find((x) => x.m.id === current);
-  if (kept && !(best.s > STICKY_FACTOR * kept.s)) return { id: kept.m.id };
-  return { id: best.m.id };
+  if (current !== undefined && eligible.some((x) => x.m.id === current)) return { id: current };
+  return { id: eligible.reduce((a, b) => (b.s > a.s ? b : a)).m.id }; // (ties: the earlier member)
 }
 
 /** The pool's state on disk (host-local, never synced): each subscription's windows, limits and turn costs. */
@@ -111,7 +134,12 @@ export class Pool {
   /** Among the subscriptions `usable` says can take a turn (signed in), or all when none can (the turn then says why). */
   pick(current?: string, now = Date.now(), usable?: (id: string) => boolean): Pick {
     const ms = usable ? this.members.filter((m) => usable(m.id)) : this.members;
-    return pick(ms.length ? ms : this.members, this.cost(), current, now);
+    const all = ms.length ? ms : this.members, p = pick(all, this.cost(), current, now);
+    if ("id" in p) return p;
+    // (what's left of one is used before anybody waits for another's reset)
+    const left = all.filter((m) => !limitedUntil(m, now));
+    if (!left.length) return p;
+    return { id: (left.find((m) => m.id === current) ?? left.reduce((a, b) => (score(b, now) > score(a, now) ? b : a))).id };
   }
   /** A subscription the person added on this host, or removed. */
   add(id: string) { if (!this.members.some((m) => m.id === id)) { this.members.push({ id, reserved: 0 } as Member); this.save(); } }
@@ -127,6 +155,7 @@ export class Pool {
     const okAt = Number.isFinite(at) && at * 1000 > now - HOUR_MS && at * 1000 < now + 366 * 24 * HOUR_MS;
     const key = info.rateLimitType === "seven_day" || info.rateLimitType === "seven_day_opus" || info.rateLimitType === "seven_day_sonnet" ? "seven_day" : info.rateLimitType === "five_hour" ? "five_hour" : null;
     if (key && okAt && Number.isFinite(Number(info.utilization))) m[key] = { utilization: Math.min(1, Math.max(0, Number(info.utilization))), resets_at: at };
+    if ((key && okAt && Number.isFinite(Number(info.utilization))) || info.status === "rejected") m.seen = now;
     const by = key ?? (/^minutes_\d+$/.test(String(info.rateLimitType)) ? String(info.rateLimitType) : null);
     // (marked when Codex's week was read as its 5 hours: a reset days away is the week's)
     if (key === "seven_day" && m.limited_by === "five_hour" && (m.limited_until ?? 0) > now + FIVE_HOURS_MS + HOUR_MS) { m.limited_by = "seven_day"; delete m.five_hour; }

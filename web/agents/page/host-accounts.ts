@@ -12,7 +12,9 @@
 //     for, or that isn't answered yet, has a way to ask again; the keyboard stays on that till it's known what came of it.
 import type { HostLink } from "./host-live";
 import { factsOf, text, type Program, type SignIn } from "./host-facts";
+import { hostAgents } from "./state";
 import { hooks } from "./hooks";
+import { type Limits, limits } from "../usage/limits";
 
 /** (signing out runs the program there) */
 const CHANGE_MS = 45_000;
@@ -119,6 +121,8 @@ export function signIns(link: HostLink, open: () => void): { rows: HTMLElement[]
   again.dataset.key = "again";
 
   let shown = "";
+  /** how much of each is used, by its data-key: filled in place, so the buttons beside it stay as that changes */
+  const uses = new Map<string, Limits>();
   function draw() {
     for (const l of lines) l.draw();
     view.classList.toggle("busy", busy);
@@ -133,19 +137,24 @@ export function signIns(link: HostLink, open: () => void): { rows: HTMLElement[]
     if (!can.length) adding = false;
     if (!adding) form = null;
     // (nothing of it is otherwise: the buttons stay the ones they are, one being pressed too)
-    const now = () => JSON.stringify([programs, busy, !!link.client, adding, !!form, facts.old, none && [facts.why, facts.trying]]);
+    const now = () => JSON.stringify([programs.map((p) => ({ ...p, accounts: p.accounts.map((s) => ({ ...s, usage: !!s.usage })) })), busy, !!link.client, adding, !!form, facts.old, none && [facts.why, facts.trying]]);
+    for (const p of programs) for (const s of p.accounts) if (s.usage) uses.get(`${p.agent}/${s.id}`)?.set(s.usage);
     if (now() === shown) return back();
+    uses.clear();
     const rows: HTMLElement[] = none ? [el("p", { className: "muted", textContent: facts.old ? `Update the host on ${host} to see and change its sign-ins here.` : !link.client ? `Shown when ${host} is connected.` : !facts.why || facts.trying ? "Asking…" : facts.slow ? `${facts.why}.` : `Couldn't be shown: ${facts.why}.` }), ...(bad ? [again] : [])] : [];
     for (const p of programs) {
       const line = (who: (Node | string)[], first: boolean, ...acts: HTMLElement[]) => rows.push(el("div", { className: "si-row" }, el("span", { className: "si-agent", textContent: first ? p.name : "" }), el("span", { className: "si-who" }, ...who), el("span", { className: "si-acts" }, ...acts)));
       if (!p.installed) { line([el("span", { className: "muted", textContent: p.asking ? "…" : "not installed: its first chat installs it" })], true); continue; }
       p.accounts.forEach((s, i) => {
         const used = s.inUse ? "In use now: a chat is working on it" : "", key = `${p.agent}/${s.id}`;
-        line([nameOf(s), el("small", { className: "muted", textContent: `${whoIs(s)}${s.inUse ? " · in use now" : ""}` })], !i, ...(p.managed && !s.asking ? [
+        const chats = s.chats?.map((id) => hostAgents?.about(id)).filter((c) => c?.host === record.id).map((c) => c!.title).join(", ");
+        line([nameOf(s), el("small", { className: "muted", textContent: `${whoIs(s)}${s.inUse ? chats ? ` · in use by ${chats}` : " · in use now" : ""}` })], !i, ...(p.managed && !s.asking ? [
           ...(s.unknown ? [press(`${key}/check`, "Check again", () => void facts.check())] : []),
           ...(s.removable ? [press(`${key}/remove`, "Remove…", () => remove(p, s), used)] : []),
           s.signedIn ? press(key, "Sign out…", () => signOut(p, s), used) : press(key, "Sign in…", () => signInTo(p, s.id)),
         ] : []));
+        // (as tall whatever is known: nothing under it moves as the numbers come)
+        if (s.usage && (s.signedIn || s.asking)) { const u = limits(s.usage); uses.set(key, u); rows[rows.length - 1].append(u.el); }
       });
     }
     list.replaceChildren(...rows);

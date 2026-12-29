@@ -206,6 +206,33 @@ try {
   await of("claude/work"); await choose("Remove…");
   ok("HA-key", await seen(`!/work/.test(${list})`, 5000) && changes().at(-1)[1].key === "k2", "removing says which one was chosen", changes().at(-1));
 
+  // ---- how much of each is used
+  {
+    const H1 = 3_600_000, now = Date.now(), lim = (i) => `[...document.querySelectorAll("${page} .si-row")][${i}]?.querySelector(".lim")`, says = (i) => `(${lim(i)}?.innerText ?? "").replace(/\\s+/g, " ").trim()`;
+    acc.claude[0].usage = {}; acc.claude.push({ id: "work", signedIn: true, who: "zeta", removable: true, inUse: false, key: "u1", usage: {} }, { id: "out", signedIn: false, removable: true, inUse: false, usage: {} });
+    H.transport.notify("accounts.changed", {});
+    ok("HA-used-none", await seen(`${says(0)} === "5-hour Week Not known until its first message"`, 5000) && !/%/.test(await ev(list)) && await ev(`!${lim(2)} && !${lim(3)}`), "nothing reported yet: said so, not 0%; one signed out has no such line, nor has one whose host doesn't say", await rows());
+    const places = `JSON.stringify([...document.querySelectorAll("${page} .si-row, ${page} .si-acts button")].map((x) => { const r = x.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }))`;
+    const before = await ev(places); await ev(`(window.__b = document.querySelector('${page} .si-acts [data-key="claude/work"]'), true)`);
+    acc.claude[0].usage = { five: { used: 0.42, resets: now + 14 * 60_000 + 20_000 }, week: { used: 0.93, resets: now + 48 * H1 }, at: now - 4 * 60_000 };
+    acc.claude[1].usage = { five: { used: 0.8, resets: now - 2 * H1 }, week: { used: 1, resets: now + 30 * H1 }, limited: now + 30 * H1, at: now - 3 * H1 };
+    H.transport.notify("accounts.changed", {});
+    ok("HA-used", await seen(`${says(0)} === "5-hour 42% resets in 14 minutes Week 93% resets in 2 days Updated 4 minutes ago"`, 5000), "each window's percentage, when it resets, and when that was heard, in words", await ev(says(0)));
+    ok("HA-used-full", /^5-hour 0% reset 2 hours ago Week 100% resets in 30 hours At its limit until \w+ \d+:\d\d [AP]M Updated 3 hours ago$/.test(await ev(says(1))), "one at its limit says so and until when; a window whose reset has passed counts as 0", await ev(says(1)));
+    ok("HA-used-still", await ev(places) === before && await ev(`window.__b.isConnected`), "…and nothing moved as the numbers came: the same rows and buttons, in the same places");
+    ok("HA-used-bar", await ev(`(() => { const b = ${lim(0)}.querySelectorAll(".lim-bar"), w = [...b].map((x) => x.firstChild.getBoundingClientRect().width / x.getBoundingClientRect().width); return Math.abs(w[0] - 0.42) < 0.02 && Math.abs(w[1] - 0.93) < 0.02; })()`), "the bars are as long as they say");
+    const shot = async (name) => { if (process.env.PICS) writeFileSync(join(process.env.PICS, `${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
+    await close(); await open(); await sleep(300);
+    const top = `(() => { const l = document.querySelector("${page} .si-list"), r = l.getBoundingClientRect(); return [l.scrollTop, Math.min(...[...l.querySelector(".si-row").querySelectorAll("*")].map((x) => x.getBoundingClientRect()).filter((x) => x.height).map((x) => x.top)) - r.top]; })()`;
+    ok("HA-used-top", await ev(`(([y, gap]) => y === 0 && gap >= 6)(${top})`), "opened: the list is at its top, the first line whole", await ev(top));
+    for (const [w, h, look] of [[1280, 800, "light"], [390, 780, "dark"]]) {
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await ev(`(document.documentElement.dataset.theme = "${look}", true)`); await sleep(200); await shot(`signins-${w}-${look}`);
+      ok(`HA-used-${w}`, await ev(`[...document.querySelectorAll("${page} .lim *")].every((x) => { const r = x.getBoundingClientRect(), d = document.querySelector("${page}").getBoundingClientRect(); return !r.width || (r.left >= d.left && r.right <= d.right + 0.5 && x.scrollWidth <= x.clientWidth + 1); })`), `all of it can be read in a window of ${w}, ${look}`, await ev(`[...document.querySelectorAll("${page} .lim *")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.className + ": " + x.textContent)`));
+    }
+    await ev(`(delete document.documentElement.dataset.theme, true)`); await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    acc.claude.length = 1; delete acc.claude[0].usage; H.transport.notify("accounts.changed", {}); await until(`!/zeta/.test(${list}) && !document.querySelector("${page} .lim")`, 5000);
+  }
+
   // ---- in use: as a chat's turn begins and ends, with the page open, and opened in the middle of one
   {
     const inUse = `/in use now/.test(${list})`, c = H.chats.create("claude", "busy"), busyNow = () => { acc.claude[0].inUse = H.chats.isRunning(c.id); return answer(); };
@@ -225,13 +252,13 @@ try {
   {
     const c = H.chats.create("claude", "two turns"), plain = at["accounts.list"], turns = () => H.chats.get(c.id).after(0, 1e9).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
     acc.claude.push({ id: "work", signedIn: true, who: "zeta", removable: true, inUse: false, key: "k3" });
-    at["accounts.list"] = () => { const on = H.chats.isRunning(c.id) ? turns() : 0; acc.claude[0].inUse = on === 1; acc.claude[1].inUse = on === 2; return answer(); };
+    at["accounts.list"] = () => { const on = H.chats.isRunning(c.id) ? turns() : 0; acc.claude[0].inUse = on === 1; acc.claude[1].inUse = on === 2; acc.claude[1].chats = on === 2 ? [c.id] : []; return answer(); };
     hold("slow work one"); H.chats.send(c.id, { id: "q1", text: "slow work one" }); H.chats.send(c.id, { id: "q2", text: "slow work two" });
     ok("HA-queued-first", await seen(`/own · person@example\\.com, max · in use now/.test(${list}) && !/zeta · in use/.test(${list})`), "a chat works on the host's own, a message waiting behind it", await rows());
     hold("slow work two");
-    ok("HA-queued-next", await seen(`/zeta · in use now/.test(${list}) && !/max · in use/.test(${list})`) && H.chats.isRunning(c.id), "…which runs on another sign-in: that one is in use now, and the first isn't", await rows());
+    ok("HA-queued-next", await seen(`/zeta · in use by two turns/.test(${list}) && !/max · in use/.test(${list})`) && H.chats.isRunning(c.id), "…which runs on another sign-in that now names the chat", await rows());
     hold();
-    ok("HA-queued-end", await seen(`!/in use now/.test(${list})`, 6000), "…and then neither", await rows());
+    ok("HA-queued-end", await seen(`!/in use/.test(${list})`, 6000), "…and then neither", await rows());
     at["accounts.list"] = plain; acc.claude.length = 1; acc.claude[0].inUse = false; H.transport.notify("accounts.changed", {}); await until(`!/zeta/.test(${list})`, 5000);
   }
 

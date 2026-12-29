@@ -281,7 +281,7 @@ for await (const chunk of process.stdin) {
       const say = (response) => out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
       if (m.request?.subtype === "get_settings") say({ applied: { model, effort: opt("--effort") ?? (/haiku/.test(model) ? "low" : "medium") } });
       else if (m.request?.subtype === "apply_flag_settings") { model = m.request.settings?.model ?? model; say({}); }
-      else if (m.request?.subtype === "get_usage") say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: null });
+      else if (m.request?.subtype === "get_usage") say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: process.env.STUB_RATE_LIMITS ? JSON.parse(process.env.STUB_RATE_LIMITS) : null });
       else out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "stub: no such request" } });
     }
     if (m.type === "user") {
