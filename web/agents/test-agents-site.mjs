@@ -16,7 +16,8 @@ const ok = (c, what) => (console.log(`${c ? "ok  " : "FAIL"} ${what}`), c || fai
 // (open-models.js: the next UI's open models, a chunk of their own the page fetches only when a chat needs it;
 //  webllm-worker.js: WebLLM's worker, for a model on this browser's GPU, fetched only when a chat uses one)
 // (build.json: the page's build id, page/page-version.ts; chats-early.js: the next UI's chats read as the page loads)
-const FILES = ["agents.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "project-window.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "agent-file.js", "older-files.js"].sort();
+const boardTools = ["whiteboard-tools.js", "whiteboard-history.js"];
+const FILES = [...boardTools, "agents.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "project-window.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "agent-file.js", "older-files.js"].sort();
 // (a directory's files, as paths under it, sorted)
 const walk = (dir, rel = "") => existsSync(join(dir, rel)) ? readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(dir, rel + e.name + "/") : [rel + e.name]).sort() : [];
 const dist = join(web, "dist", "agents");
@@ -144,7 +145,10 @@ if (process.env.SAGEBRUSH_NO_SITE !== "1" && existsSync(site)) {
   const pub = join(site, "public", "agents");
   const have = walk(pub);
   // (the page itself is the site's first page: web/build.ts SITE_MOVED; /agents/ is sent on to it: web/agents-moved.ts)
-  const there = [...FILES.filter((f) => f !== "index.html"), own, ...carriers].sort(), top = (f) => readFileSync(join(site, "public", f));
+  // The tools and history share a file of document code. Expect only the chunks their imports name.
+  const shared = new Set(boardTools.flatMap((f) => existsSync(join(dist, f))
+    ? [...readFileSync(join(dist, f), "utf8").matchAll(/["']\.\/(whiteboard-[\w-]+\.js)["']/g)].map((m) => m[1]) : []));
+  const there = [...FILES.filter((f) => f !== "index.html"), own, ...carriers, ...shared].sort(), top = (f) => readFileSync(join(site, "public", f));
   ok(JSON.stringify(have) === JSON.stringify(there), `the site serves exactly the other pages and the scripts at /agents: ${JSON.stringify(have)}`);
   ok(top("index.html").equals(readFileSync(join(dist, "index.html"))) && top("notebook.html").equals(readFileSync(join(dist, "..", "index.html"))), "the site's first page is this one, and /notebook the notebook page");
   ok(there.every((f) => existsSync(join(pub, f)) && existsSync(join(dist, f)) && readFileSync(join(pub, f)).equals(readFileSync(join(dist, f)))), "…byte for byte as built in dist/agents");
