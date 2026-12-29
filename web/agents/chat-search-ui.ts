@@ -575,7 +575,8 @@ export interface ChatsSearchOptions {
   show?(): void;
   /** the box closed: what was read for it may go */
   closed?(): void;
-  open(h: OpenHit): void | Promise<void>;
+  /** Close this search once its hit opens, if the person hasn't started another search meanwhile. */
+  open(h: OpenHit, closeSearch: () => void): void | Promise<void>;
 }
 
 const PER_CHAT = 50, PER_FIELD = 1000;
@@ -681,7 +682,9 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     b.onclick = async () => {
       // (its place may have to be read from its host first)
       b.setAttribute("aria-busy", "true");
-      try { await o.open({ source: src.id, chat: h.chat, entry: h.entry, part: h.part, piece: h.piece, field: h.field, key: h.key, seq: h.seq, query, ...opts }); } finally { b.removeAttribute("aria-busy"); }
+      // Closing or running another search changes asked. The input can change before its search runs.
+      const mine = asked, closeSearch = () => { if (mine === asked && input.value === query) api.close(); };
+      try { await o.open({ source: src.id, chat: h.chat, entry: h.entry, part: h.part, piece: h.piece, field: h.field, key: h.key, seq: h.seq, query, ...opts }, closeSearch); } finally { b.removeAttribute("aria-busy"); }
     };
     return b;
   };

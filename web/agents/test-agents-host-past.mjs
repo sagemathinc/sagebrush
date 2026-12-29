@@ -148,10 +148,28 @@ try {
   await words("quokk"); await words("quokka"); await sleep(400);
   ok("HP-same-words", await ev(`window.__hit?.isConnected === true`), "the words changed and back at once: the results found stay as they are");
 
-  // ---- a result two thousand messages back
+  // ---- a result two thousand messages back, still opening when another search begins
+  let release;
+  const delayed = new Promise((r) => (release = r));
+  at["chat.events"] = (p) => (p.conversation === LONG ? delayed.then(() => undefined) : undefined);
   await openHit("quokka");
+  const newer = `(() => {
+    const s = window.__sbFind.search(), hits = document.querySelectorAll(".sb-cs-hit"), mark = hits[0]?.querySelector("mark");
+    return s.open && s.query === "axolotl" && hits.length === 1 && mark?.getClientRects().length && mark.textContent === "axolotl";
+  })()`;
+  try {
+    for (let t = Date.now(); !asked(LONG).length && Date.now() - t < 5000; ) await sleep(30);
+    if (!asked(LONG).length) throw new Error("The earlier result never asked for its history");
+    await click(".sb-cs [aria-label='Close search']");
+    await until("!window.__sbFind.search().open");
+    await key("F", "KeyF", 70, 2 | 8);
+    await words("axolotl");
+    await until(newer);
+  } finally { delete at["chat.events"]; release(); }
   const opened = await seen(`window.__sbFind.state().current?.entry === "t400"`), f1 = await find(), p1 = await past();
   ok("HP-opens", opened && f1.thread === LONG && f1.marked.join() === "quokka" && f1.y, "a result 2,000 turns back opens in its chat, the match marked and in view", f1);
+  ok("HP-new-search", opened && f1.marked.join() === "quokka" && await ev(newer), "the earlier match opens and the search begun while it loaded stays in view", await ev("window.__sbFind.search()"));
+  await click(".sb-cs [aria-label='Close search']");
   await sleep(500);
   const got = asked(LONG);
   ok("HP-part", p1?.shown && p1.from > 3000 && got.every((p) => p.after > 2000) && got.reduce((n, p) => n + (p.max ?? 500), 0) <= 1600, "…with only what's around it loaded", { p1, got });
