@@ -540,14 +540,15 @@ test("R's guard: the gaps in V8's heap refuse only what is still in the way afte
   try {
     // (V8's figures, made up: 4000 MB, 1000 of them in use, and what it can still hand out before and after a collection)
     const stub = join(dir, "stub.js");
-    const run = (before: number, after: number) => {
+    const run = (before: number, after: number, used = "1000 << 20") => {
       writeFileSync(stub, `const v8 = require("node:v8"), real = v8.getHeapStatistics, MB = 2 ** 20;
 let collections = 0;
 globalThis.gc = () => { collections++; };
 process.on("exit", () => console.log("collections", collections));
 v8.getHeapStatistics = () => ({ ...real(), heap_size_limit: 4000 * MB, used_heap_size: 1000 * MB, total_available_size: (collections ? ${after} : ${before}) * MB });`);
       const src = "import _capacity, _memguard\nfrom _rill import mem\n" +
-        "_capacity._src.runtime = lambda: [('js heap', 4000 << 20, 1000 << 20, ('js-heap',), ('js-heap',), 'shared')]\n" +
+        `_capacity._src.runtime = lambda: [('js heap', 4000 << 20, ${used}, ('js-heap',), ('js-heap',), 'shared')]\n` +
+        (used === "None" ? "real = _capacity.capacity\n_capacity.capacity = lambda: dict(real(), bytes=None)\n" : "") +
         "for n in (100 << 20, 100 << 20, 4000 << 20):\n" +
         "    try:\n        with mem.Reservation(n, n, 'x'): print('taken')\n" +
         "    except _memguard.SagebrushMemoryError: print('refused')\n";
@@ -559,6 +560,8 @@ v8.getHeapStatistics = () => ({ ...real(), heap_size_limit: 4000 * MB, used_heap
     assert.equal(run(300, 2900), "taken taken refused collections 1");
     assert.equal(run(300, 300), "refused refused refused collections 2");
     assert.equal(run(2900, 2900), "taken taken refused collections 0");
+    // (a host with no figure: the fixed limit for one operation, 256 MB, as without gaps; nothing is collected)
+    assert.equal(run(300, 300, "None"), "taken taken refused collections 0");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

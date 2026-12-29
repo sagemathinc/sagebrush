@@ -470,6 +470,10 @@
    "decision": "internal",
    "why": "the allowance from that figure, for §8.5's reservations"
   },
+  "host:_capacity.less_gaps": {
+   "decision": "internal",
+   "why": "that figure with the gaps in V8's heap counted as used, after a collection where only they are in the way"
+  },
   "host:_memguard.SagebrushMemoryError": {
    "decision": "internal",
    "why": "the memory guard's refusal type, reported as R's allocation error"
