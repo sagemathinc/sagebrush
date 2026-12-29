@@ -405,6 +405,10 @@ TABLE = {
     "SetVerbose": (["structures"], "Sets the verbose flag to level n; vprint, vprintf and vtime with this flag, and a level up to n, then print. User1 to User5 are for programs."),
     "GetVerbose": (["structures"], "The level that the verbose flag is set to; 0 to begin with."),
     "IsVerbose": (["structures"], "Whether the verbose flag is set to level n or higher; without n, whether it is set to 1 or higher."),
+    "AssociativeArray": (["sequences and sets"], "An empty associative array, whose indexes are in the structure or collection U; without U, in the structure of the first index."),
+    "IsDefined": (["sequences and sets"], "Whether the sequence or list S has a term at place i."),
+    "Keys": (["sequences and sets"], "The set of the indexes at which A has a value."),
+    "Strings": (["strings and printing"], "The structure of the strings."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -1933,6 +1937,20 @@ working""",
 > SetVerbose("LLL", 2); IsVerbose("LLL"); IsVerbose("LLL", 3);
 true
 false""",
+    "AssociativeArray": """\
+> A := AssociativeArray(); A["x"] := 5; A["x"];
+5""",
+    "IsDefined": """\
+> IsDefined([4, 5], 2); IsDefined([4, 5], 3);
+true
+false""",
+    "Keys": """\
+> A := AssociativeArray(); A[1] := 5; A[4] := 6; Keys(A);
+{ 1, 4 }""",
+    "Strings": """\
+> Strings(); "a" in Strings();
+String structure
+true""",
 }
 
 
