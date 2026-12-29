@@ -661,7 +661,9 @@ try {
     await wait(500);
     await p.evaluate(() => document.querySelector("#filemenu [data-f=new]").click());
     await p.waitForFunction((id) => localStorage.getItem("sagebrush-current") !== id && document.querySelectorAll(".cell").length === 1, id, { timeout: 30000 });
-    await wait(8000);
+    // (until its code came to the change: the interpreter starts anew when its notebook is shown again)
+    await p.waitForFunction((id) => window.sagebrush.kernels.get(id).kernel.refusedFiles.length > 0, id, { timeout: 90000 });
+    await wait(1000);
     const asked = await p.evaluate(() => !!document.querySelector("#filesbar[open]"));
     await p.evaluate((id) => window.sagebrush.open(id), id);
     await p.waitForFunction((id) => localStorage.getItem("sagebrush-current") === id && document.querySelectorAll(".cell .out").length === 4, id, { timeout: 30000 });
