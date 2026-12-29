@@ -7,6 +7,19 @@ export const OPENROUTER = "https://openrouter.ai/api/v1";
 
 export const CREDIT_LIMIT = "This key's credit limit is used up: raise it on OpenRouter, or add a new key";
 export const NO_CREDITS = "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key";
+/** What OpenRouter's answer (HTTP 402, or 403 at a key's limit) says is used up: the key's own limit or the account's credits, only
+ *  if it says so, by `limit_source`, by the page of its own it points to, or in so many words; else "either". `theirs`: the words are a provider's behind it, whose bill isn't the person's. Null: another error. */
+export function creditOf(status: number, source: string, said: string, theirs = false): "key" | "account" | "either" | null {
+  if (status !== 402 && status !== 403) return null;
+  if (source === "openrouter_key_limit") return "key";
+  if (source === "openrouter_credits") return "account";
+  if (theirs) return null;
+  const key = /openrouter\.ai\/settings\/keys|\bkey(?:'s)?(?: \w+)? limit\b/i.test(said), account = /openrouter\.ai\/settings\/credits/i.test(said) || (/\baccount\b[^.]*\bcredits?\b/i.test(said) && !/\bkey\b/i.test(said));
+  if (status === 403) return !source && key && !account ? "key" : null;
+  return source || key === account ? "either" : key ? "key" : "account";
+}
+/** …and where it doesn't say which: its own words, after these. */
+export const CREDIT_SAID = "OpenRouter says: ";
 /** The credit left is set aside for requests that run, or just ran: a passing state (waited out, CREDIT_WAITS). */
 export const CREDIT_BUSY = "OpenRouter says your credit doesn't cover this request together with those still running. Try again when they're done, or add credits on OpenRouter";
 /** How long that's waited for, in units of retryMs (a second): one wait after the other, the first (and any) as long as
@@ -22,7 +35,7 @@ export const isBatchId = (model: string) => /:batch$/i.test(model.trim());
 
 /** An error said in the chat's own words, with a code its callers tell apart. */
 export class WordsError extends Error {
-  constructor(readonly code: "credit_limit" | "credit_busy" | "no_provider" | "free_rate_limited" | "batch_only" | "key_refused", message: string) { super(message); this.name = "WordsError"; }
+  constructor(readonly code: "credit_limit" | "no_credits" | "credit" | "credit_busy" | "no_provider" | "free_rate_limited" | "batch_only" | "key_refused", message: string) { super(message); this.name = "WordsError"; }
 }
 
 /** The first wait before trying a provider again (then twice as long each time): 1 s; a test's shorter one
