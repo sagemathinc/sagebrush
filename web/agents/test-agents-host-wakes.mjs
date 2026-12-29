@@ -82,6 +82,18 @@ try {
   await press("Usual number");
   ok(await seen(`${box}.value === "2000"`) && (await budget()).daily === null, "HK-usual: given back", await budget());
 
+  // ---- each chat on a paid model
+  const paid = `${W}.querySelector(".hp-wakes-paid input")`, had = (await budget()).limit;
+  ok(await P.ev(`!${W}.querySelector(".hp-wakes-paid").hidden && ${paid}.value !== ""`), "HK-paid: a limit of its own for each chat on a paid model", await text());
+  ok(await P.ev(`${W}.querySelector(".hp-wakes-old").getClientRects().length === 0`) && !/older host program/.test(await text()), "HK-paid-new: and nothing there of an older host program", await text());
+  await P.ev(`(${paid}.focus(), ${paid}.select(), true)`); await P.send("Input.insertText", { text: "99" }); await enter();
+  ok(await said(/whole number from 100 to 100,000/), "HK-paid-bad: fewer than its computer takes is refused");
+  await P.ev(`(${paid}.select(), true)`); await P.send("Input.insertText", { text: "100,0" }); await enter(); await sleep(200);
+  ok(await said(/whole number from 100 to 100,000/) && (await budget()).paidDaily === 100, "HK-paid-comma: 100,0 isn't read as 1000", await budget());
+  await P.ev(`(${paid}.select(), true)`); await P.send("Input.insertText", { text: "1,000" }); await enter();
+  ok(await said(/Saved: 1,000 for each of those chats/) && (await budget()).paidDaily === 1000, "HK-paid-comma-kept: 1,000 is", await budget());
+  await P.ev(`(${paid}.select(), true)`); await P.send("Input.insertText", { text: "250" }); await enter();
+  ok(await said(/Saved: 250 for each of those chats/) && (await budget()).paidDaily === 250 && (await budget()).limit === had, "HK-paid-set: changed without the host's own", await budget());
   // ---- changed in another browser (1,000 more are allowed for now)
   const reopen = async () => { await P.ev(`(${D}.querySelector("summary").click(), true)`); await sleep(100); await P.ev(`(${D}.querySelector("summary").click(), true)`); };
   await type("300"); await enter(); await said(/Saved: 1,300/); await verb("sensor.budget", { daily: 700 });
@@ -155,6 +167,14 @@ try {
   await type("950"); await press("Set");
   ok(await said(/Not changed: the disk is full/) && (await budget()).daily === 900, "HK-refused: what the host refuses is said", await text());
   delete at["sensor.budget"];
+  at["sensor.list"] = async (real) => { const r = await real(); const { paidDaily, ...b } = r.result.budget; return { ...r, result: { ...r.result, budget: b } }; };
+  await open();
+  ok(await seen(`${box}?.value === "900" && ${W}.querySelector(".hp-wakes-paid").hidden`), "HK-0.1.23: a host from before the paid limit: all but that line", await text());
+  // (found by search all the same: it's said, and what is typed next changes no other number)
+  await P.ev(`(${D}.close(), true)`); await settings("paid"); const paid0 = (await found())[0], had0 = await budget(); await enter();
+  ok(/^Wakes a day for each paid chat/.test(paid0) && await said(/no limit for each paid chat\. Update it there/) && await P.ev(`document.activeElement?.className === "hp-wakes-old" && ${box}.value === "900"`), "HK-paid-old: its limit for paid chats, asked for there: said that it has none, the caret in no other number", [paid0, await P.ev(`document.activeElement?.outerHTML.slice(0, 200)`)]);
+  await P.send("Input.insertText", { text: "250" }); await enter(); await sleep(300);
+  ok(JSON.stringify(await budget()) === JSON.stringify(had0) && (await P.ev(`${box}.value`)) === "900", "HK-paid-old-kept: a number typed then, with Enter, leaves the computer's own limit alone", [had0, await budget()]);
   at["sensor.list"] = async () => ({ error: { code: -32601, message: "no such method" } });
   await open();
   ok(await said(/lab box runs an older host program, which has no such limit/) && await P.ev(`${box}.disabled`), "HK-old: a host from before it says so, with nothing to press", await text());
