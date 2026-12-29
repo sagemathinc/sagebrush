@@ -320,14 +320,15 @@ try {
   }
 
   // ---- the board, its versions and its log stay in step whatever comes between: written directly, as the tools do, from
-  // this page and from a second one (a frame of its own: its own modules, connections and queue, as another tab)
+  // this page and from a second tab (its own modules, connections and queue)
   {
+    // (as a click opens one)
+    await send("Runtime.evaluate", { expression: `(globalThis.__second = window.open(location.href), 1)`, userGesture: true });
     await ev(`(async () => {
-      const f = document.createElement("iframe"); f.id = "second"; f.src = location.href; f.style.cssText = "position:fixed;left:-3000px;width:900px;height:600px"; document.body.append(f);
-      await new Promise((r) => (f.onload = r));
+      const second = globalThis.__second; if (!second) throw new Error("no second tab");
       const T = globalThis.__t = { S: Symbol.for('sagebrush.file-locations.v1') };
-      for (let i = 0; i < 400 && !f.contentWindow[T.S]?.registered.get('browser'); i++) await new Promise((r) => setTimeout(r, 50));
-      T.one = globalThis[T.S].registered.get('browser'); T.two = f.contentWindow[T.S].registered.get('browser');
+      for (let i = 0; i < 400 && !second[T.S]?.registered.get('browser'); i++) await new Promise((r) => setTimeout(r, 50));
+      T.one = globalThis[T.S].registered.get('browser'); T.two = second[T.S].registered.get('browser');
       T.board = (text, more) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "K", nodes: [{ id: "n", text, x: 0, y: 0 }], ...more });
       T.enc = (t) => new TextEncoder().encode(t);
       T.by = (label) => ({ author: { kind: "agent", actor: "agent:test", label, place: "this browser", person: "Ada" } });
@@ -413,7 +414,7 @@ try {
       await new Promise((r) => setTimeout(r, 2500));
       return { r, kept: await T.kept(await T.ref(p)), shown: !!${pb}.document.querySelector(".board-item img") }; })()`);
     ok("F-boardkeep-picture", pic.r === "ok" && pic.shown && steps(pic.kept) === "before:One after:One" && !/data:image/.test(JSON.stringify(pic.kept)), "a picture in an open board's change: the board before and the result, once each", { ...pic, kept: pic.kept.map((x) => [x[0], x[1], x[2].slice(0, 200)]) });
-    await ev(`(document.getElementById("picboard").remove(), document.getElementById("second").remove(), true)`);
+    await ev(`(document.getElementById("picboard").remove(), globalThis.__second.close(), true)`);
   }
 
   // ---- open answered after the person switched to another chat: the file goes to the chat whose agent asked (#21554 r1-25)
