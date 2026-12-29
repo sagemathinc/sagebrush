@@ -2084,6 +2084,8 @@ def cond(v):
     if t is Str:
         raise _err("Conversion to logical from string is not possible.")
     if not _isnumlike(v):
+        if class_(v) == "sym":
+            raise _err("A symbolic value isn't true or false, so if and while can't decide by it: isequal(a, b) tells whether two symbolic values are the same expression.")
         raise _err("Conversion to logical from %s is not possible." % class_(v))
     if t is Sparse:
         return _sp.truth(v)
@@ -2149,6 +2151,8 @@ def ctranspose(a, ctx=None):
     if isinstance(a, ValueObj):
         if a.operator is not None and not hasattr(a, "a"):
             return a.operator("ctranspose", a, None)
+        if hasattr(a, "conjugated"):    # (symbolic values, the one such class with complex elements)
+            a = a.conjugated()
         # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
         d = a.shape
         if len(d) > 2:
@@ -2964,6 +2968,12 @@ def _arity(f, skip):
     n = c.co_argcount - skip
     nd = len(f.__defaults__ or ())
     return max(0, n - nd), (None if c.co_flags & 4 else max(0, n))
+
+
+def own_function(f):
+    """whether f, what the name syms is, is the user's: a function or a variable, not MATLAB's function (`syms x y`,
+    src/matlab.ts)"""
+    return type(f) is not Builtin
 
 
 class Builtin:
@@ -12225,6 +12235,8 @@ def _element(a, k):
         return Str(a.a[k])
     if t is Str:
         return a
+    if isinstance(a, ValueObj):
+        return index(a, [float(k + 1)])
     A = _arr(a)
     v = A.reshape(-1)[k]
     if t is Char:
@@ -15273,6 +15285,7 @@ def fresh_session():
     _search_path.clear()
     _base_imports.clear()
     _path_cache.clear()
+    _matlab_fn.fresh()
 
 
 # ---- MATLAB in a LaTeX document (the LaTeX build's runs: web/latex)

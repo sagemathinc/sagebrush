@@ -1,0 +1,481 @@
+[
+  {
+    "name": "symunit",
+    "kind": "function",
+    "signature": "u = symunit\nunit = symunit(name)",
+    "summary": "Units of measurement as symbolic values: u = symunit, then 5*u.kg.",
+    "doc": "u.name is a unit: SI units, US and imperial ones, CGS units and physical constants, 284 in all, and the marked SI units and some others with prefixes (u.km, u.kWh, u.ns). A unit is a symbolic value: it multiplies, divides, cancels and joins expressions, and doesn't change size until you ask (unitConvert, simplify, separateUnits). Name the collection u, or what you like. unitInfo lists units by quantity.",
+    "examples": [
+      {
+        "code": "u = symunit;\nv = 5*u.km/(2*u.hr)\nunitConvert(v, u.m/u.s)",
+        "expected": "\nv =\n\n(5/2)*([km]/[h])\n\n\nans =\n\n(25/36)*([m]/[s])\n\n"
+      },
+      {
+        "code": "u = symunit;\nsimplify(300*u.cm + 2*u.m)",
+        "expected": "\nans =\n\n5*[m]\n\n"
+      },
+      {
+        "code": "u = symunit;\nu.mach",
+        "expected": "symunit: the unit mach is not supported in Sagebrush: the speed of sound depends on the medium and its temperature, and MathWorks' documentation gives no value: make a unit with newUnit, for example newUnit('mach_ISA', 340.294*u.m/u.s).\n"
+      },
+      {
+        "code": "u = symunit;\nZ = [3+4i 5]*u.Ohm;\nZ'\nabs(Z)",
+        "expected": "\nans =\n\n[(3 - 4i)*[Ohm]]\n[       5*[Ohm]]\n\n\nans =\n\n[5*[Ohm], 5*[Ohm]]\n\n"
+      }
+    ],
+    "differs": [
+      "Units whose size MathWorks' documentation leaves open are refused, with what to write instead: cal_4, kcal_4, xu, ha_US, PS_SAE, mach, therm, cp, g_e, line, gg, hyl, newt, Kyne; and dB, which many read as the decibel: write u.B/10 for the tenth of a byte.",
+      "The documentation doesn't say what a baud converts to: here it is one a second (IEC 80000-13), and unitConvert leaves Bd as it is when asked for bps.",
+      "Physical constants are CODATA 2022.",
+      "The documentation doesn't say what conj, real, imag, abs and A' do with a unit: here a unit is a positive real quantity, so the number alone is conjugated.",
+      "The documentation has no full list of the units' other names (u.hr, u.inch) nor of those that take prefixes: another name works where it can mean one unit only, and a name that could mean several is an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "unitConvert",
+      "separateUnits",
+      "unitInfo",
+      "newUnit",
+      "sym"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "unitConvert",
+    "kind": "function",
+    "signature": "unitConvert(expr, units)\nunitConvert(expr, unitSystem)\nunitConvert(expr, unitSystem, 'Derived')\nunitConvert(___, 'Temperature', 'absolute')",
+    "summary": "Converts the units of a symbolic value to other units or to a system of units.",
+    "doc": "The result is exact wherever the units' sizes are. units is a unit, a product of units, or a vector of units, of which a combination that fits is used. unitSystem is a name from unitSystems; its base units are used, with 'Derived' its derived units where one fits, with 'Constants' (SI) the constants that define the SI. A term whose dimension doesn't fit the units stays as it is. Temperatures are differences unless 'Temperature' is 'absolute': 23 degrees Celsius are 23 K as a difference and 296.15 K on the thermometer. A cell array {number, unit} keeps a zero: {0, u.Celsius}. For the sine of 30*u.deg, convert to rad and take the unit off first: sin(separateUnits(unitConvert(30*u.deg, u.rad))).",
+    "examples": [
+      {
+        "code": "u = symunit;\nunitConvert(5*u.cm, u.in)\nunitConvert(10*u.N, 'CGS', 'Derived')",
+        "expected": "\nans =\n\n(250/127)*[in]\n\n\nans =\n\n1000000*[dyn]\n\n"
+      },
+      {
+        "code": "u = symunit;\nunitConvert(23*u.Celsius, u.K)\nunitConvert(23*u.Celsius, u.K, 'Temperature', 'absolute')",
+        "expected": "\nans =\n\n23*[K]\n\n\nans =\n\n(5923/20)*[K]\n\n"
+      },
+      {
+        "code": "u = symunit;\nsin(separateUnits(unitConvert(30*u.deg, u.rad)))",
+        "expected": "\nans =\n\n1/2\n\n"
+      }
+    ],
+    "differs": [
+      "Which derived units 'Derived' picks where several fit isn't documented: here one unit, or a power of one; Gy, Sv, Bq and kat are not guessed from their dimensions.",
+      "rad and sr are dimensions of their own: rpm isn't converted to Hz."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rewrite",
+      "separateUnits",
+      "unitSystems",
+      "unitConversionFactor"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "rewrite",
+    "kind": "function",
+    "signature": "rewrite(expr, units)\nrewrite(expr, unitSystem)\nrewrite(expr, unitSystem, 'Derived')",
+    "summary": "Rewrites the units of a symbolic value in other units or a unit system, as unitConvert does.",
+    "doc": "It is unitConvert under its older name.",
+    "examples": [
+      {
+        "code": "u = symunit;\nrewrite(2000*u.W, 'US')\nrewrite(5*u.m, u.ft)",
+        "expected": "\nans =\n\n(312500000000000000/6584392202157)*(([ft]^2*[lbm])/[s]^3)\n\n\nans =\n\n(6250/381)*[ft]\n\n"
+      }
+    ],
+    "differs": [
+      "Rewriting in terms of functions (rewrite(tan(x), 'sincos')) is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "unitConvert",
+      "unitSystems"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "separateUnits",
+    "kind": "function",
+    "signature": "[Data, Units] = separateUnits(expr)",
+    "summary": "Splits a symbolic value into its number or expression and its units.",
+    "doc": "Terms with units of one dimension are first brought to one unit; terms that don't fit are an error, and so is a zero without its unit where temperatures of several scales meet. Units inside a function (exp, sin) are brought to a plain number where they cancel. An equation gives the equation of its data, both sides in one unit. double(Data) is the number.",
+    "examples": [
+      {
+        "code": "u = symunit;\n[Data, Units] = separateUnits(2*u.m + 30*u.cm)",
+        "expected": "\nData =\n\n23/10\n\n\nUnits =\n\n[m]\n\n"
+      },
+      {
+        "code": "u = symunit;\nsyms t\ndouble(separateUnits(3*u.km/u.hr))\nseparateUnits(10*t*u.m/u.s)",
+        "expected": "\nans =\n\n     3\n\n\nans =\n\n10*t\n\n"
+      }
+    ],
+    "differs": [
+      "Which unit terms with several are brought to isn't documented: it is one of those written."
+    ],
+    "status": "partial",
+    "see_also": [
+      "symunit",
+      "unitConvert",
+      "findUnits",
+      "double"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "checkUnits",
+    "kind": "function",
+    "signature": "C = checkUnits(expr)\nC = checkUnits(expr, 'Compatible')\nC = checkUnits(expr, 'Consistent')",
+    "summary": "Whether the units in an expression or equation fit: compatible dimensions, consistent units.",
+    "doc": "Compatible: the terms of every sum, both sides of an equation, and the arguments of functions have dimensions that fit (m + cm). Consistent: they fit without a factor (N and kg*m/s^2, but not m + cm). Without the second argument the result is a structure with both. For an array each element is checked.",
+    "examples": [
+      {
+        "code": "u = symunit;\nsyms x y\ncheckUnits(x*u.m == y*u.cm)",
+        "expected": "\nans = \n\n  struct with fields:\n\n    Consistent: 0\n    Compatible: 1\n\n"
+      },
+      {
+        "code": "u = symunit;\ncheckUnits(5*u.m + 3*u.s, 'Compatible')",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "unitConvert",
+      "findUnits"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "unitInfo",
+    "kind": "function",
+    "signature": "unitInfo\nunitInfo(unit)\nunitInfo(dimension)\nA = unitInfo(___)",
+    "summary": "What a unit is and measures; the units of a dimension; the list of dimensions.",
+    "doc": "Of a unit: its name, dimension and definition. Of a dimension's name ('Length', 'MagneticFlux'): its units. Without an argument: the names of the dimensions. With an output: the dimension's name for a unit, the vector of units for a dimension, a string array of dimensions without an argument.",
+    "examples": [
+      {
+        "code": "u = symunit;\nunitInfo(u.Wb)",
+        "expected": "weber - a physical unit of magnetic flux. ['SI']\n\nGet all units for measuring 'MagneticFlux' by calling unitInfo('MagneticFlux').\n\nSI units accept all SI prefixes.\n\n"
+      },
+      {
+        "code": "units = unitInfo('Velocity')",
+        "expected": "\nunits =\n\n[    [c_0]]\n[    [fpm]]\n[    [fps]]\n[    [kmh]]\n[[knot_UK]]\n[    [kts]]\n[    [mph]]\n\n"
+      }
+    ],
+    "differs": [
+      "The wording of the texts is Sagebrush's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "symunit",
+      "unitSystems"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "baseUnits",
+    "kind": "function",
+    "signature": "baseUnits(unitSystem)",
+    "summary": "The base units of a unit system.",
+    "doc": "unitSystem is a name from unitSystems: 'SI', 'CGS', 'US', 'GU', 'ESU', 'EMU' or one made with newUnitSystem.",
+    "examples": [
+      {
+        "code": "baseUnits('SI')",
+        "expected": "\nans =\n\n[[kg], [s], [m], [A], [cd], [mol], [K]]\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "derivedUnits",
+      "unitSystems",
+      "newUnitSystem"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "derivedUnits",
+    "kind": "function",
+    "signature": "derivedUnits(unitSystem)",
+    "summary": "The derived units of a unit system.",
+    "doc": "These are the units unitConvert(expr, unitSystem, 'Derived') uses.",
+    "examples": [
+      {
+        "code": "derivedUnits('CGS')",
+        "expected": "\nans =\n\n[[Gal], [dyn], [erg], [Ba], [P], [St], [Celsius]]\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "baseUnits",
+      "unitSystems",
+      "newUnitSystem"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "newUnit",
+    "kind": "function",
+    "signature": "c = newUnit(name, definition)",
+    "summary": "Defines a unit of your own.",
+    "doc": "definition is a number times units, or a number alone. The unit is then u.name for every collection, until removeUnit or the session's end. The name must be a MATLAB name that isn't already a unit's.",
+    "examples": [
+      {
+        "code": "u = symunit;\nnewUnit('smoot', 170.18*u.cm);\nunitConvert(364.4*u.smoot, u.m)",
+        "expected": "\nans =\n\n(7751699/12500)*[m]\n\n"
+      }
+    ],
+    "differs": [
+      "A definition with a variable in it is an error."
+    ],
+    "status": "full",
+    "see_also": [
+      "removeUnit",
+      "symunit",
+      "newUnitSystem"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "removeUnit",
+    "kind": "function",
+    "signature": "removeUnit(unit)",
+    "summary": "Removes a unit defined with newUnit.",
+    "doc": "unit is a unit or a vector of units. The units that come with symunit can't be removed.",
+    "examples": [
+      {
+        "code": "u = symunit;\nnewUnit('smoot', 170.18*u.cm);\nremoveUnit(u.smoot)\nu.smoot",
+        "expected": "symunit: there is no unit 'smoot'. Plurals are not units' names; unitInfo lists the units.\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "newUnit"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "unitSystems",
+    "kind": "function",
+    "signature": "unitSystems",
+    "summary": "The names of the unit systems.",
+    "doc": "SI, CGS, US and the three electrostatic and electromagnetic CGS systems (GU, ESU, EMU), and those made with newUnitSystem.",
+    "examples": [
+      {
+        "code": "unitSystems",
+        "expected": "\nans = \n\n  1×6 string array\n\n    \"CGS\"    \"EMU\"    \"ESU\"    \"GU\"    \"SI\"    \"US\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "baseUnits",
+      "derivedUnits",
+      "newUnitSystem",
+      "unitConvert"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "newUnitSystem",
+    "kind": "function",
+    "signature": "newUnitSystem(name, baseUnits)\nnewUnitSystem(name, baseUnits, derivedUnits)",
+    "summary": "Defines a unit system of your own.",
+    "doc": "baseUnits is a vector of independent units, derivedUnits a vector of the derived ones. The result is the name.",
+    "examples": [
+      {
+        "code": "u = symunit;\nnewUnitSystem('road', subs(baseUnits('SI'), [u.m u.s], [u.km u.hr]));\nunitConvert(25*u.m/u.s, 'road')",
+        "expected": "\nans =\n\n90*([km]/[h])\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "removeUnitSystem",
+      "baseUnits",
+      "derivedUnits",
+      "unitSystems"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "removeUnitSystem",
+    "kind": "function",
+    "signature": "removeUnitSystem(name)",
+    "summary": "Removes a unit system made with newUnitSystem.",
+    "doc": "The systems that come with symunit can't be removed.",
+    "examples": [
+      {
+        "code": "u = symunit;\nnewUnitSystem('road', [u.kg u.hr u.km]);\nremoveUnitSystem('road')\nunitSystems",
+        "expected": "\nans = \n\n  1×6 string array\n\n    \"CGS\"    \"EMU\"    \"ESU\"    \"GU\"    \"SI\"    \"US\"\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "newUnitSystem",
+      "unitSystems"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "str2symunit",
+    "kind": "function",
+    "signature": "symUnits = str2symunit(unit)\nsymUnits = str2symunit(unit, toolbox)",
+    "summary": "Turns text such as 'km/hour' into a symbolic unit.",
+    "doc": "unit is a character vector or a string array; toolbox is 'Aerospace', 'SimBiology', 'Simscape' or 'Simulink', whose spellings then count ('km/h-s' in Aerospace).",
+    "examples": [
+      {
+        "code": "str2symunit('km/hour')\nstr2symunit('kg*m^2/s^3')",
+        "expected": "\nans =\n\n1*([km]/[h])\n\n\nans =\n\n1*(([kg]*[m]^2)/[s]^3)\n\n"
+      }
+    ],
+    "differs": [
+      "Of the toolboxes' own spellings only those on MathWorks' pages are known; another is an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "symunit2str",
+      "symunit"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "symunit2str",
+    "kind": "function",
+    "signature": "s = symunit2str(unit)\ns = symunit2str(unit, toolbox)",
+    "summary": "Turns a symbolic unit into text.",
+    "doc": "toolbox is 'Aerospace', 'SimBiology', 'Simscape' or 'Simulink'.",
+    "examples": [
+      {
+        "code": "u = symunit;\nsymunit2str(u.km/u.hr)\nsymunit2str(u.rad/u.s, 'Simulink')",
+        "expected": "\nans =\n\n    'km/h'\n\n\nans =\n\n    'rad/s'\n\n"
+      }
+    ],
+    "differs": [
+      "Of the toolboxes' own spellings only those on MathWorks' pages are known; a unit without one is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "str2symunit"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "findUnits",
+    "kind": "function",
+    "signature": "U = findUnits(expr)",
+    "summary": "The units in a symbolic expression or array.",
+    "doc": "The result is a row vector of the units, without their powers.",
+    "examples": [
+      {
+        "code": "u = symunit;\nfindUnits(2*u.m + 3*u.s^2)",
+        "expected": "\nans =\n\n[[m], [s]]\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "isUnit",
+      "separateUnits"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "isUnit",
+    "kind": "function",
+    "signature": "tf = isUnit(expr)",
+    "summary": "Whether a symbolic value is a unit, element by element.",
+    "doc": "True for a unit without a number: u.m, and false for 3*u.m and for numbers.",
+    "examples": [
+      {
+        "code": "u = symunit;\nisUnit([u.m 3*u.m])",
+        "expected": "\nans =\n\n  1×2 logical array\n\n   1   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "findUnits",
+      "symunit"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "unitConversionFactor",
+    "kind": "function",
+    "signature": "C = unitConversionFactor(unit1, unit2)\nC = unitConversionFactor(unit1, unit2, 'Force', true)",
+    "summary": "The factor from one unit to another, as an exact symbolic number.",
+    "doc": "unit1 is C times unit2. The units are symbolic or text ('inch'). With 'Force' units that don't fit give a factor with units in it, instead of an error.",
+    "examples": [
+      {
+        "code": "u = symunit;\nC = unitConversionFactor(u.mi, u.km)\ndouble(C)",
+        "expected": "\nC =\n\n25146/15625\n\n\nans =\n\n    1.6093\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "unitConvert",
+      "str2symunit"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  }
+]

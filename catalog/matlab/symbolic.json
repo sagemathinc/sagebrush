@@ -1,0 +1,337 @@
+[
+  {
+    "name": "sym",
+    "kind": "function",
+    "signature": "x = sym('x')\na = sym('a', [m n])\ns = sym(num)\ns = sym(num, flag)\nsym(___, set)",
+    "summary": "A symbolic variable, an exact number, or an array of them.",
+    "doc": "sym(num) turns a double that is close to p/q, p*pi/q or a square root into that exact value, and any other into the exact value of its bits; flag 'f' always takes the bits, 'r' is the default. sym('a', [2 2]) makes a1_1 and so on. set is 'real', 'positive', 'integer' or 'rational'. Arithmetic, comparisons with ==, <, matrix products, sum, prod, diff, exp, log, sqrt and the trigonometric functions keep symbolic values exact; double gives the number. A' is the conjugate transpose: a unit and a variable assumed real stay, another variable x becomes conj(x); A.' only transposes. To compare two symbolic values in an if, use isequal(a, b).",
+    "examples": [
+      {
+        "code": "sym(1)/3 + sym(0.5)\nx = sym('x');\n(x + 1)^2 - x",
+        "expected": "\nans =\n\n5/6\n\n\nans =\n\n-x + (x + 1)^2\n\n"
+      },
+      {
+        "code": "a = sym('a', [1 3])\nsum(a)",
+        "expected": "\na =\n\n[a1, a2, a3]\n\n\nans =\n\na1 + a2 + a3\n\n"
+      }
+    ],
+    "differs": [
+      "A single that isn't a simple fraction in double precision becomes the exact value of its bits.",
+      "Flags 'd' and 'e', symbolic matrix division and symbolic functions are refused. So are ishermitian and issymmetric of symbolic values, whose pages name numeric matrices only (use isequal(A, A') and isequal(A, A.')), and drawing them: give double(x).",
+      "isreal of a symbolic value is false, as its page says of objects; isequal(x, conj(x)) tells whether x equals its conjugate.",
+      "How a result is written (the order of terms, which form of an equal one) can differ."
+    ],
+    "status": "partial",
+    "see_also": [
+      "syms",
+      "solve",
+      "simplify",
+      "vpa",
+      "double"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "syms",
+    "kind": "function",
+    "signature": "syms x y\nsyms x y set",
+    "summary": "Makes symbolic variables in the workspace.",
+    "doc": "set is 'real', 'positive', 'integer' or 'rational', and holds for all the variables of the line.",
+    "examples": [
+      {
+        "code": "syms x y\nexpand((x + y)^2)",
+        "expected": "\nans =\n\nx^2 + 2*x*y + y^2\n\n"
+      },
+      {
+        "code": "syms t positive\nsimplify(sqrt(t^2))",
+        "expected": "\nans =\n\nt\n\n"
+      }
+    ],
+    "differs": [
+      "syms f(x), a symbolic function, syms a [1 3] and syms without names are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "sym",
+      "solve"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "solve",
+    "kind": "function",
+    "signature": "S = solve(eqn, var)\nY = solve(eqns, vars)\n[y1, ..., yN] = solve(eqns, vars)",
+    "summary": "Solves equations and systems of equations exactly.",
+    "doc": "eqn is an equation l == r, or an expression that is to be 0. Without var the variable is chosen as symvar does. One equation gives a column of solutions, several unknowns a structure with a field for each, or an output for each. Units may stand in the equations, and simplify joins those of the solution.",
+    "examples": [
+      {
+        "code": "syms x\nsolve(x^2 - 5*x + 6 == 0, x)",
+        "expected": "\nans =\n\n[2]\n[3]\n\n"
+      },
+      {
+        "code": "syms t\nu = symunit;\nt = simplify(solve(9.81*u.m/u.s^2*t == 25*u.km/u.hr, t))\ndouble(separateUnits(t))",
+        "expected": "\nt =\n\n(6250/8829)*[s]\n\n\nans =\n\n    0.7079\n\n"
+      }
+    ],
+    "differs": [
+      "Refused: inequalities, options, equations without a solution in a formula, those with infinitely many solutions, and those whose solution holds only under a condition.",
+      "The order of the solutions isn't documented: here numbers by size."
+    ],
+    "status": "partial",
+    "see_also": [
+      "syms",
+      "sym",
+      "subs",
+      "roots",
+      "fzero"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "simplify",
+    "kind": "function",
+    "signature": "S = simplify(expr)",
+    "summary": "A simpler form of a symbolic expression; units of one dimension are joined.",
+    "doc": "Units: 300 cm + 2 m becomes 5 m, and kg*m/s^2/N becomes 1. Temperatures of several scales are left alone. An array is simplified by elements.",
+    "examples": [
+      {
+        "code": "syms x\nsimplify(sin(x)^2 + cos(x)^2)",
+        "expected": "\nans =\n\n1\n\n"
+      },
+      {
+        "code": "u = symunit;\nsimplify(2*u.m + 30*u.cm)",
+        "expected": "\nans =\n\n(23/10)*[m]\n\n"
+      }
+    ],
+    "differs": [
+      "Options are refused.",
+      "Which form counts as the simplest can differ."
+    ],
+    "status": "partial",
+    "see_also": [
+      "expand",
+      "separateUnits",
+      "unitConvert"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "expand",
+    "kind": "function",
+    "signature": "S = expand(expr)",
+    "summary": "Multiplies out a symbolic expression.",
+    "doc": "An array is expanded by elements.",
+    "examples": [
+      {
+        "code": "syms x\nexpand((x - 1)*(x + 2))",
+        "expected": "\nans =\n\nx^2 + x - 2\n\n"
+      }
+    ],
+    "differs": [
+      "Options are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "simplify"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "subs",
+    "kind": "function",
+    "signature": "s = subs(expr, old, new)\ns = subs(expr, new)",
+    "summary": "Puts values or expressions in place of variables or units.",
+    "doc": "old and new may be arrays of the same size: all are replaced at once. With one new value and no old one, it replaces the variable symvar chooses.",
+    "examples": [
+      {
+        "code": "syms x y\nsubs(x^2 + y, [x y], [3 sym(1)/2])",
+        "expected": "\nans =\n\n19/2\n\n"
+      },
+      {
+        "code": "syms m\nu = symunit;\nsubs(m*u.km, u.km, u.m)",
+        "expected": "\nans =\n\nm*[m]\n\n"
+      }
+    ],
+    "differs": [
+      "old given as an equation is refused, and so is subs(expr), which takes the values from the workspace."
+    ],
+    "status": "partial",
+    "see_also": [
+      "sym",
+      "solve"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "lhs",
+    "kind": "function",
+    "signature": "L = lhs(eqn)",
+    "summary": "The left side of a symbolic equation or inequality.",
+    "doc": "An array gives an array.",
+    "examples": [
+      {
+        "code": "syms x\nlhs(x^2 == 4)",
+        "expected": "\nans =\n\nx^2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "rhs",
+      "solve"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "rhs",
+    "kind": "function",
+    "signature": "R = rhs(eqn)",
+    "summary": "The right side of a symbolic equation or inequality.",
+    "doc": "An array gives an array.",
+    "examples": [
+      {
+        "code": "syms x\nrhs(x^2 == 4)",
+        "expected": "\nans =\n\n4\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "lhs",
+      "solve"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "vpa",
+    "kind": "function",
+    "signature": "xVpa = vpa(x)\nxVpa = vpa(x, d)",
+    "summary": "Decimal values with d significant digits of a symbolic value.",
+    "doc": "d is digits' value, 32 unless you change it. Variables and units stay.",
+    "examples": [
+      {
+        "code": "vpa(sym(pi), 40)",
+        "expected": "\nans =\n\n3.141592653589793238462643383279502884197\n\n"
+      },
+      {
+        "code": "u = symunit;\nvpa(unitConvert(5*u.cm, u.in))",
+        "expected": "\nans =\n\n1.968503937007874015748031496063*[in]\n\n"
+      }
+    ],
+    "differs": [
+      "The last digits can differ: the documentation speaks of guard digits, which are not kept here."
+    ],
+    "status": "partial",
+    "see_also": [
+      "digits",
+      "sym",
+      "double"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "digits",
+    "kind": "function",
+    "signature": "digits\nd = digits\ndigits(d)",
+    "summary": "The number of significant digits vpa uses.",
+    "doc": "It starts at 32.",
+    "examples": [
+      {
+        "code": "digits(5)\nvpa(sym(pi))\nd = digits",
+        "expected": "\nans =\n\n3.1416\n\n\nd =\n\n     5\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "vpa"
+    ],
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "int",
+    "kind": "function",
+    "signature": "F = int(expr, var)\nF = int(expr, var, a, b)",
+    "summary": "Integrates an expression symbolically.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Sage mode's integrate(f, x) or integrate(f, x, a, b); numerically in MATLAB mode, integral(@(x) ..., a, b).",
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "limit",
+    "kind": "function",
+    "signature": "limit(f, var, a)",
+    "summary": "The limit of a symbolic expression.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Sage mode's limit(f, x=a).",
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "dsolve",
+    "kind": "function",
+    "signature": "S = dsolve(eqn)",
+    "summary": "Solves differential equations symbolically.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Sage mode's desolve; numerically in MATLAB mode, ode45.",
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  },
+  {
+    "name": "isAlways",
+    "kind": "function",
+    "signature": "TF = isAlways(cond)",
+    "summary": "Whether a symbolic condition holds for all values of its variables.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "simplify(lhs(eqn) - rhs(eqn)): an equation holds for all values if that is 0.",
+    "upstream": "Symbolic Math Toolbox",
+    "tags": [
+      "symbolic"
+    ]
+  }
+]

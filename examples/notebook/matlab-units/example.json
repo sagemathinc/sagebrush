@@ -1,0 +1,15 @@
+{
+ "title": "Units of measurement (MATLAB)",
+ "summary": "Convert, check and compute with units: symunit, unitConvert and separateUnits in a pipe's pressure drop, a dose by body weight and an energy bill.",
+ "tags": [
+  "basics"
+ ],
+ "level": "intro",
+ "main": "main.ipynb",
+ "files": [
+  "main.ipynb"
+ ],
+ "mode": "matlab",
+ "author": "Sagebrush",
+ "license": "MIT"
+}

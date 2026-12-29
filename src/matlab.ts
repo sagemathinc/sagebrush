@@ -53,6 +53,8 @@ const OPS = ["==", "~=", "!=", "<=", ">=", "&&", "||", ".*", "./", ".\\", ".^", 
 // Commands written without parentheses whose first argument starts with '-'
 // (save f -ascii); for any other name `x -1` is an expression.
 const DASH_COMMANDS = new Set(["save", "load", "format", "warning", "pkg", "close", "clear", "clearvars", "hold", "print", "graphics_toolkit", "addpath"]);
+// What syms assumes of its variables: words after their names.
+const SYMS_SETS = new Set(["real", "positive", "integer", "rational", "clear"]);
 
 // The runtime spelling of a page-order identifier. The renamer checks
 // this same spelling against names taken anywhere in the notebook.
@@ -342,7 +344,8 @@ export type Expr =
 export interface LValue { name: string; path: Expr[]; line: number; col: number } // path: index/field nodes, outermost last; e chains through them
 export type Stmt = { line: number; col: number } & (
   | { k: "expr"; e: Expr; print: boolean }
-  | { k: "assign"; lhs: (LValue | null)[]; rhs: Expr; print: boolean; multi: boolean }
+  // (own: the statement as it was written, for a program with a syms of its own: symsStmt)
+  | { k: "assign"; lhs: (LValue | null)[]; rhs: Expr; print: boolean; multi: boolean; own?: Stmt }
   | { k: "if"; clauses: [Expr, Stmt[]][]; els: Stmt[] | null }
   | { k: "for"; v: string; e: Expr; body: Stmt[] }
   | { k: "while"; cond: Expr; body: Stmt[] }
@@ -390,6 +393,8 @@ class Parser {
   private frames: Frame[] = []; // enclosing indexes (`end`)
   functions: FuncDef[] = [];
   private sawFunction = false;
+  private ownSyms = false; // the code being read has a function syms of its own (symsStmt)
+  private symsVar = false; // its workspace has a variable syms by now
 
   constructor(private toks: Tok[], private octaveUpdates?: Set<string>) {}
 
@@ -414,6 +419,7 @@ class Parser {
   // -------- statements
   /** the file's statements, its functions in this.functions; `ended`: as a file whose functions end with `end` */
   private programIn(ended: boolean): Stmt[] {
+    this.symsVar = false;
     const stmts: Stmt[] = [];
     while (true) {
       this.skipSeps();
@@ -432,7 +438,7 @@ class Parser {
   /** a file's statements, its functions in this.functions: first read as a file whose functions end with `end`, where
    * a function in a function's body is nested in it; failing that, as a file whose functions don't, where each
    * `function` begins the next one (MATLAB's two forms, which one file can't mix) */
-  program(): Stmt[] {
+  private programForms(): Stmt[] {
     const start = this.i;
     this.sawFunction = false;
     try {
@@ -446,6 +452,17 @@ class Parser {
       this.functions = [];
       return this.programIn(false);
     }
+  }
+
+  /** a file's statements; read once more, with syms as an ordinary name, where the file defines a function syms (symsStmt) */
+  program(): Stmt[] {
+    const start = this.i;
+    const stmts = this.programForms();
+    if (this.ownSyms || !this.functions.some((f) => f.name === "syms")) return stmts;
+    this.i = start;
+    this.functions = [];
+    this.ownSyms = true;
+    return this.programForms();
   }
 
   /** statements until one of `ends` (keywords), not consuming it */
@@ -486,10 +503,12 @@ class Parser {
 
   statementAndSep(): Stmt[] {
     const s = this.statement();
+    if (s.k === "assign" && s.lhs.some((l) => l?.name === "syms")) this.symsVar = true;
     // the separator: ';' suppresses printing
     if (this.at(";")) {
       this.next();
       if ("print" in s) (s as any).print = false;
+      if (s.k === "assign" && s.own && "print" in s.own) s.own.print = false;
     } else if (this.at(",") || this.peek().t === "nl") this.next();
     else if (this.peek().t !== "eof" && !this.endsBlock()) this.fail(`unexpected ${desc(this.peek())}`);
     return [s];
@@ -503,7 +522,7 @@ class Parser {
   statement(): Stmt {
     const t = this.peek();
     const pos = { line: t.line, col: t.col };
-    if (t.t === "cmd") { this.next(); return { ...pos, k: "cmd", name: t.v, args: t.args!, print: true }; }
+    if (t.t === "cmd") { this.next(); const own: Stmt = { ...pos, k: "cmd", name: t.v, args: t.args!, print: true }; return this.symsStmt(t, t.args!, own) ?? own; }
     if (t.t === "kw") {
       switch (t.v) {
         case "if": return { ...pos, ...this.ifStmt() };
@@ -569,7 +588,27 @@ class Parser {
       const rhs = this.expr();
       return { ...pos, k: "assign", lhs: [lv], rhs, print: true, multi: false };
     }
+    if (e.k === "index" && !e.brace && e.e.k === "id" && e.args.every((a) => a.k === "str")) {
+      const syms = this.symsVar ? null : this.symsStmt({ ...t, v: e.e.name }, e.args.map((a) => (a as Extract<Expr, { k: "str" }>).v), { ...pos, k: "expr", e, print: true });
+      if (syms) return syms;
+    }
     return { ...pos, k: "expr", e, print: true };
+  }
+
+  /** `syms x y real` and syms('x', 'y'): the assignment [x, y] = syms('x', 'y', 'real'), so that its variables are the
+   * workspace's as any assigned name is; null for anything else (lib/_matlab_fn/symbolic_core.py refuses the rest), and
+   * where the program defines a function syms, or has a variable syms that the call indexes. own: the statement as
+   * written, which runs where syms turns out to be the user's as the code runs, of an earlier cell or a file
+   * (Emitter.stmt) */
+  private symsStmt(t: Tok, words: string[], own: Stmt): Stmt | null {
+    if (t.v !== "syms" || this.ownSyms) return null;
+    const pos = { line: t.line, col: t.col };
+    let n = words.length;
+    while (n && SYMS_SETS.has(words[n - 1])) n--;
+    if (!n || !words.slice(0, n).every((w) => /^[A-Za-z]\w*$/.test(w) && !KEYWORDS.has(w))) return null;
+    const e: Expr = { k: "id", name: "syms", ...pos };
+    const rhs: Expr = { k: "index", e, brace: false, args: words.map((v) => ({ k: "str", v, dq: false }) as Expr), frame: { code: "", n: words.length, cur: 0 } };
+    return { ...pos, k: "assign", lhs: words.slice(0, n).map((name) => ({ name, path: [], ...pos })), rhs, print: false, multi: true, own };
   }
 
   tryMultiLhs(): (LValue | null)[] | null {
@@ -667,7 +706,22 @@ class Parser {
   }
 
   /** a function; `ended`: it ends with `end`, and a function in its body is nested in it */
-  funcDef(ended = false): FuncDef {
+  funcDef(ended = false, nested = false): FuncDef {
+    const start = this.i, symsVar = this.symsVar;
+    try {
+      if (!nested) this.symsVar = false;
+      const f = this.funcForm(ended);
+      if (this.ownSyms || !f.nested?.some((n) => n.name === "syms")) return f;
+      // (a function syms nested in it: read again with syms as that function's name)
+      this.i = start;
+      this.ownSyms = true;
+      try { return this.funcForm(ended); } finally { this.ownSyms = false; }
+    } finally {
+      this.symsVar = symsVar;
+    }
+  }
+
+  private funcForm(ended: boolean): FuncDef {
     const ft = this.expect("function");
     let outs: string[] = [];
     let name: string;
@@ -698,6 +752,7 @@ class Parser {
       }
       this.next();
     }
+    this.symsVar ||= params.includes("syms") || outs.includes("syms");
     // (%#jit on the function's line, or among the comments before its first statement)
     let jit = !!this.peek(-1).jit;
     for (let k = 0; ["nl", "op"].includes(this.peek(k).t) && ["\n", ";", ","].includes(this.peek(k).v); k++) jit ||= !!this.peek(k).jit;
@@ -714,7 +769,7 @@ class Parser {
       }
       if (this.at("function")) {
         if (!ended) break; // the next function (files without `end`)
-        nested.push(this.deeper(() => this.funcDef(true)));
+        nested.push(this.deeper(() => this.funcDef(true, true)));
         continue;
       }
       if (this.at("end")) { this.next(); break; }
@@ -1880,7 +1935,17 @@ class Emitter {
         const call: Expr = { k: "index", e: { k: "id", name: s.name, line: s.line, col: s.col }, brace: false, args: s.args.map((a) => ({ k: "str", v: a, dq: false })), frame: { code: "", n: s.args.length, cur: 0 } };
         return this.exprStmt(call, s.print, scope);
       }
-      case "assign": return this.assign(s, scope);
+      case "assign": {
+        if (!s.own) return this.assign(s, scope);
+        // (syms x y: the assignment, unless syms is a variable here, which clear may have removed at the top level, or a
+        // function of the user's: that gets the words)
+        if (scope.fn && this.isVar("syms", scope)) return this.stmt(s.own, scope);
+        this.emit(`if _m.own_function(${this.lookup("syms", scope)}):`);
+        this.indent(() => this.stmt(s.own!, scope));
+        this.emit("else:");
+        this.indent(() => this.assign(s, scope));
+        return;
+      }
       case "if": {
         s.clauses.forEach(([c, body], k) => {
           this.emit(`${k === 0 ? "if" : "elif"} ${this.cond(c, scope)}:`);

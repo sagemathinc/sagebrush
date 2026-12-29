@@ -1,0 +1,425 @@
+  Units of measurement: u.m is the meter if u is this collection.
+  unitInfo lists them.
+ERR symunit: there is no unit 'meters'. Did you mean m?
+ERR symunit: the unit mach is not supported in Sagebrush: the speed of sound depends on the medium and its temperature, and MathWorks' documentation gives no value: make a unit with newUnit, for example newUnit('mach_ISA', 340.294*u.m/u.s).
+ERR symunit: there is no unit 'cal'. Did you mean cal_15 or cal_20 or cal_IT or cal_mean or cal_th?
+ERR symunit: there is no unit 'ton'. Did you mean ton_UK?
+ERR symunit: there is no unit 'year'. Did you mean year_360 or year_Gregorian or year_Julian?
+[lbm]
+2*[km] + [m] + 2*[um]
+2*[m] + 3*[s]
+2*[m] + 3*[s]
+(2500/381)*[ft] + 3*[s]
+5*[m]
+5
+ERR unitConvert: 3*[s] is not a unit.
+ERR unitConvert: there is no unit system 'XX'. The systems are CGS, EMU, ESU, GU, SI, US.
+ERR unitConvert: 'constants' is only for the SI.
+50000000*(([cm]^2*[g])/([A]*[s]^3))
+(2500000/149896229)*(([cm]^2*[g])/([s]^2*[statC]))
+(2500000/149896229)*[statV]
+(1/2)*[Bi]
+50000*[G]
+683*(([cd]*[s]^3*[sr])/([kg]*[m]^2))
+5000*([N]/[m])
+(1/200)*([kg]/([m]*[s]))
+5000000*[m]^2
+(1/200)*[m]^3
+5*[l]
+3*([m]/[s]^2)
+60*[rpm]
+2*pi*([rad]/[s])
+pi*[rad]
+sin(30*[deg])
+sin(30*[deg])
+ERR double: 5*[m] has the unit [m]. Take the number out first, with separateUnits.
+ERR double: x contains the symbolic variable x, which has no value.
+5*[m] > 3*[m]
+ERR max of a symbolic value (of its numbers: max(double(x))) is not supported in Sagebrush.
+3*[cm] + 5*[m]
+5*[m]
+2*([m]^2)^(1/2)
+2*[m]
+[  [m], 2*[m]]
+[3*[m], 4*[m]]
+[  [m] + 2*[s]]
+[3*[m] + 4*[s]]
+ERR Division by zero.
+0
+0
+ERR The exponent [m] has a unit: an exponent must be a number.
+ERR Operator '*' is not supported for operands of type 'sym' and 'char'.
+20*([K]/[m])
+ERR unitConvert: a sum with a temperature in it can't be converted as an absolute temperature: convert its terms by themselves.
+36*[Fahrenheit]
+[-40*[Fahrenheit], (329/10)*[Fahrenheit], 212*[Fahrenheit]]
+(537/20)*[Celsius]
+0
+(x + 5463/20)*[K]
+300*[K]
+(7812500/145161)*([ft]^2/([K]*[s]^2))
+ERR newUnit: 'm' is a predefined unit, or another name of one, and can't be redefined.
+ERR newUnit: 'hour' is a predefined unit, or another name of one, and can't be redefined.
+ERR newUnit: the definition must be a positive number times units.
+[chill]
+10*[Celsius]
+ERR newUnit: a multiple of [Celsius], whose scale has a zero of its own, is not a scale: use a multiple of u.K or u.Rankine.
+[mybar2]
+3*[bar]
+ERR removeUnit: [m] is not a unit made with newUnit; the predefined units can't be removed.
+ERR newUnitSystem: the base units must be independent: none can have the dimension of a product of powers of the others.
+ERR newUnitSystem: the unit system 'SI' exists already.
+ERR newUnitSystem: the derived unit [N] is not a product of powers of the base units.
+ERR removeUnitSystem: 'SI' is a predefined unit system and can't be removed.
+200
+5*([N]/[kg])
+[(-(100*1987^(1/2))/981 - 500/981)*[s]]
+[ ((100*1987^(1/2))/981 - 500/981)*[s]]
+[-b/(2*a) - (-4*a*c + b^2)^(1/2)/(2*a)]
+[-b/(2*a) + (-4*a*c + b^2)^(1/2)/(2*a)]
+2*([s]/[m])
+[-2]
+[ 2]
+    a: 1/3
+    b: -2/3
+ERR solve for equations with infinitely many solutions is not supported in Sagebrush.
+Empty sym: 0-by-1
+ERR solve for these equations, which have no solution in a formula, is not supported in Sagebrush.
+ERR str2symunit: '5 m' has a number in it: a unit's text has only units and their powers.
+ERR str2symunit: 'm//s' is not a unit expression that can be read.
+kg*m^2/(K*s^3)
+ERR symunit2str: 5*[kg] is not a unit.
+1*([J]/([K]*[mol]))
+   0
+3*[gal]
+(1562500/48387)*[ft]^2
+3*[mpg]
+   1
+   1
+(801088317/5000000000000000000000)*[J]
+(18/5)*[MJ]
+(195583/20000)*[DM]
+9.1093837139e-31*[kg]
+(1/10)*[m]
+(1/3)*[m]
+pi*[m]
+2^(1/2)*[m]
+(6655181362828883/41538374868278621028243970633760768)*[C]
+(4991/5)*([kg]/[m]^3)
+5*[m]
+(1/2)*[m]
+6*x*[m]
+ERR sym(NaN) is not supported in Sagebrush.
+ERR Arithmetic with Inf and a symbolic value is not supported in Sagebrush.
+1i*[m]
+5*[m]
+    "5*[m]"    "3*[s]"
+
+q =
+
+[5*[m], 0, 2*[s]]
+
+
+c =
+
+  1×2 cell array
+
+    {[5*[m]]}    {[3]}
+
+
+s = 
+
+  struct with fields:
+
+    len: 5*[m]
+
+yes
+ERR num2str of a symbolic value (give it double(x), or char(x) for the text) is not supported in Sagebrush.
+5*[kN]
+
+ans =
+
+    'sym'
+
+
+ans =
+
+     1     3
+
+
+ans =
+
+     1
+
+
+ans =
+
+  logical
+
+   0
+
+
+ans =
+
+[5*[m]]
+[    0]
+[2*[s]]
+
+
+ans =
+
+2*[s]
+
+
+ans =
+
+[min]
+
+
+ans =
+
+[in]
+
+
+ans =
+
+[e]
+
+ERR Operator '+' is not supported for operands of type 'sym' and 'cell'.
+10*[Celsius]
+ERR Arithmetic with Inf and a symbolic value is not supported in Sagebrush.
+[300*[K], 20*[Celsius], (340/9)*[Celsius], 20*([K]/[m])]
+[300*[K], 36*[Fahrenheit]]
+20*[Celsius] + 5*[K]
+25*[K]
+ERR separateUnits: there are temperatures on scales with different zeros. Convert them to one first, with unitConvert and Temperature='absolute' or 'difference'.
+ERR separateUnits: there are temperatures on scales with different zeros. Convert them to one first, with unitConvert and Temperature='absolute' or 'difference'.
+ERR solve: there are temperatures on scales with different zeros. Convert them to one first, with unitConvert and Temperature='absolute' or 'difference'.
+537/20
+x*[Celsius] == 300*[K]
+A symbolic value isn't true or false, so if and while can't decide by it: isequal(a, b) tells whether two symbolic values are the same expression.
+Arithmetic, comparisons and numeric functions on sym values are not supported in Sagebrush yet.
+
+ans =
+
+[[m], 2*[m], 3*[m]]
+
+
+ans =
+
+[kg]
+
+[m]
+2*[s]
+ok
+5000*[m]^2
+5000*[cm]^2
+5*[m]
+[3*([m]^2/[s]^2), 5*[Hz], 74000000000*[Bq], (3/100)*[Gy], [Sv]]
+6
+(381*x)/1250 == 1143/625
+ERR solve for these equations, which have no solution in a formula, is not supported in Sagebrush.
+ERR solve for equations whose solution holds only under a condition on the other variables is not supported in Sagebrush.
+Empty sym: 0-by-1
+[-5]
+[ 1]
+[ 2]
+[-(1i*2^(1/3)*3^(1/2))/2 - 2^(1/3)/2]
+[ (1i*2^(1/3)*3^(1/2))/2 - 2^(1/3)/2]
+[                            2^(1/3)]
+3*[m]
+[(1/2)*[m], (1/4)*[m]]
+2*(x + 1)*[m]
+x^2*[m] + 2*x*[m] + [m]
+(10201/10000)*[m]^2
+(2/5)*(1/[m])
+ERR max of a symbolic value (of its numbers: max(double(x))) is not supported in Sagebrush.
+ERR sprintf of a symbolic value (give it double(x), or char(x) for the text) is not supported in Sagebrush.
+ERR mod of a symbolic value (of its numbers: mod(double(x))) is not supported in Sagebrush.
+1/2
+9*[s]^2
+(2 + 3i)*[Ohm]
+(-2 - 3i)*[Ohm]
+(2 + 3i)*x
+(-2 + 3i)*x*([m]/[s])
+(-2 - 3i)*y + x
+1i*[V]
+-1i*x
+1i/2
+3/2 + 1i/2
+(1i*x)/2
+x + 1i
+-(1i*y)/3 + x
+1i^x
+x^1i
+(2 + 3i)/x
+exp((1i*pi*x)/3)
+0.33333 + 0.66667i
+(0.33333 + 0.66667i)*[m]
+(-0.33333 - 0.66667i)*x
+[-(1i*3^(1/2))/2 - 1/2]
+[ (1i*3^(1/2))/2 - 1/2]
+[-(1i*2^(1/3)*3^(1/2))/2 - 2^(1/3)/2]
+[ (1i*2^(1/3)*3^(1/2))/2 - 2^(1/3)/2]
+[                            2^(1/3)]
+2 + 3i
+(2000 + 3000i)*[Ohm]
+5*[V]
+5*[V]
+2^y*x
+2*2^(1/2)
+(-x - 1)*[m]
+((x + 1)/(y - 2))*[m]
+x^(-y)
+1/x^2
+-1/x
+x^2
+(-2)^x
+(x/y)^(1/2)
+(2*[m])^x
+5*([K]/[m])
+(2880000/112903)*([km]/[l])
+30*[mpg]
+1
+(x/(3600*y + 60))*([km]/[s])
+ERR Unrecognized function or variable 'int'. int is not in Sagebrush; instead: Sage mode's integrate(f, x) or integrate(f, x, a, b); numerically in MATLAB mode, integral(@(x) ..., a, b).
+ERR Unrecognized function or variable 'limit'. limit is not in Sagebrush; instead: Sage mode's limit(f, x=a).
+ERR symunit: the unit gg is not supported in Sagebrush: MathWorks' documentation doesn't say which gauge it is: use u.mil/100 for the gauge of plastic film.
+ERR symunit: the unit hyl is not supported in Sagebrush: it is 9.80665 kg to some and 9.80665 g to others, and MathWorks' documentation doesn't say which: use u.kgf*u.s^2/u.m or u.p*u.s^2/u.m.
+ERR symunit: the unit line is not supported in Sagebrush: a line is 1/12 inch in one trade and 1/40 inch in another, and MathWorks' documentation doesn't say which: use u.in/12 or u.in/40.
+ERR symunit: the unit newt is not supported in Sagebrush: MathWorks' documentation doesn't say how large it is: use u.in^2/u.s if you mean a square inch per second.
+ERR symunit: the unit Kyne is not supported in Sagebrush: MathWorks' documentation doesn't say how large it is: use u.cm/u.s if you mean a centimeter per second.
+ERR Division by zero.
+barrel (petroleum, 42 US gallons) - a physical unit of volume.
+
+Get all units for measuring 'Volume' by calling unitInfo('Volume').
+
+quarter (28 pounds) - a physical unit of mass.
+
+Get all units for measuring 'Mass' by calling unitInfo('Mass').
+
+calorie (15 degree Celsius, 4.18580 J as in NIST SP 811; Directive 76/770/EEC has 4.1855 J) - a physical unit of energy or work or heat.
+
+Get all units for measuring 'EnergyOrWorkOrHeat' by calling unitInfo('EnergyOrWorkOrHeat').
+
+reynolds (1 pound-force second per square inch, as quoted at sizes.com) - a physical unit of dynamic viscosity.
+
+Get all units for measuring 'DynamicViscosity' by calling unitInfo('DynamicViscosity').
+
+baud - a physical unit of data transfer rate.
+
+Get all units for measuring 'DataTransferRate' by calling unitInfo('DataTransferRate').
+
+9600*[Hz]
+9600*[Bd]
+9600*[bps]
+3*[HP_I]
+550*(([ft]*[lbf])/[s])
+0
+6*x*y
+[6, 0]
+x^3
+ERR diff: the order of the derivative must be a nonnegative integer.
+ERR diff: the order of the derivative must be a nonnegative integer.
+ERR diff with several variables and an order is not supported in Sagebrush.
+14*[Ohm]^2
+(6 + 4i)*[Ohm]^2
+(38 - 34i)*[A]*[V]
+[(1 - 2i)*[Ohm]]
+[       3*[Ohm]]
+[(1 + 2i)*[Ohm]]
+[       3*[Ohm]]
+[m]
+conj(x)
+x
+r
+-2*1i*s + r
+(2 - 1i)*conj(x)*[m]
+(conj(x) - 1i)^3
+conj((1 + 2i)^r)
+exp(-1i*r)
+exp(-1i*conj(x))
+conj(x^(1/2))
+-1i*2^(1/2)
+([m]*[s])^(1/2)
+conj(log(x))
+[conj(x),      r]
+[-1i*[m], 2 + 1i]
+[     x,      r]
+[1i*[m], 2 - 1i]
+conj(x) == -1i*[m]
+ERR The complex conjugate of an inequality is not supported in Sagebrush.
+x*conj(x)
+x
+2 - 1i
+(3 - 4i)*r*[A]
+3*r*[A]
+4*r*[A]
+5*[A]
+real(x)*[m]
+[m] + imag(x)*[m]
+5*[Celsius]
+abs(x)*[m]
+(1000 - 2000i)*conj(x)*[m]
+conj(x)
+ERR diff of conj(x) by x, which isn't assumed real (syms x real), is not supported in Sagebrush.
+ERR diff of abs(x) by x, which isn't assumed real (syms x real), is not supported in Sagebrush.
+0
+2*r
+ERR solve for these equations, which have no solution in a formula, is not supported in Sagebrush.
+single
+0.3333333432674408
+1.0000001192092896
+single
+ERR symunit: the unit dB is not supported in Sagebrush: many read it as the decibel, which is no unit here: for the tenth of a byte write u.B/10.
+ERR symunit: the unit dB is not supported in Sagebrush: many read it as the decibel, which is no unit here: for the tenth of a byte write u.B/10.
+[kB]
+ERR A symbolic value isn't true or false, so if and while can't decide by it: isequal(a, b) tells whether two symbolic values are the same expression.
+ERR A symbolic value isn't true or false, so if and while can't decide by it: isequal(a, b) tells whether two symbolic values are the same expression.
+the same length
+[(1 - 2i)*[Ohm]]
+[       3*[Ohm]]
+[(1 + 2i)*[Ohm]]
+[       3*[Ohm]]
+[conj(x),      r]
+[-1i*[m], 2 + 1i]
+[       5*[Ohm], (3 - 6i)*[Ohm]]
+[(3 + 6i)*[Ohm],        9*[Ohm]]
+[(-1 + 2i)*[Ohm]]
+[       -3*[Ohm]]
+[        70*[Ohm]^4, (42 - 84i)*[Ohm]^4]
+[(42 + 84i)*[Ohm]^4,        126*[Ohm]^4]
+[(1 - 2i)*[Ohm], 3*[Ohm]]
+-1i*[s]
+3*[m]
+4*[m]*[s]
+5*[m]
+25*[m]^2
+exp(-2i)
+[2*1i*[m] == 2*1i*[m], conj(y)*[m]]
+conj((3 + 4i)^(1/2))*([A]^(1/2))
+conj((3 + 4i)^(1/2))
+1000*conj(x^(1/2))*[m]
+   1
+   0
+ERR ishermitian of a symbolic value (isequal(A, A') compares a matrix with its complex conjugate transpose) is not supported in Sagebrush.
+ERR issymmetric of a symbolic value (isequal(A, A.') compares a matrix with its transpose) is not supported in Sagebrush.
+   1
+   0
+[1/2 + 1i, 3]
+ERR sym(NaN) is not supported in Sagebrush.
+ERR sum with a symbolic value as the dimension is not supported in Sagebrush.
+ERR prod with a symbolic value as the dimension is not supported in Sagebrush.
+ERR conj with 2 inputs is not supported in Sagebrush (it takes at most 1 here).
+ERR surf: a symbolic value can't be drawn in Sagebrush. Give its numbers: double(x), or double(separateUnits(x)) for one with units.
+ERR pcolor: a symbolic value can't be drawn in Sagebrush. Give its numbers: double(x), or double(separateUnits(x)) for one with units.
+ERR plot: a symbolic value can't be drawn in Sagebrush. Give its numbers: double(x), or double(separateUnits(x)) for one with units.
+   0
+x + y == 3
+x*y == 6*[m]
+x*(1/[s]) == 3*([m]/[s])
+y
+3
+ERR removeUnit: the unit pace is in the definition of march: remove that first.
+(2286/25)*[m]
+ERR symunit: there is no unit 'pace'. Plurals are not units' names; unitInfo lists the units.

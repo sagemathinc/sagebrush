@@ -783,6 +783,8 @@ def pagetranspose_(X):
 def pagectranspose_(X):
     """pagectranspose(X): each page's complex conjugate transpose"""
     Y = pagetranspose_(X)
+    if hasattr(Y, "conjugated"):    # (symbolic values: _matlab.ctranspose)
+        return Y.conjugated()
     return _call("conj", Y) if _isnumlike(Y) and _arr(Y).dtype.kind == "c" else Y
 
 

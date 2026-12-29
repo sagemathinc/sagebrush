@@ -109,7 +109,7 @@ export function partGroup(folder: string): string {
 
 /** the group of a file of lib/_matlab_fn/, matlab-fn-<subject>, by the first word of its name.  The subjects are these
  * few, so that a new file adds nothing to the manifest every page loads but its own name. */
-const MATLAB_SUBJECTS = ["arrays", "data", "files", "geometry", "graphics", "graphs", "interp", "language", "linalg", "numeric", "sparse", "system", "tables", "text", "time"];
+const MATLAB_SUBJECTS = ["arrays", "data", "files", "geometry", "graphics", "graphs", "interp", "language", "linalg", "numeric", "sparse", "symbolic", "system", "tables", "text", "time"];
 function matlabFnGroup(path: string): string {
   const file = path.slice("_matlab_fn/".length);
   if (file.startsWith("_")) return "matlab-more";
