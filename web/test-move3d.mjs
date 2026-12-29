@@ -107,6 +107,8 @@ try {
 
   await fresh("{ home: { az: 10, el: 20 } }");
   ok(near(await ev("[move.view.az, move.view.el, move.view.zoom, ...move.view.t]"), [10, 20, 1, 0, 0, 0]), "it begins at home (what home leaves out has its usual value)");
+  await ev("move.set({ az: 50, t: [1, 0, 0] })");
+  ok(await ev("move.view.az === 50 && move.view.el === 20 && JSON.stringify(move.start) === JSON.stringify({ az: 10, el: 20, zoom: 1, t: [0, 0, 0] })"), "set() is there at once, and start stays home");
   for (const ortho of [false, true]) {
     await fresh(`{ ortho: ${ortho}, home: { zoom: 1.7, t: [0.1, 0.2, 0.3] } }`);
     const off = await ev(`(() => { const p = POINTS[1], [x, y] = project(p, move, ${ortho}), { o, dir } = move.ray(x, y), v = p.map((a, i) => a - o[i]), s = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]; return Math.hypot(...v.map((a, i) => a - s * dir[i])); })()`);
@@ -150,6 +152,14 @@ try {
     await wheel(320, 90, -200);
     b = await view();
     ok(b.zoom > 1.3 && near(before, [320, 90]) && near(await ev(q), before), `the wheel zooms and keeps the point under the pointer (${ortho ? "parallel" : "perspective"})`, [b, before, await ev(q)]);
+  }
+  for (const ortho of [false, true]) {
+    await fresh(`{ ortho: ${ortho} }`);
+    await ev("document.getElementById('c').focus()");
+    await wheel(200, 150, -200);
+    await drag(90, 0);
+    b = await view();
+    ok(b.zoom > 1.3 && near(b.t, [0, 0, 0]) && near(await ev(`project([0, 0, 0], move, ${ortho})`), [200, 150]), `zoomed at its middle and then turned, the drawing stays in the middle (${ortho ? "parallel" : "perspective"})`, b);
   }
   await fresh();
   await wheel(200, 150, -200);

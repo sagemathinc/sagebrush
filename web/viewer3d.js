@@ -637,9 +637,10 @@ void main(){
       if (document.activeElement !== el && !e.ctrlKey && !(typeof wheel === "function" ? wheel() : wheel)) return; // let the page scroll
       e.preventDefault();
       if (fly) { speed = Math.min(20, Math.max(0.05, speed * Math.exp(-e.deltaY * 0.002))); mode("speed"); return; }
-      // zoom about the point under the cursor (on the plane through the target)
+      // zoom about the point under the cursor (on the plane through the
+      // target; a parallel ray starts 20 further back, ray() above)
       const b = el.getBoundingClientRect(), { o, dir } = ray(e.clientX - b.left, e.clientY - b.top), c = camera();
-      const q = o.map((x, i) => x + dir[i] * (c.dist / Math.max(1e-6, dot(dir, c.f))));
+      const q = o.map((x, i) => x + dir[i] * ((c.dist + (ortho ? 20 * U : 0)) / Math.max(1e-6, dot(dir, c.f))));
       const z = zoomed(view.zoom * Math.exp(-e.deltaY * 0.0015)), s = view.zoom / z;
       view.t = view.t.map((x, i) => q[i] + (x - q[i]) * s);
       view.zoom = z;
@@ -684,7 +685,8 @@ void main(){
       [el.style.cursor, el.style.touchAction] = before;
       if (before[2] === null) el.removeAttribute("tabindex");
     }
-    return { get view() { return { ...view, t: [...view.t] }; }, set, glide, focus, home, camera, ray, redraw, release,
+    const copy = (v) => ({ ...v, t: [...v.t] });
+    return { get view() { return copy(view); }, get start() { return copy(homeView()); }, set, glide, focus, home, camera, ray, redraw, release,
       get fly() { return fly; }, setFly, get turntable() { return auto; }, setTurntable, get speed() { return speed; }, get locked() { return locked(); } };
   }
 
@@ -1516,7 +1518,9 @@ void main(){
     budgets.set(scene, { verts: LIMITS.vertices - verts, plain: LIMITS.plainVertices - plain, idx: LIMITS.indices - idxs });
   }
 
-  function mount(container, scene) {
+  // `last`: what canvas.sagebrush of the view it takes the place of was (an @interact's output drawn again): the new one
+  // begins as that one was turned, zoomed and moved, and goes on spinning if it was.
+  function mount(container, scene, last = null) {
     if (!container || !scene) return false;
     const fallback = container.querySelector("svg");
     // (no WebGL, or a scene refused: the static picture stays, saying why, not silently)
@@ -1749,7 +1753,7 @@ void main(){
       again.textContent = "Show it in 3D again";
       again.title = "The browser released this 3D view's graphics context (it limits how many a page keeps).";
       again.style.cssText = "display:block;margin:6px 0;font:inherit;font-size:13px;padding:4px 10px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer";
-      again.onclick = () => { again.remove(); mount(container, scene); };
+      again.onclick = () => { again.remove(); mount(container, scene, canvas.sagebrush); };
       container.appendChild(again);
     };
     canvas.addEventListener("webglcontextlost", restore);
@@ -1815,6 +1819,17 @@ void main(){
       view0.zoom = move.view.zoom;
     }
 
+    // the view `last` was left in, its zoom as many times the scene's own as it was there. Where the person hadn't
+    // turned it, or the new scene asks for another direction, the scene's own stays.
+    function take({ start, view: v, spinning }) {
+      last = null;
+      if (start.az !== view0.az || start.el !== view0.el) return;
+      if (["az", "el", "zoom"].some((k) => v[k] !== start[k]) || v.t.some((x) => x)) {
+        move.set({ ...v, zoom: Math.min(zooms[1], Math.max(zooms[0], (v.zoom * view0.zoom) / start.zoom)) });
+      }
+      if (spinning) move.setTurntable(true);
+    }
+
     function draw() {
       const dpr = window.devicePixelRatio || 1;
       const full = document.fullscreenElement === wrap;
@@ -1832,6 +1847,7 @@ void main(){
         canvas.style.height = h + "px";
       }
       if (!fitted && scene.fit !== false) fit();
+      if (last) take(last);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       breath?.moved();
@@ -2207,7 +2223,8 @@ void main(){
       updateHud();
     }
     // for tests and embedding pages: the camera state and the modes
-    canvas.sagebrush = { get view() { return move.view; }, get fly() { return move.fly; }, setFly, home, focus, pick, get xr() { return xr; } };
+    canvas.sagebrush = { get view() { return move.view; }, get start() { return move.start; }, get spinning() { return move.turntable; },
+      get fly() { return move.fly; }, setFly, home, focus, pick, get xr() { return xr; } };
     const watch = (o, ...what) => { o.observe(...what); offs.push(() => o.disconnect()); };
     if (typeof ResizeObserver !== "undefined") watch(new ResizeObserver(redraw), container);
     if (scene.fill) on(window, "resize", redraw);
