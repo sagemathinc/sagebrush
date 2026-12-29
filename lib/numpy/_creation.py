@@ -161,6 +161,10 @@ def _length(start, stop, step, cplx, warned):
     return n, second, None
 
 
+def _own_array(x):
+    return not isinstance(x, (int, float, complex, generic, ndarray)) and hasattr(type(x), "__array__") and np._arange_object(x)
+
+
 @_stands_for_c
 def arange(start, stop, step, dtype, device=None, like=None):
     """np.arange of operands that are not all plain Python numbers, as NumPy's PyArray_ArangeObj: the length ceil((stop -
@@ -175,6 +179,9 @@ def arange(start, stop, step, dtype, device=None, like=None):
     dt = None if dtype is None else dtype if isinstance(dtype, type) else np._array_dtype(dtype)
     if dt is not None:
         dt = _dtype(dt)
+    elif _builtins.any(_own_array(x) for x in (start, stop, step)):
+        # (an object that makes an array of itself, as a quantity with a unit: that array says its dtype alone)
+        dt = _range_type(tuple(asarray(x) if _own_array(x) else x for x in (start, stop, step)))
     elif np._arange_object(start) or _np.object_int(start) or _np.object_int(stop) or _np.object_int(step):
         dt = _OBJECT
     if device is not None or like is not None:
@@ -220,12 +227,13 @@ def arange(start, stop, step, dtype, device=None, like=None):
     out = empty(n, dt)
     if dt.kind in "iu":
         # (the samples set by int(), checked; an array without dimensions is cast, wrapping)
+        # (one that makes an array of itself, by its own int())
         start = start if isinstance(start, ndarray) else int(start)
         second = second if second is None or isinstance(second, ndarray) else int(second)
     # (a float dtype's item read once, by float(), as NumPy's setitem reads it)
-    out[0] = float(start) if dt.kind == "f" else start
+    out[0] = float(start) if dt.kind == "f" and not _own_array(start) else start
     if n > 1:
-        out[1] = float(second) if dt.kind == "f" else second
+        out[1] = float(second) if dt.kind == "f" and not _own_array(second) else second
     if n > 2:
         if dt.kind == "O":
             delta = _sub(second, start)

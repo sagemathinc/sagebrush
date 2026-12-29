@@ -1035,6 +1035,18 @@ def matmul(x1, x2, /):
     return _np.matmul(x1, x2)
 
 
+def vecdot(x1, x2, /, *, axis=-1):
+    return _np.vecdot(x1, x2, axis=axis)
+
+
+def tensordot(x1, x2, /, *, axes=2):
+    return _np.tensordot(x1, x2, axes=axes)
+
+
+def matrix_transpose(x, /):
+    return _np.matrix_transpose(x)
+
+
 def diagonal(x, /, *, offset=0):
     return _np.diagonal(x, offset, -2, -1)
 
@@ -1084,6 +1096,20 @@ matmul, tensorsolve = _np._keeps_matrix(matmul), _np._keeps_matrix(tensorsolve)
 multi_dot = _np._keeps_matrix(multi_dot, nested="rows")  # (a scalar where both ends are vectors, as NumPy's)
 for _n in ("lstsq", "solve"):
     globals()[_n] = _np._keeps_matrix(globals()[_n], _like_b)
+# (numpy.linalg._linalg, NumPy's module of all these, where libraries find the results' types: QRResult and the others)
+_linalg = __import__("sys").modules[__name__]
+# (as numpy's: the functions that ask __array_function__, by the parameters their dispatchers give)
+_DISPATCHED = _np._dispatches("""
+    a: cholesky det eig eigh eigvals eigvalsh inv matrix_power pinv qr slogdet svd tensorinv
+    x: cond diagonal matrix_norm matrix_transpose norm svdvals trace vector_norm
+    x1 x2: cross matmul outer tensordot vecdot
+    a b: lstsq solve tensorsolve
+    A: matrix_rank
+    arrays[] out: multi_dot
+""")
+for _n in _DISPATCHED:
+    if _n in globals():
+        globals()[_n] = _np._public(_n, globals()[_n], _DISPATCHED, "numpy.linalg")
 del _n
 
 

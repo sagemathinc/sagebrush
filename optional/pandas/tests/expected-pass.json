@@ -88,6 +88,7 @@
   "test_object_sum.py",
   "test_options.py",
   "test_options_more.py",
+  "test_pint.py",
   "test_qcut.py",
   "test_qcut_shared.py",
   "test_rank.py",

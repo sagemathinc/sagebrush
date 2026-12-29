@@ -1,5 +1,6 @@
 // Builtin types and their methods.
 
+import { builtinSignature } from "./builtin-docs";
 import * as SP from "./strpos";
 import { CASEFOLD } from "./casefold-data";
 import * as SU from "./str-unicode";
@@ -1170,7 +1171,7 @@ getset(bfType, "__module__", (f) => f.__module__ ?? null); // (a module's functi
 getset(bfType, "__doc__", (f) => f.__doc__ ?? null);
 // (CPython's text signature where one is given, inspect.signature's source for a builtin: time's and atexit's,
 // src/runtime/modules.ts; None where not, as for a C function without one)
-getset(bfType, "__text_signature__", (f) => f.__text_signature__ ?? null);
+getset(bfType, "__text_signature__", (f) => f.__text_signature__ ?? (f.$self === undefined ? builtinSignature(f.__module__, f.__name__) : null));
 callSlot(method(bfType, "__call__", (f: any, ...a: any[]) => f(...a)));
 
 // (pickled as CPython's: by name, getattr(obj, name) when bound)

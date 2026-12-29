@@ -1,0 +1,29 @@
+{
+  "name": "@sagebrush/pypi-typing-extensions",
+  "version": "4.16.0",
+  "sagebrush": ">=0.5 <0.6",
+  "modes": [
+    "python"
+  ],
+  "python": {
+    "root": "py",
+    "modules": [
+      "typing_extensions"
+    ]
+  },
+  "files": {
+    "py/typing_extensions.py": "4040ca1a1ecbee00d1385c12a93084d1c5bd46f0b774f07e5ae7e91c4f55e696"
+  },
+  "requires": [],
+  "catalog": null,
+  "source": {
+    "pypi": {
+      "project": "typing-extensions",
+      "version": "4.16.0",
+      "filename": "typing_extensions-4.16.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "license": "PSF-2.0"
+    }
+  }
+}

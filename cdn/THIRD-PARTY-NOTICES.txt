@@ -71,6 +71,10 @@ Copyright (c) 2001 Python Software Foundation. See
 - `lib/_typing.py`: CPython 3.14's `Objects/typevarobject.c` (TypeVar, ParamSpec, TypeVarTuple, TypeAliasType,
   Generic), written in Python; and `lib/annotationlib.py`'s `ForwardRef`, CPython 3.14's `Lib/annotationlib.py`
   class without what needs the `ast` module.
+- `lib/tokenize.py`: CPython 3.14.10's `Lib/tokenize.py`, changed where marked (the PSF License's clause 3 on derivative
+  works); and `src/tokenizer.ts`, its C module `_tokenize` (`Python/Python-tokenize.c`), ported.
+- `lib/importlib/util.py`: `find_spec`, `resolve_name` and `ModuleSpec` as in CPython 3.14's `Lib/importlib/util.py` and
+  `Lib/importlib/_bootstrap.py`, without loaders.
 - `lib/contextlib.py`: CPython 3.14's `Lib/contextlib.py`, changed (the PSF License's clause 3
   on derivative works): `_collections_abc._check_methods` is copied into it, and
   `suppress()` handles exception groups only when the builtins have

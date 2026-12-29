@@ -132,6 +132,19 @@ def _module_notes():
              "open_problem": False, "catalog": False} for m, t in _NOTES.items()]
 
 
+def _bare(obj):
+    # (a function without what is wrapped around it: np.max and np.amax are two functions, as NumPy's are, of one)
+    while getattr(obj, "__wrapped__", None) is not None:
+        obj = obj.__wrapped__
+    return obj
+
+
+# (what a curated package is for, where its name doesn't say it, for the words a person looks for)
+_ABOUT = {
+    "pint": "Units of measurement: quantities with units, conversions, temperatures, NumPy arrays with units, units of your own",
+}
+
+
 def _pypi(seen):
     """The curated PyPI packages' entries (packages/pypi-*/, the build's
     registry): each module, saying its pinned version, that it is from PyPI,
@@ -147,11 +160,19 @@ def _pypi(seen):
             continue
         mods = sorted(m for m, p in reg["modules"].items() if p == pid and "." not in m)
         note = "From PyPI, pinned version %s (%s)" % (info["version"], pid.rsplit("@", 1)[0])
-        known = "".join(" Known difference: %s: %s." % (k["test"].split(".")[-1], k["reason"]) for k in info.get("known") or [])
+        try:
+            differences = _json.loads(builtins.__pyjs_package_known__(pid))
+        except Exception:
+            differences = []  # (a browser that can't fetch the package now: its import below is left out too)
+        reasons = {}  # (each reason once, with its tests)
+        for k in differences:
+            reasons.setdefault(k["reason"], []).append(k["test"].split(".")[-1])
+        known = "".join(" Known difference: %s: %s." % (", ".join(tests), reason) for reason, tests in reasons.items())
         for modname in mods:
-            summary = "%s %s: `import %s`. %s; imported on first use.%s" % (info["project"], info["version"], modname, note, known)
+            about = _ABOUT.get(modname)
+            summary = "%s %s: `import %s`.%s %s; imported on first use.%s" % (info["project"], info["version"], modname, " %s." % about if about else "", note, known)
             out.append({"name": modname, "module": modname, "kind": "module", "signature": "", "summary": summary, "doc": summary,
-                        "examples": [], "open_problem": False, "catalog": False, "pypi": {"project": info["project"], "version": info["version"], "known": info.get("known") or []}})
+                        "examples": [], "open_problem": False, "catalog": False, "pypi": {"project": info["project"], "version": info["version"], "known": differences}})
             try:
                 mod = __import__(modname)
             except Exception:
@@ -183,7 +204,7 @@ def _rest(seen, documented=()):
             continue
         try:
             obj = getattr(_module(*next((mn, a) for i, mn, a in MODULES if i == index_name)), name[len(index_name) + 1:])
-            known.setdefault(id(obj), name)
+            known.setdefault(id(_bare(obj)), name)
         except Exception:
             pass
     for index_name, modname, attr in MODULES:
@@ -203,7 +224,7 @@ def _rest(seen, documented=()):
             if not index_name.startswith("numpy") and isinstance(where, str) and where.split(".")[0] not in (modname.split(".")[0], "_" + modname.split(".")[0]):
                 continue
             seen.add(full)
-            alias = known.get(id(obj))
+            alias = known.get(id(_bare(obj)))
             summary = E.SUMMARIES.get(full) or (("Another name for %s." % alias) if alias and alias != full else _summary(obj))
             out.append({
                 "name": full,

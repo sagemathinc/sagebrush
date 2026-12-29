@@ -313,7 +313,9 @@ def _constructor(name):
         return obj
     construct.__name__ = construct.__qualname__ = name
     construct.__doc__ = "Returns a %s hash object; optionally initialized with a string" % name
-    return construct
+    # (a built-in function, as CPython's, which binds to nothing as a class attribute: `_hasher = hashlib.sha1`)
+    construct.__name__ = "openssl_" + name
+    return _pyjs_types.as_builtin(construct, "_hashlib", "($module, /, data=b'', *, usedforsecurity=True, string=None)")
 
 
 md5 = _constructor("md5")

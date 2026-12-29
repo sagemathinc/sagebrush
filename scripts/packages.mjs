@@ -87,7 +87,7 @@ export function readPackages(root) {
       const p = m.source?.pypi;
       if (!p || typeof p !== "object" || Object.keys(m.source).length !== 1) bad("source must be {pypi: {...}}");
       if (typeof p.project !== "string" || dir !== "pypi-" + p.project.toLowerCase().replace(/[-_.]+/g, "-")) bad(`source.pypi.project must be the project this directory is named for`);
-      if (p.version !== m.version) bad("source.pypi.version must be the package's version");
+      if (p.version !== m.version && p.version + ".0" !== m.version) bad("source.pypi.version must be the package's version (a MAJOR.MINOR one's with .0)");
       if (typeof p.filename !== "string" || !/^[A-Za-z0-9_.]+-[0-9.]+-[A-Za-z0-9_.]+-none-any\.whl$/.test(p.filename)) bad("source.pypi.filename must be a pure-Python wheel's");
       if (typeof p.url !== "string" || !p.url.startsWith("https://files.pythonhosted.org/") || !p.url.endsWith("/" + p.filename)) bad("source.pypi.url must be the wheel's on files.pythonhosted.org");
       if (typeof p.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(p.sha256)) bad("source.pypi.sha256 must be the wheel's SHA-256");
@@ -97,6 +97,9 @@ export function readPackages(root) {
     // (every file pinned, and only files that are there)
     const present = walk(at, bad).filter((f) => !DOCS.test(f));
     for (const f of present) if (!Object.hasOwn(m.files, f)) bad(`${f} is not in files (every file is pinned)`);
+    // (a curated package's data files, source.pypi.data: text its modules open beside themselves)
+    const data = m.source?.pypi?.data ?? [];
+    if (!Array.isArray(data) || data.some((f) => !m.files[`${py.root}/${f}`])) bad("source.pypi.data must list files of the package");
     const pins = {};
     for (const [f, sum] of Object.entries(m.files).sort((a, b) => a[0].localeCompare(b[0]))) {
       if (!safePath(f)) bad(`${JSON.stringify(f)} is not a path inside the package`);
@@ -104,9 +107,11 @@ export function readPackages(root) {
       const bytes = readFileSync(join(at, f));
       if (sum !== sha256(bytes)) bad(`${f}: its SHA-256 is ${sha256(bytes)}, not ${sum} (update sagebrush.json)`);
       if (!f.startsWith(py.root + "/")) bad(`${f} is outside python.root (only Python files, for now)`);
-      if (!f.endsWith(".py")) bad(`${f}: only Python files, for now`);
+      if (!f.endsWith(".py") && !data.includes(f.slice(py.root.length + 1))) bad(`${f}: only Python files, and a curated package's listed data, for now`);
       pins[f] = sum;
-      files[`${dir}/${f}`] = bytes.toString("utf8");
+      const text = bytes.toString("utf8");
+      if (!Buffer.from(text, "utf8").equals(bytes)) bad(`${f}: not UTF-8 text`);
+      files[`${dir}/${f}`] = text;
     }
     // (a curated package's known differences from CPython, pypi-tests/README.md:
     // each upstream test allowed to fail here, only with exactly this error:
@@ -124,7 +129,7 @@ export function readPackages(root) {
       if (!k || !Array.isArray(k.tests) || Object.keys(k).length !== 1) bad('known.json must be {"tests": [{test, error, message, reason}, ...]}');
       for (const t of k.tests) {
         if (!t || typeof t !== "object" || Object.keys(t).sort().join() !== "error,message,reason,test") bad("each known difference is {test, error, message, reason}");
-        if (typeof t.test !== "string" || !/^test_\w+(\.test\w*)?$/.test(t.test)) bad(`known test ${JSON.stringify(t.test)} must name an upstream test, module.function`);
+        if (typeof t.test !== "string" || !/^test_\w+(\.Test\w+)?(\.test\w*(\[[^\r\n]*\])?)?$/.test(t.test)) bad(`known test ${JSON.stringify(t.test)} must name an upstream test, module.function (module.Class.function[case] of a pytest suite)`);
         if (typeof t.error !== "string" || !/^[A-Z]\w*(Error|Exception)$/.test(t.error)) bad(`known test ${t.test}: error must be an exception's name, raised instead of passing`);
         if (typeof t.message !== "string" || /[\r\n]/.test(t.message) || t.message.length > 200) bad(`known test ${t.test}: message must be the error's first line, as the harness prints it (at most 200 characters)`);
         if (typeof t.reason !== "string" || t.reason.trim().length < 10) bad(`known test ${t.test}: give the reason in plain words`);

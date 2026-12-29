@@ -1,0 +1,136 @@
+{
+ "tests": [
+  {
+   "test": "test_compat.test_isnan_nat",
+   "error": "NotImplementedError",
+   "message": "dtype 'M8': datetime64 and timedelta64 are not supported by sagebrush's numpy yet",
+   "reason": "NumPy's timedelta64 isn't in Sagebrush; a quantity from Python's datetime.timedelta works"
+  },
+  {
+   "test": "test_issues.TestIssues.test_issue250",
+   "error": "NotImplementedError",
+   "message": "np.float16: float16 (half precision) is not supported yet",
+   "reason": "NumPy's half-precision float16 isn't in Sagebrush"
+  },
+  {
+   "test": "test_issues.TestIssues.test_issue856",
+   "error": "NotImplementedError",
+   "message": "assigning this dict to UnitRegistry.__dict__ is not supported in Sagebrush: it is already another object's attribute dict, so the instance's attributes cannot share it",
+   "reason": "copy.deepcopy of a whole UnitRegistry isn't supported: the copy would share one attribute dict between two objects; make a new UnitRegistry instead"
+  },
+  {
+   "test": "test_issues.TestIssues.test_issue856b",
+   "error": "NotImplementedError",
+   "message": "assigning this dict to UnitRegistry.__dict__ is not supported in Sagebrush: it is already another object's attribute dict, so the instance's attributes cannot share it",
+   "reason": "copy.deepcopy of a whole UnitRegistry isn't supported: the copy would share one attribute dict between two objects; make a new UnitRegistry instead"
+  },
+  {
+   "test": "test_numpy.TestNumpyMathematicalFunctions.test_eigvalsh",
+   "error": "NotImplementedError",
+   "message": "complex matrices are not supported by sagebrush's numpy.linalg yet",
+   "reason": "numpy.linalg.eigvalsh of a complex matrix isn't in Sagebrush"
+  },
+  {
+   "test": "test_numpy.TestNumpyMathematicalFunctions.test_eigvalsh_offset",
+   "error": "NotImplementedError",
+   "message": "complex matrices are not supported by sagebrush's numpy.linalg yet",
+   "reason": "numpy.linalg.eigvalsh of a complex matrix isn't in Sagebrush"
+  },
+  {
+   "test": "test_numpy.TestNumpyUnclassified.test_setitem",
+   "error": "AttributeError",
+   "message": "module 'numpy.ma' has no attribute 'array': numpy.ma.array is not in Sagebrush yet (to find what is: sagebrush --search array --mode python, or the search box)",
+   "reason": "masked arrays (numpy.ma) aren't in Sagebrush; a value of a plain array is set as in CPython"
+  },
+  {
+   "test": "test_numpy.TestNumpyUnclassified.test_setitem_mixed_masked",
+   "error": "AttributeError",
+   "message": "module 'numpy.ma' has no attribute 'array': numpy.ma.array is not in Sagebrush yet (to find what is: sagebrush --search array --mode python, or the search box)",
+   "reason": "masked arrays (numpy.ma) aren't in Sagebrush; a value of a plain array is set as in CPython"
+  },
+  {
+   "test": "test_quantity.TestQuantity.test_to_preferred",
+   "error": "AttributeError",
+   "message": "module 'scipy.optimize' has no attribute 'LinearConstraint': scipy.optimize.LinearConstraint is not in Sagebrush yet (to find what is: sagebrush --search LinearConstraint --mode python, or the search",
+   "reason": "Quantity.to_preferred and ito_preferred search with SciPy's integer optimizer (scipy.optimize.milp), which isn't in Sagebrush; name the unit you want: q.to('km/h')"
+  },
+  {
+   "test": "test_quantity.TestQuantity.test_to_preferred_no_spurious_dimensionality_error",
+   "error": "AttributeError",
+   "message": "module 'scipy.optimize' has no attribute 'LinearConstraint': scipy.optimize.LinearConstraint is not in Sagebrush yet (to find what is: sagebrush --search LinearConstraint --mode python, or the search",
+   "reason": "Quantity.to_preferred and ito_preferred search with SciPy's integer optimizer (scipy.optimize.milp), which isn't in Sagebrush; name the unit you want: q.to('km/h')"
+  },
+  {
+   "test": "test_quantity.TestQuantityWithDefaultRegistry.test_to_preferred",
+   "error": "AttributeError",
+   "message": "module 'scipy.optimize' has no attribute 'LinearConstraint': scipy.optimize.LinearConstraint is not in Sagebrush yet (to find what is: sagebrush --search LinearConstraint --mode python, or the search",
+   "reason": "Quantity.to_preferred and ito_preferred search with SciPy's integer optimizer (scipy.optimize.milp), which isn't in Sagebrush; name the unit you want: q.to('km/h')"
+  },
+  {
+   "test": "test_quantity.TestQuantityWithDefaultRegistry.test_to_preferred_no_spurious_dimensionality_error",
+   "error": "AttributeError",
+   "message": "module 'scipy.optimize' has no attribute 'LinearConstraint': scipy.optimize.LinearConstraint is not in Sagebrush yet (to find what is: sagebrush --search LinearConstraint --mode python, or the search",
+   "reason": "Quantity.to_preferred and ito_preferred search with SciPy's integer optimizer (scipy.optimize.milp), which isn't in Sagebrush; name the unit you want: q.to('km/h')"
+  },
+  {
+   "test": "test_quantity.TestTimedelta.test_init_quantity_np[second]",
+   "error": "NotImplementedError",
+   "message": "np.timedelta64: datetime64 and timedelta64 are not supported yet; Python's datetime.timedelta is a length of time",
+   "reason": "NumPy's timedelta64 isn't in Sagebrush; a quantity from Python's datetime.timedelta works"
+  },
+  {
+   "test": "test_quantity.TestTimedelta.test_init_quantity_np[millisecond]",
+   "error": "NotImplementedError",
+   "message": "np.timedelta64: datetime64 and timedelta64 are not supported yet; Python's datetime.timedelta is a length of time",
+   "reason": "NumPy's timedelta64 isn't in Sagebrush; a quantity from Python's datetime.timedelta works"
+  },
+  {
+   "test": "test_quantity.TestTimedelta.test_init_quantity_np[microsecond]",
+   "error": "NotImplementedError",
+   "message": "np.timedelta64: datetime64 and timedelta64 are not supported yet; Python's datetime.timedelta is a length of time",
+   "reason": "NumPy's timedelta64 isn't in Sagebrush; a quantity from Python's datetime.timedelta works"
+  },
+  {
+   "test": "test_quantity.TestTimedelta.test_init_quantity_np[nanosecond]",
+   "error": "NotImplementedError",
+   "message": "np.timedelta64: datetime64 and timedelta64 are not supported yet; Python's datetime.timedelta is a length of time",
+   "reason": "NumPy's timedelta64 isn't in Sagebrush; a quantity from Python's datetime.timedelta works"
+  },
+  {
+   "test": "test_quantity.TestTimedelta.test_init_quantity_np[minute]",
+   "error": "NotImplementedError",
+   "message": "np.timedelta64: datetime64 and timedelta64 are not supported yet; Python's datetime.timedelta is a length of time",
+   "reason": "NumPy's timedelta64 isn't in Sagebrush; a quantity from Python's datetime.timedelta works"
+  },
+  {
+   "test": "test_quantity.TestTimedelta.test_init_quantity_np[hour]",
+   "error": "NotImplementedError",
+   "message": "np.timedelta64: datetime64 and timedelta64 are not supported yet; Python's datetime.timedelta is a length of time",
+   "reason": "NumPy's timedelta64 isn't in Sagebrush; a quantity from Python's datetime.timedelta works"
+  },
+  {
+   "test": "test_quantity.TestTimedelta.test_init_quantity_np[day]",
+   "error": "NotImplementedError",
+   "message": "np.timedelta64: datetime64 and timedelta64 are not supported yet; Python's datetime.timedelta is a length of time",
+   "reason": "NumPy's timedelta64 isn't in Sagebrush; a quantity from Python's datetime.timedelta works"
+  },
+  {
+   "test": "test_quantity.TestTimedelta.test_init_quantity_np[week]",
+   "error": "NotImplementedError",
+   "message": "np.timedelta64: datetime64 and timedelta64 are not supported yet; Python's datetime.timedelta is a length of time",
+   "reason": "NumPy's timedelta64 isn't in Sagebrush; a quantity from Python's datetime.timedelta works"
+  },
+  {
+   "test": "test_quantity.TestTimedelta.test_init_quantity_np[month]",
+   "error": "NotImplementedError",
+   "message": "np.timedelta64: datetime64 and timedelta64 are not supported yet; Python's datetime.timedelta is a length of time",
+   "reason": "NumPy's timedelta64 isn't in Sagebrush; a quantity from Python's datetime.timedelta works"
+  },
+  {
+   "test": "test_quantity.TestTimedelta.test_init_quantity_np[year]",
+   "error": "NotImplementedError",
+   "message": "np.timedelta64: datetime64 and timedelta64 are not supported yet; Python's datetime.timedelta is a length of time",
+   "reason": "NumPy's timedelta64 isn't in Sagebrush; a quantity from Python's datetime.timedelta works"
+  }
+ ]
+}

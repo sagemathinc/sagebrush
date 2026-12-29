@@ -360,6 +360,8 @@ class ForwardRef:
         return f"ForwardRef({self.__resolved_str__!r}{''.join(extra)})"
 
 
+# (what CPython's class body says; set after the class is made, so its instances keep a __dict__)
+ForwardRef.__slots__ = _SLOTS
 
 
 # (Sagebrush: no ast module: a stringifier's node is a name (a str, as CPython's) or a _Node, its source text as

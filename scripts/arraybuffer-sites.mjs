@@ -383,13 +383,13 @@ export const GENERATED = {
         "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",
 
       "scripts/lazy-lib.mjs":
-        "ea38a61c742ce1da8fcb207c87ea3c54a4ea8a1097bfebaa73126671a0a4d8cb",
+        "3077d55cd7172b3714c17ba45b919ad750fe104c14b49d509b7e11d8c7e5001e",
 
       "scripts/licence-files.mjs":
         "c4270c3922ccf442e6de4048012b1b0f3a72356477e69421c98d117a7292d223",
 
       "scripts/packages.mjs":
-        "ce6c19776746fd2095f805bd3f9272d2f0b02db7df5fbac055af2d3baf761ede",
+        "b262b87e74c6c168153895346ea5ddebd652a1c67d019cd74aa33d1814def79c",
 
       "scripts/sandbox-env.mjs":
         "e757b500d7e1d7200a74f7ed2ce57ad23e1ecb0e9f6c8b45bfa0558cff2d5c71",

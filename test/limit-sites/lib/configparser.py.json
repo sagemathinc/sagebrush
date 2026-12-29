@@ -1,0 +1,138 @@
+{
+ "lib/configparser.py ::  :: \"DEFAULTSECT\", \"MAX_INTERPOLATION_DEPTH\", \"UNNAMED_SECTION\") #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "CPython's configparser's own bound on values that name each other (10 levels): parser protection, refuses only the document"
+ },
+ "lib/configparser.py ::  :: MAX_INTERPOLATION_DEPTH = 10 #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "CPython's configparser's own bound on values that name each other (10 levels): parser protection, refuses only the document"
+ },
+ "lib/configparser.py ::  :: When `delimiters` is given, it will be used as the set of substrings #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py ::  :: `space_around_delimiters` is True (the default), delimiters #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py ::  :: delimiters=('=', ':'), comment_prefixes=('#', ';'), #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py ::  :: write(fp, space_around_delimiters=True) #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: BasicInterpolation._interpolate_some :: if depth > MAX_INTERPOLATION_DEPTH: #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "CPython's configparser's own bound on values that name each other (10 levels): parser protection, refuses only the document"
+ },
+ "lib/configparser.py :: ExtendedInterpolation._interpolate_some :: if depth > MAX_INTERPOLATION_DEPTH: #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "CPython's configparser's own bound on values that name each other (10 levels): parser protection, refuses only the document"
+ },
+ "lib/configparser.py :: InterpolationDepthError.__init__ :: \"\".format(option, section, MAX_INTERPOLATION_DEPTH, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "CPython's configparser's own bound on values that name each other (10 levels): parser protection, refuses only the document"
+ },
+ "lib/configparser.py :: InterpolationDepthError.__init__ :: msg = (\"Recursion limit exceeded in value substitution: option {!r} \" #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python",
+  "reason": "CPython's configparser's own bound on values that name each other (10 levels): parser protection, refuses only the document"
+ },
+ "lib/configparser.py :: RawConfigParser :: (?:(?!{delim})\\S)* # non-delimiter non-whitespace #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser :: (?:(?!{delim})\\S)* # non-delimiter non-whitespace #1": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser.__init__ :: allow_no_value=False, *, delimiters=('=', ':'), #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser.__init__ :: d = \"|\".join(re.escape(d) for d in delimiters) #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser.__init__ :: if delimiters == ('=', ':'): #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser.__init__ :: self._delimiters = tuple(delimiters) #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser._read :: `name` and `value` delimited with a specific substring (`=` or `:` by #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser._read_inner :: st.indent_level = sys.maxsize #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser._validate_key_contents :: delimiters or that begins with the section header pattern\"\"\" #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser._validate_key_contents :: f\"Cannot write key {key}; contains delimiter {delim}\") #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser._validate_key_contents :: for delim in self._delimiters: #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser._write_section :: def _write_section(self, fp, section_name, section_items, delimiter, unnamed=False): #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser._write_section :: value = (delimiter + str(value).replace('\\r\\n', '\\n') #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser.write :: If `space_around_delimiters` is True (the default), delimiters #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser.write :: d = \" {} \".format(self._delimiters[0]) #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser.write :: d = self._delimiters[0] #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser.write :: def write(self, fp, space_around_delimiters=True): #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/configparser.py :: RawConfigParser.write :: if space_around_delimiters: #0": {
+  "class": "none",
+  "owner": "python"
+ }
+}

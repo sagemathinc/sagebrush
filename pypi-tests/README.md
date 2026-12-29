@@ -48,9 +48,11 @@ excludes exactly those names under both CPython and Sagebrush and refuses stale,
 duplicate, malformed or unexplained entries. Exclusions therefore do not count
 as parity results and cannot hide a Sagebrush-only failure.
 
-**Two exceptions.** mpmath, below, and networkx.
+**Three exceptions.** networkx, mpmath and Pint, below.
 
-**networkx (temporary).** Its suite (292 files) is pytest classes, fixtures and `parametrize`, which this harness doesn't run yet. Until it does, networkx 3.6.1 is listed on `test/networkx_cases.py`: rows compared with CPython 3.14.10 and networkx 3.6.1 (`test/networkx.test.ts`, which re-checks the recording where `python3` has networkx 3.6.1). Issue #7228 extends the harness and adds networkx's suite with its `excluded.json`; this exception ends when it lands.
+**networkx (temporary).** Its suite (292 files) is pytest classes, fixtures and `parametrize`. The harness runs those now ("Suites written for pytest", below), but networkx's suite is not in yet: networkx 3.6.1 is listed on `test/networkx_cases.py`, rows compared with CPython 3.14.10 and networkx 3.6.1 (`test/networkx.test.ts`, which re-checks the recording where `python3` has networkx 3.6.1). Issue #7228 adds its suite with its `excluded.json`; this exception ends when it lands.
+
+**Pint (22 tests).** Of its 2,758 tests CPython passes 2,594 and skips 153 (what they need, babel, dask, xarray and others, isn't there either), 9 are failures Pint expects, and 2 are excluded with reasons. Sagebrush gives the same result on all but 22, which its known.json lists: each is a feature Sagebrush refuses in words (NumPy's timedelta64, float16 and masked arrays, eigenvalues of complex matrices, scipy.optimize.milp, a deep copy of a whole registry), never another answer. They could pass once those are in Sagebrush, so this is an exception to "only when no Sagebrush could pass it"; each entry goes when its feature lands, as a known test that starts to pass fails the run.
 
 **mpmath.** Its suite (341 tests) already runs on every PR in
 CI's numeric group, in parallel, through `bench/mpmath/compare.py`, which is its
@@ -61,6 +63,22 @@ So `pypi-tests/mpmath/` is the pinned listing (SOURCE.json, expected.out and
 `python3 pypi-tests/run.py mpmath` runs it here. `test/pypi-mpmath.test.ts`
 fails if CI stops running compare.py over the same release, or if the files
 diverge.
+
+## Suites written for pytest
+
+A SOURCE.json with `"pytest": {"package": "pint.testsuite"}` is collected as pytest collects it, by
+`pypi-tests/shim/_collect.py`: test functions and `Test*` classes in the order they are written, fixtures (a module's,
+a class's, conftest.py's), `parametrize` (each case a test of its own, `module.Class.function[id]`), marks, `subtests`,
+`importorskip` and `xfail`. `package` is the name the tests' relative imports need. No pytest is installed: the shim
+has what the suites use, and fails on anything else. Other keys:
+
+- `"requires"`: the curated packages the package imports, put on CPython's path beside it.
+- `"gate"`: the test file that runs the suite in CI, with the reason `run.py`'s default run leaves it out. Pint's is
+  `test/pypi-pint.test.ts`: a pull request runs five of its modules, the long tier all of them, each in its own process,
+  against the committed `expected.out`. `python3 pypi-tests/run.py pint` runs both sides, and needs a `python3` that has
+  NumPy 2.5.1 and SciPy 1.18.1.
+
+`PYPI_TESTS_ONLY=test_numpy.` runs one module.
 
 ## Known differences
 
@@ -82,6 +100,8 @@ The coordinator's conditions (Oct 17):
   wrong answer.
 - **Nothing else.** Any other difference fails the run. So does a known test
   that starts passing, so that its entry gets removed.
+- **Named fully.** A test in a class or a case of a `parametrize` is named with them, as its line in expected.out is:
+  `module.Class.function[id]`. An excluded.json entry may also name a whole module.
 - **Visible.** The package's search entry shows each known difference in
   plain words (`sagebrush --search <name>`, lib/_python_docsearch.py).
 - **Reviewed.** Reviewers check every known.json entry.
@@ -93,7 +113,8 @@ The coordinator's conditions (Oct 17):
    and `node scripts/third-party-notices.mjs` (the package's NOTICE.md section
    is in the sagebrush package's generated notices; CI's checks compare them).
 2. Copy its upstream tests into `pypi-tests/<name>/upstream/` with SOURCE.json,
-   and its LICENSE. Write expected.out with `python3 pypi-tests/run.py --refresh <name>`.
+   and its LICENSE. A file it reads beside its modules (Pint's `default_en.txt`) comes with `--data=PATH,...`, a part left
+   out with `--exclude=`; packages it imports are added first, each the same way. Write expected.out with `python3 pypi-tests/run.py --refresh <name>`.
 3. `python3 pypi-tests/run.py <name>` must agree. Fix Sagebrush, or list a
    known difference only when no Sagebrush could pass it.
 4. Name it in web/llms.txt with its version, and send it for review:

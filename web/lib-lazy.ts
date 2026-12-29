@@ -32,6 +32,8 @@ const sources: Record<string, string> = Object.create(null);
 const pkgSources: Record<string, string> = Object.create(null);
 // (each installed package group's pins: "<dir>/<path>" -> SHA-256, from its src chunk)
 const pkgPins: Record<string, Record<string, string>> = Object.create(null);
+// (and its known differences from CPython, a PyPI package's: the docs search's)
+const pkgKnown: Record<string, unknown[]> = Object.create(null);
 const DIRS: Record<string, string> = M.packages.dirs;
 const HEX64 = /^[0-9a-f]{64}$/;
 // The package group a package path "<dir>/<path>" is in, by its directory, or undefined: only a well-formed path (no
@@ -112,6 +114,7 @@ function install(group: string, kind: Kind, bytes: Uint8Array) {
     const { files, pins } = pkgChunk(group, c);
     for (const [path, text] of Object.entries(files)) pkgSources[path] = text as string;
     pkgPins[group] = pins;
+    pkgKnown[group] = Array.isArray(c.pins.known) ? c.pins.known : [];
   } else if (kind === "src") {
     for (const [path, text] of Object.entries(c.files ?? {})) {
       if (typeof text !== "string") continue;
@@ -297,9 +300,17 @@ export function matDeflateSource(): string {
   return sources[MAT_DEFLATE];
 }
 
+// The Unicode names, for "\N{...}" in Python source (web/shims/unames-worker.ts): a checked chunk of their own, as the deflater,
+// fetched at the first such escape.
+const UNAMES = "_unames.json";
+export function unamesSource(): string {
+  loadSync(M.files[UNAMES]);
+  return sources[UNAMES];
+}
+
 const lib: Record<string, string> = {};
 for (const [path, group] of Object.entries(M.files)) {
-  if (path === MAT_DEFLATE) continue;
+  if (path === MAT_DEFLATE || path === UNAMES) continue;
   Object.defineProperty(lib, path, {
     enumerable: true,
     get() {
@@ -354,6 +365,15 @@ for (const [id, entry] of Object.entries<any>(reg?.packages ?? {})) {
       return pkgPins[group];
     },
   });
+  if (e.pypi && group !== undefined && !Object.hasOwn(e.pypi, "known")) {
+    e.pypi = Object.defineProperty({ ...e.pypi }, "known", {
+      enumerable: false,
+      get() {
+        pkgLoaded(group);
+        return pkgKnown[group];
+      },
+    });
+  }
   pkgEntries[id] = e;
 }
 g.__SAGEBRUSH_PACKAGES__ = { registry: { ...reg, packages: pkgEntries }, files: pkgFiles };

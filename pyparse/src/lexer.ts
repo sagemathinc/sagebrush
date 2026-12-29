@@ -196,9 +196,19 @@ export class TokState {
   warn: ((w: ParseWarning) => void) | null;
   /** whether the source had no line end of its own at its end (one is added) */
   addedNewline = false;
+  /** The tokens Python's tokenize gives and the parser never sees (CPython's tok_extra_tokens): a comment, a line end
+   *  that ends no statement (NL); and what the parser refuses in a number, a name or a closing bracket, let through. */
+  readonly extra: boolean;
+  /** Reads the source line by line (CPython's tok_underflow_readline): the next line, null after the last. */
+  private readonly readLine: (() => string | null) | null;
+  /** (readLine's) whether the last line read had no line end of its own (one was added) */
+  implicitNewline = false;
+  private commentNewline = false; // (extra) the comment just read stands alone on its line
 
-  constructor(source: string, opts: { sage?: boolean; syntax?: SageSyntax; warn?: (w: ParseWarning) => void; bareEnd?: boolean } = {}) {
+  constructor(source: string, opts: { sage?: boolean; syntax?: SageSyntax; warn?: (w: ParseWarning) => void; bareEnd?: boolean; readLine?: () => string | null; extra?: boolean } = {}) {
     this.sage = !!opts.sage;
+    this.extra = !!opts.extra;
+    this.readLine = opts.readLine ?? null;
     this.syntax = opts.syntax ?? null;
     this.warn = opts.warn ?? null;
     // translate_newlines: \r\n and \r -> \n, and end exec input with a newline (opts.bareEnd: eval mode's, left as
@@ -248,17 +258,38 @@ export class TokState {
 
   /** Read the next line into the window [cur, inp); returns false at end of input. */
   private underflow(): boolean {
+    if (this.readLine !== null && !this.appendLine(this.readLine())) {
+      this.done = E_EOF;
+      return false;
+    }
     if (this.inp >= this.end) {
       this.done = E_EOF;
       return false;
     }
     let e = this.buf.indexOf(C.nl, this.inp);
     e = e < 0 ? this.end : e + 1;
-    if (this.start < 0) this.bufStart = this.cur;
+    if (this.start < 0 && this.readLine === null) this.bufStart = this.cur;
     this.lineStart = this.cur;
     this.lineno++;
     this.col_offset = 0;
     this.inp = e;
+    return true;
+  }
+
+  /** (readLine's) `line` at the end of the buffer; false for none, or an empty one. */
+  private appendLine(line: string | null): boolean {
+    if (this.start < 0 && !this.insideFString()) this.bufStart = this.cur;
+    if (line === null || line === "") return false;
+    const b = utf8.encode(line), n = b.length;
+    if (this.end + n + 1 > this.buf.length) {
+      const wider = new Uint8Array(Math.max(2 * this.buf.length, this.end + n + 1, 256));
+      wider.set(this.buf.subarray(0, this.end));
+      this.buf = wider;
+    }
+    this.buf.set(b, this.end);
+    this.end += n;
+    this.implicitNewline = b[n - 1] !== C.nl;
+    if (this.implicitNewline) this.buf[this.end++] = C.nl;
     return true;
   }
 
@@ -605,6 +636,7 @@ export class TokState {
   }
 
   private verifyEndOfNumber(c: number, kind: string): boolean {
+    if (this.extra) return true;
     if (this.syntax !== null && this.sageNumberEnd(c, kind)) return true;
     let r = false;
     if (c === ch("a")) r = this.lookaheadStr("nd");
@@ -629,6 +661,7 @@ export class TokState {
   }
 
   private verifyIdentifier(): boolean {
+    if (this.extra) return true;
     const s = decodeBytes(this.buf, this.start, this.cur);
     const cps = [...s];
     for (let i = 0; i < cps.length; i++) {
@@ -821,6 +854,10 @@ export class TokState {
       this.starting_col_offset = this.col_offset;
 
       if (this.pendin !== 0) {
+        if (this.extra) {
+          pStart = this.pendin < 0 ? this.cur : this.bufStart;
+          pEnd = this.cur;
+        }
         if (this.pendin < 0) {
           this.pendin++;
           return MAKE(T.DEDENT);
@@ -841,6 +878,13 @@ export class TokState {
         if (c === C.hash) {
           while (c !== EOF && c !== C.nl && c !== C.cr) c = this.nextc();
           // Type comments are not supported (PyCF_TYPE_COMMENTS); comments are skipped.
+          if (this.extra) {
+            this.backup(c);
+            pStart = this.start;
+            pEnd = this.cur;
+            this.commentNewline = blankline;
+            return MAKE(T.COMMENT);
+          }
         }
 
         if (c === EOF) {
@@ -885,6 +929,12 @@ export class TokState {
 
           if (c === C.nl) {
             this.atbol = 1;
+            if (this.extra && (blankline || this.level > 0 || this.commentNewline)) {
+              this.commentNewline = false;
+              pStart = this.start;
+              pEnd = this.cur;
+              return MAKE(T.NL);
+            }
             if (blankline || this.level > 0) continue nextline;
             pStart = this.start;
             pEnd = this.cur - 1;
@@ -1104,7 +1154,8 @@ export class TokState {
 
         {
           const c2 = this.nextc();
-          let t2 = twoChars(c, c2);
+          // ("<>" is two tokens but under `from __future__ import barry_as_FLUFL`, which the parser sees to)
+          let t2 = this.extra && c === ch("<") && c2 === ch(">") ? T.OP : twoChars(c, c2);
           if (t2 !== T.OP) {
             const c3 = this.nextc();
             const t3 = threeChars(c, c2, c3);
@@ -1128,8 +1179,8 @@ export class TokState {
           if (this.insideFString() && !cur_tok.curly_bracket_depth && c === C.rbrace) {
             return MAKE(this.syntaxerror(`${this.prefixChar()}-string: single '}' is not allowed`));
           }
-          if (!this.level) return MAKE(this.syntaxerror(`unmatched '${String.fromCharCode(c)}'`));
-          this.level--;
+          if (!this.level && !this.extra) return MAKE(this.syntaxerror(`unmatched '${String.fromCharCode(c)}'`));
+          if (this.level) this.level--;
           const opening = this.parenstack[this.level];
           if (!((opening === C.lpar && c === C.rpar) || (opening === C.lsqb && c === C.rsqb) || (opening === C.lbrace && c === C.rbrace))) {
             if (this.insideFString() && opening === C.lbrace) {
@@ -1138,10 +1189,10 @@ export class TokState {
                 return MAKE(this.syntaxerror(`${this.prefixChar()}-string: unmatched '${String.fromCharCode(c)}'`));
               }
             }
-            if (this.parenlinenostack[this.level] !== this.lineno) {
-              return MAKE(this.syntaxerror(`closing parenthesis '${String.fromCharCode(c)}' does not match opening parenthesis '${String.fromCharCode(opening)}' on line ${this.parenlinenostack[this.level]}`));
+            if (!this.extra) {
+              const at = this.parenlinenostack[this.level];
+              return MAKE(this.syntaxerror(`closing parenthesis '${String.fromCharCode(c)}' does not match opening parenthesis '${String.fromCharCode(opening)}'${at !== this.lineno ? ` on line ${at}` : ""}`));
             }
-            return MAKE(this.syntaxerror(`closing parenthesis '${String.fromCharCode(c)}' does not match opening parenthesis '${String.fromCharCode(opening)}'`));
           }
           if (this.insideFString()) {
             cur_tok.curly_bracket_depth--;
@@ -1253,7 +1304,7 @@ export class TokState {
           } else if (nonzero && this.leadingZeros(c)) {
             if (!this.verifyEndOfNumber(c, "decimal")) return fail();
             state = "end";
-          } else if (nonzero) {
+          } else if (nonzero && !this.extra) {
             this.backup(c);
             return this.syntaxerrorRange("leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers",
               this.charsTo(this.start) + 1, this.charsTo(zerosEnd));

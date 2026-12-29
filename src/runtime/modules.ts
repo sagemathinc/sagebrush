@@ -44,6 +44,8 @@ export const loader: {
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
   nsPath: (m: any) => any;
+  /** Where importing a module not in sys.modules would find it, nothing of it run: its file and, a package's, its __path__. */
+  locate: (name: string) => { file: string | null; path: string[] | null } | null;
 } = {
   load: () => null,
   exec: () => null,
@@ -53,6 +55,7 @@ export const loader: {
   resource: () => null,
   resourceNames: () => null,
   nsPath: (m: any) => m.__path__,
+  locate: () => null,
 };
 
 export function builtinModuleNames(): string[] {
@@ -344,6 +347,14 @@ newBuiltinModule("_pyjs_import", (m) => {
   // (a namespace package's __path__, its portions recomputed first if its parent's path has changed or
   // invalidate_caches() has been called since, as iterating CPython's _NamespacePath does)
   m.namespace_path = builtin((mod: any) => loader.nsPath(mod), "namespace_path");
+  // (importlib.util.find_spec: whether a builtin module has the name; and where a module's file is, (its path or None,
+  // a package's __path__ or None), or None for a name no import finds. The name's parent is imported already.)
+  m.is_builtin = builtin((name: any) => typeof name === "string" && (isBuiltinModule(name) || name === "builtins"), "is_builtin");
+  m.locate = builtin((name: any) => {
+    if (typeof name !== "string" || name === "" || name.includes("$") || name.split(".").includes("")) return null;
+    const at = loader.locate(name);
+    return at === null ? null : tuple([at.file, at.path]);
+  }, "locate");
 });
 
 // lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
@@ -2695,6 +2706,33 @@ const at = (p: any): any => {
   return B.concat(q.split(/([\udc80-\udcff]+)/u).map((t: string, i: number) => (i % 2 ? B.from([...t].map((c) => c.charCodeAt(0) - 0xdc00)) : B.from(t))));
 };
 
+// The files Sagebrush carries (its library's and its packages', at their virtual paths, src/compile.ts's /$pyjs: what a
+// module's __file__ names in the command line's one file, the npm package and the notebook) as open() to read, os.stat,
+// os.listdir and os.path see them: a read-only file system beside the host's, which has no such paths. A package that
+// opens its data beside its modules (Path(__file__).parent / "data.txt") finds it. Null for any other path.
+type Carried = { bytes: Uint8Array | null; names: string[] | null; path: string };
+const carried = (p: any): Carried | null => {
+  if (typeof p !== "string" || !p.startsWith("/$pyjs/")) return null;
+  const path = require("path").posix.normalize(p);
+  const at = path.endsWith("/") ? path.slice(0, -1) : path;
+  const text = at === path ? loader.resource(at) : null;
+  if (text !== null) return { bytes: new TextEncoder().encode(text), names: null, path: at };
+  const names = loader.resourceNames(at);
+  return names === null ? null : { bytes: null, names, path: at };
+};
+const isCarriedDir = (c: Carried) => c.names !== null;
+// (its stat: read-only, owned by nobody in particular, no time of its own, and an inode number of its own while the
+// runtime runs)
+const carriedInodes = new Map<string, number>();
+const carriedStat = (c: Carried) => {
+  let ino = carriedInodes.get(c.path);
+  if (ino === undefined) carriedInodes.set(c.path, (ino = carriedInodes.size + 1));
+  return { mode: isCarriedDir(c) ? 0o40555 : 0o100444, ino, dev: 0, nlink: 1, uid: 0, gid: 0, size: c.bytes?.length ?? 0, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 };
+};
+const readOnlyFs = () => Object.assign(new Error("EROFS: read-only file system"), { code: "EROFS", errno: -30 });
+const isDirError = () => Object.assign(new Error("EISDIR: illegal operation on a directory"), { code: "EISDIR", errno: -21 });
+const notDirError = () => Object.assign(new Error("ENOTDIR: not a directory"), { code: "ENOTDIR", errno: -20 });
+
 // ------------------------------------------------------------------ confinement (`notebook run --confine`)
 // A run confined to its roots (an agent's Delegate task: its work folder and its run's temporary folder).  Every path
 // the program names (open(), os, the importer, file-once writes, zoneinfo's reads: all of them come through at()) is
@@ -3028,6 +3066,9 @@ newBuiltinModule("_fs", (m) => {
     if (isinstance(file, T.str)) file = unbox(file);
     const lent = typeof file !== "string";
     try {
+      const there = carried(file);
+      if (there !== null) throw isCarriedDir(there) ? isDirError() : readOnlyFs();
+      if (typeof file === "string" && file.startsWith("/$pyjs/") && (carried(require("path").posix.dirname(file))?.names ?? null) !== null) throw readOnlyFs();
       const up = mode.includes("+"), k = mode.includes("r") ? "r" : mode.includes("w") ? "w" : mode.includes("a") ? "a" : "x";
       // (the browser's takes Linux's numbers)
       const c = shim ? { O_RDONLY: 0, O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024 } : fs.constants;
@@ -3192,6 +3233,11 @@ newBuiltinModule("_fs", (m) => {
   });
   fn(m, "read", (path: string) => {
     try {
+      const own = carried(path);
+      if (own !== null) {
+        if (own.bytes === null) throw isDirError();
+        return new PyBytes(own.bytes);
+      }
       return new PyBytes(new Uint8Array((fs.readData ?? fs.readFileSync)(at(path))));
     } catch (e: any) {
       return oserr(e, path);
@@ -3313,7 +3359,7 @@ newBuiltinModule("_fs", (m) => {
       return false;
     }
   };
-  fn(m, "exists", (path: string) => quiet(() => (fs.existsRead ?? fs.existsSync)(at(path))));
+  fn(m, "exists", (path: string) => carried(path) !== null || quiet(() => (fs.existsRead ?? fs.existsSync)(at(path))));
   // (open()'s "a": whether an existing file may be written, before its first flush writes it; one not there yet is
   // made at that flush, its error raised there)
   fn(m, "may_append", (path: string) => {
@@ -3324,7 +3370,7 @@ newBuiltinModule("_fs", (m) => {
     }
     return null;
   });
-  fn(m, "isdir", (path: string) => quiet(() => fs.statSync(at(path)).isDirectory()));
+  fn(m, "isdir", (path: string) => (carried(path)?.names ?? null) !== null || quiet(() => fs.statSync(at(path)).isDirectory()));
   // (CPython's path_converter, for os.path (lib/posixpath.py): a path argument
   // of stat ("stat", allowFd), lstat ("lstat"), or posix._path_normpath and
   // _path_splitroot_ex (not strict). In its order: a str or bytes, a
@@ -3374,9 +3420,9 @@ newBuiltinModule("_fs", (m) => {
   // (posixpath's isfile, islink and lexists, as CPython's stat and lstat
   // answer them: a regular file (a symbolic link followed); a symbolic link;
   // anything there, a dangling link included)
-  fn(m, "isfile", (path: string) => quiet(() => fs.statSync(at(path)).isFile()));
+  fn(m, "isfile", (path: string) => (carried(path)?.bytes ?? null) !== null || quiet(() => fs.statSync(at(path)).isFile()));
   fn(m, "islink", (path: string) => quiet(() => fs.lstatSync(at(path)).isSymbolicLink()));
-  fn(m, "lexists", (path: string) => quiet(() => (fs.lstatSync(at(path)), true)));
+  fn(m, "lexists", (path: string) => carried(path) !== null || quiet(() => (fs.lstatSync(at(path)), true)));
   // (the data replay layer, lib/_sbdata.py, replay-layer r2 §2.2-2.3: the
   // trusted data root fixed before any Python runs (null where the host set
   // none: replay then fails closed); a no-follow, nonblocking, regular-file-
@@ -3456,7 +3502,7 @@ const STRERROR: Record<string, string> = {
 // (posix, os's C module in CPython (shutil imports it, reading only posix._fcopyfile through hasattr): the same
 // function objects os has, for exactly these names, those CPython 3.14's posix has; no other name, and no native
 // namespace or binding; P3b-2, the correctness review's design pass)
-const POSIX_NAMES = ["stat", "lstat", "open", "close", "read", "write", "lseek", "fstat", "chmod", "utime", "access", "listdir", "mkdir", "rmdir", "unlink", "remove", "rename", "replace", "getcwd", "chdir", "fspath", "scandir", "DirEntry", "get_terminal_size", "terminal_size", "stat_result", "uname", "getpid", "system", "cpu_count", "urandom", "F_OK", "R_OK", "W_OK", "X_OK", "O_RDONLY", "O_WRONLY", "O_RDWR", "O_CREAT", "O_EXCL", "O_TRUNC", "O_APPEND", "O_NONBLOCK", "O_DIRECTORY", "O_NOFOLLOW", "O_CLOEXEC"];
+const POSIX_NAMES = ["stat", "lstat", "open", "close", "read", "write", "lseek", "fstat", "chmod", "utime", "access", "listdir", "mkdir", "rmdir", "unlink", "remove", "rename", "replace", "getcwd", "chdir", "fspath", "scandir", "DirEntry", "get_terminal_size", "terminal_size", "stat_result", "uname", "getpid", "getuid", "geteuid", "getgid", "getegid", "system", "cpu_count", "urandom", "F_OK", "R_OK", "W_OK", "X_OK", "O_RDONLY", "O_WRONLY", "O_RDWR", "O_CREAT", "O_EXCL", "O_TRUNC", "O_APPEND", "O_NONBLOCK", "O_DIRECTORY", "O_NOFOLLOW", "O_CLOEXEC"];
 newBuiltinModule("posix", (m) => {
   const os = importModule("os");
   for (const n of POSIX_NAMES) if (O.truth(callObj(builtins.hasattr, [os, n]))) m[n] = getattr(os, n);
@@ -3473,11 +3519,15 @@ newBuiltinModule("os", (m) => {
     const cls = e.code === "ENOENT" ? T.FileNotFoundError : e.code === "EEXIST" ? T.FileExistsError : e.code === "EACCES" || e.code === "EPERM" ? T.PermissionError : e.code === "EISDIR" ? T.IsADirectoryError : e.code === "ENOTDIR" ? T.NotADirectoryError ?? T.OSError : T.OSError;
     throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, STRERROR[e.code] ?? String(e.message).replace(/^[A-Z]+: /, "").replace(/, .*$/, ""), path, ...(to === undefined ? [] : [null, to])]));
   };
+  // (the changes refused where Sagebrush's own files are, as a read-only file system refuses them)
+  const CHANGES = new Set(["remove", "unlink", "rmdir", "rename", "replace", "chmod", "utime", "truncate"]);
   const wrap = (name: string, f: (...a: any[]) => any) =>
     fn(m, name, (...a: any[]) => {
       try {
         return f(...a);
-      } catch (e: any) {
+      } catch (err: any) {
+        // (no such file on the host: Sagebrush's own, or nobody's)
+        const e = err?.code === "ENOENT" && CHANGES.has(name) && carried(pathStr(a[0])) !== null ? readOnlyFs() : err;
         if (e && e.code && e.errno !== undefined) return oserr(e, a[0], name === "rename" || name === "replace" ? a[1] : undefined);
         throw e;
       }
@@ -3513,8 +3563,10 @@ newBuiltinModule("os", (m) => {
   wrap("getcwd", () => cwd());
   wrap("chdir", (p: any) => (chdir(pathStr(p)), null));
   wrap("listdir", (p: any = ".") => {
-    const dir = at(pathStr(p === null ? "." : p));
-    let names: string[] = fs.readdirSync(dir);
+    const own = carried(pathStr(p === null ? "." : p));
+    if (own !== null && own.names === null) throw notDirError();
+    const dir = own !== null ? "" : at(pathStr(p === null ? "." : p));
+    let names: string[] = own?.names ?? fs.readdirSync(dir);
     // (a name that isn't UTF-8, which node gives as U+FFFD: its odd bytes as surrogates, os.fsdecode's, so that it names the file)
     if (!shimFs && names.some((n) => n.includes("\ufffd"))) {
       names = fs.readdirSync(dir, "buffer").map((b: Uint8Array) => callObj(getattr(new PyBytes(new Uint8Array(b)), "decode"), ["utf-8", "surrogateescape"]));
@@ -3564,12 +3616,16 @@ newBuiltinModule("os", (m) => {
       O.mkfloat(s.atimeMs / 1000), O.mkfloat(s.mtimeMs / 1000), O.mkfloat(s.ctimeMs / 1000), ns(s, "atime"), ns(s, "mtime"), ns(s, "ctime"),
       s.blksize ?? 4096, s.blocks ?? Math.ceil(s.size / 512), s.rdev ?? 0,
     ]);
+  const carriedStatOf = (p: string) => {
+    const own = carried(p);
+    return own === null ? null : carriedStat(own);
+  };
   // (follow_symlinks=False: the link itself, where the file system has links; the browser's has none, so its stat)
-  const lstatOf = (p: string) => (typeof fs.lstatSync === "function" ? fs.lstatSync(at(p)) : fs.statSync(at(p)));
+  const lstatOf = (p: string) => carriedStatOf(p) ?? (typeof fs.lstatSync === "function" ? fs.lstatSync(at(p)) : fs.statSync(at(p)));
   wrap("stat", (p: any, dir_fd: any = null, follow_symlinks: any = true) => {
     if (dir_fd !== null) raise(T.NotImplementedError, "dir_fd unavailable on this platform");
     const q = pathStr(p);
-    return statResult(O.truth(follow_symlinks) ? fs.statSync(at(q)) : lstatOf(q));
+    return statResult(O.truth(follow_symlinks) ? carriedStatOf(q) ?? fs.statSync(at(q)) : lstatOf(q));
   });
   m.stat.$sig = { args: ["path"], posonly: 0, vararg: null, kwonly: ["dir_fd", "follow_symlinks"], kwarg: null, defaults: [], kwdefaults: { dir_fd: null, follow_symlinks: true } };
   wrap("lstat", (p: any, dir_fd: any = null) => {
@@ -3852,6 +3908,8 @@ newBuiltinModule("os", (m) => {
   // switch not consulted, as a policy isn't a permission bit)
   fn(m, "access", (p: any, mode: any, dir_fd: any = null, _effective_ids: any = false, _follow_symlinks: any = true) => {
     noDirFd(dir_fd);
+    const own = carried(pathStr(p));
+    if (own !== null) return (cInt(mode) & (isCarriedDir(own) ? 2 : 3)) === 0;
     const q = at(pathStr(p)), md = cInt(mode);
     if (shimFs) {
       let st: any;
@@ -3906,6 +3964,12 @@ newBuiltinModule("os", (m) => {
   fn(m, "system", (command: any) => raise(T.NotImplementedError, "os.system is not supported in Sagebrush: there is no shell to run commands in"));
   m.system.$sig = { args: ["command"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
   fn(m, "getpid", () => process.pid);
+  // (the user and group the program runs as; where the host has no such numbers, a browser's worker, 0, whose the files
+  // there are by os.stat too)
+  fn(m, "getuid", () => process.getuid?.() ?? 0);
+  fn(m, "geteuid", () => process.geteuid?.() ?? 0);
+  fn(m, "getgid", () => process.getgid?.() ?? 0);
+  fn(m, "getegid", () => process.getegid?.() ?? 0);
   fn(m, "cpu_count", () => nodeOs.cpus().length);
   fn(m, "urandom", (n: any) => {
     const i = BigInt(O.index(n));

@@ -25,17 +25,17 @@ const FACADES = ["matplotlib", "mpl_toolkits", "numpy", "plotly", "scipy", "seab
 const OWN_MISS = ["seaborn", "scipy.constants.codata", "scipy.constants.constants"];
 const OTHER: Record<string, string[]> = {
   // (CPython's standard library, written or kept for Sagebrush: not a library it stands in for)
-  stdlib: ["abc", "annotationlib", "ast", "base64", "bisect", "bz2", "calendar", "codecs", "collections", "colorsys", "compression", "contextlib", "copy", "copyreg", "csv", "ctypes",
+  stdlib: ["abc", "annotationlib", "ast", "base64", "bisect", "bz2", "calendar", "codecs", "collections", "colorsys", "compression", "configparser", "contextlib", "copy", "copyreg", "csv", "ctypes",
     "dataclasses", "datetime", "decimal", "difflib", "encodings", "enum", "errno", "fnmatch", "fractions", "functools", "genericpath", "glob", "gzip", "hashlib",
     "heapq", "hmac", "html", "importlib", "inspect", "io", "ipaddress", "itertools", "json", "keyword", "locale", "logging", "ntpath", "numbers",
     "operator", "pathlib", "pickle", "platform", "posixpath", "pprint", "pyexpat", "queue", "random", "reprlib", "shutil", "ssl", "stat",
-    "statistics", "string", "tempfile", "textwrap", "threading", "typing", "unittest", "urllib", "uuid", "warnings", "weakref", "xml", "zoneinfo"],
+    "statistics", "string", "tempfile", "textwrap", "threading", "token", "tokenize", "typing", "unittest", "urllib", "uuid", "warnings", "weakref", "xml", "zoneinfo"],
   // (Sagebrush's own modules, and the notebook's display and widgets)
   sagebrush: ["sagebrush", "sage_all", "sage_permgroup", "sage_plot", "sage_plot3d", "sage_plot_fields", "board_checks", "IPython", "ipywidgets", "k3d", "marimo"],
   // (the live-data clients, which refuse by design, and data)
   data: ["fredapi", "yfinance", "tzdata"],
   // (PyPI packages vendored as their authors wrote them)
-  vendored: ["mpmath", "networkx", "sortedcontainers", "tabulate"],
+  vendored: ["flexcache", "flexparser", "mpmath", "networkx", "pint", "platformdirs", "sortedcontainers", "tabulate", "typing_extensions"],
 };
 
 // the library's roots: lib/ and each package's Python files

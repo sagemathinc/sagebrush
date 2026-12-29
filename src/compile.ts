@@ -25,6 +25,7 @@ import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
 import { rememberNumpy } from "./jit/dispatch";
 import "./jit/matlab-dispatch";
+import "./tokenizer";
 import { keep } from "./jit/auto";
 import { auto } from "./jit/state";
 import { intDigits } from "./runtime/format";
@@ -969,7 +970,20 @@ function libraryPackage(rest: string, also: string | null): any {
 R.loader.load = (name: string) => {
   // (the library's own package by its private name: bound to the library's files, never looked for on sys.path)
   if (name === LIB_PACKAGE || name.startsWith(LIB_PACKAGE + ".")) return libraryPackage(name.slice(LIB_PACKAGE.length), null);
-  const sys = R.importModule("sys");
+  const at = findOnPath(name);
+  if ("file" in at) {
+    // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
+    return isLibraryPackageFile(name, at.file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(at.dir, at.file, name, at.isPackage);
+  }
+  // (not on sys.path: a package's, if the registry names one for it; then
+  // this session's optional package set's)
+  const found = packageModule(name, false) ?? optionalModule(name, false);
+  if (found !== null) return execFile(found[0], found[1], name, /[\\/]__init__\.py$/.test(found[1]));
+  return at.portions.length ? namespacePackage(name, at.portions) : null;
+};
+// Module `name`'s file on sys.path (a submodule's: its parent's __path__), or the portions of a namespace package of
+// the name (none: it isn't there)
+function findOnPath(name: string): { dir: string; file: string; isPackage: boolean } | { portions: string[] } {
   const parts = name.split(".");
   let dirs: string[];
   if (parts.length > 1) {
@@ -984,7 +998,7 @@ R.loader.load = (name: string) => {
     }
     if (parent?.$ns) nsRefresh(parent);
     dirs = parent?.__path__ ? pathDirs(parent.__path__) : [];
-  } else dirs = pathDirs(sys.path);
+  } else dirs = pathDirs(R.importModule("sys").path);
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
@@ -994,18 +1008,23 @@ R.loader.load = (name: string) => {
     // A negative listing skips both probes. A package wins over a sibling .py.
     if (R.loader.search && !isVirtual(d)) R.loader.search(resolvePath(process.cwd(), cwdPath(pathJoin(d, leaf))), isPackage);
     if (absent) continue;
-    // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
-    if (isPackage) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, pkg, name, true);
+    if (isPackage) return { dir: d, file: pkg, isPackage: true };
     const file = pathJoin(d, leaf + ".py");
-    if (fileExists(file)) return isLibraryPackageFile(name, file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, file, name, false);
+    if (fileExists(file)) return { dir: d, file, isPackage: false };
     // (absolute, as CPython's: a relative sys.path entry against the current directory)
     if (dirExists(pathJoin(d, leaf))) portions.push(resolvePath(cwdPath(pathJoin(d, leaf))));
   }
-  // (not on sys.path: a package's, if the registry names one for it; then
-  // this session's optional package set's)
+  return { portions };
+}
+// Where importing `name` would find it, for importlib.util.find_spec, in load's order and with nothing of it run: its
+// file (null for a namespace package) and, for a package, its __path__ (null for a module); null if it isn't there.
+// (a package of the registry, or of the session's set, is mounted, as its first import would)
+R.loader.locate = (name: string): { file: string | null; path: string[] | null } | null => {
+  const at = findOnPath(name);
+  if ("file" in at) return { file: at.file, path: at.isPackage ? [dirname(at.file)] : null };
   const found = packageModule(name, false) ?? optionalModule(name, false);
-  if (found !== null) return execFile(found[0], found[1], name, /[\\/]__init__\.py$/.test(found[1]));
-  return portions.length ? namespacePackage(name, portions) : null;
+  if (found !== null) return { file: found[1], path: /[\\/]__init__\.py$/.test(found[1]) ? [dirname(found[1])] : null };
+  return at.portions.length ? { file: null, path: at.portions } : null;
 };
 // A module file a sys.path search found: read once, offered to R.loader.admit (which may refuse it before any of
 // it runs: the notebook's import rule, web/worker.ts) with the very text that then runs.
@@ -1104,7 +1123,7 @@ R.loader.graded = (name: string, m: any) => {
 // directory SAGEBRUSH_PACKAGES, else the bundle's own copies, else the
 // repository's packages/.
 export const PKG_VIRTUAL = "/$pyjs/packages";
-type PackageEntry = { dir: string; root: string; manifest_sha256: string; files: Record<string, string> };
+type PackageEntry = { dir: string; root: string; manifest_sha256: string; files: Record<string, string>; pypi?: { known?: unknown[] } };
 type Registry = { format: number; modules: Record<string, string>; packages: Record<string, PackageEntry> };
 const embeddedPackages: { registry: Registry; files: Record<string, string> } | undefined = (globalThis as any).__SAGEBRUSH_PACKAGES__;
 let registry: Registry | null | undefined;
@@ -1180,7 +1199,8 @@ function mountPackage(id: string, name: string): string {
       throw e;
     }
     if (sha256Hex(f.bytes) !== pins[path]) throw (R.T as any).ImportError(`${packageName(id)}: ${path} is not the file this build pinned`);
-    if (path.endsWith(".py")) got.set(pathJoin(base, path), { text: f.text, path });
+    // (its modules, and its data files: what open() reads beside them, src/runtime/modules.ts's carried)
+    got.set(pathJoin(base, path), { text: f.text, path });
   }
   for (const [p, { text, path }] of got) {
     mounted.set(p, text);
@@ -1237,6 +1257,12 @@ R.builtins.__pyjs_package_file__ = (p: any) => {
 R.builtins.__pyjs_package_registry__ = () => {
   const reg = packageRegistry();
   return reg === null ? null : JSON.stringify(reg);
+};
+// (one package's known differences from CPython as JSON: apart, since a browser's registry has them in the package's own
+// chunk, web/lib-lazy.ts, fetched when they are asked for)
+R.builtins.__pyjs_package_known__ = (id: any) => {
+  const packages = packageRegistry()?.packages ?? {};
+  return JSON.stringify((Object.hasOwn(packages, String(id)) ? packages[String(id)].pypi?.known : undefined) ?? []);
 };
 // (the active optional set's distributions as JSON, {name: version}, or null without a set: importlib.metadata.version
 // answers for them, lib/importlib/metadata)

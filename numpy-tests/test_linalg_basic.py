@@ -68,7 +68,7 @@ def check_order(dims, vectors=False):
         if dims[-1] == 1:
             arrays[-1] = arrays[-1].ravel()
     # NumPy binds dot in its linalg module, Sagebrush looks it up on numpy.
-    module = getattr(np.linalg, "_linalg", np)
+    module = np if hasattr(np, "_np") else np.linalg._linalg
     dot = module.dot
     counts = []
 

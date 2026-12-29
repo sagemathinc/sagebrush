@@ -35,7 +35,7 @@ test("what ast, _ast, importlib.util, importlib.resources and bz2 don't have yet
   const src = String.raw`
 import ast, _ast, bz2, importlib.util, importlib.resources
 for f in (lambda: ast.PyCF_TYPE_COMMENTS, lambda: ast.main, lambda: _ast.PyCF_TYPE_COMMENTS, lambda: exec("from _ast import *", {}),
-          lambda: importlib.util.find_spec, lambda: importlib.util.LazyLoader,
+          lambda: importlib.util.LazyLoader,
           lambda: importlib.resources.read_text, lambda: bz2.compress(b"x"), lambda: bz2.decompress(b"BZh9")):
     try:
         f()
@@ -54,8 +54,7 @@ for f in (lambda: ast.nothing, lambda: importlib.util.nothing):
     "NotImplementedError ast.main is not supported yet",
     "NotImplementedError _ast.PyCF_TYPE_COMMENTS is not supported yet",
     "NotImplementedError _ast.PyCF_ALLOW_TOP_LEVEL_AWAIT is not supported yet",
-    "NotImplementedError importlib.util.find_spec is not supported yet: Sagebrush's modules have no specs; importlib.import_module imports a module",
-    "NotImplementedError importlib.util.LazyLoader is not supported yet: Sagebrush's modules have no specs; importlib.import_module imports a module",
+    "NotImplementedError importlib.util.LazyLoader is not supported yet: Sagebrush's import system has no loader objects; importlib.import_module imports a module",
     "NotImplementedError importlib.resources: importlib.resources.read_text is not supported yet in Sagebrush",
     "NotImplementedError bz2 compression is not supported yet in Sagebrush",
     "NotImplementedError bz2 decompression is not supported yet in Sagebrush",

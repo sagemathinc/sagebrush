@@ -1,0 +1,158 @@
+common list: 320 pairs, 320 exact, 320 to 4e-15 in floats
+kW*hour -> british_thermal_unit: 3412.14115649 here, 3412.14163313 in the common list: pint's Btu is ISO 31-4's 1055.056 J, a rounding of 1055.05585262 J
+british_thermal_unit -> J: 1055.056 here, 1055.05585262 in the common list: the same Btu
+british_thermal_unit/pound -> kJ/kg: 2.32600032492 here, 2.326 in the common list: the same Btu
+refrigeration_ton -> W: 3516.85333333 here, 3516.85284207 in the common list: the same Btu, 12000 an hour
+therm -> J: 105505600 here, 105506000 in the common list: pint's therm is 100000 of its Btu
+parsec -> astronomical_unit: 206264.806245 here, 206264.806247 in the common list: pint's parsec is by the tangent of a second of arc; the IAU's of 2015 by the arc
+didot -> meter: 0.000375939849624 here, 0.000375971510383 in the common list: another size of this typographic point
+cicero -> meter: 0.00451127819549 here, 0.00451165812459 in the common list: twelve of that point
+century -> second: 3155760000 here, 3153600000 in the common list: 100 Julian years of 365.25 days, not 365
+millennium -> second: 31557600000 here, 31536000000 in the common list: 1000 Julian years
+scipy.constants: 80 of 80 agree to 1e-9
+speed -> Quantity(10.8, "kilometer / hour")
+str -> 10.8 kilometer / hour
+int kept -> 3
+int/int -> Quantity(3.0, "meter / second")
+fraction -> Quantity(Fraction(4, 1), "inch")
+fraction in floats' registry -> Quantity(Fraction(1, 3), "yard")
+a third of a foot in metres -> Fraction(127, 1250)
+base -> Quantity(3600000.0, "kilogram * meter ** 2 / second ** 2")
+compact -> Quantity(12.345678, "meganewton")
+reduced -> Quantity(6.0, "kilometer * meter / centimeter")
+reduced units -> Quantity(6000.0, "meter ** 2")
+power -> Quantity(8.0, "meter ** 3")
+root -> Quantity(4.0, "meter")
+dimension -> [mass] * [length] / [time] ** 2
+check -> (True, False)
+parse -> Quantity(4.297680000000001, "kilometer")
+parse text -> Quantity(9.81, "meter / second ** 2")
+compare -> (True, True, False, True)
+hash -> True
+sorted -> [Quantity(1, "kilometer"), Quantity(1500, "yard"), Quantity(1, "mile")]
+float() -> 0.5
+float() of a length ! DimensionalityError: Cannot convert from 'centimeter' to 'dimensionless'
+math.sin -> 0.49999999999999994
+round -> Quantity(2.35, "meter")
+sum -> Quantity(1.5, "meter")
+m + s ! DimensionalityError: Cannot convert from 'meter' ([length]) to 'second' ([time])
+m to s ! DimensionalityError: Cannot convert from 'meter' ([length]) to 'second' ([time])
+m < s ! DimensionalityError: Cannot convert from 'meter' ([length]) to 'second' ([time])
+m + 1 ! DimensionalityError: Cannot convert from 'meter' to 'dimensionless'
+unknown ! UndefinedUnitError: 'furlongg' is not defined in the unit registry
+unknown attribute ! UndefinedUnitError: 'smoot' is not defined in the unit registry
+2 ** m ! DimensionalityError: Cannot convert from 'meter' to 'dimensionless'
+0 degC -> Quantity(273.15, "kelvin")
+100 degC -> 212.0
+-40 -> -40.0
+degC * 2 ! OffsetUnitCalculusError: Ambiguous operation with offset unit (degree_Celsius). See https://pint.readthedocs.io/en/stable/user/nonmult.html for guidance.
+degC + degC ! OffsetUnitCalculusError: Ambiguous operation with offset unit (degree_Celsius, degree_Celsius). See https://pint.readthedocs.io/en/stable/user/nonmult.html for guidance.
+degC + delta -> Quantity(25, "degree_Celsius")
+degC - degC -> Quantity(15.0, "delta_degree_Celsius")
+delta to delta_degF -> Quantity(9.0, "delta_degree_Fahrenheit")
+degC/m ! OffsetUnitCalculusError: Ambiguous operation with offset unit (degree_Celsius, meter). See https://pint.readthedocs.io/en/stable/user/nonmult.html for guidance.
+degC/m in K ! OffsetUnitCalculusError: Ambiguous operation with offset unit (degree_Celsius, meter). See https://pint.readthedocs.io/en/stable/user/nonmult.html for guidance.
+offset unit product ! OffsetUnitCalculusError: Ambiguous operation with offset unit (degree_Celsius, meter). See https://pint.readthedocs.io/en/stable/user/nonmult.html for guidance.
+autoconvert -> Quantity(40.0, "degree_Celsius")
+format '' -> 9.80665 meter / second ** 2
+format 'P' -> 9.80665 meter/second²
+format '~P' -> 9.80665 m/s²
+format '~' -> 9.80665 m / s ** 2
+format '~D' -> 9.80665 m / s ** 2
+format 'C' -> 9.80665 meter/second**2
+format '~C' -> 9.80665 m/s**2
+format 'L' -> 9.80665\ \frac{\mathrm{meter}}{\mathrm{second}^{2}}
+format '~L' -> 9.80665\ \frac{\mathrm{m}}{\mathrm{s}^{2}}
+format 'H' -> 9.80665 meter/second<sup>2</sup>
+format '~H' -> 9.80665 m/s<sup>2</sup>
+format '.2f' -> 9.81 meter / second ** 2
+format '.3f~P' -> 9.807 m/s²
+format '.2e~P' -> 9.81×10⁰ m/s²
+format '~#P' -> 9.80665 m/s²
+format L big -> 1.5\times 10^{-7}\ \frac{\mathrm{joule}}{\left(\mathrm{kelvin} \cdot \mathrm{mole}\right)}
+Lx -> \SI[]{9.80665}{\meter\per\second\squared}
+unit -> m⋅N
+default format -> 9.80665 m/s²
+repr -> Quantity(9.80665, "meter / second ** 2")
+wavelength -> Quantity(599.5849159999999, "terahertz")
+photon energy -> Quantity(2.479683968664005, "electron_volt")
+without ! DimensionalityError: Cannot convert from 'nanometer' ([length]) to 'terahertz' (1 / [time])
+kT -> Quantity(25.851999786435535, "millielectron_volt")
+a cup of water -> Quantity(236.588236, "gram")
+smoot -> Quantity(620.1359199999998, "meter")
+metro -> True
+kilosmoot -> 1.0 ksmt
+widget -> Quantity(72.0, "widget / day")
+a system -> ['meter', 'centimeter', 'yard', 'meter']
+wraps -> Quantity(2.0060666807106475, "second")
+wraps, wrong ! DimensionalityError: Cannot convert from 'kilogram' ([mass]) to 'meter' ([length])
+wraps, bare ! ValueError: A wrapped function using strict=True requires quantity or a string for all arguments with not None units. (error found for meter, 1.0)
+wraps =A -> Quantity(9, "centimeter ** 2")
+check -> Quantity(3, "kilometer")
+check, wrong ! DimensionalityError: Cannot convert from '1 second' ([time]) to 'a quantity of' ([length])
+array/array -> Quantity(array([2., 2., 2.]), "meter / second")
+array.to -> Quantity(array([ 3.281,  6.562, 13.123]), "foot")
+index -> (Quantity(np.float64(2.0), "meter"), Quantity(array([1., 2.]), "meter"), 3)
+sum, mean, max -> (Quantity(np.float64(7.0), "meter"), Quantity(np.float64(2.3333333333333335), "meter"), Quantity(np.float64(4.0), "meter"), Quantity(np.float64(4.0), "meter"))
+std, var -> (Quantity(np.float64(1.247219128924647), "meter"), Quantity(np.float64(1.5555555555555554), "meter ** 2"))
+sqrt -> Quantity(array([1., 2., 4.]), "meter")
+sin(deg) -> Quantity(array([0. , 0.5, 1. ]), "dimensionless")
+exp(m) ! DimensionalityError: Cannot convert from 'meter' ([length]) to 'dimensionless' (dimensionless)
+concatenate -> Quantity(array([1. , 2. , 4. , 0.5]), "meter")
+concatenate, wrong ! DimensionalityError: Cannot convert from 'second' ([time]) to 'meter' ([length])
+dot -> Quantity(np.float64(5.0), "joule")
+interp -> Quantity(np.float64(0.75), "second")
+trapezoid -> Quantity(np.float64(3.75), "meter * second")
+linspace -> Quantity(array([   0.,  500., 1000.]), "meter")
+where -> Quantity(array([0., 2., 4.]), "meter")
+clip -> Quantity(array([1.5, 2. , 4. ]), "meter")
+clip, min= -> Quantity(array([1.5, 2. , 4. ]), "meter")
+diff, cumsum -> (Quantity(array([1., 2.]), "meter"), Quantity(array([1., 3., 7.]), "meter"))
+reshape keeps the unit -> Quantity(array([[1.],
+       [2.],
+       [4.]]), "meter")
+isclose -> array([ True, False,  True])
+x + 1 ! DimensionalityError: Cannot convert from 'meter' to 'dimensionless'
+ones_like, full -> (array([1., 1., 1.]), Quantity(array([2., 2., 2.]), "kilometer"))
+setitem -> Quantity(array([0.07, 2.  , 4.  ]), "meter")
+setitem, wrong ! DimensionalityError: Cannot convert from '7 second' to 'meter'. Assign a quantity with the same dimensionality or access the magnitude directly as `obj.magnitude[0] = 7 second`.
+solve -> Quantity(array([500., 500.]), "milliampere")
+int array -> Quantity(array([0, 2, 4]), "meter")
+force_ndarray -> Quantity(array(1.), "1 / second ** 2")
+dtype of a power -> dtype('int64')
+array of lengths ! DimensionalityError: Cannot convert from 'meter' to 'dimensionless'
+sum of a list of lengths ! DimensionalityError: Cannot convert from 'meter' to 'dimensionless'
+a length into an array ! ValueError: setting an array element with a sequence.
+array of percents -> array([0.5, 0.5])
+Quantity.from_list -> Quantity(array([1.  , 0.02]), "meter")
+arange of lengths ! DimensionalityError: Cannot convert from 'meter' to 'dimensionless'
+NumPy numbers first -> (Quantity(np.float64(1.0), "1 / meter"), Quantity(np.float64(1.0), "meter"), Quantity(np.float64(302.0), "percent"), Quantity(np.float64(1.5), "1 / meter"))
+NumPy number + m ! DimensionalityError: Cannot convert from 'dimensionless' to 'meter'
+pickle Quantity -> Quantity(1.5, "kilometer")
+pickle Quantity -> Quantity(array([1., 2.]), "meter / second")
+pickle Unit -> Unit("newton")
+pickle Quantity -> Quantity(20.0, "degree_Celsius")
+deepcopy -> Quantity(array([1, 2]), "meter")
+timedelta -> Quantity(1.5, "hour")
+to_timedelta -> datetime.timedelta(seconds=5400)
+registries ! ValueError: Cannot operate with Quantity and Quantity of different registries.
+tuple -> Quantity(2, "meter / second")
+list -> Quantity(array([100.  ,  30.48]), "centimeter")
+Buckingham pi -> [{'V': 1.0, 'T': 1.0, 'L': -1.0}]
+compatible -> True
+measurement ! RuntimeError: Pint requires the 'uncertainties' package to create a Measurement object.
+-- a pipe: the flow and the pressure drop (Darcy-Weisbach, Swamee-Jain)
+speed 1.9204 m/s, Re 195639, f 0.01869
+drop 17.846 psi = 123.04 kPa; head 41.24 ft
+pump 3.718 hp = 2.7724 kW
+refused: Cannot convert from 'pound_force_per_square_inch' ([mass] / [length] / [time] ** 2) to 'meter / second' ([length] / [time])
+-- a dose by body weight
+1047.8 mg in 41.91 ml of syrup (8.50 tsp)
+at most 4.000 g a day; an infusion of 20.956 mg/h
+refused: Cannot convert from 'milligram * pound' ([mass] ** 2) to 'milligram' ([mass])
+-- an energy bill of kWh and joules
+flat          312.4 kWh    97.47 EUR
+heat pump     541.7 kWh   134.33 EUR
+gas           400.5 kWh    41.67 EUR
+total 4.517 GJ, 273.48 EUR
+mean power over 30 days: 1742.5 W

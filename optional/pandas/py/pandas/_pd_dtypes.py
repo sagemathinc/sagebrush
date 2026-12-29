@@ -101,8 +101,32 @@ class StringDtype(object):
 STR = StringDtype(na_value=np.nan)
 
 
+def is_other_array(v):
+    """Whether v is another library's array, as Pint's Quantity of one: it
+    makes an array of itself (__array__) and has items. One value (a Quantity
+    of a number) isn't, nor what pandas and numpy have."""
+    if v is None or isinstance(v, (bool, int, float, complex, str, bytes, list, tuple, range, dict, type, np.ndarray, np.generic)):
+        return False
+    from ._pd_category import Categorical
+    from ._pd_frame import DataFrame
+    from ._pd_index import Index
+    from ._pd_series import Series
+    if isinstance(v, (Series, DataFrame, Index, Categorical)):
+        return False
+    try:
+        v.__array__
+        iter(v)
+    except (AttributeError, TypeError):
+        return False
+    return True
+
+
 def unzero(v):
-    """A 0-d array (a[0, ...] of one) as its NumPy scalar; anything else as it is"""
+    """A 0-d array (a[0, ...] of one) as its NumPy scalar, another library's
+    array as the array it makes of itself, as pandas reads one given for a
+    column's values; anything else as it is"""
+    if is_other_array(v):
+        return np.asarray(v)
     return v[()] if isinstance(v, np.ndarray) and v.ndim == 0 else v
 
 

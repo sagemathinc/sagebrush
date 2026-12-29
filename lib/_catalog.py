@@ -345,7 +345,8 @@ def source_url(obj, ref):
     """The GitHub link to the lines of lib/ (or of a package, packages/) that
     define obj, at the commit ref: .../blob/REF/lib/FILE#Lstart-Lend; None
     for what is neither (the runtime's own functions, in TypeScript)"""
-    obj = getattr(obj, "__wrapped__", obj)
+    while getattr(obj, "__wrapped__", None) is not None:
+        obj = obj.__wrapped__
     code = getattr(obj, "__code__", None)
     if code is not None:
         path, first = getattr(code, "co_filename", None), getattr(code, "co_firstlineno", None)

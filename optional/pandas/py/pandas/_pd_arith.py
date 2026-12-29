@@ -36,7 +36,7 @@ import operator
 import numpy as np
 
 from ._pd_column import Column, column_from
-from ._pd_dtypes import STR, INTS, FLOATS, is_missing
+from ._pd_dtypes import STR, INTS, FLOATS, is_missing, is_other_array
 from ._pd_datetime import DT
 
 __all__ = ["binary", "unary", "OPS", "Strong"]
@@ -116,6 +116,9 @@ def operand(other, owner, method):
         return other
     if isinstance(other, np.ndarray) and other.ndim == 0:
         return other.item()
+    if is_other_array(other):
+        # (another library's array, as Pint's of lengths: its items one by one, so that each keeps its unit)
+        return list(other)
     return other
 
 

@@ -1,0 +1,36 @@
+{
+  "name": "@sagebrush/pypi-flexcache",
+  "version": "0.3.0",
+  "sagebrush": ">=0.5 <0.6",
+  "modes": [
+    "python"
+  ],
+  "python": {
+    "root": "py",
+    "modules": [
+      "flexcache"
+    ]
+  },
+  "files": {
+    "py/flexcache/__init__.py": "ddd324049fd720d011783dcd40c4d201b042f41a5c4aacaf05cebde79d428bda",
+    "py/flexcache/flexcache.py": "95c67bc30207ee460ed9c35f1f1ddec65130a3e50dc4d3cd2223a4c581c0e990"
+  },
+  "requires": [],
+  "catalog": null,
+  "source": {
+    "pypi": {
+      "project": "flexcache",
+      "version": "0.3",
+      "filename": "flexcache-0.3-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/27/cd/c883e1a7c447479d6e13985565080e3fea88ab5a107c21684c813dba1875/flexcache-0.3-py3-none-any.whl",
+      "sha256": "d43c9fea82336af6e0115e308d9d33a185390b8346a017564611f1466dcd2e32",
+      "license": "BSD-3-Clause",
+      "exclude": [
+        "testsuite/"
+      ],
+      "skipped": [
+        "flexcache/py.typed"
+      ]
+    }
+  }
+}

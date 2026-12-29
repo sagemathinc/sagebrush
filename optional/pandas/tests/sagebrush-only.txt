@@ -19,3 +19,4 @@ test_value_counts_divergences.py
 test_array_bytes_scalar_base.py
 test_array_derived_layout.py
 test_concat_divergences.py
+test_pint.py

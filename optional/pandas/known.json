@@ -2082,6 +2082,11 @@
       "case": "concat.object-none-nan",
       "where": "pd.concat (both axes, outer or inner, any sort) where an object index has a None label and another index a float NaN, or two object indexes each a None the union would infer as NaN (Index([None, 1], dtype=object) with Index([2, None], dtype=object)); tests/test_concat_divergences.py pins Sagebrush's labels, dtypes and values",
       "reason": "pandas' union can make both missing labels NaN (float64 or str) and then reindex the piece with the None by its NaN, which that piece doesn't find, so its value at None is lost (both pieces' values at None for [None, 1] with [2, None]). Sagebrush keeps the union's labels objects, None and NaN apart, so each piece finds its own label: no value pandas keeps is lost, but the labels (None for a NaN), the dtype (object) or an extra row holding the value pandas drops differ (ruled a documented divergence: never lose a value pandas keeps). Float64 indexes with NaN labels match pandas"
+    },
+    {
+      "case": "arith.array-with-units",
+      "where": "a Series' arithmetic with another library's array or number, such as Pint's Quantity (s * ureg.m, s * q, s * ureg.m + s * ureg.cm), where the package pint-pandas isn't there: pandas makes a bare array of it and warns (UnitStrippedWarning); Sagebrush computes value by value, so the result is an object Series of Quantities. tests/test_pint.py pins Sagebrush's values. A column made from such an array (df[\"a\"] = q, pd.Series(q)) is its bare numbers with the warning, as pandas'",
+      "reason": "with the unit gone, metres plus centimetres are added as bare numbers and a length plus a time gives a number: a wrong answer behind a warning. Value by value each keeps its unit, the first is right and the second raises DimensionalityError"
     }
   ]
 }

@@ -366,6 +366,8 @@ class Index(object):
             elif name in _MIRROR:
                 op, mirror = _MIRROR[name]
                 return _compare(a, b, op) if isinstance(a, Index) else _compare(b, a, mirror)
+            elif name in _BITWISE and (np.ndim(b if a is self else a) == 0 or len(a) == len(b)):
+                return self._bitwise(_BITWISE[name], a, b)
         if method == "__call__" and not kwargs and isinstance(self, RangeIndex) and name in _RANGE_OPS:
             r = _range_ufunc(self, ufunc, inputs)
             if r is not None:
@@ -431,6 +433,7 @@ class Index(object):
 # (the two-operand ufuncs pandas gives to its operators, by NumPy's names)
 _OPERATOR_UFUNCS = frozenset(("add", "subtract", "multiply", "divide", "true_divide", "floor_divide", "remainder", "power",
                               "bitwise_and", "bitwise_or", "bitwise_xor"))
+_BITWISE = {"bitwise_and": operator.and_, "bitwise_or": operator.or_, "bitwise_xor": operator.xor}
 _RANGE_OPS = ("add", "subtract", "multiply", "negative", "positive", "absolute")
 
 

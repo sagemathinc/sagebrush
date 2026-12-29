@@ -1,0 +1,16 @@
+{
+ "title": "Units of measurement in Python",
+ "summary": "Quantities with units with pint: conversions, NumPy arrays, a pipe's pressure drop, a dose by body weight, an energy bill, temperatures and units of your own.",
+ "tags": [
+  "data",
+  "programming"
+ ],
+ "level": "intro",
+ "main": "main.ipynb",
+ "files": [
+  "main.ipynb"
+ ],
+ "mode": "python",
+ "author": "Sagebrush",
+ "license": "MIT"
+}

@@ -3,7 +3,7 @@
 CPython's reads a package's resources through its module spec's loader. Sagebrush's modules have no specs, but a
 package or module loaded from a file has its directory, which is what CPython's file reader gives too: files(anchor)
 is that directory (a module's, its folder), a pathlib.Path for a file of the user's. The library and the packages
-Sagebrush carries are at virtual paths no open() reaches: their directory is a Traversable of their files (CPython's
+Sagebrush carries are at virtual paths, which no program outside this Python can open: their directory is a Traversable of their files (CPython's
 importlib.resources.abc protocol: iterdir, is_dir, is_file, joinpath and /, name, open, read_bytes, read_text), and
 as_file() makes a temporary copy, as CPython's as_file does for a resource that isn't a file. A namespace package's
 directories are merged into one, CPython's MultiplexedPath. The rest (the functional API read_text, open_binary, ...,

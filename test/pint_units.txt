@@ -1,0 +1,337 @@
+# pint's units (packages/pypi-pint, 0.26.2) against exact factors: from | to | how many of the second one of the first is.
+# The factors are those of the units' common list of cases, made from the SI Brochure (9th edition), NIST SP 811 and
+# Handbook 44; a fourth and fifth field are the two units' names there, where pint's differ. test/pint_cases.py runs
+# them in a registry of fractions, exactly (pi to 48 digits), and in the usual one of floats.
+mile | kilometer_per_hour*hour | 25146/15625 | mile | kilometer_per_hour hour
+mile/hour | km/hour | 25146/15625
+m/s | km/hour | 18/5
+foot | meter | 381/1250
+foot | inch | 12
+mile | yard | 1760
+nautical_mile | mile | 57875/50292
+nautical_mile | foot | 2315000/381
+survey_foot | foot | 500000/499999
+acre | hectare | 158080329/390625000
+acre*foot | m**3 | 60228605349/48828125 | acre foot | m^3
+acre*foot | gallon | 2280960/7 | acre foot | gallon
+gallon | liter | 473176473/125000000
+imperial_gallon | gallon | 568261250/473176473
+imperial_pint | pint | 568261250/473176473
+bushel | dry_quart | 32
+oil_barrel | liter | 9936705933/62500000 | barrel | liter
+teaspoon | milliliter | 157725491/32000000
+pound | gram | 45359237/100000
+pound | ounce | 16
+troy_pound | pound | 144/175 | pound_troy | pound
+troy_ounce | ounce | 192/175 | ounce_troy | ounce
+stone | pound | 14
+long_ton | ton | 28/25 | ton_long | ton_short
+metric_ton | pound | 100000000000/45359237 | tonne | pound
+carat | mg | 200
+pound_force | newton | 8896443230521/2000000000000
+g*cm/s**2 | pound*foot/hour**2 | 5400000000000/5760623099 | g cm/s^2 | pound foot/hour^2
+g*cm/s**2 | newton | 1/100000 | g cm/s^2 | newton
+pound_force_per_square_inch | kPa | 8896443230521/1290320000000 | psi | kPa
+kPa | pound_force_per_square_inch | 1290320000000/8896443230521 | kPa | psi
+standard_atmosphere | pound_force_per_square_inch | 18677382000000/1270920461503 | atmosphere | psi
+standard_atmosphere | torr | 760 | atmosphere | torr
+standard_atmosphere | bar | 4053/4000 | atmosphere | bar
+millimeter_Hg | Pa | 26664477483/200000000 | millimeter_mercury | Pa
+inch_Hg | millimeter_Hg | 127/5 | inch_mercury | millimeter_mercury
+kW*hour | J | 3600000 | kW hour | J
+horsepower | W | 37284993579113511/50000000000000
+horsepower | foot*pound_force/minute | 33000 | horsepower | foot pound_force/minute
+metric_horsepower | W | 588399/800 | horsepower_metric | W
+electron_volt | J | 801088317/5000000000000000000000000000 | electronvolt | J
+newton*meter | joule | 1 | newton meter | joule
+coulomb | ampere*second | 1 | coulomb | ampere second
+gray | rads | 100 | gray | rad_dose
+curie | GBq | 37
+poise | Pa*s | 1/10 | poise | Pa s
+stokes | cm**2/s | 1 | stokes | cm^2/s
+degree | radian | 1/180*pi
+turn/minute | radian/s | 1/30*pi | revolution/minute | radian/s
+radian | degree | 180*pi^-1
+arcsecond | degree | 1/3600 | arc_second | degree
+grade | degree | 9/10 | gon | degree
+light_year | astronomical_unit | 431996825232/6830953
+light_year | meter | 9460730472580800
+byte | bit | 8
+MB/s | Mbit/s | 8
+delta_degree_Celsius | delta_degree_Fahrenheit | 9/5 | degree_celsius | degree_fahrenheit
+liter**(1/3) | cm | 10 | liter^(1/3) | cm
+dalton | dalton | 1
+faraday | elementary_charge | 602214076000000000000000
+hartree | rydberg | 2
+planck_constant*speed_of_light | electron_volt*nm | 6621486190496429/5340588780000 | planck_constant speed_of_light | electronvolt nm
+gallon | mile**3 | 7/7707820032000 | gallon | mile^3
+Qm | m | 1000000000000000000000000000000
+quettameter | meter | 1000000000000000000000000000000
+Rm | m | 1000000000000000000000000000
+ronnameter | meter | 1000000000000000000000000000
+Ym | m | 1000000000000000000000000
+yottameter | meter | 1000000000000000000000000
+Zm | m | 1000000000000000000000
+zettameter | meter | 1000000000000000000000
+Em | m | 1000000000000000000
+exameter | meter | 1000000000000000000
+Pm | m | 1000000000000000
+petameter | meter | 1000000000000000
+Tm | m | 1000000000000
+terameter | meter | 1000000000000
+Gm | m | 1000000000
+gigameter | meter | 1000000000
+Mm | m | 1000000
+megameter | meter | 1000000
+km | m | 1000
+kilometer | meter | 1000
+hm | m | 100
+hectometer | meter | 100
+dam | m | 10
+decameter | meter | 10
+dekameter | meter | 10
+dm | m | 1/10
+decimeter | meter | 1/10
+cm | m | 1/100
+centimeter | meter | 1/100
+mm | m | 1/1000
+millimeter | meter | 1/1000
+µm | m | 1/1000000
+micrometer | meter | 1/1000000
+μm | m | 1/1000000
+um | m | 1/1000000
+nm | m | 1/1000000000
+nanometer | meter | 1/1000000000
+pm | m | 1/1000000000000
+picometer | meter | 1/1000000000000
+fm | m | 1/1000000000000000
+femtometer | meter | 1/1000000000000000
+am | m | 1/1000000000000000000
+attometer | meter | 1/1000000000000000000
+zm | m | 1/1000000000000000000000
+zeptometer | meter | 1/1000000000000000000000
+ym | m | 1/1000000000000000000000000
+yoctometer | meter | 1/1000000000000000000000000
+rm | m | 1/1000000000000000000000000000
+rontometer | meter | 1/1000000000000000000000000000
+qm | m | 1/1000000000000000000000000000000
+quectometer | meter | 1/1000000000000000000000000000000
+meter | meter | 1
+angstrom | meter | 1/10000000000
+micron | meter | 1/1000000
+fermi | meter | 1/1000000000000000
+astronomical_unit | meter | 149597870700
+nautical_mile | meter | 1852
+inch | meter | 127/5000
+yard | meter | 1143/1250
+mile | meter | 201168/125
+thou | meter | 127/5000000 | mil | meter
+hand | meter | 127/1250
+fathom | meter | 1143/625
+rod | meter | 12573/2500
+chain | meter | 12573/625
+link | meter | 12573/62500
+furlong | meter | 25146/125
+league | meter | 603504/125
+survey_foot | meter | 1200/3937
+survey_mile | meter | 6336000/3937
+survey_chain | meter | 79200/3937
+survey_link | meter | 792/3937
+survey_furlong | meter | 792000/3937
+survey_fathom | meter | 7200/3937
+point | meter | 127/360000 | point_computer | meter
+pica | meter | 127/30000 | pica_computer | meter
+kilogram | kilogram | 1
+gram | kilogram | 1/1000
+metric_ton | kilogram | 1000 | tonne | kilogram
+carat | kilogram | 1/5000
+pound | kilogram | 45359237/100000000
+ounce | kilogram | 45359237/1600000000
+dram | kilogram | 45359237/25600000000
+grain | kilogram | 6479891/100000000000
+hundredweight | kilogram | 45359237/1000000 | hundredweight_short | kilogram
+long_hundredweight | kilogram | 317514659/6250000 | hundredweight_long | kilogram
+ton | kilogram | 45359237/50000 | ton_short | kilogram
+long_ton | kilogram | 317514659/312500 | ton_long | kilogram
+stone | kilogram | 317514659/50000000
+pennyweight | kilogram | 19439673/12500000000
+troy_ounce | kilogram | 19439673/625000000 | ounce_troy | kilogram
+troy_pound | kilogram | 58319019/156250000 | pound_troy | kilogram
+scruple | kilogram | 6479891/5000000000
+apothecary_dram | kilogram | 19439673/5000000000 | dram_apothecaries | kilogram
+slug | kilogram | 8896443230521/609600000000
+second | second | 1
+minute | second | 60
+hour | second | 3600
+day | second | 86400
+week | second | 604800
+fortnight | second | 1209600
+shake | second | 1/100000000
+year | second | 31557600 | year_julian | second
+ampere | ampere | 1
+abampere | ampere | 10
+biot | ampere | 10
+kelvin | kelvin | 1
+delta_degree_Celsius | kelvin | 1 | degree_celsius | kelvin
+delta_degree_Fahrenheit | kelvin | 5/9 | degree_fahrenheit | kelvin
+degree_Rankine | kelvin | 5/9 | degree_rankine | kelvin
+mole | mole | 1
+candela | candela | 1
+radian | radian | 1
+arcminute | radian | 1/10800*pi | arc_minute | radian
+arcsecond | radian | 1/648000*pi | arc_second | radian
+grade | radian | 1/200*pi | gon | radian
+turn | radian | 2*pi | revolution | radian
+steradian | steradian | 1
+bit | bit | 1
+percent | 1 | 1/100
+permille | 1 | 1/1000
+ppm | 1 | 1/1000000 | parts_per_million | 1
+are | meter**2 | 100 | are | meter^2
+hectare | meter**2 | 10000 | hectare | meter^2
+barn | meter**2 | 1/10000000000000000000000000000 | barn | meter^2
+meter**2 | meter**2 | 1 | square_meter | meter^2
+acre | meter**2 | 316160658/78125 | acre | meter^2
+survey_acre | meter**2 | 62726400000/15499969 | survey_acre | meter^2
+circular_mil | meter**2 | 16129/100000000000000*pi | circular_mil | meter^2
+darcy | meter**2 | 1/1013250000000 | darcy | meter^2
+liter | meter**3 | 1/1000 | liter | meter^3
+meter**3 | meter**3 | 1 | cubic_meter | meter^3
+cubic_centimeter | meter**3 | 1/1000000 | cubic_centimeter | meter^3
+gallon | meter**3 | 473176473/125000000000 | gallon | meter^3
+quart | meter**3 | 473176473/500000000000 | quart | meter^3
+pint | meter**3 | 473176473/1000000000000 | pint | meter^3
+cup | meter**3 | 473176473/2000000000000 | cup | meter^3
+gill | meter**3 | 473176473/4000000000000 | gill | meter^3
+fluid_ounce | meter**3 | 473176473/16000000000000 | fluid_ounce | meter^3
+fluid_dram | meter**3 | 473176473/128000000000000 | fluid_dram | meter^3
+minim | meter**3 | 157725491/2560000000000000 | minim | meter^3
+tablespoon | meter**3 | 473176473/32000000000000 | tablespoon | meter^3
+teaspoon | meter**3 | 157725491/32000000000000 | teaspoon | meter^3
+oil_barrel | meter**3 | 9936705933/62500000000 | barrel | meter^3
+bushel | meter**3 | 220244188543/6250000000000 | bushel | meter^3
+peck | meter**3 | 220244188543/25000000000000 | peck | meter^3
+dry_gallon | meter**3 | 220244188543/50000000000000 | dry_gallon | meter^3
+dry_quart | meter**3 | 220244188543/200000000000000 | dry_quart | meter^3
+dry_pint | meter**3 | 220244188543/400000000000000 | dry_pint | meter^3
+dry_barrel | meter**3 | 903336903/7812500000 | dry_barrel | meter^3
+imperial_gallon | meter**3 | 454609/100000000 | imperial_gallon | meter^3
+imperial_quart | meter**3 | 454609/400000000 | imperial_quart | meter^3
+imperial_pint | meter**3 | 454609/800000000 | imperial_pint | meter^3
+imperial_cup | meter**3 | 454609/1600000000 | imperial_cup | meter^3
+imperial_gill | meter**3 | 454609/3200000000 | imperial_gill | meter^3
+imperial_fluid_ounce | meter**3 | 454609/16000000000 | imperial_fluid_ounce | meter^3
+imperial_fluid_drachm | meter**3 | 454609/128000000000 | imperial_fluid_drachm | meter^3
+imperial_minim | meter**3 | 454609/7680000000000 | imperial_minim | meter^3
+imperial_peck | meter**3 | 454609/50000000 | imperial_peck | meter^3
+imperial_bushel | meter**3 | 454609/12500000 | imperial_bushel | meter^3
+acre_foot | meter**3 | 60228605349/48828125 | acre_foot | meter^3
+survey_acre_foot | meter**3 | 75271680000000/61023377953 | survey_acre_foot | meter^3
+board_foot | meter**3 | 18435447/7812500000 | board_foot | meter^3
+hogshead | meter**3 | 29810117799/125000000000 | hogshead | meter^3
+fifth | meter**3 | 473176473/625000000000 | fifth | meter^3
+speed_of_light | meter/second | 299792458
+knot | meter/second | 463/900
+kilometer_per_hour | meter/second | 5/18
+mile_per_hour | meter/second | 1397/3125
+foot_per_second | meter/second | 381/1250
+standard_gravity | meter/second**2 | 196133/20000 | standard_gravity | meter/second^2
+galileo | meter/second**2 | 1/100 | galileo | meter/second^2
+newton | meter*kilogram/second**2 | 1 | newton | meter*kilogram/second^2
+dyne | meter*kilogram/second**2 | 1/100000 | dyne | meter*kilogram/second^2
+kilogram_force | meter*kilogram/second**2 | 196133/20000 | kilogram_force | meter*kilogram/second^2
+gram_force | meter*kilogram/second**2 | 196133/20000000 | gram_force | meter*kilogram/second^2
+pound_force | meter*kilogram/second**2 | 8896443230521/2000000000000 | pound_force | meter*kilogram/second^2
+ounce_force | meter*kilogram/second**2 | 8896443230521/32000000000000 | ounce_force | meter*kilogram/second^2
+ton_force | meter*kilogram/second**2 | 8896443230521/1000000000 | ton_force | meter*kilogram/second^2
+kip | meter*kilogram/second**2 | 8896443230521/2000000000 | kip | meter*kilogram/second^2
+poundal | meter*kilogram/second**2 | 17281869297/125000000000 | poundal | meter*kilogram/second^2
+pascal | kilogram/(meter*second**2) | 1 | pascal | kilogram/(meter*second^2)
+bar | kilogram/(meter*second**2) | 100000 | bar | kilogram/(meter*second^2)
+barye | kilogram/(meter*second**2) | 1/10 | barye | kilogram/(meter*second^2)
+standard_atmosphere | kilogram/(meter*second**2) | 101325 | atmosphere | kilogram/(meter*second^2)
+technical_atmosphere | kilogram/(meter*second**2) | 196133/2 | technical_atmosphere | kilogram/(meter*second^2)
+torr | kilogram/(meter*second**2) | 20265/152 | torr | kilogram/(meter*second^2)
+pound_force_per_square_inch | kilogram/(meter*second**2) | 8896443230521/1290320000 | psi | kilogram/(meter*second^2)
+kip_per_square_inch | kilogram/(meter*second**2) | 8896443230521/1290320 | ksi | kilogram/(meter*second^2)
+millimeter_Hg | kilogram/(meter*second**2) | 26664477483/200000000 | millimeter_mercury | kilogram/(meter*second^2)
+centimeter_Hg | kilogram/(meter*second**2) | 26664477483/20000000 | centimeter_mercury | kilogram/(meter*second^2)
+inch_Hg | kilogram/(meter*second**2) | 3386388640341/1000000000 | inch_mercury | kilogram/(meter*second^2)
+joule | meter**2*kilogram/second**2 | 1 | joule | meter^2*kilogram/second^2
+erg | meter**2*kilogram/second**2 | 1/10000000 | erg | meter^2*kilogram/second^2
+electron_volt | meter**2*kilogram/second**2 | 801088317/5000000000000000000000000000 | electronvolt | meter^2*kilogram/second^2
+watt_hour | meter**2*kilogram/second**2 | 3600 | watt_hour | meter^2*kilogram/second^2
+international_calorie | meter**2*kilogram/second**2 | 10467/2500 | calorie_it | meter^2*kilogram/second^2
+calorie | meter**2*kilogram/second**2 | 523/125 | calorie_th | meter^2*kilogram/second^2
+thermochemical_british_thermal_unit | meter**2*kilogram/second**2 | 23722880951/22500000 | btu_th | meter^2*kilogram/second^2
+US_therm | meter**2*kilogram/second**2 | 105480400 | therm_us | meter^2*kilogram/second^2
+gray | meter**2/second**2 | 1 | gray | meter^2/second^2
+sievert | meter**2/second**2 | 1 | sievert | meter^2/second^2
+rads | meter**2/second**2 | 1/100 | rad_dose | meter^2/second^2
+rem | meter**2/second**2 | 1/100 | rem | meter^2/second^2
+watt | meter**2*kilogram/second**3 | 1 | watt | meter^2*kilogram/second^3
+horsepower | meter**2*kilogram/second**3 | 37284993579113511/50000000000000 | horsepower | meter^2*kilogram/second^3
+metric_horsepower | meter**2*kilogram/second**3 | 588399/800 | horsepower_metric | meter^2*kilogram/second^3
+electrical_horsepower | meter**2*kilogram/second**3 | 746 | horsepower_electric | meter^2*kilogram/second^3
+hertz | 1/second | 1
+becquerel | 1/second | 1
+curie | 1/second | 37000000000
+rutherford | 1/second | 1000000
+revolutions_per_minute | radian/second | 1/30*pi | revolution_per_minute | radian/second
+reciprocal_centimeter | 1/meter | 100 | kayser | 1/meter
+coulomb | second*ampere | 1
+ampere_hour | second*ampere | 3600
+elementary_charge | second*ampere | 801088317/5000000000000000000000000000
+abcoulomb | second*ampere | 10
+faraday | second*ampere | 120606665154137523/1250000000000
+roentgen | second*ampere/kilogram | 129/500000
+volt | meter**2*kilogram/(second**3*ampere) | 1 | volt | meter^2*kilogram/(second^3*ampere)
+abvolt | meter**2*kilogram/(second**3*ampere) | 1/100000000 | abvolt | meter^2*kilogram/(second^3*ampere)
+ohm | meter**2*kilogram/(second**3*ampere**2) | 1 | ohm | meter^2*kilogram/(second^3*ampere^2)
+abohm | meter**2*kilogram/(second**3*ampere**2) | 1/1000000000 | abohm | meter^2*kilogram/(second^3*ampere^2)
+von_klitzing_constant | meter**2*kilogram/(second**3*ampere**2) | 5521725125000000000000/213914163877964163 | von_klitzing | meter^2*kilogram/(second^3*ampere^2)
+siemens | second**3*ampere**2/(meter**2*kilogram) | 1 | siemens | second^3*ampere^2/(meter^2*kilogram)
+absiemens | second**3*ampere**2/(meter**2*kilogram) | 1000000000 | abmho | second^3*ampere^2/(meter^2*kilogram)
+conductance_quantum | second**3*ampere**2/(meter**2*kilogram) | 213914163877964163/2760862562500000000000 | conductance_quantum | second^3*ampere^2/(meter^2*kilogram)
+farad | second**4*ampere**2/(meter**2*kilogram) | 1 | farad | second^4*ampere^2/(meter^2*kilogram)
+abfarad | second**4*ampere**2/(meter**2*kilogram) | 1000000000 | abfarad | second^4*ampere^2/(meter^2*kilogram)
+henry | meter**2*kilogram/(second**2*ampere**2) | 1 | henry | meter^2*kilogram/(second^2*ampere^2)
+abhenry | meter**2*kilogram/(second**2*ampere**2) | 1/1000000000 | abhenry | meter^2*kilogram/(second^2*ampere^2)
+weber | meter**2*kilogram/(second**2*ampere) | 1 | weber | meter^2*kilogram/(second^2*ampere)
+magnetic_flux_quantum | meter**2*kilogram/(second**2*ampere) | 44173801/21362355120000000000000 | flux_quantum | meter^2*kilogram/(second^2*ampere)
+tesla | kilogram/(second**2*ampere) | 1 | tesla | kilogram/(second^2*ampere)
+gamma | kilogram/(second**2*ampere) | 1/1000000000 | gamma_field | kilogram/(second^2*ampere)
+debye | meter*second*ampere | 1/299792458000000000000000000000
+lumen | candela*steradian | 1
+lux | candela*steradian/meter**2 | 1 | lux | candela*steradian/meter^2
+nit | candela/meter**2 | 1 | nit | candela/meter^2
+stilb | candela/meter**2 | 10000 | stilb | candela/meter^2
+lambert | candela/meter**2 | 10000*pi^-1 | lambert | candela/meter^2
+poise | kilogram/(meter*second) | 1/10
+reyn | kilogram/(meter*second) | 8896443230521/1290320000
+rhe | meter*second/kilogram | 10
+stokes | meter**2/second | 1/10000 | stokes | meter^2/second
+tex | kilogram/meter | 1/1000000
+denier | kilogram/meter | 1/9000000
+planck_constant | meter**2*kilogram/second | 132521403/200000000000000000000000000000000000000000 | planck_constant | meter^2*kilogram/second
+dirac_constant | meter**2*kilogram/second | 132521403/400000000000000000000000000000000000000000*pi^-1 | planck_constant_reduced | meter^2*kilogram/second
+boltzmann_constant | meter**2*kilogram/(second**2*kelvin) | 1380649/100000000000000000000000000000 | boltzmann_constant | meter^2*kilogram/(second^2*kelvin)
+molar_gas_constant | meter**2*kilogram/(second**2*kelvin*mole) | 207861565453831/25000000000000 | gas_constant | meter^2*kilogram/(second^2*kelvin*mole)
+langley | kilogram/second**2 | 41840 | langley | kilogram/second^2
+katal | mole/second | 1
+avogadro_constant | 1/mole | 602214076000000000000000
+molar | mole/meter**3 | 1000 | molar | mole/meter^3
+sverdrup | meter**3/second | 1000000 | sverdrup | meter^3/second
+
+# Where pint's own definition is another one: from | to | the common list's factor | why.
+[differs]
+kW*hour | british_thermal_unit | 180000000000000/52752792631 | pint's Btu is ISO 31-4's 1055.056 J, a rounding of 1055.05585262 J
+british_thermal_unit | J | 52752792631/50000000 | the same Btu
+british_thermal_unit/pound | kJ/kg | 1163/500 | the same Btu
+refrigeration_ton | W | 52752792631/15000000 | the same Btu, 12000 an hour
+therm | J | 105506000 | pint's therm is 100000 of its Btu
+parsec | astronomical_unit | 648000*pi^-1 | pint's parsec is by the tangent of a second of arc; the IAU's of 2015 by the arc
+didot | meter | 125/332472 | another size of this typographic point
+cicero | meter | 125/27706 | twelve of that point
+century | second | 3153600000 | 100 Julian years of 365.25 days, not 365
+millennium | second | 31536000000 | 1000 Julian years

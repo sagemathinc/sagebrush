@@ -47,7 +47,7 @@ test("importlib.metadata: a curated package's pinned version and its wheel's ent
     "another normalization PackageNotFoundError No package metadata was found for sorted-containers",
     "files NotImplementedError importlib.metadata.files is not supported here: only version(), entry_points() and PackageNotFoundError, for the curated PyPI packages",
     // (the curated wheels' own entry_points.txt, as CPython lists them with those wheels installed)
-    "entry_points returned EntryPoints((EntryPoint(name='nx_loopback', value='networkx.classes.tests.dispatch_interface:backend_interface', group='networkx.backends'), EntryPoint(name='tabulate', value='tabulate:_main', group='console_scripts')))",
+    "entry_points returned EntryPoints((EntryPoint(name='nx_loopback', value='networkx.classes.tests.dispatch_interface:backend_interface', group='networkx.backends'), EntryPoint(name='pint-convert', value='pint.pint_convert:main', group='console_scripts'), EntryPoint(name='tabulate', value='tabulate:_main', group='console_scripts')))",
     "networkx's backends returned EntryPoints((EntryPoint(name='nx_loopback', value='networkx.classes.tests.dispatch_interface:backend_interface', group='networkx.backends'),))",
     "from-import of distribution NotImplementedError importlib.metadata.distribution is not supported here: only version(), entry_points() and PackageNotFoundError, for the curated PyPI packages",
     "not an API AttributeError module 'importlib.metadata' has no attribute 'no_such_api'",

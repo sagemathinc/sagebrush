@@ -1388,6 +1388,55 @@
    "new": "(*operands=, out=, optimize=, **kwargs=)",
    "reason": "NumPy's own signature (NumPy 2.5.1): the subscripts are its first operand, a string, or lists of axes after the operands; numpy.einsum(subscripts=...) is a TypeError in NumPy.",
    "pr": 26113
+  },
+  {
+   "name": "numpy.clip",
+   "old": "(a, a_min=, a_max=, out=, **kw=)",
+   "new": "(a, a_min=, a_max=, out=, *, min=, max=, **kw=)",
+   "reason": "NumPy's own signature (NumPy 2.5.1): min and max are keyword arguments of its own. numpy.clip(a, min=0) reached the same words through **kw before and means the same now.",
+   "pr": 0
+  },
+  {
+   "name": "numpy.cumulative_prod",
+   "old": "(a, axis=, dtype=, out=)",
+   "new": "(x, /, *, axis=, dtype=, out=, include_initial=)",
+   "reason": "NumPy's own signature (NumPy 2.5.1): its array is positional only and the rest are keywords; numpy.cumulative_prod(a=...) and an axis given by position are TypeErrors in NumPy. The recorded one was cumprod's, of which this was an alias.",
+   "pr": 0
+  },
+  {
+   "name": "numpy.cumulative_sum",
+   "old": "(a, axis=, dtype=, out=)",
+   "new": "(x, /, *, axis=, dtype=, out=, include_initial=)",
+   "reason": "NumPy's own signature (NumPy 2.5.1): its array is positional only and the rest are keywords; numpy.cumulative_sum(a=...) and an axis given by position are TypeErrors in NumPy. The recorded one was cumsum's, of which this was an alias.",
+   "pr": 0
+  },
+  {
+   "name": "numpy.intersect1d",
+   "old": "(a, b, assume_unique=)",
+   "new": "(ar1, ar2, assume_unique=)",
+   "reason": "NumPy's own names (NumPy 2.5.1): numpy.intersect1d(ar1=..., ar2=...) was a TypeError, and a and b were never parameters of NumPy's.",
+   "pr": 0
+  },
+  {
+   "name": "numpy.pad",
+   "old": "(array, pad_width, mode=, constant_values=)",
+   "new": "(array, pad_width, mode=, **kwargs=)",
+   "reason": "NumPy's own signature (NumPy 2.5.1): each mode has its keywords (constant_values, end_values, stat_length, reflect_type), and a fourth positional argument is a TypeError in NumPy.",
+   "pr": 0
+  },
+  {
+   "name": "numpy.setdiff1d",
+   "old": "(a, b, assume_unique=)",
+   "new": "(ar1, ar2, assume_unique=)",
+   "reason": "NumPy's own names (NumPy 2.5.1): numpy.setdiff1d(ar1=..., ar2=...) was a TypeError, and a and b were never parameters of NumPy's.",
+   "pr": 0
+  },
+  {
+   "name": "numpy.union1d",
+   "old": "(a, b)",
+   "new": "(ar1, ar2)",
+   "reason": "NumPy's own names (NumPy 2.5.1): numpy.union1d(ar1=..., ar2=...) was a TypeError, and a and b were never parameters of NumPy's.",
+   "pr": 0
   }
  ]
 }

@@ -20,16 +20,6 @@
     "alternative": "Read __annotations__ directly."
   },
   {
-    "name": "type",
-    "kind": "keyword",
-    "signature": "type Alias = expression; class C[T]: ...; def f[T](x: T): ...",
-    "summary": "PEP 695 type parameter syntax and type alias statements: a SyntaxError naming the unsupported form.",
-    "examples": [],
-    "differs": [],
-    "status": "absent",
-    "alternative": "Assign the alias as a plain name (Alias = int) and write generic classes without type parameters."
-  },
-  {
     "name": "types.resolve_bases",
     "kind": "function",
     "signature": "types.resolve_bases(bases)",
