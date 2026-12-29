@@ -454,11 +454,11 @@ class Units:
         self._equate = equate or {}
         self._version, self._busy, self._names_of = 0, [], {}
         for name, text in (names or {}).items():
-            row = t.rows.get(text)
+            row = t.rows.get(t.names.get(text) or t.symbols.get(text))
             if row is not None:
                 self._own[name] = row
-                if name == text or text not in self._names_of:
-                    self._names_of[text] = name
+                if name == row.name or row.name not in self._names_of:
+                    self._names_of[row.name] = name
             else:
                 self._own[name] = _Row(name, (), (), False, text, "", "language")
 
@@ -583,7 +583,13 @@ class Units:
                     ours = bool(row.source) or row.kind == "language"
                     body, _, zero = row.text.partition("@") if "@ " in row.text else (row.text, "", "0")
                     u = (_plain_units() if ours else self).parse(body, constants=ours)
-                    row.value = (u.si, u.dimension, Fraction(zero.strip()))
+                    zero = Fraction(zero.strip())
+                    if u.scales() and len(u.items) == 1 and u.items[0][2] == 1:
+                        # (another name of celsius is that scale; 2 celsius would be a scale nobody has said the zero of)
+                        if u.scale != 1 or zero:
+                            raise UnitError("cannot define %s as %s, which has a zero of its own: write it in kelvin, 2 K @ 10" % (name, body.strip()))
+                        zero = u.zero
+                    row.value = (u.si, u.dimension, zero)
                 finally:
                     self._busy.pop()
         return row.value

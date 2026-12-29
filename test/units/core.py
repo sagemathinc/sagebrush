@@ -182,6 +182,15 @@ V.define("widget", "base", symbols=("wd",), prefixes=True)
 check(V.parse("kwd/h").dimension_text() == "widget/time" and V.parse("kilowidget").factor(V.parse("wd")) == 1000, "a user's kind of unit")
 V.define("tenC", "2 K @ 10")
 check(V.parse("tenC").conversion(V.parse("K"), True) == (2, 20), "a user's scale")
+for text in ("celsius", "degree_celsius", "°C", "1 degC", "1000 millicelsius"):
+    N = M.Units({"t": text, "k": "K", "f": "fahrenheit"}, plain=False)
+    if text == "1000 millicelsius":
+        refused(lambda: N.parse("t").si, M.UnitError, "zero of its own")
+    else:
+        check(N.parse("f").conversion(N.parse("t"), True) == (F(5, 9), F(-160, 9)) and N.parse("t").conversion(N.parse("k"), True)[1] == F(5463, 20), "another name of celsius:", text)
+V.define("chill", "degF")
+check(V.parse("chill").conversion(V.parse("degC"), True) == (F(5, 9), F(-160, 9)), "a user's name of fahrenheit")
+refused(lambda: V.define("twoC", "2 degC"), M.UnitError, "zero of its own")
 refused(lambda: V.define("foot", "2 m"), M.UnitError, "already")
 refused(lambda: V.define("aa", "3 aa"), M.UnitError)
 refused(lambda: V.define("bb", "3 zz"), M.UnknownUnit, "zz")
