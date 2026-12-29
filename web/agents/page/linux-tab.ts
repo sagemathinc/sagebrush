@@ -58,6 +58,8 @@ export async function claimLinux(): Promise<boolean> {
   return false;
 }
 const take = (of: string) => new Promise<boolean>((resolve) => {
+  // (a page that has no locks, one over plain http: no tab can tell another, so none is kept from trying)
+  if (!navigator.locks) { mine = of; letGo = () => {}; return resolve(true); }
   navigator.locks.request(lockOf(of), { ifAvailable: true }, (lock) => {
     if (!lock) return resolve(false);
     mine = of;
@@ -94,6 +96,8 @@ function watch() {
 /** Whether another tab has it, as it is now. */
 export async function look() {
   if (letGo || !uiNext()) return;
+  // (no locks: no other tab is known)
+  if (!navigator.locks) return set(false);
   const name = lockOf(whose());
   const held = (await navigator.locks.query().catch(() => null))?.held;
   if (held && !letGo) set(held.some((l) => l.name === name && l.mode === "exclusive"));
