@@ -39,6 +39,9 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
   /** what this tab removed, and the number of it */
   const own = new Map<string, number>();
   copy.onChange(() => { l = null; looked = false; });
+  /** (who hears of a change before this does asks for the list then: it isn't the one from before) */
+  let rev = -1;
+  const list = () => { if (rev !== copy.rev) { rev = copy.rev; l = null; } return l; };
   const look = () => {
     if (looked) return;
     looked = true;
@@ -146,7 +149,7 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
     waits: () => wait.length > 0 || untidy(),
     flush: (): Promise<string | null> => write([], untidy()),
     /** What was opened on all their devices, the newest first: a thing once a day for each device. */
-    all: (): Seen[] => (copy.rev, l ??= seenIn(copy.all(), now(), keyOf, { device: me, items: wait }).map((x) => ({ ...x, here: x.device.id === me.id, out: !!x.device.key && !copy.theirs(x.device.key) }))),
+    all: (): Seen[] => (list() ?? (l = seenIn(copy.all(), now(), keyOf, { device: me, items: wait }).map((x) => ({ ...x, here: x.device.id === me.id, out: !!x.device.key && !copy.theirs(x.device.key) })))),
     /** One thing taken out, on every device; or all of it. */
     remove: (to: string) => take(keyOf(to)),
     clear: () => take(ALL),

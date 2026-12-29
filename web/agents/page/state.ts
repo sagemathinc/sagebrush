@@ -82,6 +82,8 @@ export type HostAgents = {
   has(id: string): boolean;
   /** the names of the hosts that can't be reached and haven't said what chats they have since the page opened */
   away(): string[];
+  /** those that haven't said yet what chats they have, by name: asked now, or not reached; null: which hosts there are isn't known */
+  unheard(): { asked: string[]; away: string[] } | null;
   /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */
   opening(id: string): boolean;
   /** a chat as this browser keeps it (asks nothing of its host) */
@@ -156,8 +158,8 @@ export type HostAgents = {
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
-  /** the host's own window, at its sign-ins or its updates if that's what was pressed */
-  panel(host: string, view?: "main" | "signins" | "updates" | "agents"): void;
+  /** the host's own window, at what was pressed */
+  panel(host: string, view?: import("./host-page").HostAt): void;
   /** a chat on a host (one not made yet too), as the dialogs about it say it */
   agentIn(id: string): { title: string; host: string } | null;
   create(host: string): void;
