@@ -7,7 +7,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-settings-walk.mjs
 //   SHOTS=<folder>: a picture of each that is red; ONLY=<part of a name>: those alone
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../host/src/main.ts";
@@ -42,7 +42,7 @@ const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch:
   return new Response(a.body, { status: a.status, headers: h });
 } });
 const origin = `http://127.0.0.1:${site.port}`, home = tempHome("sb-settings-walk-"), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
-process.env.STUB_LOG = join(home, "stub.log"); mkdirSync(join(home, "work"), { recursive: true }); writeFileSync(join(home, "notes.txt"), "a line of notes\n");
+process.env.STUB_LOG = join(home, "stub.log"); writeFileSync(join(home, "notes.txt"), "a line of notes\n");
 const call0 = VerbTable.prototype.call; let table, ctx0;
 VerbTable.prototype.call = async function (name, raw, ctx) { table = this; if (name === "sensor.list") ctx0 = ctx; return call0.call(this, name, raw, ctx); };
 const H = await startHost({ dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), port: 0, origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
