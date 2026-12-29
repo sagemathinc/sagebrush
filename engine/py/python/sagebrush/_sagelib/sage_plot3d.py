@@ -660,6 +660,8 @@ class Graphics3d:
             elif isinstance(p, Text3):
                 objs.append({"type": "text", "pos": [_r(v) for v in p.pos], "text": p.string,
                              "color": _hex(p.color()) if p.options.get("color") else None})
+            elif hasattr(p, "_object"):  # (sagebrush.world: a solid or a sheet from a formula)
+                objs.append(p._object())
         o = self._options
         labels = o.get("axes_labels") or ["x", "y", "z"]
         return {"version": 1, "lo": list(lo), "hi": list(hi), "scale": scale, "objects": objs,
@@ -1213,7 +1215,12 @@ def _render_svg(g, edges=None):
         return (W / 2 + (_dot(d, u) - cx) * k, top + (H - top) / 2 - (_dot(d, w) - cy) * k, _dot(d, e))
 
     items = []  # (depth, svg)
-    for i_, p in enumerate(g._primitives):
+    # (a solid from a formula as a mesh, after the rest, so that edges' numbers stay)
+    prims = [p for p in g._primitives]
+    for p in g._primitives:
+        if hasattr(p, "_picture"):
+            prims.extend(p._picture())
+    for i_, p in enumerate(prims):
         if isinstance(p, Mesh):
             base = p.color()
             op = float(p.options.get("opacity", 1))

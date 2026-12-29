@@ -293,9 +293,439 @@
 })();
 // ---- the end of web/move3d.js
 
+// ---- web/material3d.js, shader shared with solid3d
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushMaterial3d) return;
+  const NAMES = { plain: 0, porcelain: 1, metal: 2, glass: 3, film: 4 };
+  const GLSL = `
+float glow(float x,float w){x/=w;return 1./(1.+x*x);}
+vec3 bands(float t){return .5+.5*cos(6.28318*(t+vec3(.32,.12,-.12)));}
+vec3 room(vec3 r){
+  float a=.66*r.y+.49*r.x-.32*r.z+.43*r.x*r.x,b=.61*r.x-.31*r.y+.5*r.z-.21*r.y*r.y;
+  vec3 v=mix(vec3(.10,.11,.15),vec3(.42,.47,.58),smoothstep(-.6,1.,r.y));
+  v+=vec3(1.,.98,.94)*(glow(a-.52,.05)*1.5+glow(a-.5,.2)*.5);
+  v+=vec3(.55,.72,1.)*(glow(b+.45,.07)*.7+glow(b+.4,.25)*.3);
+  return v;
+}
+vec3 studio(vec3 r,float ph){
+  float x=r.x,y=r.y,z=r.z,h=.66*y+.49*x-.32*z+.43*x*x,j=.61*x-.31*y+.5*z-.21*y*y,q=.74*y-.45*x+.42*z-.5*z*z;
+  vec3 v=vec3(.03,.05,.14)+vec3(.09,.32,.88)*glow(h+.52,.32);
+  v+=vec3(.21,.86,.99)*glow(h+.55,.075)*smoothstep(-.45,.25,z-x)+vec3(.73,.99,1.)*glow(h+.62,.012)*smoothstep(-.34,.47,z-x);
+  v+=vec3(.36,.18,.93)*glow(j+.31,.17)+vec3(.96,.49,.28)*glow(h-.54,.13)*(.7+.5*x)+vec3(1.,.87,.64)*glow(h-.51,.025)*(.6+.6*x);
+  v+=vec3(.92,.73,.98)*glow(j-.6,.11)+vec3(1.,.99,.98)*glow(j-.68,.013);
+  v+=bands(q*.6+ph)*glow(q+.77,.24)+vec3(1.,.92,.9)*glow(q+.7,.045)*smoothstep(-.4,.12,-x);
+  return v;
+}
+// colour and opacity of a point with the normal N, seen from the direction V (both unit, towards the eye)
+vec4 shade(int m,vec3 c,float alpha,vec3 N,vec3 V){
+  if(dot(N,V)<0.)N=-N;
+  vec3 L=normalize(vec3(-.4,.6,1.)),H=normalize(L+V),r=reflect(-V,N);
+  float d=dot(N,L),e=1.-clamp(dot(N,V),0.,1.),fr=.04+.62*e*e*e*e*e,s=max(dot(N,H),0.);
+  if(m==1){ // porcelain: soft, a clear glaze over it
+    vec3 v=c*(.22+.66*pow(.5+.5*d,1.6))+c*c*.06*(1.-e);
+    v+=room(r)*fr*.55+vec3(.5)*pow(s,300.)+vec3(.05)*pow(s,24.);
+    return vec4(v,alpha);
+  }
+  if(m==2){ // metal: its colour is in what it mirrors
+    vec3 v=room(r)*mix(c,vec3(1.),fr)*1.1+c*.14*max(d,0.)+mix(c,vec3(1.),.5)*pow(s,120.)*.6;
+    return vec4(v/(.75+.32*v),alpha);
+  }
+  if(m==3){ // glass: clear in the middle, bright at its edge
+    vec3 v=c*(.30+.30*e)+room(r)*(.10+.6*fr)+vec3(1.)*pow(s,300.)*1.3;
+    return vec4(v,clamp(alpha*(.06+.72*pow(e,2.2))+pow(s,300.),0.,1.));
+  }
+  if(m==4){ // a film as of soap, its colours by the thickness that is seen, in a room of its own
+    vec3 m=vec3(N.x,-N.y,max(N.z,0.)),q=vec3(r.x,-r.y,r.z);
+    float ph=.11+.11*N.z-.15*m.x+.10*m.y;
+    vec3 v=vec3(.005,.008,.042)+bands(ph+.21*e)*.075;
+    v+=vec3(.32,.09,.68)*glow(m.y+.7*m.x+.9,.29)+vec3(.01,.57,.74)*glow(m.y+.7*m.x-.73,.28);
+    v+=studio(q,ph)*(.13+1.06*e*e)+vec3(.6,.94,1.)*2.*pow(max(0.,dot(q,vec3(-.5623,-.5823,.5823))),55.);
+    v+=vec3(.94,.99,1.)*glow(e-.82,.049)+vec3(.54,.88,1.)*glow(e-.94,.15);
+    return vec4(v/(.9+.42*v),alpha);
+  }
+  float sp=pow(s,48.);
+  return vec4(c*(.3+.62*abs(d))+vec3(.16*sp)+.06*(vec3(1.)-c),alpha);
+}
+`;
+
+  window.SagebrushMaterial3d = { NAMES, GLSL };
+})();
+// ---- the end of web/material3d.js
+
+// ---- web/copies3d.js, change it there and run scripts/gen-viewer3d.mjs
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushCopies3d) return;
+  const types = ["copies", "balls", "rods", "tube"];
+  const lon = 10, lat = 6, sides = 12;
+  const sphereVertices = (lat - 1) * lon + 2, sphereTriangles = 2 * (lat - 1) * lon;
+  const F = Float32Array, I = Uint32Array;
+  const normalFloat = (x) => Math.abs(x) >= 2 ** -126 && Number.isFinite(Math.fround(x));
+  const det = (a, i) =>
+    a[i] * (a[i + 5] * a[i + 10] - a[i + 6] * a[i + 9]) +
+    a[i + 1] * (a[i + 6] * a[i + 8] - a[i + 4] * a[i + 10]) +
+    a[i + 2] * (a[i + 4] * a[i + 9] - a[i + 5] * a[i + 8]);
+
+  // Sizes can be known before even decoding the body. bin then verifies the
+  // encoding and charges bytes to the same budget as the rest of the scene.
+  function check(o, ctx) {
+    const { no, bin, color, positions, finiteArray, indicesBelow, spend, spendIdx, charge, mid, sc, span } = ctx;
+    const count = (s, stride) => {
+      if (typeof s !== "string" || !s.length || s.length % 4) no("has a malformed " + o.type + " array");
+      const n = (s.length / 4 * 3 - (s.endsWith("==") ? 2 : s.endsWith("=") ? 1 : 0)) / (4 * stride);
+      if (!Number.isInteger(n)) no("has incomplete " + o.type + " data");
+      return n;
+    };
+    const read = (obj, k, Type, n) => {
+      const a = bin(obj, k, Type);
+      if (a.length !== n) no("has malformed " + k);
+      return a;
+    };
+    const colors = (obj, n) => {
+      if (obj.colors != null) indicesBelow(read(obj, "colors", I, n), 0x1000000, "colors");
+    };
+    if (
+      (o.material != null && typeof o.material !== "string") ||
+      !Object.hasOwn(window.SagebrushMaterial3d.NAMES, o.material ?? "plain")
+    ) no("has an unknown material");
+    if (o.type === "copies") {
+      const body = o.of;
+      if (body?.type !== "mesh2" || body.wireframe || body.attribute != null || body.color_map != null) {
+        no("needs one indexed mesh for copies");
+      }
+      const n = count(o.matrices, 16), t = count(body.indices, 3), v = count(body.positions, 3);
+      charge(n, t);
+      spend(v);
+      spendIdx(n * t * 3);
+      color(body.color, "body");
+      if (o.color != null) color(o.color, "copies");
+      if (body.flat_shading != null && typeof body.flat_shading !== "boolean") no("has malformed flat shading");
+      colors(o, n);
+      colors(body, v);
+      const a = read(o, "matrices", F, n * 16), p = read(body, "positions", F, v * 3);
+      finiteArray(a, "matrices");
+      finiteArray(p, "body");
+      indicesBelow(read(body, "indices", I, t * 3), v, "body");
+      // Transform the body's bounding box, in linear time in vertices + instances.
+      const extent = [0, 0, 0];
+      for (let i = 0; i < p.length; i++) extent[i % 3] = Math.max(extent[i % 3], Math.abs(p[i]));
+      const scaled = new F(16);
+      for (let i = 0; i < a.length; i += 16) {
+        if (a[i + 3] || a[i + 7] || a[i + 11] || a[i + 15] !== 1 || !normalFloat(det(a, i))) {
+          no("needs nonsingular affine matrices within float range");
+        }
+        for (let k = 0; k < 3; k++) {
+          let bound = Math.abs(a[i + 12 + k] - mid[k]);
+          for (let j = 0; j < 3; j++) {
+            const x = a[i + k + 4 * j];
+            bound += Math.abs(x) * extent[j];
+            scaled[k + 4 * j] = x * sc[k];
+          }
+          if (!(bound * sc[k] <= 1e6)) no("has copies far outside the box");
+        }
+        const d = det(scaled, 0);
+        if (!d || !Number.isFinite(d)) no("has a singular matrix in display coordinates");
+      }
+      return;
+    }
+    color(o.color, o.type);
+    const radius = (r) => {
+      if (!(typeof r === "number" && normalFloat(r) && r > 0 && r <= span && sc.every((s) => normalFloat(r * s) && r * s <= 1e6))) {
+        no("has a radius outside the drawing range");
+      }
+    };
+    const v = count(o.positions, 3);
+    spend(v);
+    let pairs;
+    if (o.type === "tube") {
+      const s = o.sides ?? sides;
+      if (!Number.isInteger(s) || s < 3 || s > 32 || v < 2 || o.colors != null) no("has a malformed tube");
+      spend(v * sphereVertices + (v - 1) * (4 * s + 2));
+      spendIdx(3 * (v * sphereTriangles + (v - 1) * 4 * s));
+      for (const r of read(o, "radii", F, v)) radius(r);
+    } else {
+      radius(o.radius);
+      if (o.type === "balls") {
+        charge(v, sphereTriangles);
+        spend(sphereVertices);
+        spendIdx(3 * v * sphereTriangles);
+        colors(o, v);
+      } else {
+        const n = count(o.pairs, 2);
+        charge(n, 4 * sides);
+        spend(4 * sides + 2);
+        spendIdx(3 * n * 4 * sides);
+        pairs = read(o, "pairs", I, 2 * n);
+        indicesBelow(pairs, v, "rods");
+        colors(o, n);
+      }
+    }
+    const p = read(o, "positions", F, 3 * v);
+    positions(p, o.type);
+    if (o.type === "balls") return;
+    for (let j = 0; j < (pairs ? pairs.length / 2 : v - 1); j++) {
+      const a = 3 * (pairs ? pairs[2 * j] : j), b = 3 * (pairs ? pairs[2 * j + 1] : j + 1);
+      const axis = sc.map((s, k) => Math.fround(p[b + k] - p[a + k]) * s);
+      if (!normalFloat(Math.hypot(...axis))) no("has a segment outside the drawing range");
+    }
+  }
+
+  // Shared unit bodies. Keep the caps' normals separate from the sides'.
+  function sphere() {
+    const p = [0, 0, 1], idx = [], last = sphereVertices - 1;
+    for (let i = 1; i < lat; i++) {
+      const phi = Math.PI * i / lat, r = Math.sin(phi);
+      for (let j = 0; j < lon; j++) {
+        const t = 2 * Math.PI * j / lon, a = 1 + (i - 1) * lon + j, b = 1 + (i - 1) * lon + (j + 1) % lon;
+        p.push(r * Math.cos(t), r * Math.sin(t), Math.cos(phi));
+        if (i === 1) idx.push(0, a, b);
+        if (i === lat - 1) idx.push(a, last, b);
+        else idx.push(a, a + lon, b, b, a + lon, b + lon);
+      }
+    }
+    p.push(0, 0, -1);
+    return { pos: new F(p), nor: new F(p), idx: new I(idx) };
+  }
+  function cylinder(s) {
+    const p = [], n = [], idx = [];
+    for (let z = 0; z < 2; z++) {
+      for (let j = 0; j < s; j++) {
+        const t = 2 * Math.PI * j / s, x = Math.cos(t), y = Math.sin(t), b = (j + 1) % s;
+        p.push(x, y, z);
+        n.push(x, y, 0);
+        if (!z) idx.push(j, b, j + s, j + s, b, b + s);
+      }
+    }
+    // Cap even the tube segments. The sphere and rings have different
+    // tessellations, so at some angles the end is just outside its joint.
+    for (let z = 0; z < 2; z++) {
+      const k = p.length / 3;
+      p.push(0, 0, z);
+      n.push(0, 0, 2 * z - 1);
+      for (let j = 0; j < s; j++) {
+        p.push(p[3 * j], p[3 * j + 1], z);
+        n.push(0, 0, 2 * z - 1);
+        const a = k + j + 1, b = k + 1 + (j + 1) % s;
+        if (z) idx.push(k, a, b);
+        else idx.push(k, b, a);
+      }
+    }
+    return { pos: new F(p), nor: new F(n), idx: new I(idx) };
+  }
+
+  // Each batch has one indexed body, one display transform per instance and
+  // either a colour per instance or the body's original vertex colours.
+  function build(o, { decoded, mid, sc, cross, unit, sub, vertexColors, normals }) {
+    const data = decoded.get(o), batches = [];
+    function batch(mesh, count, color) {
+      const colors = vertexColors({ color }, count);
+      const packed = data.colors;
+      if (o.colors) {
+        for (let j = 0; j < count; j++) {
+          const c = packed[j];
+          colors.set([c >> 16, (c >> 8) & 255, c & 255].map((x) => x / 255), 3 * j);
+        }
+      }
+      const matrices = new F(count * 16), taper = new F(count * 2).fill(1);
+      const b = { ...mesh, matrices, taper, colors, alpha: o.opacity ?? 1, material: o.material ?? "plain" };
+      batches.push(b);
+      return b;
+    }
+    if (o.type === "copies") {
+      const body = o.of, { positions: pos, indices: idx } = decoded.get(body);
+      const b = batch(
+        { pos, idx, nor: normals(pos, idx), flat: !!body.flat_shading },
+        data.matrices.length / 16,
+        o.color ?? body.color,
+      );
+      b.matrices.set(data.matrices);
+      if (!o.colors && body.colors) b.vertex = vertexColors(body, pos.length / 3);
+    } else {
+      const p = data.positions, r = o.type === "tube" ? data.radii : null;
+      const pairs = o.type === "rods" ? data.pairs : null;
+      const point = (j) => p.subarray(3 * j, 3 * j + 3);
+      if (!pairs) {
+        const b = batch(sphere(), p.length / 3, o.color);
+        for (let j = 0; j < p.length / 3; j++) {
+          const k = r ? r[j] : o.radius;
+          b.matrices.set([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, ...point(j), 1], 16 * j);
+        }
+      }
+      if (pairs || r) {
+        const count = pairs ? pairs.length / 2 : p.length / 3 - 1;
+        const b = batch(cylinder(r ? o.sides ?? sides : sides), count, o.color);
+        for (let j = 0; j < count; j++) {
+          const a = point(pairs ? pairs[2 * j] : j), z = sub(point(pairs ? pairs[2 * j + 1] : j + 1), a);
+          const dir = unit(z), u = unit(cross(dir, Math.abs(dir[2]) < .9 ? [0, 0, 1] : [1, 0, 0])), v = cross(dir, u);
+          const k = r ? Math.max(r[j], r[j + 1]) : o.radius;
+          b.matrices.set([...u.map((x) => x * k), 0, ...v.map((x) => x * k), 0, ...z, 0, ...a, 1], 16 * j);
+          if (r) b.taper.set([r[j] / k, r[j + 1] / k], 2 * j);
+        }
+      }
+    }
+    for (const b of batches) {
+      const m = b.matrices;
+      b.extent = [0, 0, 0];
+      for (let j = 0; j < b.pos.length; j++) b.extent[j % 3] = Math.max(b.extent[j % 3], Math.abs(b.pos[j]));
+      for (let i = 0; i < m.length; i += 16) {
+        for (let k = 0; k < 3; k++) {
+          m[i + k] *= sc[k];
+          m[i + 4 + k] *= sc[k];
+          m[i + 8 + k] *= sc[k];
+          m[i + 12 + k] = (m[i + 12 + k] - mid[k]) * sc[k];
+        }
+      }
+    }
+    return batches;
+  }
+
+  // Use the very same triangles for picking, including the two ring radii.
+  function pick({ pos, idx, matrices: m, taper, alpha, extent }, tri, origin, dir) {
+    if (!alpha) return;
+    const q = new Float64Array(9);
+    // A miss of the instance box skips every face of its mesh.
+    for (let i = 0; i < m.length; i += 16) {
+      let near = 0, far = Infinity;
+      for (let k = 0; k < 3; k++) {
+        const d = m[i + 12 + k] - origin[k];
+        const r = Math.abs(m[i + k]) * extent[0] + Math.abs(m[i + 4 + k]) * extent[1] + Math.abs(m[i + 8 + k]) * extent[2];
+        if (!dir[k]) {
+          if (Math.abs(d) > r) far = -1;
+        } else {
+          const a = (d - r) / dir[k], b = (d + r) / dir[k];
+          near = Math.max(near, Math.min(a, b));
+          far = Math.min(far, Math.max(a, b));
+        }
+      }
+      if (near > far) continue;
+      for (let t = 0; t < idx.length; t += 3) {
+        for (let j = 0; j < 3; j++) {
+          const a = 3 * idx[t + j], z = pos[a + 2], r = taper[i / 8] + z * (taper[i / 8 + 1] - taper[i / 8]);
+          const x = pos[a] * r, y = pos[a + 1] * r;
+          for (let k = 0; k < 3; k++) q[3 * j + k] = m[i + k] * x + m[i + 4 + k] * y + m[i + 8 + k] * z + m[i + 12 + k];
+        }
+        tri(q, 0, 3, 6);
+      }
+    }
+  }
+
+  // An inverse transpose up to a common positive factor. Form the cofactors
+  // once per instance in double precision, then rescale before sending to GL.
+  function normalMatrices(m) {
+    const out = new F(9 * m.length / 16);
+    for (let i = 0; i < m.length; i += 16) {
+      const a = [];
+      for (let j = 0; j < 3; j++) {
+        const x = i + 4 * ((j + 1) % 3), y = i + 4 * ((j + 2) % 3);
+        a.push(m[x + 1] * m[y + 2] - m[x + 2] * m[y + 1], m[x + 2] * m[y] - m[x] * m[y + 2], m[x] * m[y + 1] - m[x + 1] * m[y]);
+      }
+      const scale = Math.sign(det(m, i)) / Math.max(...a.map(Math.abs));
+      for (let j = 0; j < 9; j++) out[9 * i / 16 + j] = a[j] * scale;
+    }
+    return out;
+  }
+
+  function make(gl, compile, buf, batches) {
+    const { NAMES, GLSL } = window.SagebrushMaterial3d;
+    const p = compile(
+      gl,
+      `#version 300 es
+layout(location=0) in vec3 pos;
+layout(location=1) in vec3 nor;
+layout(location=2) in mat4 A;
+layout(location=6) in vec2 taper;
+layout(location=7) in vec3 color;
+layout(location=8) in mat3 normalMatrix;
+uniform mat4 M,P;
+out vec3 point,normal,tint;
+void main(){
+  vec3 x=pos, n=nor;
+  x.xy*=taper.x+x.z*(taper.y-taper.x);
+  if(n.z==0.) n.z+=taper.x-taper.y;
+  vec4 q=M*A*vec4(x,1.);
+  point=q.xyz;
+  normal=mat3(M)*normalMatrix*n;
+  tint=color;
+  gl_Position=P*q;
+}`,
+      `#version 300 es
+precision highp float;
+in vec3 point,normal,tint;
+uniform float alpha;
+uniform int material;
+uniform bool facets,ortho;
+out vec4 outColor;
+${GLSL}
+void main(){
+  vec3 n=facets?cross(dFdx(point),dFdy(point)):normal;
+  outColor=shade(material,tint,alpha,normalize(n),ortho?vec3(0,0,1):normalize(-point));
+}`,
+    );
+    if (!p) return null;
+    const u = (name) => gl.getUniformLocation(p, name);
+    const M = u("M"), P = u("P"), ortho = u("ortho"), facets = u("facets"), alpha = u("alpha"), material = u("material");
+    const draws = batches.filter((b) => b.alpha > 0).map((b) => {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      function attribute(i, data, size, divisor, columns = 1) {
+        buf(data);
+        for (let j = 0; j < columns; j++) {
+          gl.enableVertexAttribArray(i + j);
+          gl.vertexAttribPointer(i + j, size, gl.FLOAT, false, 4 * size * columns, 4 * size * j);
+          gl.vertexAttribDivisor(i + j, divisor);
+        }
+      }
+      attribute(0, b.pos, 3, 0);
+      attribute(1, b.nor, 3, 0);
+      attribute(2, b.matrices, 4, 1, 4);
+      attribute(6, b.taper, 2, 1);
+      attribute(7, b.vertex || b.colors, 3, b.vertex ? 0 : 1);
+      attribute(8, normalMatrices(b.matrices), 3, 1, 3);
+      buf(b.idx, gl.ELEMENT_ARRAY_BUFFER);
+      gl.bindVertexArray(null);
+      return {
+        translucent: b.alpha < 1 || b.material === "glass",
+        draw() {
+          gl.bindVertexArray(vao);
+          gl.uniform1f(alpha, b.alpha);
+          gl.uniform1i(material, NAMES[b.material]);
+          gl.uniform1i(facets, b.flat ? 1 : 0);
+          gl.drawElementsInstanced(gl.TRIANGLES, b.idx.length, gl.UNSIGNED_INT, 0, b.matrices.length / 16);
+        },
+      };
+    });
+    const transparent = draws.filter((d) => d.translucent);
+    return (view, projection) => {
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(M, false, view);
+      gl.uniformMatrix4fv(P, false, projection);
+      gl.uniform1i(ortho, projection[15] ? 1 : 0);
+      for (const d of draws) if (!d.translucent) d.draw();
+      if (transparent.length) {
+        // Resolve the nearest transparent surface across *all* instances
+        // before blending its colour, independent of submission order.
+        gl.colorMask(false, false, false, false);
+        for (const d of transparent) d.draw();
+        gl.colorMask(true, true, true, true);
+        gl.depthFunc(gl.EQUAL);
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        for (const d of transparent) d.draw();
+        gl.disable(gl.BLEND);
+        gl.depthFunc(gl.LESS);
+      }
+      gl.bindVertexArray(null);
+    };
+  }
+  window.SagebrushCopies3d = { types, check, build, make, pick };
+})();
+// ---- the end of web/copies3d.js
+
 (function () {
   "use strict";
   if (typeof window === "undefined" || window.SagebrushViewer3d) return;
+  const copies = window.SagebrushCopies3d;
   const { attach } = window.SagebrushMove3d;
 
   // The main program: lit triangles (smooth, or flat from screen-space
@@ -410,6 +840,18 @@
     return col;
   }
 
+  function normals(pos, idx) {
+    const nor = new Float32Array(pos.length);
+    for (let t = 0; t + 2 < idx.length; t += 3) {
+      const a = 3 * idx[t], b = 3 * idx[t + 1], c = 3 * idx[t + 2];
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+      const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      for (const v of [a, b, c]) { nor[v] += nx; nor[v + 1] += ny; nor[v + 2] += nz; }
+    }
+    return nor;
+  }
+
   // Geometry in display coordinates d = (p - mid) * scale, inside [-1, 1]^3.
   function build(scene) {
     const mid = [0, 1, 2].map((i) => (scene.lo[i] + scene.hi[i]) / 2), sc = scene.scale;
@@ -421,7 +863,7 @@
       }
       return out;
     };
-    const tris = [], lines = [], points = [], texts = [], meshes = [], volumes = [], texts2d = [];
+    const tris = [], lines = [], points = [], texts = [], meshes = [], volumes = [], texts2d = [], batches = [];
     for (const o of scene.objects) {
       if (o.type === "mesh") {
         const nv = o.pos.length / 3, P = [], N = new Array(nv).fill(0).map(() => [0, 0, 0]);
@@ -458,17 +900,7 @@
       else if (o.type === "mesh2") {
         const pos = toDisplay(arr(o, "positions", f32)), idx = arr(o, "indices", u32), n = pos.length / 3;
         const col = vertexColors(o, n);
-        let nor = null;
-        if (!o.flat_shading) {
-          nor = new Float32Array(3 * n);
-          for (let t = 0; t + 2 < idx.length; t += 3) {
-            const a = 3 * idx[t], b = 3 * idx[t + 1], c = 3 * idx[t + 2];
-            const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
-            const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
-            const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-            for (const v of [a, b, c]) { nor[v] += nx; nor[v + 1] += ny; nor[v + 2] += nz; }
-          }
-        }
+        const nor = o.flat_shading ? null : normals(pos, idx);
         meshes.push({ pos, idx, col, nor, alpha: o.opacity ?? 1, side: o.side || "front", flat: !!o.flat_shading, wire: !!o.wireframe });
       } else if (o.type === "points2") {
         const pos = toDisplay(arr(o, "positions", f32)), n = pos.length / 3;
@@ -502,18 +934,10 @@
         const pos = toDisplay(m.pos), idx = m.idx, n = pos.length / 3;
         for (let i = 0; i < pos.length; i++) if (!Number.isFinite(pos[i])) throw new Refused("has an isosurface whose positions are not finite");
         const col = vertexColors(o, n);
-        let nor = null;
-        if (!o.flat_shading) {
-          nor = new Float32Array(3 * n);
-          for (let t = 0; t + 2 < idx.length; t += 3) {
-            const a = 3 * idx[t], b = 3 * idx[t + 1], c = 3 * idx[t + 2];
-            const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
-            const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
-            const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-            for (const v of [a, b, c]) { nor[v] += nx; nor[v + 1] += ny; nor[v + 2] += nz; }
-          }
-        }
+        const nor = o.flat_shading ? null : normals(pos, idx);
         meshes.push({ pos, idx, col, nor, alpha: o.opacity ?? 1, side: "double", flat: !!o.flat_shading, wire: !!o.wireframe });
+      } else if (copies.types.includes(o.type)) {
+        batches.push(...copies.build(o, { decoded, mid, sc, cross, sub, unit, vertexColors, normals }));
       } else if (o.type === "volume") {
         const b = o.bounds;
         volumes.push({ data: arr(o, "data", b64), shape: o.shape, bmin: D([b[0], b[2], b[4]], 0), bmax: D([b[1], b[3], b[5]], 0), o });
@@ -522,7 +946,7 @@
         else texts.push({ at: D(o.position, 0), text: o.text, color: o.color, size: 12 * (o.size || 1) });
       }
     }
-    return { tris, lines, points, texts, meshes, volumes, texts2d };
+    return { tris, lines, points, texts, meshes, volumes, texts2d, batches };
   }
 
   // The isosurface field == level of a field on a grid (z, y, x) over
@@ -751,6 +1175,7 @@
     objects: 20000, // scene objects
     // every array build makes is charged before it is made, in vertices (a
     // position, with the normal and color build gives it) and indices:
+    copies: 100000, copyTriangles: 10000000, // after instancing, across all bodies, balls and rods
     vertices: 4e6, // vertices built, all objects: an object's own, and those its drawing expands to
     plainVertices: 2e6, // of those, built in plain arrays (version 1 objects, tubes, isosurfaces)
     indices: 32e6, // indices drawn (meshes of version 2 and isosurfaces; a wireframe's edges twice again;
@@ -936,6 +1361,13 @@
         if (bin(o, "colors", Uint32Array).length < 1) no("has malformed colors");
       }
     };
+    let instances = 0, triangles = 0;
+    const charge = (n, t) => {
+      instances += n;
+      triangles += n * t;
+      if (instances > LIMITS.copies) no("has more than " + LIMITS.copies + " copies");
+      if (triangles > LIMITS.copyTriangles) no("has more than " + LIMITS.copyTriangles + " copied triangles");
+    };
     const mcs = [];
     for (const o of scene.objects) {
       if (!isObj(o)) no("has a malformed object");
@@ -1053,6 +1485,9 @@
         optColor(o.color, "text");
         within(o.size, 0, 100, "text size");
         if (++texts > LIMITS.texts) no("has more than " + LIMITS.texts + " texts");
+      } else if (copies.types.includes(o.type)) {
+        copies.check(o, { no, bin, color, positions, finiteArray, indicesBelow, spend, spendIdx, charge, mid, sc,
+          span: Math.max(...hi.map((x,i) => x - lo[i])) });
       } else no("has an object of an unknown type");
     }
     // isosurfaces: what is left of the budgets, spent as they are built
@@ -1100,6 +1535,8 @@
       gl.bufferData(target, data instanceof Float32Array || data instanceof Uint32Array || data instanceof Uint16Array ? data : new Float32Array(data), gl.STATIC_DRAW);
       return b;
     };
+    const drawCopies = geo.batches.length && gl2 && copies.make(gl, compile, buf, geo.batches);
+    if (geo.batches.length && !drawCopies) return explain("This is a still picture. Copies, balls, rods and tubes need WebGL2 and its shaders.");
     const draws = [];
     for (const t of geo.tris) draws.push({ mode: gl.TRIANGLES, n: t.pos.length / 3, p: buf(t.pos), nn: buf(t.nor), c: buf(t.col), lit: t.lit ?? 1, alpha: t.alpha, offset: t.offset });
     for (const l of geo.lines) draws.push({ mode: gl.LINES, n: l.pos.length / 3, p: buf(l.pos), nn: null, c: buf(l.col), lit: 0, alpha: 1 });
@@ -1425,6 +1862,10 @@
       gl.disable(gl.BLEND);
       gl.depthMask(true);
       for (const d of draws) if (d.alpha >= 1) run(d);
+      if (drawCopies) {
+        drawCopies(M, P);
+        gl.useProgram(prog.p);
+      }
       if (mbox) {
         const { pos, col } = boxLines(dir, pickEdges(M, P).best.map((e) => e.edge));
         gl.bindBuffer(gl.ARRAY_BUFFER, boxBuf);
@@ -1559,6 +2000,7 @@
       };
       for (const t of geo.tris) for (let i = 0; i + 8 < t.pos.length; i += 9) tri(t.pos, i, i + 3, i + 6);
       for (const m of geo.meshes) for (let i = 0; i + 2 < m.idx.length; i += 3) tri(m.pos, 3 * m.idx[i], 3 * m.idx[i + 1], 3 * m.idx[i + 2]);
+      for (const b of geo.batches) copies.pick(b, tri, o, dir);
       if (best === Infinity) {
         for (const v of geo.volumes) {
           let tn = 0, tf = Infinity;
