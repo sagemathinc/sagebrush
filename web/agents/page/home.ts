@@ -28,11 +28,13 @@ import { atHost, hasUnsaved, locationArtifactId } from "./location-file";
 //  symbol). index.html's first script draws Home's layout from the same rule, so nothing shows the chat first (C1))
 const startQ = new URLSearchParams(location.search);
 const paired = (globalThis as any)[Symbol.for("sagebrush.pairLink")] != null;
+// Share's Open my copy names a notebook by its workspace ref. Pairing takes precedence.
+export const askedNotebook = paired || ["pair", "key", "relay", "chat", "new", "board", "tex", "code"].some((k) => startQ.has(k)) || /[#&](pair|key|relay)=/.test(location.hash) ? null : startQ.get("nb");
 /** Where the address opens: Home ("", or the id of Home's tab to show), or null for a chat (always null in the classic UI). */
-export const startHome: string | null = !uiNext() ? null : startQ.has("home") ? startQ.get("file") ?? "" : startQ.has("chat") || startQ.has("new") || paired ? null : "";
-/** The file the address names (/?tex=<fid>, /?code=<fid>: side.ts opens it), or null. Home opens with that one or, if it can't
+export const startHome: string | null = !uiNext() ? null : askedNotebook !== null ? "" : startQ.has("home") ? startQ.get("file") ?? "" : startQ.has("chat") || startQ.has("new") || paired ? null : "";
+/** The file the address names (/?tex=<fid>, /?code=<fid>, /?nb=<ref>: side.ts opens it), or null. Home opens with that one or, if it can't
  *  be shown, with none: never another. */
-export const askedFile: string | null = !uiNext() ? null : startQ.get("tex") ?? startQ.get("code");
+export const askedFile: string | null = !uiNext() ? null : startQ.get("tex") ?? startQ.get("code") ?? askedNotebook;
 /** Home shown: its files at full width, the chat (and its header and composer) hidden. */
 export let fileMode = startHome !== null;
 /** Home's files: a thread of their own for the pane, never a chat (not in the chats' store). */
@@ -221,6 +223,7 @@ export function syncPlaceUrl(settled = false) {
   // (the address is the board's while it's shown; what comes after it is a new entry)
   if (boardPlace.on) { if (placePushed !== "board") behind = placeKey(); placePushed = "board"; return; }
   const q = new URLSearchParams(location.search);
+  if (!fileMode || openArtifact) q.delete("nb");
   for (const k of ["home", "chat", "msg", "file", "task", "new", "board"]) q.delete(k);
   const extra = q.toString();
   const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current) + (taskOver() ? "&task=" + encodeURIComponent(taskOver()!) : "");
@@ -440,7 +443,7 @@ export function mountHome() {
 /** The place the address names, as the page's first full draw shows it (after the chat it names is made current):
  *  Home and its tab, or the chat; from now on the address follows the place. */
 export function startPlace() {
-  if (!uiNext()) return;
+  if (!uiNext()) return begun(); // Open my copy waits for the initial chat to be drawn here too.
   // (unless Home was left already, for a chat: a host paired while the page was still starting)
   if (startHome !== null && fileMode) {
     setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));

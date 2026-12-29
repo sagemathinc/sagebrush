@@ -19,3 +19,4 @@ export async function openWorkspace(page?: OpenFiles & { seen: string | null }):
   followFiles({ ...page, others: () => ws.others, close(why) { page?.close(why); ws.letGo(why); } });
   return ws;
 }
+export * from "./notebook-copy";

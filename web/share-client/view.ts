@@ -20,12 +20,12 @@
 // view's chunk (web/latex/share.ts, fetched on the first talk), drawn with its author's results; its code runs, in the
 // runner, only when the reader presses Run, and what it makes is kept in the page, never saved.  One interpreter at a
 // time: opening a talk stops the notebook's, and leaving it disposes the talk's.  Elsewhere a talk is a download.
-import { notebookPage } from "../notebook-page";
 import { preloadSoon, preloadState, preloadStop, type PreloadTable } from "../preload";
 import { createNotebook, fromFile, MemoryStore, RunnerWorker, toIpynb, WorkerKernel } from "../notebook/index.js";
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
 // (the workspace is web/share-client/copy.ts, a chunk fetched on the first need: types only here)
-import type { Entry, GhSource, Workspace } from "../workspace/api";
+import type { Copy } from "./notebook-copy";
+import type { Entry, Workspace } from "../workspace/api";
 import { seenAtLoad } from "../workspace/seen-at-load";
 import { loadLti } from "./lti";
 import { readmePath } from "./readme-path";
@@ -39,7 +39,7 @@ declare const __SB_PRELOAD__: PreloadTable;
 declare const __SB_LATEX__: boolean;
 
 // (a file is checked by one hash: a share's SHA-256, or a GitHub listing's git blob id, web/gh/source.ts)
-interface File { path: string; sha256?: string; gitSha1?: string; size: number }
+export interface File { path: string; sha256?: string; gitSha1?: string; size: number }
 type Mount = [string, { url: string; sha256?: string; gitSha1?: string; size: number }][];
 // (the LaTeX view's chunk, web/latex/share.ts: the interface agreed with its owner, S2-runner.md.  openShared draws the
 // talk and starts no interpreter: the view's Sage starts on its run(), after the view is returned, and its dispose()
@@ -107,12 +107,14 @@ const openable = (path: string) => NOTEBOOK.test(path) || isTalk(path);
 // (where each reader's copies are: collection id and file path -> the copy's path in the reader's files)
 const COPIES = "sagebrush-share-copies";
 const copies = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(COPIES) ?? "{}") ?? {}; } catch { return {}; } };
-const remember = (key: string, at: string | null) => { const all = copies(); if (at) all[key] = at; else delete all[key]; try { localStorage.setItem(COPIES, JSON.stringify(all)); } catch {} };
-// (and a GitHub copy's identity, by the same key: the notebook's ref, which a rename keeps, so a copy moved or renamed in
-// the reader's files is still found, and one put in Trash, or another notebook at its path, isn't taken for it)
-const GH_COPIES = "sagebrush-gh-copies";
-const ghCopies = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(GH_COPIES) ?? "{}") ?? {}; } catch { return {}; } };
-const rememberGh = (key: string, ref: string | null) => { const all = ghCopies(); if (ref) all[key] = ref; else delete all[key]; try { localStorage.setItem(GH_COPIES, JSON.stringify(all)); } catch {} };
+// Keep the path for earlier readers. A share's key starts with its id, so @ marks a separate
+// entry for the stable notebook ref. Keep both even in Trash so a later restore finds the same copy.
+const remember = (key: string, at: string | null, ref?: string | null) => {
+  const all = copies();
+  if (at) all[key] = at; else delete all[key];
+  if (ref) all["@" + key] = ref; else delete all["@" + key];
+  try { localStorage.setItem(COPIES, JSON.stringify(all)); } catch {}
+};
 // Where a collection comes from: one loader per kind of path.  A loader gives the collection (its id, which keys the
 // reader's copies, so one source's ids must never be another's: a share's is 12 base32 letters), its manifest, and
 // where each file is read from; or, as a string, why it can't.  Everything after it is the same for every source: each
@@ -180,8 +182,9 @@ const folderOf = (title: string) => {
 async function main() {
   const hit = LOADERS.map(([re, load]) => [location.pathname.match(re), load] as const).find(([m]) => m);
   if (!hit) return fail("This is not a link to a shared collection.");
-  const c = await hit[1](hit[0]!);
-  if (typeof c === "string") return fail(c);
+  const loaded = await hit[1](hit[0]!);
+  if (typeof loaded === "string") return fail(loaded);
+  const c = loaded;
   const fileUrl = c.fileUrl;
   const W = WORDS[c.kind ?? "share"];
   if (c.kind === "assignment") Object.assign(sandboxText, { no: ASSIGNMENT_NO_SANDBOX, failed: ASSIGNMENT_SANDBOX_FAILED });
@@ -276,7 +279,8 @@ async function main() {
   // (why the reader's files aren't open here now, while they may be again later: signed out)
   let shut = "", locked = false;
   const files = { seen: seenAtLoad, flush: async () => { nb?.flush(); await nb?.saved(); }, unsaved: () => (store?.unsaved ? 1 : 0), close: (why: string) => { gone = why; } };
-  const workspace = async () => { if (gone) throw new Error(gone); return (wsP ??= (import(new URL("/sagebrush-share-copy.js", location.href).href) as Promise<typeof import("./copy")>).then((m) => m.openWorkspace(files)).then((ws) => { shut = ""; return ws; }, (e) => { wsP = null; shut = String(e?.message ?? e); locked = e?.code === "locked"; return null; })); };
+  let tools: typeof import("./copy");
+  const workspace = async () => { if (gone) throw new Error(gone); return (wsP ??= (import(new URL("/sagebrush-share-copy.js", location.href).href) as Promise<typeof import("./copy")>).then((m) => { tools = m; return m.openWorkspace(files); }).then((ws) => { shut = ""; return ws; }, (e) => { wsP = null; shut = String(e?.message ?? e); locked = e?.code === "locked"; return null; })); };
   const keyOf = (f: File) => `${c.id}:${f.path}`;
   const fetchChecked = async (f: File) => {
     const resp = await fetch(fileUrl(f));
@@ -285,90 +289,32 @@ async function main() {
     if (!resp.ok || bytes.byteLength !== f.size || !ok) throw new Error(`${f.path} could not be loaded${gh ? ": it doesn't match GitHub's listing. Reload to try again." : ""}`);
     return bytes;
   };
-  // (a GitHub copy's source, as recorded in the reader's files (workspace ghSource): this repository's file `f`?)
-  const ghSrc = (f: File, left: File[] = []): GhSource => ({ owner: gh!.listing.owner, repo: gh!.listing.repo, ref: gh!.listing.ref, commit: gh!.listing.commit,
-    path: f.path, listed: (f.gitSha1 ?? f.sha256)!, left: left.map((x) => x.path) });
-  const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-  const ghIsCopyOf = (src: GhSource | undefined, f: File) => !!src && sameRepo(src.owner, gh!.listing.owner) && sameRepo(src.repo, gh!.listing.repo) && src.path === f.path;
-  const inTrash = (e: Entry) => !!e.trashed || e.path === "/Trash" || e.path.startsWith("/Trash/");
-  // (whether `e` is the reader's copy of the GitHub notebook `f`: a notebook, not in Trash, whose recorded source is
-  // this repository's file)
-  const ghCopyIs = async (ws: Workspace, e: Entry | undefined, f: File) =>
-    !!e && e.kind === "notebook" && !!e.ref && !inTrash(e) && ghIsCopyOf(await ws.ghSource("notebook", e.ref).catch(() => undefined), f);
-  // (the reader's copy of the GitHub notebook `f`, found by its identity wherever it is now; null, and forgotten, if it
-  // is gone, in Trash, or no longer recorded as this file's copy: then the next edit makes a fresh one)
-  async function ghCopyAt(ws: Workspace, f: File): Promise<string | null> {
-    const ref = ghCopies()[keyOf(f)];
-    const p = ref ? await ws.pathOf("notebook", ref) : undefined;
-    const e = p ? await ws.stat(p) : undefined;
-    if (!e || e.ref !== ref || !(await ghCopyIs(ws, e, f))) { remember(keyOf(f), null); rememberGh(keyOf(f), null); return null; }
-    remember(keyOf(f), e.path);
-    return e.path;
-  }
-  // (the copy: the notebook at <folder>/<its path>, and every data file of the collection beside it, unless the reader
-  // already has one there (theirs is kept); made once, on the first edit)
-  async function makeCopy(f: File, doc: any): Promise<{ ws: Workspace; at: string; rev: number }> {
+  const findCopy = (ws: Workspace, f: File, shown?: Entry) => {
+    const key = keyOf(f), all = copies();
+    return tools.findCopy(ws, key, all[key], all["@" + key] ?? (all[key] ? undefined : shown?.ref), c, f, remember);
+  };
+  async function makeCopy(f: File, doc: any, replace?: string, hidden?: string): Promise<Copy> {
     const ws = await workspace();
     if (!ws) throw Object.assign(new Error(shut), gone ? {} : { code: "shut" });
-    const folder = gh ? `/GitHub/${gh.listing.owner}/${gh.listing.repo}` : folderOf(c.manifest.title), at = `${folder}/${f.path}`.replace(/\.(py|sage)$/i, ".ipynb");
-    const mk = async (dir: string) => { if (!(await ws.stat(dir))) await ws.mkdir(dir); };
-    const dirs = (q: string) => q.split("/").slice(1, -1).map((_, i, a) => "/" + a.slice(0, i + 1).join("/"));
-    const { rev: _r, id: _i, ...rest } = doc;
-    // (a GitHub notebook's copy takes the files of its own folder and the folders under it, at most GH_COPY_FILES of them
-    // and GH_COPY_BYTES in all; the rest stay on GitHub, recorded with the copy, whose line names them)
-    const data = gh ? ghCopyFiles(f, c.manifest.files) : { take: c.manifest.files, left: [] as File[] };
-    // (a GitHub notebook's copy is made by one tab at a time (Web Locks): a copy another tab made meanwhile, its source
-    // recorded with it, is the one copy, and this tab's change is a conflict, said, never a second copy beside it)
-    const locks = (navigator as any).locks;
-    const oneTab = <T,>(g: () => Promise<T>): Promise<T> => (gh && locks && typeof locks.request === "function" ? locks.request("sagebrush-gh-copy", g) : g());
-    const placed = await oneTab(async () => {
-      for (const d of dirs(at)) await mk(d);
-      let target = at;
-      for (let n = 2; ; n++) {
-        const e = await ws.stat(target);
-        if (!e) break;
-        if (gh && (await ghCopyIs(ws, e, f))) return { target, ref: e.ref!, theirs: true };
-        target = at.replace(/(\.ipynb)$/i, ` (${n})$1`);
+    return tools.withCopy(c, async () => {
+      if (!c.kind) {
+        // Make a new copy after an explicit request or to keep edits made while the files
+        // were locked. Either way, the missing copy must be the one this page knew.
+        const e = await findCopy(ws, f).catch((err) => {
+          if (err.code !== "missing" || !err.identity || ![replace, hidden].includes(err.identity)) throw err;
+          return undefined;
+        });
+        if (e && e.ref !== hidden && e.path !== hidden) throw Object.assign(new Error("You already have a copy."), { code: "theirs" });
       }
-      const e = await ws.create(target, { content: rest });
-      if (gh && e.ref) await ws.setGhSource("notebook", e.ref, ghSrc(f, data.left));
-      return { target, ref: gh ? e.ref : null, theirs: false };
+      return tools.makeCopy(ws, c, f, doc, keyOf(f), folderOf(c.manifest.title), fetchChecked, remember);
     });
-    const target = placed.target;
-    if (gh && placed.ref) rememberGh(keyOf(f), placed.ref);
-    // (the revision later saves are based on: the one read now, taken only if it holds exactly what this tab wrote;
-    // one another tab wrote meanwhile is a conflict, its contents kept, never written over (the correctness review B1-COPY-1))
-    const made = await ws.read(target);
-    const ours = !placed.theirs && sameDoc(made.content, rest);
-    if (!placed.theirs) for (const d of data.take) {
-      if (NOTEBOOK.test(d.path)) continue;
-      const q = `${folder}/${d.path}`;
-      if (await ws.stat(q)) continue;
-      for (const x of dirs(q)) await mk(x);
-      const e = await ws.create(q, { content: new Uint8Array(await fetchChecked(d)) });
-      if (gh && e.fid) await ws.setGhSource("file", e.fid, ghSrc(d));
-    }
-    remember(keyOf(f), target);
-    // (the copy already there: this tab's first edit isn't written into it, and the reader is told it is there, whichever
-    // tab or visit made it)
-    if (placed.theirs) throw Object.assign(new Error(`${target} is already the copy`), { code: "theirs" });
-    if (!ours) throw Object.assign(new Error(`${target} was changed elsewhere`), { code: "conflict" });
-    return { ws, at: target, rev: made.rev };
   }
-  // (a notebook as written: all of it, cells with their outputs, its language, its metadata, everything a later save
-  // replaces; key order aside.  Not the store's own envelope, which the workspace sets on every write (the revision,
-  // the journal's marks, the autosave's id, and the name, from the path): the correctness review B1-COPY-1.  Every field
-  // IdbStore.save leaves out of a record is here: test-share-copy-race.mjs reads them from stores.js)
-  const canon = (v: any): any => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
-  const asWritten = (d: any) => {
-    const { id: _i, rev: _r, updated: _u, baseRev: _b, j: _j, hash: _h, unjournaled: _n, stampOf: _s, name: _m, at: _a, from: _f, proof: _p, historyAutosaveId: _aId, ...rest } = d ?? {};
-    return JSON.stringify(canon({ ...rest, cells: rest.cells ?? [], mode: rest.mode ?? "python" }));
-  };
-  const sameDoc = (a: any, b: any) => asWritten(a) === asWritten(b);
   // (a store that keeps the notebook in memory for the page and, once there is a copy, saves every change to it with
   // its revision: a change made elsewhere (another tab) is a conflict, said, never written over)
   class CopyStore extends MemoryStore {
-    copy: { ws: Workspace; at: string; rev: number } | null;
+    copy: Copy | null;
+    missing?: string;
+    hiddenCopy?: string;
     making: Promise<unknown> | null = null;
     /** the last change isn't in the reader's copy */
     unsaved = false;
@@ -378,16 +324,27 @@ async function main() {
     dropped: string | null = null;
     // (the book's text of every cell: a copy is made by an edit to it, not by a run, which only changes outputs)
     private text: string;
-    constructor(doc: any, private f: File, copy: { ws: Workspace; at: string; rev: number } | null, private keep: boolean) { super(doc); this.copy = copy; this.text = textOf(doc); }
+    constructor(doc: any, private f: File, copy: Copy | null, private keep: boolean) { super(doc); this.copy = copy; this.text = textOf(doc); }
     /** the reader's copy, made once; tried again at the next change where their files weren't open */
     make(doc: any): Promise<unknown> {
-      return (this.making ??= makeCopy(this.f, doc).then((c) => { this.copy = c; yours(this.f, c.at); }, (e) => { if (e?.code === "shut") this.making = null; throw e; }));
+      return (this.making ??= makeCopy(this.f, doc, this.missing, this.hiddenCopy).then((c) => {
+        this.copy = c;
+        this.missing = undefined;
+        this.keep = true;
+        yours(this.f, c.at);
+      }, (e) => { if (e?.code === "shut") this.making = null; throw e; }));
     }
+    changed(doc: any) { return textOf(doc) !== this.text; }
     async save(doc: any) {
       const out = await super.save(doc);
-      if (!this.keep || (out as any).conflict) return out;
+      if ((out as any).conflict) return out;
+      // Before an explicit replacement, typing alone must never create a copy.
+      // Once requested, even a return to the original text is an edit to its snapshot.
+      if (!this.keep && !this.making) return out;
+      if (!this.copy && this.making) await this.making.catch(() => {});
+
       // (the book's own text again, also typed back by hand: nothing to save, unless a copy was being made of what it was)
-      if (!this.copy && textOf(doc) === this.text) await (this.last = this.last.then(() => (this.copy ? this.putNow(doc) : this.allSaved())));
+      if (!this.copy && !this.changed(doc)) await (this.last = this.last.then(() => (this.copy ? this.putNow(doc) : this.allSaved())));
       else await this.put(doc);
       return out;
     }
@@ -405,8 +362,13 @@ async function main() {
           if (was && was !== c.at && (await c.ws.stat(was))) $("#status").textContent = this.apart = `What you typed is saved in a copy of its own, ${c.at}. Your copy from before is still at ${was}.`;
         } else {
           const { rev: _r, id: _i, ...rest } = doc;
-          this.copy.rev = (await this.copy.ws.write(this.copy.at, rest, { base: this.copy.rev })).rev;
-          if (this.unsaved && store === this) yours(this.f, this.copy.at);
+          const before = this.copy.at;
+          await tools.saveCopy(this.copy, rest);
+          const saved = this.copy;
+          if (before !== saved.at) await tools.withCopy(c, async () => {
+            if (copies()["@" + keyOf(this.f)] === saved.entry.ref) remember(keyOf(this.f), saved.at, saved.entry.ref);
+          });
+          if ((this.unsaved || before !== this.copy.at) && store === this) yours(this.f, this.copy.at);
         }
         this.allSaved();
       } catch (e: any) {
@@ -439,7 +401,7 @@ async function main() {
       const text = textOf(nb.snapshot());
       if (text === s.dropped) return true;
       const saved = await Promise.race([nb.saved().then(() => true, () => true), new Promise<boolean>((r) => setTimeout(r, 8000, false))]);
-      if (saved && s.unsaved) await s.put(nb.snapshot());
+      if (saved && s.unsaved && !s.missing) await s.put(nb.snapshot());
       const now = textOf(nb.snapshot());
       // (typed in meanwhile: that too)
       if (saved && !s.unsaved) { if (now === text) return true; continue; }
@@ -475,14 +437,14 @@ async function main() {
   // (a GitHub copy's line, from its recorded source, each time it opens: GitHub's version newer than the copy's, at the
   // ref it was opened at (never merged: the button opens GitHub's), and the files of its folder that stayed on GitHub)
   async function ghNotes(f: File, at: string, back: HTMLElement) {
-    const ws = await workspace(), ref = ghCopies()[keyOf(f)];
+    const ws = await workspace(), ref = tools.ghCopies()[keyOf(f)];
     const src = ws && ref ? await ws.ghSource("notebook", ref).catch(() => undefined) : undefined;
     const line = $("#copyline");
-    if (!src || !ghIsCopyOf(src, f) || line.dataset.copy !== at || current !== f) return;
+    if (!src || !tools.ghIsCopyOf(gh!, src, f) || line.dataset.copy !== at || current !== f) return;
     const now = gh!.listing.commit;
     if (now && src.commit && src.ref === gh!.listing.ref && src.commit !== now) back.textContent = `Newer on GitHub (${now.slice(0, 7)}): open it`;
     const n = src.left.length, dir = f.path.slice(0, f.path.lastIndexOf("/") + 1);
-    if (n) line.append(el("div", `${n} file${n === 1 ? "" : "s"} of its folder stayed on GitHub (over the copy's limit of ${GH_COPY_FILES} files or ${GH_COPY_BYTES / 1e6} MB): ${src.left.slice(0, 5).map((p) => (p.startsWith(dir) ? p.slice(dir.length) : p)).join(", ")}${n > 5 ? ", …" : ""}.`, { class: "left" }));
+    if (n) line.append(el("div", `${n} file${n === 1 ? "" : "s"} of its folder stayed on GitHub (over the copy's limit of ${tools.GH_COPY_FILES} files or ${tools.GH_COPY_BYTES / 1e6} MB): ${src.left.slice(0, 5).map((p) => (p.startsWith(dir) ? p.slice(dir.length) : p)).join(", ")}${n > 5 ? ", …" : ""}.`, { class: "left" }));
   }
   function original(f: File, at: string | null) {
     const line = $("#copyline");
@@ -515,17 +477,27 @@ async function main() {
     if (me !== view) return;
     leaveTalk();
     $("#status").textContent = `opening ${f.path}…`;
-    let doc, copy: { ws: Workspace; at: string; rev: number } | null = null;
-    let at: string | null = copies()[keyOf(f)] ?? null, hidden = "";
+    let doc, copy: Copy | null = null;
+    const saved = copies(), key = keyOf(f);
+    let at: string | null = saved[key] ?? null, hidden = "", missing = "", why = "";
     try {
-      // (a GitHub notebook's copy: the one its identity names, if it is still there, out of Trash, and still this file's)
-      if (gh && at) { const ws = await workspace(); if (ws) at = await ghCopyAt(ws, f); }
-      if (at && which === "auto") {
+      if (at) {
         const ws = await workspace();
-        const r = ws && (await ws.read(at).catch(() => null));
-        if (r && r.content && Array.isArray(r.content.cells)) { doc = r.content; copy = { ws: ws!, at, rev: r.rev }; }
-        else if (ws) remember(keyOf(f), null); // (the copy is gone: deleted, or another browser)
-        else hidden = shut; // (it's there, once the reader is signed in again)
+        if (ws) {
+          const e = await tools.withCopy(c, () => findCopy(ws, f)).catch((err) => {
+            if (err.code !== "missing") throw err;
+            missing = err.identity;
+            why = err.message;
+            return undefined;
+          });
+          at = e?.path ?? null;
+          if (e && which === "auto") {
+            const r = await ws.read(e.path);
+            if (r.entry.ref !== e.ref) throw new Error("Your copy moved. Reload to see it.");
+            doc = r.content;
+            copy = { ws, at: e.path, rev: r.rev, entry: r.entry, saved: r.content };
+          }
+        } else if (which === "auto") hidden = shut;
       }
       doc ??= fromFile(f.path, new TextDecoder().decode(await fetchChecked(f)));
     } catch (e) {
@@ -549,7 +521,9 @@ async function main() {
       };
       nb ??= createNotebook($("#nb"), { kernel, staleOnLoad: true, assetBase: "/", refuseRun, cantRun: (m: string) => !!WorkerKernel.cantRun(m) });
       // (the book's version, when the reader has a copy, keeps nothing: their copy is one, and it isn't written over)
-      store = new CopyStore(doc, f, copy, !(at && which === "original" && copies()[keyOf(f)]));
+      store = new CopyStore(doc, f, copy, !missing && !(at && which === "original" && copies()[keyOf(f)]));
+      if (missing) store.missing = missing;
+      if (hidden) store.hiddenCopy = saved["@" + key] ?? saved[key];
       await nb.attach(store);
       // (attached after the reader went elsewhere: let go of it, show nothing of it)
       if (me !== view) { nb.detach(); return; }
@@ -563,8 +537,12 @@ async function main() {
     $("#nb").hidden = false;
     $("#nbbar").hidden = false;
     $("#nbname").textContent = f.path;
-    if (copy) yours(f, copy.at); else original(f, which === "original" ? copies()[keyOf(f)] ?? null : null);
-    firstMakes = !copy && !hidden && !(which === "original" && copies()[keyOf(f)]);
+    if (missing) {
+      const line = $("#copyline");
+      line.textContent = `${why} This is the book's version. Changes here aren't saved unless you make a new copy.`;
+      line.hidden = false;
+    } else if (copy) yours(f, copy.at); else original(f, which === "original" ? copies()[keyOf(f)] ?? null : null);
+    firstMakes = !copy && !hidden && !missing && !(which === "original" && copies()[keyOf(f)]);
     $("#status").textContent = hidden ? `You have a copy of this notebook, which can't be shown now: ${hidden}.` : copy ? "Your copy, as you left it. Run all runs it in your browser." : `Nothing has run yet: the outputs are ${W.asShared}. Run all runs this notebook in your browser.${firstMakes ? FIRST_MAKES : ""}`;
     mark(f);
     if (reveal) bringIn("#nbbar", "#nbname");
@@ -728,17 +706,22 @@ async function main() {
 
   // ("Copy to my workspace": the copy the first edit makes, made now, then opened in the notebook page (?nb=<its ref>, as
   // the File menu's Recent opens one), where the reader goes on; once the notebook has one, "Open my copy" opens it.  A
-  // copy deleted since is made again)
+  // missing copy can be replaced only from the book after the page has explained what happened)
   const mineBtn = $("#mine") as HTMLButtonElement;
   function setMine() {
     // (an assignment has no button: its copy is made by the first change, and the copy line goes between the two)
     mineBtn.hidden = !W.mine;
+    if (store?.missing) {
+      mineBtn.textContent = "Make a new copy";
+      mineBtn.title = "Make a new copy of this notebook in your workspace and open it";
+      return;
+    }
     const has = !!(current && copies()[keyOf(current)]);
     mineBtn.textContent = has ? "Open my copy" : "Copy to my workspace";
     mineBtn.title = has ? "Open your copy of this notebook, kept in this browser" : "Make your own copy of this notebook, kept in this browser, and open it";
   }
   mineBtn.onclick = async () => {
-    if (!nb || !current || !store) return;
+    if (!nb || !current || !store || mineBtn.disabled) return;
     const f = current, s = store;
     mineBtn.disabled = true;
     try {
@@ -746,28 +729,41 @@ async function main() {
       if (!ws) { $("#status").textContent = noCopy(f, "notebook"); return; }
       // (what was typed in a copy of its own just now: shown here, and said, for the one from before is another)
       const apart = s.apart;
-      if (!(await mayLeave()) || s.apart !== apart) return;
-      let at = copies()[keyOf(f)] ?? null;
-      if (!at || !(await ws.stat(at))) {
-        await s.make(nb.snapshot());
-        at = s.copy?.at ?? null;
+      if (!(await mayLeave()) || s.apart !== apart || s !== store) return;
+      const lookup = () => tools.withCopy(c, () => findCopy(ws, f, s.copy?.entry));
+      let e = await lookup().catch((err) => {
+        if (err.code !== "missing" || !s.missing || s.missing !== err.identity) throw err;
+        return undefined;
+      });
+      if (!e) {
+        if (s !== store) return;
+        if (s.copy && c.kind) s.making = null;
+        await s.make(nb.snapshot()).catch((err) => { if (err.code !== "theirs" || c.kind) throw err; });
+        e = s.copy?.entry;
       }
-      const e = at ? await ws.stat(at) : null;
+      // Another tab may have won creation or changed the link while we waited.
+      // Ask about typing again after any lookup, right before leaving.
+      for (;;) {
+        if (!(await mayLeave()) || s.apart !== apart || s !== store || gone) return;
+        if (c.kind) break;
+        const now = copies(), key = keyOf(f);
+        if (e && (now["@" + key] ? now["@" + key] === e.ref : !now[key] || now[key] === e.path)) break;
+        e = await lookup();
+        if (!e) break;
+      }
       if (!e?.ref) { $("#status").textContent = "Your copy couldn't be opened."; return; }
-      // (typed in as the copy was made, or looked for)
-      if (!(await mayLeave()) || s.apart !== apart) return;
-      store?.isUnsaved(false);
-      // Back returns to the chapter that was open, including one picked in the list.
-      if (!c.kind) {
-        const u = new URL(location.href);
-        if (u.searchParams.get("f") !== f.path) {
-          u.searchParams.set("f", f.path);
-          history.replaceState(history.state, "", u);
-        }
+      if (s !== store || gone) return;
+      // A different tab made or restored the copy. The book we edited here was
+      // never saved to it, even if all of this tab's in-memory saves succeeded.
+      if (s.missing && s.changed(nb.snapshot()) && s.dropped !== textOf(nb.snapshot())) {
+        s.isUnsaved(true);
+        if (!confirm("Your copy is available again. What you typed here isn't saved. Drop it and open your copy?")) return;
       }
-      location.href = notebookPage(e.ref);
+      s.isUnsaved(false);
+      tools.openCopy(e.ref, gh ? null : f.path);
     } catch (e: any) {
-      $("#status").textContent = e?.code === "conflict" ? "Your copy was changed in another tab: reload to see it." : `Your copy couldn't be made: ${String(e?.message ?? e).slice(0, 200)}`;
+      $("#status").textContent = e?.code === "missing" ? `${e.message} Reload to see the book's version.`
+        : e?.code === "conflict" ? "Your copy was changed in another tab: reload to see it." : `Your copy couldn't be made: ${String(e?.message ?? e).slice(0, 200)}`;
     } finally {
       stayed();
       mineBtn.disabled = false;
@@ -857,7 +853,6 @@ async function main() {
 }
 
 // ---- a GitHub repository's page: its banner, the asked folder's subfolders and files, and what a copy takes
-const GH_COPY_FILES = 20, GH_COPY_BYTES = 10e6;
 const ghDir = (gh: GhView) => (gh.at.kind === "tree" ? gh.at.path : gh.at.path.slice(0, gh.at.path.lastIndexOf("/") + 1)).replace(/\/?$/, "/").replace(/^\/$/, "");
 /** "From github.com/<owner>/<repo>", the ref and the commit, linked to GitHub; and whether it may be behind */
 function ghBanner(meta: HTMLElement, gh: GhView, target: () => { kind: "blob" | "tree"; path: string }) {
@@ -916,21 +911,6 @@ function ghReadme(gh: GhView, text: string, files: File[], fileUrl: (f: File) =>
 }
 /** the files directly in the asked folder */
 const ghFilesIn = (gh: GhView, files: File[]) => files.filter((f) => f.path.startsWith(ghDir(gh)) && !f.path.slice(ghDir(gh).length).includes("/"));
-/** what a copy of `f` takes from its own folder and the folders under it (data/x.csv too), within the copy's limits,
- * and what stays on GitHub (said, never dropped silently); other notebooks are left for their own copies */
-function ghCopyFiles(f: File, files: File[]) {
-  const dir = f.path.slice(0, f.path.lastIndexOf("/") + 1);
-  const take: File[] = [], left: File[] = [];
-  let bytes = 0;
-  // (the folder's own files first, then each level below: a cap reached in data/ never leaves out what sits beside it)
-  const depth = (p: string) => p.split("/").length;
-  for (const d of [...files].sort((x, y) => depth(x.path) - depth(y.path) || (x.path < y.path ? -1 : 1))) {
-    if (d === f || !d.path.startsWith(dir) || NOTEBOOK.test(d.path)) continue;
-    if (take.length < GH_COPY_FILES && bytes + d.size <= GH_COPY_BYTES) { take.push(d); bytes += d.size; } else left.push(d);
-  }
-  return { take, left };
-}
-
 function fail(text: string) {
   // (an assignment's link that can't be opened isn't a missing page: the sentence says why, and what to do)
   $("#title").textContent = location.hash.startsWith("#lti=") ? "This assignment can't be opened" : location.pathname.startsWith("/gh/") ? "This can't be opened from GitHub" : "Not found";

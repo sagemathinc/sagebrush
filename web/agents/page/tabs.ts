@@ -14,7 +14,15 @@ import { uiNext } from "./ui-flag";
 
 /** How a file is opened: a preview tab (the tree's single click), or kept (`pin`: a double click); `agent`: by the chat's
  *  agent, not the person. */
-export type TabHow = { preview?: boolean; pin?: boolean; agent?: boolean };
+export type TabHow = { preview?: boolean; pin?: boolean; agent?: boolean; notebookRef?: string };
+/** A link names one notebook. Bind the tab actually opened, including a tab restored by path. An editor
+ *  already mounted under that name would skip the identity check in mountNotebook, so refuse to reuse it. */
+export const notebookLinks = new WeakMap<Artifact, string>();
+export function bindNotebookLink(thread: Thread, a: Artifact, ref: string) {
+  if (a.kind !== "notebook" || !a.path || a.location || hosts.has(hostKey(thread.id, a.id)))
+    throw new Error("This tab can't open the notebook named by the link.");
+  notebookLinks.set(a, ref);
+}
 /** Where a file the person opened goes: the chat (or Home's tabs) it was opened from. */
 export type OpenInto = Thread;
 const taskShown = () => uiNext() && !fileMode && delegateUi.showing() !== null;
@@ -72,6 +80,7 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
       else thread.artifacts.push(a);
     }
   } else if (a.preview && !how.preview) delete a.preview;
+  if (how.notebookRef) bindNotebookLink(thread, a, how.notebookRef);
   // (in a chat that isn't the one shown: its tab open there again, as renderArtifacts does for the one shown)
   if (paneOf() !== thread && !how.agent && Array.isArray(thread.closed)) thread.closed = thread.closed.filter((x) => x !== a!.id);
   keep(thread);

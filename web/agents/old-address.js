@@ -9,7 +9,7 @@
   const q = new URLSearchParams(location.search);
   // (a pairing address stays on the first page)
   if (["pair", "key", "relay"].some((k) => q.has(k)) || /[#&](?:pair|key|relay)=/.test(location.hash)) return;
-  if (!["host", "kpair", "kport", "nb", "open", "openas", "remote", "resume", "share", "tex-doc", "wsopen",
+  if (!["host", "kpair", "kport", "open", "openas", "remote", "resume", "share", "tex-doc", "wsopen",
     "fallback-runtimes", "phone", "reactive", "rnames", "runner", "runner-info"].some((k) => q.has(k))
     && !/^#(?:(?:.*&)?[cz]=[\w-]|tips$)/.test(location.hash)) return;
   // (the rest of this page isn't read: it is neither drawn nor started while the other one is on its way)
