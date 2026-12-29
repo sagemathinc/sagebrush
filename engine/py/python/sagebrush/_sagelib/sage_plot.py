@@ -20,14 +20,14 @@ __all__ = ["Graphics", "plot", "parametric_plot", "polar_plot", "list_plot", "li
 # Options of a whole picture (the rest belong to its primitives).
 GRAPHICS_OPTIONS = {"title", "axes_labels", "xmin", "xmax", "ymin", "ymax", "aspect_ratio",
                     "gridlines", "frame", "axes", "legend_loc", "figsize", "scale", "base", "ticks",
-                    "tick_formatter", "fontsize", "show_legend", "dpi", "transparent", "fit_aspect"}
+                    "tick_formatter", "fontsize", "show_legend", "dpi", "transparent", "fit_aspect", "background"}
 
 # rewritten from public sources: Sage 10.10's printed answers (which options a curve, show() and save() take).
 _SHOW_OPTIONS = GRAPHICS_OPTIONS | {"axes_labels_size", "axes_pad", "fig_tight", "flip_x", "flip_y", "gridlinesstyle",
                                     "hgridlinesstyle", "legend_options", "ticks_integer", "title_pos", "typeset",
                                     "vgridlinesstyle"}
 _CURVE_OPTIONS = {"adaptive_recursion", "adaptive_tolerance", "alpha", "color", "detect_poles", "exclude", "fill",
-                  "fillalpha", "fillcolor", "hue", "imaginary_tolerance", "label", "legend_color", "legend_label",
+                  "fillalpha", "fillcolor", "glow", "hue", "imaginary_tolerance", "label", "legend_color", "legend_label",
                   "linestyle", "linewidth", "marker", "markeredgecolor", "markeredgewidth", "markerfacecolor",
                   "markersize", "plot_points", "randomize", "rgbcolor", "thickness", "zorder"}
 
@@ -468,7 +468,13 @@ class Graphics(_InlineFigure):
 
     def _svg(self, **options):
         panels, (w, h) = self._panels(**options)
-        return render_svg(panels, w, h)
+        background = options.get("background", self._options.get("background"))
+        if background is None and not any(q.options.get("glow") for q in self._primitives):
+            return render_svg(panels, w, h)
+        from _sage_light import DARK_INK, ground, lit, on_ground
+        ink = ground(background)[1]
+        panels[0][0].primitives = lit(panels[0][0].primitives, ink not in (None, DARK_INK))
+        return on_ground(render_svg(panels, w, h), background)
 
     def _sagebrush_svg_(self):
         return self._svg()
@@ -643,6 +649,8 @@ def _line_options(p, default_color="blue"):
     o = {"color": color, "rgbcolor": color, "thickness": thickness,
          "linestyle": p.pop("linestyle", "-"), "alpha": p.pop("alpha", None),
          "legend_label": p.pop("legend_label", None)}
+    if p.get("glow") is not None:
+        o["glow"] = p.pop("glow")
     # Keep Sage's thickness on each primitive. Only drawing requires a number.
     if not isinstance(thickness, (list, tuple)):
         o["stroke_width"] = thickness * 1.5
@@ -1953,6 +1961,8 @@ def point(points, **options):
     o["markeredgecolor"] = p.get("markeredgecolor")
     o["edgecolor"] = o["markeredgecolor"] or (o["color"] if o["faceted"] else None)
     o["zorder"] = p.get("zorder")
+    if p.get("glow") is not None:
+        o["glow"] = p["glow"]
     return _g(_PointSet([q[0] for q in pts], [q[1] for q in pts], **o), gopts)
 
 

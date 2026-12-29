@@ -4555,7 +4555,7 @@ class Panel:
         if o.get("title"):
             parts.append('"%s"' % (plain(o["title"]) + ("\n" + plain(o["subtitle"][0]) if o.get("subtitle") else "")))
         shown = []
-        prims = [p for p in self.primitives if p.kind != "solid3d"]  # (a 3-D Axes' scene describes those)
+        prims = [p for p in self.primitives if p.kind not in ("solid3d", "light")]  # (a 3-D Axes' scene describes those; light: lib/_sage_light.py)
         for p in prims[:8]:
             d, lab = p.describe(), p.kind == "text" and getattr(p, "string", None) or p.legend()
             shown.append(d.replace('"%s"' % lab, '"%s"' % plain(lab), 1) if lab and o.get("markup") else d)

@@ -25,6 +25,11 @@ The design goals were set by what agents (and screen readers) need:
 - **On white.** Axes and text use `currentColor`. The notebook and the board
   draw a 2D plot on white with dark ink in both themes, as the graph view;
   saved files render them black.
+- **On a dark ground, curves and points glow.** `show(background='night')` (or
+  any colour) draws the picture on that ground with ink that can be read there.
+  On a dark one each curve is a thin exact line with a soft light around it, and
+  a point a small pearl; `glow=0` to `2` on a curve or point says how much, on
+  any ground. The light lies under every curve and word; PNG and PDF have it too.
 
 In the notebook (sagebrush.space), plots show the data coordinates under the
 mouse, with a crosshair.

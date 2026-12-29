@@ -1,0 +1,205 @@
+"""The light around the points and curves of a 2D plot on a dark ground.
+
+A curve is infinitely thin; what is drawn of it is a thin bright line, exact, and around it a soft light. The light is made
+of a few wide, nearly clear strokes under all the curves, each further in than the last: no filter, so that a page, a
+PNG and a PDF show the same picture. It is always under what it belongs to, so it hides neither a curve nor a word.
+"""
+
+import math
+import re
+
+NIGHT, INK, DARK_INK = "#070813", "#f6f4ff", "#1d1c24"
+
+# How much light there is beside a line, by the distance in pixels: a line of light 9 wide, blurred, falling off softly to
+# nothing at 30, and a little more close to the line.
+def _beside(d):
+    return (.255 * math.exp(-(d / 17.0) ** 2.6) + .13 * math.exp(-(d / 5.0) ** 2)) * _smooth((30 - d) / 8)
+
+
+def _smooth(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def _around(r):
+    """The light around a point, by the distance in the point's own radii."""
+    return .62 * max(0.0, 1 - r / 3.4) ** 1.7
+
+
+def _steps(light, far, near, most):
+    """[(distance, opacity)] of shapes laid one over the other, each further in, that make up `light`: every one adds the
+    same small amount, so that no edge of one is seen."""
+    top, out, cover, d = light(near), [], 0.0, far
+    for i in range(most):
+        want = top * (i + .5) / most
+        lo, hi = near, far
+        for _ in range(30):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if light(mid) > want else (lo, mid)
+        level = top * (i + 1) / most
+        out.append((lo, 1 - (1 - level) / (1 - cover)))
+        cover = level
+    return out
+
+
+# the most the curves of one picture may weigh with their light, in letters of SVG; above it the light has fewer strokes
+_MOST = 400000
+
+
+def _coarse(d, near=.35):
+    """A path's points, without those that lie within `near` pixels of the line through their neighbours kept: a soft light
+    needs no more (Douglas and Peucker's rule)."""
+    out = []
+    for piece in d.split("M")[1:]:
+        q = [tuple(map(float, p.split())) for p in piece.split("L")]
+        keep, todo = {0, len(q) - 1}, [(0, len(q) - 1)]
+        while todo:
+            i, j = todo.pop()
+            (x, y), (u, v) = q[i], q[j]
+            n, far, at = math.hypot(u - x, v - y), near, None
+            for k in range(i + 1, j):
+                a, b = q[k][0] - x, q[k][1] - y
+                t = min(1.0, max(0.0, (a * (u - x) + b * (v - y)) / (n * n))) if n else 0.0
+                e = math.hypot(a - t * (u - x), b - t * (v - y))
+                if e > far:
+                    far, at = e, k
+            if at is not None:
+                keep.add(at)
+                todo += [(i, at), (at, j)]
+        out.append("M" + "L".join("%.4g %.4g" % q[k] for k in sorted(keep)))
+    return "".join(out)
+
+
+def ground(color):
+    """The colour behind a picture and that of its words, both "#rrggbb"; (None, None) for the page's own."""
+    if color is None:
+        return None, None
+    if color == "night":
+        return NIGHT, INK
+    from _graphics import CSS_COLORS, to_color
+    c = to_color(color)
+    c = CSS_COLORS.get(str(c).lower(), c)
+    m = re.fullmatch("#([0-9a-fA-F]{6})", str(c))
+    if m is None:
+        raise ValueError("Invalid color: %r" % (color,))
+    r, g, b = (int(m[1][i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return c.lower(), DARK_INK if 0.299 * r + 0.587 * g + 0.114 * b > 0.5 else INK
+
+
+_SPOT = r'<circle cx="([^"]*)" cy="([^"]*)" r="([^"]*)" fill="(?!none)([^"]*)"'
+
+
+def _strength(p, dark):
+    g = p.options.get("glow")
+    if g is None:
+        return 1.0 if dark else 0.0
+    g = float(g)
+    if not 0 <= g <= 2:
+        raise ValueError("glow must be between 0 and 2, not %r" % (p.options["glow"],))
+    return g
+
+
+class Light:
+    """What is drawn first in a panel: the light of the lines and points `prims` (each with its strength)."""
+    kind = "light"
+    _z_line = -1e9  # (under the rest when they are ordered by zorder)
+
+    def __init__(self, prims):
+        self.lit, self.options = prims, {"zorder": None}
+
+    bbox = legend = lambda self: None
+
+    def svg(self, P):
+        from _graphics import _fmt
+        curves, out = [], []
+        dots = sum(len(p.xs) for p, _ in self.lit if p.kind == "points")
+        rings = 14 if dots <= 200 else 5 if dots <= 2000 else 0
+        for p, k in self.lit:
+            svg = p.svg(P.of(p))
+            if p.kind == "line":
+                m = re.match(r'<path d="([^"]*)" fill="none" stroke="([^"]*)" stroke-width="([^"]*)"', svg)
+                if m:
+                    curves.append((_coarse(m[1]), m[2], float(m[3]), k * float(p.options.get("alpha") or 1)))
+            for m in re.finditer(_SPOT, svg):
+                r = float(m[3])
+                out += ['<circle cx="%s" cy="%s" r="%s" fill="%s" fill-opacity="%.3g"/>' % (
+                    m[1], m[2], _fmt(r * f), m[4], min(1, a * k)) for f, a in _steps(_around, 3.4, .9, rings)]
+        size = sum(len(c[0]) + 120 for c in curves)
+        n = max(3, min(24, _MOST // max(1, size)))
+        if size * n > 2 * _MOST:
+            n = 0
+        lines = []
+        for d, a in _steps(_beside, 30.0, 0.0, n):
+            lines += ['<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" stroke-linecap="round" '
+                      'stroke-opacity="%.3g"/>' % (q, c, _fmt(2 * d + s), min(1, a * k)) for q, c, s, k in curves]
+        return "".join(lines + out)
+
+
+def _pale(color):
+    """How much white the core of a curve needs to stand out from a dark ground: the darker its colour, the more."""
+    m = re.fullmatch("#([0-9a-fA-F]{6})", color)
+    if m is None:
+        from _graphics import CSS_COLORS
+        m = re.fullmatch("#([0-9a-fA-F]{6})", str(CSS_COLORS.get(color.lower(), "")))
+        if m is None:
+            return .3
+    r, g, b = (int(m[1][i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return .15 + .45 * max(0.0, 1 - (0.299 * r + 0.587 * g + 0.114 * b) / .6)
+
+
+class Core:
+    """What lies over a curve or a point that glows on a dark ground: a little white on the curve, so that it is brighter
+    than its light, and on a point the gleam and the fine edge of a pearl."""
+    kind = "light"
+
+    def __init__(self, prim):
+        from _graphics import _z_of
+        self.of, self.options, self._z_line = prim, {"zorder": prim.options.get("zorder")}, _z_of(prim)
+
+    bbox = legend = lambda self: None
+
+    def svg(self, P):
+        from _graphics import _fmt
+        svg, a = self.of.svg(P.of(self.of)), float(self.of.options.get("alpha") or 1)
+        out = []
+        m = re.match(r'<path d="[^"]*" fill="none" stroke="([^"]*)"[^>]*/>', svg) if self.of.kind == "line" else None
+        if m:
+            path = re.sub(' stroke-opacity="[^"]*"', "", m[0])
+            out.append(re.sub(' stroke="[^"]*"', ' stroke="#ffffff" stroke-opacity="%.3g"' % (_pale(m[1]) * a), path, count=1))
+        spots = re.findall(_SPOT, svg)
+        for x, y, r, _ in spots if len(spots) <= 2000 else ():
+            r = float(r)
+            if r < 2.5:
+                continue
+            for f, o in ((.62, .25), (.4, .4), (.2, .75)):
+                out.append('<circle cx="%s" cy="%s" r="%s" fill="#ffffff" fill-opacity="%.3g"/>' % (
+                    _fmt(float(x) - .3 * r), _fmt(float(y) - .34 * r), _fmt(f * r), o * a))
+            out.append('<circle cx="%s" cy="%s" r="%s" fill="none" stroke="#ffffff" stroke-width="0.8" stroke-opacity="%.3g"/>' % (x, y, _fmt(r), .67 * a))
+        return "".join(out)
+
+
+def lit(prims, dark):
+    """The primitives with their light under them (the same list when none has any)."""
+    some = {id(p): (p, _strength(p, dark)) for p in prims if p.kind in ("line", "points")}
+    some = {i: v for i, v in some.items() if v[1] > 0}
+    if not some:
+        return prims
+    out = [Light(list(some.values()))]
+    for p in prims:
+        out.append(p)
+        if dark and id(p) in some:
+            out.append(Core(p))
+    return out
+
+
+def on_ground(svg, color):
+    """The picture on its ground, its words and axes in the ink that can be read there. (Both are written out, where a
+    plot on the page's own ground says currentColor: a PDF's writer knows black alone by that name.)"""
+    back, ink = ground(color)
+    if back is None:
+        return svg
+    i = svg.index("</title>") + 8
+    w, h = re.search(' width="([^"]*)" height="([^"]*)"', svg).groups()
+    x, y = re.search(' viewBox="([^" ]*) ([^" ]*)', svg).groups()
+    body = svg[i:-6].replace('="currentColor"', '="%s"' % ink).replace('style="fill: var(--sb-legend-bg, #fff)"', 'fill="%s"' % back)
+    return '%s<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/><g color="%s" fill="%s">%s</g></svg>' % (svg[:i], x, y, w, h, back, ink, ink, body)
