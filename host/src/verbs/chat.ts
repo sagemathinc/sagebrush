@@ -6,8 +6,8 @@
 //   chat.list {}                                           -> {chats: [meta + last, running, turn?, queued, cut?],
 //                                                             claudeModels,
 //                                                             modes, folder, can, home, work}   (can: what not every
-//                                                             host does for its agents: "rename", one that has a name for
-//                                                             messages gets another; turn: the one that runs; cut: {turn, by, why?}, the
+//                                                             host does: "rename", an agent that has a name for messages
+//                                                             gets another; "end", chat.events gives a chat's end; turn: the one that runs; cut: {turn, by, why?}, the
 //                                                             last turn, if it was cut off and none has run since, and
 //                                                             who did it: person, host, program or nobody (the host was
 //                                                             killed);
@@ -40,8 +40,24 @@
 //                                                             asked; chat.list has them in short, `approvals`)
 //   chat.approve {conversation, approval, answer: "once"|"chat"|"no"} -> {done}   (false: it no longer waits, and nothing
 //                                                             was allowed; "chat": what its `chat` says, again too)
-//   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
-//                                                             about 4 MiB; ask again after the last one given)
+//   chat.events {conversation, after, max?, bytes?, brief?} -> {events, last, brief?}   (in order, a page at most max events
+//                                                             and about `bytes` (4 MiB), always one at least; ask again
+//                                                             after the last one given. brief: true: without what went
+//                                                             into the tools and came out, but how long that is
+//                                                             (chats/chat-end.ts), and the answer says so)
+//   chat.events {conversation, after, end: true, before?, about?, …} -> {events, last, brief?, lead?, cut?, had?}   (the last such page
+//                                                             instead of the first; before: …of the events before that
+//                                                             one. lead: where there are events between `after` and the
+//                                                             page's first, those of them and before that the page is
+//                                                             about, the messages that still wait and the open questions,
+//                                                             in order; cut: not all of them, it would be too much.
+//                                                             about: the ids of messages the page isn't sure this host
+//                                                             has: had, those of them that it knows, and the lead has
+//                                                             them; the others never came)
+//   chat.body {conversation, seq}                          -> {event}   (that event, whole)
+//   chat.files {conversation}                              -> {files}   (the latest event of each of its agent's files, the
+//                                                             latest FILES_MAX of them, without a text the page can read
+//                                                             itself)
 //   chat.search {query, matchCase?, wholeWord?, conversation?, max?}
 //                                                          -> {hits, more, cut, reading?, unread?}   (every conversation's
 //                                                             messages and tool calls, chats/search-index.ts. hits:
@@ -75,6 +91,7 @@
 // {chats} (when the list changes); and accounts.changed {} when an agent's program was installed here (its models may be
 // asked for now, chat.models). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
+import { brief, leadOf } from "../chats/chat-end.ts";
 import { CHAT_ID_RE } from "../chats/log.ts";
 import { QUESTION_ID_RE } from "../chats/questions.ts";
 import { claudeModelList } from "../agents/claude-models.ts";
@@ -90,8 +107,17 @@ import { validateContext } from "../xchat/context-note.ts";
 import type { By } from "../xchat/word.ts";
 
 const MSG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** the messages asked about at once (chat.events), at most */
+const ABOUT_MAX = 200;
+const idsOf = (v: unknown): string[] | undefined => {
+  if (v === undefined) return undefined;
+  if (!Array.isArray(v) || v.length > ABOUT_MAX || v.some((x) => typeof x !== "string" || !MSG_ID_RE.test(x))) throw new VerbError(ERR.BAD_PARAMS, `about: a list of at most ${ABOUT_MAX} messages' ids`);
+  return v;
+};
 /** a chat.events page's JSON, at most (well under the channel's 16 MiB, whatever the events hold) */
 export const EVENTS_BYTES = 4 * 1024 * 1024;
+/** the files of a conversation told at once, at most */
+const FILES_MAX = 1000;
 const agentOf = (v: unknown): ChatAgent => {
   if (!CHAT_AGENTS.includes(v as ChatAgent)) throw new VerbError(ERR.BAD_PARAMS, `agent: one of ${CHAT_AGENTS.join(", ")}`);
   return v as ChatAgent;
@@ -140,7 +166,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o) }; },
     handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title, p.key)) }),
   });
-  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), can: ["rename", "lead"], claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
+  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), can: ["rename", "lead", "end"], claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
   t.register({
     name: "chat.send",
     params: (raw) => {
@@ -200,9 +226,35 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   });
   t.register({
     name: "chat.events",
-    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: 2000, def: 500 }) }; },
+    params: (raw) => {
+      const o = obj(raw), short = o.brief === true;
+      return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: short ? 5000 : 2000, def: 500 }), bytes: int(o, "bytes", { min: 1, max: EVENTS_BYTES, def: EVENTS_BYTES }), brief: short, end: o.end === true, before: o.before === undefined ? undefined : int(o, "before", { min: 1 }), about: idsOf(o.about) };
+    },
     // (a page fits the channel: at most max events and about EVENTS_BYTES of them; ask again after the last one given)
-    handler: (p) => { const l = known(p.conversation); return { events: l.after(p.after, p.max, EVENTS_BYTES), last: l.last }; },
+    handler: (p) => {
+      const l = known(p.conversation), as = p.brief ? brief : undefined, last = l.last, said = p.brief ? { brief: true } : {};
+      if (!p.end) return { events: l.after(p.after, p.max, p.bytes, as), last, ...said };
+      const events = l.end(p.after, p.max, p.bytes, p.before, as), first = events[0]?.seq ?? Math.min(p.before ?? Infinity, last + 1);
+      const all = first <= p.after + 1, had = p.about?.filter((id) => chats.knows(p.conversation, id)), more = had ? { ...said, had } : said, here = new Set(events.map((e) => (e.method === "chat.message" ? e.params.id : "")));
+      const far = had?.filter((id) => !here.has(id)) ?? [];
+      if (all && !far.length) return { events, last, ...more };
+      return leadOf(l, all ? [] : events, first, all ? far : [...far, ...chats.waitingIds(p.conversation)], all ? [] : chats.openQuestions(p.conversation).map((q) => q.id))
+        .then((lead) => ({ events, last, ...more, lead: lead.events, ...(lead.cut ? { cut: true } : {}) }));
+    },
+  });
+  t.register({
+    name: "chat.body",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), seq: int(o, "seq", { min: 1 }) }; },
+    handler: (p) => {
+      const l = known(p.conversation);
+      if (p.seq > l.last) throw new VerbError(ERR.BAD_PARAMS, "seq: no such event in this conversation");
+      return { event: l.pick([p.seq])[0] };
+    },
+  });
+  t.register({
+    name: "chat.files",
+    params: (raw) => ({ conversation: convOf(obj(raw)) }),
+    handler: async (p) => ({ files: await known(p.conversation).files(FILES_MAX) }),
   });
   t.register({
     name: "chat.search",

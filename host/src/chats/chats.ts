@@ -1010,6 +1010,11 @@ export class Chats {
     if (this.uncertain.has(`${chat}/${id}`)) return "unsure";
     return this.seen.get(chat)!.has(id) ? "had" : this.fell.get(chat)!.get(id) ?? null;
   }
+  /** The messages there that no turn has had for certain yet: they wait, or are on their way into the turn that runs, or
+   *  their turn couldn't begin and can be tried again. */
+  waitingIds(chat: string): string[] { return [...(this.ungiven.get(chat)?.msgs ?? []), ...this.untold(chat), ...(this.queued.get(chat) ?? [])].map((m) => m.id); }
+  /** Whether a message ever came to a conversation that's open here, or is known to it: one taken back before it came. */
+  knows(chat: string, id: string): boolean { return !!this.seen.get(chat)?.has(id) || !!this.fell.get(chat)?.has(id) || this.withdrawn.has(`${chat}\0${id}`); }
   /** The group that a message which hasn't been read yet is kept for here; undefined: none, or it isn't known. */
   groupOf(chat: string, id: string): string | undefined {
     return [...(this.queued.get(chat) ?? []), ...this.untold(chat), ...(this.its.get(chat) ?? []), ...(this.ungiven.get(chat)?.msgs ?? [])].find((m) => m.id === id)?.group;
