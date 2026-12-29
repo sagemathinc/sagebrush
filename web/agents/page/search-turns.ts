@@ -8,11 +8,11 @@ import { $, toast } from "./dom";
 import { fileMode, leaveFiles, leavePlaces, overPlace } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
-import { lastOpen, mayLeaveThread, uncoverChat } from "./pane";
+import { lastOpen, mayLeaveThread, renderArtifacts, uncoverChat } from "./pane";
 import { letGo } from "./read-place";
 import { drawAbove, isAbove, renderAll, renderThread, renderedNode } from "./render";
 import { current, save, state } from "./session";
-import { delegateUi, editor, hostAgents, setOpenArtifact } from "./state";
+import { fullscreen, delegateUi, editor, hostAgents, setOpenArtifact, setFullscreen } from "./state";
 import { uiNext } from "./ui-flag";
 
 let findBar: FindBar | null = null;
@@ -87,6 +87,8 @@ function keepReader() { save(); hostAgents?.keep(current().id); }
 /** The chat list's section in view, as the person's own clicks would show it: unfolded, its sidebar shown (kept so, as
  *  those are), and where the sidebar is the narrow window's overlay, that opened. */
 function showChats() {
+  // (a file in full screen lies over the list)
+  if (fullscreen) { setFullscreen(false); renderArtifacts(); }
   const sec = $("#side-agents"), is = (c: string) => document.body.classList.contains(c);
   if (!sec.classList.contains("open")) $(".sec-h", sec).click();
   if (is("side-hidden")) $("#menu").click();
