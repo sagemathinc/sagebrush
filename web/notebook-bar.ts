@@ -89,6 +89,11 @@ export function menuOf(btn: HTMLElement, menu: HTMLElement, signal?: AbortSignal
   menu.addEventListener("keydown", async (e) => {
     const active = () => document.activeElement as HTMLElement | null;
     const items = available(), i = items.indexOf(active()!);
+    // (a selector has its own keys, which choose in it; Tab goes on from it)
+    if (active()?.matches("select")) {
+      if (e.key === "Tab" && items.length) { e.preventDefault(); items[(i + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus(); return; }
+      if (e.key !== "Escape") return;
+    }
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) {
       e.preventDefault();
       const next = i < 0 ? (e.key === "ArrowDown" ? 0 : items.length - 1) : (i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
@@ -131,6 +136,10 @@ export function narrowBar(T: NotebookBar, toggleMore: (open?: boolean) => void, 
     if (now) box.replaceChildren(T.runStale, row("Reruns", T.autorun), row("Language", T.mode), h("hr"));
     else { search.before(T.runStale, T.autorun); T.fileBtn.before(T.mode); }
   });
+  // (used there, they are used in the notebook: the menu is outside its pane, which keeps the notebook's tab once it is)
+  const used = () => T.bar.dispatchEvent(new Event("input", { bubbles: true }));
+  box.addEventListener("input", used);
+  T.runStale.addEventListener("click", () => { if (box.contains(T.runStale)) used(); });
   T.moreMenu.prepend(box);
   size.observe(T.bar);
   signal?.addEventListener("abort", () => size.disconnect());
@@ -391,6 +400,7 @@ const CSS = `
 .sbnb-menu button, .sbnb-menu a { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 18px; border: 0; border-radius: 5px; background: none; padding: 5px 10px; text-align: left; font: inherit; font-size: 14px; color: var(--nbb-fg); text-decoration: none; cursor: pointer; }
 .sbnb-menu button:hover, .sbnb-menu button:focus, .sbnb-menu a:hover, .sbnb-menu a:focus { background: var(--nbb-code); outline: none; }
 .sbnb-menu .sbnb-row { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 3px 4px 3px 10px; font-size: 14px; }
+.sbnb-menu .sbnb-row:has(> [hidden]) { display: none; }
 .sbnb-menu .sbnb-row select { font: inherit; border: 1px solid var(--nbb-line); background: var(--nbb-cell); color: var(--nbb-fg); border-radius: 6px; padding: 5px 8px; min-width: 8.5em; }
 .sbnb-menu hr { border: 0; border-top: 1px solid var(--nbb-line); margin: 4px 0; }
 .sbnb-menu .danger { color: var(--nbb-err); }
