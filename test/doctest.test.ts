@@ -8,7 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 const cli = (...args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8", maxBuffer: 1 << 26 });
 const floor: Record<string, number> = JSON.parse(readFileSync(__dirname + "/../../test/doctest-coverage.json", "utf8"));
@@ -36,6 +36,16 @@ for (const m of modules) {
     }
   });
 }
+
+// (a module that isn't in test/doctest-coverage.json has its examples run by nothing: 16 weren't, and one example in
+// _sage_groups was wrong from the day it landed)
+test("every module of the Sage library with examples is in test/doctest-coverage.json", () => {
+  const lib = __dirname + "/../../lib/";
+  const missing = readdirSync(lib)
+    .filter(f => /^(_sage_\w+|sage_all)\.py$/.test(f) && !(f.slice(0, -3) in floor) && /^\s+sage: /m.test(readFileSync(lib + f, "utf8")))
+    .map(f => f.slice(0, -3));
+  assert.deepEqual(missing, [], "add them with the counts that --coverage prints");
+});
 
 test("doctest coverage does not go down", () => {
   const out = cli("-m", "_pyjs_doctest", "--coverage", ...modules);
