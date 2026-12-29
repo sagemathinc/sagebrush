@@ -76,8 +76,10 @@ try {
   await P.ev(`fetch("/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: ${J(J({ token: "dev-token", account_id: A }))} }).then((r) => r.status)`);
   await load(P);
   await show(P, "First.ipynb");
+  await P.ev(`(window.__early = null, new MutationObserver((_, o) => { const f = document.querySelector("#sharedlg[open] #shareform"); if (f && !f.hidden) { o.disconnect(); window.__early = document.querySelector("#shareupload").disabled; } }).observe(document.documentElement, { subtree: true, attributes: true, childList: true }), true)`);
   await share(P);
   await P.until(`${text("#sharestate")} !== "Checking…"`, 15000).catch(() => {});
+  ok("SA-not-yet", (await P.ev("window.__early")) === true && await P.until(`!${DLG}.querySelector("#shareupload").disabled`, 15000).then(() => true, () => false), "Publish link can't be pressed before the files are listed, when a press would do nothing, and can after", await P.ev("window.__early"));
   ok("SA-unpublished", (await P.ev(text("#sharestate"))) === "Not published yet" && (await P.ev(`${DLG}.querySelector("#sharetitlein").value`)) === "First" && (await collections()) === 0, "signed in: not published, and nothing sent by opening it", await P.ev(`${DLG}.innerText`));
   await P.until(`/its code wasn't analyzed/.test(${DLG}.innerText)`, 15000).catch(() => {});
   const seenShut = await P.ev(`${DLG}.innerText`), seenOpen = await P.ev(`(${DLG}.querySelector("#shareopts").open = true, ${DLG}.querySelector("#shareaddfiles").click(), ${DLG}.innerText)`);
@@ -91,6 +93,22 @@ try {
   await P.until(`/^Checked 1 file/.test(${text("#sharestatus")})`, 15000).catch(() => {});
   const quiet = await P.ev(`${DLG}.innerText`), told = await P.ev(`(${DLG}.querySelector("#shareopts").open = true, ${DLG}.innerText)`);
   ok("SA-ran-says", !/Checked 1 file/.test(quiet) && /Checked 1 file this notebook uses/.test(told), "looked through: which files it uses is said with Options, not before", [quiet, told]);
+  // (opened again at once, its files listed late: what was chosen the time before isn't chosen)
+  const again = await P.ev(`(async () => {
+    const w = window.__pageFiles.w, list = w.list, d = ${DLG}, seen = () => ({ off: d.querySelector("#shareupload").disabled, files: d.querySelector("#sharefilesum").textContent, count: d.querySelector("#sharecount").textContent });
+    let go; const held = new Promise((ok) => (go = ok));
+    w.list = async function (...a) { await held; return list.apply(this, a); };
+    const before = seen();
+    d.querySelector('[aria-label="Close"]').click();
+    [...document.querySelectorAll('[data-f="share"]')].at(-1).click();
+    await new Promise((ok) => setTimeout(ok, 1500));
+    const early = { open: d.open, same: d === ${DLG}, ...seen() };
+    delete w.list; if (w.list !== list) w.list = list;
+    go();
+    return { before, early };
+  })()`);
+  await P.until(`!${DLG}.querySelector("#shareupload").disabled && /and 1 more file/.test(${text("#sharefilesum")})`, 15000).catch(() => {});
+  ok("SA-again-at-once", again.before.off === false && again.early.off === true && again.early.files === "This notebook" && again.early.count === "" && !(await P.ev(`${DLG}.querySelector("#shareupload").disabled`)), "closed and opened again at once, its files listed late: nothing to press, and no files said, till they are", again);
   const one = await publish(P), m1 = await manifest(one.url);
   ok("SA-published", /^Published version 1/.test(one.state) && J(m1.files.map((f) => f.path).sort()) === J(["First.ipynb", "data.csv"]) && m1.title === "First", "published with the file its code reads, and no other", [one, m1]);
   const s1 = await stored(P, "/First.ipynb");
@@ -115,6 +133,8 @@ try {
   await make("/Left.ipynb", doc("l = 1"));
   await show(P, "Left.ipynb");
   await share(P);
+  // (off until its files are listed: a press before that does nothing)
+  await P.until(`!${DLG}.querySelector("#shareupload").disabled`, 15000);
   await P.ev(`(() => { const f = window.fetch; window.fetch = (u, i) => (/share\\/(check|blob)/.test(String(u)) ? new Promise(() => {}) : f(u, i)); ${DLG}.querySelector("#shareupload").click(); return true; })()`);
   for (let i = 0; i < 50 && !(await records(P)).length; i++) await sleep(100);
   const going = await records(P);
