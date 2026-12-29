@@ -83,7 +83,7 @@ async function known(over: () => boolean): Promise<boolean> {
 /** Signed out, with something an account has here out of sight. */
 export const signInWaits = async (): Promise<boolean> => copyHidden() || (ownerNow() === null && signedInHere() === "" && (await awayFor().catch(() => [])).some(Boolean) && ownerNow() === null);
 export const SIGN_IN_SAYS = "Sign in to see your notes. Nothing is lost.";
-export const goSignIn = () => { signInPressed(); location.assign(signInUrl(location.pathname + location.search + location.hash)); };
+export const goSignIn = () => { signInPressed(); location.assign(signInUrl(location.pathname + location.search)); };
 /** …said to who looks for it. True where nothing can be shown. `inside`: what opens says it itself. (What is put away is looked
  *  for meanwhile: it opens at once.) */
 export function signInSays(inside = false): boolean {
