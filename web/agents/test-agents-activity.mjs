@@ -544,18 +544,18 @@ try {
   if (!(await ev(`!!document.querySelector("#wakes-list")`))) await mouse("#chat-activity");
   // (a new last line comes while the second one's End has the focus, and while it's being pressed; then that job ends by itself)
   const says = async (cmd, title) => { const f = join(home, `say-${title}`); writeFileSync(f, ""); const id = /j[0-9a-f]{8}/.exec((await H.tools.call(idle.id, "job", { command: cmd(f), title })).text)[0]; return [id, (x) => appendFileSync(f, `${x}\n`)]; };
-  const [talks, say] = await says((f) => `tail -n 0 -f ${f} & while ! grep -q over ${f}; do sleep 0.1; done`, "talks"), look = () => ev(`(() => { const e = document.activeElement; return [e.closest("[data-job]")?.dataset.job ?? "", e.className || e.id]; })()`);
+  const [talks, say] = await says((f) => `tail -n 0 -f ${f} & while ! grep -q over ${f}; do sleep 0.1; done`, "talks"), inFocus = () => ev(`(() => { const e = document.activeElement; return [e.closest("[data-job]")?.dataset.job ?? "", e.className || e.id]; })()`);
   await seen(`document.querySelectorAll("${LIST} li").length === 3`);
-  const third = `${LIST} [data-job="${talks}"]`, told = async (x) => { say(x); return seen(`document.querySelector(${JSON.stringify(third)})?.textContent.includes(${JSON.stringify(x)})`, 12_000); };
+  const third = `${LIST} [data-job="${talks}"]`, printed = async (x) => { say(x); return seen(`document.querySelector(${JSON.stringify(third)})?.textContent.includes(${JSON.stringify(x)})`, 12_000); };
   await ev(`(document.querySelector(${JSON.stringify(`${third} button`)}).focus(), true)`);
-  const line1 = await told("first news"), focus1 = await look();
+  const line1 = await printed("first news"), focus1 = await inFocus();
   ok("A-jobs-focus", line1 && focus1.join() === `${talks},wl-end`, "a job prints a line: the focus stays on that job's End", [line1, focus1, talks]);
   await until(`!!document.querySelector(${JSON.stringify(`${LIST} [data-job="${js[0]}"]`)})`);
   await ev(`(window.__same = document.querySelector(${JSON.stringify(`${third} button`)}), window.__more = document.querySelector("#wakes-list .wl-more, #wakes-list .wl-rows"), true)`);
-  await told("second news");
+  await printed("second news");
   ok("A-jobs-press", await ev(`window.__same.isConnected && window.__same === document.querySelector(${JSON.stringify(`${third} button`)}) && (!window.__more || window.__more.isConnected)`), "…and it's the same button, so a press under way isn't lost");
   say("over"); await seen(`document.querySelectorAll("${LIST} li").length === 2`, 12_000);
-  const focus2 = await look();
+  const focus2 = await inFocus();
   ok("A-jobs-gone", focus2.join() === ",wakes-list" && (await verb(c1, "job.list")).jobs.length === 2, "the job in focus ends by itself: the focus goes to the list, never to another job's End", focus2);
   await ev(`(document.querySelector("${LIST} li:nth-child(2) button").focus(), true)`);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
