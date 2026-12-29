@@ -51,6 +51,8 @@ export const PER_CONVERSATION = 200;
 export type Watch = {
   id: string; chat: string; kind: WatchKind; created: number; until: number | null;
   state: "armed" | "ended"; ended?: string;
+  /** set before its conversation's context was cleared: its agent doesn't know of it */
+  before?: true;
   spec: Record<string, any>; seen?: Record<string, any>;
   last?: { at: number; what: string }; fired?: number[];
 };
@@ -802,7 +804,7 @@ export function openWatches(o: WatchesOptions) {
 
   return {
     /** A new watch for a conversation, validated; or why not. Written before it's armed. */
-    add(chat: string, spec: unknown): { ok: true; watch: Watch; text: string } | { ok: false; why: string } {
+    add(chat: string, spec: unknown): { ok: true; watch: Watch; text: string; /** its first look at GitHub is over */ looked?: Promise<void> } | { ok: false; why: string } {
       const live = armed().length + (o.others?.() ?? 0);
       if (live >= BACKSTOP) return { ok: false, why: `this host has ${BACKSTOP} watches and sensors, a backstop against a runaway agent (not a quota). End ones you no longer need (watches lists yours), or ask the person` };
       if (armed().filter((w) => w.chat === chat).length >= PER_CONVERSATION) return { ok: false, why: `this conversation has ${PER_CONVERSATION} live watches; end ones you no longer need (watches lists them)` };
@@ -833,12 +835,13 @@ export function openWatches(o: WatchesOptions) {
       changed();
       // (the baseline at once, so what happens from now on is seen; while the person pauses, nothing is read: the
       //  first look comes after they resume)
+      let looked: Promise<void> | undefined;
       if (!st.paused) {
-        if (w.kind === "pr") void pollPrs([`${w.spec.repo}#${w.spec.number}`]);
-        if (w.kind === "repo") void pollRepos([w.spec.repo]);
+        if (w.kind === "pr") looked = pollPrs([`${w.spec.repo}#${w.spec.number}`]);
+        if (w.kind === "repo") looked = pollRepos([w.spec.repo]);
         if (w.kind === "file" && missing) fileSeen(w);
       }
-      return { ok: true, watch: w, text: `Watching: ${describe(w)}. You'll get a message from this host when it fires; you don't need to check.${missing ? ` There's no file there now: every line counts once it appears. If you meant another file, unwatch this and give its ${names ? "address" : "path"}.` : ""}` };
+      return { ok: true, watch: w, ...(looked ? { looked } : {}), text: `Watching: ${describe(w)}. You'll get a message from this host when it fires; you don't need to check.${missing ? ` There's no file there now: every line counts once it appears. If you meant another file, unwatch this and give its ${names ? "address" : "path"}.` : ""}` };
     },
     /** End a watch: an agent its own conversation's (chat), the person any (chat null). Written before it ends. */
     cancel(chat: string | null, id: string): boolean {
@@ -848,6 +851,12 @@ export function openWatches(o: WatchesOptions) {
       changed();
       return true;
     },
+    /** The conversation's agent starts afresh (Chats.clear): its watches go on, and are listed as from before. */
+    cleared(chat: string) { if (st.watches.some((w) => w.chat === chat && !w.before)) apply((s) => { for (const w of s.watches) if (w.chat === chat) w.before = true; }); },
+    /** Why a live watch's last look failed; null: it didn't, or there was none yet. */
+    failed(id: string): string | null { const c = checks.get(id); return c && !c.ok ? c.error ?? "it failed" : null; },
+    /** How many messages of a watch wait to be sent to its conversation: what it saw before it ended still goes. */
+    waiting(chat: string, id: string): number { return (st.held[chat] ?? []).filter((h) => h.line.startsWith(`[watch ${id}, `)).length; },
     /** Every live watch of a conversation ended (it was removed). */
     forget(chat: string) {
       const b = batching.get(chat); if (b) { clearTimeout(b); batching.delete(chat); }

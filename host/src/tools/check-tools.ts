@@ -50,7 +50,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
   function sagebrush(chat: string, args: string[], cwd: string, ms: number): Promise<Ran> {
     const { cmd, refused } = o.command();
     if (refused) throw new FsError(`this can't be done here, and the person has to change it: ${refused}`);
-    if (!cmd) throw new FsError(`the sagebrush program isn't on this host${OLDEST ? `, or only one older than ${OLDEST}` : ""}, so this can't be done here (the person installs it: curl -fsSL https://get.sagebrush.space/install.sh | sh)`);
+    if (!cmd) throw new FsError(`the sagebrush program isn't on this host${OLDEST ? `, or only one older than ${OLDEST}` : ""}, so this can't be done here: go on without it, and say so to the person. Installing it is theirs to do, not yours: https://get.sagebrush.space/install.sh`);
     if (running.has(chat)) throw new FsError("another build or check of yours is still running: wait for it");
     if (running.size >= L.atOnce) throw new FsError(`${running.size} builds and checks are running on this host now: try again in a while`);
     return new Promise((done, fail) => {

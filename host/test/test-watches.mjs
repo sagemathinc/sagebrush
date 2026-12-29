@@ -12,6 +12,8 @@ import { startHost, underWork } from "../src/main.ts";
 import { BUDGET, BUDGET_STATE, WakeBudget } from "../src/watches/budget.ts";
 import { BACKSTOP, PER_CONVERSATION, openWatches, sameFile, validateSpec } from "../src/watches/watches.ts";
 import { watchReach } from "../src/watches/reach.ts";
+import { ToolTable } from "../src/tools/table.ts";
+import { registerWatchTools } from "../src/tools/watch-tools.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -66,6 +68,42 @@ const settle = () => new Promise((r) => setTimeout(r, 80));
 // (a watch's first reads, started as it's armed, finished: what's asserted after them never races them)
 const firstReads = (ws) => until(() => ws.overview().every((x) => x.state !== "armed" || x.checked), 5_000);
 
+await part("the tools' answers", async () => {
+  const T = new ToolTable(), { ws, delivered } = harness("tools"), call = async (n, x, chat = "c1") => (await T.call(chat, n, x)).text;
+  gh({});
+  registerWatchTools(T, ws, { lookMs: 1500 });
+  // (GitHub is looked at before the answer: a name that can't be seen is said at once)
+  const no = await call("watch", { kind: "pr", repo: "a/b", number: 96 }), nr = await call("watch", { kind: "repo", repo: "zz/none", events: ["issue"] });
+  const id = (x) => /w[0-9a-f]{8}/.exec(x)[0];
+  ok(/^Watching: /.test(no) && /But it can't be seen on GitHub now \(.*Could not resolve to a PullRequest/.test(no) && no.includes(`unwatch ${id(no)}`), "a pull request that isn't there: said as it's set", no);
+  ok(/But it can't be seen on GitHub now \(issues: .*Not Found/.test(nr), "…a repository too", nr);
+  const yes = await call("watch", { kind: "pr", repo: "a/b", number: 5 });
+  ok(/^Watching: /.test(yes) && !/can't be seen/.test(yes), "one that is there: nothing of it", yes);
+  const t0 = Date.now(), slow = await call("watch", { kind: "pr", repo: "a/b", number: 99 });
+  ok(/^Watching: /.test(slow) && !/can't be seen/.test(slow) && Date.now() - t0 < 10_000, "GitHub that doesn't answer: the watch is set all the same, and the answer waits only so long", [slow, Date.now() - t0]);
+  // (over by the time it's answered: never said to be armed)
+  gh({ prs: { 7: pr({ state: "MERGED" }) } });
+  const over = await call("watch", { kind: "pr", repo: "a/b", number: 7 });
+  ok(/^Not watching any more: w[0-9a-f]{8}: .*; ended \(/.test(over) && / What it saw comes to you as a message\.$/.test(over) && !/armed/.test(over), "a pull request merged already: its watch is over, and that's said", over);
+  ok(await until(() => delivered.some((d) => d.text.includes(id(over))), 5000), "…and its message comes", delivered);
+  const p99 = call("watch", { kind: "pr", repo: "a/b", number: 99 }), w99 = ws.list("c1").at(-1).id; ws.cancel(null, w99); const cut = await p99;
+  ok(cut.startsWith(`Not watching any more: ${w99}: `) && !/armed/.test(cut), "…one the person ended meanwhile too", cut);
+  gh({});
+  // (what a watch saw before it was ended still comes: said)
+  const f = join(home, "work", "tools.log"); mkdirSync(join(home, "work"), { recursive: true }); writeFileSync(f, "a\n");
+  const w = id(await call("watch", { kind: "file", path: "tools.log" })); appendFileSync(f, "b\n"); ws.tick();
+  const e1 = await call("unwatch", { id: w }), e2 = await call("unwatch", { id: id(yes) });
+  ok(e1 === `Ended ${w}. What it saw before this still comes to you as a message.` && e2 === `Ended ${id(yes)}.`, "unwatch: says whether a message of it is still to come", [e1, e2]);
+  ok(await until(() => delivered.some((d) => d.text.includes(w)), 5000), "…and it comes", delivered);
+  const now0 = id(await call("watch", { kind: "time", in_minutes: 0, note: "now" })); ws.tick();
+  const e3 = await call("unwatch", { id: now0 }), e4 = await call("unwatch", { id: now0 }, "c2");
+  ok(e3 === `${now0} had ended already. What it saw before this still comes to you as a message.` && e4 === `No live watch ${now0} of this conversation.`, "one that ended by itself, its message still to come: both said, to its own conversation", [e3, e4]);
+  ok(await until(() => delivered.some((d) => d.text.includes(now0)), 5000) && /^No live watch/.test(await call("unwatch", { id: now0 })), "…once it has come, there's none", delivered);
+  // (the context cleared: the agent doesn't know these)
+  ws.cleared("c1"); const after = id(await call("watch", { kind: "time", every_minutes: 60 })), all = (await call("watches", {})).split("\n");
+  ok(all.every((l) => l.startsWith("- (set before the context was cleared) ") === !l.includes(after)) && all.length >= 5, "after a clear: those from before are listed as such", all);
+  ws.stop();
+});
 await part("validation, PRs, repos, files", async () => {
   // ---- validation: data only, never a command
   const v = (s) => validateSpec(s, t);
@@ -863,6 +901,8 @@ await part("the assembled host", async () => {
     await H.tools.call(id, "watch", { kind: "time", in_minutes: 0, note: "now" });
     H.watches.tick();
     ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.method === "chat.message" && n.params.event.params.author === "host" && /a reminder: "now"/.test(n.params.event.params.text ?? "")), 15_000), "a wake: in the conversation as the host's message");
+    const seen1 = (await H.tools.call(id, "watches", {})).text, cl = await client.call("chat.clear", { conversation: id, stop: true }), seen2 = (await H.tools.call(id, "watches", {})).text;
+    ok(!/before the context was cleared/.test(seen1) && cl.result?.cleared === true && seen2.split("\n").every((l) => l.startsWith("- (set before the context was cleared) ")), "a chat's context cleared: its watches are listed as from before", [seen1, cl, seen2]);
     // (a wake whose turn can't start: in the conversation once, the person told in a notice; never written again)
     const id2 = (await client.call("chat.create", { agent: "claude", title: "w2" })).result.conversation.id;
     const turn = H.chats.claude.turn;

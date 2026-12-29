@@ -39,20 +39,37 @@ function told(files: "host" | "read" | null, minutes = 1) {
   };
 }
 
-export function registerWatchTools(t: ToolTable, ws: Watches) {
+/** How long the answer to `watch` waits for its first look at GitHub, so that a repository or pull request that can't be
+ *  seen is said at once. */
+const LOOK_MS = 15_000;
+const within = async (p: Promise<void>, ms: number) => { let tm: ReturnType<typeof setTimeout> | undefined; try { await Promise.race([p.catch(() => {}), new Promise<void>((r) => { tm = setTimeout(r, ms); })]); } finally { clearTimeout(tm); } };
+
+export function registerWatchTools(t: ToolTable, ws: Watches, o: { lookMs?: number } = {}) {
   t.register({
     name: "watch",
     ...told("host"),
     told: (chat) => told(ws.files(chat), ws.reminderMinutes(chat)),
     // (what the calling conversation's agent may not read is refused here, whatever it was told: watches.ts add)
-    handler: (chat, a) => { const r = ws.add(chat, a); return r.ok ? r.text : `Not watching: ${r.why}`; },
+    handler: async (chat, a) => {
+      const r = ws.add(chat, a);
+      if (!r.ok) return `Not watching: ${r.why}`;
+      if (r.looked) await within(r.looked, o.lookMs ?? LOOK_MS);
+      // (over already: its first look found the pull request closed, say, or the person ended it meanwhile)
+      const w = ws.get(r.watch.id), more = ws.waiting(chat, r.watch.id) ? " What it saw comes to you as a message." : "";
+      if (w?.state !== "armed") return `Not watching any more: ${w ? ws.describe(w) : `${r.watch.id} was ended`}.${more}`;
+      const no = r.looked ? ws.failed(r.watch.id) : null;
+      return `${r.text}${no ? ` But it can't be seen on GitHub now (${no.slice(0, 200)}). It's looked at again as it goes on; if the name is wrong, or this host may not read it, unwatch ${r.watch.id}.` : ""}`;
+    },
     uses: WATCH_USES,
   });
   t.register({
     name: "unwatch",
     description: "End one of this conversation's watches, by its id (watches lists them).",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
-    handler: (chat, a) => (ws.cancel(chat, String(a.id)) ? `Ended ${a.id}.` : `No live watch ${String(a.id).slice(0, 20)} of this conversation.`),
+    handler: (chat, a) => {
+      const id = String(a.id), ended = ws.cancel(chat, id), more = ws.waiting(chat, id) ? " What it saw before this still comes to you as a message." : "";
+      return ended ? `Ended ${id}.${more}` : more ? `${id.slice(0, 20)} had ended already.${more}` : `No live watch ${id.slice(0, 20)} of this conversation.`;
+    },
     uses: [],
   });
   t.register({
@@ -62,7 +79,7 @@ export function registerWatchTools(t: ToolTable, ws: Watches) {
     handler: (chat) => {
       const mine = ws.list(chat);
       if (!mine.length) return "This conversation has no watches. watch sets one.";
-      return (ws.isPaused() ? "The person has paused wake-ups on this host: nothing is checked or sent until they resume, and a wake already on its way is held.\n" : "") + mine.map((w) => `- ${ws.describe(w)}`).join("\n");
+      return (ws.isPaused() ? "The person has paused wake-ups on this host: nothing is checked or sent until they resume, and a wake already on its way is held.\n" : "") + mine.map((w) => `- ${w.before ? "(set before the context was cleared) " : ""}${ws.describe(w)}`).join("\n");
     },
     uses: [],
   });

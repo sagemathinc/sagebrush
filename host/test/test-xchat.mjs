@@ -197,6 +197,8 @@ process.env.STUB_LOG = join(home, "stub.log");
   const refused = await Promise.all([{ link: far }, { conversation: other }, { conversation: other, words: "quokka" }, { link: "message:cccccccccccccccc/x" }].map(find));
   ok(refused.every((r) => r.isError && !/quokka|theirs/.test(r.text)) && new Set(refused.map((r) => r.text)).size === 1, "an agent that may not read other chats: refused, whether the message is there or not", refused);
   ok(links(await find({ words: "loops", max: 1 })).length === 1 && !("conversation" in tools.withUses(me).find((t) => t.name === "find_message").inputSchema.properties), "…its own chat still, and it isn't told of the others");
+  const typo = (await find({ query: "loops" })).text;
+  ok(/no argument query, .*it takes words, /.test(typo) && !/conversation/.test(typo), "…and a wrong argument's answer names only those it was told", typo);
   may = true;
   X.setAgents(false);
   const off = await Promise.all([{ link: far }, { conversation: other }].map(find));
