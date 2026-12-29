@@ -9,6 +9,10 @@ import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { onTermLook, setTermLook, termLook } from "./host-term";
 import { openHostsDialog } from "./hosts";
+import { boardPlace, fileMode } from "./home";
+import { myBrowsers } from "./my-files";
+import { mayUse } from "./plus-menu";
+import { sideInSight } from "./side";
 import { state } from "./session";
 import { dictation, hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
@@ -33,7 +37,11 @@ export async function openSettings(returnTo: () => HTMLElement | null) {
     terminal: hasHosts() ? { now: termLook, set: setTermLook, on: (f) => { onTermLook.add(f); return () => void onTermLook.delete(f); } } : null,
     // (turned off while it listens: it stops, and what was heard is in the draft, as by its own Turn off)
     voice: dictation?.available ? { now: dictationOn, set: (on) => { if (!on) dictation.finish(); setDictation(on); }, on: onDictationChange, about: DICTATION_COPY.ask } : null,
-    live: () => ({ hosts: hostsHidden() ? [] : hostRecords(), hostAgents, hostPanel: hooks.hostPanel, menu: hooks.sideMenuItems, thread: state.threads.find((t) => t.id === state.current) ?? null, chat: state.current, addHost: openHostsDialog }),
+    live: () => {
+      // (at Home and on the board no chat is shown)
+      const chat = fileMode || boardPlace.on ? null : state.current;
+      return { hosts: hostsHidden() ? [] : hostRecords(), hostAgents, hostPanel: hooks.hostPanel, menu: hooks.sideMenuItems, thread: state.threads.find((t) => t.id === chat) ?? null, chat, mayUse: chat === null ? null : mayUse(), recovery: !!myBrowsers(), side: sideInSight, addHost: openHostsDialog };
+    },
   }, returnTo);
 }
 

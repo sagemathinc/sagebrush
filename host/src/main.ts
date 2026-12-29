@@ -461,7 +461,7 @@ export function startHost(o: HostOptions) {
       wake: (chat, text) => { if (!watches!.wakeSaved(chat, text)) watches!.wake(chat, text); },
       note: (chat, text) => ch.leaveNote(chat, text),
     });
-    registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)]);
+    registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)], () => transport?.notify("sensor.changed", {}));
     registerSensorApprovalVerbs(verbs, ss);
     // (cloning an agent: the person's own clones, and what an agent may ask them for; a file of requests that can't be
     //  read is left as it is, and nothing is cloned)

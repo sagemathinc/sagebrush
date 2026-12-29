@@ -17,10 +17,10 @@ ok(list.length >= 20, "the list is read", list.map((s) => s.name));
 const first = (q) => find(list, q)[0]?.name, has = (q, name) => find(list, q).some((s) => s.name === name);
 for (const [q, name] of [
   ["wakes", "Wakes a day"], ["how often can my agents start", "Wakes a day"], ["how often may my agents wake", "Wakes a day"], ["project", "Name and project"], ["tags", "Name and tags"], ["wake limit", "Wakes a day"], ["budget", "Wakes a day"], ["pause wakes", "Pause all wake-ups"], ["maximum wakeups lab box", "Wakes a day"],
-  ["model", "Agent, model and thinking"], ["thinking", "Agent, model and thinking"], ["update", "Version and updates"], ["log in to Claude", "Sign-ins"], ["recovery code", "Browsers and recovery"],
-  ["permissions", "What this chat's agent may use"], ["usage", "Usage and cost"], ["Délete account", "Delete account"], ["rename", "Name and tags"], ["log out", "Sign out"], ["add computer", "Add a host"],
+  ["model", "Agent and model"], ["thinking", "Agent and model"], ["update", "Version and updates"], ["log in to Claude", "Sign-ins"], ["recovery code", "Browsers and recovery"],
+  ["permission mode", "What it may do"], ["permissions", "What it may use"], ["hold messages", "Hold agents' messages to each other"], ["email", "Account"], ["usage", "Usage and cost"], ["Délete account", "Delete account"], ["rename", "Rename this chat"], ["log out", "Sign out"], ["add computer", "Add a host"],
 ]) ok(first(q) === name || has(q, name) && find(list, q).length <= 6, `“${q}” finds ${name}`, find(list, q).map((s) => s.name));
-for (const [q, name] of [["wakes", "Wakes a day"], ["sign out", "Sign out"], ["delete account", "Delete account"], ["memory", "Memory"]]) ok(first(q) === name, `“${q}”: ${name} comes first`, first(q));
+for (const [q, name] of [["wakes", "Wakes a day"], ["sign out", "Sign out"], ["delete account", "Delete account"], ["memory", "Memory"], ["rename", "Rename this chat"], ["forget this host", "Forget this host"], ["pause all", "Pause all wake-ups"]]) ok(first(q) === name, `“${q}”: ${name} comes first`, first(q));
 ok(!find(list, "").length && !find(list, "  ").length && !find(list, "zebra").length && !find(list, "wakes zebra").length, "nothing typed, or a word no setting has: nothing");
 console.log(`${n - fails}/${n}`);
 process.exit(fails ? 1 : 0);

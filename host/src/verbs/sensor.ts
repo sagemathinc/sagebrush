@@ -23,7 +23,7 @@ import { invisibleIn, type Sensors } from "../sensors/sensors.ts";
 const refused = (why: string): never => { throw new VerbError(ERR.BAD_PARAMS, why); };
 const only = (o: Record<string, unknown>, keys: string[]) => { for (const k of Object.keys(o)) if (!keys.includes(k)) refused(`there's no field ${k.slice(0, 40)}`); };
 
-export function registerSensorVerbs(t: VerbTable, ws: Watches, budget: WakeBudget, ends: ((id: string) => boolean)[] = []) {
+export function registerSensorVerbs(t: VerbTable, ws: Watches, budget: WakeBudget, ends: ((id: string) => boolean)[] = [], changed = () => {}) {
   t.register({
     name: "sensor.list",
     params: (raw) => { only(obj(raw), []); return {}; },
@@ -57,7 +57,7 @@ export function registerSensorVerbs(t: VerbTable, ws: Watches, budget: WakeBudge
       if (o.daily === undefined && !o.raise) refused("give daily, or raise: true");
       return { daily: o.daily as number | null | undefined, raise: o.raise === true };
     },
-    handler: (p) => { try { budget.set(p); } catch (e) { refused((e as Error).message); } return { budget: budget.view() }; },
+    handler: (p) => { try { budget.set(p); } catch (e) { refused((e as Error).message); } changed(); return { budget: budget.view() }; },
   });
 }
 

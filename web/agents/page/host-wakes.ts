@@ -22,7 +22,9 @@ export function wakesOf(link: HostLink) {
   const set = press("Set", () => void typed()), more = press("1,000 more for 24 hours", () => void change({ raise: true })), usual = press("Usual number", () => void change({ daily: null }));
   const used = el("small"), said = el("small", { className: "ha-note" }), pause = el("input", { type: "checkbox", disabled: true });
   said.setAttribute("role", "status");
-  let now: { budget: Budget; paused: boolean } | null = null, typing = false, busy = false, asked = 0, changes = 0, wants = false, gen = -1;
+  let now: { budget: Budget; paused: boolean } | null = null, typing = false, busy = false, asked = 0, changes = 0, gen = -1;
+  /** why there is no number, once it was asked for; and whether something changed there while a change of ours was sent */
+  let none = "", missed = false;
   /** it was asked for: so it is again on each new connection */
   let shown = false;
   /** the person's number, or the host's own, without what was allowed for 24 hours */
@@ -41,20 +43,23 @@ export function wakesOf(link: HostLink) {
       used.textContent = `${num(b.used)} used in the last 24 hours${extra > 0 ? `, of ${num(b.limit)}: ${num(extra)} more are allowed for now` : ""}.`;
       pause.checked = now.paused;
       usual.hidden = b.daily === null;
-    } else used.textContent = link.client ? "…" : `Shown when ${host} is connected.`;
+    } else used.textContent = link.client ? none || "…" : `Shown when ${host} is connected.`;
   }
   async function read() {
     const c = link.client, mine = ++asked, was = changes;
     shown = true; gen = link.gen;
-    if (!c) return draw();
+    if (!c) { none = ""; return draw(); }
     const r = await c.call("sensor.list", {});
     // (one asked for later, or begun before a change made here, says nothing any more)
-    if (mine !== asked || was !== changes || link.client !== c) return;
+    if (mine !== asked || link.client !== c) return;
+    if (was !== changes) { if (busy) missed = true; else void read(); return; }
     const l = r.result as { budget?: Budget; paused?: unknown } | undefined;
-    if (l && Number.isSafeInteger(l.budget?.limit)) { now = { budget: l.budget!, paused: l.paused === true }; said.textContent = ""; }
-    else { now = null; draw(); used.textContent = r.error?.code === NO_METHOD ? `${host} runs an older host program, which has no such limit. Update it there.` : `Not read from ${host}: ${why(r)}.`; return; }
+    if (l && Number.isSafeInteger(l.budget?.limit)) {
+      // (what was said of a change made here goes once the number is another)
+      if (now?.budget.limit !== l.budget!.limit) said.textContent = "";
+      now = { budget: l.budget!, paused: l.paused === true }; none = "";
+    } else { now = null; none = r.error?.code === NO_METHOD ? `${host} runs an older host program, which has no such limit. Update it there.` : `Not read from ${host}: ${why(r)}.`; }
     draw();
-    if (wants) { wants = false; box.focus(); box.select(); }
   }
   /** One change, sent; false: the host doesn't have it, which is said. */
   async function send(verb: string, p: object, done: (r: any) => void) {
@@ -64,12 +69,13 @@ export function wakesOf(link: HostLink) {
     if (r.result) done(r.result); else said.textContent = `Not changed: ${why(r)}.`;
     draw();
     // (no answer: it may have been done all the same)
-    if (!r.result) { const words = said.textContent; await read(); said.textContent = words; }
+    if (!r.result) { missed = false; const words = said.textContent; await read(); said.textContent = words; }
+    else if (missed) { missed = false; void read(); }
     return !!r.result;
   }
   const change = (p: { daily?: number | null; raise?: true }) => send("sensor.budget", p, (r: { budget: Budget }) => { typing = false; now = { ...now!, budget: r.budget }; said.textContent = `Saved: ${num(r.budget.limit)} for now.`; });
   function typed() {
-    const t = box.value.trim().replace(/,/g, ""), n = Number(t);
+    const t = box.value.trim(), n = Number(t);
     if (!/^\d+$/.test(t) || n < 1 || n > MOST) { said.textContent = `Give a whole number from 1 to ${num(MOST)}.`; box.focus(); return; }
     return change({ daily: n });
   }
@@ -87,8 +93,8 @@ export function wakesOf(link: HostLink) {
     el: el("dd", { className: "hp-wakes" }, el("div", { className: "hp-wakes-set" }, "At most", box, set), used, el("small", { textContent: WAKES_ARE }), el("div", { className: "hp-wakes-more" }, more, usual),
       el("label", { className: "clq-tick" }, pause, el("span", {}, "Pause all wake-ups", el("small", { textContent: "What comes up is kept until you untick this." }))), said),
     draw, read,
-    /** the caret in the number, once it's known */
-    focus: () => { wants = true; },
-    told: (method: string) => { if (method === "sensor.changed" && now && !busy) void read(); },
+    /** its controls, to go to */
+    box, pause,
+    told: (method: string) => { if (method !== "sensor.changed" || !now) return; if (busy) missed = true; else void read(); },
   };
 }

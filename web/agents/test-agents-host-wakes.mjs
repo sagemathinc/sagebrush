@@ -68,7 +68,7 @@ try {
   }
   await size(1280, 900);
 
-  for (const bad of ["0", "100001", "many", "1.5", ""]) { await type("5"); await type(bad || " "); await press("Set"); if (!(await said(/whole number from 1 to 100,000/)) || (await budget()).daily !== null) { ok(false, `HK-bad: ${bad || "nothing"} is refused`, await text()); } }
+  for (const bad of ["0", "100001", "many", "1.5", "1,5", "1,000", ""]) { await type("5"); await type(bad || " "); await press("Set"); if (!(await said(/whole number from 1 to 100,000/)) || (await budget()).daily !== null) { ok(false, `HK-bad: ${bad || "nothing"} is refused`, await text()); } }
   ok((await budget()).daily === null, "HK-bad: what isn't a number of wakes is refused, and the limit stays");
   await enter("Escape", 27);
   ok(await seen(`!!${D} && ${box}.value === "2000"`), "HK-escape: Escape gives back the number that holds, and the window stays open");
@@ -79,10 +79,15 @@ try {
   await press("Usual number");
   ok(await seen(`${box}.value === "2000"`) && (await budget()).daily === null, "HK-usual: given back", await budget());
 
-  // ---- changed in another browser
+  // ---- changed in another browser (1,000 more are allowed for now)
   const reopen = async () => { await P.ev(`(${D}.querySelector("summary").click(), true)`); await sleep(100); await P.ev(`(${D}.querySelector("summary").click(), true)`); };
-  await verb("sensor.budget", { daily: 700 }); await reopen();
-  ok(await seen(`${box}.value === "700"`), "HK-other: what another browser set is shown", await P.ev(`${box}.value`));
+  await type("300"); await enter(); await said(/Saved: 1,300/); await verb("sensor.budget", { daily: 700 });
+  ok(await seen(`${box}.value === "700"`) && !(await said(/Saved: 1,300/, 300)), "HK-other: what another browser set is shown, Details left open, and “Saved” of the number before goes", await text());
+  await verb("sensor.pause", { paused: true }); await seen(`${W}.querySelector("input[type=checkbox]").checked`);
+  at["sensor.budget"] = async (real) => { const r = await real(); await verb("sensor.pause", { paused: false }); await sleep(300); return r; };
+  await type("750"); await enter();
+  ok(await said(/Saved: 1,750/) && await seen(`!${W}.querySelector("input[type=checkbox]").checked`), "HK-other-meanwhile: resumed elsewhere while a number was being saved here: shown", await verb("sensor.list"));
+  delete at["sensor.budget"];
   await type("1234"); await verb("sensor.budget", { daily: 800 }); await verb("sensor.pause", { paused: true }); await reopen();
   ok(await seen(`${W}.querySelector("input[type=checkbox]").checked`) && (await P.ev(`${box}.value`)) === "1234", "HK-typing: but never over a number being typed", await P.ev(`${box}.value`));
   await P.ev(`(${box}.focus(), true)`); await enter("Escape", 27); await seen(`${box}.value === "800"`);
@@ -123,8 +128,11 @@ try {
   await P.ev(`(${D}.close(), true)`);
   const chat = (await verb("chat.create", { agent: "claude", title: "harbor" })).conversation.id, its = `document.querySelector('#threads .thread[data-thread="${chat}"]')`;
   await P.until(`!!${its}`); await P.ev(`(${its}.click(), true)`); await P.until(`${its}?.classList.contains("on")`);
-  await settings("rename"); const named0 = await found(); await enter();
-  ok(/^Name and (tags|project) “harbor”, this chat/.test(named0[0]) && await seen(`[...document.querySelectorAll("dialog[open] h3")].some((h) => /^Name and (tags|project)/.test(h.textContent))`), "HK-rename: “rename” finds the chat's name, and opens its window", named0);
+  await settings("rename"); const title0 = await found(); await enter();
+  ok(title0[0] === "Rename this chat “harbor”, this chat" && await seen(`document.activeElement?.getAttribute("aria-label") === "Chat name" && document.activeElement.value === "harbor"`), "HK-rename: “rename” finds the chat's title, and opens it for typing", title0);
+  await enter("Escape", 27); await seen(`!!${its}`);
+  await settings("tags"); const named0 = await found(); await enter();
+  ok(/^Name and (tags|project) “harbor”, this chat/.test(named0[0]) && await seen(`[...document.querySelectorAll("dialog[open] h3")].some((h) => /^Name and (tags|project)/.test(h.textContent))`), "HK-tags: “tags” finds the name its agent is written to by, and opens its window", named0);
   await open(); await seen(`${box}?.value === "800"`);
   // (signed out while Settings names the computer)
   await P.ev(`(${D}.close(), true)`); await settings("");
@@ -147,6 +155,8 @@ try {
   at["sensor.list"] = async () => ({ error: { code: -32601, message: "no such method" } });
   await open();
   ok(await said(/lab box runs an older host program, which has no such limit/) && await P.ev(`${box}.disabled`), "HK-old: a host from before it says so, with nothing to press", await text());
+  await verb("chat.create", { agent: "claude", title: "another" }); await seen(`/2 chats/.test(${D}.innerText)`);
+  ok(await said(/lab box runs an older host program/, 500), "HK-old-stays: and goes on saying so as the window is drawn again", await text());
   ok(!P.errors.length, "HK-errors: no error in the page", P.errors);
 } catch (e) { ok(false, "stopped early", String(e?.stack ?? e).slice(0, 600)); }
 finally { try { H.stop(); } catch {} server.kill(); await B.close(); }
