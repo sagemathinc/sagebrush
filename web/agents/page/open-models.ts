@@ -147,6 +147,20 @@ export async function chooseOpenModel(t = current()): Promise<{ was: OpenModel |
   return before;
 }
 
+/** Another key for the open model of a chat, once its provider refused the one it has: the model stays. */
+export async function otherKey(t = current()): Promise<void> {
+  const now = modelOf(t.id);
+  if (!now || now.provider === "webllm") return;
+  let got: Awaited<ReturnType<typeof load>>;
+  try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return; }
+  if (current().id !== t.id) return;
+  picking?.gone.abort();
+  const mine = picking = { chat: t.id, gone: new AbortController() };
+  const m = await got.c.pickOpenModel(now, undefined, mine.gone.signal, true);
+  if (picking === mine) picking = null;
+  if (m) { renderAll(); renderHeader(); }
+}
+
 /** The same, and a line in the chat says which model it goes on with, if it has turns: whether one was picked. */
 export async function changeOpenModel(t = current()): Promise<boolean> {
   const had = await chooseOpenModel(t);

@@ -1771,6 +1771,22 @@ const hostAgents: import("./state").HostAgents = {
     else if (!r && l.chats.thread(id)?.entries.findLast((e) => e.kind === "turn")?.turn_id === turn.turn_id) toast("Nothing is waiting there. Send your message again.", 5000);
   },
   insteadOf,
+  modelGone(id) { const l = hostOf(id), s = summaryOf(id); return !!l && s?.agent === "open" && !!standing(l, { agent: "open", model: s.model }).gone; },
+  newKey(id) {
+    const l = hostOf(id);
+    void (async () => {
+      if (!l || !(await ensure(l))) return;
+      await openOn(l);
+      // (an endpoint's key is given with the model, in the chat's settings)
+      const m = l.open?.models.find((x) => x.id === summaryOf(id)?.model);
+      if (m?.provider !== "openrouter") return settings(id);
+      const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open, m);
+      if (!got || l.forgotten.signal.aborted) return;
+      if ("no" in got) return settings(id, undefined, got.no);
+      await openOn(l); redraw();
+      toast(`${l.record.name} asks with the new key from now on.`, 5000);
+    })();
+  },
   dontGoOn(id, turn) {
     const l = hostOf(id);
     if (!l?.chats.mayGoOn(id, turn)) return null;

@@ -306,6 +306,7 @@ const sse = (o) => {
   const calls = o.calls ?? (o.call ? [o.call] : null);
   if (calls) chunks.push(ch({ role: "assistant", ...(o.text ? { content: o.text } : {}), tool_calls: calls.map((c, i) => ({ index: i, id: o.noIds ? undefined : `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
   else { for (const t of o.pieces ?? (o.text ? [o.text] : [])) chunks.push(ch({ role: "assistant", content: t, ...(o.annotations ? { annotations: o.annotations } : {}) })); chunks.push(ch({}, o.finish ?? "stop")); }
+  if (o.error) return new Response(chunks.slice(0, -1).join("") + `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", error: o.error, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`, { headers: { "content-type": "text/event-stream" } });
   chunks.push(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.001, ...(o.searches ? { server_tool_use_details: { web_search_requests: o.searches } } : {}) } })}\n\n`, "data: [DONE]\n\n");
   // (holds: what each piece waits for before it's sent)
   if (o.holds) return new Response(new ReadableStream({ async start(c) { try { for (const [i, x] of chunks.entries()) { await o.holds[i]; c.enqueue(new TextEncoder().encode(x)); } c.close(); } catch {} } }), { headers: { "content-type": "text/event-stream" } });
@@ -1213,12 +1214,22 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const own = H.models.add({ provider: "endpoint", base: H.models.get(m.id).base, model: "own-7b" }).id, afford = "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 12.";
   let i402 = 0;
   for (const [message, code, on, limit_source, raw, behind] of [[`${afford} To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit`, "credit_limit"], [`${afford} To increase, visit https://openrouter.ai/settings/credits and add more credits`, "no_credits"], ["Something", "no_credits", "", "openrouter_credits"],
-    [afford, "credit"], ["Your account or API key has insufficient credits", "credit"], ["Insufficient credits on your plan", "open_model", own], ["This key's credit limit is used up: see https://openrouter.ai/settings/keys", "open_model", own], ["Provider returned error", "open_model", "", "", "Insufficient Balance"], ["Insufficient balance", "open_model", "", "", "", "Acme"]]) {
+    [afford, "credit"], ["Your account or API key has insufficient credits", "credit"], ["Insufficient credits on your plan", "open_model", own], ["This key's credit limit is used up: see https://openrouter.ai/settings/keys", "open_model", own], ["Provider returned error", "open_model", "", "", "Insufficient Balance"], ["Insufficient balance", "open_model", "", "", "", "Acme"],
+    ["This API key has reached its credit limit.", "credit_limit"], ["Your account or API key credit limit was reached.", "credit"], ["Provider returned error", "open_model", "", "", "OpenRouter says: Please retry"]]) {
     script = () => ({ status: 402, error: { error: { code: 402, message, metadata: { ...(limit_source ? { limit_source } : {}), ...(raw ? { raw, provider_name: "P" } : behind ? { provider_name: behind } : {}) } } } });
     const x = newChat(`credit${++i402}`, on || undefined); H.chats.send(x.id, { id: `kk${i402}`, text: "hi" }); await until(() => finished(x.L).length === 1, 30_000);
     const e = events(x.L).find((v) => v.type === "turn_error");
     ok(e?.code === code && (!/^(credit|open_model)$/.test(code) || e.message.includes(raw || message)), `HTTP 402 "${message.slice(-60)}"${on ? " from an endpoint of the person's own" : ""}: ${code}`, e);
   }
+  // (a key's limit that isn't money; and errors once the reply has begun, so inside HTTP 200)
+  for (const [i, [status, error, code, half]] of [[403, { code: 403, message: "API key rate limit exceeded" }, "open_model"], [200, { code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } }, "no_credits", true], [200, { code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" }, "credit_limit", true],
+    [200, { code: 402, message: "This request would exceed your available credits given your current in-flight requests." }, "credit_busy", true], [200, { code: 402, message: "Insufficient credits", metadata: { provider_name: "P" } }, "open_model", true]].entries()) {
+    script = () => (half ? { text: "Half of the", error } : { status, error: { error } });
+    const x = newChat(`mid${i}`); H.chats.send(x.id, { id: `mid-${i}`, text: "hi" }); await until(() => finished(x.L).length === 1, 30_000);
+    const e = events(x.L).find((v) => v.type === "turn_error"), said = events(x.L).filter((v) => v.type === "text_delta").map((v) => v.text).join("");
+    ok(e?.code === code && said === (half ? "Half of the" : ""), `${half ? "in the middle of a reply" : `HTTP ${status}`}, "${error.message.slice(0, 50)}": ${code}`, [e, said]);
+  }
+  { let e = ""; try { H.models.add({ provider: "openrouter", model: "x/y", key: `${KEY.slice(0, 30)} ${KEY.slice(30)}` }); } catch (x) { e = x.message; } ok(/a space or a line break/.test(e), "a key with a space in it: said so", e); }
   { // (which models have the same key, said without a word of any key)
     const twin = `${KEY.slice(0, -12)}ABCDEFGH${KEY.slice(-4)}`, a1 = H.models.add({ provider: "openrouter", model: "twin/one", key: twin }), a2 = H.models.add({ provider: "openrouter", model: "twin/two", key: twin }), v = (id) => H.models.list().find((x) => x.id === id);
     ok(v(m.id).key === a1.key && v(m.id).keyAs !== v(a1.id).keyAs && v(a2.id).keyAs === a1.id && v(own).keyAs === undefined && !JSON.stringify(H.models.list()).includes(twin.slice(-8)), "two keys with the same last four characters are told apart, and one key's models known as that", H.models.list().map((x) => [x.model, x.key, x.keyAs]));

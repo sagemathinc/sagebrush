@@ -14,12 +14,23 @@ export function creditOf(status: number, source: string, said: string, theirs = 
   if (source === "openrouter_key_limit") return "key";
   if (source === "openrouter_credits") return "account";
   if (theirs) return null;
-  const key = /openrouter\.ai\/settings\/keys|\bkey(?:'s)?(?: \w+)? limit\b/i.test(said), account = /openrouter\.ai\/settings\/credits/i.test(said) || (/\baccount\b[^.]*\bcredits?\b/i.test(said) && !/\bkey\b/i.test(said));
-  if (status === 403) return !source && key && !account ? "key" : null;
-  return source || key === account ? "either" : key ? "key" : "account";
+  // (the one page it points to says it; else its words, where they name one of the two. A key's limit on requests or tokens isn't money)
+  const keys = /openrouter\.ai\/settings\/keys/i.test(said), credits = /openrouter\.ai\/settings\/credits/i.test(said), k = /\bkey\b/i.test(said), a = /\baccount\b/i.test(said);
+  const limit = /\bkey(?:'s)?(?: (?:credit|spend(?:ing)?|budget|total|daily|weekly|monthly))? limit\b|\bkey\b[^.]*\b(?:credit|spend(?:ing)?|budget) limit\b/i.test(said);
+  const is = keys !== credits ? (keys ? "key" : "account") : keys ? "either" : limit && !a ? "key" : a && !k && /\baccount\b[^.]*\bcredits?\b/i.test(said) ? "account" : "either";
+  if (status === 403) return !source && is === "key" && !/\b(?:rate|token|request)s?[ -]limit/i.test(said) ? "key" : null;
+  return source ? "either" : is;
 }
 /** …and where it doesn't say which: its own words, after these. */
 export const CREDIT_SAID = "OpenRouter says: ";
+/** An error in the middle of a reply (HTTP 200 by then), where it is one of OpenRouter's credit: in the words it has before a reply. */
+export function creditInStream(ev: any): string | null {
+  const e = ev?.error, md = e?.metadata, src = String(md?.limit_source ?? ""), said = String(e?.message ?? "").slice(0, 400), status = Number(e?.code);
+  if (!e || typeof e !== "object") return null;
+  if (src === "openrouter_in_flight_budget" || (status === 402 && /in[- ]?flight/i.test(said))) return CREDIT_BUSY;
+  const spent = creditOf(status, src, said, (md?.raw ?? null) !== null || !!md?.provider_name);
+  return spent === "key" ? CREDIT_LIMIT : spent === "account" ? NO_CREDITS : spent ? CREDIT_SAID + said : null;
+}
 /** The credit left is set aside for requests that run, or just ran: a passing state (waited out, CREDIT_WAITS). */
 export const CREDIT_BUSY = "OpenRouter says your credit doesn't cover this request together with those still running. Try again when they're done, or add credits on OpenRouter";
 /** How long that's waited for, in units of retryMs (a second): one wait after the other, the first (and any) as long as

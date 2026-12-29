@@ -121,6 +121,10 @@ export type HostAgents = {
   retry(id: string, turn: import("../../workspace/agent-chat/events").Turn): Promise<void>;
   /** the agent or model chosen for the chat since that turn, which has its message: its name, and what installing it there
    *  first downloads; null: still the turn's own */
+  /** the chat's open model isn't on its host any more */
+  modelGone(id: string): boolean;
+  /** another key for the chat's open model, there */
+  newKey(id: string): void;
   insteadOf(id: string, turn: import("../../workspace/agent-chat/events").Turn): { name: string; size?: number } | null;
   /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
   dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
