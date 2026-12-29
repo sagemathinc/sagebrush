@@ -375,7 +375,7 @@ try {
   await fe(`(${P("Paste")}.click(), true)`);
   await shot("paste-field");
   ok("TT-paste-field", await fe(`document.activeElement === ${F} && !${F}.hidden && parseFloat(getComputedStyle(${F}).fontSize) >= 16 && !${P("Paste")}`), "…which opens a text field, in letters an iPhone doesn't zoom in to");
-  await fe(`(() => { const d = new DataTransfer(); d.setData("text/plain", "code\x1b[201~\x03#1\r\n"); ${F}.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`);
+  await fe(`(() => { const d = new DataTransfer(); d.setData("text/plain", "code\\x1b[201~\\x03#1\\r\\n"); ${F}.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`);
   ok("TT-paste-given", await has(/code\[201~#1$/m) && await fe(`${F}.hidden && ${F}.value === "" && document.activeElement.classList.contains('xterm-helper-textarea')`), "…what is pasted is at the prompt at once, without control characters and not run; nothing of it stays in the field");
   await fe(`(${P("Paste")}.click(), ${F}.value = "-two", ${P("Send")}.click(), true)`);
   ok("TT-paste-send", await has(/code\[201~#1-two$/m) && await fe(`${F}.value === ""`), "…or typed there, and sent");
