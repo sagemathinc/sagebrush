@@ -224,6 +224,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (/^numpy\/_(nanfunctions|manip|more|more_ufuncs|pyfunc)\.py$|^numpy\/lib\//.test(path)) return "mod-numpy-arrays";
   // (loadtxt, savetxt, fromfile and tofile: a group of its own)
   if (path === "numpy/_npyio.py") return "mod-numpy-io";
+  // (np.pad and its modes: a group of its own)
+  if (path === "numpy/_pad.py") return "mod-numpy-pad";
   // (matplotlib._colorbar, imported by a figure's first colorbar: a group of its own, mod-matplotlib-colorbar, so that a
   // plot without one doesn't fetch it with matplotlib's other lazy files (mod-matplotlib))
   if (path === "matplotlib/_colorbar.py") return "mod-matplotlib-colorbar";
