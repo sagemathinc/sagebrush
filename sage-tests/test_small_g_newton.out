@@ -1,0 +1,20 @@
+[1, 1, -1/2, -1/2] [(1, 2), (-1/2, 2)]
+[(+Infinity, 2), (1, 2), (-1/2, 2)]
+[-1, -1]
+[(+Infinity, 1), (1, 2)]
+Finite Newton polygon with 3 vertices: (0, 2), (2, 0), (4, 1) Parent for Newton polygons [(0, 2), (2, 0), (4, 1)]
+[-1, -1, 1/2, 1/2] [-1, 1/2] +Infinity 3/2 +Infinity
+[1, 1, -1/2, -1/2] [1, -1/2]
+Finite Newton polygon with 4 vertices: (0, 1), (1, 0), (2, 0), (4, 1) Finite Newton polygon with 3 vertices: (0, 3), (3, 0), (5, 1) Finite Newton polygon with 2 vertices: (0, 2), (2, 0)
+Infinite Newton polygon with 2 vertices: (0, 2), (2, 0) ending by an infinite line of slope 0 0 0 [-1, -1]
+[(0, 0), (1, -1), (3, 3)]
+Finite Newton polygon with 1 vertex: (2, 0) []
+PrecisionError The coefficient of t^1 has not enough precision
+Finite Newton polygon with 3 vertices: (0, 2), (2, 0), (4, 1) Parent for Newton polygons [(0, 2), (2, 0), (4, 1)]
+[-1, -1, 1/2, 1/2] [-1, 1/2] +Infinity 3/2 +Infinity
+[1, 1, -1/2, -1/2] [1, -1/2]
+Finite Newton polygon with 4 vertices: (0, 1), (1, 0), (2, 0), (4, 1) Finite Newton polygon with 3 vertices: (0, 3), (3, 0), (5, 1) Finite Newton polygon with 2 vertices: (0, 2), (2, 0)
+Infinite Newton polygon with 2 vertices: (0, 2), (2, 0) ending by an infinite line of slope 0 0 0 [-1, -1]
+[(0, 0), (1, -1), (3, 3)]
+Finite Newton polygon with 1 vertex: (2, 0) []
+PrecisionError The coefficient of t^1 has not enough precision

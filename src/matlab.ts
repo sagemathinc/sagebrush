@@ -2723,6 +2723,9 @@ class Emitter {
         // (display(X) of a variable shows its name)
         const shown = f.name === "display" && e.args.length === 1 ? e.args[0] : undefined;
         if (shown?.k === "id" && this.isVar(shown.name, scope)) base = `_m.display_as(${base}, ${JSON.stringify(shown.name)})`;
+        // (maskedPattern(X) and namedPattern(X) of a variable take its name)
+        const x = (f.name === "maskedPattern" || f.name === "namedPattern") && e.args.length === 1 ? e.args[0] : undefined;
+        if (x?.k === "id" && this.isVar(x.name, scope)) base = `_m.name_as(${base}, ${JSON.stringify(x.name)})`;
         if (f.name === "builtin") base = this.builtinCall(base, e.args, scope);
         return this.callR(f.name, e.args, base, nargout, scope, e.frame);
       }

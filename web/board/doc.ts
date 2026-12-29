@@ -423,7 +423,7 @@ export function paged(d: BoardDoc): BoardPage[] {
     visit(d.nodes ?? []);
     let i = 1;
     while (taken.has("page-" + i)) i++;
-    const p: any = { id: "page-" + i, title: "Page 1" };
+    const p: any = { id: "page-" + i };
     for (const k of PAGE_KEYS) if (d[k] !== undefined) { p[k] = d[k]; delete d[k]; }
     p.nodes ??= [];
     d.pages = [p];
@@ -707,6 +707,67 @@ export function* cleanDocSteps(d: any): Steps<BoardDoc> {
 // A document's keys in a file, in this order: what it is, its settings, its
 // content, and its pictures (data: URLs, possibly large) last.
 const DOC_KEYS = ["format", "version", "title", "mode", "engine", "seed", "refBase", "tools", "intro", "layout", "columns", "direction", "slide", "background", "nodes", "edges", "steps", "pages", "images"];
+
+// Extra fields belong to the stored revision. Keep them out of the editor, including
+// its comparisons and Undo. Never put back a known field the person removed.
+export function carryFields(base: BoardDoc, edit: BoardDoc): BoardDoc {
+  // (in here, so that a bundle without this function has no lists either: the export)
+  const nodeFields = new Set(("id kind title text image code hideCode mode detail ref color shape fit x y w h preview layout columns direction children " +
+    "points size opacity emoji icon input options required min max step low high lines answer note check checkMs hints next decide example attempts wrongAttempts result").split(" "));
+  const edgeFields = new Set(["from", "to", "label", "hidden", "arrow", "line"]);
+  const pageFields = new Set(["id", "title", "template", "uses", ...PAGE_KEYS]);
+  const boardFields = new Set([...DOC_KEYS, "id", "template", "uses"]);
+  function extra<T extends object>(old: any, next: T, known: Set<string>): T {
+    if (!old) return next;
+    const keys = Object.keys(old).filter(k => !known.has(k) && !Object.hasOwn(next, k));
+    return keys.length ? { ...next, ...Object.fromEntries(keys.map(k => [k, old[k]])) } : next;
+  }
+  function items<T extends BoardPage | BoardDoc>(old: BoardPage | BoardDoc, next: T): T {
+    // Item ids belong to a page, even when the items move into or out of groups.
+    const byId = new Map<string, DocNode>();
+    function index(nodes?: DocNode[]) {
+      if (Array.isArray(nodes)) for (const n of nodes) if (n?.id != null) {
+        byId.set(String(n.id), n);
+        if (n.kind === "group") index(n.children);
+      }
+    }
+    index(old.nodes);
+    function node(n: DocNode): DocNode {
+      const out = extra(byId.get(n.id), n, nodeFields);
+      return out.kind === "group" ? { ...out, children: out.children.map(node) } : out;
+    }
+    const out = { ...next };
+    if (next.nodes) out.nodes = next.nodes.map(node);
+    if (next.edges && Array.isArray(old.edges)) {
+      // An arrow has no id. Its extra fields stay where it looks as it did: at its place among the arrows between its
+      // two items (none came or went), or as the one arrow with these looks before and after. An arrow that is the
+      // only one between its items keeps them whatever it looks like. Else they go, never to another arrow.
+      const pair = (e: DocEdge) => JSON.stringify([e.from, e.to]);
+      const looks = (e: DocEdge) => JSON.stringify([e.from, e.to, e.label, !!e.hidden, e.arrow, e.line]);
+      const grouped = (edges: DocEdge[], of: (e: DocEdge) => string) => {
+        const m = new Map<string, DocEdge[]>();
+        for (const e of edges) if (e) m.set(of(e), [...(m.get(of(e)) ?? []), e]);
+        return (e: DocEdge) => m.get(of(e)) ?? [];
+      };
+      const was = [pair, looks].map(of => grouped(old.edges!, of)), now = [pair, looks].map(of => grouped(next.edges!, of));
+      out.edges = next.edges.map(e => {
+        const at = was[0](e)[now[0](e).indexOf(e)];
+        if (at && was[0](e).length === now[0](e).length && looks(at) === looks(e)) return extra(at, e, edgeFields);
+        const i = [1, 0].find(i => was[i](e).length === 1 && now[i](e).length === 1);
+        return i === undefined ? e : extra(was[i](e)[0], e, edgeFields);
+      });
+    }
+    return out;
+  }
+  const out = extra(base, edit, boardFields);
+  if (!edit.pages?.length) return items(base.pages?.[0] ?? base, out);
+  const pages = Array.isArray(base.pages) && base.pages.length ? base.pages : [{ id: paged(cleanDoc(base))[0].id, nodes: base.nodes, edges: base.edges }];
+  const byId = new Map(pages.filter(p => p?.id).map(p => [p.id, p]));
+  return { ...out, pages: edit.pages.map((p, i) => {
+    const old = p.id ? byId.get(p.id) : pages[i];
+    return old ? items(old, extra(old, p, pageFields)) : p;
+  }) };
+}
 
 /**
  * A document as its file holds it (foo.board.json): cleaned (cleanDoc), its

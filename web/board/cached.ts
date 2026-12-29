@@ -239,7 +239,7 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
     const taken = new Set(out.flatMap(r => [r.page, r.id]));
     let n = 1;
     while (taken.has("page-" + n)) n++;
-    const canvas: any = { type: "page", page: "page-" + n, id: "", title: "Page 1" };
+    const canvas: any = { type: "page", page: "page-" + n, id: "" };
     for (const k of PAGE_KEYS) if (header[k] !== undefined) { canvas[k] = header[k]; delete header[k]; }
     header.paged = true;
     ordered.unshift(canvas);
@@ -320,7 +320,8 @@ function crossed(base: Map<string, any>, ...sides: Map<string, any>[]) {
   return moved;
 }
 
-function alignPageOrder(base: any[], ours: any[], theirs: any[]) {
+/** The pages of both sides in one order; also for a board that is open (take.ts). */
+export function alignPageOrder(base: any[], ours: any[], theirs: any[]) {
   const ids = (rs: any[]): string[] => rs.filter(r => r.type === "page").map(r => r.page);
   const old = ids(base);
   let a = ids(ours), b = ids(theirs);

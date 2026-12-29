@@ -33,7 +33,7 @@ try {
   await go("");
   const v = await page();
   ok(isNew(v) && v.kept === null, "a first visit: the new page, and nothing remembered", v);
-  ok(await P.ev(`document.title === "Sagebrush agents" && !/preview|scripted/i.test(document.querySelector("meta[name=description]").content)`), "its title and description don't call it a preview");
+  ok(await P.ev(`document.title === "Sagebrush" && !/preview|scripted/i.test(document.querySelector("meta[name=description]").content)`), "its title and description don't call it a preview");
 
   // ---- somebody who used the old page: their chats, pin and draft
   await P.ev(`(localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(OLD)}), localStorage.setItem("sagebrush-agents-drafts-v1", JSON.stringify({ "c-one": "a draft of before" })), true)`);

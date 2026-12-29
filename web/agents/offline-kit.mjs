@@ -3,8 +3,13 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
+import { handleMoved } from "../agents-moved.ts";
 
-const DIST = process.env.SITE ?? join(import.meta.dirname, "..", "dist");
+// (the site's folder, where the page is the first one; without it, web/dist, where it is at /agents/: web/build.ts SITE_MOVED)
+const HERE = join(import.meta.dirname, ".."), PUBLIC = join(HERE, "site", "public");
+const DIST = process.env.SITE ?? (existsSync(join(PUBLIC, "notebook.html")) ? PUBLIC : join(HERE, "dist"));
+/** The page's address without its first "/", its file, and its name in sw.js. */
+export const PAGE = existsSync(join(DIST, "notebook.html")) ? "" : "agents/", PAGE_FILE = PAGE + "index.html", KEY = PAGE || "./";
 export const sha = (b) => createHash("sha256").update(b).digest("hex"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const file = (p) => readFileSync(join(DIST, p));
 const SW = file("sw.js").toString();
@@ -18,12 +23,12 @@ export const PYTHON = part("LAZY").filter((f) => /^lib\/(core|mod-pyjs-pretty|mo
 export const build = (n, changed = {}) => {
   const id = sha("build " + n + BUILD).slice(0, 16), script = `agents/agents-${id}.js`, files = new Map(), names = new Map([[SCRIPT, script]]);
   files.set(script, Buffer.from(file(SCRIPT).toString().replaceAll(BUILD, id) + `\n// build ${n}\n`));
-  files.set("agents/index.html", Buffer.from(file("agents/index.html").toString().replaceAll(BUILD, id)));
+  files.set(PAGE_FILE, Buffer.from(file(PAGE_FILE).toString().replaceAll(BUILD, id)));
   files.set("agents/build.json", Buffer.from(JSON.stringify({ build: id })));
   for (const [was, [name, bytes]] of Object.entries(changed)) (names.set(was, name), files.set(name, Buffer.from(bytes)));
   const digests = part("DIGESTS");
   const entry = (p, was) => ({ ...digests[was], size: files.get(p).length, sha256: sha(files.get(p)) });
-  digests["agents/"] = entry("agents/index.html", "agents/");
+  digests[KEY] = entry(PAGE_FILE, KEY);
   for (const [was, name] of names) {
     const d = entry(name, was);
     delete digests[was];
@@ -36,24 +41,29 @@ export const build = (n, changed = {}) => {
 };
 
 const TYPES = part("TYPES");
-export const PAGE_HEADERS = Object.fromEntries(Object.entries(part("DIGESTS")).filter(([, d]) => d.headers).map(([p, d]) => ["/" + p.replace(/^\.\//, ""), d.headers]));
-/** web/dist with its pages' headers: `other`, files given in place of its own; `failing`, answered 503; `slow`, answered
+const headersIn = (text) => Object.fromEntries(Object.entries(part("DIGESTS", text)).filter(([, d]) => d.headers).map(([p, d]) => ["/" + p.replace(/^\.\//, ""), d.headers]));
+export const PAGE_HEADERS = headersIn(SW);
+const dirs = new Map([[DIST, PAGE_HEADERS]]);
+const headersAt = (dir) => dirs.get(dir) ?? dirs.set(dir, headersIn(readFileSync(join(dir, "sw.js"), "utf8"))).get(dir);
+/** The built site with its pages' headers (`dir`: another build's folder in its place): `other`, files given in place of its own; `failing`, answered 503; `slow`, answered
  * once the promise is; `moved`, redirected to another name; `aged`, what the browser's own cache may give again without asking; `asked`, what was asked for. */
 export function site() {
   let server, port = 0;
   const S = {
-    other: new Map(), failing: new Set(), slow: new Map(), moved: new Map(), aged: new Set(), asked: [],
+    dir: DIST, other: new Map(), failing: new Set(), slow: new Map(), moved: new Map(), aged: new Set(), asked: [],
     start() {
       server = Bun.serve({ port, hostname: "127.0.0.1", idleTimeout: 60, async fetch(req) {
-        const path = decodeURIComponent(new URL(req.url).pathname), p = path.slice(1) + (path.endsWith("/") ? "index.html" : "");
+        const path = decodeURIComponent(new URL(req.url).pathname), p = path.slice(1) + (path.endsWith("/") ? "index.html" : path === "/notebook" ? ".html" : "");
         if (path.startsWith("/api/")) return Response.json({ error: "not here" }, { status: path === "/api/share/me" ? 401 : 404 });
         S.asked.push(p);
+        // (as the site's Worker: web/agents-moved.ts)
+        if (existsSync(join(S.dir, "notebook.html"))) { const r = handleMoved(req); if (r) return r; }
         await S.slow.get(p);
         if (S.moved.has(p)) return new Response(null, { status: 302, headers: { Location: "/" + S.moved.get(p), "Cache-Control": "no-store" } });
         if (S.failing.has(p)) return new Response("busy", { status: 503 });
-        const f = join(DIST, p), body = S.other.get(p) ?? (existsSync(f) && statSync(f).isFile() ? readFileSync(f) : null);
+        const f = join(S.dir, p), body = S.other.get(p) ?? (existsSync(f) && statSync(f).isFile() ? readFileSync(f) : null);
         if (!body) return new Response("not found", { status: 404, headers: { "Cache-Control": "no-store" } });
-        return new Response(body, { headers: { "Cache-Control": S.aged.has(p) ? "max-age=3600" : "no-cache", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp", "Content-Type": TYPES[extname(p).slice(1)] ?? "application/octet-stream", ...PAGE_HEADERS[path] } });
+        return new Response(body, { headers: { "Cache-Control": S.aged.has(p) ? "max-age=3600" : "no-cache", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp", "Content-Type": TYPES[extname(p).slice(1)] ?? "application/octet-stream", ...headersAt(S.dir)[path] } });
       } });
       port = server.port;
       S.origin = `http://localhost:${port}`;
@@ -69,7 +79,7 @@ export function driven(P, S) {
   const seen = async (expr, ms = 30_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
   const up = `document.readyState === "complete" && !!document.querySelector("#editor .mb") && document.body.classList.contains("ui-next") && !document.body.classList.contains("first")`;
   // (its own way there: a page made by the worker has no message box to wait for)
-  const go = async (q = "?ui=next", at = "/agents/") => { await P.ev(`(window.__left = true)`); await P.send("Page.navigate", { url: S.origin + at + q }); return seen(`!window.__left && ${at === "/agents/" ? up : `document.readyState === "complete"`}`); };
+  const go = async (q = "?ui=next", at = "/" + PAGE) => { await P.ev(`(window.__left = true)`); await P.send("Page.navigate", { url: S.origin + at + q }); return seen(`!window.__left && ${at === "/" + PAGE ? up : `document.readyState === "complete"`}`); };
   // (a new notebook's first cell, with nothing in it: the notebook open before may be there still, beside it)
   const cell = `[...document.querySelectorAll(".cell")].find((c) => /^\\[1\\]/.test(c.innerText.trim()) && c.getClientRects().length && c.querySelector("textarea")?.value === "")?.querySelector("textarea")`;
   const run = async (code, want) => {

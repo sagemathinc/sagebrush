@@ -124,7 +124,12 @@
   "class": "3",
   "owner": "python"
  },
- "src/runtime/modules.ts :: importStar :: if (nearLimit) { #0": {
+ "src/runtime/modules.ts :: importStar :: if (nearLimit || (live && nodeV8 !== null)) { #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
+ },
+ "src/runtime/modules.ts :: importStar :: if (nearLimit || (steps > 2 && low >= 0.75 * heapLimit())) rested = pause(2 * (took || 25)); #0": {
   "class": "none",
   "owner": "magma",
   "reason": "the heap-used builtin's near-limit band (three quarters of the heap limit, V8's ineffective mark-compact rule): a heap fraction, not a size limit"
