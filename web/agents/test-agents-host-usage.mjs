@@ -123,6 +123,8 @@ try {
   // (another model from here on)
   await open(); await set("Agent", "claude"); await done();
   await until(`/Claude Code/.test(${who})`, 8000);
+  // (the header follows the host's word, the window the answer to Save: a click while it's still open isn't one in the box)
+  await until(`!${dlg}`, 5000);
   await say("sub agents please");
   await until(turns(2), 15000);
   await ev(`(${summary}.click(), true)`);
