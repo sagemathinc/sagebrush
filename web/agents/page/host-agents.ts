@@ -16,7 +16,7 @@ import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from
 import type { RemoteChat } from "../../workspace/agent-chat/session";
 import { AGENT_NAMES, approvalsOf, HostChats, inShort, keptList, questionsOf, toldWords, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
-import { filesBy, marksOf, merge, openBy, type FileMark, type Open } from "../../workspace/hostlink/open-files";
+import { filesBy, marksMoved, marksOf, merge, openBy, type FileMark, type Open } from "../../workspace/hostlink/open-files";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
 import { atStart, cameBack, joined, placeOf, type Came } from "../../workspace/hostlink/came-back";
@@ -702,6 +702,12 @@ const openIn = (t: Thread) => { let o = opens.get(t); if (!o) opens.set(t, (o = 
 function filesIn(t: Thread): { files: FileMark[]; mine: string; left?: FileMark[] } {
   const o = openIn(t), mine = marksOf(t, o, Date.now());
   return { files: o.left ? merge(mine, o.left) : mine, mine: JSON.stringify(mine), left: o.left };
+}
+/** A file moved or deleted, in a chat open here (`f`): what's known of its files goes with them. */
+function filesMoved(t: Thread, f: () => boolean): boolean {
+  const o = openIn(t), now = marksMoved(t, marksOf(t, o, Date.now()), f, Date.now());
+  if (now) o.seen = openBy(now, false).seen;
+  return !!now;
 }
 /** What a page that went had left for a chat, for its next keeping. */
 function filesLeft(host: string, id: string, t: Thread) { const l = leftFiles(host, id); if (l) { const o = openIn(t); o.left = merge(l, o.left ?? []); } return !!l; }
@@ -1446,7 +1452,7 @@ async function forget(l: Live, d: HTMLDialogElement) {
 
 const hostAgents: import("./state").HostAgents = {
   follow(path, f, liveOnly) {
-    for (const l of live.values()) for (const id of l.chats.opened()) { const t = l.chats.thread(id); if (t && f(t) && !liveOnly) keep(l, id); }
+    for (const l of live.values()) for (const id of l.chats.opened()) { const t = l.chats.thread(id); if (t && filesMoved(t, () => f(t)) && !liveOnly) keep(l, id); }
     let begun = false;
     for (const d of drafts.values()) if (f(d.thread)) begun = true;
     if (begun && !liveOnly) keepDrafts();

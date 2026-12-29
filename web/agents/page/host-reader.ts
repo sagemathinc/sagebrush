@@ -31,7 +31,7 @@ export function leftFiles(host: string, chat: string): FileMark[] | undefined {
 export function moveLeft(f: (t: Thread) => boolean) {
   const all = read();
   let any = false;
-  for (const x of all) { const now = Array.isArray(x.files) ? movedIn(x.files, f) : null; if (now) { x.files = now; any = true; } }
+  for (const x of all) { const now = Array.isArray(x.files) ? movedIn(x.files, f, Date.now()) : null; if (now) { x.files = now; any = true; } }
   if (any) write(all);
 }
 /** A page that goes on after all (shown again from the browser's memory) has its own. */

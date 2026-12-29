@@ -3,7 +3,7 @@
 // written back by a change under way; and a database that fails, or doesn't answer, holds up nobody who reads.
 //   bun web/workspace/hostlink/test-chat-cache.mjs
 import { chatCache, idbChatRows, READ_WAIT_MS } from "./chat-cache.ts";
-import { filesBy, marksFrom, marksOf, merge, movedIn, openBy } from "./open-files.ts";
+import { filesBy, marksFrom, marksMoved, marksOf, merge, movedIn, openBy } from "./open-files.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, what, detail) => { checks++; if (!cond) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); } else console.log("ok   " + what); };
@@ -56,7 +56,21 @@ const timed = async (p, ms = 5 * READ_WAIT_MS) => { const t = performance.now(),
   const T = { artifacts: [{ id: "t", path: "/t", turn_id: "1" }], closed: ["t"] }, o = { seen: new Map() }, m1 = marksOf(T, o, 10);
   T.closed = [];
   ok(m1[0].s === "shut" && !m1[0].a && marksOf(T, o, 20)[0].s === "open" && say(filesBy(T, m1)) === "t|t", "a turn's own file: only whether it's closed");
-  ok(movedIn(kept, (t) => { const a = t.artifacts.find((x) => x.path === "/c"); if (a) a.path = "/e"; return !!a; }).some((x) => x.a?.path === "/e") && movedIn(kept, () => false) === null, "a file moved");
+  // (moves as the page makes them: the file's id is its path)
+  const byPath = (...n) => n.map((p) => ({ id: `/${p}`, path: `/${p}`, title: p })), move = (from, to) => (t) => {
+    const a = t.artifacts.find((x) => x.path === from), was = a?.id;
+    if (!a) return false;
+    if (!to) { t.closed = [...(t.closed ?? []), was]; return true; }
+    t.artifacts = t.artifacts.filter((x) => x === a || x.path !== to); a.id = a.path = to;
+    t.closed = t.closed?.filter((x) => x !== to).map((x) => (x === was ? to : x)); return true;
+  };
+  const m = marksFrom({ artifacts: byPath("r", "s"), closed: ["/r"] }, 5), on = (l, from, to) => movedIn(l, move(from, to), 50) ?? l, see = (l) => say(filesBy({ artifacts: [] }, l));
+  ok(see(on(m, "/r", "/m")) === "/m,/s|/m" || see(on(m, "/r", "/m")) === "/s,/m|/m", "a closed file renamed: closed still", see(on(m, "/r", "/m")));
+  ok(see(on(m, "/s", null)) === "/r,/s|/r,/s", "one deleted: its tab closed", see(on(m, "/s", null)));
+  ok(see(on(on(m, "/s", "/x"), "/x", "/y")) === "/r,/y|/r" && see(merge(on(on(m, "/s", "/x"), "/x", "/y"), m)) === "/r,/y|/r", "renamed twice: the last name, also beside a tab that has heard of neither", see(on(on(m, "/s", "/x"), "/x", "/y")));
+  ok(see(on(on(m, "/s", "/x"), "/x", "/s")) === "/r,/s|/r", "renamed and back again: there", see(on(on(m, "/s", "/x"), "/x", "/s")));
+  ok(see(on(m, "/s", "/r")) === "/r|", "renamed to the name of one closed before: one tab, open", on(m, "/s", "/r"));
+  ok(movedIn(m, () => false, 50) === null && marksMoved({ artifacts: [{ id: "t", turn_id: "1" }], closed: [] }, [], () => false, 1) === null, "nothing of it moved: nothing changes");
 }
 { // …at random: three tabs, few files, tabs that go and come; a page that goes leaves its files beside the copy
   const rnd = (n) => { let x = n * 7919 + 1; return (m) => (x = (x * 48271) % 2147483647) % m; };

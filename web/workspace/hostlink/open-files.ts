@@ -42,19 +42,37 @@ export function merge(a: readonly FileMark[], b: readonly FileMark[]): FileMark[
 }
 /** What a copy from before they were kept apart says of them, as old as it is. */
 export const marksFrom = (t: Files, at: number): FileMark[] => marksOf(t, { seen: new Map() }, at).map((f) => ({ ...f, at }));
-/** The chat's files as these say. */
+/** The chat's files as these say (copies: a chat's own are changed where they are). */
 export function filesBy(t: Files, marks: readonly FileMark[]): Files {
-  const own = new Map(marks.filter((f) => f.a && f.s !== "gone").map((f) => [keyOf(f), f]));
-  const artifacts = t.artifacts.flatMap((a) => { if (a.turn_id) return [a]; const k = keyOf({ id: a.id, a }), f = own.get(k); own.delete(k); return f ? [f.a!] : []; });
+  const own = new Map(marks.filter((f) => f.a && f.s !== "gone").map((f) => [keyOf(f), { ...f, a: { ...f.a! } }]));
+  const artifacts = t.artifacts.flatMap((a) => { if (a.turn_id) return [a]; const k = keyOf({ id: a.id, a }), f = own.get(k); own.delete(k); return f ? [f.a] : []; });
   const closed = marks.filter((f) => f.s === "shut").map((f) => f.id);
-  return { artifacts: [...artifacts, ...[...own.values()].map((f) => f.a!)], closed: closed.length ? closed : undefined };
+  return { artifacts: [...artifacts, ...[...own.values()].map((f) => f.a)], closed: closed.length ? closed : undefined };
 }
 /** What a tab that has just taken these in knows. */
 export const openBy = (marks: readonly FileMark[], written: boolean): Open => ({ seen: new Map(marks.map((f) => [f.id, f])), ...(written ? { kept: JSON.stringify(marks) } : {}) });
-/** The files among them that `f` changes in a chat (a file moved); null: none. */
-export function movedIn(marks: readonly FileMark[], f: (t: Thread) => boolean): FileMark[] | null {
-  const t: Thread = { id: "", title: "", entries: [], artifacts: marks.flatMap((x) => (x.a ? [{ ...x.a }] : [])) } as unknown as Thread, was = t.artifacts.map((a) => a.id);
-  if (!f(t)) return null;
-  const now = new Map(t.artifacts.map((a, i) => [was[i], a]));
-  return marks.map((x) => (x.a && now.has(x.id) ? { ...x, a: now.get(x.id) } : x));
+/** A change of the chat's files where they are, by `change` (a file moved, or deleted: its tab closed): each goes on with
+ *  what's said of it, under its new name and id, as old as it was. null: it changed nothing. */
+export function marksMoved(t: Files, marks: readonly FileMark[], change: () => boolean, now: number): FileMark[] | null {
+  const was = new Map(t.artifacts.map((a) => [a.id, a])), had = marks.map((m) => ({ m, art: m.s === "gone" ? undefined : was.get(m.id) }));
+  if (!change()) return null;
+  const closed = shut(t), there = new Set(t.artifacts), out: FileMark[] = [], moved: FileMark[] = [], known = new Set<string>();
+  // (a tab that hasn't heard of it still has the old name: older than this)
+  const old = (m: FileMark) => { if (m.a) out.push({ ...m, id: `gone ${keyOf(m)}`, s: "gone", at: m.at + 1 }); };
+  for (const { m, art } of had) {
+    if (!art) { out.push(m); if (m.s === "shut") known.add(m.id); continue; }
+    if (!there.has(art)) { old(m); continue; } // (the other of two tabs, by now of one file)
+    const s = closed.has(art.id) ? "shut" : "open", is: FileMark = { id: art.id, s, at: s === m.s ? m.at : now, ...(m.a ? { a: { ...art } } : {}) };
+    known.add(is.id);
+    if (keyOf(is) === keyOf(m)) out.push(is); else { old(m); moved.push(is); }
+  }
+  for (const id of closed) if (!known.has(id)) out.push({ id, s: "shut", at: now });
+  // (what was said before of a file of its new name is past)
+  for (const m of moved) out.push({ ...m, at: Math.max(m.at, ...out.filter((x) => keyOf(x) === keyOf(m)).map((x) => x.at + 1)) });
+  return merge(out, []);
+}
+/** The same where only the marks are at hand (what a page that went had left). */
+export function movedIn(marks: readonly FileMark[], f: (t: Thread) => boolean, now: number): FileMark[] | null {
+  const t = { id: "", title: "", entries: [], ...filesBy({ artifacts: [] }, marks) } as unknown as Thread;
+  return marksMoved(t, marks, () => f(t), now);
 }

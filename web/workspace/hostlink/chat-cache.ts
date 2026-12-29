@@ -10,7 +10,7 @@ import type { KeptChat } from "./host-chats";
 import type { Thread } from "../agent-chat/events";
 import { mergeReader, type ReaderState } from "../agent-chat/reader-model";
 import { openDb, within } from "../../board/idb-open";
-import { filesBy, marksFrom, merge, movedIn, type FileMark } from "./open-files";
+import { filesBy, marksFrom, marksMoved, merge, type FileMark } from "./open-files";
 import { deleteDb, HOST_CHATS_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
 
 export const CHAT_MAX = 8_000_000, COUNT_MAX = 200;
@@ -19,7 +19,7 @@ export const READ_WAIT_MS = 1_000;
 type Row = { host: string; chat: string; at: number; last: number; turnSeq: number; json: string; named?: boolean; /** its marks (Thread.reader), which several tabs change: kept beside it; null: none */ reader?: ReaderState | null; /** the files open beside it, likewise (open-files.ts); none said by a page from before they were */ files?: FileMark[] };
 /** …when it was last seen, and by which page's writes (writer) */
 type Seen = { host: string; chat: string; at: number; by?: string; reader?: ReaderState | null; files?: FileMark[] };
-export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; /** `by`, asked as the write begins: whose it is; null, and nothing is written */ put(r: Row, by: () => string | null, marks?: (kept: ReaderState | undefined) => ReaderState | undefined, /** its files, which go with those kept, and the text with all of them */ files?: { mine: FileMark[]; json(all: FileMark[]): string }): Promise<void>; /** the chat alone, at once and without a read, as the page goes: when it was seen and its marks stay as they are; `by` as put's */ leave(r: Row, by: () => string | null): Promise<void>; /** only the marks, of one that's here */ mark(host: string, chat: string, by: () => string | null, marks: (kept: ReaderState | undefined) => ReaderState | undefined): Promise<void>; /** the row as it is now read, changed by `f` (null: left as it is) and written in one transaction, so nothing written or taken out meanwhile is undone; `by` as put's */ change(host: string, chat: string, f: (r: Row) => Row | null, by: () => string | null, files?: (kept: FileMark[]) => FileMark[] | null): Promise<void>; del(host: string, chat: string): Promise<void>; /** all that was written with this id, and nothing else, whatever is being written meanwhile */ dropBy(by: string): void };
+export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; /** `by`, asked as the write begins: whose it is; null, and nothing is written */ put(r: Row, by: () => string | null, marks?: (kept: ReaderState | undefined) => ReaderState | undefined, /** its files, which go with those kept, and the text with all of them */ files?: { mine: FileMark[]; json(all: FileMark[]): string }): Promise<void>; /** the chat alone, at once and without a read, as the page goes: when it was seen and its marks stay as they are; `by` as put's */ leave(r: Row, by: () => string | null): Promise<void>; /** only the marks, of one that's here */ mark(host: string, chat: string, by: () => string | null, marks: (kept: ReaderState | undefined) => ReaderState | undefined): Promise<void>; /** the row as it is now read, changed by `f` (null: left as it is) and written in one transaction, so nothing written or taken out meanwhile is undone; `by` as put's */ change(host: string, chat: string, /** the row with its files */ f: (r: Row) => Row | null, by: () => string | null): Promise<void>; del(host: string, chat: string): Promise<void>; /** all that was written with this id, and nothing else, whatever is being written meanwhile */ dropBy(by: string): void };
 
 /** Keep only these hosts' chats of what this browser has: with none, the database goes (and isn't made for looking). Done
  *  in 3 s at most: true when the others' are known to be gone, else the page's next start does it again. */
@@ -109,15 +109,16 @@ export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
       if (w !== null) seen.put({ ...x, host: h, chat: c, by: w, reader: marks(kept) ?? null });
       go(t);
     }), true)),
-    change: async (h, c, f, by, files) => void (await run("readwrite", (s, seen, t) => {
+    change: async (h, c, f, by) => void (await run("readwrite", (s, seen, t) => {
       const q = s.get([h, c]) as IDBRequest<Row | undefined>;
       q.onsuccess = () => {
         const x = seen.get([h, c]) as IDBRequest<Seen | undefined>;
         x.onsuccess = () => {
-          const r = q.result && f(q.result), now = files && x.result?.files ? files(x.result.files) : null, w = r || now ? by() : null;
-          if (w !== null) {
-            seen.put({ ...x.result, host: h, chat: c, at: q.result?.at ?? x.result?.at ?? 0, by: w, ...(now ? { files: now } : {}) });
-            if (r) s.put(r);
+          const had = x.result?.files, r = q.result && f(had ? { ...q.result, files: had } : q.result), w = r ? by() : null;
+          if (r && w !== null) {
+            const { files, ...row } = r;
+            seen.put({ ...x.result, host: h, chat: c, at: r.at, by: w, ...(files ? { files } : {}) });
+            s.put(row);
           }
           go(t);
         };
@@ -167,10 +168,16 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
   const each = async (words: string, f: (t: Thread) => boolean, epoch: number) => {
     const has = JSON.stringify(words).slice(1, -1);
     const one = (r: Row) => {
-      if (!r.json.includes(has)) return null;
-      try { const t = JSON.parse(r.json) as Thread; return Array.isArray(t?.artifacts) && f(t) ? { ...r, json: JSON.stringify(t) } : null; } catch { return null; }
+      if (!r.json.includes(has) && !(r.files && JSON.stringify(r.files).includes(has))) return null;
+      try {
+        const t = JSON.parse(r.json) as Thread;
+        if (!Array.isArray(t?.artifacts)) return null;
+        if (r.files) Object.assign(t, filesBy(t, r.files));
+        const files = marksMoved(t, r.files ?? marksFrom(t, r.at), () => f(t), now());
+        return files && { ...r, json: JSON.stringify(t), files };
+      } catch { return null; }
     };
-    for (const x of await rows.keys()) await rows.change(x.host, x.chat, one, () => (linkEpoch() === epoch ? writer(rows, epoch) : null), (kept) => (JSON.stringify(kept).includes(has) ? movedIn(kept, f) : null));
+    for (const x of await rows.keys()) await rows.change(x.host, x.chat, one, () => (linkEpoch() === epoch ? writer(rows, epoch) : null));
   };
   let slow = false; // (the database hasn't answered in time, or since)
   const soon = async <T>(ask: () => Promise<T>, none: T, later?: (value: T) => void): Promise<T> => {

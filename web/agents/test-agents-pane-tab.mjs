@@ -9,7 +9,7 @@ import { hostPage } from "./host-page-kit.mjs";
 
 await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   const { ev, ok, until, press, seen } = K;
-  for (const name of ["one.py", "two.py", "three.py", "away.py", "trash.py", "last.py", "remove.py", "rename.py"]) writeFileSync(join(K.home, name), "print(42)");
+  for (const name of ["one.py", "two.py", "three.py", "away.py", "trash.py", "last.py", "remove.py", "rename.py", "kshut.py", "kgone.py", "kaway.py"]) writeFileSync(join(K.home, name), "print(42)");
   const H = K.host("lab", { work: K.home }), b = H.chats.create("claude", "Other chat").id;
   const c = H.chats.create("claude", "Before the list").id;
   await K.pair(H);
@@ -152,14 +152,15 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
     await ev(`${row}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
     await press(`[...document.querySelectorAll('.ft-menu button')].find(x => x.firstElementChild.textContent === "${label}")`);
   };
-  const rename = async (name, next) => {
+  const renameRow = async (name, next) => {
     await action("Rename", name);
     await until('!!document.querySelector(".ft-input")');
     await ev('document.querySelector(".ft-input").select()');
     await K.send("Input.insertText", { text: next });
     for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    await until(`!!document.querySelector('#artifacts .tab[data-tab$="/${next}"]')`);
+    await until(`!!document.querySelector('#side-files-body .ft-row[data-path="/${next}"]')`);
   };
+  const rename = async (name, next) => { await renameRow(name, next); await until(`!!document.querySelector('#artifacts .tab[data-tab$="/${next}"]')`); };
   // Each tab has a different file in front. The second tab learns the new path on reload.
   const url = `${K.origin}/agents/?chat=${files}&speed=22`;
   const target = await (await fetch(`http://127.0.0.1:${K.cdpPort}/json/new?about:blank`, { method: "PUT" })).json();
@@ -216,6 +217,24 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
       const want = remove ? ["three.py", "two.py"] : ["newone.py", "three.py", "two.py"];
       ok(remove ? "PT-heard-delete" : "PT-heard-rename", await seen(`JSON.stringify(${tabs}) === '${JSON.stringify(want)}'`, 4000),
         "the other tab hears of a " + (remove ? "deletion" : "rename") + " without forgetting the third file on reload", await ev(tabs));
+    }
+    // Moved, or deleted, from another chat, in a page that hasn't opened the first: only its kept copy follows.
+    for (const [how, names, want] of [["closed", ["kshut.py", "two.py"], ["two.py"]], ["deleted", ["kgone.py", "two.py"], ["two.py"]], ["twice", ["kaway.py", "two.py"], ["kend.py", "two.py"]]]) {
+      await other.send("Page.navigate", { url: "about:blank" });
+      await K.send("Page.bringToFront");
+      const id = await K.chat(H), next = H.chats.create("claude", "Beside " + how).id;
+      await K.say("Moves " + how);
+      await until('document.querySelector("#log").innerText.includes("stub reply")');
+      for (const name of names) await open(name);
+      if (how === "closed") await press(`document.querySelector('#artifacts .tab[data-tab$="/kshut.py"]').closest(".tab-wrap").querySelector(".tab-x")`);
+      await K.sleep(1600);
+      await load(next);
+      if (how === "deleted") await action("Delete", "kgone.py");
+      else for (const [a, b] of how === "closed" ? [["kshut.py", "kshut2.py"]] : [["kaway.py", "kmid.py"], ["kmid.py", "kend.py"]]) await renameRow(a, b);
+      await K.sleep(1000);
+      await load(id);
+      const tabs = '[...document.querySelectorAll("#artifacts .tab")].map(b => b.dataset.tab.split("/").pop()).sort()';
+      ok("PT-kept-" + how, await seen(`JSON.stringify(${tabs}) === '${JSON.stringify(want)}'`, 4000), "a file of a chat that isn't open, " + { closed: "closed there, renamed: stays closed", deleted: "deleted: its tab is closed", twice: "renamed twice: under its last name" }[how], await ev(tabs));
     }
     // Both tabs have the chat. Each saves its own copy whole: a file opened, and one closed, in the
     // first tab stay so when the other saves after it.
