@@ -2,7 +2,7 @@
 // conversation's level, "high" when none is chosen), its longest reply, its context. A stand-in OpenRouter on loopback.
 //   bun host/test/test-openmodel-facts.mjs
 // ci: checks.1 order=102 runner=bun
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { factsFrom, factsIn, levelsOf, replyRoom, thinkingOf, usualLevel } from "../src/agents/openmodel/facts.ts";
 import { ModelStore } from "../src/agents/openmodel/models.ts";
@@ -270,6 +270,12 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   free = undefined; script = () => new Promise((r) => (free = () => r(null))); send(`ECHO ${"word ".repeat(12_000)}`); await until(() => !!free, 4000); W.chats.paused = "restarting"; W.chats.interruptAll(); await until(() => ends() === 4, 4000); free(); script = () => null; await Bun.sleep(200); await W.stop();
   W = startHost(at); await until(() => ends() === 5, 12_000); b = await turn("FOXTROT");
   ok(once(b, "THREE", "ECHO", "FOXTROT") && !said(b).join().includes("ONE "), "…and in a conversation so long that its oldest messages go: once too", said(b).map((x) => [x.length, x.slice(-40)]));
+  // (killed while the first request after a switch is on its way: a copy of what is on disk then, another start with it)
+  id = W.chats.create("open", "t").id; W.chats.set(id, { model: own }); await turn(LONG); W.chats.set(id, { model: W.models.add({ provider: "endpoint", model: "a/must", base: OR }).id });
+  free = undefined; script = () => new Promise((r) => (free = () => r(null))); n = seen.length; send("BRAVO"); await until(() => !!free, 4000); await Bun.sleep(100);
+  const asked = seen.length - n, dir = `${at.dir}-killed`; cpSync(at.dir, dir, { recursive: true }); free(); script = () => null; await until(() => ends() === 2, 4000); await W.stop();
+  W = startHost({ ...at, dir }); await Bun.sleep(300); await until(() => !W.chats.busy(), 12_000); b = await turn("CHARLIE");
+  ok(asked === 1 && once(b, "ALPHA", "BRAVO", "CHARLIE"), "a host killed while the first request after a switch is on its way, and another start: the message is there once", [asked, said(b).map((x) => x.slice(-40))]);
   await W.stop();
 }
 {
