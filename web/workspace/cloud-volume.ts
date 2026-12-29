@@ -2655,7 +2655,8 @@ export class VolumeSync {
         for (const { path, trashed, mark: m } of await this.marks()) if (!trashed && path === m.at && back.has(path) && m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)) {
           const { sha } = m, is = (await this.files.version?.(path)) ?? undefined;
           if (is !== undefined) { this.taking([[path, is]]); mine.set(path, is); }
-          await journal.change(path, [sha], null, () => this.files.remove(path, sha, is), (r) => r);
+          // (not made: it is gone from there by now, or another. Either way what is there later is the person's)
+          await journal.change(path, [sha], null, () => this.files.remove(path, sha, is), () => true);
         }
         // (deleted here meanwhile, and perhaps put back, or written since: from now on it's one of the person's own, that the
         //  volume has no more)

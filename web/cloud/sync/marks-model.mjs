@@ -742,7 +742,7 @@ const CASES = {
       const pending = await first.pending?.();
       if ((await first.sync()).state !== "idle") return "the first page's sync fails";
       await b.sync(), await first.sync();
-      return state({}, [a, b]) ?? (pending && !JSON.stringify(pending).includes('"x"') ? `not waiting to be sent: ${JSON.stringify(pending)}` : null);
+      return (await state({}, [a, b])) ?? (pending && !JSON.stringify(pending).includes('"x"') ? `not waiting to be sent: ${JSON.stringify(pending)}` : null);
     }]))),
   ...Object.fromEntries([["x", ["x"]], ["f", ["f/x", "f/y"]]].flatMap(([d, l]) => l.map((_, i) => i + 1).flatMap((n) => [true, false].map((listOnly) =>
     [`${l.length > 1 ? "a folder" : "a file"} deleted there, put back from Trash here once the sync that takes it off is cut off at ${n} of ${l.length}, fetched just then${listOnly ? "" : ", what is new being fetched whole"}: it stays, on both`, async ({ b, browser, state }) => {
@@ -760,6 +760,35 @@ const CASES = {
       await a.sync(), await b.sync(), await a.sync();
       return state(Object.fromEntries(stays.map((p) => [p.slice(1), want[p.slice(1)]])), [a, b]);
     }])))),
+  // (the person deletes it themselves just as the sync takes it off, and has it back later)
+  ...Object.fromEntries([true, false].flatMap((listOnly) => ["", ", the page closed just then", ", the page closed a moment later"].map((closed) =>
+    [`a file deleted there, fetched and deleted here as a sync takes it off${closed}, and then put back from Trash here${listOnly ? "" : ", what is new being fetched whole"}: it waits to be sent, and stays, on both`, async ({ b, browser, state }) => {
+      const a = await browser("l", { listOnly });
+      await b.make("x", "old"), await b.sync(), await a.sync();
+      if (!a.ws.entries.get("/x").remote) await a.letGo("x");
+      await b.ws.remove("/x"), await b.sync();
+      const { remove, mark } = a.files;
+      let n = 0, over;
+      const cut = new Promise((r) => { over = r; });
+      a.files.remove = async (...args) => {
+        if (!n++) await a.fetch("x", "old");
+        else if (n === 2) await a.ws.remove("/x");
+        const is = await remove.apply(a.files, args);
+        const close = () => (over("cut"), new Promise(() => {}));
+        if (n < 2 || !closed) return is;
+        if (/later/.test(closed)) return (a.files.mark = close), is; // (as it is to say so of the file's mark)
+        return close();
+      };
+      const s = await Promise.race([a.vs.sync(), cut]);
+      Object.assign(a.files, { remove, mark });
+      if (n !== 2 || (closed ? s !== "cut" : s.state !== "idle")) return `not as meant: ${n} ${JSON.stringify(s)}`;
+      if (closed) a.again();
+      const [e] = a.ws.trash();
+      await a.ws.restore(e.path);
+      const { paths } = await a.vs.pending();
+      await a.sync(), await b.sync(), await a.sync();
+      return (await state({ x: "old" }, [a, b])) ?? (paths.join() === "x" ? null : `not waiting to be sent: ${JSON.stringify(paths)}`);
+    }]))),
   "a sync begins again, one file listed anew already, and another is deleted meanwhile": async ({ a, b, state }) => {
     for (const p of ["x", "y", "z"]) await a.make(p, p);
     await a.sync(), await b.sync(), await b.letGo("x"), await b.letGo("y");
