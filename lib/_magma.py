@@ -1135,7 +1135,7 @@ def _fill_in(names, name, v, pos=None):
 class MSeq(list):
     """A Magma sequence: 1-based, printed [ 1, 2, 3 ]."""
 
-    __slots__ = ("universe", "sample", "_inf", "_wit", "_null", "_usig", "_mine", "_kinds")
+    __slots__ = ("universe", "sample", "_inf", "_wit", "_null", "_usig", "_mine", "_held", "_kinds")
 
     def __init__(self, it=(), universe=None, sample=None):
         list.__init__(self, it)
@@ -2644,6 +2644,8 @@ def _perm_items(items, kind, made, pos=None):
 
 def _seq(items, universe=None, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None and _MSeries:
         # Fix the parent before a scalar can survive as an integer in
         # positive characteristic, including when the scalar comes first.
@@ -2756,6 +2758,8 @@ def _set_universe(items, pos=None):
 
 def _set(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None:
         _no_common_universe(items, "set", pos)
         if items and _is_struct(items[0]):
@@ -2781,6 +2785,8 @@ def _set(items, universe=None, derived=False, pos=None):
 
 def _iset(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None:
         _no_common_universe(items, "indexed set", pos)
         items = _collection_items(_cyc_items(items, "{@ ... @}"), "{@ ... @}")
@@ -2800,6 +2806,8 @@ def _iset(items, universe=None, derived=False, pos=None):
 
 def _mset(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None:
         _no_common_universe(items, "multiset", pos)
         items = _collection_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
@@ -3151,6 +3159,7 @@ _INPUT = [0]
 # no new input has begun and no value with parts was read where it may be kept (_read): a universe or the domain of a map
 # keeps the very part, [S[1] | ], map<S -> ...>.  Its _mine is -_GIVEN[0], which both change.
 _GIVEN = [1]
+_PARTED = [0]  # (whether _part has marked a part since _GIVEN last changed: _read looks through a value only then)
 
 
 def _read(v):
@@ -3158,9 +3167,27 @@ def _read(v):
     t = type(v)
     if t in _GROWN and getattr(v, "_mine", None):
         v._mine = 0
+    if not _PARTED[0]:
+        return v
     if t is MRec or isinstance(v, _AssocBase) or t is MSeq and len(v) and (v[0] is _UNDEF or type(v[0]) not in _SCALARS) \
             or (t is MList or t is MTuple) and not _SCALARS.issuperset(map(type, v)):
         _GIVEN[0] += 1
+        _PARTED[0] = 0
+    return v
+
+
+# A sequence that is the universe of a collection or the domain or codomain of a map is kept there as it is, not copied: it is
+# marked, and the next write into it, or into a part of it, copies it first (_cow).
+_HELD = [0]  # (whether any was marked yet)
+
+
+def _hold(v):
+    """v, about to be kept as a universe, a domain or a codomain."""
+    if isinstance(v, MSeq):
+        v._held = _HELD[0] = 1
+        v._mine = 0
+    elif isinstance(v, MSet):
+        v._mine = 0  # (the next Include(~S, x) copies it)
     return v
 
 
@@ -3173,7 +3200,7 @@ def _elt(v):
 def _mine(s):
     """The sequence, list or set s of a variable to write into: s itself when only the variable holds it, or a copy."""
     if getattr(s, "_mine", 0) != _INPUT[0]:
-        s = _own(s)
+        s = _fresh(_own(s))
         s._mine = _INPUT[0]
     return s
 
@@ -3185,6 +3212,7 @@ def _part(s):
     if t is s and getattr(s, "_mine", 0) != -_GIVEN[0]:
         t = _fresh(_apart(s))
     t._mine = -_GIVEN[0]
+    _PARTED[0] = 1
     return t
 
 
@@ -3606,6 +3634,8 @@ def _cow(obj):
     valid: the collection, never written into itself, keeps every container in it alive.)"""
     if not isinstance(obj, _WRITABLE):
         return obj
+    if _HELD[0] and isinstance(obj, MSeq) and getattr(obj, "_held", 0):
+        return _fresh(_own(obj))
     if not _ACTIVE:
         _listed_write(obj)
         return obj
@@ -3630,7 +3660,7 @@ def _fresh(t):
 
 
 def _apart(obj):
-    """_cow's copy of obj."""
+    """_cow's copy of obj, its parts shared."""
     if isinstance(obj, MList):
         return MList(list(obj))
     if isinstance(obj, MSeq):
@@ -4517,6 +4547,7 @@ def _session(g):
     first, so one the session assigned (GrpPC := 9) is given its value back here."""
     _INPUT[0] += 1
     _GIVEN[0] += 1
+    _PARTED[0] = 0
     s = g.get("_magma_session")
     if not isinstance(s, dict):
         s = g["_magma_session"] = {}
@@ -5056,7 +5087,7 @@ class MMap:
     by its graph (pairs <x, y> or x -> y); also inverses and compositions."""
 
     def __init__(self, dom, cod, rule=None, inv=None, graph=None, partial=False, parts=None, inverse_of=None):
-        self.dom, self.cod = dom, cod
+        self.dom, self.cod = _hold(dom), _hold(cod)
         self.rule, self.inv, self.graph, self.partial = rule, inv, graph, partial
         self.parts = parts            # (f, g): the composition, f first
         self.inverse_of = inverse_of  # the map this is the inverse of
