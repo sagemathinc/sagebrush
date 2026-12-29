@@ -8,7 +8,7 @@ import { cut, el, type Kid, plural, type Props, whole } from "../window/window";
 import type { Answer } from "../window/computers";
 
 const MOST = 20, TALL = 22, MARK = 4.4, NEAR = 12;
-/** how many agents' last words are fetched; how many of their last events are read for it, so many at a time, until enough turns ended in them */
+/** how many agents' last words are fetched; how many of their last events are read for it, so many at a time, until enough turns ended in them (endsIn) */
 const ENDS = 20, EVENTS = 400, READ = 4000;
 export type WakesOptions = {
   draw: () => void;
@@ -101,20 +101,21 @@ export function wakesPicture(o: WakesOptions) {
   // ---- one agent asked to look through it
   type Events = (Parameters<typeof endsOf>[0][number] & { seq: number })[];
   /** How a chat's last turns ended; null: it couldn't be read. A long turn that runs may have written all of the last events:
-   *  older ones are read until enough turns ended in them. */
+   *  older ones are read until enough turns ended in them, and what is quoted of those is there from its beginning. */
   async function endsIn(host: string, chat: string): Promise<Ends | null> {
     const ask = async (after: number, max: number) => { const r = await o.call<{ events: Events; last: number }>(host, "chat.events", { conversation: chat, after, max }); return "ok" in r && Array.isArray(r.ok.events) && Number.isSafeInteger(r.ok.last) ? r.ok : null; };
     const end = await ask(2 ** 40, 1);
     if (!end) return null;
-    let from = end.last, all: Events = [];
-    while (from > 0 && end.last - from < READ && endsOf(all).length < LAST) {
+    let from = end.last, all: Events = [], got = endsOf(all, from === 0);
+    while (from > 0 && end.last - from < READ && (got.ends.length < LAST || got.cut)) {
       const to = from, part: Events = [];
       from = Math.max(0, to - EVENTS);
-      // (an answer may have fewer than were asked for, where they are long)
-      for (let at = from; at < to; ) { const r = await ask(at, to - at); if (!r) return null; if (!r.events.length) break; part.push(...r.events); at = r.events.at(-1)!.seq; }
+      // (an answer may have fewer than were asked for, where they are long; one that goes no further isn't asked for again)
+      for (let at = from; at < to; ) { const r = await ask(at, to - at); if (!r) return null; if (!r.events.length) break; const seq = r.events.at(-1)!.seq; if (!(seq > at)) return null; part.push(...r.events); at = seq; }
       all = [...part, ...all];
+      got = endsOf(all, from === 0);
     }
-    return { ends: endsOf(all), ...(from > 0 ? { since: end.last - from } : {}) };
+    return { ends: got.ends, ...(from > 0 ? { since: end.last - from } : {}) };
   }
   async function begin(h: Host) {
     const mine = (asking = { host: h.id, chat: "", text: null as string | null, shown: false });

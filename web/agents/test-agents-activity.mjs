@@ -658,12 +658,20 @@ try {
     await press(`check-no ${ID}`); has24(wakes); await activityAgain();
     // (asked for: nothing is sent before the person does)
     const sent = () => H.chats.get(docs.id).last, before0 = sent();
+    // (a computer that answers with the same event again and again isn't asked for ever)
+    let asked = 0; after["chat.events"] = (r, raw) => (raw?.conversation === nightly.id && ++asked < 400 ? { ...r, result: { events: raw.after > 1e9 ? [] : [{ seq: 1, t: 0, method: "turn.event", params: {} }], last: 50 } } : r);
+    await press(`check ${ID}`); await press(`check-read ${ID}`);
+    ok("A-check-stuck", await has(one + ".wk-check pre", /"nightly"[^]*How its turns ended couldn't be read\./) && asked < 10, "a computer whose answers go no further: said, and not asked again and again", [asked, (await text(one + ".wk-check pre")).slice(-600)]);
+    await press(`check-no ${ID}`);
     // (one of them has a long turn that runs, which wrote its last 1,000 events; its computer gives at most 150 at once)
     const log = [["turn.event", { turn_id: "t1", event: { type: "text_delta", message: "m", text: "All is well." } }], ["turn.event", { turn_id: "t1", event: { type: "turn_finished", outcome: "completed" } }], ...Array.from({ length: 1000 }, () => ["turn.event", { turn_id: "t2", event: { type: "text_delta", message: "n", text: "x" } }])].map(([method, params], i) => ({ seq: i + 1, t: 0, method, params }));
-    after["chat.events"] = (r, raw) => (raw?.conversation === nightly.id ? { ...r, result: { events: log.filter((e) => e.seq > raw.after).slice(0, Math.min(raw.max, 150)), last: log.length } } : r);
+    // (and of another, the last 400 events begin in the middle of an answer, with three turns' ends after it)
+    const said = (turn_id, event) => ({ t: 0, method: "turn.event", params: { turn_id, event } }), log2 = [said("u1", { type: "turn_started" }), said("u1", { type: "message_revised", message: "m", revision: 1 }), ...["It is", " not ", "safe to proceed."].map((text) => said("u1", { type: "text_delta", message: "m", revision: 1, text })), said("u1", { type: "turn_finished", outcome: "completed" }), ...["u2", "u3"].flatMap((u) => [said(u, { type: "turn_started" }), ...Array.from({ length: 197 }, () => said(u, { type: "thinking_delta", text: "x" })), said(u, { type: "turn_finished", outcome: "completed" })])].map((e, i) => ({ seq: i + 1, ...e }));
+    after["chat.events"] = (r, raw) => { const l = { [nightly.id]: log, [docs.id]: log2 }[raw?.conversation]; return l ? { ...r, result: { events: l.filter((e) => e.seq > raw.after).slice(0, Math.min(raw.max, 150)), last: l.length } } : r; };
     await press(`check ${ID}`); await press(`check-read ${ID}`);
     ok("A-check-read", await has(one + ".wk-check pre", /# What woke the agents on lab box[^]*commands that ended or went quiet[^]*By source:\n- "A command that ended": 25/) && await has(one + ".wk-check pre", /How its last turns ended:\n- completed/) && await ev(`document.querySelector(${JSON.stringify(one + ".wk-check pre")}).innerHTML.indexOf("<b>") < 0`), "all that it gets can be read first, as text", await text(one + ".wk-check pre"));
     ok("A-check-long", /"nightly"[^]*How its last turns ended:\n- completed; its last words: "All is well\."/.test(await text(one + ".wk-check pre")), "how a turn ended is found also before a long one that runs", (await text(one + ".wk-check pre")).slice(-900));
+    ok("A-check-whole", log2.length === 404 && /completed; its last words: "It is not safe to proceed\."/.test(await text(one + ".wk-check pre")), "an answer is quoted from its beginning, also where the last events begin in its middle", [log2.length, /[^\n]*safe to proceed[^\n]*/.exec(await text(one + ".wk-check pre"))?.[0]]);
     delete after["chat.events"];
     await shot("day-check"); await wide();
     const offered = await ev(`[...document.querySelector(${JSON.stringify(one + ".wk-check select")}).options].map((x) => x.textContent)`);

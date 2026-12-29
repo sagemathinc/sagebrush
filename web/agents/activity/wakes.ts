@@ -124,23 +124,35 @@ export function whyOf(h: Host, m: Mark, most = 4): { lines: string[]; rest: numb
 export const LAST = 3;
 /** What was read of a chat's turns: how its last ones ended; since: how many of its last events were read, if there are older ones. */
 export type Ends = { ends: string[]; since?: number };
-/** How a chat's last turns ended, from its log's last events: the last words of its agent, and how each ended. */
-export function endsOf(events: { method: string; params: Record<string, any> }[]): string[] {
-  const turns = new Map<string, { words: Map<string, string>; how: string }>();
+/** How a chat's last turns ended, from its log's last events: the last words of its agent, and how each ended. start: they
+ *  are all of its log. cut: the beginning of something quoted lies before them, so older ones are to be read; what is quoted
+ *  without it says so ("safe to proceed" may be the end of "It is not safe to proceed"). */
+export function endsOf(events: { method: string; params: Record<string, any> }[], start = true): { ends: string[]; cut: boolean } {
+  // (begun: the events have the turn's own beginning; whole: those of its messages whose beginning they have)
+  const turns = new Map<string, { words: Map<string, string>; whole: Set<string>; begun: boolean; how: string }>();
   for (const e of events) {
     const ev = e.params?.event, id = e.params?.turn_id;
     if (e.method !== "turn.event" || typeof id !== "string" || !ev) continue;
-    const t = turns.get(id) ?? { words: new Map(), how: "" };
+    const t = turns.get(id) ?? { words: new Map(), whole: new Set(), begun: start, how: "" }, m = String(ev.message);
     turns.set(id, t);
-    if (ev.type === "message_revised") t.words.set(String(ev.message), "");
-    else if (ev.type === "text_delta") t.words.set(String(ev.message), (t.words.get(String(ev.message)) ?? "") + String(ev.text));
-    else if (ev.type === "turn_error") t.how = `error: ${JSON.stringify(cut(String(ev.message), 200))}`;
+    if (ev.type === "turn_started") t.begun = true;
+    // (each message begins with one, and begins anew with the next)
+    else if (ev.type === "message_revised") { t.words.set(m, ""); t.whole.add(m); }
+    else if (ev.type === "text_delta") t.words.set(m, (t.words.get(m) ?? "") + String(ev.text));
+    else if (ev.type === "message_truncated") t.words.set(m, `${t.words.get(m) ?? ""}…`);
+    else if (ev.type === "turn_error") t.how = `error: ${JSON.stringify(cut(m, 200))}`;
     else if (ev.type === "turn_finished") t.how ||= /^\w{1,20}$/.test(String(ev.outcome)) ? String(ev.outcome) : "ended";
   }
-  return [...turns.values()].filter((t) => t.how).slice(-LAST).map((t) => {
-    const said = [...t.words.values()].filter((x) => x.trim()).at(-1)?.replace(/\s+/g, " ").trim() ?? "";
-    return `${t.how}${said ? `; its last words: ${JSON.stringify(said.length > 300 ? `…${said.slice(-300)}` : said)}` : ""}`;
+  let short = false;
+  const ends = [...turns.values()].filter((t) => t.how).slice(-LAST).map((t) => {
+    const [m, all] = [...t.words].filter(([, x]) => x.trim()).at(-1) ?? ["", ""], said = all.replace(/\s+/g, " ").trim();
+    if (!said) { if (t.begun) return t.how; short = true; return `${t.how}; its last words weren't read`; }
+    if (said.length > 300) return `${t.how}; its last words: ${JSON.stringify(`…${said.slice(-300)}`)}`;
+    if (start || t.whole.has(m)) return `${t.how}; its last words: ${JSON.stringify(said)}`;
+    short = true;
+    return `${t.how}; its last words, the beginning of which wasn't read: ${JSON.stringify(`…${said}`)}`;
   });
+  return { ends, cut: short };
 }
 export const promptFor = (name: string) => `Look through what woke my agents on ${name} in the last 24 hours (attached). Tell me in a few sentences whether it looks reasonable. If something wakes an agent far more often than makes sense, or fails, say which, why you think so, and what you would change. Change nothing yet.`;
 /** What the agent that is asked gets, all of it, as text the person can read first. */
