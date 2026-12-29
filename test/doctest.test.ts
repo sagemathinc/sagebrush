@@ -14,15 +14,23 @@ const cli = (...args: string[]) => execFileSync(process.execPath, [__dirname + "
 const floor: Record<string, number> = JSON.parse(readFileSync(__dirname + "/../../test/doctest-coverage.json", "utf8"));
 const modules = Object.keys(floor);
 
+// (their private functions' examples run too: seven of them have no others)
+const withPrivate = new Set(["_graphics", "_sage_expr_more", "_sage_nf_embed",
+  "_sage_additive_groups", "_sage_cc", "_sage_characters", "_sage_common_ring", "_sage_constants", "_sage_expr_const",
+  "_sage_families", "_sage_ffmat_nf", "_sage_frac_more", "_sage_graph_plot", "_sage_groups", "_sage_matrix_poly", "_sage_member", "_sage_modsym_split",
+  "_sage_parts", "_sage_series_coerce"]);
+
 for (const m of modules) {
   test(`doctests of ${m}`, () => {
     let out: string;
     try {
-      out = cli("-m", "_pyjs_doctest", m, ...(m === "_sage_nt_more" ? ["--verbose"] : []));
+      out = cli("-m", "_pyjs_doctest", m, ...(m === "_sage_nt_more" ? ["--verbose"] : []), ...(withPrivate.has(m) ? ["--private"] : []));
     } catch (e: any) {
       out = String(e.stdout ?? "") + String(e.stderr ?? "");
     }
     assert.match(out, new RegExp(`^${m}: \\d+ examples, 0 failed$`, "m"), out.slice(-4000));
+    // (a module with examples runs some of them: 0 examples say nothing)
+    if (/^\s+sage: /m.test(readFileSync(`${__dirname}/../../lib/${m.replace(/\./g, "/")}.py`, "utf8"))) assert.doesNotMatch(out, new RegExp(`^${m}: 0 examples`, "m"));
     if (m === "_sage_nt_more") {
       for (const guard of [
         "power_mod(x + 2, 64, m)",

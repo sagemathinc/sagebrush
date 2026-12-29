@@ -77,6 +77,51 @@ def _numbers_only(rows):
     return all(type(x) in (int, bool, _F) or type(x).__name__ in ("Integer", "Rational") for r in rows for x in r)
 
 
+def _plain_number(x):
+    return type(x) is int or type(x).__name__ in ("Integer", "Rational")
+
+
+def _numbers_equal(a, b):
+    """a == b, entry by entry, for a matrix or vector a over ZZ or QQ and a b that is another one or a number, as
+    _sage_ffmat._coerced_eq says it, without loading that module; None for any other b.
+
+    TESTS::
+
+        sage: A = matrix(ZZ, [[2, 0], [0, 2]]); Z = matrix(QQ, 2, 3); v = vector(ZZ, [0, 0]); w = vector(QQ, [1/2, 1])
+        sage: A == matrix(QQ, A), A == 2, A == 1/2, 2 == A, A == 0, matrix(ZZ, 0, 0) == 5
+        (True, True, False, True, False, True)
+        sage: Z == 0, Z == QQ(0), Z == 1, Z == matrix(ZZ, 2, 3), Z == matrix(QQ, 3, 2), matrix(ZZ, 0, 3) == matrix(ZZ, 0, 2)
+        (True, False, False, True, False, False)
+        sage: v == 0, v == QQ(0), v == vector(QQ, 2), v == vector(ZZ, 3), w == 2*w/2, w == vector([1, 1]), w == 1
+        (True, False, True, False, True, False, False)
+    """
+    sa = _sa()
+
+    def numbers(o):
+        R = o._base if isinstance(o, Matrix) else o._ring if type(o) is Vector else None
+        return R is not None and (R is sa.ZZ or R is sa.QQ)
+    if not numbers(a) or not _plain_number(b) and not numbers(b):
+        return None
+    A = a._rows if isinstance(a, Matrix) else [a]
+    if not _plain_number(b):
+        if isinstance(a, Matrix) != isinstance(b, Matrix):
+            return False
+        B = b._rows if isinstance(b, Matrix) else [b]
+        same = a.dimensions() == b.dimensions() if isinstance(a, Matrix) else len(a) == len(b)
+        return same and all(u == v for r, t in zip(A, B) for u, v in zip(list.__iter__(r), list.__iter__(t)))
+    if isinstance(a, Matrix) and a.nrows() == a.ncols():
+        return all(x == (b if i == j else 0) for i, r in enumerate(A) for j, x in enumerate(r))
+    # (a vector, and a matrix that isn't square, equals no number but the integer 0)
+    return type(b).__name__ != "Rational" and b == 0 and not any(x for r in A for x in list.__iter__(r))
+
+
+def _frozen(v):
+    """v made immutable: the vectors Sage hands out so (a matrix's rows() and columns() and M[i], a space's basis and
+    zero), which go into sets."""
+    v._immutable = True
+    return v
+
+
 def _norm(c):
     if isinstance(c, int):
         return int(c)
@@ -763,7 +808,7 @@ class _ToNumPy:
         T, whole = type(xs[0]).__name__ if xs else "", _parents._numpy_kind(type(x)) in ("int", "bool")
         if type(x).__name__ == "ndarray" and type(x).__module__ == "numpy" and T == "NumberFieldElement":
             whole = x.dtype.kind in "iub"
-        if xs and self.base_ring() is _sa().SR or T == "FiniteFieldElement" or T in ("AlgebraicReal", "NumberFieldElement") and not whole:
+        if xs and _is_sr(self.base_ring()) or T == "FiniteFieldElement" or T in ("AlgebraicReal", "NumberFieldElement") and not whole:
             self._no_operation("//", x)
 
     def __floordiv__(self, x):
@@ -1107,6 +1152,9 @@ class Vector(_FixedLength, _ToNumPy):
             sage: v == [0, 0], [0, 0] == v, v.list() == [0, 0]
             (False, False, True)
         """
+        r = _numbers_equal(self, o)
+        if r is not None:
+            return r
         import _sage_ffmat
         r = _sage_ffmat._coerced_eq(self, o)
         if r is NotImplemented:
@@ -1407,7 +1455,7 @@ class Vector(_FixedLength, _ToNumPy):
             return other.__mul__(self)
         if _poly_scalar(other):
             return self * other
-        if self._ring is not None and self._ring is _sa().SR:
+        if _is_sr(self._ring):
             other = _ffmat()._sr_entry(other)
         L = self._scalar_lift(other)
         if L is not None:
@@ -1433,10 +1481,10 @@ class Vector(_FixedLength, _ToNumPy):
             return r
         if type(other).__name__ == "ndarray":
             raise TypeError("unsupported operand parent(s) for /: '%s' and '%s'" % (self.parent(), type(other)))
-        r = _ffmat()._nf_divide(self, other)
-        if r is not None:
-            return r
-        if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
+        if isinstance(other, Matrix) or isinstance(other, _loaded("_sage_ffmat", "FFMatrix")):
+            r = _ffmat()._nf_divide(self, other)
+            if r is not None:
+                return r
             # (by a matrix: X with X*other = self, as Sage)
             from _sage_ffmat_more import _matrix_divide
             return _matrix_divide(self, other)
@@ -1453,7 +1501,7 @@ class Vector(_FixedLength, _ToNumPy):
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
             F = _scalar_field(other)
             return L / other if F is None else L * (F(1) / other)
-        if getattr(self, "_ring", None) is _sa().SR:
+        if _is_sr(getattr(self, "_ring", None)):
             other = _ffmat()._sr_entry(other)
         R = _strict_scalar_ring(self.base_ring(), other, self)
         if R is not None:
@@ -2364,13 +2412,14 @@ def _set_matrix_entries(M, ij, v, entry):
         M._rows[i][j] = entry(v)
         return
 
-    import _sage_ffmat as ff
+    FFMatrix = _loaded("_sage_ffmat", "FFMatrix")
     # Repeated indices can select a block larger than the matrix itself.
     nr, nc = _shape(_count(i, M.nrows()), _count(j, M.ncols()))
     if not nr and isinstance(j, (list, tuple)):
         _admit_plain_vector(nc)  # the column indices alone, absent from a zero-row block
     charge = None
-    if isinstance(M, ff.FFMatrix):
+    if isinstance(M, FFMatrix):
+        ff = _ffmat()
         ff._admit_size(M._base, nr, nc)
         charge = ff._entry_charge(M._base)
     rs, r1 = _select(i, M.nrows(), "index out of range", nr)
@@ -2383,14 +2432,14 @@ def _set_matrix_entries(M, ij, v, entry):
     if not rs or not cs:
         return
 
-    if isinstance(v, (Matrix, ff.FFMatrix)):
+    if isinstance(v, Matrix) or isinstance(v, FFMatrix):
         if v.nrows() != nr:
             raise IndexError("value does not have the right number of rows")
         if v.ncols() != nc:
             raise IndexError("value does not have the right number of columns")
         # A[::-1] = A reads the original rows throughout.
         values = [row[:] for row in v._rows] if v is M else v._rows
-    elif isinstance(v, (Vector, ff.FFVector)) or (not pair and r1 and isinstance(v, (list, tuple))):
+    elif isinstance(v, Vector) or isinstance(v, _loaded("_sage_ffmat", "FFVector")) or (not pair and r1 and isinstance(v, (list, tuple))):
         # A vector needs a scalar index, even if a slice selects only one row.
         if r1:
             if len(v) != nc:
@@ -2478,7 +2527,7 @@ def _joins(A, B):
     a ring that isn't recorded too)."""
     if getattr(B, "_is_ffmatrix", False):
         return True
-    return isinstance(B, Matrix) and _sa().SR in (A._base, B._base)
+    return isinstance(B, Matrix) and (_is_sr(A._base) or _is_sr(B._base))
 
 
 @_meet_symbolic
@@ -2697,7 +2746,7 @@ class Matrix(_ToNumPy):
             sage: matrix(ZZ, [[1, 2], [3, 4]]).rows()
             [(1, 2), (3, 4)]
         """
-        return [_ffmat()._frozen(self._vector(r)) for r in self._rows]
+        return [_frozen(self._vector(r)) for r in self._rows]
 
     def _raw_columns(self):
         """The columns as tuples of stored entries (for computing: no
@@ -2762,7 +2811,7 @@ class Matrix(_ToNumPy):
             sage: matrix(ZZ, [[1, 2], [3, 4]]).columns()
             [(1, 3), (2, 4)]
         """
-        return [_ffmat()._frozen(self._vector(c)) for c in self._raw_columns()]
+        return [_frozen(self._vector(c)) for c in self._raw_columns()]
 
     def list(self):
         """The entries, row by row.
@@ -2832,7 +2881,7 @@ class Matrix(_ToNumPy):
         _shape(_count(ij, self.nrows()), self.ncols())
         rs, r1 = _select(_read_key(ij), self.nrows())
         if r1:
-            return _ffmat()._frozen(self._vector(self._rows[rs[0]]))
+            return _frozen(self._vector(self._rows[rs[0]]))
         return _as_held(self, Matrix(self._base, [list(self._rows[i]) for i in rs], self.ncols()))
 
     def __iter__(self):
@@ -2886,7 +2935,7 @@ class Matrix(_ToNumPy):
         sa = _sa()
         if self._poly is not None:
             return _mp()._converted(self._poly, x)
-        if self._base is sa.SR:
+        if _is_sr(self._base):
             # Preserve the object itself, including a mutable matrix's identity.
             from _sage_ffmat import FFMatrix
             if isinstance(x, (Matrix, FFMatrix)):
@@ -2920,9 +2969,9 @@ class Matrix(_ToNumPy):
         """
         if type(other).__name__ == "PadicMatrix":
             return NotImplemented  # (its comparison: over the p-adics)
-        if type(self) is type(other) is Matrix and self._base is other._base and (self._base is _sa().ZZ or self._base is _sa().QQ):
-            # (two matrices over ZZ or QQ: entry by entry, as _coerced_eq does, and its module isn't loaded)
-            return self.dimensions() == other.dimensions() and all(u == v for r, t in zip(self._rows, other._rows) for u, v in zip(r, t))
+        r = _numbers_equal(self, other)
+        if r is not None:
+            return r
         if _has_calls(self) or _has_calls(other):
             self, other = _plain(self), _plain(other)
         return _ffmat()._coerced_eq(self, other)
@@ -3209,7 +3258,9 @@ class Matrix(_ToNumPy):
         """
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
             return matrix(R, self.nrows(), self.ncols(), [x if self._poly is None else R(_mp()._constant(x)) for r in self._rows for x in r])
-        if R is _sa().SR:
+        if R is _sa().ZZ or R is _sa().QQ:
+            return Matrix(R, self._rows, self.ncols())
+        if _is_sr(R):
             self = _uncalled(self)
             if self._poly is not None and _ffmat()._symbolic_several(self._poly):
                 raise TypeError("no conversion of %r to %r" % (self._poly, R))
@@ -3218,7 +3269,7 @@ class Matrix(_ToNumPy):
             if self._base is _sa().SR and self._poly is None:
                 self = _loose_matrix([[_sr_rational(x) for x in r] for r in self._rows], self.ncols())
             return _in_ring(R, Matrix(self._base, [list(r) for r in self._rows], self.ncols()) if self._poly is R else self)
-        return Matrix(R, self._rows if self._poly is None or R is _sa().QQ or R is _sa().ZZ else _mp()._constants(self), self.ncols())
+        return Matrix(R, self._rows if self._poly is None else _mp()._constants(self), self.ncols())
 
     # ---- arithmetic
     def _same(self, other):
@@ -3309,10 +3360,10 @@ class Matrix(_ToNumPy):
             [3/2   2], [6/x 8/x]
             )
         """
-        r = _ffmat()._nf_divide(self, other)
-        if r is not None:
-            return r
-        if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
+        if isinstance(other, Matrix) or isinstance(other, _loaded("_sage_ffmat", "FFMatrix")):
+            r = _ffmat()._nf_divide(self, other)
+            if r is not None:
+                return r
             # (by a matrix: X with X*other = self, as Sage's other.solve_left(self))
             from _sage_ffmat_more import _matrix_divide
             return _matrix_divide(self, other)
@@ -3321,7 +3372,7 @@ class Matrix(_ToNumPy):
             # (by the inverse, as Sage's M/RR(1.5))
             F = _scalar_field(other)
             return _residue_divide(L, other) if F is None else L * (F(1) / other)
-        if self._base is _sa().SR:
+        if _is_sr(self._base):
             other = _ffmat()._sr_entry(other)
         R = _strict_scalar_ring(self._base, other, self)
         if R is not None:
@@ -3334,7 +3385,7 @@ class Matrix(_ToNumPy):
         QQ = _sa().QQ
         if isinstance(other, (int, _F)):
             if other == 0:
-                raise ZeroDivisionError("symbolic division by zero" if self._base is _sa().SR else "rational division by zero")
+                raise ZeroDivisionError("symbolic division by zero" if _is_sr(self._base) else "rational division by zero")
             return self * (QQ(1) / QQ(other))
         if _is_sr_scalar(other):
             return self * (1 / other)
@@ -3411,7 +3462,7 @@ class Matrix(_ToNumPy):
         """
         if _polynomial_scalar(c):
             return _loose_matrix(_in_one_series_ring(rows, self, c), self.ncols())
-        base = self._base if isinstance(c, int) else _sa().SR if self._base is _sa().SR or hasattr(c, "_s") else _sa().QQ
+        base = self._base if isinstance(c, int) else _sa().SR if _is_sr(self._base) or hasattr(c, "_s") else _sa().QQ
         return Matrix(base, _in_one_series_ring(rows, self, c), self.ncols())
 
     def _scalar_matrix(self, c, op):
@@ -3420,7 +3471,7 @@ class Matrix(_ToNumPy):
         the zero matrix of any shape)."""
         n = self.nrows()
         # (c in QQ beside series: _in_one_series_ring)
-        base = _sa().QQ if _is_rational(c) and self._poly is None and self._base is _sa().SR and _ffmat()._nf()._loose(self) else self._base
+        base = _sa().QQ if _is_rational(c) and self._poly is None and _is_sr(self._base) and _ffmat()._nf()._loose(self) else self._base
         if c == 0:
             return _as_held(self, Matrix(base, [[0] * self.ncols() for _ in range(n)], self.ncols()))
         if n != self.ncols():
@@ -3759,7 +3810,7 @@ class Matrix(_ToNumPy):
             sage: matrix(QQ, [[1, 2, 3], [2, 4, 6], [1, 0, 1]]).pivots()
             (0, 1)
         """
-        if self._base is _sa().SR:
+        if _is_sr(self._base):
             import _sage_matrix_sr
             return _sage_matrix_sr.pivots(self)
         return tuple(self._rref()[1])
@@ -3987,7 +4038,7 @@ class Matrix(_ToNumPy):
         """
         if not self.is_square():
             return False
-        if self._base is _sa().SR:
+        if _is_sr(self._base):
             import _sage_matrix_sr
             return _sage_matrix_sr.is_invertible(self)
         d = self.det()
@@ -4128,7 +4179,7 @@ class Matrix(_ToNumPy):
         """
         if self._base is _sa().ZZ:
             return self.hermite_form(transformation=transformation)
-        if self._base is _sa().SR:
+        if _is_sr(self._base):
             import _sage_matrix_sr
             return _sage_matrix_sr.echelon_form(self)
         m, _ = self._rref()
@@ -4154,14 +4205,14 @@ class Matrix(_ToNumPy):
         if self._poly is not None:
             import _sage_matrix_sr
             return _sage_matrix_sr.field_echelon_form(self)
-        if self._base is _sa().SR:
+        if _is_sr(self._base):
             import _sage_matrix_sr
             return _sage_matrix_sr.echelon_form(self, fractions=True)
         return self.echelon_form()
 
     # ---- symbolic matrices (over SR: _sage_matrix_sr)
     def _symbolic(self, name):
-        if self._base is not _sa().SR:
+        if not _is_sr(self._base):
             raise AttributeError("'Matrix' object has no attribute '%s'" % name)
         import _sage_matrix_sr
         return _sage_matrix_sr
@@ -5584,7 +5635,7 @@ def _vector_ring(R):
     """A base for vectors. Most rings inherit ParentMethods. Older
     algebras have zero and one, unlike a group, a vector space or a
     callable vector (which also has base_ring)."""
-    if not callable(R):
+    if not callable(R) or type(R) is Vector:
         return False
     if isinstance(R, _ParentMethods) or _ffmat()._order_field(R) is not R or type(R).__name__ == "WeightRing_":
         return True
@@ -6772,7 +6823,8 @@ def _dict_base(vals):
             return 0 if _F(x).denominator == 1 else 1
         except (TypeError, ValueError):
             return 2
-    return (sa.ZZ, sa.QQ, sa.SR)[max([kind(x) for x in vals] or [0])]
+    k = max([kind(x) for x in vals] or [0])
+    return sa.SR if k == 2 else sa.QQ if k else sa.ZZ
 
 
 def matrix(*args, **kwds):
@@ -6907,7 +6959,7 @@ def matrix(*args, **kwds):
     if args and _is_padic(args[0]):
         import _sage_padic
         return _sage_padic.padic_matrix(*args)
-    if args and (_is_sr(args[0]) or args[0] in (sa.ZZ, sa.QQ)):
+    if args and (_is_sr(args[0]) or not isinstance(args[0], (Matrix, Vector)) and args[0] in (sa.ZZ, sa.QQ)):
         base, args = args[0], args[1:]
     if base is None and args and not isinstance(args[0], (list, tuple, range)) and _is_parent(args[0]):
         # a ring this function does not know: never iterated (Zp's K[0],

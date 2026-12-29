@@ -15,7 +15,7 @@ from math import gcd as _gcd
 import _sage_ff as _ff
 from fractions import Fraction as _F
 from _parents import _is_expression
-from _sage_matrix import _HEAP_SHARE, _meet_symbolic, _symbolic_entry, _symbolic_equal, _integer_order, _integer_orders, _not_equal, _numpy_array, _ToNumPy, _of_numpy
+from _sage_matrix import _HEAP_SHARE, _frozen, _meet_symbolic, _symbolic_entry, _symbolic_equal, _integer_order, _integer_orders, _not_equal, _numpy_array, _ToNumPy, _of_numpy
 
 
 def _sa():
@@ -382,13 +382,6 @@ def _nf_divide(A, B):
         return None
     C, D = _nf()._nf_view(A), _nf()._nf_view(B)
     return None if C is A and D is B else C / D
-
-
-def _frozen(v):
-    """v made immutable: the vectors Sage hands out so (a matrix's rows() and
-    columns() and M[i], a space's basis and zero), which go into sets."""
-    v._immutable = True
-    return v
 
 
 def _immutable(f):
