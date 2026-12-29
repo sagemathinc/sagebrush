@@ -48,4 +48,5 @@
 | `E.elliptic_exponential(1e-20)` | the point at infinity | `(1.00000000000000e40 : -1.00000000000000e60 : 1.00000000000000)` | The same. A nonzero lattice point up to its last bits, as `L.basis()[0]`, gives infinity in both |
 | `E.elliptic_exponential(z)` for `z` in `CC` or `RealField(100)` | a point over that field | `NotImplementedError` | Curves over those fields aren't available. `L.elliptic_exponential(z, to_curve=False)` gives the numbers. A `z` in `CC` with imaginary part 0 is taken as a real number |
 | `E.height_pairing_matrix()` | for the basis `(-4 : 5 : 1), (-3 : 7 : 1)` | for the basis `E.gens()` gives here | Another basis of the same group; the determinant is the same |
-| `E.height_pairing_matrix(precision=100)` | the matrix to 100 bits | `NotImplementedError` | Heights are computed to 53 bits |
+| `L.elliptic_exponential(CC(2.4, 1e-12), to_curve=False)`, `L` of $y^2 = x^3 + 1$ | the first number has imaginary part `1.50444191609686e-12` | `1.50444199249107e-12` | A small part beside a large one has all its digits here: it is $\wp'(2.4) \cdot 10^{-12}$ |
+| `z` with real part 0, `to_curve=False` | for $y^2 = x^3 + 15x + 30$ and $z = 1.3i$: `8.23993651088983e-18` | `0.000000000000000` | It is 0 by the symmetry of the curve |
