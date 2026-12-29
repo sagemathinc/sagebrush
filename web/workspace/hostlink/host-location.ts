@@ -59,7 +59,7 @@ export const COMPARE_MIN = 32 << 10;
 /** what one save may carry (the host's own limit for one call) */
 export const WRITE_MAX = 8 << 20;
 
-type HostEntry = { name: string; kind: "file" | "dir" | "link"; target?: "file" | "dir"; size: number; mtime: number };
+type HostEntry = { name: string; linkVersion?: string; kind: "file" | "dir" | "link"; target?: "file" | "dir"; size: number; mtime: number };
 type TrashItem = { id: string; path: string; time: number; kind: "file" | "dir" | "link"; size: number };
 
 /** A host's refusal, as an Error a person reads (data.reason kept for callers that act on it). */
@@ -313,9 +313,12 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     return { entries: out, ...(r.truncated ? { truncated: true } : {}) };
   }
   /** every entry of a folder as the host has it now, by pages of one version of it; refused if it can't be had whole */
-  async function wholeLive(dir: string): Promise<{ entries: LocationEntry[]; left: number }> {
+  async function wholeLive(dir: string): Promise<{ entries: LocationEntry[]; left: number; links?: Map<string, string> }> {
     const all = (await listing(call, await abs(dir), () => {}, { sure: true })) as HostEntry[], entries = shownIn(dir, all);
-    return { entries, left: all.length - entries.length };
+    // Keep link versions even for links left out of the copy. These are the links themselves, not their targets.
+    const links = new Map<string, string>();
+    for (const e of all) if (e.kind === "link") links.set(e.name, e.linkVersion ?? "");
+    return { entries, left: all.length - entries.length, links };
   }
   function shownIn(dir: string, entries: HostEntry[]): LocationEntry[] {
     const out: LocationEntry[] = [];
@@ -439,7 +442,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
 
     // (sha256 here is a content token, not a digest: the host's etag, given back as writeIfUnchanged's base, which the
     //  host compares; the file's bytes are never hashed in the page)
-    read: (p, x = {}) => orCopy(() => readLive(p, x), async () => {
+    read: (p, x = {}) => x.live ? readLive(p, x) : orCopy(() => readLive(p, x), async () => {
       const r = pathOf(p) === null ? null : await o.copy!.read(absIn(pathOf(p)!));
       if (!r) throw notSaved(p);
       if (r.bytes.length > (x.max ?? READ_MAX)) throw tooLarge(r.bytes.length);
@@ -537,8 +540,10 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       tell();
       return entryOf(to);
     },
-    async trash(p) {
-      const r = await call<{ id: string; path: string }>("fs.trash", { path: await abs(p) });
+    async trash(p, expect) {
+      // Older hosts accept only path and omit checked. Their move is already done. Never send it twice.
+      const folder = expect?.folder;
+      const r = await call<{ id: string; path: string; checked?: true }>("fs.trash", { path: await abs(p), ...(folder ? { expect: folder } : {}) }, folder ? 120_000 : undefined);
       unkeep(p);
       tell();
       // (what went, as the Trash lists it: its kind and size)

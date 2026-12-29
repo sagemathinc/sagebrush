@@ -66,6 +66,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
     place: loc.id,
     label: loc.label,
     live: () => loc.status() === "online" || !!loc.copied?.(),
+    saved: () => !!loc.copied?.(),
     ...(loc.reach ? { reach: () => loc.reach!() } : {}),
     ...(loc.recent ? { kept: async (path: string) => !!(await loc.recent!(path)) } : {}),
     writable: () => loc.writable(),
@@ -74,9 +75,9 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       const l = loc.listing ? await loc.listing(path) : { entries: await loc.list(path) };
       return { entries: l.entries.filter((e) => e.path !== trashDir).map(treeEntry), ...(l.truncated ? { truncated: true } : {}) };
     },
-    ...(loc.listWhole ? { listWhole: async (path: string, x?: { live?: boolean }) => { const l = await loc.listWhole!(path, x); return { entries: l.entries.filter((e) => e.path !== trashDir).map(treeEntry), left: l.left }; } } : {}),
-    async read(path) {
-      const r = await loc.read(path);
+    ...(loc.listWhole ? { listWhole: async (path: string, x?: { live?: boolean }) => { const l = await loc.listWhole!(path, x); return { entries: l.entries.filter((e) => e.path !== trashDir).map(treeEntry), left: l.left, links: l.links }; } } : {}),
+    async read(path, x) {
+      const r = await loc.read(path, x);
       return { bytes: r.bytes, etag: r.sha256 };
     },
     ...(loc.readOut ? { readOut: (path: string) => loc.readOut!(path) } : {}),
