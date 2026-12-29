@@ -77,6 +77,19 @@ export async function grantTotals(db: D1, account: string, t: number): Promise<{
   return { count: r.n + r.cn, storage_bytes: s, private_links: r.p === 1, remote: r.r === 1, gpu: r.q === 1 };
 }
 
+/**
+ * Whether the account has a plan or a trial at t (seconds): a grant of its own, active then, that gives `remote`; never
+ * by a class that lists it, nor by holding one.  An account that is closed, or shut out, has none.  What asks this gives
+ * the account something that costs money, so a failed read throws: it is never a yes, and no answer about the account.
+ */
+export async function hasPlan(db: D1, account: string, t: number): Promise<boolean> {
+  const r = await db.prepare(`SELECT EXISTS (SELECT 1 FROM grants g JOIN accounts a ON a.account_id = g.account_id
+    WHERE g.account_id = ?1 AND g.remote = 1 AND ${ACTIVE("?2")} AND a.disabled IS NULL AND a.deleting IS NULL
+    AND NOT EXISTS (SELECT 1 FROM grant_classes c WHERE c.grant_id = g.id)) AS yes`).bind(account, t).first<{ yes: number }>();
+  if (!r || (r.yes !== 0 && r.yes !== 1)) throw new Error("grants unreadable");
+  return r.yes === 1;
+}
+
 /** The access an account's grants open now; any failure is no access (false), never a fallback.  `gpu` only decides
  * whether the page offers GPU: sagebrush-gpu's own membership and billing are the one gate on GPU use, and no grant is
  * ever money (grants design d1r1 G1). */
