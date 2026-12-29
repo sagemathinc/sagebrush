@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// `from sage.all import *` in Python mode (lib/sage.py): a ModuleNotFoundError that says how to run the program, and
+// `from sage.all import *` in Python mode (src/runtime/modules.ts NO_SAGE): a ModuleNotFoundError that says how to run the program, and
 // what it says to do works
 const cli = join(__dirname, "../src/cli.js");
 const run = (args: string[], cwd?: string) => {
@@ -45,6 +45,16 @@ without sage
     writeFileSync(join(dir, "sage.py"), "herb = 1\n");
     writeFileSync(join(dir, "c.py"), "import sage\nprint(sage.herb)\n");
     assert.deepEqual(run(["c.py"], dir), { status: 0, out: "1\n", err: "" });
+    // (a folder of the person's own without an __init__.py, and a module on a path added while running)
+    rmSync(join(dir, "sage.py"));
+    mkdirSync(join(dir, "vendor"));
+    writeFileSync(join(dir, "vendor", "sage.py"), "answer = 73\n");
+    writeFileSync(join(dir, "d.py"), "import sys\nsys.path.append('vendor')\nimport sage\nprint(sage.answer)\n");
+    assert.deepEqual(run(["d.py"], dir), { status: 0, out: "73\n", err: "" });
+    mkdirSync(join(dir, "sage"));
+    writeFileSync(join(dir, "sage", "helper.py"), "answer = 42\n");
+    writeFileSync(join(dir, "e.py"), "from sage.helper import answer\nprint(answer)\ntry: import sage.all\nexcept ImportError as e: print(e)\n");
+    assert.deepEqual(run(["e.py"], dir), { status: 0, out: "42\nNo module named 'sage.all'\n", err: "" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

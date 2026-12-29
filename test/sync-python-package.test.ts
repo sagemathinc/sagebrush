@@ -15,7 +15,7 @@ test("sync-python-package.sh: a new, edited, deleted or renamed module, what a s
   try {
     mkdirSync(join(dir, "lib"));
     // (of Sage mode's files only the ones used below: each run copies or compares every file)
-    const SAGE = ["sage.py", "sage_all.py", "_sage_ec_plot.py", "_sage_ff.py", "_sage_nf.py", "_sage_lazy_fixture.py"];
+    const SAGE = ["sage_all.py", "_sage_ec_plot.py", "_sage_ff.py", "_sage_nf.py", "_sage_lazy_fixture.py"];
     for (const f of readdirSync(join(ROOT, "lib"))) if (f.endsWith(".py") && (SAGE.includes(f) || !/^_?sage/.test(f))) cpSync(join(ROOT, "lib", f), join(dir, "lib", f));
     for (const p of ["lib/sagebrush", "packages/cremona-small/py", "web/workspace/schema.json", "scripts/sync-python-package.sh", "scripts/docs-index-lines.mjs"]) cpSync(join(ROOT, p), join(dir, p), { recursive: true });
     mkdirSync(join(dir, "build/cli"), { recursive: true });
@@ -43,7 +43,6 @@ test("sync-python-package.sh: a new, edited, deleted or renamed module, what a s
     assert.deepEqual(run(), { status: 0, out: "" });
     clean("after a sync");
     assert.ok(!existsSync(copy("_sage_lazy_fixture.py")), "a test's module stays out of the package");
-    assert.ok(!existsSync(copy("sage.py")), "Python mode's `import sage` stays out: it would hide a real Sage");
     // the package's own file is no copy
     writeFileSync(copy("_sbraster.py"), "x = 1\n");
     clean("the package's own file");
