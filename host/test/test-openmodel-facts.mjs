@@ -217,6 +217,10 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   // (the same question still open: a later turn doesn't wait for it again; and an endpoint of one's own never does)
   const t1 = Date.now(), c3 = start(); await until(() => evs(c3).some((e) => e.type === "turn_finished"), 12_000); const again = Date.now() - t1;
   ok(again < 2500, "the next turn doesn't wait for it again", again);
+  // (the message whose turn was stopped in that wait is there for the next one, once)
+  const n = seen.length; D.chats.send(c, { id: "later", text: "and now?" }); await until(() => evs(c).filter((e) => e.type === "turn_finished").length > 1, 12_000);
+  const asked = (seen[n]?.messages ?? []).filter((x) => x.role === "user").map((x) => (typeof x.content === "string" ? x.content : x.content.map((p) => p.text).join(""))).join("\n");
+  ok(asked.match(/\bhi\b|and now\?/g)?.join() === "hi,and now?", "a message stopped while the catalogue is waited for: the next turn has it, once", asked);
   go(); hold = null;
   const E = startHost({ dir: join(home, "state4"), name: "own", home, work: join(home, "work4"), port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: OR }, log: () => {} });
   E.models.add({ provider: "openrouter", model: "a/levels", key: KEY });

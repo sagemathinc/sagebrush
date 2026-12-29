@@ -305,6 +305,7 @@ await part("steers after failure", async () => {
   const { createServer } = await import("node:http");
   let reply;
   const endpoint = createServer(async (req, res) => {
+    if (req.method === "GET") return res.writeHead(404).end(); // (the catalogue: not there)
     let body = "";
     for await (const chunk of req) body += chunk;
     await reply(JSON.parse(body).messages, res);

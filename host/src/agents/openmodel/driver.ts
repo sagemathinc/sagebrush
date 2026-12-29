@@ -365,6 +365,18 @@ export class OpenModelDriver {
     let m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
+    const model = sessionModel(m);
+    let stored: Session | null = null;
+    try { this.takeSteps(chat); stored = this.readSession(chat); }
+    catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's earlier session couldn't be read (${errText(e)}): this turn starts afresh.` }); }
+    // (what never came to anything there, and is given again)
+    if (stored?.its && this.o.again?.(chat, stored.its.turn)) stored = { ...stored, messages: stored.messages.slice(0, stored.its.at) };
+    let session: AgentMessage[] | undefined = stored && stored.model === model ? stored.messages : undefined;
+    const handover = stored && stored.model !== model ? handoverOf(stored.messages) : "";
+    // (written down before anything is waited for: a Stop, or the host's end, may come at any moment from here on)
+    let text = handover + (handing?.(prompt) ?? prompt);
+    const before = session?.length ?? 0;
+    write = this.stepsOfTurn(chat, turnId, model, !!session, t, text);
     // (what the catalogue says of it: waited for a little the first time, else asked beside the turn, for the next one)
     //  An endpoint of the person's own isn't in it
     const said = m.provider === "openrouter" ? this.o.models.refreshFacts(m.model) : null, wait = said && !m.facts ? this.o.models.factsWait(FACTS_WAIT, m.model) : 0;
@@ -398,17 +410,9 @@ export class OpenModelDriver {
       session: createHash("sha256").update(`${this.o.hostName}\n${chat}`).digest("hex").slice(0, 32),
       ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: !!m.allowCollection, zdr: !!m.zdr }) } : {}), web,
     });
-    const model = sessionModel(m);
-    let stored: Session | null = null;
-    try { this.takeSteps(chat); stored = this.readSession(chat); }
-    catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's earlier session couldn't be read (${errText(e)}): this turn starts afresh.` }); }
-    // (what never came to anything there, and is given again)
-    if (stored?.its && this.o.again?.(chat, stored.its.turn)) stored = { ...stored, messages: stored.messages.slice(0, stored.its.at) };
-    let session: AgentMessage[] | undefined = stored && stored.model === model ? stored.messages : undefined;
     // A reply that fit beside one prompt says nothing about the next prompt.
     const chars = stored?.model === model && stored.history?.chars;
     if (chars && Number.isSafeInteger(chars) && chars > 0) history.chars = chars;
-    const handover = stored && stored.model !== model ? handoverOf(stored.messages) : "";
     const strict = this.o.strict(m);
     const given = this.o.tools(chat, strict, m), specs = given.specs;
     // (what a tool gives back is scrubbed before the model sees it: a key read by mistake never reaches its provider)
@@ -456,9 +460,6 @@ export class OpenModelDriver {
     };
     // (the web search allowance is the turn's, whatever runs it takes)
     spec.webTurn();
-    let text = handover + (handing?.(prompt) ?? prompt);
-    const before = session?.length ?? 0;
-    write = this.stepsOfTurn(chat, turnId, model, !!session, t, text);
     let opening = true;
     asked = true;
     try {
