@@ -298,10 +298,10 @@ async function main() {
     if (!ws) throw Object.assign(new Error(shut), gone ? {} : { code: "shut" });
     return tools.withCopy(c, async () => {
       if (!c.kind) {
-        // Only an explicit request to replace this very missing copy can do so. When
-        // editing with the files locked we keep those edits separately on signing back in.
+        // Make a new copy after an explicit request or to keep edits made while the files
+        // were locked. Either way, the missing copy must be the one this page knew.
         const e = await findCopy(ws, f).catch((err) => {
-          if (err.code !== "missing" || !replace || err.identity !== replace) throw err;
+          if (err.code !== "missing" || !err.identity || ![replace, hidden].includes(err.identity)) throw err;
           return undefined;
         });
         if (e && e.ref !== hidden && e.path !== hidden) throw Object.assign(new Error("You already have a copy."), { code: "theirs" });

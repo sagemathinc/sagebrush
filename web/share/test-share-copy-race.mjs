@@ -229,6 +229,28 @@ for (const when of ["fetch", "read"]) {
     made.use(p.store);
     return Object.assign(p, { flush: nb.flush, mayLeave: made.mayLeave, stayed: made.stayed, mine: () => mineBtn.onclick(), files });
   };
+  // The chapter opened while the reader's files were locked. Sign in before the save is retried.
+  for (const state of ["there", "trashed", "gone"]) {
+    const path = "/Book/ch.ipynb", old = state === "trashed" ? "/Trash/ch.ipynb" : path;
+    const target = state === "there" ? "/Book/ch (2).ipynb" : path;
+    let attempts = 0;
+    const p = opened({ answers: [], copies: { "ch.ipynb": path, "@ch.ipynb": "old" },
+      saves: async () => { if (++attempts === 2) p.refused = ""; },
+      pathOf: ref => ref === "old" && state !== "gone" ? old : undefined,
+      stat: async q => q === old && state !== "gone" ? { kind: "notebook", path: q, ref: "old", trashed: state === "trashed" } : undefined });
+    p.store.hiddenCopy = "old";
+    p.text = "typed while signed out";
+    const may = await p.mayLeave();
+    ok(may && !p.asked.length && !p.store.unsaved && p.files.size === 1 && codeOf(p.files.get(target)?.content) === p.text &&
+      p.copies["ch.ipynb"] === target && p.copies["@ch.ipynb"] === "ref1",
+      `after signing back in with the previous copy ${state}, the reader's edits are saved separately before leaving`);
+  }
+  {
+    const p = opened({ refused: "", copies: { "ch.ipynb": "/Book/ch.ipynb", "@ch.ipynb": "newer" } });
+    p.store.hiddenCopy = "old";
+    await p.store.save(doc("typed while signed out"));
+    ok(p.store.unsaved && !p.files.size && p.copies["@ch.ipynb"] === "newer", "a different missing copy remembered meanwhile is never replaced on sign-in");
+  }
   {
     const path = "/Book/ch.ipynb";
     const p = opened({ refused: "", copies: { "ch.ipynb": path, "@ch.ipynb": "latest" },
