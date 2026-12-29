@@ -194,7 +194,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     const pool = poolOf(s.agent), m = pool.members.find((x) => x.id === s.id);
     if (!m) return;
     const marked = !!m.whose && !m.whose.startsWith("?");
-    const now = !st.signedIn ? undefined : st.mark ? createHash("sha256").update(`${s.agent}\0${st.mark}`).digest("hex").slice(0, 32) : `?${st.who ?? ""}`;
+    const now = !st.signedIn ? undefined : st.mark ?? `?${st.who ?? ""}`;
     const other = now === undefined ? !marked : m.whose !== undefined && now !== m.whose || anew && !st.mark;
     if (!other && (now === undefined || now === m.whose)) return;
     const was = shown(s.agent, s.id);
