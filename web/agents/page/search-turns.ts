@@ -5,10 +5,10 @@
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
 import { $, toast } from "./dom";
-import { boardPlace, fileMode, leaveFiles } from "./home";
+import { fileMode, leaveFiles, leavePlaces, overPlace } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
-import { lastOpen, mayLeaveThread } from "./pane";
+import { lastOpen, mayLeaveThread, uncoverChat } from "./pane";
 import { letGo } from "./read-place";
 import { drawAbove, isAbove, renderAll, renderThread, renderedNode } from "./render";
 import { current, save, state } from "./session";
@@ -32,19 +32,25 @@ const inTurns = () => (taskShown() || hostAgents?.past.thread() ? null : current
  *  whether it's still in this browser, or on its host; `at`: only the part of it far back that this shows (host-past.ts).
  *  False: what was shown stays (the person kept it, or the chat is gone). */
 export async function showChatAt(chat: string, there: () => boolean | Promise<boolean>, at?: { show(): void } | null): Promise<boolean> {
+  const same = chat === state.current && !fileMode;
   if (delegateUi && delegateUi.showing() !== null) delegateUi.close();
   // (from Home, its files saved first: mayLeaveThread leaves it for another chat; for the chat shown before it, here)
   if (chat === state.current) {
     if (fileMode && !(await leaveFiles())) return false;
+    // (the board gone from over it, once it's sure to be shown)
+    leavePlaces(same);
     at?.show();
+    uncoverChat();
     renderAll();
   } else {
     if (!(await mayLeaveThread())) return false;
     // (gone meanwhile: its host forgotten, or removed there)
     if (!(await there())) return false;
+    leavePlaces();
     at?.show();
     state.current = chat;
     setOpenArtifact(lastOpen(current()));
+    uncoverChat();
     save();
     renderAll();
   }
@@ -55,7 +61,9 @@ export async function showChatAt(chat: string, there: () => boolean | Promise<bo
 let pressed = 0;
 /** A result of Search chats: its chat shown, then found in it at its place. One far back in a chat on a host: with what's
  *  around it read first (host-past.ts). */
-async function openHit(h: OpenHit) {
+async function openHit(hit: OpenHit) {
+  // (a new chat found by its name may have been made on its host since)
+  const h = { ...hit, chat: hit.source === "browser" ? hit.chat : hostAgents?.nowId(hit.chat) ?? hit.chat };
   // (a host's results are of its own chats only)
   const mine = ++pressed, there = async () => (h.source === "browser" ? state.threads.some((x) => x.id === h.chat) : !!(await hostAgents?.isOn(h.source, h.chat)));
   const lost = () => toast(h.source === "browser" ? "That chat isn't in this browser any more." : "That chat isn't on that host any more.", 4000), was = state.current;
@@ -66,6 +74,7 @@ async function openHit(h: OpenHit) {
   if (!(await there())) { lost(); return; }
   if (typeof at === "string") { toast(`Couldn't open it: ${at}`, 5000); return; }
   if (!(await showChatAt(h.chat, there, at))) return;
+  if (h.field === "title") { findBar?.close(); return; }
   // (a host's result says which side of a steer it's on, but for the first)
   const exact = h.source !== "browser" && h.seq !== undefined;
   findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece ?? (exact ? 0 : undefined), field: h.field, key: h.key, exact } });
@@ -103,7 +112,7 @@ function start({ headerTools }: PageSlots) {
     focusBack: () => editor.focus(),
     going: letGo,
   });
-  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !boardPlace.on, save: keepReader, redraw: () => renderThread(), going: letGo });
+  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !overPlace(), save: keepReader, redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,

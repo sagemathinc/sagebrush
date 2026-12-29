@@ -20,6 +20,7 @@
 // view's chunk (web/latex/share.ts, fetched on the first talk), drawn with its author's results; its code runs, in the
 // runner, only when the reader presses Run, and what it makes is kept in the page, never saved.  One interpreter at a
 // time: opening a talk stops the notebook's, and leaving it disposes the talk's.  Elsewhere a talk is a download.
+import { notebookPage } from "../notebook-page";
 import { preloadSoon, preloadState, preloadStop, type PreloadTable } from "../preload";
 import { createNotebook, fromFile, MemoryStore, RunnerWorker, toIpynb, WorkerKernel } from "../notebook/index.js";
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
@@ -136,7 +137,7 @@ export const LOADERS: [RegExp, (m: RegExpMatchArray) => Promise<Loaded | string>
   // (a share: /s/<id>, or a version of it, /s/<id>@<version>, from the share server; its files from the files origin)
   [/^\/s\/([a-z2-7]{12})(?:@([0-9a-f]{8,64}))?\/?$/, async (m) => {
     const r = await fetch(`/api/share/c/${m[1]}${m[2] ? `?at=${m[2]}` : ""}`);
-    if (!r.ok) return r.status === 404 ? "This collection doesn't exist, or its owner deleted it." : `The collection could not be loaded (HTTP ${r.status}).`;
+    if (!r.ok) return r.status === 404 ? "This collection doesn't exist, or its owner deleted it." : r.status === 403 ? "This collection isn't available." : `The collection could not be loaded (HTTP ${r.status}).`;
     const c = (await r.json()) as Shared;
     // (the server's whole answer kept, files_origin included: the runner broker's test reads it from window.shared)
     return { ...c, fileUrl: (f: File) => new URL(`/c/${c.id}/${f.sha256}`, c.files_origin).href };
@@ -725,7 +726,7 @@ async function main() {
     }
   };
 
-  // ("Copy to my workspace": the copy the first edit makes, made now, then opened in the notebook page (/?nb=<its ref>, as
+  // ("Copy to my workspace": the copy the first edit makes, made now, then opened in the notebook page (?nb=<its ref>, as
   // the File menu's Recent opens one), where the reader goes on; once the notebook has one, "Open my copy" opens it.  A
   // copy deleted since is made again)
   const mineBtn = $("#mine") as HTMLButtonElement;
@@ -756,7 +757,15 @@ async function main() {
       // (typed in as the copy was made, or looked for)
       if (!(await mayLeave()) || s.apart !== apart) return;
       store?.isUnsaved(false);
-      location.href = `/?nb=${encodeURIComponent(e.ref)}`;
+      // Back returns to the chapter that was open, including one picked in the list.
+      if (!c.kind) {
+        const u = new URL(location.href);
+        if (u.searchParams.get("f") !== f.path) {
+          u.searchParams.set("f", f.path);
+          history.replaceState(history.state, "", u);
+        }
+      }
+      location.href = notebookPage(e.ref);
     } catch (e: any) {
       $("#status").textContent = e?.code === "conflict" ? "Your copy was changed in another tab: reload to see it." : `Your copy couldn't be made: ${String(e?.message ?? e).slice(0, 200)}`;
     } finally {

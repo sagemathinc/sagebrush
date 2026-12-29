@@ -16,8 +16,8 @@ import { createHash } from "node:crypto";
 import { buildEntry, startCloud } from "./test-harness.mjs";
 import { fakeIndexedDB, KeyRange } from "../../workspace/fake-idb.mjs";
 
-const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")));
-const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY, INDEX, small, RecordStore, IndexStore, INDEX_STORE } = M;
+const source = buildEntry("test-cloud-volume-entry.ts"), M = await import("data:text/javascript," + encodeURIComponent(source));
+const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY, INDEX, small, RecordStore, IndexStore, INDEX_STORE, EARLIER } = M;
 globalThis.IDBKeyRange = KeyRange;
 
 const { myFilesFiles, Given, claimFor } = M;
@@ -25,11 +25,11 @@ const { workspaceFiles } = await import("data:text/javascript," + encodeURICompo
 
 const A = "c1c1c1c1-0005-4c1c-8c1c-c1c1c1c1c105", B = "c1c1c1c1-0006-4c1c-8c1c-c1c1c1c1c106";
 let count = 0, failures = 0;
-function ok(cond, what) {
+function ok(cond, what, got) {
   count++;
   if (!cond) {
     failures++;
-    console.log("FAIL", what);
+    console.log("FAIL", what, got === undefined ? "" : JSON.stringify(got));
   }
 }
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -43,9 +43,14 @@ const refused = async (p) => {
 };
 
 /** A folder in memory, as the workspace's would be: Trash keeps what's removed. `before` holds one edit per operation,
- *  made as that operation starts: after everything the sync read, before the change it decided on. */
-function memFiles() {
-  const files = new Map(), trash = [];
+ *  made as that operation starts: after everything the sync read, before the change it decided on. `known`: each file by an
+ *  identity, its own wherever it goes. */
+function memFiles(known = false) {
+  const files = new Map(), trash = [], ids = new Map();
+  let made = 0;
+  const idOf = (p) => { if (!ids.has(p)) ids.set(p, `m${++made}`); return ids.get(p); };
+  files.delete = (p) => { ids.delete(p); return Map.prototype.delete.call(files, p); };
+  files.clear = () => { ids.clear(); Map.prototype.clear.call(files); };
   let watcher = null;
   const edit = (op, p) => {
     const g = f.before[op];
@@ -63,9 +68,9 @@ function memFiles() {
     files, trash, before: {},
     /** folders here with nothing in them, and one whose path would be too long in Trash: neither goes whole */
     empty: new Set(), long: new Set(),
-    async list() {
+    async list(_skipped, _others, _apart, idents) {
       const out = new Map();
-      for (const [p, b] of files) out.set(p, await sha256(b));
+      for (const [p, b] of files) { const id = idOf(p); out.set(p, await sha256(b)); if (known) idents?.set(p, id); }
       // (a test's edit landing just after the listing, as a person typing during a sync would)
       if (f.afterList) {
         const g = f.afterList;
@@ -74,6 +79,7 @@ function memFiles() {
       }
       return out;
     },
+    ...(known ? { ident: () => `made ${++made}`, which: async (p, idents) => (files.has(p) && (!idents || idents.includes(idOf(p))) ? idOf(p) : null) } : {}),
     async sha(p) {
       return files.has(p) ? sha256(files.get(p)) : null;
     },
@@ -81,13 +87,14 @@ function memFiles() {
       if (!files.has(p)) throw new Error("no " + p);
       return files.get(p);
     },
-    async write(p, b, expect) {
+    async write(p, b, expect, ident) {
       edit("write", p);
       if (!(await still(p, expect))) return false;
       if (blocked(p)) {
         if (expect === undefined) throw new Error(p + " is in the way of a file or folder");
         return false;
       }
+      if (ident !== undefined && !files.has(p)) ids.set(p, ident);
       files.set(p, new Uint8Array(b));
       return true;
     },
@@ -113,6 +120,7 @@ function memFiles() {
       edit("rename", a);
       if (!(await still(a, expect))) return "changed";
       if (files.has(b) || blocked(b)) return "taken";
+      ids.set(b, idOf(a));
       files.set(b, files.get(a));
       files.delete(a);
       return "done";
@@ -153,8 +161,8 @@ const inWay = (q, p, like) => {
 // workspace's do: create a name that's taken, or looks the same as one that is, the others an entry that isn't the one, or
 // the revision, they were given. A name ending in .ipynb is a notebook's, made from its document)
 function memWorkspace() {
-  const entries = new Map(), trash = [];
-  let fids = 0;
+  const entries = new Map(), trash = [], removed = new Map();
+  let fids = 0, times = 0;
   const refuse = (code, message) => { throw Object.assign(new Error(message), { code }); };
   const edit = (op, p) => {
     const g = ws.before[op];
@@ -181,17 +189,22 @@ function memWorkspace() {
   };
   const set = (path, bytes, sha, ident) => {
     const old = entries.get(path), notebook = path.endsWith(".ipynb");
-    entries.set(path, { path, kind: notebook ? "notebook" : "file", fid: old?.fid ?? ident ?? "file-" + ++fids, created: 1, rev: (old?.rev ?? 0) + 1, bytes, sha256: sha });
+    entries.set(path, { path, kind: notebook ? "notebook" : "file", fid: old?.fid ?? ident ?? "file-" + ++fids, created: 1, rev: (old?.rev ?? 0) + 1, updated: ++times, bytes, sha256: sha });
   };
   const ws = {
-    entries, trash, before: {}, identity: { workspace: "one", generation: 1 },
+    entries, trash, removed, before: {}, identity: { workspace: "one", generation: 1 },
     // (no file here is one that is only listed)
     cloudFiles: async () => ({ emptied: async () => [] }),
     // (a folder made (again) at path: a new id each time, as the workspace gives)
     folder(path) { const e = { path, kind: "folder", fid: "folder-" + ++fids }; entries.set(path, e); return e; },
     // (a folder moved, its id kept, with everything under it)
     move(from, to) {
-      for (const [p, e] of [...entries]) if (p === from || p.startsWith(from + "/")) { entries.delete(p); entries.set(to + p.slice(from.length), { ...e, path: to + p.slice(from.length) }); }
+      for (const [p, e] of [...entries]) if (p === from || p.startsWith(from + "/")) { entries.delete(p); entries.set(to + p.slice(from.length), { ...e, path: to + p.slice(from.length), ...(p === from ? { updated: ++times } : {}) }); }
+    },
+    // (the file last removed at path, put back from Trash: the same one, moved)
+    //  (a folder: with what was in it, whose entries say nothing of that)
+    restore(path, to = path) {
+      for (const [p, e] of removed) if ((p === path || (p.startsWith(path + "/") && e.with === path)) && removed.delete(p)) entries.set(to + p.slice(path.length), { ...e, path: to + p.slice(path.length), with: undefined, ...(p === path ? { updated: ++times } : {}) });
     },
     async stat(path) { return entries.get(path); },
     async list(root) { return [...entries.values()].filter((e) => e.path.startsWith(root + "/")); },
@@ -227,7 +240,7 @@ function memWorkspace() {
       edit("remove", path);
       same(path, expect, expect?.rev);
       if (still && !(await still())) refuse("conflict", "asked not to");
-      for (const p of [path, ...under(path)]) { trash.push([p, entries.get(p).bytes]); entries.delete(p); }
+      for (const p of [path, ...under(path)]) { trash.push([p, entries.get(p).bytes]); removed.set(p, { ...entries.get(p), with: path }); entries.delete(p); }
     },
     async rename(from, to, { expect, still } = {}) {
       edit("rename", from);
@@ -244,10 +257,24 @@ function memWorkspace() {
   };
   return ws;
 }
+/** My files over `ws`, in its folder /drive. A notebook there is a document with its own count of how often it was saved, which
+ *  its entry says nothing of. */
+function mineIn(ws, o) {
+  const abs = (p) => "/drive" + (p === "/" ? "" : p), out = (e) => e && { ...e, path: e.path.slice(6), ...(e.kind === "notebook" ? { rev: undefined } : {}) }, raw = (e) => ws.entries.get(abs(e.path));
+  const contents = async (e) => (e.kind === "notebook" ? { ...JSON.parse(dec.decode(raw(e).bytes)), rev: raw(e).rev } : e.bytes);
+  return myFilesFiles({ ...ws, contents, stat: async (p) => out(await ws.stat(abs(p))), list: async (p) => (await ws.list(abs(p))).map(out), create: async (p, ...a) => { await ws.create(abs(p), ...a); return out(ws.entries.get(abs(p))); }, mkdir: (p) => ws.mkdir(abs(p)), rename: (a, b, x) => ws.rename(abs(a), abs(b), x),
+    write: async (p, b, x) => { await ws.write(abs(p), p.endsWith(".ipynb") ? enc.encode(JSON.stringify(b)) : b, x); const e = ws.entries.get(abs(p)); return { entry: out(e), rev: e.rev }; },
+    read: async (p) => { const e = out(ws.entries.get(abs(p))); return { entry: e, content: await contents(e), rev: raw(e).rev }; },
+    remove: async (p, ...a) => { await ws.remove(abs(p), ...a); return { path: p }; }, emptyTrash: async (l) => { for (const p of l) ws.removed.delete(abs(p)); } }, o);
+}
+/** A notebook with this in it, and what is in a file: of a notebook, that. */
+const bookOf = (text) => JSON.stringify({ name: "n", mode: "python", cells: [{ id: "one", type: "markdown", code: text }] });
+const ipynbOf = (text) => JSON.stringify({ cells: [{ cell_type: "markdown", id: "one", metadata: {}, source: text }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+const saysIn = (p, b) => { if (!p.endsWith(".ipynb")) return dec.decode(b); const [c] = JSON.parse(dec.decode(b)).cells; return [c.code ?? c.source].flat().join(""); };
 /** A device's folder for the race rows, by name: in memory, or through the workspace adapter; `put` and `del` are a
  *  person's, done at once. */
 const FOLDERS = {
-  memory: () => { const f = memFiles(); return { ...f, sync: f, before: f.before, set onList(g) { f.afterList = g; } }; },
+  memory: (known = false) => { const f = memFiles(known); return { ...f, sync: f, before: f.before, set onList(g) { f.afterList = g; } }; },
   workspace: () => {
     const ws = memWorkspace(), root = ws.folder("/drive"), files = workspaceFiles(ws, root), at = (p) => "/drive/" + p;
     const list = files.list;
@@ -621,7 +648,7 @@ async function races(seed, count, mine = false) {
       throw new CloudError(503, "unavailable", "timed out");
     };
     const client = waits(t, { ...base, commit }, ["head", "push", "putObject", "commit", "read"], "request");
-    const reads = ["stat", "list", "contents", "sha", "read"], changes = ["mkdir", "putFile", "create", "write", "remove", "rename"];
+    const reads = ["stat", "list", "contents", "sha", "read", "version"], changes = ["mkdir", "putFile", "create", "write", "remove", "rename"];
     const own = { ...(d.f.ws ?? d.f.sync) }, has = (l) => l.filter((m) => own[m]);
     if (mine) { const { write } = own; own.write = (p, b, sha, ident) => write(p, b, sha, ident, async () => { count.between++; await wait(t, "change"); }); }
     waits(t, own, has(reads), "read");
@@ -674,7 +701,7 @@ async function races(seed, count, mine = false) {
     return s;
   };
   for (const name of ["a", "b"]) {
-    const d = { name, f: mine ? FOLDERS.mine(`later ${name}`) : FOLDERS[chance(0.5) ? "memory" : "workspace"](), base: "", store: memStore(), journal: "", tabs: [], closed: { made: new Set() }, said: new Set(), opened: 0, recent: new Map(), came: new Map(), unsure: false }, set = d.store.set;
+    const d = { name, f: mine ? FOLDERS.mine(`later ${name}`) : chance(0.5) ? FOLDERS.memory(true) : FOLDERS.workspace(), base: "", store: memStore(), journal: "", tabs: [], closed: { made: new Set() }, said: new Set(), opened: 0, recent: new Map(), came: new Map(), unsure: false }, set = d.store.set;
     if (mine && chance(0.3)) d.f.sync.most = 1 + Math.floor(random() * 5);
     // (its record a row a file)
     if (mine && seed % 3) {
@@ -700,7 +727,7 @@ async function races(seed, count, mine = false) {
         throw new Error("storage is full");
       }
       if (k.endsWith(":pull")) d.journal = v;
-      else if (!k.endsWith(":copies")) d.base = v;
+      else if (!/:(copies|taking)$/.test(k)) d.base = v;
       set(k, v);
     };
     for (let n = chance(0.3) ? 2 : 1; n > 0; n--) d.tabs.push(await tab(d));
@@ -965,6 +992,146 @@ async function agents(seed, count) {
   return null;
 }
 
+/** `f`, with a page's own storage in the browser there for it: what VolumeSync keeps its record in when it is given nothing
+ *  else. `full()`: nothing more fits. */
+async function withStorage(full, f) {
+  const kept = new Map(), was = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => kept.get(k) ?? null, setItem(k, v) { if (full() && v.length > (kept.get(k) ?? "").length) throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); kept.set(k, v); } } });
+  try { return await f(kept); } finally { if (was) Object.defineProperty(globalThis, "localStorage", was); else delete globalThis.localStorage; }
+}
+
+/** One random round of files that another device deleted, some of them with something new in their place, and that a person or a
+ *  program puts back or writes again here, as they were, while this device's syncs remove them; what is wrong at its end, or
+ *  null. A sync is cut off at any of its steps, before or after a removal too, or finds no room to write down what it is about
+ *  to do; the next one is the same page's or another's. One put back from Trash, or written, moved or saved once it was written
+ *  down as about to go, is there at the end, on both devices; one that nobody touched isn't; of one touched before that, either.
+ *  In My files the browser's copies may be deleted in between too, and the other device may write one of the files anew, and
+ *  delete that. */
+async function putBacks(seed, count, Sync = VolumeSync, Rows = RecordStore) {
+  let state = seed >>> 0;
+  const random = () => { state = (state + 0x6d2b79f5) >>> 0; let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
+  const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)], upTo = (n) => 1 + Math.floor(random() * n);
+  const mine = chance(0.7), rows = mine && chance(0.5), log = [], idb = rows && fakeIndexedDB(), pass = "correct horse battery staple";
+  let none = false, page = null;
+  return withStorage(() => none, async (kept) => {
+    const ws = memWorkspace(), other = memFiles(), base = memClient(), never = new Promise(() => {});
+    /** a step of the page's: what happens at it, before or after */
+    const steps = (at, names) => {
+      for (const m of names) {
+        const f = at[m];
+        if (f) at[m] = async (...a) => { const p = page; if (p?.closed) return never; await p?.step(m, "before", a[0]); const r = await f(...a); await p?.step(m, "after", a[0]); return r; };
+      }
+      return at;
+    };
+    const client = steps({ ...base }, ["head", "push", "putObject", "commit", "read"]), vid = await Sync.create(base, mockCore, pass), repo = await Sync.open(base, mockCore, vid, pass);
+    const root = ws.folder("/drive"), through = { ...ws }, { remove } = ws;
+    through.remove = async (...a) => { await page?.step("remove", "lock"); return remove(...a); };
+    const files = steps(mine ? mineIn(through, { scope: vid, store: memStore() }) : workspaceFiles(through, root), ["list", "sha", "read", "write", "version", "remove", "removeFolder", "rename", "renameEmpty"]);
+    const open = () => { const p = { closed: false, step: async () => {} }; p.sync = new Sync(files, { vid, client, repo, device: "dev-a", ...(rows ? { record: (key) => new Rows(key, null, idb.page({ full: () => none, gone: () => p.closed })) } : {}) }); return p; };
+    const there = new Sync(other, { vid, client: base, repo, device: "dev-b", store: memStore() }), key = open().sync.baseKey();
+    const paths = ["x", "f/x", "f/y", "g/h/z", ...(mine ? ["n.ipynb", "f/m.ipynb"] : [])], textOf = (p) => "text of " + p;
+    for (const p of paths) await ws.putFile("/drive/" + p, enc.encode(p.endsWith(".ipynb") ? bookOf(textOf(p)) : textOf(p)));
+    await open().sync.sync(), await there.sync();
+    // (what is to go: by its text, whether it is to be there at the end)
+    const gone = new Map(paths.filter(() => chance(0.6)).map((p) => [textOf(p), "no"]));
+    if (!gone.size) gone.set(textOf("x"), "no");
+    // (what the other device wrote anew; and of that, what a sync here that was cut off, or had no room, may have brought: it
+    //  can't always tell afterwards that it did, and the file may stay)
+    const anew = new Set(), untold = new Set();
+    for (const p of paths) if (gone.has(textOf(p))) other.del(p);
+    for (const [p, now] of [["x", "x/y"], ["f", "f"], ["g/h/z", "g/h"], ["g/h/z", "g/h/z/w"]]) if (chance(0.5) && !other.paths().some((q) => q === p || q.startsWith(p + "/") || q.startsWith(now + "/") || now.startsWith(q + "/"))) other.put(now, "new " + now);
+    log.push(`${mine ? "My files" : "a folder"}${rows ? ", a row a file" : ""}; there now: ${other.names()}`);
+    await there.sync();
+    // (those written down as about to go, as another page would find it: which file each is, and that it goes)
+    const noted = async () => {
+      let r = { base: () => JSON.parse(kept.get(key) || "null"), text: (w) => kept.get(key + w) ?? "" };
+      if (rows) await (r = new Rows(key, null, idb.page())).fresh();
+      const lines = new Map(r.text(":pull").split("\n").slice(1).filter(Boolean).map((l) => JSON.parse(l)).filter(Array.isArray)), owed = r.base()?.owed ?? {};
+      return Object.keys(JSON.parse(r.text(":taking") || "{}")).filter((p) => p in owed || lines.get(p)?.includes(null));
+    };
+    const textIn = (e) => (e.bytes ? saysIn(e.path, e.bytes) : null);
+    const touched = (t, sure) => { if (gone.get(t) !== "yes") gone.set(t, sure ? "yes" : "either"); };
+    /** a person or a program, at the files that are to go; often at `file`, which the sync is at */
+    const act = async (when, file) => {
+      const here = [...ws.entries.values()].filter((e) => gone.has(textIn(e))), tops = [...ws.removed].filter(([p, e]) => e.with === p).map(([p]) => p);
+      const what = pick([...(here.length ? ["write", "write", "move", "move"] : []), ...(tops.length ? ["restore", "restore", "restore"] : [])]);
+      if (!what) return;
+      count[what]++;
+      if (what === "restore") {
+        const p = pick(tops), free = !ws.entries.has(p) && ![...ws.entries.values()].some((e) => e.path.startsWith(p + "/") || (e.kind !== "folder" && p.startsWith(e.path + "/")));
+        for (const [q, e] of ws.removed) if ((q === p || (q.startsWith(p + "/") && e.with === p)) && gone.has(textIn(e))) touched(textIn(e), true);
+        const to = free ? p : "/drive/back " + ++count.beside + (p.endsWith(".ipynb") ? ".ipynb" : "");
+        if (to.lastIndexOf("/") > 6) await ws.mkdir(to.slice(0, to.lastIndexOf("/")));
+        ws.restore(p, to);
+        return log.push(`${when}: ${p} back from Trash, at ${to}`);
+      }
+      const e = (chance(0.7) && here.find((x) => x.path === "/drive/" + file)) || pick(here), is = await noted();
+      let at = e.path;
+      if (what === "write") {
+        if (e.kind === "notebook") { count.saved++; ws.entries.set(at, { ...e, rev: e.rev + 1 }); } else await ws.putFile(at, e.bytes);
+      } else {
+        // (by itself, or a folder it is in: a folder that is synced itself too)
+        for (const least = mine ? 6 : 0; chance(0.5) && at.lastIndexOf("/") > least; ) at = at.slice(0, at.lastIndexOf("/"));
+        if (at === "/drive") count.whole++;
+        ws.move(at, "/away"), ws.move("/away", at);
+      }
+      for (const q of here) if (q.path === at || q.path.startsWith(at + "/")) touched(textIn(q), is.includes(q.path.slice(7)));
+      log.push(`${when}: ${what} ${at}, written down: ${is}`);
+    };
+    for (let tries = upTo(4); tries > 0; tries--) {
+      if (!page || page.closed || chance(0.5)) page = open(); else count.same++;
+      none = chance(0.2);
+      if (none) { count.full++; for (const t of anew) untold.add(t); }
+      const p = page, plan = Array.from({ length: upTo(2) }, () => ({ at: pick(["remove", "remove", "write", ""]), side: pick(["before", "after", "lock"]), n: chance(0.6) ? upTo(3) : upTo(40), does: pick(["act", "cut", "both"]) }));
+      let cut = () => {};
+      const over = new Promise((r) => { cut = r; });
+      p.step = async (m, side, file) => {
+        for (const x of plan) {
+          if (!m.startsWith(x.at) || (x.at && x.side !== side) || --x.n !== 0) continue;
+          if (x.does !== "cut") await act(`${side} ${m}`, file);
+          if (x.does === "act") continue;
+          count.cut++;
+          log.push(`cut off ${side} ${m}`);
+          p.closed = true;
+          for (const t of anew) untold.add(t);
+          cut("cut off");
+          return never;
+        }
+      };
+      const s = await Promise.race([p.sync.sync(), over]);
+      p.step = async () => {};
+      log.push(`a sync${none ? ", with no room" : ""}: ${s.state ?? s}${s.message ? " " + s.message : ""}`);
+      if (chance(0.5)) await act("between two");
+      if (mine && chance(0.2)) {
+        count.cleared++;
+        const c = page = open(), wiped = await (async () => { await c.sync.fresh(); const all = new Map(Object.entries(c.sync.agreed()?.files ?? {})); return (await c.sync.forget(all)) ?? all; })().catch(() => null);
+        if (wiped) await files.wipe(wiped);
+        log.push(`copies deleted: ${wiped && [...wiped.keys()]}`);
+        page = null;
+      }
+      // (…and the other device writes one of them anew, or deletes what it wrote so)
+      if (chance(0.5)) {
+        await there.sync();
+        const goes = (await noted()).filter((p) => paths.includes(p)), p = goes.length && chance(0.7) ? pick(goes) : pick(paths), text = "anew " + p, says = p.endsWith(".ipynb") ? ipynbOf(text) : text;
+        if (other.files.has(p) && other.text(p) === says) { count.again++; other.del(p); gone.set(text, untold.has(text) ? "either" : "no"); log.push(p + ", written anew there, deleted there"); }
+        else if (!gone.has(text) && !other.paths().some((q) => q === p || q.startsWith(p + "/") || p.startsWith(q + "/"))) { count.anew++; other.put(p, says); anew.add(text); log.push(p + " written anew there"); }
+        await there.sync();
+      }
+    }
+    none = false, page = null;
+    const says = [], a = open().sync;
+    for (const s of [a, there, a, there]) { const { state, message } = await s.sync(); says.push(message ?? state); }
+    const here = new Map([...ws.entries.values()].filter((e) => e.kind !== "folder").map((e) => [e.path.slice(7), textIn(e)])), far = new Map([...other.files].map(([p, b]) => [p, saysIn(p, b)]));
+    const all = (m) => [...m].map(([p, t]) => `${p}=${t}`).sort().join(), texts = new Set(here.values()), wrong = [];
+    if (says.some((x) => x !== "idle")) wrong.push("not at rest: " + says);
+    if (all(here) !== all(far)) wrong.push(`the two differ: ${all(here)} / ${all(far)}`);
+    for (const p of paths) if (!gone.has(textOf(p)) && here.get(p) !== textOf(p)) wrong.push(p + ", which nobody deleted, isn't there");
+    for (const t of anew) if (!gone.has(t) && !texts.has(t)) wrong.push(`"${t}" isn't there`);
+    for (const [t, is] of gone) { if (is === "yes" && !texts.has(t)) wrong.push(`"${t}", put back, is gone`); if (is === "no" && texts.has(t)) wrong.push(`"${t}", deleted there and not touched, stays`); if (is === "yes") count.stays++; if (is === "no") count.goes++; }
+    return wrong.length ? { seed, what: wrong.join("; "), log } : null;
+  });
+}
+
 // (an account may have VOLUME.perAccount cloud drives, and there are more here: past MANY, a new one is the next account's)
 const MORE = Array.from({ length: 9 }, (_, i) => `c1c1c1c1-0007-4c1c-8c1c-c1c1c1c1c1${10 + i}`), MANY = 90;
 const h = await startCloud({ accounts: [A, B, ...MORE], cloud: true });
@@ -1206,6 +1373,64 @@ try {
       const n = await reads(still), after = await (await open(fa, client1, "dev-a", { store: a.store })).sync(), h3 = await client1.head(v);
       ok(broke.state !== "idle" && JSON.stringify(still) === JSON.stringify(was) && n === fa.files.size - 1 && after.state === "idle" && (await reads(h3)) === fa.files.size && h3.index.length < was.index.length, "closed before its commit: HEAD as it was, all of it there; the next one does it: " + JSON.stringify([broke, still.index.length, h3.index.length]));
     } finally { INDEX.many = many; }
+  }
+  // ---- a file here as the volume had it many versions ago: looked for a while at a time, the others going on meanwhile, and
+  //      from where it was once the page is opened again
+  {
+    const was = { ...EARLIER }, base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fa = memFiles(), fb = memFiles();
+    // (which versions are looked into, of which file)
+    let looked = [];
+    const open = async (files, client, device, o = {}) => {
+      const repo = await VolumeSync.open(client, mockCore, v, pass), holds = repo.holds.bind(repo);
+      repo.holds = (snap, p, ...x) => { looked.push(`${snap.id} ${p}`); return holds(snap, p, ...x); };
+      return new VolumeSync(files, { vid: v, client, repo, device, store: memStore(), merge: () => null, ...o });
+    };
+    let clock = Date.now();
+    try {
+      // (each version of a time of its own: of two of one size made in one millisecond only the later is looked at)
+      const a = await open(fa, base, "dev-a", { now: () => (clock += 1000) });
+      for (let i = 0; i < 40; i++) { fa.put("x.txt", `version ${100 + i}`); await a.sync(); }
+      // (each read of a snapshot counted, and none answered past \`stop\`)
+      let n = 0, stop = Infinity;
+      const counted = new Proxy(base, { get: (t, k) => (k === "read" ? (vid, kind, ...x) => { if (kind === "snapshots" && ++n > stop) throw new Error("closed (test)"); return t.read(vid, kind, ...x); } : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
+      const kept = new Map(), past = { get: async (id) => kept.get(id) ?? null, put: (id, b) => void kept.set(id, b), only: (ids) => { for (const id of [...kept.keys()]) if (!ids.includes(id)) kept.delete(id); } }, store = memStore(), gone = [];
+      store.m = new Map(); store.get = (k) => store.m.get(k) ?? null; store.set = (k, v) => void store.m.set(k, v);
+      EARLIER.ms = 0;
+      fb.put("x.txt", "version 103"); fb.put("other.txt", "b's");
+      stop = 20;
+      const s1 = await (await open(fb, counted, "dev-b", { past, store, hooks: { beforeCommit: async () => void gone.push(fb.text("x.txt")) } })).sync(), first = n;
+      ok(gone.length === 1 && gone[0] === "version 103" && s1.state === "error" && (await a.sync()).state === "idle" && fa.text("other.txt") === "b's" && fb.text("x.txt") === "version 103" && fb.files.size === 2, "looking for an earlier version, a while at a time: the other files go up meanwhile, and closed in the middle nothing has changed", { gone, s1, first });
+      const before = looked, held = kept.size; looked = []; n = 0; stop = Infinity;
+      const b2 = await open(fb, counted, "dev-b", { past, store }), s2 = await b2.sync();
+      ok(s2.state === "idle" && fb.text("x.txt") === "version 139" && [...fb.files.keys()].sort().join() === "other.txt,x.txt" && !s2.name_taken?.length && n <= 40 - 20 + 6, "…opened again, it goes on from there: the volume's, and no copy", { s2, n, files: [...fb.files.keys()] });
+      const twice = looked.filter((x) => before.includes(x));
+      ok(before.length >= 15 && looked.length >= 15 && twice.length === 0, "…and looks into no version again that it had looked into before", { before: before.length, since: looked.length, twice });
+      ok(![...store.m.keys()].some((k) => k.endsWith(":sought") && store.m.get(k)), "…and nothing is kept of the look back once it is known", [...store.m.keys()]);
+      ok(held >= 15 && kept.size === 0, "…nor of the snapshots read for it, which were kept while it went on", { held, now: kept.size });
+      // (no such version: both are kept)
+      const fc = memFiles(); fc.put("x.txt", "never there"); fc.put("other.txt", "b's");
+      const s3 = await (await open(fc, base, "dev-c")).sync(), copy = [...fc.files.keys()].find((p) => p.startsWith("x (conflict"));
+      ok(s3.state === "idle" && fc.text("x.txt") === "version 139" && fc.text(copy) === "never there" && fc.files.size === 3, "…and one it never had: both are kept, in the end", { s3, files: [...fc.files.keys()] });
+      // (many such files: one pass reads for its time, not each file for as long; and what waits no more is let go of)
+      const fd = memFiles(), many = ["m1.txt", "m2.txt", "m3.txt", "m4.txt", "m5.txt"];
+      for (let i = 0; i < 12; i++) { for (const p of many) fa.put(p, `version ${String(i).padStart(2, "0")}`); await a.sync(); }
+      for (const p of many) fd.put(p, "version 00"); fd.put("mine.txt", "d's");
+      const ds = memStore(), dm = new Map(); ds.get = (k) => dm.get(k) ?? null; ds.set = (k, v) => void dm.set(k, v);
+      looked = []; let first5 = null, waiting = null;
+      const d = await open(fd, counted, "dev-d", { store: ds, hooks: { beforeCommit: async () => { first5 ??= looked.length; if (waiting === null) { waiting = 0; for (const p of many) fd.put(p, "version 11"); } } } }), s4 = await d.sync();
+      ok(first5 === 1, "five files looked for: what else there is to send waits for one pass's time, not five", { first5 });
+      ok(s4.state === "idle" && fd.files.size === fa.files.size + 1 && ![...dm].some(([k, v]) => k.endsWith(":sought") && v) && d.snaps.size === 0, "…and once they are the volume's by an edit, nothing more is looked for or kept of it", { s4, kept: [...dm.keys()], snaps: d.snaps.size, files: [...fd.files.keys()] });
+      // (a path with no room for a conflict copy's name: none is needed where the volume had what is here)
+      const deep = ("d".repeat(252) + "/").repeat(4) + "x.txt", fe = memFiles(), ff = memFiles();
+      for (const t of ["old", "second", "third", "latest"]) { fa.put(deep, t); await a.sync(); }
+      const e1 = Object.assign(fe, { maxPath: 1024 }), es = memStore();
+      e1.put(deep, "old");
+      const s5 = await (await open(e1, base, "dev-e", { store: es })).sync();
+      ok(s5.state === "idle" && e1.text(deep) === "latest" && !s5.too_long && !s5.name_taken?.length, "a long path that waits for the look back: it comes, as any other", { s5, is: e1.text(deep) });
+      ff.maxPath = 1024; ff.put(deep, "never there");
+      const s6 = await (await open(ff, base, "dev-f")).sync();
+      ok(s6.state === "idle" && ff.text(deep) === "never there" && s6.too_long?.length === 1, "…one the volume never had stays, and is said", { s6, is: ff.text(deep) });
+    } finally { Object.assign(EARLIER, was); }
   }
   // (a volume that stands at the limit already, from before: out of it at the next change)
   {
@@ -2001,6 +2226,197 @@ try {
     d.b.put("p", "unchanged");
     const s = await d.sb.sync();
     ok(d.waited && s.generation === 3 && d.b.text("p") === "unchanged", "…deleted here meanwhile, then made again with the same bytes: a new file, pushed: " + JSON.stringify(s));
+  }
+
+  // ---- a removal of the volume's cut off here (the page closed), and the file put back since, with the same bytes: it is the
+  // person's, and stays, here and there. One nobody touched goes, on the next sync
+  {
+    const pass = "correct horse battery staple";
+    /** what went wrong with `Sync`, by row */
+    const putBack = async (Sync, Rows) => {
+      const wrong = [], again = (ws) => ws.putFile("/drive/x", enc.encode("one"));
+      for (const [what, { there = (o) => o.del("x"), at = "after", then, late, lateAt, lost, clear, old, here, more, newer, only = /./, want }] of Object.entries({
+        "put back from Trash": { then: (ws) => ws.restore("/drive/x"), want: "x=one" },
+        "moved here from where it had been moved to": { there: (o) => { o.del("x"); o.put("d/x", "one"); }, then: (ws) => ws.move("/drive/d/x", "/drive/x"), want: "x=one" },
+        "in its folder, moved back with it": { there: (o) => { o.del("f/y"); o.put("d/y", "two"); }, here: "f/y", then: (ws) => { ws.entries.delete("/drive/f"); ws.move("/drive/d", "/drive/f"); }, want: "f/y=two,x=one" },
+        "in Trash with its folder, put back with it": { there: (o) => o.del("f/y"), here: "f/y", then: (ws) => ws.restore(ws.entries.has("/drive/f") ? "/drive/f/y" : "/drive/f"), want: "f/y=two,x=one" },
+        "in its folder, which wasn't touched": { there: (o) => o.del("f/y"), here: "f/y", at: "before", want: "x=one" },
+        "made anew by a program": { then: (ws) => ws.putFile("/drive/x", enc.encode("one")), want: "x=one" },
+        "not touched, the page closed just before it went": { at: "before", want: "" },
+        "written by a program, the page closed just before it went": { at: "before", then: (ws) => ws.putFile("/drive/x", enc.encode("one")), want: "x=one" },
+        "not touched, by a version that didn't write down which file it meant": { at: "before", old: true, want: "x=one" },
+        "put back from Trash, removed by such a version": { old: true, then: (ws) => ws.restore("/drive/x"), want: "x=one" },
+        "written by a program as the sync is about to remove it": { at: "never", late: again, want: "x=one" },
+        "…as the next sync is": { at: "before", late: again, want: "x=one" },
+        "…with another file of its folder": { there: (o) => { o.del("x"); o.del("f/y"); o.del("f/x"); }, here: "f/x", more: "f/y", at: "before", late: (ws) => ws.putFile("/drive/f/x", enc.encode("two")), want: "f/x=two" },
+        "…with another file of its folder, in the way of a file there": { there: (o) => { o.del("x"); o.del("f/y"); o.del("f/x"); o.put("f", "new"); }, here: "f/x", more: "f/y", at: "before", late: (ws) => ws.putFile("/drive/f/x", enc.encode("two")), want: "f (conflict, dev-a)/x=two,f=new" },
+        "…in the way of a folder there": { there: (o) => { o.del("x"); o.put("x/y", "new"); }, at: "before", late: again, want: "x (conflict, dev-a)=one,x/y=new" },
+        "…in the way of a folder there, and before it is looked at once more": { there: (o) => { o.del("x"); o.put("x/y", "new"); }, at: "before", late: again, lateAt: "sha", want: "x (conflict, dev-a)=one,x/y=new" },
+        "…in the way of a folder there, the first time": { there: (o) => { o.del("x"); o.put("x/y", "new"); }, at: "never", late: again, want: "x (conflict, dev-a)=one,x/y=new" },
+        "…and that sync doesn't reach Cloud": { at: "before", late: again, lost: "push", want: "x=one" },
+        "…with another file of its folder, in the way of a file there, and that sync is cut short": { there: (o) => { o.del("x"); o.del("f/y"); o.del("f/x"); o.put("f", "new"); }, here: "f/x", more: "f/y", only: /My/, at: "never", late: (ws) => ws.putFile("/drive/f/y", enc.encode("two")), lost: "remove", want: "f (conflict, dev-a)/y=two,f=new" },
+        "in the way of a folder there, and put back from Trash as the next sync makes that": { there: (o) => { o.del("x"); o.put("x/y", "new"); }, late: (ws) => ws.restore("/drive/x"), lateAt: "write", want: "x (conflict, dev-a)=one,x/y=new" },
+        "put back from Trash as the next sync brings a newer one": { there: (o) => { o.del("x"); }, newer: (o) => o.put("x", "newer"), late: (ws) => ws.restore("/drive/x"), lateAt: "sha", want: "x (conflict, dev-a)=one,x=newer" },
+        "written by a program as the next sync writes a newer one over it": { newer: (o) => o.put("x", "newer"), at: "before", late: again, lateAt: "write", want: "x (conflict, dev-a)=one,x=newer" },
+        "a notebook, saved as it was as the next sync writes a newer one over it": { there: (o) => o.del("n.ipynb"), here: "n.ipynb", only: /My/, newer: (o) => o.put("n.ipynb", ipynbOf("newer")), at: "before", late: (ws) => { ws.entries.get("/drive/n.ipynb").rev++; }, lateAt: "write", want: "n (conflict, dev-a).ipynb=two,n.ipynb=newer,x=one" },
+        "not touched, and a newer one there": { newer: (o) => o.put("x", "newer"), at: "before", want: "x=newer" },
+        "a notebook, not touched": { there: (o) => o.del("n.ipynb"), here: "n.ipynb", only: /My/, at: "before", want: "x=one" },
+        "a notebook, saved as it was": { there: (o) => o.del("n.ipynb"), here: "n.ipynb", only: /My/, at: "before", then: (ws) => { ws.entries.get("/drive/n.ipynb").rev++; }, want: "n.ipynb=two,x=one" },
+        "in the folder that is synced, put back with it": { only: /a folder/, at: "before", then: (ws) => { ws.move("/drive", "/away"); ws.move("/away", "/drive"); }, want: "x=one" },
+        "put back, and this browser's copies deleted": { there: (o) => { o.del("x"); o.put("x/y", "new"); }, only: /My/, then: (ws) => ws.restore("/drive/x"), clear: true, want: "x (conflict, dev-a)=one,x/y=new" },
+        "put back as the sync makes that, which is cut short as it moves it aside, and what this browser knows of its copies let go": { there: (o) => { o.del("x"); o.put("x/y", "new"); }, at: "never", late: (ws) => ws.restore("/drive/x"), lateAt: "write", lost: "rename", clear: "none", want: "x (conflict, dev-a)=one,x/y=new" },
+        "put back, and what this browser knows of its copies let go": { there: (o) => { o.del("x"); o.put("x/y", "new"); }, then: (ws) => ws.restore("/drive/x"), clear: "none", want: "x (conflict, dev-a)=one,x/y=new" },
+        "not touched, and this browser's copies deleted": { only: /My/, at: "before", clear: true, want: "" },
+        "in the way of a folder there, and put back from Trash": { there: (o) => { o.del("x"); o.put("x/y", "new"); }, then: (ws) => ws.restore("/drive/x"), want: "x (conflict, dev-a)=one,x/y=new" },
+        "in the way of a folder there, and not touched": { there: (o) => { o.del("x"); o.put("x/y", "new"); }, at: "before", want: "x/y=new" },
+      })) for (const kind of ["a folder", "My files", "My files, a row a file"]) {
+        if (!only.test(kind)) continue;
+        const idb = kind === "My files, a row a file" && fakeIndexedDB(), record = (key) => new Rows(key, null, idb.page());
+        const client = memClient(), vid = await Sync.create(client, mockCore, pass), repo = await Sync.open(client, mockCore, vid, pass), store = memStore(), ws = memWorkspace(), root = ws.folder("/drive"), other = memFiles();
+        const files = kind === "a folder" ? workspaceFiles(ws, root) : mineIn(ws, { scope: vid, store });
+        const open = () => new Sync(files, { vid, client, repo, device: "dev-a", store, ...(idb ? { record } : {}) }), sb = new Sync(other, { vid, client, repo, device: "dev-b", store: memStore() }), gone = here ?? "x";
+        const is = (f) => [...f].map(([p, b]) => p + "=" + saysIn(p, b)).sort().join(), mine = () => is([...ws.entries.values()].filter((e) => e.kind !== "folder").map((e) => [e.path.slice(7), e.bytes]));
+        await ws.putFile("/drive/x", enc.encode("one"));
+        for (const p of [here, more]) if (p) await ws.putFile("/drive/" + p, enc.encode(p.endsWith(".ipynb") ? bookOf("two") : "two"));
+        await open().sync(), await sb.sync();
+        there(other), await sb.sync();
+        const { remove, removeFolder, sha, write, rename } = files, { push } = client;
+        let first = null;
+        const cutAt = (f, is, then) => f && (async (...a) => (is(...a) ? then(() => f(...a)) : f(...a)));
+        const atRemoval = (then) => { files.remove = cutAt(remove, (p) => p === gone, then); files.removeFolder = cutAt(removeFolder, (d, all) => all.has(gone), then); };
+        const asIs = () => { files.remove = remove, files.removeFolder = removeFolder, files.sha = sha, files.write = write, files.rename = rename, client.push = push; };
+        if (at !== "never") {
+          await new Promise((cut) => { atRemoval(async (f) => { if (at === "after") await f(); cut(); return new Promise(() => {}); }); first = open(); void first.sync(); });
+          asIs();
+        }
+        if (old && idb) { const k = record(first.baseKey()); await k.fresh(), k.write(":taking", ""), await k.kept(); } else if (old) store.set(first.baseKey() + ":taking", "");
+        await then?.(ws);
+        if (newer) newer(other), await sb.sync();
+        let over = () => {};
+        const cutShort = new Promise((r) => { over = r; }), stop = () => { over(); return new Promise(() => {}); };
+        const waiting = await open().pending();
+        // (…and just as the sync goes to remove it, having looked at it)
+        const now = async (f) => {
+          asIs();
+          await late(ws);
+          if (lost === "remove") files.remove = async (...a) => { const r = await remove(...a); return r ? stop() : r; };
+          if (lost === "rename") files.rename = stop;
+          if (lost === "push") client.push = async () => { throw new CloudError(503, "unavailable", "not now"); };
+          return f();
+        };
+        if (lateAt) files[lateAt] = cutAt(files[lateAt], (p) => p === gone || p === "x/y", now); else if (late) atRemoval(now);
+        if (lost) await Promise.race([open().sync(), cutShort]), asIs();
+        if (clear) {
+          const s = open(), all = clear === "none" ? new Map() : new Map(Object.entries((await s.fresh(), s.agreed().files)));
+          const go = (await s.forget(all)) ?? all;
+          if (clear !== "none") await files.wipe(go);
+        }
+        const s = await open().sync(), t = await sb.sync(), u = await open().sync(), kept = idb && record(open().baseKey()), last = (await (kept && kept.fresh()), kept ? kept.text(":taking") : store.get(open().baseKey() + ":taking"));
+        const says = { here: mine(), there: is(other.files), states: [s.state, t.state, u.state].join(), counted: waiting.count > 0, left: last };
+        if (JSON.stringify(says) !== JSON.stringify({ here: want, there: want, states: "idle,idle,idle", counted: !late && want.includes(gone === "x" ? "=one" : gone + "=two"), left: "{}" })) wrong.push(`${what} (${kind}): ${JSON.stringify(says)}`);
+      }
+      return wrong;
+    };
+    const wrong = await putBack(VolumeSync, RecordStore);
+    ok(wrong.length === 0, "a file a sync was removing as it was cut off: " + wrong.join("\n  "));
+    // (and each of these faults is found)
+    for (const [what, find, put] of [
+      ["the same bytes put back are taken for the file it was", "is === noted.get(p)", "true"],
+      ["one that can't be told is taken for the file it was", "is === noted.get(p)", "is === (noted.get(p) ?? is)"],
+      ["one in a folder's way isn't written down", "await take([p]);", ""],
+      ["written as it is about to go, it goes", "meant.get(p) ?? \"\"", "void 0"],
+      ["one there by now is written down in place of the one it was", "meant.get(p) ?? (back.has(p)", "(back.has(p)"],
+      ["one that stayed is the sync's own", "journal.settle(p, were.get(p), []);", "journal.settle(p, were.get(p));"],
+      ["…in a folder that was to go whole", "|| stayed(ps)", ""],
+      ["one put back in the middle of a sync is the one it was", "for (const q of (await this.putBack(found, base, journal.did, said)).back)", "for (const q of [])"],
+      ["…as a newer one is about to take its place", "if (now !== null && (meant.has(p) || !local.has(p)))", "if (false)"],
+      ["…as a newer one is written over it", "now === null ? undefined : meant.get(p)", "undefined"],
+      ["one that a sync had begun to move aside is forgotten as this browser's copies go", "known(p).every((x) => x === null)", "back.has(p)"],
+      ["what is put back isn't said as this browser's copies go", "local.get(p) === sha && known(p).includes(sha)", "true"],
+    ]) {
+      ok(source.split(find).length === 2, "one place to plant: " + what);
+      const { VolumeSync: Sync, RecordStore: Rows } = await import("data:text/javascript," + encodeURIComponent(source.replace(find, () => put)));
+      ok((await putBack(Sync, Rows)).length > wrong.length, "planted, and not found: " + what);
+    }
+    // (no room to write it down: nothing is removed, and it's said)
+    for (const rows of [false, true]) {
+      let none = false;
+      const client = memClient(), vid = await VolumeSync.create(client, mockCore, pass), repo = await VolumeSync.open(client, mockCore, vid, pass), store = memStore(), { set } = store, idb = fakeIndexedDB({ full: () => none }), ws = memWorkspace(), files = workspaceFiles(ws, ws.folder("/drive")), other = memFiles();
+      const sa = new VolumeSync(files, { vid, client, repo, device: "dev-a", store, ...(rows ? { record: (key) => new RecordStore(key, null, idb.page()) } : {}) }), sb = new VolumeSync(other, { vid, client, repo, device: "dev-b", store: memStore() });
+      await ws.putFile("/drive/x", enc.encode("one"));
+      await sa.sync(), await sb.sync(), other.del("x"), await sb.sync();
+      store.set = (k, v) => { if (k.endsWith(":taking") && v) throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); set(k, v); };
+      none = true;
+      const full = await sa.sync(), kept = ws.entries.has("/drive/x");
+      store.set = set, none = false;
+      const s = await sa.sync();
+      ok(full.state === "error" && kept && s.state === "idle" && !ws.entries.has("/drive/x") && other.names() === "", "no room to write down what is to be removed: it stays until there is: " + JSON.stringify({ full, kept, s }));
+    }
+    // (…the same page trying again, in a browser where nothing was ever written down of it)
+    {
+      let none = false;
+      const says = await withStorage(() => none, async (kept) => {
+        const client = memClient(), vid = await VolumeSync.create(client, mockCore, pass), repo = await VolumeSync.open(client, mockCore, vid, pass), ws = memWorkspace(), files = workspaceFiles(ws, ws.folder("/drive")), other = memFiles();
+        const sa = new VolumeSync(files, { vid, client, repo, device: "dev-a" }), sb = new VolumeSync(other, { vid, client, repo, device: "dev-b", store: memStore() }), tries = [], look = async () => tries.push((await sa.sync()).state, ws.entries.has("/drive/x"));
+        await ws.putFile("/drive/x", enc.encode("one"));
+        await sa.sync(), await sb.sync(), other.del("x"), await sb.sync();
+        kept.delete(sa.baseKey() + ":taking");
+        none = true;
+        await look(), await look();
+        none = false;
+        await look();
+        return tries.join();
+      });
+      ok(says === "error,true,error,true,idle,false", "no room to write down what is to be removed, tried twice: " + says);
+    }
+    // (…and five where the record is another tab's too, or stays as it was: x, deleted there, is removed here and put back)
+    for (const [what, there, cut] of [
+      ["another tab removes it, and is closed, as this one asks which file it is", (o) => o.del("x"), true],
+      ["another tab removes it, and is closed, as this one lists the files", (o) => o.del("x"), true],
+      ["another tab makes way for a folder there, and is closed, as this one asks which file it is", (o) => { o.del("x"); o.put("x/y", "new"); }, true],
+      ["…as this one still goes by the volume of before", (o) => { o.del("x"); o.put("x/y", "new"); }, true],
+      ["the store keeps the journal as it was", (o) => o.del("x"), false],
+    ]) {
+      const client = memClient(), vid = await VolumeSync.create(client, mockCore, pass), repo = await VolumeSync.open(client, mockCore, vid, pass), ws = memWorkspace(), root = ws.folder("/drive"), other = memFiles(), store = memStore(), { set } = store;
+      const open = (files = workspaceFiles(ws, root), c = client) => new VolumeSync(files, { vid, client: c, repo, device: "dev-a", store }), sb = new VolumeSync(other, { vid, client, repo, device: "dev-b", store: memStore() });
+      const back = () => ws.putFile("/drive/x", enc.encode("one"));
+      await back();
+      await open().sync(), await sb.sync();
+      const before = await client.head(vid);
+      there(other), await sb.sync();
+      const closes = async () => { const files = workspaceFiles(ws, root), { remove } = files; await new Promise((ok) => { files.remove = async (...a) => { await remove(...a); ok(); return new Promise(() => {}); }; void open(files).sync(); }); await back(); };
+      if (!cut) {
+        store.set = (k, v) => { if (k.endsWith(":pull") && !ws.entries.has("/drive/x")) throw new Error("full"); set(k, v); };
+        await open().sync();
+        store.set = set;
+        await back();
+      } else if (what.startsWith("…")) {
+        await closes();
+        let asked = 0;
+        await open(undefined, { ...client, head: async (v) => (asked++ ? client.head(v) : before) }).sync();
+      } else {
+        const files = workspaceFiles(ws, root), at = what.endsWith("lists the files") ? "list" : "version", f = files[at];
+        let asked = 0;
+        files[at] = async (...a) => { if (!asked++) await closes(); return f(...a); };
+        await open(files).sync();
+      }
+      const s = await open().sync(), t = await sb.sync(), u = await open().sync(), here = [...ws.entries.values()].filter((e) => e.kind !== "folder").map((e) => dec.decode(e.bytes)).sort().join(), far = other.paths().map((p) => other.text(p)).sort().join(), want = other.files.has("x/y") ? "new,one" : "one";
+      ok(here === want && far === want && [s, t, u].every((r) => r.state === "idle"), `put back, ${what}: ` + JSON.stringify({ here, far, states: [s.state, t.state, u.state] }));
+    }
+    // (…and one put back that the volume has as it is, by a line of a tab that is closed: the sync comes to rest without another
+    //  device, what else is written here goes up, and the file is one like any other from then on)
+    for (const line of ['[null,SHA],[null]', '[SHA,null],[null]']) {
+      const client = memClient(), vid = await VolumeSync.create(client, mockCore, pass), repo = await VolumeSync.open(client, mockCore, vid, pass), ws = memWorkspace(), files = workspaceFiles(ws, ws.folder("/drive")), other = memFiles(), store = memStore();
+      const open = () => new VolumeSync(files, { vid, client, repo, device: "dev-a", store }), sb = new VolumeSync(other, { vid, client, repo, device: "dev-b", store: memStore() }), key = open().baseKey();
+      await ws.putFile("/drive/x", enc.encode("one"));
+      await open().sync(), await sb.sync();
+      store.set(key + ":pull", store.get(key + ":pull").split("\n")[0] + `\n["x",${line.replace("SHA", JSON.stringify(await sha256(enc.encode("one"))))}]\n`);
+      store.set(key + ":taking", '{"x":""}');
+      await ws.putFile("/drive/y", enc.encode("two"));
+      const says = [(await open().sync()).state, (await open().sync()).state, (await sb.sync()).state, other.names()];
+      other.del("x"), await sb.sync(), says.push((await open().sync()).state, ws.entries.has("/drive/x"));
+      ok(says.join() === "idle,idle,idle,x,y,idle,false", "put back, and in the volume as it is: the sync comes to rest: " + says);
+    }
   }
 
   // ---- a pull whose own push loses the race: a file it brought, removed by the other device before our commit, stays
@@ -2801,19 +3217,19 @@ try {
     for (let i = 0; i < N; i++) e.b.put(name("mine", i), "text " + i);
     for (let i = 0; i < 5; i++) s = await e.sb.sync();
     const kept = Math.max(...[...e.store.m.values()].map((t) => t.length));
-    // (…nor one whose commits are never answered more than so much)
+    // (…and those of commits never answered, as many as have room: a megabyte, the last ones)
     const mem3 = memClient(), deaf = { ...mem3, commit: async () => { throw new CloudError(503, "unavailable", "no answer"); } }, f = await pair("memory", { clients: [mem3, deaf], store: small(1e9) });
     for (let i = 0; i < N; i++) f.b.put(name("mine", i), "text " + i);
-    for (let i = 0; i < 20; i++) await f.sb.sync();
-    const lines = [...f.store.m].find(([k]) => k.endsWith(":pull"))[1].split("\n").filter((t) => t.startsWith("{")).length;
-    ok(s.state === "error" && kept < 1000 && lines === 8, "pushes that fail: nothing kept of one never sent, and of the unanswered only the last few: " + JSON.stringify({ s, kept, lines }));
+    for (let i = 0; i < 60; i++) await f.sb.sync();
+    const text = [...f.store.m].find(([k]) => k.endsWith(":pull"))[1], lines = text.split("\n").filter((t) => t.startsWith("{")).length;
+    ok(s.state === "error" && kept < 1000 && lines > 8 && lines < 60 && text.length < 2 ** 20 + 1000, "pushes that fail: nothing kept of one never sent, and of the unanswered as much as has room: " + JSON.stringify({ s, kept, lines, length: text.length }));
   }
 
   // ---- two tabs on one folder and one store: the slower never puts an older base over a newer one, and what either did to
   // the folder is known to the other
   for (const folder of Object.keys(FOLDERS)) for (const at of ["head", "read", "list", "write"]) {
     const m = memStore(), kept = [];
-    const d = await pair(folder, { store: { get: m.get, set: (k, v) => { if (!/:(pull|copies)$/.test(k)) kept.push(JSON.parse(v).generation); m.set(k, v); } } });
+    const d = await pair(folder, { store: { get: m.get, set: (k, v) => { if (!/:(pull|copies|taking)$/.test(k)) kept.push(JSON.parse(v).generation); m.set(k, v); } } });
     d.a.put("x", "one");
     d.a.put("g", "g");
     await d.sa.sync();
@@ -3697,7 +4113,7 @@ try {
     await new Promise((cut) => { d.sync.write = async (...a) => { await write(...a); cut(); await new Promise(() => {}); }; void open().sync(); });
     d.sync.write = (p, ...a) => (p === "y" ? Promise.reject(new Error("the disk failed")) : write(p, ...a));
     const lastSaid = () => line.trim().split("\n").findLast((l) => l.startsWith('["x"')) ?? ""; // (a later line of x stands for those before it)
-    const before = lastSaid().includes(d.id("x")), s = await open().sync(), after = lastSaid().includes(d.id("x"));
+    const before = lastSaid().includes(d.id("x")), s = await open().sync(), after = !!JSON.parse(lastSaid())[3]?.includes(d.id("x")); // (the fifth part says only what it was made as)
     d.sync.write = write;
     const last = await open().sync();
     ok(before && s.state === "error" && !after && last.state === "idle" && d.names() === "x,y" && d.held.size === 0, "My files: a file the sync made and said was the account's: its identity isn't kept past the next sync: " + JSON.stringify({ before, s, after, last, line }));
@@ -3827,8 +4243,8 @@ try {
   // renamed since, and never another put in its place with the same bytes
   for (const [how, then, want] of [
     ["as it was", () => {}, { here: "x=one", held: "", there: "x=one" }],
-    ["edited", (d) => d.edit("x", "one, edited"), { here: "x=one|x (conflict, dev-a)=one, edited", held: "", there: "x=one|x (conflict, dev-a)=one, edited" }],
-    ["renamed", (d) => { const id = d.id("x"); d.del("x"); d.keep("y", "one", id); }, { here: "x=one|y=one", held: "", there: "x=one|y=one" }],
+    ["edited", (d) => d.edit("x", "one, edited"), { here: "x=one, edited", held: "", there: "x=one, edited" }],
+    ["renamed", (d) => { const id = d.id("x"); d.del("x"); d.keep("y", "one", id); }, { here: "y=one", held: "", there: "y=one" }],
     ["replaced by another with its bytes", (d) => { d.del("x"); d.keep("x", "one"); }, { here: "x=one", held: "x", there: "x=one" }],
   ]) {
     const { d, other, open, sb } = await twoOf({ x: "one" }), write = d.sync.write;
@@ -4635,6 +5051,26 @@ try {
     }
   }
 
+  // ---- files put back while they are being removed, at random (putBacks)
+  {
+    const first = Number(process.env.SEED ?? 26219), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
+    const count = { write: 0, saved: 0, move: 0, whole: 0, restore: 0, beside: 0, cut: 0, full: 0, same: 0, cleared: 0, anew: 0, again: 0, stays: 0, goes: 0 }, wrong = [];
+    for (let i = 0; i < rounds; i++) {
+      const w = await putBacks(first + i, count);
+      if (w) wrong.push(w);
+    }
+    console.log(`put back: seeds ${first} to ${first + rounds - 1}, ${((Date.now() - started) / 1000).toFixed(1)} s: ${JSON.stringify(count)}`);
+    for (const w of wrong.slice(0, 5)) console.log(`put back: SEED=${w.seed} ROUNDS=1: ${w.what}`);
+    if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));
+    ok(wrong.length === 0, `files put back: ${wrong.length} of ${rounds} random rounds went wrong (seeds ${wrong.slice(0, 20).map((w) => w.seed).join(", ")})`);
+    ok(rounds < 100 || Object.values(count).every((n) => n > 0), "files put back: every kind of event came up: " + JSON.stringify(count));
+    // (…and one saved again just before a newer one is written over it is found missing)
+    const { VolumeSync: Sync, RecordStore: Rows } = await import("data:text/javascript," + encodeURIComponent(source.replace("now === null ? undefined : meant.get(p)", "undefined")));
+    let found = null, tried = 0;
+    while (!found && tried < 5000) found = await putBacks(26219 + tried++, count, Sync, Rows);
+    ok(found && /put back, is gone/.test(found.what), `files put back: planted, found after ${tried} rounds: ${found?.what}`);
+  }
+
   // ---- two devices at random (races)
   {
     const first = Number(process.env.SEED ?? 16136), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
@@ -4643,6 +5079,9 @@ try {
       const w = await races(first + i, count);
       if (w) wrong.push(w);
     }
+    // (one that went wrong once: a file was back that had been deleted while a sync's own writes weren't answered. Its folders
+    //  tell which file is which: where none does, such a file stays)
+    if (!process.env.SEED) for (const seed of [1700000179]) { const w = await races(seed, count); if (w) wrong.push(w); }
     console.log(`races: seeds ${first} to ${first + rounds - 1}, ${((Date.now() - started) / 1000).toFixed(1)} s: ${JSON.stringify(count)}`);
     for (const w of wrong.slice(0, 5)) console.log(`races: SEED=${w.seed} ROUNDS=1 ${JSON.stringify(w.settings)}: ${w.what}`);
     if (wrong.length) console.log("  " + wrong[0].log.join("\n  "));

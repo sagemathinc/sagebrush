@@ -50,6 +50,10 @@ export interface TreeHooks {
   moving?(a: TreeAddr, to: TreeAddr): Promise<(() => void) | undefined>;
   /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
   moved?(from: TreeAddr, to: TreeAddr): void;
+  /** The rows hidden while the move to Trash is in progress. */
+  trashing?(items: TreeAddr[], work: Promise<void>): void;
+  /** After each successful move to Trash, including a partially successful selection. */
+  trashed?(at: TreeAddr): void;
   toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): void;
   copyText(text: string): void;
   /** a deleted file shown, read only, in `box` (a notebook as a notebook, Markdown drawn, text as text) */
@@ -136,6 +140,9 @@ export interface PlaceIO {
   /** whether the person can change files there now (absent: yes) */
   writable?(): boolean;
   list(path: string): Promise<{ entries: Entry[]; truncated?: boolean }>;
+  /** every entry of a folder, or refused in words (absent: `list`, unless it says `truncated`); `live`: as the place has
+   *  it now, never a saved copy's; `left`: how many links aren't among them, as they can't be followed */
+  listWhole?(path: string, o?: { live?: boolean }): Promise<{ entries: Entry[]; left: number }>;
   /** A page of a folder (a host's fs.list by pages: in the tree's order, every page of one `version` the same order;
    *  `hidden`: dot files counted and shown; `found`: where the names in `find` are). `full`: the host lists folders
    *  whole (an older host): its listing, as list() has it. */
@@ -219,12 +226,21 @@ async function writeFree(io: PlaceIO, to: string, bytes: Uint8Array): Promise<st
   }
   throw new Error("no free name for it");
 }
+/** All that's in a folder of `io`; refused if the place can't list it whole. What's copied, and checked before an original
+ *  goes, is by this list, never by one cut short. `left`: its links that can't be followed, which aren't copied. */
+async function wholeList(io: PlaceIO, path: string, live = false): Promise<{ entries: Entry[]; left: number }> {
+  if (io.listWhole) return io.listWhole(path, { live });
+  const l = await io.list(path);
+  if (l.truncated) throw new Error(`${baseOf(path)} has more files than ${io.label} can list`);
+  const entries = l.entries.filter((e) => e.kind !== "link");
+  return { entries, left: l.entries.length - entries.length };
+}
 /** How a copy is going: files and bytes so far; `tick` told after each file; `batch` its writes' (dst.batch). */
-/** (`missing`: pictures that couldn't be read or copied, left out of a copy; `whole`: a move, which isn't made without them) */
+/** (`missing`: pictures that couldn't be read or copied, left out of a copy; `links`: those that can't be followed, left out of a copy or a move; `whole`: a move, which isn't made without them) */
 /** (`made`: what it has made there: a folder (null), a file with the version it was written as (undefined: not known)) */
 /** (`read`: each file's etag as it was read, a move's, checked before the original goes; `id`: which file it is, the one
  *  asked for, of the place's own copy) */
-type Copying = { made?: Map<string, string | null | undefined>; read?: Map<string, string | undefined>; id?: string; missing?: number; whole?: boolean; files: number; bytes: number; tick?: (n: Copying) => void; batch?: Batch | null; cancelled?: () => boolean };
+type Copying = { made?: Map<string, string | null | undefined>; read?: Map<string, string | undefined>; id?: string; missing?: number; links?: number; whole?: boolean; files: number; bytes: number; tick?: (n: Copying) => void; batch?: Batch | null; cancelled?: () => boolean };
 /** A file or folder copied from one place to another, by reading and writing; how many files and bytes. In a folder it
  *  made itself (`fresh`), its files are read a few at a time and written in the place's batches (My files: a version per
  *  batch, not per file: William, Dec 19, 175 files made 175 versions). */
@@ -235,7 +251,8 @@ async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO
     const had = !!n.made && (await dst.exists(to));
     if (b) b.mkdir(to); else await dst.mkdir(to);
     if (!had) n.made?.set(to, null);
-    const es = (await src.list(from)).entries.filter((e) => e.kind !== "link");
+    const { entries: es, left } = await wholeList(src, from, n.whole);
+    n.links = (n.links ?? 0) + left;
     // (its files a few at a time; its folders one after another)
     const files = es.filter((e) => e.kind !== "dir");
     let at = 0;
@@ -246,7 +263,7 @@ async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO
       try { while (at < files.length && !failed) {
         const e = files[at++];
         if (n.cancelled?.()) throw new Error("cancelled");
-        if (n.files > 20000) throw new Error("more than 20,000 files: copy fewer at once");
+        if (n.files >= FILES_MAX) throw new Error(TOO_MANY);
         await copyAcross(src, joinPath(from, e.name), e.kind, dst, joinPath(to, e.name), n, true);
       } } catch (e) { failed = true; throw e; }
     }));
@@ -287,22 +304,29 @@ async function copyAll(src: PlaceIO, from: string, kind: string, dst: PlaceIO, t
   return n;
 }
 /** Throws unless the folder at `path` still holds exactly the files read from it, each as it was read: what a move across
- *  places copied, checked before the original goes. */
+ *  places copied, checked before the original goes. Its whole list is had again after the files are read, until nothing
+ *  in it has changed since the list before. */
 async function unchangedSince(io: PlaceIO, path: string, read: Map<string, string | undefined>, cancelled?: () => boolean): Promise<void> {
-  const files: string[] = [];
-  const walk = async (p: string): Promise<void> => { for (const e of (await io.list(p)).entries) { const q = joinPath(p, e.name); if (e.kind === "dir") await walk(q); else if (e.kind !== "link") files.push(q); } };
-  await walk(path);
-  const added = files.find((f) => !read.has(f));
-  if (added) throw new Error(`${baseOf(added)} was added to it meanwhile`);
-  if (files.length !== read.size) throw new Error("some of its files were moved or deleted meanwhile");
-  let at = 0;
-  await Promise.all(Array.from({ length: Math.min(6, files.length) }, async () => {
-    while (at < files.length) {
-      const f = files[at++];
-      if (cancelled?.()) throw new Error("cancelled");
-      if ((await io.read(f)).etag !== read.get(f)) throw new Error(`${baseOf(f)} was changed meanwhile`);
-    }
-  }));
+  let before: Map<string, string | undefined> | null = null;
+  for (let again = 0; again < 6; again++) {
+    const now = new Map<string, string | undefined>();
+    const walk = async (p: string): Promise<void> => { for (const e of (await wholeList(io, p, true)).entries) { const q = joinPath(p, e.name); if (cancelled?.()) throw new Error("cancelled"); if (e.kind === "dir") await walk(q); else now.set(q, e.version); } };
+    await walk(path);
+    for (const f of now.keys()) if (!read.has(f)) throw new Error(`${baseOf(f)} was added to it meanwhile`);
+    if (now.size !== read.size) throw new Error("some of its files were moved or deleted meanwhile");
+    const files = [...now.keys()].filter((f) => !before || before.get(f) !== now.get(f));
+    if (before && !files.length) return;
+    let at = 0;
+    await Promise.all(Array.from({ length: Math.min(6, files.length) }, async () => {
+      while (at < files.length) {
+        const f = files[at++];
+        if (cancelled?.()) throw new Error("cancelled");
+        if ((await io.read(f)).etag !== read.get(f)) throw new Error(`${baseOf(f)} was changed meanwhile`);
+      }
+    }));
+    before = now;
+  }
+  throw new Error("its files kept changing");
 }
 /** What a stopped move had made in `io` (`made`, the folder `to` first), to its Trash: only that, and only what nobody
  *  has changed since. The folder as one where all in it is the move's; with anything else in it (another move's file, an
@@ -322,9 +346,9 @@ async function takeBack(io: PlaceIO, to: string, made: NonNullable<Copying["made
     /** whether all that's under a folder is the move's, as it wrote it */
     const only = async (dir: string): Promise<boolean> => {
       if (made.get(dir) !== null) return false;
-      const l = await io.list(dir);
-      if (l.truncated) return false;
-      for (const e of l.entries) { const p = joinPath(dir, e.name); if (!(e.kind === "dir" ? await only(p) : e.kind !== "link" && mine(p))) return false; seen++; }
+      const l = await wholeList(io, dir, true).catch(() => null);
+      if (!l || l.left) return false;
+      for (const e of l.entries) { const p = joinPath(dir, e.name); if (!(e.kind === "dir" ? await only(p) : mine(p))) return false; seen++; }
       return true;
     };
     if (!coming.length && (await only(to)) && seen === made.size) { await io.trash(to); return false; }
@@ -337,16 +361,19 @@ async function takeBack(io: PlaceIO, to: string, made: NonNullable<Copying["made
     return await io.exists(to);
   } finally { clearing.delete(key); done(); }
 }
-/** How many files are under `path` (a folder; at most `max`): a copy's "42 of 175". */
-async function countFiles(io: PlaceIO, path: string, max = 20000): Promise<number> {
+const FILES_MAX = 20_000;
+/** How many files are under `path` (a folder), each folder's list had whole: a copy's "42 of 175". Refused, before anything
+ *  is written, where one can't be, or they're more than are copied at once. */
+async function countFiles(io: PlaceIO, path: string, live: boolean, cancelled: () => boolean): Promise<number> {
   let n = 0;
-  const walk = async (p: string, depth: number): Promise<void> => {
-    if (n > max || depth > 32) return;
-    for (const e of (await io.list(p)).entries) { if (e.kind === "dir") await walk(joinPath(p, e.name), depth + 1); else if (e.kind !== "link") n++; }
+  const walk = async (p: string): Promise<void> => {
+    if (cancelled()) throw new Error("cancelled");
+    for (const e of (await wholeList(io, p, live)).entries) { if (e.kind === "dir") await walk(joinPath(p, e.name)); else if (++n > FILES_MAX) throw new Error(TOO_MANY); }
   };
-  await walk(path, 0);
+  await walk(path);
   return n;
 }
+const TOO_MANY = `more than ${FILES_MAX.toLocaleString("en")} files: copy fewer at once`;
 
 type Clip = { cut: boolean; items: { place: string; path: string; kind: string; size: number; id?: string; /** its version as it was shown when it was cut, copied or dragged, where the place says */ version?: string }[] };
 type Row = { key: string; place: string; path: string; kind: "place" | "dir" | "file" | "link" | "note" | "trash" | "slot"; depth: number; name: string; size?: number; off: boolean; editing?: Editing; target?: string; action?: { label: string; run: () => void }; pending?: boolean; pendingWhat?: string;
@@ -1403,8 +1430,14 @@ export function createFiles(hooks: TreeHooks) {
     selected.clear();
     draw();
     const undos: (() => Promise<unknown>)[] = [];
-    const work = (async () => { for (let i = 0; i < rs.length; i++) undos.push(await ios[i]!.trash(rs[i].path, expecting(rs[i].entry?.id))); })();
+    const work = (async () => {
+      for (let i = 0; i < rs.length; i++) {
+        undos.push(await ios[i]!.trash(rs[i].path, expecting(rs[i].entry?.id)));
+        hooks.trashed?.(addrOf(rs[i]));
+      }
+    })();
     work.catch(() => {});
+    hooks.trashing?.(rs.map(addrOf), work);
     trashing.add(work); void work.finally(() => trashing.delete(work)).catch(() => {});
     const where = labelOf(rs[0].place).replace(/s?$/, (s) => (s ? "s'" : "'s"));
     let undone = false;
@@ -1476,7 +1509,7 @@ export function createFiles(hooks: TreeHooks) {
       for (const { it, e } of now) if (e) Object.assign(it, { size: e.size, ...(e.id !== undefined ? { id: e.id } : {}) });
       items = now.map((x) => x.it);
     }
-    let files = 0, folders = 0, bytes = 0, missing = 0, stayed = 0, left = "", unreached = false; // (`stayed`: there already)
+    let files = 0, folders = 0, bytes = 0, missing = 0, links = 0, stayed = 0, left = "", unreached = false; // (`stayed`: there already)
     /** the folder being copied now: a copy that stops leaves what it made of it */
     let making: Clip["items"][number] | null = null;
     // (what was moved within its place, for Undo: by its new id, where the place says one)
@@ -1526,7 +1559,7 @@ export function createFiles(hooks: TreeHooks) {
             // (a folder: how many files first, then "copying 42 of 175 files" on its row and in the toast as it goes, and
             //  "saving…" while its last batch is saved; never "(empty)" while it fills)
             const at = k(target.place, to);
-            const total = it.kind === "dir" ? await countFiles(src, it.path).catch(() => 0) : 0;
+            const total = it.kind === "dir" ? await countFiles(src, it.path, cut, () => tr.cancelled) : 0;
             const say = (t: string) => { const pn = pendingNew.get(at); if (pn) { pn.what = t; drawSoon(); } };
             const made: Copying["made"] = cut && it.kind === "dir" ? new Map() : undefined, read: Copying["read"] = cut ? new Map() : undefined;
             if (it.kind === "dir" && !cut) making = it;
@@ -1539,7 +1572,7 @@ export function createFiles(hooks: TreeHooks) {
               if (c.files >= total) say(`saving ${total.toLocaleString("en")} files`);
               else if (Date.now() - saidAt > 200) { saidAt = Date.now(); say(`copying ${c.files.toLocaleString("en")} of ${total.toLocaleString("en")} files`); }
             }, () => tr.cancelled, { whole: cut, made, read, id: it.kind === "dir" ? undefined : it.id }).finally(() => filling.delete(at));
-            let n: { files: number; bytes: number; missing?: number } = { files: 0, bytes: 0 };
+            let n: { files: number; bytes: number; missing?: number; links?: number } = { files: 0, bytes: 0 };
             if (cut) await followed(was, now, async () => {
               // (stopped or failed partway: what this move had made there goes to that place's Trash, never what came into
               //  that folder otherwise; the folder is whole where it was, so moving it again makes it once)
@@ -1553,7 +1586,7 @@ export function createFiles(hooks: TreeHooks) {
               try { await src.trash(it.path, { ...expecting(it.id), ...(made ? {} : { sha256: read!.get(it.path) }) }); }
               catch (e) { throw new Error(`${errText(e)}. ${baseOf(it.path)} is still in ${labelOf(it.place)}, as it is now; ${where} has the copy made before`); }
             }); else n = await across();
-            files += n.files; bytes += n.bytes; missing += n.missing ?? 0; if (it.kind === "dir") folders++;
+            files += n.files; bytes += n.bytes; missing += n.missing ?? 0; links += n.links ?? 0; if (it.kind === "dir") folders++;
           }
         });
         making = null; went.push(it);
@@ -1561,7 +1594,7 @@ export function createFiles(hooks: TreeHooks) {
       }
       const some = (n: number, of: string) => (n ? [`${n.toLocaleString("en")} ${of}${n === 1 ? "" : "s"}`] : []);
       const n = files + folders, what = n && items.length === 1 ? baseOf(items[0].path) : [...some(files, "file"), ...some(folders, "folder")].join(" and ") || "nothing";
-      hooks.toast(`${cut ? "Moved" : "Copied"} ${what} to ${dir === "/" ? labelOf(target.place) : baseOf(dir)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${stays}`, { ms: missing || back.length || stays ? 8000 : 4000, near: true, undo: back.length && back.length === went.length - stayed ? () => unmove(dstIo, back) : undefined });
+      hooks.toast(`${cut ? "Moved" : "Copied"} ${what} to ${dir === "/" ? labelOf(target.place) : baseOf(dir)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${links ? `; without ${links === 1 ? "a link" : `${links.toLocaleString("en")} links`} that can't be followed` : ""}${stays}`, { ms: missing || links || back.length || stays ? 8000 : 4000, near: true, undo: back.length && back.length === went.length - stayed ? () => unmove(dstIo, back) : undefined });
       unshow(false);
     } catch (e) {
       unshow(true);

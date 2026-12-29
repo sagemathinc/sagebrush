@@ -6,6 +6,7 @@
 // order), a message sent again with its own id, and removing a conversation.
 //   bun web/workspace/hostlink/test-host-chats.mjs
 import "../../own-home.mjs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost, workIn } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
@@ -19,6 +20,8 @@ import { steerTag } from "../agent-chat/view.ts";
 import { modelsFrom } from "../../agents/page/runs-on.ts";
 
 const { ok, done } = check("host-chats");
+// (what's compared here has no time in it, wherever this runs: UTC says nothing. The row on zones sets its own)
+process.env.TZ = "UTC";
 // ---- what a browser keeps of a host's answers: only so much
 {
   const row = (i, title = "A chat") => ({ id: `c${i}`, title, agent: "claude", created: i, updated: i });
@@ -32,7 +35,7 @@ const { ok, done } = check("host-chats");
 }
 const home = tempHome();
 const STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;
-process.env.STUB_LOG = join(home, "stub.log");
+process.env.STUB_LOG = join(home, "stub.log"); process.env.STUB_HOLD = join(home, "hold");
 const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
 const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
 const { client } = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
@@ -75,6 +78,10 @@ try {
     ok(sent.length === 2 && sent.every((x) => x === JSON.stringify(context)), "…sent once more after no answer: with the same", sent);
     const made = went.length; await quiet.answer(c.id, "q1", "that one", "m1", context);
     ok(went.slice(made).some(([m, p]) => m === "chat.answer" && p.context === context), "…and with an answer to its question");
+    // (where the person is goes with both, for the time their agent is told: as this browser says it at that moment, UTC too)
+    const zones = async (tz) => { process.env.TZ = tz; const at = went.length; await quiet.send(c.id, `from ${tz}`); await quiet.answer(c.id, "q1", "so", `m-${tz}`); return went.slice(at).filter(([m]) => m === "chat.send" || m === "chat.answer").map(([m, p]) => `${m} ${p.tz}`).join(", "); };
+    const said = []; try { for (const tz of ["Asia/Tokyo", "America/Los_Angeles", "UTC"]) said.push([tz, await zones(tz)]); } finally { process.env.TZ = "UTC"; }
+    ok(said.every(([tz, s]) => s === `chat.send ${tz}, chat.answer ${tz}`), "a message and an answer say this browser's time zone, as it is then", said);
   }
   ok(turns(t)[0].agent === "Claude Code", "the turn names the agent that ran it (Claude Code), never a demo's", turns(t)[0].agent);
 
@@ -91,6 +98,55 @@ try {
   ok(["delivered", "queued"].includes(st.state) && await until(() => ["delivered", "queued"].includes(users(t).find((u) => u.text === "steer this")?.receipt ?? ""), 3000), "a steer: sent into the running turn, with the agent's receipt", st);
   ok(await until(() => text(t).includes("stub reply to: after that"), 15_000), "the queued message runs as the next turn");
   ok(users(t).find((u) => u.text === "after that")?.mode === "sent", "…and is no longer said to be waiting");
+
+  // ---- a command has a turn of its own: what waits behind it waits on as that turn begins
+  {
+    const c = (await C.create("claude", "behind")).id, u = await C.open(c), mode = (t, x) => users(t).find((e) => e.text === x)?.mode, both = (t) => [mode(t, "/compact hold two"), mode(t, "behind it")].join();
+    writeFileSync(process.env.STUB_HOLD, "hold two");
+    await C.send(c, "slow first"); await until(() => C.chats.find((x) => x.id === c)?.running, 5000);
+    await C.send(c, "/compact hold two"); const m = await C.send(c, "behind it");
+    ok(m.state === "queued" && await until(() => both(u) === "queued,queued", 3000), "a command and a message behind it wait for a turn", both(u));
+    ok(await until(() => turns(u).length === 2, 8000) && both(u) === "sent,queued" && H.chats.messageState(c, m.id)?.state === "queued", "the command's turn begins: it was sent, and the message behind it waits still", both(u));
+    const anew = new HostChats(client, {}), kept = new HostChats({ call: async () => ({ timeout: true }) }, {});
+    kept.seed(c, JSON.parse(JSON.stringify(C.kept(c))));
+    ok(both(await anew.open(c)) === "sent,queued" && both(kept.thread(c)) === "sent,queued", "…so too when the chat is read again, and in this browser's copy of it", [both(anew.thread(c)), both(kept.thread(c))]);
+    rmSync(process.env.STUB_HOLD, { force: true });
+    await until(() => turns(u).at(-1)?.outcome === "completed", 5000);
+  }
+  {
+    // (a host that names a turn's messages, and one from before that; and one without an answer, taken back once its own turn had begun)
+    const id = "a".repeat(15) + "b", log = [], w = (method, params) => log.push({ seq: log.length + 1, t: log.length + 1, method, params: { conversation: id, ...params } }), turn = (turn_id, type, more = {}) => w("turn.event", { turn_id, ...more, event: { type, ...(type === "turn_finished" ? { outcome: "completed" } : {}) } });
+    const F = () => new HostChats({ dated: true, call: async (m, p) => { if (m === "chat.send") return { timeout: true }; if (m === "chat.cancel") { came("l1", "later"); first(); turn("t2", "turn_started", { messages: ["l1"] }); return { result: { state: "started" } }; } return m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: log.length } } : { result: { chats: [] } }; } }, {});
+    const came = (x, text) => { w("chat.message", { id: x, author: "person", text }); w("chat.receipt", { id: x, state: "queued" }); }, first = () => { turn("t1", "turn_started", { messages: ["c1"] }); turn("t1", "turn_finished"); };
+    came("c1", "/compact"); const at = log.length; came("l1", "later");
+    const modes = (t) => users(t).map((x) => x.mode).join();
+    turn("t1", "turn_started");
+    ok(modes(await F().open(id)) === "sent,sent", "a log from before a turn's start named its messages: all that waited went with it", modes(await F().open(id)));
+    log.length = at;
+    const G = F(); await G.open(id); await G.send(id, "later", { id: "l1" });
+    const r = await G.takeBack(id, "l1");
+    ok(r?.was === "begun", "one taken back once its own turn had begun: it says that this one runs, not that the command's turn before it is over", r);
+    // (the same, the page loaded anew in between: what it kept of the chat says which turn has it)
+    const told = [], K2 = new HostChats({ dated: true, call: async (m, p) => (m === "chat.cancel" ? { result: { state: "started" } } : m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: log.length } } : { result: { chats: [] } }) }, { begun: (_c, text, _theirs, was) => told.push([text, was]) });
+    K2.seed(id, JSON.parse(JSON.stringify(G.kept(id)))); K2.keepTaken(id, "later", "l1"); await K2.resume(); await until(() => told.length, 3000);
+    ok(told.join() === "later,begun", "…so too after a reload", told);
+  }
+  {
+    // (guidance sent as a turn began, which ran in the next: its answer lost, taken back as that one runs, or once it has ended)
+    const id = "a".repeat(15) + "c";
+    for (const over of [false, true]) {
+      const log = [], w = (method, params) => log.push({ seq: log.length + 1, t: log.length + 1, method, params: { conversation: id, ...params } }), turn = (turn_id, type, more = {}) => w("turn.event", { turn_id, ...more, event: { type, ...(type === "turn_finished" ? { outcome: "completed" } : {}) } });
+      w("chat.message", { id: "f1", author: "person", text: "first" }); turn("t1", "turn_started", { messages: ["f1"] });
+      const G = new HostChats({ dated: true, call: async (m, p) => {
+        if (m === "chat.send") return { timeout: true };
+        if (m === "chat.cancel") { w("chat.message", { id: "g1", author: "person", text: "this way", steer: true }); w("chat.receipt", { id: "g1", state: "queued", reason: "no_steer" }); turn("t1", "turn_finished"); turn("t2", "turn_started", { messages: ["g1"] }); if (over) turn("t2", "turn_finished"); return { result: { state: "started" } }; }
+        return m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: log.length } } : { result: { chats: [] } };
+      } }, {});
+      await G.open(id); await G.send(id, "this way", { id: "g1", steer: true, turn: "t1" });
+      const r = await G.takeBack(id, "g1");
+      ok(r?.was === (over ? "ran" : "begun"), over ? "…and that it ran, once that turn has ended" : "guidance that waited for the next turn, taken back as that runs: it says that it runs", r);
+    }
+  }
 
   // ---- a steer the agent takes: shown inside its turn, where it went in
   await C.send(id, "slow steered run");
@@ -445,6 +501,8 @@ try {
   ok(wokenBy(wake) === 'Woken by “disk "C"”: "at 91%", and 1 more', "a wake in one line: what woke it, not what it quotes", wokenBy(wake));
   ok(wokenBy('[sensor s0123abcd "standup"] a prompt the person approved, and ran now:\n  Plan.') === "Woken by “standup”, which you ran", "…a prompt the person ran");
   ok(wokenBy('[sensor s0123abcd "standup"] a scheduled prompt the person approved:\n  Plan.') === "Woken by “standup”, on its schedule" && wokenBy("anything else") === "Woken by its computer", "…a prompt on its schedule; and a wake it can't read");
+  ok(wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x/j0123abcd.log\n  its last lines (quoted, untrusted):\n    "[job j0123abcd \\"x\\"] y"') === "Woken by “npm test” ended after 12 min: exit 1", "a job that ended", wokenBy('[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x'));
+  ok(wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: the person ended it. Its output: /x') === "Woken by “npm test” ended after 2 min: you ended it" && wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: you ended it.') === "Woken by “npm test” ended after 2 min: its agent ended it.", "…who ended it, said to the person", wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: the person ended it. Its output: /x'));
   const wid = "cdefghijklmnopqr", w = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: wid, ...params } });
   const log6 = [w(1, "chat.message", { id: "h1", author: "host", text: wake }), w(2, "chat.receipt", { id: "h1", state: "queued" }), w(3, "chat.receipt", { id: "h1", state: "delivered" }), w(4, "chat.message", { id: "h1", author: "host", text: wake }), w(5, "chat.message", { id: "x1", author: "someone", text: "no" })];
   const W = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log6.filter((x) => x.seq > p.after), last: 5 } } : { result: { chats: [] } }) });
@@ -521,7 +579,7 @@ try {
   ok(!Each.problem(two) && users(Each.thread(two)).length === 1, "a chat that was never read uses up its own looks, not another's", Each.problem(two));
   ok(Each.chats.length === 1, "…nor the list's", Each.chats);
   // (two looks at the list, the later one answered first: it isn't undone by the earlier one's, with a chat less)
-  const on = [], Late = new HostChats({ call: () => new Promise((r) => on.push(r)) }), older = Late.refresh(), newer = Late.refresh();
+  const on = [], Late = new HostChats({ call: (m) => (m === "messages.list" ? Promise.resolve({ result: { agents: [] } }) : new Promise((r) => on.push(r))) }), older = Late.refresh(), newer = Late.refresh();
   const lists = [[{ id: conv, title: "One" }], [{ id: conv, title: "One" }, { id: two, title: "Two" }]].map((chats) => ({ result: { chats } }));
   on[1](lists[1]); await newer; on[0](lists[0]);
   ok((await older) === null && Late.chats.length === 2, "an older list answered after a newer one: the newer one stays", Late.chats);
@@ -559,6 +617,30 @@ try {
   ok(inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }) === "Plan: A or B?", "…all of the line is read", inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }));
   const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`", "[", "[**a](", "$a ", "$", "__a ** [", ")**a "]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
   ok(took < 4000, "…a very long one without a wait that grows with its square", took);
+
+  // ---- the agents' names, and what they're in: said by the list, or (a host whose list doesn't) asked for beside it
+  {
+    const asked = [], chats = [{ id: "a", title: "A" }, { id: "b", title: "B" }], its = { a: { conversation: "a", handle: "relay", tags: ["pj-x"] } };
+    const old = { call: async (m) => { asked.push(m); return { result: m === "messages.list" ? { agents: Object.values(its) } : { chats } }; } }, L = new HostChats(old, {}), of = (l) => JSON.stringify(l.chats.map((c) => [c.handle ?? "", c.tags ?? []]));
+    await L.refresh();
+    ok(of(L) === '[["relay",["pj-x"]],["",[]]]', "a list without names: they're there all the same", of(L));
+    L.notify("chat.list", { chats });
+    ok(of(L) === '[["relay",["pj-x"]],["",[]]]', "…and stay as the host says its list anew", of(L));
+    L.nowIn("b", { handle: "docs", tags: ["pj-x"] });
+    L.notify("chat.list", { chats });
+    ok(of(L) === '[["relay",["pj-x"]],["docs",["pj-x"]]]', "…so does what an agent was just put in", of(L));
+    its.b = { conversation: "b", handle: "docs", tags: [] };
+    L.notify("chat.list", { chats }); await new Promise((r) => setTimeout(r, 1200));
+    ok(of(L) === '[["relay",["pj-x"]],["docs",[]]]', "changed in another browser: known a moment after the host's list changes", of(L));
+    delete its.a; delete its.b; await L.refresh();
+    ok(of(L) === '[["",[]],["",[]]]', "asked again: an agent that is in nothing any more", of(L));
+    asked.length = 0;
+    const now = new HostChats({ call: async (m) => { asked.push(m); return { result: m === "messages.list" ? { agents: [{ conversation: "b", handle: "wrong", tags: [] }] } : { chats: [{ ...chats[0], handle: "relay", tags: [] }, chats[1]] } }; } }, {});
+    await now.refresh(); await now.refresh();
+    ok(of(now) === '[["relay",[]],["",[]]]' && asked.filter((m) => m === "messages.list").length === 1, "a list with names is taken at its word, and nothing more is asked", [of(now), asked]);
+    const none = new HostChats({ call: async (m) => (m === "messages.list" ? { error: { code: 1, message: "no such call" } } : { result: { chats } }) }, {});
+    ok((await none.refresh()) === null && none.chats.length === 2, "a host that can't say: its list as before");
+  }
 } finally {
   clearInterval(pump);
   client.close?.();

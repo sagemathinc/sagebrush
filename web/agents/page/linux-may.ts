@@ -15,12 +15,15 @@
 // they were taken back: only a yes of the site's own brings them again, never one kept from before, nor an error
 // (state.ts linuxOpen, the one place that says whether anything may go).
 import { askLinuxMay, linuxGiven, linuxMayNow, linuxNoMore } from "../../workspace/linux-may";
+import { onSignedInNow } from "../../workspace/account";
 import { HOSTS_FORGOTTEN, LEAVING_KEY, LEAVING_MS, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
+import { linuxWordsOld } from "./by-invitation";
 import { goneHere, ranHere } from "./connection";
 import { newChatWords } from "./host-agents";
 import { over, ran } from "./left";
 import { offerLinuxClaude } from "./linux";
 import { renderHeader } from "./header";
+import { onFree } from "./linux-tab";
 import { renderAll, renderComposer } from "./render";
 import { current, session, state } from "./session";
 import { LINUX_PROTO, demoStill, hostAgents, linuxClaude, linuxHeld, pageAgent, setLinuxClaude, setLinuxHeld, setLinuxProto, workspace } from "./state";
@@ -38,7 +41,7 @@ export const linuxBegun = () => { mine ??= ownerNow(); };
 let ended = false;
 /** It was another account's: none here till the page is loaded again. */
 export const linuxOver = () => ended;
-const drawn = () => { if (goneHere(current())) { renderComposer(); renderHeader(); } };
+const drawn = () => { if (linuxWordsOld() || goneHere(current())) { renderComposer(); renderHeader(); } };
 /** Nothing begins there now (`on`), or it may again. */
 function hold(on: boolean) {
   if (linuxHeld === on) return;
@@ -73,7 +76,7 @@ export function leaveLinux() {
 export function stayedLinux() {
   if (!leavingHere) return;
   leavingHere = false;
-  if (LINUX_PROTO) void followLinuxMay(true); else hold(false);
+  if (LINUX_PROTO) void followLinuxMay(true); else { hold(false); renderComposer(); renderHeader(); }
 }
 /** What waits for them goes on, but what the demo has. */
 function goOn() {
@@ -134,6 +137,8 @@ function signedOut(why: "other" | "out") {
   if (why === "out") linuxOff("out", "Somebody signed out or in here, so Linux in this tab was closed.");
   if (signingOut()) later(); else void followLinuxMay(true);
 }
+// (another tab had Linux, and hasn't any more)
+onFree(goOn);
 /** The page is there: asked, anew if something came before that was to be asked for. */
 export function startLinuxMay() {
   const m = missed;
@@ -145,6 +150,8 @@ function again() { if (!document.hidden && !early("ask") && Date.now() - asked >
 if (typeof window !== "undefined" && uiNext()) {
   document.addEventListener("visibilitychange", again);
   window.addEventListener("online", again);
+  // (why they aren't open to somebody names them: gone, or said, as soon as this page knows who is signed in)
+  onSignedInNow(() => { if (ran && linuxWordsOld()) { renderComposer(); renderHeader(); } });
   // (nothing goes there from now on, also while the page still loads)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
     if (linuxGiven() || !LINUX_PROTO) return;

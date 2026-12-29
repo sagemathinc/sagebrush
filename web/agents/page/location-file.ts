@@ -9,6 +9,7 @@
 // what isn't saved yet; the same lines, or lines next to each other, changed on both sides: asked, never written over (the pane's bar: Reload theirs, Keep mine,
 // Save as new); what couldn't be written on Close kept as a copy beside it, or offered as a download, never dropped.
 // A read-only location (Cloud for now) shows the file without ✎ Edit.
+import { pickTab, tabKey } from "./pane-tab";
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { LocationEntry, FileLocation } from "../../workspace/locations";
 import { homeOf } from "../../workspace/address";
@@ -222,6 +223,7 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
     // (an agent's open isn't the person's)
     if (thread === paneOf()) return addTab(thread, a, { ...how, agent: true });
     // (its tab open again if it was closed, and the last one: the one shown once the chat is)
+    pickTab(thread.id, tabKey(a));
     const closed = !!thread.closed?.includes(a.id);
     if (!closed && thread.artifacts.at(-1) === a) return;
     if (closed) thread.closed = thread.closed!.filter((x) => x !== a.id);
@@ -720,9 +722,9 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   ro.observe(ta);
   // (Markdown: its editor, and the button for its menu; fetched while the file is read)
   let ed: MdFile | null = null;
-  if (isMd) { void mdComing(); fileLinks(box, () => following(loc), path); }
+  if (isMd) { void mdComing(); fileLinks(box, () => following(loc), () => path); }
   const format = mdButtons(toggle, () => ed);
-  const pictures = picturesOf(loc, path, () => { if (ed) ed.refresh(); else if (isMd && !shownAsIs && !large) drawView(doc.text()); });
+  const pictures = picturesOf(loc, () => path, () => { if (ed) ed.refresh(); else if (isMd && !shownAsIs && !large) drawView(doc.text()); });
   const drawView = (t: string) => {
     if (isMd) { view.className = "doc board-text place-view"; view.innerHTML = md(t, { picture: pictures.get }); typeset(view); }
     else { view.className = "place-view"; const pre = document.createElement("pre"); pre.className = "code code-view"; paint(pre, t); view.replaceChildren(pre); }
@@ -832,7 +834,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
       // (its editor still on its way: read until then)
       const wait = was || tried ? null : mdComing();
       if (wait) { drawView(doc.text()); inPlace(box, view, was); void wait.then(() => { if (!gone && !closing && mode === "edit" && !ed) show(focus, true); }); return; }
-      const f = mdFile(doc.text(), { label: path, scroller: box, pictures, changed: (t) => edited(t), turned: () => format.show() });
+      const f = mdFile(doc.text(), { label: path, scroller: box, pictures, changed: (t) => { edited(t); const c = threadOfKey(h.key); if (c) pinTab(c, a.id); }, turned: () => format.show() });
       ed = f;
       inPlace(box, f.el, was, f, focus);
       format.show();

@@ -31,7 +31,7 @@ A log whose format is newer than this host reads is not opened, and this is said
 conversations open as usual.
 
 **Events:**
-- `chat.message`: a message, the person's or an agent's. One that starts a turn of its own names it (`turn_id`).
+- `chat.message`: a message, the person's or an agent's. One that starts a turn of its own names it (`turn_id`). One of the person's has `by`, the device it came from (its kind, name, fingerprint and account, from the connection). One of an agent's that names the person's messages has `word`, what the host showed of them ([memory.md](memory.md), The person's own words).
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
   is given it), `delivered` into it, `queued` for the next turn (`reason` `update`: the host is about to update, and it
   begins once that's done), `started` (a queued message, when its turn begins),
@@ -104,7 +104,8 @@ once: what was queued (another host's agent's too, in its place), a message whos
 (`delivered`, no `read`), which gets a `queued` receipt then, so another stop doesn't lose it. After the person's Stop
 nothing that waited runs, also if the host was killed right after it. Sent again meanwhile, it's a duplicate. A turn's `turn_started` event names the messages it has
 (`messages`, their ids); from there on they ran. Dropped at the start (`restart`), so it can be sent again: a message sent
-more than a day ago (but for what waits behind a turn that goes on, below), and one that was never accepted (neither a
+more than a day ago (but for the person's that wait behind a turn that goes on, below;
+another host's agent's is `late` then, and that host is told), and one that was never accepted (neither a
 receipt nor a turn). An update that can't wait for the turns (`now`) does the same: it cuts them off, and starts none.
 If it's then given up, or fails, and the host goes on, so does what waited. While an update waits for the turns, no other
 begins: a message is `queued` (`update`), whether a turn ran or not (another agent's, sent to a turn that still runs, only
@@ -113,8 +114,18 @@ so a long wait drops none. A turn that such an update cut off goes on at the nex
 host's (`on-` and the turn's id), unless the person stopped it or a message that waits starts the next one anyway. It's
 noted in `waiting.json` (`on`) before the turn is ended, so a host killed on the way does the same. If its agent had done
 nothing yet, that message has what the turn was for, as it was sent: with what was open beside the chat, and, where it
-was an answer, for its question (`answering`: closed again, unless the person closed it since). A Stop for the turn before
+was an answer, for its question (`answering`: closed again, unless the person closed it since). If that turn fails too, as
+its agent isn't signed in, it's the same with the next try: an answer goes only while its question is open, so not beside a
+newer one. A Stop for the turn before
 that one doesn't hold it back: the agent is told of it.
+
+Another host's agent's message that waited over a start is looked at once more just before its agent is given it, also after
+an installation or a sign-in, and where a turn that goes on gives it again: past its deadline, or a day old, it's dropped
+(`late`); so is one whose host doesn't work with this one any more (`unlinked`), which a `chat.notice` tells the person,
+at the next start if it couldn't be written. What came with it is given without it. A deadline (`within_minutes`) is
+counted from when the message reaches the other host. The day of one that had gone into the
+running turn already counts from that host's stop, not from its sending. One that was given, but may not have been read
+before its turn was cut off, and can't be given again now, has an `unread` receipt with that reason, and a notice.
 
 **A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
 is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the
@@ -133,6 +144,8 @@ one agent: a conversation switched to another has that one's own as they were la
 
 **Removing** a conversation moves its folder into `.removed/` first, then stops its agent. It is never deleted
 outright. If the move fails, the conversation stays as it was and removing can be tried again.
+
+**The person's local time.** What an agent is given ends with it, for each message, also one into a running turn: `[Sagebrush: The person's local time: Monday, December 28, 2026, 12:41 PM (America/Los_Angeles).]`. The zone is the one their browser sends with a message (`tz`), the time this host's clock. It's always where the person is by their last message in that chat: a message that waited is given with the zone they've written from since, and so is one of another agent, a sensor or a schedule. Nothing but their browser or app can set it. With no zone known nothing is said; and a browser that says only UTC takes back the zone before it. It tells roughly where a person is, so it isn't in the chat's log or lists, and a file of the chat for someone else is made without it.
 
 ## Searching
 

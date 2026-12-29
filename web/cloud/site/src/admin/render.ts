@@ -43,13 +43,14 @@ export function overview(o1: Row, o2: Row, o3: Row[], o4: Row[]): string {
 }
 
 export interface AccountRow extends Row { account_id: string }
+const stateOf = (r: AccountRow) => (r.deleting != null ? "deleting" : r.disabled != null ? "blocked" : "active");
 /** Each shown account's verified emails (at most 5) and its labels, for the account browser's views (r2 §3). */
 export interface Who { emails: Map<string, string[]>; labels: Map<string, string[]> }
 const emailsOf = (who: Who, id: string) => { const e = who.emails.get(id) ?? []; return e.length ? e.map(esc).join("<br>") : "–"; };
 const labelsOf = (who: Who, id: string) => (who.labels.get(id) ?? []).map(esc).join("<br>");
 const accountRows = (rows: AccountRow[], sync: Map<string, Row>, who: Who) => rows.map((r) => {
   const s = sync.get(r.account_id);
-  return [`<a href="/admin/account/${esc(r.account_id)}">${esc(r.account_id)}</a>`, emailsOf(who, r.account_id), labelsOf(who, r.account_id), r.deleting == null ? "active" : "deleting", time(r.created), time(r.last_login), hour(r.last_active), num(r.sessions), num(r.shares), bytes(r.shared_bytes), esc(s ? `${s.state} (gen ${s.generation})` : "off"), s ? bytes(s.claim_bytes) : "–"];
+  return [`<a href="/admin/account/${esc(r.account_id)}">${esc(r.account_id)}</a>`, emailsOf(who, r.account_id), labelsOf(who, r.account_id), stateOf(r), time(r.created), time(r.last_login), hour(r.last_active), num(r.sessions), num(r.shares), bytes(r.shared_bytes), esc(s ? `${s.state} (gen ${s.generation})` : "off"), s ? bytes(s.claim_bytes) : "–"];
 });
 const ACCOUNT_HEAD = ["account", "verified email", "labels", "state", "created", "last sign-in", "last active (UTC hour)", "sessions", "shares", "sharing bytes", "sync", "sync claim"];
 /** The search form: POST only, so what is typed is never in a URL (r2 §4). `q` is echoed back escaped, never stored. */
@@ -80,17 +81,17 @@ export function log(rows: Row[], account: string | null, pageNo: number, more: b
   return `${account ? `<p>The views that showed account ${esc(account)}.</p>` : ""}${rows.length ? table(head, body, 3) : "<p>Nothing recorded.</p>"}<p>${nav}</p>`;
 }
 
-export function account(r: AccountRow, ids: Row[], labels: string[], sync: Row | null, usage: Row | null, purges: Row[], syncReqs: Row[], usageNote: string): string {
+export function account(r: AccountRow, ids: Row[], labels: string[], sync: Row | null, usage: Row | null, purges: Row[], syncReqs: Row[], usageNote: string, block: string): string {
   const ret = usage?.retention as Row | undefined;
   const signIns = ids.length ? table(["provider", "verified email", "added", "last used"], ids.map((i) => [esc(provider(i.issuer)), esc(i.email ?? "–"), time(i.created), time(i.last_used)])) : "<p>No sign-in method recorded.</p>";
   return `${table(["", "value"], [
-    ["account", esc(r.account_id)], ["labels", labels.length ? labels.map(esc).join("<br>") : "–"], ["state", r.deleting == null ? "active" : "deleting"],
+    ["account", esc(r.account_id)], ["labels", labels.length ? labels.map(esc).join("<br>") : "–"], ["state", stateOf(r)],
     ["created", time(r.created)], ["last sign-in", time(r.last_login)], ["last active (UTC hour)", hour(r.last_active)], ["live sessions", num(r.sessions)],
     ["shares", num(r.shares)], ["sharing bytes", bytes(r.shared_bytes)], ["sync", sync ? esc(`${sync.state} (gen ${sync.generation})`) : "off"], ["sync claim", sync ? bytes(sync.claim_bytes) : "–"],
   ])}<h2>Sign-in methods</h2>${signIns}<h2>Sync usage</h2>${usage ? table(["", "value"], [
     ["files", bytes(usage.files)], ["documents", bytes(usage.documents)], ["claim", bytes(usage.claim)], ["retention", esc(ret?.state ?? "–")],
     ["read-only since", time(ret?.readonly_since)], ["purge after", time(ret?.purge_after)],
-  ]) : `<p>${esc(usageNote)}</p>`}<h2>Purges</h2>${purges.length ? table(["kind", "status", "created", "finished", "collections", "bytes"], purges.map((p) => [esc(p.kind), esc(p.status), time(p.created), time(p.finished), num(p.collections), bytes(p.bytes)]), 2) : "<p>None.</p>"}<h2>Sync deletions</h2>${syncReqs.length ? table(["state", "created", "finished", "docs", "bytes"], syncReqs.map((q) => [esc(q.state), time(q.created), time(q.finished), num(q.docs), bytes(q.bytes)])) : "<p>None.</p>"}`;
+  ]) : `<p>${esc(usageNote)}</p>`}<h2>Purges</h2>${purges.length ? table(["kind", "status", "created", "finished", "collections", "bytes"], purges.map((p) => [esc(p.kind), esc(p.status), time(p.created), time(p.finished), num(p.collections), bytes(p.bytes)]), 2) : "<p>None.</p>"}<h2>Sync deletions</h2>${syncReqs.length ? table(["state", "created", "finished", "docs", "bytes"], syncReqs.map((q) => [esc(q.state), time(q.created), time(q.finished), num(q.docs), bytes(q.bytes)])) : "<p>None.</p>"}${block}`;
 }
 
 export function health(build: string, version: { id?: string; tag?: string } | null): string {

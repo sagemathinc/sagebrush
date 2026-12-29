@@ -7,6 +7,24 @@ export const OPENROUTER = "https://openrouter.ai/api/v1";
 
 export const CREDIT_LIMIT = "This key's credit limit is used up: raise it on OpenRouter, or add a new key";
 export const NO_CREDITS = "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key";
+/** What OpenRouter's answer (HTTP 402, or 403 at a key's limit) says is used up: the key's own limit or the account's credits, only
+ *  if it says so, by `limit_source`, by the page of its own it points to, or in so many words; else "either". `theirs`: the words are a provider's behind it, whose bill isn't the person's. Null: another error. */
+export function creditOf(status: number, source: string, said: string, theirs = false): "key" | "account" | "either" | null {
+  if (status !== 402 && status !== 403) return null;
+  if (source === "openrouter_key_limit") return "key";
+  if (source === "openrouter_credits") return "account";
+  if (theirs) return null;
+  const key = /openrouter\.ai\/settings\/keys|\bkey(?:'s)?(?: \w+)? limit\b/i.test(said), account = /openrouter\.ai\/settings\/credits/i.test(said) || (/\baccount\b[^.]*\bcredits?\b/i.test(said) && !/\bkey\b/i.test(said));
+  if (status === 403) return !source && key && !account ? "key" : null;
+  return source || key === account ? "either" : key ? "key" : "account";
+}
+/** …and where it doesn't say which: its own words, after these. */
+export const CREDIT_SAID = "OpenRouter says: ";
+/** The credit left is set aside for requests that run, or just ran: a passing state (waited out, CREDIT_WAITS). */
+export const CREDIT_BUSY = "OpenRouter says your credit doesn't cover this request together with those still running. Try again when they're done, or add credits on OpenRouter";
+/** How long that's waited for, in units of retryMs (a second): one wait after the other, the first (and any) as long as
+ *  Retry-After says; and at most so long in all. */
+export const CREDIT_WAITS = [5, 10, 20, 30], CREDIT_WAIT_MAX = 75;
 export const NO_PROVIDER = "No provider for this model promises not to store your prompts. Allow it in this model's settings, or pick another";
 /** A ":free" model rate-limited past what a short wait gets through (Retry-After honoured, FREE_WAIT_MAX in all). */
 export const FREE_WAIT_MAX = 20_000;
@@ -17,7 +35,7 @@ export const isBatchId = (model: string) => /:batch$/i.test(model.trim());
 
 /** An error said in the chat's own words, with a code its callers tell apart. */
 export class WordsError extends Error {
-  constructor(readonly code: "credit_limit" | "no_provider" | "free_rate_limited" | "batch_only" | "key_refused", message: string) { super(message); this.name = "WordsError"; }
+  constructor(readonly code: "credit_limit" | "no_credits" | "credit" | "credit_busy" | "no_provider" | "free_rate_limited" | "batch_only" | "key_refused", message: string) { super(message); this.name = "WordsError"; }
 }
 
 /** The first wait before trying a provider again (then twice as long each time): 1 s; a test's shorter one
@@ -34,11 +52,12 @@ export function providerFailure(who: string, status: number, body: any, tries: n
   const raw0 = md.raw ?? (Array.isArray(md.reasons) ? `flagged: ${md.reasons.join(", ")}` : "");
   let raw = "";
   try { raw = (typeof raw0 === "string" ? raw0 : JSON.stringify(raw0) ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); } catch {}
-  const msg = String(e.message ?? body?.message ?? "").replace(/\s+/g, " ").trim();
-  const what = raw || msg || `HTTP ${status}`;
+  const msg = String(e.message ?? body?.message ?? "").replace(/<[\/!]?[a-z][^>]*>/gi, " ").replace(/\s+/g, " ").trim();
+  // (cut between two words: half of a key wouldn't be known as one where keys are taken out)
+  const all = raw || msg, what = (all.length > 300 ? all.slice(0, 299).replace(/\S*$/, "") + "…" : all).replace(/^…$/, "") || `HTTP ${status}`;
   const code = Number(e.code) || status;
   const hint = code === 429 || /rate.?limit/i.test(`${msg} ${raw}`) ? " The provider is rate-limiting: wait a minute, or pick another model." : code >= 500 || /overloaded|provider returned error/i.test(`${msg} ${raw}`) ? " The provider is overloaded: try again, or try another model." : "";
-  return `${who}'s provider${prov ? ` (${prov})` : ""} failed: ${what.length > 300 ? what.slice(0, 299) + "…" : what}. HTTP ${code}. Tried ${tries} time${tries === 1 ? "" : "s"} over ${Math.max(1, Math.round(ms / 1000))} s.${hint}`;
+  return `${who}'s provider${prov ? ` (${prov})` : ""} failed: ${what}. HTTP ${code}. Tried ${tries} time${tries === 1 ? "" : "s"} over ${Math.max(1, Math.round(ms / 1000))} s.${hint}`;
 }
 
 /** OpenRouter's provider routing for privacy: providers that don't collect prompts only (data_collection "deny"),

@@ -137,7 +137,8 @@ try {
     await until(`!document.querySelector('.sb-find').hidden && document.activeElement === document.querySelector('.sb-find input')`, 5000);
     await send("Input.insertText", { text: "Fourier" });
     await until(`window.__sbFind.state().count >= 1`, 5000).catch(notYet);
-    await sleep(100);
+    // (the chat's other messages may still be drawn, each with more matches: counted once the number has held for half a second)
+    for (let n = -1, held = 0, i = 0; held < 5 && i < 100; i++) { const c = await ev(`window.__sbFind.state().count`); held = c === n ? held + 1 : 0; n = c; await sleep(100); }
     const f1 = await findState();
     ok("SM-next-find", f1.shown && f1.count >= 1 && f1.label === `${f1.index + 1} of ${f1.count}` && f1.cur && f1.thread === first, "Ctrl+F: the find bar, its count (\"i of n\"), the current match highlighted", f1);
     if (f1.count >= 2) { await key("Enter", "Enter", 13); await sleep(50); }
@@ -570,7 +571,7 @@ try {
     //  checked as it is, then turned off here, so the page is as on a computer with a mouse)
     const other = `[...document.querySelectorAll('#threads .trow')].find((r) => !r.querySelector('.thread.on'))`;
     const touch = await ev(`[...document.querySelectorAll('#threads .trow .thread-more')].map((b) => getComputedStyle(b).visibility)`);
-    const mouseOnly = (on) => ev(`(() => { let n = 0; for (const ss of document.styleSheets) { let rules; try { rules = ss.cssRules; } catch { continue; } for (const r of rules) if (r instanceof CSSMediaRule && /#threads/.test(r.cssText) && /thread-more/.test(r.cssText) && /hover: none/.test(r.conditionText ?? r.media.mediaText)) { r.media.mediaText = ${on} ? 'not all' : '(hover: none), (pointer: coarse)'; n++; } } return n; })()`);
+    const mouseOnly = (on) => ev(`(() => { let n = 0; for (const ss of document.styleSheets) { let rules; try { rules = ss.cssRules; } catch { continue; } for (const r of rules) if (r instanceof CSSMediaRule && /#threads .trow .thread-more/.test(r.cssText) && /hover: none/.test(r.conditionText ?? r.media.mediaText)) { r.media.mediaText = ${on} ? 'not all' : '(hover: none), (pointer: coarse)'; n++; } } return n; })()`);
     const turnedOff = await mouseOnly(true);
     // (a row not selected: its ⋯ hidden, then shown under the pointer and with the focus in its row)
     const moreVis = () => ev(`getComputedStyle(${other}.querySelector('.thread-more')).visibility`);

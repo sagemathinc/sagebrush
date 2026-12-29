@@ -19,7 +19,7 @@ import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 93);
+const mine = await inParts(import.meta.url, 4, 94);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -549,6 +549,24 @@ try {
       const tab = (all) => all.find((x) => x.title === "paper.tex"); await latex(); const a = await tabs(); await type(texSrc, "% mine\n"); await sleep(200); const b = await tabs(); await press("code.py"); await until(`!!${shown}?.querySelector('.code-view')`, 15000); const c = await tabs();
       ok("FE-tex-pin", tab(a)?.preview && tab(b) && !tab(b).preview && c.length === 2, "a LaTeX document edited in its frame: its preview tab is kept", { a, b, c });
     },
+    async pinMarkdown() {
+      // (a file there, and one of this browser's: opened to edit it's still the preview; typed in, it's kept)
+      await register({ ...FILES, "/a.md": "A\n" });
+      await ev(`${REG}.create("/b.md", new TextEncoder().encode("B\\n")).then(() => true)`);
+      const saw = [];
+      for (const [name, loc] of [["a.md"], ["b.md", "browser"]]) {
+        const tab = (all) => all.find((x) => x.title === name);
+        await press(name, loc); await until(`!!${shown}?.querySelector('.place-head') && !${shown}.querySelector('.code-view')`, 10000);
+        await edit(); await until(`document.activeElement === ${shown}.querySelector('.me-c')`, 8000); const a = tab(await tabs());
+        await send("Input.insertText", { text: "typed " }); await sleep(200); const b = tab(await tabs()), at = await ev(`document.activeElement === ${shown}.querySelector('.me-c')`);
+        await send("Input.insertText", { text: "on " }); await press("code.py"); await until(`!!${shown}?.querySelector('.code-view')`, 15000);
+        saw.push({ name, before: a?.preview, after: b?.preview, at, then: !!tab(await tabs()) });
+      }
+      const wrote = () => Promise.all([file("/a.md"), mineText("/b.md")]);
+      let texts = await wrote();
+      for (let i = 0; i < 50 && !texts.every((t) => /typed on /.test(t)); i++) { await sleep(100); texts = await wrote(); }
+      ok("FE-md-pin", saw.every((s) => s.before === true && s.after === false && s.at && s.then) && texts.every((t) => /typed on /.test(t)), "a Markdown file typed in, a machine's and this browser's: its preview tab is kept, the caret where it was", { saw, texts });
+    },
     async pinNotebook() {
       const tab = (all) => all.find((x) => x.title === "notes.ipynb"); await notebook(); const a = await tabs(); await addText(); await sleep(400); const b = await tabs();
       ok("FE-nb-pin", a.length === 1 && tab(a)?.preview && tab(b) && !tab(b).preview, "a text cell added from the notebook's menu: its preview tab is kept", { a, b });
@@ -680,7 +698,7 @@ try {
       await ev(`${REG}.create("/mine.png", Uint8Array.from(atob(${JSON.stringify(PNG)}), (c) => c.charCodeAt(0))).then(() => true)`);
       await press("mine.png", "browser"); await until(`!!${shown}?.querySelector('.host-img')`, 10000);
       const ids = await ev(`[...document.querySelectorAll('#artifacts .pane-head > button')].map((b) => b.id)`);
-      ok("FE-picture-to-home", JSON.stringify(ids) === '["to-home","close"]', "This browser's picture: ⇱ (to Home) and ✕", ids);
+      ok("FE-picture-to-home", JSON.stringify(ids) === '["mark-file","to-home","close"]', "This browser's picture: its bookmark, ⇱ (to Home) and ✕", ids);
       await ev(`(document.querySelector('#to-home').click(), true)`); await until(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('.host-img')`, 8000).catch(() => {});
       ok("FE-picture-in-home", await ev(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('.host-img')`), "…⇱: shown in Home");
     },

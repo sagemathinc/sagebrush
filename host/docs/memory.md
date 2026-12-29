@@ -96,13 +96,26 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 - The sender is the calling conversation's handle, from the tool endpoint's token.
 - What one agent sends another goes in the order it was sent. While one waits, whatever for, the next waits behind it. An agent that works gets it into its turn ([agents.md](agents.md)).
 
+**The person's own words (`person_said`).** An agent that acts on something the person said doesn't retell it: it names their message by its address (`message:<chat>/<message>`, from `find_message`), at most three with one `send_message`. The host then shows it to the other agent itself, above the sender's text (`src/xchat/word.ts`):
+- the words, whole, with the chat, the time and the browser they came from;
+- what they answered: the question with all its options and which of them the person chose, their own words beside it apart; or else the last message of that chat's agent before it, and whether it was at work then;
+- how many messages the person has written there since, and the addresses of the last ones. What the command-line client sent isn't among them. This is counted as the message is delivered, not as it's sent.
+
+No agent can write such a block. Each line of what anybody wrote stands after `> `, the person's own words too, and the host's own lines never do. `find_message` with an address gives the same block, so an address that came another way can be looked up.
+- **Refused, with the reason:** a message of an agent, of the host (a timer, a wake) or of the command-line client, which an agent can run too; one that was taken back; an answer whose question was closed again, or answered again as its agent never had the first answer; one that came with an imported chat; one over 12,000 characters; and one in a chat that either agent may not read.
+- **The browser** is what the connection says, kept with the message (`by`), never what the call says. For a message from before this was kept, the block says that it isn't known, and that by itself it's no yes to anything.
+- **What it shows is** that this host got these words from that browser. It doesn't stop an agent that drives the browser, pairs a program of its own that says it's a browser, or changes this host's files. Whether something was pasted isn't recorded.
+- **A cleared chat** keeps its log. So the block also shows a message from before the clearing, and the agent's words before it, though `find_message` no longer finds these by words or time for that chat's own agent.
+- It's for agents on one host: another host has no record of what was written here.
+
 **On another host**
 - `list_agents` shows who there shares a tag, with only the tags they share, and no chat's title. The same tag on two hosts is one group. It asks for the tags of the agent that wants to know. A message asks about the one agent it's for.
 - Tags go to another host as hashes, keyed with what only the two hosts can work out ([global.md](global.md), What each can do).
 - A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why. Its text stays here until the other host has just said that the two agents still share a tag.
 - It has one id, and one state: it waits here, it waits there (in the recipient's queue, or in its turn, not read yet), or it's over (delivered, or not). Only the other host's answer about that id changes it. Where an answer got lost, that host is asked what became of the id before anything is done or said. So it arrives once, or it's said that it didn't. It has arrived when its agent is given it, which the other host writes down first: stopped just before that, it still has the message, in its place among what waits, and gives it once it's back.
+- What waited there over a start of that host is looked at again just before its agent is given it: not after a day, nor past `within_minutes` (the sender's chat says so), nor once the sender's host doesn't work with that one any more (the recipient's chat says so).
 - One that waited in a queue there as that host stopped goes again, before those sent after it. One that the person's Stop dropped doesn't.
-- `within_minutes` counts from the call.
+- `within_minutes` counts from the call while the message is held here. What was left of it as it went is counted from when the message reaches the other host.
 - Which host it's from is the receiving host's own word, from the record the person signed. The handle and tags are the sending host's word.
 - Both hosts ask for a shared tag, and both count the guards below. From one other host, whatever agents it names, at most 60 a minute and 1,000 a day are taken. Refused ones count too, also across a restart. The person is told once as that limit begins to hold messages up (at most once an hour, or once a day for the day's), in the conversation the message was for.
 - One that will never be taken (no such agent, no shared tag any more, its time passed) is no longer held, and a line in the sender's conversation says why, with how it began. That is kept until it's written there, also over a restart or a full disk.
@@ -145,6 +158,7 @@ The gardener runs hourly, through the change log, so each of its rewrites can be
 
 **Links to messages.** `find_message` finds messages by words or time (or gives the latest) with a link to each, and with `link`, the message a link names. The agent writes one as `[my 10:00 message](message:<chat>/<entry>)`, and the page goes to it when the person clicks.
 - The address is the chat's id and the log's own id of the message or turn (`web/workspace/message-link.ts`), so it outlives a new title, a compacted context and a reload.
+- With the address of a message of the person's, it also gives what that answered and what came after it (`person_said`, above).
 - Every agent has it for its own chat. Another chat's messages follow the rule below for reading one.
 - An open model without the chat tools finds only what was said since the chat was given to an open model.
 

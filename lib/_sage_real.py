@@ -10,6 +10,7 @@ with guard bits by Taylor series after argument reduction.  Printed as
 Sage prints them: max(2, floor((prec - 1) log10 2)) significant digits."""
 
 import math
+import operator as _operator
 import sys as _sys
 from fractions import Fraction as _F
 
@@ -20,11 +21,6 @@ _LOG2_10 = 3.32192809488736234787
 def _sa():
     import sage_all
     return sage_all
-
-
-def _sage_expr_type():
-    import _sage_expr
-    return _sage_expr.Expression
 
 
 def digits_to_prec(d):
@@ -1257,7 +1253,7 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
 
 
 import _parents
-from _parents import ParentMethods as _ParentMethods, member as _member, value_member as _value_member, _embedded, _is_a, _is_real, _layer, _rational, _series_value, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
+from _parents import _is_expression, ParentMethods as _ParentMethods, member as _member, value_member as _value_member, _embedded, _is_a, _is_real, _layer, _rational, _series_value, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
 class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
 
@@ -1616,6 +1612,9 @@ def _to_real(R, x, base=10):
         if hasattr(s, "atoms"):
             if rnd != "RNDN":
                 raise NotImplementedError("Choose rounding to nearest for an algebraic expression.")
+            return _to_real(R, x.n(prec))
+        if "F9:integrate4{" in s and not x._names():
+            # (an integral is a double: no guard bits are to be had)
             return _to_real(R, x.n(prec))
         v = evaluate(x, prec + 20)
         if isinstance(v, ComplexNumberMP):
@@ -2470,7 +2469,7 @@ class RealNumberMP:
             return _sa().RDF(self) ** n
         if R._prec > 53 and type(n) is float:
             return _cpow(float(self), n)
-        if isinstance(n, _sage_expr_type()):
+        if _is_expression(n):
             # (a symbolic exponent: the symbolic ring's power, as Sage:
             # RealField(100)(2)^x is 2.0000000000000000000000000000^x)
             return NotImplemented
@@ -3501,7 +3500,7 @@ class RealNumberMP:
         return _log_result(R, _sage_log.real_log_gamma(_log_number(self), R._prec, _LOG_MODES[R._rnd]))
 
     def __round__(self, n=None):
-        return round(float(self), n) if n is not None else int(self.round())
+        return round(float(self), n) if n is not None and _operator.index(n) else int(self.round())
 
     def _shift(self, n, op):
         """self 2^n (2^-n for >>), as Sage's: n an integer (an integral
@@ -4739,6 +4738,8 @@ class ComplexField_(_ParentMethods):
         if s is not None:
             if hasattr(s, "atoms"):
                 return self(x.n(self._prec))
+            if "F9:integrate4{" in s and not x._names():
+                return self(x.n(self._prec))
             v = evaluate(x, self._prec + 20)
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
@@ -5572,6 +5573,8 @@ def _ev(s, R, prec):
             return RealNumberMP(R, 0, 0, "+inf" if name == "+" else "-inf")
         f = {"pi": "p"}.get(name)
         raise TypeError("cannot evaluate the constant %r" % name)
+    if s.startswith("F9:integrate4{") and _sage_expr._closed(e):
+        return _ev_number(_sage_expr._integral_value(*e.operands(), prec), R, prec)
     args = [_ev(t, R, prec) for t in op[1:]]
     cx = any(isinstance(a, ComplexNumberMP) for a in args)
     if tag == "add":
