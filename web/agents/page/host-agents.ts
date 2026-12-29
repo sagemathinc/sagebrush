@@ -17,12 +17,13 @@ import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from
 import type { RemoteChat } from "../../workspace/agent-chat/session";
 import { AGENT_NAMES, approvalsOf, HostChats, inShort, keptList, questionsOf, toldWords, why, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
+import { filesBy, marksMoved, marksOf, merge, openBy, type FileMark, type Open } from "../../workspace/hostlink/open-files";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
 import { atStart, cameBack, joined, placeOf, type Came } from "../../workspace/hostlink/came-back";
 import { asKept, behind, claim, fates, keepAsked, keepFailed, keepStay, sentHere, shareFate, staying, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
-import { dropMarks, leaveMarks, takeMarks, type LeftMarks } from "./host-reader";
+import { dropMarks, leaveMarks, leftFiles, moveLeft, takeMarks, type LeftMarks } from "./host-reader";
 import { forgetKept, forgetSeen, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
 import { $, esc, toast } from "./dom";
 import { finish } from "../moves";
@@ -91,7 +92,7 @@ const live = new Map<string, Live>();
 const drafts = new Map<string, Draft>();
 const cache = chatCache();
 // (the files moved that a page before didn't get to in every kept chat)
-if (typeof window !== "undefined") cache.first((change) => finish("chats", (from, to) => change(from.path, (t) => following(from, to)(t, true))));
+if (typeof window !== "undefined") cache.first((change) => finish("chats", (from, to) => (moveLeft((t) => following(from, to)(t, true)), change(from.path, (t) => following(from, to)(t, true)))));
 const searcher = hostSearch(cache);
 const placesChanged = new Set<() => void>();
 /** A host's chats, and the new ones for it that the person has named: those have no message, and aren't there yet or, just
@@ -779,6 +780,23 @@ const storing = new Map<string, Promise<void>>();
 const inTurn = (id: string, f: () => Promise<void>) => { const p = (storing.get(id) ?? Promise.resolve()).then(f).catch(() => {}).finally(() => { if (storing.get(id) === p) storing.delete(id); }); storing.set(id, p); };
 /** Each chat's marks (its Turns view, stars, unread marks) as this tab last read or kept them. */
 const marksKept = new Map<string, ReaderState>();
+/** …and the files open beside each as this tab last looked (open-files.ts): of the chat as it's here, so one made anew,
+ *  with no files yet, lets go of none. */
+const opens = new WeakMap<Thread, Open>();
+const openIn = (t: Thread) => { let o = opens.get(t); if (!o) opens.set(t, (o = { seen: new Map() })); return o; };
+/** The files to keep: this tab's now, and those a page that went had left for the chat. */
+function filesIn(t: Thread): { files: FileMark[]; mine: string; left?: FileMark[] } {
+  const o = openIn(t), mine = marksOf(t, o, Date.now());
+  return { files: o.left ? merge(mine, o.left) : mine, mine: JSON.stringify(mine), left: o.left };
+}
+/** A file moved or deleted, in a chat open here (`f`): what's known of its files goes with them. */
+function filesMoved(t: Thread, f: () => boolean): boolean {
+  const o = openIn(t), now = marksMoved(t, marksOf(t, o, Date.now()), f, Date.now());
+  if (now) o.seen = openBy(now, false).seen;
+  return !!now;
+}
+/** What a page that went had left for a chat, for its next keeping. */
+function filesLeft(host: string, id: string, t: Thread) { const l = leftFiles(host, id); if (l) { const o = openIn(t); o.left = merge(l, o.left ?? []); } return !!l; }
 const setMarks = (t: Thread, r: ReaderState | undefined) => { if (r && Object.keys(r).length) t.reader = r; else delete t.reader; };
 const sameMarks = (a: ReaderState | undefined, b: ReaderState | undefined) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 /** The chat as it's kept, while its host still has this browser. */
@@ -799,15 +817,18 @@ function keepNow() {
   for (const id of new Set([...keeping.keys(), ...storing.keys()])) {
     clearTimeout(keeping.get(id)); keeping.delete(id);
     const l = hostOf(id), k = l && toKeep(l, id);
-    if (l && k && now.has(l.record.id) && now.get(l.record.id) === l.record.paired) cache.leave(l.record.id, id, k);
+    if (l && k && now.has(l.record.id) && now.get(l.record.id) === l.record.paired) cache.leave(l.record.id, id, k, filesIn(l.chats.thread(id) ?? k.thread).files);
   }
 }
 async function store(l: Live, id: string) {
   const k = toKeep(l, id);
   if (!k) return;
+  const t = l.chats.thread(id) ?? k.thread;
+  filesLeft(l.record.id, id, t);
   setMarks(k.thread, takeMarks(l.record.id, id, k.thread.reader));
-  const mine = k.thread.reader ?? {};
-  marked(l, id, mine, await cache.put(l.record.id, id, k, marksKept.get(id) ?? {}));
+  const mine = k.thread.reader ?? {}, f = filesIn(t), now = await cache.put(l.record.id, id, k, marksKept.get(id) ?? {}, f.files), o = openIn(t);
+  if (now) { o.kept = f.mine; if (o.left === f.left) o.left = undefined; }
+  marked(l, id, mine, now);
 }
 /** Marked by the person: in this browser's copy at once, or with the chat if there's none yet. */
 function mark(l: Live, id: string) {
@@ -826,12 +847,13 @@ function marked(l: Live, id: string, mine: ReaderState, now: ReaderState | null)
   setMarks(t, r);
   if (up && id === state.current) schedule();
 }
-/** The page goes: what was marked a moment ago, not kept yet. */
+/** The page goes: what was marked a moment ago, or opened or closed beside a chat, not kept yet. */
 function keepMarks() {
   const now = new Map(hostRecords().map((r) => [r.id, r.paired])), left: LeftMarks[] = [];
   for (const [host, l] of live) if (now.has(host) && now.get(host) === l.record.paired) for (const id of l.chats.opened()) {
     const mine = l.chats.thread(id)?.reader ?? {}, base = marksKept.get(id) ?? {};
-    if (!sameMarks(mine, base)) left.push({ host, chat: id, page, base, mine });
+    const t = l.chats.thread(id), f = t && toKeep(l, id) ? filesIn(t) : null, files = f && (f.left || f.mine !== (openIn(t!).kept ?? "[]")) ? f.files : undefined;
+    if (files || !sameMarks(mine, base)) left.push({ host, chat: id, page, base, mine, ...(files ? { files } : {}) });
   }
   leaveMarks(left);
 }
@@ -927,6 +949,7 @@ async function loadIt(l: Live, id: string) {
       if (!waiting || linkEpoch() !== epoch || live.get(l.record.id) !== l || l.link.removed || l.chats.thread(id) !== waiting) return;
       if (!kept.thread.artifacts.some(a => !a.turn_id)) return;
       const chose = waiting.artifacts.some(a => !a.turn_id) || !!waiting.closed?.length;
+      opens.set(waiting, openBy(kept.files, true));
       l.chats.adoptFiles(id, kept);
       placed(l, waiting);
       keep(l, id);
@@ -941,8 +964,13 @@ async function loadIt(l: Live, id: string) {
       placed(l, k.thread);
       const late = !!l.chats.lastOf(id);
       marksKept.set(id, k.thread.reader ?? {});
+      // (what a page that went had opened or closed meanwhile, too)
+      const left = leftFiles(l.record.id, id), files = left ? merge(left, k.files) : k.files;
+      if (left) Object.assign(k.thread, filesBy(k.thread, files));
       setMarks(k.thread, takeMarks(l.record.id, id, k.thread.reader));
       if (t) { l.chats.adopt(id, k); placed(l, t); } else l.chats.seed(id, k);
+      opens.set(l.chats.thread(id) ?? k.thread, openBy(files, !left));
+      if (left) keep(l, id);
       if (!sameMarks(l.chats.thread(id)?.reader, marksKept.get(id))) mark(l, id);
       if (late) keep(l, id);
       if (up && id === state.current) {
@@ -958,6 +986,7 @@ async function loadIt(l: Live, id: string) {
   await catchUp(l);
   const t = await l.chats.open(id);
   // (this browser had no copy of it)
+  if (filesLeft(l.record.id, id, t)) keep(l, id);
   setMarks(t, takeMarks(l.record.id, id, t.reader));
   if (up && id === state.current) { renderAll(); if (!past.thread()) placeCame(id); }
 }
@@ -1647,12 +1676,12 @@ async function forget(l: Live, d: HTMLDialogElement) {
 
 const hostAgents: import("./state").HostAgents = {
   follow(path, f, liveOnly) {
-    for (const l of live.values()) for (const id of l.chats.opened()) { const t = l.chats.thread(id); if (t && f(t) && !liveOnly) keep(l, id); }
+    for (const l of live.values()) for (const id of l.chats.opened()) { const t = l.chats.thread(id); if (t && filesMoved(t, () => f(t)) && !liveOnly) keep(l, id); }
     let begun = false;
     for (const d of drafts.values()) if (f(d.thread)) begun = true;
     if (begun && !liveOnly) keepDrafts();
     // (an open chat's copy too, at once: the page may be loaded again before it's kept, and it isn't while its host is away)
-    return liveOnly ? Promise.resolve() : cache.change(path, (t) => f(t, true));
+    return liveOnly ? Promise.resolve() : (moveLeft((t) => f(t, true)), cache.change(path, (t) => f(t, true)));
   },
   thread(id) {
     if (opening?.id === id) return opening;
