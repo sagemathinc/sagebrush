@@ -97,6 +97,28 @@ try {
   const refusedPair = await pairs();
   ok(refusedPair === `The host couldn't be reached: not admitted. ${INVITED}`, "…a pairing link through this site: the same words, and not to sign in", refusedPair);
   await shot("invitation-pair");
+  // (the session ends, and another tab of this browser finds that out: nobody is named in either dialog any more)
+  {
+    const S = await B.tab(), ended = async () => {
+      who = null; asks401 = true;
+      const l = S.loads; await S.send("Page.navigate", { url: `${site}/agents/?ui=classic&n=${Math.random()}` });
+      for (const t = Date.now(); S.loads === l && Date.now() - t < 10_000; ) await new Promise((r) => setTimeout(r, 30));
+      await S.until(`window.ready === true && localStorage.getItem("sagebrush-signed-in") === ""`, 10_000);
+    };
+    await ended();
+    await seen(`!/@example|invit/.test(${D}?.textContent ?? "")`, 4000);
+    const pair = await P.ev(MSG);
+    ok(pair.trim() === "The host couldn't be reached: not admitted.", "…signed out since: the pairing link's dialog names nobody any more", pair);
+    who = "acct-1"; asks401 = false;
+    await P.ev(`(${D}?.querySelector(".sb-no")?.click(), true)`);
+    await open();
+    const before = await text(".sb-hosts-add");
+    await ended();
+    ok(before === INVITED && await seen(`!/@example|invit/.test(${D}?.textContent ?? "")`, 4000) && await seen(`!!${D}?.querySelector(".sb-hosts-add")?.textContent && !${D}.querySelector(".sb-hosts-wait")`), "…nor does Add a host, which says anew how one is added", { before, now: await text(".sb-hosts-add") });
+    who = "acct-1"; asks401 = false;
+    await S.send("Page.navigate", { url: "about:blank" });
+    await P.send("Page.bringToFront");
+  }
   admits = true;
   const other = await pairs();
   ok(/not admitted: sign in/.test(other) && !/invit/.test(other), "…one that is invited and refused all the same: nothing of invitations", other);

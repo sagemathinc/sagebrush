@@ -3,7 +3,7 @@
 // (The scripted stand-in that answers such a chat on the old page is here for the tests alone: DEMO.)
 import type { Thread } from "../../workspace/agent-chat/events";
 import { hostRecords } from "../../workspace/hostlink/hosts";
-import { linuxInvitation } from "./by-invitation";
+import { linuxInvitation, linuxWords } from "./by-invitation";
 import { goneHere, inert, otherTabLive } from "./connection";
 import { hooks } from "./hooks";
 import { hostsOffered, openHostsDialog } from "./hosts";
@@ -29,7 +29,9 @@ function link(text: string, run: () => void) {
 hooks.headerRender.push((t) => {
   const on = noAgent(t as Thread), at = document.getElementById("empty-start");
   document.body.classList.toggle("no-agent", on);
-  if (!on || !at) return;
+  if (!at) return;
+  // (out of sight: who is signed in isn't named there meanwhile)
+  if (!on) { if (at.dataset.key) { at.dataset.key = ""; at.querySelector(".linux-invitation")?.remove(); } return; }
   const host = !hostsOffered() ? "" : hostRecords().length ? "choose a host" : "add a host";
   // (somebody signed in whom Claude and Codex in the browser aren't open to: why they aren't among the ways)
   const words = linuxInvitation(), key = `${host}\n${words}`;
@@ -37,5 +39,5 @@ hooks.headerRender.push((t) => {
   at.dataset.key = key;
   // (＋ New chat asks which, once there are hosts)
   const ways: Node[] = host ? [link(host, () => (hostRecords().length ? document.getElementById("new")!.click() : openHostsDialog())), document.createTextNode(" or ")] : [];
-  at.replaceChildren("To start, ", ...ways, link("use an open model in this browser", () => void chooseOpenModel()), ".", ...(words ? [Object.assign(document.createElement("span"), { className: "empty-invitation", textContent: ` ${words}` })] : []));
+  at.replaceChildren("To start, ", ...ways, link("use an open model in this browser", () => void chooseOpenModel()), ".", ...(words ? [" ", linuxWords("span")] : []));
 });

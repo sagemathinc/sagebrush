@@ -7,7 +7,8 @@
 //     deployment's Linux origin, which the page's policy lets through;
 //   - one that may not, one signed out, a site without the route: not a word of it; the open models are there;
 //   - one the site says isn't invited: told so where they'd use it, as whom they're signed in, and whom to ask; never one
-//     that may, nor while the answer is on its way or for want of one;
+//     that may, nor while the answer is on its way or for want of one; and gone from all of the page (an empty chat, Send,
+//     the status's words) as soon as it knows that nobody is signed in any more, or somebody else, or can't tell;
 //   - a yes taken back: gone at the next load as soon as the site says no, and from its first moment after that;
 //   - a yes given to another account in this browser counts for nothing; an error of the site's changes nothing;
 //   - a chat Claude in the browser was in never goes to the scripted demo once the account may not: nothing is sent, what
@@ -188,6 +189,33 @@ try {
     }
     await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   };
+  const SAID = `["empty-start", "send-hint", "who-info"].map((id) => document.getElementById(id)?.textContent ?? "").join("\\n")`, NAMED = `/invit|@example/i.test(${SAID})`, again = `(document.getElementById('send-hint-act').click(), true)`;
+  const popover = async () => { if (await ev(`document.getElementById("who-info").hidden`)) await ev(`(document.getElementById("who").click(), true)`); await sleep(200); return ev(`document.getElementById("who-info").hidden ? null : document.getElementById("who-info").textContent`); };
+  const bySend = () => ev(`document.getElementById("send-hint").textContent`), told = (t) => String(t).includes(INVITED);
+  // (who is signed in changes while it is said, `where`: `go` loads that page, and `at` is where its words are)
+  const changes = async (where, at, go) => {
+    const { targetId: id2 } = await send("Target.createTarget", { url: "about:blank" });
+    const second = await tab((await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json())).find((t) => t.id === id2));
+    const SIDE = `document.getElementById("acctslot").textContent`, lookedAt = async () => { await sleep(5200); await send("Page.bringToFront"); await ev(`(window.dispatchEvent(new Event("focus")), true)`); };
+    // (a yes, then a no at the next load: the words are drawn as what was offered is taken back)
+    const start = async () => { signIn("a"); site.down = false; site.may = () => ({ may: true }); await go(); await until(BUTTON, 5000); site.may = () => ({ may: false, invitation: true }); await go(); return until(`document.getElementById(${JSON.stringify(at)}).textContent.includes(${JSON.stringify(INVITED)})`, 6000); };
+    const gone = async () => { const quick = await until(`!${NAMED}`, 3000); await sleep(1500); return quick && !(await ev(NAMED)) && !/invit|@example/i.test(await popover()); };
+    const s0 = await start(); signIn(null); await lookedAt();
+    ok("LO-invite-ended", s0 && await until(`${SIDE} === "Sign in"`, 9000) && await gone(), `${where}: the session ends, and the page is looked at again: nobody is named any more, and nothing said of invitations`, { s0, said: await ev(SAID), side: await ev(SIDE) });
+    const s1 = await start();
+    await second.send("Page.navigate", { url: `${PROD}/agents/?speed=20&ui=next&chat&t=second${where.length}` });
+    await second.until(`location.search.endsWith("t=second${where.length}") && ${READY} && !!document.querySelector('#acctslot .sbacct-btn')`, 30000); await sleep(1000);
+    await second.ev(`(document.querySelector('#acctslot .sbacct-btn').click(), [...document.querySelectorAll('#acctslot [role=menuitem]')].find((b) => b.textContent === "Sign out").click(), document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child")?.click(), true)`);
+    const out = await gone(); await lookedAt();
+    ok("LO-invite-out-tab", s1 && out && await until(`${SIDE} === "Sign in"`, 9000) && await gone(), `${where}, what was offered taken back at this load: Sign out in another tab takes it away here too, and it stays away as this tab is looked at again`, { s1, out, said: await ev(SAID), side: await ev(SIDE) });
+    const s2 = await start(); signIn("b"); await lookedAt();
+    ok("LO-invite-other", s2 && await until(`/Person b/.test(${SIDE})`, 15000) && await until(`!/a@example/.test(${SAID})`, 3000), `${where}: somebody else signed in: the one before isn't named any more`, { s2, said: await ev(SAID), side: await ev(SIDE) });
+    const s3 = await start(); site.down = true; await lookedAt();
+    const none = await gone(); site.down = false;
+    ok("LO-invite-unsure", s3 && none && await until(`${SAID}.includes(${JSON.stringify(INVITED)})`, 15000), `${where}: the site can't say who is signed in: nobody is named, till it says so again`, { s3, none, said: await ev(SAID) });
+    await send("Target.closeTarget", { targetId: id2 });
+    signIn("a"); await send("Page.bringToFront");
+  };
   {
     let answered; signIn("a"); site.may = () => ({ may: false, invitation: true }); site.hold = new Promise((r) => (answered = r));
     await open(PROD, { held: true });
@@ -196,7 +224,7 @@ try {
     ok("LO-invite", !before && await until(`${START}.includes(${JSON.stringify(INVITED)})`, 5000) && nothing(await offers()), "an account that isn't invited: nothing of it while the site is asked, then as whom they're signed in, that it's by invitation, and whom to ask", { before, start: await ev(START) });
     await shots("start");
     await send("Emulation.setDeviceMetricsOverride", { width: 393, height: 852, deviceScaleFactor: 1, mobile: true }); await sleep(300);
-    ok("LO-invite-phone", await ev(`(() => { const r = document.querySelector(".empty-invitation")?.getBoundingClientRect(); return !!r && r.left >= 0 && r.right <= innerWidth && r.height > 0 && document.documentElement.scrollWidth <= innerWidth; })()`), "  ...in sight on a phone");
+    ok("LO-invite-phone", await ev(`(() => { const r = document.querySelector("#empty-start > span")?.getBoundingClientRect(); return !!r && r.left >= 0 && r.right <= innerWidth && r.height > 0 && document.documentElement.scrollWidth <= innerWidth; })()`), "  ...in sight on a phone");
     await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
     // (another tab of this browser signs out: the address goes with it)
     await ev(`(localStorage.removeItem("sb-hosts-owner"), window.dispatchEvent(new CustomEvent("sb-hosts-forgotten", { detail: "out" })), true)`);
@@ -212,6 +240,7 @@ try {
     await shots("signed-out");
     signIn("a");
   }
+  await changes("an empty chat", "empty-start", () => open(PROD));
   // ---- one that may: offered as the site says so, then from the start
   site.may = () => ({ may: true });
   let release; site.hold = new Promise((r) => (release = r));
@@ -321,6 +350,20 @@ try {
   const inv = await chat();
   ok("LO-chat-invite", !inv.demo && inv.hint === `${NOW} ${INVITED}` && inv.again === "Try again" && await ev(`document.getElementById("who-info").textContent.includes(${JSON.stringify(INVITED)})`), "...an account that isn't invited (any more): that, and whom to ask, by Send", inv);
   await shots("chat");
+  // (asked again: nothing from before by Send or in the status's words, opened meanwhile, nor after an error; said again by the site, it is there again)
+  {
+    let over; site.hold = new Promise((r) => (over = r)); site.may = () => 500;
+    const had = [told(await popover()), told(await bySend())];
+    await ev(again); await sleep(400);
+    const wait = [await popover(), await bySend()];
+    over(); site.hold = null; await until(`!/Checking/.test(document.getElementById("send-hint").textContent)`, 5000); await sleep(300);
+    const after = [await popover(), await bySend()];
+    ok("LO-invite-again", had.every(Boolean) && /Checking whether Claude/.test(wait[1]) && wait.every((t) => t !== null && !/invit|@example/i.test(t)), "...Try again: while the site is asked, nothing of invitations in the status's words nor by Send", { had, wait });
+    ok("LO-invite-again-500", after[1].includes(NOW) && after.every((t) => t !== null && !/invit|@example/i.test(t)), "...nor once its answer is an error", after);
+    site.may = () => ({ may: false, invitation: true }); await ev(again);
+    ok("LO-invite-again-no", await until(`document.getElementById("send-hint").textContent.includes(${JSON.stringify(INVITED)})`, 5000) && told(await popover()), "...and there again in both once the site says so again", { status: await popover(), send: await bySend() });
+  }
+  await changes("a chat with messages", "send-hint", () => reopen(one));
   site.may = () => 500; await ev(`(localStorage.setItem("sb-linux-may", "a"), true)`); await reopen(one);
   const er = await chat();
   ok("LO-chat-error", !er.demo && /in your browser/.test(er.who) && er.send !== "true", "...but an error of the site's is no answer: Claude is there as before", er);

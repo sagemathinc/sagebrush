@@ -10,7 +10,7 @@
 // who was signed in.
 //
 // A loopback page given a Linux origin (./linux-origin.ts: a developer's own server, the tests) offers them unasked.
-import { knowOwner } from "./account";
+import { knowOwner, signedInNow } from "./account";
 import { linkEpoch, ownerNow, signingOut } from "./hostlink/sign-out";
 import { LINUX_FRAME_ORIGIN, linuxOrigin } from "./linux-origin";
 
@@ -27,10 +27,10 @@ export function linuxMayNow(): boolean {
   const id = ownerNow();
   return !!id && kept() === id && !signingOut();
 }
-/** Whom the site told, since this page was loaded, that they may not for want of an invitation (its own word for it:
- *  a site with no relay says only no). Never kept: nothing is said of it till the site has. */
+/** Whom the site's last answer told that they may not for want of an invitation (its own word for it: a site with no relay
+ *  says only no). Forgotten as the site is asked again, so nothing is said of it meanwhile, nor for want of an answer. */
 let uninvited: string | null = null;
-export const linuxNotInvited = (): boolean => uninvited !== null && uninvited === ownerNow() && !signingOut();
+export const linuxNotInvited = (): boolean => uninvited !== null && uninvited === signedInNow()?.id;
 /** The yes that was kept is taken back: the next one is the site's own. */
 export const linuxNoMore = () => keep(null);
 
@@ -38,9 +38,10 @@ export const linuxNoMore = () => keep(null);
  *  for a while knows it from before: it may be somebody else by now, or the site couldn't say then). Null: no answer, or one
  *  from before a sign-out that was chosen meanwhile. */
 export async function askLinuxMay(anew = false): Promise<boolean | null> {
+  uninvited = null;
   if (!hosted()) return linuxGiven();
   const whose = await knowOwner(anew);
-  if (whose === "out") { uninvited = null; keep(null); return false; }
+  if (whose === "out") { keep(null); return false; }
   const id = ownerNow(), at = linkEpoch();
   if (whose !== "in" || !id || signingOut()) return null;
   let may: boolean | null = null, invitation = false;

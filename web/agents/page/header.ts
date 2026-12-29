@@ -2,7 +2,7 @@
 import { stopLabel, stopTitle } from "../../workspace/agent-chat/composer";
 import { ATTACH_COPY } from "../attach";
 import { linuxAsked } from "./linux-may";
-import { linuxInvitation } from "./by-invitation";
+import { linuxInvitation, linuxWords } from "./by-invitation";
 import { connBar, goneHere, inert, otherTabLive } from "./connection";
 import { $, esc } from "./dom";
 import { firstPlaceholder, headerWaits } from "./first-paint";
@@ -134,8 +134,7 @@ export function renderHeader() {
     ? `This chat is a <b>scripted</b> demo. ${hostAgents?.ours().length ? "Start a chat on your host to use your own Claude Code or Codex." : "Add a host to use your own Claude Code or Codex."} ${keptWhere()}`
     : `Preview: the chat is driven by a <b>scripted</b> stand-in for Claude until you connect your own ("Use your own Claude"). ${keptWhere()}`;
   // (an empty chat has these words itself, page/no-agent.ts)
-  const invitation = !waits && (goneHere(current()) || (noAgent(current()) && current().entries.length)) ? linuxInvitation() : "";
-  if (invitation) $("#who-info").append(Object.assign(document.createElement("p"), { className: "who-invitation", textContent: invitation }));
+  if (!waits && (goneHere(current()) || (noAgent(current()) && current().entries.length)) && linuxInvitation()) $("#who-info").append(linuxWords("p"));
   // (the next UI: the header's Connect, in the popover; the page's own Connect dialog, as the button opened it)
   //  (a way to a host, where the page offers one, is hosts.ts's, put first)
   if (uiNext() && !live()) {

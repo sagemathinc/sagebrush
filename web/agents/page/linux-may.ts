@@ -14,8 +14,10 @@
 // failed) and the site has said yes after it: while it's under way the site still says who was signed in. The same once
 // they were taken back: only a yes of the site's own brings them again, never one kept from before, nor an error
 // (state.ts linuxOpen, the one place that says whether anything may go).
-import { askLinuxMay, linuxGiven, linuxMayNow, linuxNoMore, linuxNotInvited } from "../../workspace/linux-may";
+import { askLinuxMay, linuxGiven, linuxMayNow, linuxNoMore } from "../../workspace/linux-may";
+import { onSignedInNow } from "../../workspace/account";
 import { HOSTS_FORGOTTEN, LEAVING_KEY, LEAVING_MS, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
+import { linuxWordsOld } from "./by-invitation";
 import { goneHere, ranHere } from "./connection";
 import { newChatWords } from "./host-agents";
 import { over, ran } from "./left";
@@ -39,9 +41,7 @@ export const linuxBegun = () => { mine ??= ownerNow(); };
 let ended = false;
 /** It was another account's: none here till the page is loaded again. */
 export const linuxOver = () => ended;
-// (`told`: whether it's said on the page that they are by invitation, page/by-invitation.ts)
-let told = false;
-const drawn = () => { if (goneHere(current()) || told !== linuxNotInvited()) { told = linuxNotInvited(); renderComposer(); renderHeader(); } };
+const drawn = () => { if (linuxWordsOld() || goneHere(current())) { renderComposer(); renderHeader(); } };
 /** Nothing begins there now (`on`), or it may again. */
 function hold(on: boolean) {
   if (linuxHeld === on) return;
@@ -150,10 +150,11 @@ function again() { if (!document.hidden && !early("ask") && Date.now() - asked >
 if (typeof window !== "undefined" && uiNext()) {
   document.addEventListener("visibilitychange", again);
   window.addEventListener("online", again);
+  // (why they aren't open to somebody names them: gone, or said, as soon as this page knows who is signed in)
+  onSignedInNow(() => { if (ran && linuxWordsOld()) { renderComposer(); renderHeader(); } });
   // (nothing goes there from now on, also while the page still loads)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
-    if (linuxGiven()) return;
-    if (!LINUX_PROTO) { if (ran) drawn(); return; }
+    if (linuxGiven() || !LINUX_PROTO) return;
     const why = (e as CustomEvent).detail === "other" ? "other" : "out";
     hold(true);
     if (early(why)) { if (why === "out") linuxNoMore(); } else signedOut(why);
