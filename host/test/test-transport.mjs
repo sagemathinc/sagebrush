@@ -1,7 +1,7 @@
 // The transport (host/src/transport.ts) on loopback, with a test client over the Noise channel: loopback is never
 // trusted because it's local (pairing without the code refused), hello first and only, device.add refused without
 // the person's confirmation, device.remove ending a live session at once and its next call refused, the idle limits,
-// and what an unpaired connection may send.
+// what an unpaired connection may send, and a client that doesn't read what it's sent for a while.
 //   bun host/test/test-transport.mjs
 // ci: checks.1 order=60 runner=bun
 import { join } from "node:path";
@@ -21,6 +21,9 @@ let clock = Date.now();
 const lines = [];
 const verbs = new VerbTable();
 verbs.register({ name: "chat.echo", params: (r) => r, handler: (p, ctx) => ({ said: p?.text, kind: ctx.peer.kind, id: ctx.peer.id }) });
+verbs.register({ name: "chat.much", params: (r) => r, handler: (p) => ({ i: p.i, text: "x".repeat(p.size) }) });
+let gate = null, waiting = 0;
+verbs.register({ name: "chat.waits", params: (r) => r, handler: async () => { waiting++; await gate; return {}; } });
 const hooks = [];
 verbs.register({ name: "chat.hooks", params: (r) => r, handler: (_, ctx) => { const off = ["a", "b", "c"].map((x) => ctx.conn.onClose(() => hooks.push(x))); off[1](); off[1](); return {}; } });
 const T = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "test host" }, loopback: { port: await freePort(), origins: ["https://sagebrush.example"] }, log: (l) => lines.push(l), sessions: { now: () => clock } });
@@ -335,6 +338,28 @@ console.log("stopped " + T.link.state);
   const next = await client.call("ping", {});
   ok(!next.result && (await within(client.closed)).code === 4403, "…and its next call ends the connection", next);
   T3.stop();
+}
+// ---- a client on this computer that reads nothing for a while
+{
+  const C = await pair("cli");
+  const slow = async (n, size, ms) => {
+    const p = Bun.spawn([process.execPath, join(import.meta.dir, "slow-reader.mjs"), JSON.stringify({ at: { ...at, hostKey: Buffer.from(at.hostKey).toString("base64") }, code: T.pairing().code, n, size, ms })], { stdout: "pipe", stderr: "inherit" });
+    const other = (await C.client.call("chat.echo", { text: "beside it" })).result?.said; // (the others go on)
+    return { ...JSON.parse(await new Response(p.stdout).text() || "{}"), other };
+  };
+  const a = await slow(40, 1e6, 1500);
+  ok(a.whole === 40 && a.closed === null && a.other === "beside it", "40 MB for a client that stands still a while: all of it comes once it reads on, and the connection stays", a);
+  const b = await slow(90, 1e6, 3000);
+  ok(b.whole < 90 && b.closed !== null && b.other === "beside it", "90 MB: more than waits for one: its connection is closed, and it's told so", b);
+  // (one that goes while it stands still, with a call the host is still at: what waited for it goes too)
+  const MB = async () => { for (let i = 0; i < 3; i++) { await sleep(50); Bun.gc(true); } return Math.round(process.memoryUsage().external / 1e6); };
+  let free; gate = new Promise((r) => (free = r));
+  const before = await MB(), p = Bun.spawn([process.execPath, join(import.meta.dir, "slow-reader.mjs"), JSON.stringify({ at: { ...at, hostKey: Buffer.from(at.hostKey).toString("base64") }, code: T.pairing().code, n: 45, size: 1e6, ms: 30_000, waits: true })], { stderr: "inherit" });
+  let held = 0; for (let k = 0; k < 60 && held < before + 25; k++) held = await MB();
+  p.kill(); await p.exited;
+  let after = held; for (let k = 0; k < 20 && after > before + 10; k++) after = await MB();
+  ok(waiting === 1 && held >= before + 25 && after <= before + 10, "a client that goes while 45 MB wait for it, and a call of its own isn't answered yet: the host keeps none of them", { before, held, after, waiting });
+  free(); C.client.close();
 }
 // ---- what a relay says as it closes: one short line in the log
 {
