@@ -21,6 +21,9 @@ const MOVED = [438540085, 1612003390];
 const AWAY = 314102156;
 /** …and a round that is run every time */
 const LATE = 495287770;
+/** …and two more of those */
+const BETWEEN = 502349735;
+const TAKEN = 502400576;
 /** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
 const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509];
 const run = async (M, seed, rounds, count, back) => {
@@ -33,7 +36,7 @@ const run = async (M, seed, rounds, count, back) => {
 };
 const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await run(M, BETWEEN, 1, {})) ?? (await run(M, TAKEN, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -124,6 +127,9 @@ const PLANTS = [
   ["…or by its mark", "if (m.id && !m.trashed && !m.mark.out)", "if (false)", 1],
   ["…or for that name's own, though its removal at the other is still to be sent", "return at.some((q) => q !== p && ours.has(q) && (q in baseFiles) && !offThere.has(q));", "return false;", 1, /^then b deleted w$/],
   ["…or stays though each of its two names was deleted there", "&& !offThere.has(q)", "", 1],
+  ["…or though another version was put at the other name there", "gone.has(p) || changed.has(p)", "gone.has(p)", 1],
+  ["the journal isn't asked for a sent file's old name", "if (was !== null && files[p] === undefined && !Object.hasOwn(landed.sent.files, p))", "if (false)", 502349735],
+  ["…or a file in Trash is looked at without what the journal says", "if (q === undefined && was.at(-1) === null)", "if (false)", 502400576],
   ["…or goes where another file is put at its old name", "ours.has(q) && (q in baseFiles)", "ours.get(q) === null && (q in baseFiles)", 1],
   ["of the names a file was moved and copied to only the last is known", "[...moved.get(from) ?? [], c.path]", "[c.path]", 1],
   ["what a page that was closed had read for an earlier version stays", "past = true;\n  looks()", "past = false;\n  looks()", 1],

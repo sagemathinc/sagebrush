@@ -510,10 +510,10 @@ export const FOR_GOOD = ", and it is nowhere to be had back";
 export const KINDS = ["made", "written", "refused", "deleted", "deleted, not here", "renamed", "renamed, not here", "folder renamed", "folder deleted", "restored", "emptied", "let go", "fetched", "too late", "moves", "conflicts", "faults", "closed", "late", "lost", "older", "older record", "in Trash again", "not here at rest"];
 
 /** a has the file x of both at w, as the volume has it at x and at w. */
-const twoNames = async (a, b, let_) => {
-  await a.make("x", "one"), await a.sync(), await b.sync(), await b.make("w", "one"), await b.sync();
+const twoNames = async (a, b, let_, x = "x") => {
+  await a.make(x, "one"), await a.sync(), await b.sync(), await b.make("w", "one"), await b.sync();
   const { list } = a.files;
-  a.files.list = async (...args) => { a.files.list = list; const l = await list(...args); await a.ws.rename("/x", "/w"); return l; };
+  a.files.list = async (...args) => { a.files.list = list; const l = await list(...args); await a.ws.rename("/" + x, "/w"); return l; };
   await a.sync();
   if (let_) await a.letGo("w");
 };
@@ -612,6 +612,13 @@ const CASES = {
       await a.sync(), await b.sync(), await a.sync();
       return state({ x: "two", w: "one" });
     }],
+    // (whichever of the two names comes first in the list)
+    ...["x", "a"].map((x) => [`…the same text is put at its old name, ${x}, here and there, and the new one written there${let_ ? ", and it had been let go of" : ""}: no copy is made`, async ({ a, b, c, state }) => {
+      await twoNames(a, b, let_, x);
+      await a.make(x, "two"), await b.ws.write("/" + x, enc.encode("two")), await b.ws.write("/w", enc.encode("edited")), await b.sync();
+      await a.sync(), await b.sync(), await c.sync(), await a.sync();
+      return state({ [x]: "two", w: "edited" });
+    }]),
   ])),
   "a file is moved to one name and copied to another in one commit, and the copy deleted: no text of the one that is there is told as deleted": async ({ a, deleted }) => {
     for (const [i, [x, y]] of [["x", "y"], ["y", "x"]].entries()) {
