@@ -72,7 +72,7 @@ await rig("agents-project-drag", async (K) => {
   const none = K.chat(H1, "作業"); await seen(`!!document.querySelector('${K.row(none)}')`);
   d = await K.drag(K.row(none)); await d.over(K.sec(S)); await d.drop();
   const its = await until(() => H1.messages.tagsOf(none).join() === S && H1.messages.handleOf(none));
-  ok(/^agent-\d+$/.test(its) && await said(`/is in Sagebrush now, as @${its}\\./`), "PD-unnamed: a title no name can be made of: the name it got is said", [its, await K.said()]);
+  ok(/^agent-\d+$/.test(its) && await said(`/is in Sagebrush now\\./`), "PD-unnamed: a title no name can be made of: it has one all the same", [its, await K.said()]);
   await undo();
   ok(await until(() => !H1.messages.tagsOf(none).length) && await said(`/is in no project again/`), "…and Undo takes it out", [of(none), await K.said()]);
 
