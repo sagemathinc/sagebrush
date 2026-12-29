@@ -2,7 +2,7 @@
 // Where and why an agent stopped. Two paired hosts and stand-in programs in headless Chrome.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-turn-ended.mjs
 import { spawn } from "node:child_process";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../host/src/main.ts";
@@ -28,6 +28,8 @@ async function rig(suite, run) {
   const origin = `http://127.0.0.1:${site.port}`, home = tempHome(`sb-${suite}-`);
   chmodSync(join(STUBS, "claude"), 0o755);
   process.env.STUB_LOG = join(home, "stub.log");
+  process.env.STUB_OUT = join(home, "out");
+  process.env.STUB_DOWN = join(home, "down");
   const start = (name, port = 0) => startHost({ dir: join(home, name), name, home, work: join(home, `${name}-w`), port, origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: null }, log: () => {} });
   const H1 = start("lite"), H2 = start("big-server"), stopped = new Set(), B = await browser();
   try {
@@ -76,7 +78,11 @@ await rig("agents-turn-ended", async (K) => {
   const click = async (sel) => { const p = await K.at(sel); await K.mouse("mousePressed", p); await K.mouse("mouseReleased", p); };
 
   // ---- a passing fault, on the other host, in a chat nobody looks at
-  await seen(`${row(docs)} && ${row(far)}`); await shown(docs); await say(H2, far, "do:step,overloaded Rebuild them");
+  await seen(`${row(docs)} && ${row(far)}`); await shown(docs);
+  // The program begins the work, then fails. The provider is back by the time Go on repeats the request.
+  writeFileSync(process.env.STUB_DOWN, "");
+  await say(H2, far, "hold then rebuild the kernels");
+  rmSync(process.env.STUB_DOWN);
   ok(await seen(`${mark(far)} === "Stopped: the provider was overloaded" && ${words(far)} === "overloaded"`), "TE-row: its row in the list says that it stopped, and why", await P.ev(`${row(far)}.outerHTML`));
   ok(await P.ev(`${mark(docs)} === "" && ${mark(relay)} === ""`), "…and no other's");
   const side = `[...document.querySelectorAll("button")].find((b) => /^Activity: /.test(b.title))`;
@@ -89,6 +95,9 @@ await rig("agents-turn-ended", async (K) => {
   await K.shot("te-chat");
   await click(`#log [data-go-on]`);
   ok(await until(() => texts(H2, far, "person").at(-1) === "Go on. Your last turn was cut short.", 5000) && await seen(`${mark(far)} === "" && ${words(far)} === "" && !document.querySelector('[data-stopped]')`), "…pressed: the agent is asked to go on, and nothing says stopped any more", texts(H2, far, "person"));
+  await until(() => !H2.chats.isRunning(far), 10_000);
+  const next = JSON.parse(readFileSync(process.env.STUB_LOG + ".told", "utf8").trim().split("\n").at(-1)).text;
+  ok(next.split("hold then rebuild the kernels").length === 2 && next.includes("Go on. Your last turn was cut short."), "TE-request: the recovered provider receives the task once", next.slice(-350));
   await say(H1, relay, "do:step,filter Test the relay");
   ok(await seen(`${mark(relay)} === "Stopped: flagged by the provider"`) && !(await P.ev(`!!document.querySelector("#threads .asks-h")`)), "TE-filter: flagged once: its row says so");
   await shown(docs); await say(H1, relay, "do:step,filter Once more");
@@ -120,6 +129,33 @@ await rig("agents-turn-ended", async (K) => {
   H2.watches.setPaused(false);
   H2.chats.times.waits = [900]; await say(H2, far, "do:overloaded Once more"); await until(() => !H2.chats.isRunning(far) && !H2.chats.goesOnAt(far), 8000);
   ok(await seen(`document.querySelector("#log").innerText.includes("Went on by itself, after its turn was cut short: the provider was overloaded") && !document.querySelector("#log").innerText.includes("Lines that begin with")`), "…and when it did, one line in the chat says so");
+
+  // Stop a request that the program refused before sign-in. The receipt must
+  // change the page before sign-in, and only a deliberate press sends it again.
+  for (const px of [0, 24]) {
+    const task = "count the shells " + px, chat = K.chat(H1, task);
+    await seen(row(chat)); await shown(chat);
+    await P.ev(`(() => { document.getElementById("te-size")?.remove(); const s = document.createElement("style"); s.id = "te-size"; s.textContent = ${px} ? "#log * { font-size: ${px}px !important; }" : ""; document.head.append(s); return true; })()`);
+    writeFileSync(process.env.STUB_OUT, "");
+    await say(H1, chat, task);
+    const ran = () => H1.chats.get(chat).after(0, 1000).filter((e) => e.params.event?.type === "turn_started");
+    const before = await seen(`${last}?.innerText.includes("Your message waits")`);
+    const stopped = H1.chats.interrupt(chat, ran()[0]?.params.turn_id);
+    const item = `[...document.querySelectorAll("#log .user")].find(e => e.innerText.includes(${js(task)}))`;
+    const button = `[...(${item}?.querySelectorAll("button") ?? [])].find(b => b.textContent === "Send again")`;
+    const ready = await seen(`${item}?.innerText.includes("Stopped") && !!${button} && !${last}.innerText.includes("Your message waits")`, 3500);
+    rmSync(process.env.STUB_OUT); H1.chats.signedIn("claude"); await sleep(200);
+    const held = ran().length === 1;
+    let hit = false;
+    if (ready) {
+      const pt = await P.ev(`(() => { const b = ${button}; b.scrollIntoView({block:"center"}); const r = b.getBoundingClientRect(), x = r.x + r.width/2, y = r.y + r.height/2; return { x, y, on: document.elementFromPoint(x,y) === b && r.width > 0 && r.right <= innerWidth }; })()`);
+      hit = pt.on; await K.mouse("mousePressed", pt); await K.mouse("mouseReleased", pt);
+      await until(() => ran().length === 2 && !H1.chats.isRunning(chat), 5000);
+    }
+    ok(before && stopped && ready && held && hit && ran().length === 2 && texts(H1, chat, "person").join() === [task, task].join(),
+      "TE-resend: stopped before sign-in, sent again only on request, font " + (px || "default"), [before, stopped, ready, held, hit, ran().length, await P.ev(`${item}?.innerText`)]);
+  }
+  await P.ev('(document.getElementById("te-size")?.remove(), true)');
 
   // ---- its host offline: nothing can be done about it now, so its mark asks for nothing
   H2.chats.times.waits = []; await say(H2, far, "do:odd The last"); await seen(`${mark(far)} === "Stopped: an error"`); const colour = `getComputedStyle(${row(far)}.querySelector(".tstop")).backgroundColor`, was = await P.ev(colour);

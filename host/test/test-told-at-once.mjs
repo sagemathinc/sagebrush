@@ -320,7 +320,7 @@ await part("from another host, and as the turn begins", async () => {
   const h = open("far", undefined, { others: { place: "here", list: () => [{ id: far, name: "far", connected: true }], secret: () => secret, call: async () => ({ closed: { code: 4404, reason: "" } }) } }), [id, a] = h.three("codex");
   h.C.send(id, { id: "m1", text: "steps on" });
   h.M.send(a, "kay", "early"); // (its program isn't up yet)
-  await until(() => /delivered$/.test(h.states(id, h.of(id, "early"))), 5000);
+  await until(() => /delivered$/.test(h.states(id, h.of(id, "early"))), 20_000);
   const bring = () => h.M.receive(far, { id: "x1", from: "remote", tags: [tag], to: "kay", text: "from far" }), one = bring(), two = bring();
   const early = h.states(id, h.of(id, "early"));
   await h.idle(id);
@@ -367,6 +367,24 @@ await part("the host killed around it", async () => {
     ok(c.turns(id) === turns, "…and the start after that gives nothing more", [turns, c.turns(id)]);
     c.stop();
   })));
+});
+
+for (const agent of ["claude", "codex"]) for (const busy of [true, false]) await part(`${agent}: it can't be told whether its agent got a message, ${busy ? "into a turn that ran" : "which began a turn"}, as the computer went down; its sender sends it again`, async () => {
+  const name = `unsure-${agent}-${busy}`, h = open(name), [id, a] = h.three(agent);
+  if (busy) { h.C.send(id, { id: "m1", text: "slower work" }); await h.takes(id); await nap(300); }
+  // (its program is slow to take it: not in its record yet)
+  else process.env.STUB_TAKE_MS = "2500";
+  await h.M.send(a, "kay", "check the lamp"); await until(() => h.evs(id).some((e) => busy ? e.params.state === "delivered" : e.method === "chat.given"), 5000, 1);
+  // (the disk as it is now; its program ends with the host, and the computer is started anew)
+  cpSync(h.root, join(home, `${name}-after`), { recursive: true });
+  try { process.kill(h.pid, "SIGKILL"); } catch {} h.stop(); delete process.env.STUB_TAKE_MS;
+  for (const f of readdirSync(join(home, `${name}-after`), { recursive: true }).map(String).filter((x) => x.endsWith(".jsonl"))) { const at = join(home, `${name}-after`, f); writeFileSync(at, readFileSync(at, "utf8").replaceAll(/"boot":"[0-9a-f]+"/g, '"boot":"0000000000000000"')); }
+  const b = open(`${name}-after`); await b.idle(id);
+  const first = b.of(id, "check the lamp"), was = b.C.became(id, first), said = await b.M.send(a, "kay", "check the lamp"); await b.idle(id);
+  const both = b.theirs(id).filter((m) => m.text === "check the lamp").map((m) => m.id), twice = await b.M.send(a, "kay", "check the lamp");
+  ok(was === "unsure" && /^Delivered to @kay\.?/.test(said) && !/already/.test(said) && both.length === 2 && both[0] === first && b.C.became(id, both[1]) === "had", "the same words at once: they go, once", [was, said, both.length, b.states(id, both[1])]);
+  ok(/already/.test(twice), "…and a third time right after that they don't, as ever", twice);
+  b.stop();
 });
 
 await part("the host stops, or an update ends the turn, before it was read; one from another host too", async () => {

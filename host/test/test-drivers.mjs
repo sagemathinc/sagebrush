@@ -6,7 +6,7 @@
 //   bun host/test/test-drivers.mjs
 // ci: checks.1 order=64 runner=bun
 import "../../web/own-home.mjs";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { ClaudeDriver, findTranscript, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";
 import { CodexDriver, findRollout } from "../src/agents/codex.ts";
@@ -209,6 +209,11 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const th = threads.get("k1");
   ok(typeof th === "string" && th.length > 0, "Codex's thread for the conversation: kept by the host");
   ok(rollouts.length === 1 && rollouts[0][2].startsWith("sessions/") && findRollout(codexHome, th) === rollouts[0][1], "the thread's rollout: reported after the turn, by its path under CODEX_HOME", rollouts);
+  // (its folder isn't gone through again for one that's known: here it can't be. Once the known one is gone, it's looked for)
+  { const all = join(codexHome, "sessions"), one = rollouts[0][1], other = join(all, `rollout-other-${th}.jsonl`), aside = join(home, "aside.jsonl"); let known = null;
+    chmodSync(all, 0o300); try { known = findRollout(codexHome, th); } catch (e) { known = String(e); } finally { chmodSync(all, 0o700); }
+    renameSync(one, aside); writeFileSync(other, ""); const moved = findRollout(codexHome, th); rmSync(other); renameSync(aside, one);
+    ok(known === one && moved === other && findRollout(codexHome, th) === one, "where it is is remembered while it's there, and looked for again once it isn't", [known, moved]); }
   const started = logLines().filter((l) => l.argv && l.argv.at(-1) === "app-server");
   ok(started.length === 1 && started[0].argv.slice(0, 2).join(" ") === "-c model_instructions_file=/dev/null" && started[0].env.CODEX_HOME === codexHome && started[0].env.SB_CHAT === "k1", "started as `codex <overrides> app-server`, with the account's CODEX_HOME", started[0]);
   ok(logLines().some((l) => l.method === "thread/start"), "a new conversation: thread/start");

@@ -72,11 +72,11 @@ try {
 
   // ---- the first message
   await say("hi");
-  ok(await seen(`${card} === "Installing Claude Code ${mb} MB"`), "HI-size: sent: what's installed, and its size, before any of it came", await P.ev(log));
+  ok(await seen(`${card} === "Downloading Claude Code 0% · 0 of ${mb} MB"`), "HI-size: sent: what's installed, and its size, before any of it came", await P.ev(log));
   ok(await noError() && await P.ev(`document.querySelector("#log .model-prep progress").value === 0`), "HI-no-error: nothing says error, and one line moves", await P.ev(log));
   await P.ev(`(() => { const s = window.__cards = new Set(), say = window.__said = new Set(); const look = () => { const c = document.querySelector("#log .model-prep.install"); if (c) { const r = c.getBoundingClientRect(); s.add([r.width, r.height].map((v) => Math.round(v * 10) / 10).join("x")); say.add(c.innerText.replace(/\\s+/g, " ")); } requestAnimationFrame(look); }; look(); })()`);
   R.limit = Math.round(bytes * 0.374);
-  const part = `Installing Claude Code 37% · ${Math.round(bytes * 0.374 / 1e6)} of ${mb} MB`;
+  const part = `Downloading Claude Code 37% · ${Math.round(bytes * 0.374 / 1e6)} of ${mb} MB`;
   ok(await seen(`${card} === ${JSON.stringify(part)}`, 30_000) && await P.ev(`Math.abs(document.querySelector("#log .model-prep progress").value - 0.374) < 0.01`), "HI-far: how far, in percent and MB, from the bytes that came", await P.ev(card));
   if (process.env.SHOTS) await sleep(6000); // (what pairing said is gone by then)
   await shot(P, "install-wide-1-downloading");
@@ -93,7 +93,7 @@ try {
   ok(await seen(`/stub reply to: hi/.test(${log}) && !document.querySelector("#log .model-prep.install")`, 60_000), "HI-runs: once it's installed, the answer to that message, without another press", await P.ev(log));
   ok(await P.ev(`document.querySelectorAll("#log .turn").length === 1 && document.querySelectorAll("#log .user").length === 1`) && times("hi") === 1, "HI-once: in the same turn, once");
   const w = await P.ev(`({ sizes: [...window.__cards], said: [...window.__said] })`);
-  ok(w.sizes.length === 1 && w.said.some((x) => x === "Unpacking Claude Code"), "HI-still: the card is the same size from the first of it to unpacking", w);
+  ok(w.sizes.length === 1 && w.said.some((x) => x === "Installing Claude Code"), "HI-still: the card is the same size from the first of it to unpacking", w);
   await front(Q);
   ok(await seenIn(Q, `/stub reply to: hi/.test(${log})`), "HI-other-runs: …and in the other page");
   // (the answer's words come before its turn has ended)
@@ -114,7 +114,7 @@ try {
   if (process.env.SHOTS) { await front(Q); await Q.navigate(`${site}/agents/?speed=20&chat=${c}`); await seenIn(Q, `!!document.querySelector("#log .retry")`); await shot(Q, "install-phone-3-failed"); await front(P); }
   R.status = 200; R.limit = Math.round(bytes * 0.505);
   await press("#log .retry");
-  ok(await seen(`/^Installing Codex 50%/.test(${card})`, 30_000) && await P.ev(`!document.querySelector("#log .retry")`), "HI-retry: pressed: it's installed, for the same message", await P.ev(log));
+  ok(await seen(`/^Downloading Codex 50%/.test(${card})`, 30_000) && await P.ev(`!document.querySelector("#log .retry")`), "HI-retry: pressed: it's installed, for the same message", await P.ev(log));
 
   ok(await P.ev(`document.querySelectorAll("#log .model-prep.failed").length === 0 && /Couldn't install Codex/.test(${log})`), "HI-retried: …what failed before is said quietly now", await P.ev(log));
 
@@ -132,10 +132,10 @@ try {
   uninstall("claude"); R.limit = Math.round(bytes * 0.255);
   const d = H.chats.create("claude", "a restart").id; await open(d);
   await say("survive this");
-  ok(await seen(`/^Installing Claude Code 25%/.test(${card})`, 30_000), "(part way)", await P.ev(log));
+  ok(await seen(`/^Downloading Claude Code 25%/.test(${card})`, 30_000), "(part way)", await P.ev(log));
   H.stop(); await seen(`!document.querySelector("#threads .thost .conn.on")`); R.limit = Math.round(bytes * 0.605);
   H = start(port);
-  ok(await seen(`/^Installing Claude Code 60%/.test(${card})`, 60_000), "HI-restart: the host started again: the same card goes on", await P.ev(log));
+  ok(await seen(`/^Downloading Claude Code 60%/.test(${card})`, 60_000), "HI-restart: the host started again: the same card goes on", await P.ev(log));
   // (Send now stops the turn that runs: never one that only waits, whose message would be lost)
   await say("and also this", true); await until(() => H.chats.list().find((x) => x.id === d).queued === 1);
   R.limit = Infinity;
@@ -146,7 +146,7 @@ try {
   const theirs = (chat) => H.chats.get(chat).after(0, 1e9).find((e) => e.method === "chat.message").params.id;
   uninstall("claude"); R.limit = Math.round(bytes * 0.1);
   const f = H.chats.create("claude", "taken back").id; await open(f);
-  await say("not this"); await seen(`/^Installing Claude Code 10%/.test(${card})`, 30_000);
+  await say("not this"); await seen(`/^Downloading Claude Code 10%/.test(${card})`, 30_000);
   ok(H.chats.withdraw(f, theirs(f)) === "withdrawn" && await seen(`${card} === ${JSON.stringify(BACK)} && ${cardOnly}`), "HI-back: taken back while it's installed: said so, in few words", await P.ev(log));
   await shot(P, "install-wide-4-taken-back");
   R.limit = Infinity; await until(() => !!H.programs.find("claude"), 60_000); uninstall("claude"); R.status = 404;

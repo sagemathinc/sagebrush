@@ -25,6 +25,8 @@ export interface TurnHooks {
   inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
   md(src: string): string;
+  /** An imported answer with files resolved by its host. */
+  mdWithFiles?(src: string, attached: string[]): string;
   /** the same for a message of the person's own inside a turn, its lines kept as written; without it, md */
   said?(src: string): string;
   /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, finished tool
@@ -93,6 +95,8 @@ const UNSENT = {
 /** What the person can do with a message the page won't send by itself: one marked not sent, or one written for an agent
  *  that isn't connected here (`waitsFor`, its name). `to`: the agent it would go to instead. */
 export interface Unsent {
+  /** A message stopped before sign-in. */
+  resend?: () => void;
   waitsFor?: string;
   /** the agent in this browser it waits for, which can't be used here now */
   gone?: string;
@@ -120,21 +124,21 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
     `<div class="bubble board-text">${md(e.text)}</div>` +
     messageTags(e) +
     (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent && !(un.gone !== undefined && e.unsent_why === "page") ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run", "page", "turn"]) as "full"] ?? UNSENT.unknown}</div>` : e.steers && un.gone === undefined ? `<div class="tag">${STEERING}</div>` : e.mode === "queued" ? `<div class="tag">${e.receipt_reason === "update" && !un.update?.off ? "Goes once the host has updated" : un.gone !== undefined ? `Queued: ${esc(un.gone)} can't be used here now` : un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
-    (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
+    (e.mode === "note" ? e.receipt_reason === "stopped" ? `<div class="tag" role="status">Stopped before the agent received it</div>` : `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : e.mode === "sent" && e.receipt === "rejected" ? `<div class="tag">${undelivered(e)}</div>` : "") +
     disclosure(e);
   const doubt = e.doubt && un.doubt, kept = e.mode === "queued" && un.update;
-  if (doubt || kept || (e.mode === "queued" && (un.send || un.remove))) {
+  if (un.resend || doubt || kept || (e.mode === "queued" && (un.send || un.remove))) {
     const row = document.createElement("div");
     row.className = "att-actions";
     // (Take back last: the row is aligned to the right, and it's where it was as Send again comes beside it, under a finger
     //  that's down on it too)
-    for (const [words, f] of doubt ? ([["Send again", doubt.again], ["Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+    for (const [words, f] of un.resend ? ([["Send again", un.resend]] as const) : doubt ? ([["Send again", doubt.again], ["Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
       if (!f) continue;
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = words;
-      b.onclick = f;
+      b.onclick = un.resend ? (ev) => { if (ev.isTrusted) f(); } : f;
       // (a key held down presses it once: the focus goes on to the next message's)
       b.onkeydown = (ev) => { if (ev.repeat) ev.preventDefault(); };
       row.append(b);
@@ -192,7 +196,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       // (a program that couldn't be installed, tried again since: no longer what's wrong)
       if (h.next) parts.push(p.program && p.state === "failed" && !h.retryable?.(turn) ? `<div class="model-prep stopped" data-prep="retried">${esc(p.text)}</div>` : prepHtml(p.linux && !turn.here ? { ...p, linux: undefined } : p, !!turn.outcome || !!turn.away, turn.started, !!h.linux)); // (Linux is this tab's: a computer's turn has none)
     } else if (p.kind === "message") {
-      parts.push(`<div class="msg board-text" data-part="${pi}">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
+      parts.push(`<div class="msg board-text" data-part="${pi}">${p.attached && h.mdWithFiles ? h.mdWithFiles(p.text, p.attached) : h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
       if (h.next && rows.has(p.call)) continue;
       rows.add(p.call);
@@ -628,9 +632,11 @@ const OLD_INSTALL = /^Couldn't start (Claude Code|Codex): \1 isn't installed her
  *  the same height from start to end, so nothing below it moves. */
 function installHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped: boolean): string {
   if (stopped) return `<div class="model-prep stopped" data-prep="stopped">Stopped before ${esc(p.program!)} was installed: it didn't get your message.</div>`;
-  const mb = (n: number) => String(Math.round(n / 1e6)), frac = p.unpack ? undefined : p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : p.frac;
-  const far = p.unpack || p.done === undefined ? "" : !p.total ? `${mb(p.done)} MB` : p.done < 1e6 ? `${mb(p.total)} MB` : `${Math.floor(p.done / p.total * 100)}% · ${mb(p.done)} of ${mb(p.total)} MB`;
-  const what = `${p.unpack ? "Unpacking" : "Installing"} ${p.program}`;
+  const amount = (n: number) => n < 1000 ? `${n} B` : n < 1e6 ? `${Math.floor(n / 1000)} kB` : `${Math.round(n / 1e6)} MB`;
+  const frac = !p.unpack && p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : undefined;
+  const far = p.unpack || p.done === undefined ? "" : !p.total ? amount(p.done)
+    : `${Math.floor(frac! * 100)}% · ${!p.done || p.done >= 1e6 ? Math.round(p.done / 1e6) : amount(p.done)} of ${amount(p.total)}`;
+  const what = `${p.unpack ? "Installing" : "Downloading"} ${p.program}`;
   return `<div class="model-prep install" data-prep="${p.unpack ? "unpack" : "install"}"><div class="prep-line"><b class="prep-text">${esc(what)}</b><span class="prep-far">${far}</span></div><progress aria-label="${esc(what)}"${frac === undefined ? "" : ` max="1" value="${frac.toFixed(4)}"`}></progress></div>`;
 }
 /** What a turn of Claude's or Codex's in this tab says that ended because its page did: what went on then, and after two such

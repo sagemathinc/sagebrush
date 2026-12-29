@@ -36,6 +36,8 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),
   usage: files("usage.db", "usage.db-wal", "usage.db-shm", "usage.db-journal"),
   watches: files("watches.json", "budget.json"),
+  // (what the agents' jobs are, and what each printed: jobs/jobs.ts)
+  jobs: (n, p) => files("jobs.json")(n, p) || (/^j[0-9a-f]{8}\.log$/.test(n) && isFile(p)),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && every(p, (c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
   agents: (n, p) => (TMP_RE.test(n) ? isRealFolder(p) && every(p, (c) => TMP_FILES.includes(c) && isFile(join(p, c))) : /^(claude|codex)-\d|^\.install-/.test(n) ? isFolder(p) : /^sagebrush-\d+\.\d+\.\d+$/.test(n) && placeOf(p) === "own"),
   accounts: (_n, p) => !isLink(dirname(p)) && isAccountFolder(p),

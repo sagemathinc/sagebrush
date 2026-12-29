@@ -83,6 +83,8 @@ function unread(): { first: number; last: number } | null {
 export const signedInHere = (): string | null => get(SIGNED_IN_KEY);
 /** When that was read (what was made here before isn't that account's by it), or 0. */
 export const signedInSince = (): number => turns().at(-1)?.read ?? 0;
+/** Whether another account than the one that is in now was ever signed in here. */
+export const othersEver = (): boolean => { const who = signedInHere(); return turns().some((t) => t.who !== "" && t.who !== who); };
 /** What is made here from this time on is undecided: a page asked for the account and has no answer yet (Infinity: none). */
 export const unreadSince = (): number => unread()?.first ?? Infinity;
 

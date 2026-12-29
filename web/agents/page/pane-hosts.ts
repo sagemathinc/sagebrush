@@ -11,6 +11,7 @@ import { openingOver } from "./place-board";
 import { mountSpaceView } from "./space-view";
 import { uiNext } from "./ui-flag";
 import { openAddress } from "./addresses";
+import { cellMark } from "./bookmark-files";
 import { $, esc, toast, toastKept } from "./dom";
 import { askFrame, goAlong, mountFile, renamedElsewhere } from "./files";
 import { browserLocation } from "../../workspace/location-browser";
@@ -110,7 +111,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       ...(bh ? { open: (to: string) => void openAddress(placeAddress(locations().find((l) => l.id === "browser")!, to)!) } : {}),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
-    const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), extras);
+    const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), { ...extras, cellButton: cellMark });
     h.nb = nb;
     h.copy = nb.copyText;
     h.flush = nb.flush;

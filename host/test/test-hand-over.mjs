@@ -9,6 +9,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileS
 import { join } from "node:path";
 import { runningPrograms } from "../src/agents/left.ts";
 import { hasEach, hasTurn, markOf, sumOf } from "../src/agents/given.ts";
+import { lineOf } from "../src/agents/codex.ts";
 import { ModelStore } from "../src/agents/openmodel/models.ts";
 import { Chats } from "../src/chats/chats.ts";
 import { check, tempHome, until } from "./kit.mjs";
@@ -98,6 +99,14 @@ const home = tempHome();
   const t = (l, more = {}) => hasTurn(l, ["one", "two"], sumOf("one two and a note"), { ...at, ...more }), s = [t(said("one two and a note")), t(said("before that: two")), t([]), t([{ did: true, at: at.at - 5 }]), t([{ did: true, at: at.at + 5 }]), t(said("another")), t("none"), t(null), t([], { boot: "x" })];
   ok(s.join() === "has,has,hasnt,hasnt,unknown,unknown,hasnt,unknown,unknown", "…and a turn's own, which go as one", s);
 }
+// ---- in Codex's record, what Codex itself says of its folder isn't a prompt; a person's own message that begins the same is
+{
+  const at = markOf(), rec = (...texts) => [lineOf({ type: "response_item", payload: { type: "message", role: "user", content: texts.map((text) => ({ type: "input_text", text })) } })].flat().filter(Boolean);
+  const mine = "# AGENTS.md instructions for this folder\nPlease reformat them.", pasted = "<environment_context>\n  <cwd>/w</cwd>\n</environment_context>", own = rec("# AGENTS.md instructions for /w\n\n<INSTRUCTIONS>\nPlease reformat them. go on\n</INSTRUCTIONS>", pasted);
+  const turn = (l, ...its) => hasTurn(l, its, sumOf(its.join("\n\n")), at), into = (l, ...its) => hasEach(l, its.map((words) => ({ words, sum: sumOf(words) })), [], at).join();
+  const r = [turn, into].map((f) => [f([...own, ...rec(mine)], mine), f(own, mine), f(own, "go on"), f(own, "# AGENTS.md instructions"), f([...own, ...rec("go on")], "go on"), f(rec(`${mine}\n(open beside: a.md)`), mine), f([...own, ...rec(`${pasted}\nwhat is this?`)], `${pasted}\nwhat is this?`)].join());
+  ok(r.every((x) => x === "has,hasnt,hasnt,hasnt,has,has,has"), "Codex's record: a person's message that begins like Codex's own words was had, and Codex's own aren't taken for one, whatever they quote", r);
+}
 for (const s of ["claude", "codex"]) chmodSync(join(STUBS, s), 0o755);
 // (an open model's provider: a turn that's cut off waits for its answer)
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
@@ -117,8 +126,8 @@ const run = async (mode, dir, slow, ...a) => {
 let n = 0;
 const jobs = [], at = (f) => jobs.push(f);
 /** A message at a point where the host ends, then its next start(s). between: what happens while it's off. */
-async function one(agent, who, how, point, between, next = ["again"], behind = !between, three = false) {
-  const dir = join(home, `h${++n}`), words = `words ${n} for ${agent}`; mkdirSync(dir);
+async function one(agent, who, how, point, between, next = ["again"], behind = !between, three = false, begins = "") {
+  const dir = join(home, `h${++n}`), words = `${begins}words ${n} for ${agent}`; mkdirSync(dir);
   const slow = point === "taken" ? "think" : point === "written" || point === "dispatching" || point === "delivered" ? "take" : "", a = [agent, who, how, point, words, three ? "3" : ""];
   process.env.BEHIND = behind ? "1" : ""; const first = await run("begin", dir, slow, ...a);
   between?.(dir, words);
@@ -148,6 +157,10 @@ for (const [agent, whos] of [["claude", ["person", "agent", "away", "wake", "ste
     })));
     ok(!wrong.length, `${agent}: ${WHO[who]}, its host killed or stopped ${points.map((p) => POINTS[p]).join(", ")}: its agent has it, once${["person", "steer"].includes(who) ? ", with what was open beside it" : ""}${["wake", "steer"].includes(who) ? "" : ", and before the next one of the same sender's"}`, wrong);
   });
+at(async () => {
+  const x = await one("codex", "person", "kill", "taken", undefined, ["again", "again"], false, false, "# AGENTS.md instructions for this folder: ");
+  ok(x.n === 1 && x.r.every((r) => r.now === "had" && !r.notices.length), `codex: ${WHO.person}, which begins like what Codex itself tells a model, its host killed as its agent took it: it isn't given again`, x);
+});
 // ================= three of one sender's on their way at once
 const doubts = (r) => r.notices?.filter((t) => /isn't known whether|may not have been/.test(t)).length;
 // (an open model's stand-in answers whole, so the first begins a turn of its own there, and the others go into that one)

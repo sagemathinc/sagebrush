@@ -13,9 +13,11 @@ import { startedAt } from "../kernels/started.ts";
  *  which file there, if it had begun one (both only to be known again: no path); at: when; boot: since which start. */
 export type Mark = { id?: string; in?: string; f?: string; size: number; at: number; boot: string };
 export type Has = "has" | "hasnt" | "unknown";
-/** What a record says after that place, in its order. said: words the agent was given; did: something of its own; anew: its
+/** What a record says after that place, in its order. said: words the agent was given (own: it reads like what the
+ *  program itself tells a model, so it counts only where it's known to be one that was given: by its sum, or, but for "", by
+ *  words that begin with `own` too); did: something of its own; anew: its
  *  earlier words were put together, so they can't be told apart any more. */
-export type Line = { said: string } | { did: true; at?: number } | { anew: true };
+export type Line = { said: string; own?: string } | { did: true; at?: number } | { anew: true };
 
 export const short = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 let boot: string | undefined;
@@ -71,12 +73,18 @@ const plain = (s: string) => s.replace(/\s+/g, " ").trim();
 export const sumOf = (text: string) => short(plain(text));
 /** What it was given: a message's words, which what it was given has in it; and the sum of all of that, where it's known. */
 export type Given = { words: string; sum?: string; /** the same for those it was given as one: it has them all, or none */ as?: string; /** it's known to have it: of two with the same words, the line is this one's first */ had?: true };
+/** The words in a record that the agent was given, without what its program told it by itself. */
+const saidIn = (l: Line[], its: readonly { words: string; sum?: string }[]) => l.flatMap((x) => {
+  if (!("said" in x)) return [];
+  const s = plain(x.said);
+  return x.own === undefined || its.some((y) => short(s) === y.sum || !!x.own && y.words.startsWith(x.own) && s.startsWith(y.words)) ? [s] : [];
+});
 /** Whether the agent has a turn's messages, which it's given as one: it has them all, or none. l: the record after that
  *  place; null: it can't be told; "none": there's no record, nor was there one then. */
 export function hasTurn(l: Line[] | null | "none", its: readonly string[], sum: string | undefined, place: Mark): Has {
   if (l === null) return "unknown";
   if (l === "none") return absent(place);
-  const said = l.flatMap((x) => ("said" in x ? plain(x.said) : [])), want = its.map(plain).filter(Boolean);
+  const want = its.map(plain).filter(Boolean), said = saidIn(l, [{ words: "", sum }, ...want.map((words) => ({ words }))]);
   if (said.some((s) => short(s) === sum || want.some((w) => s.includes(w)))) return "has";
   // (what the turn before did may be written once that's over: as old as it is)
   return said.length || l.some((x) => "anew" in x || ("did" in x && !(x.at !== undefined && x.at < place.at))) ? "unknown" : absent(place);
@@ -85,7 +93,7 @@ export function hasTurn(l: Line[] | null | "none", its: readonly string[], sum: 
  *  line that's just that says so (its sum): what a new session is told of the chat before may quote the same words. */
 export function hasEach(l: Line[] | null | "none", its: readonly Given[], also: readonly Given[], place: Mark, certain = false): Has[] {
   if (l === null || l === "none") return its.map(() => (l ? absent(place) : "unknown"));
-  const all = [...its, ...also].map((x) => ({ ...x, words: plain(x.words) })), had = new Set<number>(), more: string[] = [], left = new Set(l.flatMap((x) => ("said" in x ? plain(x.said) : [])).entries());
+  const all = [...its, ...also].map((x) => ({ ...x, words: plain(x.words) })), had = new Set<number>(), more: string[] = [], left = new Set(saidIn(l, all).entries());
   // (each in a line of its own, the longest first: "go on" isn't had because "go on with the tests" is)
   const order = [...all.keys()].sort((a, b) => all[b].words.length - all[a].words.length || Number(!!all[b].had) - Number(!!all[a].had));
   // (…first of all those known whole, by their sums: nothing else is in such a line, whatever words of another's it quotes)

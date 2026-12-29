@@ -396,6 +396,8 @@ export async function openCopy(o: CopyOptions) {
     /** what's marked on kept records (that a host has them) */
     mark: (ids: string[], what: "there" | "whole") => turn(async () => { const l = ids.filter((id) => rows.has(id)); await o.db.mark(l.map((id) => ({ id, [what]: true }))); for (const id of l) rows.set(id, { ...rows.get(id)!, [what]: true }); }),
     heard,
+    /** Those go from this browser, for all its tabs. */
+    leaveOut: (is: (r: Row) => boolean) => turn(async () => { const ids = [...rows.values()].filter(is).map((r) => r.id); if (!ids.length) return; await o.db.replaced(ids); drops(ids); tell([], false); o.tell?.(ids); }),
     theirs,
     /** The browsers this one doesn't know whose records are here, which only the person can tell. */
     strangers: read((): { key: string; code: string; count: number; last: number }[] => {

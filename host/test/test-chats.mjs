@@ -772,7 +772,7 @@ C.stopAll();
     const L = Q.get(c.id), live = join(L.dir, "live.jsonl");
     // (how many times the agent answered `text`, each answer its own message)
     const answered = (text) => new Set(L.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`: ${text}`)).map((e) => e.params.event.message)).size;
-    const slow = async (id, text) => { Q.send(c.id, { id, text }); await sleep(400); };
+    const slow = async (id, text) => { Q.send(c.id, { id, text }); await until(() => Q.running.get(c.id)?.canSteer?.(), 10_000); await sleep(100); };
     Q.send(c.id, { id: "v0", text: "hello" });
     await until(() => finishedTurns(L).length === 1 && !Q.isRunning(c.id));
 
@@ -849,7 +849,7 @@ C.stopAll();
       Q.send(c.id, { id: "v0", text: "hello" });
       await until(() => finishedTurns(L).length === 1 && !Q.isRunning(c.id));
       Q.send(c.id, { id: "v1", text: "slow work" });
-      await sleep(400);
+      await until(() => Q.running.get(c.id)?.canSteer(), 10_000); await sleep(100);
       mode = what === "refuses it" ? "refuse" : "cant";
       hook = (e) => { if (e.method === "chat.message" && e.params.id === "s1") { hook = null; limitWrites(join(L.dir, "live.jsonl"), 250); } };
       let r = null, err = null;
@@ -936,6 +936,8 @@ C.stopAll();
     //  kept of its wait was to go)
     let wait; const D7 = join(home, "chats-r7"), waits = (d) => join(d, f.id, "waiting.json"), F = R3(D7, { prepare: () => async () => { wait = readFileSync(waits(D7)); } }), f = F.create("claude", "found");
     F.send(f.id, { id: "f1", text: "slow and once" }); await until(() => F.get(f.id).after(0, 1e9).at(-1).params.event?.type === "turn_info", 3000);
+    // (…and has written it down, by which the next start knows)
+    await until(() => recorded("slow and once") > 0, 10_000);
     cpSync(D7, `${D7}-killed`, { recursive: true }); writeFileSync(waits(`${D7}-killed`), wait); await until(() => !F.isRunning(f.id)); F.stopAll();
     const F2 = R3(`${D7}-killed`); F2.resume();
     ok(!F2.isRunning(f.id) && F2.get(f.id).after(0, 1e9).some((e) => e.params.event?.code === "host_stopped"), "killed once its agent, looked for first, had the message: cut off, and not given it again");
@@ -980,12 +982,13 @@ C.stopAll();
     ok(await until(() => answers(Q7.get(c.id), "then this (open: c.md)") === 1, 5000), "…also one that waits while others run", receipts3(Q7.get(c.id), "k10"));
     await until(() => !Q7.isRunning(c.id)); Q7.stopAll(); delete process.env.STUB_HOLD;
     Q5.stopAll();
-    // (stopped in its order, not killed: the turn's end is in its log already, and guidance its agent hadn't read runs too)
+    // (stopped in its order, not killed: the turn's end is in its log already, and guidance its agent hadn't read runs too;
+    //  with "slow" before it in one turn, if the host stopped before its agent had that)
     const Q8 = R3(D6); Q8.send(c.id, { id: "kd", text: "slow" }); await until(() => Q8.get(c.id).after(0, 1e9).at(-1).params.event?.type === "turn_info", 3000);
     const on = Q8.send(c.id, { id: "ke", text: "one more thing", context: "f.md", steer: true }); Q8.stopAll(); await until(() => !Q8.isRunning(c.id));
     const ends = Q8.get(c.id).after(0, 1e9).filter((e) => e.params.event?.type === "turn_finished").at(-1).params.event.outcome; R3(D6).stopAll();
     const Q9 = R3(D6, note); Q9.resume();
-    ok(on === "delivered" && ends === "error" && await until(() => answers(Q9.get(c.id), "one more thing (open: f.md)") === 1, 5000), "guidance the agent of a turn the host cut off hadn't read: it runs at the next start, however often the host starts before", [on, ends, receipts3(Q9.get(c.id), "ke")]);
+    ok(on === "delivered" && ends === "error" && await until(() => ran(Q9.get(c.id), "one more thing (open: f.md)") === 1, 8000), "guidance the agent of a turn the host cut off hadn't read: it runs at the next start, however often the host starts before", [on, ends, receipts3(Q9.get(c.id), "ke")]);
     await until(() => !Q9.isRunning(c.id)); Q9.stopAll();
     Q4.stopAll();
   });

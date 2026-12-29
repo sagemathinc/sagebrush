@@ -52,28 +52,41 @@ await frozenHost(async ({ whileFrozen, otherClock, ok, sleep, origin, H, held, t
       ok("HZ-tabs-kept", await seen(`${inBox}.includes(${JSON.stringify(words)})`, 5000) && !once(words), "…its words are still the person's", { box: await ev(inBox) });
       await box(); await enter(); await until(turns(n0 + 1), 15000);
     }
-    // (one too old to go by itself, every tab connected at once)
-    const words = "given back to one", n0 = count();
-    line.frozen = true;
-    await say(words);
-    await whileFrozen(inDoubt(words), 20000, words);
-    // (from a page that isn't this one, which would write what it knows as it goes)
-    await send("Page.navigate", { url: `${origin}/robots.txt` }); await until(`location.pathname === "/robots.txt" && document.readyState === "complete"`);
-    await ev(`(() => { const k = "sb-host-sent-v1"; localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).map((x) => (x.doubt ? { ...x, doubt: x.doubt - 600000 } : x)))); })()`);
-    await send("Page.navigate", { url: `${origin}/robots.txt` });
-    for (let i = 0; i < 6; i++) others.push(await tab(A));
-    const each = async (expr) => { const l = []; for (const t of others) { await t.front(); l.push(await t.until(expr)); } return l; };
-    const doubts = await each(inDoubt(words));
-    held.splice(0); thaw();
-    // (a page that never reached its host tries again when it's looked at: its first try is over by then)
-    await Promise.all(others.map((t) => t.until(`document.querySelector("#threads .thost .conn.on, #threads .thost .conn.off")`)));
-    const gone = await each(`document.querySelector("#threads .thost .conn.on") && !${row(words)}`);
-    await sleep(1500);
-    const boxes = await Promise.all(others.map((t) => t.run(inBox)));
-    ok("HZ-tabs-one-box", doubts.every(Boolean) && gone.every(Boolean) && boxes.filter((x) => String(x).includes(words)).length === 1 && !once(words) && count() === n0, "one given back, six tabs connected at once: its words are in one box", { doubts, gone, boxes, said: said(A).slice(-2) });
-    for (const t of others.splice(0)) await send("Target.closeTarget", { targetId: t.id });
-    await go(`${origin}/agents/?speed=20&chat=${A}`); await connected();
-    await until(`${inBox}.includes(${JSON.stringify(words)})`, 5000);
-    await box(); await enter(); await until(turns(n0 + 1), 15000);
+    // (one too old to go by itself, every tab connected at once; `slow`: the last one reads the browser's record as it was
+    //  till another has written that it gave the message back and the third has heard, and then writes what it had read)
+    for (const slow of [false, true]) {
+      const words = slow ? "given back beside a slow tab" : "given back to one", tabs = slow ? 3 : 6, n0 = count();
+      line.frozen = true;
+      await say(words);
+      await whileFrozen(inDoubt(words), 20000, words);
+      // (from a page that isn't this one, which would write what it knows as it goes)
+      await send("Page.navigate", { url: `${origin}/robots.txt` }); await until(`location.pathname === "/robots.txt" && document.readyState === "complete"`);
+      await ev(`(() => { const k = "sb-host-sent-v1"; localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).map((x) => (x.doubt ? { ...x, doubt: x.doubt - 600000 } : x)))); })()`);
+      await send("Page.navigate", { url: `${origin}/robots.txt` });
+      for (let i = 0; i < tabs; i++) others.push(await tab(A));
+      const each = async (expr) => { const l = []; for (const t of others) { await t.front(); l.push(await t.until(expr)); } return l; };
+      const doubts = await each(inDoubt(words));
+      if (slow) await others.at(-1).run(`(() => {
+        const k = "sb-host-sent-v1", P = Storage.prototype, get = P.getItem, old = get.call(localStorage, k), id = JSON.parse(old).find((x) => x.text === ${JSON.stringify(words)}).id;
+        let late; window.slow = 0;
+        // (nor is it the one that gives it back)
+        const L = LockManager.prototype, ask = L.request;
+        L.request = function (n, o, f) { return n.startsWith("sb-sent:") && !window.slow ? Promise.resolve(f(null)) : ask.apply(this, arguments); };
+        P.getItem = function (n) { const now = get.call(this, n); if (n !== k || window.slow) return now; if (!late && JSON.parse(now ?? "[]").some((x) => x.id === id && x.done)) late = setTimeout(() => { window.slow = 1; this.setItem(k, old); }, 1500); return old; };
+        return true;
+      })()`), await others[0].front();
+      held.splice(0); thaw();
+      // (a page that never reached its host tries again when it's looked at: its first try is over by then)
+      await Promise.all(others.map((t) => t.until(`document.querySelector("#threads .thost .conn.on, #threads .thost .conn.off")`)));
+      const gone = await each(`document.querySelector("#threads .thost .conn.on") && !${row(words)}`);
+      await sleep(1500);
+      const wrote = !slow || await others.at(-1).run(`window.slow === 1`);
+      const boxes = await Promise.all(others.map((t) => t.run(inBox)));
+      ok(slow ? "HZ-tabs-slow" : "HZ-tabs-one-box", wrote && doubts.every(Boolean) && gone.every(Boolean) && boxes.filter((x) => String(x).includes(words)).length === 1 && !once(words) && count() === n0, `one given back, ${slow ? "one of three tabs writing over what another wrote of it" : "six tabs connected at once"}: its words are in one box`, { wrote, doubts, gone, boxes, said: said(A).slice(-2) });
+      for (const t of others.splice(0)) await send("Target.closeTarget", { targetId: t.id });
+      await go(`${origin}/agents/?speed=20&chat=${A}`); await connected();
+      await until(`${inBox}.includes(${JSON.stringify(words)})`, 5000);
+      await box(); await enter(); await until(turns(n0 + 1), 15000);
+    }
   }
 }, { clock: true });

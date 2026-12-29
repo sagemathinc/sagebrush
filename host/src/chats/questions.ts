@@ -116,6 +116,11 @@ export class Questions {
     if (e.method === "turn.event") {
       const ev = p.event as { type?: string; outcome?: string } | undefined;
       if (!turn || !ev) return;
+      // A continuation can carry an answer in a quote even when prompted by a
+      // different message. Bind each reopened question to its original answer.
+      if (ev.type === "turn_started" && Array.isArray(p.answersAgain)) {
+        for (const x of p.answersAgain) if (typeof x === "string") { this.sentAgain(x); this.give(x, turn, false); }
+      }
       if (WORK.has(ev.type ?? "")) this.verdict(turn, true, [...(this.given.get(turn) ?? [])].filter(([, into]) => !into).map(([x]) => x));
       else if (ev.type === "turn_finished") { this.ended = { turn, completed: ev.outcome === "completed" }; this.verdict(turn, this.ended.completed); }
     } else if (e.method === "chat.ask" && typeof p.text === "string") {

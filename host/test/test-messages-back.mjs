@@ -187,11 +187,35 @@ const start = (dir) => { mkdirSync(join(home, dir)); return join(home, dir); };
   writeFileSync(join(dir, "person.json"), was); ok(!up().trouble(), "…and as it was, it stands");
 }
 { // ================= whom a post in a group's thread is told to
-  const sent = [], asked = [], messages = { hostCalled: (h) => h, seekAway: async (_c, h, tag) => { asked.push([h, tag]); }, sendOne: async (_c, name, _t, as) => { sent.push([name, as.tag]); return { is: "sent", say: "" }; }, meant: () => undefined, meantAway: (_c, h, tag) => (h === "tests" && (tag === undefined || tag === Q) ? "tests@big" : undefined), handleOf: () => "docs", agentsNamed: () => [], waits: () => undefined, brought: () => undefined, namesOf: () => [], directory: () => [] };
+  const sent = [], asked = [], messages = { hostCalled: (h) => h, whichAway: () => undefined, calledAway: async () => undefined, seekAway: async (_c, h, tag) => { asked.push([h, tag]); }, sendOne: async (_c, name, _t, as) => { sent.push([name, as.tag]); return { is: "sent", say: "" }; }, meant: () => undefined, meantAway: (_c, h, tag) => (h === "tests" && (tag === undefined || tag === Q) ? "tests@big" : undefined), handleOf: () => "docs", agentsNamed: () => [], waits: () => undefined, brought: () => undefined, namesOf: () => [], directory: () => [] };
   const T = openTell({ dir: start("k"), board: () => ({ touched() {} }), messages: () => messages, scopesOf: () => new Set(), known: () => true, became: () => null, place: "lite", id: FAR });
   const p = (n) => ({ id: `p000000000${n}`, n: 1, at: 1, by: { conversation: id("a"), handle: "docs" }, kind: "note", text: "@tests please look" }), t = (scope, x) => ({ id: "t0123456789", title: "T", scope, posts: [x] });
   const say = await T.post(t(`group:${P}`, p(1)), p(1), id("a")); await T.post(t(`group:${Q}`, p(2)), p(2), id("a")); await T.post(t("host", p(3)), p(3), id("a")); await T.post(t(`group:${P}`, p(4)), p(4), id("a"), ["tests@big"]);
   ok(/No agent you can write to is called @tests/.test(say) && JSON.stringify(sent) === JSON.stringify([["tests@big", Q], ["tests@big", undefined], ["tests@big", P]]), "one on another host is meant only where it's in the thread's group, and the message says the group", [say, sent]);
   ok(asked.length > 0 && asked.every(([h, tag]) => h === "tests" && tag === P), "…and where it isn't known, the other hosts are asked for one in that group only", asked);
+  // (one here, that left the group; its thread is off the board by then)
+  const E = "e".repeat(16); let its = new Set([`group:${P}`]);
+  const T2 = openTell({ dir: start("k2"), board: () => ({ touched() {}, called: (x) => x, get: () => undefined }), messages: () => ({ ...messages, meant: (_c, h) => (h === "tests" ? E : undefined), sendOne: async () => ({ is: "sent", say: "" }) }), scopesOf: () => its, known: () => true, became: () => "dropped", place: "lite", id: FAR });
+  await T2.post(t(`group:${P}`, p(5)), p(5), id("a")); const why = () => T2.seen(t(`group:${P}`, p(5))).posts[p(5).id][0].why, in1 = why(); its = new Set();
+  ok(/its turn ended/.test(in1) && /left the group/.test(why()), "why it wasn't given is known by the post's own group, also once its thread is gone", [in1, why()]);
+}
+{ // ================= a restart, while a post is told to two here
+  const A = id("a"), B = id("b"), C = id("c"), GRP = `group:${P}`, p = (n) => ({ id: `p000000001${n}`, n, at: 1, by: { conversation: A, handle: "docs" }, kind: "note", text: "Please look." }), t = (x) => ({ id: "t0000000010", title: "T", scope: GRP, posts: [x] });
+  // (what each conversation's log says of its message; a sending that never answers: the host ends then)
+  const fate = new Map(), sent = [], names = { tests: B, relay: C }, never = new Set();
+  const up = (dir, x) => openTell({ dir, board: () => ({ touched() {}, called: (n) => n, get: () => t(x) }), scopesOf: () => new Set([GRP]), known: () => true, became: (c) => fate.get(c) ?? null, place: "lite", id: FAR,
+    messages: () => ({ meant: (_c, h) => names[h], meantAway: () => undefined, whichAway: () => undefined, calledAway: async () => undefined, seekAway: async () => {}, hostCalled: () => undefined, handleOf: () => "docs", agentsNamed: () => [], waits: () => undefined, brought: () => undefined, namesOf: () => [], directory: () => [{ conversation: B, handle: "tests" }, { conversation: C, handle: "relay" }],
+      sendOne: async (_c, name) => { sent.push(name); fate.set(names[name], "queued"); return never.has(name) ? new Promise(() => {}) : { is: "sent", say: "" }; } }) });
+  for (const [n, stuck, how] of [[1, "relay", "the other one is on its way"], [2, "tests", "its own answer hadn't come"]]) {
+    fate.clear(); sent.length = 0; never.clear(); never.add(stuck);
+    const x = p(n), dir = start(`stop-${n}`); void up(dir, x).post(t(x), x, A, ["tests", "relay"]); await new Promise((r) => setTimeout(r, 20));
+    // (the person stops the first; the host ends, and comes back: the author posts the same again, before the board goes on)
+    fate.set(B, "stopped"); never.clear(); const T = up(dir, x); await T.post(t(x), x, A, ["tests", "relay"]); await T.resume(); const s = T.seen(t(x)).posts[x.id];
+    ok(sent.filter((y) => y === "tests").length === 1 && sent.includes("relay") && s[0].is === "no" && /the person stopped/.test(s[0].why) && s[1].is === "going", `the person stopped one that a post was told to, while ${how}, and the host starts again: it isn't told once more, the other is`, [sent, s]);
+  }
+  const x = p(3), dir = start("unsure"); fate.clear(); await up(dir, x).post(t(x), x, A, ["tests"]); fate.set(B, "unsure");
+  const T = up(dir, x); await T.resume(); const s = T.seen(t(x)), one = s.agents.find((y) => y.handle === "tests");
+  ok(one.left === 1 && one.is !== "read" && !T.gets(B, x) && s.posts[x.id][0].is === "no" && /isn't known/.test(s.posts[x.id][0].why), "one of which it isn't known whether its agent had it, after a restart: it isn't read, and the post is there as news", s);
+  fate.set(B, "had"); ok(T.seen(t(x)).agents.find((y) => y.handle === "tests").is === "read", "…and one its agent had is read");
 }
 done();

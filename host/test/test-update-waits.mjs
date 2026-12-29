@@ -98,8 +98,9 @@ await part("a whole host", async () => {
 // ================= the conversations alone: every moment the host can die at
 const open = (dir) => new Chats({
   dir, onEvent: () => {},
-  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" },
-  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [join(home, "accounts")] },
+  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [join(home, "accounts")] },
+  // (whose folders the host knows, as a real one does: that's where it looks for what its agent had)
   account: () => ({ id: "default", configDir: join(home, "accounts") }),
   contextNote: (_m, c) => `\n(shown: ${c.path})`,
 });
@@ -238,26 +239,30 @@ for (const agent of ["claude", "codex"]) await part(`another host's message, whi
 
 for (const agent of ["claude", "codex"]) await part(`what goes on has what it had: ${agent}`, async () => {
   let dir = join(home, `has-${agent}`), C = open(dir);
+  // (its agent hasn't taken it by then, on any machine: beforeTake, below)
   const cutNow = async (id, n) => {
     await waitFor("turn " + n, () => turns(C, id) === n);
     C.paused = PAUSED; C.interruptAll();
     await waitFor("the interruption", () => !C.busy());
   };
-  const again = async (how) => { if (how !== "given up") { const to = how === "killed" ? killed(dir) : dir; C.stopAll(); C = await started(dir = to); } else { C.paused = null; await nap(150); await until(() => !C.busy(), 15_000); await nap(150); } return given().filter((t) => t.includes(GO_ON)).at(-1) ?? ""; };
+  const again = async (how) => { allowTake(); if (how !== "given up") { const to = how === "killed" ? killed(dir) : dir; C.stopAll(); C = await started(dir = to); } else { C.paused = null; await nap(150); await until(() => !C.busy(), 15_000); await nap(150); } return given().filter((t) => t.includes(GO_ON)).at(-1) ?? ""; };
   for (const how of ["stopped", "killed", "given up"]) {
     // ---- with the file that was open beside it
     const file = C.create(agent, "file").id;
+    beforeTake();
     C.send(file, { id: "c1", text: `slower summarize this, ${how}`, context: { path: `${agent}-${how}.pdf` } });
     await cutNow(file, 1);
     let g = await again(how);
     ok(g.includes(`summarize this, ${how}`) && g.includes(`(shown: ${agent}-${how}.pdf)`) && turns(C, file) === 2, `cut off before it did anything, ${how}: given again with the file that was shown`, g);
     // ---- an answer to a question
     const asks = C.create(agent, "asks").id;
+    beforeTake();
     C.ask(asks, [{ text: "Which one?" }]); C.answer(asks, "q1", { id: "a1", text: `slower page two, ${how}` });
     await cutNow(asks, 1); g = await again(how);
     ok(/answer to your question q1/.test(g) && g.includes(`page two, ${how}`) && C.openQuestions(asks).length === 0, `an answer, ${how}: given again, and its question isn't open any more`, [g, C.openQuestions(asks)]);
     // ---- the person had stopped the turn before it
     const stop = C.create(agent, "stop").id;
+    beforeTake();
     C.send(stop, { id: "s1", text: "slower old work" }); await until(() => turns(C, stop) === 1, 10_000); C.interrupt(stop); await until(() => !C.busy(), 10_000);
     C.send(stop, { id: "s2", text: `slower new request, ${how}` }); await cutNow(stop, 2);
     const cuts = ends(C, stop).map((e) => e.ended?.why).join(); g = await again(how);
@@ -267,6 +272,7 @@ for (const agent of ["claude", "codex"]) await part(`what goes on has what it ha
   }
   // ---- an answer whose question the person closed meanwhile isn't given again
   const closed = C.create(agent, "closed").id;
+  beforeTake();
   C.ask(closed, [{ text: "Which one?" }]); C.answer(closed, "q1", { id: "a2", text: "slower never mind" });
   await cutNow(closed, 1); C.dismiss(closed, "q1"); await again("stopped");
   ok(turns(C, closed) === 1 && C.openQuestions(closed).length === 0, "an answer to a question closed since: nothing goes on", [turns(C, closed), given().at(-1)]);

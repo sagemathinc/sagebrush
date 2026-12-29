@@ -8,7 +8,7 @@ import "../../web/own-home.mjs";
 import { execSync } from "node:child_process";
 import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
+import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING, MARKS_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
 import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, CUT_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
@@ -351,14 +351,14 @@ await part("steers after failure", async () => {
   try {
     const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
     const other = H.chats.create("claude", "other").id;
-    for (const agent of [false, true]) for (const restart of [false, true]) for (const how of ["no finish", "arguments", "reset", "502", "retry"]) {
+    for (const agent of [false, true]) for (const restart of [false, true]) for (const how of ["no finish", "arguments", "reset", "502", "502 twice", "retry"]) {
       const name = `${agent ? "another agent" : "the person"}, ${how}${restart ? ", restart" : ""}`;
       const { id } = H.chats.create("open", name);
       H.chats.set(id, { model });
       const log = () => H.chats.get(id);
       const send = (key, text) => H.chats.send(id, { id: key, text, ...(agent ? { from: "docs", fromConversation: other } : { steer: true }) });
       const requests = [], sent = [];
-      const retry = how === "retry";
+      const retry = how === "retry", twice = how === "502 twice";
       let failed = 0;
       reply = async (messages, res) => {
         const n = requests.push(messages.map((m) => textOf(m.content)).join("\n"));
@@ -371,14 +371,17 @@ await part("steers after failure", async () => {
         }
         if (n === 2) {
           sent.push(send("late", "Second correction."));
-          if (restart) H.chats.paused = "restarting";
+          if (restart && !twice) H.chats.paused = "restarting";
         }
-        if (finished(log()).length) return stream(await sse({ text: "Done." }).text());
+        // The queued turn starts with the corrections. Refuse that whole turn too,
+        // so the next message must reconstruct the order from the log.
+        const ends = finished(log()).length;
+        if (ends && (!twice || ends > 1)) return stream(await sse({ text: "Done." }).text());
         // The retry succeeds with the first correction. Only the second still needs an answer.
         if (retry && n === 3) return stream(await sse({ call: { name: "ls", args: { path: "." } } }).text());
-        failed++;
+        if (!ends) failed++;
         if (how === "reset") return res.destroy();
-        if (how === "502" || retry && n === 2) return res.writeHead(502, { "Content-Type": "application/json" }).end('{"error":{"message":"Busy"}}');
+        if (how === "502" || twice || retry && n === 2) return res.writeHead(502, { "Content-Type": "application/json" }).end('{"error":{"message":"Busy"}}');
         const delta = { role: "assistant", content: "Part of an answer" };
         if (how === "arguments") delta.tool_calls = [{ index: 0, id: "cut", type: "function", function: { name: "read", arguments: '{"path":"' } }];
         stream(`data: ${JSON.stringify({ id: "cut", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`);
@@ -394,6 +397,7 @@ await part("steers after failure", async () => {
       const expected = "First correction. Second correction. Ordinary message.";
       const next = requests[failed + (retry ? 2 : 1)];
       ok(sent.join() === "delivered,delivered" && requests[1]?.includes("First correction.") && !requests[1].includes("Second correction.") &&
+        (!twice || finished(log())[1]?.outcome === "error") &&
         end === "error" && read.join() === (retry ? "early" : "") && order(next) === expected && order(requests.at(-1)) === expected &&
         (how !== "arguments" || next.includes(TEXT_CALL_NUDGE)) &&
         finished(log()).at(-1)?.outcome === "completed" && events(log()).filter((e) => e.type === "tool_call_started").length === (retry ? 2 : 1),
@@ -1124,7 +1128,13 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const o3 = offered(seen.at(-1).body);
   ok(on2.warnings.includes(GH_WARNING) && on2.warnings.length === 3 && o3.includes("gh_peek") && !o3.includes("odd_peek") && !o3.includes("untagged_peek"), "ghReads on: the gh tools offered; a tool with an unknown reach, or none said (no uses), is never offered, whatever is on", o3);
   ok(H.tools.names().includes("untagged_peek") && H.tools.list().some((t) => t.name === "untagged_peek"), "(Claude Code and Codex still get every tool: the MCP list is unchanged)");
-  H.models.set(m.id, { readChats: false, ghReads: false, run: false });
+  // (their bookmarks and history: a switch of its own, whatever else is on)
+  const on3 = H.models.set(m.id, { readMarks: true, readChats: false, ghReads: false, run: false });
+  H.chats.send(id, { id: "re4", text: "what did I bookmark?" });
+  ok(await until(() => finished(L).length === 4), "(readMarks on, the others off)");
+  const o4 = offered(seen.at(-1).body);
+  ok(on2.readMarks === false && ![o1, o2, o3].some((o) => o.includes("find_bookmark")) && on3.readMarks === true && on3.warnings.join() === MARKS_WARNING && o4.includes("find_bookmark") && !o4.includes("chat_peek"), "find_bookmark: only with readMarks on, off at first, with its warning", { o4, w: on3.warnings });
+  H.models.set(m.id, { readMarks: false });
 }
 {
   // (what an open model reads goes to its provider: no private note, by itself or through the tools; and it's told only
@@ -1173,6 +1183,9 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(L).length === 1), "(a turn with web search)");
   const st = events(L).find((e) => e.type === "tool_call_started" && e.tool === "web_search"), fin = events(L).find((e) => e.type === "tool_call_finished" && e.call === st?.call);
   ok(st?.name === "Searched the web" && /2 searches/.test(st.summary) && /python\.org/.test(fin?.body ?? "") && fin?.cost_usd === 0.001, "web search: a 'Searched the web' step with its pages and cost", { st, fin });
+  const used = events(L).findLast((e) => e.type === "turn_usage");
+  ok(used?.models?.[0]?.cost_usd === 0.001, "the turn's own cost: what OpenRouter says it charged, though it doesn't say whose key it was", used);
+  ok(used?.models?.[0]?.searches === 2 && used.models[0].est_usd === undefined, "the meter counts the two searches once, both covered by the reported charge", used);
   H.models.set(m.id, { web: false });
   H.chats.send(id, { id: "w2", text: "again" });
   ok(await until(() => finished(L).length === 2), "(a turn with web search off)");
@@ -1430,6 +1443,8 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(c.L).length === 1), "(4b)");
   const after4 = seen.at(-1).body;
   ok(st4 === "delivered" && textOf(after4.messages.at(-1)?.content).includes("Use centimeters.") && !after4.tools.some((t) => t.type === "openrouter:web_search"), "(3)(4) a steer delivered as the turn ends reaches the model, and the turn's 5 searches aren't offered again", { st4, tools: after4.tools?.map((t) => t.type) });
+  const steeredUse = events(c.L).findLast((e) => e.type === "turn_usage");
+  ok(steeredUse?.models?.[0]?.searches === 5, "a continuation without the search tool never counts the first request's searches again", steeredUse);
   // (an answer sent while the model is mid-reply: the rest of that reply isn't the model reading it. Stopped then, the
   //  question is open again and the dismissal still to tell; left to go on, the model has both)
   for (const stop of [true, false]) {

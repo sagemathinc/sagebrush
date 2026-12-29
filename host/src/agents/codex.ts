@@ -89,9 +89,19 @@ type Proc = {
 
 export const codexHome = (a: Account) => a.configDir ?? process.env.CODEX_HOME ?? join(homedir(), ".codex");
 
+/** Where each was found: it's asked for each time an agent is given something, and there may be thousands. */
+const found = new Map<string, string>(), FOUND = 1000;
 /** The thread's rollout (Codex's own record of the conversation) under a CODEX_HOME, if it has one. */
 export function findRollout(home: string, thread: string): string | null {
   if (!THREAD_RE.test(thread)) return null;
+  const key = join(home, thread), was = found.get(key);
+  if (was && existsSync(was)) return was;
+  found.delete(key);
+  const now = lookFor(home, thread);
+  if (now) { if (found.size >= FOUND) found.delete(found.keys().next().value!); found.set(key, now); }
+  return now;
+}
+function lookFor(home: string, thread: string): string | null {
   const root = join(home, "sessions");
   if (!existsSync(root)) return null;
   const walk = (d: string): string | null => {
@@ -107,15 +117,17 @@ export function findRollout(home: string, thread: string): string | null {
 
 /** What Codex itself puts before a model as the user's words: where it runs, its folder's instructions. */
 export const CODEX_OWN = /^\s*(?:<(?:environment_context|user_instructions|skills_instructions|permissions instructions|collaboration_mode|apps_instructions|INSTRUCTIONS)\b|# AGENTS\.md instructions)/;
-/** What a line of a rollout says for given.ts. A prompt is the user's message in it, but for what Codex itself tells a model
- *  of where it runs. */
+/** …as it writes them, from the first word to the last. A person's own message may begin the same. */
+const OWN_WHOLE = /^\s*(?:# AGENTS\.md instructions[^\n]*\n\s*<INSTRUCTIONS>[^]*<\/INSTRUCTIONS>|<([a-z_]+)( instructions)?>[^]*<\/\1\2>)\s*$/;
+/** What a line of a rollout says for given.ts. A prompt is the user's message in it; what Codex itself tells a model of where
+ *  it runs is marked as such, or as what may be that. */
 export function lineOf(l: any): Line | Line[] | null {
   const p = l?.payload, at = Date.parse(l?.timestamp), did: Line = { did: true, ...(Number.isFinite(at) ? { at } : {}) };
   if (l?.type === "compacted") return { anew: true };
   if (l?.type !== "response_item") return null;
   if (p?.type !== "message" || p.role === "assistant") return did;
-  const said = (Array.isArray(p.content) ? p.content : []).flatMap((c: any) => (p.role === "user" && typeof c?.text === "string" && !CODEX_OWN.test(c.text) ? c.text : [])).join("\n");
-  return said.trim() ? { said } : null;
+  const texts: string[] = (Array.isArray(p.content) ? p.content : []).flatMap((c: any) => (p.role === "user" && typeof c?.text === "string" ? c.text : [])), said = texts.filter((t) => !CODEX_OWN.test(t)).join("\n");
+  return [...texts.flatMap((t) => { const own = CODEX_OWN.exec(t)?.[0]; return own ? [{ said: t, own: OWN_WHOLE.test(t) ? "" : own.trim() }] : []; }), ...(said.trim() ? [{ said }] : [])];
 }
 
 export type CodexOptions = {

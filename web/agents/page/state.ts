@@ -82,6 +82,8 @@ export type HostAgents = {
   has(id: string): boolean;
   /** the names of the hosts that can't be reached and haven't said what chats they have since the page opened */
   away(): string[];
+  /** those that haven't said yet what chats they have, by name: asked now, or not reached; null: which hosts there are isn't known */
+  unheard(): { asked: string[]; away: string[] } | null;
   /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */
   opening(id: string): boolean;
   /** a chat as this browser keeps it (asks nothing of its host) */
@@ -151,18 +153,27 @@ export type HostAgents = {
     whole(): import("../chat-search-ui").WholeChat | null;
     state(): { chat: string; from: number; to: number; last: number; latest: boolean; shown: boolean } | null;
   };
-  /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
+  /** the chat list's sections: each host's chats (`row` draws one; `all`: also the empty ones, which it doesn't list), and
+   *  how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; pinned?: boolean; running: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
-  /** the host's own window, at its sign-ins or its updates if that's what was pressed */
-  panel(host: string, view?: "main" | "signins" | "updates" | "agents"): void;
+  /** the host's own window, at what was pressed */
+  panel(host: string, view?: import("./host-page").HostAt): void;
   /** a chat on a host (one not made yet too), as the dialogs about it say it */
-  agentIn(id: string): { title: string; host: string } | null;
-  create(host: string): void;
+  agentIn(id: string): { title: string; host: string; handle?: string; tags: string[] } | null;
+  /** whether its host can do that for it (HostChats.can) */
+  can(id: string, what: "rename" | "lead"): boolean;
+  /** that asked of its host again. null once it's known, or why not */
+  fresh(id: string): Promise<string | null>;
+  /** …and of every host that's connected, for all its chats */
+  freshAll(): Promise<string | null>;
+  /** its name for messages, or what it's in, said to its host: only what's given here changes. null once it's so, or why not */
+  putIn(id: string, a: { handle?: string; tags?: string[] }): Promise<string | null>;
+  create(host: string, project?: string): void;
   /** the hosts a new chat can be made on, by name */
   ours(): { id: string; name: string }[];
   rename(id: string, title: string): void;
