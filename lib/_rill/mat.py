@@ -13,7 +13,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 from . import fmt, mem
 from .access import INT_MAX
 from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg
-from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, kept, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -317,6 +317,26 @@ def cross(sess, call, args, left):
 _NO_LABEL = object()
 
 
+def _bind_frames(sess, call, args, cols):
+    """cbind() with a data frame among its arguments: data.frame(..., check.names = FALSE), as ?cbind says."""
+    from .frames import data_frame
+    if not cols:
+        raise NotSupported("rbind of data frames")
+    if any(tag in ("deparse.level", "check.names") for tag, _ in args):
+        raise NotSupported("cbind of a data frame with deparse.level = or check.names =")
+    no = RVector("logical", [False])
+    made = Lang(sym("data.frame"), [(None, sym("...")), ("check.names", no)])
+    seen = len(sess.warnings)
+    try:
+        return data_frame(sess, call, [*args, ("check.names", no)])
+    except RError as err:
+        if err.call is call:
+            err.call = made
+        raise
+    finally:
+        sess.warnings[seen:] = [(made if c is call else c, m) for c, m in sess.warnings[seen:]]
+
+
 def bind(sess, call, args, cols):
     """cbind (cols) or rbind: each argument a vector (one column or row, recycled or cut to the binding extent)
     or a matrix (its columns or rows); the labels from argument tags or symbol arguments (deparse.level = 1), or
@@ -324,6 +344,9 @@ def bind(sess, call, args, cols):
     then); otherwise it is dropped, though its type still counts.  The whole peak is reserved before anything
     is copied (§8.5)."""
     from .base import coerce
+    from .frames import is_df
+    if any(isinstance(v, RList) and is_df(v) for _, v in args):
+        return _bind_frames(sess, call, args, cols)
     parts = []
     for i, (tag, v) in enumerate(args):
         if tag == "deparse.level":
@@ -1370,7 +1393,7 @@ def outer(sess, call, args):
     ys = RVector("logical", []) if y is NULL else y
     nx, ny = len(xs.data), len(ys.data)
     xn, yn = _names_of(xs), _names_of(ys)
-    if star:
+    if star and not (kept(xs) or kept(ys)):
         return _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn)
     name = _match_fun(sess, fun)
     f = sess.function(name, call)

@@ -45,6 +45,11 @@ def apply_method(sess, name, e, args):
         return index_method(sess, name, e, args)
     if name in OPS:
         return apply_ops(sess, name, e, args)
+    if name in ("cbind", "rbind"):
+        from .frames import is_df
+        if any(is_df(v) for _, v in args):
+            # (?cbind: with a data frame among the arguments, the data frame method, whatever the others are)
+            return None
     f = part_method(sess, name, _dispatched(sess, name, args))
     if f is None and name in _ANY_ARGUMENT:
         f = next(filter(None, (part_method(sess, name, v) for _, v in args)), None)

@@ -821,3 +821,61 @@ vapply(1:2, function(i) if (i == 1) set_units(1, m) else set_units(1, km), 0)
 [1] 1 2
 Error: Sagebrush's R doesn't support vapply with values in different units, [km] and [m], yet
 ===
+# a data frame and columns with units side by side: ?cbind's data.frame(..., check.names = FALSE)
+library(units)
+v <- set_units(1:2, m)
+cbind(data.frame(a = 1:2), v = v)
+d <- cbind(v, data.frame(a = c(1.5, 2)), v^2, a = 7)
+d
+names(d)
+merge(d[1:2], d[1:2])
+cbind(d, b = 1:3)
+---
+  a     v
+1 1 1 [m]
+2 2 2 [m]
+      v   a     v^2 a
+1 1 [m] 1.5 1 [m^2] 7
+2 2 [m] 2.0 4 [m^2] 7
+[1] "v"   "a"   "v^2" "a"  
+      v   a
+1 1 [m] 1.5
+2 2 [m] 2.0
+Error in data.frame(..., check.names = FALSE) : 
+  arguments imply differing number of rows: 2, 3
+===
+library(units)
+rbind(data.frame(v = set_units(1:2, m)), set_units(1, km))
+---
+Error: Sagebrush's R doesn't support rbind of data frames yet
+===
+# outer products
+library(units)
+v <- set_units(1:2, m)
+outer(v, v)
+c(a = 1, b = 2) %o% v
+v %o% 1:3
+v %o% set_units(1:3, s)
+outer(v, set_units(1:2, km), "+")
+---
+Units: [m^2]
+     [,1] [,2]
+[1,]    1    2
+[2,]    2    4
+Units: [m]
+  [,1] [,2]
+a    1    2
+b    2    4
+Units: [m]
+     [,1] [,2] [,3]
+[1,]    1    2    3
+[2,]    2    4    6
+Units: [m*s]
+     [,1] [,2] [,3]
+[1,]    1    2    3
+[2,]    2    4    6
+Units: [m]
+     [,1] [,2]
+[1,] 1001 2001
+[2,] 1002 2002
+===
