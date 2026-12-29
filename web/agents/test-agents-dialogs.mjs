@@ -79,7 +79,7 @@ try {
   await sleep(1500);
 
   const row = $(`#threads .thread[data-thread="${HC}"]`), ACC = ".sbacct-btn", WHO = "#who";
-  // (27: 24, and the label "Name for messages"; with "New project…" each choice is still two or three words)
+  // (22 before; and the label "Name for messages" and "New project…", which are new things to choose there)
   await check("DG-new", "＋ New chat", [[$("#new")]], "#new", { words: 27 });
   await check("DG-hosts", "Your hosts", [[$("#sb-hosts-btn")]], "#sb-hosts-btn");
   await check("DG-hosts-new", "Add a host…, from ＋ New chat", [[$("#new")], [item(".new-menu", "/Add a host/")]], "#new");
