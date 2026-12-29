@@ -133,14 +133,14 @@ for _ in range(2):
 });
 
 const EXPECTED = [
-  "lines vnd.sagebrush.scene3d+json=628976cb-27148 svg+xml=3b16183f-59268 html=5bb5ef8e-178058 plain=5a77a68d-17",
-  "lines saved 22b9406d-178863 3b16183f-59268",
-  "lines jupyter svg+xml=3b16183f-59268 html=2dc1dd77-178058 plain=5a77a68d-17 []",
-  "lines jupyter html=a0c2f4a1-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '17ca4650-178870')]",
-  "sage vnd.sagebrush.scene3d+json=b3a1691f-40113 svg+xml=0a7cd29b-73364 html=dd11c6af-205119 plain=5a77a68d-17",
-  "sage saved 0fc72d8b-205924 0a7cd29b-73364",
-  "sage jupyter svg+xml=0a7cd29b-73364 html=4d186fa3-205119 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '17ca4650-178870')]",
-  "sage jupyter html=eb62b19d-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '17ca4650-178870'), ('plot3d-v2-b3a1691f-9cb1-a3ca54a9aff4e1a6.html', 'ca2dff37-205931')]",
+  "lines vnd.sagebrush.scene3d+json=628976cb-27148 svg+xml=3b16183f-59268 html=cf63c639-180630 plain=5a77a68d-17",
+  "lines saved 0e16f66a-181435 3b16183f-59268",
+  "lines jupyter svg+xml=3b16183f-59268 html=4f252b5e-180630 plain=5a77a68d-17 []",
+  "lines jupyter html=a0c2f4a1-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', 'dbfefffe-181442')]",
+  "sage vnd.sagebrush.scene3d+json=b3a1691f-40113 svg+xml=0a7cd29b-73364 html=30f5021b-207691 plain=5a77a68d-17",
+  "sage saved c168c7ef-208496 0a7cd29b-73364",
+  "sage jupyter svg+xml=0a7cd29b-73364 html=625a274d-207691 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', 'dbfefffe-181442')]",
+  "sage jupyter html=eb62b19d-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', 'dbfefffe-181442'), ('plot3d-v2-b3a1691f-9cb1-a3ca54a9aff4e1a6.html', '3a724e90-208503')]",
   "",
 ].join("\n");
 
