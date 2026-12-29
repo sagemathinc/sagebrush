@@ -4,8 +4,8 @@
 // startCloud), each device's origin serving the built site and forwarding the rest (cloud-devices.mjs deviceOrigin):
 //   - signed in, the page makes My files (the account has none yet) and shows its recovery sheet; the Files tree's
 //     place for this browser's files is "☁ My files", its line "saved";
-//   - a file that was in this browser before: the notice "2 files are stored only in this browser." with Move them to
-//     Cloud; moved, it goes up;
+//   - files made in this browser before the first sign-in: they are in My files, and the notice says so; Undo: "2 files are
+//     stored only in this browser." with Move them to Cloud; moved, they go up;
 //   - offline (the browser's own, through CDP), a new file: the line says "offline · 1 change waiting to sync"; back
 //     online it goes up by itself and the line says "saved";
 //   - the other device, signed in to the same account: approved from the first (test-agents-keys.mjs has that in full), it has both
@@ -54,9 +54,10 @@ const W = `window.__pageFiles.w`;
 
 const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { SYNC_E2E: "1", R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) } });
 // (`pages`: what the origins serve in place of the built site's file)
+// (isolated, as the site is: a notebook runs in the sealed frame, and without it the page asks before it runs anything)
 const devices = [], origins = [], pages = {};
 try {
-  for (const cookie of [await h.signIn(A), await h.signIn(A)]) origins.push(await deviceOrigin({ target: h.url, cookie, files: DIST, pages }));
+  for (const cookie of [await h.signIn(A), await h.signIn(A)]) origins.push(await deviceOrigin({ target: h.url, cookie, files: DIST, pages, isolated: true }));
   for (let i = 0; i < 2; i++) devices.push(await device());
   // (each tab's JS dialogs (confirm): recorded, answered as `answer` says)
   const dialogs = [];
@@ -122,12 +123,20 @@ try {
   await a.ev(`(document.querySelector("dialog.mfk[open] input").value = ${J(end)}, true)`);
   await press(a, "Go on");
   ok(true, "a: signed in, no My files yet: made without a question, and its recovery sheet shown");
+  // (the first account ever in this browser: what was made before is its own, said, with the way back)
+  const NOTICE = `document.querySelector("#side-files-body .ft-notice")?.textContent ?? ""`, notice = (label) => a.until(`(() => { const b = [...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === ${J(label)}); b?.click(); return !!b; })()`, 30000);
+  await a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved" && /before signing in/.test(${NOTICE})`, 30000);
+  const p0 = await line(a), n0 = await a.ev(NOTICE);
+  ok(p0.label === "My files" && p0.icon && p0.line === "saved" && /^2 files you made here before signing in are in .*My files now, so they go with your account\./.test(n0) && n0.endsWith("OKUndo"), "a: the Files tree's place is My files, with its cloud, its line \"saved\"; the files made before the first sign-in are in it, and it says so, with an Undo", { p0, n0 });
+  await notice("Undo");
   await a.until(`(${PLACE})?.label === "My files" && /^saved .+ only in this browser/.test((${PLACE}).line)`, 30000);
   const p1 = await line(a);
-  ok(p1.label === "My files" && p1.icon && p1.line === "saved · 2 files only in this browser", "a: the Files tree's place is My files, with its cloud, its line \"saved\", and how many files are in this browser only", p1);
-  await a.until(`!!document.querySelector("#side-files-body .ft-notice")`);
-  const notice = await a.ev(`document.querySelector("#side-files-body .ft-notice").textContent`);
-  ok(/^2 files are stored only in this browser\./.test(notice) && notice.includes("Move them to Cloud") && notice.includes("Not now"), "a: the files from before: the notice, Move them to Cloud or Not now", notice);
+  ok(p1.line === "saved · 2 files only in this browser" && (await get(a, "/before.txt")) !== null && (await a.ev(`document.querySelector("#toast")?.textContent ?? ""`)).startsWith("2 files are only in this browser again"), "a: undone: they are only in this browser again, where they were, and its line says how many", p1);
+  // (Undo said it: asked again only once there are more; here as if a new tab looked)
+  await a.ev(`(sessionStorage.clear(), dispatchEvent(new Event("focus")), true)`);
+  await put(a, "/table0.txt", "drawn anew"); await a.until(`/stored only/.test(${NOTICE})`, 30000);
+  const heldNote = await a.ev(NOTICE);
+  ok(/^2 files are stored only in this browser\./.test(heldNote) && heldNote.includes("Move them to Cloud") && heldNote.includes("Not now"), "a: files only here: the notice, Move them to Cloud or Not now", heldNote);
   await a.ev(`[...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === "Move them to Cloud").click()`);
   await a.until(`!document.querySelector("#side-files-body .ft-notice") && (${PLACE}).line === "saved"`, 30000);
   ok((await a.ev(`document.querySelector("#toast")?.textContent ?? ""`)).startsWith("Moved 2 files into My files"), "a: moved: the notice gone, said, the line back to saved");
