@@ -19,7 +19,7 @@ let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
   if (!cond) fails++;
-  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : ""}`);
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 1500) : ""}`);
 };
 
 let server;
@@ -215,11 +215,16 @@ try {
   ok("ML-quick", /sonnet/.test(meta(claude).model ?? "") && meta(claude).effort === "high" && await lineIs(`/^${sonnet}.* high$/`, 5000), "two choices, one right after the other: both count", [meta(claude).model, meta(claude).effort, await line()]);
 
   // ---- while a new chat is being made: nothing can be chosen that would be lost
+  try {
   const before = new Set(H.chats.list().map((c) => c.id));
   await ev(`(document.querySelector('#threads .tnew-host[title="New chat on lab box"]').click(), true)`); await until(`!document.querySelector("#log .turn") && !!document.querySelector("${LINE}")`, 5000); await sleep(300);
   await openMenu(); await item("Agent and model…").then((x) => x || item("Model settings…")); await until(`!!document.querySelector('${D} [data-k="Agent"]')`, 5000); await row("Agent", "claude"); await button("Save"); await closed();
-  await ev(`document.querySelector("#editor .mb-block, #editor textarea").focus()`).catch(() => {}); await press(`document.querySelector("#editor .mb")`); await send("Input.insertText", { text: "Hello again" });
-  await until(`/Hello again/.test(document.querySelector("#editor").innerText + (document.querySelector("#editor textarea")?.value ?? ""))`, 5000); await sleep(200); await lag(1500);
+  // (the box is drawn anew for the agent just chosen: written in once it holds what's typed)
+  const typed = `/Hello again/.test(document.querySelector("#editor").innerText + [...document.querySelectorAll("#editor textarea")].map((t) => t.value).join())`;
+  let wrote = false;
+  for (let i = 0; i < 5 && !wrote; i++) { await sleep(300); await press(`document.querySelector("#editor .mb")`); await sleep(100); await send("Input.insertText", { text: "Hello again" }); wrote = await seen(typed, 1500); }
+  if (!wrote) throw new Error(`nothing typed: ${await ev(`JSON.stringify([document.activeElement?.outerHTML?.slice(0, 200), document.querySelector("#editor").outerHTML.slice(0, 500), document.querySelector("dialog[open]")?.className, document.querySelector("#threads .on")?.innerText, document.elementFromPoint(...(() => { const r = document.querySelector("#editor").getBoundingClientRect(); return [r.x + 60, r.y + r.height / 2]; })())?.outerHTML?.slice(0, 200)])`)}`);
+  await sleep(200); await lag(1500);
   await press(`document.querySelector("#send")`); await until(`/Hello again/.test(document.querySelector("#log").innerText)`, 5000);
   await press(`document.querySelector("${LINE}")`); await sleep(150);
   const while0 = [await menu(), await ev(`(() => { const t = document.querySelector("#toast"); return t && !t.hidden ? t.innerText : ""; })()`)];
@@ -227,6 +232,8 @@ try {
   await lag(0); await until(`!!document.querySelector('#threads .thread.on') && [...document.querySelectorAll("#log .turn")].length > 0`, 15000).catch(() => {}); await sleep(2500);
   const fresh = H.chats.list().find((c) => !before.has(c.id)); await openMenu(); await item(haiku); await settled(() => /haiku/.test(meta(fresh.id).model ?? ""));
   ok("ML-made", /haiku/.test(meta(fresh.id).model ?? ""), "…and once it's made, a choice counts", [fresh?.id, fresh && meta(fresh.id).model, await line()]);
+
+  } catch (e) { ok("ML-making-ran", false, "these ran to their end", String(e?.message ?? e)); await lag(0); }
 
   // ---- open models that can be told how much to think
   const deepA = add("tiny/deep-a", "Deep A"), deepB = add("tiny/deep-b", "Deep B"), deepC = add("tiny/deep-c", "Deep C"), deep = make("open", "deep", { model: deepA });
