@@ -24,6 +24,7 @@ const { fitMsgs, NEW_MESSAGE, SUMMARY_END } = await import("./pi-harness.ts");
 const { capsOf, levelFor, levelsOf, reasoningOf, scrubSecrets } = await import("./core-backends.ts");
 const { piOpenAI, piOverBackend, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
 const { bestRows, stepCost, stepWords } = await import("./picker.ts");
+const { hereEnd } = await import("../../workspace/agent-chat/turn-end.ts");
 
 let failures = 0;
 const ok = (c, msg, extra) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && extra !== undefined ? " " + JSON.stringify(extra).slice(0, 600) : "")); if (!c) failures++; };
@@ -148,10 +149,13 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
       // (a key's limit that isn't money; the key's, said in so many words; one of the two, not which; a provider that says what we would)
       [403, "API key rate limit exceeded", "", "model"], [403, "API key token limit exceeded. See https://openrouter.ai/settings/keys", "", "model"], [402, "This API key has reached its credit limit.", "", "credit_limit"], [402, "Your account or API key credit limit was reached.", "", "credit"],
       [402, "Provider returned error", "", "model", "OpenRouter says: Please retry"], [402, "Provider returned error", "", "model", "This key's credit limit is used up: raise it on OpenRouter, or add a new key"],
-      [403, "API key limit exceeded: 100 requests per minute", "", "model"], [403, "API key daily limit of 1000 tokens exceeded", "", "model"], [403, "API key daily limit exceeded: too many requests", "", "model"], [403, "Your account or API key credit limit was reached.", "", "credit"], [402, "Maximum in-flight requests exceeded", "", "model", undefined, "P"]]) {
+      [403, "API key limit exceeded: 100 requests per minute", "", "model"], [403, "API key daily limit of 1000 tokens exceeded", "", "model"], [403, "API key daily limit exceeded: too many requests", "", "model"], [403, "Your account or API key credit limit was reached.", "", "credit"], [402, "Maximum in-flight requests exceeded", "", "model", undefined, "P"],
+      // (a provider's 401 isn't the person's key refused)
+      [401, "Unauthorized", "", "model", undefined, "P"], [401, "Provider returned error", "", "model", "Unauthorized"]]) {
       from = chats.length;
       answer = () => ({ status, body: { error: { code: status, message, metadata: { ...(limit_source ? { limit_source } : {}), ...(raw ? { raw, provider_name: "P" } : behind ? { provider_name: behind } : {}) } } } }); t.omSession = undefined;
       ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(e?.code === code && (code !== "credit" || e.message === `OpenRouter says: ${message}`) && (!raw || e.message.includes(raw)) && (behind !== "P" || chats.length - from === 1), `HTTP ${status} "${message}"${limit_source ? ` (${limit_source})` : ""}: ${code}`, e);
+      if (status === 401) ok(chats.length - from === 1 && hereEnd(e.code, e.message) === "unknown" && / \(P\) failed: Unauthorized\. HTTP 401\. /.test(e.message) && !/overloaded/.test(e.message), "…the provider's failure in words, with its name, asked once: not a key refused, nor overloaded", [e, chats.length - from]);
     }
     // (an error once the reply has begun, so inside HTTP 200: what had come stays, and it's told as before a reply)
     for (const [error, code] of [[{ code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } }, "no_credits"], [{ code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" }, "credit_limit"], [{ code: 402, message: "Insufficient credits for sk-or-v1-fakefakefakefakefake" }, "credit"],

@@ -184,8 +184,9 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         if (freeWaited + wait <= FREE_WAIT_MAX) { freeWaited += wait; freeTries++; await sleep(wait, init?.signal); continue; }
         fail(new FreeLimitError(FREE_LIMITED(who)));
       }
-      if ((r.status >= 500 || r.status === 429 || /provider returned error|overloaded|timed? ?out|rate.?limit|too many requests/i.test(msg)) && tries++ < 4) { await sleep(retryMs() * 2 ** tries, init?.signal); continue; }
-      if (r.status === 401) fail(new Error(`${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
+      if (r.status !== 401 && (r.status >= 500 || r.status === 429 || /provider returned error|overloaded|timed? ?out|rate.?limit|too many requests/i.test(msg)) && tries++ < 4) { await sleep(retryMs() * 2 ** tries, init?.signal); continue; }
+      // (a provider's behind OpenRouter refuses OpenRouter, not the person's key: another key changes nothing)
+      if (r.status === 401 && !(isOR && theirs)) fail(new Error(`${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       fail(new Error(providerFailure(who, r.status, j ?? { error: { message: msg } }, attempts, performance.now() - t0)));
     }
   }) as typeof fetch;

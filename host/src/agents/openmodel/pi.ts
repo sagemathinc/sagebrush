@@ -261,7 +261,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       // (another endpoint's 402 is its own error, in its own words)
       const spent = isOR ? creditOf(r.status, src, msg, theirs) : null;
       if (spent) fail(spent === "key" ? new WordsError("credit_limit", CREDIT_LIMIT) : spent === "account" ? new WordsError("no_credits", NO_CREDITS) : new WordsError("credit", CREDIT_SAID + msg));
-      if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
+      // (a provider's behind OpenRouter refuses OpenRouter, not the person's key: another key changes nothing)
+      if (r.status === 401 && !(isOR && theirs)) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // An endpoint may name the field in a validation error or pass on its provider's refusal.
       const why = refusalOf(r.status, [j?.error?.message, j?.message, typeof j?.error === "string" ? j.error : "", j?.detail, j?.error?.metadata?.raw, !j || typeof j === "string" ? raw.slice(0, 1000) : "", j?.error?.code, j?.error?.type, j?.code, j?.type], askedRoom());

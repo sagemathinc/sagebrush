@@ -103,6 +103,7 @@ export function openEnd(code: string, words = ""): EndKind {
   if (code === "key_refused") return "signin";
   if (code === "free_rate_limited") return "overloaded";
   if (code === "no_provider" || code === "batch_only") return "unknown";
-  const own = byWords(words);
-  return own === "filter" || own === "credit" || own === "full" ? own : byStatus(/ HTTP (\d{3})\. Tried /.exec(words)?.[1]) ?? own ?? "unknown";
+  const own = byWords(words), status = / HTTP (\d{3})\. Tried /.exec(words)?.[1];
+  // (a 401 that isn't the person's key refused: a provider's behind OpenRouter)
+  return own === "filter" || own === "credit" || own === "full" ? own : (status === "401" ? null : byStatus(status)) ?? own ?? "unknown";
 }
