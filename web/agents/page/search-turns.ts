@@ -8,11 +8,11 @@ import { $, toast } from "./dom";
 import { fileMode, leaveFiles, leavePlaces, overPlace } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
-import { lastOpen, mayLeaveThread, uncoverChat } from "./pane";
+import { lastOpen, mayLeaveThread, renderArtifacts, uncoverChat } from "./pane";
 import { letGo } from "./read-place";
 import { drawAbove, isAbove, renderAll, renderThread, renderedNode } from "./render";
 import { current, save, state } from "./session";
-import { delegateUi, editor, hostAgents, setOpenArtifact } from "./state";
+import { fullscreen, delegateUi, editor, hostAgents, setOpenArtifact, setFullscreen } from "./state";
 import { uiNext } from "./ui-flag";
 
 let findBar: FindBar | null = null;
@@ -61,7 +61,7 @@ export async function showChatAt(chat: string, there: () => boolean | Promise<bo
 let pressed = 0;
 /** A result of Search chats: its chat shown, then found in it at its place. One far back in a chat on a host: with what's
  *  around it read first (host-past.ts). */
-async function openHit(hit: OpenHit) {
+async function openHit(hit: OpenHit, closeSearch: () => void) {
   // (a new chat found by its name may have been made on its host since)
   const h = { ...hit, chat: hit.source === "browser" ? hit.chat : hostAgents?.nowId(hit.chat) ?? hit.chat };
   // (a host's results are of its own chats only)
@@ -74,6 +74,7 @@ async function openHit(hit: OpenHit) {
   if (!(await there())) { lost(); return; }
   if (typeof at === "string") { toast(`Couldn't open it: ${at}`, 5000); return; }
   if (!(await showChatAt(h.chat, there, at))) return;
+  closeSearch();
   if (h.field === "title") { findBar?.close(); return; }
   // (a host's result says which side of a steer it's on, but for the first)
   const exact = h.source !== "browser" && h.seq !== undefined;
@@ -86,6 +87,8 @@ function keepReader() { save(); hostAgents?.keep(current().id); }
 /** The chat list's section in view, as the person's own clicks would show it: unfolded, its sidebar shown (kept so, as
  *  those are), and where the sidebar is the narrow window's overlay, that opened. */
 function showChats() {
+  // (a file in full screen lies over the list)
+  if (fullscreen) { setFullscreen(false); renderArtifacts(); }
   const sec = $("#side-agents"), is = (c: string) => document.body.classList.contains(c);
   if (!sec.classList.contains("open")) $(".sec-h", sec).click();
   if (is("side-hidden")) $("#menu").click();

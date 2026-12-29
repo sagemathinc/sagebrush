@@ -55,7 +55,10 @@ import { readPage } from "../../scripts/notebook-page.mjs";
 // Dec 16 2026, notebook sync's shared pending room (#16663: web/notebook/stores.js's page-wide release subscribers and
 // the drop's awaited notice, which the workspace reaches in this chunk): measured by CI 476 230 / 133 382 in train
 // #16896 against 476 090 / 133 316 (+140 / +66); the ceilings at that measurement + 64
-const LIMIT_RAW = 476294, LIMIT_GZIP = 133446;
+// Dec 29 2026, Paste on touch screens (#27626: web/term/xterm-view.ts's Paste button and its text field, web/shell/panel.ts):
+// measured by CI 478 415 / 134 319 in train #27661 against 475 276 / 133 244 (+3 139 / +1 075); the ceilings at that
+// measurement + 64
+const LIMIT_RAW = 478479, LIMIT_GZIP = 134383;
 const root = join(import.meta.dir, "..", "..");
 const dist = join(root, "web", "dist");
 const fails = [];

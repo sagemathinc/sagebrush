@@ -1,0 +1,17 @@
+{
+ "lib/_sage_integers.py :: _array_interface :: raise AttributeError(\"the integer is too large for int64\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "A property that NumPy asks for: without it the number becomes an object, as in Sage; nothing is refused."
+ },
+ "lib/_sage_integers.py :: _array_interface :: raise AttributeError(\"the number is too large for float64\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "A property that NumPy asks for: without it the number becomes an object, as in Sage; nothing is refused."
+ },
+ "lib/_sage_integers.py :: _powers :: return \"*0,*1\" if -1 << 63 < n < 1 << 63 and kwds.get(\"limit\") is None else \"*0\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Which exponents of a factorization are Sage's Integers; no size is refused."
+ }
+}

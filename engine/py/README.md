@@ -1,7 +1,72 @@
 # sagebrush
 
+Exact mathematics from one `pip install`, with nothing else to install: factoring, class groups, elliptic curves,
+modular forms, exact matrices, polynomial systems, permutation groups, calculus. It runs Sage programs without Sage
+(`sagebrush FILE.sage`), is a Python library, and is an MCP server for AI agents (`sagebrush-mcp`).
+
+```sh
+pip install sagebrush
+sagebrush -c 'print(factor(2^128 + 1))'       # Sage code; prints 59649589127497217 * 5704689200685129054721
+sagebrush FILE.sage                           # a Sage program: K.<a> = NumberField(x^3 - 2), 2/3, x^2 as in Sage
+```
+
 > **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
 > Don't store anything sensitive in it. See [SECURITY.md](https://github.com/sagemathinc/sagebrush/blob/master/SECURITY.md).
+
+## What it answers, in one to four lines
+
+In a Python program, with `from sagebrush.sage import *` (in a `.sage` file, `x^4` and `K.<a> = ...` work too):
+
+```python
+>>> from sagebrush.sage import *
+
+>>> x = polygen(QQ, 'x')                                   # class group and regulator, proven without GRH
+>>> K = NumberField(x**4 - 2*x**3 - 9*x**2 + 10*x + 7, 'a')
+>>> K.class_group(proof=True, unconditional=True).order(), K.regulator(proof=True, unconditional=True)
+(1, 4.94825326110239)
+
+>>> E = EllipticCurve([0, 0, 0, -82, 0])                   # an elliptic curve: conductor, torsion, rank, generators
+>>> E.conductor(), E.torsion_order(), E.rank(proof=True), E.gens()
+(430336, 2, 3, [(41/4 : -123/8 : 1), (82 : -738 : 1), (-9 : -3 : 1)])
+
+>>> A = matrix(ZZ, 40, 40, lambda i, j: (i*i + 2*i*j + 5*j) % 17 + 17*(i == j))
+>>> A.det(), A.elementary_divisors()[-3:]                  # exact determinant, Smith normal form
+(-4988326837622158890555693432401295461622100347463430708, [17, 34, 741847802])
+
+>>> factor((10**29 + 319) * (3*10**30 + 7))                # a 60-digit integer
+7481 * 25373 * 15804828241213478275339 * 100000000000000000000000000319
+
+>>> x, y, z = PolynomialRing(QQ, 'x,y,z').gens()           # a polynomial system: 8 solutions, 4 of them real
+>>> I = ideal(x**2 + y*z - 2, y**2 + x*z - 3, z**2 + x*y - 4)
+>>> I.vector_space_dimension(), len(I.variety(AA)), I.elimination_ideal([y, z]).gens()
+(8, 4, [8*x^8 - 40*x^6 + 48*x^4 - 27*x^2 + 64])
+
+>>> [f.hecke_eigenvalue_field().degree() for f in Newforms(277, 2, names='a')]    # newform orbits, their dimensions
+[1, 3, 9, 9]
+>>> Newforms(43, 2, names='a')[0].q_expansion(8), EllipticCurve('43a1').analytic_rank()
+(q - 2*q^2 - 2*q^3 + 2*q^4 - 4*q^5 + 4*q^6 + O(q^8), 1)
+
+>>> G = PermutationGroup(['(1,2,3,4)(5,6)', '(1,5,7)(2,8)'])                      # a permutation group
+>>> G.order(), G.center().order(), G.is_solvable()
+(40320, 1, False)
+
+```
+
+What isn't implemented is refused with a message, not guessed. `sagebrush-mcp`'s `guide` and `search_docs` tools say
+what there is.
+
+## Beside this package
+
+- **Magma and MATLAB programs** run in the npm package, not in this one: `npx sagebrush --magma FILE.m`,
+  `npx sagebrush --matlab FILE.m` (Node.js 22 or newer). `sagebrush --magma FILE.m` here starts that command.
+- **R programs**, a subset so far: `npx sagebrush --r FILE.R`, also the npm package.
+- **LaTeX** documents, checked and shown as HTML without TeX, and as PDF where Chrome, Chromium, Edge or Brave is
+  installed: `npx sagebrush latex --help`, also the npm package.
+- **Sharing by link**: at [sagebrush.space](https://sagebrush.space/notebook), **File ▸ Share…** makes a link to a
+  notebook, which opens and runs in the reader's browser. A quick link holds the notebook in itself and needs no
+  account: [how](https://sagebrush.space/docs/sharing).
+
+## The engines from Python
 
 Fast, certified engines for research mathematics, in Rust, for Python.
 Permissively licensed (MIT OR Apache-2.0): use them anywhere, in anything,
@@ -23,8 +88,8 @@ which also runs in the browser at [sagebrush.space](https://sagebrush.space).
 >>> nf.dlog(9, 2, 23, 11)               # 2**5 == 9 mod 23, 2 of order 11
 5
 
->>> nf.primes_above([-11, 0, 0, 1], 5)  # 5 = P_1 P_2 with residue degrees 1, 2
-[{'e': 1, 'f': 1, 'p': 5, 'pi': [-1, 1, 0], 'pi_den': 1}, {'e': 1, 'f': 2, 'p': 5, 'pi': [1, 1, 1], 'pi_den': 1}]
+>>> [(P["e"], P["f"], P["pi"]) for P in nf.primes_above([-11, 0, 0, 1], 5)]   # 5 = P_1 P_2 with residue degrees 1, 2
+[(1, 1, [-1, 1, 0]), (1, 2, [1, 1, 1])]
 
 >>> nf.lll([[1, 1, 1], [-1, 0, 2], [3, 5, 6]])
 [[0, 1, 0], [1, 0, 1], [-1, 0, 2]]
@@ -72,10 +137,11 @@ Class group of order 3 with structure C3 of Number Field in a with defining poly
 
 ```
 
-This is plain Python, without Sage's preparser: write `x**3` (`x^3` is xor
-in Python, and raises an error here as in Sage), `Integer(2)/3` for a
-rational (`2/3` is a float), and `K = NumberField(f, 'a'); a = K.gen()` for
-`K.<a> = NumberField(f)`. Integers from `Integer(n)` or `ZZ(n)` have Sage's
+In a Python program, write `x**3` (`x^3` is xor in Python, and raises an
+error here as in Sage), `Integer(2)/3` for a rational (`2/3` is a float), and
+`K = NumberField(f, 'a'); a = K.gen()` for `K.<a> = NumberField(f)`. In a
+`.sage` file (`sagebrush FILE.sage`) and in `sagebrush -c`, Sage's own syntax
+works, `x^3`, `2/3` and `K.<a> = ...`. Integers from `Integer(n)` or `ZZ(n)` have Sage's
 methods. The output is checked line by line against Sage itself: Sage's
 own preparser turns Sagebrush's Sage test files into plain Python, and
 their output under `sagebrush.sage` must equal Sage's.
@@ -173,10 +239,11 @@ versions, the load average, and the median and range of each case;
 ## Engines
 
 - `sagebrush.nf`: number fields: maximal orders, prime ideals, class groups,
-  units and regulators. A certified result with only GRH in `assumes` is
-  proven by default (see `lib/_erh.py`). In Sage mode use `proof=True,
-  unconditional=True` for the independent certificate, or call
-  `nf.bnf_certify` directly. Quadratic class groups to |D| ~ 10^60; integer factoring
+  units and regulators. A certified result with only GRH in `assumes` rests on
+  the Riemann hypothesis for the L-functions of number fields, which counts as
+  proven here ([the proofs and their Lean formalization](https://www.math.uwaterloo.ca/~mrubinst/openai_erh/)).
+  In Sage mode `proof=True, unconditional=True` gives a certificate without it,
+  as `nf.bnf_certify` does, for smaller discriminants. Quadratic class groups to |D| ~ 10^60; integer factoring
   (ECM and the quadratic sieve); discrete logarithms in a subgroup of prime order modulo a
   prime (`nf.dlog(h, g, p, q)`, index calculus and Pollard rho; general orders via `sage.discrete_log`); Hermite and Smith forms, LLL; complex roots to any precision.
 - `sagebrush.mf`: modular forms of weight k >= 2 with character:

@@ -169,7 +169,7 @@ try {
   ok("TT-binary", /can't show/.test(told) && !/Shown beside/.test(told) && (await one.tabs()).length === n1, "a file this page can't show: said to the agent, no tab opened", { told, tabs: await one.tabs() });
 
   // (the place it's in registered again: drawn from the one there is now)
-  await one.ev(`(() => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], was = [...R.registered.values()].find((l) => l.kind === "browser"); window.__reads = 0; const now = Object.create(was, { read: { value: (p) => (window.__reads++, was.read(p)) } }); R.registered.set(was.id, now); for (const f of [...R.watchers]) f(); return true; })()`);
+  await one.ev(`(() => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], was = [...R.registered.values()].find((l) => l.kind === "browser"); window.__reads = 0; const now = Object.create(was, { read: { writable: true, value: (p) => (window.__reads++, was.read(p)) } }); R.registered.set(was.id, now); for (const f of [...R.watchers]) f(); return true; })()`);
   ok("TT-image-place", await one.seen(`window.__reads === 1 && !!document.querySelector('#artifacts .file-body img')?.naturalWidth`, 5000), "…and drawn again once its place is registered anew", await one.ev(`window.__reads`));
 
   // ---- one file, opened by the agent and from the sidebar: one tab
@@ -201,7 +201,8 @@ try {
   //      and in the editor
   await two.front(); await rowIn(two, "notes.txt"); await two.click(row("notes.txt"));
   const shownIn = (t, w) => t.seen(`[...document.querySelectorAll('#artifacts .file-body')].some((b) => b.getClientRects().length && (b.innerText + [...b.querySelectorAll("textarea")].map((x) => x.value).join("")).includes(${JSON.stringify(w)}))`, 5000);
-  const toggle = (t) => t.ev(`([...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => b.getClientRects().length).click(), true)`);
+  const TOGGLE = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => /^(✎ Edit|View)$/.test(b.textContent) && b.getClientRects().length)`;
+  const toggle = async (t) => { await t.until(`!!${TOGGLE}`, 5000); await t.ev(`(${TOGGLE}.click(), true)`); };
   await shownIn(two, "line one");
   await one.front(); await one.click(row("notes.txt")); await shownIn(one, "line one");
   const write = async (t, w) => { await t.front(); await t.ev(`(() => { const x = [...document.querySelectorAll('#artifacts textarea.code-edit')].find((b) => b.getClientRects().length); x.focus(); x.setSelectionRange(x.value.length, x.value.length); return true; })()`); await t.send("Input.insertText", { text: w }); };

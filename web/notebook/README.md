@@ -59,7 +59,9 @@ An output is **stale** when the current interpreter did not compute it:
 after Restart, after switching to another interpreter, or when it was loaded
 from storage or from another tab (the option `staleOnLoad: true`, which the
 full page uses). It stays visible, dimmed and labeled "stale", until its
-cell runs again. On the full page each notebook has its own interpreter (the
+cell runs again. With `staleWhenChanged: true` as well (a published notebook's
+page), an output saved with the code beside it isn't: only a change of that
+code makes it stale, till the code runs or is as it was. On the full page each notebook has its own interpreter (the
 four most recently used stay alive). The console is a scratchpad with its
 own interpreter, apart from every notebook (design/reactive-notebook.md).
 

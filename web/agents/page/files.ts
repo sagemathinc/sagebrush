@@ -15,18 +15,20 @@ import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
-import { FILES, homeRenamed, paneOf, saveHome } from "./home";
-import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, saveDownload, type Host } from "./pane";
+import { FILES, fileBehind, homeRenamed, paneOf, saveHome } from "./home";
+import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, saveDownload, shownHost, type Host } from "./pane";
 import { movedKernels } from "./host-kernel";
 import { noted } from "../moves";
 import { movedHistories } from "../notebook-chrome";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
-import { isQuiet, onQuiet } from "./host-live";
+import { isQuiet, linkOf, onQuiet, onTried } from "./host-live";
+import { comingWords } from "./host-state";
 import { openShellIn } from "./host-term";
 import { driveHas, driveHere, driveKept, driveLine, driveOn, onDrive, openDriveDialog } from "./host-drive";
 import { hooks } from "./hooks";
+import { earlyWords } from "./early-words";
 import { type OpenInto, openInto, pinTab, stillThere, type TabHow, threadOfKey } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace, sizeText } from "../../workspace/files-tree";
@@ -588,9 +590,12 @@ export const filesTree = () => tree;
 const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "laptop" : loc.kind === CLOUD_PLACE ? "mine" : "computer");
 /** a host that's connected, but hasn't answered just now (page/host-live.ts) */
 const silentHost = (loc: FileLocation) => loc.kind === "machine" && isQuiet(loc.id.slice("machine:".length));
+/** what a host that isn't connected is doing: "connecting…", "restarting…"; "": nothing, it's offline (page/host-state.ts) */
+const comes = (loc: FileLocation) => { const r = loc.kind === "machine" && loc.status() === "offline" && !loc.copied?.() && hostRecords().find((x) => `machine:${x.id}` === loc.id); return r ? comingWords(linkOf(r)) : ""; };
 // (a place's line: whether it's live, and whether the person changes files there from here)
 function placeLine(loc: FileLocation): string {
   const st = loc.status(), c = loc.copied?.();
+  if (comes(loc)) return comes(loc);
   if (st === "offline") return c ? `offline · read only copy, ${agoWords(c.time)}` : "offline";
   if (st === "locked") return "locked: sign in to read it";
   if (silentHost(loc)) return "not answering…";
@@ -707,6 +712,10 @@ export function goingAlong(from: string): (to: string | null) => void {
     for (const f of hooks.fileMoved) f(a, b);
     if (follow(FILES)) saveHome();
     if (state.threads.map((t) => follow(t)).some(Boolean)) save();
+    // (beside a host's chats too: those open at once, the kept ones of the others after)
+    void hostAgents?.follow(from, follow).catch((e) => console.warn("following a moved file:", e));
+    // (and what didn't go along is let go on where it is: nothing stays held)
+    for (const h of open()) h.stay?.();
     setHeadKey("");
     renderArtifacts();
   };
@@ -789,7 +798,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   const WAITS = new Set(["starting", "locked", "offline", "error", "missing", "compaction", "other-account"]);
   const places = (): TreePlace[] => inOrder().map((loc) => {
     const mine = loc.id === "browser" ? myFilesView() : null;
-    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc) || (!!mine && WAITS.has(mine.state)), ...(mine && WAITS.has(mine.state) && mine.state !== "error" ? { none: "(none here yet)" } : {}), line: mine ? mine.line : placeLine(loc), quiet: mine ? mine.line === "saved" : QUIET.has(placeLine(loc)), icon: mine ? "mine" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, ...(mine?.used === undefined ? {} : { used: { text: `${sizeText(mine.used)} used`, title: `My files takes ${sizeText(mine.used)} in Cloud, encrypted, with the earlier versions of its files` } }) };
+    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : comes(loc) ? "connecting" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc) || (!!mine && WAITS.has(mine.state)), ...(mine && WAITS.has(mine.state) && mine.state !== "error" ? { none: "(none here yet)" } : {}), line: mine ? mine.line : placeLine(loc), quiet: mine ? mine.line === "saved" : QUIET.has(placeLine(loc)), icon: mine ? "mine" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, ...(mine?.used === undefined ? {} : { used: { text: `${sizeText(mine.used)} used`, title: `My files takes ${sizeText(mine.used)} in Cloud, encrypted, with the earlier versions of its files` } }) };
   });
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
@@ -812,6 +821,21 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       //  any other file as a place's file, shown as it is)
       if (loc.kind === "browser") void ws.stat(a.path).then((e) => !stillThere(into) ? undefined : !e ? treeToast(`${a.path} isn't there any more`, { ms: 4000 }) : !how.shows || how.shows(e) ? how.openEntry(e, "here", tab, into) : asPlace(loc), (e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
       else asPlace(loc);
+    },
+    // (what's typed from its Enter on goes into its first cell, with the cursor)
+    writes: () => {
+      const early = earlyWords("New notebook");
+      return {
+        not: early.lost,
+        into: (a) => void (async () => {
+          const its = () => [...hosts.entries()].find(([key, h]) => { const f = fileOfHost(key); return h.nb && f?.place === a.place && f.path === a.path; })?.[1].nb;
+          for (const till = Date.now() + 20_000; !its() && Date.now() < till; ) await new Promise((r) => setTimeout(r, 30));
+          const nb = its();
+          await (nb?.drawn ?? nb?.ready);
+          const first = nb?.el.querySelector<HTMLTextAreaElement>(".cell .ed textarea");
+          if (first) await early.into(first, shownHost()?.nb !== nb); else early.lost();
+        })().catch(early.lost),
+      };
     },
     // (a file or folder about to move: what's open of it beside the chat saved first)
     moving: async (a, to) => {
@@ -867,7 +891,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       return [{ label: driveKept(id) ? "Saved in Cloud…" : "Save in Cloud…", run: () => openDriveDialog(rec, kind === "folder" ? a.path : undefined) }];
     },
     // (the file shown beside the chat: its row highlighted)
-    shown: () => fileOf(paneOf().artifacts.find((x) => x.id === openArtifact)),
+    shown: () => fileOf(fileBehind() ? undefined : paneOf().artifacts.find((x) => x.id === openArtifact)),
     // (the 3D view, as the prototype's place menu has it: a folder's (the place's top, any folder: "3D view"), and a
     //  notebook's ("View in 3D", its last edits here saved first); This browser's files, the ones the 3D view reads)
     ...(space3dHere() ? {
@@ -885,6 +909,11 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
   onLocations(() => tree?.refresh());
   onQuiet.add(() => tree?.redraw());
+  // (…and as one is tried, or that ends: its line says so. Drawn only where a line is another then: one that's off is
+  //  tried again and again)
+  const lines = () => locations().map(comes).join();
+  let said = lines();
+  onTried.add(() => { if (said !== (said = lines())) tree?.redraw(); });
   onSideOrder(() => tree?.redraw());
   onDrive.add(() => tree?.redraw());
   // (My files: its line, and its notice at the top of Files)
