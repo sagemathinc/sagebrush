@@ -17,7 +17,7 @@ import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 47);
+const mine = await inParts(import.meta.url, 4, 48);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -407,6 +407,7 @@ try {
     const rows = Array.from({ length: 52 }, (_, i) => ({
       id: id(i), key: i ? id(i) : key, host: H.transport.keys.id, page: "closed", at, typed: at + i, artifacts: [],
       choice: i === 0 ? choice : i === 1 ? kept : { agent: "claude" },
+      ...(i === 0 ? { tags: ["landing", "qa"], handle: "lab-tests" } : {}),
     }));
     const texts = Object.fromEntries(rows.map((r, i) => [r.id, `draft ${i}`]));
     await K.ev(`(localStorage.setItem("${NEW}", JSON.stringify(${JSON.stringify(rows)})), localStorage.setItem("${DRAFTS}", JSON.stringify(${JSON.stringify(texts)})), true)`);
@@ -415,7 +416,12 @@ try {
     ok("HN-choice", short.length === 2 && short.some((x) => x.id === id(0) && x.key === key && x.choice?.mode === choice.mode) &&
       short.some((x) => x.id === id(1) && x.choice?.kept?.agent === "claude" && x.choice.kept.mode === "default"),
       "the two compact drafts keep their chosen and remembered modes and the separate creation key", short);
-    const B = await tab(); await B.has(id(0)); await B.pick(id(0)); await B.enter();
+    const B = await tab(); await B.has(id(0)); await B.pick(id(0));
+    const again = await K.ev(`JSON.parse(localStorage.getItem("${NEW}")).find((x) => x.id === "${id(0)}")`);
+    const project = (x) => x?.handle === "lab-tests" && x.tags?.join() === "landing,qa";
+    ok("HN-choice-project", short.some((x) => x.id === id(0) && x.page !== again?.page && project(x)) && project(again),
+      "the project, other tags and agent name survive compaction and reopening in another tab", again);
+    await B.ev(`(document.querySelector("#send").click(), true)`);
     await B.until(`/^[a-z2-7]{16}$/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")`);
     const log = H.chats.get(await B.shown());
     for (let i = 0; i < 100 && !log.after(0, 100, 1 << 20).some((e) => e.method === "chat.message"); i++) await sleep(50);
