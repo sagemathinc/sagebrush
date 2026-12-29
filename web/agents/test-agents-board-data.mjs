@@ -3,7 +3,7 @@
 // for as one connects and as a thread changes; a first reading that failed, asked for again by itself; a change that comes
 // while it's being read; an older host; one forgotten; what needs the person.
 //   bun web/agents/test-agents-board-data.mjs
-import { needs, openBoards } from "./board/data.ts";
+import { asksOf, needs, openBoards } from "./board/data.ts";
 import { BOARD_DRAFTS, FILE_KEPT_PREFIX, FILES_AT_KEY, FILES_MOVED, forgetKept, HOST_TERMS, NOTE_DRAFTS, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
 
 let fails = 0, checks = 0;
@@ -35,15 +35,15 @@ ok(boards.get("a").on === false && !boards.get("a").loaded && a.said.length === 
 a.on(); await calm(20);
 ok(boards.get("a").has && boards.get("a").threads.has("t1") && a.said.length === 3, "connected: its board is read", a.said);
 
-a.said.length = 0; a.threads = [head("t1", { waiting: true }), head("t2")];
+a.said.length = 0; a.threads = [head("t1", { asks: "waits" }), head("t2")];
 a.tell("t2"); a.tell("t1"); a.tell("t2"); await calm(20);
 ok(a.said.filter((m) => m === "board.thread").length === 2 && !a.said.includes("board.list") && boards.get("a").threads.has("t2"), "threads changed: each is asked for once, never the whole list", a.said);
-ok(boards.need() === 1, "a question that waits counts");
+ok(boards.need() === 0 && asksOf(boards.get("a").threads.get("t1")) === "waits" && asksOf(head("x", { waiting: true })) === "waits" && asksOf(head("x", { waiting: false })) === undefined && asksOf(head("x", { asks: "answered" })) === "answered", "an agent's question waits for an agent, also as an older host says it: it isn't counted as the person's");
 a.said.length = 0; for (let i = 0; i < 9; i++) a.tell(`t${i}`); await calm(20);
 ok(a.said.join() === "board.list,board.mine,board.proposals", "many at once: the board is read again instead", a.said);
 a.threads = [head("t1", { waiting: true, state: "done" })]; a.tell("t1"); a.tell("t2"); await calm(20);
 ok(boards.get("a").threads.size === 0 && boards.need() === 0, "done: out of the list, and nothing waits", [...boards.get("a").threads.keys()]);
-ok(needs({ threads: new Map([["t", head("t", { waiting: true, state: "done" })]]), proposals: [], mine: [] }).size === 0 && [...needs({ threads: new Map(), proposals: [{ thread: head("t"), post: {} }, { thread: head("t"), post: {} }], mine: [{ thread: "u", doubt: true }, { thread: "v" }] })].map(([k, v]) => k + JSON.stringify(v)).join() === 't{"rules":2},u{"doubt":true}', "what needs the person: a rule, one in doubt; not a question whose thread is done");
+ok(needs({ threads: new Map([["t", head("t", { asks: "waits" })]]), proposals: [], mine: [] }).size === 0 && [...needs({ threads: new Map(), proposals: [{ thread: head("t"), post: {} }, { thread: head("t"), post: {} }], mine: [{ thread: "u", doubt: true }, { thread: "v" }] })].map(([k, v]) => k + JSON.stringify(v)).join() === 't{"rules":2},u{"doubt":true}', "what needs the person: a rule, one in doubt; not an agent's question");
 a.posts = [{ id: "p1", by: { person: true } }]; a.mine = [{ id: "p1", thread: "t3", holds: true }]; a.threads = [head("t3")]; a.said.length = 0; a.tell("t3"); await calm(20);
 ok(boards.get("a").mine.length === 1 && a.said.includes("board.mine") && !a.said.includes("board.proposals"), "a post of the person's in it: theirs are asked for again", a.said);
 a.off(); ok(!boards.get("a").on && boards.get("a").failed === "off" && boards.get("a").threads.size === 1, "gone: what was read stays, and why it's off is said");

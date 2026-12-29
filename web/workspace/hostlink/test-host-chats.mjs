@@ -25,6 +25,8 @@ process.env.TZ = "UTC";
 // ---- what a browser keeps of a host's answers: only so much
 {
   const row = (i, title = "A chat") => ({ id: `c${i}`, title, agent: "claude", created: i, updated: i });
+  const ended = { ...row(1), stopped: { turn: "t", kind: "network", says: "Provider error", at: 20, again: 100 } };
+  ok(!("stopped" in keptList([ended])[0]) && ended.stopped.again === 100, "the kept list omits the live error and retry time without changing the live list");
   const all = Array.from({ length: 600 }, (_, i) => row(i)), big = keptList([...all, row(1000, "x".repeat(3e6)), ...Array.from({ length: 50 }, (_, i) => row(700 + i, "y".repeat(20_000)))]);
   ok(keptList(all).length === 500 && keptList(all)[0].id === "c599" && all[0].id === "c0", "a host's list: its latest 500 chats are kept");
   ok(JSON.stringify(big).length <= LIST_KEPT + 2 && big.length > 15 && !big.some((c) => c.id === "c1000"), "…and no more than so many characters, however long their titles: one too long alone takes no other's place", { rows: big.length, chars: JSON.stringify(big).length });
