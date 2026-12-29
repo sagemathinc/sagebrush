@@ -40,7 +40,7 @@
 // - Close: the newest text written first, then what still isn't written kept as a copy beside the file (name
 //   (copy).ext) where the location takes new files, all within bounded time; else handed back to the page (a
 //   download), the doc kept open so a Try again can keep it.
-import { lf, withEnds } from "./line-ends";
+import { type Form, formOf as dec, lf, withEnds } from "./line-ends";
 import { type FileLocation, isGone } from "./locations";
 import { copyPath } from "./copy-name";
 
@@ -79,15 +79,6 @@ export type DocEvents = {
 
 const enc = new TextEncoder();
 const BOM = "\uFEFF";
-/** A file's text: as shown (text: "\n" endings, no byte-order mark) and as the file has it (raw, and bom). */
-type Form = { text: string; raw: string; bom: boolean };
-const dec = (b: Uint8Array): Form | null => {
-  let t: string;
-  try { t = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b); } catch { return null; }
-  if (t.includes("\0")) return null; // (a data file whose bytes happen to be valid UTF-8)
-  const bom = t.startsWith(BOM), raw = bom ? t.slice(1) : t;
-  return { text: lf(raw), raw, bom };
-};
 /** `text` with the file's own line endings: what wasn't changed keeps each of its endings. */
 const withEndings = (f: Form, text: string) => (f.raw === f.text ? text : withEnds(f.raw, text));
 const msg = (e: unknown) => String((e as Error)?.message ?? e);
@@ -145,6 +136,7 @@ export class LocationDoc {
   private unread = false; // (a read was dropped or not made for it: made once it's known where the file is)
   private held: Promise<void> | null = null;
   private ofCopy = false; // (read last from the place's saved copy, not the place itself)
+  private kept = false; // (shown from what this browser or the saved copy has of it, not compared with the place's yet)
   private go: (() => void) | null = null;
   /** (…and it was: not read since) */
   private renamed = false;
@@ -165,6 +157,7 @@ export class LocationDoc {
     this.base = { sha: k.sha256, version: k.version };
     this.form = f;
     this.saved = this.latest = f.text;
+    this.kept = true;
     this.ev.text(f.text);
     this.set({ kind: "clean" });
     return this.changedElsewhere();
@@ -176,6 +169,8 @@ export class LocationDoc {
   holds(): boolean { return this.base !== null || this.draft !== null; }
   /** whether what's shown was read from the place's saved copy */
   copied(): boolean { return this.ofCopy; }
+  /** whether what's shown is known to be what the place has, or had since it was opened */
+  compared(): boolean { return !this.kept; }
   /** whether it can't be written only for now: its place isn't connected; what's typed meanwhile is kept, and saved then */
   waits(): boolean { return this.st.kind !== "gone" && (this.base !== null || this.draft !== null) && !this.loc.writable() && this.loc.status() !== "online"; }
   /** the person's text now */
@@ -335,7 +330,7 @@ export class LocationDoc {
     waits();
     this.readMs = Math.max(this.readMs, Date.now() - t);
     if (heard && !r.copied) { const f = dec(r.bytes); if (f) heard(f.text, r.version); }
-    this.ofCopy = !!r.copied;
+    this.ofCopy = this.kept = !!r.copied;
     this.form ??= dec(r.bytes); // (text put back over a file not read till now: written with its line endings)
     return r;
   }
@@ -602,7 +597,11 @@ export class LocationDoc {
       return;
     }
     // (unchanged there, and a save of ours that couldn't be made (offline) is still owed: made now)
-    if (v.version === this.base.version) { if (this.st.kind === "failed" && this.unsaved() && this.loc.writable()) void this.save(); return; }
+    if (v.version === this.base.version) {
+      if (this.kept && !this.loc.copied?.()) { this.kept = false; this.ev.state(); }
+      if (this.st.kind === "failed" && this.unsaved() && this.loc.writable()) void this.save();
+      return;
+    }
     // (maybe a write of ours that never answered, or a change that merges with the person's: read, to know)
     if (unsaved && !this.sent.length && !this.ev.merge) { this.theirs = { version: v.version, sha: null }; this.set({ kind: "conflict", why: "changed" }); return; }
     await this.read();
