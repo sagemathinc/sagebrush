@@ -58,7 +58,7 @@ import { renderHeader } from "./header";
 import { openHostShell } from "./host-term";
 import { sayAsks, sayWhileReading } from "./say";
 import { uiNext } from "./ui-flag";
-import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
+import { bare, modeWords, mountApprovals, showNoAsk, syncApprovals, syncUse, useOf } from "./host-may";
 import { codexDefault, defaultLevel, modelsFrom, type Row, rowOf, rows, runsOn } from "./runs-on";
 import { drawLine, lineMenu, lineMenuStays, lineOf } from "../om/settings";
 import { importAgent, mountAgentFiles } from "./agent-file-menu";
@@ -1623,7 +1623,8 @@ function drawLineOf(chat: string) {
   if (!l || (!dr && !s)) { const box = $("#agent-opts"); if (box.querySelector(":scope > .om-line") && !lineOf(box, chat)) { box.replaceChildren(); box.hidden = true; } return; }
   const c: Choice = dr ? dr.choice : { ...s! }, on = runsThere(l, c, id), open = c.agent === "open";
   const name = open && !l.open?.models.some((m) => m.id === c.model) ? (l.open ? "Choose a model" : "Open model") : on.model || "Default model";
-  drawLine($("#agent-opts"), { chat, label: name, bits: [open ? c.effort || levelOf(l, "open", c.model) || "" : on.effort], warns: [], menu: true }, () => lineMenuOf(chat));
+  const line = drawLine($("#agent-opts"), { chat, label: name, bits: [open ? c.effort || levelOf(l, "open", c.model) || "" : on.effort], warns: [], menu: true }, () => lineMenuOf(chat));
+  showNoAsk(line, chat, l.chats.modes[c.agent], modeIn(l, c), () => hostAgents.use(chat));
 }
 if (typeof window !== "undefined" && uiNext()) {
   hooks.headerRender.push((t) => { drawLineOf(t.id); lineMenuStays(); });

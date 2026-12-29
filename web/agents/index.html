@@ -599,6 +599,9 @@
   .stop-confirm button.danger { color: light-dark(#fff, #10140f); background: var(--bad); border-color: var(--bad); }
   #agent-opts { max-width: 760px; margin: 4px auto 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 13px; color: var(--muted); }
   body.line-room #agent-opts[hidden] { display: flex !important; visibility: hidden; height: 21.25px; } /* (its line's, om/settings.ts) */
+  #agent-opts .no-ask { flex: none; font: inherit; font-size: 12.5px; padding: 0 4px; border-radius: 5px; border: 0; color: light-dark(#994906, #efa66d); background: transparent; cursor: pointer; }
+  #agent-opts .no-ask:is(:hover,:focus-visible) { text-decoration: underline; }
+  @media (max-width: 640px) { #agent-opts:has(.no-ask) { gap: 2px; } }
   #agent-opts select { border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; padding: 2px 0; }
   #agent-opts select:hover { color: var(--ink); }
   /* (the keys, once there's something to send: the empty prompt shows none, #1806; the place is kept, nothing moves) */
