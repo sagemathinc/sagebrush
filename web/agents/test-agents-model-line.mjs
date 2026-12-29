@@ -193,7 +193,8 @@ try {
   await show(claude); await openMenu(); await item("high"); for (let i = 0; i < 60 && meta(claude).effort !== "high"; i++) await sleep(50);
   ok("ML-level", meta(claude).effort === "high" && await lineIs("/ · high$/"), "a thinking level chosen there", [meta(claude).effort, await line()]);
   await openMenu(); await item("Agent and model…"); ok("ML-claude-rows", await seen(`!!document.querySelector('${D} [data-k="Thinking"]')`, 5000), "its last row opens the same window"); await button("Cancel"); await closed();
-  await ev(`(document.querySelector('#threads .tnew-host[title="New chat on lab box"]').click(), true)`); await until(`!document.querySelector("#log .turn")`, 5000); await sleep(300);
+  // (offered what was used last there: here Claude Code)
+  await ev(`(localStorage.setItem("sb-host-chat-choice-v1", '{"${H.transport.keys.id}":{"agent":"claude"}}'), document.querySelector('#threads .tnew-host[title="New chat on lab box"]').click(), true)`); await until(`!document.querySelector("#log .turn")`, 5000); await sleep(300);
   await openMenu(); await item("Agent and model…"); await until(`!!document.querySelector('${D} [data-k="Agent"]')`, 5000); await row("Agent", "open"); await row("Model", small); await button("Save"); await closed();
   await openMenu(); await item("Big 9B"); await lineIs("/^Big 9B/");
   ok("ML-new", (await line()) === "Big 9B", "a new chat, before its first message: chosen for it", await line());
