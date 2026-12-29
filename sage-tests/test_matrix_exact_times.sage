@@ -15,3 +15,10 @@ M = matrix(ZZ, 60, 60, lambda i, j: (i*j + 3*i + 7*j^2 + 5) % 101 - 50); e = vec
 r, quick = timed(lambda: len(M.maxspin(e))); print(r); print(quick)
 N = block_diagonal_matrix(M[:30, :30], M[30:, 30:])
 r, quick = timed(lambda: len(N.maxspin(e))); print(r); print(quick)
+# the span of v, v A, v A^2, ... for four, three and nine unrelated square roots, and the eigenvectors of the first matrix
+r = lambda n: AA(n).sqrt()
+A = matrix(AA, 2, [r(2), r(3), r(5), r(7)])
+s, quick = timed(lambda: len(A.maxspin(vector(AA, [1, 1])))); print(s); print(quick)
+s, quick = timed(lambda: len(matrix(AA, 3, [r(2), r(3), r(5), r(3), r(5), r(2), r(5), r(2), r(3)]).maxspin(vector(AA, [1, 0, 0])))); print(s); print(quick)
+s, quick = timed(lambda: len(matrix(AA, 3, [r(n) for n in (2, 3, 5, 6, 7, 10, 11, 13, 14)]).maxspin(vector(AA, [1, 0, 0])))); print(s); print(quick)
+s, quick = timed(lambda: [(z, len(V)) for z, V, e in A.eigenvectors_right()]); print(s); print(quick)

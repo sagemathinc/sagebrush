@@ -841,7 +841,7 @@ def _span_for(A, v, w):
     else:
         raise NotImplementedError("maxspin for vectors over %r is not available in sagebrush yet" % (P,))
     ff._admit_size(K, len(v), len(v), 2)
-    return _Span(K)
+    return _AlgebraicSpan(K, 40 + len(v)) if type(K).__name__ in ("_AlgebraicField", "_AlgebraicRealField") else _Span(K)
 
 
 def _into(K, x):
@@ -946,6 +946,64 @@ class _RationalSpan(_Span):
                 return False
             new = True
         return new
+
+
+class _AlgebraicSpan(_Span):
+    """The same over AA and QQbar.  Independence is proved by an elimination with enclosures of the numbers, which needs
+    no field that contains them all; a dependence by the rank, exactly.
+
+    An enclosure (a, b, e) of a number z: S z is at most e from a + b i, integers, S a power of 10."""
+
+    def __init__(self, K, digits):
+        super().__init__(K)
+        self.vectors, self.digits = [], digits
+
+    def add(self, v):
+        from _sage_ffmat import _echelon
+        v = [_into(self.K, x) for x in v]
+        self.hold(v)
+        self.vectors.append(v)
+        k = len(self.vectors)
+        if k > len(v):
+            return False
+        if self._certain(v):
+            return True
+        if len(_echelon(self.vectors, self.K, len(v), False)[1]) < k:
+            return False
+        while True:  # (enough digits show it now)
+            self.digits, self.rows = 4 * self.digits, []
+            if all(map(self._certain, self.vectors)):
+                return True
+
+    def _certain(self, v):
+        """Take v into the elimination, if the enclosures show that it is independent of the rows there."""
+        S, zero, row = 10 ** self.digits, (0, 0, 0), []
+        for x in v:
+            t = x._ball(self.digits)
+            row.append((int(t[0] * S), int(t[1] * S), int(t[2] * S) + 3) if any(t) else zero)
+
+        def times(x, y):
+            (a, b, e), (c, d, f) = x, y
+            return (a * c - b * d) // S, (a * d + b * c) // S, ((abs(a) + abs(b)) * f + (abs(c) + abs(d)) * e + e * f) // S + 3
+
+        for j, r in self.rows:
+            c = row[j]
+            if c != zero:
+                for i, y in enumerate(r):
+                    if y != zero:
+                        (a, b, e), (s, t, f) = row[i], times(c, y)
+                        row[i] = a - s, b - t, e + f
+                row[j] = zero  # (r is 1 there)
+        least = [max(abs(a), abs(b)) - e for a, b, e in row]
+        m = max(least)
+        if m <= 0:
+            return False
+        j = least.index(m)
+        a, b, e = row[j]
+        n = a * a + b * b
+        c = a * S * S // n, -b * S * S // n, e * S * S // (m * m) + 3
+        self.rows.append((j, [times(c, x) if x != zero else zero for x in row]))
+        return True
 
 
 def _exact_parts(x):
@@ -1079,7 +1137,7 @@ class _SymbolicSpan:
         try:
             for x in entries:
                 sa.QQbar(x)
-            self.span = _Span(sa.QQbar)
+            self.span = _AlgebraicSpan(sa.QQbar, 40 + len(v))
         except (TypeError, ValueError, NotImplementedError):
             if any("." in str(x) for x in entries):
                 try:

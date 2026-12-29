@@ -417,11 +417,24 @@ def _closed_pairs(A, side=None):
     """[(value, basis of its eigenspace or None, multiplicity)] over QQbar, or
     AA's real ones, of a matrix over it that has irrational entries, computed
     over a number field that contains them; None if all entries are rational.
-    The bases are computed for a side only."""
+    The bases are computed for a side only.
+
+    With n = 2, entries a, b, c, d in four independent quadratic fields, and b^2, c^2 rational: the values come from the
+    field of the trace and the determinant, QQ(a, d, b c), half as large as that of the entries, and z has the one vector
+    (1, (z - a)/b), from the left (1, (z - a)/c)."""
     from _sage_ffmat import FFMatrix
     from _sage_qqbar import QQbar
     n = A.nrows()
-    L, values = _common_field([x for r in A._rows for x in r])
+    entries = [QQbar(x) for r in A._rows for x in r]
+    order = _ft.cmp_to_key(lambda s, t: _closed_order((_own_root(s[0]), s[2]), (_own_root(t[0]), t[2])))
+    gens = {tuple(x._gen.g) for x in entries if x._gen is not None}
+    if n == 2 and len(gens) == 4 and all(len(g) == 3 for g in gens) and _least_degree(gens) == 16 and not any(
+            x._minpoly_coeffs()[1] for x in entries[1:3]):
+        a, b, c, d = entries
+        beside = c if side == "left" else b
+        return sorted(((z, [[QQbar(1), _shown((z - a) / beside)]] if side else None, e)
+                       for z, e in closed_roots([a * d - b * c, -a - d, QQbar(1)]) if A._base is QQbar or z._is_real()), key=order)
+    L, values = _common_field(entries)
     if L is None:
         return None
     B = FFMatrix(L, [values[i * n:i * n + n] for i in range(n)], n)
@@ -433,7 +446,7 @@ def _closed_pairs(A, side=None):
         else:
             some = [(_shown(_own_root(QQbar(f.root))), [[_shown(QQbar(x)) for x in v] for v in _kernel_rows(_shifted(T, f.root))] if side else None)]
         out += [(z, vs, f.e) for z, vs in some if A._base is QQbar or z._is_real()]
-    out.sort(key=_ft.cmp_to_key(lambda s, t: _closed_order((_own_root(s[0]), s[2]), (_own_root(t[0]), t[2]))))
+    out.sort(key=order)
     return out
 
 

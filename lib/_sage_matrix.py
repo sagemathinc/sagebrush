@@ -6593,7 +6593,7 @@ def _maxspin(A, v):
     n = A.nrows()
     if A.ncols() != n or len(v) != n:
         raise TypeError("maxspin needs a square matrix and a vector of its degree")
-    from _sage_matrix_more import _span_for, _entry_bytes
+    from _sage_matrix_more import _span_for, _entry_bytes, _AlgebraicSpan
     _shape(n, 2 * n)
     w = v * A
     P = w.base_ring()
@@ -6606,6 +6606,8 @@ def _maxspin(A, v):
     step, held, last = n * max(_entry_bytes(x) for r in A._rows for x in r), 0, None
     while span.add(v):
         out.append(v)
+        if len(out) == n and isinstance(span, _AlgebraicSpan):
+            break  # (the next product is the dearest, and depends on these)
         now = size(v)
         held += now
         _check_allocation("The next of the vectors v, v A, v A^2, ...", 3 * (held + now + max(step, now - (last or now))), allowance, "one list")
