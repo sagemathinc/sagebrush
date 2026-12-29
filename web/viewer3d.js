@@ -1619,7 +1619,15 @@ void main(){
     }
     // solids and sheets given by a formula (web/solid3d.js; WebGL2)
     const solids = [];
-    if (gl2) for (const s of geo.solids) { const d = window.SagebrushSolid3d.make(gl, compile, s.o, s); if (d) solids.push(d); }
+    for (const s of geo.solids) {
+      const d = gl2 ? window.SagebrushSolid3d.make(gl, compile, s.o, s) : null;
+      // (never a part of the picture without a word)
+      if (!d) {
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        return explain("This is a still picture: the interactive 3D view needs WebGL 2 for a solid given by a formula, and this browser's graphics " + (gl2 ? "did not take the formula." : "has only WebGL 1."));
+      }
+      solids.push(d);
+    }
     const groundRGB = sceneColor(scene.background) ? hex(sceneColor(scene.background)) : null;
     const glow = gl2 && glows ? window.SagebrushGlow3d.make(gl, compile, geo.glow) : null;
     // the frame: the box's 12 edges

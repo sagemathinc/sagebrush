@@ -61,6 +61,22 @@ try {
     ok(shown && !error && lit > 20000 && colours > 25, `${material}: drawn (${lit} pixels, ${colours} shades)`);
   }
 
+  // a browser whose graphics can't draw a formula keeps the still picture, whole, and says why
+  for (const [what, spoil] of [["with WebGL 1 only", `HTMLCanvasElement.prototype.getContext = function (t, o) { return t === "webgl2" ? null : real.call(this, t, o); }`],
+    ["whose compiler refuses the formula", `WebGL2RenderingContext.prototype.shaderSource = function (s, t) { return source.call(this, s, t.includes("dist") || t.includes("steps") || t.includes("march") ? "no" : t); }`]]) {
+    const [shown, svg, why, views] = await ev(`(() => {
+      const real = HTMLCanvasElement.prototype.getContext, source = WebGL2RenderingContext.prototype.shaderSource;
+      ${spoil};
+      try {
+        document.body.innerHTML = '<div id="c" style="width:600px"><svg></svg></div>';
+        const box = document.getElementById("c"), shown = SagebrushViewer3d.mount(box, ${JSON.stringify(scene([ball(1), { type: "mesh", pos: [-1.2, -1.2, 0, 1.2, -1.2, 0, 0, 1.2, 0], idx: [0, 1, 2], color: "#ff0000" }]))});
+        return [shown, box.querySelector("svg").style.display, box.textContent, box.querySelectorAll("canvas").length];
+      } finally { HTMLCanvasElement.prototype.getContext = real; WebGL2RenderingContext.prototype.shaderSource = source; }
+    })()`);
+    ok(shown === false && svg === "" && /still picture.*formula/.test(why) && !views, `a browser ${what} shows the still picture and says why: ${why}`);
+  }
+  said.length = 0; // (the refused formula's own complaint)
+
   const lights = scene([ball(0.5, { material: "film" }), { type: "lines", pos: [-1, -1, 0, 1, -1, 0, 1, -1, 0, 1, 1, 0], color: "#58f0c8", width: 1.5, glow: 1 }, { type: "points", pos: [-1, 1, 0, 0, 0, 0], color: "#ffd9a0", size: 12, glow: 1 }], { background: "#070813", ink: "#f6f4ff" });
   const layer = `document.querySelector(".sb3d-light")`, resting = `${layer}?.style.display === ""`;
   // (alive: false is the picture as it is while the view moves, however long the machine takes for it)

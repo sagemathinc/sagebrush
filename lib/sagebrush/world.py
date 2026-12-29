@@ -437,10 +437,8 @@ def _shell(r, R):
 def _extent(f, given):
     """The box of the solid f <= 0, a little larger than it; the ranges the person gave stay as they are."""
     if None in given:
-        for r in given:
+        for v, r in zip((X, Y, Z), given):
             if r:
-                k = given.index(r)
-                v = (X, Y, Z)[k]
                 f = Formula("max", f, Formula("max", v - r[1], r[0] - v))
         R = None
         if _clear(f, _shell(1024.0, _INF), 60):
