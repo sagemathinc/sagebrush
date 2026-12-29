@@ -636,21 +636,21 @@ try {
     await ev(`(localStorage.setItem("sb-hosts-v1", window.hosts0), dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
     await until(`!!document.querySelector('#threads [data-thread="${docs.id}"]')`, 15000);
     delete after["sensor.list"];
-    // (Home shown over the chosen chat, and not left, as a file open there can't be saved: nothing for the chat behind it)
+    // (Home shown over the chosen chat, and not left, as a file open there can't be saved, nor a copy of it: nothing for the chat behind it)
     await ev(`(document.querySelector('#threads [data-thread="${docs.id}"]').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(docs.id)}`);
     await mouse("#brand"); await until(`document.body.classList.contains("file-main")`);
     const treeRow = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === "held.txt")`, shownHost = `document.querySelector("#artifacts .pane-host:not([hidden])")`, area = `${shownHost}?.querySelector("textarea.lf-edit")`, place = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:${ID}")`;
     await until(`!!${treeRow}`); await ev(`(${treeRow}.click(), true)`);
     await until(`[...${shownHost}?.querySelectorAll(".place-head .mode-toggle") ?? []].some((b) => !b.hidden && /Edit/.test(b.textContent))`);
     await ev(`([...${shownHost}.querySelectorAll(".place-head .mode-toggle")].find((b) => !b.hidden && /Edit/.test(b.textContent)).click(), true)`); await until(`!!${area}`);
-    await ev(`(() => { const l = ${place}; window.write0 = l.writeIfUnchanged; l.writeIfUnchanged = async () => { throw new Error("refused"); }; ${area}.focus(); return true; })()`); await send("Input.insertText", { text: "mine " });
+    await ev(`(() => { const l = ${place}; window.write0 = l.writeIfUnchanged; window.create0 = l.create; l.writeIfUnchanged = async () => { throw new Error("refused"); }; l.create = function (path, ...x) { return /held/.test(path) ? Promise.reject(new Error("refused")) : window.create0.call(this, path, ...x); }; ${area}.focus(); return true; })()`); await send("Input.insertText", { text: "mine " });
     const kept = () => readdirSync(join(home, "Attachments")).length, kept0 = kept();
     await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`); await press(`check ${ID}`);
     await until(`document.querySelector(${JSON.stringify(key("check-go " + ID))})?.disabled === false`);
     await ev(`(() => { const e = document.querySelector(${JSON.stringify(one + ".wk-check select")}); e.value = ${JSON.stringify(docs.id)}; e.dispatchEvent(new Event("change")); document.querySelector("#toast").textContent = ""; return true; })()`);
     await press(`check-go ${ID}`);
     ok("A-check-home", await has("#toast", /didn't open, so nothing was written/, 15000) && await ev(`document.body.classList.contains("file-main") && /mine /.test(${area}?.value ?? "")`) && kept() === kept0, "Home wasn't left: nothing is saved or written for the chat behind it, and the text there stays", [await text("#toast"), kept0, kept(), await ev(`document.body.className`)]);
-    await ev(`(${place}.writeIfUnchanged = window.write0, ${area}.focus(), true)`); await send("Input.insertText", { text: "again " });
+    await ev(`(${place}.writeIfUnchanged = window.write0, ${place}.create = window.create0, ${area}.focus(), true)`); await send("Input.insertText", { text: "again " });
     for (let i = 0; i < 200 && !/again/.test(readFileSync(join(home, "held.txt"), "utf8")); i++) await sleep(50);
     await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`);
     await press(`check ${ID}`); await press(`check-go ${ID}`);
