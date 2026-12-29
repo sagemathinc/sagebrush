@@ -466,6 +466,35 @@ try {
   ok("A-dont-told", /the person stopped your last turn, and hasn't written since/.test(told), "a wake after that: its agent is told that the person stopped it", told);
   await verb(c1, "sensor.end", { id: cutId });
   ok("A-wakes-gone", await seen(`!/Tidy the notes/.test(document.querySelector("#activity-wakes").innerText)`), "the schedule deleted: the line no longer says it");
+
+  // ---- what an agent left running after its turn: counted on the clock, listed in Activity, and ended there
+  const job = (title) => H.tools.call(idle.id, "job", { command: `echo "<b>${title}</b> is up"; sleep 300`, title }).then((r) => /j[0-9a-f]{8}/.exec(r.text)[0]);
+  const js = [await job("dev server"), await job("long test")], JOBS = D + ".act-jobs", jobsBtn = () => ev(`[document.querySelector("#chat-activity").innerText.trim(), document.querySelector("#chat-activity").title, document.querySelector("#chat-activity").hidden]`);
+  ok("A-jobs", await seen(`/; 2 jobs it left running$/.test(document.querySelector("#chat-activity").title)`) && (await jobsBtn())[0] === "2" && !(await jobsBtn())[2], "two jobs run: the button by the message box is there, counts them and says so", await jobsBtn());
+  await mouse("#chat-activity");
+  ok("A-jobs-list", await has(JOBS, /dev server[^]*long test[^]*for less than a minute: <b>long test<\/b> is up[^]*End/) && (await ev(`document.querySelectorAll("${JOBS} [data-job]").length`)) === 2 && !(await ev(`!!document.querySelector("${JOBS} b")`)), "each is listed: its name, since when and its last line, as text", await body());
+  await shot("jobs-list"); await shot("jobs-list-phone", 390, 844, true); await wide();
+  await press(`job ${ID}/${js[1]}`);
+  ok("A-jobs-end", await seen(`document.querySelectorAll("${JOBS} [data-job]").length === 1`) && (await verb(c1, "job.list")).jobs.map((j) => j.id).join() === js[0], "End ends that one, and the list has the other", await body());
+  await shut();
+  await job("another"); await until(`/ 2 jobs it left running/.test(document.querySelector("#chat-activity").title)`);
+  await mouse("#activity-btn");
+  ok("A-jobs-window", await has(D, /Jobs that go on after a turn[^]*another[^]*of “[^”]*” on lab box, for less than a minute/), "the Activity window lists them too, with their chat", await body());
+  // (as long as real ones are: the button keeps its word on one line, and both texts show whole)
+  const longRow = await ev(`(() => { const r = [...document.querySelectorAll(".win [data-job]")].find((x) => x.getClientRects().length), [t, s, b] = [".act-t", ".act-sub", "button"].map((q) => r.querySelector(q)), one = b.getBoundingClientRect().height;
+    t.textContent = "Long turns with kept notes, plain words and told limits on the test machine, the last round"; s.textContent = "of “another one of them” on the lab box, for 2 hours: load 43.95 29.27, exit 0, 374 of 374 passed there";
+    const lines = document.createRange(); lines.selectNodeContents(b); return { grew: b.getBoundingClientRect().height - one, lines: lines.getClientRects().length, cut: [t, s].filter((x) => x.scrollWidth > x.clientWidth + 1).length, under: s.getBoundingClientRect().top >= t.getBoundingClientRect().bottom - 1 }; })()`);
+  ok("A-jobs-long", longRow.grew < 1 && longRow.lines === 1 && !longRow.cut && longRow.under, "a long name and what it last said show whole, and End stays one word beside them", longRow);
+  await shot("jobs-window"); await shut();
+  await verb(c1, "chat.send", { conversation: idle.id, id: "stop-me", text: "slower work" }); await until(`!!document.querySelector("#stop") && document.querySelector("#stop").offsetParent !== null`);
+  await mouse("#stop");
+  ok("A-jobs-stop", await has("#toast", /2 jobs go on[^]*End them too/), "Stop ends the turn: the jobs go on, which is said, with a way to end them", await text("#toast"));
+  await shot("jobs-stop");
+  const later = await job("begun since"); await until(`/ 3 jobs it left running/.test(document.querySelector("#chat-activity").title)`);
+  await mouse("#toast button");
+  ok("A-jobs-all", await seen(`/ 1 job it left running/.test(document.querySelector("#chat-activity").title)`) && (await verb(c1, "job.list")).jobs.map((j) => j.id).join() === later, "End them too: those that were named end, not one begun since", await jobsBtn());
+  await verb(c1, "job.end", { id: later });
+  ok("A-jobs-none", await seen(`document.querySelector("#chat-activity").hidden`), "none left: the button goes", await jobsBtn());
   await mouse("#activity-btn");
 
   // ---- a computer that stops

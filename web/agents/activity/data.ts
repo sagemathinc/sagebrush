@@ -21,6 +21,8 @@ type Fresh = { instructions: string };
 /** What an agent proposed, whole: `sha` is what the person approves. slot: the last time on its schedule of the one it
  *  replaces. */
 export type Proposal = { id: string; slot?: number; conversation: string; replaces: boolean; sha: string; spec: Spec; at: number; invisible: { n: number; marks: { line: number; column: number; code: string }[] } };
+/** A command an agent started that goes on after its turn (host/src/jobs): since when, the last line it printed. */
+export type Job = { id: string; conversation: string; title: string; command: string; started: number; last: string; heard: number; quiet: boolean };
 export type Held = { conversation: string; n: number; oldest: number; why: string };
 /** raised: how much of the limit was allowed for 24 hours (an older host doesn't say) */
 export type Budget = { limit: number; used: number; daily: number | null; raised?: number; formula: string };
@@ -31,6 +33,8 @@ export type Host = {
   has?: boolean;
   failed?: string;
   items: Item[]; proposals: Proposal[]; held: Held[]; paused: boolean; budget: Budget | null;
+  /** those that run now */
+  jobs: Job[];
 };
 /** A watch that ended is listed for a day: it can wake no one. */
 export const ended = (i: Item) => i.state.startsWith("ended");
@@ -54,13 +58,16 @@ export function openActivity(o: Computers & { changed: () => void }) {
     return (m.asking = (async () => {
       const r = o.hosts()?.find((x) => x.id === id), c = r && o.link(r).client;
       if (!c) return;
-      const [list, wait] = await Promise.all([c.call("sensor.list", {}), c.call("sensor.pending", {})]);
+      const [list, wait, jobs] = await Promise.all([c.call("sensor.list", {}), c.call("sensor.pending", {}), c.call("job.list", {})]);
       if (all.get(id) !== m) return;
-      if (list.error?.code === NO_METHOD) { Object.assign(m.h, { has: false, failed: undefined, items: [], proposals: [], held: [], paused: false, budget: null }); return; }
+      if (list.error?.code === NO_METHOD) { Object.assign(m.h, { has: false, failed: undefined, items: [], proposals: [], held: [], paused: false, budget: null, jobs: [] }); return; }
       const why = [list, wait].map((x) => x.error?.message ?? (x.closed || x.timeout ? "no answer" : "")).find(Boolean);
       // (still connected, and it didn't answer: asked again, less and less often; what it last said stays)
       if (why) { m.h.failed = why; m.retry = setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** ++m.tries)); return; }
       const l = list.result as { items: Item[]; paused: boolean; held: Held[]; budget: Budget };
+      // (a computer too old for them has none; one that didn't say now: as it last said)
+      const js = (jobs.result as { jobs?: unknown } | undefined)?.jobs;
+      if (Array.isArray(js)) m.h.jobs = (js as Job[]).filter((j) => typeof j?.id === "string" && typeof j.conversation === "string" && typeof j.title === "string" && Number.isFinite(j.started)); else if (jobs.error) m.h.jobs = [];
       m.tries = 0;
       Object.assign(m.h, { has: true, failed: undefined, items: l.items, paused: l.paused, held: l.held, budget: l.budget, proposals: (wait.result as { proposals: Proposal[] }).proposals });
     })().finally(() => {
@@ -77,10 +84,10 @@ export function openActivity(o: Computers & { changed: () => void }) {
     for (const r of l) {
       const was = all.get(r.id), link = o.link(r);
       if (was) { was.h.name = r.name; continue; }
-      const m: Mine = { h: { id: r.id, name: r.name, on: !!link.client, items: [], proposals: [], held: [], paused: false, budget: null }, gen: -1, tries: 0, again: false, link, off: () => {} };
+      const m: Mine = { h: { id: r.id, name: r.name, on: !!link.client, items: [], proposals: [], held: [], paused: false, budget: null, jobs: [] }, gen: -1, tries: 0, again: false, link, off: () => {} };
       const state = () => { m.h.on = !!link.client; if (!m.h.on) { m.h.failed = link.down; clearTimeout(m.retry); } else if (link.gen !== m.gen) { m.gen = link.gen; m.h.failed = undefined; m.tries = 0; void load(r.id); } o.changed(); };
       // (several changes at once are asked for together, a moment later)
-      const notify = (method: string) => { if (method === "sensor.changed") m.soon ??= setTimeout(() => { m.soon = undefined; void load(r.id); }, 250); };
+      const notify = (method: string) => { if (method === "sensor.changed" || method === "job.changed") m.soon ??= setTimeout(() => { m.soon = undefined; void load(r.id); }, 250); };
       link.state.add(state); link.notify.add(notify);
       m.off = () => { link.state.delete(state); link.notify.delete(notify); };
       all.set(r.id, m);
@@ -97,6 +104,12 @@ export function openActivity(o: Computers & { changed: () => void }) {
     waiting: () => list().reduce((n, h) => n + h.proposals.length, 0),
   };
 }
+/** How long a job has run, and the last line it printed; that it's been quiet for hours, said. */
+export function jobWords(j: Job, now = Date.now()): string {
+  const for_ = (ms: number) => { const m = Math.max(0, Math.round(ms / 60_000)); return m < 1 ? "less than a minute" : m < 120 ? `${m} min` : `${Math.round(m / 60)} hours`; };
+  const last = typeof j.last === "string" ? j.last : "";
+  return `for ${for_(now - j.started)}${j.quiet && Number.isFinite(j.heard) ? `, quiet for ${for_(now - j.heard)}` : ""}${last ? `: ${last.length > 160 ? `${last.slice(0, 159)}…` : last}` : ""}`;
+}
 /** What can start an idle agent by itself, in one line ("" for nothing): wakes kept for it, then what watches or runs on a
  *  schedule, the next to run first. Nothing can while its computer's wake-ups are paused, and what it can't say now (it
  *  isn't connected) isn't said. */
@@ -112,5 +125,6 @@ export type Activity = ReturnType<typeof openActivity>;
 /** What can wake one conversation, on its computer: the proposals, and what's live. */
 export const inChat = (h: Host | undefined, conversation: string) => ({
   proposals: h?.proposals.filter((p) => p.conversation === conversation) ?? [],
+  jobs: h?.jobs.filter((j) => j.conversation === conversation) ?? [],
   items: h?.items.filter((i) => i.conversation === conversation && !ended(i)) ?? [],
 });

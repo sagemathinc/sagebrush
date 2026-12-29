@@ -41,7 +41,7 @@ act.sync();
 ok(act.get("a").on === false && act.get("a").has === undefined && !a.said.length, "a computer that isn't connected: nothing is asked");
 a.items = [item("s1", "c1"), item("w1", "c1", { source: "watch", state: "ended: expired" })]; a.proposals = [proposal("s2", "c2")];
 a.on(); await sleep(20);
-ok(act.get("a").has && act.waiting() === 1 && a.said.join() === "sensor.list,sensor.pending", "connected: its lists are read", a.said);
+ok(act.get("a").has && act.waiting() === 1 && a.said.join() === "sensor.list,sensor.pending,job.list", "connected: its lists are read", a.said);
 ok(ended(a.items[1]) && inChat(act.get("a"), "c1").items.length === 1 && inChat(act.get("a"), "c2").proposals.length === 1 && !inChat(undefined, "c1").items.length, "a chat's own: what's live, and what waits");
 {
   const by = { state: "paused: by the person" }, all = { state: "paused" }, gone = { source: "watch", checked: { at: 1, ok: false, error: "the file isn't there (yet)" } };
@@ -50,16 +50,16 @@ ok(ended(a.items[1]) && inChat(act.get("a"), "c1").items.length === 1 && inChat(
   ok(awaits(gone) && !awaits({ ...gone, source: "sensor" }) && !awaits({ ...gone, checked: { at: 1, ok: false, error: "EACCES" } }) && !awaits({ source: "watch", checked: null }), "a watched file that isn't there yet is waited for: nothing failed");
 }
 {
-  const h = (x = {}) => ({ on: true, paused: false, proposals: [], held: [], items: [item("w1", "c1", { source: "watch", what: "new lines in log", state: "armed" }), item("s1", "c1", { what: "Nightly", next: 9 }), item("s2", "c1", { what: "Hourly", next: 5 }), item("s3", "c2", { what: "Other" })], ...x }), was = [{ conversation: "c1", n: 2, oldest: 0, why: "the budget is used" }];
+  const h = (x = {}) => ({ on: true, jobs: [], paused: false, proposals: [], held: [], items: [item("w1", "c1", { source: "watch", what: "new lines in log", state: "armed" }), item("s1", "c1", { what: "Nightly", next: 9 }), item("s2", "c1", { what: "Hourly", next: 5 }), item("s3", "c2", { what: "Other" })], ...x }), was = [{ conversation: "c1", n: 2, oldest: 0, why: "the budget is used" }];
   ok(wakesLine(h(), "c1") === "Can start by itself: Hourly, and 2 more" && wakesLine(h(), "c2") === "Can start by itself: Other" && wakesLine(h(), "c3") === "" && wakesLine(undefined, "c1") === "", "what can start an idle agent, in one line: the next to run first, its own chat's only", wakesLine(h(), "c1"));
   ok(wakesLine(h({ paused: true }), "c1") === "" && wakesLine(h({ on: false }), "c1") === "", "nothing while its computer's wake-ups are paused, or it isn't connected");
   ok(wakesLine(h({ items: ["paused: by the person", "waiting for the person's approval", "ended: expired"].map((state) => item("s1", "c1", { state })) }), "c1") === "", "nothing that is paused, not approved, or ended");
   ok(wakesLine(h({ held: was, items: [] }), "c1", 90_000) === "Can start by itself: 2 wakes kept for it (the budget is used)" && wakesLine(h({ held: [{ ...was[0], why: "waiting to be sent" }], items: [] }), "c1", 30_000) === "", "wakes kept for it are said, and why; not one about to be sent");
 }
 a.said.length = 0; for (let i = 0; i < 9; i++) a.tell(); a.tell("board.changed"); await sleep(20);
-ok(a.said.length === 2, "several changes at once: asked for once", a.said);
+ok(a.said.length === 3, "several changes at once: asked for once", a.said);
 a.said.length = 0; void act.load("a"); a.proposals = []; void act.load("a"); void act.load("a"); await sleep(30);
-ok(a.said.length === 4 && act.waiting() === 0, "a change while they're on their way: asked for once more, and the last answer holds", a.said);
+ok(a.said.length === 6 && act.waiting() === 0, "a change while they're on their way: asked for once more, and the last answer holds", a.said);
 {
   waits = []; let n = 0; a.items = []; a.answer = () => (n++ < 4 ? { timeout: true } : null); told = 0;
   await act.load("a");

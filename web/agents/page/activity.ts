@@ -1,11 +1,11 @@
 // The Agents page (web/agents/page.ts): what runs now and what can start the person's agents by itself, on their computers
 // (the next UI only). A button beside the sidebar's Agents heading, with how many proposals wait for the person; one by
-// the message box of a chat that has any of its own; a line over that box while one of the chat's waits, so it can't
+// the message box of a chat that has any of its own, with what its agent left running counted too; a line over that box while one of the chat's waits, so it can't
 // scroll out of sight; a line there of what can start the chat's agent by itself, while it's idle; and the window they open (activity/view.ts), a file fetched when it's first opened.
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import { tokensOf } from "../../code/tokens";
-import { asleep, ended, inChat, openActivity, wakesLine, type Host } from "../activity/data";
+import { asleep, ended, inChat, openActivity, wakesLine, type Host, type Job } from "../activity/data";
 import { blockLang } from "../code-color";
 import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
@@ -60,18 +60,18 @@ function here() {
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const set = (b: HTMLElement, title: string) => { if (b.title !== title) { b.title = title; b.setAttribute("aria-label", title); } };
 function draw() {
-  const hosts = activity.all(), wait = activity.waiting(), now = running().length + things.running(), live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !asleep(h, i)).length, 0);
+  const hosts = activity.all(), wait = activity.waiting(), now = running().length + things.running() + hosts.reduce((n, h) => n + h.jobs.length, 0), live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !asleep(h, i)).length, 0);
   side.hidden = !hosts.length && !now && !things.any();
   side.classList.toggle("on", now > 0);
   const badge = $(".bcount", side);
   badge.hidden = !wait;
   if (wait && badge.textContent !== String(wait)) badge.textContent = String(wait);
   set(side, `Activity: ${[wait ? count(wait, "waits for you", "wait for you") : "", now ? `${now} running now` : "", live ? count(live, "can wake an agent", "can wake an agent") : ""].filter(Boolean).join(", ") || "nothing runs, and nothing can wake an agent"}`);
-  const l = here(), items = l?.items.filter((i) => !i.state.startsWith("waiting")) ?? [], rest = items.filter((i) => asleep(l!.host, i)).length, asks = l?.proposals ?? [], n = items.length - rest;
-  mine.hidden = !items.length && !asks.length;
+  const l = here(), items = l?.items.filter((i) => !i.state.startsWith("waiting")) ?? [], rest = items.filter((i) => asleep(l!.host, i)).length, asks = l?.proposals ?? [], n = items.length - rest, jobs = l?.jobs ?? [];
+  mine.hidden = !items.length && !asks.length && !jobs.length;
   const num = $("span", mine);
-  if (num.textContent !== String(n)) num.textContent = String(n);
-  set(mine, `What can wake this chat's agent: ${n}${rest ? `, ${rest} paused` : ""}${asks.length ? `, ${count(asks.length, "waits for you", "wait for you")}` : ""}`);
+  if (num.textContent !== String(n + jobs.length)) num.textContent = String(n + jobs.length);
+  set(mine, `What can wake this chat's agent: ${n}${rest ? `, ${rest} paused` : ""}${asks.length ? `, ${count(asks.length, "waits for you", "wait for you")}` : ""}${jobs.length ? `; ${count(jobs.length, "job it left running", "jobs it left running")}` : ""}`);
   strip.hidden = !asks.length;
   const words = asks.length === 1 ? `The agent wants “${asks[0].spec.title}” to run by itself.` : asks.length ? `The agent wants ${asks.length} things to run by themselves.` : "";
   const text = $("span", strip);
@@ -80,6 +80,12 @@ function draw() {
   const line = l && !hostAgents?.running().some((r) => r.id === state.current) ? wakesLine(l.host, state.current) : "";
   wakes.hidden = !line;
   if (wakes.textContent !== line) wakes.textContent = wakes.title = line;
+}
+/** Ends these jobs, those the person was shown: what the agent started since goes on. */
+async function endJobs(host: string, jobs: Job[]) {
+  const no = (await Promise.all(jobs.map((j) => activity.call<{ ended: boolean }>(host, "job.end", { id: j.id })))).find((r) => "no" in r);
+  if (no && "no" in no) toast(no.no, 5000);
+  await activity.load(host);
 }
 let due = false;
 /** Drawn once for all that changed together. */
@@ -116,6 +122,14 @@ if (typeof window !== "undefined" && uiNext()) {
   hooks.start.push(() => { $("#side-agents .sec-h").after(side); sync(); });
   hooks.sideRender.push(changed);
   hooks.threadRender.push(changed);
+  // (Stop ends the turn, not what it left running: said, with a way to end that too)
+  hooks.stopped.push(async (id) => {
+    const at = hostAgents?.about(id)?.host;
+    if (!at || !activity.get(at)?.has) return;
+    await activity.load(at);
+    const jobs = inChat(activity.get(at), id).jobs;
+    if (jobs.length && state.current === id) toast(jobs.length === 1 ? `1 job goes on: ${jobs[0].title.slice(0, 60)}` : `${jobs.length} jobs go on`, 10_000, { label: jobs.length === 1 ? "End it too" : "End them too", run: () => void endJobs(at, jobs) });
+  });
   hooks.notebooks.push(changed);
   const sync = () => activity.sync();
   onOurs.add(sync);

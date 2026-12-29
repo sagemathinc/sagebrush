@@ -123,6 +123,7 @@ A job is a command an agent starts that goes on after its turn: a long build, a 
 - **Ending one** (`job_end`; for the person `job.end`, of one or of all in a conversation) asks its whole process group to end, and after 5 s makes it. Only a group this host started, while its leader is known to be the same process.
 - **With its conversation:** removed, all its jobs end, and nothing of them is kept.
 - **A restart** ends every job. None is run again by itself: the next start tells its agent that a restart ended it, with its last lines. After a host that was killed, the next start ends what's left of them first (`agents/left.ts`).
+- **The person sees** them where the wake-ups are (`job.list`, `job.changed`): the command, since when, its last line, and End. After Stop, the page says how many go on, with "End them too".
 
 ## Kept
 

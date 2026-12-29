@@ -10,8 +10,8 @@
 // - A computer that isn't connected is shown as it last was, with nothing to press; one too old to say so says that.
 import { describeSchedule, nextAllowed } from "../../../host/src/sensors/schedule";
 import type { Answer } from "../window/computers";
-import type { Activity, Budget, Host, Item, Proposal, Spec } from "./data";
-import { asleep, awaits, ended, resting } from "./data";
+import type { Activity, Budget, Host, Item, Job, Proposal, Spec } from "./data";
+import { asleep, awaits, ended, jobWords, resting } from "./data";
 import { folded, lineDiff } from "./diff";
 import { ago, cut, el, type Kid, makeWindow, plural, type Props, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
@@ -328,6 +328,13 @@ export function mountActivity(o: ViewOptions): View {
     return l.length > 0 && el("section", `act-things act-${kind.toLowerCase()}`, {}, el("h4", "", {}, kind), ...l.filter((t) => !rest.includes(t)).map(thing),
       rest.length > 0 && button(`${rest.length} more`, `more ${kind}`, () => { shownAll.add(kind); draw(); }, "act-more-of"));
   }
+  /** A command an agent left running, which can be ended. */
+  function job(h: Host, j: Job): HTMLElement {
+    const key = `job ${h.id}/${j.id}`;
+    return el("div", "act-run act-job", { "data-job": j.id }, el("span", "act-dot on", { "aria-hidden": "true" }), el("span", "act-t", { title: j.command.slice(0, 1000) }, j.title),
+      el("span", "act-sub", {}, `${where ? "" : `of “${cut(titleOf(h.id, j.conversation), 40)}” on ${h.name}, `}${jobWords(j)}`),
+      button("End", key, () => ask<{ ended: boolean }>(h.id, key, "job.end", { id: j.id }, (r) => (r.ended ? "Ending it. Its agent is told." : "It had ended already.")), "btn", { disabled: !h.on || busy.has(key), "aria-label": `End ${j.title}`, title: "Ends it, with everything it started" }));
+  }
   function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = read = was = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
   const key = (h: Host, p: Proposal) => `${h.id}/${p.id}`;
   /** What was being read is gone, and not by a button here: said, or it would seem that something was pressed. */
@@ -354,7 +361,7 @@ export function mountActivity(o: ViewOptions): View {
       if (none(was)) was = null;
       again(read); again(was);
       const shown = (x: Read | null) => x && [x.key, x.what, x.runs, x.approved, x.no];
-      const names = hosts.flatMap((h) => [...h.items, ...h.proposals].map((x) => o.chat(h.id, x.conversation)?.title));
+      const names = hosts.flatMap((h) => [...h.items, ...h.proposals, ...h.jobs].map((x) => o.chat(h.id, x.conversation)?.title));
       // (times are said anew each minute, but not under a script that's being read)
       return JSON.stringify([where, filter, reading, opened, sure, typing?.host, menu, said, [...busy], hosts, o.running(), where ? [] : o.things(), [...shownAll], names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
     },
@@ -365,6 +372,7 @@ export function mountActivity(o: ViewOptions): View {
       return [
         asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks),
         running.length > 0 && el("section", "", {}, el("h4", "", {}, "Running now"), ...running.map((r) => el("div", "act-run", {}, el("span", "act-t", {}, r.title), el("span", "act-sub", {}, r.host ? `${r.agent} on ${r.host}` : `${r.agent} in this browser`), button("Open", `open ${r.id}`, () => { win.close(); o.openChat(r.id); }), button("Stop", `stop ${r.id}`, async () => { say("Stopping it…"); say((await o.stop(r)) ?? ""); })))),
+        ((l) => l.length > 0 && el("section", "act-things act-jobs", {}, el("h4", "", {}, "Jobs that go on after a turn"), ...l))(hosts.flatMap((h) => h.jobs.filter((j) => !where || (h.id === where.host && j.conversation === where.conversation)).map((j) => job(h, j)))),
         ...KINDS.map((k) => group(k, things)),
         ...(where && at ? [el("section", at.on ? "" : "off", {}, ...top(at), ...chatList(at)), el("div", "act-acts", {}, button("Open the chat", "chat", () => { const c = where!.conversation; win.close(); o.openChat(c); }))] : hosts.map(computer)),
       ];
@@ -384,8 +392,8 @@ export function mountActivity(o: ViewOptions): View {
     clearInterval(timer); clearInterval(clock);
     let n = 0;
     timer = setInterval(() => activity.refresh(), 60_000);
-    // (the terminals too, every 5 s)
-    clock = setInterval(() => { tick(); if (!where && ++n % 5 === 0) o.look(); }, 1000);
+    // (the terminals too, every 5 s, and what the jobs last printed)
+    clock = setInterval(() => { tick(); if (++n % 5) return; if (!where) o.look(); for (const h of activity.all()) if (h.on && h.jobs.length) void activity.load(h.id); }, 1000);
     o.look();
     activity.refresh(true);
     win.open();
