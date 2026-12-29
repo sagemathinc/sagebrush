@@ -793,6 +793,8 @@ function pasteInto(row) {
  *  behind it and does all of it; what that prints isn't put in the terminal, for the code is in it. The code goes to that command
  *  only: not kept, not logged, not told to the page. */
 const CODE = /^[\w.~-]{10,}#[\w.~-]{10,}$/;
+/** (…and what may be one, given by the person's own hand: whether it is, the agent's program says) */
+const MAY_BE_CODE = /^[\w.~#%+=/-]{10,}$/;
 /** That a sign-in is open in this tab, and nothing else of it: a phone may drop the page while the agent's site is in front, and a
  *  code from there fits only the sign-in that asked for it. */
 const OPEN_KEY = "lf-signing-in";
@@ -833,7 +835,7 @@ function signInCard(vm, id, isIn, toTerminal) {
     tell(`${why ? `${why} ` : ""}Getting the link…`);
     const run = (mine = {}), dec = new TextDecoder();
     let out = "", url;
-    await terminal(vm, command, agent.env, {
+    run.pty = await terminal(vm, command, agent.env, {
       data(b) {
         if (!open || mine !== run) return;
         out = (out + dec.decode(b, { stream: true })).slice(-20000);
@@ -854,23 +856,24 @@ function signInCard(vm, id, isIn, toTerminal) {
       },
     });
   };
-  const give = (text) => {
-    const code = text.replace(/[\s\x00-\x1f\x7f-\x9f]/g, "");
-    if (!CODE.test(code)) return false;
-    if (given || !link.href) return true;
+  const give = (text, like = CODE) => {
+    const code = text.trim();
+    if (!like.test(code)) return false;
+    if (!open || given || !link.href || !mine?.pty) return true;
     given = true; ready(null);
     tell("Signing in…");
-    void Promise.resolve(pty?.write(code + "\r")).catch(() => {});
+    // (to the login that asked for it, and to nothing that came after it)
+    void Promise.resolve(mine.pty.write(code + "\r")).catch(() => {});
     return true;
   };
-  const NOT_IT = `That doesn't look like ${site}'s code. Copy all of it there, with the # in its middle.`;
+  const NOT_IT = `That doesn't look like ${site}'s code. Copy all of it there.`;
   link.addEventListener("click", (e) => { if (!link.href) e.preventDefault(); });
   // (one tap where the browser gives this frame the clipboard, after a question of its own; elsewhere the field's own Paste. What
   //  was read this way is let go of unless it is such a code)
   field.addEventListener("click", () => { if (!field.value) void navigator.clipboard?.readText?.().then((t) => { if (open) give(t); }, () => {}); });
-  field.addEventListener("paste", (e) => { e.preventDefault(); const t = e.clipboardData?.getData("text/plain") ?? ""; if (!give(t)) tell(NOT_IT); });
+  field.addEventListener("paste", (e) => { e.preventDefault(); const t = e.clipboardData?.getData("text/plain") ?? ""; if (!give(t, MAY_BE_CODE)) tell(NOT_IT); });
   field.addEventListener("input", () => { if (!give(field.value)) send.hidden = !field.value; });
-  send.addEventListener("click", () => { if (!give(field.value)) tell(NOT_IT); });
+  send.addEventListener("click", () => { if (!give(field.value, MAY_BE_CODE)) tell(NOT_IT); });
   field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send.click(); } });
   other.addEventListener("click", () => toTerminal());
   card.append(make("b", { textContent: `Sign in to ${agent.product}` }), words, link, field, send, other);
@@ -1241,6 +1244,7 @@ async function terminal(vm, cmd, env, to = null) {
   if (!to && xt.buffer?.active.cursorX) xt.write("\r\n");
   const me = pty = await begun(vm.spawn("bash", ["-lc", cmd], { env, cols: xt.cols, rows: xt.rows }), QUICK_MS, DEAF);
   (async () => { const rd = me.output.getReader(); for (;;) { const { value, done } = await rd.read().catch(() => ({ done: true })); if (done) break; if (pty === me) { if (to) to.data(value); else xt.write(value); } } if (pty === me) void to?.end(); })();
+  return me;
 }
 
 // ---- an agent made ready: installed (the pinned release, at first use) and signed in, once per frame
