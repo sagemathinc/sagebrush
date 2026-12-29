@@ -80,6 +80,8 @@ export type HostAgents = {
   keep(id: string): void;
   /** whether a chat is on a host (asks nothing of it) */
   has(id: string): boolean;
+  /** every host of the person's has said, since the page came up, which chats it has */
+  heard(): boolean;
   /** the names of the hosts that can't be reached and haven't said what chats they have since the page opened */
   away(): string[];
   /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */

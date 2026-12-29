@@ -14,13 +14,14 @@ import { HOST_SENT } from "./sign-out";
 
 /** What another page made of one: the person took it back there; its host has it; it's over, its words the person's. */
 export type Fate = "taken" | "there" | "back";
-/** `alone`: its chat's draft was too long to keep it. `doubt`: it's shown in the chat, in doubt, sent then. `steer`:
+/** `alone`: its words belong in its chat's box, whose draft doesn't have them yet (too long, or no room): there after a
+ *  reload. `going`: written as it left the box, and nothing has made it one in doubt. `doubt`: it's shown in the chat, in doubt, sent then. `steer`:
  *  guidance for a turn (`turn`: that one's id). `passed`: it doesn't go by itself any more, for one sent
  *  after it is there, or one sent before it went back to the box. `taken`: the person took it back, and
  *  its host hasn't said it knows (`told`: it's too old to, and the person was told). `done`: settled, only its id is kept; and of one whose
  *  words are in the box when it was `sent`, and how those are known there (`len`, `sum`).
  *  `gave`: it went back to the box by itself, so nothing that was sent after it goes without it. */
-export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back"; asked?: number; in?: string; sent?: number; len?: number; sum?: number; gave?: true };
+export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back"; asked?: number; in?: string; sent?: number; len?: number; sum?: number; gave?: true; going?: true };
 const WEEK = 7 * 86_400_000, DONE_MAX = 200, IN_BOX_MAX = 50, CHARS_MAX = 512 * 1024;
 /** how long a tab that gave one back keeps the others from it: until they've surely heard */
 const HEARD_MS = 5000;
@@ -65,12 +66,30 @@ export function keepAsked(m: { host: string; chat: string; id: string; text: str
  *  wrote them first. */
 export const sentHere = (): KeptSent[] => { const l = readSent().filter((x) => !second(x)), when = (x: KeptSent) => x.doubt ?? x.held ?? x.at; return l.sort((a, b) => when(a) - when(b)); };
 /** …written: all that wait, are in doubt or taken back (the chats bound them); of the ones in a box, the latest, and of the
- *  settled. */
-export function writeSent(l: KeptSent[]) {
-  const unsure = (x: KeptSent) => !x.done && (x.doubt !== undefined || x.held !== undefined || x.taken || second(x)), size = (x: KeptSent) => JSON.stringify(x).length, sure = l.filter(unsure);
+ *  settled. False: the storage didn't take it, and what was there is there still. */
+export function writeSent(l: KeptSent[]): boolean {
+  const unsure = (x: KeptSent) => !x.done && (x.doubt !== undefined || x.held !== undefined || x.taken || x.alone || second(x)), size = (x: KeptSent) => JSON.stringify(x).length, sure = l.filter(unsure);
   let room = CHARS_MAX - sure.reduce((n, x) => n + (second(x) ? 0 : size(x)), 0);
   const all = [...sure, ...l.filter((x) => !x.done && !unsure(x)).slice(-IN_BOX_MAX).reverse().filter((x) => (room -= size(x)) > 0).reverse(), ...l.filter((x) => x.done).slice(-DONE_MAX)];
-  try { if (all.length) localStorage.setItem(HOST_SENT, JSON.stringify(all)); else localStorage.removeItem(HOST_SENT); } catch {}
+  const s = all.length ? JSON.stringify(all) : null;
+  try { if (s !== null) localStorage.setItem(HOST_SENT, s); else localStorage.removeItem(HOST_SENT); return localStorage.getItem(HOST_SENT) === s; } catch { return false; }
+}
+/** Whether a message's words are in the record, read back; or it's settled there, and nothing has to keep them. */
+export const hasSent = (id: string, text: string): boolean => readSent().some((x) => x.id === id && (!!x.done || x.text === text));
+/** One that goes to its host now: written before it leaves the box, as one in doubt, so it's in its chat again if the browser
+ *  dies on the way, and goes once, for it has its id. False: there's no room for it, and it has to stay where it was too. */
+export function keepGoing(m: { host: string; chat: string; id: string; text: string; steer?: boolean; turn?: string }): boolean {
+  const l = readSent(), was = l.find((x) => x.id === m.id), at = Date.now();
+  if (was?.done || was?.taken) return true;
+  writeSent([...l.filter((x) => x !== was), { host: m.host, chat: m.chat, id: m.id, text: m.text, at, doubt: at, going: true, ...(was?.sent === undefined ? {} : { sent: was.sent }), ...(m.steer ? { steer: true as const } : {}), ...(m.turn ? { turn: m.turn } : {}) }]);
+  return hasSent(m.id, m.text);
+}
+/** The words of one that came back are in its chat's box now, as stored: they needn't come to it from here. */
+export function notAlone(id: string) {
+  const l = readSent(), x = l.find((y) => y.id === id);
+  if (!x?.alone || x.done) return;
+  delete x.alone;
+  writeSent(l);
 }
 const fate = (x: KeptSent | undefined): Fate | undefined => x?.done ?? (x?.taken ? "taken" : undefined);
 /** What became of one, as far as any page has written. */
@@ -114,7 +133,7 @@ export function asKept(mine: (KeptSent & { /** it knows it only as words in the 
 const sumOf = (t: string) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return h >>> 0; };
 const marks = (text: string, sent?: number) => (text && sent !== undefined ? { sent, len: text.length, sum: sumOf(text) } : {});
 /** One that didn't go, for certain: its words are in the box, and every page can tell where. */
-export function keepFailed(m: { host: string; chat: string; id: string; text: string; sent?: number }) {
+export function keepFailed(m: { host: string; chat: string; id: string; text: string; sent?: number; alone?: true }) {
   const l = readSent(), was = l.find((x) => x.id === m.id);
   if (!was?.done && !was?.taken) writeSent([...l.filter((x) => x !== was), { ...m, at: Date.now() }]);
 }
@@ -126,9 +145,11 @@ export const sentBack = (chat: string): { id: string; sent: number; len: number;
 });
 
 /** What became of one here, for the other pages: at once. (One settled that was never written concerns none of them.) */
-export function shareFate(m: { host: string; chat: string; id: string; text: string; sent?: number; gave?: true }, f: Fate) {
+export function shareFate(m: { host: string; chat: string; id: string; text: string; sent?: number; gave?: true; alone?: true }, f: Fate) {
   const l = readSent(), i = l.findIndex((x) => x.id === m.id), was = l[i];
   if (was?.done || (f !== "taken" && !was) || (f === "taken" && was?.taken)) return;
+  // (it went and its host has it, as most do: no page was in doubt of it)
+  if (f === "there" && was!.going && !l.some((x) => x.id === m.id + SECOND)) { writeSent(l.filter((x) => x !== was)); return; }
   const at = Date.now(), x: KeptSent = f === "taken" ? { ...m, at, taken: true } : { host: m.host, chat: m.chat, id: m.id, text: "", at, done: f, ...(f === "back" ? marks(m.text, m.sent ?? was?.sent ?? was?.doubt) : {}), ...(f === "back" && (m.gave || was?.gave) ? { gave: true as const } : {}) };
   writeSent([...l.filter((y) => y !== was && y.id !== m.id + SECOND), x]);
 }

@@ -1,13 +1,13 @@
 // The Agents page (web/agents/page.ts): the composer's drafts.
 import type { Thread } from "../../workspace/agent-chat/events";
 import { hooks } from "./hooks";
-import { chatStore, current, state } from "./session";
+import { chatStore, current, state, storeFailed, storeWaiting } from "./session";
 import { over } from "./left";
 import { follow, mend, readKept, writeKept } from "./kept-together";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { fitComposer } from "./composer-size";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
-import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
+import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, HOSTS_FORGOTTEN, HOSTS_KEY, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
 import { inserting } from "../../workspace/agent-chat/insert";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
@@ -46,6 +46,53 @@ const off = () => localStorage.onlyHere === true;
 const kept = (id: string) => { mend(DRAFTS); const t = readDrafts()[id] ?? ""; had.set(id, t); return t; };
 // (Where the stored draft is another tab's, what's typed here stays in draftsPending, and is kept beside it as this page's
 //  words (HOST_EARLY), which follow that draft once this page is closed; the draft itself once that one is gone.)
+// What has left a box, or came to one, goes from where it was only once it's where it's kept now, as read back from there. A
+// browser may die between the two, or its storage be full: then both have it, or the first alone.
+/** messages that left a chat's box and aren't known to be kept elsewhere yet: its stored draft has them still, above what's
+ *  typed there since */
+const onWay = new Map<string, { text: string; kept: () => boolean }[]>();
+/** words given to a chat's box, by what they were: what is done once they're stored there (or gone from it) */
+const given = new Map<string, { id: string; text: string; then: () => void }>();
+/** the page goes: what waits a moment to be written is written now */
+let going = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => { going = true; }, true);
+  window.addEventListener("pageshow", () => { going = false; });
+  // (nothing of a host's is written again after a sign-out)
+  window.addEventListener(HOSTS_FORGOTTEN, () => { for (const id of new Set([...onWay.keys(), ...[...given.values()].map((x) => x.id)])) if (ofHost(id)) forgetWay(id); });
+}
+/** A chat that's gone: no word of it is waited for. */
+export function forgetWay(id: string) { onWay.delete(id); for (const [k, x] of given) if (x.id === id) given.delete(k); }
+/** A message leaves this chat's box: its stored draft has it till `kept` says that it's kept elsewhere, or that it's settled. */
+export function staysTill(id: string, text: string, kept: () => boolean) {
+  if (!draftsPending.has(id)) draftsPending.set(id, unsentIn(id));
+  onWay.set(id, [...(onWay.get(id) ?? []), { text, kept }]);
+  lookSoon();
+}
+/** …it's in the box again. */
+export function inBoxAgain(id: string, text: string) {
+  const l = onWay.get(id), i = l?.findIndex((x) => x.text === text) ?? -1;
+  if (i < 0) return;
+  l!.splice(i, 1);
+  if (!l!.length) onWay.delete(id);
+  fresh.add(id);
+}
+/** Words that were just put in a chat's box: `then` once they're stored there, now if they are. `key`: what they were. */
+export function onceStored(key: string, id: string, text: string, then: () => void) { given.set(key, { id, text, then }); lookGiven(); lookSoon(); }
+/** …not after all: it was sent again, say. */
+export const notStored = (key: string) => void given.delete(key);
+/** Whether that is waited for still. */
+export const waitsToStore = (key: string) => given.has(key);
+/** Whether a chat's box would have these words after a reload. */
+export const storedIn = (id: string, text: string) => off() || afterReload(id).includes(text.trim());
+function lookGiven() {
+  for (const [k, x] of [...given]) if (given.get(k) === x && (storedIn(x.id, x.text) || !unsentIn(x.id).includes(x.text.trim()))) { given.delete(k); x.then(); }
+}
+let looking = 0;
+/** (looked at again while there are any: room may have come, or a chat's record been written) */
+function lookSoon(ms = 400) { if (!looking && (onWay.size || given.size)) looking = window.setTimeout(() => { looking = 0; if (!over) { for (const x of given.values()) if (draftsPending.has(x.id)) fresh.add(x.id); flushDrafts(); } lookSoon(2000); }, ms); }
+/** A chat's box as it's stored: what is on its way out of it, then what's in it. */
+const withWay = (id: string, t: string) => (onWay.get(id) ?? []).reduceRight((s, x) => (s.trim() === x.text.trim() || s.startsWith(`${x.text}\n\n`) ? s : s.trim() ? `${x.text}\n\n${s}` : x.text), t);
 /** the chats typed in since the last write: what a write is for */
 const fresh = new Set<string>();
 /** when each was typed last */
@@ -64,7 +111,7 @@ const comesBack = (id: string, t: string, d = readDrafts(), l = readEarly()): bo
 /** Whether a draft is in this document alone: not written, or longer than one kept, or no room for it, or (in the classic
  *  UI) of a chat that couldn't be stored, to which nothing would bring it back; or typed before it's known whose the hosts
  *  are, and refused by a full storage. */
-export const draftsUnkept = () => { const d = readDrafts(), l = readEarly(); return [...draftsPending].some(([id, t]) => !!t.trim() && !deleted(id) && !comesBack(id, t, d, l)) || (!!early.trim() && (off() || !l.some((e) => e.page === page && e.text === early))) || [...unlisted].some(unlistedWords) || !!shownOnly?.(); };
+export const draftsUnkept = () => { const d = readDrafts(), l = readEarly(); return [...draftsPending].some(([id, t]) => !!t.trim() && !deleted(id) && !comesBack(id, t, d, l)) || (!!early.trim() && (off() || !l.some((e) => e.page === page && e.text === early))) || [...onWay].some(([id, w]) => w.some((x) => !x.kept() && !comesBack(id, x.text, d, l))) || [...unlisted].some(unlistedWords) || !!shownOnly?.(); };
 /** Whether the words of a chat that isn't here are on the screen to be copied, and nowhere else. */
 let shownOnly: (() => boolean) | null = null;
 /** Whether a chat was deleted, here or in another tab: its words went with it. */
@@ -88,7 +135,7 @@ const UNLISTED = "This browser's storage is full, so this new chat is in this ta
 let said: HTMLElement | null = null;
 // (leaving the page, or loading it again, with such a text in it: the browser asks first. A listener only while something
 //  typed isn't stored: a page that has one is reloaded differently by the browser)
-const leaving = (e: BeforeUnloadEvent) => { flushDrafts(); if (draftsUnkept()) { e.preventDefault(); e.returnValue = ""; } };
+const leaving = (e: BeforeUnloadEvent) => { going = true; try { flushDrafts(); if (draftsUnkept()) { e.preventDefault(); e.returnValue = ""; } } finally { going = false; } };
 const asks = () => { if (draftsPending.size || unlisted.size || early.trim() || shownOnly?.()) addEventListener("beforeunload", leaving); else removeEventListener("beforeunload", leaving); };
 function sayUnkept() {
   asks();
@@ -118,6 +165,7 @@ export function flushDrafts() {
   clearTimeout(draftTimer);
   draftTimer = 0;
   writeDrafts();
+  lookGiven();
   listAgain();
   sayWhich();
 }
@@ -128,10 +176,23 @@ function sayWhich() {
   for (const [id, t] of draftsPending) if (t.trim() && !deleted(id) && !comesBack(id, t, d, l)) unkept.set(id, whyNot(off() ? "off" : refused.get(id) ?? "full", (!!d[id]?.trim() && d[id] === had.get(id)) || l.some((e) => own(e, id))));
   sayUnkept();
 }
+/** Whether a host is paired here that hasn't said since this page came up which chats it has: one that no list here has may
+ *  be there all the same (just made, say, and no room for the list). */
+function unheard(): boolean {
+  if (hostAgents) return !hostAgents.heard();
+  try { return !!JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").length; } catch { return false; }
+}
 function writeDrafts() {
   // (a document that is over writes none: a draft's write also puts back its chat where the stored chats lack it, one
   //  deleted since included)
-  if (over || !draftsPending.size) return;
+  if (over) return;
+  for (const [id, l] of onWay) {
+    const rest = l.filter((x) => !x.kept());
+    if (rest.length === l.length) continue;
+    if (rest.length) onWay.set(id, rest); else onWay.delete(id);
+    fresh.add(id);
+  }
+  if (!draftsPending.size) return;
   mend(DRAFTS); mend(HOST_EARLY);
   // (what's written is made from these texts, whatever another tab writes meanwhile)
   const from = readKept(DRAFTS), from0 = readKept(HOST_EARLY), d = readDrafts(from), l0 = readEarly(from0);
@@ -139,7 +200,7 @@ function writeDrafts() {
   const beside = new Set<string>();
   // (what was typed since the last write, what's sent or cleared and still stored, and words beside another tab's draft.
   //  Not one that wasn't kept: it waits for the person to type in it)
-  const now = [...draftsPending].filter(([id, t]) => fresh.has(id) || !t.trim() || homeless.has(id) || l0.some((e) => own(e, id) && e.text === t));
+  const now = [...draftsPending].filter(([id, t]) => fresh.has(id) || !t.trim() || homeless.has(id) || l0.some((e) => own(e, id) && e.text === t)).map(([id, t]): [string, string] => [id, withWay(id, t)]);
   fresh.clear();
   if (!now.length) return;
   const puts: [string, string][] = [];
@@ -190,12 +251,13 @@ function writeDrafts() {
       for (const t of missing) stored!.add(t.id);
     } catch {}
   }
-  const there = onHosts();
+  const listed = onHosts(), some = unheard(), there = (id: string) => listed(id) || (some && isHostChat(id));
   if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) delete d[id];
   // (a chat of this browser's that was deleted, here or in another tab: its words go with it, and don't keep the person
   //  from leaving the page)
   if (stored) for (const id of [...draftsPending.keys()]) if (!ofHost(id) && !stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) {
     for (const m of [draftsPending, refused, taken, homeless]) m.delete(id);
+    forgetWay(id);
     l = letGo(l, id);
   }
   if (stored) l = l.filter((e) => !e.chat || ofHost(e.chat) || stored!.has(e.chat) || state.threads.some((t) => t.id === e.chat) || there(e.chat));
@@ -226,6 +288,7 @@ function writeDrafts() {
     changeEarly((rest) => { for (const [id, t] of now) if (!beside.has(id)) { had.set(id, d[id] ?? ""); if (!t.trim() || d[id] === t) rest = letGo(rest, id); } return rest; });
     // (one whose chat isn't stored, no room for it left: still waiting too)
     for (const [id, t] of now) {
+      if (onWay.has(id)) continue;
       if (!t.trim()) { draftsPending.delete(id); refused.delete(id); taken.delete(id); homeless.delete(id); continue; }
       if (beside.has(id)) continue;
       if (JSON.stringify(t).length > draftMax()) tooLong.add(id);
@@ -437,9 +500,17 @@ export function putDraft(id: string, text: string, now = false) {
   clearTimeout(draftTimer);
   draftTimer = window.setTimeout(flushDrafts, 300);
 }
+/** Sent in a chat of this browser's own, whose record takes a moment to be written, and may not be (the storage full): the
+ *  box is empty at once, and what's stored of it goes when the message is there. */
+export function sentFrom(id: string, text: string) {
+  let done = false;
+  const store = chatStore;
+  staysTill(id, text, () => (store ? (done && !store.failing) || (going && !store.leaveAtRisk()) : (going || !storeWaiting) && !storeFailed));
+  if (store) void store.flush().catch(() => {}).then(() => { done = true; flushDrafts(); });
+}
 /** A chat that is deleted: its words go, whichever tab wrote them (or this one before it was loaded again). */
 export function dropDraft(id: string) {
-  kept(id); putDraft(id, "", true); forgetEarly(id);
+  forgetWay(id); kept(id); putDraft(id, "", true); forgetEarly(id);
 }
 /** What's typed in a chat and not sent: in the box, if it's the one shown there, else its draft. */
 export const unsentIn = (id: string): string => (draftOf === id ? editor.value : waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "");
