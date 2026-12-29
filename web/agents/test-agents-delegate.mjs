@@ -621,9 +621,13 @@ try {
   // (a chat clicked from a task, the chat under it left only once its file is saved, which takes its time: one step still)
   await toChat(two);
   await H.call("workspace.create", { path: "/slow.txt", content: { text: "slow\n" } });
-  const row = `document.querySelector('#side-files-body .ft-row[data-place="browser"][data-path="/slow.txt"]')`, field = `document.querySelector('#artifacts .file-body textarea')`;
-  await P.until(`!!${row}`, 10000); await P.ev(`${row}.click()`); await P.until(`!!${field} || !![...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => /Edit/.test(b.textContent))`, 10000);
-  await P.ev(`(${field} || [...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => /Edit/.test(b.textContent)).click(), true)`); await P.until(`!!${field}`, 10000);
+  const row = `document.querySelector('#side-files-body .ft-row[data-place="browser"][data-path="/slow.txt"]')`;
+  await P.until(`!!${row}`, 10000); await P.ev(`${row}.click()`);
+  // The pane labels Edit while the file is still loading. Only the visible button can open the editor.
+  const pane = "#artifacts .pane-host:not([hidden])", field = `document.querySelector('${pane} .file-body textarea')`;
+  const edit = `[...document.querySelectorAll('${pane} .mode-toggle')].find((b) => !b.hidden && b.offsetParent && /Edit/.test(b.textContent))`;
+  await P.until(`!!${field} || !!${edit}`, 10000);
+  await P.ev(`(${field} || ${edit}.click(), true)`); await P.until(`!!${field}`, 10000);
   await P.ev(openA); await P.until(`/[?&]task=/.test(location.search)`);
   await P.ev(`(navigator.locks.request("sagebrush-workspace", { mode: "exclusive" }, () => new Promise((r) => (window.__release = r))), true)`);
   await P.until(`typeof window.__release === "function"`);
@@ -635,7 +639,8 @@ try {
   await P.ev(`(window.__release(), true)`);
   await P.until(`document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(one)}`); await sleep(500);
   const left = await placeAt(), backThere = await step(-1, "task");
-  ok(waits.n === n3 && left.n === n3 + 1 && left.url === "one" && backThere.what === "task" && backThere.url === "task", "the next UI: a chat clicked from a task and shown only later is one step, and Back is the task", { n3, waits, left, backThere });
+  const slow = (await H.call("workspace.read", { path: "/slow.txt" })).result?.content?.text;
+  ok(slow === "edited slow\n" && waits.n === n3 && left.n === n3 + 1 && left.url === "one" && backThere.what === "task" && backThere.url === "task", "the next UI: a chat clicked from a task and shown only later is one step, and Back is the task", { n3, waits, left, backThere, slow });
   await P.ev(`document.querySelector('#task-view .task-head .link').click()`); await sleep(500);
   // (…and with another chat, or Home, chosen from the board over a task: that alone is the step after the board)
   for (const [to, sel] of [["one", `#threads .thread[data-thread="${one}"]`], ["home", "#brand"]]) for (const wait of [800, 0]) {

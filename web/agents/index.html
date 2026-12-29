@@ -151,6 +151,8 @@
   dialog.project-dlg.host-chat-dlg .hcs-row { grid-template-columns: 145px 1fr; } dialog.project-dlg .pj-also { display: grid; grid-template-columns: 145px 1fr; gap: 10px; margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-also[hidden] { display: none; } dialog.project-dlg .muted { color: var(--muted); font-size: 13px; } button.linkish { border: 0; padding: 0; background: none; font: inherit; color: var(--accent2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; border-radius: 3px; } @media (max-width: 480px) { dialog.project-dlg.host-chat-dlg :is(.hcs-row, .pj-also) { grid-template-columns: 1fr; gap: 4px; } } dialog.project-dlg .hcs-row[hidden] { display: none; } dialog.project-dlg p { margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-says { min-height: 2.9em; color: var(--muted); } dialog.project-dlg .pj-no { color: light-dark(#b3261e, #f08779); } dialog.project-dlg .pj-no:empty { display: none; }
   dialog.project-dlg .pj-others { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; font-size: 14px; } dialog.project-dlg .pj-others label { display: flex; gap: 8px; align-items: center; } dialog.project-dlg summary { cursor: pointer; font-size: 14px; }
   .thread .twait { flex: none; width: 17px; height: 17px; border-radius: 50%; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; }
+  /* (…on a host that is offline: nothing can be done about it now) */
+  #threads .asks-h.off { color: var(--muted); } #threads .asks-h.off .asks-n, .thread .twait.off, #threads .twait.off { background: light-dark(#6b6a62, #747c75); } #threads .asks-row.off { border-left-color: var(--line); }
   /* (the agents waiting for the person, over the chats) */
   #threads .asks-h { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: light-dark(#b45309, #dc8655); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 5px 3px; cursor: pointer; text-align: left; }
   #threads .asks-h .tcaret { color: inherit; }
@@ -204,6 +206,7 @@
   .new-menu button { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; padding: 8px 12px; cursor: pointer; }
   .new-menu .new-name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; align-items: center; padding: 9px 12px 8px; border-bottom: 1px solid var(--line); font-size: 13px; } .new-menu .new-name input { min-width: 0; font: inherit; padding: 4px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; }
   .new-menu button:hover, .new-menu button:focus { background: light-dark(rgba(0,0,0,.05), rgba(255,255,255,.0675)); outline: none; }
+  @media (pointer: coarse) { .new-menu button { min-height: 44px; justify-content: center; align-content: center; } }
   .new-menu button:disabled { color: var(--muted); cursor: default; background: transparent; }
   .new-menu button span { font-size: 12px; color: var(--muted); }
   /* (a computer's: its whole name, and under it how it is now and what can be done there) */
@@ -460,6 +463,7 @@
   .turn { margin-bottom: 26px; }
   .who { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
   .who-info { font-size: 12px; color: var(--muted); margin: -4px 0 6px 31px; }
+  @media (hover: none) { .turn:has(> .copy-msg) > .who { padding-right: 52px; } } /* (Copy, which always shows there) */
   span.who-info { margin: 0; font-weight: 400; min-width: 0; overflow-wrap: anywhere; } body.ui-next .who { flex-wrap: wrap; } /* (a long id on a phone) */
   body.ui-next .turn:has(> .copy-msg) > .who { padding-right: 84px; } body.ui-next .turn:has(> .link-msg) > .who { padding-right: 154px; } /* (room for its Copy, bookmark and Copy link, which lie over this line) */
   .avatar { color: var(--accent); font-size: 16px; }
@@ -699,6 +703,7 @@
   .nb-notice, .nb-refusal { margin: 8px 12px; padding: 6px 10px; font-size: 12.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; }
   .nb-refusal { position: sticky; top: 0; z-index: 5; color: inherit; background: light-dark(#fdecea, #332423); }
   .nb-refusal[hidden] { display: none; }
+  .cells-kept { display: flex; gap: 8px; align-items: center; margin: 8px 12px; padding: 6px 10px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 6px; } .cells-kept span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
   /* (the notebook's wrapper, not its root: a container query styles what is inside the container, and .sbnb is the root) */
   .nb-artifact { container-type: inline-size; container-name: sbnb-pane; }
   /* (the notebook's compact layout by the pane's width: notebook.css's @media (max-width: 640px) declarations, for the
@@ -718,7 +723,9 @@
      and tapped there; and nothing moves as another cell is chosen, nor while the notebook can only be read, its computer away.
      Also for a phone on its side) */
   @media (pointer: coarse) { @container sbnb-pane (max-width: 900px) {
-    .nb-artifact .sbnb .cell { padding-top: 21px; }
+    .nb-artifact .sbnb .cell { padding-top: 21px; padding-bottom: 8px; }
+    /* (in the room above the next cell, clear of this one's code) */
+    .nb-artifact .sbnb .cell .adder { bottom: -16px; gap: 6px; }
     .nb-artifact .sbnb .cell .head { box-sizing: border-box; height: 28px; top: -8px; padding: 1px; }
     .nb-artifact .sbnb .cell .head :is(button, select) { box-sizing: border-box; height: 24px; }
     /* (its arrow drawn here: Safari's own chooser cuts its word off at this height) */
@@ -1076,6 +1083,15 @@
   #home-side { display: none; position: fixed; top: 8px; left: 8px; z-index: 12; }
   body.file-main.home-empty.side-hidden #home-side, body.file-main.home-empty.side-collapsed #home-side { display: inline-grid; }
   @media (max-width: 900px) { body.file-main #pane-side, body.file-main.home-empty #home-side { display: inline-grid; } }
+  /* (New chat, wherever the chat list isn't in sight: under a finger 44 px, over the room around it, so its row is no taller) */
+  .new-top, .top button.new-top { display: none; place-items: center; flex: none; box-sizing: border-box; width: 36px; height: 36px; min-width: 0; min-height: 0; margin: -4px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .new-top > span { display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); pointer-events: none; } .new-top svg { width: 16px; height: 16px; }
+  .new-top:hover > span { background: light-dark(rgba(0, 0, 0, .07), rgba(255,255,255,.0945)); } .new-top:focus-visible { outline: none; } .new-top:focus-visible > span { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  @media (pointer: coarse) { body.ui-next .new-top, body.ui-next .top button.new-top { width: 44px; height: 44px; min-width: 44px; min-height: 44px; } .new-top > span { width: 34px; height: 34px; } .new-top svg { width: 18px; height: 18px; } }
+  #home > .new-top { position: fixed; top: 8px; right: 12px; z-index: 12; }
+  body.ui-next:is(.side-hidden, .side-collapsed) :is(.new-top, .top button.new-top) { display: inline-grid; }
+  @media (max-width: 900px) { body.ui-next .new-top, body.ui-next .top button.new-top { display: inline-grid; } }
+  @media (max-width: 340px) { .pane-head > .new-top.new-top.new-top { display: none; } } /* (the open file's tab needs the room) */
   /* (a narrow window's chat list, asked for in Home: over the file, which fills the window) */
   /* (over a file that covers the window, beside a chat too: Settings' search opens the list from there) */
   @media (max-width: 900px) { body:is(.file-main, .has-artifact).nav-open nav.side { z-index: 21; } }
@@ -1466,10 +1482,10 @@
   @media (max-width: 340px) { .pane-head { gap: 0; padding-inline: 4px; } .pane-head .mark-b { width: 28px; } }
   /* (a phone's header: what the chat runs on with its ✕ on one row, the buttons on the next, whatever the name's length) */
   @media (max-width: 480px) {
-    body.ui-next .top #who { order: 1; flex: 1 1 calc(100% - 110px); } body.ui-next:not(.has-artifact) .top #chat-close { order: 2; margin-left: 0; }
+    body.ui-next .top #who { order: 1; flex: 1 1 calc(100% - 156px); } body.ui-next:not(.has-artifact) .top :is(#new-top, #chat-close) { order: 2; } body.ui-next:not(.has-artifact) .top #chat-close { margin-left: 0; }
     /* (a name longer than its row ends before the arrow, not under it) */
     body.ui-next .top #who { display: block; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; }
-    body.ui-next .top > :not(#menu, #who, #who-info, #chat-close, .vh, .wordmark, .spacer) { order: 3; }
+    body.ui-next .top > :not(#menu, #who, #who-info, #new-top, #chat-close, .vh, .wordmark, .spacer) { order: 3; }
     body.ui-next .top .top-actions { flex-wrap: nowrap; min-width: 0; gap: 4px; } body.ui-next .top .top-tools { gap: 4px !important; } body.ui-next .top .mark-chat { width: 24px; }
   }
   /* (the header's buttons keep their room, never over each other: the name gives way) */
@@ -1539,13 +1555,15 @@
         <button id="arts-top" class="link" type="button" hidden title="Everything this chat has made or opened"></button>
       </span>
       <span id="who-status" class="vh" role="status"></span>
+      <!-- (New chat, where the chat list isn't beside the chat: page.ts) -->
+      <button class="new-top" id="new-top" type="button" title="New chat" aria-label="New chat"><span><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></button>
       <!-- (the next UI: the chat's own ✕, as the files pane has one: shown only while no pane is open beside the chat (the
            pane's ✕ is the one then); it leaves the chat as the brand does, for Home) -->
       <button class="icon" id="chat-close" type="button" title="Close this chat (back to Home)" aria-label="Close this chat">✕</button>
     </div>
     <div id="help" hidden>
       <b>Run this on your computer</b>, then open the link it prints. <a href="/agents/connect/">Learn more</a>
-      <pre>npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.9.0.tgz</pre>
+      <pre>npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.0/sagebrush-agent-0.9.0.tgz</pre>
     </div>
     <div id="first-log" aria-hidden="true"><div><i style="width: 38%; margin-left: 62%"></i><br><i style="width: 22%"></i><i style="width: 94%"></i><i style="width: 88%"></i><i style="width: 61%"></i><br><i style="width: 90%"></i><i style="width: 47%"></i></div></div>
     <div id="log">
@@ -1614,6 +1632,7 @@
   <section id="marks-page" aria-label="Bookmarks"></section>
   <section id="home" data-3d aria-label="Home">
     <button id="home-side" class="sb-side-toggle" type="button" aria-controls="chats"></button>
+    <button class="new-top" id="home-new" type="button" title="New chat" aria-label="New chat"><span><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></button>
     <h2><span>Sagebrush</span> · Math ecosystems, rewritten to run anywhere</h2>
     <p class="ltag">A lightweight, open-source rewrite of the most-used parts of Python, LaTeX, Magma, MATLAB, R and Mathematica-style symbolic math, with research mathematics at its core. Built for AI agents and the people they work with.</p>
     <nav class="links" aria-label="Site"><a href="/blog/">Blog</a><a href="/articles/">How it is built</a><a href="https://github.com/sagemathinc/sagebrush">Source on GitHub</a><a href="/llms.txt">llms.txt (for agents)</a></nav>

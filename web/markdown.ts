@@ -7,18 +7,49 @@
 // attachments (attachment:name), as in Jupyter.
 import { decodeHTMLAttribute } from "entities/decode";
 import type { PixelBudget } from "./image-size";
-import { del, lheading, newLexer, sealed, underlinedRule } from "./markdown-lexer";
+import { del, emStrong, lheading, newLexer, sealed, underlinedRule } from "./markdown-lexer";
 import { masked } from "./markdown-scan";
 import { Marked, Tokenizer, type Token, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, markdownLink, remotePicture, safeHtml, safeImage } from "./safe-html";
 import { ATTR, decodeEntities, TAG } from "./safe-markup";
 import { textRenderer } from "./markdown-text";
 
+/** The tags kept as such in a person's message. */
+const BOX_TAG = /^<(?:\/?u|br|img)(?=[\s/>])/i, U_TAG = /^<\/?u(?=[\s/>])/i;
+/** …but words where they can't be the box's: a picture without its address, and a <u> or </u> without its other half in the
+ *  same paragraph (`rate_<u>.txt`). */
+type Typed = Token & { asWords?: boolean };
+const isWords = (t: Typed) => !!t.asWords || (/^<img/i.test(t.raw) && ![...t.raw.matchAll(ATTR)].some((a) => a[1].toLowerCase() === "src" && a[2] !== undefined));
+/** Every token there and in it (Marked's own walk takes time by the square of a paragraph's pieces). */
+function eachOf(tokens: Token[], f: (t: Token) => void): void {
+  for (const t of tokens) {
+    f(t);
+    const g = t as Tokens.Generic;
+    if (t.type === "table") for (const c of [g.header, ...g.rows].flat()) eachOf(c.tokens, f);
+    else eachOf((t.type === "list" ? g.items : g.tokens) ?? [], f);
+  }
+}
+function halfTags(block: Token): void {
+  const t = block as Tokens.Table & Tokens.Generic;
+  for (const line of t.type === "table" ? [t.header, ...t.rows].flat().map((c) => c.tokens) : /^(?:paragraph|heading|text)$/.test(t.type) && t.tokens ? [t.tokens] : []) {
+    const open: Typed[] = [];
+    const read = (list: Token[]) => { for (const x of list as Typed[]) {
+      if (x.type === "html" && U_TAG.test(x.raw)) { if (x.raw[1] !== "/") open.push(x); else if (!open.pop()) x.asWords = true; }
+      else if ("tokens" in x && x.tokens) read(x.tokens);
+    } };
+    read(line);
+    for (const x of open) x.asWords = true;
+  }
+}
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export interface Options {
-  // false to omit even formatting HTML in chat messages
-  html?: boolean;
+  // false to omit even formatting HTML in chat messages. "typed": a person's message, which shows its tags as they were
+  // typed (`f_<d>.txt`, "<b>"), but those the message box writes itself: <u>…</u>, <br> and a picture's <img src=…>
+  html?: boolean | "typed";
+  // true for what an agent says: a tag that isn't HTML's (`f_<n>.txt`) is shown as written, not left out (safe-html.ts)
+  unknown?: boolean;
   // syntax highlighting of fenced code (Python and Sage), as HTML
   highlight?: (code: string, lang: string) => string | null;
   // true where text isn't a notebook's (a chat's, a board's): \(...\) and \[...\] are math too, as language models and
@@ -141,7 +172,11 @@ export function render(src: string, opts: Options = {}): string {
         const text = trimAscii(marks.open(underlinedRule(this).exec(src)![1]!));
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
-      del,
+      ...(opts.html !== "typed" ? {} : {
+        // (a block of HTML: a paragraph, as its Markdown and its pictures are the person's too)
+        html: () => undefined,
+        tag(this: Tokenizer, src: string) { return BOX_TAG.test(src) ? Tokenizer.prototype.tag.call(this, src) : undefined; },
+      }),
       // (text ends where Markdown may begin: where that's within such a word, it goes on to the word's end)
       inlineText(src: string) {
         const t = Tokenizer.prototype.inlineText.call(this, src);
@@ -181,7 +216,7 @@ export function render(src: string, opts: Options = {}): string {
         return (t as { flat?: boolean }).flat ? this.parser.parse(t.tokens) : false;
       },
       html(t: Tokens.HTML | Tokens.Tag) {
-        return opts.html === false ? "" : safeHtml(written(t.text), opts);
+        return opts.html === false ? "" : opts.html === "typed" && isWords(t) ? esc(written(t.raw)) : safeHtml(written(t.text), opts);
       },
       paragraph(t: Tokens.Paragraph) {
         return math ? math.paragraph(this.parser.parseInline(t.tokens), true) : false;
@@ -197,7 +232,8 @@ export function render(src: string, opts: Options = {}): string {
         const at = decodeHTMLAttribute(written(t.href)), own = opts.link?.(at, text.replace(/<[^>]*>/g, "").replace(/</g, "&lt;"));
         if (own) return own;
         const href = markdownLink(at);
-        if (href === null) return text;
+        // (a chat's `<xsl:text>`, which Markdown takes for an address: as written)
+        if (href === null) return (opts.unknown || opts.html === "typed") && t.raw.startsWith("<") ? esc(written(t.raw)) : text;
         const ext = /^https?:/i.test(href);
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(written(t.title))}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;
       },
@@ -228,6 +264,8 @@ export function render(src: string, opts: Options = {}): string {
       },
     },
   });
+  // (as they are: a method given to `use` is called through one of Marked's, which takes room on the stack at each level)
+  Object.assign(md.defaults.tokenizer!, { del, emStrong });
   // (a list item's text is a paragraph's; all other text is left to the renderer above)
   md.use({ renderer: { text(t: Tokens.Text | Tokens.Escape) { return math && "tokens" in t && t.tokens ? math.paragraph(this.parser.parseInline(t.tokens), false) : false; } } });
   if (opts.myst) {
@@ -264,7 +302,8 @@ export function render(src: string, opts: Options = {}): string {
   }
   try {
     // (a line that ends in a <br> of its own is broken once)
-    if (opts.lines) md.walkTokens(tokens, (t) => { const l = (t as { tokens?: Token[] }).tokens; if (l) for (let i = l.length; --i > 0; ) if (l[i]!.type === "br" && l[i - 1]!.type === "html" && /^<br\s*\/?>$/i.test(l[i - 1]!.raw)) l.splice(i, 1); });
+    if (opts.lines) eachOf(tokens, (t) => { const l = (t as { tokens?: Token[] }).tokens; if (l) for (let i = l.length; --i > 0; ) if (l[i]!.type === "br" && l[i - 1]!.type === "html" && /^<br\s*\/?>$/i.test(l[i - 1]!.raw)) l.splice(i, 1); });
+    if (opts.html === "typed") eachOf(tokens, halfTags);
     return shown(md.parser(tokens));
   } catch (e) {
     if (!tooDeep(e)) throw e;
