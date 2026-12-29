@@ -37,7 +37,7 @@ export interface TurnHooks {
   lost?: string;
   /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
    *  model…" too; `words`: the button's own) */
-  retryable?(turn: Turn): { other: boolean; words?: string; goOn?: () => void } | null;
+  retryable?(turn: Turn): { other: boolean; words?: string; goOn?: () => void; /** …the button for another model, in other words */ others?: string; /** which message goes where, said before it does */ says?: string } | null;
   retry?(turn: Turn, other: boolean): void;
   /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
    *  (null: none is offered) */
@@ -251,7 +251,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const install = installOf(turn), prep = turn.parts.find((p) => p.kind === "prep"), older = turn.error && OLD_INSTALL.exec(turn.error.message)?.[1];
   if (older) parts.push(`<div class="model-prep">${older} is being installed on this host. Send your message again in a minute.</div>`);
   else if (install === "failed") { if (!h.next && prep?.kind === "prep") parts.push(prepHtml(prep)); }
-  else if (turn.error?.signIn) parts.push(`<div class="turn-error">${turn.error.signIn.agent === "codex" ? "Codex" : "Claude Code"} isn't signed in ${esc(h.place ?? "on its host")}.${turn.error.waits && rt ? " Your message waits until it is." : ""}</div>`);
+  else if (turn.error?.signIn) parts.push(`<div class="turn-error">${turn.error.signIn.agent === "codex" ? "Codex" : "Claude Code"} isn't signed in ${esc(h.place ?? "on its host")}.${turn.error.waits && rt && !rt.says ? " Your message waits until it is." : ""}</div>`);
   else if (turn.error) parts.push(`<div class="turn-error">${esc((h.next && creditWords(turn.error)) || errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
   // (an agent may end a turn in error and say no more: never drawn as one that went well)
   else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
@@ -289,9 +289,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const goOnLine = resume ? `<button type="button" class="retry" data-go-on title="Asks the agent to go on where it was cut short">Go on${later ? " now" : ""}</button> ` : "";
   const dontLine = goesOn ? `<button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button> ` : "";
   const same = rt && !goOn && !later ? `<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button> ` : "";
-  const other = rt?.other && !later ? `<button type="button" class="retry" data-retry="other">Retry with another model…</button>` : "";
-  const ways = `${goOnLine}${rt && turn.error?.signIn && h.signIn ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}${same}${dontLine}${other} ${help}`.trim();
-  const retryLine = goesOnLine + (ways ? `<div class="retry-row">${ways}</div>` : "") + (failed && turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : "");
+  const other = rt?.other && !later ? `<button type="button" class="retry" data-retry="other">${esc(rt.others ?? "Retry with another model…")}</button>` : "";
+  const ways = `${goOnLine}${rt && turn.error?.signIn && h.signIn && !rt.says ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}${same}${dontLine}${other} ${help}`.trim();
+  const retryLine = goesOnLine + (same && rt?.says ? `<div class="status retry-says">${esc(rt.says)}</div>` : "") + (ways ? `<div class="retry-row">${ways}</div>` : "") + (failed && turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : "");
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
@@ -692,6 +692,8 @@ const GB = (n: number) => `${(n / 1e9).toFixed(2)}\u00a0GB`;
  *  is gone) before it was ready: how far it got, and nothing that moves. */
 export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped = false, started = 0, mine = true): string {
   if (p.state === "ready") return `<div class="model-prep ready" data-prep="ready">${esc(p.text)}</div>`;
+  // (a question, not an error: its buttons are under it)
+  if (p.state === "failed" && p.asks !== undefined) return `<div class="model-prep asks" data-prep="asks">${esc(p.text)}</div>`;
   if (p.state === "failed") return `<div class="model-prep failed" data-prep="failed" role="alert">${esc(p.text)}</div>`;
   if (p.linux) return linuxHtml(p, stopped, started, mine);
   if (p.program) return installHtml(p, stopped);
