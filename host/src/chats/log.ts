@@ -30,6 +30,8 @@ export type ChatMeta = {
   mode?: string;
   /** the folder the person chose for it to work in while it's on such a mode (agents/folder.ts); none: the host's */
   folder?: string;
+  /** the time zone the person's last message came from (web/workspace/person-time.ts) */
+  zone?: string;
   /** it's held back, on an agent that has no modes: the next agent that has them gets one that asks */
   held?: true;
   /** the same choices as they were for the agents it isn't on now: back on one, they're its own again */
@@ -70,6 +72,7 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.others === undefined || (typeof m.others === "object" && m.others !== null && Object.entries(m.others).every(([a, c]: [string, any]) => (CHAT_AGENTS as readonly string[]).includes(a) && !!c && typeof c === "object"
     && [c.model, c.effort, c.mode].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
   && (m.folder === undefined || (typeof m.folder === "string" && m.folder.length > 0 && m.folder.length <= 1024))
+  && (m.zone === undefined || (typeof m.zone === "string" && m.zone.length <= 100))
   && (m.held === undefined || m.held === true)
   && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
