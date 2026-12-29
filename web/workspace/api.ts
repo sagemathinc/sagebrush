@@ -43,6 +43,7 @@ import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, unde
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
 import { myFilesIn, noteMade, readMyFiles } from "./my-files-bind";
+import { BEGUN, noteBegun } from "./my-files-first";
 import { accountsSeen, filesBound, filesLocked, lockedFor, makerHere, othersSince, recentOnly, setFilesBound, LOCKED_WHY, OTHERS_WHY } from "./signed-in";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
 import type { NoRooms } from "./sync-fetch";
@@ -515,7 +516,7 @@ function foldersAbove(p: string): string[] {
 }
 const BYTE_STORES = new Set(["blobs", "fileBytes", "versionBytes", "trash", "files"]);
 // (`journal`: a reset keeps the journal's activation, which is one way (plan-sync-slice2-client r4 §1a))
-const META_KEPT = new Set(["device", "identity", "resetting", "opsFloor", "purgeMain", "purgeLocal", "fenceStep", "fenceBlocked", "journal"]);
+const META_KEPT = new Set(["device", "identity", "resetting", "opsFloor", "purgeMain", "purgeLocal", "fenceStep", "fenceBlocked", "journal", BEGUN]);
 /** The notebooks' fence record's counters of their unjournaled entries (plan-sync-slice2-client r4 §2.1, 2c-1d):
  * kept by every write of the fence. */
 export const FENCE_COUNTERS = ["unjournaledBytes", "unjournaledCount"] as const;
@@ -991,7 +992,9 @@ export class Workspace {
     const device = await inTx(ws, "meta", "readwrite", async (tx) => {
       const st = tx.objectStore("meta");
       let d = await req(st.get("device"));
-      if (!(typeof d === "string" && /^[0-9a-f]{16}$/.test(d))) st.put((d = hex(8)), "device");
+      const made = !(typeof d === "string" && /^[0-9a-f]{16}$/.test(d));
+      if (made) st.put((d = hex(8)), "device");
+      await noteBegun(st, made, seen);
       return d as string;
     });
     made = new Workspace(ws, main, device, opts.limits ?? LIMITS, opts.now);

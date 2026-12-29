@@ -722,9 +722,9 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   ro.observe(ta);
   // (Markdown: its editor, and the button for its menu; fetched while the file is read)
   let ed: MdFile | null = null;
-  if (isMd) { void mdComing(); fileLinks(box, () => following(loc), path); }
+  if (isMd) { void mdComing(); fileLinks(box, () => following(loc), () => path); }
   const format = mdButtons(toggle, () => ed);
-  const pictures = picturesOf(loc, path, () => { if (ed) ed.refresh(); else if (isMd && !shownAsIs && !large) drawView(doc.text()); });
+  const pictures = picturesOf(loc, () => path, () => { if (ed) ed.refresh(); else if (isMd && !shownAsIs && !large) drawView(doc.text()); });
   const drawView = (t: string) => {
     if (isMd) { view.className = "doc board-text place-view"; view.innerHTML = md(t, { picture: pictures.get }); typeset(view); }
     else { view.className = "place-view"; const pre = document.createElement("pre"); pre.className = "code code-view"; paint(pre, t); view.replaceChildren(pre); }

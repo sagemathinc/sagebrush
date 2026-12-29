@@ -19,7 +19,7 @@ import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSEr
 import { dictDelete, StrLayout, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
 import type { ParseWarning } from "../pyparse/src/index";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
-import { INTR, INTR_GRADING } from "./runtime/interrupt";
+import { INTR, INTR_GRADING, atomicPoll } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
@@ -123,7 +123,8 @@ export function compile(source: string, filename: string, moduleName: string, ev
     }
   }
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode, mod.future);
+    const poll = recording !== null ? "portable" : atomicPoll ? "atomic" : "plain";
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library, poll).module(mod.body, evalMode, mod.future);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;

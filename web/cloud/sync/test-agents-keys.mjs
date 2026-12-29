@@ -655,12 +655,12 @@ try {
   await press(c, "Done");
   ok(code3 !== code2, "c: a new recovery code, in use at once");
   // (what was written while My files waited)
-  await note(c, /\d files are stored only in this browser/);
-  await act(c, "Move them to Cloud");
-  await c.until(`!/stored only/.test(${NOTE})`, 30000);
+  await note(c, /before signing in/);
+  await act(c, "OK");
+  await c.until(`!/before signing in/.test(${NOTE})`, 30000);
   for (let i = 0; i < 40 && (await inCloud()) === before; i++) await sleep(500);
   await saved(c);
-  ok((await inCloud()) !== before, "c: …and what was written meanwhile goes up once it's chosen", { c: await line(c) });
+  ok((await inCloud()) !== before, "c: …and what was written meanwhile goes up", { c: await line(c) });
 
   // ---- a new code whose request gets no answer: the old one can't be kept, and the person may not have the new one
   {
