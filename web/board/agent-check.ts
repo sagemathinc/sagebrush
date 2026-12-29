@@ -84,7 +84,9 @@ function found(text: string, katex: Katex | null, skip?: (d: any, t: { path: str
   // (nor of long ones: some texts, "*a _b *a _b …", take Marked the square of their length, so what is looked at is counted so)
   let left = CUTS_MAX;
   const cuts = (n: any) => {
-    const own = [n.title, n.text].filter((t): t is string => typeof t === "string");
+    // (one that is no text, a list say, is told as such; the board would join it and lay it out, however long)
+    const own = [n.title, n.text].filter((t) => t !== undefined && t !== null);
+    if (own.some((t) => typeof t !== "string")) return false;
     const size = own.join("\n").length ** 2;
     if (size > left) return false; // (it alone: the others are looked at as far as this goes)
     left -= size;
