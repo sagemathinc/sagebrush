@@ -14,13 +14,14 @@ const sizeOf = (x: unknown) => JSON.stringify(x).length;
 /** A transcript without what the model thought. */
 export const withoutThought = <M>(s: M[]): M[] => s.map((m) => ((m as Message).role === "assistant" && partsOf(m).some((c) => c?.type === "thinking") ? { ...m, content: partsOf(m).filter((c) => c?.type !== "thinking") } : m));
 
-/** An old output, shortened: its beginning and its end, and between them, for the model, that it is and where the whole is.
- *  `call`: what gave it. One short already, or shortened before, stays as it is. */
+/** An old output, shortened: its beginning and its end, and between them, for the model, that it is. `call`: what gave it; a
+ *  file it read can be read again. The note is the same whatever the output says: a file or a page may be somebody else's.
+ *  One short already, or shortened before, stays as it is. */
 export function shortOutput(text: string, call?: { name?: string; path?: unknown }, keep = OUTPUT_KEPT): string {
   if (text.length <= keep * 1.5) return text;
   const a = text.slice(0, keep / 2).replace(/[\ud800-\udbff]$/, ""), z = text.slice(-keep / 2).replace(/^[\udc00-\udfff]/, "");
-  const kept = /(?:the whole output is in|its first [\d.]+ MB are in) [^\n\]]+?(?= …\]|\]|\n|$)/.exec(text)?.[0];
-  const where = kept ?? (call?.name === "read" && typeof call.path === "string" ? `read ${call.path} again for the whole` : "the whole wasn't kept");
+  const path = call?.name === "read" && typeof call.path === "string" && /^[^\n\r[\]]{1,300}$/.test(call.path) ? call.path : "";
+  const where = path ? `read ${path} again for the whole` : "the whole wasn't kept";
   return `${a}\n[… ${text.length - a.length - z.length} characters of this earlier output left out since; ${where} …]\n${z}`;
 }
 

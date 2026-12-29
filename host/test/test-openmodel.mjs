@@ -1425,6 +1425,10 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.set(c.id, { model: H.models.add({ provider: "openrouter", model: "a/second", name: "Second", key: KEY }).id }); script = () => ({ text: "hello" });
   const [next] = await talk(c, "four"), told = JSON.stringify(next.messages);
   ok(/said6/.test(told) && !/thought\d|"reasoning/.test(told), "another model chosen: it's told what was said, not what the one before thought", told.slice(-600));
+  // (nor is it given to a model of the same name at another address)
+  const ep = (base) => H.models.add({ provider: "endpoint", model: "same", base, name: base, key: KEY }).id, e = newChat("same name", ep(OR)); n = 0; script = () => steps(++n);
+  const here = JSON.stringify((await talk(e, "one", "two")).at(-1).messages); H.chats.set(e.id, { model: ep(`${OR}/two`) }); const there = JSON.stringify((await talk(e, "three"))[0].messages);
+  ok(/thought1/.test(here) && /said4/.test(there) && !/thought\d|"reasoning/.test(there), "…nor to a model of the same name at another address", there.slice(-500));
   // (a provider that refuses thoughts sent back: of messages before this one, or any)
   for (const [which, refuses] of [["earlier messages'", (ms) => ms.slice(0, ms.findLastIndex((x) => x.role === "user")).some((x) => x.reasoning_details)], ["any", (ms) => ms.some((x) => x.reasoning_details)]]) {
     const d = newChat(`refuses ${which}`); let no = 0; n = 0;
@@ -1445,7 +1449,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   script = (b) => (size(b) > 24_000 ? { status: 400, error: { error: { message: "This model's maximum context length is 8000 tokens. However, your messages resulted in 9000 tokens." } } } : { text: "short enough" });
   H.chats.send(c.id, { id: "l2", text: "and now?" }); await until(() => finished(c.L).length === 2);
   const b = seen.at(-1).body, tools = b.messages.filter((x) => x.role === "tool").map((x) => String(x.content));
-  ok(finished(c.L).at(-1).outcome === "completed" && /print them/.test(JSON.stringify(b.messages)) && tools.length === 4 && /earlier output left out since; (the whole output is in \S+|the whole wasn't kept) …\]/.test(tools[0]) && !events(c.L).some((e) => e.type === "text_delta" && /left out to fit/.test(e.text)), "a request too long: old outputs are shortened, which each says, before any message goes", [tools.map((x) => x.length), finished(c.L).at(-1)]);
+  ok(finished(c.L).at(-1).outcome === "completed" && /print them/.test(JSON.stringify(b.messages)) && tools.length === 4 && /earlier output left out since; the whole wasn't kept …\]/.test(tools[0]) && !events(c.L).some((e) => e.type === "text_delta" && /left out to fit/.test(e.text)), "a request too long: old outputs are shortened, which each says, before any message goes", [tools.map((x) => x.length), finished(c.L).at(-1)]);
   H.models.set(m.id, { run: !!before });
 }
 {
